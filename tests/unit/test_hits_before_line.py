@@ -684,7 +684,8 @@ class TestCompanionOfAPlayerBackOnANewUnit(unittest.TestCase):
 
     def test_a_hit_whose_companion_is_no_longer_the_fights_is_not_taken(self):
         """The line takes a companion's hit only while the record the hit
-        was read with is still the fight's own for that row."""
+        was read with is still the fight's own for that row, and none that
+        is nobody's."""
         from companions import CompanionRecord
         engine = Engine().feed([companion_added(3000, 23, 2), *TRASH_FIGHT])
         analyzer = engine.analyzer
@@ -697,7 +698,8 @@ class TestCompanionOfAPlayerBackOnANewUnit(unittest.TestCase):
 
         analyzer._open_hits_before_line([waiting((owner, record, False)),
                                          waiting((owner, stale, False)),
-                                         waiting((None, stale, False))])
+                                         waiting((None, stale, False)),
+                                         waiting((None, None, False))])
         self.assertEqual([hit.hitter[1] is record for hit in enc.hits_before_line], [True])
 
 

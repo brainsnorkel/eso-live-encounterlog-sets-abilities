@@ -2334,6 +2334,8 @@ class ESOLogAnalyzer(ListenerMixin):
         pending = []
         for hit in taken:
             player, companion, _as_pet = hit.hitter
+            if player is None and companion is None:
+                continue  # nobody's: in the group's total it would be on no row
             if player is not None and enc.players.get(player.unit_id) is not player:
                 continue
             if companion is not None and enc.companions.get(companion.key) is not companion:
@@ -3432,7 +3434,13 @@ class ESOLogAnalyzer(ListenerMixin):
         (every 0 a player survived in those logs lasted under 1 s), and a
         run that lasts that long is a death at the first 0 (COUNTED,
         _settle_zero_health). A run that begins between fights is a corpse
-        from before the pull (OFF) and never counts. A death line opens a
+        from before the pull (OFF) and never counts. Nor does one that
+        begins on a player the fight already holds dead
+        (pull_outcome.TimeDead.dead): their unit left the log while they
+        were down, which ended the run (_zero_unit_left), and the 0 is their
+        corpse on the unit id they came back on. Counted, it was a second
+        death for the one fall, and it dropped the time dead carried from
+        the pull's earlier part (issue #267). A death line opens a
         LINED run of its own if no run is open, so a corpse is followed
         until it is up again whatever line shows that, not only until a
         combat event does. The run's end is also the end of the player's
@@ -3522,7 +3530,8 @@ class ESOLogAnalyzer(ListenerMixin):
         if now_ms is None:
             now_ms = casts.line_time(entry.original_line)
         run = [now_ms, unit_id, player, None, ZERO_OFF, False, False]
-        if may_wait and (self._fighting or self._ended_fight_takes(now_ms)):
+        if (may_wait and (self._fighting or self._ended_fight_takes(now_ms))
+                and not enc.time_dead.dead(player.unit_id)):
             health = fields[at + 1]
             line = entry.fields
             if (entry.event_type == "COMBAT_EVENT" and line[0] in KILLING_HIT_RESULTS
@@ -3552,7 +3561,8 @@ class ESOLogAnalyzer(ListenerMixin):
     def _zero_unit_left(self, unit_id: str, now_ms: int) -> None:
         """UNIT_REMOVED for a unit a player at 0 health was followed on: a
         wait that lasted the hold was a death, and the run ends; a player
-        who comes back is followed afresh (issue #221)."""
+        who comes back is followed afresh (issue #221), as a corpse if they
+        left as one (_note_zero_state)."""
         key = self._at_zero_units.get(unit_id)
         run = self._at_zero.get(key) if key is not None else None
         if run is None:

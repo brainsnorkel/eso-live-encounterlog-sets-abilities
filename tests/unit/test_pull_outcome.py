@@ -405,6 +405,22 @@ class TestTimeDead(unittest.TestCase):
         self.assertEqual((dead.still_dead(), dead.still_out()),
                          (frozenset({"3", "5"}), frozenset({"6", "9"})))
 
+    def test_who_is_held_dead(self):
+        """In the fight, carried into it, and as it ended: a 0 on a new
+        unit id of theirs is their corpse (the engine's _note_zero_state).
+        One out by their own revive is watched, and up."""
+        dead = po.TimeDead()
+        dead.begin(100_000, carried={"1"}, carried_out={"2"})
+        dead.died("3", 110_000)
+        dead.died("4", 110_000)
+        dead.alive("4", 120_000, own_revive=True)
+        keys = ("1", "2", "3", "4", "5")
+        self.assertEqual([dead.dead(key) for key in keys], [True, False, True, False, False])
+        self.assertEqual([dead.watches(key) for key in keys], [True, True, True, True, False])
+        dead.end(160_000)
+        self.assertEqual([dead.dead(key) for key in keys], [True, False, True, False, False])
+        self.assertEqual([dead.watches(key) for key in keys], [True, True, True, True, False])
+
     def test_with_no_one_left_to_watch_the_lines_are_not_read(self):
         dead = po.TimeDead()
         dead.begin(100_000, carried={"1"}, carried_out={"2"})

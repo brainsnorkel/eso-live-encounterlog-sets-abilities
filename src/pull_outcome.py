@@ -123,11 +123,13 @@ fight lines, 745 of them carrying someone, 45 re-keying someone) no line
 re-keyed a player held here, and a key of nobody came into 29 fights in 10
 logs; replayed with and without the rule, the 9,348 fights are the same
 field for field. A player back on a new unit id is seen up on a combat
-line, a hit or a heal that carries their state: the follow at 0 health,
-which reads the other lines, ended when their old unit left. In those logs
-five players came back on a new unit id while held here, two of them dead
-in a running fight: one never showed health again, and the other was seen
-up 1.0 s after the first line that showed it.
+line, a hit or a heal that carries their state. The follow at 0 health,
+which reads the other lines, ended when their old unit left: it begins
+again at the first line that shows the new unit at 0, as their corpse and
+no new death (TimeDead.dead), and from there any line shows them up. In
+those logs five players came back on a new unit id while held here, two of
+them dead in a running fight: one never showed health again, and the other
+was seen up 1.0 s after the first line that showed it.
 
 Pulls in a row: the pulls of one block (gui.fight_list: one instance)
 that share a boss, with fights without a boss between them, form a run
@@ -395,8 +397,14 @@ class TimeDead:
                     or self.out or self.carried_out)
 
     def watches(self, key: str) -> bool:
+        return self.dead(key) or key in self.out or key in self.carried_out
+
+    def dead(self, key: str) -> bool:
+        """Whether the player is held dead: in the fight, carried into it,
+        or as it ended. Not one out of it by their own revive, who is up and
+        can die again."""
         return (key in self.since or key in self.carried or key in self._paused
-                or key in self._paused_carried or key in self.out or key in self.carried_out)
+                or key in self._paused_carried)
 
     def end(self, timestamp_ms: int) -> None:
         """END_COMBAT: close every span; those were dead at the end, and
