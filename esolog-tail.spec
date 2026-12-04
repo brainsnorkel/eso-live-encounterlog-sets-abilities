@@ -32,6 +32,7 @@ a = Analysis(
         'engine_events',
         'esolog_tail',
         'fight_history',
+        'game_window',
         'gear_set_data',
         'gear_set_database',
         'gui',
