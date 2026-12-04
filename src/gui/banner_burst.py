@@ -29,15 +29,22 @@ session), grabbing that screen through Qt's QScreen, which must be used from
 the UI thread, and handing each picture to the thread with the window and
 what lay over it at that moment. The first verified grab is
 followed by banner_capture.FOLLOW_UP_GRABS more, a second apart, for a banner
-still drawing in; the most complete verified one
-(banner_capture.more_complete) is then cut out of its PNG, symmetric about
-the game window's centre line, and saved under the run's name in the banner
-folder. A burst that runs out with nothing verified, or with no game window
-found, ends with nothing kept, and the reasons the thread noted (no
-duplication, a lost monitor, the score read outside the game's window) go
-into the status-bar line. Every outcome, a cancelled burst's too, is written
-to banner.log with the game's window as last found and a line per grab
-(banner_capture.burst_log_text).
+still drawing in. For each verified grab the thread works out the part to
+keep: the band of the banner's lines that were read in the game's window
+(banner_capture.banner_lines, crop_rect), symmetric about the game window's
+centre line, and of that band the part no other window lies over
+(covered_parts, banner_capture.clear_part; issue #266). The grab kept is one
+with nothing over its banner before one that was cut, else the most complete
+(banner_capture.more_complete), and the UI thread saves that part of its PNG
+under the run's name in the banner folder. A burst that runs out with nothing
+verified, or with no game window found, ends with nothing kept, and the
+reasons the thread noted (no duplication, a lost monitor, the score read
+outside the game's window) go into the status-bar line. Every outcome, a
+cancelled burst's too, is written to banner.log with the game's window as
+last found and a line per grab (banner_capture.burst_log_text); a recognised
+line's text goes in only when the line was read in the game's window or the
+app's own, asked at its middle and both its ends (banner_capture.read_in;
+issue #268).
 The thread holds frames, images, paths and text, never a widget, so nothing of
 Qt's widgets is touched off the UI thread (the rule of issue #18); the burst
 deletes itself after it reports.
@@ -211,25 +218,60 @@ class _Grab:
     before: gw.Stack | None
 
 
+def whose(x: int, y: int, game: gw.GameWindow) -> str:
+    """Whose window is on top at the screen point (*x*, *y*): the game's
+    (banner_capture.IN_GAME), ESO Log Tail's own (IN_OWN) or another
+    program's (IN_OTHER)."""
+    on_top = gw.window_at(x, y)
+    if on_top is not None and on_top.hwnd == game.hwnd:
+        return bc.IN_GAME
+    return bc.IN_OWN if on_top is not None and on_top.pid == os.getpid() else bc.IN_OTHER
+
+
+def covered_parts(stack: gw.Stack | None, band: tuple[int, int, int, int],
+                  game: gw.GameWindow) -> list[tuple[int, int, int, int]]:
+    """The parts of *band* (left, top, right, bottom on the screen) that lie
+    under another window (issue #266): for each window above the game whose
+    rectangle meets the band, the part the two share, unless the game's
+    window is on top at every one of banner_capture.probe_points of that
+    part, as under a see-through overlay."""
+    parts = []
+    for window in stack.above if stack is not None else ():
+        part = (max(window.rect[0], band[0]), max(window.rect[1], band[1]),
+                min(window.rect[2], band[2]), min(window.rect[3], band[3]))
+        if part[0] >= part[2] or part[1] >= part[3]:
+            continue
+        if any(whose(x, y, game) != bc.IN_GAME for x, y in bc.probe_points(part)):
+            parts.append(part)
+    return parts
+
+
 @dataclass
 class _Candidate:
     """A verified grab: how complete (banner_capture.completeness), its
-    region's PNG, the lines read, the stats line and how it verified, the
-    game window's centre line in the PNG and its record in
+    region's PNG, the part of it to keep (x, y, w, h in the PNG's pixels),
+    whether another window lay over part of the banner, and its record in
     _Worker.records."""
     rank: tuple[bool, int, int]
     path: str
-    lines: list
-    index: int
-    how: str
-    centre: int
+    rect: tuple[int, int, int, int]
+    cut: bool
     record: int
+
+
+def _better(new: _Candidate, old: _Candidate) -> bool:
+    """Whether a later verified grab is kept over an earlier one: a banner
+    with nothing over it before one that was cut, else the more complete
+    (banner_capture.more_complete)."""
+    if new.cut != old.cut:
+        return not new.cut
+    return bc.more_complete(new.rank, old.rank)
 
 
 class _Worker(QThread):
     """The burst's thread: see the module."""
 
-    verified = Signal(str, object, int, str, int)  # the grab kept: path, lines, stats line index, how, centre line
+    verified = Signal(str, object, bool)      # the grab kept: path, the part of it to save, whether it was cut
     rejected = Signal(str)                    # path: nothing of the run on it, or not in the game's window
     failed = Signal(str)                      # the recognition is unavailable or died
     exhausted = Signal()                      # the time ran out, nothing verified
@@ -328,7 +370,7 @@ class _Worker(QThread):
                     over, found = self._read(n, i, at_s, grab)
                     if over:
                         return
-                    if found is not None and (best is None or bc.more_complete(found.rank, best.rank)):
+                    if found is not None and (best is None or _better(found, best)):
                         best = found
                 n += 1
                 self.grabs = n
@@ -345,7 +387,7 @@ class _Worker(QThread):
                 return
             if best is not None:
                 self.kept = best.record
-                self.verified.emit(best.path, best.lines, best.index, best.how, best.centre)
+                self.verified.emit(best.path, best.rect, best.cut)
             else:
                 if self.elsewhere:
                     self.note(f"the run's score or time was read in another window in {_grabs(self.elsewhere)}")
@@ -434,28 +476,47 @@ class _Worker(QThread):
             self._stop.set()
             return True, None
         area = (left + x, top + y, left + x + w, top + y + h)  # the part on the screen
-        after: list[gw.Stack | None] = []  # what lies over the game now, asked for at the first line that matches
-        asked: list[str] = []              # where each matching line was read, in the order asked
+        after: list[gw.Stack | None] = []  # what lies over the game now, asked for with the first line asked about
+        wheres: dict[int, str] = {}        # whose window each line asked about was read in, by its index
+        asked: list[str] = []              # the same for the matching lines, in the order asked
 
-        def owner(line: bc.OcrLine) -> str:
-            where = where_read(line)
-            asked.append(where)
-            return where
-
-        def where_read(line: bc.OcrLine) -> str:
+        def steady() -> gw.Stack | None:
+            # What lies over the game now, if it is what lay over it before the grab: otherwise
+            # the grab may show another arrangement than the one that can be asked about
             if not after:
                 after.append(gw.stack_over(game.hwnd, area))
             stack = after[0]
-            if stack is None or stack != grab.before or stack.client != game.client:
-                return bc.IN_FLUX  # the grab may show another arrangement than the one asked about
-            on_top = gw.window_at(area[0] + line.x + line.w // 2, area[1] + line.y + line.h // 2)
-            if on_top is not None and on_top.hwnd == game.hwnd:
-                return bc.IN_GAME
-            return bc.IN_OWN if on_top is not None and on_top.pid == os.getpid() else bc.IN_OTHER
+            return stack if stack is not None and stack == grab.before and stack.client == game.client else None
+
+        def middle(index: int) -> tuple[int, int]:
+            line = lines[index]
+            return area[0] + line.x + line.w // 2, area[1] + line.y + line.h // 2
+
+        def where(index: int) -> str:
+            if index not in wheres:
+                wheres[index] = bc.IN_FLUX if steady() is None else whose(*middle(index), game)
+            return wheres[index]
+
+        def logged(index: int) -> str:
+            # For banner.log, whose rule is stricter (issue #268): the line's two ends are asked
+            # about too, since the recognition can join one row's text across a window's edge
+            if steady() is None:
+                return bc.IN_FLUX
+            ends = [whose(area[0] + x, area[1] + y, game) for x, y in bc.line_ends(lines[index])]
+            return bc.read_in([where(index), *ends])
+
+        index_of = {id(line): index for index, line in enumerate(lines)}
+
+        def owner(line: bc.OcrLine) -> str:
+            asked.append(where(index_of[id(line)]))
+            return asked[-1]
 
         found, elsewhere = bc.verify_on_screen(lines, self._target, owner)
-        self.records.append(bc.GrabRecord(at_s, grab.source, grab.frame, lines, found[1] if found else None,
-                                          elsewhere))
+        # banner.log keeps a line's text by whose window it was read in, so
+        # every line with a digit is asked about
+        record = bc.GrabRecord(at_s, grab.source, grab.frame, lines, found[1] if found else None, elsewhere,
+                               [logged(index) if bc.has_digit(line.text) else "" for index, line in enumerate(lines)])
+        self.records.append(record)
         if found is None:
             if elsewhere:  # as banner.log words it: by the first matching line
                 if asked[0] == bc.IN_FLUX:
@@ -464,8 +525,22 @@ class _Worker(QThread):
                     self.elsewhere += 1
             self.rejected.emit(str(path))
             return False, None
-        return False, _Candidate(bc.completeness(lines, found[0], self._target), str(path), lines,
-                                 found[0], found[1], centre, len(self.records) - 1)
+        # The banner: of the lines around the stats line, those read in the
+        # game's window; then its band, cut clear of the windows over it (#266)
+        stats_line = found[0]
+        own = [index for index in bc.banner_lines(lines, stats_line)
+               if index == stats_line or where(index) == bc.IN_GAME]
+        banner, stats = [lines[index] for index in own], own.index(stats_line)
+        band_x, band_y, band_w, band_h = bc.crop_rect(banner, stats, w, h, centre_x=centre)
+        band = (area[0] + band_x, area[1] + band_y, area[0] + band_x + band_w, area[1] + band_y + band_h)
+        covers = covered_parts(steady(), band, game)
+        clear = bc.clear_part(band, covers, middle(stats_line))
+        # A window over the title alone: the band, made without the title, does not reach it
+        titles = bc.title_lines(lines, stats_line)
+        record.cut = clear != band or (bool(titles) and not any(index in own for index in titles))
+        rect = (clear[0] - area[0], clear[1] - area[1], clear[2] - clear[0], clear[3] - clear[1])
+        return False, _Candidate(bc.completeness(banner, stats, self._target), str(path), rect, record.cut,
+                                 len(self.records) - 1)
 
 
 class BannerBurst(QObject):
@@ -557,15 +632,14 @@ class BannerBurst(QObject):
             worker.submit_grab(_Grab(f"Qt {screen.name()}", f"qt {image.width()}x{image.height()}", image,
                                      game, before))
 
-    @Slot(str, object, int, str, int)
-    def _on_verified(self, path: str, lines, index: int, how: str, centre: int) -> None:
+    @Slot(str, object, bool)
+    def _on_verified(self, path: str, rect, cut: bool) -> None:
         if self._done:
             return
         image = QImage(path)
         if image.isNull():
             self._finish(None, "Score banner: the verified grab could not be read back")
             return
-        rect = bc.crop_rect(lines, index, image.width(), image.height(), centre_x=centre)
         banner = image.copy(*rect)
         try:
             self.folder.mkdir(parents=True, exist_ok=True)
@@ -576,7 +650,8 @@ class BannerBurst(QObject):
         if not banner.save(str(out), "PNG"):
             self._finish(None, f"Score banner: could not write {out.name}")
             return
-        self._finish(out, f"Score banner saved: {out.name}")
+        self._finish(out, f"Score banner saved: {out.name}"
+                          + (" (cut: another window covered part of it)" if cut else ""))
 
     @Slot(str)
     def _on_rejected(self, path: str) -> None:

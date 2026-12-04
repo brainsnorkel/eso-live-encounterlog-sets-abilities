@@ -84,6 +84,46 @@ announcements pass through the region, so the rest is only counted (Chris,
 2026-11-01). No pictures: an unverified grab is never kept. The newest
 BANNER_LOG_BURSTS bursts are kept.
 
+Whose text the log keeps (issue #268): the part read is the game's, but a
+window lying over the game there is read with it, a browser or a chat program
+the player went to after the run, and the user guide asks for banner.log on a
+public issue. So a line's text is written only when the line was read where
+the game's window is on top, or in ESO Log Tail's own window, whose result
+strip is the run's own facts and whose appearance in the log is what proved
+issue #261; a line with a digit read in another program's window, or in a
+grab the windows changed under, is counted and not written (Chris,
+2026-12-04). The recognition can join the text of one row across a window's
+edge into a single line, so a line is asked about at its two ends as well as
+its middle (line_ends) and counts as the game's only when all three are
+(read_in). What a click-through overlay draws over the game counts as the
+game's, here as in the picture: the question of which window is on top looks
+through it. A log from before that rule may hold such text, so it is not
+carried over: the file starts with BANNER_LOG_HEADER, and one that does not is
+started afresh by the first capture after the upgrade (Chris, 2026-12-04).
+
+A banner partly under another window (issue #266): the score is asked about
+at one point, the middle of the line that verified, so a window over another
+part of the banner does not stop the capture, and its content used to go into
+the picture with the band, names from the app's own fight list among it.
+The grab is still kept, cut down to the part no other window covers (Chris,
+2026-12-04: a picture is always kept, though it can be a fragment). The band
+is made from the lines read in the game's window alone (banner_lines), so
+another window's text neither widens nor raises it. Then each window above
+the game whose rectangle meets the band (game_window.stack_over) is asked
+about at five points of the part it meets (probe_points): where the game's
+window is on top at all five, the window is see-through there (an overlay)
+and is left alone; otherwise that part counts as covered, and the picture is
+the largest rectangle of the band that holds the verified point and meets no
+covered part (clear_part). A window over the title alone is not met by that
+band, which then holds the stats row only; so a banner also counts as cut
+when no title line was read in the game's window while a line in the title's
+place (title_lines) was read in another. Of the first verified grab and its
+follow-ups one with nothing over the banner is preferred to one that was cut.
+banner.log and the status bar say when a banner was cut. A click-through overlay is not
+among the windows asked about (stack_over leaves those out, as the question
+of which window is on top looks through them): what such a window draws over
+the banner cannot be told from the windows and stays in the picture.
+
 Why Windows PowerShell: Windows.Media.Ocr is a WinRT API that Windows
 PowerShell 5.1 (on every Windows 10 and 11) can call, so no package is needed;
 pwsh 7 cannot, lacking the WinRT projection. One process serves a whole
@@ -118,6 +158,7 @@ from trial_result import POINTS_PER_VITALITY, duration_text
 
 __all__ = [
     "BANNER_LOG_BURSTS",
+    "BANNER_LOG_HEADER",
     "BURST_INTERVAL_MS",
     "BURST_MIN_SECONDS",
     "BURST_UNTIL_S",
@@ -133,19 +174,26 @@ __all__ = [
     "OcrSession",
     "append_burst_log",
     "banner_file_name",
+    "banner_lines",
     "burst_log_text",
     "burst_seconds",
+    "clear_part",
     "completeness",
     "crop_rect",
     "display_sdr_white",
     "existing_banner",
     "game_region",
+    "has_digit",
+    "line_ends",
     "long_path",
     "matches",
     "more_complete",
     "ocr_available",
     "parse_ocr_output",
+    "probe_points",
+    "read_in",
     "region_rect",
+    "title_lines",
     "verify",
     "verify_on_screen",
 ]
@@ -357,6 +405,28 @@ _READ_WHERE = {
 }
 
 
+def line_ends(line: OcrLine) -> list[tuple[int, int]]:
+    """The two ends of a line's box at its mid height, two pixels in, in the
+    image's pixels: where banner.log's rule asks about a line besides its
+    middle (issue #268)."""
+    inset = max(0, min(2, (line.w - 1) // 2))
+    y = line.y + line.h // 2
+    return [(line.x + inset, y), (max(line.x, line.right - 1 - inset), y)]
+
+
+def read_in(answers: Sequence[str]) -> str:
+    """Whose window a line counts as read in for banner.log, from the
+    answers at its middle and its two ends (issue #268): the game's only
+    when every one is the game's; ESO Log Tail's own when every one is the
+    game's or the app's; otherwise another program's, some of the line's
+    text being that window's. IN_FLUX when the grab was not steady."""
+    if IN_FLUX in answers:
+        return IN_FLUX
+    if all(answer == IN_GAME for answer in answers):
+        return IN_GAME
+    return IN_OWN if all(answer in (IN_GAME, IN_OWN) for answer in answers) else IN_OTHER
+
+
 def verify_on_screen(lines: Sequence[OcrLine], target: BannerTarget, owner) -> tuple[tuple[int, str] | None, str]:
     """verify() for a grab of the screen (issue #261): of the lines whose
     text is *target*'s, the first that lies in the game's window proves the
@@ -377,6 +447,33 @@ def verify_on_screen(lines: Sequence[OcrLine], target: BannerTarget, owner) -> t
     return None, elsewhere
 
 
+def title_lines(lines: Sequence[OcrLine], stats_index: int) -> list[int]:
+    """The indices of the title line(s) of the stats line *stats_index*: the
+    lines that end above it, within TITLE_REACH of its height. In a grab of
+    the screen they are whatever was read in the title's place, another
+    window's text too."""
+    stats = lines[stats_index]
+    reach = stats.h * TITLE_REACH
+    return [i for i, line in enumerate(lines)
+            if i != stats_index and line.bottom <= stats.y and stats.y - line.bottom <= reach]
+
+
+def _row_indices(lines: Sequence[OcrLine], stats_index: int) -> list[int]:
+    """The lines on the stats line's row, itself included: those whose
+    vertical middle lies within its box (the recognition can split a row)."""
+    stats = lines[stats_index]
+    return [i for i, line in enumerate(lines) if stats.y <= line.y + line.h / 2 <= stats.bottom]
+
+
+def banner_lines(lines: Sequence[OcrLine], stats_index: int) -> list[int]:
+    """The indices of the lines the banner is made of around the stats line
+    *stats_index*, in order and itself included: its row (completeness) and
+    the title line(s) above it (crop_rect). In a grab of the screen another
+    window's text can lie among them; the burst passes on only those read
+    in the game's window (issue #266)."""
+    return sorted({stats_index, *_row_indices(lines, stats_index), *title_lines(lines, stats_index)})
+
+
 def crop_rect(lines: Sequence[OcrLine], stats_index: int, width: int, height: int,
               centre_x: int | None = None) -> tuple[int, int, int, int]:
     """The band to keep, in the image's pixels: the stats line and the title
@@ -385,10 +482,8 @@ def crop_rect(lines: Sequence[OcrLine], stats_index: int, width: int, height: in
     which region_rect makes the screen's), clamped to the image."""
     stats = lines[stats_index]
     x0, y0, x1, y1 = stats.x, stats.y, stats.right, stats.bottom
-    reach = stats.h * TITLE_REACH
-    for i, line in enumerate(lines):
-        if i == stats_index or line.bottom > stats.y or stats.y - line.bottom > reach:
-            continue
+    for i in title_lines(lines, stats_index):
+        line = lines[i]
         x0, y0 = min(x0, line.x), min(y0, line.y)
         x1, y1 = max(x1, line.right), max(y1, line.bottom)
     band_w, band_h = x1 - x0, y1 - y0
@@ -402,11 +497,54 @@ def crop_rect(lines: Sequence[OcrLine], stats_index: int, width: int, height: in
     return x0, y0, max(1, x1 - x0), max(1, y1 - y0)
 
 
+def clear_part(band: tuple[int, int, int, int], covers: Sequence[tuple[int, int, int, int]],
+               point: tuple[int, int]) -> tuple[int, int, int, int]:
+    """The part of *band* to keep when other windows lie over some of it
+    (issue #266): the largest rectangle within *band* that holds *point*
+    and meets none of *covers*, the wider one of two as large. All are
+    (left, top, right, bottom); *point* is the middle of the line that
+    verified, where the game's window is known to be on top, so a cover that
+    holds it is passed over (the game shows through it there). *band* itself
+    when nothing covers it, or when *point* is not in it."""
+    left, top, right, bottom = band
+    px, py = point
+    cut = [(max(c[0], left), max(c[1], top), min(c[2], right), min(c[3], bottom)) for c in covers]
+    cut = [c for c in cut if c[0] < c[2] and c[1] < c[3] and not (c[0] <= px < c[2] and c[1] <= py < c[3])]
+    if not cut:
+        return band
+    xs = sorted({left, right, *(x for c in cut for x in (c[0], c[2]))})
+    ys = sorted({top, bottom, *(y for c in cut for y in (c[1], c[3]))})
+    best, best_key = band, None
+    for x0 in xs:
+        for x1 in xs:
+            if not x0 <= px < x1:
+                continue
+            for y0 in ys:
+                for y1 in ys:
+                    if not y0 <= py < y1:
+                        continue
+                    if any(x0 < c[2] and c[0] < x1 and y0 < c[3] and c[1] < y1 for c in cut):
+                        continue
+                    key = ((x1 - x0) * (y1 - y0), x1 - x0)
+                    if best_key is None or key > best_key:
+                        best, best_key = (x0, y0, x1, y1), key
+    return best
+
+
+def probe_points(rect: tuple[int, int, int, int]) -> list[tuple[int, int]]:
+    """Five points of *rect* (left, top, right, bottom) at which the burst
+    asks which window is on top, to tell whether a window whose rectangle
+    lies over the banner hides it there: its middle and its four corners,
+    two pixels in."""
+    left, top, right, bottom = rect
+    dx, dy = min(2, (right - left - 1) // 2), min(2, (bottom - top - 1) // 2)
+    return [((left + right) // 2, (top + bottom) // 2),
+            *((x, y) for x in (left + dx, right - 1 - dx) for y in (top + dy, bottom - 1 - dy))]
+
+
 def _stats_row(lines: Sequence[OcrLine], stats_index: int) -> list[OcrLine]:
-    """The lines on the stats line's row, itself included: those whose
-    vertical middle lies within its box (the recognition can split a row)."""
-    stats = lines[stats_index]
-    return [line for line in lines if stats.y <= line.y + line.h / 2 <= stats.bottom]
+    """The lines on the stats line's row (_row_indices)."""
+    return [lines[i] for i in _row_indices(lines, stats_index)]
 
 
 def completeness(lines: Sequence[OcrLine], stats_index: int, target: BannerTarget) -> tuple[bool, int, int]:
@@ -473,13 +611,26 @@ class GrabRecord:
     time), from which monitor, the frame's format and size ('bgra8
     3840x2160'), the lines read, what verified it ('score', 'time' or
     None), and for a grab that did not verify although a line's text
-    matched, where that line was read (verify_on_screen's second answer)."""
+    matched, where that line was read (verify_on_screen's second answer).
+    *wheres* says whose window each line was read in (IN_GAME, IN_OWN,
+    IN_OTHER or IN_FLUX; '' for a line that was not asked about), which
+    decides whose text the log keeps; None for a record made without the
+    screen, whose lines are all kept. *cut* says another window lay over
+    part of a verified grab's banner (issue #266)."""
     at_s: float
     source: str
     frame: str
     lines: list[OcrLine]
     match: str | None = None
     elsewhere: str = ""
+    wheres: Sequence[str] | None = None
+    cut: bool = False
+
+
+def has_digit(text: str) -> bool:
+    """Whether a recognised line is one banner.log keeps in full: the stats
+    line, the timer."""
+    return any(ch.isdigit() for ch in text)
 
 
 def _clock(epoch: float, with_date: bool = False) -> str:
@@ -495,8 +646,11 @@ def burst_log_text(target: BannerTarget, acted_epoch: float, seconds: float, out
     when END_TRIAL was written and when the app acted on it, *window* (the
     game's window as found, or that none was; left out when empty), the
     outcome line the status bar showed, then a line per grab with the
-    recognised lines that hold a digit under it, the rest only counted.
-    *kept* is the index in *grabs* of the grab saved."""
+    recognised lines that hold a digit under it, the rest only counted. Of
+    the lines with a digit, only those read in the game's window or in ESO
+    Log Tail's own are written; those read in another program's window, or
+    while the windows over the game were changing, are counted too (issue
+    #268). *kept* is the index in *grabs* of the grab saved."""
     vet = " vet" if target.is_vet else ""
     late = acted_epoch - target.ended_epoch
     out = [(f"=== {_clock(target.ended_epoch, with_date=True)} {target.name}{vet}:"
@@ -507,30 +661,52 @@ def burst_log_text(target: BannerTarget, acted_epoch: float, seconds: float, out
         out.append(window)
     out.append(outcome)
     for i, grab in enumerate(grabs):
-        digits = [line.text for line in grab.lines if any(ch.isdigit() for ch in line.text)]
+        digits = [j for j, line in enumerate(grab.lines) if has_digit(line.text)]
+        wheres = grab.wheres
+        written = [j for j in digits if wheres is None or wheres[j] in (IN_GAME, IN_OWN)]
+        left_out = ""
+        if len(written) < len(digits):
+            unsteady = sum(1 for j in digits if wheres[j] == IN_FLUX)
+            others = len(digits) - len(written) - unsteady
+            parts = ([f"{others} in other windows"] if others else []) \
+                + ([f"{unsteady} read while the windows were changing"] if unsteady else [])
+            left_out = f" ({', '.join(parts)}, not kept)"
         verdict = f"matched the {grab.match}" if grab.match else "no match"
         if grab.elsewhere and not grab.match:
             verdict += f" ({grab.elsewhere})"
         if i == kept:
             verdict += ", kept"
+        if grab.match and grab.cut:
+            verdict += (", cut to the part no other window covered" if i == kept
+                        else ", part of the banner under another window")
         out.append(f"{grab.at_s:+.1f} s {grab.source} {grab.frame}: {len(grab.lines)} lines,"
-                   f" {len(digits)} with digits; {verdict}")
-        out.extend(f"    {text}" for text in digits)
+                   f" {len(digits)} with digits{left_out}; {verdict}")
+        out.extend(f"    {grab.lines[j].text}" for j in written)
     return "\n".join(out) + "\n"
+
+
+# banner.log's first line. A file that does not start with it was written
+# before issue #268, when the lines of any window over the game were kept: it
+# is not carried over (Chris, 2026-12-04). A later change to what the log may
+# hold raises the number
+BANNER_LOG_HEADER = ("banner.log 2: of the text read, only lines that hold a digit and were read in the game's"
+                     " window or in ESO Log Tail's own are kept\n")
 
 
 def append_burst_log(path: Path, block: str, keep: int = BANNER_LOG_BURSTS) -> bool:
     """Add one burst's *block* to the log at *path*, keeping the newest
-    *keep* bursts. False when the file cannot be written: the log never
-    stops a capture."""
+    *keep* bursts under BANNER_LOG_HEADER. A log without that first line is
+    an earlier version's and is started afresh. False when the file cannot
+    be written: the log never stops a capture."""
     path = Path(path)
     try:
         old = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
     except OSError:
         old = ""
+    old = old[len(BANNER_LOG_HEADER):] if old.startswith(BANNER_LOG_HEADER) else ""
     blocks = [b for b in re.split(r"(?m)^(?==== )", old) if b.strip()]
     blocks.append(block)
-    text = "".join(b if b.endswith("\n") else b + "\n" for b in blocks[-keep:])
+    text = BANNER_LOG_HEADER + "".join(b if b.endswith("\n") else b + "\n" for b in blocks[-keep:])
     tmp = path.with_name(path.name + ".tmp")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
