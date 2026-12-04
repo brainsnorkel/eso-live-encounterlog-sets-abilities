@@ -61,14 +61,20 @@ and not click-through, with their rectangles as drawn) before the grab and
 again after the read, and a line counts only when the two are equal: the same
 windows over the game, in the same order and places, and the game's client
 area unmoved. Since the saved picture and banner.log are made from the same
-answers (issues #266, #268), the burst asks for more than the two: the list
-before the grab must also equal one taken clearly earlier (the round before,
-or a twentieth of a second before in a burst's first round), because the
-picture can be a screen refresh older than the list taken just before it;
-and a last list, taken after every point has been asked about, must equal
-the one after the read. One gap is left: a window that came after the list
-before the grab and went before the one after the read, a few tenths of a
-second, is in the picture and in no list.
+answers (issues #266, #268), the burst asks for more than the two. What lies
+over the game must have been the same for half a second before the grab
+(banner_burst.SETTLE_S): the picture can be a screen refresh older than the
+list taken just before it, and Windows changes a window's state at once and
+goes on drawing the change for a moment (a restored game growing out of the
+taskbar over the browser behind it), so for that moment the lists and the
+screen disagree. And a last list, taken after every point has been asked
+about, must equal the one after the read. Two gaps are left. A window that
+came after the list before the grab and went before the one after the read,
+a few tenths of a second, is in the picture and in no list. And the lists
+are made with EnumWindows, which leaves out Windows' own surfaces (a
+notification, a flyout, the Game Bar's windows), while the question of which
+window is on top does answer with them: one of those over the banner's
+place is not asked about and its coming and going is not seen (issue #272).
 
 All rectangles and points are physical pixels, as DXGI's are: each call runs
 with the thread set per-monitor DPI aware, whatever the process is. Everything

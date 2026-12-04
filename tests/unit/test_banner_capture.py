@@ -182,6 +182,10 @@ class CropTests(unittest.TestCase):
         # the fixture's 874x136
         self.assertEqual(bc.crop_rect([TITLE, STATS], 1, 874, 136), (48, 1, 778, 135))
 
+    def test_the_band_without_its_padding(self):
+        # the banner's own extent: the union made symmetric about the middle (437), nothing added
+        self.assertEqual(bc.crop_rect([TITLE, STATS], 1, 874, 136, padded=False), (74, 37, 726, 91))
+
     def test_a_half_drawn_banner_is_cut_to_the_whole_ones_width(self):
         # The left edge fixes the right: centred on the screen's centre
         # line, the crop of a grab mid-wipe reaches past where the whole
@@ -1428,10 +1432,55 @@ class BurstDryRunTests(unittest.TestCase):
             path, _message = self._run(target, {})
         self.assertEqual(path, self.folder / target.file_name)  # the later grabs, nothing over the game, verify
         grabs = self._log_grabs()
-        # the first: the window gone at its read; the second: taken a tick after a list that still had it
-        for line in grabs[:2]:
-            self.assertTrue(line.endswith("(the score was read while the windows over the game were changing)"))
-        self.assertTrue(all("matched the score" in line for line in grabs[2:]))
+        # the first: the window gone at its read. The tick after may come before the thread has
+        # noted that, and is then refused as too soon after the change; one of the next verifies
+        self.assertTrue(grabs[0].endswith("(the score was read while the windows over the game were changing)"))
+        self.assertTrue(any(line.endswith("matched the score, kept") for line in grabs[1:]))
+
+    def test_a_qt_grab_taken_too_soon_after_a_change_is_handed_over_as_not_steady(self):
+        """The UI thread cannot wait as the burst's thread does: its grab
+        goes to the thread marked steady only when what lies over the game
+        has been the same for SETTLE_S, and the thread refuses the others."""
+        from types import SimpleNamespace
+
+        from PySide6.QtGui import QColor, QPixmap
+
+        import game_window as gw
+        from gui import banner_burst
+
+        class Screen:
+            def name(self):
+                return "Fake"
+
+            def grabWindow(self, _window):
+                pixmap = QPixmap(400, 200)
+                pixmap.fill(QColor(0, 0, 0))
+                return pixmap
+
+        handed = []
+        worker = SimpleNamespace(game=self.game, through_qt=True, steady=banner_burst._Steady(),
+                                 submit_grab=handed.append, note=lambda text: None)
+        burst = banner_burst.BannerBurst(_maelstrom(ended_epoch=time.time() - 1), self.folder)
+        burst._worker = worker
+        covered = gw.Stack(self.game.client, (gw.WindowAbove(0xB0B, 99999, (0, 0, 400, 200)),))
+        try:
+            with patch.object(banner_burst, "screen_showing", lambda monitor: Screen()), \
+                    patch.object(banner_burst, "SETTLE_S", 30.0):
+                # listed like this a minute ago, by the thread
+                worker.steady.note(banner_burst.listed(self.game, self.over(0, None)), time.monotonic() - 60)
+                burst._qt_tick()
+                self.over = lambda hwnd, area: covered  # a window arrives
+                burst._qt_tick()
+                burst._qt_tick()  # still there a tick later, and still less than SETTLE_S after it came
+                self.assertEqual([grab.steady for grab in handed], [True, False, False])
+                self.assertEqual([grab.before for grab in handed][1:], [covered, covered])
+                worker.game = None  # the thread's look found no game: no grab, and the time starts again when it does
+                burst._qt_tick()
+                self.assertEqual(len(handed), 3)
+        finally:
+            burst._worker = None
+            burst._timer.stop()
+            burst.deleteLater()
 
     def test_qt_showing_no_screen_for_the_games_monitor_is_said(self):
         from gui import banner_burst
@@ -1486,18 +1535,19 @@ class BurstDryRunTests(unittest.TestCase):
         self.assertEqual(path, self.folder / target.file_name)
         grabs = self._log_grabs()
         self.assertIn("while the windows over the game were changing", grabs[0])
-        # it is gone again at the next round, which is held against the list that had it
-        self.assertIn("while the windows over the game were changing", grabs[1])
-        self.assertTrue(all("matched the score" in line for line in grabs[2:]))
+        # it is gone again at the next round: SETTLE_S is waited out there, and the grab counts
+        self.assertTrue(all("matched the score" in line for line in grabs[1:]))
 
     def test_a_window_that_left_just_before_the_grab_does_not_verify(self):
-        """The window was over the game a moment before the grab and gone
-        from the list taken just before it: the picture can be a screen
-        refresh older than that list and still show the window. The grab is
-        refused and none of its text kept; the next verifies."""
+        """The window was over the game when the burst first listed it and
+        gone from the list taken after SETTLE_S, just before the grab: what
+        lies over the game has not been the same for that long, the picture
+        can still show the window (a screen refresh behind, or Windows
+        still drawing it out). The grab is refused and none of its text
+        kept; the next verifies."""
         import game_window as gw
         covered = gw.Stack(self.game.client, (gw.WindowAbove(0xB0B, 99999, (0, 0, 400, 200)),))
-        answers = [covered]  # the list a moment before the first grab alone
+        answers = [covered]  # the burst's first list alone
         self.over = lambda hwnd, area: answers.pop(0) if answers else gw.Stack(self.game.client, ())
         _FakeSession.EVERY_ROUND = WHOLE
         target = _maelstrom(ended_epoch=time.time() - 1)
@@ -1527,10 +1577,98 @@ class BurstDryRunTests(unittest.TestCase):
         self.assertIn("(1 read while the windows were changing, not kept); no match (the score was read while the"
                       " windows over the game were changing)", grabs[0])
         self.assertTrue(self.asked)  # the points were asked about, and their answers not used
-        # the round after is held against the list that had the window: refused too; then it verifies
-        self.assertIn("while the windows over the game were changing", grabs[1])
-        self.assertTrue(all("matched the score" in line for line in grabs[2:]))
+        self.assertTrue(all("matched the score" in line for line in grabs[1:]))
         self.assertEqual(self.log.read_text(encoding="utf-8").count(WHOLE[1].text), 1 + bc.FOLLOW_UP_GRABS)
+
+    def test_a_grab_waits_until_the_windows_have_lain_still_for_a_while(self):
+        """A burst's first grab comes SETTLE_S after its first list, and so
+        does the grab of a round in which a window was found gone: Windows
+        goes on drawing a change after the lists show it. A round with
+        nothing changed takes its grab at once."""
+        from gui import banner_burst
+        rounds, events = [], []
+
+        def find():
+            rounds.append(1)
+            return self.game
+
+        self.find = find
+        self._cover_the_right_end(when=lambda: len(rounds) == 1)
+        inner = self.over
+
+        def over(hwnd, area):
+            events.append(("list", len(rounds), time.monotonic()))
+            return inner(hwnd, area)
+
+        self.over = over
+        _FakeSource.ON_GRAB = lambda: events.append(("grab", len(rounds), time.monotonic()))
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        with patch.object(banner_burst, "SETTLE_S", 0.15):
+            self._run(target, {0: COVERED, 1: WHOLE, 2: WHOLE})
+        lists_before, waited = {}, {}
+        for number in (1, 2, 3):
+            grabbed = next(at for what, n, at in events if what == "grab" and n == number)
+            before = [at for what, n, at in events if what == "list" and n == number and at <= grabbed]
+            lists_before[number], waited[number] = len(before), grabbed - before[0]
+        self.assertEqual(lists_before, {1: 2, 2: 2, 3: 1})
+        self.assertGreaterEqual(waited[1], 0.14)
+        self.assertGreaterEqual(waited[2], 0.14)
+        grabs = self._log_grabs()
+        self.assertTrue(grabs[0].endswith("matched the score, part of the banner under another window"))
+        self.assertTrue(grabs[1].endswith("matched the score"))  # waited for, so it counts
+        self.assertTrue(grabs[2].endswith("matched the score, kept"))
+
+    def test_a_game_found_again_is_given_time_before_its_grab(self):
+        """The game's window is not found for one round (minimised) and is
+        back the next: Windows draws it growing over whatever lay behind,
+        so that round's grab waits SETTLE_S as a burst's first does. The
+        round after takes its grab at once."""
+        rounds, events = [], []
+
+        def find():
+            rounds.append(1)
+            return None if len(rounds) == 2 else self.game
+
+        self.find = find
+        inner = self.over
+
+        def over(hwnd, area):
+            events.append(("list", len(rounds)))
+            return inner(hwnd, area)
+
+        self.over = over
+        _FakeSource.ON_GRAB = lambda: events.append(("grab", len(rounds)))
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        path, _message = self._run(target, {2: WHOLE, 3: WHOLE, 4: WHOLE})
+        self.assertEqual(path, self.folder / target.file_name)
+        self.assertNotIn(("grab", 2), events)
+        self.assertEqual([events[:events.index(("grab", number))].count(("list", number)) for number in (1, 3, 4)],
+                         [2, 2, 1])
+
+    def test_since_when_the_windows_have_lain_still(self):
+        from gui import banner_burst
+        with patch.object(banner_burst, "SETTLE_S", 0.5):
+            steady = banner_burst._Steady()
+            self.assertTrue(steady.note("a", 100.0))   # the first list
+            self.assertAlmostEqual(steady.remaining(100.2), 0.3)
+            self.assertFalse(steady.note("a", 100.4))  # the same again: the time runs on
+            self.assertEqual(steady.remaining(100.5), 0.0)
+            self.assertEqual(steady.remaining(107.0), 0.0)
+            self.assertTrue(steady.note("b", 107.0))   # a change starts it again
+            self.assertAlmostEqual(steady.remaining(107.1), 0.4)
+            self.assertTrue(steady.note(None, 108.0))  # no game found
+            self.assertTrue(steady.note("b", 108.2))   # found again: from then
+            self.assertAlmostEqual(steady.remaining(108.2), 0.5)
+        # what is compared: the window, the part of the screen read of it, what lies over it
+        import game_window as gw
+        clear = gw.Stack(self.game.client, ())
+        moved = gw.GameWindow(0xE50, 4242, "eso64.exe", GAME_MONITOR, (0, 0, 400, 200), (100, 20, 300, 120))
+        other = gw.GameWindow(0xE51, 4343, "eso64.exe", GAME_MONITOR, (0, 0, 400, 200), (0, 0, 400, 200))
+        covered = gw.Stack(self.game.client, (gw.WindowAbove(0xB0B, 99999, (0, 0, 400, 200)),))
+        same = banner_burst.listed(self.game, clear)
+        self.assertEqual(same, banner_burst.listed(self.game, gw.Stack(self.game.client, ())))
+        for game, stack in ((moved, clear), (other, clear), (self.game, covered), (self.game, None)):
+            self.assertNotEqual(same, banner_burst.listed(game, stack))
 
     def test_a_game_window_not_where_it_was_found_does_not_verify(self):
         """The game's window lies elsewhere at the grab than where the look
@@ -1725,9 +1863,8 @@ class BurstDryRunTests(unittest.TestCase):
 
     def test_a_grab_with_nothing_over_the_banner_is_kept_before_a_cut_one(self):
         """The window is over the banner's right end in the first round
-        and gone from the second on: the round it left in is refused (the
-        windows changed since the round before), and the next, whole, is
-        the one kept."""
+        and gone from the second on: a whole banner is kept, not the cut
+        one."""
         rounds = []
 
         def find():
@@ -1744,14 +1881,14 @@ class BurstDryRunTests(unittest.TestCase):
         self.assertEqual((saved.width(), saved.height()), (192, 54))
         grabs = self._log_grabs()
         self.assertTrue(grabs[0].endswith("matched the score, part of the banner under another window"))
-        self.assertIn("while the windows over the game were changing", grabs[1])
+        self.assertTrue(grabs[1].endswith("matched the score"))
         self.assertTrue(grabs[2].endswith("matched the score, kept"))
 
     def test_a_whole_first_grab_stays_kept_when_the_later_ones_are_cut(self):
         """Nothing over the banner in the first round; from the second on a
-        window is on top at a corner of the band, every line still read
-        whole. The round it arrived in is refused; the one after is as
-        complete as the first and later, and the first stays kept."""
+        window is on top at a corner of the band and takes its right end,
+        every line still read whole. The later grabs are as complete as the
+        first, and the first stays kept."""
         import game_window as gw
         rounds = []
 
@@ -1774,8 +1911,8 @@ class BurstDryRunTests(unittest.TestCase):
         self.assertEqual(message, f"Score banner saved: {target.file_name}")
         grabs = self._log_grabs()
         self.assertTrue(grabs[0].endswith("matched the score, kept"))
-        self.assertIn("while the windows over the game were changing", grabs[1])
-        self.assertTrue(grabs[2].endswith("matched the score, part of the banner under another window"))
+        self.assertTrue(all(line.endswith("matched the score, part of the banner under another window")
+                            for line in grabs[1:]))
         from PySide6.QtGui import QImage
         self.assertEqual(QImage(str(path)).width(), 192)
 
@@ -1912,27 +2049,127 @@ class BurstDryRunTests(unittest.TestCase):
             "kept, another window over part of the banner could not be cut out"))
 
     def test_which_of_two_verified_grabs_is_kept(self):
-        """Nothing over the banner before a cut one, a cut one before one
-        with a window left in it, whatever the rest; then the title; then
-        the more complete, a tie going to the later grab."""
+        """A window left in the picture last of all; then a banner that lost
+        nothing, or padding alone, before one that lost more; then the
+        title; then the more complete; and of two as complete, the uncut
+        one, two alike going to the later grab."""
         from gui.banner_burst import _better, _Candidate, _Judged
 
-        def grab(cover="", titled=True, rank=(True, 180, 10)):
-            return _Candidate("p", _Judged((1, "score"), "", bc.IN_GAME, [], rank=rank, cover=cover, titled=titled), 0)
+        def grab(cover="", lost=False, titled=True, rank=(True, 180, 10)):
+            judged = _Judged((1, "score"), "", bc.IN_GAME, [], rank=rank, cover=cover, lost=lost, titled=titled)
+            return _Candidate("p", judged, 0)
 
         poor = {"titled": False, "rank": (False, 60, 10)}
-        whole, cut, left = grab(), grab(bc.COVER_CUT), grab(bc.COVER_LEFT)
-        for better, worse in ((whole, cut), (cut, left), (whole, left),
-                              (grab(**poor), cut), (grab(bc.COVER_CUT, **poor), left)):
+        whole, trimmed = grab(), grab(bc.COVER_CUT)  # trimmed: cut in the band's padding alone
+        cut, left = grab(bc.COVER_CUT, lost=True), grab(bc.COVER_LEFT)
+        for better, worse in ((whole, cut), (trimmed, cut), (cut, left), (whole, left),
+                              (grab(bc.COVER_CUT, lost=True, **poor), left),  # whatever the rest
+                              (grab(**poor), cut),
+                              # a cut by itself does not decide: the title comes first
+                              (grab(bc.COVER_CUT, rank=(False, 60, 10)), grab(titled=False)),
+                              # nor before the more complete: a trimmed whole banner, an uncut one without its bonus
+                              (trimmed, grab(rank=(False, 180, 10))),
+                              (whole, trimmed)):  # as complete as each other: the uncut one
             self.assertTrue(_better(better, worse))
             self.assertFalse(_better(worse, better))
-        titled, untitled = grab(rank=(False, 60, 10)), grab(titled=False)
-        self.assertTrue(_better(titled, untitled))
-        self.assertFalse(_better(untitled, titled))
-        self.assertTrue(_better(grab(), grab(rank=(False, 180, 10))))
-        self.assertFalse(_better(grab(rank=(False, 180, 10)), grab()))
         self.assertTrue(_better(grab(), grab()))
+        self.assertTrue(_better(grab(bc.COVER_CUT), grab(bc.COVER_CUT)))
         self.assertFalse(_better(grab(rank=(True, 60, 10)), grab()))  # its row ends clearly further left
+
+    def test_a_whole_banner_trimmed_by_a_window_below_is_kept_before_its_stats_row_alone(self):
+        """A window rests with its top edge just under the stats row (the
+        app's own, as players keep it): it takes padding from the band of a
+        whole banner and does not reach the smaller band of a grab whose
+        title was not read. The whole banner stays kept, trimmed; the later
+        grabs, uncut, hold the stats row alone."""
+        import game_window as gw
+        resting = gw.WindowAbove(self.own.hwnd, self.own.pid, (0, 55, 400, 200))
+        self.over = lambda hwnd, area: gw.Stack(self.game.client, (resting,))
+        self.at = lambda x, y: self.own if y >= 55 else gw.TopWindow(self.game.hwnd, self.game.pid)
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        path, message = self._run(target, {0: WHOLE, 1: [WHOLE[1]], 2: [WHOLE[1]]})
+        self.assertEqual(message, f"Score banner saved: {target.file_name} (cut: another window covered part of it)")
+        from PySide6.QtGui import QImage
+        saved = QImage(str(path))
+        self.assertEqual((saved.width(), saved.height()), (192, 47))  # the band, y 8..62, cut at the window's top
+        grabs = self._log_grabs()
+        self.assertTrue(grabs[0].endswith("matched the score, kept, cut to the part no other window covered"))
+        self.assertTrue(all(line.endswith("matched the score") for line in grabs[1:]))
+
+    def test_a_whole_banner_trimmed_at_its_side_is_kept_before_a_half_drawn_one(self):
+        """A window beside the banner takes two pixels of the whole
+        banner's padding; the banner then draws out, and the half-drawn
+        one's narrower band is not reached. The whole one stays kept."""
+        import game_window as gw
+        beside = gw.WindowAbove(0xB0B, 99999, (294, 0, 400, 200))
+        self.over = lambda hwnd, area: gw.Stack(self.game.client, (beside,))
+        self.at = lambda x, y: (gw.TopWindow(0xB0B, 99999) if x >= 294
+                                else gw.TopWindow(self.game.hwnd, self.game.pid))
+        drawing_out = [OcrLine("COMPLETED: MAELSTR", 50, 20, 60, 12),
+                       OcrLine("Final Score 557196 Total Time", 30, 40, 70, 10)]
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        path, message = self._run(target, {0: WHOLE, 1: drawing_out, 2: drawing_out})
+        self.assertEqual(message, f"Score banner saved: {target.file_name} (cut: another window covered part of it)")
+        from PySide6.QtGui import QImage
+        saved = QImage(str(path))
+        self.assertEqual((saved.width(), saved.height()), (190, 54))  # the band, 104..296 on the screen, cut at 294
+        grabs = self._log_grabs()
+        self.assertTrue(grabs[0].endswith("matched the score, kept, cut to the part no other window covered"))
+        self.assertTrue(all(line.endswith("matched the score") for line in grabs[1:]))  # nothing over those
+
+    def test_a_whole_banner_is_kept_before_one_a_window_took_part_of_though_that_reads_more(self):
+        """The first grab is whole, with the vitality bonus not read; then a
+        window lies over the banner's left end, and what shows beside it
+        reads the bonus too. The later grabs are the more complete by what
+        was read, and the whole one stays kept."""
+        import game_window as gw
+        rounds = []
+
+        def find():
+            rounds.append(1)
+            return self.game
+
+        self.find = find
+        cover = gw.WindowAbove(0xB0B, 99999, (0, 0, 150, 200))
+        self.over = lambda hwnd, area: gw.Stack(self.game.client, (cover,) if len(rounds) > 1 else ())
+        self.at = lambda x, y: (gw.TopWindow(0xB0B, 99999) if len(rounds) > 1 and x < 150
+                                else gw.TopWindow(self.game.hwnd, self.game.pid))
+        first = [WHOLE[0], OcrLine("Final Score 557196 Total Time 44:10 Vitality Bonus", 30, 40, 150, 10)]
+        beside = [OcrLine("ETED: MAELSTROM ARENA (VETERAN)", 75, 20, 115, 12),
+                  OcrLine("re 557196 Total Time 44:10 Vitality Bonus 11000", 75, 40, 105, 10)]
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        path, message = self._run(target, {0: first, 1: beside, 2: beside})
+        self.assertEqual(message, f"Score banner saved: {target.file_name}")
+        from PySide6.QtGui import QImage
+        saved = QImage(str(path))
+        self.assertEqual((saved.width(), saved.height()), (192, 54))
+        grabs = self._log_grabs()
+        self.assertTrue(grabs[0].endswith("matched the score, kept"))
+        self.assertTrue(all(line.endswith("matched the score, part of the banner under another window")
+                            for line in grabs[1:]))
+
+    def test_a_window_over_the_title_and_another_in_the_padding_is_a_banner_that_lost_its_title(self):
+        """No title read, a window over the title's place, and another
+        window trimming the stats row's padding: the title's place is asked
+        about although the band was cut already."""
+        import game_window as gw
+        from gui import banner_burst
+        seen = []
+        real = banner_burst._better
+        over_title = gw.WindowAbove(0xB0B, 99999, (0, 0, 400, 34))
+        below = gw.WindowAbove(0xB0C, 99998, (0, 52, 400, 200))
+        self.over = lambda hwnd, area: gw.Stack(self.game.client, (over_title, below))
+        self.at = lambda x, y: (gw.TopWindow(0xB0B, 99999) if y < 34 or y >= 52
+                                else gw.TopWindow(self.game.hwnd, self.game.pid))
+        _FakeSession.EVERY_ROUND = [WHOLE[1]]
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        with patch.object(banner_burst, "_better", lambda new, old: seen.append((new, old)) or real(new, old)):
+            _path, message = self._run(target, {})
+        self.assertIn("(cut: another window covered part of it)", message)
+        self.assertTrue(seen)
+        self.assertTrue(all(new.judged.lost and old.judged.lost for new, old in seen))
+        # the part of the title's place under the window, (104, 10) to (296, 34) on the screen, was asked about
+        self.assertIn(bc.probe_points((104, 10, 296, 34))[0], self.asked)
 
     def test_a_window_over_the_title_alone_is_a_cut_banner(self):
         """Another window lies over the banner's title and ends above the

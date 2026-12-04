@@ -127,10 +127,16 @@ A covered part that holds the verified point itself cannot be cut out (a
 window see-through there and solid elsewhere): it stays in the picture, which
 is said to have a window over it (COVER_LEFT, said before a cut made
 elsewhere in the same picture). Of the first verified grab and its
-follow-ups, one with nothing over the banner is preferred to one that was
-cut, a cut one to one with a window left in it, then one with its title to
-one without. banner.log and the status bar say when a banner was cut or has
-a window left in it. A click-through overlay is not among the windows asked
+follow-ups the one kept is chosen in this order (banner_burst._better): one
+with no window left in it; one whose banner lost nothing to a window, or
+only the band's padding (the band without it, crop_rect's *padded*, is
+still whole), before one that lost more; one with its title before one
+without; the more complete; and of two as complete, the uncut one. A cut
+alone does not decide, because each grab's cover is judged over its own
+band and a grab without its title has a smaller one: a window resting just
+under the stats row trims every whole banner and misses a title-less one.
+banner.log and the status bar say when a banner was cut or has a window left
+in it. A click-through overlay is not among the windows asked
 about (stack_over leaves those out, as the question of which window is on top
 looks through them): what such a window draws over the banner cannot be told
 from the windows and stays in the picture.
@@ -485,11 +491,14 @@ def banner_lines(lines: Sequence[OcrLine], stats_index: int) -> list[int]:
 
 
 def crop_rect(lines: Sequence[OcrLine], stats_index: int, width: int, height: int,
-              centre_x: int | None = None) -> tuple[int, int, int, int]:
+              centre_x: int | None = None, padded: bool = True) -> tuple[int, int, int, int]:
     """The band to keep, in the image's pixels: the stats line and the title
     line(s) within TITLE_REACH above it, padded, and made symmetric about
     *centre_x*, the banner's centre line (by default the image's middle,
-    which region_rect makes the screen's), clamped to the image."""
+    which region_rect makes the screen's), clamped to the image. With
+    *padded* False, the same band without its padding, the banner's own
+    extent: by it the burst tells a cut that took padding alone from one
+    that took part of the banner (issue #266)."""
     stats = lines[stats_index]
     x0, y0, x1, y1 = stats.x, stats.y, stats.right, stats.bottom
     for i in title_lines(lines, stats_index):
@@ -498,10 +507,11 @@ def crop_rect(lines: Sequence[OcrLine], stats_index: int, width: int, height: in
         x1, y1 = max(x1, line.right), max(y1, line.bottom)
     band_w, band_h = x1 - x0, y1 - y0
     centre = width // 2 if centre_x is None else int(centre_x)
-    half = max(centre - x0, x1 - centre) + int(band_w * PAD_SIDE)
+    pad_side, pad_vertical = (int(band_w * PAD_SIDE), int(band_h * PAD_VERTICAL)) if padded else (0, 0)
+    half = max(centre - x0, x1 - centre) + pad_side
     x0, x1 = centre - half, centre + half
-    y0 -= int(band_h * PAD_VERTICAL)
-    y1 += int(band_h * PAD_VERTICAL)
+    y0 -= pad_vertical
+    y1 += pad_vertical
     x0, y0 = max(0, x0), max(0, y0)
     x1, y1 = min(width, x1), min(height, y1)
     return x0, y0, max(1, x1 - x0), max(1, y1 - y0)
