@@ -7,29 +7,36 @@ main window, one at a time, started the moment the engine reports END_TRIAL
 (on_trial_result), before the fight that carries the result is finalized:
 END_COMBAT trails a successful END_TRIAL by up to six seconds on the real logs,
 and the banner is on screen for ten. All the work runs on the burst's thread:
-it finds the game's window (game_window.find_game_window, looked for again
-each second until it is there), opens a Desktop Duplication reader for the
-game's monitor alone (desktop_duplication; a lost desktop, a mode or HDR
-switch, is reopened once), and once a second until END_TRIAL's own time plus
-45 s (banner_capture.burst_seconds) grabs that monitor, converts the frame
+once a second until END_TRIAL's own time plus 45 s
+(banner_capture.burst_seconds) it finds the game's window
+(game_window.find_game_window: every second, because the window can be
+minimised and come back, be moved, or change monitor while the burst runs),
+keeps a Desktop Duplication reader open for the game's monitor alone
+(desktop_duplication; a lost desktop, a mode or HDR switch, is reopened once,
+and a game on another monitor than a second ago gets that monitor's reader),
+notes what lies over the part of the window it will read
+(game_window.stack_over), grabs the monitor, converts the frame
 (frame_to_image), cuts the top-centre of the game's client area
-(banner_capture.game_region), writes it as a PNG in a temporary folder, reads
-it with the Windows recognition (one PowerShell process for the whole burst)
-and verifies it: the run's score on a line that lies where the game's window
-is on top (banner_capture.verify_on_screen, game_window.window_at; the app's
-own result strip shows the same score, issue #261). The UI thread only takes
-part when the game's monitor cannot be duplicated (a remote session),
-grabbing that screen through Qt's QScreen, which must be used from the UI
-thread, and handing the images to the thread. The first verified grab is
+(banner_capture.game_region), writes it as a PNG in a temporary folder and
+reads it with the Windows recognition (one PowerShell process for the whole
+burst). It then verifies the grab: the run's score on a line that lies where
+the game's window is on top (banner_capture.verify_on_screen,
+game_window.window_at; the app's own result strip shows the same score, issue
+#261), and only if what lies over the game is the same after the read as
+before the grab, so the answer is about the picture that was read. The UI
+thread only takes part when the game's monitor cannot be duplicated (a remote
+session), grabbing that screen through Qt's QScreen, which must be used from
+the UI thread, and handing each picture to the thread with the window and
+what lay over it at that moment. The first verified grab is
 followed by banner_capture.FOLLOW_UP_GRABS more, a second apart, for a banner
 still drawing in; the most complete verified one
 (banner_capture.more_complete) is then cut out of its PNG, symmetric about
 the game window's centre line, and saved under the run's name in the banner
 folder. A burst that runs out with nothing verified, or with no game window
 found, ends with nothing kept, and the reasons the thread noted (no
-duplication, a lost monitor, the score read in another window) go into the
-status-bar line. Every outcome, a cancelled burst's too, is written to
-banner.log with the game's window as found and a line per grab
+duplication, a lost monitor, the score read outside the game's window) go
+into the status-bar line. Every outcome, a cancelled burst's too, is written
+to banner.log with the game's window as last found and a line per grab
 (banner_capture.burst_log_text).
 The thread holds frames, images, paths and text, never a widget, so nothing of
 Qt's widgets is touched off the UI thread (the rule of issue #18); the burst
@@ -163,6 +170,38 @@ def screen_showing(monitor: tuple[int, int, int, int]):
     return None
 
 
+def read_area(game: gw.GameWindow) -> tuple[int, int, int, int] | None:
+    """The rectangle on the screen that is read of *game*'s window
+    (banner_capture.game_region, for a picture of its whole monitor), None
+    when the top of the window is off its monitor."""
+    left, top, right, bottom = game.monitor
+    part = bc.game_region(game.client, game.monitor, right - left, bottom - top)
+    if part is None:
+        return None
+    x, y, w, h, _centre = part
+    return left + x, top + y, left + x + w, top + y + h
+
+
+def stack_before(game: gw.GameWindow) -> gw.Stack | None:
+    """What lies over the part of *game*'s window that is read, taken just
+    before a grab (game_window.stack_over); None when nothing is read or
+    the window is not on screen."""
+    area = read_area(game)
+    return gw.stack_over(game.hwnd, area) if area is not None else None
+
+
+@dataclass
+class _Grab:
+    """One picture of the game's monitor to read: where it came from, its
+    frame for banner.log, the picture, the game's window as it lay when the
+    picture was taken, and what lay over it just before (stack_before)."""
+    source: str
+    frame: str
+    image: QImage
+    game: gw.GameWindow
+    before: gw.Stack | None
+
+
 @dataclass
 class _Candidate:
     """A verified grab: how complete (banner_capture.completeness), its
@@ -185,7 +224,7 @@ class _Worker(QThread):
     rejected = Signal(str)                    # path: nothing of the run on it, or not in the game's window
     failed = Signal(str)                      # the recognition is unavailable or died
     exhausted = Signal()                      # the time ran out, nothing verified
-    fallback_needed = Signal(object)          # the game's monitor does not duplicate: grab it through Qt
+    fallback_needed = Signal()                # the game's monitor does not duplicate: grab it through Qt
 
     def __init__(self, target: bc.BannerTarget, temp: Path, seconds: float, parent=None):
         super().__init__(parent)
@@ -196,17 +235,28 @@ class _Worker(QThread):
         self.records: list[bc.GrabRecord] = []  # every grab read, for banner.log
         self.kept: int | None = None            # the record of the grab kept
         self.grabs = 0
-        self.game: gw.GameWindow | None = None  # the game's window, once found
+        # The game's window as this second's look found it, None while it is
+        # not on screen, and whether its monitor is grabbed through Qt: the
+        # UI thread reads both for the Qt grabs
+        self.game: gw.GameWindow | None = None
+        self.through_qt = False
+        self.seen: gw.GameWindow | None = None  # the window as last found, for banner.log
         self.looks = 0                          # the rounds that looked for it
-        self.found_at_s = 0.0                   # when it was found, after END_TRIAL's own time
-        self.elsewhere = 0                      # grabs whose matching line lay in another window
-        self._images: queue.Queue[tuple[str, QImage]] = queue.Queue()
+        self.found_at_s = 0.0                   # when it was first found, after END_TRIAL's own time
+        self.elsewhere = 0                      # grabs whose matching line did not count
+        self._grabs: queue.Queue[_Grab] = queue.Queue()
         self._stop = threading.Event()
         self._session: bc.OcrSession | None = None
 
-    def submit_image(self, source: str, image: QImage) -> None:
-        """A screen image grabbed on the UI thread (the Qt fallback)."""
-        self._images.put((source, image))
+    def submit_grab(self, grab: _Grab) -> None:
+        """A picture of the game's screen grabbed on the UI thread (the Qt
+        fallback)."""
+        self._grabs.put(grab)
+
+    def note(self, text: str) -> None:
+        """A reason for the status-bar line, once however often it recurs."""
+        if text not in self.notes:
+            self.notes.append(text)
 
     def stop(self) -> None:
         self._stop.set()
@@ -225,8 +275,8 @@ class _Worker(QThread):
         except bc.OcrError as exc:
             self.failed.emit(str(exc))
             return
-        source: _Source | None = None  # the game's monitor, once its window is found
-        fallback_asked = False
+        source: _Source | None = None  # the reader of the game's monitor
+        monitor = ""                   # the monitor the reader, or the Qt grab, was chosen for
         deadline = time.monotonic() + self._seconds
         best: _Candidate | None = None
         follow_ups = 0
@@ -235,31 +285,36 @@ class _Worker(QThread):
             while not self._stop.is_set():
                 started = time.monotonic()
                 at_s = time.time() - self._target.ended_epoch
-                if self.game is None and self._look(at_s):
-                    source = self._open_source(self.game)
-                images = []
-                if self.game is not None:
+                game = self._look(at_s)
+                grabs: list[_Grab] = []
+                if game is not None:
+                    if game.monitor_name != monitor:
+                        # First found, or moved to another monitor since
+                        if source is not None:
+                            source.close()
+                        monitor = game.monitor_name
+                        source = self._open_source(game)
+                        self._grab_through_qt(source is None)
                     if source is not None:
+                        before = stack_before(game)
                         image = source.grab()
                         if image is not None:
-                            images.append((source.name, f"{source.last_format} {image.width()}x{image.height()}",
-                                           image))
+                            grabs.append(_Grab(source.name, f"{source.last_format} {image.width()}x{image.height()}",
+                                               image, game, before))
                         if source.dead:
                             source = None
-                    if source is None and not fallback_asked:
-                        self.notes.append("grabbing through Qt")
-                        self.fallback_needed.emit(self.game.monitor)
-                        fallback_asked = True
-                    while True:
-                        try:
-                            name, image = self._images.get_nowait()
-                        except queue.Empty:
-                            break
-                        images.append((name, f"qt {image.width()}x{image.height()}", image))
-                for i, (name, frame, image) in enumerate(images):
+                            self._grab_through_qt(True)
+                while True:
+                    try:
+                        grab = self._grabs.get_nowait()
+                    except queue.Empty:
+                        break
+                    if self.through_qt:
+                        grabs.append(grab)
+                for i, grab in enumerate(grabs):
                     if self._stop.is_set():
                         return
-                    over, found = self._read(n, i, at_s, name, frame, image)
+                    over, found = self._read(n, i, at_s, grab)
                     if over:
                         return
                     if found is not None and (best is None or bc.more_complete(found.rank, best.rank)):
@@ -282,7 +337,7 @@ class _Worker(QThread):
                 self.verified.emit(best.path, best.lines, best.index, best.how, best.centre)
             else:
                 if self.elsewhere:
-                    self.notes.append(f"the run's score or time was read in another window in {self.elsewhere} grabs")
+                    self.note(f"the run's score or time was read outside the game's window in {self.elsewhere} grabs")
                 self.exhausted.emit()
         finally:
             if source is not None:
@@ -291,25 +346,28 @@ class _Worker(QThread):
                 self._session.close()
                 self._session = None
 
-    def _look(self, at_s: float) -> bool:
-        """Look for the game's window: True once it is found."""
+    def _look(self, at_s: float) -> gw.GameWindow | None:
+        """Look for the game's window, every round: it can be minimised and
+        come back, be moved or resized, or change monitor during the burst.
+        The window an earlier round took is taken again while it is there."""
         self.looks += 1
         try:
-            game = gw.find_game_window()
+            game = gw.find_game_window(prefer=self.seen.hwnd if self.seen is not None else 0)
         except (OSError, AttributeError) as exc:  # a user32 or kernel32 entry point missing, or failing
-            if self.looks == 1:
-                self.notes.append(f"the window lookup failed ({exc})")
-            return False
-        if game is None:
-            return False
-        self.game, self.found_at_s = game, at_s
-        return True
+            self.note(f"the window lookup failed ({exc})")
+            game = None
+        if game is not None:
+            if self.seen is None:
+                self.found_at_s = at_s
+            self.seen = game
+        self.game = game
+        return game
 
     def window_line(self) -> str:
-        """banner.log's line on the game's window; '' for a burst that never
-        looked (no recognition)."""
-        if self.game is not None:
-            return f"Game window: {self.game.describe()}; found at {self.found_at_s:+.1f} s"
+        """banner.log's line on the game's window, as it was last found; ''
+        for a burst that never looked (no recognition)."""
+        if self.seen is not None:
+            return f"Game window: {self.seen.describe()}; found at {self.found_at_s:+.1f} s"
         return f"Game window: none found in {self.looks} looks" if self.looks else ""
 
     def _open_source(self, game: gw.GameWindow) -> _Source | None:
@@ -318,26 +376,34 @@ class _Worker(QThread):
         try:
             outputs = dd.list_outputs()
         except (OSError, AttributeError, RuntimeError) as exc:  # the DXGI entry points missing, or failing
-            self.notes.append(f"desktop duplication unavailable ({exc})")
+            self.note(f"desktop duplication unavailable ({exc})")
             return None
         for info in outputs:
             if info.device_name == game.monitor_name:
                 source = _Source(info, self.notes)
                 return None if source.dead else source
-        self.notes.append(f"{game.monitor_name} is not an output desktop duplication lists")
+        self.note(f"{game.monitor_name} is not an output desktop duplication lists")
         return None
 
-    def _read(self, n: int, i: int, at_s: float, source: str, frame: str,
-              image: QImage) -> tuple[bool, _Candidate | None]:
+    def _grab_through_qt(self, wanted: bool) -> None:
+        """Have the UI thread grab the game's screen through Qt, or stop."""
+        self.through_qt = wanted
+        if wanted:
+            self.note("grabbing through Qt")
+            self.fallback_needed.emit()
+
+    def _read(self, n: int, i: int, at_s: float, grab: _Grab) -> tuple[bool, _Candidate | None]:
         """The game's part of one grab written, read, verified and recorded:
         (whether the burst is over, the recognition having died; the grab
         when it verified)."""
-        game = self.game
+        game, image = grab.game, grab.image
+        left, top, right, bottom = game.monitor
+        if (image.width(), image.height()) != (right - left, bottom - top):
+            self.note("a grab was not the size of the game's monitor")
+            return False, None
         part = bc.game_region(game.client, game.monitor, image.width(), image.height())
         if part is None:
-            note = "the top of the game's window is off its monitor"
-            if note not in self.notes:
-                self.notes.append(note)
+            self.note("the top of the game's window is off its monitor")
             return False, None
         x, y, w, h, centre = part
         path = self._temp / f"grab-{n:02d}-{i}.png"
@@ -350,16 +416,23 @@ class _Worker(QThread):
                 self.failed.emit(str(exc))
             self._stop.set()
             return True, None
-        left, top = game.monitor[0] + x, game.monitor[1] + y  # the part's corner on the screen
+        area = (left + x, top + y, left + x + w, top + y + h)  # the part on the screen
+        after: list[gw.Stack | None] = []  # what lies over the game now, asked for at the first line that matches
 
         def owner(line: bc.OcrLine) -> str:
-            on_top = gw.window_at(left + line.x + line.w // 2, top + line.y + line.h // 2)
+            if not after:
+                after.append(gw.stack_over(game.hwnd, area))
+            stack = after[0]
+            if stack is None or stack != grab.before or stack.client != game.client:
+                return bc.IN_FLUX  # the grab may show another arrangement than the one asked about
+            on_top = gw.window_at(area[0] + line.x + line.w // 2, area[1] + line.y + line.h // 2)
             if on_top is not None and on_top.hwnd == game.hwnd:
                 return bc.IN_GAME
             return bc.IN_OWN if on_top is not None and on_top.pid == os.getpid() else bc.IN_OTHER
 
         found, elsewhere = bc.verify_on_screen(lines, self._target, owner)
-        self.records.append(bc.GrabRecord(at_s, source, frame, lines, found[1] if found else None, elsewhere))
+        self.records.append(bc.GrabRecord(at_s, grab.source, grab.frame, lines, found[1] if found else None,
+                                          elsewhere))
         if found is None:
             if elsewhere:
                 self.elsewhere += 1
@@ -390,7 +463,6 @@ class BannerBurst(QObject):
         self._acted = 0.0
         self._seconds = float(bc.BURST_MIN_SECONDS)
         self._done = False
-        self._qt_monitor: tuple[int, int, int, int] | None = None  # the game's, for the Qt grabs
         self._timer = QTimer(self)  # the Qt fallback's grabs, on the UI thread
         self._timer.setInterval(bc.BURST_INTERVAL_MS)
         self._timer.timeout.connect(self._qt_tick)
@@ -428,29 +500,36 @@ class BannerBurst(QObject):
             self._worker = None
         self._cleanup()
 
-    @Slot(object)
-    def _start_qt_fallback(self, monitor) -> None:
-        """Grab the game's *monitor* (its rectangle, from the thread)
-        through Qt, once a second."""
+    @Slot()
+    def _start_qt_fallback(self) -> None:
+        """Grab the game's screen through Qt, once a second: the thread
+        asked, its monitor does not duplicate."""
         if self._done:
             return
-        self._qt_monitor = tuple(monitor)
         self._timer.start()
         self._qt_tick()
 
     @Slot()
     def _qt_tick(self) -> None:
-        # Until the thread reports: it keeps the burst's time and its
-        # follow-up grabs
-        if self._done or self._worker is None or self._qt_monitor is None:
+        # Until the thread reports, or reads the game's monitor itself
+        # again: it keeps the burst's time and its follow-up grabs
+        worker = self._worker
+        if self._done or worker is None or not worker.through_qt:
             self._timer.stop()
             return
-        screen = screen_showing(self._qt_monitor)
-        if screen is None:
+        game = worker.game  # as the thread's look of this second found it
+        if game is None:
             return
+        screen = screen_showing(game.monitor)
+        if screen is None:
+            worker.note(f"Qt shows no screen where the game's monitor is {game.monitor}")
+            return
+        before = stack_before(game)
         pixmap = screen.grabWindow(0)
         if not pixmap.isNull():
-            self._worker.submit_image(f"Qt {screen.name()}", pixmap.toImage())
+            image = pixmap.toImage()
+            worker.submit_grab(_Grab(f"Qt {screen.name()}", f"qt {image.width()}x{image.height()}", image,
+                                     game, before))
 
     @Slot(str, object, int, str, int)
     def _on_verified(self, path: str, lines, index: int, how: str, centre: int) -> None:
@@ -480,7 +559,7 @@ class BannerBurst(QObject):
     @Slot()
     def _on_exhausted(self) -> None:
         worker = self._worker
-        if worker is not None and worker.game is None:
+        if worker is not None and worker.seen is None:
             self._finish(None, "Score banner: the game's window was not found on screen; nothing kept")
             return
         self._finish(None, f"Score banner: the score was not seen in the game's window in {self.rejected} grabs;"

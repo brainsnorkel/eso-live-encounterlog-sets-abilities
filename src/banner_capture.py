@@ -32,10 +32,14 @@ both state the same facts. So the burst finds the game's window
 top-centre of the game's client area (game_region), and asks for each line
 that would verify which window is on top at the line's middle
 (game_window.window_at): a line in any other window, the app's own or another
-program's, does not verify, and banner.log says where it was read. With no
-game window the burst keeps nothing and never reads another monitor instead
-(Chris, 2026-12-04). It looks for the window again each second for as long as
-it would have grabbed, since a minimised game can come back.
+program's, does not verify, and banner.log says where it was read. The answer
+has to hold for the moment of the grab, which is a few tenths of a second
+before the line's place is known, so what lies over the game is noted before
+the grab and again after the read (game_window.stack_over) and a grab counts
+only when nothing moved in between. With no game window the burst keeps
+nothing and never reads another monitor instead (Chris, 2026-12-04). It looks
+for the window again every second, since a minimised game can come back and
+a game in a window can be moved.
 
 When the banner comes (issue #183): it waits in the game's announcement queue
 behind higher priorities (champion points, experience, objectives, quest
@@ -118,6 +122,7 @@ __all__ = [
     "BURST_MIN_SECONDS",
     "BURST_UNTIL_S",
     "FOLLOW_UP_GRABS",
+    "IN_FLUX",
     "IN_GAME",
     "IN_OTHER",
     "IN_OWN",
@@ -344,6 +349,12 @@ def verify(lines: Sequence[OcrLine], target: BannerTarget) -> tuple[int, str] | 
 IN_GAME = "game"
 IN_OWN = "own"
 IN_OTHER = "other"
+IN_FLUX = "flux"
+_READ_WHERE = {
+    IN_OWN: "in ESO Log Tail's own window",
+    IN_OTHER: "in another program's window",
+    IN_FLUX: "while the windows over the game were changing",
+}
 
 
 def verify_on_screen(lines: Sequence[OcrLine], target: BannerTarget, owner) -> tuple[tuple[int, str] | None, str]:
@@ -351,17 +362,18 @@ def verify_on_screen(lines: Sequence[OcrLine], target: BannerTarget, owner) -> t
     text is *target*'s, the first that lies in the game's window proves the
     picture is the run's banner. *owner* says whose window a line lies in:
     IN_GAME, IN_OWN (ESO Log Tail's, whose result strip shows the same score
-    and time) or IN_OTHER. Returns (the line's index and how, or None; and,
-    when nothing verified although a line's text matched, where that line
-    was read, for banner.log, else '')."""
+    and time), IN_OTHER, or IN_FLUX when it cannot be told, the windows over
+    the game having moved between the grab and its reading. Returns (the
+    line's index and how, or None; and, when nothing verified although a
+    line's text matched, where that line was read, for banner.log, else
+    '')."""
     elsewhere = ""
     for index, how in matches(lines, target):
         where = owner(lines[index])
         if where == IN_GAME:
             return (index, how), ""
         if not elsewhere:
-            window = "ESO Log Tail's own window" if where == IN_OWN else "another program's window"
-            elsewhere = f"the {how} was read in {window}"
+            elsewhere = f"the {how} was read {_READ_WHERE.get(where, _READ_WHERE[IN_OTHER])}"
     return None, elsewhere
 
 

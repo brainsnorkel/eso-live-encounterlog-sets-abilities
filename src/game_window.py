@@ -14,18 +14,20 @@ the capture is tied to the game's window instead: only its monitor is read,
 only the top-centre of its client area, and a line proves the banner only
 where the game is the window on top.
 
-Which window (find_game_window): a visible top-level window, not minimised,
-of class EsoClientWndClass, whose program is eso64.exe (measured 2026-11-21 on
-the Steam install: a borderless popup, style 0x94000000, its client area the
-whole monitor). The class is looked at first, so the program's name is read
-for a handful of windows at most; a name that cannot be read passes on the
-class alone. A game in exclusive fullscreen that is alt-tabbed away is
-minimised, so it is not found, which is right: it is not on screen. With two
-clients running (live and the test server are both eso64.exe) the foreground
-one is taken, else the first found, which is the topmost: EnumWindows goes
-down the Z order (Chris, 2026-12-04). With no window found the burst keeps
-nothing, and does not fall back to reading every monitor, so nothing off
-another monitor can be saved or logged (Chris, 2026-12-04).
+Which window (find_game_window): a visible top-level window, not minimised
+and not cloaked (on another virtual desktop), of class EsoClientWndClass,
+whose program is eso64.exe (measured 2026-11-21 on the Steam install: a
+borderless popup, style 0x94000000, its client area the whole monitor). The
+class is looked at first, so the program's name is read for a handful of
+windows at most; a name that cannot be read passes on the class alone. A game
+in exclusive fullscreen that is alt-tabbed away is minimised, so it is not
+found, which is right: it is not on screen. With two clients running (live
+and the test server are both eso64.exe) the foreground one is taken, else the
+first found, which is the topmost: EnumWindows goes down the Z order (Chris,
+2026-12-04); a burst that has taken one keeps it while it is there (*prefer*).
+With no window found the burst keeps nothing, and does not fall back to
+reading every monitor, so nothing off another monitor can be saved or logged
+(Chris, 2026-12-04).
 
 Where it lies: the monitor is the one Windows gives for the window
 (MonitorFromWindow, the nearest), named as GetMonitorInfo names it
@@ -33,16 +35,35 @@ Where it lies: the monitor is the one Windows gives for the window
 (desktop_duplication.OutputInfo.device_name), so the burst opens that output
 alone. The client area's rectangle on the screen gives the part to read
 (banner_capture.game_region): the banner is centred on the game's own middle,
-not the screen's, when the game runs in a window.
+not the screen's, when the game runs in a window. The burst asks again every
+second, so a game that is moved, resized or put on the other monitor during
+the 45 s is read where it is.
 
 Which window is on top (window_at): WindowFromPoint, then that window's root.
 It answers with the window a click at the point would reach, so it looks
 through click-through overlays (layered, transparent windows drawn over a
-game), which do not hide a banner either. It is asked after the grab has been
-read, a few tenths of a second after the grab was taken, so a window that
-left the banner's place within that time is not seen; one that is still
-there is, which is the case of the app brought to the front over the game on
-a single monitor, a stream's preview or a browser.
+game), which do not hide a banner either. A *disabled* top-level window is
+still the answer, which matters because Qt disables a window for as long as a
+modal dialog of its own is open (ESO Log Tail's, with Settings open): the
+documentation's "does not retrieve a handle to a hidden or disabled window"
+holds for child windows, whose point goes to their parent. Measured
+2026-12-04 on Windows 11, for a plain popup and for a Qt main window under its
+own modal dialog, and kept true by a test on a real window
+(tests/unit/test_game_window.py).
+
+When it is asked: the answer is wanted for the moment of the grab, and the
+line's place is only known once the grab has been read, a few tenths of a
+second later. A window that left the banner's place in between (the player
+clicking back into the game with the app's strip in the grab) would not be
+seen. So what lies over the game is listed (stack_over: down the Z order to
+the game's window, the windows that are visible, not minimised, not cloaked
+and not click-through, with their rectangles) before the grab and again
+after the read, and a line counts only when the two are equal: the same
+windows over the game, in the same order and places, and the game's client
+area unmoved. Two gaps are left, each a fraction of a second wide and each
+needing a window that shows the run's own score just then: the picture can be
+one screen refresh older than the first list, and a window that came after
+the first list and went before the second is in the picture and in neither.
 
 All rectangles and points are physical pixels, as DXGI's are: each call runs
 with the thread set per-monitor DPI aware, whatever the process is. Everything
@@ -59,7 +80,8 @@ import sys
 from ctypes import wintypes
 from dataclasses import dataclass
 
-__all__ = ["GAME_PROGRAM", "GAME_WINDOW_CLASS", "GameWindow", "TopWindow", "find_game_window", "window_at"]
+__all__ = ["GAME_PROGRAM", "GAME_WINDOW_CLASS", "GameWindow", "Stack", "TopWindow", "WindowAbove",
+           "find_game_window", "stack_over", "window_at"]
 
 GAME_WINDOW_CLASS = "EsoClientWndClass"
 GAME_PROGRAM = "eso64.exe"
@@ -68,6 +90,9 @@ _MONITOR_DEFAULTTONEAREST = 2
 _GA_ROOT = 2
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _DPI_PER_MONITOR_AWARE_V2 = -4
+_GWL_EXSTYLE = -20
+_WS_EX_TRANSPARENT = 0x00000020
+_DWMWA_CLOAKED = 14
 
 Rect = tuple[int, int, int, int]  # left, top, right, bottom
 
@@ -99,6 +124,25 @@ class TopWindow:
     pid: int
 
 
+@dataclass(frozen=True)
+class WindowAbove:
+    """A top-level window above the game's in the Z order: its handle and
+    process, and its rectangle on the screen."""
+    hwnd: int
+    pid: int
+    rect: Rect
+
+
+@dataclass(frozen=True)
+class Stack:
+    """What lies over the game's window at one moment: the game's client
+    area on the screen and the windows above it that meet the area asked
+    about, topmost first. Two that are equal mean nothing over the game
+    moved in between."""
+    client: Rect
+    above: tuple[WindowAbove, ...]
+
+
 class _MONITORINFOEXW(ctypes.Structure):
     _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT), ("rcWork", wintypes.RECT),
                 ("dwFlags", wintypes.DWORD), ("szDevice", wintypes.WCHAR * 32)]
@@ -122,6 +166,8 @@ def _windows():
                 "EnumWindows": (bool_, [enum_proc, wintypes.LPARAM]),
                 "IsWindowVisible": (bool_, [wintypes.HWND]),
                 "IsIconic": (bool_, [wintypes.HWND]),
+                "GetWindowRect": (bool_, [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]),
+                "GetWindowLongW": (wintypes.LONG, [wintypes.HWND, ctypes.c_int]),
                 "GetClassNameW": (ctypes.c_int, [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]),
                 "GetWindowThreadProcessId": (dword, [wintypes.HWND, ctypes.POINTER(dword)]),
                 "GetForegroundWindow": (wintypes.HWND, []),
@@ -146,7 +192,15 @@ def _windows():
         setter = getattr(user32, "SetThreadDpiAwarenessContext", None)
         if setter is not None:
             setter.restype, setter.argtypes = handle, [handle]
-        _api = (user32, kernel32, enum_proc, setter)
+        # Whether a window is cloaked (shown as visible, drawn nowhere: on
+        # another virtual desktop, a suspended app); without DWM none is
+        try:
+            attribute = ctypes.WinDLL("dwmapi").DwmGetWindowAttribute
+            attribute.restype = ctypes.c_long
+            attribute.argtypes = [wintypes.HWND, dword, ctypes.c_void_p, dword]
+        except (OSError, AttributeError):
+            attribute = None
+        _api = (user32, kernel32, enum_proc, setter, attribute)
     return _api
 
 
@@ -211,33 +265,54 @@ def _monitor(user32, hwnd: int) -> tuple[str, Rect] | None:
     return info.szDevice, (r.left, r.top, r.right, r.bottom)
 
 
-def _choose(candidates: list[int], foreground: int) -> int:
+def _cloaked(attribute, hwnd: int) -> bool:
+    """Whether DWM draws the window nowhere although it counts as visible."""
+    if attribute is None:
+        return False
+    value = wintypes.DWORD()
+    return attribute(hwnd, _DWMWA_CLOAKED, ctypes.byref(value), ctypes.sizeof(value)) == 0 and bool(value.value)
+
+
+def _z_order(user32, enum_proc, down_to: int = 0) -> list[int]:
+    """The desktop's top-level windows from the top of the Z order, as
+    EnumWindows gives them; with *down_to*, only as far as that window,
+    which is then the last."""
+    handles: list[int] = []
+
+    @enum_proc
+    def collect(hwnd, _lparam):
+        handles.append(hwnd or 0)
+        return hwnd != down_to if down_to else True
+
+    user32.EnumWindows(collect, 0)
+    return handles
+
+
+def _choose(candidates: list[int], foreground: int, prefer: int = 0) -> int:
     """Of several game windows, in the order found (top of the Z order
-    first): the foreground one, else the first."""
+    first): the one already taken (*prefer*), else the foreground one, else
+    the first."""
+    if prefer in candidates:
+        return prefer
     return foreground if foreground in candidates else candidates[0]
 
 
-def find_game_window(window_class: str = GAME_WINDOW_CLASS, program: str = GAME_PROGRAM) -> GameWindow | None:
+def find_game_window(window_class: str = GAME_WINDOW_CLASS, program: str = GAME_PROGRAM,
+                     prefer: int = 0) -> GameWindow | None:
     """The game's window (see the module), None when there is none on
-    screen or off Windows. *window_class* and *program* are the game's; the
-    tests pass a window of their own."""
+    screen or off Windows. *prefer* is the handle of the window an earlier
+    call gave: of two clients it is taken again while it is there.
+    *window_class* and *program* are the game's; the tests pass a window of
+    their own."""
     if sys.platform != "win32":
         return None
-    user32, kernel32, enum_proc, setter = _windows()
+    user32, kernel32, enum_proc, setter, attribute = _windows()
     with _physical_pixels(setter):
-        handles: list[int] = []
-
-        @enum_proc
-        def collect(hwnd, _lparam):
-            handles.append(hwnd or 0)
-            return True
-
-        user32.EnumWindows(collect, 0)
         found: dict[int, tuple[int, str, Rect, str, Rect]] = {}
-        for hwnd in handles:
+        for hwnd in _z_order(user32, enum_proc):
             if not hwnd or not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
                 continue
-            if _class_name(user32, hwnd) != window_class:
+            if _class_name(user32, hwnd) != window_class or _cloaked(attribute, hwnd):
                 continue
             pid = _process_id(user32, hwnd)
             name = _program_name(kernel32, pid)
@@ -250,41 +325,81 @@ def find_game_window(window_class: str = GAME_WINDOW_CLASS, program: str = GAME_
             found[hwnd] = (pid, name, client, *monitor)
         if not found:
             return None
-        hwnd = _choose(list(found), user32.GetForegroundWindow() or 0)
+        hwnd = _choose(list(found), user32.GetForegroundWindow() or 0, prefer)
         pid, name, client, monitor_name, monitor_rect = found[hwnd]
         return GameWindow(hwnd, pid, name, monitor_name, monitor_rect, client)
 
 
-def window_at(x: int, y: int) -> TopWindow | None:
-    """The top-level window on top at the screen point (*x*, *y*), in
-    physical pixels: the root of the window a click there would reach (see
-    the module). None when there is none, or off Windows."""
+def stack_over(hwnd: int, area: Rect) -> Stack | None:
+    """What lies over the window *hwnd* (the game's) now: its client area on
+    the screen, and the top-level windows above it in the Z order whose
+    rectangles meet *area*, topmost first: those that are visible, not
+    minimised, not cloaked and not click-through (window_at looks through
+    those too, and an overlay that follows the pointer would make every
+    answer differ). None when *hwnd* is not on screen itself (closed, hidden
+    or minimised), or off Windows. Taken before a grab and again once it is
+    read, two equal answers mean the grab shows what window_at is then asked
+    about (see the module)."""
     if sys.platform != "win32":
         return None
-    user32, _kernel32, _enum_proc, setter = _windows()
+    user32, _kernel32, enum_proc, setter, attribute = _windows()
+    with _physical_pixels(setter):
+        handles = _z_order(user32, enum_proc, down_to=hwnd)
+        if not handles or handles[-1] != hwnd or not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
+            return None
+        client = _client_rect(user32, hwnd)
+        if client is None:
+            return None
+        above = []
+        rect = wintypes.RECT()
+        for other in handles[:-1]:
+            if not other or not user32.IsWindowVisible(other) or user32.IsIconic(other):
+                continue
+            style = user32.GetWindowLongW(other, _GWL_EXSTYLE)
+            if style & _WS_EX_TRANSPARENT or not user32.GetWindowRect(other, ctypes.byref(rect)):
+                continue
+            if rect.right <= area[0] or rect.left >= area[2] or rect.bottom <= area[1] or rect.top >= area[3]:
+                continue
+            if _cloaked(attribute, other):
+                continue
+            above.append(WindowAbove(other, _process_id(user32, other),
+                                     (rect.left, rect.top, rect.right, rect.bottom)))
+        return Stack(client, tuple(above))
+
+
+def window_at(x: int, y: int) -> TopWindow | None:
+    """The top-level window on top at the screen point (*x*, *y*), in
+    physical pixels: the root of the window a click there would reach, a
+    disabled one included (see the module). None when there is none, or off
+    Windows."""
+    if sys.platform != "win32":
+        return None
+    user32, _kernel32, _enum_proc, setter, _attribute = _windows()
     with _physical_pixels(setter):
         hwnd = user32.WindowFromPoint(wintypes.POINT(int(x), int(y)))
-        if not hwnd:
-            return None
-        root = user32.GetAncestor(hwnd, _GA_ROOT) or hwnd
-        return TopWindow(root, _process_id(user32, root))
+        root = (user32.GetAncestor(hwnd, _GA_ROOT) or hwnd) if hwnd else 0
+        return TopWindow(root, _process_id(user32, root)) if root else None
 
 
 def run_self_test() -> int:
-    """Print the game's window as found, and the window on top at the middle
-    of its client area. Exit code 0 when a game window was found."""
+    """Print the game's window as found, the windows over it, and the window
+    on top at the middle of its client area. Exit code 0 when a game window
+    was found."""
     game = find_game_window()
     if game is None:
         print(f"no visible {GAME_WINDOW_CLASS} window of {GAME_PROGRAM}")
         return 1
     print(f"game window 0x{game.hwnd:X} (process {game.pid}): {game.describe()}")
     print(f"monitor {game.monitor_name} {game.monitor}")
+    _user32, kernel32, _enum_proc, _setter, _attribute = _windows()
+    stack = stack_over(game.hwnd, game.client)
+    for window in stack.above if stack is not None else ():
+        print(f"over it: 0x{window.hwnd:X} {_program_name(kernel32, window.pid) or 'unknown'} {window.rect}")
     left, top, right, bottom = game.client
     top_window = window_at((left + right) // 2, (top + bottom) // 2)
     if top_window is None:
         print("no window at the middle of its client area")
     else:
-        _user32, kernel32, _enum_proc, _setter = _windows()
         whose = "the game's" if top_window.hwnd == game.hwnd else _program_name(kernel32, top_window.pid) or "unknown"
         print(f"on top at its middle: 0x{top_window.hwnd:X}, {whose}")
     return 0
