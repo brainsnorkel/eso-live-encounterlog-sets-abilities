@@ -440,18 +440,42 @@ def mark_taunt_slots(slots: List[dict], taunts: List[dict]) -> None:
 
 # A ZeroRun (ESOLogAnalyzer._note_zero_state, issue #221): a list of when
 # the player's state first read 0, the unit id it was seen on, the player's
-# record, the fields that name the death (a waiting run's), its state, and
-# whether those fields are the hit that first showed the 0
-ZERO_T0, ZERO_UNIT, ZERO_PLAYER, ZERO_FIELDS, ZERO_STATE, ZERO_HIT = range(6)
+# record, the fields that name the death (a waiting run's), its state,
+# whether those fields are the hit that first showed the 0, and whether the
+# player is getting up by their own revive (OWN_REVIVE_ABILITY_IDS, issue
+# #223)
+(ZERO_T0, ZERO_UNIT, ZERO_PLAYER, ZERO_FIELDS, ZERO_STATE, ZERO_HIT,
+ ZERO_OWN_REVIVE) = range(7)
 # Its states: waiting to be counted, a corpse from before the fight, named
 # by a death line, counted from the 0
 ZERO_WAIT, ZERO_OFF, ZERO_LINED, ZERO_COUNTED = "wait", "off", "lined", "counted"
-# Lines that show a corpse at 0 as it is raised or released, where no wait
+# Lines that show a corpse at 0 as it is raised or gets up, where no wait
 # for a death starts: a resurrection's combat results (the target), and the
 # effects and casts of Revive (Death Dialog), Recently Revived, Resurrect,
-# Resurrect Trigger and the Night Market's Wayshrine Revival
+# Resurrect Trigger and both of the Night Market's Wayshrine Revival
 REVIVE_RESULTS = frozenset({"SOUL_GEM_RESURRECTION_ACCEPTED", "RESURRECT"})
-REVIVE_ABILITY_IDS = frozenset({"14644", "14646", "26770", "55406", "260073"})
+REVIVE_ABILITY_IDS = frozenset({"14644", "14646", "26770", "55406", "260059", "260073"})
+# The player's own effects and casts of getting up by themselves, raised by
+# no one (issue #223): Revive (Death Dialog) and Recently Revived, and the
+# Wayshrine Revival pair of the newer zones (the Night Market's). Over 990
+# returns from the dead in 25 split logs, each of these comes only before a
+# return of the player's own, never before an accepted resurrection: those
+# show another player's Resurrect (26770) and the Resurrect Trigger (55406)
+# instead.
+#
+# Revive (Death Dialog) is a revive on the spot, not a release to a
+# wayshrine. Over 401 split logs it is cast 9,600 times at 0 health: the
+# player is first seen with health 3 to 5 s later in 7,115 (the cast takes
+# 4 s), where they fell, and walks from there; a step of 0.05 of the map
+# or more between two sightings at most 2 s apart, a teleport's, follows
+# 158 (1.6%), against 306 of the 7,802 raised by another player (3.9%).
+# Players use it once a fight is decided: 8,944 are cast with the logging
+# player out of combat, and of the 412 inside a fight with a boss the
+# players damaged, 392 fall in its last 5 s (242 wipes, 143 kills) and 5
+# come more than 20 s before its end, all in dungeons. Wayshrine Revival
+# does move the player: 75 of 94 end 0.05 of the map or more from the
+# corpse
+OWN_REVIVE_ABILITY_IDS = frozenset({"14644", "14646", "260059", "260073"})
 
 
 def _corpse_pools(magicka: str, stamina: str) -> bool:
@@ -2077,13 +2101,16 @@ class ESOLogAnalyzer(ListenerMixin):
             # Don't reset to None - we'll reuse the encounter and preserve players
         
         # The players still dead as the last fight ended, should this one
-        # carry that pull on (pull_outcome.TimeDead.carried)
-        carried = ()
+        # carry that pull on (pull_outcome.TimeDead.carried); not those seen
+        # up again between the fights, but those up by their own revive and
+        # seen in no fight since, for the verdict only (issue #223)
+        carried = carried_out = ()
         if (self.current_encounter and self.current_encounter.finalized
                 and self.current_encounter.end_time
                 and entry.timestamp - self.current_encounter.end_time
                 <= pull_outcome.CONTINUE_GAP_S * 1000):
-            carried = self.current_encounter.time_dead.dead_at_end()
+            carried = self.current_encounter.time_dead.still_dead()
+            carried_out = self.current_encounter.time_dead.still_out()
 
         # Create a new encounter if we don't have one or if the previous one
         # was finalized (just above, for one that ended unpublished)
@@ -2148,7 +2175,7 @@ class ESOLogAnalyzer(ListenerMixin):
             self.line_offset, self.session_offset, self.session_epoch_ms, self.session_stamp,
             self._zone_offset, fight_locator.map_before(self._maps, lead_ms), roster)
         self.current_encounter.end_offset = None
-        self.current_encounter.time_dead.begin(entry.timestamp, carried)
+        self.current_encounter.time_dead.begin(entry.timestamp, carried, carried_out)
         # The opener: the memory of the moments before the line becomes
         # the fight's candidates (fight_opener)
         self.current_encounter.opening = self.opener.begin_combat(entry.timestamp)
@@ -2950,19 +2977,21 @@ class ESOLogAnalyzer(ListenerMixin):
             self._settle_zero_health(entry.timestamp)
         # A dead player whose state shows health again was revived
         # (pull_outcome's time dead); the stale health of a corpse's
-        # regeneration tick is no revive (_note_zero_state)
+        # regeneration tick is no revive (_note_zero_state). A combat
+        # line also shows one up by their own revive back in the fight
+        # (issue #223)
         dead = enc.time_dead
         if dead.watching():
             if (source is not None and dead.watches(source.unit_id)
                     and pull_outcome.has_health(fields[8])
                     and not self._corpse_state(fields[7], fields[8])
                     and not _corpse_pools(fields[9], fields[10])):
-                dead.alive(source.unit_id, entry.timestamp)
+                dead.alive(source.unit_id, entry.timestamp, fighting=True)
             if (target is not None and target is not source and dead.watches(target.unit_id)
                     and len(fields) > 20 and pull_outcome.has_health(fields[18])
                     and not self._corpse_state(fields[17], fields[18])
                     and not _corpse_pools(fields[19], fields[20])):
-                dead.alive(target.unit_id, entry.timestamp)
+                dead.alive(target.unit_id, entry.timestamp, fighting=True)
         # A player at 0 health, or one of those up again (_note_zero_state):
         # the cheap test on every state, the rest only for such a state. A
         # resurrection's line shows its target, the corpse, at 0: no wait
@@ -3392,8 +3421,11 @@ class ESOLogAnalyzer(ListenerMixin):
         from before the pull (OFF) and never counts. A death line opens a
         LINED run of its own if no run is open, so a corpse is followed
         until it is up again whatever line shows that, not only until a
-        combat event does (time dead's revive, which lags a release by 10 s
-        or more for half of all deaths). In a LINED or COUNTED run a state
+        combat event does. The run's end is also the end of the player's
+        time dead (pull_outcome.TimeDead.alive, issue #223): a combat event
+        alone, the rule before, showed half of all revives 10 s or more
+        late, since an own revive or a resurrection shows first on an effect's,
+        a cast's or a regeneration tick's line. In a LINED or COUNTED run a state
         with health in the death's first REVIVE_MIN_MS is the dying lines'
         own, as for time dead. Only the logging player and those grouped
         with them are followed (player_of names any player unit, strangers
@@ -3444,8 +3476,14 @@ class ESOLogAnalyzer(ListenerMixin):
                     self._count_zero_death(key, run)
             elif state != ZERO_OFF and since < pull_outcome.REVIVE_MIN_MS:
                 return
-            # Up again: the run ends (a wait shorter than the hold was no death)
+            # Up again: the run ends (a wait shorter than the hold was no
+            # death), and so does the player's time dead, whatever line
+            # shows it; one up by their own revive stays dead for the verdict
+            # (issue #223, pull_outcome.TimeDead.out)
             self._end_zero_run(key, run)
+            enc = self.current_encounter
+            if enc is not None and enc.time_dead.watching():
+                enc.time_dead.alive(key.unit_id, now_ms, own_revive=run[ZERO_OWN_REVIVE])
             return
         if key is not None:
             return
@@ -3469,7 +3507,7 @@ class ESOLogAnalyzer(ListenerMixin):
             return
         if now_ms is None:
             now_ms = casts.line_time(entry.original_line)
-        run = [now_ms, unit_id, player, None, ZERO_OFF, False]
+        run = [now_ms, unit_id, player, None, ZERO_OFF, False, False]
         if may_wait and (self._fighting or self._ended_fight_takes(now_ms)):
             health = fields[at + 1]
             line = entry.fields
@@ -3526,8 +3564,18 @@ class ESOLogAnalyzer(ListenerMixin):
                 now_ms = casts.line_time(entry.original_line)
             self._settle_zero_health(now_ms)
         units = self._at_zero_units
-        # A resurrection's or a release's effect or cast shows the corpse at
-        # 0: no wait starts there
+        # The player's own revive: their return will be one (issue #223),
+        # marked before the line's state is read, as the revive's own
+        # effect can carry the health it comes back with. Its start alone
+        # (a cast, an effect gained), not its fade: a fade is also written
+        # as the effects of one who dies again come off
+        if (fields[3] in OWN_REVIVE_ABILITY_IDS and fields[0] != "FADED"
+                and fields[at] in units):
+            run = self._at_zero.get(units[fields[at]])
+            if run is not None:
+                run[ZERO_OWN_REVIVE] = True
+        # A resurrection's or an own revive's effect or cast shows the corpse
+        # at 0: no wait starts there
         may_wait = fields[3] not in REVIVE_ABILITY_IDS
         if fields[at + 1][:2] == "0/" or fields[at] in units:
             self._note_zero_state(fields, at, entry, now_ms, may_wait=may_wait)
@@ -3625,7 +3673,8 @@ class ESOLogAnalyzer(ListenerMixin):
             # Only the logging player and their group are followed: a
             # stranger's death line counts as it did, with no run
             if player.grouped or player.is_local:
-                self._at_zero[player] = [died_ms, unit_id, player, None, ZERO_LINED, False]
+                self._at_zero[player] = [died_ms, unit_id, player, None, ZERO_LINED, False,
+                                         False]
                 self._at_zero_units[unit_id] = player
             return True
         if (run[ZERO_STATE] == ZERO_COUNTED
@@ -3636,8 +3685,11 @@ class ESOLogAnalyzer(ListenerMixin):
             run[ZERO_T0] = max(run[ZERO_T0], died_ms)
         else:
             # A corpse from before the pull, or a death line after the window:
-            # this death starts here
+            # this death starts here, and an own revive from the death
+            # before it, after which no line showed the player up, is not
+            # this one's
             run[ZERO_T0] = died_ms
+            run[ZERO_OWN_REVIVE] = False
         run[ZERO_STATE] = ZERO_LINED
         self._waiting.pop(player, None)
         return True
@@ -3724,7 +3776,7 @@ class ESOLogAnalyzer(ListenerMixin):
                 totals = dict(late_entry.time_dead or {})
                 totals[player.unit_id] = totals.get(player.unit_id, 0) + span
                 late_entry.time_dead = totals
-            dead.late_death(player.unit_id, route_ms)
+            dead.late_death(player.unit_id, died_ms)
             self._notify('on_fight_updated', late_entry)
         elif between or not self.current_encounter.finalized:
             self.current_encounter.time_dead.died(player.unit_id, died_ms)
@@ -4756,6 +4808,7 @@ class ESOLogAnalyzer(ListenerMixin):
         pull = pull_outcome.pull_record(
             bosses, enc.boss_health, enc.trial_result is not None,
             players=len(present), dead_at_end=[key for key in at_end if key in present_ids],
+            out_at_end=[key for key in enc.time_dead.out_at_end() if key in present_ids],
             local_dead_at_end=local is not None and local.unit_id in at_end,
             start_s=self.get_absolute_timestamp(enc.start_time),
             end_s=self.get_absolute_timestamp(enc.end_time),
