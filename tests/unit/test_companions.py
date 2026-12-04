@@ -460,10 +460,12 @@ class TestCompanionCastViews(unittest.TestCase):
         self.assertIn('Baneslayer cast at 0:00 and 0:07 into the fight', companion)
         self.assertIn('5,000 healing to others, 250 a second of the fight', companion)
         self.assertIn("with this fight's casts", companion)
-        # A player's healing to others too; none on the owner, who healed nobody
-        self.assertIn('3,000 healing to others, 150 a second of the fight',
+        # A player's healing done too (issue #275: their heals on themselves
+        # count, and a companion's on itself are in no tally); none on the
+        # owner, who healed nobody
+        self.assertIn('3,000 healing done, 150 a second of the fight',
                       tips[build_href('2')])
-        self.assertNotIn('healing to others', tips[build_href('1')])
+        self.assertNotIn('healing', tips[build_href('1')])
         self.assertNotIn(' cast at ', tips[build_href('1')])
 
     def test_the_window_counts_its_casts(self):

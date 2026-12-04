@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Healing done (issue #242): the receivers' healer rows turned round into
-each player's heals on the others (damage_kinds.healing_done), the healing
-token on a healer's row of the fight pane and in Copy fight, and the Healing
-done tab's page (gui.healing_render)."""
+"""Healing done (issues #242 and #275): the receivers' healer rows turned
+round into each player's heals, on the others and on themselves
+(damage_kinds.healing_done), the healing token on a healer's row of the
+fight pane and in Copy fight, and the Healing done tab's page
+(gui.healing_render)."""
 
 import re
 import unittest
@@ -56,29 +57,45 @@ def _fight(*lines, accrue=False, before=()):
 class TestTurnedRound(unittest.TestCase):
     """Through the engine, from log lines."""
 
-    def test_a_healers_heals_on_the_others_by_ability_and_by_player(self):
+    def test_a_healers_heals_by_ability_and_by_player_their_own_among_them(self):
         entry = _fight(
             heal(12000, _player(2), _player(1), 5000, 1000),
             heal(13000, _player(2), _player(3), 2000, 0, "HOT_TICK", HOT_B),
             # All overheal: no healing, but in the overheal and the hits
             heal(14000, _player(2), _player(1), 0, 3000, "HOT_TICK", HOT_B),
-            # On themselves: their own, never healing to others
-            heal(15000, _player(2), _player(2), 4000))
+            # On themselves: in the healing done, never in the healing to others
+            heal(15000, _player(2), _player(2), 4000, 500))
         p = _row(entry, "2")
         done = p["healing_done"]
         self.assertEqual(p["healing"], 7000)
-        self.assertEqual((done["landed"], done["overheal"], done["hits"], done["hot"], done["direct"]),
-                         (7000, 4000, 3, 2000, 5000))
+        fields = ("landed", "overheal", "hits", "hot", "direct")
+        self.assertEqual(tuple(done[f] for f in fields), (11000, 4500, 4, 2000, 9000))
+        self.assertEqual(tuple(done["others"][f] for f in fields), (7000, 4000, 3, 2000, 5000))
+        self.assertEqual(tuple(done["own"][f] for f in fields), (4000, 500, 1, 0, 4000))
+        # An ability's row is all its heals, the one on the healer included
         self.assertEqual([(a["name"], a["landed"], a["overheal"], a["hits"], a["via"])
                           for a in done["abilities"]],
-                         [("Mending Light", 5000, 1000, 1, ""), ("Soothing Rain", 2000, 3000, 2, "")])
-        self.assertEqual([(t["id"], t["landed"], t["overheal"], t["hits"]) for t in done["targets"]],
-                         [("1", 5000, 4000, 2), ("3", 2000, 0, 1)])
+                         [("Mending Light", 9000, 1500, 2, ""), ("Soothing Rain", 2000, 3000, 2, "")])
+        # The healer is among the players healed, marked own
+        self.assertEqual([(t["id"], t["landed"], t["overheal"], t["hits"], t["own"])
+                          for t in done["targets"]],
+                         [("1", 5000, 4000, 2, False), ("2", 4000, 500, 1, True),
+                          ("3", 2000, 0, 1, False)])
         self.assertEqual(done["targets"][0]["name"], "@brainsnorkel")
-        self.assertEqual((done["own"]["landed"], done["own"]["hits"]), (4000, 1))
-        # Whoever healed nobody else has an empty view, with their own heals
+        # Whoever healed nobody has an empty view
         self.assertEqual(_row(entry, "3")["healing_done"]["landed"], 0)
         self.assertEqual(_row(entry, "3")["healing_done"]["targets"], [])
+
+    def test_a_player_who_healed_only_themselves(self):
+        entry = _fight(heal(12000, _player(3), _player(3), 6000, 0, "HOT_TICK", HOT_B))
+        p = _row(entry, "3")
+        done = p["healing_done"]
+        self.assertEqual(p["healing"], 0)  # the role guess's figure: to others
+        self.assertEqual((done["landed"], done["others"]["landed"], done["own"]["landed"]),
+                         (6000, 0, 6000))
+        self.assertEqual([(a["name"], a["landed"]) for a in done["abilities"]],
+                         [("Soothing Rain", 6000)])
+        self.assertEqual([(t["id"], t["own"]) for t in done["targets"]], [("3", True)])
 
     def test_a_pets_heals_are_its_owners_and_its_heal_on_the_owner_their_own(self):
         entry = _fight(heal(12000, PET, _player(2), 1500, ability=PET_HEAL),
@@ -86,9 +103,12 @@ class TestTurnedRound(unittest.TestCase):
         p = _row(entry, "1")
         done = p["healing_done"]
         self.assertEqual(p["healing"], 1500)
-        self.assertEqual(done["landed"], 1500)
-        self.assertEqual([(a["name"], a["via"]) for a in done["abilities"]], [("Pet Salve", "pet")])
+        self.assertEqual((done["landed"], done["others"]["landed"]), (2000, 1500))
+        self.assertEqual([(a["name"], a["via"], a["landed"]) for a in done["abilities"]],
+                         [("Pet Salve", "pet", 2000)])
         self.assertEqual(done["own"]["landed"], 500)
+        self.assertEqual([(t["id"], t["landed"], t["own"]) for t in done["targets"]],
+                         [("2", 1500, False), ("1", 500, True)])
 
     def test_a_companions_heals_are_its_own_rows_unless_accrued_to_its_owner(self):
         lines = (heal(12000, _companion(95), _player(2), 2500, ability=COMPANION_HEAL),
@@ -104,10 +124,12 @@ class TestTurnedRound(unittest.TestCase):
         # owner is then the owner's own
         entry = _fight(*lines, before=before, accrue=True)
         owner = _row(entry, "1")
-        self.assertEqual((owner["healing"], owner["healing_done"]["landed"]), (2500, 2500))
-        self.assertEqual([(a["name"], a["via"]) for a in owner["healing_done"]["abilities"]],
-                         [("Companion Balm", "companion")])
-        self.assertEqual(owner["healing_done"]["own"]["landed"], 800)
+        done = owner["healing_done"]
+        self.assertEqual((owner["healing"], done["others"]["landed"], done["landed"]),
+                         (2500, 2500, 3300))
+        self.assertEqual([(a["name"], a["via"], a["landed"]) for a in done["abilities"]],
+                         [("Companion Balm", "companion", 3300)])
+        self.assertEqual(done["own"]["landed"], 800)
 
     def test_a_player_the_table_does_not_list_is_among_the_players_healed(self):
         entry = _fight(heal(12000, _player(2), _player(4), 1000),
@@ -118,21 +140,30 @@ class TestTurnedRound(unittest.TestCase):
         self.assertEqual([(t["id"], t["name"], t["landed"]) for t in p["healing_done"]["targets"]],
                          [("1", "@brainsnorkel", 3000), ("4", "@stranger", 1000)])
 
-    def test_the_landed_total_is_the_rows_figure(self):
+    def test_the_landed_total_on_others_is_the_rows_figure(self):
         """The two are counted from different lines (the figure from heals
         with a hit, the view from every heal line kept for Healing
-        received): they agree for every player of a mixed fight."""
+        received): they agree for every player of a mixed fight, and the
+        view's total is that figure and the heals on themselves."""
         entry = _fight(
             heal(12000, _player(2), _player(1), 5000, 1000),
             heal(12500, _player(2), _player(3), 0, 2000, "HOT_TICK", HOT_B),
             heal(13000, _player(3), _player(2), 2200, 0, "CRITICAL_HEAL"),
             heal(13500, PET, _player(3), 900, ability=PET_HEAL),
             heal(14000, _player(1), _player(1), 3000),
+            heal(14200, _player(2), _player(2), 700, 300),
             heal(14500, _player(2), _player(4), 1000), before=[STRANGER])
+        self.assertEqual([_row(entry, unit)["healing_done"]["own"]["landed"] for unit in "123"],
+                         [3000, 700, 0])
         for p in entry.players:
-            self.assertEqual(p["healing_done"]["landed"], p["healing"], p["unit_id"])
-            self.assertEqual(sum(a["landed"] for a in p["healing_done"]["abilities"]), p["healing"])
-            self.assertEqual(sum(t["landed"] for t in p["healing_done"]["targets"]), p["healing"])
+            done = p["healing_done"]
+            self.assertEqual(done["others"]["landed"], p["healing"], p["unit_id"])
+            for field in ("landed", "overheal", "hits", "hot", "direct"):
+                self.assertEqual(done[field], done["others"][field] + done["own"][field])
+                self.assertEqual(sum(a[field] for a in done["abilities"]), done[field])
+                self.assertEqual(sum(t[field] for t in done["targets"]), done[field])
+            self.assertEqual(sum(t["landed"] for t in done["targets"] if t["own"]),
+                             done["own"]["landed"])
 
 
 class TestHealingDoneFromTallies(unittest.TestCase):
@@ -168,6 +199,21 @@ class TestHealingDoneFromTallies(unittest.TestCase):
         self.assertEqual(self._view({"8": tally}, "7")["landed"], 0)
         self.assertEqual(self._view({"8": tally}, "7", companions=True)["landed"], 400)
 
+    def test_heals_on_themselves_join_the_rows_and_keep_a_total_of_their_own(self):
+        mine = TakenTally()
+        mine.note_other("HEAL", 600, 100, source_id="7", ability_id="1", self_source=True)
+        mine.note_other("HEAL", 50, 0, source_id="6", ability_id="1")  # another healer's
+        other = TakenTally()
+        other.note_other("HEAL", 400, 0, source_id="7", ability_id="1")
+        other.note_other("HOT_TICK", 300, 0, source_id="7", ability_id="2")
+        view = self._view({"7": mine, "8": other}, "7")
+        self.assertEqual((view["landed"], view["overheal"], view["hits"]), (1300, 100, 3))
+        self.assertEqual((view["others"]["landed"], view["own"]["landed"]), (700, 600))
+        self.assertEqual([(a["id"], a["landed"]) for a in view["abilities"]],
+                         [("1", 1000), ("2", 300)])
+        self.assertEqual([(t["id"], t["landed"], t["own"]) for t in view["targets"]],
+                         [("8", 700, False), ("7", 600, True)])
+
 
 def _token_entry():
     """A 100 s fight: a healer with most of the healing, a DPS with a tenth
@@ -185,6 +231,13 @@ def _token_entry():
          "companion": True, "owner_unit_id": "1"},
     ]
     return entry
+
+
+def _own(p, landed):
+    """Give the row *landed* of heals on themselves, as the engine's view
+    keeps them."""
+    done = p.setdefault("healing_done", {"abilities": [], "targets": []})
+    done["own"] = {"landed": landed, "overheal": 0, "hits": 1, "hot": 0, "direct": landed}
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
@@ -225,16 +278,84 @@ class TestTheToken(unittest.TestCase):
         self.assertEqual(set(tips), {"esolog:healingdone/1", "esolog:healingdone/4"})
         tip = tips["esolog:healingdone/4"]
         for words in ("300,000 over the 1:40 fight, 3,000 a second", "86% of the group's 350,000",
-                      "not their heals on themselves", "Click for Healing done"):
+                      "300,000 to others, 0 on themselves", "themselves included",
+                      "Click for Healing done"):
             self.assertIn(words, tip)
 
-    def test_no_token_in_a_fight_nobody_healed_anyone_else_in(self):
+    def test_no_token_in_a_fight_nobody_healed_anyone_in(self):
         from gui.fight_render import healing_token, render_plain_text
         entry = _token_entry()
         for p in entry.players:
             p["healing"] = 0
         self.assertEqual({healing_token(entry, p) for p in entry.players}, {""})
         self.assertNotIn("heal ", render_plain_text(entry))
+
+    def test_heals_on_themselves_count_in_the_figure_and_the_groups(self):
+        """Issue #275: the token's rate and share count the heals on
+        themselves, and so does the group's total."""
+        from gui.fight_render import (
+            group_healing,
+            group_healing_to_others,
+            healing_token,
+            healing_tooltips,
+            render_plain_text,
+        )
+        entry = _token_entry()
+        _own(entry.players[3], 50000)   # the healer
+        _own(entry.players[2], 100000)  # the tank, who healed nobody else
+        self.assertEqual((group_healing(entry), group_healing_to_others(entry)), (500000, 350000))
+        # The tank's fifth of the group's is all on themselves: no token,
+        # since the test for a row not marked H reads healing to others
+        # (the DPS's 40,000 of 350,000), though the share shown is of the
+        # whole (40,000 of 500,000)
+        self.assertEqual([healing_token(entry, p) for p in entry.players],
+                         ["heal 400 · 8%", "", "", "heal 3.5k · 70%", ""])
+        tip = healing_tooltips(entry)["esolog:healingdone/4"]
+        for words in ("350,000 over the 1:40 fight, 3,500 a second", "70% of the group's 500,000",
+                      "300,000 to others, 50,000 on themselves"):
+            self.assertIn(words, tip)
+        healer = next(line for line in render_plain_text(entry).splitlines() if "@healer" in line)
+        self.assertIn("· heal 3.5k (70%)", healer)
+
+    def test_a_healer_who_healed_only_themselves_shows_it(self):
+        from gui.fight_render import healing_token
+        entry = _token_entry()
+        entry.players[3]["healing"] = 0
+        _own(entry.players[3], 20000)
+        # Of the group's 70,000: the two DPS's 50,000 and these
+        self.assertEqual(healing_token(entry, entry.players[3]), "heal 200 · 29%")
+
+    def test_a_fights_only_player_row_shows_the_figure_without_a_share(self):
+        from gui.fight_render import healing_token, healing_tooltips, render_plain_text
+        entry = _token_entry()
+        entry.players = [entry.players[0], entry.players[4]]  # a DPS and their companion
+        entry.players[0]["healing"] = 0
+        _own(entry.players[0], 62900)
+        self.assertEqual([healing_token(entry, p) for p in entry.players], ["heal 629", ""])
+        tip = healing_tooltips(entry)["esolog:healingdone/1"]
+        self.assertIn("62,900 over the 1:40 fight, 629 a second", tip)
+        self.assertIn("0 to others, 62,900 on themselves", tip)
+        self.assertNotIn("of the group's", tip)
+        line = next(line for line in render_plain_text(entry).splitlines() if "@dps " in line)
+        self.assertIn("· heal 629", line)
+        self.assertNotIn("heal 629 (", line)
+
+    def test_the_names_hover_gives_the_healing_done_and_the_part_to_others(self):
+        from gui.fight_render import healing_text
+        entry = _token_entry()
+        healer, tank, dps, companion = (entry.players[i] for i in (3, 2, 0, 4))
+        _own(healer, 50000)
+        _own(tank, 12000)
+        self.assertEqual(healing_text(healer, 100.0),
+                         "350,000 healing done (300,000 to others), 3,500 a second of the fight")
+        self.assertEqual(healing_text(tank, 100.0),
+                         "12,000 healing done (on themselves), 120 a second of the fight")
+        self.assertEqual(healing_text(dps, 100.0),
+                         "40,000 healing done, 400 a second of the fight")
+        # A companion's heals on itself are in no tally: its figure is to others
+        self.assertEqual(healing_text(companion, 100.0),
+                         "5,000 healing to others, 50 a second of the fight")
+        self.assertEqual(healing_text(entry.players[1] | {"healing": 0}, 100.0), "")
 
     def test_the_fight_view_announces_the_click(self):
         from PySide6.QtCore import QUrl
@@ -253,28 +374,33 @@ class TestTheToken(unittest.TestCase):
 def _page_entry():
     """The healer of _token_entry with a Healing done view: one skill under
     two ids, a HoT, an ability that only overflowed, a pet's heals, the
-    players healed and heals on themselves."""
+    players healed and heals on themselves (45,000 of Combat Prayer's
+    125,000)."""
     entry = _token_entry()
     rows = [
         {"id": "40079", "via": "", "name": "Radiating Regeneration", "icon": "", "landed": 90000,
          "overheal": 30000, "hits": 300, "hot": 90000, "direct": 0},
-        {"id": "86000", "via": "", "name": "Combat Prayer", "icon": "", "landed": 80000,
-         "overheal": 20000, "hits": 40, "hot": 0, "direct": 80000},
+        {"id": "86000", "via": "", "name": "Combat Prayer", "icon": "", "landed": 125000,
+         "overheal": 29000, "hits": 100, "hot": 0, "direct": 125000},
         {"id": "46266", "via": "", "name": "Radiating Regeneration", "icon": "", "landed": 30000,
          "overheal": 10000, "hits": 100, "hot": 0, "direct": 30000},
         {"id": "88000", "via": "pet", "name": "Pet Salve", "icon": "", "landed": 100000,
          "overheal": 0, "hits": 50, "hot": 100000, "direct": 0},
         {"id": "99999", "via": "", "name": "Healing Burst", "icon": "", "landed": 0,
-         "overheal": 5000, "hits": 9, "hot": 5000, "direct": 0},
+         "overheal": 5000, "hits": 9, "hot": 0, "direct": 0},
     ]
     entry.players[3]["healing_done"] = {
-        "landed": 300000, "overheal": 65000, "hits": 499, "hot": 195000, "direct": 110000,
-        "abilities": rows,
-        "targets": [{"id": "3", "name": "@tank", "landed": 200000, "overheal": 15000, "hits": 300,
-                     "hot": 0, "direct": 0},
-                    {"id": "1", "name": "@dps", "landed": 100000, "overheal": 50000, "hits": 199,
-                     "hot": 0, "direct": 0}],
+        "landed": 345000, "overheal": 74000, "hits": 559, "hot": 190000, "direct": 155000,
+        "others": {"landed": 300000, "overheal": 65000, "hits": 499, "hot": 190000,
+                   "direct": 110000},
         "own": {"landed": 45000, "overheal": 9000, "hits": 60, "hot": 0, "direct": 45000},
+        "abilities": rows,
+        "targets": [{"id": "3", "name": "@tank", "own": False, "landed": 200000,
+                     "overheal": 15000, "hits": 300, "hot": 0, "direct": 0},
+                    {"id": "1", "name": "@dps", "own": False, "landed": 100000,
+                     "overheal": 50000, "hits": 199, "hot": 0, "direct": 0},
+                    {"id": "4", "name": "@healer", "own": True, "landed": 45000,
+                     "overheal": 9000, "hits": 60, "hot": 0, "direct": 45000}],
     }
     entry.player_names = [{"name": n, "character": "", "is_local": n == "@healer"}
                           for n in ("@dps", "@other", "@tank", "@healer")]
@@ -297,31 +423,75 @@ class TestThePage(unittest.TestCase):
         from gui.healing_render import render_healing_done_html
         page = render_healing_done_html(_page_entry(), "4")
         text = self._text(page)
-        self.assertIn("300,000 healing to others · 3,000 a second of the 1:40 fight · 86% of the "
-                      "group's 350,000", text)
-        self.assertIn("18% of their healing on others was overheal", text)
+        # The token's figures: the heals on themselves are in the player's
+        # 345,000 and in the group's 395,000
+        self.assertIn("345,000 healing done · 3,450 a second of the 1:40 fight · 87% of the "
+                      "group's 395,000", text)
+        self.assertIn("18% of their healing was overheal", text)
         # The skill's two ids are one row, its figures summed, its kinds mixed
         self.assertEqual(text.count("Radiating Regeneration"), 1)
         row = next(r for r in page.split("<tr>") if "Radiating Regeneration" in r)
         cells = [re.sub(r"<[^>]+>", "", cell) for cell in re.findall(r"<td[^>]*>(.*?)</td>", row)]
-        self.assertEqual(cells[1:], ["Radiating Regeneration", "120,000", "40%", "400", "25%",
+        self.assertEqual(cells[1:], ["Radiating Regeneration", "120,000", "35%", "400", "25%",
                                      "HoT 75% · direct 25%"])
         self.assertIn("Pet Salve (pet)", text)
-        # Largest first: the pet's 100,000 above the skill's 80,000
-        self.assertLess(text.index("Pet Salve"), text.index("Combat Prayer"))
+        # Largest first, an ability's heals on the healer counted in its
+        # row: Combat Prayer's 125,000 above the pet's 100,000
+        row = next(r for r in page.split("<tr>") if "Combat Prayer" in r)
+        self.assertIn("125,000", re.sub(r"<[^>]+>", "", row))
+        self.assertLess(text.index("Combat Prayer"), text.index("Radiating Regeneration"))
+        self.assertLess(text.index("Radiating Regeneration"), text.index("Pet Salve"))
         # Only overheal: named under the table, not a row of 0
-        self.assertIn("All overheal on others: Healing Burst", text)
+        self.assertIn("All overheal: Healing Burst", text)
 
-    def test_the_players_healed_and_the_heals_on_themselves(self):
+    def test_the_two_parts_and_the_players_healed_the_player_among_them(self):
         from gui.healing_render import render_healing_done_html
         page = render_healing_done_html(_page_entry(), "4")
         text = self._text(page)
+        self.assertIn("300,000 to others · 45,000 on themselves, by ability on Healing received, "
+                      "marked own", text)
+        self.assertIn("href='esolog:healing/4'", page)
         self.assertLess(text.index("Players healed"), text.index("@tank"))
         self.assertLess(text.index("@tank"), text.index("@dps"))
-        self.assertIn("Heals on themselves: 45,000, not in these figures; listed on Healing "
-                      "received, marked own", text)
-        self.assertIn("href='esolog:healing/4'", page)
+        # Their own row, at its place by amount
+        self.assertLess(text.index("@dps"), text.index("@healer own"))
+        row = next(r for r in page.split("<tr>") if "@healer" in r)
+        cells = [re.sub(r"<[^>]+>", "", cell) for cell in re.findall(r"<td[^>]*>(.*?)</td>", row)]
+        self.assertEqual(cells, ["@healer own", "45,000", "13%", "60", "17%"])
         self.assertIn("Damage shields are not in it", text)
+        self.assertIn("themselves included", text)
+
+    def test_all_of_it_to_others_or_on_themselves(self):
+        from gui.healing_render import render_healing_done_html
+        entry = _page_entry()
+        done = entry.players[3]["healing_done"]
+        done["own"] = dict.fromkeys(done["own"], 0)
+        self.assertIn("All of it to others", self._text(render_healing_done_html(entry, "4")))
+        # The tank healed only themselves: a page of their own now, not
+        # 'healed nobody else'
+        entry.players[2]["healing_done"] = {
+            "landed": 12000, "overheal": 4000, "hits": 4, "hot": 0, "direct": 12000,
+            "others": dict.fromkeys(("landed", "overheal", "hits", "hot", "direct"), 0),
+            "own": {"landed": 12000, "overheal": 4000, "hits": 4, "hot": 0, "direct": 12000},
+            "abilities": [{"id": "61509", "via": "", "name": "Resolving Vigor", "icon": "",
+                           "landed": 12000, "overheal": 4000, "hits": 4, "hot": 12000,
+                           "direct": 0}],
+            "targets": [{"id": "3", "name": "@tank", "own": True, "landed": 12000,
+                         "overheal": 4000, "hits": 4, "hot": 12000, "direct": 0}]}
+        text = self._text(render_healing_done_html(entry, "3"))
+        self.assertIn("12,000 healing done · 120 a second of the 1:40 fight · 3% of the "
+                      "group's 362,000", text)
+        self.assertIn("All of it on themselves, by ability on Healing received, marked own", text)
+        self.assertIn("Resolving Vigor", text)
+        self.assertIn("@tank own", text)
+
+    def test_a_fights_only_player_row_has_no_share(self):
+        from gui.healing_render import render_healing_done_html
+        entry = _page_entry()
+        entry.players = [entry.players[3]]
+        text = self._text(render_healing_done_html(entry, "4"))
+        self.assertIn("345,000 healing done · 3,450 a second of the 1:40 fight", text)
+        self.assertNotIn("of the group's", text)
 
     def test_the_mask_hides_the_players_healed(self):
         from gui.healing_render import render_healing_done_html
@@ -331,7 +501,7 @@ class TestThePage(unittest.TestCase):
         self.assertNotIn("@tank", text)
         self.assertNotIn("@dps", text)
 
-    def test_a_player_who_healed_nobody_else_and_a_fight_without_the_view(self):
+    def test_a_player_who_healed_nobody_and_a_fight_without_the_view(self):
         from gui.healing_render import (
             NO_HEALING_DONE,
             NOT_RECORDED,
@@ -339,13 +509,12 @@ class TestThePage(unittest.TestCase):
             render_healing_done_html,
         )
         entry = _page_entry()
-        entry.players[2]["healing_done"] = {"landed": 0, "overheal": 0, "hits": 0, "hot": 0,
-                                            "direct": 0, "abilities": [], "targets": [],
-                                            "own": {"landed": 12000, "overheal": 0, "hits": 4,
-                                                    "hot": 0, "direct": 12000}}
+        nothing = dict.fromkeys(("landed", "overheal", "hits", "hot", "direct"), 0)
+        entry.players[2]["healing_done"] = {**nothing, "others": dict(nothing),
+                                            "own": dict(nothing), "abilities": [], "targets": []}
         text = self._text(render_healing_done_html(entry, "3"))
         self.assertIn(NO_HEALING_DONE, text)
-        self.assertIn("Heals on themselves: 12,000", text)
+        self.assertNotIn("By ability", text)
         self.assertIn(NOT_RECORDED, self._text(render_healing_done_html(entry, "2")))
         self.assertEqual(healing_done_title(entry, "4"), "Healing done – @healer")
 
@@ -354,15 +523,16 @@ class TestThePage(unittest.TestCase):
         swallow it and the bold after it (the review of PR #247)."""
         from gui.healing_render import render_healing_done_html
         entry = _page_entry()
-        entry.players[1]["healing"] = 2000  # of the group's 342,000: 0.6%
+        entry.players[1]["healing"] = 2000  # of the group's 387,000: 0.5%
         entry.players[1]["healing_done"] = {
             "landed": 2000, "overheal": 0, "hits": 2, "hot": 0, "direct": 2000,
-            "abilities": [], "targets": [],
-            "own": {"landed": 0, "overheal": 0, "hits": 0, "hot": 0, "direct": 0}}
+            "others": {"landed": 2000, "overheal": 0, "hits": 2, "hot": 0, "direct": 2000},
+            "own": {"landed": 0, "overheal": 0, "hits": 0, "hot": 0, "direct": 0},
+            "abilities": [], "targets": []}
         page = render_healing_done_html(entry, "2")
         self.assertIn("<b>&lt;1%</b>", page)
-        self.assertIn("2,000 healing to others · 20 a second of the 1:40 fight · <1% of the "
-                      "group's 342,000", self._text(page))
+        self.assertIn("2,000 healing done · 20 a second of the 1:40 fight · <1% of the "
+                      "group's 387,000", self._text(page))
 
 
 if __name__ == "__main__":
