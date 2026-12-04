@@ -4546,8 +4546,9 @@ class ESOLogAnalyzer(ListenerMixin):
                 'taken': enc.taken_for(player.unit_id).snapshot(
                     ability_name, ability_icon, self._resolve_timeline_name),
                 # The same heals from the healer's side: what this player's
-                # heals did for the others, by ability and by player healed
-                # (damage_kinds.healing_done, issue #242)
+                # heals did, for the others and for themselves, by ability
+                # and by player healed (damage_kinds.healing_done, issues
+                # #242 and #275)
                 'healing_done': healing_done(
                     enc.taken, player.unit_id, enc.record_id, ability_name, ability_icon,
                     self._resolve_timeline_name, companions=self.companion_accrual),
