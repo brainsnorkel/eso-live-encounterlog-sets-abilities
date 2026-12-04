@@ -2,6 +2,17 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.47.0] - 2026-12-05
+
+### Added
+- **A Healing tab for the fight** (#278): a sixth tab in the main window (Alt+H), after DPS graph, with the group's healing and damage shields on one page. It ranks everyone who healed or shielded a player by HPS, the healing they did a second of the fight on other players and on themselves, with the amount, their share, their overheal and the part that went to other players. Beside that is what the damage shields they cast absorbed, and the part absorbed for other players. Under the ranking are the healing by ability and the shields by ability, each with who cast it. Click a name for that player's Healing done tab
+- **A damage shield's absorb is credited to whoever cast the shield** (#278). The log names only the attacker and the shield on the hit a shield stops, so the caster is read from the line that put the shield on the player. Over 101 split logs that named a caster for all but 0.02% of what shields absorbed on players. What a shield absorbs has columns of its own and is never added to the healing
+
+### Changed
+- **Healing done counts a player's heals on themselves** (#275), as Combat Metrics' healing out does. It was the healing that landed on other players alone. A healer's `heal 4.1k · 46%` on their row now reads higher, by about an eighth in a trial and a third in a dungeon, and their share reads lower, since the group's total counts everyone's heals on themselves too (close to a third of a trial group's healing). The same rows show the figure as before: every row marked **H**, and any other with a tenth of the group's healing to other players, so a tank or a DPS who mostly healed themselves gets none. Fought alone, your row shows it without a share, `heal 630`. Hover the figure, or a name, for the two parts, to others and on themselves.
+- **The Healing done tab lists every heal, the player's own included** (#275): each ability's row is all its heals (a healer's Combat Prayer or Echoing Vigor lands on the healer too, and that part was left out), the player is among the **Players healed**, marked `own`, and the two parts are under the headline. A tank's, a DPS's and a solo player's tab now says what they healed themselves with; for seven DPS in ten in a trial it read `This player healed nobody else in this fight.` A heal is a player's own when the log names them as its source, so a synergy they took, a potion and a lifesteal effect count as theirs. The role letter is still guessed from healing to other players, so no role changes.
+- **Dependency floor**: `PySide6-Essentials` 6.12.1 or newer, which closes six more Qt advisories, none in code the app reaches. It changes nothing in a build: the releases have shipped 6.12.1 since it came out
+
 ## [0.46.2] - 2026-12-05
 
 ### Fixed

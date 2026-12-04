@@ -3,8 +3,11 @@
 # imports. The full PySide6 package adds the Addons wheel (WebEngine, 3D,
 # Multimedia: about 170 MB) that nothing here uses. 6.12.0 is the first
 # release past Qt's October 2026 security advisories, which affect every
-# release from 6.9.0 to 6.11.2 (6.10.1 was the first to support Python 3.14).
-PySide6-Essentials>=6.12.0
+# release from 6.9.0 to 6.11.2 (6.10.1 was the first to support Python 3.14);
+# 6.12.1 closes six more Qt advisories, none in code the app reaches (the
+# dependency review of 2026-11-11), and is what the releases have shipped
+# since it came out.
+PySide6-Essentials>=6.12.1
 # 4.8.0 added the WIN_PD_OVERRIDE_* variables that docs/development.md uses
 # to keep a test run away from the real config
 platformdirs>=4.8.0

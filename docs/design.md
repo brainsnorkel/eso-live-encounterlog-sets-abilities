@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:3795](../src/esolog_tail.py#L3795)*
+*[src/esolog_tail.py:3831](../src/esolog_tail.py#L3831)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every item of the uptime line), the timeline strip's built-in rows, and
@@ -34,13 +34,13 @@ source state's health is never the target's.
 
 ### Fights the game cuts in two
 
-*[src/esolog_tail.py:95](../src/esolog_tail.py#L95)*
+*[src/esolog_tail.py:96](../src/esolog_tail.py#L96)*
 
 The game ends and restarts combat in the middle of a fight, most often when the logging player is resurrected: END_COMBAT, then BEGIN_COMBAT a moment later. 48 logs of April to October 2026 held 53 such pairs, 0 to 484 ms apart, 45 of them straight after the player accepted a resurrection. A BEGIN_COMBAT this soon after END_COMBAT continues that fight when an enemy the group hit in the fight's last seconds is still alive; none of the 51 pairs between half a second and three seconds apart was the same pull. Later than that, it continues a boss fight when the group has fought on its enemies since and is still hitting one of them (waiting_hits.FIGHT_ON_MS, issue #162).
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2191](../src/esolog_tail.py#L2191)*
+*[src/esolog_tail.py:2196](../src/esolog_tail.py#L2196)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -52,7 +52,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2222](../src/esolog_tail.py#L2222)*
+*[src/esolog_tail.py:2227](../src/esolog_tail.py#L2227)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -60,7 +60,7 @@ to date when the fight ends (see _publish_fight).
 
 ### A death just after END_COMBAT
 
-*[src/esolog_tail.py:89](../src/esolog_tail.py#L89)*
+*[src/esolog_tail.py:90](../src/esolog_tail.py#L90)*
 
 The blow that kills the last player standing ends combat, and that player's death event is written after END_COMBAT (about 85 ms later in live logs). A player death this soon after END_COMBAT belongs to the fight that just ended.
 
@@ -68,7 +68,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2419](../src/esolog_tail.py#L2419)*
+*[src/esolog_tail.py:2424](../src/esolog_tail.py#L2424)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -383,7 +383,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:5993](../src/esolog_tail.py#L5993)*
+*[src/esolog_tail.py:6052](../src/esolog_tail.py#L6052)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -426,7 +426,7 @@ backward BEGIN_LOG search is capped rather than unbounded.
 
 ### infer_player_role
 
-*[src/esolog_tail.py:378](../src/esolog_tail.py#L378)*
+*[src/esolog_tail.py:379](../src/esolog_tail.py#L379)*
 
 Infer player role (T/H/D) from resources, weapon and healing heuristics.
 
@@ -1274,7 +1274,7 @@ which needs its count in perfected pieces, so it keeps them
 
 ### set_entries
 
-*[src/gui/fight_render.py:1360](../src/gui/fight_render.py#L1360)*
+*[src/gui/fight_render.py:1469](../src/gui/fight_render.py#L1469)*
 
 Design: Perfected and normal pieces on the gear line. The log gives
 a perfected set and its normal version two set ids and two names, but
@@ -1534,7 +1534,7 @@ Chance". The bundled file keeps UESP's text as it came.
 
 ### set_hovers
 
-*[src/gui/fight_render.py:1458](../src/gui/fight_render.py#L1458)*
+*[src/gui/fight_render.py:1567](../src/gui/fight_render.py#L1567)*
 
 Design: A set link's hover. What each set link of one player
 carries, by the set's name as the link shows it (a set worn in both
@@ -2720,7 +2720,7 @@ start to its death as forget_unit reported it, or the fight's end.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1055](../src/esolog_tail.py#L1055)*
+*[src/esolog_tail.py:1056](../src/esolog_tail.py#L1056)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group'), and the
@@ -2764,13 +2764,13 @@ here, so the next Save leaves it out of the file.
 
 ### Taunts
 
-*[src/esolog_tail.py:115](../src/esolog_tail.py#L115)*
+*[src/esolog_tail.py:116](../src/esolog_tail.py#L116)*
 
 The game puts one Taunt debuff on a taunted enemy whatever skill taunted, and writes a TAUNTED combat event that shares its cast tracking id with that skill's own cast and hits, which is how the skill is known: no list of taunt skills is needed, and a skill logged under another id (Destructive Clench with an ice staff is logged as Frost Clench) is matched to its bar slot by the icon the two share (mark_taunt_slots). The debuff's spans on each enemy give the uptime line's Taunt item through the default rule ``Taunt = 38254 on boss each`` (effect_rules): each boss's taunted share of its time in the fight, averaged over the bosses, the pack's mobs in a fight without a boss. Checked on 1,361 taunts in twelve logs of October 2026.
 
 ### mark_taunt_slots
 
-*[src/esolog_tail.py:428](../src/esolog_tail.py#L428)*
+*[src/esolog_tail.py:429](../src/esolog_tail.py#L429)*
 
 Put 'taunt': True on each bar slot the player taunted with: the slot
 whose ability id a taunt names, or, for a taunt logged under an id no
@@ -2854,7 +2854,7 @@ of the fight's largest, and a line here is all it takes.
 
 ### What counts as damage
 
-*[src/esolog_tail.py:132](../src/esolog_tail.py#L132)*
+*[src/esolog_tail.py:133](../src/esolog_tail.py#L133)*
 
 A hit on an enemy is written with one of several results, and the dps figures sum the hit value of these: DAMAGE and CRITICAL_DAMAGE (direct hits), DOT_TICK and DOT_TICK_CRITICAL (each tick of a damage-over-time effect), BLOCKED_DAMAGE (what got through a blocking enemy) and DAMAGE_SHIELDED (what an enemy's damage shield absorbed). That is the set Combat Metrics (LibCombat) sums for damage done, and matches ESO Logs, which counts absorbed damage as damage done. Not counted: IMMUNE (the log writes a hit value the target never took), REFLECTED, FALL_DAMAGE, and the overflow field (overkill past the target's remaining health; Combat Metrics drops it too). Until 0.9.2 only the two direct-hit results counted: measured on 29 of Chris's split logs (990 dungeon and arena fights, 34 trial fights) the ticks were 26% of all damage dealt, and the top player's dps in a boss fight of a minute or more was understated by a median 35% in dungeons and 52% in trials, up to 79%. Shield absorbs were 2% and blocked hits 0.2%.
 
@@ -2862,7 +2862,7 @@ A hit on an enemy is written with one of several results, and the dps figures su
 
 ### Dps time
 
-*[src/esolog_tail.py:155](../src/esolog_tail.py#L155)*
+*[src/esolog_tail.py:156](../src/esolog_tail.py#L156)*
 
 Every dps figure divides by the span of the hits it sums, first hit to last, floored at one second, and not by the fight time (BEGIN_COMBAT to END_COMBAT), because that is Combat Metrics' definition (LibCombat's dpstime) and the number players compare against. A player's dps is their damage over the span of their own hits, a boss figure the boss damage over the span of the hits on the bosses, the group's over the span of the group's. The fight time is still what the history line and header show; the header adds the group's dps time when it differs. The long form, with what Combat Metrics does about overkill, shields, pets and the breakdown by ability, is damage_stats' module docstring.
 
@@ -3052,7 +3052,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:736](../src/esolog_tail.py#L736)*
+*[src/esolog_tail.py:737](../src/esolog_tail.py#L737)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -3075,7 +3075,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:883](../src/esolog_tail.py#L883)*
+*[src/esolog_tail.py:884](../src/esolog_tail.py#L884)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -3107,7 +3107,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5189](../src/esolog_tail.py#L5189)*
+*[src/esolog_tail.py:5248](../src/esolog_tail.py#L5248)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -3802,7 +3802,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3393](../src/esolog_tail.py#L3393)*
+*[src/esolog_tail.py:3429](../src/esolog_tail.py#L3429)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -4023,32 +4023,65 @@ Healing received a pet is a healer of its own, so its rows carry none.
 A row with no name is kept apart by its id. The merge is the page's:
 the engine's rows (damage_kinds) stay one per id.
 
-## Healing done: a healer's heals on the others, by ability and by player
+## Healing done: a player's heals, their own included, by ability and by player
 
 ### healing_token_parts
 
-*[src/gui/fight_render.py:952](../src/gui/fight_render.py#L952)*
+*[src/gui/fight_render.py:1004](../src/gui/fight_render.py#L1004)*
 
-('4.1k', '46%'), the rate a second of the fight and the share, for a
-row that shows the healing token: a player (not a companion) who healed
-another, marked H or with HEAL_TOKEN_SHARE or more of the group's
-healing to others; None for any other row.
+('4.1k', '46%'), the healing done a second of the fight and the
+share of the group's, for a row that shows the healing token: a player
+(not a companion) who healed anyone, themselves included, and is marked
+H, or has HEAL_TOKEN_SHARE or more of the group's healing to others, or
+is the fight's only player row, whose share is '' (it has all of it);
+None for any other row.
 
 Design. The healing token is muted, like the pen/crit token beside it,
-and never ranks or colours a row: the table stays ranked by damage. Every
-row the role guess marks H shows it, and any other with a tenth of the
-group's healing to others, so an off-healer and a healer the guess reads
-as a tank (largest pool health) show it too. Over the maintainer's 419
-split logs (2026-11-21; boss fights of 30 s or more), an H row's share of
-a trial group's healing to others was a median 44% (p10 26%), the H rows'
-together 88%; a T row's 1.2% and a D row's 0.0% at the median, both
-reaching 80% or more. Rows not marked H reached 10% in 4.0% of trial
-player-fights, a third of the fights, and in 71% of the fights of 3 to 7
-players, where the H rows held none of the healing in the median fight;
-144 rows at 10% or more that the guess called tanks had a healer's skill
-lines. Between two pulls of one boss 3.4% of rows gained or lost the
-token at 10% (1.6% at 20%, 5.7% at 5%), so the share is always printed
-beside it and the rule can be read off the row.
+and never ranks or colours a row: the table stays ranked by damage.
+
+What it counts (issue #275). The figure is the player's healing done:
+what their heals, and their pets', restored to other players and to
+themselves, the heals Combat Metrics sums as healing out (see
+damage_kinds.healing_done for why the heals on themselves count and
+what makes a heal a player's own). Over the maintainer's 421 split
+logs (2026-12-05; 3,176 boss fights of 30 s or more, 2,080 of them
+with eight or more player rows), counting them raised a trial H row's
+figure by a median 13% (p10 3%, p90 36%), from 2,957 to 3,427 a
+second, and an H row's in a group of 2 to 7 by 37%. The group's figure
+counts them too, so a share is a part of one whole: the heals on
+themselves were a median 29% of a trial group's healing done (p10 18%,
+p90 45%), an H row's share went from 44.5% to 35.7% and the H rows'
+together from 89% to 71%. The order of the H rows changed in 91 of
+1,730 trial fights with two or more. A row not marked H tops the
+healing in 5.9% of trial fights (4.7% on healing to others; 110 of the
+121 are tanks) and in 17.1% of the fights of 2 to 7 players with a
+healer (4.3%).
+
+Which rows show it. Every row the role guess marks H, and any other
+with a tenth of the group's healing to others, so an off-healer and a
+healer the guess reads as a tank (largest pool health) show it too.
+That test stays on healing to others, though the figure shown counts
+more: on the figure shown, a tenth would put a token on 1,536 trial
+tank rows where 617 have one, in 46% of trial fights, 880 of them rows
+that mostly healed themselves, and a higher bar drops the off-healers
+first (at a fifth, 297 of the 617 are kept and 135 of the self-healers
+remain). So counting the heals on themselves gave or took no row's
+token but for two kinds: an H row that healed only themselves (10 of
+3,890 trial H rows), and a fight's only player row, which shows the
+figure without a share. Alone, a player healed themselves at a median
+629 a second, and the token is the row's way to the tab that says
+with what.
+
+Over the maintainer's 419 split logs (2026-11-21; boss fights of 30 s
+or more), an H row's share of a trial group's healing to others was a
+median 44% (p10 26%), the H rows' together 88%; a T row's 1.2% and a D
+row's 0.0% at the median, both reaching 80% or more. Rows not marked H
+reached 10% in 4.0% of trial player-fights, a third of the fights, and
+in 71% of the fights of 3 to 7 players, where the H rows held none of
+the healing in the median fight; 144 rows at 10% or more that the
+guess called tanks had a healer's skill lines. Between two pulls of
+one boss 3.4% of rows gained or lost the token at 10% (1.6% at 20%,
+5.7% at 5%); the hover gives the part to others the test reads.
 
 The rate divides by the fight time, as Damage taken's figures do: the
 dps time was 0.993 of it at the median, so the choice moves the figure
@@ -4059,13 +4092,15 @@ twice.
 
 ### healing_done
 
-*[src/damage_kinds.py:596](../src/damage_kinds.py#L596)*
+*[src/damage_kinds.py:622](../src/damage_kinds.py#L622)*
 
 What one player's heals did in a fight, from the healer's side (the
-player window's Healing done tab, issue #242): the healing that landed
-on other players with its overheal, hits and HoT or direct split, by
-ability ('abilities') and by the player healed ('targets'), and the
-heals on themselves in one total ('own').
+player window's Healing done tab, issues #242 and #275): the healing
+that landed on players, the player themselves included, with its
+overheal, hits and HoT or direct split, by ability ('abilities') and by
+the player healed ('targets', the player's own row marked 'own'), and
+the two parts of the total: on other players ('others') and on
+themselves ('own').
 
 Design. Every heal on a player is kept already from the receiver's
 side, by healer and ability (TakenTally.healers, for Healing received),
@@ -4073,8 +4108,7 @@ for any player unit, with a row of the fight's or not (a player whose
 build never reached the log is still healed). Turning those rows round
 as the fight's entry is built gives each healer's view at no cost per
 line. *tallies* is the fight's receiver record id -> TakenTally, and
-*healer* the player's record id. The rows count as the row's healing to
-others does (CombatEncounter.add_healing_to_player):
+*healer* the player's record id:
 
 - a player's heals are kept under their record, whatever unit they are on;
 - a pet's heals (a Twilight Matriarch's) are its owner's, *record_of*
@@ -4082,55 +4116,232 @@ others does (CombatEncounter.add_healing_to_player):
 - a companion's heals are its own row's (companions.py), and the
   owner's too only with *companions* (Settings' companions.accrue_to_owner),
   then marked 'companion';
-- heals on the healer, by themselves or their pet, are 'own': never in
-  the healing to others, so a healer's figure is what reached the rest
-  of the group.
+- heals on the healer, by themselves or their pet, are 'own', and the
+  rest 'others': 'others' counts as the row's healing to others does
+  (CombatEncounter.add_healing_to_player), the figure the role guess
+  and the tank rule read, which stays what reached the rest of the
+  group.
+
+Heals on themselves count (issue #275). Until 0.46 the view was the
+heals on others alone, with the heals on themselves one total beside
+it. Combat Metrics sums both as healing out (LibCombat adds its
+HEAL_SELF events to healingOutTotal), and most of a healer's heals on
+themselves are their group heals landing on the caster: over the
+maintainer's 421 split logs (2026-12-05; 3,176 boss fights of 30 s or
+more), Combat Prayer, Echoing Vigor, Illustrious Healing, Radiating
+Regeneration and Energy Orb were 60% of a trial healer's, so each of
+those abilities' rows left part of the skill out. The heals on
+themselves were a median 12% of a trial healer's healing done (p10 3%,
+p90 27%), 82% of a tank's and all of a DPS's; without them the view
+was empty for 71% of trial DPS rows, 36% of tank rows and over nine
+solo rows in ten, most of whom had healed themselves.
+
+A heal is a player's own when the log names them its source. That
+takes in a synergy they took (Blood Feast, Harvest, Healing
+Combustion; Undaunted Command in 41% of trial tank rows), a potion and
+a lifesteal effect, whoever's skill offered it, as Combat Metrics has
+it. Not in the view: a companion's heals on itself and heals on pets,
+which no tally keeps (the tallies are the players').
 
 The pure overheal lines (hit 0) count too, so the overheal is a share of
-every heal on others: in the survey of #73, 3.1M of 3.6M heal lines
-were all overheal. Replayed over the maintainer's 419 split logs
-(2026-11-21; 9,656 fights), the landed total equalled the row's figure
-for all 62,601 player rows, as did its abilities' and its targets'
-sums; no other field of any entry changed, the replay took no longer,
-and the slot is about 2% of the entries' size.
+every heal: in the survey of #73, 3.1M of 3.6M heal lines were all
+overheal. On themselves it is about what it is on others (92% against
+91% for a trial healer, 81% against 90% for a tank). Replayed over the
+maintainer's 421 split logs before and after #275 (2026-12-05; 9,701
+fights), 'others' equalled the row's figure and the view as it was for
+all 63,016 player rows, 'own' was unchanged, and the whole equalled its
+two parts, its abilities' sum and its targets' sum; 38,257 rows had
+heals on themselves. No other field of any entry changed, the replay
+took no longer, and the slot is about 4% of the entries' size (2%
+before, the entries 1.8% larger).
 
 ### src/gui/healing_render.py
 
 *[src/gui/healing_render.py:1](../src/gui/healing_render.py#L1)*
 
-The Healing done tab (issue #242): one player's heals on the rest of the
-group over a fight, by ability and by the player healed, from the player
-dict's 'healing_done' (damage_kinds.healing_done).
+The Healing done tab (issues #242 and #275): one player's heals over a
+fight, on the rest of the group and on themselves, by ability and by the
+player healed, from the player dict's 'healing_done'
+(damage_kinds.healing_done).
 
-Design. The fight pane's healing token says how much a healer healed (see
+Design. The fight pane's healing token says how much a player healed (see
 fight_render); this page says with what and on whom, as Damage done does for
-damage. The figures follow a survey of the maintainer's 419 split logs
-(2026-11-21; 2,547 healer-fights, the H rows of boss fights of 30 s or
-more):
+damage. The figures follow two surveys of the maintainer's split logs: 419
+logs on 2026-11-21 (2,547 healer-fights, the H rows of boss fights of 30 s
+or more), and 421 on 2026-12-05 (3,176 boss fights of 30 s or more) for the
+heals on themselves:
 
-- The headline is the row's healing to others with its rate over the fight
-  time and its share of the group's, the token's three figures, then the
-  share of the player's heals on others that overflowed.
+- The headline is the row's healing done with its rate over the fight
+  time and its share of the group's, the token's three figures. Under it
+  are its two parts, what landed on other players and what landed on the
+  player, the second with a link to Healing received, which lists a
+  player's own heals by ability, marked own, and a pet's heals on its
+  owner in the pet's row, marked pet (a pet is a healer of its own
+  there), so the line names the pet mark too for a player with a pet's
+  rows. Then the share of all their heals that overflowed.
+- Heals on themselves count (issue #275; damage_kinds.healing_done says
+  why, with the numbers). They are a median 12% of a trial healer's
+  healing done, 82% of a tank's and all of a DPS's, so the page is no
+  longer empty for most players who are not healers.
 - Abilities are one row per name, a skill's ids added up, as on Healing
   received (taken_render.merged_abilities, which both pages use, says why
-  with the numbers). Kind gives the mix, 'HoT 70% · direct 30%'. A pet's
-  abilities (a Twilight Matriarch's) are rows of their own, marked.
-- A healer had a median 8 abilities that landed (at most 17), so every one
-  is listed. The abilities whose every heal on another player overflowed
-  (a median 2, at most 8) are named on one line under the table, since a
-  row of 0 healed says nothing but that.
-- Overheal is a share of the row's heals on others, as on Healing received:
-  about nine tenths of all healing in a trial overflows.
+  with the numbers). A row is all the ability's heals, on others and on
+  the player: no column splits them, since the two parts are under the
+  headline and the player's own row is among the players healed. Kind
+  gives the mix, 'HoT 70% · direct 30%'. A pet's abilities (a Twilight
+  Matriarch's) are rows of their own, marked.
+- A trial healer had a median 8 abilities that landed (at most 17), a tank
+  4 and a DPS 1, so every one is listed. The abilities whose every heal
+  overflowed are named on one line under the table, since a row of 0
+  healed says nothing but that. A player none of whose heals landed has
+  that line under the sentence that they healed nobody: with the heals on
+  themselves counted that is a quarter of all player rows, trash fights
+  included (16,046 of 63,016 in the replay of 2026-12-05, 9,308 before),
+  mostly a Vigor or a passive ticking on a full bar, and the line says
+  what it was.
+- Overheal is a share of the row's heals, as on Healing received: about
+  nine tenths of all healing in a trial overflows, on themselves as on
+  others.
 - The players healed follow, by what each received from this player: a
-  median 11 in those fights, everyone else in a trial. A player without a
-  row of the fight's (their build never reached the log) is listed too.
-- Heals on themselves are not healing to others, as on the row: one line
-  gives their total (a median 13% of an H row's own heals and heals on
-  others together) and links to Healing received, which lists them by
-  ability, marked own.
+  median 11 others in a healer's trial fights, everyone else in the
+  group. The player's own row is among them at its place by amount, marked
+  own. A player without a row of the fight's (their build never reached
+  the log) is listed too.
 
 Names go through the Hide names mask (gui.name_mask), the players healed
 included.
+
+## The Healing tab: the group's healing and shields, by who gave them
+
+### src/healing_sources.py
+
+*[src/healing_sources.py:1](../src/healing_sources.py#L1)*
+
+The group's healing and damage shields by who gave them (the fight's
+Healing tab): whose shield absorbed a hit, and a fight's heals and absorbs
+on its players added up by the player, companion or other unit they came
+from. Engine side, no Qt.
+
+Design: Who cast a shield. A heal's line names its healer. A damage
+shield's does not: DAMAGE_SHIELDED is written on the hit the shield
+stopped, with the attacker as its source, the shielded unit as its target
+and the *shield's* ability as its ability (death_recap). The caster is on
+another line, the EFFECT_CHANGED that put the shield on the target: source
+the caster, target the shielded unit, the same ability id. So the engine
+keeps, for every player, who last put each effect on them (EffectCasters,
+from every GAINED and UPDATED on a player unit), and an absorb is credited
+to the caster kept for its target and its ability.
+
+Measured on 101 of the maintainer's split logs, one or more for each zone
+(2026-12-05; 91,404 absorb lines on players, 316M absorbed against 601M of
+healing that landed and 6.19B of overheal): 99.97% of the amount absorbed
+had exactly one caster's effect of that ability live on the target at the
+absorb's line. Two casters' effects of one ability were live at once on 3
+lines (the later cast is credited), the effect had faded up to 0.8 s
+before the absorb on 6 (the caster kept is still theirs: nothing is
+forgotten at FADED), and 7 lines (0.02% of the amount) named an ability no
+effect line had put on the target. Those last are kept as absorbed by an
+unknown caster, so the absorbed total is whole. By caster, 53% of the
+amount was absorbed by another player's shield, 46% by the player's own,
+1.2% by a pet's.
+
+No table of shield abilities is needed: the absorb's own line says which
+ability the shield is, and the caster is looked up then. The memory is the
+players' effects of one zone session (unit ids start over in the next),
+a few hundred abilities for each player seen; past MOST_TARGETS players
+(a city, Cyrodiil) the longest-kept half is dropped, the logging player's
+group left in: it is seen first in a zone, and its shields are the ones
+the page is about.
+
+A pet's owner is read as the effect is noted and kept with the caster, not
+looked up at the absorb: UNIT_REMOVED takes a pet's owner with it, and a
+ward can outlast the pet that cast it.
+
+Design: The group's healing by source. Every heal and every absorb on a
+player is kept from the receiver's side (damage_kinds.TakenTally: healers
+and shielders, by unit and ability). summary() turns a fight's tallies
+round once more, as damage_kinds.healing_done does for one player, into one
+row for each source and one for each ability, each amount counted once:
+
+- a player's heals and shields are their row's, whatever unit they are on;
+- a pet's are its owner's ('via' pet);
+- a companion's are its own row's, and its owner's instead under Settings'
+  companions.accrue_to_owner, as the fight pane's healing figure has it;
+- a source's amounts on themselves ('own') are kept apart from those on
+  other players: the two together are a player's healing done, the figure
+  the maintainer chose for the fight pane and the Healing done tab (issue
+  #275, as Combat Metrics has healing out), and the part on other players
+  alone is what tells a healer from a tank keeping themselves up;
+- a source with no row of the fight's (the unit the log leaves unnamed, a
+  monster, a player whose build never reached the log, a shield with no
+  caster known) is added up under 'outside', so the rows and it together
+  are the whole;
+- a source with no row counts only for what it gave a member of the group
+  (a player with a row, or one the log marks as grouped with the logging
+  player). The tallies are kept for every player unit the log shows, and
+  outside an instance those are mostly strangers: over the 77 fights of a
+  split of the Alik'r Desert (2026-11-04), 2,442,492 of the 2,702,658
+  healing logged was passers-by healing themselves and each other, and
+  260,166 was on the group. A row's own heals and
+  shields count whoever they are on, a stranger too, as its healing figure
+  on the fight pane does.
+
+### src/gui/group_healing_render.py
+
+*[src/gui/group_healing_render.py:1](../src/gui/group_healing_render.py#L1)*
+
+The fight's Healing tab: the group's healing, overheal and damage shields
+on one page, with who gave them, from the entry's 'healing'
+(healing_sources.summary).
+
+Design: The fight's Healing tab. The fight pane ranks the group by damage
+and gives a healer one token; a player's Healing done tab says what that
+player's heals did. This page is the group's side of both: who healed, how
+much of it overflowed, what the shields absorbed and whose they were.
+
+- The headline is everything that landed on the fight's players, with its
+  rate over the fight time and the share of all healing that overflowed,
+  then what damage shields absorbed, with how that compares to the
+  healing. Over 101 of the maintainer's split logs (2026-12-05) shields
+  absorbed 316M on players against 601M of healing that landed, so a page
+  of healing alone leaves out a third of what kept the group up.
+- The table ranks every player and companion that healed or shielded
+  anyone, by healing done a second of the fight: their heals on other
+  players and on themselves together, the figure Combat Metrics calls
+  healing out and the maintainer chose for the fight pane's token (issue
+  #275), over the fight time, pull to end. The share is of the players'
+  healing done; the part that went to other players has a column of its
+  own, since that is what tells a healer from a tank keeping themselves
+  up. Overheal is a share of the row's heals, never an amount: nine tenths
+  of all healing in a trial overflows, and the amounts would bury the
+  rest.
+- Shields are never added to the healing. A shield's absorb is credited to
+  whoever cast the shield (healing_sources says how the log gives that),
+  in a column of its own with the part absorbed for other players beside
+  it: just under half of all absorbing is a player's own ward on
+  themselves.
+- A companion is a row of its own, as on the fight pane, with no share
+  (the group's figure is the players'); under Settings' accrue to owner
+  its heals are its owner's and it has no row here.
+- What came from a unit with no row of the fight's (the unit the log
+  leaves unnamed, a player whose build never reached the log, a shield no
+  effect line named the caster of) is one line, Other sources, so the
+  table's last line, the group's, is the headline's figures.
+- Under the table, the healing and the shields by ability, one row per
+  name as on Healing done (taken_render.merged_abilities says why), each
+  with who cast it: the largest givers by name with their share of the
+  row, the rest counted. A pet's abilities are marked.
+- An ability with under one percent of its table's amount is not a row:
+  those are named on one line under the table, each with its amount. A
+  trial's fight has some forty healing abilities, half of them a damage
+  dealer's own small heals (Lokkestiiz, veteran Sunspire, 2026-12-04: 37
+  names, 14 of them under one percent and 5.5% of the healing together),
+  and as rows they put the shields a screen further down. Fewer than
+  FOLD_LEAST of them stay rows: a line for one or two saves nothing.
+- A name opens that player's Healing done tab in the player window, on
+  the fight the page was drawn for.
+
+Names go through the Hide names mask (gui.name_mask).
 
 ## The player window: one window, a tab for each link
 
@@ -4199,7 +4410,7 @@ on by signals too, with its fight: the positions window and the Events tab
 are the main window's. The button is on for a player row whose casts the
 fight kept while the fight is in the list. It stores no lambda on a child.
 
-## The fight's tabs: Fight, Deaths, Events, DPS graph and Instance
+## The fight's tabs: Fight, Deaths, Events, DPS graph, Healing and Instance
 
 ### src/gui/fight_tabs.py
 
@@ -4212,9 +4423,13 @@ in the tab bar's corner.
 Design: The fight tabs. The list's fight is shown on tabs: Fight, the buff
 timeline strip and the fight pane as they were; Deaths, every death of the
 fight on one page (fight_deaths_render); Events, the fight's notable
-events as a table (events_tab, issue #214); the DPS graph (dps_graph); and
-Instance, the instance the fight belongs to, its block of the list
-(instance_render). The tabs show the fight the list has selected, so this
+events as a table (events_tab, issue #214); the DPS graph (dps_graph);
+Healing, the group's healing and damage shields by who gave them
+(group_healing_render); and Instance, the instance the fight belongs to,
+its block of the list (instance_render). Healing stands beside the graph,
+the group's damage and the group's healing side by side, and Instance, the
+one tab that is about more than the fight, stays last. The tabs show the
+fight the list has selected, so this
 level cannot go stale, where the player window keeps the fight it was
 opened for. The tab chosen stays when the fight
 changes, new live fights included, and is not kept from one run of the app
@@ -4229,9 +4444,10 @@ was, it clipped the tab labels at 190-200% text (probed with the window's
 own text). The field takes the width the bar leaves, at most about forty
 characters (260 px at 100% in Segoe UI). When the bar leaves less than the
 widest count ('999+ matches') and about six characters, at a large text
-size in a narrow column or in a wide font (at 200% in Segoe UI the five
-tabs' labels need 517 px of the 705 a 1080 px window gives the column,
-leaving 188 where the field needs 267), the corner holds a Find button
+size in a narrow column or in a wide font (in Segoe UI the six tabs'
+labels need 500 px at 150% and 623 at 200% of the 705 a 1080 px window
+gives the column, leaving 205 and 82 where the field needs 210 and 267;
+at 100% they need 381 and the field stays), the corner holds a Find button
 instead (issue #214; the maintainer's decision: "the search field shrinks to a
 button at large text, so no page loses 48 px"). The button, or Ctrl+F, shows the
 field on a row of its own above the tabs while the search is in use; Esc
@@ -4255,7 +4471,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1722](../src/gui/main_window.py#L1722)*
+*[src/gui/main_window.py:1734](../src/gui/main_window.py#L1734)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -5027,7 +5243,7 @@ began; none in that folder did (the latest ended at 23:46).
 
 ### split_lines_html
 
-*[src/gui/fight_render.py:220](../src/gui/fight_render.py#L220)*
+*[src/gui/fight_render.py:225](../src/gui/fight_render.py#L225)*
 
 Design: the split logs beside a run (issue #194). The result strip
 of the fight that completed a run, and the Instance tab under its
@@ -5076,7 +5292,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1340](../src/gui/main_window.py#L1340)*
+*[src/gui/main_window.py:1352](../src/gui/main_window.py#L1352)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -5135,13 +5351,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3204](../src/gui/main_window.py#L3204)*
+*[src/gui/main_window.py:3258](../src/gui/main_window.py#L3258)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1161](../src/gui/main_window.py#L1161)*
+*[src/gui/main_window.py:1173](../src/gui/main_window.py#L1173)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -5930,7 +6146,7 @@ once a second, so a lone unit far off is pinned to the edge, not followed.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2618](../src/gui/main_window.py#L2618)*
+*[src/gui/main_window.py:2672](../src/gui/main_window.py#L2672)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the

@@ -24,8 +24,8 @@ from fight_history import FightHistory, FightHistoryEntry
 from engine_events import AnalyzerListener, ArchiveEvent, ListenerMixin, LogStatus
 from log_freshness import parse_relative_ms, status_from_tracking
 from buff_timeline import BuffTimelineRecorder, extract_effect_fields
-from damage_kinds import (CAST_RESULTS, HEALTH_RESULTS, CastIndex, TakenTally, area_of,
-                          healing_done)
+from damage_kinds import (CAST_RESULTS, HEALTH_RESULTS, SHIELDED_RESULT, CastIndex, TakenTally,
+                          area_of, healing_done)
 from data_staleness import DataCheckTracker
 from death_recap import (DEATH_RESULTS, HEALTH_CAUSE, KILLING_HIT_RESULTS, SUBZONE_DEATH,
                          DeathRecapRecorder, HEAL_RESULTS, RECAP_RESULTS)
@@ -49,6 +49,7 @@ import fight_casts
 import fight_events
 import fight_locator
 import fight_opener
+import healing_sources
 import pen_crit
 import pull_outcome
 import resources
@@ -1214,6 +1215,9 @@ class ESOLogAnalyzer(ListenerMixin):
         # damage (damage_kinds): shared by the recap recorder, the damage
         # record and the per-player tally of damage taken
         self.cast_index = CastIndex()
+        # Who last put each effect on each player, for whose shield
+        # absorbed a hit (healing_sources); the group's are never trimmed
+        self.effect_casters = healing_sources.EffectCasters(keep=self._in_own_group)
         # Death recaps: the last seconds before each player death
         self.death_recap_recorder = DeathRecapRecorder(
             self._resolve_recap_unit, self._resolve_recap_ability, self.cast_index)
@@ -2018,6 +2022,7 @@ class ESOLogAnalyzer(ListenerMixin):
             self.waiting_hits.reset()
             self.death_recap_recorder.reset()
             self.cast_index.reset()
+            self.effect_casters.reset()
             self.scribing.forget_players("unit:")
             # The same for the build-issue records on a second copy, which
             # last the session (build_issues)
@@ -2635,6 +2640,7 @@ class ESOLogAnalyzer(ListenerMixin):
         self.pen_crit_tracker.reset()
         self.death_recap_recorder.reset()
         self.cast_index.reset()
+        self.effect_casters.reset()
         # Times and unit ids start over: no player is followed at 0 health
         # (#221)
         self._clear_zero_runs()
@@ -3380,6 +3386,8 @@ class ESOLogAnalyzer(ListenerMixin):
             tally.note_other(result, hit, overflow, source_id=healer_id, ability_id=fields[6],
                              self_source=(healer_id == record), pet_owner=pet_owner,
                              companion=(enc.companion_key(source_id) or "") if pet_owner else "")
+            if result == SHIELDED_RESULT and hit:
+                self._note_shield(tally, record, target_id, fields[6], hit)
         self.death_recap_recorder.record(entry.timestamp, fields, target_id,
                                          player_source=player_source)
         # A big hit, its shield's absorb counted in (fight_events); the
@@ -3389,6 +3397,34 @@ class ESOLogAnalyzer(ListenerMixin):
                 entry.timestamp, result, fields, record,
                 lambda: (self._resolve_recap_unit(target_id),
                          self._resolve_recap_unit(source_id), self._event_key(source_id)))
+
+    def _note_shield(self, tally: TakenTally, record: str, target_id: str, ability_id: str,
+                     hit: int) -> None:
+        """A shield absorbed *hit* of a hit on the player *target_id*: credit
+        it to whoever put the shield's effect on them (healing_sources),
+        keyed as a heal is: a player's under their record, a pet's under
+        the pet with its owner, a companion's marked so. A pet's owner is
+        the one it had as it cast, kept with the caster: the pet may be
+        gone by now, its shield still up."""
+        enc = self.current_encounter
+        caster, pet_owner, companion = self.effect_casters.caster_of(target_id, ability_id)
+        if not caster:
+            tally.note_shield(hit, healing_sources.UNKNOWN_CASTER, ability_id)
+            return
+        if not pet_owner:
+            # A pet whose owner the log gave only after the effect's line
+            pet_owner = enc.pet_ownership.get(caster, "")
+            companion = (enc.companion_key(caster) or "") if pet_owner else ""
+        shielder = caster if pet_owner else enc.record_id(caster)
+        tally.note_shield(hit, shielder, ability_id, self_source=(shielder == record),
+                          pet_owner=pet_owner, companion=companion)
+
+    def _in_own_group(self, unit_id: str) -> bool:
+        """Whether *unit_id* is the logging player or a player the log
+        marks as grouped with them."""
+        enc = self.current_encounter
+        player = enc.player_of(unit_id) if enc is not None else None
+        return player is not None and bool(player.grouped or player.is_local)
 
     def _note_zero_state(self, fields: List[str], at: int, entry: ESOLogEntry,
                          now_ms: Optional[int], player: Optional[PlayerInfo] = None,
@@ -3857,22 +3893,36 @@ class ESOLogAnalyzer(ListenerMixin):
                     effect_type, ability_id, source_unit_id, target_unit_id,
                     entry.timestamp)
 
+            # What the target is, read once for the three that ask
+            target_kind = self._unit_kind(target_unit_id) if extracted is not None else None
             # The tracked effects, every item of the uptime line: any id,
             # judged by the target's kind
             if self.effect_tracker and extracted is not None:
                 self.effect_tracker.record(
                     effect_type, ability_id, target_unit_id, stack_count,
-                    entry.timestamp, self._unit_kind(target_unit_id),
+                    entry.timestamp, target_kind,
                     source_id=source_unit_id)
             # The penetration and crit effects, for the build window's
             # sections (pen_crit); a trial dummy's own debuffs mark a parse
             if extracted is not None:
                 self.pen_crit_tracker.record(
                     effect_type, ability_id, target_unit_id, stack_count,
-                    entry.timestamp, self._unit_kind(target_unit_id),
+                    entry.timestamp, target_kind,
                     source_id=source_unit_id)
                 if ability_id in pen_crit.DUMMY_IDS:
                     self._dummy_seen = True
+            # Who put the effect on a player: a damage shield's absorb
+            # names the shield and not its caster (healing_sources). A
+            # pet's owner is kept with it, for a shield that outlasts the pet
+            if effect_type != "FADED" and (target_kind == "group" or target_kind == "self"):
+                enc = self.current_encounter
+                pet_owner = enc.pet_ownership.get(source_unit_id)
+                if pet_owner is None:
+                    self.effect_casters.note(target_unit_id, ability_id, source_unit_id)
+                else:
+                    self.effect_casters.note(
+                        target_unit_id, ability_id, source_unit_id, pet_owner,
+                        enc.companion_key(source_unit_id) or "")
 
             # Werewolf form begins and ends with these effects on the player
             # (werewolf.py)
@@ -4717,6 +4767,14 @@ class ESOLogAnalyzer(ListenerMixin):
                 ordered.append(row)
                 ordered.extend(by_owner.get(row['unit_id'], []))
             entry.players = ordered
+        # The group's healing and shields by who gave them, for the
+        # Healing tab: once the rows are known, companions' included
+        # (healing_sources)
+        entry.healing = healing_sources.summary(
+            enc.taken, [row['unit_id'] for row in entry.players], enc.record_id,
+            ability_name, ability_icon, companions=self.companion_accrual,
+            group=[player.unit_id for player in enc.players.values()
+                   if player.grouped or player.is_local])
         # Not before the end: this fight's casts are needed once more if it
         # turns out to carry on (see COMBAT_RESUME_MS)
         if not again:
