@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:3795](../src/esolog_tail.py#L3795)*
+*[src/esolog_tail.py:3743](../src/esolog_tail.py#L3743)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every item of the uptime line), the timeline strip's built-in rows, and
@@ -40,7 +40,7 @@ The game ends and restarts combat in the middle of a fight, most often when the 
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2191](../src/esolog_tail.py#L2191)*
+*[src/esolog_tail.py:2164](../src/esolog_tail.py#L2164)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -52,7 +52,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2222](../src/esolog_tail.py#L2222)*
+*[src/esolog_tail.py:2195](../src/esolog_tail.py#L2195)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -68,7 +68,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2419](../src/esolog_tail.py#L2419)*
+*[src/esolog_tail.py:2392](../src/esolog_tail.py#L2392)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -383,7 +383,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:5993](../src/esolog_tail.py#L5993)*
+*[src/esolog_tail.py:5940](../src/esolog_tail.py#L5940)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -2720,7 +2720,7 @@ start to its death as forget_unit reported it, or the fight's end.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1055](../src/esolog_tail.py#L1055)*
+*[src/esolog_tail.py:1031](../src/esolog_tail.py#L1031)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group'), and the
@@ -3052,7 +3052,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:736](../src/esolog_tail.py#L736)*
+*[src/esolog_tail.py:712](../src/esolog_tail.py#L712)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -3075,7 +3075,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:883](../src/esolog_tail.py#L883)*
+*[src/esolog_tail.py:859](../src/esolog_tail.py#L859)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -3107,7 +3107,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5189](../src/esolog_tail.py#L5189)*
+*[src/esolog_tail.py:5136](../src/esolog_tail.py#L5136)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -3531,21 +3531,13 @@ Time dead: a player's DIED, KILLING_BLOW or KILLED_BY_SUBZONE (a fall,
 issue #184) opens a span, and so does a death the log wrote no such line
 for: the player's state reading health 0 for ZERO_HEALTH_HOLD_MS with no
 death line (issue #221, see death_recap), the span from the first 0. The
-next line that carries their state with health above 0 closes it, at
-least REVIVE_MIN_MS after the death, since the lines of the killing blow
-carry the corpse's 0: a combat event, or for the logging player and their
-group an effect's, a cast's or a regeneration tick's line, which show a
-player's own revive or a resurrection first, often by 10 s or more (issue #223,
-esolog_tail's _note_zero_state, which follows those players at 0 on
-every line). A corpse's own states close none: its healing ticks
+next combat line that carries their state with health above 0 closes it,
+at least REVIVE_MIN_MS after the death, since the lines of the killing blow
+carry the corpse's 0. A corpse's own states close none: its healing ticks
 write health with magicka and stamina at 0, and its regeneration tick
 writes health equal to its own regeneration, which later lines repeat for
 seconds (#221, esolog_tail's _note_zero_state). END_COMBAT closes any span still open, and those still
-open are the players dead when the fight ended, with those who got up by
-their own revive (the death dialog's, on the spot): up again for their
-time dead, but out of the fight for its verdict until a hit or a heal
-shows them back in it (TimeDead.out, issue #223; a resurrection by another
-player brings them back for both). A fight the game cut in
+open are the players dead when the fight ended. A fight the game cut in
 two (COMBAT_RESUME_MS), or carried on while the group fought on
 (waiting_hits), reopens them, but for a player up again between the
 lines, dead until then; a death between the lines is the fight's too
@@ -3563,11 +3555,10 @@ pull's end, on a boss that pull shared, with that boss's health under
 CONTINUE_MAX_PCT and within CONTINUE_DRIFT_PCT of where the last pull left
 it, ``continues`` that pull: the fights stay two entries with their own
 figures (the dps stays Combat Metrics' per fight), and the pull count
-takes them as one. The earlier fight reads "Cut". The players dead when
-the earlier fight ended, and not seen up again by the time the later one
-begins (TimeDead.still_dead), stay dead into it until a line shows them up
-(TimeDead.carried), so a wipe that spans the cut is still a wipe; a
-fight that does not continue the last pull ignores them, since
+takes them as one. The earlier fight reads "Cut". The players still dead
+when the earlier fight ended stay dead into the later one until a line
+shows them up (TimeDead.carried), so a wipe that spans the cut is still
+a wipe; a fight that does not continue the last pull ignores them, since
 after a wipe the dead release and run back unseen.
 
 Pulls in a row: the pulls of one block (gui.fight_list: one instance)
@@ -3802,7 +3793,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3393](../src/esolog_tail.py#L3393)*
+*[src/esolog_tail.py:3364](../src/esolog_tail.py#L3364)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -3832,11 +3823,8 @@ _settle_zero_health). A run that begins between fights is a corpse
 from before the pull (OFF) and never counts. A death line opens a
 LINED run of its own if no run is open, so a corpse is followed
 until it is up again whatever line shows that, not only until a
-combat event does. The run's end is also the end of the player's
-time dead (pull_outcome.TimeDead.alive, issue #223): a combat event
-alone, the rule before, showed half of all revives 10 s or more
-late, since an own revive or a resurrection shows first on an effect's,
-a cast's or a regeneration tick's line. In a LINED or COUNTED run a state
+combat event does (time dead's revive, which lags a release by 10 s
+or more for half of all deaths). In a LINED or COUNTED run a state
 with health in the death's first REVIVE_MIN_MS is the dying lines'
 own, as for time dead. Only the logging player and those grouped
 with them are followed (player_of names any player unit, strangers
@@ -4306,12 +4294,9 @@ How long one death kept the player down is known in two cases, and given
 only in those. A player's only death in the fight lasted their time dead
 (pull_outcome.TimeDead), unless the fight carries on the last pull, when
 that time can hold a span carried from the fight before. A player's last
-death, when they were dead at the end, lasted to the fight's end; not for
-one on that list by their own revive alone (the pull's out_at_end, issue
-#223), who was up again before the end and is dead at it for the verdict
-only.
-The engine keeps time dead by player, not by death (no revive is kept), so
-a player's other deaths show a dash, which a note under the table explains,
+death, when they were dead at the end, lasted to the fight's end. The
+engine keeps time dead by player, not by death (no revive is kept), so a
+player's other deaths show a dash, which a note under the table explains,
 and their total is in the time dead line. Who was dead at the end is kept
 only with a pull (a fight with a named boss the players damaged): the page
 of a fight without one says nothing of the end.
