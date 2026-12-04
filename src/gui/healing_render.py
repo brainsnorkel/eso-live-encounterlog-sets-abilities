@@ -15,8 +15,10 @@ heals on themselves:
   time and its share of the group's, the token's three figures. Under it
   are its two parts, what landed on other players and what landed on the
   player, the second with a link to Healing received, which lists a
-  player's own heals by ability, marked own. Then the share of all their
-  heals that overflowed.
+  player's own heals by ability, marked own, and a pet's heals on its
+  owner in the pet's row, marked pet (a pet is a healer of its own
+  there), so the line names the pet mark too for a player with a pet's
+  rows. Then the share of all their heals that overflowed.
 - Heals on themselves count (issue #275; damage_kinds.healing_done says
   why, with the numbers). They are a median 12% of a trial healer's
   healing done, 82% of a tank's and all of a DPS's, so the page is no
@@ -31,7 +33,12 @@ heals on themselves:
 - A trial healer had a median 8 abilities that landed (at most 17), a tank
   4 and a DPS 1, so every one is listed. The abilities whose every heal
   overflowed are named on one line under the table, since a row of 0
-  healed says nothing but that.
+  healed says nothing but that. A player none of whose heals landed has
+  that line under the sentence that they healed nobody: with the heals on
+  themselves counted that is a quarter of all player rows, trash fights
+  included (16,046 of 63,016 in the replay of 2026-12-05, 9,308 before),
+  mostly a Vigor or a passive ticking on a full bar, and the line says
+  what it was.
 - Overheal is a share of the row's heals, as on Healing received: about
   nine tenths of all healing in a trial overflows, on themselves as on
   others.
@@ -73,6 +80,7 @@ from gui.taken_render import (
     _table_open,
     merged_abilities,
 )
+from gui.taken_render import PET_MARK as RECEIVED_PET_MARK
 from gui.text_size import scaled_px
 
 NO_PLAYER = "No player with this id was in the fight."
@@ -128,7 +136,7 @@ def _figure_lines(entry, p, done: dict, theme, unit_id) -> list[str]:
         # read as the start of a tag
         line += (f" · <b>{html.escape(share_text(100.0 * healed / group))}</b> "
                  f"of the group's {_n(group)}")
-    lines = [line, _parts_line(p, theme, unit_id)]
+    lines = [line, _parts_line(p, done, theme, unit_id)]
     landed, overheal = int(done.get("landed") or 0), int(done.get("overheal") or 0)
     if landed + overheal:
         lines.append(f"<span style='color:{theme['muted']}'>{_pct(overheal, landed + overheal)} "
@@ -136,7 +144,23 @@ def _figure_lines(entry, p, done: dict, theme, unit_id) -> list[str]:
     return lines
 
 
-def _parts_line(p, theme, unit_id) -> str:
+def _via_mark(row) -> str:
+    """The mark after an ability that was a pet's or a companion's."""
+    via = row.get("via")
+    return PET_MARK if via == "pet" else COMPANION_MARK if via else ""
+
+
+def _received_marks(done: dict) -> str:
+    """How Healing received marks a player's heals on themselves: their
+    own row 'own', and a pet's heals on its owner in the pet's row, 'pet'.
+    The pet mark is named only for a player with a pet's rows; a
+    companion's heals (the owner's too only with Settings' accrual) are
+    under the companion's own name there."""
+    vias = {str(row.get("via") or "") for row in done.get("abilities") or []}
+    return f"{SELF_MARK} or {RECEIVED_PET_MARK}" if "pet" in vias else SELF_MARK
+
+
+def _parts_line(p, done: dict, theme, unit_id) -> str:
     """The healing done's two parts, to others and on themselves; the heals
     on themselves link to Healing received, where they are listed by
     ability."""
@@ -145,7 +169,7 @@ def _parts_line(p, theme, unit_id) -> str:
     own = healed - others
     link = (f"<a href='{html.escape(healing_href(unit_id), quote=True)}' "
             f"style='text-decoration:none;color:{theme['link']}'>{OWN_LINK_WORDS}</a>")
-    listed = f", by ability on {link}, marked {SELF_MARK}"
+    listed = f", by ability on {link}, marked {_received_marks(done)}"
     if own <= 0:
         words = "All of it to others"
     elif others <= 0:
@@ -175,7 +199,7 @@ def _abilities_html(done: dict, theme, dark: bool, icons, e) -> str:
             icon = _icon_html(row, icons)
             pad = "" if icon else "padding-top:4px;padding-bottom:4px;"
             name = e(row["name"])
-            mark = PET_MARK if row["via"] == "pet" else COMPANION_MARK if row["via"] else ""
+            mark = _via_mark(row)
             if mark:
                 name += f" <span style='color:{muted}'>{mark}</span>"
             parts.append(_cells((
@@ -188,12 +212,20 @@ def _abilities_html(done: dict, theme, dark: bool, icons, e) -> str:
                 ("", "", f"<span style='color:{muted}'>{e(_heal_kind_words(row))}</span>"),
             ), pad=pad))
         parts.append("</table>")
-    only = [row for row in rows if row["landed"] <= 0 and row["overheal"] > 0]
-    if only:
-        names = ", ".join(e(row["name"]) + (f" {PET_MARK}" if row["via"] == "pet" else "")
-                          for row in only)
-        parts.append(f"<p style='margin:4px 0 0 0;color:{muted}'>{OVERHEAL_ONLY}: {names}</p>")
+    parts.append(_overheal_only_html(rows, muted, e))
     return "".join(parts)
+
+
+def _overheal_only_html(rows, muted: str, e) -> str:
+    """The abilities whose every heal overflowed, named on one line, a
+    pet's and a companion's marked as their rows are; nothing without
+    any."""
+    only = [row for row in rows if row["landed"] <= 0 and row["overheal"] > 0]
+    if not only:
+        return ""
+    names = ", ".join(e(row["name"]) + (f" {_via_mark(row)}" if _via_mark(row) else "")
+                      for row in only)
+    return f"<p style='margin:4px 0 0 0;color:{muted}'>{OVERHEAL_ONLY}: {names}</p>"
 
 
 def _targets_html(done: dict, theme, dark: bool, e, names, base_pt: float) -> str:
@@ -257,7 +289,10 @@ def render_healing_done_html(entry, unit_id, dark: bool = False, icons=None,
         parts.append(f"<p style='margin:8px 0;color:{theme['muted']}'>{NOT_RECORDED}</p>")
         return "".join(parts)
     if healing_total(p) <= 0 and not int(done.get("landed") or 0):
+        # Nothing landed. What they cast all the same (a Vigor ticking on a
+        # full bar) is named, as under a table
         parts.append(_paragraphs([f"<span style='color:{theme['muted']}'>{NO_HEALING_DONE}</span>"]))
+        parts.append(_overheal_only_html(merged_abilities(done.get("abilities")), theme["muted"], e))
         return "".join(parts)
     parts.append(_paragraphs(_figure_lines(entry, p, done, theme, unit_id)))
     parts.append(_abilities_html(done, theme, dark, icons, e))

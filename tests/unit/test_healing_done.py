@@ -448,8 +448,10 @@ class TestThePage(unittest.TestCase):
         from gui.healing_render import render_healing_done_html
         page = render_healing_done_html(_page_entry(), "4")
         text = self._text(page)
+        # Healing received marks the player's own row 'own' and their pet's
+        # 'pet': this healer has a pet's rows, so both are named
         self.assertIn("300,000 to others · 45,000 on themselves, by ability on Healing received, "
-                      "marked own", text)
+                      "marked own or pet\n", text)
         self.assertIn("href='esolog:healing/4'", page)
         self.assertLess(text.index("Players healed"), text.index("@tank"))
         self.assertLess(text.index("@tank"), text.index("@dps"))
@@ -481,7 +483,8 @@ class TestThePage(unittest.TestCase):
         text = self._text(render_healing_done_html(entry, "3"))
         self.assertIn("12,000 healing done · 120 a second of the 1:40 fight · 3% of the "
                       "group's 362,000", text)
-        self.assertIn("All of it on themselves, by ability on Healing received, marked own", text)
+        # No pet's rows: the own mark alone
+        self.assertIn("All of it on themselves, by ability on Healing received, marked own\n", text)
         self.assertIn("Resolving Vigor", text)
         self.assertIn("@tank own", text)
 
@@ -515,8 +518,44 @@ class TestThePage(unittest.TestCase):
         text = self._text(render_healing_done_html(entry, "3"))
         self.assertIn(NO_HEALING_DONE, text)
         self.assertNotIn("By ability", text)
+        self.assertNotIn("All overheal", text)
         self.assertIn(NOT_RECORDED, self._text(render_healing_done_html(entry, "2")))
         self.assertEqual(healing_done_title(entry, "4"), "Healing done – @healer")
+
+    def test_a_player_whose_every_heal_overflowed_is_told_what_it_was(self):
+        """Nothing landed, so they healed nobody, but the abilities that
+        overflowed are named, a pet's and a companion's marked (the review
+        of PR #277): a Vigor ticking on a full bar is a quarter of all
+        player rows now that heals on themselves count."""
+        from gui.healing_render import NO_HEALING_DONE, render_healing_done_html
+        entry = _page_entry()
+        nothing = dict.fromkeys(("landed", "overheal", "hits", "hot", "direct"), 0)
+        spilt = {**nothing, "overheal": 9000, "hits": 30}
+        entry.players[2]["healing_done"] = {
+            **spilt, "others": dict(nothing), "own": dict(spilt),
+            "abilities": [
+                {"id": "61509", "via": "", "name": "Resolving Vigor", "icon": "", **nothing,
+                 "overheal": 6000, "hits": 20},
+                {"id": "88000", "via": "pet", "name": "Pet Salve", "icon": "", **nothing,
+                 "overheal": 2000, "hits": 6},
+                {"id": "77000", "via": "companion", "name": "Companion Balm", "icon": "",
+                 **nothing, "overheal": 1000, "hits": 4}],
+            "targets": [{"id": "3", "name": "@tank", "own": True, **spilt}]}
+        text = self._text(render_healing_done_html(entry, "3"))
+        self.assertIn(NO_HEALING_DONE, text)
+        self.assertIn("All overheal: Resolving Vigor, Pet Salve (pet), Companion Balm (companion)",
+                      text)
+        self.assertNotIn("By ability", text)
+        self.assertNotIn("Players healed", text)
+
+    def test_an_overflowed_companion_ability_under_the_table_is_marked(self):
+        from gui.healing_render import render_healing_done_html
+        entry = _page_entry()
+        entry.players[3]["healing_done"]["abilities"].append(
+            {"id": "77000", "via": "companion", "name": "Companion Balm", "icon": "", "landed": 0,
+             "overheal": 1000, "hits": 4, "hot": 0, "direct": 0})
+        text = self._text(render_healing_done_html(entry, "4"))
+        self.assertIn("All overheal: Healing Burst, Companion Balm (companion)", text)
 
     def test_a_share_under_one_percent_shows(self):
         """'<1%' is text on the page, not the start of a tag that would
