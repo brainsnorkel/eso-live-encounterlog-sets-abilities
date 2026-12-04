@@ -192,7 +192,7 @@ TOPICS = [
         "src/gui/taken_render.py",
         "src/gui/taken_render.py:merged_abilities",
     ]),
-    ("Healing done: a healer's heals on the others, by ability and by player", [
+    ("Healing done: a player's heals, their own included, by ability and by player", [
         "src/gui/fight_render.py:healing_token_parts",
         "src/damage_kinds.py:healing_done",
         "src/gui/healing_render.py",

@@ -1938,8 +1938,9 @@ class MainWindow(QMainWindow):
         self._open_player(unit_id, DAMAGE_TAB)
 
     def _show_healing_done(self, unit_id):
-        """A healer's healing token was clicked: the Healing done tab, their
-        heals on the others by ability and by player healed (issue #242)."""
+        """A player's healing token was clicked: the Healing done tab, their
+        heals on the others and on themselves, by ability and by player
+        healed (issues #242 and #275)."""
         self._open_player(unit_id, HEALING_DONE_TAB)
 
     def _show_taken(self, unit_id, entry=None):

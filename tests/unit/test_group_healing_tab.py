@@ -269,6 +269,61 @@ class TestMergedAndFolded(unittest.TestCase):
         self.assertEqual(folded([{"n": 20}, {"n": 1}, {"n": 1}, {"n": 1}], "n", 2000)[0], [{"n": 20}])
 
 
+@unittest.skipUnless(HAVE_QT, "PySide6 not installed")
+class TestOneFigureWithTheFightPane(unittest.TestCase):
+    """One figure built two ways (issue #275). The tab's Healed is the
+    summary's heals on others and on themselves (healing_sources); the row's
+    heal token, its hover and the Healing done tab a name here opens read
+    fight_render.healing_total, from the row's 'healing' and its
+    healing_done view. They must be one number on every row the tab has."""
+
+    LINES = (
+        heal(12000, _player(2), _player(1), 5000, 1000),
+        heal(12500, _player(2), _player(2), 4000, 500),
+        heal(13000, _player(2), _player(3), 2000, 0, "HOT_TICK", HOT_B),
+        heal(13500, _player(3), _player(3), 300),
+        heal(14000, PET, _player(2), 1500, ability=PET_HEAL),     # the logging player's pet
+        heal(14500, PET, _player(1), 500, ability=PET_HEAL),      # on its owner: the owner's own
+        heal(15000, _companion(95), _player(2), 2500, ability=COMPANION_HEAL),
+        heal(15500, _companion(95), _player(1), 800, ability=COMPANION_HEAL),
+        heal(16000, _player(1), _player(1), 0, 700),              # all overheal
+    )
+
+    def _entry(self, accrue):
+        return _fight(*self.LINES, before=[_companion_added(3000, 95, 1)], accrue=accrue)
+
+    def test_a_rows_healed_is_the_healing_done_its_row_and_its_tab_give(self):
+        from gui.fight_render import healing_total
+        from gui.group_healing_render import source_rows
+        for accrue, listed in ((False, 4), (True, 3)):
+            entry = self._entry(accrue)
+            rows = {row["id"]: row for row in source_rows(entry)}
+            # The healer, the self-healer, the pet's owner and the companion,
+            # whose row goes when its figures are added to its owner's
+            self.assertEqual(len(rows), listed)
+            for p in entry.players:
+                row = rows.get(str(p["unit_id"]))
+                with self.subTest(accrue=accrue, row=p["name"]):
+                    if row is None:
+                        self.assertTrue(accrue and p.get("companion"))
+                        continue
+                    self.assertEqual(row["healed"], healing_total(p))
+                    self.assertEqual(row["others"], p["healing"])
+
+    def test_a_share_is_of_the_figure_the_rows_token_shares(self):
+        from gui.fight_render import group_healing, healing_share
+        from gui.group_healing_render import players_healed, source_rows
+        for accrue, players in ((False, 13300), (True, 16600)):
+            entry = self._entry(accrue)
+            rows = source_rows(entry)
+            with self.subTest(accrue=accrue):
+                self.assertEqual(players_healed(rows), players)
+                self.assertEqual(players_healed(rows), group_healing(entry))
+                healer = next(row for row in rows if row["id"] == "2")
+                self.assertAlmostEqual(100.0 * healer["healed"] / players_healed(rows),
+                                       healing_share(entry, healer["p"]))
+
+
 class TestTheTab(FightTabsTestCase):
 
     def test_healing_sits_between_the_graph_and_instance_on_alt_h(self):

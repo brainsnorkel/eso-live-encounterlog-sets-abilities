@@ -623,10 +623,12 @@ def healing_done(tallies: dict, healer: str, record_of: Callable[[str], str],
                  name_of: Callable[[str], str], icon_of: Callable[[str], str],
                  unit_name_of: Callable[[str], str], companions: bool = False) -> dict:
     """What one player's heals did in a fight, from the healer's side (the
-    player window's Healing done tab, issue #242): the healing that landed
-    on other players with its overheal, hits and HoT or direct split, by
-    ability ('abilities') and by the player healed ('targets'), and the
-    heals on themselves in one total ('own').
+    player window's Healing done tab, issues #242 and #275): the healing
+    that landed on players, the player themselves included, with its
+    overheal, hits and HoT or direct split, by ability ('abilities') and by
+    the player healed ('targets', the player's own row marked 'own'), and
+    the two parts of the total: on other players ('others') and on
+    themselves ('own').
 
     Design. Every heal on a player is kept already from the receiver's
     side, by healer and ability (TakenTally.healers, for Healing received),
@@ -634,8 +636,7 @@ def healing_done(tallies: dict, healer: str, record_of: Callable[[str], str],
     build never reached the log is still healed). Turning those rows round
     as the fight's entry is built gives each healer's view at no cost per
     line. *tallies* is the fight's receiver record id -> TakenTally, and
-    *healer* the player's record id. The rows count as the row's healing to
-    others does (CombatEncounter.add_healing_to_player):
+    *healer* the player's record id:
 
     - a player's heals are kept under their record, whatever unit they are on;
     - a pet's heals (a Twilight Matriarch's) are its owner's, *record_of*
@@ -643,17 +644,44 @@ def healing_done(tallies: dict, healer: str, record_of: Callable[[str], str],
     - a companion's heals are its own row's (companions.py), and the
       owner's too only with *companions* (Settings' companions.accrue_to_owner),
       then marked 'companion';
-    - heals on the healer, by themselves or their pet, are 'own': never in
-      the healing to others, so a healer's figure is what reached the rest
-      of the group.
+    - heals on the healer, by themselves or their pet, are 'own', and the
+      rest 'others': 'others' counts as the row's healing to others does
+      (CombatEncounter.add_healing_to_player), the figure the role guess
+      and the tank rule read, which stays what reached the rest of the
+      group.
+
+    Heals on themselves count (issue #275). Until 0.46 the view was the
+    heals on others alone, with the heals on themselves one total beside
+    it. Combat Metrics sums both as healing out (LibCombat adds its
+    HEAL_SELF events to healingOutTotal), and most of a healer's heals on
+    themselves are their group heals landing on the caster: over the
+    maintainer's 421 split logs (2026-12-05; 3,176 boss fights of 30 s or
+    more), Combat Prayer, Echoing Vigor, Illustrious Healing, Radiating
+    Regeneration and Energy Orb were 60% of a trial healer's, so each of
+    those abilities' rows left part of the skill out. The heals on
+    themselves were a median 12% of a trial healer's healing done (p10 3%,
+    p90 27%), 82% of a tank's and all of a DPS's; without them the view
+    was empty for 71% of trial DPS rows, 36% of tank rows and over nine
+    solo rows in ten, most of whom had healed themselves.
+
+    A heal is a player's own when the log names them its source. That
+    takes in a synergy they took (Blood Feast, Harvest, Healing
+    Combustion; Undaunted Command in 41% of trial tank rows), a potion and
+    a lifesteal effect, whoever's skill offered it, as Combat Metrics has
+    it. Not in the view: a companion's heals on itself and heals on pets,
+    which no tally keeps (the tallies are the players').
 
     The pure overheal lines (hit 0) count too, so the overheal is a share of
-    every heal on others: in the survey of #73, 3.1M of 3.6M heal lines
-    were all overheal. Replayed over the maintainer's 419 split logs
-    (2026-11-21; 9,656 fights), the landed total equalled the row's figure
-    for all 62,601 player rows, as did its abilities' and its targets'
-    sums; no other field of any entry changed, the replay took no longer,
-    and the slot is about 2% of the entries' size."""
+    every heal: in the survey of #73, 3.1M of 3.6M heal lines were all
+    overheal. On themselves it is about what it is on others (92% against
+    91% for a trial healer, 81% against 90% for a tank). Replayed over the
+    maintainer's 421 split logs before and after #275 (2026-12-05; 9,701
+    fights), 'others' equalled the row's figure and the view as it was for
+    all 63,016 player rows, 'own' was unchanged, and the whole equalled its
+    two parts, its abilities' sum and its targets' sum; 38,257 rows had
+    heals on themselves. No other field of any entry changed, the replay
+    took no longer, and the slot is about 4% of the entries' size (2%
+    before, the entries 1.8% larger)."""
     healer = str(healer)
     others = _heal_sum()
     own = _heal_sum()
@@ -672,13 +700,11 @@ def healing_done(tallies: dict, healer: str, record_of: Callable[[str], str],
                 via = ""
             else:
                 continue
-            if receiver == healer:
-                _add_heals(own, row)
-                continue
-            _add_heals(others, row)
+            _add_heals(own if receiver == healer else others, row)
             target = targets.get(receiver)
             if target is None:
-                target = targets[receiver] = {"id": receiver, **_heal_sum()}
+                target = targets[receiver] = {"id": receiver, "own": receiver == healer,
+                                              **_heal_sum()}
             _add_heals(target, row)
             for ability_id, heals in row["abilities"].items():
                 kept = abilities.get((ability_id, via))
@@ -691,7 +717,11 @@ def healing_done(tallies: dict, healer: str, record_of: Callable[[str], str],
     ability_rows.sort(key=lambda r: (-r["landed"], -r["overheal"], r["name"], r["via"]))
     target_rows = [{**row, "name": unit_name_of(row["id"])} for row in targets.values()]
     target_rows.sort(key=lambda r: (-r["landed"], -r["overheal"], r["name"]))
-    return {**others, "abilities": ability_rows, "targets": target_rows, "own": own}
+    total = _heal_sum()
+    _add_heals(total, others)
+    _add_heals(total, own)
+    return {**total, "others": others, "own": own, "abilities": ability_rows,
+            "targets": target_rows}
 
 
 # ----------------------------------------------------------------- summary --
