@@ -692,11 +692,15 @@ class CombatEncounter:
         """At BEGIN_COMBAT (presence.py): players who are gone leave the
         list, with their companions and pets; one who came back on a new
         unit id takes it as the record's own, so the new fight's figures
-        are keyed as for anyone else."""
+        are keyed as for anyone else. The time dead follows both: it is
+        kept for the players on the list alone, and moves with a record to
+        its new key (pull_outcome.TimeDead.keep and rekey, issue #267), so
+        the fight's line tells it the dead it carries (begin) before this."""
         for key, player in list(self.players.items()):
             if player.left_at is not None:
                 del self.players[key]
                 self._drop_owner(key)
+        self.time_dead.keep(self.players)
         for key, player in list(self.players.items()):
             if player.latest_unit_id != key and player.latest_unit_id not in self.players:
                 self._rekey_player(player, player.latest_unit_id)
@@ -720,6 +724,7 @@ class CombatEncounter:
         player.alias_ids = set()
         player.id_released = False
         self.players[new_id] = player
+        self.time_dead.rekey(old_id, new_id)
         for pet, owner in self.pet_ownership.items():
             if owner == old_id:
                 self.pet_ownership[pet] = new_id
@@ -903,23 +908,27 @@ class CombatEncounter:
         counted single is moved to area should its cast strike a second
         unit later. *area*, an (area?, rule) the cast index gave already,
         stands in for the index, with no watcher, and *link*, whose the hit
-        is (player, companion row key or None, a pet's?) as this returned
-        it, for the encounter's own reading: a hit from before the fight's
-        line, counted at END_COMBAT (waiting_hits). Returns (the kinds'
-        (area?, rule), that link) as the hit was credited, None for a hit
-        credited to nobody.
+        is (player, companion or None, a pet's?) as this returned it, for
+        the encounter's own reading: a hit from before the fight's line,
+        counted at END_COMBAT (waiting_hits). Returns (the kinds' (area?,
+        rule), that link) as the hit was credited, None for a hit credited
+        to nobody. The link holds the records, not their keys: the line
+        re-keys a player back on a new unit id, and their companion's row
+        with them (start_fight_roster), and a hit read before the line is
+        counted after it (issue #213).
 
         A companion's damage is its own row's (companions.py), keyed by
         the companion's row key, with its kinds like a player's; with
         *accrue_companions* (the setting companions.accrue_to_owner) it is
         its owner's as well."""
         if link is not None:
-            player, companion, as_pet = link
+            player, record, as_pet = link
         else:
-            player, companion = self.hitter_of(unit_id)
+            player, record = self.hitter_of(unit_id)
             as_pet = None
-        if player is None and companion is None:
+        if player is None and record is None:
             return None
+        companion = record.key if record is not None else None
         # The kinds of the hit (damage_kinds), the same for a player's own
         # hit, a pet's and a companion's
         watch = cast_key = None
@@ -938,38 +947,40 @@ class CombatEncounter:
                 self.damage.note(companion, timestamp, damage, result, str(ability_id),
                                  False, target_id, to_boss, damage_type, area, cast_key,
                                  watch, also=owner)
-            return area, (player, companion, False)
+            return area, (player, record, False)
         if as_pet is None:
             as_pet = not player.has_unit_id(unit_id)
         self._credit_damage(player.unit_id, damage, to_boss)
         if timestamp is not None:
             self.damage.note(player.unit_id, timestamp, damage, result, str(ability_id),
                              as_pet, target_id, to_boss, damage_type, area, cast_key, watch)
-        return area, (player, companion, as_pet)
+        return area, (player, None, as_pet)
 
     def read_hit(self, unit_id: str, cast_id: str, ability_id: str,
                  cast_index) -> tuple | None:
         """A hit by *unit_id* as add_damage_to_player would credit it, with
         nothing credited: (the kinds' (area?, rule) from *cast_index*, whose
-        it is (player, companion row key or None, a pet's?)), None for a
-        unit whose damage is nobody's. For a hit between fights that waits
-        for the next fight's line (waiting_hits)."""
-        player, companion = self.hitter_of(unit_id)
-        if player is None and companion is None:
+        it is (player, companion or None, a pet's?)), None for a unit whose
+        damage is nobody's. For a hit between fights that waits for the next
+        fight's line (waiting_hits)."""
+        player, record = self.hitter_of(unit_id)
+        if player is None and record is None:
             return None
         is_area, rule, _targets = area_of(cast_index, unit_id, cast_id, str(ability_id), True)
-        as_pet = False if companion is not None else not player.has_unit_id(unit_id)
-        return (is_area, rule), (player, companion, as_pet)
+        as_pet = False if record is not None else not player.has_unit_id(unit_id)
+        return (is_area, rule), (player, record, as_pet)
 
-    def hitter_of(self, unit_id: str) -> tuple[PlayerInfo | None, str | None]:
+    def hitter_of(self, unit_id: str
+                  ) -> tuple[PlayerInfo | None, companions.CompanionRecord | None]:
         """Whose a unit's damage is: (the player, or a pet's or companion's
-        owner; the companion's row key, or None), (None, None) for a unit
+        owner; the companion's record, or None), (None, None) for a unit
         that is neither."""
         player = self.find_player_by_unit_id(unit_id)
         if player is not None or unit_id not in self.pet_ownership:
             return player, None
         # A pet's damage is its owner's
-        return self.find_player_by_unit_id(self.pet_ownership[unit_id]), self.companion_key(unit_id)
+        return (self.find_player_by_unit_id(self.pet_ownership[unit_id]),
+                self.companions.get(self.companion_key(unit_id)))
 
     def _credit_damage(self, record_id: str, damage: int, to_boss: bool) -> None:
         self.player_damage[record_id] = self.player_damage.get(record_id, 0) + damage
@@ -1567,6 +1578,10 @@ class ESOLogAnalyzer(ListenerMixin):
                         added_player.grouped = len(entry.fields) > 15 and entry.fields[15] == "T"
                         if long_unit_id and long_unit_id != "0":
                             added_player.character_id = long_unit_id
+                    if returning is not None:
+                        # Held dead, they are followed on the new unit id as
+                        # the corpse they left as (issue #267)
+                        self._zero_unit_back(returning, unit_id, entry.timestamp)
 
                     # Associate the long unit ID with the player
                     if long_unit_id and long_unit_id != "0":
@@ -2153,6 +2168,9 @@ class ESOLogAnalyzer(ListenerMixin):
         # ids they were known by before, for the fight's unit table, whose
         # lead-in comes before this line (fight_locator)
         roster = fight_locator.roster_ids(self.current_encounter.players.values())
+        # The dead it carries first, under the keys the last fight knew
+        # them by: the roster moves them with their records (issue #267)
+        self.current_encounter.time_dead.begin(entry.timestamp, carried, carried_out)
         self.current_encounter.start_fight_roster()
         # The zone's first encounter is reused here and has counted every
         # star proc since the zone began: a fight counts its own (a fight
@@ -2180,7 +2198,6 @@ class ESOLogAnalyzer(ListenerMixin):
             self.line_offset, self.session_offset, self.session_epoch_ms, self.session_stamp,
             self._zone_offset, fight_locator.map_before(self._maps, lead_ms), roster)
         self.current_encounter.end_offset = None
-        self.current_encounter.time_dead.begin(entry.timestamp, carried, carried_out)
         # The opener: the memory of the moments before the line becomes
         # the fight's candidates (fight_opener)
         self.current_encounter.opening = self.opener.begin_combat(entry.timestamp)
@@ -2314,20 +2331,23 @@ class ESOLogAnalyzer(ListenerMixin):
         """At the line, the hits the fight took (WaitingHits.take) whose
         hitter is on the new fight's list: a player who left before the
         line is off it, and so are their hits and their pets'; a player
-        back on a new unit id is the same record, re-keyed. They are the
-        fight's, a meeting with an enemy that lists it, and count at its
-        END_COMBAT unless it is a blip (_settle_hits_before_line). Their
-        casts go back into the kinds index the line has just emptied, so a
-        cast that strikes another unit after the line is area on both
-        sides."""
+        back on a new unit id is the same record, re-keyed, and so is
+        their companion's, whose row key holds the owner's id (the hit
+        keeps the records, and their keys are read when it is counted).
+        They are the fight's, a meeting with an enemy that lists it, and
+        count at its END_COMBAT unless it is a blip
+        (_settle_hits_before_line). Their casts go back into the kinds
+        index the line has just emptied, so a cast that strikes another
+        unit after the line is area on both sides."""
         enc = self.current_encounter
         pending = []
         for hit in taken:
             player, companion, _as_pet = hit.hitter
-            if player is not None:
-                if enc.players.get(player.unit_id) is not player:
-                    continue
-            elif companion not in enc.companions:
+            if player is None and companion is None:
+                continue  # nobody's: in the group's total it would be on no row
+            if player is not None and enc.players.get(player.unit_id) is not player:
+                continue
+            if companion is not None and enc.companions.get(companion.key) is not companion:
                 continue
             pending.append(hit)
             if hit.result in CAST_RESULTS:
@@ -3454,7 +3474,9 @@ class ESOLogAnalyzer(ListenerMixin):
         (every 0 a player survived in those logs lasted under 1 s), and a
         run that lasts that long is a death at the first 0 (COUNTED,
         _settle_zero_health). A run that begins between fights is a corpse
-        from before the pull (OFF) and never counts. A death line opens a
+        from before the pull (OFF) and never counts. Nor does the run of a
+        player the fight holds dead who is back on a new unit id, which
+        begins at their return (_zero_unit_back). A death line opens a
         LINED run of its own if no run is open, so a corpse is followed
         until it is up again whatever line shows that, not only until a
         combat event does. The run's end is also the end of the player's
@@ -3574,7 +3596,8 @@ class ESOLogAnalyzer(ListenerMixin):
     def _zero_unit_left(self, unit_id: str, now_ms: int) -> None:
         """UNIT_REMOVED for a unit a player at 0 health was followed on: a
         wait that lasted the hold was a death, and the run ends; a player
-        who comes back is followed afresh (issue #221)."""
+        who comes back is followed afresh (issue #221), as a corpse if the
+        fight still holds them dead (_zero_unit_back)."""
         key = self._at_zero_units.get(unit_id)
         run = self._at_zero.get(key) if key is not None else None
         if run is None:
@@ -3584,6 +3607,37 @@ class ESOLogAnalyzer(ListenerMixin):
                 and now_ms - run[ZERO_T0] >= pull_outcome.ZERO_HEALTH_HOLD_MS):
             self._count_zero_death(key, run)
         self._end_zero_run(key, run)
+
+    def _zero_unit_back(self, player: PlayerInfo, unit_id: str, now_ms: int) -> None:
+        """UNIT_ADDED for a player back on a new unit id: one the fight
+        holds dead (pull_outcome.TimeDead.dead: in it, carried into it, or
+        as it ended) is followed on the new unit from here, as the corpse
+        they left as (issue #267).
+
+        Design: their old unit's removal ended the run (_zero_unit_left).
+        With no run, only a combat line could show them up again, and the
+        first line with the new unit at 0 began a wait: a second death for
+        the one fall, which in a pull's later part also dropped the time
+        dead carried from the earlier one. The run opened here is a corpse
+        from before the pull's (OFF): it counts no death, a line of any
+        kind with health ends it and their time dead with it
+        (_note_zero_state), and a 0 after that waits as for anyone, so a
+        player who got up and fell again has both deaths. A rule that read
+        every 0 of a player held dead as their corpse lost that second
+        death when only an effect's or a cast's line had shown them up
+        between the two. Only the logging player and their group are
+        followed, as in _note_zero_state, by the return's own grouped flag.
+        Over 401 split logs five players came back on a new unit id while
+        the time dead held them, none of them a group member held dead (two
+        out by their own revive, two strangers, one who came back no longer
+        grouped), so the rule follows no one there: replayed with and
+        without it, the 9,348 fights are the same field for field."""
+        enc = self.current_encounter
+        if (player in self._at_zero or not (player.grouped or player.is_local)
+                or not enc.time_dead.dead(player.unit_id)):
+            return
+        self._at_zero[player] = [now_ms, unit_id, player, None, ZERO_OFF, False, False]
+        self._at_zero_units[unit_id] = player
 
     def _note_zero_states(self, entry: ESOLogEntry, at: int, now_ms: Optional[int]) -> None:
         """The source state at fields[*at*] and the target's ten fields on

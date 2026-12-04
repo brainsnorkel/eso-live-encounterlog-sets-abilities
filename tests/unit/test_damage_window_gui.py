@@ -177,6 +177,45 @@ class TestDamageWindowHtml(DamageWindowTestCase):
         self.assertIn('first hit 3.0 s before the pull, last hit 0.4 s before it, '
                       'in the 1:40 fight', html)
 
+    def test_a_first_hit_a_moment_before_the_pull(self):
+        """Most hits before the line are within 50 ms of it, which a tenth
+        of a second shows as 0.0 s (issue #213, item 2): 'just before'."""
+        from gui.damage_render import render_damage_html
+        entry = _entry()
+        damage = _damage()
+        damage['window'] = _window(9986, 101000)
+        entry.players[0]['damage'] = damage
+        html = render_damage_html(entry, '1', icons=self._cache())
+        self.assertIn('first hit just before the pull, last hit 1:31 into the 1:40 fight', html)
+        self.assertNotIn('0.0 s', html)
+        # From a twentieth of a second, the tenth it rounds to
+        damage['window'] = _window(9950, 101000)
+        html = render_damage_html(entry, '1', icons=self._cache())
+        self.assertIn('first hit 0.1 s before the pull', html)
+        # Every hit before the pull, the last a moment before it
+        damage['window'] = _window(7000, 9986)
+        html = render_damage_html(entry, '1', icons=self._cache())
+        self.assertIn('first hit 3.0 s before the pull, last hit just before it, '
+                      'in the 1:40 fight', html)
+
+    def test_a_first_hit_on_the_pulls_own_line(self):
+        """A first hit on the line's own millisecond, or under a twentieth
+        of a second after it: 'just after', as on the other side of the
+        line."""
+        from gui.damage_render import render_damage_html
+        entry = _entry()
+        damage = _damage()
+        entry.players[0]['damage'] = damage
+        for first_ms in (10000, 10049):
+            damage['window'] = _window(first_ms, 101000)
+            html = render_damage_html(entry, '1', icons=self._cache())
+            self.assertIn('first hit just after the pull, last hit 1:31 into the 1:40 fight',
+                          html)
+            self.assertNotIn('0.0 s', html)
+        damage['window'] = _window(10050, 101000)
+        html = render_damage_html(entry, '1', icons=self._cache())
+        self.assertIn('first hit 0.1 s after the pull', html)
+
     def test_a_last_hit_after_the_fight_ended(self):
         """The group fighting on after the fight's end counts in it (issue
         #162, part 2): the window says after the fight ended."""

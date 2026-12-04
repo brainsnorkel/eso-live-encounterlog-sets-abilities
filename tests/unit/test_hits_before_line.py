@@ -619,6 +619,90 @@ class TestCallSitesGuarded(unittest.TestCase):
         self.assertEqual(group_damage(fights[2]), 200000)
 
 
+ISOBEL = "106616"
+
+
+def companion_added(ts, unit_id, owner):
+    """Another member's Isobel, known by her monster id."""
+    return (f'{ts},UNIT_ADDED,{unit_id},MONSTER,F,0,{ISOBEL},F,0,0,"Isobel Veloise","",'
+            f'0,20,0,{owner},FRIENDLY,F')
+
+
+def companion_hit(ts, unit_id, damage, target):
+    return (f"{ts},COMBAT_EVENT,DAMAGE,PHYSICAL,1,{damage},0,{ts},{STRIKE},"
+            f"{_unit(unit_id, 33000, 33000)},{target}")
+
+
+# @templar back on unit 40 between the two fights, the same character
+TEMPLAR_BACK = ('25000,UNIT_ADDED,40,PLAYER,F,2,0,F,6,1,"Templar Friend","@templar",1002,50,'
+                '2547,0,PLAYER_ALLY,T')
+
+
+def companion_row(entry):
+    return next(p for p in entry.players if p.get('companion'))
+
+
+class TestCompanionOfAPlayerBackOnANewUnit(unittest.TestCase):
+    """A companion's row is keyed by its owner's record, which the line
+    re-keys when the owner came back on a new unit id: a hit of hers from
+    before the line is still on her row (issue #213, item 1)."""
+
+    def test_the_companions_hit_before_the_line_is_on_its_row(self):
+        """@templar's Isobel (unit 23) hits the boss 2 s before the line;
+        @templar has come back on unit 40 since the trash fight, so the
+        line re-keys their record, and Isobel's row with it."""
+        lines = [companion_added(3000, 23, 2), *TRASH_FIGHT, TEMPLAR_BACK,
+                 companion_hit(26000, 23, 30000, boss(870000)),
+                 *fight(28000, 41000, hit(29000, 40, 100000, boss(770000)),
+                        hit(38000, 3, 100000, boss(670000)), players=(1, 40, 3))]
+        entry = Engine().feed(lines).fights[1]
+        self.assertEqual(group_damage(entry), 230000)
+        isobel = companion_row(entry)
+        self.assertEqual(isobel['owner_unit_id'], '40')
+        self.assertEqual(isobel['damage']['total'], 30000)
+        self.assertEqual(sum(row['damage']['total'] for row in entry.players), 230000)
+
+    def test_a_companions_hit_before_the_line_with_no_rekey(self):
+        lines = [companion_added(3000, 23, 2), *TRASH_FIGHT,
+                 companion_hit(26000, 23, 30000, boss(870000)),
+                 *fight(28000, 41000, *BOSS_HITS)]
+        entry = Engine().feed(lines).fights[1]
+        self.assertEqual(group_damage(entry), 230000)
+        self.assertEqual(companion_row(entry)['damage']['total'], 30000)
+
+    def test_the_hit_of_a_companion_whose_owner_left_is_still_dropped(self):
+        """@templar left before the line: their companion's hit before it
+        is off the fight, as their own would be."""
+        lines = [companion_added(3000, 23, 2), *TRASH_FIGHT,
+                 companion_hit(26000, 23, 30000, boss(870000)),
+                 '26500,UNIT_REMOVED,2',
+                 *fight(28000, 41000, hit(29000, 1, 100000, boss(770000)),
+                        hit(38000, 3, 100000, boss(670000)), players=(1, 3))]
+        entry = Engine().feed(lines).fights[1]
+        self.assertEqual(group_damage(entry), 200000)
+        self.assertFalse([p for p in entry.players if p.get('companion')])
+
+    def test_a_hit_whose_companion_is_no_longer_the_fights_is_not_taken(self):
+        """The line takes a companion's hit only while the record the hit
+        was read with is still the fight's own for that row, and none that
+        is nobody's."""
+        from companions import CompanionRecord
+        engine = Engine().feed([companion_added(3000, 23, 2), *TRASH_FIGHT])
+        analyzer = engine.analyzer
+        enc = analyzer.current_encounter
+        owner, record = enc.players['2'], next(iter(enc.companions.values()))
+        stale = CompanionRecord('2', ISOBEL, 'x')
+
+        def waiting(hitter):
+            return _hit_record(26000)._replace(hitter=hitter)
+
+        analyzer._open_hits_before_line([waiting((owner, record, False)),
+                                         waiting((owner, stale, False)),
+                                         waiting((None, stale, False)),
+                                         waiting((None, None, False))])
+        self.assertEqual([hit.hitter[1] is record for hit in enc.hits_before_line], [True])
+
+
 class TestWaitingHits(unittest.TestCase):
     """The ledger alone: what each boundary does to the waiting hits."""
 

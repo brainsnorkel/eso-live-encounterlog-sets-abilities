@@ -2,6 +2,17 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.47.1] - 2026-12-05
+
+### Changed
+- **"first hit just before the pull"** (#213): the Damage done tab read `first hit 0.0 s before the pull` for a hit within a twentieth of a second of the fight's start, as most hits before a pull are. It now says `just before`, as a last hit a moment after the fight's end already said `just after`. A first hit on the pull's own line, or a moment after it, reads `first hit just after the pull` in place of `0.0 s after`.
+- **The guide says which version a kill in your fight history was counted by** (#213): a kill keeps the figures of the version that read it, so after an update that changes how a figure is counted, a pull is for a while set against kills counted the older way. The guide also says which hits before a pull open a fight without counting in it.
+
+### Fixed
+- **A companion's hit just before the pull is on its row when its owner came back on a new unit id** (#213): the hit was in the group's damage and on no row. A zone's first fight still has that gap (#281).
+- **A dead player who comes back on a new unit id between two parts of a pull is no longer taken for alive in the second** (#267): when the game cuts a pull in two, the players dead as the first part ended stay dead into the second until a line shows them up. For one who had left the log's sight and come back under a new unit id before the second part began, that was kept under the old id, where no line could show them, so they had no time dead in the second part and were not on its dead-at-the-end list. They are now dead from its start until a line shows them with health. A player who left the group while dead is no longer carried from fight to fight.
+- **A dead player's corpse under a new unit id is no second death** (#267): when a dead player's unit left the log and came back under a new id, the first line that showed it at 0 health was counted as a death of its own, in a pull's second part and inside one fight alike. They are now followed on the new unit as on the old one: still dead, and up at the first line of any kind that shows them with health.
+
 ## [0.47.0] - 2026-12-05
 
 ### Added

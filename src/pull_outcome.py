@@ -111,6 +111,25 @@ begins (TimeDead.still_dead), stay dead into it until a line shows them up
 fight that does not continue the last pull ignores them, since
 after a wipe the dead release and run back unseen.
 
+The fight's line also changes the list of players (the engine's
+CombatEncounter.start_fight_roster): one who left is off it, and one back
+on a new unit id is keyed by that id from there. What TimeDead holds
+follows the list (TimeDead.keep and rekey, issue #267). Left under the old
+key, a player carried dead was never seen up again and was on no
+dead-at-the-end list, so they counted as alive; and the key of a player
+who left went on into every fight that followed within CONTINUE_GAP_S,
+each of whose lines was then read for health. Over 401 split logs (9,428
+fight lines, 745 of them carrying someone, 45 re-keying someone) no line
+re-keyed a player held here, and a key of nobody came into 29 fights in 10
+logs; replayed with and without the rule, the 9,348 fights are the same
+field for field. The follow at 0 health, which shows a dead player up on
+whatever line carries their state, ended when their old unit left: it
+begins again on the new unit id as they come back (the engine's
+_zero_unit_back, for one TimeDead.dead holds), as their corpse and no new
+death. In those logs five players came back on a new unit id while held
+here, none of them a group member held dead: two were out by their own
+revive, two were strangers, and one came back no longer grouped.
+
 Pulls in a row: the pulls of one block (gui.fight_list: one instance)
 that share a boss, with fights without a boss between them, form a run
 until a kill. A run of two or more pulls gets a summary row: the pulls,
@@ -288,6 +307,36 @@ class TimeDead:
             if key not in self.since and key not in self.carried and key not in self.out:
                 self.carried_out.add(key)
 
+    def keep(self, keys) -> None:
+        """The new fight's list is *keys* (BEGIN_COMBAT, after begin): what
+        is held for anyone else is dropped. A player who left while dead is
+        off the list, and no line can show them up again under that key:
+        left in, it kept every line of the fight read for health (watching)
+        and went on into each fight that followed within CONTINUE_GAP_S
+        (issue #267; over 401 split logs such a key came into 29 fights in
+        10 logs, up to 8 in a row)."""
+        for held in (self.since, self.carried, self._paused, self._paused_carried):
+            for key in [key for key in held if key not in keys]:
+                del held[key]
+        self.out.intersection_update(keys)
+        self.carried_out.intersection_update(keys)
+
+    def rekey(self, old: str, new: str) -> None:
+        """The player *old* came back on a new unit id, which their record
+        takes as its key at BEGIN_COMBAT (CombatEncounter.start_fight_roster):
+        what is held for them moves to it. The lines of the fight name them
+        by the new key, so under the old one a player carried dead from the
+        last fight was never seen up again, nor counted dead at the end
+        (issue #267)."""
+        for held in (self.since, self.carried, self._paused, self._paused_carried):
+            if old in held:
+                held[new] = held.pop(old)
+        for held in (self.out, self.carried_out):
+            if old in held:
+                held.discard(old)
+                held.add(new)
+        self.revived = [(new if key == old else key, *rest) for key, *rest in self.revived]
+
     def died(self, key: str, timestamp_ms: int) -> None:
         self.carried.pop(key, None)
         self.out.discard(key)
@@ -347,8 +396,14 @@ class TimeDead:
                     or self.out or self.carried_out)
 
     def watches(self, key: str) -> bool:
+        return self.dead(key) or key in self.out or key in self.carried_out
+
+    def dead(self, key: str) -> bool:
+        """Whether the player is held dead: in the fight, carried into it,
+        or as it ended. Not one out of it by their own revive, who is up and
+        can die again."""
         return (key in self.since or key in self.carried or key in self._paused
-                or key in self._paused_carried or key in self.out or key in self.carried_out)
+                or key in self._paused_carried)
 
     def end(self, timestamp_ms: int) -> None:
         """END_COMBAT: close every span; those were dead at the end, and

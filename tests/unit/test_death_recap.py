@@ -1419,6 +1419,240 @@ class TestTimeDeadOnAnyLine(unittest.TestCase):
         self.assertEqual([r for r in second.events.records() if r.kind == REVIVED], [])
 
 
+def _templar_back(ts, unit=12):
+    """@templar (unit 2) back on a new unit id: the same character."""
+    return (f'{ts},UNIT_ADDED,{unit},PLAYER,F,2,0,F,6,1,"Templar Friend","@templar",'
+            f'1708524619155578000,50,787,0,PLAYER_ALLY,T')
+
+
+class TestTheDeadBackOnANewUnitId(unittest.TestCase):
+    """A player dead as one part of a pull ended, who left the log's sight
+    and is back on a new unit id: the next part's line takes that id as
+    their record's key, and their time dead with it (issue #267). Under the
+    old key no line showed them up, they were on no dead-at-the-end list,
+    and they counted as alive. Their unit's removal ended the follow at 0
+    health (#221); it begins again on the new unit id as they come back,
+    as their corpse: a line that shows it at 0 is no second death, and one
+    of any kind with health shows them up."""
+
+    FIRST_PART = (
+        BIG_BOSS_ADDED,
+        '10000,BEGIN_COMBAT',
+        _event(12000, 'DAMAGE', 1000, _player(1, 20000), _big_boss(200000)),
+        _event(15000, 'DIED', 0, _big_boss(200000), _player(2, 0), cast=901),
+        _event(18000, 'DAMAGE', 1000, _player(1, 20000), _big_boss(199000)),
+        '20000,END_COMBAT',
+    )
+    # Their unit leaves the log, and they are back on unit 12
+    GONE_AND_BACK = ('22000,UNIT_REMOVED,2', _templar_back(25000))
+
+    def _second_part(self, *lines, between=GONE_AND_BACK):
+        analyzer, _ = _run([
+            *self.FIRST_PART,
+            *between,
+            '30000,BEGIN_COMBAT',
+            _event(31000, 'DAMAGE', 1000, _player(1, 20000), _big_boss(198000)),
+            *lines,
+            _event(45000, 'DAMAGE', 1000, _player(1, 20000), _big_boss(197000)),
+            '50000,END_COMBAT',
+        ])
+        first, second = analyzer.fight_history.fights
+        self.assertEqual(first.pull['dead_at_end'], ['2'])
+        self.assertTrue(second.pull['continues'])
+        return analyzer, second
+
+    def test_a_heal_on_the_new_unit_ends_their_time_dead(self):
+        from fight_events import CARRIED, REVIVED
+        _, second = self._second_part(
+            _event(35000, 'HEAL', 4000, _player(1, 20000), _player(12, 6000), ability=40079))
+        self.assertEqual((second.pull['dead_at_end'], second.time_dead), ([], {'12': 5000}))
+        self.assertEqual([(r.who_key, r.value, bool(r.flags & CARRIED))
+                          for r in second.events.records() if r.kind == REVIVED],
+                         [('12', 5000, True)])
+
+    def test_seen_on_no_combat_line_they_are_dead_to_the_end_under_the_new_key(self):
+        _, second = self._second_part()
+        self.assertEqual((second.pull['dead_at_end'], second.time_dead),
+                         (['12'], {'12': 20000}))
+
+    def test_their_corpse_on_the_new_unit_is_no_second_death(self):
+        """The first line that shows the new unit at 0 health starts no
+        wait: the fight holds them dead already. Counted, it was a death of
+        the second part, and it dropped the time carried from the first."""
+        for line in (_effect(35000, _player(1, 20000), _player(12, 0)),
+                     _regen(35000, 0, _player(12, 0))):
+            with self.subTest(line=line.split(',')[1]):
+                _, second = self._second_part(line, _tick(37000))
+                self.assertEqual((second.deaths, second.death_recaps), (0, []))
+                self.assertEqual((second.pull['dead_at_end'], second.time_dead),
+                                 (['12'], {'12': 20000}))
+
+    def test_followed_on_the_new_unit_any_line_shows_them_up(self):
+        """As on their old unit, where an effect's line would have (issue
+        #223): with their corpse on a line first, or with none."""
+        from fight_events import CARRIED, REVIVED
+        for corpse in ((_effect(35000, _player(1, 20000), _player(12, 0)),), ()):
+            with self.subTest(corpse_lines=len(corpse)):
+                _, second = self._second_part(
+                    *corpse, _effect(40000, _player(1, 20000), _player(12, 6000)))
+                self.assertEqual((second.deaths, second.pull['dead_at_end'], second.time_dead),
+                                 (0, [], {'12': 10000}))
+                self.assertEqual([(r.who_key, r.value, bool(r.flags & CARRIED))
+                                  for r in second.events.records() if r.kind == REVIVED],
+                                 [('12', 10000, True)])
+
+    def test_seen_up_on_an_effects_line_between_the_parts_they_are_not_carried(self):
+        _, second = self._second_part(between=(
+            *self.GONE_AND_BACK, _effect(27000, _player(1, 20000), _player(12, 6000))))
+        self.assertEqual((second.pull['dead_at_end'], second.time_dead), ([], {}))
+
+    def _one_fight(self, *lines):
+        analyzer, _ = _run([
+            BIG_BOSS_ADDED,
+            '10000,BEGIN_COMBAT',
+            _event(12000, 'DAMAGE', 1000, _player(1, 20000), _big_boss(200000)),
+            *lines,
+            _event(28000, 'DAMAGE', 1000, _player(1, 20000), _big_boss(199000)),
+            '30000,END_COMBAT',
+        ])
+        return analyzer.fight_history.fights[0]
+
+    def test_up_on_an_effects_line_and_down_again_is_a_second_death(self):
+        """Back on the new unit and up, shown by an effect's line alone,
+        then at 0 with no death line: both falls count, and the time
+        between them is not time dead."""
+        fight = self._one_fight(
+            _event(15000, 'DIED', 0, _big_boss(200000), _player(2, 0), cast=901),
+            '17000,UNIT_REMOVED,2', _templar_back(19000),
+            _effect(21000, _player(1, 20000), _player(12, 20000)),
+            _effect(24000, _player(1, 20000), _player(12, 0)),
+            _tick(26000))
+        self.assertEqual((fight.deaths, len(fight.death_recaps), fight.time_dead),
+                         (2, 2, {'2': 6000 + 6000}))
+
+    def test_one_who_was_up_and_came_back_dies_as_anyone(self):
+        """Not held dead, they are not followed as a corpse: a 0 that
+        lasts on the new unit is a death."""
+        fight = self._one_fight(
+            '14000,UNIT_REMOVED,2', _templar_back(16000),
+            _effect(20000, _player(1, 20000), _player(12, 0)),
+            _tick(22000))
+        self.assertEqual((fight.deaths, len(fight.death_recaps), fight.time_dead),
+                         (1, 1, {'2': 10000}))
+
+    def test_a_stranger_back_on_a_new_unit_is_not_followed(self):
+        """Only the logging player and their group are followed at 0
+        health (#221): a stranger is up on a combat line alone."""
+        stranger = ('{},UNIT_ADDED,{},PLAYER,F,5,0,F,6,1,"Passer By","@stranger",'
+                    '1708524619155570005,50,787,0,PLAYER_ALLY,F')
+        fight = self._one_fight(
+            stranger.format(13000, 5),
+            _event(15000, 'DIED', 0, _big_boss(200000), _player(5, 0), cast=901),
+            '17000,UNIT_REMOVED,5', stranger.format(19000, 15),
+            _effect(26000, _player(1, 20000), _player(15, 20000)))
+        self.assertEqual(fight.time_dead, {'5': 15000})
+
+    def test_one_still_followed_keeps_their_run_on_the_new_unit(self):
+        """A new unit id with no UNIT_REMOVED for the old one: the run they
+        are followed on goes on as it was, and with it their own revive,
+        which leaves them out of the fight for the verdict (issue #223)."""
+        fight = self._one_fight(
+            _event(15000, 'DIED', 0, _big_boss(200000), _player(2, 0), cast=901),
+            *_own_revive(20000, unit=2),
+            _templar_back(21000),
+            _effect(25000, _player(2, 20000)))
+        self.assertEqual((fight.time_dead, fight.pull['dead_at_end'], fight.pull['out_at_end']),
+                         ({'2': 10000}, ['2'], ['2']))
+
+    def test_back_inside_the_fight_their_corpse_is_no_second_death(self):
+        """Dead, gone and back on a new unit id while the fight runs: one
+        death, and dead until a line shows them up."""
+        analyzer, _ = _run([
+            BIG_BOSS_ADDED,
+            '10000,BEGIN_COMBAT',
+            _event(12000, 'DAMAGE', 1000, _player(1, 20000), _big_boss(200000)),
+            _event(15000, 'DIED', 0, _big_boss(200000), _player(2, 0), cast=901),
+            '17000,UNIT_REMOVED,2', _templar_back(19000),
+            _effect(21000, _player(1, 20000), _player(12, 0)),
+            _tick(23000),
+            _effect(26000, _player(1, 20000), _player(12, 6000)),
+            _event(28000, 'DAMAGE', 1000, _player(1, 20000), _big_boss(199000)),
+            '30000,END_COMBAT',
+        ])
+        fight = analyzer.fight_history.fights[0]
+        self.assertEqual((fight.deaths, len(fight.death_recaps), fight.time_dead),
+                         (1, 1, {'2': 11000}))
+
+    @staticmethod
+    def _back_just_after(end_ms):
+        """Gone and back on unit 12 inside the late-death grace of a fight
+        that ended at *end_ms*, their corpse on a line, and a line past the
+        hold."""
+        return (f'{end_ms + 200},UNIT_REMOVED,2', _templar_back(end_ms + 400),
+                _effect(end_ms + 600, _player(1, 20000), _player(12, 0)),
+                _tick(end_ms + 2000))
+
+    def test_their_corpse_just_after_the_fights_end_is_no_late_death(self):
+        """Dead as the fight ended: a 0 inside the grace after END_COMBAT
+        would join it as a late death."""
+        analyzer, _ = _run([*self.FIRST_PART, *self._back_just_after(20000)])
+        first = analyzer.fight_history.fights[0]
+        self.assertEqual((first.deaths, len(first.death_recaps), first.pull['dead_at_end']),
+                         (1, 1, ['2']))
+
+    def test_nor_is_the_corpse_of_one_carried_dead_to_the_fights_end(self):
+        analyzer, _ = _run([
+            *self.FIRST_PART,
+            '30000,BEGIN_COMBAT',
+            _event(31000, 'DAMAGE', 1000, _player(1, 20000), _big_boss(198000)),
+            _event(45000, 'DAMAGE', 1000, _player(1, 20000), _big_boss(197000)),
+            '50000,END_COMBAT',
+            *self._back_just_after(50000),
+        ])
+        second = analyzer.fight_history.fights[1]
+        self.assertTrue(second.pull['continues'])
+        self.assertEqual((second.deaths, second.death_recaps, second.pull['dead_at_end']),
+                         (0, [], ['2']))
+
+    def test_up_and_down_again_on_the_new_unit_is_a_death(self):
+        """Once a line has shown them up, a 0 that lasts is a death as for
+        anyone."""
+        _, second = self._second_part(
+            _event(33000, 'HEAL', 4000, _player(1, 20000), _player(12, 6000), ability=40079),
+            _effect(36000, _player(1, 20000), _player(12, 0)),
+            _tick(38000))
+        self.assertEqual((second.deaths, second.pull['dead_at_end']), (1, ['12']))
+        self.assertEqual(second.time_dead, {'12': 3000 + 14000})
+
+    def test_healed_on_the_new_unit_between_the_parts_they_are_not_carried(self):
+        _, second = self._second_part(between=(
+            *self.GONE_AND_BACK,
+            _event(27000, 'HEAL', 4000, _player(1, 20000), _player(12, 6000), ability=40079)))
+        self.assertEqual((second.pull['dead_at_end'], second.time_dead), ([], {}))
+
+    def test_one_who_left_for_good_is_carried_no_further(self):
+        """Off the list at the line: nothing is held for them, the fight's
+        lines are not read for anyone's health, and no later fight carries
+        them."""
+        analyzer, second = self._second_part(between=('22000,UNIT_REMOVED,2',))
+        self.assertEqual((second.pull['dead_at_end'], second.time_dead), ([], {}))
+        dead = analyzer.current_encounter.time_dead
+        self.assertEqual((dead.still_dead(), dead.watching()), (frozenset(), False))
+
+    def test_dead_before_a_zones_first_pull_and_back_on_a_new_unit(self):
+        """The zone's first fight uses the encounter the zone change made,
+        which holds the death already, under the old key."""
+        analyzer, _ = _run([
+            _event(5000, 'DIED', 0, BOSS, _player(2, 0), cast=901),
+            '6000,UNIT_REMOVED,2', _templar_back(7000),
+            '10000,BEGIN_COMBAT',
+            _event(12000, 'DAMAGE', 1000, _player(1, 20000), BOSS),
+            _event(15000, 'HEAL', 4000, _player(1, 20000), _player(12, 6000), ability=40079),
+            '30000,END_COMBAT',
+        ])
+        self.assertEqual(analyzer.fight_history.fights[0].time_dead, {'12': 5000})
+
+
 # An own revive as the log writes it: the player's own Revive (Death Dialog)
 # cast and effect and Recently Revived, at 0 health
 def _own_revive(ts, unit=1):

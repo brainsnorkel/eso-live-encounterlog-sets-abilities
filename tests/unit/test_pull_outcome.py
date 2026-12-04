@@ -342,6 +342,92 @@ class TestTimeDead(unittest.TestCase):
         self.assertEqual(third.carried_at_end, frozenset({"1", "2"}))
         self.assertEqual(third.totals(60_000, carried=True), {"1": 10_000})
 
+    def test_a_record_back_on_a_new_key_takes_what_is_held_for_it(self):
+        """Issue #267: carried dead, out by their own revive, or dead since
+        before the pull under the key the last fight knew them by; the
+        fight's lines name them by the new one."""
+        dead = po.TimeDead()
+        dead.died("3", 95_000)  # fell before the pull
+        dead.died("4", 90_000)
+        dead.alive("4", 96_000, own_revive=True)  # and one up by their own revive
+        dead.begin(100_000, carried={"1"}, carried_out={"2"})
+        for old, new in (("1", "11"), ("2", "12"), ("3", "13"), ("4", "14")):
+            dead.rekey(old, new)
+        dead.rekey("9", "19")  # nothing held: nothing moves
+        self.assertEqual([dead.watches(key) for key in ("1", "2", "3", "4", "19")], [False] * 5)
+        self.assertEqual([dead.watches(key) for key in ("11", "12", "13", "14")], [True] * 4)
+        dead.alive("11", 103_000)
+        dead.alive("13", 104_000)
+        dead.end(160_000)
+        self.assertEqual((dead.dead_at_end(), dead.carried_at_end),
+                         (frozenset({"14"}), frozenset({"12"})))
+        self.assertEqual(dead.totals(160_000, carried=True), {"11": 3_000, "13": 4_000})
+        self.assertEqual(dead.revived, [("14", 90_000, 96_000, False),
+                                        ("11", 100_000, 103_000, True),
+                                        ("13", 95_000, 104_000, False)])
+
+    def test_a_return_noted_before_the_new_key_moves_with_it(self):
+        dead = po.TimeDead()
+        dead.died("1", 10_000)
+        dead.alive("1", 20_000)
+        dead.rekey("1", "11")
+        self.assertEqual(dead.revived, [("11", 10_000, 20_000, False)])
+
+    def test_the_dead_of_an_ended_fight_move_and_are_dropped_too(self):
+        """Dead, or carried, as the fight ended: held should it carry on."""
+        dead = po.TimeDead()
+        dead.begin(100_000, carried={"1", "2"})
+        dead.died("3", 110_000)
+        dead.died("4", 110_000)
+        dead.end(160_000)
+        dead.rekey("1", "11")
+        dead.rekey("3", "13")
+        self.assertEqual(dead.still_dead(), frozenset({"11", "2", "13", "4"}))
+        dead.keep({"11", "13"})
+        self.assertEqual(dead.still_dead(), frozenset({"11", "13"}))
+
+    def test_only_the_players_on_the_list_are_kept(self):
+        """Issue #267: a player who left while dead is on no later list,
+        and nothing could show them up again."""
+        dead = po.TimeDead()
+        dead.died("3", 95_000)
+        dead.died("4", 96_000)
+        for key in ("8", "9"):  # up by their own revive before the pull
+            dead.died(key, 90_000)
+            dead.alive(key, 96_000, own_revive=True)
+        dead.begin(100_000, carried={"1", "5"}, carried_out={"2", "6"})
+        dead.keep({"3", "5", "6", "7", "9"})
+        self.assertEqual([dead.watches(key) for key in ("1", "2", "3", "4", "5", "6", "8", "9")],
+                         [False, False, True, False, True, True, False, True])
+        dead.end(160_000)
+        self.assertEqual((dead.dead_at_end(), dead.carried_at_end),
+                         (frozenset({"3", "9"}), frozenset({"5", "6"})))
+        self.assertEqual((dead.still_dead(), dead.still_out()),
+                         (frozenset({"3", "5"}), frozenset({"6", "9"})))
+
+    def test_who_is_held_dead(self):
+        """In the fight, carried into it, and as it ended: a 0 on a new
+        unit id of theirs is their corpse (the engine's _note_zero_state).
+        One out by their own revive is watched, and up."""
+        dead = po.TimeDead()
+        dead.begin(100_000, carried={"1"}, carried_out={"2"})
+        dead.died("3", 110_000)
+        dead.died("4", 110_000)
+        dead.alive("4", 120_000, own_revive=True)
+        keys = ("1", "2", "3", "4", "5")
+        self.assertEqual([dead.dead(key) for key in keys], [True, False, True, False, False])
+        self.assertEqual([dead.watches(key) for key in keys], [True, True, True, True, False])
+        dead.end(160_000)
+        self.assertEqual([dead.dead(key) for key in keys], [True, False, True, False, False])
+        self.assertEqual([dead.watches(key) for key in keys], [True, True, True, True, False])
+
+    def test_with_no_one_left_to_watch_the_lines_are_not_read(self):
+        dead = po.TimeDead()
+        dead.begin(100_000, carried={"1"}, carried_out={"2"})
+        self.assertTrue(dead.watching())
+        dead.keep({"7"})
+        self.assertFalse(dead.watching())
+
 
 class TestTexts(unittest.TestCase):
 
