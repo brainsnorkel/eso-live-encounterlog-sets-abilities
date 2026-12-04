@@ -145,7 +145,11 @@ read_hit, the kinds once): the engine's record of its enemy, so a unit id
 handed out again is not the ended fight's enemy; whose it is
 (CombatEncounter.hitter_of), so a player back on a new unit id, re-keyed
 at the line, keeps their hits and a pet removed before the line (a
-Blastbones blows up and goes) is its owner's; and its kinds. The ledger
+Blastbones blows up and goes) is its owner's; and its kinds. Whose it is
+is kept as the records, the player's and a companion's, and not as their
+keys: a companion's row key holds its owner's id, which that line changes,
+and a hit kept under the old key was in the group's total and on no row
+(issue #213: one hit of 798 in 401 split logs). The ledger
 keeps the last 10 s of them, and every one since END_COMBAT while the
 group may still fight on: a fight carried on takes those back
 (carried_on) and counts them by the same code as any hit, its earlier
@@ -173,6 +177,7 @@ from typing import TYPE_CHECKING, NamedTuple
 import fight_opener
 
 if TYPE_CHECKING:
+    from companions import CompanionRecord
     from esolog_tail import EnemyInfo, PlayerInfo
     from fight_history import FightHistoryEntry
 
@@ -203,9 +208,11 @@ class GroupHit(NamedTuple):
     cast_id: str
     # The kinds' (area?, rule) as the cast index read the hit (damage_kinds)
     area: tuple[bool, str]
-    # Whose the hit is, (player, companion row key or None, a pet's?), as the
-    # closed encounter credited it (CombatEncounter.add_damage_to_player)
-    hitter: tuple[PlayerInfo | None, str | None, bool]
+    # Whose the hit is, (player, companion or None, a pet's?), as the closed
+    # encounter credited it (CombatEncounter.add_damage_to_player): the
+    # records, whose keys the next fight's line may change (a player back
+    # on a new unit id, issue #213)
+    hitter: tuple[PlayerInfo | None, CompanionRecord | None, bool]
 
 
 class WaitingHits:

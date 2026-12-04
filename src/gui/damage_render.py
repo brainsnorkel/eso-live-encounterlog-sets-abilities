@@ -103,20 +103,28 @@ def _hits_text(first_s, last_s, fight_s: float) -> str:
     after the pull, last hit 1:31 into the 1:40 fight'. A hit from the
     moments before the fight's start counts in it (waiting_hits, issue
     #162) and reads as before the pull; one of the group fighting on after
-    its end counts too, and reads as after the fight ended ('just after'
-    under a twentieth of a second, which a tenth would show as 0.0 s)."""
+    its end counts too, and reads as after the fight ended. Under a
+    twentieth of a second, which a tenth would show as 0.0 s, each reads
+    'just before' or 'just after': of the 3,295 rows whose first hit a
+    410-log replay put before the pull, 2,384 had it within 50 ms of the
+    line (issue #213)."""
     first_s, last_s = float(first_s or 0), float(last_s or 0)
     fight_s = float(fight_s or 0)
-    first = (f"first hit {_offset_text(-first_s)} before the pull" if first_s < 0
+    first = (f"first hit {_near_text(-first_s)} before the pull" if first_s < 0
              else f"first hit {_offset_text(first_s)} after the pull")
     if last_s < 0:
-        return (f"{first}, last hit {_offset_text(-last_s)} before it, "
+        return (f"{first}, last hit {_near_text(-last_s)} before it, "
                 f"in the {_fmt_duration(fight_s)} fight")
     if 0 < fight_s < last_s:
-        after = last_s - fight_s
-        when = "just" if after < 0.05 else _offset_text(after)
-        return f"{first}, last hit {when} after the {_fmt_duration(fight_s)} fight ended"
+        return (f"{first}, last hit {_near_text(last_s - fight_s)} after the "
+                f"{_fmt_duration(fight_s)} fight ended")
     return f"{first}, last hit {_offset_text(last_s)} into the {_fmt_duration(fight_s)} fight"
+
+
+def _near_text(seconds: float) -> str:
+    """A time before the pull or after the fight's end: 'just' for one a
+    tenth of a second would show as 0.0 s."""
+    return "just" if seconds < 0.05 else _offset_text(seconds)
 
 
 def _summary_html(entry, p, damage: dict, boss_only: bool, theme, e) -> str:
