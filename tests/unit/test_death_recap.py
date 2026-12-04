@@ -1160,6 +1160,20 @@ class TestDeathsWithNoDeathLine(unittest.TestCase):
         ])
         self.assertEqual(analyzer.fight_history.fights[0].deaths, 0)
 
+    def test_no_wait_starts_on_either_wayshrine_revival_effect(self):
+        """The Night Market's own revive writes two effects on the corpse
+        at 0, 260059 and 260073."""
+        for ability in (260059, 260073):
+            analyzer, _ = _run([
+                '10000,BEGIN_COMBAT',
+                _event(12000, 'DAMAGE', 500, BOSS, _player(2, 19500)),
+                _effect(16000, _player(1, 0), ability=ability),
+                _tick(17200),
+                _event(18500, 'HEAL', 4000, _player(2, 20000), _player(1, 4000), ability=40079),
+                '30000,END_COMBAT',
+            ])
+            self.assertEqual(analyzer.fight_history.fights[0].deaths, 0, ability)
+
     def test_regeneration_ticks_start_and_end_a_wait(self):
         died, lived = (_run([
             '10000,BEGIN_COMBAT',
@@ -1249,7 +1263,7 @@ def _big_boss(health):
 
 class TestTimeDeadOnAnyLine(unittest.TestCase):
     """Time dead ends at the first state with health on any line, not only
-    on a combat event: a release or a resurrection shows first on an
+    on a combat event: an own revive or a resurrection shows first on an
     effect's, a cast's or a regeneration tick's line, often by 10 s or more
     (issue #223). The same corpse states as the follow at 0 health's (#221)
     end none."""
@@ -1378,19 +1392,47 @@ class TestTimeDeadOnAnyLine(unittest.TestCase):
         self.assertEqual([r for r in second.events.records() if r.kind == REVIVED], [])
 
 
-# A release as the log writes it: the player's own Revive (Death Dialog)
+    def test_a_death_read_from_health_just_before_the_end_then_seen_up_is_not_carried(self):
+        """At 0 health from 800 ms before END_COMBAT with no death line, up
+        again 600 ms after it: a death of the first part, counted after
+        its end, and the player stood as the second began. The first second
+        after a death counts from the death, not from END_COMBAT (the
+        review of PR #265)."""
+        from fight_events import REVIVED
+        analyzer, _ = _run([
+            BIG_BOSS_ADDED,
+            '10000,BEGIN_COMBAT',
+            _event(12000, 'DAMAGE', 1000, _player(2, 20000), _big_boss(200000)),
+            _event(18000, 'DAMAGE', 1000, _player(2, 20000), _big_boss(199000)),
+            _effect(19200, _player(2, 20000), _player(1, 0)),
+            '20000,END_COMBAT',
+            _effect(20600, _player(2, 20000), _player(1, 6000)),
+            '30000,BEGIN_COMBAT',
+            _event(31000, 'DAMAGE', 1000, _player(2, 20000), _big_boss(198000)),
+            _event(45000, 'DAMAGE', 1000, _player(2, 20000), _big_boss(197000)),
+            '50000,END_COMBAT',
+        ])
+        first, second = analyzer.fight_history.fights
+        self.assertEqual((first.deaths, first.pull['dead_at_end']), (1, ['1']))
+        self.assertTrue(second.pull['continues'])
+        self.assertEqual((second.pull['dead_at_end'], second.time_dead), ([], {}))
+        self.assertEqual([r for r in second.events.records() if r.kind == REVIVED], [])
+
+
+# An own revive as the log writes it: the player's own Revive (Death Dialog)
 # cast and effect and Recently Revived, at 0 health
-def _release(ts, unit=1):
+def _own_revive(ts, unit=1):
     return [_cast(ts, _player(unit, 0), ability=14644),
             _effect(ts, _player(unit, 0), ability=14644),
             _effect(ts, _player(unit, 0), ability=14646)]
 
 
-class TestReleaseStaysDeadForTheVerdict(unittest.TestCase):
-    """A player who released is up again for their time dead, but out of
-    the fight: dead for the kill or wipe verdict until a combat line shows
-    them back in it. One resurrected by another player is up for both
-    (issue #223)."""
+class TestOwnReviveStaysDeadForTheVerdict(unittest.TestCase):
+    """A player who got up by their own revive (the death dialog's, on the
+    spot, which players use once a fight is decided) is up again for their
+    time dead, but out of the fight: dead for the kill or wipe verdict
+    until a combat line shows them back in it. One resurrected by another
+    player is up for both (issue #223)."""
 
     def _pull(self, *lines):
         analyzer, _ = _run([
@@ -1403,22 +1445,23 @@ class TestReleaseStaysDeadForTheVerdict(unittest.TestCase):
             '30000,END_COMBAT',
         ])
         fight = analyzer.fight_history.fights[0]
+        self.out_at_end = fight.pull['out_at_end']
         return fight.time_dead, fight.pull['dead_at_end'], fight.pull['outcome']
 
-    def test_a_release_before_the_end_keeps_the_player_dead_at_the_end(self):
-        self.assertEqual(self._pull(*_release(24000),
+    def test_an_own_revive_before_the_end_keeps_the_player_dead_at_the_end(self):
+        self.assertEqual(self._pull(*_own_revive(24000),
                                     _effect(25000, _player(1, 20000), ability=14644)),
                          ({'1': 9000}, ['1'], 'wipe'))
 
-    def test_a_combat_line_after_the_release_shows_them_back_in_the_fight(self):
-        self.assertEqual(self._pull(*_release(24000),
+    def test_a_combat_line_after_the_own_revive_shows_them_back_in_the_fight(self):
+        self.assertEqual(self._pull(*_own_revive(24000),
                                     _effect(25000, _player(1, 20000), ability=14644),
                                     _event(27000, 'HEAL', 1000, _player(1, 20000))),
                          ({'1': 9000}, [], 'left'))
 
-    def test_a_combat_line_as_the_first_state_after_the_release(self):
+    def test_a_combat_line_as_the_first_state_after_the_own_revive(self):
         """The old revive rule: a hit or a heal showing them with health."""
-        self.assertEqual(self._pull(*_release(24000),
+        self.assertEqual(self._pull(*_own_revive(24000),
                                     _event(25000, 'HEAL', 1000, _player(1, 20000))),
                          ({'1': 9000}, [], 'left'))
 
@@ -1430,28 +1473,62 @@ class TestReleaseStaysDeadForTheVerdict(unittest.TestCase):
             _effect(25000, _player(2, 20000), _player(1, 6000)),
         ), ({'1': 9000}, [], 'left'))
 
-    def test_a_wayshrine_revival_is_a_release(self):
+    def test_a_wayshrine_revival_is_an_own_revive(self):
         self.assertEqual(self._pull(_effect(24000, _player(1, 0), ability=260059),
                                     _effect(24001, _player(1, 0), ability=260073),
                                     _regen(25000, 500, _player(1, 8000))),
                          ({'1': 9000}, ['1'], 'wipe'))
 
-    def test_another_players_release_marks_no_one_else(self):
-        """Player 2's release effect names player 1 as no source."""
+    def test_another_players_own_revive_marks_no_one_else(self):
+        """Player 2's revive effect names player 1 as no source."""
         self.assertEqual(self._pull(_effect(24000, _player(2, 20000), _player(1, 0),
                                             ability=14646),
                                     _effect(25000, _player(2, 20000), _player(1, 6000))),
                          ({'1': 9000}, [], 'left'))
 
+    def test_the_pull_names_those_dead_at_the_end_by_their_own_revive_alone(self):
+        """out_at_end: on the dead list for the verdict, but up again
+        before the end, so the Deaths tab gives their last death no time
+        to the end (the review of PR #265)."""
+        self._pull(*_own_revive(24000), _effect(25000, _player(1, 20000), ability=14644))
+        self.assertEqual(self.out_at_end, ['1'])
+        self.assertEqual(self._pull(_tick(20000)), ({'1': 14000}, ['1'], 'wipe'))
+        self.assertEqual(self.out_at_end, [])
+
+    _RAISED = (
+        _cast(22000, _player(2, 20000), _player(1, 0), ability=26770),
+        _event(24900, 'SOUL_GEM_RESURRECTION_ACCEPTED', 0, _player(2, 20000), _player(1, 0)),
+        _effect(24950, _player(2, 20000), _player(1, 0), ability=55406),
+        _effect(25000, _player(2, 20000), _player(1, 6000)),
+    )
+
+    def test_an_own_revive_before_a_second_death_is_not_that_deaths(self):
+        """The first death's own revive, after which no line showed the
+        player up; then a second death line, and a resurrection: raised,
+        and so up for the verdict (the review of PR #265)."""
+        self.assertEqual(self._pull(
+            *_own_revive(18000),
+            _event(21000, 'DIED', 0, _big_boss(250000), _player(1, 0), cast=902),
+            *self._RAISED,
+        ), ({'1': 9000}, [], 'left'))
+
+    def test_a_revive_effect_fading_on_a_corpse_marks_no_own_revive(self):
+        """Recently Revived fades as one who dies again loses their
+        effects: the start of an own revive marks it, not a fade."""
+        self.assertEqual(self._pull(
+            _effect(20000, _player(1, 0), ability=14646).replace('GAINED', 'FADED'),
+            *self._RAISED,
+        ), ({'1': 9000}, [], 'left'))
+
     def _cut_pull(self, *second_part):
-        """Player 1 dies and releases in the first part of a pull the game
-        cut in two; the second part carries it on."""
+        """Player 1 dies and gets up by their own revive in the first part
+        of a pull the game cut in two; the second part carries it on."""
         analyzer, _ = _run([
             BIG_BOSS_ADDED,
             '10000,BEGIN_COMBAT',
             _event(12000, 'DAMAGE', 1000, _player(2, 20000), _big_boss(200000)),
             _event(15000, 'DIED', 0, _big_boss(200000), _player(1, 0), cast=901),
-            *_release(18000),
+            *_own_revive(18000),
             _regen(18500, 700, _player(1, 4000)),
             _event(19000, 'DAMAGE', 1000, _player(2, 20000), _big_boss(199000)),
             '20000,END_COMBAT',
@@ -1466,7 +1543,7 @@ class TestReleaseStaysDeadForTheVerdict(unittest.TestCase):
         self.assertTrue(second.pull['continues'])
         return second
 
-    def test_a_release_in_the_first_part_is_dead_at_the_end_of_the_next(self):
+    def test_an_own_revive_in_the_first_part_is_dead_at_the_end_of_the_next(self):
         """Carried for the verdict alone: no time dead in the second part,
         and no return from the dead in its events."""
         from fight_events import REVIVED
@@ -1479,7 +1556,7 @@ class TestReleaseStaysDeadForTheVerdict(unittest.TestCase):
                                        _big_boss(197500)))
         self.assertEqual((second.pull['dead_at_end'], second.time_dead), ([], {}))
 
-    def test_a_release_in_a_fight_the_next_does_not_carry_on_is_not_its_dead(self):
+    def test_an_own_revive_in_a_fight_the_next_does_not_carry_on_is_not_its_dead(self):
         add = "71,{h}/5000,0/0,0/0,0/0,0/0,0,0.6,0.4,2.3"
         analyzer, _ = _run([
             BIG_BOSS_ADDED,
@@ -1487,7 +1564,7 @@ class TestReleaseStaysDeadForTheVerdict(unittest.TestCase):
             '10000,BEGIN_COMBAT',
             _event(12000, 'DAMAGE', 1000, _player(2, 20000), _big_boss(200000)),
             _event(15000, 'DIED', 0, _big_boss(200000), _player(1, 0), cast=901),
-            *_release(18000),
+            *_own_revive(18000),
             _regen(18500, 700, _player(1, 4000)),
             '20000,END_COMBAT',
             '30000,BEGIN_COMBAT',

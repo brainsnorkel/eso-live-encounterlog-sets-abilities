@@ -98,6 +98,19 @@ class TestPullRecord(unittest.TestCase):
         self.assertEqual(record["health_start"], 100.0)
         self.assertEqual(record["outcome"], po.LEFT)
 
+    def test_those_dead_at_the_end_by_their_own_revive_alone_are_named(self):
+        """out_at_end, until a death logged just after END_COMBAT makes one
+        of them dead to the end after all."""
+        record = po.pull_record([("70", "Lord Falgravn", 3000, False)], po.BossHealth(), False,
+                                players=12, dead_at_end=["3", "1"], local_dead_at_end=False,
+                                out_at_end=["3"])
+        self.assertEqual((record["dead_at_end"], record["out_at_end"]), (["1", "3"], ["3"]))
+        po.note_late_death(record, "3", False)
+        self.assertEqual((record["dead_at_end"], record["out_at_end"]), (["1", "3"], []))
+        plain = po.pull_record([("70", "Lord Falgravn", 3000, False)], po.BossHealth(), False,
+                               players=12, dead_at_end=["1"], local_dead_at_end=False)
+        self.assertEqual(plain["out_at_end"], [])
+
     def test_no_named_boss_no_pull(self):
         self.assertIsNone(po.pull_record([("71", "", 5000, False)], po.BossHealth(), False,
                                          players=4, dead_at_end=[], local_dead_at_end=False))
@@ -231,14 +244,14 @@ class TestTimeDead(unittest.TestCase):
         dead.late_death("3", 30_200)
         self.assertEqual(dead.still_dead(), frozenset({"2", "3"}))
 
-    def test_a_release_is_up_for_time_dead_and_out_for_the_verdict(self):
+    def test_an_own_revive_is_up_for_time_dead_and_out_for_the_verdict(self):
         """Issue #223: dead at the end until a combat line shows them back
         in the fight; carried into the next fight for its verdict alone."""
         dead = po.TimeDead()
         dead.died("1", 10_000)
         dead.died("2", 10_000)
-        dead.alive("1", 20_000, release=True)
-        dead.alive("2", 20_000, release=True)
+        dead.alive("1", 20_000, own_revive=True)
+        dead.alive("2", 20_000, own_revive=True)
         dead.alive("2", 25_000, fighting=True)  # back in the fight
         dead.end(30_000)
         self.assertEqual(dead.dead_at_end(), frozenset({"1"}))
@@ -251,21 +264,83 @@ class TestTimeDead(unittest.TestCase):
         self.assertEqual((later.dead_at_end(), later.carried_at_end), (frozenset(), frozenset({"1"})))
         self.assertEqual(later.totals(60_000, carried=True), {})
 
-    def test_a_release_closing_nothing_leaves_no_one_out(self):
+    def test_an_own_revive_closing_nothing_leaves_no_one_out(self):
         dead = po.TimeDead()
         dead.died("1", 10_000)
-        dead.alive("1", 10_500, release=True)  # the dying lines' own second
+        dead.alive("1", 10_500, own_revive=True)  # the dying lines' own second
         self.assertEqual(dead.out, set())
-        dead.alive("3", 20_000, release=True)  # never dead in this fight
+        dead.alive("3", 20_000, own_revive=True)  # never dead in this fight
         self.assertEqual(dead.dead_at_end(), frozenset({"1"}))
 
-    def test_a_carried_player_who_releases_is_carried_out(self):
+    def test_a_carried_player_up_by_their_own_revive_is_carried_out(self):
         dead = po.TimeDead()
         dead.begin(100_000, carried={"4"})
-        dead.alive("4", 103_000, release=True)
+        dead.alive("4", 103_000, own_revive=True)
         self.assertEqual((dead.out, dead.carried_out), (set(), {"4"}))
         dead.died("4", 110_000)
         self.assertEqual(dead.carried_out, set())
+
+    def test_out_at_end_names_those_dead_at_the_end_by_their_own_revive_alone(self):
+        """Up again before the end, and on the dead list for the verdict
+        only: their last death did not last to the end (the Deaths tab).
+        Like the dead-at-end list, it stands once the fight has ended."""
+        dead = po.TimeDead()
+        dead.died("1", 10_000)
+        dead.died("2", 10_000)
+        dead.alive("1", 20_000, own_revive=True)
+        self.assertEqual(dead.out_at_end(), frozenset({"1"}))
+        dead.end(30_000)
+        self.assertEqual((dead.dead_at_end(), dead.out_at_end()),
+                         (frozenset({"1", "2"}), frozenset({"1"})))
+        dead.alive("1", 31_000, fighting=True)
+        self.assertEqual((dead.out_at_end(), dead.still_out()), (frozenset({"1"}), frozenset()))
+        dead.resume()
+        self.assertEqual(dead.out_at_end(), frozenset())
+
+    def test_a_late_death_ends_being_out(self):
+        """Up by their own revive, then dead again just after END_COMBAT:
+        dead to the end, and carried as the dead are, not as those out."""
+        dead = po.TimeDead()
+        dead.died("1", 10_000)
+        dead.alive("1", 20_000, own_revive=True)
+        dead.end(30_000)
+        dead.late_death("1", 30_200)
+        self.assertEqual((dead.dead_at_end(), dead.out_at_end(), dead.still_out()),
+                         (frozenset({"1"}), frozenset(), frozenset()))
+        self.assertEqual(dead.still_dead(), frozenset({"1"}))
+
+    def test_a_late_deaths_first_second_counts_from_the_death_itself(self):
+        """A death read from 0 health 800 ms before END_COMBAT and counted
+        after it: a line 1.4 s after the death shows the player up, though
+        it is only 600 ms after END_COMBAT."""
+        dead = po.TimeDead()
+        dead.end(30_000)
+        dead.late_death("1", 29_200)
+        dead.alive("1", 30_100)  # the dying lines' own second
+        self.assertEqual(dead.still_dead(), frozenset({"1"}))
+        dead.alive("1", 30_600)
+        self.assertEqual(dead.still_dead(), frozenset())
+
+    def test_a_pull_in_three_parts_keeps_those_carried_through_the_second(self):
+        """Dead, or out by their own revive, in the first part and seen on
+        no line of the second: carried into the third too."""
+        first = po.TimeDead()
+        first.died("1", 10_000)
+        first.died("2", 10_000)
+        first.died("3", 10_000)
+        first.alive("2", 15_000, own_revive=True)
+        first.end(20_000)
+        second = po.TimeDead()
+        second.begin(30_000, carried=first.still_dead(), carried_out=first.still_out())
+        second.alive("3", 35_000)  # seen up in the second part: carried no further
+        second.end(40_000)
+        self.assertEqual((second.still_dead(), second.still_out()),
+                         (frozenset({"1"}), frozenset({"2"})))
+        third = po.TimeDead()
+        third.begin(50_000, carried=second.still_dead(), carried_out=second.still_out())
+        third.end(60_000)
+        self.assertEqual(third.carried_at_end, frozenset({"1", "2"}))
+        self.assertEqual(third.totals(60_000, carried=True), {"1": 10_000})
 
 
 class TestTexts(unittest.TestCase):
