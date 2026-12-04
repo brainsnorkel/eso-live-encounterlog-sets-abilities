@@ -325,6 +325,10 @@ class TakenTally:
         self.results = Counter()
         self.sources: dict[str, dict] = {}
         self.healers: dict[str, dict] = {}
+        # What shields absorbed for the player, by the unit whose shield it
+        # was (shielder unit id -> row with its ability rows), for the
+        # fight's Healing tab (healing_sources); 'absorbed' above is their sum
+        self.shielders: dict[str, dict] = {}
 
     def _row(self, ability_id: str) -> dict:
         row = self.abilities.get(ability_id)
@@ -475,6 +479,28 @@ class TakenTally:
                 row["hot" if hot else "direct"] += hit
         elif result == HEAL_ABSORBED_RESULT:
             self.heal_absorbed += hit
+
+    def note_shield(self, hit: int, shielder_id: str, ability_id: str, *,
+                    self_source: bool = False, pet_owner: str = "",
+                    companion: str = "") -> None:
+        """Whose shield absorbed *hit* of a hit on the player, and which
+        ability the shield is: kept by shielder and ability beside the
+        'absorbed' total note_other counts from the same line. The keys are
+        a healer row's (see note_other); *shielder_id* is
+        healing_sources.UNKNOWN_CASTER when no effect line named the caster."""
+        row = self.shielders.get(shielder_id)
+        if row is None:
+            row = self.shielders[shielder_id] = {
+                "absorbed": 0, "hits": 0, "self": bool(self_source),
+                "pet_owner": str(pet_owner or ""), "companion": str(companion or ""),
+                "abilities": {}}
+        row["absorbed"] += hit
+        row["hits"] += 1
+        by_ability = row["abilities"].get(str(ability_id))
+        if by_ability is None:
+            by_ability = row["abilities"][str(ability_id)] = {"absorbed": 0, "hits": 0}
+        by_ability["absorbed"] += hit
+        by_ability["hits"] += 1
 
     def note_overkill(self, overflow: int) -> None:
         self.overkill += overflow

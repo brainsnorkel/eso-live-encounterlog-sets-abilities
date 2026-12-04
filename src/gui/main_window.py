@@ -66,6 +66,7 @@ from gui.fight_render import (
 )
 from gui.fight_tabs import FightViews, count_text
 from gui.fight_view import FightView, set_reduce_motion
+from gui.group_healing_render import group_healing_tooltips, render_group_healing_html
 from gui.instance_render import instance_tooltips, render_instance_html, run_anchor
 from gui.keys import key_text, sequence
 from gui.name_mask import NameMask
@@ -266,6 +267,10 @@ class MainWindow(QMainWindow):
         # whether it is to be drawn again before it is next shown
         self._events_entry = None
         self._events_dirty = True
+        # The fight the Healing page shows (gui.group_healing_render), and
+        # whether it is to be drawn again before it is next shown
+        self._healing_entry = None
+        self._healing_dirty = True
         # The fight the Fight page shows, and for a page drawn while another
         # tab is on screen, where its search goes on when it is shown: from
         # its place among the matches for the same fight drawn again, None
@@ -595,6 +600,13 @@ class MainWindow(QMainWindow):
         self.dps_panel.moment_requested.connect(self._show_graph_moment)
         self.dps_panel.set_colorblind(bool(self.config.get("display.colorblind_graph", False)))
         self.fight_views.add_tab(self.dps_panel, "DPS &graph")
+        # The group's healing and shields by who gave them
+        # (gui.group_healing_render): a name opens that player's Healing
+        # done tab in the player window
+        self.healing_view = FightView(icons=self.fight_view.icons)
+        self.healing_view.setAccessibleName("Healing")
+        self.healing_view.healing_done_requested.connect(self._show_group_healer)
+        self.fight_views.add_tab(self.healing_view, "&Healing")
         # The instance the fight belongs to, its block of the list
         # (gui.instance_render): a pull opens that fight, a name that player
         self.instance_view = FightView(icons=self.fight_view.icons)
@@ -1836,7 +1848,7 @@ class MainWindow(QMainWindow):
             # The graph on screen: no search there
             if others:
                 self._draw_graph(entry)
-                self._deaths_dirty = self._instance_dirty = self._events_dirty = True
+                self._mark_pages()
             return
         if others:
             self._graph_dirty = True
@@ -1845,19 +1857,15 @@ class MainWindow(QMainWindow):
             # The Events page, in place for the same fight, its row and its
             # scroll kept; the search filters its rows (gui.events_tab)
             if others:
-                self._deaths_dirty = self._instance_dirty = True
+                self._mark_pages(but=page)
                 self._draw_events(entry)
                 self._apply_search()
             return
-        if page in (self.deaths_view, self.instance_view):
+        if page in (self.deaths_view, self.healing_view, self.instance_view):
             if not others:
                 return
             # The other pages are drawn when they are next shown
-            self._events_dirty = True
-            if page is self.deaths_view:
-                self._instance_dirty = True
-            else:
-                self._deaths_dirty = True
+            self._mark_pages(but=page)
             if self._page_state(page, entry)[1]:
                 if search_from is None:
                     # Another fight of the instance on screen: the search
@@ -1868,8 +1876,21 @@ class MainWindow(QMainWindow):
                 self._draw_page(page, entry)
                 self._apply_search(search_from=search_from)
             return
-        self._deaths_dirty = self._instance_dirty = self._events_dirty = True
+        self._mark_pages()
         self._apply_search(search_from=search_from)
+
+    def _mark_pages(self, but=None):
+        """The Deaths, Events, Healing and Instance pages are to be drawn
+        again before they are next shown; not the page *but*, the one on
+        screen, which its caller draws."""
+        if but is not self.deaths_view:
+            self._deaths_dirty = True
+        if but is not self.events_view:
+            self._events_dirty = True
+        if but is not self.healing_view:
+            self._healing_dirty = True
+        if but is not self.instance_view:
+            self._instance_dirty = True
 
     def _open_player(self, unit_id, tab, entry=None, death=None):
         """A player link on the fight pane: the player window on the player
@@ -1979,6 +2000,8 @@ class MainWindow(QMainWindow):
         self._deaths_dirty = True
         self._events_entry = None
         self._events_dirty = True
+        self._healing_entry = None
+        self._healing_dirty = True
         self.events_view.clear()
         self.dps_panel.clear()
         self._graph_dirty = True
@@ -1989,9 +2012,9 @@ class MainWindow(QMainWindow):
         self._instance_dirty = True
         self._fight_split_files = []
         self._instance_split_files = []
-        # Nor is the last fight's deaths or instance kept on the hidden
-        # pages, their names as they were drawn, Hide names or not
-        for view in (self.deaths_view, self.instance_view):
+        # Nor is the last fight's deaths, healing or instance kept on the
+        # hidden pages, their names as they were drawn, Hide names or not
+        for view in (self.deaths_view, self.healing_view, self.instance_view):
             view.set_tooltips({})
             view.setHtml("")
         self.timeline_strip.set_timeline(None)
@@ -2195,14 +2218,19 @@ class MainWindow(QMainWindow):
         for control in self.events_view.focus_chain():
             QWidget.setTabOrder(previous, control)
             previous = control
-        QWidget.setTabOrder(previous, self.instance_view)
+        QWidget.setTabOrder(previous, self.healing_view)
+        QWidget.setTabOrder(self.healing_view, self.instance_view)
 
     def _search_view(self):
         """The page the search works on: the tab on screen's."""
         page = self.fight_tabs.currentWidget()
-        if page in (self.deaths_view, self.events_view, self.instance_view):
+        if page in (self.deaths_view, self.events_view, self.healing_view, self.instance_view):
             return page
         return self.fight_view
+
+    def _text_pages(self) -> tuple:
+        """The pages of text, which hold the search's matches."""
+        return (self.fight_view, self.deaths_view, self.healing_view, self.instance_view)
 
     def _find(self):
         """Ctrl+F, or the Find button the bar's corner holds at a large text
@@ -2243,7 +2271,7 @@ class MainWindow(QMainWindow):
         self._chosen_tab = index
         entry = self.history_list.current_entry()
         if self._search_off_on_graph():
-            for view in (self.fight_view, self.deaths_view, self.instance_view):
+            for view in self._text_pages():
                 view.set_search_selections([])
             if entry is not None and (self._graph_dirty or entry is not self.dps_panel.entry):
                 self._draw_graph(entry)
@@ -2252,14 +2280,14 @@ class MainWindow(QMainWindow):
         if searched is self.events_view:
             # A table: drawn if marked, in place for the same fight, and
             # filtered by the search, its row kept for the same search
-            for view in (self.fight_view, self.deaths_view, self.instance_view):
+            for view in self._text_pages():
                 view.set_search_selections([])
             if entry is not None and self._page_state(searched, entry)[0]:
                 self._draw_page(searched, entry)
             self._apply_search()
             return
         # The page left keeps no matches; the one on screen has the search's
-        for view in (self.fight_view, self.deaths_view, self.instance_view):
+        for view in self._text_pages():
             if view is not searched:
                 view.set_search_selections([])
         same_search = self._searched.get(searched, "") == self.search_field.text()
@@ -2320,14 +2348,30 @@ class MainWindow(QMainWindow):
         self._deaths_entry = entry
         self._deaths_dirty = False
 
+    def _draw_healing(self, entry):
+        """The group's healing and shields in *entry* on the Healing page
+        (gui.group_healing_render)."""
+        view = self.healing_view
+        names = self._names_for(entry)
+        view.set_link_hover_color(link_color(self._dark))
+        view.set_tooltips(group_healing_tooltips(entry, names))
+        view.setHtml(render_group_healing_html(
+            entry, dark=self._dark, icons=view.icons, base_pt=view.font().pointSizeF(),
+            names=names, text_color=view.palette().color(QPalette.Text).name()))
+        self._healing_entry = entry
+        self._healing_dirty = False
+
     def _page_state(self, view, entry):
-        """For the Deaths, Events or Instance page *view*: whether it is to
-        be drawn for *entry* before it is shown, and whether it shows what
-        it would show already (the same fight, the same instance), so is
-        drawn in place."""
+        """For the Deaths, Events, Healing or Instance page *view*: whether
+        it is to be drawn for *entry* before it is shown, and whether it
+        shows what it would show already (the same fight, the same
+        instance), so is drawn in place."""
         if view is self.deaths_view:
             same = entry is self._deaths_entry
             return self._deaths_dirty or not same, same
+        if view is self.healing_view:
+            same = entry is self._healing_entry
+            return self._healing_dirty or not same, same
         if view is self.events_view:
             same = entry is self._events_entry
             return self._events_dirty or not same, same
@@ -2335,10 +2379,12 @@ class MainWindow(QMainWindow):
         return self._instance_dirty or not same, same
 
     def _draw_page(self, view, entry):
-        """The Deaths, Events or Instance page *view* drawn for *entry*;
-        the Events page in place by itself for the fight it shows."""
+        """The Deaths, Events, Healing or Instance page *view* drawn for
+        *entry*; the Events page in place by itself for the fight it shows."""
         if view is self.deaths_view:
             self._draw_deaths(entry)
+        elif view is self.healing_view:
+            self._draw_healing(entry)
         elif view is self.events_view:
             self._draw_events(entry)
         else:
@@ -2353,7 +2399,7 @@ class MainWindow(QMainWindow):
         self._events_dirty = False
 
     def _draw_in_place(self, view, entry, search_from=None):
-        """The Deaths or Instance page *view* drawn again for *entry* where
+        """The Deaths, Healing or Instance page *view* drawn again for *entry* where
         the reader had it (FightView.keeping_place), the search going on
         from its place among the matches (*search_from*, _search_place); or,
         with None, a search typed while the page was hidden, from its first
@@ -2598,6 +2644,13 @@ class MainWindow(QMainWindow):
         """The fight header's Deaths N: the Deaths tab."""
         if self.fight_views.is_shown():
             self.fight_tabs.setCurrentWidget(self.deaths_view)
+
+    @Slot(str)
+    def _show_group_healer(self, unit_id):
+        """A name on the Healing tab: that player's Healing done tab in the
+        player window, in the fight the page was drawn for."""
+        if self._healing_entry is not None:
+            self._open_player(unit_id, HEALING_DONE_TAB, entry=self._healing_entry)
 
     def _show_fight_death(self, unit_id, number):
         """A name on the Deaths tab: that death on the player window's
@@ -2953,7 +3006,7 @@ class MainWindow(QMainWindow):
         """Apply and save the app-wide text size, then redraw every page.
         A view zoomed with Ctrl + mouse wheel drops its own size and takes
         the new one, so the setting is what the user sees everywhere."""
-        views = ([self.fight_view, self.deaths_view, self.instance_view]
+        views = ([*self._text_pages()]
                  + [view for window in self._windows() for view in window.views()])
         # Where each page's link reached with Tab is on the screen, before
         # the new size moves it: the redraw cannot see it once the font has

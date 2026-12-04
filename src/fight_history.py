@@ -15,7 +15,7 @@ class FightHistoryEntry:
                  'death_recaps', 'tracked', 'dps_time_s', 'boss_dps_time_s',
                  'damage_series', 'pen_crit', 'player_names', 'misfortunes',
                  'zone_id', 'difficulty', 'pull', 'time_dead', 'banner_path', 'game_version',
-                 'session_stamp', 'locator', 'events', 'casts']
+                 'session_stamp', 'locator', 'events', 'casts', 'healing']
 
     def __init__(self):
         self.timestamp = ""
@@ -145,6 +145,12 @@ class FightHistoryEntry:
         # what, at whom and for how long (fight_casts.FightCasts,
         # immutable, issue #214); None on an entry built without them
         self.casts = None
+        # The fight's heals and damage shield absorbs on its players by
+        # where they came from, for the Healing tab: the totals, one row for
+        # each player or companion that gave any, the sources with no row,
+        # and the abilities (healing_sources.summary); None on an entry
+        # built without it
+        self.healing = None
 
 
 class FightHistory:

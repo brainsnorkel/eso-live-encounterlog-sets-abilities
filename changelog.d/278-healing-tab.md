@@ -1,0 +1,6 @@
+### Added
+- **A Healing tab for the fight** (#278): a sixth tab in the main window (Alt+H), after DPS graph, with the group's healing and damage shields on one page. It ranks everyone who healed or shielded a player by HPS, the healing they did a second of the fight on other players and on themselves, with the amount, their share, their overheal and the part that went to other players. Beside that is what the damage shields they cast absorbed, and the part absorbed for other players. Under the ranking are the healing by ability and the shields by ability, each with who cast it. Click a name for that player's Healing done tab
+- **A damage shield's absorb is credited to whoever cast the shield** (#278). The log names only the attacker and the shield on the hit a shield stops, so the caster is read from the line that put the shield on the player. Over 101 split logs that named a caster for all but 0.02% of what shields absorbed on players. What a shield absorbs has columns of its own and is never added to the healing
+
+### Changed
+- **Dependency floor**: `PySide6-Essentials` 6.12.1 or newer, which closes six more Qt advisories, none in code the app reaches. It changes nothing in a build: the releases have shipped 6.12.1 since it came out
