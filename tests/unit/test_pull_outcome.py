@@ -216,6 +216,57 @@ class TestTimeDead(unittest.TestCase):
         dead.end(120_000)
         self.assertEqual(dead.dead_at_end(), frozenset({"4"}))
 
+    def test_one_seen_up_between_the_fights_is_not_carried(self):
+        """Dead at the end stands for the fight's verdict; the next fight
+        carries only those not seen up since (issue #223)."""
+        dead = po.TimeDead()
+        dead.died("1", 10_000)
+        dead.died("2", 29_800)
+        self.assertEqual(dead.still_dead(), frozenset({"1", "2"}))
+        dead.end(30_000)
+        dead.alive("1", 35_000)
+        dead.alive("2", 30_500)  # the dying lines' own: not up
+        self.assertEqual(dead.dead_at_end(), frozenset({"1", "2"}))
+        self.assertEqual(dead.still_dead(), frozenset({"2"}))
+        dead.late_death("3", 30_200)
+        self.assertEqual(dead.still_dead(), frozenset({"2", "3"}))
+
+    def test_a_release_is_up_for_time_dead_and_out_for_the_verdict(self):
+        """Issue #223: dead at the end until a combat line shows them back
+        in the fight; carried into the next fight for its verdict alone."""
+        dead = po.TimeDead()
+        dead.died("1", 10_000)
+        dead.died("2", 10_000)
+        dead.alive("1", 20_000, release=True)
+        dead.alive("2", 20_000, release=True)
+        dead.alive("2", 25_000, fighting=True)  # back in the fight
+        dead.end(30_000)
+        self.assertEqual(dead.dead_at_end(), frozenset({"1"}))
+        self.assertEqual(dead.totals(30_000), {"1": 10_000, "2": 10_000})
+        self.assertEqual((dead.still_dead(), dead.still_out()), (frozenset(), frozenset({"1"})))
+        later = po.TimeDead()
+        later.begin(40_000, carried=dead.still_dead(), carried_out=dead.still_out())
+        self.assertTrue(later.watches("1"))
+        later.end(60_000)
+        self.assertEqual((later.dead_at_end(), later.carried_at_end), (frozenset(), frozenset({"1"})))
+        self.assertEqual(later.totals(60_000, carried=True), {})
+
+    def test_a_release_closing_nothing_leaves_no_one_out(self):
+        dead = po.TimeDead()
+        dead.died("1", 10_000)
+        dead.alive("1", 10_500, release=True)  # the dying lines' own second
+        self.assertEqual(dead.out, set())
+        dead.alive("3", 20_000, release=True)  # never dead in this fight
+        self.assertEqual(dead.dead_at_end(), frozenset({"1"}))
+
+    def test_a_carried_player_who_releases_is_carried_out(self):
+        dead = po.TimeDead()
+        dead.begin(100_000, carried={"4"})
+        dead.alive("4", 103_000, release=True)
+        self.assertEqual((dead.out, dead.carried_out), (set(), {"4"}))
+        dead.died("4", 110_000)
+        self.assertEqual(dead.carried_out, set())
+
 
 class TestTexts(unittest.TestCase):
 
