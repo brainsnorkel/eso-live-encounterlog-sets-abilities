@@ -8,15 +8,34 @@ in the game's centerscreenannouncehandlers.lua; one handler,
 EVENT_RAID_TRIAL_COMPLETE, serves trials and arenas alike). Keeping a picture
 of it is the traditional record of a run. The log writes END_TRIAL at the same
 moment (the engine's _handle_end_trial), so the app can take the picture
-itself, on Windows: it grabs the screen once a second, reads each grab with
-Windows' own text recognition, and keeps a grab in which the run's score
-appears, cropped to the banner, as a PNG. The score makes the capture
+itself, on Windows: it grabs the game's monitor once a second, reads each grab
+with Windows' own text recognition, and keeps a grab in which the run's score
+appears, cropped to the banner, as a PNG. Two things together make the capture
 *verified*: the digits of the log's finalScore must be read off the picture,
-so the file can only be this run's banner, whatever the client language. The
-game's own timer text (trial_result.duration_text) is the fallback for a score
-the recognition split badly. Nothing is kept when no grab verifies (the game
-in exclusive fullscreen, alt-tabbed away, no recognition language installed,
-the banner never shown); the app's diagnostic line says so.
+whatever the client language, and the line that holds them must lie where the
+game's window is the one on top (verify_on_screen). The game's own timer text
+(trial_result.duration_text) is the fallback for a score the recognition split
+badly. Nothing is kept when no grab verifies (the game in exclusive
+fullscreen, alt-tabbed away, no recognition language installed, the banner
+never shown) or when the game has no window on screen; the app's diagnostic
+line says so.
+
+Whose window (issue #261): the score alone proved too little. ESO Log Tail
+writes the run's score and time on its own result strip (trial_result.
+result_text) within seconds of END_TRIAL, so a burst that read every monitor
+verified the app's own window on the second monitor, at +3.1 to +8.5 s, and
+kept a picture of that monitor, in three runs of 2026-11-20 and 2026-11-21;
+the game's banner was first read cleanly at +21.8 and +26.9 s in the two runs
+that kept it. No text rule tells the strip from the banner for good, since
+both state the same facts. So the burst finds the game's window
+(game_window.find_game_window), reads its monitor alone and of that only the
+top-centre of the game's client area (game_region), and asks for each line
+that would verify which window is on top at the line's middle
+(game_window.window_at): a line in any other window, the app's own or another
+program's, does not verify, and banner.log says where it was read. With no
+game window the burst keeps nothing and never reads another monitor instead
+(Chris, 2026-12-04). It looks for the window again each second for as long as
+it would have grabbed, since a minimised game can come back.
 
 When the banner comes (issue #183): it waits in the game's announcement queue
 behind higher priorities (champion points, experience, objectives, quest
@@ -40,20 +59,22 @@ Why text recognition rather than a fixed rectangle: the banner's position is
 in the game's UI units (230 from the top, centred, in centerscreenannounce.xml),
 which scale with the resolution and the UI scale setting, so the crop comes
 from the boxes the recognition returns for the title and the stats row. The
-banner is centred on the screen, so the crop is made symmetric about the
-screen's centre line: the left edge the words give fixes the right edge too,
-which keeps the vitality icon and the revives count the recognition never
-reads, and the undrawn part of a banner caught mid-wipe. (A game in a window
-off the screen's centre is the case this misjudges.) Only the top-centre of
-the screen (REGION_WIDTH_FRACTION by REGION_HEIGHT_FRACTION, centred, so its
-centre is the screen's) is read and only the banner band is kept, so the
-group frames and the chat stay out of the picture and the Hide names switch
-needs no change.
+banner is centred on the game's window, so the crop is made symmetric about
+the window's centre line: the left edge the words give fixes the right edge
+too, which keeps the vitality icon and the revives count the recognition never
+reads, and the undrawn part of a banner caught mid-wipe. Only the top-centre
+of the game's client area (REGION_WIDTH_FRACTION by REGION_HEIGHT_FRACTION,
+centred; game_region) is read and only the banner band is kept, so the group
+frames and the chat stay out of the picture and the Hide names switch needs
+no change. For a borderless game the client area is the monitor; for a game
+in a window it is where the window lies, cut to the monitor.
 
 What each burst saw goes into banner.log beside crash.log (burst_log_text,
-append_burst_log): the run, when END_TRIAL was written and read, the outcome
-line, and one line per grab with the monitor, frame, how many lines were read
-and whether the score or the time matched. Of the recognised text only the
+append_burst_log): the run, when END_TRIAL was written and read, the game's
+window as found (its program, monitor and client area) or that none was, the
+outcome line, and one line per grab with the monitor, frame, how many lines
+were read and whether the score or the time matched, or was read in another
+window. Of the recognised text only the
 lines holding a digit are kept in full (the stats line, the timer); other
 announcements pass through the region, so the rest is only counted (Chris,
 2026-11-01). No pictures: an unverified grab is never kept. The newest
@@ -97,6 +118,9 @@ __all__ = [
     "BURST_MIN_SECONDS",
     "BURST_UNTIL_S",
     "FOLLOW_UP_GRABS",
+    "IN_GAME",
+    "IN_OTHER",
+    "IN_OWN",
     "LIVE_WINDOW_S",
     "BannerTarget",
     "GrabRecord",
@@ -110,12 +134,15 @@ __all__ = [
     "crop_rect",
     "display_sdr_white",
     "existing_banner",
+    "game_region",
     "long_path",
+    "matches",
     "more_complete",
     "ocr_available",
     "parse_ocr_output",
     "region_rect",
     "verify",
+    "verify_on_screen",
 ]
 
 # The burst: one grab a second (Chris, 2026-11-01) until END_TRIAL's own
@@ -292,20 +319,50 @@ def _number_tokens(text: str) -> list[str]:
     return re.findall(r"\d+", _DIGIT_GAP.sub("", text))
 
 
-def verify(lines: Sequence[OcrLine], target: BannerTarget) -> tuple[int, str] | None:
-    """The index of the line that proves the picture is *target*'s banner and
-    how: ('score') the run's final score read as a number on it, or ('time')
-    the run's timer text on a line that also carries a word. None when
-    neither is there."""
+def matches(lines: Sequence[OcrLine], target: BannerTarget) -> list[tuple[int, str]]:
+    """Every line whose text is *target*'s, as (index, how), the score's
+    lines before the timer's: ('score') the run's final score read as a
+    number on the line, or ('time') the run's timer text on a line that also
+    carries a word."""
     score = str(target.score)
-    for i, line in enumerate(lines):
-        if score in _number_tokens(line.text):
-            return i, "score"
+    found = [(i, "score") for i, line in enumerate(lines) if score in _number_tokens(line.text)]
     timer = target.time_text
-    for i, line in enumerate(lines):
-        if timer in _TIME_TOKEN.findall(line.text) and re.search(r"[A-Za-z]{3,}", line.text):
-            return i, "time"
-    return None
+    found += [(i, "time") for i, line in enumerate(lines)
+              if timer in _TIME_TOKEN.findall(line.text) and re.search(r"[A-Za-z]{3,}", line.text)]
+    return found
+
+
+def verify(lines: Sequence[OcrLine], target: BannerTarget) -> tuple[int, str] | None:
+    """The first of matches(): the line whose text is *target*'s and how,
+    None when there is none. The text alone: for a grab of the screen, where
+    the app's own result strip states the same score, see verify_on_screen."""
+    found = matches(lines, target)
+    return found[0] if found else None
+
+
+# Whose window a line of a grab lies in, as verify_on_screen's *owner* answers
+IN_GAME = "game"
+IN_OWN = "own"
+IN_OTHER = "other"
+
+
+def verify_on_screen(lines: Sequence[OcrLine], target: BannerTarget, owner) -> tuple[tuple[int, str] | None, str]:
+    """verify() for a grab of the screen (issue #261): of the lines whose
+    text is *target*'s, the first that lies in the game's window proves the
+    picture is the run's banner. *owner* says whose window a line lies in:
+    IN_GAME, IN_OWN (ESO Log Tail's, whose result strip shows the same score
+    and time) or IN_OTHER. Returns (the line's index and how, or None; and,
+    when nothing verified although a line's text matched, where that line
+    was read, for banner.log, else '')."""
+    elsewhere = ""
+    for index, how in matches(lines, target):
+        where = owner(lines[index])
+        if where == IN_GAME:
+            return (index, how), ""
+        if not elsewhere:
+            window = "ESO Log Tail's own window" if where == IN_OWN else "another program's window"
+            elsewhere = f"the {how} was read in {window}"
+    return None, elsewhere
 
 
 def crop_rect(lines: Sequence[OcrLine], stats_index: int, width: int, height: int,
@@ -373,19 +430,44 @@ def region_rect(width: int, height: int) -> tuple[int, int, int, int]:
     return (width - w) // 2, 0, w, h
 
 
+def game_region(client: tuple[int, int, int, int], monitor: tuple[int, int, int, int],
+                width: int, height: int) -> tuple[int, int, int, int, int] | None:
+    """The part of a grab of the game's monitor that is read, and the game's
+    centre line in it: (x, y, w, h) in the grab's pixels and centre_x in the
+    part's own (issue #261). *client* is the game's client area and
+    *monitor* its monitor, both (left, top, right, bottom) on the screen;
+    the grab is the monitor's picture, *width* x *height*. The part is
+    region_rect of the client area, cut to the grab, so for a borderless
+    game it is the screen's top-centre as before, and for a game in a window
+    it follows the window; centre_x is then crop_rect's centre, the middle
+    of the part only while none of it was cut off. None when no part of it
+    is on the monitor."""
+    left, top, right, bottom = client
+    x, y, w, h = region_rect(right - left, bottom - top)
+    x += left - monitor[0]
+    y += top - monitor[1]
+    x0, y0 = max(0, x), max(0, y)
+    x1, y1 = min(width, x + w), min(height, y + h)
+    if x1 <= x0 or y1 <= y0:
+        return None
+    return x0, y0, x1 - x0, y1 - y0, (left + right) // 2 - monitor[0] - x0
+
+
 # ---- banner.log: what each burst saw ----
 
 @dataclass
 class GrabRecord:
     """One read grab, for banner.log: when (seconds after END_TRIAL's own
     time), from which monitor, the frame's format and size ('bgra8
-    3840x2160'), the lines read, and what verified it ('score', 'time' or
-    None)."""
+    3840x2160'), the lines read, what verified it ('score', 'time' or
+    None), and for a grab that did not verify although a line's text
+    matched, where that line was read (verify_on_screen's second answer)."""
     at_s: float
     source: str
     frame: str
     lines: list[OcrLine]
     match: str | None = None
+    elsewhere: str = ""
 
 
 def _clock(epoch: float, with_date: bool = False) -> str:
@@ -396,22 +478,27 @@ def _clock(epoch: float, with_date: bool = False) -> str:
 
 
 def burst_log_text(target: BannerTarget, acted_epoch: float, seconds: float, outcome: str,
-                   grabs: Sequence[GrabRecord], kept: int | None = None) -> str:
+                   grabs: Sequence[GrabRecord], kept: int | None = None, window: str = "") -> str:
     """One burst's block for banner.log: a '=== ' header naming the run,
-    when END_TRIAL was written and when the app acted on it, the outcome
-    line the status bar showed, then a line per grab with the recognised
-    lines that hold a digit under it, the rest only counted. *kept* is the
-    index in *grabs* of the grab saved."""
+    when END_TRIAL was written and when the app acted on it, *window* (the
+    game's window as found, or that none was; left out when empty), the
+    outcome line the status bar showed, then a line per grab with the
+    recognised lines that hold a digit under it, the rest only counted.
+    *kept* is the index in *grabs* of the grab saved."""
     vet = " vet" if target.is_vet else ""
     late = acted_epoch - target.ended_epoch
     out = [(f"=== {_clock(target.ended_epoch, with_date=True)} {target.name}{vet}:"
             f" score {target.score}, time {target.time_text}"),
            (f"END_TRIAL written at {_clock(target.ended_epoch)}, acted on at {_clock(acted_epoch)}"
-            f" ({late:+.1f} s); grabs for {seconds:.0f} s, to {late + seconds:+.1f} s"),
-           outcome]
+            f" ({late:+.1f} s); grabs for {seconds:.0f} s, to {late + seconds:+.1f} s")]
+    if window:
+        out.append(window)
+    out.append(outcome)
     for i, grab in enumerate(grabs):
         digits = [line.text for line in grab.lines if any(ch.isdigit() for ch in line.text)]
         verdict = f"matched the {grab.match}" if grab.match else "no match"
+        if grab.elsewhere and not grab.match:
+            verdict += f" ({grab.elsewhere})"
         if i == kept:
             verdict += ", kept"
         out.append(f"{grab.at_s:+.1f} s {grab.source} {grab.frame}: {len(grab.lines)} lines,"

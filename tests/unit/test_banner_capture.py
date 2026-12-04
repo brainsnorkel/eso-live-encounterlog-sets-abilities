@@ -5,7 +5,10 @@ its lookup, the desktop frame conversion (an HDR frame scaled by the SDR
 white level), the Windows recognition on the Sunspire fixture where it is
 available, and the Settings group on Windows only. For arenas (issue #183):
 the burst's length from END_TRIAL's own time, the symmetric crop, the most
-complete grab kept, banner.log, and a dry run of the burst's thread."""
+complete grab kept, banner.log, and a dry run of the burst's thread. For the
+game's window (issue #261): a line verifies only in the game's window, the
+part read follows the window, and the burst reads the game's monitor alone,
+or nothing when the game has no window."""
 
 import datetime
 import os
@@ -74,6 +77,67 @@ class VerifyTests(unittest.TestCase):
         self.assertEqual(bc.verify([OcrLine("Final Score 55719 Total Time 44:10 Vita", 0, 0, 1, 1)], target),
                          (0, "time"))
         self.assertIsNone(bc.verify([OcrLine("Final Score 55719 Total Time 44:09 Vita", 0, 0, 1, 1)], target))
+
+
+def _line(text):
+    return OcrLine(text, 0, 0, 10, 10)
+
+
+class OwnWindowTests(unittest.TestCase):
+    """The app's own result strip states the run's score and time (issue
+    #261): its lines as the recognition read them off the second monitor
+    (banner.log, 2026-11-02 to 2026-11-21) match by their text, so a line
+    proves the banner only in the game's window."""
+
+    # (the strip's line as read, the run's score, its timer in ms, how the text matches)
+    STRIPS = (
+        ("Lucent Citadel vet Vitality 0/36 64,030", 64030, 1_000_000, "score"),
+        ("Lucent Citadel vet • Vitality 14/36 • 95,241 • 28:54", 95241, 1_734_000, "score"),
+        ("Lucent Citadel vet • Vitality 0/36 • 135,846 • 1:03:27", 135846, 3_807_000, "score"),
+        ("Vateshran Hollows vet Vitality 13/15 263,276 31:35", 263276, 1_895_000, "time"),
+    )
+
+    def test_the_strips_text_matches_which_is_why_the_window_decides(self):
+        for text, score, duration_ms, how in self.STRIPS:
+            target = _target(score=score, duration_ms=duration_ms)
+            self.assertEqual(bc.verify([_line(text)], target), (0, how), text)
+
+    def test_the_strip_never_verifies_in_the_apps_own_window(self):
+        for text, score, duration_ms, how in self.STRIPS:
+            target = _target(score=score, duration_ms=duration_ms)
+            found, elsewhere = bc.verify_on_screen([_line(text)], target, lambda line: bc.IN_OWN)
+            self.assertIsNone(found, text)
+            self.assertEqual(elsewhere, f"the {how} was read in ESO Log Tail's own window")
+
+    def test_a_six_digit_score_joined_to_the_vitality_matches_nothing(self):
+        # the accident that hid the strip until 2026-11-20: '0/36 135,846' reads as 36135846
+        target = _target(score=135846, duration_ms=3_807_000)
+        line = _line("Lucent Citadel vet Vitality 0/36 135,846")
+        self.assertEqual(bc.verify_on_screen([line], target, lambda line: bc.IN_OWN), (None, ""))
+
+    def test_another_programs_window_does_not_verify_either(self):
+        found, elsewhere = bc.verify_on_screen([STATS], _target(), lambda line: bc.IN_OTHER)
+        self.assertIsNone(found)
+        self.assertEqual(elsewhere, "the score was read in another program's window")
+
+    def test_the_banner_in_the_games_window_verifies_beside_the_strip(self):
+        strip = OcrLine("Sunspire vet • Vitality 35/36 • 253,117 • 22:31", 900, 300, 400, 20)
+        lines = [strip, TITLE, STATS]
+        found, elsewhere = bc.verify_on_screen(
+            lines, _target(), lambda line: bc.IN_OWN if line is strip else bc.IN_GAME)
+        self.assertEqual((found, elsewhere), ((2, "score"), ""))
+
+    def test_the_timer_in_the_game_verifies_when_the_score_is_only_in_the_strip(self):
+        strip = OcrLine("Sunspire vet • Vitality 35/36 • 253,117 • 22:31", 900, 300, 400, 20)
+        banner = OcrLine("Final Score 2531 17 Total Time 22:31 Vitality", 74, 101, 654, 27)
+        found, _elsewhere = bc.verify_on_screen(
+            [strip, banner], _target(), lambda line: bc.IN_OWN if line is strip else bc.IN_GAME)
+        self.assertEqual(found, (1, "time"))
+
+    def test_matches_lists_the_scores_lines_before_the_timers(self):
+        timer = _line("Total Time 22:31 Vitality")
+        self.assertEqual(bc.matches([timer, STATS], _target()), [(1, "score"), (0, "time"), (1, "time")])
+        self.assertEqual(bc.matches([_line("File Edit")], _target()), [])
 
 
 # Maelstrom Arena's banner in a 3840x2160 screen's region (2304 wide, centre
@@ -154,6 +218,38 @@ class CropTests(unittest.TestCase):
         self.assertEqual(bc.region_rect(1920, 1080), (384, 0, 1152, 486))
 
 
+class GameRegionTests(unittest.TestCase):
+    """The part of the game's monitor that is read follows the game's
+    client area (issue #261)."""
+
+    def test_a_borderless_game_is_the_screens_top_centre_as_before(self):
+        screen = (0, 0, 3840, 2160)
+        self.assertEqual(bc.game_region(screen, screen, 3840, 2160), (768, 0, 2304, 972, 1152))
+        self.assertEqual(bc.game_region(screen, screen, 3840, 2160)[:4], bc.region_rect(3840, 2160))
+
+    def test_a_second_monitors_own_origin_is_taken_off(self):
+        # the game fills a monitor to the left of the primary
+        monitor = (-2560, 0, 0, 1440)
+        self.assertEqual(bc.game_region(monitor, monitor, 2560, 1440), (512, 0, 1536, 648, 768))
+
+    def test_a_game_in_a_window_is_read_where_the_window_lies(self):
+        # a 1600x900 client area at (200, 120) on a 3840x2160 monitor
+        x, y, w, h, centre = bc.game_region((200, 120, 1800, 1020), (0, 0, 3840, 2160), 3840, 2160)
+        self.assertEqual((x, y, w, h), (200 + 320, 120, 960, 405))
+        self.assertEqual(x + centre, 1000)   # the window's middle, not the screen's 1920
+        self.assertEqual(centre, w // 2)
+
+    def test_a_window_reaching_off_the_monitor_is_cut_and_keeps_its_centre(self):
+        # the client area starts 400 px left of the monitor's edge
+        x, y, w, h, centre = bc.game_region((-400, 0, 1200, 900), (0, 0, 1920, 1080), 1920, 1080)
+        self.assertEqual((x, y, w, h), (0, 0, 880, 405))
+        self.assertEqual(centre, 400)        # the window's middle on the screen, not the part's 440
+
+    def test_a_window_whose_top_centre_is_off_the_monitor_has_no_part(self):
+        self.assertIsNone(bc.game_region((2000, 0, 3600, 900), (0, 0, 1920, 1080), 1920, 1080))
+        self.assertIsNone(bc.game_region((0, -900, 1600, -10), (0, 0, 1920, 1080), 1920, 1080))
+
+
 class CompletenessTests(unittest.TestCase):
     """Which verified grab is kept: the one reading the vitality bonus, then
     the one whose stats row reaches furthest right, a later one on a tie."""
@@ -215,6 +311,24 @@ class BannerLogTests(unittest.TestCase):
         self.assertEqual(lines[5:], ["    Final Score 557196 Total Time 44:10 Vita"])
         self.assertNotIn("Quest Updated", self._block())
         self.assertNotIn("kept", self._block(kept=None))
+
+    def test_the_games_window_and_a_line_read_elsewhere(self):
+        target = _maelstrom(ended_epoch=datetime.datetime(2026, 11, 1, 14, 47, 58, 500000).timestamp())  # noqa: DTZ001  local time
+        strip = OcrLine("Maelstrom Arena vet • Vitality 11/15 • 557,196 • 44:10", 0, 0, 1, 1)
+        grabs = [
+            bc.GrabRecord(3.1, r"\\.\DISPLAY2", "bgra8 3840x2160", [strip], None,
+                          "the score was read in ESO Log Tail's own window"),
+            bc.GrabRecord(22.6, r"\\.\DISPLAY2", "bgra8 3840x2160", [M_TITLE, M_STATS], "score"),
+        ]
+        window = r"Game window: eso64.exe on \\.\DISPLAY2, client 3840x2160 at (0,0); found at +0.4 s"
+        lines = bc.burst_log_text(target, target.ended_epoch, 45, "Score banner saved: x.png", grabs, 1,
+                                  window).splitlines()
+        self.assertEqual(lines[2], window)
+        self.assertEqual(lines[3], "Score banner saved: x.png")
+        self.assertEqual(lines[4], r"+3.1 s \\.\DISPLAY2 bgra8 3840x2160: 1 lines, 1 with digits;"
+                                   " no match (the score was read in ESO Log Tail's own window)")
+        self.assertEqual(lines[6], r"+22.6 s \\.\DISPLAY2 bgra8 3840x2160: 2 lines, 1 with digits;"
+                                   " matched the score, kept")
 
     def test_the_newest_bursts_are_kept(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -595,36 +709,67 @@ class BannerInTheGuiTests(unittest.TestCase):
                 win.close()
 
 
+GAME_MONITOR = r"\\.\DISPLAY9"
+APP_MONITOR = r"\\.\DISPLAY8"
+# The app's own monitor is drawn white, so the fake recognition can tell
+# whose picture it was handed
+APP_MONITOR_FILL = 0xFFFFFFFF
+
+
 class _FakeSource:
-    """A monitor for the dry run: a blank 400x200 frame each grab, whose
-    top-centre region is 240x90 (centre 120)."""
+    """A monitor for the dry run: a 400x200 frame each grab, black for the
+    game's monitor (its top-centre region is 240x90, centre 120) and white
+    for the app's. OPENED lists the monitors a burst opened."""
+
+    OPENED: typing.ClassVar[list] = []
 
     def __init__(self, info, notes):
         self.name = info.device_name
         self.dead = False
         self.last_format = "bgra8"
+        self.OPENED.append(self.name)
 
     def grab(self):
         from PySide6.QtGui import QImage
         image = QImage(400, 200, QImage.Format.Format_RGB32)
-        image.fill(0)
+        image.fill(APP_MONITOR_FILL if self.name == APP_MONITOR else 0)
         return image
 
     def close(self):
         pass
 
 
+class _DeadSource(_FakeSource):
+    """A monitor that Desktop Duplication refuses (a remote session)."""
+
+    def __init__(self, info, notes):
+        super().__init__(info, notes)
+        self.dead = True
+        notes.append(f"{self.name}: DuplicateOutput failed")
+
+
 class _FakeSession:
-    """The recognition for the dry run: what grab n 'reads' comes from
-    SCRIPT, by the grab's file name (grab-NN-i.png)."""
+    """The recognition for the dry run: what round n's grab of the game's
+    monitor 'reads' comes from SCRIPT, by the grab's file name
+    (grab-NN-i.png), or is EVERY_ROUND where SCRIPT has no entry. A picture
+    of the app's monitor (white) reads APP_STRIP in every round. SIZES
+    keeps each picture's size."""
 
     SCRIPT: typing.ClassVar[dict] = {}
+    EVERY_ROUND: typing.ClassVar[list] = []
+    APP_STRIP: typing.ClassVar[list] = []
+    SIZES: typing.ClassVar[list] = []
 
     def __init__(self, *args, **kwargs):
         pass
 
     def read(self, path):
-        return list(self.SCRIPT.get(int(Path(path).name.split("-")[1]), []))
+        from PySide6.QtGui import QImage
+        image = QImage(str(path))
+        self.SIZES.append((image.width(), image.height()))
+        if image.pixel(0, 0) == APP_MONITOR_FILL:
+            return list(self.APP_STRIP)
+        return list(self.SCRIPT.get(int(Path(path).name.split("-")[1]), self.EVERY_ROUND))
 
     def kill(self):
         pass
@@ -644,12 +789,17 @@ DRAWING_IN = [OcrLine("COMPLETED: MAELSTROM A", 50, 20, 50, 12),
 WHOLE = [OcrLine("COMPLETED: MAELSTROM ARENA (VETERAN)", 50, 20, 140, 12),
          OcrLine("Final Score 557196 Total Time 44:10 Vitality Bonus 11000", 30, 40, 150, 10)]
 DRAWING_OUT = [OcrLine("Final Score 557196 Total Time", 30, 40, 70, 10)]
+# ESO Log Tail's own result strip for the same run, low in the region (y 75 on)
+STRIP = [OcrLine("Maelstrom Arena vet • Vitality 11/15 • 557,196 • 44:10", 20, 75, 200, 10)]
+STRIP_FROM_Y = 70
 
 
 class BurstDryRunTests(unittest.TestCase):
-    """The burst's own thread, with a fake monitor and a fake recognition:
-    the banner appearing late, the follow-up grabs, the grab kept, the crop
-    saved and banner.log written, on each outcome."""
+    """The burst's own thread, with fake monitors, a fake recognition and a
+    fake game window: the banner appearing late, the follow-up grabs, the
+    grab kept, the crop saved and banner.log written, on each outcome; and
+    for the game's window (issue #261) the game's monitor alone read, a
+    line in another window refused, and nothing read without a window."""
 
     @classmethod
     def setUpClass(cls):
@@ -658,14 +808,34 @@ class BurstDryRunTests(unittest.TestCase):
 
     def setUp(self):
         import desktop_duplication as dd
+        import game_window as gw
         from gui import banner_burst
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = Path(self.tmp.name)
         self.log = self.dir / "config" / "banner.log"
         self.folder = self.dir / "Banners"
-        output = dd.OutputInfo(0, 0, r"\\.\DISPLAY9", 0, 0, 400, 200)
+        # Two monitors: the app's, listed first as the primary was in the
+        # captures that went wrong, and the game's, which the game fills
+        outputs = [dd.OutputInfo(0, 0, APP_MONITOR, -400, 0, 0, 200),
+                   dd.OutputInfo(0, 1, GAME_MONITOR, 0, 0, 400, 200)]
+        self.game = gw.GameWindow(0xE50, 4242, "eso64.exe", GAME_MONITOR, (0, 0, 400, 200), (0, 0, 400, 200))
+        self.own = gw.TopWindow(0xA99, os.getpid())
+        self.find = lambda: self.game
+        self.at = lambda x, y: gw.TopWindow(self.game.hwnd, self.game.pid)
+        self.asked = []  # the screen points whose top window was asked for
+
+        def window_at(x, y):
+            self.asked.append((x, y))
+            return self.at(x, y)
+
+        _FakeSource.OPENED = []
+        _FakeSession.EVERY_ROUND = []
+        _FakeSession.APP_STRIP = STRIP
+        _FakeSession.SIZES = []
         for patcher in (patch.object(banner_burst, "_Source", _FakeSource),
-                        patch.object(dd, "list_outputs", lambda: [output]),
+                        patch.object(dd, "list_outputs", lambda: outputs),
+                        patch.object(gw, "find_game_window", lambda: self.find()),
+                        patch.object(gw, "window_at", window_at),
                         patch.object(bc, "OcrSession", _FakeSession),
                         patch.object(bc, "BURST_INTERVAL_MS", 5)):
             patcher.start()
@@ -756,6 +926,194 @@ class BurstDryRunTests(unittest.TestCase):
         burst.cancel()
         burst.deleteLater()
         self.assertIn("cancelled, the window closed", self.log.read_text(encoding="utf-8"))
+
+    # ---- the game's window (issue #261) ----
+
+    def test_the_apps_strip_on_the_other_monitor_is_never_read(self):
+        """The captures of 2026-11-20 and 2026-11-21: the app's result strip
+        on the other monitor from the first round, the game's banner whole
+        only in round 3. The game's monitor alone is opened, and its grab
+        is the one kept."""
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        path, _message = self._run(target, {2: DRAWING_IN, 3: WHOLE, 4: DRAWING_OUT})
+        self.assertEqual(path, self.folder / target.file_name)
+        self.assertEqual(_FakeSource.OPENED, [GAME_MONITOR])
+        grabs = self._log_grabs()
+        self.assertEqual(len(grabs), 5)
+        self.assertTrue(all(GAME_MONITOR in line for line in grabs))
+        self.assertTrue(grabs[0].endswith("no match"))
+        self.assertTrue(grabs[3].endswith("matched the score, kept"))
+        text = self.log.read_text(encoding="utf-8")
+        self.assertNotIn(STRIP[0].text, text)
+        self.assertIn(rf"Game window: eso64.exe on {GAME_MONITOR}, client 400x200 at (0,0); found at +", text)
+        from PySide6.QtGui import QImage
+        saved = QImage(str(path))
+        self.assertEqual((saved.width(), saved.height()), (192, 54))
+        self.assertEqual(saved.pixel(0, 0), 0xFF000000)  # the game's picture, not the app's white monitor
+
+    def test_the_apps_window_over_the_game_does_not_verify(self):
+        """One monitor, the app in front of the game: its strip states the
+        score from the first round and is refused; the banner, read later
+        where the game is on top, is kept."""
+        self.at = lambda x, y: self.own if y >= STRIP_FROM_Y else type(self.own)(self.game.hwnd, self.game.pid)
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        path, _message = self._run(target, {0: STRIP, 1: STRIP, 2: STRIP + WHOLE})
+        self.assertEqual(path, self.folder / target.file_name)
+        grabs = self._log_grabs()
+        self.assertTrue(grabs[0].endswith("no match (the score was read in ESO Log Tail's own window)"))
+        self.assertTrue(grabs[1].endswith("no match (the score was read in ESO Log Tail's own window)"))
+        self.assertTrue(grabs[2].endswith("matched the score, kept"))
+        # the strip's middle and the stats line's, in the region at (80, 0) of the screen
+        self.assertIn((80 + 20 + 100, 75 + 5), self.asked)
+        self.assertIn((80 + 30 + 75, 40 + 5), self.asked)
+        from PySide6.QtGui import QImage
+        saved = QImage(str(path))
+        self.assertEqual((saved.width(), saved.height()), (192, 54))  # the banner's band, the strip below it left out
+
+    def test_a_score_only_ever_in_another_window_keeps_nothing(self):
+        import game_window as gw
+        self.at = lambda x, y: gw.TopWindow(0xB0B, 99999)
+        _FakeSession.EVERY_ROUND = WHOLE
+        target = _maelstrom(ended_epoch=time.time() - 100)
+        with patch.object(bc, "BURST_MIN_SECONDS", 0.05):
+            path, message = self._run(target, {})
+        self.assertIsNone(path)
+        self.assertIn("the score was not seen in the game's window", message)
+        self.assertIn("read in another window in", message)
+        self.assertFalse(self.folder.exists())
+        grabs = self._log_grabs()
+        self.assertTrue(grabs)
+        self.assertTrue(all(line.endswith("no match (the score was read in another program's window)")
+                            for line in grabs))
+
+    def test_no_game_window_keeps_nothing_and_reads_no_monitor(self):
+        self.find = lambda: None
+        _FakeSession.EVERY_ROUND = WHOLE
+        target = _maelstrom(ended_epoch=time.time() - 100)
+        with patch.object(bc, "BURST_MIN_SECONDS", 0.05):
+            path, message = self._run(target, {})
+        self.assertIsNone(path)
+        self.assertEqual(message, "Score banner: the game's window was not found on screen; nothing kept")
+        self.assertEqual(_FakeSource.OPENED, [])
+        self.assertEqual(_FakeSession.SIZES, [])
+        self.assertEqual(self._log_grabs(), [])
+        self.assertRegex(self.log.read_text(encoding="utf-8"), r"(?m)^Game window: none found in \d+ looks$")
+        self.assertFalse(self.folder.exists())
+
+    def test_a_game_window_that_comes_back_is_found(self):
+        """A minimised game is not found; restored, it is, and the burst
+        goes on from there."""
+        looks = []
+
+        def find():
+            looks.append(1)
+            return self.game if len(looks) > 3 else None
+
+        self.find = find
+        _FakeSession.EVERY_ROUND = WHOLE
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        path, _message = self._run(target, {})
+        self.assertEqual(path, self.folder / target.file_name)
+        self.assertEqual(len(looks), 4)  # not looked for again once found
+        self.assertEqual(_FakeSource.OPENED, [GAME_MONITOR])
+        self.assertEqual(len(self._log_grabs()), 1 + bc.FOLLOW_UP_GRABS)
+
+    def test_a_game_in_a_window_is_read_where_it_lies(self):
+        """A 200x100 client area at (100, 20) of the game's monitor, itself
+        at (400, 0) of the desktop: the part read is the window's
+        top-centre, the top window is asked for at the line's place on the
+        desktop, and the crop is symmetric about the window's middle."""
+        import desktop_duplication as dd
+        import game_window as gw
+        self.game = gw.GameWindow(0xE50, 4242, "eso64.exe", GAME_MONITOR, (400, 0, 800, 200), (500, 20, 700, 120))
+        outputs = [dd.OutputInfo(0, 0, APP_MONITOR, 0, 0, 400, 200),
+                   dd.OutputInfo(0, 1, GAME_MONITOR, 400, 0, 800, 200)]
+        banner = [OcrLine("COMPLETED: MAELSTROM ARENA (VETERAN)", 20, 5, 80, 8),
+                  OcrLine("Final Score 557196 Total Time 44:10 Vitality Bonus 11000", 10, 20, 100, 8)]
+        _FakeSession.EVERY_ROUND = banner
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        with patch.object(dd, "list_outputs", lambda: outputs):
+            path, _message = self._run(target, {})
+        self.assertEqual(path, self.folder / target.file_name)
+        self.assertEqual(set(_FakeSession.SIZES), {(120, 45)})
+        # the part's corner is (400 + 140, 20) on the desktop; the stats line's middle (60, 24) in it
+        self.assertEqual(set(self.asked), {(600, 44)})
+        self.assertIn("client 200x100 at (500,20)", self.log.read_text(encoding="utf-8"))
+        from PySide6.QtGui import QImage
+        saved = QImage(str(path))
+        # x 10..110 padded 4 a side about the window's middle (60): 6..114; y 5..28 padded 9, cut at 0
+        self.assertEqual((saved.width(), saved.height()), (108, 37))
+
+    def test_a_window_cut_by_the_monitors_edge_is_cropped_about_its_own_middle(self):
+        """The client area starts 60 px left of the game's monitor: the part
+        read is cut to 100 px, and the crop stays symmetric about the
+        window's centre line (40 in the part), not the part's middle (50)."""
+        import desktop_duplication as dd
+        import game_window as gw
+        self.game = gw.GameWindow(0xE50, 4242, "eso64.exe", GAME_MONITOR, (400, 0, 800, 200), (340, 20, 540, 120))
+        outputs = [dd.OutputInfo(0, 0, APP_MONITOR, 0, 0, 400, 200),
+                   dd.OutputInfo(0, 1, GAME_MONITOR, 400, 0, 800, 200)]
+        _FakeSession.EVERY_ROUND = [OcrLine("COMPLETED: MAELSTROM ARENA (VETERAN)", 10, 5, 70, 8),
+                                    OcrLine("Final Score 557196 Total Time 44:10 Vitality Bonus 11000", 5, 20, 90, 8)]
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        with patch.object(dd, "list_outputs", lambda: outputs):
+            path, _message = self._run(target, {})
+        self.assertEqual(set(_FakeSession.SIZES), {(100, 45)})
+        from PySide6.QtGui import QImage
+        saved = QImage(str(path))
+        # x 5..95: 55 to the right of the centre line (40) plus 3 of padding, mirrored and cut at 0
+        self.assertEqual((saved.width(), saved.height()), (98, 37))
+
+    def test_a_monitor_that_does_not_duplicate_is_grabbed_through_qt(self):
+        """A remote session: the game's screen, and that screen alone, is
+        grabbed through Qt on the UI thread."""
+        from PySide6.QtGui import QColor, QPixmap
+
+        from gui import banner_burst
+        shown = []
+
+        class Screen:
+            def name(self):
+                return "Fake"
+
+            def grabWindow(self, _window):
+                pixmap = QPixmap(400, 200)
+                pixmap.fill(QColor(0, 0, 0))
+                return pixmap
+
+        def screen_showing(monitor):
+            shown.append(monitor)
+            return Screen()
+
+        _FakeSession.EVERY_ROUND = WHOLE
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        with patch.object(banner_burst, "_Source", _DeadSource), \
+                patch.object(banner_burst, "screen_showing", screen_showing):
+            path, _message = self._run(target, {})
+        self.assertEqual(path, self.folder / target.file_name)
+        self.assertEqual(_FakeSource.OPENED, [GAME_MONITOR])
+        self.assertEqual(set(shown), {self.game.monitor})
+        grabs = self._log_grabs()
+        self.assertTrue(grabs)
+        self.assertTrue(all("Qt Fake qt 400x200" in line for line in grabs))
+
+
+class ScreenShowingTests(unittest.TestCase):
+    """The Qt screen that shows a monitor, found by its rectangle."""
+
+    @classmethod
+    def setUpClass(cls):
+        from PySide6.QtWidgets import QApplication
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_the_screen_holding_the_monitors_middle(self):
+        from gui.banner_burst import screen_showing
+        screen = self.app.primaryScreen()
+        g, ratio = screen.geometry(), screen.devicePixelRatio()
+        monitor = (g.x(), g.y(), g.x() + int(g.width() * ratio), g.y() + int(g.height() * ratio))
+        self.assertIs(screen_showing(monitor), screen)
+        far = (g.x() - 90000, g.y(), g.x() - 80000, g.y() + 100)
+        self.assertIsNone(screen_showing(far))
 
 
 if __name__ == "__main__":
