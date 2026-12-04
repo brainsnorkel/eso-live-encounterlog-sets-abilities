@@ -1574,6 +1574,10 @@ class ESOLogAnalyzer(ListenerMixin):
                         added_player.grouped = len(entry.fields) > 15 and entry.fields[15] == "T"
                         if long_unit_id and long_unit_id != "0":
                             added_player.character_id = long_unit_id
+                    if returning is not None:
+                        # Held dead, they are followed on the new unit id as
+                        # the corpse they left as (issue #267)
+                        self._zero_unit_back(returning, unit_id, entry.timestamp)
 
                     # Associate the long unit ID with the player
                     if long_unit_id and long_unit_id != "0":
@@ -3434,13 +3438,9 @@ class ESOLogAnalyzer(ListenerMixin):
         (every 0 a player survived in those logs lasted under 1 s), and a
         run that lasts that long is a death at the first 0 (COUNTED,
         _settle_zero_health). A run that begins between fights is a corpse
-        from before the pull (OFF) and never counts. Nor does one that
-        begins on a player the fight already holds dead
-        (pull_outcome.TimeDead.dead): their unit left the log while they
-        were down, which ended the run (_zero_unit_left), and the 0 is their
-        corpse on the unit id they came back on. Counted, it was a second
-        death for the one fall, and it dropped the time dead carried from
-        the pull's earlier part (issue #267). A death line opens a
+        from before the pull (OFF) and never counts. Nor does the run of a
+        player the fight holds dead who is back on a new unit id, which
+        begins at their return (_zero_unit_back). A death line opens a
         LINED run of its own if no run is open, so a corpse is followed
         until it is up again whatever line shows that, not only until a
         combat event does. The run's end is also the end of the player's
@@ -3530,8 +3530,7 @@ class ESOLogAnalyzer(ListenerMixin):
         if now_ms is None:
             now_ms = casts.line_time(entry.original_line)
         run = [now_ms, unit_id, player, None, ZERO_OFF, False, False]
-        if (may_wait and (self._fighting or self._ended_fight_takes(now_ms))
-                and not enc.time_dead.dead(player.unit_id)):
+        if may_wait and (self._fighting or self._ended_fight_takes(now_ms)):
             health = fields[at + 1]
             line = entry.fields
             if (entry.event_type == "COMBAT_EVENT" and line[0] in KILLING_HIT_RESULTS
@@ -3561,8 +3560,8 @@ class ESOLogAnalyzer(ListenerMixin):
     def _zero_unit_left(self, unit_id: str, now_ms: int) -> None:
         """UNIT_REMOVED for a unit a player at 0 health was followed on: a
         wait that lasted the hold was a death, and the run ends; a player
-        who comes back is followed afresh (issue #221), as a corpse if they
-        left as one (_note_zero_state)."""
+        who comes back is followed afresh (issue #221), as a corpse if the
+        fight still holds them dead (_zero_unit_back)."""
         key = self._at_zero_units.get(unit_id)
         run = self._at_zero.get(key) if key is not None else None
         if run is None:
@@ -3572,6 +3571,37 @@ class ESOLogAnalyzer(ListenerMixin):
                 and now_ms - run[ZERO_T0] >= pull_outcome.ZERO_HEALTH_HOLD_MS):
             self._count_zero_death(key, run)
         self._end_zero_run(key, run)
+
+    def _zero_unit_back(self, player: PlayerInfo, unit_id: str, now_ms: int) -> None:
+        """UNIT_ADDED for a player back on a new unit id: one the fight
+        holds dead (pull_outcome.TimeDead.dead: in it, carried into it, or
+        as it ended) is followed on the new unit from here, as the corpse
+        they left as (issue #267).
+
+        Design: their old unit's removal ended the run (_zero_unit_left).
+        With no run, only a combat line could show them up again, and the
+        first line with the new unit at 0 began a wait: a second death for
+        the one fall, which in a pull's later part also dropped the time
+        dead carried from the earlier one. The run opened here is a corpse
+        from before the pull's (OFF): it counts no death, a line of any
+        kind with health ends it and their time dead with it
+        (_note_zero_state), and a 0 after that waits as for anyone, so a
+        player who got up and fell again has both deaths. A rule that read
+        every 0 of a player held dead as their corpse lost that second
+        death when only an effect's or a cast's line had shown them up
+        between the two. Only the logging player and their group are
+        followed, as in _note_zero_state, by the return's own grouped flag.
+        Over 401 split logs five players came back on a new unit id while
+        the time dead held them, none of them a group member held dead (two
+        out by their own revive, two strangers, one who came back no longer
+        grouped), so the rule follows no one there: replayed with and
+        without it, the 9,348 fights are the same field for field."""
+        enc = self.current_encounter
+        if (player in self._at_zero or not (player.grouped or player.is_local)
+                or not enc.time_dead.dead(player.unit_id)):
+            return
+        self._at_zero[player] = [now_ms, unit_id, player, None, ZERO_OFF, False, False]
+        self._at_zero_units[unit_id] = player
 
     def _note_zero_states(self, entry: ESOLogEntry, at: int, now_ms: Optional[int]) -> None:
         """The source state at fields[*at*] and the target's ten fields on

@@ -122,14 +122,13 @@ each of whose lines was then read for health. Over 401 split logs (9,428
 fight lines, 745 of them carrying someone, 45 re-keying someone) no line
 re-keyed a player held here, and a key of nobody came into 29 fights in 10
 logs; replayed with and without the rule, the 9,348 fights are the same
-field for field. A player back on a new unit id is seen up on a combat
-line, a hit or a heal that carries their state. The follow at 0 health,
-which reads the other lines, ended when their old unit left: it begins
-again at the first line that shows the new unit at 0, as their corpse and
-no new death (TimeDead.dead), and from there any line shows them up. In
-those logs five players came back on a new unit id while held here, two of
-them dead in a running fight: one never showed health again, and the other
-was seen up 1.0 s after the first line that showed it.
+field for field. The follow at 0 health, which shows a dead player up on
+whatever line carries their state, ended when their old unit left: it
+begins again on the new unit id as they come back (the engine's
+_zero_unit_back, for one TimeDead.dead holds), as their corpse and no new
+death. In those logs five players came back on a new unit id while held
+here, none of them a group member held dead: two were out by their own
+revive, two were strangers, and one came back no longer grouped.
 
 Pulls in a row: the pulls of one block (gui.fight_list: one instance)
 that share a boss, with fights without a boss between them, form a run

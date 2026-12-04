@@ -3,4 +3,4 @@
 - **The guide says which version a kill in your fight history was counted by** (#213): a kill keeps the figures of the version that read it, so after an update that changes how a figure is counted, a pull is for a while set against kills counted the older way. The guide also says which hits before a pull open a fight without counting in it.
 
 ### Fixed
-- **A companion's hit just before the pull is on its row when its owner came back on a new unit id** (#213): the hit was in the group's damage and on no row.
+- **A companion's hit just before the pull is on its row when its owner came back on a new unit id** (#213): the hit was in the group's damage and on no row. A zone's first fight still has that gap (#281).
