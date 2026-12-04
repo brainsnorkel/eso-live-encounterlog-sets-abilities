@@ -57,13 +57,18 @@ second later. A window that left the banner's place in between (the player
 clicking back into the game with the app's strip in the grab) would not be
 seen. So what lies over the game is listed (stack_over: down the Z order to
 the game's window, the windows that are visible, not minimised, not cloaked
-and not click-through, with their rectangles) before the grab and again
-after the read, and a line counts only when the two are equal: the same
+and not click-through, with their rectangles as drawn) before the grab and
+again after the read, and a line counts only when the two are equal: the same
 windows over the game, in the same order and places, and the game's client
-area unmoved. Two gaps are left, each a fraction of a second wide and each
-needing a window that shows the run's own score just then: the picture can be
-one screen refresh older than the first list, and a window that came after
-the first list and went before the second is in the picture and in neither.
+area unmoved. Since the saved picture and banner.log are made from the same
+answers (issues #266, #268), the burst asks for more than the two: the list
+before the grab must also equal one taken clearly earlier (the round before,
+or a twentieth of a second before in a burst's first round), because the
+picture can be a screen refresh older than the list taken just before it;
+and a last list, taken after every point has been asked about, must equal
+the one after the read. One gap is left: a window that came after the list
+before the grab and went before the one after the read, a few tenths of a
+second, is in the picture and in no list.
 
 All rectangles and points are physical pixels, as DXGI's are: each call runs
 with the thread set per-monitor DPI aware, whatever the process is. Everything
@@ -92,6 +97,7 @@ _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _DPI_PER_MONITOR_AWARE_V2 = -4
 _GWL_EXSTYLE = -20
 _WS_EX_TRANSPARENT = 0x00000020
+_DWMWA_EXTENDED_FRAME_BOUNDS = 9
 _DWMWA_CLOAKED = 14
 
 Rect = tuple[int, int, int, int]  # left, top, right, bottom
@@ -273,6 +279,21 @@ def _cloaked(attribute, hwnd: int) -> bool:
     return attribute(hwnd, _DWMWA_CLOAKED, ctypes.byref(value), ctypes.sizeof(value)) == 0 and bool(value.value)
 
 
+def _frame_rect(user32, attribute, hwnd: int) -> Rect | None:
+    """The window's rectangle as it is drawn: DWM's extended frame bounds,
+    else GetWindowRect's. GetWindowRect counts the invisible border a
+    sizeable window is resized by (7 px left, right and below on Windows 11,
+    measured 2026-12-04), where the window under it shows; the frame bounds
+    leave it out. They are physical pixels whatever the thread's awareness."""
+    rect = wintypes.RECT()
+    drawn = (attribute is not None
+             and attribute(hwnd, _DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(rect), ctypes.sizeof(rect)) == 0
+             and rect.right > rect.left and rect.bottom > rect.top)
+    if not drawn and not user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+        return None
+    return rect.left, rect.top, rect.right, rect.bottom
+
+
 def _z_order(user32, enum_proc, down_to: int = 0) -> list[int]:
     """The desktop's top-level windows from the top of the Z order, as
     EnumWindows gives them; with *down_to*, only as far as that window,
@@ -333,13 +354,13 @@ def find_game_window(window_class: str = GAME_WINDOW_CLASS, program: str = GAME_
 def stack_over(hwnd: int, area: Rect) -> Stack | None:
     """What lies over the window *hwnd* (the game's) now: its client area on
     the screen, and the top-level windows above it in the Z order whose
-    rectangles meet *area*, topmost first: those that are visible, not
-    minimised, not cloaked and not click-through (window_at looks through
-    those too, and an overlay that follows the pointer would make every
-    answer differ). None when *hwnd* is not on screen itself (closed, hidden
-    or minimised), or off Windows. Taken before a grab and again once it is
-    read, two equal answers mean the grab shows what window_at is then asked
-    about (see the module)."""
+    rectangles as drawn (_frame_rect) meet *area*, topmost first: those
+    that are visible, not minimised, not cloaked and not click-through
+    (window_at looks through those too, and an overlay that follows the
+    pointer would make every answer differ). None when *hwnd* is not on
+    screen itself (closed, hidden or minimised), or off Windows. Taken
+    before a grab and again once it is read, two equal answers mean the grab
+    shows what window_at is then asked about (see the module)."""
     if sys.platform != "win32":
         return None
     user32, _kernel32, enum_proc, setter, attribute = _windows()
@@ -351,19 +372,19 @@ def stack_over(hwnd: int, area: Rect) -> Stack | None:
         if client is None:
             return None
         above = []
-        rect = wintypes.RECT()
         for other in handles[:-1]:
             if not other or not user32.IsWindowVisible(other) or user32.IsIconic(other):
                 continue
-            style = user32.GetWindowLongW(other, _GWL_EXSTYLE)
-            if style & _WS_EX_TRANSPARENT or not user32.GetWindowRect(other, ctypes.byref(rect)):
+            if user32.GetWindowLongW(other, _GWL_EXSTYLE) & _WS_EX_TRANSPARENT:
                 continue
-            if rect.right <= area[0] or rect.left >= area[2] or rect.bottom <= area[1] or rect.top >= area[3]:
+            rect = _frame_rect(user32, attribute, other)
+            if rect is None:
+                continue
+            if rect[2] <= area[0] or rect[0] >= area[2] or rect[3] <= area[1] or rect[1] >= area[3]:
                 continue
             if _cloaked(attribute, other):
                 continue
-            above.append(WindowAbove(other, _process_id(user32, other),
-                                     (rect.left, rect.top, rect.right, rect.bottom)))
+            above.append(WindowAbove(other, _process_id(user32, other), rect))
         return Stack(client, tuple(above))
 
 

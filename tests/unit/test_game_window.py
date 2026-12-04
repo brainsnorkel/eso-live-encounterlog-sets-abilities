@@ -120,13 +120,13 @@ class LiveWindowTests(unittest.TestCase):
             if on_top is not None and on_top.pid != os.getpid():
                 self.skipTest("another program's window lies on top at the test's place on the screen")
 
-    def _window(self, window_class, x, y, w, h, ex_style=None):
-        """A visible popup of *window_class*, topmost unless *ex_style* says
-        otherwise, never activated; destroyed with the test."""
+    def _window(self, window_class, x, y, w, h, ex_style=None, style=0x80000000 | 0x10000000):
+        """A visible window of *window_class*, a popup unless *style* says
+        otherwise (WS_POPUP | WS_VISIBLE), topmost unless *ex_style* does,
+        never activated; destroyed with the test."""
         if ex_style is None:
             ex_style = self.TOPMOST | self.TOOL | self.NO_ACTIVATE
-        # WS_POPUP | WS_VISIBLE
-        hwnd = self.user32.CreateWindowExW(ex_style, window_class, "ESO Log Tail test", 0x80000000 | 0x10000000,
+        hwnd = self.user32.CreateWindowExW(ex_style, window_class, "ESO Log Tail test", style,
                                            x, y, w, h, None, None, self.instance, None)
         if not hwnd:
             self.skipTest(f"no window could be created (error {ctypes.get_last_error()})")
@@ -254,6 +254,51 @@ class LiveWindowTests(unittest.TestCase):
         self.assertEqual(gw.window_at(*middle), gw.TopWindow(cover, os.getpid()))
         self.user32.SetWindowPos(cover, None, self.x + 170, self.y, 0, 0, 0x0001 | 0x0004 | 0x0010)  # no size, Z, activate
         self.assertEqual(gw.window_at(*middle).hwnd, self.hwnd)  # moved off: the window itself again
+
+    def test_a_sizeable_window_is_listed_by_the_frame_it_is_drawn_with(self):
+        """A window that can be resized has a border nobody sees (7 px left,
+        right and below on Windows 11): GetWindowRect counts it, and the
+        window under it shows there. The list holds the rectangle DWM draws,
+        so a window whose unseen border alone reaches over the game is not
+        held to lie over it (issue #266)."""
+        from ctypes import wintypes
+        found = self._found()
+        _left, top, right, _bottom = found.client
+        user32, _kernel32, _enum_proc, setter, attribute = gw._windows()
+        if attribute is None:
+            self.skipTest("no DWM on this desktop")
+        # WS_OVERLAPPEDWINDOW | WS_VISIBLE, beside the window for now
+        cover = self._window(self.COVER_CLASS, self.x + 170, self.y, 180, 100, style=0x00CF0000 | 0x10000000)
+
+        def rects():
+            """GetWindowRect's rectangle and the drawn one, in physical pixels."""
+            outer, drawn = wintypes.RECT(), wintypes.RECT()
+            with gw._physical_pixels(setter):
+                self.assertTrue(user32.GetWindowRect(cover, ctypes.byref(outer)))
+                # DWMWA_EXTENDED_FRAME_BOUNDS
+                self.assertEqual(attribute(cover, 9, ctypes.byref(drawn), ctypes.sizeof(drawn)), 0)
+            return ((outer.left, outer.top, outer.right, outer.bottom),
+                    (drawn.left, drawn.top, drawn.right, drawn.bottom))
+
+        def move_to(x):
+            with gw._physical_pixels(setter):
+                self.user32.SetWindowPos(cover, None, x, top, 0, 0, 0x0001 | 0x0004 | 0x0010)  # no size, Z, activate
+
+        outer, drawn = rects()
+        border = drawn[0] - outer[0]
+        if border <= 0:
+            self.skipTest("this desktop draws a sizeable window to the whole of its rectangle")
+        move_to(right - border)  # the unseen border over the window's right edge, the frame beside it
+        outer, drawn = rects()
+        self.assertLess(outer[0], right)
+        self.assertEqual(drawn[0], right)
+        self.assertNotIn(cover, self._over(found))
+        move_to(right - border - 1)  # a pixel further: the frame itself is over it
+        over = self._over(found)
+        self.assertIn(cover, over)
+        outer, drawn = rects()
+        self.assertEqual(over[cover].rect, drawn)
+        self.assertNotEqual(over[cover].rect, outer)
 
     def test_a_click_through_window_over_it_is_not_listed(self):
         """An overlay that passes clicks through (layered and transparent):

@@ -93,13 +93,18 @@ strip is the run's own facts and whose appearance in the log is what proved
 issue #261; a line with a digit read in another program's window, or in a
 grab the windows changed under, is counted and not written (Chris,
 2026-12-04). The recognition can join the text of one row across a window's
-edge into a single line, so a line is asked about at its two ends as well as
-its middle (line_ends) and counts as the game's only when all three are
-(read_in). What a click-through overlay draws over the game counts as the
-game's, here as in the picture: the question of which window is on top looks
-through it. A log from before that rule may hold such text, so it is not
-carried over: the file starts with BANNER_LOG_HEADER, and one that does not is
-started afresh by the first capture after the upgrade (Chris, 2026-12-04).
+edge into a single line, so the line's middle is not enough: every window
+above the game whose rectangle meets the line's box is asked about, as for
+the picture below, and the line counts as the game's only when the game is
+on top at each point asked (read_in). What a click-through overlay draws over
+the game counts as the game's, here as in the picture: the question of which
+window is on top looks through it. "ESO Log Tail's own" is any window of its
+process, a file dialog it has open among them. A log from before that rule
+may hold such text, so it is not carried over (Chris, 2026-12-04): each
+block's header ends with BANNER_LOG_MARK and the file starts with
+BANNER_LOG_HEADER, blocks without the mark are dropped when the app starts
+(tidy_burst_log) and at each capture, and a GrabRecord cannot be made without
+saying whose window each line was read in.
 
 A banner partly under another window (issue #266): the score is asked about
 at one point, the middle of the line that verified, so a window over another
@@ -115,14 +120,20 @@ window is on top at all five, the window is see-through there (an overlay)
 and is left alone; otherwise that part counts as covered, and the picture is
 the largest rectangle of the band that holds the verified point and meets no
 covered part (clear_part). A window over the title alone is not met by that
-band, which then holds the stats row only; so a banner also counts as cut
-when no title line was read in the game's window while a line in the title's
-place (title_lines) was read in another. Of the first verified grab and its
-follow-ups one with nothing over the banner is preferred to one that was cut.
-banner.log and the status bar say when a banner was cut. A click-through overlay is not
-among the windows asked about (stack_over leaves those out, as the question
-of which window is on top looks through them): what such a window draws over
-the banner cannot be told from the windows and stays in the picture.
+band, which then holds the stats row only; so when no title line was read in
+the game's window, the windows are asked about over the place the title
+would have (title_place) as well, and a banner with one there counts as cut.
+A covered part that holds the verified point itself cannot be cut out (a
+window see-through there and solid elsewhere): it stays in the picture, which
+is said to have a window over it (COVER_LEFT, said before a cut made
+elsewhere in the same picture). Of the first verified grab and its
+follow-ups, one with nothing over the banner is preferred to one that was
+cut, a cut one to one with a window left in it, then one with its title to
+one without. banner.log and the status bar say when a banner was cut or has
+a window left in it. A click-through overlay is not among the windows asked
+about (stack_over leaves those out, as the question of which window is on top
+looks through them): what such a window draws over the banner cannot be told
+from the windows and stays in the picture.
 
 Why Windows PowerShell: Windows.Media.Ocr is a WinRT API that Windows
 PowerShell 5.1 (on every Windows 10 and 11) can call, so no package is needed;
@@ -159,9 +170,12 @@ from trial_result import POINTS_PER_VITALITY, duration_text
 __all__ = [
     "BANNER_LOG_BURSTS",
     "BANNER_LOG_HEADER",
+    "BANNER_LOG_MARK",
     "BURST_INTERVAL_MS",
     "BURST_MIN_SECONDS",
     "BURST_UNTIL_S",
+    "COVER_CUT",
+    "COVER_LEFT",
     "FOLLOW_UP_GRABS",
     "IN_FLUX",
     "IN_GAME",
@@ -184,7 +198,6 @@ __all__ = [
     "existing_banner",
     "game_region",
     "has_digit",
-    "line_ends",
     "long_path",
     "matches",
     "more_complete",
@@ -193,7 +206,9 @@ __all__ = [
     "probe_points",
     "read_in",
     "region_rect",
+    "tidy_burst_log",
     "title_lines",
+    "title_place",
     "verify",
     "verify_on_screen",
 ]
@@ -398,6 +413,9 @@ IN_GAME = "game"
 IN_OWN = "own"
 IN_OTHER = "other"
 IN_FLUX = "flux"
+# What became of another window over part of a verified grab's banner
+COVER_CUT = "cut"    # the picture was cut clear of it
+COVER_LEFT = "left"  # it could not be cut out and may be in the picture
 _READ_WHERE = {
     IN_OWN: "in ESO Log Tail's own window",
     IN_OTHER: "in another program's window",
@@ -405,18 +423,10 @@ _READ_WHERE = {
 }
 
 
-def line_ends(line: OcrLine) -> list[tuple[int, int]]:
-    """The two ends of a line's box at its mid height, two pixels in, in the
-    image's pixels: where banner.log's rule asks about a line besides its
-    middle (issue #268)."""
-    inset = max(0, min(2, (line.w - 1) // 2))
-    y = line.y + line.h // 2
-    return [(line.x + inset, y), (max(line.x, line.right - 1 - inset), y)]
-
-
 def read_in(answers: Sequence[str]) -> str:
-    """Whose window a line counts as read in for banner.log, from the
-    answers at its middle and its two ends (issue #268): the game's only
+    """Whose window a line counts as read in for banner.log (issue #268),
+    from the answers at its middle and at the points asked about in every
+    part of its box that a window above the game meets: the game's only
     when every one is the game's; ESO Log Tail's own when every one is the
     game's or the app's; otherwise another program's, some of the line's
     text being that window's. IN_FLUX when the grab was not steady."""
@@ -542,6 +552,16 @@ def probe_points(rect: tuple[int, int, int, int]) -> list[tuple[int, int]]:
             *((x, y) for x in (left + dx, right - 1 - dx) for y in (top + dy, bottom - 1 - dy))]
 
 
+def title_place(band: tuple[int, int, int, int], stats_top: int, stats_height: int,
+                top: int) -> tuple[int, int, int, int]:
+    """Where the title would lie above a band made without one (issue #266):
+    the band's width, from TITLE_REACH of the stats line's height above the
+    stats line down to the band's top, not above *top* (the top of the part
+    read). All on one scale, (left, top, right, bottom); empty when the band
+    already reaches that high."""
+    return band[0], max(top, stats_top - int(stats_height * TITLE_REACH)), band[2], band[1]
+
+
 def _stats_row(lines: Sequence[OcrLine], stats_index: int) -> list[OcrLine]:
     """The lines on the stats line's row (_row_indices)."""
     return [lines[i] for i in _row_indices(lines, stats_index)]
@@ -614,17 +634,19 @@ class GrabRecord:
     matched, where that line was read (verify_on_screen's second answer).
     *wheres* says whose window each line was read in (IN_GAME, IN_OWN,
     IN_OTHER or IN_FLUX; '' for a line that was not asked about), which
-    decides whose text the log keeps; None for a record made without the
-    screen, whose lines are all kept. *cut* says another window lay over
-    part of a verified grab's banner (issue #266)."""
+    decides whose text the log keeps: it has no default, so that no record
+    keeps text by omission. *cover* says what became of another window over
+    part of a verified grab's banner (issue #266): COVER_CUT when the
+    picture was cut clear of it, COVER_LEFT when it could not be (whatever
+    else was cut), '' when there was none."""
     at_s: float
     source: str
     frame: str
     lines: list[OcrLine]
+    wheres: Sequence[str]
     match: str | None = None
     elsewhere: str = ""
-    wheres: Sequence[str] | None = None
-    cut: bool = False
+    cover: str = ""
 
 
 def has_digit(text: str) -> bool:
@@ -650,11 +672,13 @@ def burst_log_text(target: BannerTarget, acted_epoch: float, seconds: float, out
     the lines with a digit, only those read in the game's window or in ESO
     Log Tail's own are written; those read in another program's window, or
     while the windows over the game were changing, are counted too (issue
-    #268). *kept* is the index in *grabs* of the grab saved."""
+    #268). The header ends with BANNER_LOG_MARK, by which append_burst_log
+    knows the block as this version's. *kept* is the index in *grabs* of
+    the grab saved."""
     vet = " vet" if target.is_vet else ""
     late = acted_epoch - target.ended_epoch
     out = [(f"=== {_clock(target.ended_epoch, with_date=True)} {target.name}{vet}:"
-            f" score {target.score}, time {target.time_text}"),
+            f" score {target.score}, time {target.time_text} {BANNER_LOG_MARK}"),
            (f"END_TRIAL written at {_clock(target.ended_epoch)}, acted on at {_clock(acted_epoch)}"
             f" ({late:+.1f} s); grabs for {seconds:.0f} s, to {late + seconds:+.1f} s")]
     if window:
@@ -663,7 +687,7 @@ def burst_log_text(target: BannerTarget, acted_epoch: float, seconds: float, out
     for i, grab in enumerate(grabs):
         digits = [j for j, line in enumerate(grab.lines) if has_digit(line.text)]
         wheres = grab.wheres
-        written = [j for j in digits if wheres is None or wheres[j] in (IN_GAME, IN_OWN)]
+        written = [j for j in digits if wheres[j] in (IN_GAME, IN_OWN)]
         left_out = ""
         if len(written) < len(digits):
             unsteady = sum(1 for j in digits if wheres[j] == IN_FLUX)
@@ -676,41 +700,55 @@ def burst_log_text(target: BannerTarget, acted_epoch: float, seconds: float, out
             verdict += f" ({grab.elsewhere})"
         if i == kept:
             verdict += ", kept"
-        if grab.match and grab.cut:
-            verdict += (", cut to the part no other window covered" if i == kept
-                        else ", part of the banner under another window")
+        if grab.match and grab.cover:
+            verdict += (", part of the banner under another window" if i != kept
+                        else ", cut to the part no other window covered" if grab.cover == COVER_CUT
+                        else ", another window over part of the banner could not be cut out")
         out.append(f"{grab.at_s:+.1f} s {grab.source} {grab.frame}: {len(grab.lines)} lines,"
                    f" {len(digits)} with digits{left_out}; {verdict}")
         out.extend(f"    {grab.lines[j].text}" for j in written)
     return "\n".join(out) + "\n"
 
 
-# banner.log's first line. A file that does not start with it was written
-# before issue #268, when the lines of any window over the game were kept: it
-# is not carried over (Chris, 2026-12-04). A later change to what the log may
-# hold raises the number
+# What banner.log may hold, by number: 2 is the rule of issue #268. Every
+# block's header line ends with the mark and the file starts with a line
+# saying the rule. A block without the mark was written by a version that
+# kept the digit lines of any window in the part read, and is not carried
+# over (Chris, 2026-12-04); the mark is on each block, not on the file alone,
+# because an earlier version run again (a beta user back on Stable) adds its
+# blocks under the first line and leaves that line where it is. A later
+# change to what the log may hold raises the number
+BANNER_LOG_MARK = "[banner.log 2]"
 BANNER_LOG_HEADER = ("banner.log 2: of the text read, only lines that hold a digit and were read in the game's"
                      " window or in ESO Log Tail's own are kept\n")
 
 
-def append_burst_log(path: Path, block: str, keep: int = BANNER_LOG_BURSTS) -> bool:
-    """Add one burst's *block* to the log at *path*, keeping the newest
-    *keep* bursts under BANNER_LOG_HEADER. A log without that first line is
-    an earlier version's and is started afresh. False when the file cannot
-    be written: the log never stops a capture."""
-    path = Path(path)
+def _own_blocks(text: str) -> list[str]:
+    """The bursts' blocks of a log's *text* that this version wrote: those
+    whose header line ends with BANNER_LOG_MARK."""
+    return [block if block.endswith("\n") else block + "\n"
+            for block in re.split(r"(?m)^(?==== )", text)
+            if block.startswith("=== ") and block.split("\n", 1)[0].rstrip().endswith(BANNER_LOG_MARK)]
+
+
+def _read_log(path: Path) -> str | None:
     try:
-        old = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+        return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
     except OSError:
-        old = ""
-    old = old[len(BANNER_LOG_HEADER):] if old.startswith(BANNER_LOG_HEADER) else ""
-    blocks = [b for b in re.split(r"(?m)^(?==== )", old) if b.strip()]
-    blocks.append(block)
-    text = BANNER_LOG_HEADER + "".join(b if b.endswith("\n") else b + "\n" for b in blocks[-keep:])
+        return None
+
+
+def _write_log(path: Path, blocks: Sequence[str]) -> bool:
+    """The log at *path* as BANNER_LOG_HEADER and *blocks*, written beside
+    it and moved into place; no file at all for no blocks. False when it
+    cannot be written."""
     tmp = path.with_name(path.name + ".tmp")
     try:
+        if not blocks:
+            path.unlink(missing_ok=True)
+            return True
         path.parent.mkdir(parents=True, exist_ok=True)
-        tmp.write_text(text, encoding="utf-8")
+        tmp.write_text(BANNER_LOG_HEADER + "".join(blocks), encoding="utf-8")
         tmp.replace(path)
     except OSError:
         try:
@@ -719,6 +757,34 @@ def append_burst_log(path: Path, block: str, keep: int = BANNER_LOG_BURSTS) -> b
             pass
         return False
     return True
+
+
+def append_burst_log(path: Path, block: str, keep: int = BANNER_LOG_BURSTS) -> bool:
+    """Add one burst's *block* to the log at *path*, keeping the newest
+    *keep* bursts under BANNER_LOG_HEADER. Blocks an earlier version wrote
+    (_own_blocks) are dropped. False when the file cannot be written: the
+    log never stops a capture."""
+    path = Path(path)
+    blocks = _own_blocks(_read_log(path) or "")
+    blocks.append(block if block.endswith("\n") else block + "\n")
+    return _write_log(path, blocks[-keep:])
+
+
+def tidy_burst_log(path: Path) -> bool:
+    """Drop from the log at *path* the blocks an earlier version wrote,
+    which may hold the text of other programs' windows (issue #268): run
+    when the app starts, so the file is clean whether or not another
+    capture ever follows (the capture turned off, no further trial). A log
+    with none of this version's blocks is removed. True when the file was
+    changed."""
+    path = Path(path)
+    old = _read_log(path)
+    if old is None:
+        return False
+    blocks = _own_blocks(old)
+    if blocks and old == BANNER_LOG_HEADER + "".join(blocks):
+        return False
+    return _write_log(path, blocks)
 
 
 # ---- Windows text recognition through Windows PowerShell ----

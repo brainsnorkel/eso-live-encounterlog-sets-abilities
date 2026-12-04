@@ -292,17 +292,20 @@ class ClearPartTests(unittest.TestCase):
         self.assertEqual(bc.banner_lines(lines, 2), [1, 2, 3])
         self.assertEqual(bc.banner_lines([M_STATS], 0), [0])
 
-    def test_a_lines_two_ends(self):
-        self.assertEqual(bc.line_ends(OcrLine("Final Score 557196", 10, 20, 100, 8)), [(12, 24), (107, 24)])
-        self.assertEqual(bc.line_ends(OcrLine("1", 10, 20, 1, 8)), [(10, 24), (10, 24)])
-        self.assertEqual(bc.line_ends(OcrLine("", 10, 20, 0, 8)), [(10, 24), (10, 24)])
+    def test_where_the_title_would_lie_above_a_band_without_one(self):
+        band = (104, 36, 296, 54)  # the stats row's alone: the row at y 40, 10 high
+        self.assertEqual(bc.title_place(band, 40, 10, 0), (104, 10, 296, 36))
+        self.assertEqual(bc.title_place(band, 40, 10, 20), (104, 20, 296, 36))  # not above the part read
+        place = bc.title_place(band, 40, 10, 50)  # none of it within the part read: empty
+        self.assertGreaterEqual(place[1], place[3])
 
     def test_whose_window_a_line_counts_as_read_in(self):
         game, own, other, flux = bc.IN_GAME, bc.IN_OWN, bc.IN_OTHER, bc.IN_FLUX
         self.assertEqual(bc.read_in([game, game, game]), game)
         self.assertEqual(bc.read_in([own, own, own]), own)
-        self.assertEqual(bc.read_in([game, own, game]), own)     # joined across the app's own edge: still kept
-        self.assertEqual(bc.read_in([game, game, other]), other)  # one end in another program's window
+        self.assertEqual(bc.read_in([game, own, game]), own)     # part of it under the app's own window: still kept
+        self.assertEqual(bc.read_in([game, game, other]), other)  # part of it under another program's window
+        self.assertEqual(bc.read_in([game]), game)                # no window over any part of its box
         self.assertEqual(bc.read_in([other, game, game]), other)
         self.assertEqual(bc.read_in([own, other, own]), other)
         self.assertEqual(bc.read_in([flux, flux, flux]), flux)
@@ -387,14 +390,16 @@ class BannerLogTests(unittest.TestCase):
     def _block(self, outcome="Score banner saved: x.png", kept=1):
         target = _maelstrom(ended_epoch=datetime.datetime(2026, 11, 1, 14, 47, 58, 500000).timestamp())  # noqa: DTZ001  local time
         grabs = [
-            bc.GrabRecord(21.6, r"\\.\DISPLAY2", "bgra8 3840x2160", [OcrLine("Quest Updated", 0, 0, 1, 1)]),
-            bc.GrabRecord(22.6, r"\\.\DISPLAY2", "bgra8 3840x2160", [M_TITLE_PART, M_STATS_PART], "score"),
+            bc.GrabRecord(21.6, r"\\.\DISPLAY2", "bgra8 3840x2160", [OcrLine("Quest Updated", 0, 0, 1, 1)], [""]),
+            bc.GrabRecord(22.6, r"\\.\DISPLAY2", "bgra8 3840x2160", [M_TITLE_PART, M_STATS_PART],
+                          ["", bc.IN_GAME], "score"),
         ]
         return bc.burst_log_text(target, target.ended_epoch + 21.5, 23.5, outcome, grabs, kept)
 
     def test_a_bursts_block(self):
         lines = self._block().splitlines()
-        self.assertEqual(lines[0], "=== 2026-11-01 14:47:58.5 Maelstrom Arena vet: score 557196, time 44:10")
+        self.assertEqual(lines[0], "=== 2026-11-01 14:47:58.5 Maelstrom Arena vet: score 557196, time 44:10"
+                                   " [banner.log 2]")
         self.assertEqual(lines[1], "END_TRIAL written at 14:47:58.5, acted on at 14:48:20.0 (+21.5 s);"
                                    " grabs for 24 s, to +45.0 s")
         self.assertEqual(lines[2], "Score banner saved: x.png")
@@ -410,9 +415,9 @@ class BannerLogTests(unittest.TestCase):
         target = _maelstrom(ended_epoch=datetime.datetime(2026, 11, 1, 14, 47, 58, 500000).timestamp())  # noqa: DTZ001  local time
         strip = OcrLine("Maelstrom Arena vet • Vitality 11/15 • 557,196 • 44:10", 0, 0, 1, 1)
         grabs = [
-            bc.GrabRecord(3.1, r"\\.\DISPLAY2", "bgra8 3840x2160", [strip], None,
+            bc.GrabRecord(3.1, r"\\.\DISPLAY2", "bgra8 3840x2160", [strip], [bc.IN_OWN], None,
                           "the score was read in ESO Log Tail's own window"),
-            bc.GrabRecord(22.6, r"\\.\DISPLAY2", "bgra8 3840x2160", [M_TITLE, M_STATS], "score"),
+            bc.GrabRecord(22.6, r"\\.\DISPLAY2", "bgra8 3840x2160", [M_TITLE, M_STATS], ["", bc.IN_GAME], "score"),
         ]
         window = r"Game window: eso64.exe on \\.\DISPLAY2, client 3840x2160 at (0,0); found at +0.4 s"
         lines = bc.burst_log_text(target, target.ended_epoch, 45, "Score banner saved: x.png", grabs, 1,
@@ -435,16 +440,16 @@ class BannerLogTests(unittest.TestCase):
         theirs = OcrLine("Order 4471 shipped to 12 Elm Street", 0, 0, 1, 1)
         words = OcrLine("Quest Updated", 0, 0, 1, 1)
         record = bc.GrabRecord(22.6, r"\\.\DISPLAY2", "bgra8 3840x2160", [M_TITLE, M_STATS, strip, theirs, words],
-                               "score", "", ["", bc.IN_GAME, bc.IN_OWN, bc.IN_OTHER, ""])
+                               ["", bc.IN_GAME, bc.IN_OWN, bc.IN_OTHER, ""], "score")
         lines = self._grab_line(record, kept=0)
         self.assertEqual(lines[0], r"+22.6 s \\.\DISPLAY2 bgra8 3840x2160: 5 lines, 3 with digits"
                                    " (1 in other windows, not kept); matched the score, kept")
         self.assertEqual(lines[1:], [f"    {M_STATS.text}", f"    {strip.text}"])
 
     def test_a_grab_the_windows_changed_under_keeps_no_text(self):
-        record = bc.GrabRecord(3.1, r"\\.\DISPLAY2", "bgra8 3840x2160", [M_TITLE, M_STATS, M_STATS_PART], None,
-                               "the score was read while the windows over the game were changing",
-                               ["", bc.IN_FLUX, bc.IN_FLUX])
+        record = bc.GrabRecord(3.1, r"\\.\DISPLAY2", "bgra8 3840x2160", [M_TITLE, M_STATS, M_STATS_PART],
+                               ["", bc.IN_FLUX, bc.IN_FLUX], None,
+                               "the score was read while the windows over the game were changing")
         line = (r"+3.1 s \\.\DISPLAY2 bgra8 3840x2160: 3 lines, 2 with digits"
                 " (2 read while the windows were changing, not kept);"
                 " no match (the score was read while the windows over the game were changing)")
@@ -452,25 +457,30 @@ class BannerLogTests(unittest.TestCase):
 
     def test_both_kinds_left_out_are_counted_apart(self):
         theirs = OcrLine("Order 4471", 0, 0, 1, 1)
-        record = bc.GrabRecord(3.1, "m", "f", [M_STATS, theirs, theirs], None, "",
-                               [bc.IN_FLUX, bc.IN_OTHER, bc.IN_OTHER])
+        record = bc.GrabRecord(3.1, "m", "f", [M_STATS, theirs, theirs], [bc.IN_FLUX, bc.IN_OTHER, bc.IN_OTHER])
         line = ("+3.1 s m f: 3 lines, 3 with digits (2 in other windows, 1 read while the windows were"
                 " changing, not kept); no match")
         self.assertEqual(self._grab_line(record), [line])
 
-    def test_a_record_made_without_the_screen_keeps_every_digit_line(self):
-        record = bc.GrabRecord(3.1, "m", "f", [M_TITLE, M_STATS])
-        self.assertEqual(self._grab_line(record), ["+3.1 s m f: 2 lines, 1 with digits; no match",
-                                                   f"    {M_STATS.text}"])
+    def test_no_line_is_written_by_omission(self):
+        """A record cannot be made without saying whose window each line was
+        read in, and a line that was not asked about is not written."""
+        with self.assertRaises(TypeError):
+            bc.GrabRecord(3.1, "m", "f", [M_TITLE, M_STATS])
+        record = bc.GrabRecord(3.1, "m", "f", [M_TITLE, M_STATS], ["", ""])
+        self.assertEqual(self._grab_line(record),
+                         ["+3.1 s m f: 2 lines, 1 with digits (1 in other windows, not kept); no match"])
 
     def test_a_cut_banner_is_said(self):
-        cut = bc.GrabRecord(22.6, "m", "f", [M_STATS], "score", cut=True)
+        matched = "+22.6 s m f: 1 lines, 1 with digits; matched the score"
+        cut = bc.GrabRecord(22.6, "m", "f", [M_STATS], [bc.IN_GAME], "score", cover=bc.COVER_CUT)
         self.assertEqual(self._grab_line(cut, kept=0)[0],
-                         "+22.6 s m f: 1 lines, 1 with digits; matched the score, kept,"
-                         " cut to the part no other window covered")
-        self.assertEqual(self._grab_line(cut)[0],
-                         "+22.6 s m f: 1 lines, 1 with digits; matched the score,"
-                         " part of the banner under another window")
+                         f"{matched}, kept, cut to the part no other window covered")
+        self.assertEqual(self._grab_line(cut)[0], f"{matched}, part of the banner under another window")
+        left = bc.GrabRecord(22.6, "m", "f", [M_STATS], [bc.IN_GAME], "score", cover=bc.COVER_LEFT)
+        self.assertEqual(self._grab_line(left, kept=0)[0],
+                         f"{matched}, kept, another window over part of the banner could not be cut out")
+        self.assertEqual(self._grab_line(left)[0], f"{matched}, part of the banner under another window")
 
     def test_the_log_starts_with_what_it_keeps(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -500,6 +510,49 @@ class BannerLogTests(unittest.TestCase):
             self.assertNotIn("Sunspire", text)
             self.assertEqual(text.count("=== "), 1)
             self.assertIn("the new one", text)
+
+    def test_an_earlier_versions_blocks_under_the_first_line_are_dropped(self):
+        """An earlier version run again (a beta user back on Stable) adds
+        its blocks and leaves the first line where it is: the first line
+        does not vouch for them, each block's own mark does."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "banner.log"
+            self.assertTrue(bc.append_burst_log(path, self._block(outcome="ours, first")))
+            with path.open("a", encoding="utf-8") as log:
+                log.write("=== 2026-11-21 20:02:11.0 Sunspire vet: score 253117, time 22:31\n"
+                          "+3.1 s m f: 2 lines, 1 with digits; no match\n"
+                          "    Order 4471 shipped to 12 Elm Street\n")
+            self.assertIn("Order 4471", path.read_text(encoding="utf-8"))
+            self.assertTrue(bc.append_burst_log(path, self._block(outcome="ours, second")))
+            text = path.read_text(encoding="utf-8")
+            self.assertNotIn("Order 4471", text)
+            self.assertNotIn("Sunspire", text)
+            self.assertIn("ours, first", text)
+            self.assertIn("ours, second", text)
+            self.assertEqual(text.count("=== "), 2)
+            self.assertEqual(text.count(bc.BANNER_LOG_HEADER), 1)
+
+    def test_the_log_is_tidied_when_the_app_starts(self):
+        """Without waiting for a capture: an earlier version's log goes, a
+        mixed one keeps this version's blocks, a clean one is left as it
+        is, and no log is no error."""
+        old = ("=== 2026-11-20 21:14:02.0 Sunspire vet: score 253117, time 22:31\n"
+               "    Order 4471 shipped to 12 Elm Street\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "banner.log"
+            self.assertFalse(bc.tidy_burst_log(path))
+            path.write_text(old, encoding="utf-8")
+            self.assertTrue(bc.tidy_burst_log(path))
+            self.assertFalse(path.exists())
+            self.assertTrue(bc.append_burst_log(path, self._block(outcome="ours")))
+            clean = path.read_text(encoding="utf-8")
+            self.assertFalse(bc.tidy_burst_log(path))
+            self.assertEqual(path.read_text(encoding="utf-8"), clean)
+            with path.open("a", encoding="utf-8") as log:
+                log.write(old)
+            self.assertTrue(bc.tidy_burst_log(path))
+            self.assertEqual(path.read_text(encoding="utf-8"), clean)
+            self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["banner.log"])
 
     def test_the_newest_bursts_are_kept(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -819,6 +872,33 @@ class BannerInTheGuiTests(unittest.TestCase):
         win.worker_thread.wait(3000)
         return win
 
+    def test_an_earlier_versions_log_is_cleared_when_the_app_starts(self):
+        """banner.log beside the settings, as a version before the rule of
+        issue #268 wrote it (any window's text), goes when the app's window
+        is made, with no capture needed; one this version wrote stays."""
+        old = ("=== 2026-11-20 21:14:02.0 Sunspire vet: score 253117, time 22:31\n"
+               "    Order 4471 shipped to 12 Elm Street\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            log = folder / "banner.log"
+            log.write_text(old, encoding="utf-8")
+            win = self._main_window(folder)
+            try:
+                self.assertFalse(log.exists())
+            finally:
+                win.close()
+            target = _maelstrom(ended_epoch=time.time() - 30)
+            block = bc.burst_log_text(target, target.ended_epoch + 21.5, 23.5, "No score banner was seen", [], 0)
+            self.assertTrue(bc.append_burst_log(log, block))
+            ours = log.read_text(encoding="utf-8")
+            with log.open("a", encoding="utf-8") as file:
+                file.write(old)
+            win = self._main_window(folder)
+            try:
+                self.assertEqual(log.read_text(encoding="utf-8"), ours)
+            finally:
+                win.close()
+
     def test_a_banner_found_at_monitoring_start_redraws_the_fight_on_screen(self):
         """The fights replayed at attach come before the log is known, so
         their banners are looked for again at monitoring start (here the
@@ -1040,6 +1120,7 @@ class BurstDryRunTests(unittest.TestCase):
                         patch.object(gw, "window_at", window_at),
                         patch.object(gw, "stack_over", stack_over),
                         patch.object(bc, "OcrSession", _FakeSession),
+                        patch.object(banner_burst, "SETTLE_S", 0.001),
                         patch.object(bc, "BURST_INTERVAL_MS", 5)):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -1245,9 +1326,9 @@ class BurstDryRunTests(unittest.TestCase):
         self.assertEqual(path, self.folder / target.file_name)
         self.assertEqual(set(_FakeSession.SIZES), {(120, 45)})
         # the part's corner is (400 + 140, 20) on the desktop; the stats line's middle (60, 24) in it,
-        # its two ends for banner.log (x 12 and 107), and the title's middle (60, 9) for the band
+        # and the title's middle (60, 9) for the band
         self.assertEqual(self.asked[0], (600, 44))
-        self.assertEqual(set(self.asked), {(600, 44), (552, 44), (647, 44), (600, 29)})
+        self.assertEqual(set(self.asked), {(600, 44), (600, 29)})
         self.assertIn("client 200x100 at (500,20)", self.log.read_text(encoding="utf-8"))
         from PySide6.QtGui import QImage
         saved = QImage(str(path))
@@ -1335,8 +1416,8 @@ class BurstDryRunTests(unittest.TestCase):
         def over(hwnd, area):
             if threading.get_ident() == ui_thread:
                 ui_looks.append(1)
-                if len(ui_looks) == 1:
-                    return covered  # before the first Qt grab alone
+                if len(ui_looks) <= 2:
+                    return covered  # as the fallback starts and before the first Qt grab
             return gw.Stack(self.game.client, ())
 
         self.over = over
@@ -1347,8 +1428,10 @@ class BurstDryRunTests(unittest.TestCase):
             path, _message = self._run(target, {})
         self.assertEqual(path, self.folder / target.file_name)  # the later grabs, nothing over the game, verify
         grabs = self._log_grabs()
-        self.assertTrue(grabs[0].endswith("(the score was read while the windows over the game were changing)"))
-        self.assertTrue(all("matched the score" in line for line in grabs[1:]))
+        # the first: the window gone at its read; the second: taken a tick after a list that still had it
+        for line in grabs[:2]:
+            self.assertTrue(line.endswith("(the score was read while the windows over the game were changing)"))
+        self.assertTrue(all("matched the score" in line for line in grabs[2:]))
 
     def test_qt_showing_no_screen_for_the_games_monitor_is_said(self):
         from gui import banner_burst
@@ -1394,7 +1477,8 @@ class BurstDryRunTests(unittest.TestCase):
     def test_a_window_that_arrived_between_the_grab_and_the_read_does_not_verify(self):
         import game_window as gw
         covered = gw.Stack(self.game.client, (gw.WindowAbove(0xB0B, 99999, (0, 0, 400, 200)),))
-        answers = [gw.Stack(self.game.client, ()), covered]  # before the first grab, after its read
+        clear = gw.Stack(self.game.client, ())
+        answers = [clear, clear, covered]  # a moment before the first grab, just before it, after its read
         self.over = lambda hwnd, area: answers.pop(0) if answers else gw.Stack(self.game.client, ())
         _FakeSession.EVERY_ROUND = WHOLE
         target = _maelstrom(ended_epoch=time.time() - 1)
@@ -1402,7 +1486,51 @@ class BurstDryRunTests(unittest.TestCase):
         self.assertEqual(path, self.folder / target.file_name)
         grabs = self._log_grabs()
         self.assertIn("while the windows over the game were changing", grabs[0])
+        # it is gone again at the next round, which is held against the list that had it
+        self.assertIn("while the windows over the game were changing", grabs[1])
+        self.assertTrue(all("matched the score" in line for line in grabs[2:]))
+
+    def test_a_window_that_left_just_before_the_grab_does_not_verify(self):
+        """The window was over the game a moment before the grab and gone
+        from the list taken just before it: the picture can be a screen
+        refresh older than that list and still show the window. The grab is
+        refused and none of its text kept; the next verifies."""
+        import game_window as gw
+        covered = gw.Stack(self.game.client, (gw.WindowAbove(0xB0B, 99999, (0, 0, 400, 200)),))
+        answers = [covered]  # the list a moment before the first grab alone
+        self.over = lambda hwnd, area: answers.pop(0) if answers else gw.Stack(self.game.client, ())
+        _FakeSession.EVERY_ROUND = WHOLE
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        path, _message = self._run(target, {})
+        self.assertEqual(path, self.folder / target.file_name)
+        grabs = self._log_grabs()
+        self.assertEqual(len(grabs), 2 + bc.FOLLOW_UP_GRABS)
+        self.assertIn("(1 read while the windows were changing, not kept); no match (the score was read while the"
+                      " windows over the game were changing)", grabs[0])
         self.assertTrue(all("matched the score" in line for line in grabs[1:]))
+
+    def test_a_window_that_moved_while_the_points_were_asked_about_does_not_verify(self):
+        """Nothing over the game before the grab or after the read; while
+        the lines' places are asked about a window arrives. The answers may
+        be about either arrangement: the grab is refused and none of its
+        text kept."""
+        import game_window as gw
+        clear = gw.Stack(self.game.client, ())
+        covered = gw.Stack(self.game.client, (gw.WindowAbove(0xB0B, 99999, (0, 0, 400, 200)),))
+        answers = [clear, clear, clear, covered]  # a moment before, before, after the read, after the questions
+        self.over = lambda hwnd, area: answers.pop(0) if answers else clear
+        _FakeSession.EVERY_ROUND = WHOLE
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        path, _message = self._run(target, {})
+        self.assertEqual(path, self.folder / target.file_name)
+        grabs = self._log_grabs()
+        self.assertIn("(1 read while the windows were changing, not kept); no match (the score was read while the"
+                      " windows over the game were changing)", grabs[0])
+        self.assertTrue(self.asked)  # the points were asked about, and their answers not used
+        # the round after is held against the list that had the window: refused too; then it verifies
+        self.assertIn("while the windows over the game were changing", grabs[1])
+        self.assertTrue(all("matched the score" in line for line in grabs[2:]))
+        self.assertEqual(self.log.read_text(encoding="utf-8").count(WHOLE[1].text), 1 + bc.FOLLOW_UP_GRABS)
 
     def test_a_game_window_not_where_it_was_found_does_not_verify(self):
         """The game's window lies elsewhere at the grab than where the look
@@ -1466,8 +1594,8 @@ class BurstDryRunTests(unittest.TestCase):
         self.assertEqual(_FakeSession.SIZES[:2], [(240, 90), (240, 90)])
         self.assertEqual(set(_FakeSession.SIZES[2:]), {(120, 45)})
         # the part's corner is (140, 20) on the desktop; the stats line's middle (60, 24) in it,
-        # its two ends and the title's middle
-        self.assertEqual(set(self.asked), {(200, 44), (152, 44), (247, 44), (200, 29)})
+        # and the title's middle
+        self.assertEqual(set(self.asked), {(200, 44), (200, 29)})
         self.assertEqual(self.preferred[0], 0)
         self.assertEqual(set(self.preferred[1:]), {0xE50})
         self.assertEqual(_FakeSource.OPENED, [GAME_MONITOR])  # the same monitor: its reader is kept
@@ -1538,9 +1666,8 @@ class BurstDryRunTests(unittest.TestCase):
         self.assertEqual(len(grabs), 3 + bc.FOLLOW_UP_GRABS)
         self.assertTrue(all(GAME_MONITOR in line and line.endswith("no match") for line in grabs[:2]))
         self.assertTrue(all(APP_MONITOR in line and "matched the score" in line for line in grabs[2:]))
-        # the stats line's middle, its two ends and the title's middle, in the region at (-320, 0)
-        self.assertEqual(set(self.asked), {(-320 + 30 + 75, 45), (-320 + 32, 45), (-320 + 177, 45),
-                                           (-320 + 50 + 70, 26)})
+        # the stats line's middle and the title's, in the region at (-320, 0)
+        self.assertEqual(set(self.asked), {(-320 + 30 + 75, 45), (-320 + 50 + 70, 26)})
         self.assertIn(rf"Game window: eso64.exe on {APP_MONITOR}", self.log.read_text(encoding="utf-8"))
         from PySide6.QtGui import QImage
         self.assertEqual(QImage(str(path)).pixel(0, 0), APP_MONITOR_FILL)  # that monitor's picture
@@ -1597,26 +1724,18 @@ class BurstDryRunTests(unittest.TestCase):
         self.assertEqual(covered_parts(stack, band, self.game), [])
 
     def test_a_grab_with_nothing_over_the_banner_is_kept_before_a_cut_one(self):
-        """The window is over the banner's right end in the first round,
-        away in the second, and on top at a corner of the band in the
-        third, where every line is read as whole as in the second: the
-        second is kept, although the third came later and is as complete."""
-        import game_window as gw
+        """The window is over the banner's right end in the first round
+        and gone from the second on: the round it left in is refused (the
+        windows changed since the round before), and the next, whole, is
+        the one kept."""
         rounds = []
 
         def find():
             rounds.append(1)
             return self.game
 
-        def at(x, y):
-            if x >= COVER_FROM_X and (len(rounds) == 1 or (len(rounds) == 3 and y < 12)):
-                return gw.TopWindow(0xB0B, 99999)
-            return gw.TopWindow(self.game.hwnd, self.game.pid)
-
         self.find = find
-        self.at = at
-        cover = gw.WindowAbove(0xB0B, 99999, (COVER_FROM_X, 0, 400, 200))
-        self.over = lambda hwnd, area: gw.Stack(self.game.client, (cover,) if len(rounds) in (1, 3) else ())
+        self._cover_the_right_end(when=lambda: len(rounds) == 1)
         target = _maelstrom(ended_epoch=time.time() - 1)
         path, message = self._run(target, {0: COVERED, 1: WHOLE, 2: WHOLE})
         self.assertEqual(message, f"Score banner saved: {target.file_name}")
@@ -1625,13 +1744,14 @@ class BurstDryRunTests(unittest.TestCase):
         self.assertEqual((saved.width(), saved.height()), (192, 54))
         grabs = self._log_grabs()
         self.assertTrue(grabs[0].endswith("matched the score, part of the banner under another window"))
-        self.assertTrue(grabs[1].endswith("matched the score, kept"))
-        self.assertTrue(grabs[2].endswith("matched the score, part of the banner under another window"))
+        self.assertIn("while the windows over the game were changing", grabs[1])
+        self.assertTrue(grabs[2].endswith("matched the score, kept"))
 
     def test_a_whole_first_grab_stays_kept_when_the_later_ones_are_cut(self):
         """Nothing over the banner in the first round; from the second on a
         window is on top at a corner of the band, every line still read
-        whole. The later grabs are as complete, and the first stays kept."""
+        whole. The round it arrived in is refused; the one after is as
+        complete as the first and later, and the first stays kept."""
         import game_window as gw
         rounds = []
 
@@ -1654,8 +1774,8 @@ class BurstDryRunTests(unittest.TestCase):
         self.assertEqual(message, f"Score banner saved: {target.file_name}")
         grabs = self._log_grabs()
         self.assertTrue(grabs[0].endswith("matched the score, kept"))
-        self.assertTrue(all(line.endswith("matched the score, part of the banner under another window")
-                            for line in grabs[1:]))
+        self.assertIn("while the windows over the game were changing", grabs[1])
+        self.assertTrue(grabs[2].endswith("matched the score, part of the banner under another window"))
         from PySide6.QtGui import QImage
         self.assertEqual(QImage(str(path)).width(), 192)
 
@@ -1697,6 +1817,123 @@ class BurstDryRunTests(unittest.TestCase):
         saved = QImage(str(path))
         self.assertEqual((saved.width(), saved.height()), (146, 54))  # the band, 104..296 on the screen, cut at 250
 
+    def test_a_window_with_no_text_over_the_title_is_a_cut_banner_too(self):
+        """The same window showing a picture or an empty toolbar: nothing is
+        read in the title's place, and the windows are asked about there."""
+        import game_window as gw
+        cover = gw.WindowAbove(0xB0B, 99999, (0, 0, 400, 36))
+        self.over = lambda hwnd, area: gw.Stack(self.game.client, (cover,))
+        self.at = lambda x, y: (gw.TopWindow(0xB0B, 99999) if y < 36
+                                else gw.TopWindow(self.game.hwnd, self.game.pid))
+        _FakeSession.EVERY_ROUND = [WHOLE[1]]
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        path, message = self._run(target, {})
+        self.assertEqual(message, f"Score banner saved: {target.file_name} (cut: another window covered part of it)")
+        from PySide6.QtGui import QImage
+        saved = QImage(str(path))
+        self.assertEqual((saved.width(), saved.height()), (192, 18))
+        # the place the title would have, (104, 10) to (296, 36) on the screen, was asked about
+        self.assertIn(bc.probe_points((104, 10, 296, 36))[0], self.asked)
+
+    def test_a_title_not_read_with_nothing_over_its_place_is_no_cut(self):
+        """The recognition misses the title, or the banner is drawing out;
+        a window stands to the side of the band with a line of its own in
+        the title's row. Nothing lies over the banner: no cut is said."""
+        import game_window as gw
+        beside = gw.WindowAbove(0xB0B, 99999, (300, 0, 400, 36))
+        self.over = lambda hwnd, area: gw.Stack(self.game.client, (beside,))
+        self.at = lambda x, y: (gw.TopWindow(0xB0B, 99999) if x >= 300 and y < 36
+                                else gw.TopWindow(self.game.hwnd, self.game.pid))
+        _FakeSession.EVERY_ROUND = [OcrLine("Tab 3", 224, 22, 14, 10), WHOLE[1]]
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        path, message = self._run(target, {})
+        self.assertEqual(message, f"Score banner saved: {target.file_name}")
+        from PySide6.QtGui import QImage
+        saved = QImage(str(path))
+        self.assertEqual((saved.width(), saved.height()), (192, 18))
+
+    def test_a_grab_with_its_title_is_kept_before_a_later_one_without(self):
+        """The whole banner in the first round; in the next two the title is
+        not read and nothing lies over it. The stats rows are as complete,
+        and the first stays kept."""
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        path, message = self._run(target, {0: WHOLE, 1: [WHOLE[1]], 2: [WHOLE[1]]})
+        self.assertEqual(message, f"Score banner saved: {target.file_name}")
+        self.assertTrue(self._log_grabs()[0].endswith("matched the score, kept"))
+        from PySide6.QtGui import QImage
+        saved = QImage(str(path))
+        self.assertEqual((saved.width(), saved.height()), (192, 54))
+
+    def test_a_window_see_through_at_the_score_and_solid_elsewhere_is_said(self):
+        """A window over the whole band that shows the game at the stats
+        line's middle and is solid near a corner of the band: the part it
+        covers holds the verified point and cannot be cut out. The picture
+        is kept whole and said to have a window over it; a grab with
+        nothing over it would be kept before it."""
+        import game_window as gw
+        over_all = gw.WindowAbove(0xB0B, 99999, (0, 0, 400, 200))
+        self.over = lambda hwnd, area: gw.Stack(self.game.client, (over_all,))
+        self.at = lambda x, y: (gw.TopWindow(0xB0B, 99999) if x >= 290 and y < 12
+                                else gw.TopWindow(self.game.hwnd, self.game.pid))
+        _FakeSession.EVERY_ROUND = WHOLE
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        path, message = self._run(target, {})
+        self.assertEqual(message, f"Score banner saved: {target.file_name}"
+                                  " (another window over part of it could not be cut out)")
+        from PySide6.QtGui import QImage
+        saved = QImage(str(path))
+        self.assertEqual((saved.width(), saved.height()), (192, 54))
+        grabs = self._log_grabs()
+        self.assertTrue(grabs[-1].endswith("kept, another window over part of the banner could not be cut out"))
+        self.assertTrue(grabs[0].endswith("matched the score, part of the banner under another window"))
+        self.assertEqual(self.log.read_text(encoding="utf-8").count(f"    {WHOLE[1].text}\n"), len(grabs))
+
+    def test_a_window_left_in_is_said_before_a_cut_elsewhere(self):
+        """Two windows: one solid over the banner's right end, cut off; one
+        over the whole band that shows the game at the score and is solid
+        near the band's top left corner, which cannot be cut out. The
+        picture is cut at the first and said to have a window left in it."""
+        import game_window as gw
+        theirs = gw.TopWindow(0xB0B, 99999)
+        over_all = gw.WindowAbove(0xB0C, 99998, (0, 0, 400, 200))
+        cover = gw.WindowAbove(0xB0B, 99999, (COVER_FROM_X, 0, 400, 200))
+        self.over = lambda hwnd, area: gw.Stack(self.game.client, (cover, over_all))
+        self.at = lambda x, y: (theirs if x >= COVER_FROM_X or (x < 110 and y < 12)
+                                else gw.TopWindow(self.game.hwnd, self.game.pid))
+        _FakeSession.EVERY_ROUND = WHOLE
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        path, message = self._run(target, {})
+        self.assertEqual(message, f"Score banner saved: {target.file_name}"
+                                  " (another window over part of it could not be cut out)")
+        from PySide6.QtGui import QImage
+        saved = QImage(str(path))
+        self.assertEqual((saved.width(), saved.height()), (146, 54))  # the band, 104..296 on the screen, cut at 250
+        self.assertTrue(self._log_grabs()[-1].endswith(
+            "kept, another window over part of the banner could not be cut out"))
+
+    def test_which_of_two_verified_grabs_is_kept(self):
+        """Nothing over the banner before a cut one, a cut one before one
+        with a window left in it, whatever the rest; then the title; then
+        the more complete, a tie going to the later grab."""
+        from gui.banner_burst import _better, _Candidate, _Judged
+
+        def grab(cover="", titled=True, rank=(True, 180, 10)):
+            return _Candidate("p", _Judged((1, "score"), "", bc.IN_GAME, [], rank=rank, cover=cover, titled=titled), 0)
+
+        poor = {"titled": False, "rank": (False, 60, 10)}
+        whole, cut, left = grab(), grab(bc.COVER_CUT), grab(bc.COVER_LEFT)
+        for better, worse in ((whole, cut), (cut, left), (whole, left),
+                              (grab(**poor), cut), (grab(bc.COVER_CUT, **poor), left)):
+            self.assertTrue(_better(better, worse))
+            self.assertFalse(_better(worse, better))
+        titled, untitled = grab(rank=(False, 60, 10)), grab(titled=False)
+        self.assertTrue(_better(titled, untitled))
+        self.assertFalse(_better(untitled, titled))
+        self.assertTrue(_better(grab(), grab(rank=(False, 180, 10))))
+        self.assertFalse(_better(grab(rank=(False, 180, 10)), grab()))
+        self.assertTrue(_better(grab(), grab()))
+        self.assertFalse(_better(grab(rank=(True, 60, 10)), grab()))  # its row ends clearly further left
+
     def test_a_window_over_the_title_alone_is_a_cut_banner(self):
         """Another window lies over the banner's title and ends above the
         stats row: its text is read in the title's place, the band is the
@@ -1720,7 +1957,38 @@ class BurstDryRunTests(unittest.TestCase):
                       " cut to the part no other window covered", text)
         self.assertNotIn("Settings 2 of 7", text)
 
+    def test_a_window_above_a_banner_whose_title_was_read_is_no_cut(self):
+        """The title was read in the game's window, close above the stats
+        row, and another window ends just above the band: it lies where a
+        title further up would have been, which is asked about only when no
+        title was read. Nothing is over the banner, and no cut is said."""
+        import game_window as gw
+        above = gw.WindowAbove(0xB0B, 99999, (0, 0, 400, 38))
+        self.over = lambda hwnd, area: gw.Stack(self.game.client, (above,))
+        self.at = lambda x, y: (gw.TopWindow(0xB0B, 99999) if y < 38
+                                else gw.TopWindow(self.game.hwnd, self.game.pid))
+        _FakeSession.EVERY_ROUND = [OcrLine(WHOLE[0].text, 50, 48, 140, 8), OcrLine(WHOLE[1].text, 30, 60, 150, 10)]
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        path, message = self._run(target, {})
+        self.assertEqual(message, f"Score banner saved: {target.file_name}")
+        from PySide6.QtGui import QImage
+        saved = QImage(str(path))
+        # y 48..70 padded 8: the band is 40..78 of the screen, and the window ends at 38
+        self.assertEqual((saved.width(), saved.height()), (192, 38))
+        self.assertTrue(all(y >= 40 for _x, y in self.asked), self.asked)
+
     # ---- whose text banner.log keeps (issue #268) ----
+
+    def test_a_line_without_a_digit_is_not_asked_about(self):
+        """Its text is never written, so the windows are not asked whose it
+        is: only the banner's own lines are, the title among them."""
+        aside = OcrLine("Quest Updated", 200, 80, 60, 8)
+        _FakeSession.EVERY_ROUND = [*WHOLE, aside]
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        self._run(target, {})
+        self.assertTrue(all("3 lines, 1 with digits; matched the score" in line for line in self._log_grabs()))
+        # the stats line's middle and the title's, in the region at x 80
+        self.assertEqual(set(self.asked), {(80 + 30 + 75, 45), (80 + 50 + 70, 26)})
 
     def test_the_log_keeps_the_games_lines_and_the_apps_own_and_no_other_programs(self):
         """Under the banner lie the app's own window (its result strip) and
@@ -1730,30 +1998,37 @@ class BurstDryRunTests(unittest.TestCase):
         import game_window as gw
         theirs = gw.TopWindow(0xB0B, 99999)
         resting = (gw.WindowAbove(self.own.hwnd, self.own.pid, (0, STRIP_FROM_Y, 400, 200)),
-                   gw.WindowAbove(0xB0B, 99999, (80, 63, 200, STRIP_FROM_Y)))
+                   gw.WindowAbove(0xB0B, 99999, (80, 63, 200, STRIP_FROM_Y)),
+                   gw.WindowAbove(0xB0C, 99998, (296, 63, 306, STRIP_FROM_Y)))  # a small one, 10 px wide
         self.over = lambda hwnd, area: gw.Stack(self.game.client, resting)
 
         def at(x, y):
             if y >= STRIP_FROM_Y:
                 return self.own
-            return theirs if 80 <= x < 200 and y >= 63 else gw.TopWindow(self.game.hwnd, self.game.pid)
+            if y >= 63 and (80 <= x < 200 or 296 <= x < 306):
+                return theirs
+            return gw.TopWindow(self.game.hwnd, self.game.pid)
 
         self.at = at
         whole_line = OcrLine("Invoice 20931 due", 2, 63, 40, 6)
         joined = OcrLine("Unread 14 Total Time 9", 60, 63, 120, 6)  # its middle is the game's, its left end is not
-        _FakeSession.EVERY_ROUND = [*WHOLE, *STRIP, whole_line, joined]
+        # the game's at its middle (290 on the screen) and at both ends, with the small window in between
+        around = OcrLine("Group 4 Chat 77 new", 185, 63, 50, 6)
+        _FakeSession.EVERY_ROUND = [*WHOLE, *STRIP, whole_line, joined, around]
         target = _maelstrom(ended_epoch=time.time() - 1)
         path, message = self._run(target, {})
         self.assertEqual(message, f"Score banner saved: {target.file_name}")
         text = self.log.read_text(encoding="utf-8")
         self.assertTrue(text.startswith(bc.BANNER_LOG_HEADER))
         grabs = self._log_grabs()
-        self.assertTrue(all("5 lines, 4 with digits (2 in other windows, not kept); matched the score" in line
+        self.assertTrue(all("6 lines, 5 with digits (3 in other windows, not kept); matched the score" in line
                             for line in grabs))
         self.assertEqual(text.count(f"    {WHOLE[1].text}\n"), len(grabs))
         self.assertEqual(text.count(f"    {STRIP[0].text}\n"), len(grabs))
         self.assertNotIn("Invoice", text)
         self.assertNotIn("Unread", text)
+        self.assertNotIn("Chat 77", text)
+        self.assertEqual(self.asked.count((290, 66)), len(grabs))  # that line's middle was the game's
         from PySide6.QtGui import QImage
         saved = QImage(str(path))
         self.assertEqual((saved.width(), saved.height()), (192, 54))  # neither window meets the band
