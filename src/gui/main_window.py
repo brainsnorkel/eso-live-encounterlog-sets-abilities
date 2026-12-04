@@ -566,6 +566,11 @@ class MainWindow(QMainWindow):
         self._banner_done = set()
         self._banner_files = {}
         self._log_path = None
+        # banner.log may hold what an earlier version wrote, other programs'
+        # text among it: dropped now, whether or not a capture ever follows
+        # (banner_capture.tidy_burst_log, issue #268)
+        import banner_capture
+        banner_capture.tidy_burst_log(Path(self.config.path).parent / "banner.log")
         fight_layout.addWidget(self.fight_view, 1)
         self.fight_views.add_tab(fight_page, "&Fight")
         # Every death of the fight on one page (gui.fight_deaths_render); a

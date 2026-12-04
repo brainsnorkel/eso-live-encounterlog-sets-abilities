@@ -23,21 +23,34 @@ burst). It then verifies the grab: the run's score on a line that lies where
 the game's window is on top (banner_capture.verify_on_screen,
 game_window.window_at; the app's own result strip shows the same score, issue
 #261), and only if what lies over the game is the same after the read as
-before the grab, so the answer is about the picture that was read. The UI
-thread only takes part when the game's monitor cannot be duplicated (a remote
-session), grabbing that screen through Qt's QScreen, which must be used from
-the UI thread, and handing each picture to the thread with the window and
-what lay over it at that moment. The first verified grab is
-followed by banner_capture.FOLLOW_UP_GRABS more, a second apart, for a banner
-still drawing in; the most complete verified one
-(banner_capture.more_complete) is then cut out of its PNG, symmetric about
-the game window's centre line, and saved under the run's name in the banner
-folder. A burst that runs out with nothing verified, or with no game window
-found, ends with nothing kept, and the reasons the thread noted (no
-duplication, a lost monitor, the score read outside the game's window) go
-into the status-bar line. Every outcome, a cancelled burst's too, is written
-to banner.log with the game's window as last found and a line per grab
-(banner_capture.burst_log_text).
+before the grab, so the answer is about the picture that was read
+(_Worker._judge: it must also have been the same for SETTLE_S before the
+grab, since Windows goes on drawing a window's coming or going for a moment
+after the lists show it, and still be the same once every point has been
+asked about). The UI thread only takes part when the game's monitor cannot be
+duplicated (a remote session), grabbing that screen through Qt's QScreen,
+which must be used from the UI thread, and handing each picture to the thread
+with the window, what lay over it at that moment and whether that had been so
+for SETTLE_S. The first verified
+grab is followed by banner_capture.FOLLOW_UP_GRABS more, a second apart, for a
+banner still drawing in. For each verified grab the thread works out the part
+to keep: the band of the banner's lines that were read in the game's window
+(banner_capture.banner_lines, crop_rect), symmetric about the game window's
+centre line, and of that band the part no other window lies over
+(covered_parts, banner_capture.clear_part; issue #266). The grab kept
+(_better) is one with no window left in its picture before one with, then one
+whose banner lost nothing but padding to a window before one that lost more,
+then one whose title was read before one without, then the most complete
+(banner_capture.more_complete), and the UI thread saves that part of its PNG
+under the run's name in the banner folder. A burst that runs out with nothing
+verified, or with no game window found, ends with nothing kept, and the
+reasons the thread noted (no duplication, a lost monitor, the score read
+outside the game's window) go into the status-bar line. Every outcome, a
+cancelled burst's too, is written to banner.log with the game's window as
+last found and a line per grab (banner_capture.burst_log_text); a recognised
+line's text goes in only when the line was read in the game's window or the
+app's own, with no other window over any part of its box
+(banner_capture.read_in; issue #268).
 The thread holds frames, images, paths and text, never a widget, so nothing of
 Qt's widgets is touched off the UI thread (the rule of issue #18); the burst
 deletes itself after it reports.
@@ -65,6 +78,14 @@ __all__ = ["BannerBurst", "frame_to_image", "screen_showing"]
 # How long a grab of the game's monitor waits for a presented frame: the game
 # presents sixty times a second; a monitor showing nothing new times out
 GRAB_DEADLINE_S = 0.1
+# How long what lies over the game must have been the same before a grab for
+# the grab to count (_Steady). Windows changes a window's state at once and
+# goes on drawing the change for a while: a restored game grows out of the
+# taskbar over the browser behind it, a closed window fades, and all that time
+# the lists already say the new state. The animations are taken to last a
+# quarter of a second (not measured here: the build machine was on a remote
+# session, where Windows turns them off); half a second leaves a margin
+SETTLE_S = 0.5
 
 
 def frame_to_image(frame, sdr_white_nits: float = bc.SDR_REFERENCE_NITS) -> QImage:
@@ -203,33 +224,150 @@ def stack_before(game: gw.GameWindow) -> gw.Stack | None:
 class _Grab:
     """One picture of the game's monitor to read: where it came from, its
     frame for banner.log, the picture, the game's window as it lay when the
-    picture was taken, and what lay over it just before (stack_before)."""
+    picture was taken, what lay over it just before (stack_before), and
+    whether that had been so for SETTLE_S by then (_Steady)."""
     source: str
     frame: str
     image: QImage
     game: gw.GameWindow
     before: gw.Stack | None
+    steady: bool
+
+
+class _Steady:
+    """Since when what lies over the game has been the same. Every list
+    taken during a burst is noted here with its time: before a grab, after
+    its read, after its points were asked about, on the burst's thread and,
+    for the Qt grabs, on the UI thread. A list that differs from the one
+    before starts the time again: other windows over the game, another
+    window taken as the game's, another part of the screen read, or no game
+    found at all. A grab counts only when nothing changed for SETTLE_S
+    before it (remaining), which covers three things one rule at a time did
+    not: a picture one screen refresh older than its list, a round that
+    began the moment the one before ended, and a change Windows was still
+    animating."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._key: object = self   # no list yet: any first one differs
+        self._since = 0.0
+
+    def note(self, key: object, now: float) -> bool:
+        """Note the list *key*, taken at *now* (time.monotonic); whether it
+        differs from the one noted before."""
+        with self._lock:
+            changed = key != self._key
+            if changed:
+                self._key, self._since = key, now
+            return changed
+
+    def remaining(self, now: float) -> float:
+        """The seconds still to pass at *now* before the lists have been
+        the same for SETTLE_S; 0 when they have."""
+        with self._lock:
+            return max(0.0, self._since + SETTLE_S - now)
+
+
+def listed(game: gw.GameWindow, stack: gw.Stack | None) -> object:
+    """What _Steady compares of one list: the window, the part of the
+    screen read of it, and what lay over it."""
+    return game.hwnd, read_area(game), stack
+
+
+def whose(x: int, y: int, game: gw.GameWindow) -> str:
+    """Whose window is on top at the screen point (*x*, *y*): the game's
+    (banner_capture.IN_GAME), ESO Log Tail's own (IN_OWN: any window of this
+    process, a file dialog it has open too) or another program's
+    (IN_OTHER)."""
+    on_top = gw.window_at(x, y)
+    if on_top is not None and on_top.hwnd == game.hwnd:
+        return bc.IN_GAME
+    return bc.IN_OWN if on_top is not None and on_top.pid == os.getpid() else bc.IN_OTHER
+
+
+def over_parts(stack: gw.Stack | None, rect: tuple[int, int, int, int],
+               game: gw.GameWindow) -> list[tuple[tuple[int, int, int, int], list[str]]]:
+    """For each window above the game whose rectangle meets *rect* (left,
+    top, right, bottom on the screen): the part the two share, and whose
+    window is on top (whose) at each of banner_capture.probe_points of that
+    part."""
+    found = []
+    for window in stack.above if stack is not None else ():
+        part = (max(window.rect[0], rect[0]), max(window.rect[1], rect[1]),
+                min(window.rect[2], rect[2]), min(window.rect[3], rect[3]))
+        if part[0] < part[2] and part[1] < part[3]:
+            found.append((part, [whose(x, y, game) for x, y in bc.probe_points(part)]))
+    return found
+
+
+def covered_parts(stack: gw.Stack | None, band: tuple[int, int, int, int],
+                  game: gw.GameWindow) -> list[tuple[int, int, int, int]]:
+    """The parts of *band* that lie under another window (issue #266): of
+    over_parts, those where the game's window is not on top at every point
+    asked. Where it is at all of them, the window is see-through there, as
+    an overlay is."""
+    return [part for part, answers in over_parts(stack, band, game)
+            if any(answer != bc.IN_GAME for answer in answers)]
+
+
+@dataclass
+class _Judged:
+    """What the windows say of one read grab (_Worker._judge): the line that
+    verified it and how, or None; for banner.log, where a matching line was
+    read when none verified, whose window the first matching line was read
+    in, and whose window each line was read in; and for a verified grab the
+    part of its PNG to keep (x, y, w, h), how complete it is
+    (banner_capture.completeness), what became of a window over the banner
+    (banner_capture.COVER_CUT, COVER_LEFT or ''), whether a window took more
+    of the banner than the band's padding (*lost*), and whether its title
+    was read in the game's window."""
+    found: tuple[int, str] | None
+    elsewhere: str
+    first: str
+    wheres: list[str]
+    rect: tuple[int, int, int, int] = (0, 0, 1, 1)
+    rank: tuple[bool, int, int] = (False, 0, 0)
+    cover: str = ""
+    lost: bool = False
+    titled: bool = False
 
 
 @dataclass
 class _Candidate:
-    """A verified grab: how complete (banner_capture.completeness), its
-    region's PNG, the lines read, the stats line and how it verified, the
-    game window's centre line in the PNG and its record in
-    _Worker.records."""
-    rank: tuple[bool, int, int]
+    """A verified grab: its region's PNG, what the windows said of it
+    (_Judged: the part to keep, how complete, a window over the banner, the
+    title), and its record in _Worker.records."""
     path: str
-    lines: list
-    index: int
-    how: str
-    centre: int
+    judged: _Judged
     record: int
+
+
+def _better(new: _Candidate, old: _Candidate) -> bool:
+    """Whether a later verified grab is kept over an earlier one. In this
+    order: one with no window left in its picture before one with; one whose
+    banner lost nothing, or the band's padding alone, to a window before one
+    that lost more; one whose title was read before one without; the more
+    complete (banner_capture.more_complete); and of two as complete as each
+    other, the one that was not cut. The cover is judged over each grab's
+    own band, and a grab without its title has a smaller band than one with
+    it, so a cut by itself does not decide: a window resting just under the
+    stats row trims the padding of every whole banner and misses a
+    title-less one, which is the worse picture."""
+    mine, theirs = new.judged, old.judged
+    for worse_new, worse_old in ((mine.cover == bc.COVER_LEFT, theirs.cover == bc.COVER_LEFT),
+                                 (mine.lost, theirs.lost), (not mine.titled, not theirs.titled)):
+        if worse_new != worse_old:
+            return worse_old
+    later, earlier = bc.more_complete(mine.rank, theirs.rank), bc.more_complete(theirs.rank, mine.rank)
+    if later and earlier and bool(mine.cover) != bool(theirs.cover):
+        return not mine.cover
+    return later
 
 
 class _Worker(QThread):
     """The burst's thread: see the module."""
 
-    verified = Signal(str, object, int, str, int)  # the grab kept: path, lines, stats line index, how, centre line
+    verified = Signal(str, object, str)       # the grab kept: path, the part of it to save, a window over it
     rejected = Signal(str)                    # path: nothing of the run on it, or not in the game's window
     failed = Signal(str)                      # the recognition is unavailable or died
     exhausted = Signal()                      # the time ran out, nothing verified
@@ -255,6 +393,9 @@ class _Worker(QThread):
         self.found_at_s = 0.0                   # when it was first found, after END_TRIAL's own time
         self.elsewhere = 0                      # grabs whose matching line was read in another window
         self.unsteady = 0                       # grabs whose matching line was read while the windows changed
+        # Since when what lies over the game has been the same; the UI thread notes the lists it
+        # takes for its Qt grabs here too
+        self.steady = _Steady()
         self._grabs: queue.Queue[_Grab] = queue.Queue()
         self._stop = threading.Event()
         self._session: bc.OcrSession | None = None
@@ -298,7 +439,9 @@ class _Worker(QThread):
                 at_s = time.time() - self._target.ended_epoch
                 game = self._look(at_s)
                 grabs: list[_Grab] = []
-                if game is not None:
+                if game is None:
+                    self.steady.note(None, time.monotonic())
+                else:
                     if game.monitor_name != monitor:
                         # First found, or moved to another monitor since
                         if source is not None:
@@ -307,11 +450,14 @@ class _Worker(QThread):
                         source = self._open_source(game)
                         self._grab_through_qt(source is None)
                     if source is not None:
-                        before = stack_before(game)
+                        before, steady = self._list_before(game)
+                        if self._stop.is_set():
+                            return
+                        at_s = time.time() - self._target.ended_epoch  # after any wait: the grab's own time
                         image = source.grab()
                         if image is not None:
                             grabs.append(_Grab(source.name, f"{source.last_format} {image.width()}x{image.height()}",
-                                               image, game, before))
+                                               image, game, before, steady))
                         if source.dead:
                             source = None
                             self._grab_through_qt(True)
@@ -328,7 +474,7 @@ class _Worker(QThread):
                     over, found = self._read(n, i, at_s, grab)
                     if over:
                         return
-                    if found is not None and (best is None or bc.more_complete(found.rank, best.rank)):
+                    if found is not None and (best is None or _better(found, best)):
                         best = found
                 n += 1
                 self.grabs = n
@@ -345,7 +491,7 @@ class _Worker(QThread):
                 return
             if best is not None:
                 self.kept = best.record
-                self.verified.emit(best.path, best.lines, best.index, best.how, best.centre)
+                self.verified.emit(best.path, best.judged.rect, best.judged.cover)
             else:
                 if self.elsewhere:
                     self.note(f"the run's score or time was read in another window in {_grabs(self.elsewhere)}")
@@ -379,6 +525,23 @@ class _Worker(QThread):
             self.seen = game
         self.game = game
         return game
+
+    def _list_before(self, game: gw.GameWindow) -> tuple[gw.Stack | None, bool]:
+        """What lies over *game*'s window, listed for the grab taken next,
+        and whether it has been so for SETTLE_S (_Steady). When it has not
+        (a burst's first list, the game found again or moved, a window come
+        or gone since the last list), the rest of SETTLE_S is waited out
+        here and the list taken again: the grab is then steady if the two
+        lists are the same."""
+        stack = stack_before(game)
+        self.steady.note(listed(game, stack), time.monotonic())
+        wait = self.steady.remaining(time.monotonic())
+        if wait <= 0:
+            return stack, True
+        if self._stop.wait(wait):
+            return stack, False
+        stack = stack_before(game)
+        return stack, not self.steady.note(listed(game, stack), time.monotonic())
 
     def window_line(self) -> str:
         """banner.log's line on the game's window, as it was last found; ''
@@ -434,38 +597,117 @@ class _Worker(QThread):
             self._stop.set()
             return True, None
         area = (left + x, top + y, left + x + w, top + y + h)  # the part on the screen
-        after: list[gw.Stack | None] = []  # what lies over the game now, asked for at the first line that matches
-        asked: list[str] = []              # where each matching line was read, in the order asked
-
-        def owner(line: bc.OcrLine) -> str:
-            where = where_read(line)
-            asked.append(where)
-            return where
-
-        def where_read(line: bc.OcrLine) -> str:
-            if not after:
-                after.append(gw.stack_over(game.hwnd, area))
-            stack = after[0]
-            if stack is None or stack != grab.before or stack.client != game.client:
-                return bc.IN_FLUX  # the grab may show another arrangement than the one asked about
-            on_top = gw.window_at(area[0] + line.x + line.w // 2, area[1] + line.y + line.h // 2)
-            if on_top is not None and on_top.hwnd == game.hwnd:
-                return bc.IN_GAME
-            return bc.IN_OWN if on_top is not None and on_top.pid == os.getpid() else bc.IN_OTHER
-
-        found, elsewhere = bc.verify_on_screen(lines, self._target, owner)
-        self.records.append(bc.GrabRecord(at_s, grab.source, grab.frame, lines, found[1] if found else None,
-                                          elsewhere))
-        if found is None:
-            if elsewhere:  # as banner.log words it: by the first matching line
-                if asked[0] == bc.IN_FLUX:
+        judged = self._judge(grab, lines, area, centre)
+        self.records.append(bc.GrabRecord(at_s, grab.source, grab.frame, lines, judged.wheres,
+                                          judged.found[1] if judged.found else None, judged.elsewhere,
+                                          judged.cover))
+        if judged.found is None:
+            if judged.elsewhere:  # as banner.log words it: by the first matching line
+                if judged.first == bc.IN_FLUX:
                     self.unsteady += 1
                 else:
                     self.elsewhere += 1
             self.rejected.emit(str(path))
             return False, None
-        return False, _Candidate(bc.completeness(lines, found[0], self._target), str(path), lines,
-                                 found[0], found[1], centre, len(self.records) - 1)
+        return False, _Candidate(str(path), judged, len(self.records) - 1)
+
+    def _judge(self, grab: _Grab, lines: list[bc.OcrLine], area: tuple[int, int, int, int],
+               centre: int) -> _Judged:
+        """What the windows say of one read grab, whose part lies at *area*
+        of the screen. They are asked now, after the read, about a picture
+        taken before it, so the answers stand only if what lies over the
+        game is now what lay over it before the grab (grab.before), had
+        been the same for SETTLE_S by then (grab.steady: the picture can be
+        a screen refresh older than its list, and Windows draws a change
+        for a moment after the lists show it), and is still the same once
+        every point has been asked about. Otherwise the grab is unsteady:
+        nothing verifies and none of its text is kept."""
+        game = grab.game
+        stack = gw.stack_over(game.hwnd, area)
+        self.steady.note((game.hwnd, area, stack), time.monotonic())
+        if stack is None or not grab.steady or stack != grab.before or stack.client != game.client:
+            return self._unsteady(lines)
+        judged = self._ask(lines, area, centre, game, stack)
+        now = gw.stack_over(game.hwnd, area)
+        self.steady.note((game.hwnd, area, now), time.monotonic())
+        return judged if now == stack else self._unsteady(lines)
+
+    def _unsteady(self, lines: list[bc.OcrLine]) -> _Judged:
+        """A grab the windows changed under: nothing asked, nothing kept."""
+        _found, elsewhere = bc.verify_on_screen(lines, self._target, lambda line: bc.IN_FLUX)
+        return _Judged(None, elsewhere, bc.IN_FLUX if elsewhere else "",
+                       [bc.IN_FLUX if bc.has_digit(line.text) else "" for line in lines])
+
+    def _ask(self, lines: list[bc.OcrLine], area: tuple[int, int, int, int], centre: int,
+             game: gw.GameWindow, stack: gw.Stack) -> _Judged:
+        """A steady grab judged by the windows as they lie (*stack*): the
+        line that verifies it, whose window each line with a digit was read
+        in, and for a verified grab the part to keep."""
+        wheres: dict[int, str] = {}  # whose window each line's middle lies in, by its index
+        asked: list[str] = []        # the same for the matching lines, in the order asked
+
+        def middle(index: int) -> tuple[int, int]:
+            line = lines[index]
+            return area[0] + line.x + line.w // 2, area[1] + line.y + line.h // 2
+
+        def where(index: int) -> str:
+            if index not in wheres:
+                wheres[index] = whose(*middle(index), game)
+            return wheres[index]
+
+        def logged(index: int) -> str:
+            # For banner.log, whose rule is stricter (issue #268): the recognition can join one
+            # row's text across a window's edge, so every window above the game that meets the
+            # line's box is asked about, not the line's middle alone
+            line = lines[index]
+            box = (area[0] + line.x, area[1] + line.y, area[0] + line.right, area[1] + line.bottom)
+            return bc.read_in([where(index), *(answer for _part, answers in over_parts(stack, box, game)
+                                               for answer in answers)])
+
+        index_of = {id(line): index for index, line in enumerate(lines)}
+
+        def owner(line: bc.OcrLine) -> str:
+            asked.append(where(index_of[id(line)]))
+            return asked[-1]
+
+        found, elsewhere = bc.verify_on_screen(lines, self._target, owner)
+        judged = _Judged(found, elsewhere, asked[0] if asked else "",
+                         [logged(index) if bc.has_digit(line.text) else "" for index, line in enumerate(lines)])
+        if found is None:
+            return judged
+        # The banner: of the lines around the stats line, those read in the
+        # game's window; then its band, cut clear of the windows over it (#266)
+        stats_line = found[0]
+        own = [index for index in bc.banner_lines(lines, stats_line)
+               if index == stats_line or where(index) == bc.IN_GAME]
+        banner, stats = [lines[index] for index in own], own.index(stats_line)
+        width, height = area[2] - area[0], area[3] - area[1]
+
+        def on_screen(rect: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+            x, y, w, h = rect
+            return area[0] + x, area[1] + y, area[0] + x + w, area[1] + y + h
+
+        band = on_screen(bc.crop_rect(banner, stats, width, height, centre_x=centre))
+        point = middle(stats_line)
+        covers = covered_parts(stack, band, game)
+        clear = bc.clear_part(band, covers, point)
+        cut = clear != band
+        # Whether the cut took more than the band's padding: the banner's own extent is no longer whole
+        core = on_screen(bc.crop_rect(banner, stats, width, height, centre_x=centre, padded=False))
+        judged.lost = not (clear[0] <= core[0] and core[2] <= clear[2] and clear[1] <= core[1] and core[3] <= clear[3])
+        judged.titled = any(index in own for index in bc.title_lines(lines, stats_line))
+        if not judged.titled:
+            # A window over the title alone: the band, made without the title, does not reach it
+            line = lines[stats_line]
+            if covered_parts(stack, bc.title_place(band, area[1] + line.y, line.h, area[1]), game):
+                cut = judged.lost = True
+        # A covered part that holds the verified point is not cut out (clear_part): that window may
+        # be in the picture, which is the thing to say, whatever else was cut
+        left_in = any(c[0] <= point[0] < c[2] and c[1] <= point[1] < c[3] for c in covers)
+        judged.cover = bc.COVER_LEFT if left_in else bc.COVER_CUT if cut else ""
+        judged.rect = (clear[0] - area[0], clear[1] - area[1], clear[2] - clear[0], clear[3] - clear[1])
+        judged.rank = bc.completeness(banner, stats, self._target)
+        return judged
 
 
 class BannerBurst(QObject):
@@ -529,11 +771,16 @@ class BannerBurst(QObject):
     @Slot()
     def _start_qt_fallback(self) -> None:
         """Grab the game's screen through Qt, once a second: the thread
-        asked, its monitor does not duplicate."""
-        if self._done:
+        asked, its monitor does not duplicate. What lies over the game is
+        listed now and the first grab taken SETTLE_S later, by when that
+        list has stood long enough for the grab to count (_Steady)."""
+        if self._done or self._worker is None:
             return
+        game = self._worker.game
+        if game is not None:
+            self._worker.steady.note(listed(game, stack_before(game)), time.monotonic())
         self._timer.start()
-        self._qt_tick()
+        QTimer.singleShot(int(SETTLE_S * 1000) + 20, self._qt_tick)
 
     @Slot()
     def _qt_tick(self) -> None:
@@ -550,22 +797,26 @@ class BannerBurst(QObject):
         if screen is None:
             worker.note(f"Qt shows no screen where the game's monitor is {game.monitor}")
             return
+        # This thread cannot wait SETTLE_S out as the burst's does: a grab taken sooner after a
+        # change is handed over as not steady and refused, and the next tick's counts
         before = stack_before(game)
+        now = time.monotonic()
+        worker.steady.note(listed(game, before), now)
+        steady = worker.steady.remaining(now) <= 0
         pixmap = screen.grabWindow(0)
         if not pixmap.isNull():
             image = pixmap.toImage()
             worker.submit_grab(_Grab(f"Qt {screen.name()}", f"qt {image.width()}x{image.height()}", image,
-                                     game, before))
+                                     game, before, steady))
 
-    @Slot(str, object, int, str, int)
-    def _on_verified(self, path: str, lines, index: int, how: str, centre: int) -> None:
+    @Slot(str, object, str)
+    def _on_verified(self, path: str, rect, cover: str) -> None:
         if self._done:
             return
         image = QImage(path)
         if image.isNull():
             self._finish(None, "Score banner: the verified grab could not be read back")
             return
-        rect = bc.crop_rect(lines, index, image.width(), image.height(), centre_x=centre)
         banner = image.copy(*rect)
         try:
             self.folder.mkdir(parents=True, exist_ok=True)
@@ -576,7 +827,9 @@ class BannerBurst(QObject):
         if not banner.save(str(out), "PNG"):
             self._finish(None, f"Score banner: could not write {out.name}")
             return
-        self._finish(out, f"Score banner saved: {out.name}")
+        said = {bc.COVER_CUT: " (cut: another window covered part of it)",
+                bc.COVER_LEFT: " (another window over part of it could not be cut out)"}
+        self._finish(out, f"Score banner saved: {out.name}{said.get(cover, '')}")
 
     @Slot(str)
     def _on_rejected(self, path: str) -> None:
