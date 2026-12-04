@@ -30,6 +30,7 @@ SHIELD_INFOS = [
     f'2600,ABILITY_INFO,{PET_WARD},"Pet Ward","/esoui/art/icons/ability_ward_002.dds",F,T',
 ]
 BITE = 81000         # the boss's attack
+NOBODY = ("", "", "")  # caster_of with no caster kept
 
 
 def effect(ts, change, ability, source, target="*"):
@@ -62,19 +63,28 @@ class TestEffectCasters(unittest.TestCase):
         casters.note("1", "80001", "2")
         casters.note("3", "80001", "2")
         casters.note("1", "80002", "1")
-        self.assertEqual(casters.caster_of("1", "80001"), "2")
-        self.assertEqual(casters.caster_of("1", "80002"), "1")
+        self.assertEqual(casters.caster_of("1", "80001"), ("2", "", ""))
+        self.assertEqual(casters.caster_of("1", "80002"), ("1", "", ""))
         casters.note("1", "80001", "3")  # a later cast by another player
-        self.assertEqual(casters.caster_of("1", "80001"), "3")
-        self.assertEqual(casters.caster_of("3", "80001"), "2")
+        self.assertEqual(casters.caster_of("1", "80001"), ("3", "", ""))
+        self.assertEqual(casters.caster_of("3", "80001"), ("2", "", ""))
+
+    def test_a_pet_is_kept_with_the_owner_it_had_as_it_cast(self):
+        casters = EffectCasters()
+        casters.note("1", "80003", "90", "2")
+        casters.note("1", "80004", "23", "2", "2:9353")
+        self.assertEqual(casters.caster_of("1", "80003"), ("90", "2", ""))
+        self.assertEqual(casters.caster_of("1", "80004"), ("23", "2", "2:9353"))
+        casters.note("1", "80003", "3")  # a player's cast of it since
+        self.assertEqual(casters.caster_of("1", "80003"), ("3", "", ""))
 
     def test_nothing_known_is_no_caster(self):
         casters = EffectCasters()
-        self.assertEqual(casters.caster_of("1", "80001"), "")
+        self.assertEqual(casters.caster_of("1", "80001"), NOBODY)
         casters.note("1", "80001", "2")
-        self.assertEqual(casters.caster_of("1", "80002"), "")
+        self.assertEqual(casters.caster_of("1", "80002"), NOBODY)
         casters.reset()
-        self.assertEqual(casters.caster_of("1", "80001"), "")
+        self.assertEqual(casters.caster_of("1", "80001"), NOBODY)
 
     def test_past_the_most_targets_the_longest_kept_half_goes(self):
         casters = EffectCasters()
@@ -82,7 +92,21 @@ class TestEffectCasters(unittest.TestCase):
         for target in "abcd":
             casters.note(target, "80001", "2")
         casters.note("e", "80001", "2")
-        self.assertEqual([casters.caster_of(t, "80001") for t in "abcde"], ["", "", "2", "2", "2"])
+        self.assertEqual([casters.caster_of(t, "80001")[0] for t in "abcde"],
+                         ["", "", "2", "2", "2"])
+
+    def test_a_trim_leaves_the_targets_it_is_told_to_keep(self):
+        # The group is seen first in a zone, so it is the longest kept: a
+        # city's passers-by must not push its casters out (review of #280)
+        casters = EffectCasters(keep=lambda target: target == "a")
+        casters.MOST_TARGETS = 4
+        for target in "abcd":
+            casters.note(target, "80001", "2")
+        casters.note("a", "80002", "3")   # noted again: still the first kept
+        casters.note("e", "80001", "2")
+        self.assertEqual([casters.caster_of(t, "80001")[0] for t in "abcde"],
+                         ["2", "", "", "2", "2"])
+        self.assertEqual(casters.caster_of("a", "80002"), ("3", "", ""))
 
 
 class TestShieldsThroughTheEngine(unittest.TestCase):
@@ -153,17 +177,39 @@ class TestShieldsThroughTheEngine(unittest.TestCase):
                           for s in entry.healing["shields"]],
                          [("Pet Ward", "pet", 850, [["1", 850]])])
 
+    def test_a_pets_shield_that_outlasts_the_pet_is_still_its_owners(self):
+        # The pet leaves the log with its ward still up: the owner it had
+        # as it cast is the one credited (review of #280)
+        entry = _fight(effect(11500, "GAINED", PET_WARD, PET, _player(2)),
+                       "11800,UNIT_REMOVED,90",
+                       absorb(12000, _player(2), 600, PET_WARD))
+        self.assertEqual(_source(entry, "1")["shield"]["absorbed"], 600)
+        self.assertEqual(entry.healing["outside"]["shield"]["absorbed"], 0)
+        self.assertEqual([(s["via"], s["by"]) for s in entry.healing["shields"]],
+                         [("pet", [["1", 600]])])
+
     def test_a_new_zone_forgets_the_casters(self):
         engine = Engine(BASE + INFOS + SHIELD_INFOS)
         engine.feed([effect(8000, "GAINED", BARRIER, _player(2), _player(1))])
-        self.assertEqual(engine.analyzer.effect_casters.caster_of("1", str(BARRIER)), "2")
+        self.assertEqual(engine.analyzer.effect_casters.caster_of("1", str(BARRIER))[0], "2")
         engine.feed(['9000,ZONE_CHANGED,1196,"Sunspire",VETERAN'])
-        self.assertEqual(engine.analyzer.effect_casters.caster_of("1", str(BARRIER)), "")
+        self.assertEqual(engine.analyzer.effect_casters.caster_of("1", str(BARRIER)), NOBODY)
 
     def test_an_effect_on_a_monster_is_not_kept(self):
         engine = Engine(BASE + INFOS + SHIELD_INFOS)
         engine.feed([effect(8000, "GAINED", BARRIER, _player(2), boss())])
-        self.assertEqual(engine.analyzer.effect_casters.caster_of("70", str(BARRIER)), "")
+        self.assertEqual(engine.analyzer.effect_casters.caster_of("70", str(BARRIER)), NOBODY)
+
+    def test_the_groups_casters_are_the_ones_a_trim_keeps(self):
+        # The engine's own rule for the trim: the logging player and the
+        # players grouped with them, not a passer-by
+        passer = ('2000,UNIT_ADDED,5,PLAYER,F,5,0,F,6,3,"Passer By","@passer",1005,50,122,0,'
+                  'PLAYER_ALLY,F')
+        engine = Engine(BASE + INFOS + SHIELD_INFOS + [passer])
+        engine.feed([effect(8000, "GAINED", BARRIER, _player(2), _player(1))])
+        kept = engine.analyzer.effect_casters._keep
+        self.assertEqual([kept(unit) for unit in ("1", "2", "5", "70", "90")],
+                         [True, True, False, False, False])
 
 
 class TestHealsBySource(unittest.TestCase):

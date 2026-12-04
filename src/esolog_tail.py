@@ -1216,8 +1216,8 @@ class ESOLogAnalyzer(ListenerMixin):
         # record and the per-player tally of damage taken
         self.cast_index = CastIndex()
         # Who last put each effect on each player, for whose shield
-        # absorbed a hit (healing_sources)
-        self.effect_casters = healing_sources.EffectCasters()
+        # absorbed a hit (healing_sources); the group's are never trimmed
+        self.effect_casters = healing_sources.EffectCasters(keep=self._in_own_group)
         # Death recaps: the last seconds before each player death
         self.death_recap_recorder = DeathRecapRecorder(
             self._resolve_recap_unit, self._resolve_recap_ability, self.cast_index)
@@ -3403,17 +3403,28 @@ class ESOLogAnalyzer(ListenerMixin):
         """A shield absorbed *hit* of a hit on the player *target_id*: credit
         it to whoever put the shield's effect on them (healing_sources),
         keyed as a heal is: a player's under their record, a pet's under
-        the pet with its owner, a companion's marked so."""
+        the pet with its owner, a companion's marked so. A pet's owner is
+        the one it had as it cast, kept with the caster: the pet may be
+        gone by now, its shield still up."""
         enc = self.current_encounter
-        caster = self.effect_casters.caster_of(target_id, ability_id)
+        caster, pet_owner, companion = self.effect_casters.caster_of(target_id, ability_id)
         if not caster:
             tally.note_shield(hit, healing_sources.UNKNOWN_CASTER, ability_id)
             return
-        pet_owner = enc.pet_ownership.get(caster, "")
+        if not pet_owner:
+            # A pet whose owner the log gave only after the effect's line
+            pet_owner = enc.pet_ownership.get(caster, "")
+            companion = (enc.companion_key(caster) or "") if pet_owner else ""
         shielder = caster if pet_owner else enc.record_id(caster)
         tally.note_shield(hit, shielder, ability_id, self_source=(shielder == record),
-                          pet_owner=pet_owner,
-                          companion=(enc.companion_key(caster) or "") if pet_owner else "")
+                          pet_owner=pet_owner, companion=companion)
+
+    def _in_own_group(self, unit_id: str) -> bool:
+        """Whether *unit_id* is the logging player or a player the log
+        marks as grouped with them."""
+        enc = self.current_encounter
+        player = enc.player_of(unit_id) if enc is not None else None
+        return player is not None and bool(player.grouped or player.is_local)
 
     def _note_zero_state(self, fields: List[str], at: int, entry: ESOLogEntry,
                          now_ms: Optional[int], player: Optional[PlayerInfo] = None,
@@ -3901,9 +3912,17 @@ class ESOLogAnalyzer(ListenerMixin):
                 if ability_id in pen_crit.DUMMY_IDS:
                     self._dummy_seen = True
             # Who put the effect on a player: a damage shield's absorb
-            # names the shield and not its caster (healing_sources)
+            # names the shield and not its caster (healing_sources). A
+            # pet's owner is kept with it, for a shield that outlasts the pet
             if effect_type != "FADED" and (target_kind == "group" or target_kind == "self"):
-                self.effect_casters.note(target_unit_id, ability_id, source_unit_id)
+                enc = self.current_encounter
+                pet_owner = enc.pet_ownership.get(source_unit_id)
+                if pet_owner is None:
+                    self.effect_casters.note(target_unit_id, ability_id, source_unit_id)
+                else:
+                    self.effect_casters.note(
+                        target_unit_id, ability_id, source_unit_id, pet_owner,
+                        enc.companion_key(source_unit_id) or "")
 
             # Werewolf form begins and ends with these effects on the player
             # (werewolf.py)

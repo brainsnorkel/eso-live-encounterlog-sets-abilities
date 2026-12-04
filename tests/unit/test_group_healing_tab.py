@@ -239,6 +239,7 @@ class TestThePage(unittest.TestCase):
         self.assertNotIn(SHIELDS_TITLE, text)
 
 
+@unittest.skipUnless(HAVE_QT, "PySide6 not installed")
 class TestMergedAndFolded(unittest.TestCase):
 
     def test_one_row_a_name_and_via_with_the_givers_added_up(self):

@@ -552,7 +552,7 @@ class TestTheSearch(FightTabsTestCase):
         self.assertIs(QApplication.focusWidget(), win.search_field)
         self.assertTrue(win.search_count.text())
 
-    def test_a_new_window_gives_the_list_a_third_at_any_text_size(self):
+    def test_a_new_window_gives_the_list_a_third_or_what_the_tabs_leave(self):
         """A first run's window gives the fight list a third of its width at
         100% and 200% text, the graph tab notwithstanding: the splitter
         shared out the width by the pages' sizes, and the graph's took the

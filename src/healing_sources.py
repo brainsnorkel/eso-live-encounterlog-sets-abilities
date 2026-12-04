@@ -31,7 +31,13 @@ No table of shield abilities is needed: the absorb's own line says which
 ability the shield is, and the caster is looked up then. The memory is the
 players' effects of one zone session (unit ids start over in the next),
 a few hundred abilities for each player seen; past MOST_TARGETS players
-(a city, Cyrodiil) the longest-kept half is dropped.
+(a city, Cyrodiil) the longest-kept half is dropped, the logging player's
+group left in: it is seen first in a zone, and its shields are the ones
+the page is about.
+
+A pet's owner is read as the effect is noted and kept with the caster, not
+looked up at the absorb: UNIT_REMOVED takes a pet's owner with it, and a
+ward can outlast the pet that cast it.
 
 Design: The group's healing by source. Every heal and every absorb on a
 player is kept from the receiver's side (damage_kinds.TakenTally: healers
@@ -74,27 +80,48 @@ SHIELD_FIELDS = ("absorbed", "hits")
 
 class EffectCasters:
     """Who last put each effect on each player unit: target unit id ->
-    ability id -> caster unit id (see the module notes)."""
+    ability id -> caster (see the module notes). A caster that was a pet
+    when it cast is kept with its owner and its companion row key: the
+    shield can outlast the pet, and a unit that is gone has no owner to
+    look up at the absorb.
+
+    *keep* says which targets a trim never drops (the logging player's
+    group, whose shields the page is about); it is asked only at a trim."""
 
     MOST_TARGETS = 2048
 
-    def __init__(self):
-        self._by_target: dict[str, dict[str, str]] = {}
+    def __init__(self, keep: Callable[[str], bool] | None = None):
+        self._by_target: dict[str, dict] = {}
+        self._keep = keep
 
-    def note(self, target_id: str, ability_id: str, caster_id: str) -> None:
-        """An effect gained or refreshed on the player unit *target_id*."""
+    def note(self, target_id: str, ability_id: str, caster_id: str,
+             pet_owner: str = "", companion: str = "") -> None:
+        """An effect gained or refreshed on the player unit *target_id*, by
+        *caster_id*: a pet of *pet_owner* when that is given, and a
+        companion with the row key *companion*."""
         casters = self._by_target.get(target_id)
         if casters is None:
             if len(self._by_target) >= self.MOST_TARGETS:
-                for old in list(self._by_target)[:self.MOST_TARGETS // 2]:
-                    del self._by_target[old]
+                self._trim()
             casters = self._by_target[target_id] = {}
-        casters[ability_id] = caster_id
+        casters[ability_id] = (caster_id, pet_owner, companion) if pet_owner else caster_id
 
-    def caster_of(self, target_id: str, ability_id: str) -> str:
-        """The unit that last put *ability_id* on *target_id*, '' for none."""
+    def _trim(self) -> None:
+        """Drop the longest-kept half, the targets *keep* names left in."""
+        keep = self._keep
+        loose = [target for target in self._by_target if keep is None or not keep(target)]
+        for old in loose[:self.MOST_TARGETS // 2]:
+            del self._by_target[old]
+
+    def caster_of(self, target_id: str, ability_id: str) -> tuple[str, str, str]:
+        """(the unit that last put *ability_id* on *target_id*, its owner if
+        it was a pet then, its companion row key), each '' when there is
+        none."""
         casters = self._by_target.get(target_id)
-        return casters.get(ability_id, "") if casters else ""
+        kept = casters.get(ability_id) if casters else None
+        if not kept:
+            return "", "", ""
+        return (kept, "", "") if isinstance(kept, str) else kept
 
     def reset(self) -> None:
         """A new zone or log session: unit ids start over."""
