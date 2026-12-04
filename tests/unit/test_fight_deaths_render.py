@@ -175,6 +175,17 @@ class TestFightDeathsPage(unittest.TestCase):
         entry.death_recaps = entry.death_recaps[1:3]  # @passerby's and @friend's
         self.assertNotIn(DEAD_FOR_NOTE, _text(self._render(entry)))
 
+    def test_a_last_death_ended_by_the_players_own_revive_did_not_last_to_the_end(self):
+        """On the dead-at-the-end list for the verdict alone (the pull's
+        out_at_end, issue #223): up again before the end, so that death's
+        own time is not known, and it shows a dash. An only death still
+        has the player's time dead."""
+        entry = _entry()
+        entry.pull["out_at_end"] = ["1", "77"]
+        dead_for = [row[6] for row in _cells(self._render(entry))[1:]]
+        self.assertEqual(dead_for, ["–", "12s", "59s", "–"])
+        self.assertIn("2 dead at the end", _text(self._render(entry)))
+
     def test_a_fight_that_carries_on_the_last_pull_gives_no_time_it_cannot_tell(self):
         """Its time dead can hold a span carried from the fight before: an
         only death is no longer its own measure, though one that lasted to

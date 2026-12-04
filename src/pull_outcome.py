@@ -72,13 +72,21 @@ Time dead: a player's DIED, KILLING_BLOW or KILLED_BY_SUBZONE (a fall,
 issue #184) opens a span, and so does a death the log wrote no such line
 for: the player's state reading health 0 for ZERO_HEALTH_HOLD_MS with no
 death line (issue #221, see death_recap), the span from the first 0. The
-next combat line that carries their state with health above 0 closes it,
-at least REVIVE_MIN_MS after the death, since the lines of the killing blow
-carry the corpse's 0. A corpse's own states close none: its healing ticks
+next line that carries their state with health above 0 closes it, at
+least REVIVE_MIN_MS after the death, since the lines of the killing blow
+carry the corpse's 0: a combat event, or for the logging player and their
+group an effect's, a cast's or a regeneration tick's line, which show a
+player's own revive or a resurrection first, often by 10 s or more (issue #223,
+esolog_tail's _note_zero_state, which follows those players at 0 on
+every line). A corpse's own states close none: its healing ticks
 write health with magicka and stamina at 0, and its regeneration tick
 writes health equal to its own regeneration, which later lines repeat for
 seconds (#221, esolog_tail's _note_zero_state). END_COMBAT closes any span still open, and those still
-open are the players dead when the fight ended. A fight the game cut in
+open are the players dead when the fight ended, with those who got up by
+their own revive (the death dialog's, on the spot): up again for their
+time dead, but out of the fight for its verdict until a hit or a heal
+shows them back in it (TimeDead.out, issue #223; a resurrection by another
+player brings them back for both). A fight the game cut in
 two (COMBAT_RESUME_MS), or carried on while the group fought on
 (waiting_hits), reopens them, but for a player up again between the
 lines, dead until then; a death between the lines is the fight's too
@@ -96,10 +104,11 @@ pull's end, on a boss that pull shared, with that boss's health under
 CONTINUE_MAX_PCT and within CONTINUE_DRIFT_PCT of where the last pull left
 it, ``continues`` that pull: the fights stay two entries with their own
 figures (the dps stays Combat Metrics' per fight), and the pull count
-takes them as one. The earlier fight reads "Cut". The players still dead
-when the earlier fight ended stay dead into the later one until a line
-shows them up (TimeDead.carried), so a wipe that spans the cut is still
-a wipe; a fight that does not continue the last pull ignores them, since
+takes them as one. The earlier fight reads "Cut". The players dead when
+the earlier fight ended, and not seen up again by the time the later one
+begins (TimeDead.still_dead), stay dead into it until a line shows them up
+(TimeDead.carried), so a wipe that spans the cut is still a wipe; a
+fight that does not continue the last pull ignores them, since
 after a wipe the dead release and run back unseen.
 
 Pulls in a row: the pulls of one block (gui.fight_list: one instance)
@@ -220,10 +229,23 @@ class TimeDead:
     time and their being dead at the end count only when this fight turns
     out to carry on the last pull (pull_outcome.continues); after a wipe
     the dead release and run back, and the log seldom shows them before
-    the next pull."""
+    the next pull.
 
-    __slots__ = ("_ended", "_paused", "_paused_carried", "at_end", "carried", "carried_at_end",
-                 "carried_ms", "ms", "revived", "since", "start")
+    A player who got up by their own revive, raised by no one
+    (esolog_tail.OWN_REVIVE_ABILITY_IDS: the death dialog's revive on the
+    spot, a 4 s cast), is up again for their time dead but out of the
+    fight: they stay dead for the kill or wipe verdict (out) until a combat
+    line, a hit or a heal that carries their state with health, shows them
+    back in it (alive's *fighting*). Players get up this way once a fight
+    is decided, and the log's END_COMBAT can come seconds later: of the 412
+    such revives inside a fight with a boss over 401 split logs, 392 are
+    cast in its last 5 s, 242 of them in wipes. One pull, 12 of 12 dead,
+    read Lost sight when the 7 who had stood up again by END_COMBAT counted
+    as up (issue #223). One raised by another player is up for both."""
+
+    __slots__ = ("_ended", "_out_at_end", "_paused", "_paused_carried", "at_end", "carried",
+                 "carried_at_end", "carried_ms", "carried_out", "ms", "out", "revived", "since",
+                 "start")
 
     def __init__(self):
         self.start = 0  # the fight's start, set at BEGIN_COMBAT
@@ -240,10 +262,17 @@ class TimeDead:
         # whether the player was dead since an earlier pull, the death then
         # this fight's start), for the fight's events (fight_events)
         self.revived: list[tuple[str, int, int, bool]] = []
+        # Up again by their own revive and seen in no combat line since:
+        # dead for the verdict (see the class), those of this fight and
+        # those carried from the last, which count only as carried do
+        self.out: set[str] = set()
+        self.carried_out: set[str] = set()
+        self._out_at_end: frozenset = frozenset()  # out when the fight ended
 
-    def begin(self, start_ms: int, carried=()) -> None:
-        """BEGIN_COMBAT: the fight's start, and the players still dead
-        when the last fight ended. The encounter a zone change made is
+    def begin(self, start_ms: int, carried=(), carried_out=()) -> None:
+        """BEGIN_COMBAT: the fight's start, the players still dead when
+        the last fight ended, and those out of it then by their own revive (for
+        the verdict alone, as carried). The encounter a zone change made is
         used for the zone's first fight, so a death before the pull is
         already here: its span starts at the fight's start, and time dead
         before the pull is dropped."""
@@ -255,15 +284,30 @@ class TimeDead:
         for key in carried:
             if key not in self.since:
                 self.carried.setdefault(key, start_ms)
+        for key in carried_out:
+            if key not in self.since and key not in self.carried and key not in self.out:
+                self.carried_out.add(key)
 
     def died(self, key: str, timestamp_ms: int) -> None:
         self.carried.pop(key, None)
+        self.out.discard(key)
+        self.carried_out.discard(key)
         if key not in self.since:
             self.since[key] = (max(timestamp_ms, self.start), timestamp_ms)
 
-    def alive(self, key: str, timestamp_ms: int) -> None:
+    def alive(self, key: str, timestamp_ms: int, own_revive: bool = False,
+              fighting: bool = False) -> None:
+        """A line shows the player with health. *own_revive*: they got up
+        by their own revive, so a span it closes leaves them out of the
+        fight for the verdict; *fighting*: a combat line, which shows them
+        in the fight (see the class)."""
+        if fighting:
+            self.out.discard(key)
+            self.carried_out.discard(key)
+        closed = carried = False
         began = self.carried.pop(key, None)
         if began is not None:
+            carried = True
             self.carried_ms[key] = self.carried_ms.get(key, 0) + max(0, timestamp_ms - began)
             # Dead since an earlier pull (fight_events: no death of this fight's)
             self.revived.append((key, began, timestamp_ms, True))
@@ -272,37 +316,48 @@ class TimeDead:
         # by resume
         paused_began = self._paused_carried.pop(key, None)
         if paused_began is not None:
+            carried = True
             self.carried_ms[key] = (self.carried_ms.get(key, 0)
                                     + max(0, timestamp_ms - self._ended))
             self.revived.append((key, paused_began, timestamp_ms, True))
         paused = self._paused.get(key)
         if paused is not None and timestamp_ms - paused[1] >= REVIVE_MIN_MS:
+            closed = True
             del self._paused[key]
             self.ms[key] = self.ms.get(key, 0) + max(0, timestamp_ms - self._ended)
             # Dead as the fight ended, up again as it carries on
             self.revived.append((key, paused[1], timestamp_ms, False))
         span = self.since.get(key)
-        if span is None or timestamp_ms - span[1] < REVIVE_MIN_MS:
-            return
-        del self.since[key]
-        self.ms[key] = self.ms.get(key, 0) + max(0, timestamp_ms - span[0])
-        self.revived.append((key, span[1], timestamp_ms, False))
+        if span is not None and timestamp_ms - span[1] >= REVIVE_MIN_MS:
+            closed = True
+            del self.since[key]
+            self.ms[key] = self.ms.get(key, 0) + max(0, timestamp_ms - span[0])
+            self.revived.append((key, span[1], timestamp_ms, False))
+        if own_revive:
+            if closed:
+                self.out.add(key)
+            elif carried:
+                self.carried_out.add(key)
 
     def watching(self) -> bool:
         """Whether any player is down (a line with their health matters),
-        the fight's dead at its end included, should it carry on."""
-        return bool(self.since or self.carried or self._paused or self._paused_carried)
+        the fight's dead at its end included, should it carry on, or out of
+        it by their own revive."""
+        return bool(self.since or self.carried or self._paused or self._paused_carried
+                    or self.out or self.carried_out)
 
     def watches(self, key: str) -> bool:
         return (key in self.since or key in self.carried or key in self._paused
-                or key in self._paused_carried)
+                or key in self._paused_carried or key in self.out or key in self.carried_out)
 
     def end(self, timestamp_ms: int) -> None:
-        """END_COMBAT: close every span; those were dead at the end."""
-        self.at_end = frozenset(self.since)
+        """END_COMBAT: close every span; those were dead at the end, and
+        so were those out of the fight by their own revive."""
+        self.at_end = frozenset(self.since) | frozenset(self.out)
+        self._out_at_end = frozenset(self.out)
         for key, (start, _death) in self.since.items():
             self.ms[key] = self.ms.get(key, 0) + max(0, timestamp_ms - start)
-        self.carried_at_end = frozenset(self.carried)
+        self.carried_at_end = frozenset(self.carried) | frozenset(self.carried_out)
         for key, began in self.carried.items():
             self.carried_ms[key] = self.carried_ms.get(key, 0) + max(0, timestamp_ms - began)
         self._ended = timestamp_ms
@@ -313,8 +368,15 @@ class TimeDead:
 
     def late_death(self, key: str, timestamp_ms: int) -> None:
         """A death logged just after END_COMBAT (LATE_DEATH_GRACE_MS): dead
-        at the end, and still dead should the fight carry on."""
+        at the end, and still dead should the fight carry on. *timestamp_ms*
+        is the death's own time, which for one read from 0 health can lie
+        before END_COMBAT (issue #221): alive's REVIVE_MIN_MS counts from
+        it. Dead again, the player is no longer out by their own revive
+        (died)."""
         self.at_end = (self.at_end or frozenset()) | {key}
+        self.out.discard(key)
+        self.carried_out.discard(key)
+        self._out_at_end = self._out_at_end - {key}
         self._paused.setdefault(key, (timestamp_ms, timestamp_ms))
 
     def resume(self) -> None:
@@ -330,10 +392,41 @@ class TimeDead:
         self._paused = {}
         self._paused_carried = {}
         self.at_end = None
+        self._out_at_end = frozenset()
         self.carried_at_end = frozenset()
 
     def dead_at_end(self) -> frozenset:
-        return self.at_end if self.at_end is not None else frozenset(self.since)
+        if self.at_end is not None:
+            return self.at_end
+        return frozenset(self.since) | frozenset(self.out)
+
+    def still_dead(self) -> frozenset:
+        """Those dead as the fight ended and not seen up again since
+        (alive), the players the next fight carries (begin): one seen up
+        between the fights, on whatever line (issue #223), stood as the next
+        pull began, though their being dead at this fight's end stands."""
+        if self.at_end is None:
+            return frozenset(self.since) | frozenset(self.carried)
+        # With those carried into this fight and never seen up in it: a
+        # pull cut into three parts keeps its dead from the first part
+        # into the third
+        return frozenset(self._paused) | frozenset(self._paused_carried)
+
+    def still_out(self) -> frozenset:
+        """Those out of the fight by their own revive and seen in no combat line
+        since, the next fight's carried_out (begin): dead for its verdict,
+        should it carry this pull on, though not for its time dead. With
+        those carried out into this fight and seen in no combat line of it
+        (a pull cut into three parts)."""
+        return frozenset(self.out) | frozenset(self.carried_out)
+
+    def out_at_end(self) -> frozenset:
+        """Those on the dead-at-the-end list by their own revive alone (out): up
+        again before the fight ended, so their last death did not last to
+        its end (the pull's out_at_end, which the Deaths tab reads)."""
+        if self.at_end is not None:
+            return self._out_at_end
+        return frozenset(self.out)
 
     def totals(self, end_ms: int, carried: bool = False) -> dict[str, int]:
         """Milliseconds dead per player, spans still open counted to
@@ -369,10 +462,12 @@ def verdict(pull: dict) -> str:
 
 def pull_record(bosses, health: BossHealth, trial_done: bool, players: int,
                 dead_at_end, local_dead_at_end: bool, start_s=None, end_s=None,
-                zone: str = "") -> dict | None:
+                zone: str = "", out_at_end=()) -> dict | None:
     """The fight's pull, or None in a fight without a named boss the
     players damaged. *bosses*: (unit id, name, damage, died) per boss unit
-    the players damaged, died meaning a death line in the fight."""
+    the players damaged, died meaning a death line in the fight.
+    *out_at_end*: those of *dead_at_end* there by their own revive alone
+    (TimeDead.out_at_end)."""
     named = [b for b in bosses if b[1] and b[2] > 0]
     if not named:
         return None
@@ -396,6 +491,9 @@ def pull_record(bosses, health: BossHealth, trial_done: bool, players: int,
         "boss_died": bool(main_died or trial_done or (last is not None and last[0] == 0)),
         "players": int(players),
         "dead_at_end": sorted(str(key) for key in dead_at_end),
+        # Those of dead_at_end up again before the end, by their own revive: dead
+        # for the verdict alone (issue #223)
+        "out_at_end": sorted(str(key) for key in out_at_end),
         "local_dead_at_end": bool(local_dead_at_end),
         "start_s": start_s,
         "end_s": end_s,
@@ -439,6 +537,9 @@ def note_late_death(pull: dict | None, key: str, local: bool) -> None:
         return
     if str(key) not in pull["dead_at_end"]:
         pull["dead_at_end"] = sorted(pull["dead_at_end"] + [str(key)])
+    # Dead again, and to the end: no longer there by their own revive alone
+    if str(key) in (pull.get("out_at_end") or ()):
+        pull["out_at_end"] = [k for k in pull["out_at_end"] if k != str(key)]
     if local:
         pull["local_dead_at_end"] = True
     pull["outcome"] = verdict(pull)

@@ -23,9 +23,12 @@ How long one death kept the player down is known in two cases, and given
 only in those. A player's only death in the fight lasted their time dead
 (pull_outcome.TimeDead), unless the fight carries on the last pull, when
 that time can hold a span carried from the fight before. A player's last
-death, when they were dead at the end, lasted to the fight's end. The
-engine keeps time dead by player, not by death (no revive is kept), so a
-player's other deaths show a dash, which a note under the table explains,
+death, when they were dead at the end, lasted to the fight's end; not for
+one on that list by their own revive alone (the pull's out_at_end, issue
+#223), who was up again before the end and is dead at it for the verdict
+only.
+The engine keeps time dead by player, not by death (no revive is kept), so
+a player's other deaths show a dash, which a note under the table explains,
 and their total is in the time dead line. Who was dead at the end is kept
 only with a pull (a fight with a named boss the players damaged): the page
 of a fight without one says nothing of the end.
@@ -107,13 +110,21 @@ def _dead_at_end(entry):
     return frozenset(str(key) for key in pull.get("dead_at_end") or [])
 
 
+def _to_the_end(entry, unit_id, n, of, at_end) -> bool:
+    """Whether the death lasted to the fight's end: a player's last death,
+    the player dead at the end, and not on that list by their own revive
+    alone (see the module)."""
+    out = (getattr(entry, "pull", None) or {}).get("out_at_end") or ()
+    return bool(n == of and at_end and unit_id in at_end and unit_id not in out)
+
+
 def _dead_ms(entry, recap, unit_id, n, of, at_end):
     """How long the death kept the player down, in milliseconds; None when
     that is not known (see the module)."""
     carries = bool((getattr(entry, "pull", None) or {}).get("continues"))
     if of == 1 and not carries:
         return dead_ms_of(entry, unit_id)
-    if n == of and at_end and unit_id in at_end:
+    if _to_the_end(entry, unit_id, n, of, at_end):
         end_ms = float(getattr(entry, "duration_s", 0) or 0) * 1000
         return max(0, round(end_ms - int(recap.get("time_ms") or 0)))
     return None
@@ -204,7 +215,7 @@ def _table_html(entry, deaths, at_end, dark: bool, theme: dict, icons, names,
             dashed = True
         else:
             dead = e(clock(ms / 1000))
-            if n == of and at_end and unit_id in at_end:
+            if _to_the_end(entry, unit_id, n, of, at_end):
                 dead += f" <span style='color:{muted}'>to the end</span>"
         # The time, the role, the player and how long they were dead never
         # break inside a word: at 150-200% text the table's fixed shares
