@@ -2,6 +2,14 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.46.2] - 2026-12-05
+
+### Fixed
+- **A window over part of the score banner is no longer in the saved picture** (#266): when another window lay over part of the banner (the corner of a browser, ESO Log Tail's own window), the picture kept that window's content beside the banner. The picture is now cut down to the part of the banner no other window covers, and the status bar and `banner.log` say that it was cut. Of the three grabs taken, one that shows the whole banner is kept before one a window took part of. A window that cannot be cut out without losing the score itself stays in the picture, and the status bar says so. An overlay that draws over the game and lets clicks through cannot be told from the game and stays in the picture
+
+### Security
+- **`banner.log` no longer keeps text read from other programs' windows** (#268): the capture reads part of the screen, and whatever window lay there (a browser, a chat program) was read too, so lines of its text that held a digit went into `banner.log`, a file the guide asks for on public issues. A line's text is now kept only when it was read in the game's window or in a window of ESO Log Tail's own, with no other program's window over any part of the line; lines read in any other window, or in a grab taken while the windows were changing, are only counted. A `banner.log` from an earlier version may hold such text, so the updated app clears it when it starts. If you posted that file anywhere before this version, check it for text you would not want public
+
 ## [0.46.1] - 2026-12-04
 
 ### Fixed

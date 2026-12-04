@@ -4255,7 +4255,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1717](../src/gui/main_window.py#L1717)*
+*[src/gui/main_window.py:1722](../src/gui/main_window.py#L1722)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -5076,7 +5076,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1335](../src/gui/main_window.py#L1335)*
+*[src/gui/main_window.py:1340](../src/gui/main_window.py#L1340)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -5135,13 +5135,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3199](../src/gui/main_window.py#L3199)*
+*[src/gui/main_window.py:3204](../src/gui/main_window.py#L3204)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1156](../src/gui/main_window.py#L1156)*
+*[src/gui/main_window.py:1161](../src/gui/main_window.py#L1161)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -5930,7 +5930,7 @@ once a second, so a lone unit far off is pinned to the edge, not followed.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2613](../src/gui/main_window.py#L2613)*
+*[src/gui/main_window.py:2618](../src/gui/main_window.py#L2618)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -6744,6 +6744,63 @@ announcements pass through the region, so the rest is only counted (Chris,
 2026-11-01). No pictures: an unverified grab is never kept. The newest
 BANNER_LOG_BURSTS bursts are kept.
 
+Whose text the log keeps (issue #268): the part read is the game's, but a
+window lying over the game there is read with it, a browser or a chat program
+the player went to after the run, and the user guide asks for banner.log on a
+public issue. So a line's text is written only when the line was read where
+the game's window is on top, or in ESO Log Tail's own window, whose result
+strip is the run's own facts and whose appearance in the log is what proved
+issue #261; a line with a digit read in another program's window, or in a
+grab the windows changed under, is counted and not written (Chris,
+2026-12-04). The recognition can join the text of one row across a window's
+edge into a single line, so the line's middle is not enough: every window
+above the game whose rectangle meets the line's box is asked about, as for
+the picture below, and the line counts as the game's only when the game is
+on top at each point asked (read_in). What a click-through overlay draws over
+the game counts as the game's, here as in the picture: the question of which
+window is on top looks through it. "ESO Log Tail's own" is any window of its
+process, a file dialog it has open among them. A log from before that rule
+may hold such text, so it is not carried over (Chris, 2026-12-04): each
+block's header ends with BANNER_LOG_MARK and the file starts with
+BANNER_LOG_HEADER, blocks without the mark are dropped when the app starts
+(tidy_burst_log) and at each capture, and a GrabRecord cannot be made without
+saying whose window each line was read in.
+
+A banner partly under another window (issue #266): the score is asked about
+at one point, the middle of the line that verified, so a window over another
+part of the banner does not stop the capture, and its content used to go into
+the picture with the band, names from the app's own fight list among it.
+The grab is still kept, cut down to the part no other window covers (Chris,
+2026-12-04: a picture is always kept, though it can be a fragment). The band
+is made from the lines read in the game's window alone (banner_lines), so
+another window's text neither widens nor raises it. Then each window above
+the game whose rectangle meets the band (game_window.stack_over) is asked
+about at five points of the part it meets (probe_points): where the game's
+window is on top at all five, the window is see-through there (an overlay)
+and is left alone; otherwise that part counts as covered, and the picture is
+the largest rectangle of the band that holds the verified point and meets no
+covered part (clear_part). A window over the title alone is not met by that
+band, which then holds the stats row only; so when no title line was read in
+the game's window, the windows are asked about over the place the title
+would have (title_place) as well, and a banner with one there counts as cut.
+A covered part that holds the verified point itself cannot be cut out (a
+window see-through there and solid elsewhere): it stays in the picture, which
+is said to have a window over it (COVER_LEFT, said before a cut made
+elsewhere in the same picture). Of the first verified grab and its
+follow-ups the one kept is chosen in this order (banner_burst._better): one
+with no window left in it; one whose banner lost nothing to a window, or
+only the band's padding (the band without it, crop_rect's *padded*, is
+still whole), before one that lost more; one with its title before one
+without; the more complete; and of two as complete, the uncut one. A cut
+alone does not decide, because each grab's cover is judged over its own
+band and a grab without its title has a smaller one: a window resting just
+under the stats row trims every whole banner and misses a title-less one.
+banner.log and the status bar say when a banner was cut or has a window left
+in it. A click-through overlay is not among the windows asked
+about (stack_over leaves those out, as the question of which window is on top
+looks through them): what such a window draws over the banner cannot be told
+from the windows and stays in the picture.
+
 Why Windows PowerShell: Windows.Media.Ocr is a WinRT API that Windows
 PowerShell 5.1 (on every Windows 10 and 11) can call, so no package is needed;
 pwsh 7 cannot, lacking the WinRT projection. One process serves a whole
@@ -6823,13 +6880,24 @@ second later. A window that left the banner's place in between (the player
 clicking back into the game with the app's strip in the grab) would not be
 seen. So what lies over the game is listed (stack_over: down the Z order to
 the game's window, the windows that are visible, not minimised, not cloaked
-and not click-through, with their rectangles) before the grab and again
-after the read, and a line counts only when the two are equal: the same
+and not click-through, with their rectangles as drawn) before the grab and
+again after the read, and a line counts only when the two are equal: the same
 windows over the game, in the same order and places, and the game's client
-area unmoved. Two gaps are left, each a fraction of a second wide and each
-needing a window that shows the run's own score just then: the picture can be
-one screen refresh older than the first list, and a window that came after
-the first list and went before the second is in the picture and in neither.
+area unmoved. Since the saved picture and banner.log are made from the same
+answers (issues #266, #268), the burst asks for more than the two. What lies
+over the game must have been the same for half a second before the grab
+(banner_burst.SETTLE_S): the picture can be a screen refresh older than the
+list taken just before it, and Windows changes a window's state at once and
+goes on drawing the change for a moment (a restored game growing out of the
+taskbar over the browser behind it), so for that moment the lists and the
+screen disagree. And a last list, taken after every point has been asked
+about, must equal the one after the read. Two gaps are left. A window that
+came after the list before the grab and went before the one after the read,
+a few tenths of a second, is in the picture and in no list. And the lists
+are made with EnumWindows, which leaves out Windows' own surfaces (a
+notification, a flyout, the Game Bar's windows), while the question of which
+window is on top does answer with them: one of those over the banner's
+place is not asked about and its coming and going is not seen (issue #272).
 
 All rectangles and points are physical pixels, as DXGI's are: each call runs
 with the thread set per-monitor DPI aware, whatever the process is. Everything
@@ -6894,21 +6962,34 @@ burst). It then verifies the grab: the run's score on a line that lies where
 the game's window is on top (banner_capture.verify_on_screen,
 game_window.window_at; the app's own result strip shows the same score, issue
 #261), and only if what lies over the game is the same after the read as
-before the grab, so the answer is about the picture that was read. The UI
-thread only takes part when the game's monitor cannot be duplicated (a remote
-session), grabbing that screen through Qt's QScreen, which must be used from
-the UI thread, and handing each picture to the thread with the window and
-what lay over it at that moment. The first verified grab is
-followed by banner_capture.FOLLOW_UP_GRABS more, a second apart, for a banner
-still drawing in; the most complete verified one
-(banner_capture.more_complete) is then cut out of its PNG, symmetric about
-the game window's centre line, and saved under the run's name in the banner
-folder. A burst that runs out with nothing verified, or with no game window
-found, ends with nothing kept, and the reasons the thread noted (no
-duplication, a lost monitor, the score read outside the game's window) go
-into the status-bar line. Every outcome, a cancelled burst's too, is written
-to banner.log with the game's window as last found and a line per grab
-(banner_capture.burst_log_text).
+before the grab, so the answer is about the picture that was read
+(_Worker._judge: it must also have been the same for SETTLE_S before the
+grab, since Windows goes on drawing a window's coming or going for a moment
+after the lists show it, and still be the same once every point has been
+asked about). The UI thread only takes part when the game's monitor cannot be
+duplicated (a remote session), grabbing that screen through Qt's QScreen,
+which must be used from the UI thread, and handing each picture to the thread
+with the window, what lay over it at that moment and whether that had been so
+for SETTLE_S. The first verified
+grab is followed by banner_capture.FOLLOW_UP_GRABS more, a second apart, for a
+banner still drawing in. For each verified grab the thread works out the part
+to keep: the band of the banner's lines that were read in the game's window
+(banner_capture.banner_lines, crop_rect), symmetric about the game window's
+centre line, and of that band the part no other window lies over
+(covered_parts, banner_capture.clear_part; issue #266). The grab kept
+(_better) is one with no window left in its picture before one with, then one
+whose banner lost nothing but padding to a window before one that lost more,
+then one whose title was read before one without, then the most complete
+(banner_capture.more_complete), and the UI thread saves that part of its PNG
+under the run's name in the banner folder. A burst that runs out with nothing
+verified, or with no game window found, ends with nothing kept, and the
+reasons the thread noted (no duplication, a lost monitor, the score read
+outside the game's window) go into the status-bar line. Every outcome, a
+cancelled burst's too, is written to banner.log with the game's window as
+last found and a line per grab (banner_capture.burst_log_text); a recognised
+line's text goes in only when the line was read in the game's window or the
+app's own, with no other window over any part of its box
+(banner_capture.read_in; issue #268).
 The thread holds frames, images, paths and text, never a widget, so nothing of
 Qt's widgets is touched off the UI thread (the rule of issue #18); the burst
 deletes itself after it reports.
