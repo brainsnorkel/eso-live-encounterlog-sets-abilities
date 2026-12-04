@@ -829,6 +829,7 @@ class BurstDryRunTests(unittest.TestCase):
         self.own = gw.TopWindow(0xA99, os.getpid())
         self.find = lambda: self.game
         self.at = lambda x, y: gw.TopWindow(self.game.hwnd, self.game.pid)
+        self.real_source = banner_burst._Source  # the reader itself, for the test of its own notes
         # What lies over the game, asked for before each grab and after each
         # read with a matching line: nothing, the game where it was found
         self.over = lambda hwnd, area: gw.Stack(self.game.client, ())
@@ -1004,7 +1005,8 @@ class BurstDryRunTests(unittest.TestCase):
             path, message = self._run(target, {})
         self.assertIsNone(path)
         self.assertIn("the score was not seen in the game's window", message)
-        self.assertIn("read outside the game's window in", message)
+        self.assertRegex(message, r"the run's score or time was read in another window in \d+ grabs?[;)]")
+        self.assertNotIn("were changing", message)
         self.assertFalse(self.folder.exists())
         grabs = self._log_grabs()
         self.assertTrue(grabs)
@@ -1128,7 +1130,7 @@ class BurstDryRunTests(unittest.TestCase):
     def test_a_qt_grab_is_refused_when_what_lay_over_the_game_changed(self):
         """The Qt grab carries what lay over the game when it was taken (on
         the UI thread); the thread asks again after the read. A window that
-        was there at the grab and is gone at the read: no match."""
+        was there at the first grab and is gone at its read: no match."""
         import threading
 
         from PySide6.QtGui import QColor, QPixmap
@@ -1147,19 +1149,25 @@ class BurstDryRunTests(unittest.TestCase):
 
         ui_thread = threading.get_ident()
         covered = gw.Stack(self.game.client, (gw.WindowAbove(0xB0B, 99999, (0, 0, 400, 200)),))
-        self.over = lambda hwnd, area: (covered if threading.get_ident() == ui_thread
-                                        else gw.Stack(self.game.client, ()))
+        ui_looks = []
+
+        def over(hwnd, area):
+            if threading.get_ident() == ui_thread:
+                ui_looks.append(1)
+                if len(ui_looks) == 1:
+                    return covered  # before the first Qt grab alone
+            return gw.Stack(self.game.client, ())
+
+        self.over = over
         _FakeSession.EVERY_ROUND = WHOLE
-        target = _maelstrom(ended_epoch=time.time() - 100)
+        target = _maelstrom(ended_epoch=time.time() - 1)
         with patch.object(banner_burst, "_Source", _DeadSource), \
-                patch.object(banner_burst, "screen_showing", lambda monitor: Screen()), \
-                patch.object(bc, "BURST_MIN_SECONDS", 0.2):
+                patch.object(banner_burst, "screen_showing", lambda monitor: Screen()):
             path, _message = self._run(target, {})
-        self.assertIsNone(path)
+        self.assertEqual(path, self.folder / target.file_name)  # the later grabs, nothing over the game, verify
         grabs = self._log_grabs()
-        self.assertTrue(grabs)
-        self.assertTrue(all(line.endswith("(the score was read while the windows over the game were changing)")
-                            for line in grabs))
+        self.assertTrue(grabs[0].endswith("(the score was read while the windows over the game were changing)"))
+        self.assertTrue(all("matched the score" in line for line in grabs[1:]))
 
     def test_qt_showing_no_screen_for_the_games_monitor_is_said(self):
         from gui import banner_burst
@@ -1222,7 +1230,8 @@ class BurstDryRunTests(unittest.TestCase):
         with patch.object(bc, "BURST_MIN_SECONDS", 0.05):
             path, message = self._run(target, {})
         self.assertIsNone(path)
-        self.assertIn("read outside the game's window in", message)
+        self.assertRegex(message, r"read while the windows over the game were changing in \d+ grabs?[;)]")
+        self.assertNotIn("in another window", message)  # not said of a grab that may have been the game's
         self.assertTrue(all("while the windows over the game were changing" in line for line in self._log_grabs()))
         self.assertEqual(self.asked, [])  # the top window is not even asked for
 
@@ -1280,6 +1289,43 @@ class BurstDryRunTests(unittest.TestCase):
         from PySide6.QtGui import QImage
         saved = QImage(str(path))
         self.assertEqual((saved.width(), saved.height()), (108, 37))  # about the moved window's middle
+
+    def test_with_two_clients_the_one_first_taken_is_asked_for_all_burst_long(self):
+        """The client first taken is off screen for two looks and the other
+        is found meanwhile: the first is still the one asked for, so the
+        burst is back on it when it returns."""
+        import game_window as gw
+        first = self.game
+        other = gw.GameWindow(0xE51, 4343, "eso64.exe", GAME_MONITOR, (0, 0, 400, 200), (0, 0, 400, 200))
+        looks = []
+
+        def find():
+            looks.append(1)
+            self.game = other if len(looks) in (2, 3) else first
+            return self.game
+
+        self.find = find
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        path, _message = self._run(target, {5: WHOLE, 6: WHOLE, 7: WHOLE})
+        self.assertEqual(path, self.folder / target.file_name)
+        self.assertEqual(self.preferred[0], 0)
+        self.assertEqual(set(self.preferred[1:]), {first.hwnd})  # never the other client's
+        self.assertEqual({hwnd for hwnd, _area in self.areas[-2:]}, {first.hwnd})
+
+    def test_a_monitor_that_does_not_duplicate_is_named_once(self):
+        """A game that comes back to a monitor that cannot be duplicated
+        gets a new reader each time; the reason is said once."""
+        import desktop_duplication as dd
+
+        def refuse(_info):
+            raise dd.DuplicationError("DuplicateOutput failed")
+
+        notes = []
+        info = dd.OutputInfo(0, 1, GAME_MONITOR, 0, 0, 400, 200)
+        with patch.object(dd, "DesktopDuplicator", refuse):
+            readers = [self.real_source(info, notes) for _ in range(3)]
+        self.assertTrue(all(reader.dead for reader in readers))
+        self.assertEqual(notes, [f"{GAME_MONITOR}: DuplicateOutput failed"])
 
     def test_a_game_moved_to_another_monitor_is_read_there(self):
         """On one monitor for two rounds, then on the other: the first

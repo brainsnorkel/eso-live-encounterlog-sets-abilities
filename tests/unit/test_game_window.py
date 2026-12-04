@@ -55,7 +55,10 @@ class LiveWindowTests(unittest.TestCase):
     of the test's own classes. Their window procedure is DefWindowProcW
     itself, so no Python callback is involved and no message loop is
     needed: every call here is made from the thread that owns the
-    windows."""
+    windows. The windows go to a place on the screen picked by the process
+    id, and the tests are skipped when another program's window lies on top
+    there, so two runs of the suite on one desktop do not fail each
+    other."""
 
     WINDOW_CLASS = f"EsoLogTailTestWindow{os.getpid()}"
     COVER_CLASS = f"EsoLogTailTestCover{os.getpid()}"
@@ -90,6 +93,7 @@ class LiveWindowTests(unittest.TestCase):
         user32.EnableWindow.argtypes = [wintypes.HWND, wintypes.BOOL]
         user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
                                         ctypes.c_int, ctypes.c_int, wintypes.UINT]
+        user32.GetSystemMetrics.argtypes = [ctypes.c_int]
         self.user32 = user32
         self.instance = kernel32.GetModuleHandleW(None)
         for name in (self.WINDOW_CLASS, self.COVER_CLASS):
@@ -100,9 +104,21 @@ class LiveWindowTests(unittest.TestCase):
             if not user32.RegisterClassW(ctypes.byref(window_class)):
                 self.skipTest(f"no window class could be registered (error {ctypes.get_last_error()})")
             self.addCleanup(user32.UnregisterClassW, name, self.instance)
-        self.hwnd = self._window(self.WINDOW_CLASS, 60, 60, 160, 90)
+        # A cell of 360 x 200 on the primary screen for this process: its window at the cell's
+        # corner, a second one beside it in the same cell
+        columns = max(1, (user32.GetSystemMetrics(0) - 60) // 360)  # SM_CXSCREEN
+        rows = max(1, (user32.GetSystemMetrics(1) - 60) // 200)     # SM_CYSCREEN
+        self.x = 60 + os.getpid() % columns * 360
+        self.y = 60 + os.getpid() // columns % rows * 200
+        self.hwnd = self._window(self.WINDOW_CLASS, self.x, self.y, 160, 90)
         _user32, kernel32_, _enum_proc, _setter, _attribute = gw._windows()
         self.program = gw._program_name(kernel32_, os.getpid())
+        found = gw.find_game_window(self.WINDOW_CLASS, self.program, prefer=self.hwnd)
+        if found is not None and found.hwnd == self.hwnd:
+            left, top, right, bottom = found.client
+            on_top = gw.window_at((left + right) // 2, (top + bottom) // 2)
+            if on_top is not None and on_top.pid != os.getpid():
+                self.skipTest("another program's window lies on top at the test's place on the screen")
 
     def _window(self, window_class, x, y, w, h, ex_style=None):
         """A visible popup of *window_class*, topmost unless *ex_style* says
@@ -171,7 +187,7 @@ class LiveWindowTests(unittest.TestCase):
         self.assertIsNotNone(gw.find_game_window(self.WINDOW_CLASS, self.program))
 
     def test_of_two_windows_the_one_taken_before_is_taken_again(self):
-        other = self._window(self.WINDOW_CLASS, 300, 60, 160, 90)
+        other = self._window(self.WINDOW_CLASS, self.x + 170, self.y, 160, 90)
         first = self._found()  # neither has the foreground: the topmost of the two
         self.assertIn(first.hwnd, (self.hwnd, other))
         for hwnd in (self.hwnd, other):
@@ -204,7 +220,7 @@ class LiveWindowTests(unittest.TestCase):
         self.assertNotIn(self.hwnd, self._over(found))  # never itself
         before = gw.stack_over(found.hwnd, found.client)
         self.assertEqual(before, gw.stack_over(found.hwnd, found.client))  # two looks at a desktop at rest
-        cover = self._window(self.COVER_CLASS, 60, 60, 160, 90)  # created after it: above it
+        cover = self._window(self.COVER_CLASS, self.x, self.y, 160, 90)  # created after it: above it
         over = self._over(found)
         self.assertIn(cover, over)
         self.assertEqual(over[cover].pid, os.getpid())
@@ -215,8 +231,8 @@ class LiveWindowTests(unittest.TestCase):
 
     def test_a_window_beside_it_or_under_it_is_not_listed(self):
         found = self._found()
-        beside = self._window(self.COVER_CLASS, 60 + 400, 60 + 300, 160, 90)
-        under = self._window(self.COVER_CLASS, 60, 60, 160, 90, self.TOOL | self.NO_ACTIVATE)  # not topmost
+        beside = self._window(self.COVER_CLASS, self.x + 170, self.y, 160, 90)
+        under = self._window(self.COVER_CLASS, self.x, self.y, 160, 90, self.TOOL | self.NO_ACTIVATE)  # not topmost
         over = self._over(found)
         self.assertNotIn(beside, over)
         self.assertNotIn(under, over)
@@ -232,11 +248,11 @@ class LiveWindowTests(unittest.TestCase):
         found = self._found()
         left, top, right, bottom = found.client
         middle = (left + right) // 2, (top + bottom) // 2
-        cover = self._window(self.COVER_CLASS, 60, 60, 160, 90)
+        cover = self._window(self.COVER_CLASS, self.x, self.y, 160, 90)
         self.user32.EnableWindow(cover, False)
         self.assertIn(cover, self._over(found))
         self.assertEqual(gw.window_at(*middle), gw.TopWindow(cover, os.getpid()))
-        self.user32.SetWindowPos(cover, None, 60 + 400, 60 + 300, 0, 0, 0x0001 | 0x0004 | 0x0010)  # no size, Z, activate
+        self.user32.SetWindowPos(cover, None, self.x + 170, self.y, 0, 0, 0x0001 | 0x0004 | 0x0010)  # no size, Z, activate
         self.assertEqual(gw.window_at(*middle).hwnd, self.hwnd)  # moved off: the window itself again
 
     def test_a_click_through_window_over_it_is_not_listed(self):
@@ -245,7 +261,7 @@ class LiveWindowTests(unittest.TestCase):
         the game either."""
         found = self._found()
         left, top, right, bottom = found.client
-        overlay = self._window(self.COVER_CLASS, 60, 60, 160, 90,
+        overlay = self._window(self.COVER_CLASS, self.x, self.y, 160, 90,
                                self.TOPMOST | self.TOOL | self.NO_ACTIVATE | self.LAYERED | self.CLICK_THROUGH)
         self.assertNotIn(overlay, self._over(found))
         self.assertEqual(gw.window_at((left + right) // 2, (top + bottom) // 2).hwnd, self.hwnd)

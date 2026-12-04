@@ -115,11 +115,16 @@ class _Source:
         self.last_format = ""  # the last frame's, for banner.log
         self._open()
 
+    def _note(self, text: str) -> None:
+        # Once: a game that comes back to this monitor gets a new reader
+        if text not in self._notes:
+            self._notes.append(text)
+
     def _open(self) -> None:
         try:
             self._dup = dd.DesktopDuplicator(self.info)
         except dd.DuplicationError as exc:
-            self._notes.append(f"{self.name}: {exc}")
+            self._note(f"{self.name}: {exc}")
             self._dup = None
             self.dead = True
             return
@@ -139,7 +144,7 @@ class _Source:
             try:
                 frame = self._dup.grab(deadline_s=GRAB_DEADLINE_S)
             except dd.DuplicationError as exc:
-                self._notes.append(f"{self.name}: {exc}")
+                self._note(f"{self.name}: {exc}")
                 self.close()
                 self.dead = True
                 return None
@@ -168,6 +173,10 @@ def screen_showing(monitor: tuple[int, int, int, int]):
                 and geometry.y() <= y < geometry.y() + geometry.height() * ratio):
             return screen
     return None
+
+
+def _grabs(count: int) -> str:
+    return f"{count} grab" if count == 1 else f"{count} grabs"
 
 
 def read_area(game: gw.GameWindow) -> tuple[int, int, int, int] | None:
@@ -241,9 +250,11 @@ class _Worker(QThread):
         self.game: gw.GameWindow | None = None
         self.through_qt = False
         self.seen: gw.GameWindow | None = None  # the window as last found, for banner.log
+        self._taken = 0                         # the window the first look took, asked for again all burst long
         self.looks = 0                          # the rounds that looked for it
         self.found_at_s = 0.0                   # when it was first found, after END_TRIAL's own time
-        self.elsewhere = 0                      # grabs whose matching line did not count
+        self.elsewhere = 0                      # grabs whose matching line was read in another window
+        self.unsteady = 0                       # grabs whose matching line was read while the windows changed
         self._grabs: queue.Queue[_Grab] = queue.Queue()
         self._stop = threading.Event()
         self._session: bc.OcrSession | None = None
@@ -337,7 +348,10 @@ class _Worker(QThread):
                 self.verified.emit(best.path, best.lines, best.index, best.how, best.centre)
             else:
                 if self.elsewhere:
-                    self.note(f"the run's score or time was read outside the game's window in {self.elsewhere} grabs")
+                    self.note(f"the run's score or time was read in another window in {_grabs(self.elsewhere)}")
+                if self.unsteady:
+                    self.note("the run's score or time was read while the windows over the game were changing in"
+                              f" {_grabs(self.unsteady)}")
                 self.exhausted.emit()
         finally:
             if source is not None:
@@ -349,16 +363,19 @@ class _Worker(QThread):
     def _look(self, at_s: float) -> gw.GameWindow | None:
         """Look for the game's window, every round: it can be minimised and
         come back, be moved or resized, or change monitor during the burst.
-        The window an earlier round took is taken again while it is there."""
+        The window the first look took is asked for every time, so with two
+        clients running the burst reads the other one only while the first
+        is not on screen, and goes back to the first when it is."""
         self.looks += 1
         try:
-            game = gw.find_game_window(prefer=self.seen.hwnd if self.seen is not None else 0)
+            game = gw.find_game_window(prefer=self._taken)
         except (OSError, AttributeError) as exc:  # a user32 or kernel32 entry point missing, or failing
             self.note(f"the window lookup failed ({exc})")
             game = None
         if game is not None:
             if self.seen is None:
                 self.found_at_s = at_s
+                self._taken = game.hwnd
             self.seen = game
         self.game = game
         return game
@@ -418,8 +435,14 @@ class _Worker(QThread):
             return True, None
         area = (left + x, top + y, left + x + w, top + y + h)  # the part on the screen
         after: list[gw.Stack | None] = []  # what lies over the game now, asked for at the first line that matches
+        asked: list[str] = []              # where each matching line was read, in the order asked
 
         def owner(line: bc.OcrLine) -> str:
+            where = where_read(line)
+            asked.append(where)
+            return where
+
+        def where_read(line: bc.OcrLine) -> str:
             if not after:
                 after.append(gw.stack_over(game.hwnd, area))
             stack = after[0]
@@ -434,8 +457,11 @@ class _Worker(QThread):
         self.records.append(bc.GrabRecord(at_s, grab.source, grab.frame, lines, found[1] if found else None,
                                           elsewhere))
         if found is None:
-            if elsewhere:
-                self.elsewhere += 1
+            if elsewhere:  # as banner.log words it: by the first matching line
+                if asked[0] == bc.IN_FLUX:
+                    self.unsteady += 1
+                else:
+                    self.elsewhere += 1
             self.rejected.emit(str(path))
             return False, None
         return False, _Candidate(bc.completeness(lines, found[0], self._target), str(path), lines,
