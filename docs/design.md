@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:3743](../src/esolog_tail.py#L3743)*
+*[src/esolog_tail.py:3795](../src/esolog_tail.py#L3795)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every item of the uptime line), the timeline strip's built-in rows, and
@@ -40,7 +40,7 @@ The game ends and restarts combat in the middle of a fight, most often when the 
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2164](../src/esolog_tail.py#L2164)*
+*[src/esolog_tail.py:2191](../src/esolog_tail.py#L2191)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -52,7 +52,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2195](../src/esolog_tail.py#L2195)*
+*[src/esolog_tail.py:2222](../src/esolog_tail.py#L2222)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -68,7 +68,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2392](../src/esolog_tail.py#L2392)*
+*[src/esolog_tail.py:2419](../src/esolog_tail.py#L2419)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -383,7 +383,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:5940](../src/esolog_tail.py#L5940)*
+*[src/esolog_tail.py:5993](../src/esolog_tail.py#L5993)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -2720,7 +2720,7 @@ start to its death as forget_unit reported it, or the fight's end.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1031](../src/esolog_tail.py#L1031)*
+*[src/esolog_tail.py:1055](../src/esolog_tail.py#L1055)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group'), and the
@@ -3052,7 +3052,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:712](../src/esolog_tail.py#L712)*
+*[src/esolog_tail.py:736](../src/esolog_tail.py#L736)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -3075,7 +3075,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:859](../src/esolog_tail.py#L859)*
+*[src/esolog_tail.py:883](../src/esolog_tail.py#L883)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -3107,7 +3107,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5136](../src/esolog_tail.py#L5136)*
+*[src/esolog_tail.py:5189](../src/esolog_tail.py#L5189)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -3531,13 +3531,21 @@ Time dead: a player's DIED, KILLING_BLOW or KILLED_BY_SUBZONE (a fall,
 issue #184) opens a span, and so does a death the log wrote no such line
 for: the player's state reading health 0 for ZERO_HEALTH_HOLD_MS with no
 death line (issue #221, see death_recap), the span from the first 0. The
-next combat line that carries their state with health above 0 closes it,
-at least REVIVE_MIN_MS after the death, since the lines of the killing blow
-carry the corpse's 0. A corpse's own states close none: its healing ticks
+next line that carries their state with health above 0 closes it, at
+least REVIVE_MIN_MS after the death, since the lines of the killing blow
+carry the corpse's 0: a combat event, or for the logging player and their
+group an effect's, a cast's or a regeneration tick's line, which show a
+player's own revive or a resurrection first, often by 10 s or more (issue #223,
+esolog_tail's _note_zero_state, which follows those players at 0 on
+every line). A corpse's own states close none: its healing ticks
 write health with magicka and stamina at 0, and its regeneration tick
 writes health equal to its own regeneration, which later lines repeat for
 seconds (#221, esolog_tail's _note_zero_state). END_COMBAT closes any span still open, and those still
-open are the players dead when the fight ended. A fight the game cut in
+open are the players dead when the fight ended, with those who got up by
+their own revive (the death dialog's, on the spot): up again for their
+time dead, but out of the fight for its verdict until a hit or a heal
+shows them back in it (TimeDead.out, issue #223; a resurrection by another
+player brings them back for both). A fight the game cut in
 two (COMBAT_RESUME_MS), or carried on while the group fought on
 (waiting_hits), reopens them, but for a player up again between the
 lines, dead until then; a death between the lines is the fight's too
@@ -3555,10 +3563,11 @@ pull's end, on a boss that pull shared, with that boss's health under
 CONTINUE_MAX_PCT and within CONTINUE_DRIFT_PCT of where the last pull left
 it, ``continues`` that pull: the fights stay two entries with their own
 figures (the dps stays Combat Metrics' per fight), and the pull count
-takes them as one. The earlier fight reads "Cut". The players still dead
-when the earlier fight ended stay dead into the later one until a line
-shows them up (TimeDead.carried), so a wipe that spans the cut is still
-a wipe; a fight that does not continue the last pull ignores them, since
+takes them as one. The earlier fight reads "Cut". The players dead when
+the earlier fight ended, and not seen up again by the time the later one
+begins (TimeDead.still_dead), stay dead into it until a line shows them up
+(TimeDead.carried), so a wipe that spans the cut is still a wipe; a
+fight that does not continue the last pull ignores them, since
 after a wipe the dead release and run back unseen.
 
 Pulls in a row: the pulls of one block (gui.fight_list: one instance)
@@ -3793,7 +3802,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3364](../src/esolog_tail.py#L3364)*
+*[src/esolog_tail.py:3393](../src/esolog_tail.py#L3393)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -3823,8 +3832,11 @@ _settle_zero_health). A run that begins between fights is a corpse
 from before the pull (OFF) and never counts. A death line opens a
 LINED run of its own if no run is open, so a corpse is followed
 until it is up again whatever line shows that, not only until a
-combat event does (time dead's revive, which lags a release by 10 s
-or more for half of all deaths). In a LINED or COUNTED run a state
+combat event does. The run's end is also the end of the player's
+time dead (pull_outcome.TimeDead.alive, issue #223): a combat event
+alone, the rule before, showed half of all revives 10 s or more
+late, since an own revive or a resurrection shows first on an effect's,
+a cast's or a regeneration tick's line. In a LINED or COUNTED run a state
 with health in the death's first REVIVE_MIN_MS is the dying lines'
 own, as for time dead. Only the logging player and those grouped
 with them are followed (player_of names any player unit, strangers
@@ -4294,9 +4306,12 @@ How long one death kept the player down is known in two cases, and given
 only in those. A player's only death in the fight lasted their time dead
 (pull_outcome.TimeDead), unless the fight carries on the last pull, when
 that time can hold a span carried from the fight before. A player's last
-death, when they were dead at the end, lasted to the fight's end. The
-engine keeps time dead by player, not by death (no revive is kept), so a
-player's other deaths show a dash, which a note under the table explains,
+death, when they were dead at the end, lasted to the fight's end; not for
+one on that list by their own revive alone (the pull's out_at_end, issue
+#223), who was up again before the end and is dead at it for the verdict
+only.
+The engine keeps time dead by player, not by death (no revive is kept), so
+a player's other deaths show a dash, which a note under the table explains,
 and their total is in the time dead line. Who was dead at the end is kept
 only with a pull (a fight with a named boss the players damaged): the page
 of a fight without one says nothing of the end.
@@ -6653,15 +6668,38 @@ in the game's centerscreenannouncehandlers.lua; one handler,
 EVENT_RAID_TRIAL_COMPLETE, serves trials and arenas alike). Keeping a picture
 of it is the traditional record of a run. The log writes END_TRIAL at the same
 moment (the engine's _handle_end_trial), so the app can take the picture
-itself, on Windows: it grabs the screen once a second, reads each grab with
-Windows' own text recognition, and keeps a grab in which the run's score
-appears, cropped to the banner, as a PNG. The score makes the capture
+itself, on Windows: it grabs the game's monitor once a second, reads each grab
+with Windows' own text recognition, and keeps a grab in which the run's score
+appears, cropped to the banner, as a PNG. Two things together make the capture
 *verified*: the digits of the log's finalScore must be read off the picture,
-so the file can only be this run's banner, whatever the client language. The
-game's own timer text (trial_result.duration_text) is the fallback for a score
-the recognition split badly. Nothing is kept when no grab verifies (the game
-in exclusive fullscreen, alt-tabbed away, no recognition language installed,
-the banner never shown); the app's diagnostic line says so.
+whatever the client language, and the line that holds them must lie where the
+game's window is the one on top (verify_on_screen). The game's own timer text
+(trial_result.duration_text) is the fallback for a score the recognition split
+badly. Nothing is kept when no grab verifies (the game in exclusive
+fullscreen, alt-tabbed away, no recognition language installed, the banner
+never shown) or when the game has no window on screen; the app's diagnostic
+line says so.
+
+Whose window (issue #261): the score alone proved too little. ESO Log Tail
+writes the run's score and time on its own result strip (trial_result.
+result_text) within seconds of END_TRIAL, so a burst that read every monitor
+verified the app's own window on the second monitor, at +3.1 to +8.5 s, and
+kept a picture of that monitor, in three runs of 2026-11-20 and 2026-11-21;
+the game's banner was first read cleanly at +21.8 and +26.9 s in the two runs
+that kept it. No text rule tells the strip from the banner for good, since
+both state the same facts. So the burst finds the game's window
+(game_window.find_game_window), reads its monitor alone and of that only the
+top-centre of the game's client area (game_region), and asks for each line
+that would verify which window is on top at the line's middle
+(game_window.window_at): a line in any other window, the app's own or another
+program's, does not verify, and banner.log says where it was read. The answer
+has to hold for the moment of the grab, which is a few tenths of a second
+before the line's place is known, so what lies over the game is noted before
+the grab and again after the read (game_window.stack_over) and a grab counts
+only when nothing moved in between. With no game window the burst keeps
+nothing and never reads another monitor instead (Chris, 2026-12-04). It looks
+for the window again every second, since a minimised game can come back and
+a game in a window can be moved.
 
 When the banner comes (issue #183): it waits in the game's announcement queue
 behind higher priorities (champion points, experience, objectives, quest
@@ -6685,20 +6723,22 @@ Why text recognition rather than a fixed rectangle: the banner's position is
 in the game's UI units (230 from the top, centred, in centerscreenannounce.xml),
 which scale with the resolution and the UI scale setting, so the crop comes
 from the boxes the recognition returns for the title and the stats row. The
-banner is centred on the screen, so the crop is made symmetric about the
-screen's centre line: the left edge the words give fixes the right edge too,
-which keeps the vitality icon and the revives count the recognition never
-reads, and the undrawn part of a banner caught mid-wipe. (A game in a window
-off the screen's centre is the case this misjudges.) Only the top-centre of
-the screen (REGION_WIDTH_FRACTION by REGION_HEIGHT_FRACTION, centred, so its
-centre is the screen's) is read and only the banner band is kept, so the
-group frames and the chat stay out of the picture and the Hide names switch
-needs no change.
+banner is centred on the game's window, so the crop is made symmetric about
+the window's centre line: the left edge the words give fixes the right edge
+too, which keeps the vitality icon and the revives count the recognition never
+reads, and the undrawn part of a banner caught mid-wipe. Only the top-centre
+of the game's client area (REGION_WIDTH_FRACTION by REGION_HEIGHT_FRACTION,
+centred; game_region) is read and only the banner band is kept, so the group
+frames and the chat stay out of the picture and the Hide names switch needs
+no change. For a borderless game the client area is the monitor; for a game
+in a window it is where the window lies, cut to the monitor.
 
 What each burst saw goes into banner.log beside crash.log (burst_log_text,
-append_burst_log): the run, when END_TRIAL was written and read, the outcome
-line, and one line per grab with the monitor, frame, how many lines were read
-and whether the score or the time matched. Of the recognised text only the
+append_burst_log): the run, when END_TRIAL was written and read, the game's
+window as found (its program, monitor and client area) or that none was, the
+outcome line, and one line per grab with the monitor, frame, how many lines
+were read and whether the score or the time matched, or was read in another
+window. Of the recognised text only the
 lines holding a digit are kept in full (the stats line, the timer); other
 announcements pass through the region, so the rest is only counted (Chris,
 2026-11-01). No pictures: an unverified grab is never kept. The newest
@@ -6720,6 +6760,82 @@ and gui.banner_burst.frame_to_image turns it into sRGB: divide by the display's 
 brightness Windows shows SDR white at lands on white, then Qt's colour-space
 conversion from linear to sRGB. Qt's grab (QScreen.grabWindow) is the fallback
 when duplication is refused, as it is in a remote session.
+
+### src/game_window.py
+
+*[src/game_window.py:1](../src/game_window.py#L1)*
+
+The game's window on the desktop: which window it is, where it lies, and which
+window is on top at a point of the screen (issue #261).
+
+Design: The game's window. The score banner's capture (banner_capture) used to
+read every monitor and keep the first grab on which the run's score could be
+read. ESO Log Tail writes that score on its own result strip within seconds of
+END_TRIAL, sooner and more legibly than the game draws its banner, so with the
+app on a second monitor the burst verified a picture of the app and kept it
+(the three captures of 2026-11-20 and 2026-11-21). No rule on the text can
+tell the two apart for good: the app prints the same facts as the banner, and
+the number rule that had kept the strip out until then did so by accident. So
+the capture is tied to the game's window instead: only its monitor is read,
+only the top-centre of its client area, and a line proves the banner only
+where the game is the window on top.
+
+Which window (find_game_window): a visible top-level window, not minimised
+and not cloaked (on another virtual desktop), of class EsoClientWndClass,
+whose program is eso64.exe (measured 2026-11-21 on the Steam install: a
+borderless popup, style 0x94000000, its client area the whole monitor). The
+class is looked at first, so the program's name is read for a handful of
+windows at most; a name that cannot be read passes on the class alone. A game
+in exclusive fullscreen that is alt-tabbed away is minimised, so it is not
+found, which is right: it is not on screen. With two clients running (live
+and the test server are both eso64.exe) the foreground one is taken, else the
+first found, which is the topmost: EnumWindows goes down the Z order (Chris,
+2026-12-04); a burst that has taken one keeps it while it is there (*prefer*).
+With no window found the burst keeps nothing, and does not fall back to
+reading every monitor, so nothing off another monitor can be saved or logged
+(Chris, 2026-12-04).
+
+Where it lies: the monitor is the one Windows gives for the window
+(MonitorFromWindow, the nearest), named as GetMonitorInfo names it
+(\\.\DISPLAY2), which is the name DXGI gives the same output
+(desktop_duplication.OutputInfo.device_name), so the burst opens that output
+alone. The client area's rectangle on the screen gives the part to read
+(banner_capture.game_region): the banner is centred on the game's own middle,
+not the screen's, when the game runs in a window. The burst asks again every
+second, so a game that is moved, resized or put on the other monitor during
+the 45 s is read where it is.
+
+Which window is on top (window_at): WindowFromPoint, then that window's root.
+It answers with the window a click at the point would reach, so it looks
+through click-through overlays (layered, transparent windows drawn over a
+game), which do not hide a banner either. A *disabled* top-level window is
+still the answer, which matters because Qt disables a window for as long as a
+modal dialog of its own is open (ESO Log Tail's, with Settings open): the
+documentation's "does not retrieve a handle to a hidden or disabled window"
+holds for child windows, whose point goes to their parent. Measured
+2026-12-04 on Windows 11, for a plain popup and for a Qt main window under its
+own modal dialog, and kept true by a test on a real window
+(tests/unit/test_game_window.py).
+
+When it is asked: the answer is wanted for the moment of the grab, and the
+line's place is only known once the grab has been read, a few tenths of a
+second later. A window that left the banner's place in between (the player
+clicking back into the game with the app's strip in the grab) would not be
+seen. So what lies over the game is listed (stack_over: down the Z order to
+the game's window, the windows that are visible, not minimised, not cloaked
+and not click-through, with their rectangles) before the grab and again
+after the read, and a line counts only when the two are equal: the same
+windows over the game, in the same order and places, and the game's client
+area unmoved. Two gaps are left, each a fraction of a second wide and each
+needing a window that shows the run's own score just then: the picture can be
+one screen refresh older than the first list, and a window that came after
+the first list and went before the second is in the picture and in neither.
+
+All rectangles and points are physical pixels, as DXGI's are: each call runs
+with the thread set per-monitor DPI aware, whatever the process is. Everything
+here is ctypes on user32 and kernel32 with plain handles, nothing of Qt's, so
+it runs on the burst's thread (the rule of issue #18), and off Windows the
+lookups answer None.
 
 ### src/desktop_duplication.py
 
@@ -6762,23 +6878,37 @@ main window, one at a time, started the moment the engine reports END_TRIAL
 (on_trial_result), before the fight that carries the result is finalized:
 END_COMBAT trails a successful END_TRIAL by up to six seconds on the real logs,
 and the banner is on screen for ten. All the work runs on the burst's thread:
-it opens a Desktop Duplication reader per monitor (desktop_duplication; a lost
-desktop, a mode or HDR switch, is reopened once), and once a second until
-END_TRIAL's own time plus 45 s (banner_capture.burst_seconds) grabs every
-monitor, converts the frame (frame_to_image), cuts the top-centre region
-(banner_capture.region_rect), writes it as a PNG in a temporary folder, reads
-it with the Windows recognition (one PowerShell process for the whole burst)
-and verifies it against the run's score. The UI thread only takes part when no
-monitor can be duplicated (a remote session), grabbing through Qt's QScreen,
-which must be used from the UI thread, and handing the images to the thread.
-The first verified grab is followed by banner_capture.FOLLOW_UP_GRABS more of
-the same monitor, a second apart, for a banner still drawing in; the most
-complete verified one (banner_capture.more_complete) is then cut out of its
-PNG, symmetric about the screen's centre line, and saved under the run's name
-in the banner folder. A burst that runs out with nothing verified ends with
-nothing kept, and the reasons the thread noted (no duplication, a lost
-monitor) go into the status-bar line. Every outcome, a cancelled burst's too,
-is written to banner.log with a line per grab (banner_capture.burst_log_text).
+once a second until END_TRIAL's own time plus 45 s
+(banner_capture.burst_seconds) it finds the game's window
+(game_window.find_game_window: every second, because the window can be
+minimised and come back, be moved, or change monitor while the burst runs),
+keeps a Desktop Duplication reader open for the game's monitor alone
+(desktop_duplication; a lost desktop, a mode or HDR switch, is reopened once,
+and a game on another monitor than a second ago gets that monitor's reader),
+notes what lies over the part of the window it will read
+(game_window.stack_over), grabs the monitor, converts the frame
+(frame_to_image), cuts the top-centre of the game's client area
+(banner_capture.game_region), writes it as a PNG in a temporary folder and
+reads it with the Windows recognition (one PowerShell process for the whole
+burst). It then verifies the grab: the run's score on a line that lies where
+the game's window is on top (banner_capture.verify_on_screen,
+game_window.window_at; the app's own result strip shows the same score, issue
+#261), and only if what lies over the game is the same after the read as
+before the grab, so the answer is about the picture that was read. The UI
+thread only takes part when the game's monitor cannot be duplicated (a remote
+session), grabbing that screen through Qt's QScreen, which must be used from
+the UI thread, and handing each picture to the thread with the window and
+what lay over it at that moment. The first verified grab is
+followed by banner_capture.FOLLOW_UP_GRABS more, a second apart, for a banner
+still drawing in; the most complete verified one
+(banner_capture.more_complete) is then cut out of its PNG, symmetric about
+the game window's centre line, and saved under the run's name in the banner
+folder. A burst that runs out with nothing verified, or with no game window
+found, ends with nothing kept, and the reasons the thread noted (no
+duplication, a lost monitor, the score read outside the game's window) go
+into the status-bar line. Every outcome, a cancelled burst's too, is written
+to banner.log with the game's window as last found and a line per grab
+(banner_capture.burst_log_text).
 The thread holds frames, images, paths and text, never a widget, so nothing of
 Qt's widgets is touched off the UI thread (the rule of issue #18); the burst
 deletes itself after it reports.
