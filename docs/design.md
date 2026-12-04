@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:3831](../src/esolog_tail.py#L3831)*
+*[src/esolog_tail.py:3885](../src/esolog_tail.py#L3885)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every item of the uptime line), the timeline strip's built-in rows, and
@@ -40,7 +40,7 @@ The game ends and restarts combat in the middle of a fight, most often when the 
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2196](../src/esolog_tail.py#L2196)*
+*[src/esolog_tail.py:2213](../src/esolog_tail.py#L2213)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -52,7 +52,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2227](../src/esolog_tail.py#L2227)*
+*[src/esolog_tail.py:2244](../src/esolog_tail.py#L2244)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -68,7 +68,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2424](../src/esolog_tail.py#L2424)*
+*[src/esolog_tail.py:2444](../src/esolog_tail.py#L2444)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -264,7 +264,11 @@ read_hit, the kinds once): the engine's record of its enemy, so a unit id
 handed out again is not the ended fight's enemy; whose it is
 (CombatEncounter.hitter_of), so a player back on a new unit id, re-keyed
 at the line, keeps their hits and a pet removed before the line (a
-Blastbones blows up and goes) is its owner's; and its kinds. The ledger
+Blastbones blows up and goes) is its owner's; and its kinds. Whose it is
+is kept as the records, the player's and a companion's, and not as their
+keys: a companion's row key holds its owner's id, which that line changes,
+and a hit kept under the old key was in the group's total and on no row
+(issue #213: one hit of 798 in 401 split logs). The ledger
 keeps the last 10 s of them, and every one since END_COMBAT while the
 group may still fight on: a fight carried on takes those back
 (carried_on) and counts them by the same code as any hit, its earlier
@@ -383,7 +387,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6052](../src/esolog_tail.py#L6052)*
+*[src/esolog_tail.py:6106](../src/esolog_tail.py#L6106)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -2720,7 +2724,7 @@ start to its death as forget_unit reported it, or the fight's end.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1056](../src/esolog_tail.py#L1056)*
+*[src/esolog_tail.py:1067](../src/esolog_tail.py#L1067)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group'), and the
@@ -2949,11 +2953,14 @@ single fights, though (issue #162): a group member's hit on the new fight's
 enemies came in the 10 s before BEGIN_COMBAT in 43.6% of 8,765 fights. So
 the group's hits from those 10 s now count, on any enemy the fight before
 never hit, at their own times, and a dps time can start before the fight
-does (waiting_hits). The hits after END_COMBAT still count in no fight.
+does (waiting_hits). A hit after END_COMBAT counts in the fight that ended
+while the group fights on its enemies (issue #162, part 2), or waits for the
+next fight's line, which takes it under the rule above; one that neither
+rule takes still counts in no fight.
 
 ### dps_time_s
 
-*[src/damage_stats.py:99](../src/damage_stats.py#L99)*
+*[src/damage_stats.py:102](../src/damage_stats.py#L102)*
 
 A dps time: the span in seconds, floored at a second like LibCombat.
 
@@ -3052,7 +3059,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:737](../src/esolog_tail.py#L737)*
+*[src/esolog_tail.py:742](../src/esolog_tail.py#L742)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -3075,7 +3082,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:884](../src/esolog_tail.py#L884)*
+*[src/esolog_tail.py:889](../src/esolog_tail.py#L889)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -3092,11 +3099,14 @@ reads the cast, the session and the player-skill table, and a hit
 counted single is moved to area should its cast strike a second
 unit later. *area*, an (area?, rule) the cast index gave already,
 stands in for the index, with no watcher, and *link*, whose the hit
-is (player, companion row key or None, a pet's?) as this returned
-it, for the encounter's own reading: a hit from before the fight's
-line, counted at END_COMBAT (waiting_hits). Returns (the kinds'
-(area?, rule), that link) as the hit was credited, None for a hit
-credited to nobody.
+is (player, companion or None, a pet's?) as this returned it, for
+the encounter's own reading: a hit from before the fight's line,
+counted at END_COMBAT (waiting_hits). Returns (the kinds' (area?,
+rule), that link) as the hit was credited, None for a hit credited
+to nobody. The link holds the records, not their keys: the line
+re-keys a player back on a new unit id, and their companion's row
+with them (start_fight_roster), and a hit read before the line is
+counted after it (issue #213).
 
 A companion's damage is its own row's (companions.py), keyed by
 the companion's row key, with its kinds like a player's; with
@@ -3107,7 +3117,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5248](../src/esolog_tail.py#L5248)*
+*[src/esolog_tail.py:5302](../src/esolog_tail.py#L5302)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -3570,6 +3580,25 @@ begins (TimeDead.still_dead), stay dead into it until a line shows them up
 fight that does not continue the last pull ignores them, since
 after a wipe the dead release and run back unseen.
 
+The fight's line also changes the list of players (the engine's
+CombatEncounter.start_fight_roster): one who left is off it, and one back
+on a new unit id is keyed by that id from there. What TimeDead holds
+follows the list (TimeDead.keep and rekey, issue #267). Left under the old
+key, a player carried dead was never seen up again and was on no
+dead-at-the-end list, so they counted as alive; and the key of a player
+who left went on into every fight that followed within CONTINUE_GAP_S,
+each of whose lines was then read for health. Over 401 split logs (9,428
+fight lines, 745 of them carrying someone, 45 re-keying someone) no line
+re-keyed a player held here, and a key of nobody came into 29 fights in 10
+logs; replayed with and without the rule, the 9,348 fights are the same
+field for field. The follow at 0 health, which shows a dead player up on
+whatever line carries their state, ended when their old unit left: it
+begins again on the new unit id as they come back (the engine's
+_zero_unit_back, for one TimeDead.dead holds), as their corpse and no new
+death. In those logs five players came back on a new unit id while held
+here, none of them a group member held dead: two were out by their own
+revive, two were strangers, and one came back no longer grouped.
+
 Pulls in a row: the pulls of one block (gui.fight_list: one instance)
 that share a boss, with fights without a boss between them, form a run
 until a kill. A run of two or more pulls gets a summary row: the pulls,
@@ -3802,7 +3831,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3429](../src/esolog_tail.py#L3429)*
+*[src/esolog_tail.py:3449](../src/esolog_tail.py#L3449)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -3829,7 +3858,9 @@ with health within pull_outcome.ZERO_HEALTH_HOLD_MS was no death
 (every 0 a player survived in those logs lasted under 1 s), and a
 run that lasts that long is a death at the first 0 (COUNTED,
 _settle_zero_health). A run that begins between fights is a corpse
-from before the pull (OFF) and never counts. A death line opens a
+from before the pull (OFF) and never counts. Nor does the run of a
+player the fight holds dead who is back on a new unit id, which
+begins at their return (_zero_unit_back). A death line opens a
 LINED run of its own if no run is open, so a corpse is followed
 until it is up again whatever line shows that, not only until a
 combat event does. The run's end is also the end of the player's
