@@ -192,15 +192,19 @@ TOPICS = [
         "src/gui/taken_render.py",
         "src/gui/taken_render.py:merged_abilities",
     ]),
-    ("Healing done: a healer's heals on the others, by ability and by player", [
+    ("Healing done: a player's heals, their own included, by ability and by player", [
         "src/gui/fight_render.py:healing_token_parts",
         "src/damage_kinds.py:healing_done",
         "src/gui/healing_render.py",
     ]),
+    ("The Healing tab: the group's healing and shields, by who gave them", [
+        "src/healing_sources.py",
+        "src/gui/group_healing_render.py",
+    ]),
     ("The player window: one window, a tab for each link", [
         "src/gui/player_window.py",
     ]),
-    ("The fight's tabs: Fight, Deaths, Events, DPS graph and Instance", [
+    ("The fight's tabs: Fight, Deaths, Events, DPS graph, Healing and Instance", [
         "src/gui/fight_tabs.py",
         "src/gui/main_window.py:MainWindow._show_fight",
         "src/gui/fight_deaths_render.py",

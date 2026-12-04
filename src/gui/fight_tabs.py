@@ -6,9 +6,13 @@ in the tab bar's corner.
 Design: The fight tabs. The list's fight is shown on tabs: Fight, the buff
 timeline strip and the fight pane as they were; Deaths, every death of the
 fight on one page (fight_deaths_render); Events, the fight's notable
-events as a table (events_tab, issue #214); the DPS graph (dps_graph); and
-Instance, the instance the fight belongs to, its block of the list
-(instance_render). The tabs show the fight the list has selected, so this
+events as a table (events_tab, issue #214); the DPS graph (dps_graph);
+Healing, the group's healing and damage shields by who gave them
+(group_healing_render); and Instance, the instance the fight belongs to,
+its block of the list (instance_render). Healing stands beside the graph,
+the group's damage and the group's healing side by side, and Instance, the
+one tab that is about more than the fight, stays last. The tabs show the
+fight the list has selected, so this
 level cannot go stale, where the player window keeps the fight it was
 opened for. The tab chosen stays when the fight
 changes, new live fights included, and is not kept from one run of the app
@@ -23,9 +27,10 @@ was, it clipped the tab labels at 190-200% text (probed with the window's
 own text). The field takes the width the bar leaves, at most about forty
 characters (260 px at 100% in Segoe UI). When the bar leaves less than the
 widest count ('999+ matches') and about six characters, at a large text
-size in a narrow column or in a wide font (at 200% in Segoe UI the five
-tabs' labels need 517 px of the 705 a 1080 px window gives the column,
-leaving 188 where the field needs 267), the corner holds a Find button
+size in a narrow column or in a wide font (in Segoe UI the six tabs'
+labels need 500 px at 150% and 623 at 200% of the 705 a 1080 px window
+gives the column, leaving 205 and 82 where the field needs 210 and 267;
+at 100% they need 381 and the field stays), the corner holds a Find button
 instead (issue #214; the maintainer's decision: "the search field shrinks to a
 button at large text, so no page loses 48 px"). The button, or Ctrl+F, shows the
 field on a row of its own above the tabs while the search is in use; Esc

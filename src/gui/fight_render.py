@@ -63,20 +63,23 @@ player with no damage to weigh has none, and so does an entry built before
 the figures existed. The plain-text copy adds the same token to the
 player's line.
 
-Under the shares, on a healer's row, 'heal 4.1k · 46%' (issue #242): the
-player's healing to others a second of the fight, and their share of the
-group's, a link to the player window's Healing done tab whose hover gives
-the total, the clock and what is counted (see healing_token_parts for which
-rows show it). The plain-text copy adds 'heal 4.1k (46%)' after the shares.
+Under the shares, on a healer's row, 'heal 4.1k · 46%' (issues #242 and
+#275): the player's healing done a second of the fight, their heals on
+themselves counted, and their share of the group's, a link to the player
+window's Healing done tab whose hover gives the total, the clock, the parts
+to others and on themselves, and what is counted (see healing_token_parts
+for which rows show it). The plain-text copy adds 'heal 4.1k (46%)' after
+the shares.
 
 A companion's row (companions.py) hangs under its owner's. Its last cell
 is its health pool, its casts per minute and, when it cast its ultimate
 in the fight, 'Ult ×2' (issue #130); the hover on its name names the
-ultimate with the time of each cast. That hover, and a player's, gives
-the healing they did to others when there was some: the heals that landed
-on another player (a companion's owner counts), not on themselves, and
-not the overheal, the figure the engine keeps for the role guess. The
-plain-text copy adds the casts per minute and the Ult mark.
+ultimate with the time of each cast. That hover gives the healing it did
+to others when there was some: the heals that landed on a player (its
+owner counts), not the overheal; its heals on itself are in no tally. A
+player's hover gives their healing done, with the part to others (see
+healing_text). The plain-text copy adds the casts per minute and the Ult
+mark.
 
 A pure-class player's Class Masteries follow the class after a colon. A
 character can take two, and when the row shows one a muted '?' takes the
@@ -143,8 +146,10 @@ NO_BUILD_NOTE = "build not in the log yet"
 # A companion's ultimate cast in the fight, in its row's last cell ('Ult ×2')
 # and the plain-text copy (issue #130)
 ULT_LABEL = "Ult"
-# In the name's hover: the healing that landed on other players
+# In the name's hover: a companion's healing, which landed on players (its
+# owner one of them), and a player's, their heals on themselves counted
 HEALING_LABEL = "healing to others"
+HEALING_DONE_LABEL = "healing done"
 
 ICON_PX = 22  # rendered edge of an ability icon in the detail pane
 SCRIBED_ICON_PX = 14  # grimoire icon beside a scribed skill's scripts
@@ -286,8 +291,8 @@ DEATHS_GLYPH = "deaths"
 # page, which opens its own page, the table by healer (issue #196)
 HEALING_HREF = "esolog:healing/"
 # + the player's unit id: the healing token on a row, which opens their
-# Healing done tab (issue #242); its words, and the share of the group's
-# healing to others from which a row not marked H shows it
+# Healing done tab (issues #242, #275); its words, and the share of the
+# group's healing to others from which a row not marked H shows it
 HEALING_DONE_HREF = "esolog:healingdone/"
 HEAL_TOKEN_LABEL = "heal"
 HEAL_TOKEN_SHARE = 10.0
@@ -370,7 +375,7 @@ def build_unit_from_href(href: str) -> Optional[str]:
 def build_tooltips(entry, names=None, histories=None) -> dict:
     """Hover text per player-name link: the handle, the character name
     under it when the log gave both (issue #71), a companion's ultimates
-    with their times and anyone's healing to others (issue #130), the
+    with their times and anyone's healing (issue #130, healing_text), the
     player's boss dps in their last kills of the boss from the fight
     history (*histories*: unit id -> fight_index.player_history_text,
     names already masked; issue #170), and that a click opens the build
@@ -918,29 +923,76 @@ def ultimate_lines(p) -> list[str]:
     return lines
 
 
+def own_healing(p) -> int:
+    """The player's heals on themselves (the 'own' of the row's
+    healing_done, damage_kinds), 0 on an entry built without the view."""
+    done = p.get("healing_done")
+    own = done.get("own") if isinstance(done, dict) else None
+    return int(own.get("landed") or 0) if isinstance(own, dict) else 0
+
+
+def healing_total(p) -> int:
+    """The row's healing done: what the player's heals, and their pets',
+    restored to other players (the engine's 'healing', which the role
+    guess reads) and to themselves (own_healing). A companion's is its
+    healing to others alone: its heals on itself are in no tally."""
+    return int(p.get("healing") or 0) + (0 if p.get("companion") else own_healing(p))
+
+
 def healing_text(p, fight_s: float) -> str:
-    """'12,345 healing to others, 205 a second of the fight': the heals of a
-    player or companion that landed on another player; '' with none."""
-    healed = int(p.get("healing") or 0)
+    """A player's '12,345 healing done (9,100 to others), 205 a second of
+    the fight': '(on themselves)' when none of it reached another player,
+    and no brackets when all of it did. A companion's '12,345 healing to
+    others, 205 a second of the fight', its heals that landed on a player.
+    '' with none."""
+    healed = healing_total(p)
     if healed <= 0:
         return ""
     rate = f", {healed / fight_s:,.0f} a second of the fight" if fight_s > 0 else ""
-    return f"{healed:,} {HEALING_LABEL}{rate}"
+    if p.get("companion"):
+        return f"{healed:,} {HEALING_LABEL}{rate}"
+    others = int(p.get("healing") or 0)
+    part = ("" if others >= healed else f" ({others:,} to others)" if others > 0
+            else " (on themselves)")
+    return f"{healed:,} {HEALING_DONE_LABEL}{part}{rate}"
+
+
+def _player_rows(entry) -> list:
+    return [p for p in getattr(entry, "players", None) or [] if not p.get("companion")]
+
+
+def only_player_row(entry) -> bool:
+    """Whether the fight has one player row: it has all of the group's
+    healing done, so its share is not shown."""
+    return len(_player_rows(entry)) == 1
 
 
 def group_healing(entry) -> int:
-    """The group's healing to others: the players' rows summed (a
-    companion's healing is its owner's figure only when accrued to it, see
-    the module notes)."""
-    return sum(int(p.get("healing") or 0) for p in getattr(entry, "players", None) or []
-               if not p.get("companion"))
+    """The group's healing done: the players' rows summed, their heals on
+    themselves counted (a companion's healing is its owner's figure only
+    when accrued to it, see the module notes)."""
+    return sum(healing_total(p) for p in _player_rows(entry))
+
+
+def group_healing_to_others(entry) -> int:
+    """The part of the group's healing done that landed on another player
+    than the healer: the test for the token reads it."""
+    return sum(int(p.get("healing") or 0) for p in _player_rows(entry))
 
 
 def healing_share(entry, p) -> float | None:
+    """The player's share of the group's healing done, in percent; None
+    for a player who healed nobody."""
+    healed = healing_total(p)
+    group = group_healing(entry)
+    return 100.0 * healed / group if healed > 0 and group > 0 else None
+
+
+def healing_to_others_share(entry, p) -> float | None:
     """The player's share of the group's healing to others, in percent;
     None for a player who healed nobody else."""
     healed = int(p.get("healing") or 0)
-    group = group_healing(entry)
+    group = group_healing_to_others(entry)
     return 100.0 * healed / group if healed > 0 and group > 0 else None
 
 
@@ -950,26 +1002,59 @@ def share_text(share: float) -> str:
 
 
 def healing_token_parts(entry, p) -> tuple[str, str] | None:
-    """('4.1k', '46%'), the rate a second of the fight and the share, for a
-    row that shows the healing token: a player (not a companion) who healed
-    another, marked H or with HEAL_TOKEN_SHARE or more of the group's
-    healing to others; None for any other row.
+    """('4.1k', '46%'), the healing done a second of the fight and the
+    share of the group's, for a row that shows the healing token: a player
+    (not a companion) who healed anyone, themselves included, and is marked
+    H, or has HEAL_TOKEN_SHARE or more of the group's healing to others, or
+    is the fight's only player row, whose share is '' (it has all of it);
+    None for any other row.
 
     Design. The healing token is muted, like the pen/crit token beside it,
-    and never ranks or colours a row: the table stays ranked by damage. Every
-    row the role guess marks H shows it, and any other with a tenth of the
-    group's healing to others, so an off-healer and a healer the guess reads
-    as a tank (largest pool health) show it too. Over the maintainer's 419
-    split logs (2026-11-21; boss fights of 30 s or more), an H row's share of
-    a trial group's healing to others was a median 44% (p10 26%), the H rows'
-    together 88%; a T row's 1.2% and a D row's 0.0% at the median, both
-    reaching 80% or more. Rows not marked H reached 10% in 4.0% of trial
-    player-fights, a third of the fights, and in 71% of the fights of 3 to 7
-    players, where the H rows held none of the healing in the median fight;
-    144 rows at 10% or more that the guess called tanks had a healer's skill
-    lines. Between two pulls of one boss 3.4% of rows gained or lost the
-    token at 10% (1.6% at 20%, 5.7% at 5%), so the share is always printed
-    beside it and the rule can be read off the row.
+    and never ranks or colours a row: the table stays ranked by damage.
+
+    What it counts (issue #275). The figure is the player's healing done:
+    what their heals, and their pets', restored to other players and to
+    themselves, the heals Combat Metrics sums as healing out (see
+    damage_kinds.healing_done for why the heals on themselves count and
+    what makes a heal a player's own). Over the maintainer's 421 split
+    logs (2026-12-05; 3,176 boss fights of 30 s or more, 2,080 of them
+    with eight or more player rows), counting them raised a trial H row's
+    figure by a median 13% (p10 3%, p90 36%), from 2,957 to 3,427 a
+    second, and an H row's in a group of 2 to 7 by 37%. The group's figure
+    counts them too, so a share is a part of one whole: the heals on
+    themselves were a median 29% of a trial group's healing done (p10 18%,
+    p90 45%), an H row's share went from 44.5% to 35.7% and the H rows'
+    together from 89% to 71%. The order of the H rows changed in 91 of
+    1,730 trial fights with two or more. A row not marked H tops the
+    healing in 5.9% of trial fights (4.7% on healing to others; 110 of the
+    121 are tanks) and in 17.1% of the fights of 2 to 7 players with a
+    healer (4.3%).
+
+    Which rows show it. Every row the role guess marks H, and any other
+    with a tenth of the group's healing to others, so an off-healer and a
+    healer the guess reads as a tank (largest pool health) show it too.
+    That test stays on healing to others, though the figure shown counts
+    more: on the figure shown, a tenth would put a token on 1,536 trial
+    tank rows where 617 have one, in 46% of trial fights, 880 of them rows
+    that mostly healed themselves, and a higher bar drops the off-healers
+    first (at a fifth, 297 of the 617 are kept and 135 of the self-healers
+    remain). So counting the heals on themselves gave or took no row's
+    token but for two kinds: an H row that healed only themselves (10 of
+    3,890 trial H rows), and a fight's only player row, which shows the
+    figure without a share. Alone, a player healed themselves at a median
+    629 a second, and the token is the row's way to the tab that says
+    with what.
+
+    Over the maintainer's 419 split logs (2026-11-21; boss fights of 30 s
+    or more), an H row's share of a trial group's healing to others was a
+    median 44% (p10 26%), the H rows' together 88%; a T row's 1.2% and a D
+    row's 0.0% at the median, both reaching 80% or more. Rows not marked H
+    reached 10% in 4.0% of trial player-fights, a third of the fights, and
+    in 71% of the fights of 3 to 7 players, where the H rows held none of
+    the healing in the median fight; 144 rows at 10% or more that the
+    guess called tanks had a healer's skill lines. Between two pulls of
+    one boss 3.4% of rows gained or lost the token at 10% (1.6% at 20%,
+    5.7% at 5%); the hover gives the part to others the test reads.
 
     The rate divides by the fight time, as Damage taken's figures do: the
     dps time was 0.993 of it at the median, so the choice moves the figure
@@ -978,18 +1063,36 @@ def healing_token_parts(entry, p) -> tuple[str, str] | None:
     companions.accrue_to_owner, so summing companion rows too would count it
     twice."""
     fight_s = float(getattr(entry, "duration_s", 0) or 0)
+    healed = healing_total(p)
+    if p.get("companion") or healed <= 0 or fight_s <= 0:
+        return None
+    rate = _fmt_dps(healed / fight_s)
+    if only_player_row(entry):
+        return rate, ""
+    if p.get("role") != "H":
+        to_others = healing_to_others_share(entry, p)
+        if to_others is None or to_others < HEAL_TOKEN_SHARE:
+            return None
     share = healing_share(entry, p)
-    if p.get("companion") or share is None or fight_s <= 0:
-        return None
-    if p.get("role") != "H" and share < HEAL_TOKEN_SHARE:
-        return None
-    return _fmt_dps(int(p.get("healing") or 0) / fight_s), share_text(share)
+    return rate, share_text(share if share is not None else 0.0)
 
 
 def healing_token(entry, p) -> str:
-    """'heal 4.1k · 46%' on the row (see healing_token_parts), '' for none."""
+    """'heal 4.1k · 46%' on the row (see healing_token_parts), 'heal 4.1k'
+    on a fight's only player row, '' for none."""
     parts = healing_token_parts(entry, p)
-    return f"{HEAL_TOKEN_LABEL} {parts[0]} · {parts[1]}" if parts else ""
+    if not parts:
+        return ""
+    return f"{HEAL_TOKEN_LABEL} {parts[0]}" + (f" · {parts[1]}" if parts[1] else "")
+
+
+def healing_token_plain(entry, p) -> str:
+    """The token as Copy fight has it: 'heal 4.1k (46%)', 'heal 4.1k' on a
+    fight's only player row, '' for none."""
+    parts = healing_token_parts(entry, p)
+    if not parts:
+        return ""
+    return f"{HEAL_TOKEN_LABEL} {parts[0]}" + (f" ({parts[1]})" if parts[1] else "")
 
 
 def healing_done_href(unit_id) -> str:
@@ -1005,7 +1108,9 @@ def healing_done_unit_from_href(href: str) -> str | None:
 
 def healing_tooltips(entry) -> dict:
     """Hover text per healing token: the total, the rate and the clock it
-    divides by, the share with the group's total, and what is counted."""
+    divides by, the share with the group's total (none on a fight's only
+    player row), the parts to others and on themselves, and what is
+    counted."""
     e = html.escape
     fight_s = float(getattr(entry, "duration_s", 0) or 0)
     group = group_healing(entry)
@@ -1015,15 +1120,19 @@ def healing_tooltips(entry) -> dict:
         parts = healing_token_parts(entry, p)
         if not unit_id or parts is None:
             continue
-        healed = int(p.get("healing") or 0)
+        healed = healing_total(p)
+        others = int(p.get("healing") or 0)
+        share = f"{e(parts[1])} of the group's {group:,}<br>" if parts[1] else ""
         tips[healing_done_href(unit_id)] = (
-            f"<b>Healing to others</b><br>"
+            f"<b>Healing done</b><br>"
             f"{healed:,} over the {e(_fmt_duration(fight_s))} fight, "
             f"{healed / fight_s:,.0f} a second<br>"
-            f"{e(parts[1])} of the group's {group:,}<br>"
+            f"{share}"
+            f"{others:,} to others, {healed - others:,} on themselves<br>"
             f"<span style='font-size:85%'>What the player's heals, and their pets', restored "
-            f"to other players: not their heals on themselves, not overheal, not damage "
-            f"shields. Click for Healing done: by ability and by player healed</span>")
+            f"to players, themselves included, as Combat Metrics sums healing out: not "
+            f"overheal, not damage shields. Click for Healing done: by ability and by player "
+            f"healed</span>")
     return tips
 
 
@@ -1793,8 +1902,8 @@ def render_html(entry, detailed: bool, dark: bool = False,
         if caps and unit_id:
             caps = (f'<a href="{e(pen_crit_href(unit_id), quote=True)}" '
                     f'style="text-decoration:none;color:{muted}">{caps}</a>')
-        # A healer's healing to others a second and their share of the
-        # group's (issue #242): muted, a link to their Healing done tab, the
+        # A healer's healing done a second and their share of the group's
+        # (issues #242, #275): muted, a link to their Healing done tab, the
         # hover giving the total and what is counted. On a line of its own
         # under the shares: a column of its own kept its width empty on
         # every other row (170 px at 200% text), and the &nbsp; keeps it
@@ -1980,10 +2089,10 @@ def render_plain_text(entry, pen_crit_options=None, names=None) -> str:
         dead = "" if p.get("companion") else dead_row_text(entry, p.get("unit_id", ""))
         # The pane's healing token, 'heal 4.1k (46%)' as the dps and its
         # share read here (issue #242)
-        heal = healing_token_parts(entry, p)
+        heal = healing_token_plain(entry, p)
         lines.append(f"{indent}[{role}] {names.text(_join(p.get('name', '')))} "
                      f"{_join(p.get('class_abbr', ''))} — {dps} ({_pct_text(p, boss_fight)})"
-                     + (f" · {HEAL_TOKEN_LABEL} {heal[0]} ({heal[1]})" if heal else "")
+                     + (f" · {heal}" if heal else "")
                      + (f" · {caps}" if caps else "") + (f" · {cpm}" if cpm else "")
                      + (f" · {ult}" if ult else "") + (f" · {dead}" if dead else "")
                      + (f" · {note}" if note else ""))

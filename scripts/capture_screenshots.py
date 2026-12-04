@@ -32,6 +32,7 @@ time, so the pictures stay in step with the app:
     healing-received.png            the same player's Healing received tab
     healing-done.png                the fight's top healer's Healing done tab
     dps-graph.png                   the DPS graph tab: the dps over time graph
+    fight-healing.png               the Healing tab: the group's healing and shields by player
     death-recap.png                 the Deaths tab, the fullest recap of the fight shown
     settings-general.png            the Settings dialog, one picture per page
     settings-fights.png
@@ -346,6 +347,10 @@ def main():
     win._show_graph()
     pump(1.5)
     save(win, "dps-graph.png")
+    # The Healing tab: the group's healing and shields by who gave them
+    win.fight_tabs.setCurrentWidget(win.healing_view)
+    pump(1)
+    save(win, "fight-healing.png")
     win.fight_tabs.setCurrentIndex(0)
     pump(0.5)
 
