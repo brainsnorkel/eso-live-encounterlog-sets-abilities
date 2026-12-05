@@ -19,8 +19,11 @@ a = Analysis(
     # trials' and arenas' art (scripts/extract_instance_art.py).
     # CI has each built bundle read every table (src/self_check.py, issue
     # #237): a table added here needs an entry in its TABLES, which a unit
-    # test asks for
+    # test asks for.
+    # The changelog is bundled for the Recent changes window
+    # (src/change_history.py, issue #290), which reads it beside data/
     datas=([('icon.ico', '.')] if os.path.exists('icon.ico') else [])
+          + [('CHANGELOG.md', '.')]
           + [(d, d) for d in ('data/icons/abilities', 'data/esohub', 'data/items',
                               'data/buffs', 'data/skills', 'data/sets',
                               'data/art/instances') if os.path.isdir(d)],

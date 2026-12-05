@@ -3,10 +3,20 @@ About dialog: version, project link, and the credits the app owes.
 
 Kept as plain HTML so the same wording can be checked by tests and mirrored
 in the README's Credits section.
+
+Its **Recent changes…** button opens what the newest releases changed
+(issue #290, gui/changes_dialog.py). A button and not a link in the text:
+a message box opens its links in the browser itself. The box is built here
+(about_box) rather than by QMessageBox.about so that it can carry the
+button; it keeps that call's look, the app's icon at 64 px beside the
+text. OK stays the default and the button Esc presses: a message box with
+two buttons and neither a Cancel has no Esc of its own and a dead close
+button.
 """
 
 import html
 
+from PySide6.QtCore import QSize
 from PySide6.QtWidgets import QMessageBox
 
 from data_staleness import data_stamps, short_version
@@ -22,6 +32,9 @@ COMBATMETRICS_SOURCE_URL = "https://github.com/Solinur/CombatMetrics"
 LIBCOMBAT_URL = "https://github.com/Solinur/LibCombat"
 EASYSTALKING_URL = "https://www.esoui.com/downloads/info2332-EasyStalking-Encounterlog.html"
 ALWAYSLOGGING_URL = "https://github.com/brainsnorkel/AlwaysLogging"
+
+CHANGES_BUTTON = "Recent changes…"
+ICON_PX = 64  # the size QMessageBox.about draws the app's icon at
 
 
 def data_html(data) -> str:
@@ -85,6 +98,30 @@ def about_html(version: str, updates: str = "", data=None) -> str:
     )
 
 
+def about_box(parent, version: str, updates: str = ""):
+    """(the About box, its Recent changes button), not yet shown."""
+    box = QMessageBox(QMessageBox.NoIcon, "About ESO Log Tail",
+                      about_html(version, updates, data_stamps()),
+                      QMessageBox.NoButton, parent)
+    icon = box.windowIcon().pixmap(QSize(ICON_PX, ICON_PX), box.devicePixelRatio())
+    if not icon.isNull():
+        box.setIconPixmap(icon)
+    ok = box.addButton(QMessageBox.Ok)
+    changes = box.addButton(CHANGES_BUTTON, QMessageBox.ActionRole)
+    box.setDefaultButton(ok)
+    box.setEscapeButton(ok)
+    return box, changes
+
+
 def show_about(parent, version: str, updates: str = "") -> None:
-    QMessageBox.about(parent, "About ESO Log Tail",
-                      about_html(version, updates, data_stamps()))
+    """About, and from its button the Recent changes window. Each is freed
+    once closed, on this thread (gui.changes_dialog.show_changes)."""
+    box, changes = about_box(parent, version, updates)
+    try:
+        box.exec()
+        wanted = box.clickedButton() is changes
+    finally:
+        box.deleteLater()
+    if wanted:
+        from gui.changes_dialog import show_changes
+        show_changes(parent, version)
