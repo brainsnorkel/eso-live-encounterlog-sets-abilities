@@ -281,6 +281,63 @@ class TestTheGroupsHitsBeforeTheLine(unittest.TestCase):
         self.assertEqual([group_damage(f) for f in fights], [30000])
 
 
+class TestWhatIsAskedOfTheMomentsBeforeALine(unittest.TestCase):
+    """Two things the engine asks of the time before a zone's first line:
+    whether a player taunted, which the session's rules on a tank read as
+    they did when that fight was the zone's encounter, and when the group
+    and an enemy last met, as between two fights."""
+
+    QUIET = ("104000,BEGIN_COMBAT", *builds(104001, 1, 2, 3), "114000,END_COMBAT")
+
+    def _taunter(self, lines):
+        engine = Engine(BASE + INFOS).feed(lines)
+        analyzer = engine.analyzer
+        return engine.fights, analyzer.build_issues.has_taunted(
+            analyzer._scribing_player_key("1"))
+
+    def test_a_taunt_before_the_zones_first_line_marks_the_taunter(self):
+        """On no fight's row (issue #285), and a taunter for the session,
+        which the rules on a tank read."""
+        fights, taunter = self._taunter([*taunt(103700, 1), *PULL])
+        self.assertEqual(_row(fights[0], "1")["taunts"], [])
+        self.assertTrue(taunter)
+
+    def test_a_taunt_before_a_later_fights_line_marks_no_one_as_before(self):
+        """Not changed here: what a fight takes from the moments before
+        its line, taunts first, is issue #285."""
+        fights, taunter = self._taunter([
+            *PULL, *taunt(203700, 1),
+            *fight(204000, 234000, hit(205000, 1, 10000, boss(880000)))])
+        self.assertEqual([_row(f, "1")["taunts"] for f in fights], [[], []])
+        self.assertFalse(taunter)
+
+    def test_no_taunt_no_taunter(self):
+        self.assertFalse(self._taunter(PULL)[1])
+
+    def test_an_enemy_met_just_before_the_line_lists_the_combat(self):
+        """The boss hits a player 2 s before the line, and nothing passes
+        between the group and an enemy in the combat: that meeting counts,
+        though the group had hit the boss 100 s before the line, the
+        zone's first meeting."""
+        fights = Engine(BASE + INFOS).feed([
+            hit(4000, 1, 30000, boss(870000)), bite(102000, _player(1, 15000), 4444),
+            *self.QUIET]).fights
+        self.assertEqual(len(fights), 1)
+
+    def test_as_does_an_enemys_cast_at_a_player(self):
+        fights = Engine(BASE + INFOS).feed([
+            hit(4000, 1, 30000, boss(870000)),
+            f"102000,BEGIN_CAST,0,F,102000,{BITE},{boss()},{_player(1)}",
+            *self.QUIET]).fights
+        self.assertEqual(len(fights), 1)
+
+    def test_an_enemy_met_long_before_the_line_does_not(self):
+        fights = Engine(BASE + INFOS).feed([
+            hit(4000, 1, 30000, boss(870000)), bite(80000, _player(1, 15000), 4444),
+            *self.QUIET]).fights
+        self.assertEqual(len(fights), 0)
+
+
 BACK_ON_40 = ('26500,UNIT_ADDED,40,PLAYER,F,3,0,F,2,7,"Third Wheel","@third",1003,50,1800,0,'
               'PLAYER_ALLY,T')
 

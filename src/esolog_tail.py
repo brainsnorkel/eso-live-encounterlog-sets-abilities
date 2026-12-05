@@ -2189,9 +2189,10 @@ class ESOLogAnalyzer(ListenerMixin):
         # them by: the roster moves them with their records (issue #267)
         self.current_encounter.time_dead.begin(entry.timestamp, carried, carried_out)
         self.current_encounter.start_fight_roster()
-        # A combat that never ended is counted from this line: a fight
-        # counts its own star procs (a fight the game cut in two returned
-        # above and keeps its count)
+        # A fight counts its own star procs: those of a combat that never
+        # ended, the one encounter kept here with all it has counted, start
+        # again at this line (a new encounter has none, and a fight the
+        # game cut in two returned above and keeps its count)
         self.current_encounter.star_procs.clear()
         # Whether the group and an enemy met in the moments before the line,
         # since the last fight ended or the zone began (see _note_enemy_met)
@@ -2888,7 +2889,8 @@ class ESOLogAnalyzer(ListenerMixin):
             # A cast between the group and an enemy is a meeting too
             # (see _note_enemy_met); the parser stamps BEGIN_CAST with 0
             if len(entry.fields) > 15 and (self.current_encounter.finalized
-                                           or not self.current_encounter.met_enemy):
+                                           or not self.current_encounter.met_enemy
+                                           or self.current_encounter.located is None):
                 fields = entry.fields
                 self._note_enemy_met(casts.line_time(entry.original_line), fight_opener.CAST, 0,
                                      ability_id, caster_unit_id, fields[5], fields[14], fields[15])
@@ -3234,9 +3236,12 @@ class ESOLogAnalyzer(ListenerMixin):
                 self._feed_opener_event(entry, combat_event_type)
 
             # Whether the group and an enemy met, looked for until they have
-            # in a fight, and always between fights (see _note_enemy_met)
+            # in a fight, and always between fights and before a zone's
+            # first line, where the line asks when they last did (see
+            # _note_enemy_met)
             if len(entry.fields) > 18 and (self.current_encounter.finalized
-                                           or not self.current_encounter.met_enemy):
+                                           or not self.current_encounter.met_enemy
+                                           or self.current_encounter.located is None):
                 fields = entry.fields
                 self._note_enemy_met(entry.timestamp, combat_event_type,
                                      int(fields[3]) if fields[3].isdigit() else 0, fields[6],
@@ -3247,9 +3252,18 @@ class ESOLogAnalyzer(ListenerMixin):
             if (len(entry.fields) > 17
                     and self.current_encounter.player_of(entry.fields[7]) is not None):
                 if combat_event_type == TAUNTED:
-                    self.current_encounter.note_taunt(
-                        self.current_encounter.record_id(entry.fields[7]),
-                        self._cast_abilities.get(entry.fields[5], ""))
+                    enc = self.current_encounter
+                    taunter = enc.record_id(entry.fields[7])
+                    enc.note_taunt(taunter, self._cast_abilities.get(entry.fields[5], ""))
+                    if enc.located is None and not enc.finalized:
+                        # Before a zone's first line the taunt is on no
+                        # fight's row (issue #282), and its player is still
+                        # a taunter for the session, as when that fight was
+                        # built from this encounter: the rules that ask
+                        # whether a tank ever taunts read it (build_issues).
+                        # A taunt before a later fight's line marks no one,
+                        # as before (issue #285)
+                        self.build_issues.note_taunt(self._scribing_player_key(taunter))
                     self._note_taunt_event(entry)
                 else:
                     self._remember_cast(entry.fields[5], entry.fields[6])
@@ -4765,7 +4779,8 @@ class ESOLogAnalyzer(ListenerMixin):
             # Possible build issues (build_issues): the per-fight rules on
             # this build, then the proc sets judged over the session. Any
             # taunt this fight, named or not, marks the player a taunter
-            # for the session first
+            # for the session first (one before a zone's first line did
+            # as it landed, see TAUNTED in _handle_combat_event)
             player_key = self._scribing_player_key(player.unit_id)
             worn = worn_proc_sets(player.gear)
             if not again:

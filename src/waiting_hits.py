@@ -96,10 +96,23 @@ before the pull is dead from its start), the bosses' health (one the group
 killed in the moments before the line is a kill, and a pull starts at the
 health the zone first showed), and the players' pools, which that line
 does not reset, since a role is read from them and a short first fight may
-show a player on no cast. A combat with no BEGIN_COMBAT line (a session
-that opens mid-fight) is still listed from the zone's encounter at its
-END_COMBAT, with all it counted, and the copies go (counted); two lines
-with no END_COMBAT between keep the encounter in hand.
+show a player on no cast (every later line does reset them, issue #287).
+Two more things are asked of the time before that line. A taunt there is
+on no fight's row, and still marks its player a taunter for the session as
+it lands, as when that fight was built from the zone's encounter, so the
+rules that ask whether a tank ever taunts lose nothing; a taunt before a
+later fight's line marks no one, as before (#285). And the group's last
+meeting with an enemy is remembered up to the line, as between two fights:
+the zone's encounter kept only its first, so a combat an enemy opened on
+the group, with nothing between them in it, went unlisted when the group
+had met any enemy earlier in the zone (older than this rule; neither
+changes an entry in the replay below). A zone's first combat of under a
+second is a blip like any other and takes none of the hits before its
+line; the replay has 2, neither with a boss. A combat with no BEGIN_COMBAT
+line (a session that opens mid-fight) is still listed from the zone's
+encounter at its END_COMBAT, with all it counted, and the copies go
+(counted); two lines with no END_COMBAT between keep the encounter in
+hand.
 
 Replayed through 0.47.1 and through this rule (401 split logs, 9,348
 fights): the same fights at the same times and lengths, and neither of
