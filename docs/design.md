@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:3885](../src/esolog_tail.py#L3885)*
+*[src/esolog_tail.py:3926](../src/esolog_tail.py#L3926)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every item of the uptime line), the timeline strip's built-in rows, and
@@ -40,7 +40,7 @@ The game ends and restarts combat in the middle of a fight, most often when the 
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2213](../src/esolog_tail.py#L2213)*
+*[src/esolog_tail.py:2229](../src/esolog_tail.py#L2229)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -52,7 +52,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2244](../src/esolog_tail.py#L2244)*
+*[src/esolog_tail.py:2260](../src/esolog_tail.py#L2260)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -68,7 +68,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2444](../src/esolog_tail.py#L2444)*
+*[src/esolog_tail.py:2467](../src/esolog_tail.py#L2467)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -128,8 +128,9 @@ before the line (see fight_opener). Before this rule such a hit fell on the
 encounter END_COMBAT had closed and published, which nothing builds again
 unless the fight carries on (the engine's COMBAT_RESUME_MS), and
 BEGIN_COMBAT opened a new encounter without it: it was counted in no
-fight. Two fights had them, a zone's first, whose encounter is the zone's
-own and takes every hit from the zone's start, and a fight the game cut in
+fight. Two fights had them: a zone's first, which then kept the encounter
+the zone change made and with it every hit from the zone's start (until
+issue #282, "A zone's first fight" below), and a fight the game cut in
 two, which reopens its encounter with the hits between the two lines.
 Replayed through 0.38.0 and through this rule, 395 split logs (8,765
 fights, January to October 2026) count such hits in 3,831 fights (43.7%),
@@ -155,7 +156,7 @@ BEGIN_COMBAT to END_COMBAT. The DPS graph puts a second before the fight's
 start in its second 0 (damage_stats.per_second), and its running figure
 runs from the first hit, so it ends on the fight's dps. A fight that takes
 hits has met an enemy, and is listed. An enemy hit only before the line is
-one of the fight's, as in a zone's first fight: in the replay the name
+one of the fight's: in the replay the name
 shown (the most damaged enemy) changed in 37 fights, 32 of them without a
 boss, a pull's bosses in 20 (3 fights gained a pull, all "Left"), the
 uptime line's per-enemy items in 23, and a tank's damage-share finding on
@@ -194,6 +195,74 @@ In the replay no such hit came up: the 13 fights that open after a combat
 with no enemy took hits on new enemies only (in Sanity's Edge the next
 pack's Wamasus, units 602 to 626, where the fight before had fought unit
 333).
+
+A zone's first fight (issues #282, #281). A zone change makes an
+encounter, which counts what comes from then on, and until this rule the
+zone's first BEGIN_COMBAT kept it: that fight read every heal, overheal,
+absorb, hit taken, hit dealt, taunt and proc since the zone began over its
+own length, a group buffing up and topping itself up at full health on the
+way to the pull, and a player back on a new unit id before the line left
+their figures under the old one, in the group's totals and on no row. Now
+that line opens a new encounter like any other. Until it the zone's
+encounter credits the group's hits as they come and a copy waits here, and
+the line takes the copies of its last OPENER_WINDOW_MS by the rules above.
+The heals, absorbs, hits on players, taunts and procs before a line are no
+fight's, as they never were before a later fight's (whether a fight should
+take more than the group's hits from those moments is issue #285). Three
+things the zone's encounter saw are no tally and go with the new one,
+there being no fight ended to carry them: the time dead (a player who fell
+before the pull is dead from its start), the bosses' health (one the group
+killed in the moments before the line is a kill, and a pull starts at the
+health the zone first showed), and the players' pools, which that line
+does not reset, since a role is read from them and a short first fight may
+show a player on no cast (every later line does reset them, issue #287).
+Two more things are asked of the time before that line. A taunt there is
+on no fight's row, and still marks its player a taunter for the session as
+it lands, as when that fight was built from the zone's encounter, so the
+rules that ask whether a tank ever taunts lose nothing; a taunt before a
+later fight's line marks no one, as before (#285). And the group's last
+meeting with an enemy is remembered up to the line, as between two fights:
+the zone's encounter kept only its first, so a combat an enemy opened on
+the group, with nothing between them in it, went unlisted when the group
+had met any enemy earlier in the zone (older than this rule; neither
+changes an entry in the replay below). A zone's first combat of under a
+second is a blip like any other and takes none of the hits before its
+line; the replay has 2, neither with a boss. A combat with no BEGIN_COMBAT
+line (a session that opens mid-fight) is still listed from the zone's
+encounter at its END_COMBAT, with all it counted, and the copies go
+(counted); two lines with no END_COMBAT between keep the encounter in
+hand.
+
+Replayed through 0.47.1 and through this rule (401 split logs, 9,348
+fights): the same fights at the same times and lengths, and neither of
+those last two cases comes up. 463 lines found the zone's encounter in
+hand, for 459 listed fights, a median 134 s after the zone's first combat
+line (p90 1,299 s). It held something in 412 of them, and what it held is
+what each fight's encounter lost, to the unit, in all 459: 7.1 M of
+healing, 439.7 M of overheal, 114 k absorbed, 913 k of damage taken and 98
+taunts. On the rows of the 401 entries that changed, healing received
+falls by 4.3% and overheal by 22.8% (0.2% and 1.1% of all fights'); the
+share of a zone's first fight's healing and overheal that came before its
+line was a median 21.6% (p90 68.9%), over a tenth in 294 and over half in
+111. Of the 6.3 M of damage dealt before those lines the fights still take
+5.6 M (87.8%, 1,315 hits in 255 fights): a fight's damage moved in 4, by
+815 k in all, its dps in 4 and its dps time in 3. No pull's verdict moved.
+One role did, a healer by the healing before the line who is a damage
+dealer in the zone's 12 later fights. The rest follows from the rule. In
+115 fights only the kinds of damage moved, a cast that strikes on both
+sides of the line being area on both; the name shown moved in 8, two
+enemies tied for the most damage and the order of the hits deciding; a
+taunt before the line left the row in 89 fights and its mark on the bar in
+8; and the rules on a meal moved on 17 rows, a meal that ran out before
+the fight no longer "ran out" in it (15, 7 of them "no food" now) and one
+eaten before the line no longer hiding that it ran out (2). 16 later
+fights changed: 5 by the kinds of an ability whose session reading such a
+cast changed, and the 11 later fights of one Halls of Fabrication run,
+where a set's only proc came before the first pull and the rule on a set
+that never fires now says so. The 7 lines of #281 (22 players back on a
+new unit id with figures under the old one) had the Healing tab's group
+figure above the sum of its sources, 121,476 against 111,914 in a Sanity's
+Edge fight: both read 110,858 now.
 
 The group fighting on (part 2). END_COMBAT is the logging player's line as
 well: when they die, or step out of combat while the rest of the group
@@ -387,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6106](../src/esolog_tail.py#L6106)*
+*[src/esolog_tail.py:6148](../src/esolog_tail.py#L6148)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -2373,11 +2442,12 @@ rule, player-fights / distinct characters in that survey:
   Brink holders still at no proc when their session ended, five sat beside
   a holder with one or two procs, which two equal holders leave half the
   time. The procs are counted per fight (CombatEncounter.note_star_proc)
-  from the fight's BEGIN_COMBAT: the zone's first encounter is made before
-  the pull and reused, and the procs while the group buffed up are not
-  the fight's. A player key that names a unit only until the zone changes
-  ('unit:<id>') is retired then (BuildIssueTracker.retire_players), so a
-  new player on that unit id inherits none of these records.
+  from the fight's BEGIN_COMBAT: the zone's encounter is made before the
+  pull, and the procs while the group buffed up are not the fight's,
+  whose encounter is a new one (issue #282). A player key that names a
+  unit only until the zone changes ('unit:<id>') is retired then
+  (BuildIssueTracker.retire_players), so a new player on that unit id
+  inherits none of these records.
 - **No tank applied Major Breach** (issue #243, asked for by the
   maintainer beside the default Major Breach rule; 28 of 642 tank rows in
   20 of the fights judged, in the 54-log survey of effect_rules' Major
@@ -2422,7 +2492,7 @@ the weapon lines table. The checks themselves are code.
 
 ### BuildIssueTracker
 
-*[src/build_issues.py:1215](../src/build_issues.py#L1215)*
+*[src/build_issues.py:1216](../src/build_issues.py#L1216)*
 
 The rules judged over a logging session rather than a fight: the
 proc sets that never fire, a second copy of a group buff set or a
@@ -2434,7 +2504,7 @@ instead of counting twice. reset() at BEGIN_LOG.
 
 ### GroupBuffCredit
 
-*[src/build_issues.py:888](../src/build_issues.py#L888)*
+*[src/build_issues.py:889](../src/build_issues.py#L889)*
 
 Whose copy of a group buff set's buff each player had, over time
 (issue #172): the spans of GROUP_BUFF_EFFECT_IDS per (effect, source,
@@ -2724,7 +2794,7 @@ start to its death as forget_unit reported it, or the fight's end.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1067](../src/esolog_tail.py#L1067)*
+*[src/esolog_tail.py:1069](../src/esolog_tail.py#L1069)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group'), and the
@@ -3059,7 +3129,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:742](../src/esolog_tail.py#L742)*
+*[src/esolog_tail.py:744](../src/esolog_tail.py#L744)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -3082,7 +3152,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:889](../src/esolog_tail.py#L889)*
+*[src/esolog_tail.py:891](../src/esolog_tail.py#L891)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -3117,7 +3187,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5302](../src/esolog_tail.py#L5302)*
+*[src/esolog_tail.py:5344](../src/esolog_tail.py#L5344)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -3831,7 +3901,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3449](../src/esolog_tail.py#L3449)*
+*[src/esolog_tail.py:3490](../src/esolog_tail.py#L3490)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
