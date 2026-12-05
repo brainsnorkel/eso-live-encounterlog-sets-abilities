@@ -438,12 +438,13 @@ class TestLinks(InstanceTabTestCase):
         self.assertIsNone(win.history_list.current_entry())
 
     def test_copy_this_instance_copies_its_recap(self):
-        """The instance as Copy session writes it, names through Hide
-        names: a player dead on a wipe is named in its Most time dead."""
+        """The instance as Copy session writes it, in its two forms
+        (session_recap), names through Hide names: a player dead on a wipe
+        is named in its Most time dead, in code for Discord."""
         from PySide6.QtGui import QGuiApplication
 
-        from gui.instance_render import INSTANCE_COPY_HREF
-        from gui.name_mask import NameMask
+        from gui.instance_render import INSTANCE_COPY_HREF, INSTANCE_COPY_PLAIN_HREF
+        from gui.name_mask import DiscordMask, NameMask
         from session_recap import recap_text
         from tests.unit.test_pull_outcome_gui import _recap
         fights = _session()
@@ -453,19 +454,30 @@ class TestLinks(InstanceTabTestCase):
         block = fights[:4]
         win = self._window(*fights)
         self._click(win, HEADER)
-        self.assertIn(INSTANCE_COPY_HREF, self._links(win))
+        links = self._links(win)
+        self.assertEqual([href for href in links if href.startswith("esolog:instance/")],
+                         [INSTANCE_COPY_HREF, INSTANCE_COPY_PLAIN_HREF])
         self._activate(win, INSTANCE_COPY_HREF)
         self.assertEqual(QGuiApplication.clipboard().text(),
-                         recap_text(block, NameMask.for_entries(block, False)))
-        self.assertIn("@other", QGuiApplication.clipboard().text())
+                         recap_text(block, DiscordMask.for_entries(block, False)))
+        self.assertIn("Most time dead: `@other` 40s", QGuiApplication.clipboard().text())
         self.assertTrue(win.statusBar().currentMessage().startswith(
-            "Instance recap copied to clipboard, "))
+            "Instance recap copied to clipboard for Discord, "))
+        self._activate(win, INSTANCE_COPY_PLAIN_HREF)
+        self.assertEqual(QGuiApplication.clipboard().text(),
+                         recap_text(block, NameMask.for_entries(block, False)))
+        self.assertIn("Most time dead: @other 40s", QGuiApplication.clipboard().text())
+        self.assertTrue(win.statusBar().currentMessage().startswith(
+            "Instance recap copied to clipboard as plain text, "))
         win.hide_names_action.setChecked(True)
         self._settle()
-        self._activate(win, INSTANCE_COPY_HREF)
-        text = QGuiApplication.clipboard().text()
-        self.assertEqual(text, recap_text(block, NameMask.for_entries(block, True)))
-        self.assertNotIn("@other", text)
+        for href, mask in ((INSTANCE_COPY_HREF, DiscordMask), (INSTANCE_COPY_PLAIN_HREF, NameMask)):
+            with self.subTest(href):
+                self._activate(win, href)
+                text = QGuiApplication.clipboard().text()
+                self.assertEqual(text, recap_text(block, mask.for_entries(block, True)))
+                self.assertNotIn("@other", text)
+                self.assertNotIn("`", text)  # the one name in it is hidden
 
     def test_the_banner_links_act_on_the_instances_result(self):
         """With another fight of the instance on screen, the page's banner
