@@ -248,11 +248,12 @@ rule, player-fights / distinct characters in that survey:
   Brink holders still at no proc when their session ended, five sat beside
   a holder with one or two procs, which two equal holders leave half the
   time. The procs are counted per fight (CombatEncounter.note_star_proc)
-  from the fight's BEGIN_COMBAT: the zone's first encounter is made before
-  the pull and reused, and the procs while the group buffed up are not
-  the fight's. A player key that names a unit only until the zone changes
-  ('unit:<id>') is retired then (BuildIssueTracker.retire_players), so a
-  new player on that unit id inherits none of these records.
+  from the fight's BEGIN_COMBAT: the zone's encounter is made before the
+  pull, and the procs while the group buffed up are not the fight's,
+  whose encounter is a new one (issue #282). A player key that names a
+  unit only until the zone changes ('unit:<id>') is retired then
+  (BuildIssueTracker.retire_players), so a new player on that unit id
+  inherits none of these records.
 - **No tank applied Major Breach** (issue #243, asked for by the
   maintainer beside the default Major Breach rule; 28 of 642 tank rows in
   20 of the fights judged, in the 54-log survey of effect_rules' Major

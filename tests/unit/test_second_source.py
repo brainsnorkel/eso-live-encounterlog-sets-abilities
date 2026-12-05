@@ -444,9 +444,10 @@ class TestEngine(unittest.TestCase):
              ('second-star', 'Second Enlivening Overflow: 10% of its procs (2 fights)')]])
 
     def test_star_procs_before_the_pull_are_not_the_fights(self):
-        # The zone's first encounter is made before the pull and reused at
-        # BEGIN_COMBAT: twenty procs of @ward2's while the group buffs up
-        # would put it at 21 of 30 if they counted
+        # The zone's encounter is made before the pull and counts as lines
+        # come; the fight's is a new one (issue #282): twenty procs of
+        # @ward2's while the group buffs up would put it at 21 of 30 if
+        # they counted
         before = [_effect(5000 + 10 * n, 'GAINED', '156012', 2, 3) for n in range(20)]
         entries = fights(_session(before, _fight(10000, 100000)))
         self.assertIn(('second-star', 'Second Enlivening Overflow: 10% of its procs (1 fight)'),

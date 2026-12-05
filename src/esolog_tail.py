@@ -604,7 +604,9 @@ class CombatEncounter:
 
         # Where the fight's lines are (fight_locator): what was known as its
         # BEGIN_COMBAT line passed (a FightStart, None for combat that had
-        # none), and its END_COMBAT line's offset in the file read
+        # none and for the encounter a zone change made, which no line has
+        # opened: a zone's first fight is a new one, waiting_hits), and
+        # its END_COMBAT line's offset in the file read
         self.located: Optional[fight_locator.FightStart] = None
         self.end_offset: Optional[int] = None
 
@@ -2086,13 +2088,16 @@ class ESOLogAnalyzer(ListenerMixin):
         # takes their hits before a new fight begins (waiting_hits)
         self._settle_fought_on()
 
-        # A new encounter for this fight, or the one in hand: the zone's
-        # first, which took the hits before the line as they came, or a
-        # combat that never ended. Only a new one takes the waiting hits,
-        # read here, before the kinds index forgets their casts below
-        # (waiting_hits)
+        # A new encounter for this fight, the zone's first too: the one a
+        # zone change made has counted what came since the zone began, the
+        # group buffing up and topping up before the pull, which is no
+        # fight's (issues #282, #281; waiting_hits). Only a combat whose
+        # line came and that never ended keeps the one in hand. A new one
+        # takes the waiting hits, read here, before the kinds index forgets
+        # their casts below
         in_hand = self.current_encounter
-        opened = (in_hand is None or in_hand.finalized
+        before_line = in_hand is not None and not in_hand.finalized and in_hand.located is None
+        opened = (in_hand is None or in_hand.finalized or before_line
                   or bool(in_hand.combat_ended_at and in_hand.players))
         taken = (self.waiting_hits.take(entry.timestamp, self.cast_index.targets_of)
                  if opened else [])
@@ -2132,8 +2137,9 @@ class ESOLogAnalyzer(ListenerMixin):
             carried = self.current_encounter.time_dead.still_dead()
             carried_out = self.current_encounter.time_dead.still_out()
 
-        # Create a new encounter if we don't have one or if the previous one
-        # was finalized (just above, for one that ended unpublished)
+        # Create a new encounter if we don't have one, if the previous one
+        # was finalized (just above, for one that ended unpublished), or if
+        # the one in hand is the zone's, which no line has opened
         if opened:
             # Create new encounter but preserve players and enemies from previous encounter in same zone
             old_players = {}
@@ -2158,10 +2164,21 @@ class ESOLogAnalyzer(ListenerMixin):
             self.current_encounter.pet_ownership = old_pets
             self.current_encounter.companions = old_companions
             self.current_encounter.companion_units = old_companion_units
-
-            # Reset resource tracking for all players for the new encounter
-            for player in self.current_encounter.players.values():
-                player.reset_resources()
+            if before_line:
+                # What the zone's encounter saw before its first line that
+                # is no tally, with no fight ended to carry it: who fell
+                # before the pull, dead from its start (pull_outcome.
+                # TimeDead.begin); how the bosses stood, so one the group
+                # killed in the moments before the line is a kill
+                # (pull_outcome.BossHealth); and the pools a role is read
+                # from, left as they are, since a short first fight may
+                # show a player on no cast
+                self.current_encounter.time_dead = in_hand.time_dead
+                self.current_encounter.boss_health = in_hand.boss_health
+            else:
+                # Reset resource tracking for all players for the new encounter
+                for player in self.current_encounter.players.values():
+                    player.reset_resources()
 
         # Players who left are off the new fight's list; one who came back
         # on a new unit id is keyed by it from here (presence.py). The unit
@@ -2172,14 +2189,13 @@ class ESOLogAnalyzer(ListenerMixin):
         # them by: the roster moves them with their records (issue #267)
         self.current_encounter.time_dead.begin(entry.timestamp, carried, carried_out)
         self.current_encounter.start_fight_roster()
-        # The zone's first encounter is reused here and has counted every
-        # star proc since the zone began: a fight counts its own (a fight
-        # the game cut in two returned above and keeps its count)
+        # A fight counts its own star procs: those of a combat that never
+        # ended, the one encounter kept here with all it has counted, start
+        # again at this line (a new encounter has none, and a fight the
+        # game cut in two returned above and keeps its count)
         self.current_encounter.star_procs.clear()
         # Whether the group and an enemy met in the moments before the line,
-        # since the last fight ended: decided here for the zone's first
-        # encounter too, which is reused and saw every meeting since the
-        # zone began (see _note_enemy_met)
+        # since the last fight ended or the zone began (see _note_enemy_met)
         self.current_encounter.met_enemy = (
             self._enemy_met_at is not None
             and entry.timestamp - self._enemy_met_at <= ENGAGED_ENEMY_MS)
@@ -2270,24 +2286,31 @@ class ESOLogAnalyzer(ListenerMixin):
     def _count_enemy_hit(self, entry: ESOLogEntry, result: str, value: int, source_id: str,
                          target_id: str, enemy: EnemyInfo):
         """A hit of the group's (*source_id*, a player or a player's pet) on
-        the hostile *enemy*, from the COMBAT_EVENT *entry*. In a fight, or
-        in a zone's first encounter before its first line, the encounter
-        counts it. After a listed fight's END_COMBAT its encounter counts
-        the group fighting on its enemies, and every other hit waits for
-        the next fight's line, not on that encounter, whose entry is built
-        again with the hits fought on (waiting_hits). A combat held for want
-        of an enemy has no entry: its encounter counts each hit, and a copy
+        the hostile *enemy*, from the COMBAT_EVENT *entry*. In a fight the
+        encounter counts it. After a listed fight's END_COMBAT its
+        encounter counts the group fighting on its enemies, and every other
+        hit waits for the next fight's line, not on that encounter, whose
+        entry is built again with the hits fought on (waiting_hits). Before
+        a zone's first line there is no fight yet: the hit waits for the
+        line as between two fights, and the zone's encounter counts it too,
+        since a session that opens mid-fight has no line and is listed from
+        that encounter at its END_COMBAT. A combat held for want of an
+        enemy has no entry: its encounter counts each hit, and a copy
         waits."""
         enc = self.current_encounter
         fields = entry.fields
-        if not enc.finalized or (self._last_fight_entry is not None
-                                 and self.waiting_hits.fought_on(enemy, entry.timestamp)):
+        if not enc.finalized:
+            read = self._credit_enemy_hit(enc, entry.timestamp, result, value, source_id,
+                                          target_id, enemy, fields[6], fields[1], fields[5])
+            if enc.located is not None:
+                return  # in a fight
+        elif self._last_fight_entry is None:
+            read = self._credit_enemy_hit(enc, entry.timestamp, result, value, source_id,
+                                          target_id, enemy, fields[6], fields[1], fields[5])
+        elif self.waiting_hits.fought_on(enemy, entry.timestamp):
             self._credit_enemy_hit(enc, entry.timestamp, result, value, source_id, target_id,
                                    enemy, fields[6], fields[1], fields[5])
             return
-        if self._last_fight_entry is None:
-            read = self._credit_enemy_hit(enc, entry.timestamp, result, value, source_id,
-                                          target_id, enemy, fields[6], fields[1], fields[5])
         else:
             read = enc.read_hit(source_id, fields[5], fields[6], self.cast_index)
         if read is not None:
@@ -2585,6 +2608,11 @@ class ESOLogAnalyzer(ListenerMixin):
             self.current_encounter.time_dead.end(entry.timestamp)
             # Immediately display summary and finalize encounter
             self.current_encounter.finalized = True
+            if self.current_encounter.located is None:
+                # Combat with no BEGIN_COMBAT line (a session that opens
+                # mid-fight) counted the group's hits as they came: the
+                # copies kept for a line are no later fight's (waiting_hits)
+                self.waiting_hits.counted()
             if self.current_encounter.met_enemy or self.fight_deaths:
                 # The hits it took at its line count now, unless it was a
                 # blip, and a hit from here on waits for the next line
@@ -2861,7 +2889,8 @@ class ESOLogAnalyzer(ListenerMixin):
             # A cast between the group and an enemy is a meeting too
             # (see _note_enemy_met); the parser stamps BEGIN_CAST with 0
             if len(entry.fields) > 15 and (self.current_encounter.finalized
-                                           or not self.current_encounter.met_enemy):
+                                           or not self.current_encounter.met_enemy
+                                           or self.current_encounter.located is None):
                 fields = entry.fields
                 self._note_enemy_met(casts.line_time(entry.original_line), fight_opener.CAST, 0,
                                      ability_id, caster_unit_id, fields[5], fields[14], fields[15])
@@ -3207,9 +3236,12 @@ class ESOLogAnalyzer(ListenerMixin):
                 self._feed_opener_event(entry, combat_event_type)
 
             # Whether the group and an enemy met, looked for until they have
-            # in a fight, and always between fights (see _note_enemy_met)
+            # in a fight, and always between fights and before a zone's
+            # first line, where the line asks when they last did (see
+            # _note_enemy_met)
             if len(entry.fields) > 18 and (self.current_encounter.finalized
-                                           or not self.current_encounter.met_enemy):
+                                           or not self.current_encounter.met_enemy
+                                           or self.current_encounter.located is None):
                 fields = entry.fields
                 self._note_enemy_met(entry.timestamp, combat_event_type,
                                      int(fields[3]) if fields[3].isdigit() else 0, fields[6],
@@ -3220,9 +3252,18 @@ class ESOLogAnalyzer(ListenerMixin):
             if (len(entry.fields) > 17
                     and self.current_encounter.player_of(entry.fields[7]) is not None):
                 if combat_event_type == TAUNTED:
-                    self.current_encounter.note_taunt(
-                        self.current_encounter.record_id(entry.fields[7]),
-                        self._cast_abilities.get(entry.fields[5], ""))
+                    enc = self.current_encounter
+                    taunter = enc.record_id(entry.fields[7])
+                    enc.note_taunt(taunter, self._cast_abilities.get(entry.fields[5], ""))
+                    if enc.located is None and not enc.finalized:
+                        # Before a zone's first line the taunt is on no
+                        # fight's row (issue #282), and its player is still
+                        # a taunter for the session, as when that fight was
+                        # built from this encounter: the rules that ask
+                        # whether a tank ever taunts read it (build_issues).
+                        # A taunt before a later fight's line marks no one,
+                        # as before (issue #285)
+                        self.build_issues.note_taunt(self._scribing_player_key(taunter))
                     self._note_taunt_event(entry)
                 else:
                     self._remember_cast(entry.fields[5], entry.fields[6])
@@ -4738,7 +4779,8 @@ class ESOLogAnalyzer(ListenerMixin):
             # Possible build issues (build_issues): the per-fight rules on
             # this build, then the proc sets judged over the session. Any
             # taunt this fight, named or not, marks the player a taunter
-            # for the session first
+            # for the session first (one before a zone's first line did
+            # as it landed, see TAUNTED in _handle_combat_event)
             player_key = self._scribing_player_key(player.unit_id)
             worn = worn_proc_sets(player.gear)
             if not again:
