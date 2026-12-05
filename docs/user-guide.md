@@ -524,7 +524,7 @@ Trash: 14 fights, 9:30, 3 deaths
 
 Each boss's [pulls in a row](#fight-history) take one line, with what ended them under it when there were two or more; the trash is a count and a time; build issues are a count, never names. The text is plain lines, which Discord keeps and wraps on a phone. A Discord message holds 2,000 characters: the status bar says how long the copy is, and a long night is pasted in parts. **Hide names** hides the names in it as in Copy fight. **Copy this instance**, on the [Instance tab](#an-instance), copies one instance's paragraph the same way.
 
-**About** shows the version, the project link and the credits.
+**About** shows the version, the project link and the credits. Its **Recent changes…** button lists what the newest 20 releases changed, newest first, with the version you have marked. It reads the changelog that came with the app, so it works offline and ends at your version; what a newer release brings is behind the ⓘ beside the [Update button](#automatic-updates). The list opens on a line for each change; tick **Show details** to read each in full. An issue number opens that issue on GitHub, and the link under the list opens the full changelog there, for releases older than those shown.
 
 ### For Discord or as plain text
 

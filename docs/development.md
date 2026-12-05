@@ -49,6 +49,7 @@ The engine knows nothing about Qt. It reads log lines, tracks the fight, and rep
 | `ability_icons.py` | Icon file names and ESO-Hub link lookups. |
 | `log_archiver.py`, `log_freshness.py` | Archiving an oversized log; the "Last entry" indicator. |
 | `update_check.py`, `autostart.py` | The GitHub release check on the Stable or Beta channel; the start-at-login toggle. |
+| `change_history.py`, `gui/changes_dialog.py` | The bundled `CHANGELOG.md` read into its newest releases, each entry as a headline or in full, and the Recent changes window that About opens on them. |
 | `version.py` | The version number. The only place it is defined. |
 | `casts.py`, `resources.py`, `damage_kinds.py`, `healing_sources.py`, `pen_crit.py`, `build_issues.py`, `set_text.py` | Per player and fight: cast counts and casts per minute; magicka, stamina and ultimate spent and gained; the kinds of damage (direct or over time, area or single target, Martial or Magical); the group's healing and damage shields by who gave them, a shield's absorb credited to its caster; penetration and critical damage against the caps; possible build issues; a set's bonus text and the set behind a Major or Minor buff. |
 | `companions.py`, `presence.py`, `boss_units.py`, `misfortunes.py` | Who is in a fight: companions on rows of their own, group members who leave and come back (on another character too), what a boss is (the game's flag, less the adds that carry it), and the Misfortunes a solo dungeon run was started with. |
