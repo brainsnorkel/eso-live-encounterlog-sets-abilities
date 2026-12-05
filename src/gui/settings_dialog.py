@@ -215,7 +215,9 @@ TEXT_SIZE_HELP = ("The size of all the app's text, its windows and the timeline 
                   f"it a step from any window, {key_text('Ctrl+0')} puts it back to 100%.")
 COLORBLIND_HELP = ("The graph's player lines in a set of colours chosen to stay apart for red-green "
                    "and blue-yellow colour blindness, each player also drawn solid, dashed, dotted "
-                   "or dash-dotted in turn, so lines can be told apart by shape as well as colour.")
+                   "or dash-dotted in turn, so lines can be told apart by shape as well as colour. "
+                   "The positions window's ticked trails take the same colours, every second one "
+                   "a double line.")
 INSTANCE_ART_HELP = ("A strip of the game's loading-screen painting for the instance. Trials and "
                      "arenas have one; anywhere else the header is plain, as it is with this "
                      "off. It is also off while the system is set to high contrast.")

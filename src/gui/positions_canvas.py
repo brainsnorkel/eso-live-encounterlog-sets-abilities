@@ -73,12 +73,35 @@ where marks may stand. The badges and the selected unit's label keep off
 the trail's newest TRAIL_HEAD_RADII radii where the canvas has room, as
 they keep off the marks and the notes.
 
+Ticked units (#302, positions_ticks). The window hands the canvas the
+units the reader follows, each with a colour and a stroke (set_followed).
+Such a unit has its trail whoever is selected, in its colour, over Every
+player's grey and under the selected unit's; its name beside its mark, as
+the selected unit has, with a bar of the trail's colour down the label's
+left edge (the name stays in the ink: six of the eight hues are under
+4.5:1 on the light canvas as text, the amber 2.2:1); and, a player, a mark
+of its own, never a place in a pile, since the reader asked to see that
+one. Its mark is drawn over the others of its kind, and under the kinds
+drawn over that kind: a ticked boss stays under the players who stand on
+it, whose marks and clicks its hexagon would take. Selected as well, it
+keeps its colour: a tick is a colour, whoever is
+selected. The double stroke is the trail again down its middle, DOUBLE_GAP
+of its width, in the canvas's colour, over all but its oldest, thinnest
+stretch (the last quarter of a 10 s trail, what is over 22 s old of the
+whole fight's), which is one line as any trail's is, and only where the
+trail is a solid line: the second pass is solid, and would rub out what
+lies between a gap's dashes. A ticked boss's name,
+drawn beside it already, takes the bar. A ticked add is drawn though Show
+leaves adds out (build_scene's *kept*): the tick is the narrower choice,
+and with adds off the picture then shows the few the reader follows.
+
 Piles. A group stands close, and a marker's radius grows with the text
 size (it must hold '12') while the canvas does not, so numbered players
 whose markers overlap by over a quarter (closer than PILE_SHARE radii)
 are drawn as one badge that lists them: each member's shape and number
 with a short bar of its health, at their mean place, with a dashed line to
-it when the badge had to move. The selected player is never piled. Over
+it when the badge had to move. The selected player is never piled, nor a
+ticked one. Over
 six boss fights this gathered 2 to 61% of the players' seconds at 100%
 text (Chimera's split the most) and 32 to 90% at 200%, where unpiled
 numbers covered each other (the study's critique counted 18 to 82% piled
@@ -263,6 +286,17 @@ GAP_LEAST_PX = 1.5
 TRAIL_DASHES = {trails.DASHED: [3.0, 2.5], trails.DOTTED: [0.01, 2.4]}  # in pen widths
 # The selected trail's newest end that labels and badges keep off, in radii
 TRAIL_HEAD_RADII = 3.0
+# A ticked unit's double stroke (#302): the share of the trail's width its
+# middle is drawn over again in the canvas's colour, and the least width
+# the trail then has, so each of the two lines left is a pixel or more.
+# The oldest taper band is left out: it stays the one thin line every
+# trail ends in. At this width it was the cost of the stroke: along a
+# whole trial fight (235 s, 1,400 points) one doubled trail took 14 ms to
+# paint against a plain one's 0.2, and five of them 71 ms a frame of 33
+DOUBLE_GAP = 0.4
+DOUBLE_LEAST_PX = 3.5
+# The bar of a ticked unit's colour down its label's left edge
+LABEL_BAR_PX = 4
 
 # New colours, keyed {False: light, True: dark}; measured in the module notes
 HOSTILE_COLORS = {False: "#a8322d", True: "#ef6f6c"}
@@ -560,7 +594,7 @@ def glide_state(track, state, t: int):
 
 def build_scene(states, roster: Roster, t: int, selected: str | None = None,
                 shown: dict | None = None, boxes: dict | None = None,
-                glide: bool = False, follow=None) -> Scene:
+                glide: bool = False, follow=None, kept=frozenset()) -> Scene:
     """The Scene of moment *t*: every unit with its last state, where it
     is and how it looks (see the module), the moment's frame and box, and
     the deaths near it. *shown*: the Show menu's marks on or off
@@ -568,7 +602,8 @@ def build_scene(states, roster: Roster, t: int, selected: str | None = None,
     *glide*: while the window plays, each place as glide_state gives it,
     never when paused; *follow*: a positions_trails.FollowView, whose box
     of the moment is the scene's in a frame where the view follows the
-    group."""
+    group; *kept*: the names of the adds drawn though *shown* leaves adds
+    out, the ticked ones (#302)."""
     shown = SHOWN_BY_DEFAULT if shown is None else shown
     boxes = fit_boxes(states) if boxes is None else boxes
     moment = states.moment(t)
@@ -621,7 +656,7 @@ def build_scene(states, roster: Roster, t: int, selected: str | None = None,
                               unit.until_ms if unit is not None else None))
 
     frame = _frame_of([u for u in ordered if u.until is None or t <= u.until], selected)
-    units = tuple(unit._replace(where=_where(unit, frame, shown, t)) for unit in ordered)
+    units = tuple(unit._replace(where=_where(unit, frame, shown, t, kept)) for unit in ordered)
     box = follow.box_at(frame, t) if follow is not None else None
     if box is None:
         box = boxes.get(frame)
@@ -652,9 +687,12 @@ def _frame_of(units, selected) -> int:
     return max(states, key=lambda s: s.t).frame if states else 0
 
 
-def _where(unit: UnitAt, frame: int, shown: dict, t: int) -> str:
+def _where(unit: UnitAt, frame: int, shown: dict, t: int, kept=frozenset()) -> str:
     state = unit.state
-    if unit.mark in shown and not shown[unit.mark]:
+    # *kept* holds the names as a tick keeps them, trimmed
+    # (positions_ticks.identity)
+    if unit.mark in shown and not shown[unit.mark] and not (
+            unit.mark == MARK_ADD and str(unit.name or "").strip() in kept):
         return HIDDEN
     if state is None:
         return NOT_YET
@@ -957,6 +995,14 @@ def marker_icon(mark: str, role: str, side: int, dark: bool, dpr: float = 1.0,
         painter.setPen(_pen(colours["ink"], 1.0))
         painter.setBrush(colours["ink"])
         painter.drawPath(role_path(c, c, r, role))
+    elif mark == MARK_ADD:
+        # The canvas's triangle, pointing up (#302: a picked add has a row)
+        k = side * 0.3
+        color = colours["hostile"] if ink is None else colours["ink"]
+        painter.setPen(_pen(color, 1.0))
+        painter.setBrush(color)
+        painter.drawPolygon(QPolygonF([QPointF(c, c - k * 1.3), QPointF(c + k, c + k),
+                                       QPointF(c - k, c + k)]))
     else:
         painter.setPen(_pen(colours["ink"], 1.2))
         painter.setBrush(Qt.NoBrush)
@@ -1025,6 +1071,7 @@ class PositionsCanvas(QWidget):
         self._trail = (trails.TRAIL_OFF, trails.WHOSE_SELECTED, 0)  # (length, whose, fight start)
         self._keys: dict = {}      # unit key -> track, for the trails' TrailSet
         self._strokes = (None, [])  # (what they were worked out for, trail_strokes)
+        self._followed: dict = {}  # unit key -> positions_ticks.Follow: the ticked units (#302)
         self._overlay = None       # the view's buttons, in the bottom right corner
         self.setFocusPolicy(Qt.NoFocus)
         # Every paint fills the whole canvas first, so the window, the
@@ -1061,6 +1108,19 @@ class PositionsCanvas(QWidget):
         self._trails = trail_set
         self._trail = (length, whose, fight_start)
         self.update()
+
+    def set_followed(self, followed: dict) -> None:
+        """The ticked units (#302): selection key -> how each is drawn (a
+        colour and whether its trail is the double stroke, as
+        positions_ticks.Follow). Each has its trail, its name beside its
+        mark and a mark of its own (see the module)."""
+        followed = dict(followed or {})
+        if followed != self._followed:
+            self._followed = followed
+            self.update()
+
+    def followed(self) -> dict:
+        return dict(self._followed)
 
     def set_overlay(self, widget) -> None:
         """*widget* (the window's zoom and Fit buttons) in the canvas's
@@ -1245,23 +1305,28 @@ class PositionsCanvas(QWidget):
                 y = under.top() - scaled_px(2)
                 pinned = True
             out.append(Placed(unit, QPointF(x, y), pinned, hits.get(unit.mark, max(6.0, r * 0.6))))
+        # The selected unit on top of all. A ticked one (#302) on top of its
+        # own kind only: above every kind, a ticked boss's hexagon covered
+        # the players who stand on it and took their clicks
+        followed = self._followed
         out.sort(key=lambda p: (p.unit.key == scene.selected, _DRAW_ORDER.get(p.unit.mark, 0),
+                                p.unit.key in followed,
                                 p.unit.mark == MARK_PLAYER and p.unit.look != DEAD))
         return out
 
     def layout(self) -> tuple[list, list]:
         """(the units drawn on their own, the piles): numbered players
-        other than the selected one, not pinned, closer than PILE_SHARE
-        radii to another, gathered (with the players near those) into a
-        badge at their mean place, kept inside the canvas and off the
-        badges before it."""
+        other than the selected one and the ticked ones, not pinned,
+        closer than PILE_SHARE radii to another, gathered (with the
+        players near those) into a badge at their mean place, kept inside
+        the canvas and off the badges before it."""
         placed = self.placed()
         if not placed:
             return [], []
         r = self.radius()
         selected = self._scene.selected
         pileable = [item for item in placed if item.unit.mark == MARK_PLAYER and not item.pinned
-                    and item.unit.key != selected]
+                    and item.unit.key != selected and item.unit.key not in self._followed]
         parent = list(range(len(pileable)))
 
         def root(i):
@@ -1339,22 +1404,25 @@ class PositionsCanvas(QWidget):
     # ---- trails (#246) ----
 
     def trail_units(self) -> list:
-        """The drawn units with a trail at the moment, the selected one
-        last (drawn on top): it, and every numbered player under Every
-        player; [] with trails off or none set."""
+        """The drawn units with a trail at the moment, in drawing order:
+        every numbered player under Every player, then the ticked units
+        (#302), then the selected one, on top; [] with trails off or none
+        set."""
         scene = self._scene
         length, whose, _start = self._trail
         if scene is None or self._trails is None or length == trails.TRAIL_OFF:
             return []
-        out, chosen = [], None
+        out, ticked, chosen = [], [], None
         for unit in scene.units:
             if unit.where != DRAWN or unit.state is None:
                 continue
             if unit.key == scene.selected:
                 chosen = unit
+            elif unit.key in self._followed:
+                ticked.append(unit)
             elif whose == trails.WHOSE_EVERY and unit.mark == MARK_PLAYER:
                 out.append(unit)
-        return out + ([chosen] if chosen is not None else [])
+        return out + ticked + ([chosen] if chosen is not None else [])
 
     def trail_strokes(self) -> list:
         """(unit, positions_trails.Stroke) for each of trail_units with a
@@ -1366,7 +1434,8 @@ class PositionsCanvas(QWidget):
             return []
         # Worked out once a moment and view: the layout, the labels and the
         # paint all ask
-        key = (id(scene), scene, at, self.width(), self.height(), self._trail, id(self._trails))
+        key = (id(scene), scene, at, self.width(), self.height(), self._trail, id(self._trails),
+               tuple(self._followed))
         if self._strokes[0] == key:
             return self._strokes[1]
         scale, ox, oy = at
@@ -1417,8 +1486,12 @@ class PositionsCanvas(QWidget):
 
     def _paint_trails(self, painter, colours) -> None:
         """The trails (positions_trails): opaque, tapered, clipped to where
-        the marks may stand, Every player's in the muted ink, the selected
-        unit's in ink, on top."""
+        the marks may stand, Every player's in the muted ink, a ticked
+        unit's in its colour (#302), the selected unit's in ink unless it
+        is ticked, on top. A double stroke is the trail drawn again down
+        its middle in the canvas's colour, where it is a solid line; a
+        gap's dashes and its oldest, thinnest band stay one line (see
+        DOUBLE_LEAST_PX)."""
         strokes = self.trail_strokes()
         if not strokes:
             return
@@ -1431,21 +1504,37 @@ class PositionsCanvas(QWidget):
                                    max(1.0, self.height() - 2 * margin)))
         painter.setTransform(QTransform(scale, 0, 0, scale, ox, oy), True)
         painter.setBrush(Qt.NoBrush)
+
+        def pen_of(colour, width, style=None):
+            pen = QPen(colour, width)
+            pen.setCosmetic(True)
+            pen.setCapStyle(Qt.RoundCap)
+            pen.setJoinStyle(Qt.RoundJoin)
+            if style in TRAIL_DASHES:
+                pen.setDashPattern(TRAIL_DASHES[style])
+            return pen
         for unit, stroke in strokes:
             mine = unit.key == selected
-            colour = colours["ink"] if mine else colours["muted"]
-            widest = (TRAIL_WIDEST_PX if mine else TRAIL_EVERY_WIDEST_PX) * k
+            follow = self._followed.get(unit.key)
+            colour = follow.colour if follow is not None else colours["ink" if mine else "muted"]
+            double = follow is not None and follow.double
+            widest = (TRAIL_WIDEST_PX if mine or follow is not None else TRAIL_EVERY_WIDEST_PX) * k
+            drawn = []
             for (style, band), path in sorted(stroke.paths.items(), key=lambda kv: kv[0][1]):
                 width = trails.width_of(band, widest, TRAIL_THINNEST_PX * k)
                 if style != trails.SOLID:
                     width = max(width, GAP_LEAST_PX * k)
-                pen = QPen(colour, width)
-                pen.setCosmetic(True)
-                pen.setCapStyle(Qt.RoundCap)
-                pen.setJoinStyle(Qt.RoundJoin)
-                if style in TRAIL_DASHES:
-                    pen.setDashPattern(TRAIL_DASHES[style])
-                painter.setPen(pen)
+                # Doubled where the trail is a solid line only: the second
+                # pass is solid, and along a dashed or dotted stretch (a
+                # gap in the log, a teleport) it rubbed a line out of the
+                # grid and the other trails between the dashes
+                if double and band > 0 and style == trails.SOLID:
+                    width = max(width, DOUBLE_LEAST_PX * k)
+                    drawn.append((width, path))
+                painter.setPen(pen_of(colour, width, style))
+                painter.drawPath(path)
+            for width, path in drawn:
+                painter.setPen(pen_of(colours["base"], width * DOUBLE_GAP))
                 painter.drawPath(path)
         painter.restore()
 
@@ -1617,12 +1706,29 @@ class PositionsCanvas(QWidget):
         taken += [box for box, _offset, _text in self.note_lines()]
         taken += self.trail_head_boxes() + self._overlay_taken()
         taken += self._paint_boss_names(painter, colours, singles, r, taken)
-        for item in singles:
+        # Each ticked unit's name (#302), then the selected unit's, on top;
+        # a boss's name is beside it already (_paint_boss_names)
+        for item in self.labelled(singles):
             if item.unit.key == selected:
                 self._paint_unit(painter, colours, item, r, number, small, True)
-                # A boss's name is beside it already (_paint_boss_names)
-                if item.unit.mark != MARK_BOSS:
-                    self._paint_label(painter, colours, item, r, taken)
+                if item.unit.mark == MARK_BOSS:
+                    continue
+            box = self._paint_label(painter, colours, item, r, taken,
+                                    self._followed.get(item.unit.key), item.unit.key == selected)
+            if box is not None:
+                taken.append(box)
+
+    def labelled(self, singles=None) -> list:
+        """The drawn units (Placed) with a name beside them, in painting
+        order: the ticked ones other than bosses (#302), then the selected
+        unit, a boss too (its mark is painted then, its name by
+        _paint_boss_names)."""
+        if singles is None:
+            singles = self.layout()[0] if self._scene is not None else []
+        selected = self._scene.selected if self._scene is not None else None
+        ticked = [item for item in singles if item.unit.key in self._followed
+                  and item.unit.key != selected and item.unit.mark != MARK_BOSS]
+        return ticked + [item for item in singles if item.unit.key == selected]
 
     def message_layout(self) -> tuple[QRectF, Qt.AlignmentFlag]:
         """(the room, the flags) the message is drawn in: centred, or from
@@ -1759,7 +1865,8 @@ class PositionsCanvas(QWidget):
         return self._avoid(boxes[0], taken)
 
     def _paint_boss_names(self, painter, colours, singles, r: float, taken: list) -> list:
-        """Each drawn boss's name beside it, never hidden; the boxes used."""
+        """Each drawn boss's name beside it, never hidden, a ticked one's
+        with the bar of its colour (#302); the boxes used."""
         bold = QFont(self.font())
         bold.setBold(True)
         metrics = QFontMetricsF(bold)
@@ -1769,28 +1876,48 @@ class PositionsCanvas(QWidget):
             if item.unit.mark != MARK_BOSS or not item.unit.name:
                 continue
             text = item.unit.name
-            box = self._place(metrics.horizontalAdvance(text) + scaled_px(8), metrics.height() + 2,
-                              self._extent(item, r), taken + used)
+            follow = self._followed.get(item.unit.key)
+            bar = scaled_px(LABEL_BAR_PX) + 1 if follow is not None else 0
+            box = self._place(metrics.horizontalAdvance(text) + scaled_px(8) + bar,
+                              metrics.height() + 2, self._extent(item, r), taken + used)
             painter.setPen(Qt.NoPen)
             painter.setBrush(colours["base"])
             painter.drawRoundedRect(box, 3, 3)
+            if follow is not None:
+                self._paint_bar(painter, colours, box, follow)
+            painter.setFont(bold)
             painter.setPen(colours["boss"])
-            painter.drawText(box, Qt.AlignCenter, text)
+            painter.drawText(box.adjusted(bar, 0, 0, 0), Qt.AlignCenter, text)
             used.append(box)
         return used
 
-    def _paint_label(self, painter, colours, item: Placed, r: float, taken=()) -> None:
-        """The selected unit's name beside it: through the Hide names mask,
-        a hidden name drawn as '@' and its pixelated stand-in (name_mask),
-        as the pages draw it."""
+    def _paint_bar(self, painter, colours, box: QRectF, follow) -> None:
+        """A ticked unit's colour down a label's left edge (#302), split
+        down its middle for the double stroke, as the trail is."""
+        width = scaled_px(LABEL_BAR_PX)
+        bar = QRectF(box.left() + 1, box.top() + 1, width, box.height() - 2)
+        painter.fillRect(bar, follow.colour)
+        if follow.double:
+            gap = max(1.0, width * DOUBLE_GAP)
+            painter.fillRect(QRectF(bar.center().x() - gap / 2, bar.top(), gap, bar.height()),
+                             colours["base"])
+
+    def _paint_label(self, painter, colours, item: Placed, r: float, taken=(), follow=None,
+                     strong: bool = True) -> QRectF | None:
+        """A unit's name beside it, the selected unit's (*strong*: bold)
+        or a ticked one's (*follow*: with the bar of its colour, #302):
+        through the Hide names mask, a hidden name drawn as '@' and its
+        pixelated stand-in (name_mask), as the pages draw it. The box
+        drawn, None for a unit with no name."""
         name = item.unit.name
         if item.unit.mark == MARK_UNKNOWN or not name:
             name = "Unannounced unit" if item.unit.mark == MARK_UNKNOWN else ""
         if not name:
-            return
+            return None
         bold = QFont(self.font())
-        bold.setBold(True)
+        bold.setBold(bool(strong))
         metrics = QFontMetricsF(bold)
+        bar = scaled_px(LABEL_BAR_PX) + 1 if follow is not None else 0
         before, hidden, after = label_parts(self._names, name)
         image = None
         if hidden:
@@ -1799,7 +1926,7 @@ class PositionsCanvas(QWidget):
                                True, bold, self.devicePixelRatioF())
         image_w = image.width() / image.devicePixelRatio() if image is not None else 0.0
         width = (metrics.horizontalAdvance(before) + image_w + metrics.horizontalAdvance(after)
-                 + scaled_px(10))
+                 + scaled_px(10) + bar)
         height = metrics.height() + 4
         reach = (r * BOSS_SCALE if item.unit.mark == MARK_BOSS else r) + scaled_px(SELECT_GAP_PX) + 2
         around = QRectF(item.point.x() - reach, item.point.y() - reach, 2 * reach, 2 * reach)
@@ -1807,9 +1934,11 @@ class PositionsCanvas(QWidget):
         painter.setPen(_pen(colours["muted"], 1.0))
         painter.setBrush(colours["base"])
         painter.drawRoundedRect(box, 4, 4)
+        if follow is not None:
+            self._paint_bar(painter, colours, box, follow)
         painter.setFont(bold)
         painter.setPen(colours["ink"])
-        x = box.left() + scaled_px(5)
+        x = box.left() + scaled_px(5) + bar
         if before:
             painter.drawText(QRectF(x, box.top(), box.width(), height), Qt.AlignLeft | Qt.AlignVCenter,
                              before)
@@ -1821,6 +1950,7 @@ class PositionsCanvas(QWidget):
         if after:
             painter.drawText(QRectF(x, box.top(), box.width(), height), Qt.AlignLeft | Qt.AlignVCenter,
                              after)
+        return box
 
     def note_lines(self) -> list:
         """The notes' lines as drawn: (box, offset, text), top left."""
