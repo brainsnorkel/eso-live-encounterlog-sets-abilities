@@ -281,7 +281,7 @@ class PlayerInfo:
         self.switched_character: bool = False
         # The latest PLAYER_INFO gave no bars and the ones held are an
         # earlier line's: the game was not holding the member as that combat
-        # started, and they are listed in the fights they act in
+        # started, and they are listed in the fights they take part in
         # (presence.py, "A member the game gives no bars for")
         self.bars_withheld: bool = False
 
@@ -1924,8 +1924,8 @@ class ESOLogAnalyzer(ListenerMixin):
                 # line described is the game not holding them as combat
                 # starts: what the earlier line gave is kept, and until a
                 # line gives bars again they are listed in the fights they
-                # act in (presence.py, "A member the game gives no bars
-                # for", issue #279)
+                # take part in (presence.py, "A member the game gives no
+                # bars for", issue #279)
                 player.bars_withheld = not line_replaces(equipped_ability_names,
                                                          player.equipped_abilities)
                 if not player.bars_withheld:
@@ -1981,6 +1981,9 @@ class ESOLogAnalyzer(ListenerMixin):
                         break
             
             if player_handle:  # Only update if we have a handle
+                # The record's effects, which hold the meal kept for a
+                # member the line gives no bars for, so that it goes with
+                # them into a new zone as their bars' names and gear do
                 self._update_player_session(
                     player_info.unit_id,
                     player_name,
@@ -1988,7 +1991,9 @@ class ESOLogAnalyzer(ListenerMixin):
                     equipped_ability_names,
                     player_info.gear_data,
                     player_class_id,
-                    long_term_effects=list(player_info.ability_ids)
+                    long_term_effects=(list(info_player.long_term_effects)
+                                       if info_player is not None
+                                       else list(player_info.ability_ids))
                 )
                 
 
@@ -4544,12 +4549,14 @@ class ESOLogAnalyzer(ListenerMixin):
         taunts.sort(key=lambda t: (-t['count'], t['name']))
         return taunts
 
-    def _acted_in(self, enc: CombatEncounter, player: PlayerInfo) -> bool:
-        """Whether the player did anything in the fight: damage, theirs or
-        their pets', a heal on another player, or a cast (presence.py, "A
-        member the game gives no bars for")."""
+    def _took_part_in(self, enc: CombatEncounter, player: PlayerInfo) -> bool:
+        """Whether the fight shows the player in it: damage, theirs or
+        their pets', a heal on another player, a cast, or damage they took
+        (presence.py, "A member the game gives no bars for")."""
+        taken = enc.taken.get(player.unit_id)
         return bool(enc.player_damage.get(player.unit_id)
                     or enc.player_healing.get(player.unit_id)
+                    or (taken is not None and taken.total)
                     or self.casts.cast_records(player.unit_id, enc.start_time, enc.end_time))
 
     def _build_fight_entry(self, zone_name: str = None, again: bool = False):
@@ -4644,9 +4651,9 @@ class ESOLogAnalyzer(ListenerMixin):
                     player.switched_character and player.grouped
                     and (player.joined_at is None or player.joined_at <= enc.end_time)):
                 continue
-            # A member the game was not holding as combat started, who did
-            # nothing in the fight, was not in it (presence.py, issue #279)
-            if player.bars_withheld and not self._acted_in(enc, player):
+            # A member the game was not holding as combat started, of whom
+            # the fight shows nothing, was not in it (presence.py, issue #279)
+            if player.bars_withheld and not self._took_part_in(enc, player):
                 continue
             player_damage = enc.player_damage.get(player.unit_id, 0)
             players_with_damage.append((player, player_damage))

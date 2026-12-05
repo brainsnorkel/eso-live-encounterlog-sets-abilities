@@ -100,18 +100,22 @@ second BEGIN_COMBAT came empty. Three rules:
   judged on the meal kept. The same fade on a member whose line has bars
   is read as before, which is issue #309.
 - Until a line gives bars again, the member is listed in the fights they
-  act in: damage, a heal on another player, or a cast
-  (PlayerInfo.bars_withheld, ESOLogAnalyzer._acted_in). In the other 124
-  combats the member neither cast nor hit, and in 92 of them no line names
-  them at all: the game was not holding them because they were not there.
+  take part in: damage, a heal on another player, a cast, or damage they
+  took (PlayerInfo.bars_withheld, ESOLogAnalyzer._took_part_in). In the
+  other 124 combats the member neither cast nor hit. One of them was hit
+  there, and died; in 92 no line names them at all: the game was not
+  holding them because they were not there. What an ally does to a member,
+  a heal or a buff, does not put them in the fight.
 
-Replayed over the 423 split logs (9,729 fights), the rules give 20 rows in
-20 fights, each of a member who acted: 79.9 million damage and 2.0 million
-healing that had no row. Without the rule on the meal eleven of the rows
-carried a finding on it, six "no food" and five "ran out"; with it one
-does, of a member none of whose lines lists a food. Two more rows gain the
-gear a line with bars did not give, and 9,707 fights are the same to the
-last field.
+Replayed over the 423 split logs (9,729 fights), the rules give 22 rows in
+22 fights: 20 of a member who cast, hit or healed (79.9 million damage and
+2.0 million healing that had no row), and 2 of a member who did none of
+that and was hit and killed in the fight, one of them in the first part of
+a fight the game cut in two. Without the rule on the meal eleven of the
+rows carried a finding on it, six "no food" and five "ran out"; with it
+one does, of a member none of whose lines lists a food. Two more rows gain
+the gear a line with bars did not give, and 9,705 fights are the same to
+the last field.
 
 Listing them whatever they did was tried first, since a member whose line
 has bars is listed when they do nothing (1,054 lines of the logs are of a
@@ -127,7 +131,12 @@ them cast or hit in the combat, which is issue #307.
 The session's own record of a player (ESOLogAnalyzer._update_player_session)
 already kept the names of the skills this way, and not the bars' slots: a
 member brought back from it, in a new zone or after leaving, has a row
-whose bars are empty until a line gives them.
+whose bars are empty until a line gives them. It takes the record's
+effects, so the meal kept goes with them. It does not keep that the last
+line gave no bars, so until their next line such a member is listed like
+anyone; that, the row of one whose first hit comes after END_COMBAT while
+the group fights on, and the rates of one the game picks up part-way
+through a fight are issue #311.
 """
 
 

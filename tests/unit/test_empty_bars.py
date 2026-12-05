@@ -5,7 +5,7 @@ The lines have the shape of the real ones (presence.py): the member's unit
 stays in the log, and their PLAYER_INFO has both bars empty, often with no
 gear, and their long-term effects as ever. They keep what an earlier line
 gave, and until a line gives bars again they are listed in the fights they
-act in.
+take part in.
 """
 
 import unittest
@@ -41,6 +41,12 @@ def _hit(ts, unit_id, damage, boss_health_after=9000000):
 def _heal(ts, unit_id, value, target=1):
     return (f"{ts},COMBAT_EVENT,HEAL,MAGIC,1,{value},0,901,{ABILITY},"
             f"{_state(unit_id)},{_state(target)}")
+
+
+def _struck(ts, unit_id, damage):
+    """The boss hits the player."""
+    return (f"{ts},COMBAT_EVENT,DAMAGE,PHYSICAL,1,{damage},0,902,{OTHER_ABILITY},"
+            f"{_boss(9000000)},{_state(unit_id)}")
 
 
 def _cast(ts, unit_id, track=700):
@@ -186,13 +192,38 @@ class TestNoBarsAfterALineWithBars(unittest.TestCase):
         self.assertEqual(row['dps'], 0)
         self.assertEqual(_bars(row), ([str(ABILITY)], [str(ABILITY)]))
 
-    def test_what_is_done_to_them_is_not_acting(self):
-        """A heal on the member, or a cast at them, does not put them in
-        the fight."""
+    def test_what_an_ally_does_to_them_is_not_taking_part(self):
+        """A heal on the member does not put them in the fight."""
         fights = _run(DESCRIBED + _fight(
             40000, 60000, [_info(40001, 1), _no_bars(40001, 2)],
             [_hit(41000, 1, 100000), _heal(42000, 1, 5000, target=2)]))
         self.assertIsNone(_row(fights[1]))
+
+    def test_a_hit_they_take_is_taking_part(self):
+        """One the boss hits was there, whatever they did (one of the 124
+        members who neither cast nor hit was struck, and died)."""
+        fights = _run(DESCRIBED + _fight(
+            40000, 60000, [_info(40001, 1), _no_bars(40001, 2)],
+            [_hit(41000, 1, 100000), _struck(42000, 2, 9000)]))
+        row = _row(fights[1])
+        self.assertIsNotNone(row)
+        self.assertEqual((row['dps'], row['taken']['total']), (0, 9000))
+        self.assertEqual(_bars(row), ([str(ABILITY)], [str(ABILITY)]))
+
+    def test_back_on_a_character_the_session_knows(self):
+        """A member who went to another character and came back: the line
+        with no bars leaves them the session's skills, and they are listed
+        when they take part, as anyone it is written for."""
+        swap = [_added(31000, 5, name="Other Char", character="1003"), _added(32000, 6)]
+        idle = _run(DESCRIBED + swap + _fight(
+            40000, 60000, [_info(40001, 1), _no_bars(40001, 6)], [_hit(41000, 1, 100000)]))
+        self.assertNotIn('6', [p['unit_id'] for p in idle[1].players])
+        fought = _run(DESCRIBED + swap + _fight(
+            40000, 60000, [_info(40001, 1), _no_bars(40001, 6)],
+            [_hit(41000, 1, 100000), _hit(41000, 6, 60000)]))
+        row = next(p for p in fought[1].players if p['unit_id'] == '6')
+        self.assertEqual(row['dps'], 60000.0)
+        self.assertNotIn('no_build', row)
 
     def test_a_cast_before_the_fight_is_not_acting_in_it(self):
         fights = _run(DESCRIBED + [_cast(35000, 2)] + _fight(
@@ -423,6 +454,23 @@ class TestInANewZone(unittest.TestCase):
         self.assertEqual(row['dps'], 60000.0)
         self.assertNotIn('no_build', row)
         self.assertTrue(row['gear'])
+
+    def test_the_meal_kept_goes_with_them(self):
+        """The session's record takes the effects with the meal kept, so a
+        second line with no bars and no food, in the new zone, still has
+        it."""
+        fights = _run(
+            TestTheirMeal.FED_FIRST
+            + _fight(40000, 60000, [_info(40001, 1), _no_bars(40001, 2)], [_hit(41000, 2, 60000)])
+            + ['100000,ZONE_CHANGED,1344,"Dreadsail Reef",VETERAN',
+               LOGGER.replace('2000,', '100500,', 1), _added(100500, 2),
+               BOSS.replace('2500,', '100600,', 1)]
+            + _fight(110000, 130000, [_info(110001, 1), _no_bars(110001, 2, gear='[]')],
+                     [_hit(111000, 2, 60000)]))
+        row = _row(fights[2])
+        self.assertTrue(row['food'])
+        self.assertEqual(row['food'], _row(fights[0])['food'])
+        self.assertNotIn('no-food', [f['rule'] for f in row['build_issues']])
 
 
 if __name__ == '__main__':
