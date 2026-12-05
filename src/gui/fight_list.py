@@ -160,16 +160,14 @@ def run_tooltip(run, hide_names: bool = False) -> str:
     """A run row's hover text: its summary and the details under it."""
     entries = [fight for pull in run for fight in pull]
     names = NameMask.for_entries(entries, hide_names)
-    return "\n".join([run_summary(run)] + run_details(run, names))
+    return "\n".join([run_summary(run)] + run_details(run, names, longest_dead=True))
 
 
 def run_description(run) -> str:
     """What a screen reader hears for a run row: the summary, the first
     deaths and the killers, naming no player."""
     entries = [fight for pull in run for fight in pull]
-    lines = [run_summary(run)] + run_details(run, NameMask.for_entries(entries, True),
-                                             longest_dead=False)
-    return ". ".join(lines)
+    return ". ".join([run_summary(run)] + run_details(run, NameMask.for_entries(entries, True)))
 
 
 def result_row_text(entry) -> str:

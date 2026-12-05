@@ -125,12 +125,12 @@ class TestRecap(unittest.TestCase):
         from pull_outcome import run_details, runs
         night = self._night()
         run = next(run for run in runs(night) if len(run) > 1)
-        self.assertIn("Most time dead: @other 1:30, @me 30s", run_details(run))
+        self.assertIn("Most time dead: @other 1:30, @me 30s", run_details(run, longest_dead=True))
         text = sr.recap_text(night)
         self.assertNotIn("Most time dead", text)
-        self.assertNotIn("1:30", text)
+        self.assertNotIn("@other 1:30", text)
         self.assertEqual([line for line in text.splitlines() if line.startswith("  ")],
-                         ["  " + line for line in run_details(run, longest_dead=False)])
+                         ["  " + line for line in run_details(run)])
 
     def test_hide_names(self):
         """A player is named in a recap only as a killer, through the mask."""

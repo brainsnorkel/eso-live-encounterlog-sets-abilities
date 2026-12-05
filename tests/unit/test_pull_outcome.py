@@ -529,11 +529,14 @@ class TestRuns(unittest.TestCase):
         second = _Entry(_pull(po.WIPE, 70.0), [
             _recap("2", "@other", 3000, "Grievous Pulse", "Lord Falgravn")],
             time_dead={"2": 60_000})
-        lines = po.run_details(po.runs([first, second])[0], _Mask())
+        run = po.runs([first, second])[0]
+        lines = po.run_details(run, _Mask(), longest_dead=True)
         self.assertEqual(lines[0], "First deaths: Grievous Pulse 2")
         self.assertEqual(lines[1], "Killers: Grievous Pulse 2, Sanguine Grasp (Lieutenant Njordal) 1;"
                                    " 67% by Lord Falgravn")
         self.assertEqual(lines[2], "Most time dead: @▒▒ 1:40, @me 1:30")
+        # Only when asked: the hover asks, the recap does not (issue #301)
+        self.assertEqual(po.run_details(run, _Mask()), lines[:2])
 
     def test_hide_names_hides_killers_without_merging_them(self):
         """Two players' kills with one ability stay two killers under Hide
@@ -557,7 +560,7 @@ class TestRuns(unittest.TestCase):
             _recap("6", "anon", 6000, "Claw", "Lord Falgravn")],
             time_dead={"5": 90_000, "6": 40_000})
         fight.players = [{"unit_id": "5", "role": "T", "class_abbr": "DK"}]
-        lines = po.run_details([[fight]], _Mask())
+        lines = po.run_details([[fight]], _Mask(), longest_dead=True)
         self.assertEqual(lines[-1], "Most time dead: anon (T, DK) 1:30, anon 40s")
 
 
