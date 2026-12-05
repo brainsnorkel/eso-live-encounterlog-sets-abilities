@@ -22,6 +22,36 @@ mask, the only names being the run's longest dead; build issues are a
 count, never names, since a recap posted to a channel is the wrong place
 to call players out.
 
+Each copy that names players, Copy fight, Copy session and Copy this
+instance, comes in two forms: for Discord and as plain text. They differ
+in the handles alone. Discord takes a pasted @name for a mention when it
+is also the name of a member of the server, and pings them (the
+maintainer's report of 2026-12-05: "unnecessary pings"); a recap names
+the players longest dead, a fight's copy the whole group. The form for
+Discord writes each handle as inline code, `@name`, which Discord reads
+for no mention; the plain form leaves them as they are, for a paste where
+the backticks would only be noise. The handle is put in code where the name
+is written, by the mask every name of a copy already goes through
+(gui.name_mask.DiscordMask), and not found again in the finished text: a
+handle holds full stops, apostrophes, hyphens and underscores, so where
+one ends in a line of words is a guess. A name Hide names hides stays its
+blocks, which name nobody. The buttons, the keys and the Instance page's
+first link give the form for Discord, where the copies are pasted; the
+plain form is under each button's arrow and the page's second link. The
+positions window's Ctrl+C is left as it was, a table with tabs between
+its cells, which is for a spreadsheet and not for a chat.
+
+Measured over one split log per zone (2026-12-05: 117 logs, 2,295
+fights): the fights' copies held 13,184 handles and the recaps 100, every
+one in code in the form for Discord, which was the plain form to the
+letter once the backticks were taken out. The 232 handles held 30
+underscores, 12 full stops, 10 hyphens and an apostrophe, and no
+backtick; one is still written so that it cannot end its code
+(gui.name_mask.inline_code), a log being a file anyone can write. Nothing
+else in the copies is Markdown to Discord, so nothing else is escaped:
+the one find was an ability's name with underscores inside its words,
+which Discord leaves alone.
+
 The sums in the data the lines come from (2026-11-01, 378 split
 sessions): a median session had 18 fights, 4 boss fights over 3 bosses
 and 15 minutes in combat (p90 44 fights), so a typical recap is under 15
@@ -46,6 +76,13 @@ from trial_result import result_text
 
 TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 DISCORD_LIMIT = 2000  # characters in one Discord message
+# The copy's two forms as the menus and the hover texts say them (see the
+# module)
+FOR_DISCORD = "For Discord"
+AS_PLAIN_TEXT = "As plain text"
+DISCORD_FORM = "each handle as `@name`, so the paste pings nobody"
+PLAIN_FORM = ("the handles as they are: pasted into Discord, a handle that is also a "
+              "member's name there pings them")
 
 
 def start(entry):

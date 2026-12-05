@@ -17,7 +17,7 @@ from PySide6.QtGui import (
     QCursor, QShortcut, QTextCharFormat, QTextCursor,
 )
 from PySide6.QtWidgets import (
-    QFileDialog, QInputDialog, QLabel, QMainWindow,
+    QFileDialog, QInputDialog, QLabel, QMainWindow, QMenu,
     QMessageBox, QProgressBar, QSizePolicy, QSplitter,
     QTextEdit, QToolButton, QVBoxLayout, QWidget,
 )
@@ -69,7 +69,7 @@ from gui.fight_view import FightView, set_reduce_motion
 from gui.group_healing_render import group_healing_tooltips, render_group_healing_html
 from gui.instance_render import instance_tooltips, render_instance_html, run_anchor
 from gui.keys import key_text, sequence
-from gui.name_mask import NameMask
+from gui.name_mask import DiscordMask, NameMask
 from gui.player_window import (
     BUILD_TAB, DAMAGE_TAB, DEATHS_TAB, HEALING_DONE_TAB, PEN_CRIT_TAB, TAKEN_TAB, PlayerWindow,
 )
@@ -85,7 +85,14 @@ import recent_activity
 from recycle_bin import TRASH_NAME
 from session_splits import earlier_split, splits_for
 import review_load
-from session_recap import DISCORD_LIMIT, recap_text
+from session_recap import (
+    AS_PLAIN_TEXT,
+    DISCORD_FORM,
+    DISCORD_LIMIT,
+    FOR_DISCORD,
+    PLAIN_FORM,
+    recap_text,
+)
 import split_retention
 from update_check import CHANNEL_CHOICES, format_release_date, normalize_channel
 from version import __version__
@@ -115,6 +122,13 @@ RETENTION_INTERVAL_MS = 24 * 60 * 60 * 1000
 # How long closing the window waits for a fight re-read's thread to end
 # (see closeEvent): an idle runner closes in 0.4 to 1.4 ms (probed)
 REREAD_CLOSE_S = 1.0
+
+
+def _form_words(plain: bool) -> str:
+    """'for Discord' or 'as plain text': a copy's form (session_recap) in
+    the status bar's line."""
+    text = AS_PLAIN_TEXT if plain else FOR_DISCORD
+    return text[:1].lower() + text[1:]
 
 
 class _RetentionBridge(QObject):
@@ -409,19 +423,30 @@ class MainWindow(QMainWindow):
         self.detail_action.toggled.connect(self._toggle_detail)
         toolbar.addAction(self.detail_action)
 
-        copy_action = QAction("Copy fight", self)
-        copy_action.setShortcut(QKeySequence.Copy)
-        copy_action.triggered.connect(self._copy_current)
-        toolbar.addAction(copy_action)
+        # The two copies, each in two forms (session_recap): the button and
+        # its key give the one for Discord, the button's arrow both
+        self.copy_action = QAction("Copy fight", self)
+        self.copy_action.setShortcut(QKeySequence.Copy)
+        self.copy_action.setToolTip(
+            f"Copy the selected fight as text for Discord, {DISCORD_FORM} "
+            f"({key_text('Ctrl+C')}); the arrow has it as plain text too")
+        self.copy_action.triggered.connect(lambda _=False: self._copy_current())
+        toolbar.addAction(self.copy_action)
+        self.copy_plain_action = self._add_copy_forms(
+            toolbar, self.copy_action, "Ctrl+C", lambda _=False: self._copy_current(plain=True))
 
         # The whole list as a recap for Discord (session_recap, issue #171)
         self.copy_session_action = QAction("Copy session", self)
         self.copy_session_action.setShortcut(sequence("Ctrl+Shift+C"))
         self.copy_session_action.setToolTip(
-            "Copy every fight in the list as a short recap: each boss's pulls, the kills, "
-            f"what ended the pulls ({key_text('Ctrl+Shift+C')})")
-        self.copy_session_action.triggered.connect(self._copy_session)
+            "Copy every fight in the list as a short recap for Discord: each boss's pulls, "
+            f"the kills, what ended the pulls, {DISCORD_FORM} "
+            f"({key_text('Ctrl+Shift+C')}); the arrow has it as plain text too")
+        self.copy_session_action.triggered.connect(lambda _=False: self._copy_session())
         toolbar.addAction(self.copy_session_action)
+        self.copy_session_plain_action = self._add_copy_forms(
+            toolbar, self.copy_session_action, "Ctrl+Shift+C",
+            lambda _=False: self._copy_session(plain=True))
 
         self.graph_action = QAction("DPS graph", self)
         self.graph_action.triggered.connect(self._show_graph)
@@ -2534,14 +2559,15 @@ class MainWindow(QMainWindow):
             tab = BUILD_TAB if player_for(entry, unit_id) is not None else DEATHS_TAB
             self._open_player(unit_id, tab, entry=entry)
 
-    def _copy_instance(self):
+    def _copy_instance(self, plain: bool = False):
         """Copy this instance, on the Instance page: its fights as a recap,
-        as Copy session writes each instance (session_recap)."""
+        as Copy session writes each instance (session_recap), for Discord
+        or (*plain*) as plain text."""
         block = self._instance_block
         if not block or self.history_list.row_of(block[0]) is None:
             self.statusBar().showMessage("That instance is not in the list now", 5000)
             return
-        self._copy_recap(block, "Instance")
+        self._copy_recap(block, "Instance", plain)
 
     def _split_files(self, fights) -> list:
         """The split logs behind *fights* (an instance's, or the run a fight
@@ -3049,32 +3075,60 @@ class MainWindow(QMainWindow):
         redraws when the state changed)."""
         self.hide_names_action.setChecked(bool(self.config.get("privacy.hide_names", False)))
 
-    def _copy_current(self):
+    def _add_copy_forms(self, toolbar, action, keys, plain_slot) -> QAction:
+        """The arrow on *action*'s toolbar button: a menu of the copy's two
+        forms (session_recap), the one for Discord, which the button and
+        *keys* give too, and the plain one, which *plain_slot* makes.
+        Returns the plain form's action."""
+        button = toolbar.widgetForAction(action)
+        menu = QMenu(button)
+        menu.setToolTipsVisible(True)
+        discord = menu.addAction(f"{FOR_DISCORD}\t{key_text(keys)}")
+        discord.setToolTip(DISCORD_FORM[:1].upper() + DISCORD_FORM[1:])
+        discord.triggered.connect(action.trigger)
+        plain = menu.addAction(AS_PLAIN_TEXT)
+        plain.setToolTip(PLAIN_FORM[:1].upper() + PLAIN_FORM[1:])
+        plain.triggered.connect(plain_slot)
+        button.setMenu(menu)
+        button.setPopupMode(QToolButton.MenuButtonPopup)
+        return plain
+
+    def _copy_names(self, fights, plain: bool) -> NameMask:
+        """The names of a copy of *fights* in one of its two forms
+        (session_recap): through the Hide names switch, and for Discord
+        each handle left readable as inline code."""
+        return (NameMask if plain else DiscordMask).for_entries(fights, self._hide_names)
+
+    def _copy_current(self, plain: bool = False):
+        """Copy fight: the selected fight as text, for Discord or (*plain*)
+        as plain text."""
         entry = self.history_list.current_entry()
         if entry is not None:
             QGuiApplication.clipboard().setText(render_plain_text(
                 entry, pen_crit_options=self.config.get("pen_crit") or {},
-                names=self._names_for(entry)))
-            self.statusBar().showMessage("Fight summary copied to clipboard", 3000)
+                names=self._copy_names([entry], plain)))
+            self.statusBar().showMessage(
+                f"Fight summary copied to clipboard {_form_words(plain)}", 3000)
 
-    def _copy_session(self):
+    def _copy_session(self, plain: bool = False):
         """Copy session: every fight of the list, live or under review, as
-        a recap (session_recap), names through the Hide names switch; the
-        status bar says how long it is against a Discord message."""
+        a recap (session_recap), for Discord or (*plain*) as plain text."""
         fights = self._current_fights()
         if not fights:
             self.statusBar().showMessage("No fights to copy", 3000)
             return
-        self._copy_recap(fights, "Session")
+        self._copy_recap(fights, "Session", plain)
 
-    def _copy_recap(self, fights, what):
+    def _copy_recap(self, fights, what, plain: bool = False):
         """*fights* on the clipboard as a recap (session_recap), names
-        through the Hide names switch; the status bar says how long it is
+        through the Hide names switch, for Discord or (*plain*) as plain
+        text; the status bar says how long it is, the form for Discord
         against a Discord message."""
-        text = recap_text(fights, NameMask.for_entries(fights, self._hide_names))
+        text = recap_text(fights, self._copy_names(fights, plain))
         QGuiApplication.clipboard().setText(text)
-        note = f"{what} recap copied to clipboard, {len(text):,} characters"
-        if len(text) > DISCORD_LIMIT:
+        note = (f"{what} recap copied to clipboard {_form_words(plain)}, "
+                f"{len(text):,} characters")
+        if not plain and len(text) > DISCORD_LIMIT:
             note += f": a Discord message takes {DISCORD_LIMIT:,}, so paste it in parts"
         self.statusBar().showMessage(note, 6000)
 

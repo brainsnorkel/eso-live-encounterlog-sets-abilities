@@ -221,7 +221,7 @@ What a shield absorbs is never added to the healing: it is damage that did not l
 The **Instance** tab (Alt+I) sums up the instance the fight on screen belongs to: its group in the [fight list](#fight-history), from the header line down. Click a header, pull or result line of the list for the tab on that instance, a pull line's at that boss. The fight on screen stays when it is in the instance, or for a pull line in that boss's pulls; else the instance's last fight is selected, or that boss's last pull.
 
 - **Art**: for a trial or an arena, a strip of the game's loading-screen painting for the instance across the top of the page, the picture its header carries in the fight list. It is decoration: nothing on it can be clicked, and Settings → Display → *Instance art* turns it off.
-- **Heading**: `Sunspire · Veteran`, when it was fought (the first fight's start to the last one's end), the fights, the group's size and the game version, then **Copy this instance**, which puts the instance on the clipboard as [Copy session](#reviewing-and-copying-fights) writes each one. When the app starts it reads only the log's latest session, so the list's first instance may have begun before it: its heading says so, `Listed from 21:12; any earlier fights are in the previous session's log`.
+- **Heading**: `Sunspire · Veteran`, when it was fought (the first fight's start to the last one's end), the fights, the group's size and the game version, then **Copy this instance** with two links, *for Discord* and *as plain text*, each of which puts the instance on the clipboard as [Copy session](#reviewing-and-copying-fights) writes each one, in that [form](#for-discord-or-as-plain-text). When the app starts it reads only the log's latest session, so the list's first instance may have begun before it: its heading says so, `Listed from 21:12; any earlier fights are in the previous session's log`.
 - **Result**: a completed veteran trial's or arena's result, as on its line in the list, with the [score banner](#the-score-banner) links when one was captured, and under it the instance's [split logs](#the-score-banner) with their *open folder* and *copy path* links. A dungeon, or a run that failed, has no result and lists its split logs alone.
 - **Bosses**: one row for each boss's pulls in a row: the pulls, how they ended (`killed on pull 3, 41s between pulls`, `best 48%`, or one pull's `kill` or `wipe 62%`) with the best earlier kill with this roster from [your fight history](#your-fight-history), the kill's time and boss dps, and the deaths over the pulls. Under two or more pulls, `Pulls: pull 1 (wipe 62%) · pull 2 (wipe 48%) · pull 3 (kill)`: click one for that fight on the Fight tab.
 - **What ended the pulls**: over every pull of the instance, the first death of each pull by ability, the killers with the share the bosses dealt, and the three players longest dead in the pulls (the table below counts the trash too).
@@ -250,8 +250,8 @@ Type in the search field at the right of the tabs, `Find (Ctrl+F)`; Ctrl+F puts 
 | Ctrl+G | On the Events tab: the selected row's moment, marked on the DPS graph |
 | Enter (or a double-click) | On the Events tab, a death's row: that death's recap on the player's Deaths tab |
 | Ctrl+F | Put the cursor in the search field, which searches the tab on screen (opening it when the Find button stands in its place); Enter jumps to the next match, Esc clears |
-| Ctrl+C | Copy fight |
-| Ctrl+Shift+C | Copy session: the whole list as a recap |
+| Ctrl+C | Copy fight, [for Discord](#for-discord-or-as-plain-text) |
+| Ctrl+Shift+C | Copy session: the whole list as a recap, for Discord |
 | Ctrl+H | [Hide names](#hiding-other-players-names) on or off, from any of the app's windows |
 | Ctrl+= (or Ctrl++), Ctrl+- | [Text size](#settings) a step bigger or smaller, from any of the app's windows; saved |
 | Ctrl+0 | Text size back to 100% |
@@ -504,7 +504,7 @@ A compact strip above each fight shows every tracked effect across the fight's l
 
 ![Review mode: a file's fights, with the banner and Back to live](screencaps/review-mode.png)
 
-**Copy fight** (Ctrl+C) puts the selected fight on the clipboard as plain text, names rather than icons, ready for Discord: the header, the tracked effects on one line (`Major Courage:87% … Alkosh:45%`), each player with their dps, shares, effective penetration and critical damage (`— 61.8k / 63.0k (12.4% / 12.1%) · p:18141 cd:119%`), their bars, sets and scribed skills (`Leashing Soul (Druid's Resurgence / Cowardice)`), and for anyone who taunted, what with: `taunted with Inner Rage ×262, Inner Fire ×11`, and last the lines saying who opened the fight and who died first. With [Hide names](#hiding-other-players-names) on, the copy carries `@▒▒▒▒▒▒` in place of every name but yours.
+**Copy fight** (Ctrl+C) puts the selected fight on the clipboard as text, names rather than icons, ready for Discord: the header, the tracked effects on one line (`Major Courage:87% … Alkosh:45%`), each player with their dps, shares, effective penetration and critical damage (`— 61.8k / 63.0k (12.4% / 12.1%) · p:18141 cd:119%`), their bars, sets and scribed skills (`Leashing Soul (Druid's Resurgence / Cowardice)`), and for anyone who taunted, what with: `taunted with Inner Rage ×262, Inner Fire ×11`, and last the lines saying who opened the fight and who died first. With [Hide names](#hiding-other-players-names) on, the copy carries `@▒▒▒▒▒▒` in place of every name but yours.
 
 **Copy session** (Ctrl+Shift+C) puts the whole list on the clipboard as a short recap of the night, for the raid lead's post: every fight in the list, live or under review, one paragraph per instance as the list groups them.
 
@@ -514,7 +514,7 @@ Yandir the Butcher: kill in 1 pull, 1:22, 662.0k boss dps, 1 death
 Lord Falgravn: 13 pulls, killed on pull 13, 9 wipes at 80 to 90%, 44s between pulls, 61 deaths; the kill 3:00, 441.0k boss dps
   First deaths: Grievous Pulse 7, Blood Sunder (Lieutenant Njordal) 3, Instability 2
   Killers: Grievous Pulse 110, Blood Sunder (Lieutenant Njordal) 11, Claw 9; 79% by Lord Falgravn
-  Most time dead: @dps 4:45, @healer 3:01, @tank 2:13
+  Most time dead: `@dps` 4:45, `@healer` 3:01, `@tank` 2:13
 Trash: 14 fights, 9:30, 3 deaths
 ⓘ 3 players with possible build issues
 ✓ Kyne's Aegis vet · Vitality 30/36 · 153,117 · 1:12:40
@@ -523,6 +523,15 @@ Trash: 14 fights, 9:30, 3 deaths
 Each boss's [pulls in a row](#fight-history) take one line, with what ended them under it when there were two or more; the trash is a count and a time; build issues are a count, never names. The text is plain lines, which Discord keeps and wraps on a phone. A Discord message holds 2,000 characters: the status bar says how long the copy is, and a long night is pasted in parts. **Hide names** hides the names in it as in Copy fight. **Copy this instance**, on the [Instance tab](#an-instance), copies one instance's paragraph the same way.
 
 **About** shows the version, the project link and the credits.
+
+### For Discord or as plain text
+
+Copy fight, Copy session and Copy this instance each come in two forms, which differ in the handles alone:
+
+- **For Discord** writes each handle as `` `@name` ``, which Discord shows in a grey box and reads as no mention. Left as it is, a handle that is also the name of a member of the server is a mention to Discord, and pings them. This is the form the buttons, Ctrl+C and Ctrl+Shift+C give.
+- **As plain text** leaves the handles as they are, for a paste where the backticks would only be noise: a text file, a spreadsheet, a forum post.
+
+The arrow beside **Copy fight** and **Copy session** opens a menu with both forms; on the Instance tab the two are links after *Copy this instance*. The status bar says which form went to the clipboard, and measures the one for Discord against a Discord message. A name that [Hide names](#hiding-other-players-names) hides is `@▒▒▒▒▒▒` in both forms. The positions window's Ctrl+C is not one of these copies: its table has tabs between the cells, for a spreadsheet, and its handles are as they are.
 
 ## Your fight history
 
