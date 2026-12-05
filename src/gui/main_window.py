@@ -4,6 +4,7 @@ settings, manual archive, and the freshness status bar.
 """
 
 import base64
+import os
 import sys
 import weakref
 from datetime import datetime
@@ -480,9 +481,32 @@ class MainWindow(QMainWindow):
 
         toolbar.addSeparator()
 
-        review_action = QAction("Open log for review…", self)
-        review_action.triggered.connect(self._open_review_dialog)
-        toolbar.addAction(review_action)
+        # Open log for review (issue #300): a menu of the newest split logs,
+        # made again each time it opens, then Open log file… for the file
+        # dialog (recent_activity). The whole button opens the menu; Ctrl+O
+        # opens it from the keyboard, which reaches no toolbar button. A
+        # row carries its path in its data, read by one bound method: no
+        # lambda per row to keep the window alive (see the copies above)
+        self.review_menu = QMenu(self)
+        self.review_menu.setToolTipsVisible(True)
+        self.review_menu.aboutToShow.connect(self._fill_review_menu)
+        self.review_menu.triggered.connect(self._on_review_menu_triggered)
+        self.review_file_action = QAction("Open log file…", self)
+        self.review_file_action.setToolTip(
+            "Any log file, a split, a zipped split or an Encounter-*.zip archive")
+        self.review_file_action.triggered.connect(self._open_review_dialog)
+        self.review_action = QAction("Open log for review…", self)
+        self.review_action.setShortcut(sequence("Ctrl+O"))
+        self.review_action.setToolTip(
+            f"Review one of the newest split logs, or open any log file ({key_text('Ctrl+O')}); "
+            "live monitoring carries on underneath")
+        self.review_action.setMenu(self.review_menu)
+        # Only Ctrl+O triggers the action: a click on the button opens the
+        # menu without triggering it (InstantPopup, below)
+        self.review_action.triggered.connect(self._popup_review_menu)
+        toolbar.addAction(self.review_action)
+        self.review_button = toolbar.widgetForAction(self.review_action)
+        self.review_button.setPopupMode(QToolButton.InstantPopup)
 
         self.back_to_live_action = QAction("Back to live", self)
         self.back_to_live_action.triggered.connect(self._exit_review)
@@ -3328,11 +3352,86 @@ class MainWindow(QMainWindow):
         # dialog's Qt objects there aborted the app (settings crash, 0.6.7)
         dialog.deleteLater()
 
+    def _fill_review_menu(self):
+        """The toolbar's Open log for review menu, made again each time it
+        opens (issue #300, recent_activity): the MENU_COUNT newest split
+        logs, newest session first, each its name and when its session
+        began, its path in its data and, through _shown_path, on its hover;
+        then Open log file…, alone when there is no split to list. The
+        folder is _review_folder's, as for the dialog."""
+        menu = self.review_menu
+        menu.clear()  # deletes the rows, which the menu owns; not the file action
+        splits = recent_activity.recent_splits(self._review_folder())
+        for split in splits[:recent_activity.MENU_COUNT]:
+            when = recent_activity.format_when(recent_activity.split_time(split))
+            # A tab puts the time in the menu's second column, where the
+            # rows' times line up. The windows11 style leaves next to no
+            # gap before that column, so the time starts with two em
+            # spaces (a trailing space on the name is not measured). '&'
+            # would mark a mnemonic
+            row = menu.addAction(f"{recent_activity.split_label(split)}\t\u2003\u2003{when}"
+                                 f"{' · zipped' if split.zipped else ''}".replace("&", "&&"))
+            row.setData(str(split.path))
+            row.setToolTip(f"Open {self._shown_path(split.path)} for review")
+        if splits:
+            menu.addSeparator()
+        menu.addAction(self.review_file_action)
+
+    def _on_review_menu_triggered(self, action):
+        """A row of the Open log for review menu: a review of its split.
+        Open log file… carries no path and runs its own slot. The split
+        retention job may have zipped the split since the menu opened,
+        then its zip is opened (split_retention.zip_split puts it beside
+        the log, its name plus .zip), or deleted it, then the status bar
+        says so rather than the review failing on a missing file."""
+        path = action.data()
+        if not path:
+            return
+        # os.path.exists is False on any error, where Path.exists raises
+        # some (a share that has gone): then the file is as good as gone
+        if not os.path.exists(path):
+            if os.path.exists(path + ".zip"):
+                path += ".zip"
+            else:
+                self.statusBar().showMessage(
+                    f"{self._shown_path(path)} is gone: zipped or deleted since the list "
+                    f"was made", 8000)
+                return
+        self._request_review_of(path)
+
+    def _popup_review_menu(self, _checked: bool = False):
+        """Ctrl+O: the Open log for review menu under its button, or at
+        the toolbar's left end when the button is in the toolbar's
+        overflow (a narrow window, a large text size)."""
+        button = self.review_button
+        if button is not None and button.isVisible():
+            at = button.mapToGlobal(button.rect().bottomLeft())
+        else:
+            at = self.mapToGlobal(self.centralWidget().geometry().topLeft())
+        self.review_menu.popup(at)
+
+    def _review_folder(self):
+        """The split folder the Open log for review menu lists and its file
+        dialog opens in: the one set, else the log's own (the splitter's
+        rule, split_retention.split_folder), the log as _known_log knows
+        it. The log is looked for once, where _split_folder(None) would
+        look again, and on Windows a look walks the Logs folder."""
+        return split_retention.split_folder(self.config.get("split.dir") or "",
+                                            self._known_log())
+
     def _open_review_dialog(self):
-        start_dir = str(Path(self.config.get("split.dir")
-                             or self.config.get("log_path") or Path.home()).parent)
+        """Open log file…: the file dialog, opening in the split folder
+        (_review_folder, as the menu above it lists), else the home
+        folder. With a split folder set in Settings it opened in the
+        folder above that one until issue #300."""
+        folder = self._review_folder()
+        try:
+            if folder is None or not folder.is_dir():
+                folder = Path.home()
+        except OSError:  # a drive that is gone or refuses the look
+            folder = Path.home()
         path, _ = QFileDialog.getOpenFileName(
-            self, "Open encounter log for review", start_dir,
+            self, "Open encounter log for review", str(folder),
             "Encounter logs (*.log *.zip);;All files (*)")
         if path:
             self._request_review_of(path)

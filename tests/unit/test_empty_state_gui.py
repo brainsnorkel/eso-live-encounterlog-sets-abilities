@@ -467,6 +467,261 @@ class TestEmptyPane(EmptyStateTestCase):
             win.close()
 
 
+GAP = '\u2003\u2003'  # two em spaces before a menu row's time
+
+
+def _wait_for(predicate, timeout_ms: int = 2000) -> bool:
+    """Pump events until *predicate* holds, at most *timeout_ms*; whether
+    it held (PySide's QTest has no qWaitFor)."""
+    from PySide6.QtTest import QTest
+    for _ in range(timeout_ms // 10):
+        if predicate():
+            return True
+        QTest.qWait(10)
+    return bool(predicate())
+
+
+@unittest.skipUnless(HAVE_QT, 'PySide6 not installed')
+class TestReviewMenu(EmptyStateTestCase):
+    """The toolbar's Open log for review (issue #300): the newest split
+    logs, then Open log file… for the dialog."""
+
+    def _menu(self, win):
+        """The menu's actions as it opens: rows (a path in their data), a
+        separator, the file action."""
+        win.review_menu.aboutToShow.emit()
+        return win.review_menu.actions()
+
+    def _rows(self, win):
+        return [action for action in self._menu(win) if action.data()]
+
+    def _requests(self, win):
+        # Only the request is under test: no review runs
+        win.request_review.disconnect(win._start_review)
+        requests = []
+        win.request_review.connect(lambda p, m: requests.append((p, m)))
+        return requests
+
+    def _evenings(self, count):
+        """*count* splits, one an evening from 1 Nov 2026, the oldest
+        written last (the splitter writes some old sessions out again long
+        after: issue #85), so file time and session disagree."""
+        paths = []
+        for day in range(1, count + 1):
+            paths.append(_file(self.splits / f'2611{day:02d}200000-Sunspire-vet.log',
+                               datetime(2026, 11, day, 23, 0)))
+        os.utime(paths[0], (datetime(2026, 12, 5).timestamp(),) * 2)
+        return paths
+
+    def test_the_rows_are_the_ten_newest_sessions_then_the_file_dialog(self):
+        from PySide6.QtWidgets import QToolButton
+
+        from recent_activity import MENU_COUNT
+        paths = self._evenings(12)
+        win = self._window()
+        try:
+            self.assertEqual(win.review_button.popupMode(), QToolButton.InstantPopup)
+            self.assertIs(win.review_action.menu(), win.review_menu)
+            actions = self._menu(win)
+            rows = [action for action in actions if action.data()]
+            self.assertEqual(MENU_COUNT, 10)
+            # Newest session first, the one written last not among them
+            self.assertEqual([row.data() for row in rows],
+                             [str(path) for path in reversed(paths[2:])])
+            # The time in the menu's second column, after a gap
+            self.assertEqual(rows[0].text(), f'Sunspire · Veteran\t{GAP}12 Nov 2026, 20:00')
+            self.assertEqual(rows[0].toolTip(), f'Open {paths[-1]} for review')
+            self.assertTrue(actions[-2].isSeparator())
+            self.assertIs(actions[-1], win.review_file_action)
+            self.assertEqual(win.review_file_action.text(), 'Open log file…')
+            # Made again at each opening: a split written since is on it
+            newest = _file(self.splits / '261113200000-Rockgrove.log', datetime(2026, 11, 13, 22))
+            rows = self._rows(win)
+            self.assertEqual(len(rows), 10)
+            self.assertEqual((rows[0].data(), rows[0].text()),
+                             (str(newest), f'Rockgrove\t{GAP}13 Nov 2026, 20:00'))
+        finally:
+            win.close()
+
+    def test_the_page_and_the_menu_name_a_split_alike(self):
+        plain, zipped = self._split_files()
+        win = self._window()
+        try:
+            texts = {row.data(): row.text() for row in self._rows(win)}
+            # The temp split still waiting for its zone is not listed
+            self.assertEqual(len(texts), 3)
+            self.assertEqual(texts[str(plain)], f'Lucent Citadel · Veteran\t{GAP}2 Nov 2026, 19:54')
+            self.assertEqual(texts[str(zipped)],
+                             f'Moon Hunter Keep\t{GAP}31 Oct 2026, 20:51 · zipped')
+            win._on_monitoring_started(str(self.log))
+            self.assertIn('Lucent Citadel · Veteran', win._last_placeholder)
+        finally:
+            win.close()
+
+    def test_a_row_requests_its_review_and_the_last_entry_opens_the_dialog(self):
+        from unittest import mock
+        plain, zipped = self._split_files()
+        win = self._window()
+        try:
+            requests = self._requests(win)
+            rows = {row.data(): row for row in self._rows(win)}
+            rows[str(plain)].trigger()
+            # A zipped split opens as its one log, as from the pane
+            rows[str(zipped)].trigger()
+            self.assertEqual(requests, [(str(plain), ''), (str(zipped), '')])
+            self.assertTrue(win.statusBar().currentMessage().startswith('Loading '))
+            with mock.patch('gui.main_window.QFileDialog.getOpenFileName',
+                            return_value=('', '')) as chooser:
+                self._menu(win)[-1].trigger()
+            chooser.assert_called_once()
+            self.assertEqual(len(requests), 2)
+        finally:
+            win.close()
+
+    def test_with_no_split_the_menu_is_the_file_dialog_alone(self):
+        self.config.set('split.dir', str(self.dir / 'not-there'))
+        win = self._window()
+        try:
+            self.assertEqual(self._menu(win), [win.review_file_action])
+        finally:
+            win.close()
+
+    def test_the_dialog_opens_in_the_split_folder(self):
+        """The split folder set, else the log's own, else home: it took the
+        folder above the split folder until issue #300."""
+        from unittest import mock
+        win = self._window()
+        try:
+            for split_dir, expected in ((str(self.splits), self.splits), ('', self.dir),
+                                        (str(self.dir / 'not-there'), Path.home())):
+                with self.subTest(split_dir=split_dir):
+                    self.config.set('split.dir', split_dir)
+                    with mock.patch('gui.main_window.QFileDialog.getOpenFileName',
+                                    return_value=('', '')) as chooser:
+                        win._open_review_dialog()
+                    self.assertEqual(chooser.call_args[0][2], str(expected))
+        finally:
+            win.close()
+
+    def test_with_nothing_set_the_menu_and_its_dialog_share_the_found_log_folder(self):
+        """A first run: no log and no split folder in Settings, the engine
+        not yet reporting its log. The menu lists the splits beside the
+        log the app finds, the dialog under it opens there too, and the
+        log is looked for once per opening (on Windows a look walks the
+        Logs folder)."""
+        from unittest import mock
+        split = _file(self.dir / '261102195454-Lucent-Citadel-vet.log', datetime(2026, 11, 2, 23))
+        self.config.set('log_path', '')
+        self.config.set('split.dir', '')
+        win = self._window()
+        try:
+            _ensure_app().processEvents()  # the stopped engine's last signals
+            win._log_path = win._empty_expected = None
+            with mock.patch('split_retention.resolve_log', return_value=self.log) as found:
+                self.assertEqual([row.data() for row in self._rows(win)], [str(split)])
+                self.assertEqual(found.call_count, 1)
+                with mock.patch('gui.main_window.QFileDialog.getOpenFileName',
+                                return_value=('', '')) as chooser:
+                    win.review_file_action.trigger()
+                self.assertEqual(chooser.call_args[0][2], str(self.dir))
+            # No log found: one look, not one for the log and another for
+            # its folder, and the menu is the dialog alone
+            with mock.patch('split_retention.resolve_log', return_value=None) as found:
+                self.assertEqual(self._menu(win), [win.review_file_action])
+                self.assertEqual(found.call_count, 1)
+        finally:
+            win.close()
+
+    def test_hide_names_leaves_a_rows_hover_its_file_name(self):
+        """A path names the Windows user (issue #194): under Hide names the
+        hover is the file's name alone, as the status bar's is."""
+        plain, _zipped = self._split_files()
+        win = self._window()
+        try:
+            win.hide_names_action.setChecked(True)
+            rows = {row.data(): row for row in self._rows(win)}
+            self.assertEqual(rows[str(plain)].toolTip(), f'Open {plain.name} for review')
+        finally:
+            win.close()
+
+    def test_ctrl_o_opens_the_menu(self):
+        from unittest import mock
+
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+
+        from gui.keys import key_text, sequence
+        self._split_files()
+        win = self._window()
+        try:
+            self.assertEqual(win.review_action.shortcut(), sequence('Ctrl+O'))
+            # As this platform writes it: ⌘O on macOS
+            self.assertIn(f"({key_text('Ctrl+O')})", win.review_action.toolTip())
+            # Wide enough for the whole toolbar (a small window puts the
+            # button in its overflow)
+            win.resize(1600, 800)
+            win.show()
+            self.assertTrue(QTest.qWaitForWindowExposed(win))
+            win.activateWindow()
+            self.assertTrue(QTest.qWaitForWindowActive(win))
+            button = win.review_button
+            self.assertTrue(_wait_for(button.isVisible))
+            win.history_list.setFocus()
+            combo = sequence('Ctrl+O')[0]
+            # Where it opens, before Qt keeps it on the screen (the
+            # offscreen one is 800 px wide): under its button, which is
+            # well to the right of the window's body
+            body = win.mapToGlobal(win.centralWidget().geometry().topLeft())
+            under = button.mapToGlobal(button.rect().bottomLeft())
+            self.assertGreater(under.x() - body.x(), 100)
+            with mock.patch.object(win.review_menu, 'popup') as popup:
+                QTest.keyClick(win.history_list, combo.key(), combo.keyboardModifiers())
+            popup.assert_called_once_with(under)
+            # In the toolbar's overflow, in a narrow window: at the top left
+            # of the window's body
+            win.resize(300, 600)
+            self.assertTrue(_wait_for(lambda: not button.isVisible()))
+            self.assertTrue(win.isActiveWindow())
+            body = win.mapToGlobal(win.centralWidget().geometry().topLeft())
+            self.assertNotEqual(body, QPoint())
+            with mock.patch.object(win.review_menu, 'popup') as popup:
+                QTest.keyClick(win.history_list, combo.key(), combo.keyboardModifiers())
+            popup.assert_called_once_with(body)
+            # And it opens, filled. Last: the offscreen platform does not
+            # make the window active again after a real popup
+            QTest.keyClick(win.history_list, combo.key(), combo.keyboardModifiers())
+            self.assertTrue(win.review_menu.isVisible())
+            self.assertEqual(len([a for a in win.review_menu.actions() if a.data()]), 3)
+            win.review_menu.close()
+        finally:
+            win.close()
+
+    def test_a_split_zipped_or_deleted_since_the_menu_opened(self):
+        """The retention job zips or deletes an old split while the menu is
+        open: a zipped one opens from its zip, a deleted one is answered in
+        the status bar, not by a review failing on a missing file."""
+        import split_retention
+        plain, zipped = self._split_files()
+        win = self._window()
+        try:
+            requests = self._requests(win)
+            rows = {row.data(): row for row in self._rows(win)}
+            split_retention.zip_split(plain)
+            self.assertFalse(plain.exists())
+            rows[str(plain)].trigger()
+            self.assertEqual(requests, [(str(plain) + '.zip', '')])
+            zipped.unlink()
+            rows[str(zipped)].trigger()
+            self.assertEqual(len(requests), 1)
+            self.assertEqual(win.statusBar().currentMessage(),
+                             f'{zipped} is gone: zipped or deleted since the list was made')
+            win.hide_names_action.setChecked(True)
+            rows[str(zipped)].trigger()
+            self.assertTrue(win.statusBar().currentMessage().startswith(f'{zipped.name} is gone'))
+        finally:
+            win.close()
+
+
 @unittest.skipUnless(HAVE_QT, 'PySide6 not installed')
 class TestEmptyPageText(unittest.TestCase):
     """The page's text alone (gui.activity_render), with no window."""
