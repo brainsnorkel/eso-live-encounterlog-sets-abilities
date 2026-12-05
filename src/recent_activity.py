@@ -29,6 +29,19 @@ that stamp, not by file time: the splitter writes some old sessions out
 again long after they were played (issue #85; 433 of 899 files in the
 maintainer's folder were more than two days off), and by file time an old
 evening would head the list.
+
+The toolbar's Open log for review (issue #300) is a menu of the newest
+splits, MENU_COUNT of them, with Open log file… under them for the file
+dialog. The pane above goes as soon as a fight is listed, which is when a
+second log is most often wanted, and the dialog alone meant finding last
+night's run by file name in a folder of hundreds (439 on the maintainer's
+machine, 2026-12-05). The menu is made again each time it opens: a scan is
+a listing, as here, and a list made at start-up would miss the split
+written five minutes ago. Splits only, as the maintainer asked: archives
+are rare, months long, and reached through the dialog. Ten, a constant and
+not a setting, is about a week of evenings. A row is the split's name as
+the pane writes it (split_label), then when its session began; the zone
+comes first so that the dates line up in the menu's second column.
 """
 
 import os
@@ -41,6 +54,8 @@ from split_retention import SplitFile, scan_splits
 
 # How many of each the pane lists
 RECENT_COUNT = 5
+# How many splits the toolbar's Open log for review menu lists (see the module)
+MENU_COUNT = 10
 
 _STAMP_FORMAT = "%y%m%d%H%M%S"
 _ARCHIVE_NAME = re.compile(r"^Encounter-(\d{12})(?:-\d+)?\.zip$")
@@ -140,6 +155,12 @@ def recent_splits(folder: Path | None) -> list[SplitFile]:
 def split_time(split: SplitFile) -> datetime:
     """The session's start, from the split's name."""
     return datetime.strptime(split.stamp, _STAMP_FORMAT)
+
+
+def split_label(split: SplitFile) -> str:
+    """'Lucent Citadel · Veteran': a split as the pane and the toolbar's
+    menu name it, its zone and its difficulty."""
+    return split.zone + (" · Veteran" if split.vet else "")
 
 
 def scan(archive_dir: Path | None, split_dir: Path | None,
