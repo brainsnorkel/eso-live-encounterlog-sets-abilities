@@ -48,7 +48,7 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date
 from typing import Optional
 
 GITHUB_REPO = "brainsnorkel/eso-live-encounterlog-sets-abilities"
@@ -190,13 +190,24 @@ def newest_release(releases, platform: Optional[str] = None,
     return best
 
 
+_MONTHS = ("January", "February", "March", "April", "May", "June", "July",
+           "August", "September", "October", "November", "December")
+
+
 def format_release_date(published: str) -> str:
-    """'2026-10-26T00:23:57Z' -> '26 October 2026'; '' when unreadable."""
+    """'2026-10-26T00:23:57Z' -> '26 October 2026'; '' when unreadable.
+    The month is named from a list here, not by strftime, which follows
+    the process locale, and Qt sets that from the environment on Linux
+    and macOS as the application starts: in an app that is in English the
+    date would read 'Dezember' on a German system. The date is read
+    without strptime for the same reason: under a locale it cannot make
+    sense of (Windows' 'de-DE' as LC_TIME) it raises for every date, and
+    the release would show none."""
     try:
-        day = datetime.strptime((published or "")[:10], "%Y-%m-%d")
+        day = date.fromisoformat((published or "")[:10])
     except ValueError:
         return ""
-    return f"{day.day} {day.strftime('%B %Y')}"
+    return f"{day.day} {_MONTHS[day.month - 1]} {day.year}"
 
 
 def changelog_url(tag: str) -> str:

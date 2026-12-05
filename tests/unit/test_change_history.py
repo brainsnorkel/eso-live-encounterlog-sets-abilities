@@ -126,6 +126,14 @@ class TestHeadline(unittest.TestCase):
         self.assertEqual(headline('Reads `Encounter.log: 3` at 0.5 s steps. Then stops.'),
                          'Reads `Encounter.log: 3` at 0.5 s steps')
 
+    def test_an_abbreviations_full_stop_ends_nothing(self):
+        self.assertEqual(headline('Fixes e.g. the first case of many. Second sentence.'),
+                         'Fixes e.g. the first case of many')
+        self.assertEqual(headline('Reads e.g. `Encounter.log` as before. Then stops.'),
+                         'Reads e.g. `Encounter.log` as before')
+        self.assertEqual(headline('See [the guide. Part 2](https://example.com/g) for more. End.'),
+                         'See [the guide. Part 2](https://example.com/g) for more')
+
     def test_a_long_first_sentence_is_cut_at_a_word(self):
         text = 'The window ' + 'keeps going on and on ' * 12 + 'until it ends.'
         cut = headline(text)
@@ -159,29 +167,59 @@ class TestLinkIssues(unittest.TestCase):
     def test_what_is_no_issue_number_is_left_alone(self):
         for text in ('Set#12 by name', 'the colour #1a2b3c', 'an entity &#39; here',
                      'https://example.com/page/#12', '[#12](https://example.com/12)',
-                     'number # 12', '#twelve'):
+                     'number # 12', '#twelve', 'the colour #000000', 'ticket #123456',
+                     'row #0'):
             self.assertEqual(link_issues(text), text)
 
+    def test_a_links_own_text_is_left_alone(self):
+        """A second link inside the first would show both as raw text."""
+        self.assertEqual(link_issues('see [issue #12](https://example.com/12) and #13'),
+                         f'see [issue #12](https://example.com/12) and [#13]({ISSUE_URL}13)')
+        self.assertEqual(link_issues('[PR #131](https://example.com/131)'),
+                         '[PR #131](https://example.com/131)')
 
-class TestPlainAngles(unittest.TestCase):
 
-    def test_an_angle_bracket_is_escaped_outside_code_spans(self):
-        from change_history import plain_angles
-        self.assertEqual(plain_angles("raw <owner> and under <1% of fights"),
-                         "raw \\<owner> and under \\<1% of fights")
-        self.assertEqual(plain_angles("named `<owner>'s Companion`, 3 > 2 & more"),
-                         "named `<owner>'s Companion`, 3 > 2 & more")
-        self.assertEqual(plain_angles("no brackets"), "no brackets")
+class TestEntriesAsMarkdownAllowsThem(unittest.TestCase):
+    """The release commit copies a fragment's lines as written, so an
+    entry may use any bullet and be wrapped."""
 
-    def test_both_forms_of_the_page_escape_them_nested_lines_too(self):
-        releases = parse("## [1.0.0] - 2027-01-01\n### Fixed\n"
-                         "- **A row reads <none>** (#5): it read <owner>, `<kept>` as written\n"
-                         "  - under <1% of fights (#7)\n")
-        self.assertIn(f"- A row reads \\<none> ([#5]({ISSUE_URL}5))\n", to_markdown(releases))
+    def _entries(self, body):
+        (release,) = parse("## [1.0.0] - 2027-01-01\n### Fixed\n" + body)
+        return release.sections[0][1]
+
+    def test_plus_and_numbered_bullets_are_entries_of_their_own(self):
+        self.assertEqual(self._entries("+ **Plus** (#5): a\n+ **Plus two** (#6): b\n"),
+                         (Entry('**Plus** (#5): a'), Entry('**Plus two** (#6): b')))
+        self.assertEqual(self._entries("1. **First** (#5): a\n2) **Second** (#6): b\n"),
+                         (Entry('**First** (#5): a'), Entry('**Second** (#6): b')))
+
+    def test_a_wrapped_entry_is_joined_and_its_headline_is_whole(self):
+        entries = self._entries("- **A long lead that the author wrapped at eighty columns, as\n"
+                                "  editors do** (#5): the rest\n"
+                                "  of the entry\n"
+                                "  - a nested line\n"
+                                "    wrapped under it\n"
+                                "- **Next** (#6): here\n")
+        self.assertEqual(entries[0].text, '**A long lead that the author wrapped at eighty '
+                                          'columns, as editors do** (#5): the rest of the entry')
+        self.assertEqual(entries[0].more, ('  - a nested line', '    wrapped under it'))
+        self.assertEqual(headline(entries[0].text),
+                         'A long lead that the author wrapped at eighty columns, as editors do (#5)')
+        self.assertEqual(entries[1], Entry('**Next** (#6): here'))
+
+    def test_wrapped_text_under_a_heading_is_one_entry(self):
+        (release,) = parse("## [1.0.0]\nRewritten from\nthe ground up.\n\n### Removed\n- x\n")
+        self.assertEqual(release.sections[0], ('', (Entry('Rewritten from the ground up.'),)))
+
+    def test_a_word_in_angle_brackets_is_passed_on_as_written(self):
+        """The window reads the markdown with raw HTML off, so nothing is
+        escaped here: an escape would be doubled for an entry that already
+        has one."""
+        releases = parse("## [1.0.0]\n- **A row reads <none>** (#5): it read <owner>, "
+                         "\\<escaped> and `<kept>`\n  - under <1% of fights\n")
         full = to_markdown(releases, details=True)
-        self.assertIn(f"- **A row reads \\<none>** ([#5]({ISSUE_URL}5)): it read \\<owner>, "
-                      "`<kept>` as written\n", full)
-        self.assertIn(f"\n  - under \\<1% of fights ([#7]({ISSUE_URL}7))\n", full)
+        self.assertIn("it read <owner>, \\<escaped> and `<kept>`\n  - under <1% of fights\n", full)
+        self.assertIn("- A row reads <none> ([#5]", to_markdown(releases))
 
 
 class TestMarkdown(unittest.TestCase):

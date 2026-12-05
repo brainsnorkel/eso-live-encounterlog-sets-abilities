@@ -4,6 +4,7 @@ first, the entries in full on request, its place kept across the switch,
 and the button on About that opens it."""
 
 import os
+import sys
 import unittest
 from unittest import mock
 
@@ -93,22 +94,51 @@ class TestChangesDialog(unittest.TestCase):
 
     def test_a_word_in_angle_brackets_costs_the_entry_nothing(self):
         """Qt's markdown reader drops such a word as HTML, and the rest of
-        the entry with it, unless it is escaped (change_history.plain_angles)."""
+        the entry with it, unless raw HTML is off. One the entry escaped
+        itself shows the same, without its backslash."""
         releases = parse("## [1.0.0] - 2027-01-01\n### Fixed\n"
                          "- **A row reads <none>** (#5): it read <owner> before, under <1% "
                          "of fights & 3 > 2, `<kept>` as written\n"
                          "  - and a nested <b>line</b> (#7)\n"
+                         "- **Escaped \\<already>** (#6): it read \\<owner> then\n"
                          "- **The next entry** (#8): still here\n")
         dialog = self._dialog(releases=releases, version="1.0.0")
         text = dialog.page.toPlainText()
         self.assertIn("A row reads <none> (#5)", text)
+        self.assertIn("Escaped <already> (#6)", text)
         self.assertIn("The next entry (#8)", text)
         dialog.details.setChecked(True)
         text = dialog.page.toPlainText()
         self.assertIn("A row reads <none> (#5): it read <owner> before, under <1% of fights "
                       "& 3 > 2, <kept> as written", text)
         self.assertIn("and a nested <b>line</b> (#7)", text)
+        self.assertIn("Escaped <already> (#6): it read <owner> then", text)
         self.assertIn("The next entry (#8): still here", text)
+
+    def test_a_link_inside_an_entry_stays_one_link(self):
+        releases = parse("## [1.0.0]\n- **Guide** (#5): see [issue #12](https://example.com/12) "
+                         "and the rest\n")
+        dialog = self._dialog(releases=releases, version="1.0.0")
+        dialog.details.setChecked(True)
+        self.assertIn("Guide (#5): see issue #12 and the rest", dialog.page.toPlainText())
+        html = dialog.page.toHtml()
+        self.assertIn('href="https://example.com/12"', html)
+        self.assertNotIn(f'href="{ISSUE_URL}12"', html)
+
+    def test_a_relative_link_does_not_replace_the_page(self):
+        """Only a link with a scheme is opened, in the browser. Left to
+        itself the page would load the path a relative link names."""
+        from PySide6.QtCore import QUrl
+        releases = parse("## [1.0.0]\n- **Guide** (#5): see [the guide](docs/user-guide.md)\n")
+        dialog = self._dialog(releases=releases, version="1.0.0")
+        self.assertFalse(dialog.page.openLinks())
+        self.assertTrue(dialog.page.openExternalLinks())
+        dialog.details.setChecked(True)
+        before = dialog.page.toPlainText()
+        dialog.page.anchorClicked.emit(QUrl("docs/user-guide.md"))
+        self.app.processEvents()
+        self.assertEqual(dialog.page.toPlainText(), before)
+        self.assertEqual(dialog.page.source(), QUrl())
 
     def test_issue_numbers_and_the_full_changelog_open_in_the_browser(self):
         dialog = self._dialog()
@@ -190,6 +220,32 @@ class TestChangesDialog(unittest.TestCase):
         self.app.processEvents()
         self.assertEqual(dialog.top_release(), 7)
 
+    def test_near_the_end_the_switch_comes_back_to_the_release_being_read(self):
+        """The headlines stop short of the top for the last releases, so
+        the view's top is in an earlier one: the release scrolled to is
+        remembered while the bar has not moved."""
+        dialog = self._shown(self._dialog(releases=_long()))
+        bar = dialog.page.verticalScrollBar()
+        dialog.details.setChecked(True)
+        self.app.processEvents()
+        dialog.show_release(11)                # the last, in full
+        self.app.processEvents()
+        self.assertEqual(dialog.top_release(), 11)
+        dialog.details.setChecked(False)       # headlines: the bar is at its end
+        self.app.processEvents()
+        self.assertEqual(bar.value(), bar.maximum())
+        self.assertLess(dialog.top_release(), 11)
+        dialog.details.setChecked(True)
+        self.app.processEvents()
+        self.assertEqual(dialog.top_release(), 11)
+        # Once the reader scrolls, the view's top is what counts again
+        dialog.details.setChecked(False)
+        self.app.processEvents()
+        bar.setValue(0)
+        dialog.details.setChecked(True)
+        self.app.processEvents()
+        self.assertEqual(dialog.top_release(), 0)
+
     def test_at_the_top_the_switch_stays_at_the_top(self):
         dialog = self._shown(self._dialog(releases=_long()))
         dialog.details.setChecked(True)
@@ -232,7 +288,8 @@ class TestTheButtonOnAbout(unittest.TestCase):
         from gui.about import CHANGES_BUTTON, about_box
         box, changes = about_box(None, "0.4.0", "Update channel: Beta")
         try:
-            self.assertEqual(box.windowTitle(), "About ESO Log Tail")
+            if sys.platform != "darwin":   # a message box has no title on macOS
+                self.assertEqual(box.windowTitle(), "About ESO Log Tail")
             self.assertIn("ESO Log Tail 0.4.0", box.text())
             self.assertIn("Update channel: Beta", box.text())
             self.assertEqual(CHANGES_BUTTON, "Recent changes…")

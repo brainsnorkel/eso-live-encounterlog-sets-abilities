@@ -19,7 +19,11 @@ app. Only a heading that names a version is a release, so an
 ``[Unreleased]`` section is left out, and the newest RECENT_RELEASES are
 shown: the file holds every release since 0.1.0 (over a hundred, 200 KB),
 the oldest written to other conventions, and the full file is one link
-away on GitHub.
+away on GitHub. The release commit copies a fragment's lines as written,
+so an entry is read as markdown allows it to be written: under any of the
+bullets ``-``, ``*``, ``+`` or a number, and wrapped over several lines,
+which are joined (a headline is taken from the whole first paragraph, not
+from where an editor broke it).
 
 Headlines and details. An entry runs to a paragraph (500 characters on
 average over the newest twenty releases at 0.47.2, 2,200 a release), which
@@ -28,12 +32,11 @@ headline in bold, followed by its issue number: ``- **A Healing tab for
 the fight** (#278): a sixth tab ...``. The window opens on the headlines
 alone, with the issue numbers, and shows the entries in full when asked.
 An entry with no bold lead gives its first sentence, cut short when that
-is long. The text is handed to Qt as markdown
-(QTextBrowser.setMarkdown), which reads the entries' code spans, emphasis
-and nested bullets as GitHub does; this module only cuts the entries down,
-turns the issue numbers into links and escapes each ``<`` (plain_angles
-has why), leaving code spans alone, where ``#3`` is whatever the entry
-quoted.
+is long. The text is handed to Qt as markdown, which reads the entries'
+code spans, emphasis and nested bullets as GitHub does; this module only
+cuts the entries down and turns the issue numbers into links. It leaves
+code spans alone, where ``#3`` is whatever the entry quoted, and links,
+whose text may name an issue of its own.
 
 No Qt here, so the tests and self_check read the file without it.
 """
@@ -51,24 +54,31 @@ RECENT_RELEASES = 20
 HEADLINE_MAX = 140          # an entry with no bold lead is cut to about this
 ISSUE_URL = f"https://github.com/{GITHUB_REPO}/issues/"
 
+_BULLET = r"(?:[-*+]|\d+[.)])"
 _HEADING_RE = re.compile(r"^## +(.*?)\s*$")
 _RELEASE_RE = re.compile(r"\[(\d+\.\d+\.\d+)\](?:\s+-\s+(\S+))?$")
 _SECTION_RE = re.compile(r"^### +(.*?)\s*$")
-_ENTRY_RE = re.compile(r"^[-*] +(.*)$")
+_ENTRY_RE = re.compile(rf"^{_BULLET} +(.*)$")
+_NESTED_RE = re.compile(rf"^\s+{_BULLET} ")
 # The bold lead of an entry and the issue numbers in brackets right after it
 _LEAD_RE = re.compile(r"\*\*(.+?)\*\*(\s*\(#\d+(?:,\s*#\d+)*\))?")
-# A code span as markdown reads it: a run of backticks to the next run of
-# the same length, so ``a ` b`` is one span
-_CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
-# An issue number: not part of a word, an entity or a URL, nor already a link's text
-_ISSUE_RE = re.compile(r"(?<![\w&/\[])#(\d+)\b")
-_SENTENCE_END_RE = re.compile(r"[.:](?=\s|$)")
+# What is kept as written: a code span as markdown reads it (a run of
+# backticks to the next run of the same length, so ``a ` b`` is one span),
+# and a link, text and target
+_KEPT_RE = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)|\[[^\]]*\]\([^)\s]*\)")
+# An issue number: one to five digits with no leading zero (a colour in
+# digits is #000000), and not part of a word, an entity or a URL
+_ISSUE_RE = re.compile(r"(?<![\w&/\[])#([1-9]\d{0,4})\b")
+# A sentence ends at a colon, or at a full stop before a capital or the
+# end: the full stop of ``e.g. the first`` ends nothing
+_SENTENCE_END_RE = re.compile(r":(?=\s|$)|\.(?=\s+[A-Z]|\s*$)")
 
 
 @dataclass(frozen=True)
 class Entry:
-    """One bullet of a release: its first line without the bullet, and the
-    lines under it as written (nested bullets, wrapped text)."""
+    """One bullet of a release: its first paragraph without the bullet,
+    wrapped lines joined, and the lines under it as written (nested
+    bullets and what follows them)."""
     text: str
     more: tuple = ()
 
@@ -96,7 +106,8 @@ def parse(text: str) -> tuple:
     def close_section():
         nonlocal name, entries
         if entries:
-            sections.append((name, tuple(Entry(first, tuple(more)) for first, more in entries)))
+            sections.append((name, tuple(Entry(" ".join(first), tuple(more))
+                                         for first, more in entries)))
         name, entries = "", []
 
     def close_release():
@@ -122,12 +133,16 @@ def parse(text: str) -> tuple:
             continue
         entry = _ENTRY_RE.match(line)
         if entry:
-            entries.append((entry.group(1).strip(), []))
-        elif line.strip() and entries:
-            entries[-1][1].append(line.rstrip())
-        elif line.strip():
+            entries.append(([entry.group(1).strip()], []))
+        elif not line.strip():
+            continue
+        elif not entries:
             # Text straight under a heading, with no bullet: an entry of its own
-            entries.append((line.strip(), []))
+            entries.append(([line.strip()], []))
+        elif entries[-1][1] or _NESTED_RE.match(line):
+            entries[-1][1].append(line.rstrip())
+        else:
+            entries[-1][0].append(line.strip())   # the entry's own text, wrapped
     close_release()
     return tuple(releases)
 
@@ -150,9 +165,10 @@ def recent(releases=None, limit: int = RECENT_RELEASES) -> tuple:
 
 
 def _pieces(text: str):
-    """*text* in order as (piece, whether it is a code span)."""
+    """*text* in order as (piece, whether it is kept as written: a code
+    span or a link)."""
     at = 0
-    for span in _CODE_SPAN_RE.finditer(text):
+    for span in _KEPT_RE.finditer(text):
         yield text[at:span.start()], False
         yield span.group(0), True
         at = span.end()
@@ -162,25 +178,9 @@ def _pieces(text: str):
 def link_issues(text: str) -> str:
     """*text* with each ``#123`` made a markdown link to the issue (GitHub
     sends a pull request's number on to the pull request), outside code
-    spans."""
-    return "".join(piece if code else _ISSUE_RE.sub(rf"[#\1]({ISSUE_URL}\1)", piece)
-                   for piece, code in _pieces(text))
-
-
-def plain_angles(text: str) -> str:
-    """*text* with each ``<`` outside a code span escaped, so that it is
-    shown. Qt's markdown reader takes ``<owner>`` for raw HTML, and with it
-    drops the rest of the entry, its nested bullets included (Qt 6.12.0:
-    ``- raw <owner> gone, and this`` shows as ``raw``). The
-    entries so far write such a word inside a code span, where it is safe,
-    but nothing holds a later one to that."""
-    return "".join(piece if code else piece.replace("<", "\\<")
-                   for piece, code in _pieces(text))
-
-
-def _shown(text: str) -> str:
-    """A line of an entry as the window's markdown has it."""
-    return link_issues(plain_angles(text))
+    spans and links."""
+    return "".join(piece if kept else _ISSUE_RE.sub(rf"[#\1]({ISSUE_URL}\1)", piece)
+                   for piece, kept in _pieces(text))
 
 
 def headline(text: str) -> str:
@@ -190,14 +190,11 @@ def headline(text: str) -> str:
     lead = _LEAD_RE.match(text)
     if lead:
         return lead.group(1).rstrip(" .:") + (lead.group(2) or "")
-    # A sentence ends outside a code span: `Encounter.log: 3` is one word
-    first = ""
-    for piece, code in _pieces(text):
-        end = None if code else _SENTENCE_END_RE.search(piece)
-        if end:
-            first += piece[:end.start()]
-            break
-        first += piece
+    # Where the sentence ends is looked for with the code spans and links
+    # blanked out: `Encounter.log: 3` is one word and ends nothing
+    blanked = "".join("x" * len(piece) if kept else piece for piece, kept in _pieces(text))
+    end = _SENTENCE_END_RE.search(blanked)
+    first = text[:end.start()] if end else text
     if len(first) > HEADLINE_MAX:
         cut = first.rfind(" ", 0, HEADLINE_MAX)
         first = first[:cut if cut > 0 else HEADLINE_MAX].rstrip(" ,;") + "…"
@@ -221,7 +218,9 @@ def release_heading(release: Release, running: str = "") -> str:
 def to_markdown(releases, details: bool = False, running: str = "") -> str:
     """*releases* as markdown for the window: a heading for each release,
     its sections, and under each the entries, as headlines or, with
-    *details*, in full; issue numbers are links either way."""
+    *details*, in full; issue numbers are links either way. The window
+    reads it with raw HTML off (gui.changes_dialog), so a ``<word>`` in an
+    entry needs nothing done to it here."""
     out = []
     for release in releases:
         out += [f"## {release_heading(release, running)}", ""]
@@ -230,10 +229,10 @@ def to_markdown(releases, details: bool = False, running: str = "") -> str:
                 out += [f"### {name}", ""]
             for entry in entries:
                 if details:
-                    out.append("- " + _shown(entry.text))
-                    out += [_shown(line) for line in entry.more]
+                    out.append("- " + link_issues(entry.text))
+                    out += [link_issues(line) for line in entry.more]
                 else:
-                    out.append("- " + _shown(headline(entry.text)))
+                    out.append("- " + link_issues(headline(entry.text)))
             out.append("")
     return "\n".join(out).rstrip() + "\n" if out else ""
 
