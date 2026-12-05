@@ -274,7 +274,8 @@ class TestNotCounted(unittest.TestCase):
 class TestCountedOnce(unittest.TestCase):
 
     def test_the_zones_first_fight(self):
-        """Its encounter is the zone's own and took the hit as it came."""
+        """The zone's encounter counted the hit as it came, and the fight's
+        is a new one: it takes the copy that waited, once (issue #282)."""
         fights = _fights(hit(26000, 1, 30000, boss(870000)), *fight(28000, 41000, *BOSS_HITS))
         self.assertEqual(len(fights), 1)
         self.assertEqual(group_damage(fights[0]), 230000)
@@ -560,15 +561,19 @@ class TestFightBoundaries(unittest.TestCase):
         self.assertEqual(read.call_count, 1)
 
     def test_only_a_new_encounter_takes_the_waiting_hits(self):
-        """The zone's first fight is the zone's own encounter, which took
-        its hits as they came: the waiting hits are not read for it."""
+        """Every fight's line opens a new encounter and reads the waiting
+        hits, the zone's first too (issue #282). A combat whose line came
+        and that never ended keeps its encounter, which took its hits as
+        they came: a second line reads none for it."""
         engine = Engine()
         with mock.patch.object(engine.analyzer.waiting_hits, 'take',
                                wraps=engine.analyzer.waiting_hits.take) as take:
             engine.feed(fight(10000, 20000, hit(11000, 2, 50000, trash(950000))))
-            self.assertEqual(take.call_count, 0)
-            engine.feed(fight(28000, 41000, *BOSS_HITS))
             self.assertEqual(take.call_count, 1)
+            engine.feed(fight(28000, 41000, *BOSS_HITS)[:-1])
+            self.assertEqual(take.call_count, 2)
+            engine.feed(['39000,BEGIN_COMBAT', '41000,END_COMBAT'])
+            self.assertEqual(take.call_count, 2)
 
 
 TRAP = _unit(81, 0, 0)

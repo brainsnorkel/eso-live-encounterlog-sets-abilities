@@ -9,8 +9,9 @@ before the line (see fight_opener). Before this rule such a hit fell on the
 encounter END_COMBAT had closed and published, which nothing builds again
 unless the fight carries on (the engine's COMBAT_RESUME_MS), and
 BEGIN_COMBAT opened a new encounter without it: it was counted in no
-fight. Two fights had them, a zone's first, whose encounter is the zone's
-own and takes every hit from the zone's start, and a fight the game cut in
+fight. Two fights had them: a zone's first, which then kept the encounter
+the zone change made and with it every hit from the zone's start (until
+issue #282, "A zone's first fight" below), and a fight the game cut in
 two, which reopens its encounter with the hits between the two lines.
 Replayed through 0.38.0 and through this rule, 395 split logs (8,765
 fights, January to October 2026) count such hits in 3,831 fights (43.7%),
@@ -36,7 +37,7 @@ BEGIN_COMBAT to END_COMBAT. The DPS graph puts a second before the fight's
 start in its second 0 (damage_stats.per_second), and its running figure
 runs from the first hit, so it ends on the fight's dps. A fight that takes
 hits has met an enemy, and is listed. An enemy hit only before the line is
-one of the fight's, as in a zone's first fight: in the replay the name
+one of the fight's: in the replay the name
 shown (the most damaged enemy) changed in 37 fights, 32 of them without a
 boss, a pull's bosses in 20 (3 fights gained a pull, all "Left"), the
 uptime line's per-enemy items in 23, and a tank's damage-share finding on
@@ -75,6 +76,61 @@ In the replay no such hit came up: the 13 fights that open after a combat
 with no enemy took hits on new enemies only (in Sanity's Edge the next
 pack's Wamasus, units 602 to 626, where the fight before had fought unit
 333).
+
+A zone's first fight (issues #282, #281). A zone change makes an
+encounter, which counts what comes from then on, and until this rule the
+zone's first BEGIN_COMBAT kept it: that fight read every heal, overheal,
+absorb, hit taken, hit dealt, taunt and proc since the zone began over its
+own length, a group buffing up and topping itself up at full health on the
+way to the pull, and a player back on a new unit id before the line left
+their figures under the old one, in the group's totals and on no row. Now
+that line opens a new encounter like any other. Until it the zone's
+encounter credits the group's hits as they come and a copy waits here, and
+the line takes the copies of its last OPENER_WINDOW_MS by the rules above.
+The heals, absorbs, hits on players, taunts and procs before a line are no
+fight's, as they never were before a later fight's (whether a fight should
+take more than the group's hits from those moments is issue #285). Three
+things the zone's encounter saw are no tally and go with the new one,
+there being no fight ended to carry them: the time dead (a player who fell
+before the pull is dead from its start), the bosses' health (one the group
+killed in the moments before the line is a kill, and a pull starts at the
+health the zone first showed), and the players' pools, which that line
+does not reset, since a role is read from them and a short first fight may
+show a player on no cast. A combat with no BEGIN_COMBAT line (a session
+that opens mid-fight) is still listed from the zone's encounter at its
+END_COMBAT, with all it counted, and the copies go (counted); two lines
+with no END_COMBAT between keep the encounter in hand.
+
+Replayed through 0.47.1 and through this rule (401 split logs, 9,348
+fights): the same fights at the same times and lengths, and neither of
+those last two cases comes up. 463 lines found the zone's encounter in
+hand, for 459 listed fights, a median 134 s after the zone's first combat
+line (p90 1,299 s). It held something in 412 of them, and what it held is
+what each fight's encounter lost, to the unit, in all 459: 7.1 M of
+healing, 439.7 M of overheal, 114 k absorbed, 913 k of damage taken and 98
+taunts. On the rows of the 401 entries that changed, healing received
+falls by 4.3% and overheal by 22.8% (0.2% and 1.1% of all fights'); the
+share of a zone's first fight's healing and overheal that came before its
+line was a median 21.6% (p90 68.9%), over a tenth in 294 and over half in
+111. Of the 6.3 M of damage dealt before those lines the fights still take
+5.6 M (87.8%, 1,315 hits in 255 fights): a fight's damage moved in 4, by
+815 k in all, its dps in 4 and its dps time in 3. No pull's verdict moved.
+One role did, a healer by the healing before the line who is a damage
+dealer in the zone's 12 later fights. The rest follows from the rule. In
+115 fights only the kinds of damage moved, a cast that strikes on both
+sides of the line being area on both; the name shown moved in 8, two
+enemies tied for the most damage and the order of the hits deciding; a
+taunt before the line left the row in 89 fights and its mark on the bar in
+8; and the rules on a meal moved on 17 rows, a meal that ran out before
+the fight no longer "ran out" in it (15, 7 of them "no food" now) and one
+eaten before the line no longer hiding that it ran out (2). 16 later
+fights changed: 5 by the kinds of an ability whose session reading such a
+cast changed, and the 11 later fights of one Halls of Fabrication run,
+where a set's only proc came before the first pull and the rule on a set
+that never fires now says so. The 7 lines of #281 (22 players back on a
+new unit id with figures under the old one) had the Healing tab's group
+figure above the sum of its sources, 121,476 against 111,914 in a Sanity's
+Edge fight: both read 110,858 now.
 
 The group fighting on (part 2). END_COMBAT is the logging player's line as
 well: when they die, or step out of combat while the rest of the group
@@ -195,8 +251,8 @@ ROW_DAMAGE_KEYS = ('dps', 'boss_dps', 'dmg_pct', 'boss_pct', 'damage', 'pen_crit
 
 class GroupHit(NamedTuple):
     """One hit of the group's on a hostile, as the engine counted it on the
-    closed encounter (ESOLogAnalyzer._credit_enemy_hit), kept for the next
-    fight's line."""
+    closed encounter, or on the zone's before its first line
+    (ESOLogAnalyzer._credit_enemy_hit), kept for the next fight's line."""
     timestamp: int
     result: str
     value: int
@@ -216,12 +272,13 @@ class GroupHit(NamedTuple):
 
 
 class WaitingHits:
-    """The group's hits since the last fight that took hits ended, the last
-    OPENER_WINDOW_MS of them, and the enemies that fight hit: what a
-    fight's line takes (see the module notes). The engine owns one and
-    tells it each fight boundary; a combat held for want of an enemy, or a
-    blip, is none. From that fight's END_COMBAT it also tells the group
-    fighting on its enemies (issue #162, part 2) until it stops."""
+    """The group's hits since the last fight that took hits ended, or since
+    the zone began, the last OPENER_WINDOW_MS of them, and the enemies that
+    fight hit: what a fight's line takes (see the module notes). The engine
+    owns one and tells it each fight boundary; a combat held for want of an
+    enemy, or a blip, is none. From that fight's END_COMBAT it also tells
+    the group fighting on its enemies (issue #162, part 2) until it
+    stops."""
 
     def __init__(self):
         self._hits: deque[GroupHit] = deque()
@@ -240,9 +297,10 @@ class WaitingHits:
         return self._last_on is not None
 
     def keep(self, hit: GroupHit) -> None:
-        """A hit dealt after END_COMBAT that is not the group fighting on.
-        While it may be, every hit since END_COMBAT is kept: a fight that
-        turns out to carry on takes them all (carried_on)."""
+        """A hit dealt after END_COMBAT that is not the group fighting on,
+        or before a zone's first line. While it may be the group fighting
+        on, every hit since END_COMBAT is kept: a fight that turns out to
+        carry on takes them all (carried_on)."""
         hits = self._hits
         hits.append(hit)
         horizon = hit.timestamp - fight_opener.OPENER_WINDOW_MS
@@ -321,6 +379,13 @@ class WaitingHits:
         self._ended_ms = self._last_on = None
         self._fought = 0
         return since
+
+    def counted(self) -> None:
+        """A combat with no BEGIN_COMBAT line ended (a session that opens
+        mid-fight): its encounter counted every hit as it came, and the
+        copies that waited for a line go, so the next fight's line takes
+        none of them, whether or not that combat was a blip."""
+        self._hits.clear()
 
     def listed_late(self, ended_ms: int) -> None:
         """A combat held for want of an enemy, ended at *ended_ms*, is

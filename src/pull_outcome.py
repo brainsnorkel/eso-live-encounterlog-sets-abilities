@@ -218,7 +218,11 @@ class BossHealth:
     """The bosses' health in one fight: per unit the first and the last
     'current/max' field a line carried, kept as written and read once
     when the pull is built (most of a boss fight's lines carry the boss,
-    so the per-line work is two dict writes)."""
+    so the per-line work is two dict writes). A zone's first fight takes
+    this object from the encounter the zone change made (the fight's own
+    encounter is a new one, issue #282): it reads a boss from the zone's
+    first sight of it, as it did before that issue, and one the group
+    killed in the moments before the fight's line is still a kill."""
 
     __slots__ = ("first", "last")
 
@@ -291,8 +295,9 @@ class TimeDead:
     def begin(self, start_ms: int, carried=(), carried_out=()) -> None:
         """BEGIN_COMBAT: the fight's start, the players still dead when
         the last fight ended, and those out of it then by their own revive (for
-        the verdict alone, as carried). The encounter a zone change made is
-        used for the zone's first fight, so a death before the pull is
+        the verdict alone, as carried). A zone's first fight takes this
+        object from the encounter the zone change made (the fight's own
+        encounter is a new one, issue #282), so a death before the pull is
         already here: its span starts at the fight's start, and time dead
         before the pull is dropped."""
         self.start = start_ms

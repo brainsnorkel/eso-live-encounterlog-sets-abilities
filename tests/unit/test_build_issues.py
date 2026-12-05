@@ -875,9 +875,8 @@ class TestEngine(unittest.TestCase):
         self.assertEqual(first['@alkosh'], ['66902'])
 
     def test_a_buff_that_faded_before_the_zones_first_pull_does_not(self):
-        """Review of #220: the zone's first encounter is made at the zone
-        change; a set buff from the entrance, gone before the pull, is not
-        the fight's."""
+        """Review of #220: a set buff from the zone's entrance, gone before
+        the pull, is not the fight's."""
         early = [_self_effect(5000, 2, 'GAINED', '66902'),
                  _self_effect(6000, 2, 'FADED', '66902')]
         (first,) = self._set_buffs(early + _fight(10000, 30000))

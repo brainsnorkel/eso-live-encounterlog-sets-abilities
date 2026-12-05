@@ -214,8 +214,8 @@ class TestNotListed(unittest.TestCase):
                                  '16000,END_COMBAT'), [])
 
     def test_the_zones_first_combat_keeps_the_ten_seconds(self):
-        """The zone's first encounter is reused from the zone's start, so it
-        saw a hit 57 s before its line: too long ago to meet."""
+        """The zone's encounter saw a hit 57 s before the zone's first line:
+        too long ago to meet, as before any other fight's."""
         self.assertEqual(_fights(_event(3000, 'DAMAGE', 0, _player(2), _boss()),
                                  *_orb_combat(60000)), [])
 

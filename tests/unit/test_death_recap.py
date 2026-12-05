@@ -1640,8 +1640,9 @@ class TestTheDeadBackOnANewUnitId(unittest.TestCase):
         self.assertEqual((dead.still_dead(), dead.watching()), (frozenset(), False))
 
     def test_dead_before_a_zones_first_pull_and_back_on_a_new_unit(self):
-        """The zone's first fight uses the encounter the zone change made,
-        which holds the death already, under the old key."""
+        """The zone's first fight takes the time dead of the encounter the
+        zone change made, which holds the death already, under the old
+        key."""
         analyzer, _ = _run([
             _event(5000, 'DIED', 0, BOSS, _player(2, 0), cast=901),
             '6000,UNIT_REMOVED,2', _templar_back(7000),
