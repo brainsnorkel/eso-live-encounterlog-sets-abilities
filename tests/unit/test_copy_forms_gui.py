@@ -23,6 +23,9 @@ BARE_HANDLE = re.compile(r"(?<!`)@")
 # Inline code as simple-markdown reads it, the parser Discord's client is
 # built on: a run of backticks, the code, the same run again
 DISCORD_CODE = re.compile(r"(`+)\s*([\s\S]*?[^`])\s*\1(?!`)")
+# A code block, which Discord looks for before inline code: three
+# backticks open one wherever they stand
+DISCORD_BLOCK = "```"
 
 
 def _progression():
@@ -84,17 +87,27 @@ class TestDiscordMask(unittest.TestCase):
 
     def test_no_handle_can_end_its_code_early(self):
         """A log is a file anyone can write: whatever a handle holds,
-        Discord reads the whole of it as one piece of code."""
-        from gui.name_mask import inline_code
+        Discord reads the whole of it as one piece of code. A backtick in
+        it is written as an apostrophe, a longer fence being no answer:
+        three backticks in a row open a code block first (the review of
+        PR #292, whose handle is the fourth here)."""
+        from gui.name_mask import DiscordMask, inline_code
         self.assertEqual(inline_code("@a"), "`@a`")
-        for name in ("@a`b", "@a`", "@a``b`", "@a` @everyone `b", "@`", "@a```"):
+        for name in ("@a`b", "@a`", "@a``b`", "@a``` @everyone ```b", "@a` @everyone `b",
+                     "@`", "@a```", "@````"):
             with self.subTest(name):
                 written = inline_code(name)
+                self.assertEqual(written, "`" + name.replace("`", "'") + "`")
+                self.assertNotIn(DISCORD_BLOCK, written)
+                self.assertNotIn("`", written[1:-1])
                 # The first code the parser finds is the whole of it
                 code = DISCORD_CODE.match(written)
                 self.assertIsNotNone(code, written)
-                self.assertEqual(code.end(), len(written), written)
-                self.assertEqual(code.group(2).strip(), name)
+                self.assertEqual((code.group(1), code.end()), ("`", len(written)), written)
+                # And in a line, as the mask writes it
+                line = f"Most time dead: {DiscordMask().text(name)} 40s, `@b` 12s"
+                self.assertEqual([found.group(2) for found in DISCORD_CODE.finditer(line)],
+                                 [name.replace("`", "'"), "@b"])
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
@@ -145,9 +158,9 @@ class TestTheToolbar(InstanceTabTestCase):
         from PySide6.QtWidgets import QToolBar
         toolbar = win.findChild(QToolBar)
         return ((toolbar.widgetForAction(win.copy_action), win.copy_action,
-                 win.copy_plain_action, "Ctrl+C"),
+                 win.copy_plain_action, ("Ctrl+C", "Ctrl+P")),
                 (toolbar.widgetForAction(win.copy_session_action), win.copy_session_action,
-                 win.copy_session_plain_action, "Ctrl+Shift+C"))
+                 win.copy_session_plain_action, ("Ctrl+Shift+C", "Ctrl+Shift+P")))
 
     def _copied(self, action):
         from PySide6.QtGui import QGuiApplication
@@ -158,28 +171,36 @@ class TestTheToolbar(InstanceTabTestCase):
     def test_each_copy_button_has_an_arrow_with_both_forms(self):
         from PySide6.QtWidgets import QToolButton
 
-        from gui.keys import key_text
+        from gui.keys import key_text, sequence
         win = self._window()
-        for button, action, plain, keys in self._buttons(win):
+        for button, action, plain, (keys, plain_keys) in self._buttons(win):
             with self.subTest(action.text()):
                 self.assertEqual(button.popupMode(), QToolButton.MenuButtonPopup)
-                forms = button.menu().actions()
+                # The menu is the action's own, so the toolbar's overflow
+                # menu offers both forms too
+                self.assertIsNotNone(action.menu())
+                self.assertIs(button.defaultAction(), action)
+                forms = action.menu().actions()
                 self.assertEqual([form.text() for form in forms],
-                                 [f"For Discord\t{key_text(keys)}", "As plain text"])
+                                 [f"For Discord\t{key_text(keys)}",
+                                  f"As plain text\t{key_text(plain_keys)}"])
                 self.assertIs(forms[1], plain)
-                self.assertTrue(button.menu().toolTipsVisible())
+                self.assertTrue(action.menu().toolTipsVisible())
                 self.assertIn("`@name`", forms[0].toolTip())
                 self.assertIn("pings", forms[1].toolTip())
-                # The button's own hover says which form it gives, and its key
+                # The button's own hover says which form it gives, and both keys
                 self.assertIn("for Discord", action.toolTip())
                 self.assertIn("`@name`", action.toolTip())
                 self.assertIn(f"({key_text(keys)})", action.toolTip())
-                self.assertIn("plain text", action.toolTip())
-        self.assertEqual(win.copy_action.shortcut().toString(), "Ctrl+C")
-        self.assertEqual(win.copy_session_action.shortcut().toString(), "Ctrl+Shift+C")
-        # The plain forms take no key of their own
-        self.assertTrue(win.copy_plain_action.shortcut().isEmpty())
-        self.assertTrue(win.copy_session_plain_action.shortcut().isEmpty())
+                self.assertIn(f"as plain text from the arrow ({key_text(plain_keys)})",
+                              action.toolTip())
+                self.assertEqual(action.shortcut(), sequence(keys))
+                # The plain form's key is the window's own, so it works with
+                # the button in the overflow menu, and the menu's entry for
+                # Discord has none, which would make the button's ambiguous
+                self.assertEqual(plain.shortcut(), sequence(plain_keys))
+                self.assertIn(plain, win.actions())
+                self.assertTrue(forms[0].shortcut().isEmpty())
 
     def test_copy_fight_in_both_forms(self):
         from gui.fight_render import render_plain_text
@@ -188,7 +209,7 @@ class TestTheToolbar(InstanceTabTestCase):
         win = self._window(*fights)
         fight = win.history_list.current_entry()
         self.assertIs(fight, fights[-1])
-        button, action, plain, _keys = self._buttons(win)[0]
+        _button, action, plain, _keys = self._buttons(win)[0]
         for_discord = render_plain_text(fight, pen_crit_options={},
                                         names=DiscordMask.for_entry(fight, False))
         self.assertIn("[H] `@other` Templar", for_discord)
@@ -196,7 +217,7 @@ class TestTheToolbar(InstanceTabTestCase):
         self.assertEqual(win.statusBar().currentMessage(),
                          "Fight summary copied to clipboard for Discord")
         # The menu's first entry is the button's own copy
-        self.assertEqual(self._copied(button.menu().actions()[0]), for_discord)
+        self.assertEqual(self._copied(action.menu().actions()[0]), for_discord)
         as_plain = render_plain_text(fight, pen_crit_options={},
                                      names=NameMask.for_entry(fight, False))
         self.assertEqual(self._copied(plain), as_plain)
@@ -204,30 +225,39 @@ class TestTheToolbar(InstanceTabTestCase):
         self.assertEqual(win.statusBar().currentMessage(),
                          "Fight summary copied to clipboard as plain text")
 
-    def test_ctrl_c_copies_the_form_for_discord(self):
-        from PySide6.QtCore import Qt
+    def test_the_four_keys(self):
+        """Ctrl+C and Ctrl+Shift+C copy for Discord, Ctrl+P and
+        Ctrl+Shift+P as plain text, as each platform binds them."""
         from PySide6.QtGui import QGuiApplication
         from PySide6.QtTest import QTest
+
+        from gui.keys import sequence
         win = self._window(*_progression())
         win.activateWindow()
         QTest.qWaitForWindowActive(win)
         win.history_list.setFocus()
-        QGuiApplication.clipboard().clear()
-        QTest.keyClick(win.history_list, Qt.Key_C, Qt.ControlModifier)
-        self.assertIn("[H] `@other` Templar", QGuiApplication.clipboard().text())
+        for keys, expected in (("Ctrl+C", "[H] `@other` Templar"),
+                               ("Ctrl+P", "[H] @other Templar"),
+                               ("Ctrl+Shift+C", "  Most time dead: `@other` 40s"),
+                               ("Ctrl+Shift+P", "  Most time dead: @other 40s")):
+            with self.subTest(keys):
+                QGuiApplication.clipboard().clear()
+                combo = sequence(keys)[0]
+                QTest.keyClick(win.history_list, combo.key(), combo.keyboardModifiers())
+                self.assertIn(expected, QGuiApplication.clipboard().text())
 
     def test_copy_session_in_both_forms(self):
         from gui.name_mask import DiscordMask, NameMask
         from session_recap import recap_text
         fights = _progression()
         win = self._window(*fights)
-        button, action, plain, _keys = self._buttons(win)[1]
+        _button, action, plain, _keys = self._buttons(win)[1]
         for_discord = recap_text(fights, DiscordMask.for_entries(fights, False))
         self.assertIn("  Most time dead: `@other` 40s", for_discord)
         self.assertEqual(self._copied(action), for_discord)
         self.assertEqual(win.statusBar().currentMessage(),
                          f"Session recap copied to clipboard for Discord, {len(for_discord):,} characters")
-        self.assertEqual(self._copied(button.menu().actions()[0]), for_discord)
+        self.assertEqual(self._copied(action.menu().actions()[0]), for_discord)
         as_plain = recap_text(fights, NameMask.for_entries(fights, False))
         self.assertEqual(self._copied(plain), as_plain)
         self.assertEqual(win.statusBar().currentMessage(),

@@ -35,9 +35,13 @@ is written, by the mask every name of a copy already goes through
 (gui.name_mask.DiscordMask), and not found again in the finished text: a
 handle holds full stops, apostrophes, hyphens and underscores, so where
 one ends in a line of words is a guess. A name Hide names hides stays its
-blocks, which name nobody. The buttons, the keys and the Instance page's
-first link give the form for Discord, where the copies are pasted; the
-plain form is under each button's arrow and the page's second link. The
+blocks, which name nobody. The buttons, Ctrl+C, Ctrl+Shift+C and the
+Instance page's first link give the form for Discord, where the copies
+are pasted; the plain form is under each button's arrow, on Ctrl+P and
+Ctrl+Shift+P (P for plain), and the page's second link. The menu of the
+two forms belongs to the button's action, not to the button, so a button
+the toolbar has moved into its overflow menu still offers both, and the
+plain form's key is the window's, so it works wherever the button is. The
 positions window's Ctrl+C is left as it was, a table with tabs between
 its cells, which is for a spreadsheet and not for a chat.
 
@@ -46,8 +50,9 @@ fights): the fights' copies held 13,184 handles and the recaps 100, every
 one in code in the form for Discord, which was the plain form to the
 letter once the backticks were taken out. The 232 handles held 30
 underscores, 12 full stops, 10 hyphens and an apostrophe, and no
-backtick; one is still written so that it cannot end its code
-(gui.name_mask.inline_code), a log being a file anyone can write. Nothing
+backtick; one would still be written as an apostrophe, so that no handle
+can end its code (gui.name_mask.inline_code), a log being a file anyone
+can write. Nothing
 else in the copies is Markdown to Discord, so nothing else is escaped:
 the one find was an ability's name with underscores inside its words,
 which Discord leaves alone.

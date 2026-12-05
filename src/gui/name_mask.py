@@ -316,14 +316,14 @@ class NameMask:
 
 
 def inline_code(text: str) -> str:
-    """*text* as Markdown inline code: between backticks, one more than
-    the longest run of them inside it, so no text can end the code early
-    (a handle comes from a log file, which anyone can write)."""
-    longest = max((len(run) for run in re.findall("`+", text)), default=0)
-    if not longest:
-        return f"`{text}`"
-    fence = "`" * (longest + 1)
-    return f"{fence} {text} {fence}"
+    """*text* as Discord inline code: between two backticks, a backtick
+    inside it written as an apostrophe, so no text can end its code early
+    (a handle comes from a log file, which anyone can write, though no
+    handle of the game was found to hold one: session_recap has the
+    count). A longer fence around it, Markdown's own answer, does not
+    hold in Discord, which reads three backticks in a row as the start of
+    a code block before it looks for inline code (the review of PR #292)."""
+    return "`" + text.replace("`", "'") + "`"
 
 
 class DiscordMask(NameMask):

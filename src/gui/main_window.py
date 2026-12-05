@@ -424,29 +424,30 @@ class MainWindow(QMainWindow):
         toolbar.addAction(self.detail_action)
 
         # The two copies, each in two forms (session_recap): the button and
-        # its key give the one for Discord, the button's arrow both
+        # its key give the one for Discord, the button's arrow both, and a
+        # key of its own the plain one. Bound methods, not lambdas, which
+        # would keep the window alive from its own actions
         self.copy_action = QAction("Copy fight", self)
         self.copy_action.setShortcut(QKeySequence.Copy)
         self.copy_action.setToolTip(
             f"Copy the selected fight as text for Discord, {DISCORD_FORM} "
-            f"({key_text('Ctrl+C')}); the arrow has it as plain text too")
-        self.copy_action.triggered.connect(lambda _=False: self._copy_current())
-        toolbar.addAction(self.copy_action)
+            f"({key_text('Ctrl+C')}); as plain text from the arrow ({key_text('Ctrl+P')})")
+        self.copy_action.triggered.connect(self._copy_current)
         self.copy_plain_action = self._add_copy_forms(
-            toolbar, self.copy_action, "Ctrl+C", lambda _=False: self._copy_current(plain=True))
+            self.copy_action, "Ctrl+C", "Ctrl+P", self._copy_current_plain)
+        toolbar.addAction(self.copy_action)
 
         # The whole list as a recap for Discord (session_recap, issue #171)
         self.copy_session_action = QAction("Copy session", self)
         self.copy_session_action.setShortcut(sequence("Ctrl+Shift+C"))
         self.copy_session_action.setToolTip(
             "Copy every fight in the list as a short recap for Discord: each boss's pulls, "
-            f"the kills, what ended the pulls, {DISCORD_FORM} "
-            f"({key_text('Ctrl+Shift+C')}); the arrow has it as plain text too")
-        self.copy_session_action.triggered.connect(lambda _=False: self._copy_session())
-        toolbar.addAction(self.copy_session_action)
+            f"the kills, what ended the pulls, {DISCORD_FORM} ({key_text('Ctrl+Shift+C')}); "
+            f"as plain text from the arrow ({key_text('Ctrl+Shift+P')})")
+        self.copy_session_action.triggered.connect(self._copy_session)
         self.copy_session_plain_action = self._add_copy_forms(
-            toolbar, self.copy_session_action, "Ctrl+Shift+C",
-            lambda _=False: self._copy_session(plain=True))
+            self.copy_session_action, "Ctrl+Shift+C", "Ctrl+Shift+P", self._copy_session_plain)
+        toolbar.addAction(self.copy_session_action)
 
         self.graph_action = QAction("DPS graph", self)
         self.graph_action.triggered.connect(self._show_graph)
@@ -3075,22 +3076,25 @@ class MainWindow(QMainWindow):
         redraws when the state changed)."""
         self.hide_names_action.setChecked(bool(self.config.get("privacy.hide_names", False)))
 
-    def _add_copy_forms(self, toolbar, action, keys, plain_slot) -> QAction:
-        """The arrow on *action*'s toolbar button: a menu of the copy's two
-        forms (session_recap), the one for Discord, which the button and
-        *keys* give too, and the plain one, which *plain_slot* makes.
-        Returns the plain form's action."""
-        button = toolbar.widgetForAction(action)
-        menu = QMenu(button)
+    def _add_copy_forms(self, action, keys, plain_keys, plain_slot) -> QAction:
+        """Give *action*, a copy, the menu of its two forms (session_recap)
+        before it goes on the toolbar, whose button then has an arrow: the
+        form for Discord, which the button and *keys* give too, and the
+        plain one, which *plain_slot* makes and *plain_keys* give. The
+        menu is the action's, so the toolbar's overflow menu offers it
+        too; the plain form's key is the window's, so it works wherever
+        the button is. Returns the plain form's action."""
+        menu = QMenu(self)
         menu.setToolTipsVisible(True)
         discord = menu.addAction(f"{FOR_DISCORD}\t{key_text(keys)}")
         discord.setToolTip(DISCORD_FORM[:1].upper() + DISCORD_FORM[1:])
         discord.triggered.connect(action.trigger)
-        plain = menu.addAction(AS_PLAIN_TEXT)
+        plain = menu.addAction(f"{AS_PLAIN_TEXT}\t{key_text(plain_keys)}")
+        plain.setShortcut(sequence(plain_keys))
         plain.setToolTip(PLAIN_FORM[:1].upper() + PLAIN_FORM[1:])
         plain.triggered.connect(plain_slot)
-        button.setMenu(menu)
-        button.setPopupMode(QToolButton.MenuButtonPopup)
+        self.addAction(plain)
+        action.setMenu(menu)
         return plain
 
     def _copy_names(self, fights, plain: bool) -> NameMask:
@@ -3099,9 +3103,9 @@ class MainWindow(QMainWindow):
         each handle left readable as inline code."""
         return (NameMask if plain else DiscordMask).for_entries(fights, self._hide_names)
 
-    def _copy_current(self, plain: bool = False):
+    def _copy_current(self, _checked: bool = False, plain: bool = False):
         """Copy fight: the selected fight as text, for Discord or (*plain*)
-        as plain text."""
+        as plain text. *_checked* is what an action's signal passes."""
         entry = self.history_list.current_entry()
         if entry is not None:
             QGuiApplication.clipboard().setText(render_plain_text(
@@ -3110,14 +3114,21 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(
                 f"Fight summary copied to clipboard {_form_words(plain)}", 3000)
 
-    def _copy_session(self, plain: bool = False):
+    def _copy_current_plain(self, _checked: bool = False):
+        self._copy_current(plain=True)
+
+    def _copy_session(self, _checked: bool = False, plain: bool = False):
         """Copy session: every fight of the list, live or under review, as
-        a recap (session_recap), for Discord or (*plain*) as plain text."""
+        a recap (session_recap), for Discord or (*plain*) as plain text.
+        *_checked* is what an action's signal passes."""
         fights = self._current_fights()
         if not fights:
             self.statusBar().showMessage("No fights to copy", 3000)
             return
         self._copy_recap(fights, "Session", plain)
+
+    def _copy_session_plain(self, _checked: bool = False):
+        self._copy_session(plain=True)
 
     def _copy_recap(self, fights, what, plain: bool = False):
         """*fights* on the clipboard as a recap (session_recap), names
