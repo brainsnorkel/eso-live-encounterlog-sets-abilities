@@ -439,8 +439,9 @@ class TestLinks(InstanceTabTestCase):
 
     def test_copy_this_instance_copies_its_recap(self):
         """The instance as Copy session writes it, in its two forms
-        (session_recap), names through Hide names: a player dead on a wipe
-        is named in its Most time dead, in code for Discord."""
+        (session_recap), names through Hide names: a player who killed
+        another on a wipe is named, in code for Discord; the one dead 40 s
+        is not named for it (issue #301)."""
         from PySide6.QtGui import QGuiApplication
 
         from gui.instance_render import INSTANCE_COPY_HREF, INSTANCE_COPY_PLAIN_HREF
@@ -448,7 +449,8 @@ class TestLinks(InstanceTabTestCase):
         from session_recap import recap_text
         from tests.unit.test_pull_outcome_gui import _recap
         fights = _session()
-        fights[1].death_recaps = [_recap('2', '@other', 30_000)]
+        fights[1].death_recaps = [_recap('2', '@other', 30_000, ability="Snipe",
+                                         killer="@ganker")]
         fights[1].deaths = 1
         fights[1].time_dead = {'2': 40_000}
         block = fights[:4]
@@ -460,13 +462,15 @@ class TestLinks(InstanceTabTestCase):
         self._activate(win, INSTANCE_COPY_HREF)
         self.assertEqual(QGuiApplication.clipboard().text(),
                          recap_text(block, DiscordMask.for_entries(block, False)))
-        self.assertIn("Most time dead: `@other` 40s", QGuiApplication.clipboard().text())
+        self.assertIn("Killers: Snipe (`@ganker`) 1", QGuiApplication.clipboard().text())
+        self.assertNotIn("@other", QGuiApplication.clipboard().text())
         self.assertTrue(win.statusBar().currentMessage().startswith(
             "Instance recap copied to clipboard for Discord, "))
         self._activate(win, INSTANCE_COPY_PLAIN_HREF)
         self.assertEqual(QGuiApplication.clipboard().text(),
                          recap_text(block, NameMask.for_entries(block, False)))
-        self.assertIn("Most time dead: @other 40s", QGuiApplication.clipboard().text())
+        self.assertIn("Killers: Snipe (@ganker) 1", QGuiApplication.clipboard().text())
+        self.assertNotIn("Most time dead", QGuiApplication.clipboard().text())
         self.assertTrue(win.statusBar().currentMessage().startswith(
             "Instance recap copied to clipboard as plain text, "))
         win.hide_names_action.setChecked(True)

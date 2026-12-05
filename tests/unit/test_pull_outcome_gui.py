@@ -136,7 +136,7 @@ class TestFightListRuns(unittest.TestCase):
         self.assertEqual(kinds.count(RESULT), 1)
 
     def test_the_run_hover_and_hide_names(self):
-        from gui.fight_list import RUN_ROLE, run_tooltip
+        from gui.fight_list import RUN_ROLE, run_description, run_tooltip
         first = _entry("Lord Falgravn", _pull("wipe", 80.0),
                        [_recap("2", "@other", 5000)], time_dead={"2": 90_000})
         self.view.add_fight(first)
@@ -149,6 +149,12 @@ class TestFightListRuns(unittest.TestCase):
         hidden = run_tooltip(run, hide_names=True)
         self.assertNotIn("@other", hidden)
         self.assertIn("@me 30s", hidden)
+        # A screen reader hears the first deaths and the killers, and no
+        # player named for their time dead
+        spoken = run_description(run)
+        self.assertIn("First deaths: Grievous Pulse 1, Claw 1. Killers: ", spoken)
+        self.assertNotIn("time dead", spoken)
+        self.assertNotIn("@", spoken)
 
     def test_a_rebuild_gives_the_same_rows(self):
         entries = [_entry("Lord Falgravn", _pull("wipe", h)) for h in (84.0, 62.0)]
