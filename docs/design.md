@@ -7050,6 +7050,57 @@ frames and the chat stay out of the picture and the Hide names switch needs
 no change. For a borderless game the client area is the monitor; for a game
 in a window it is where the window lies, cut to the monitor.
 
+Text level with the banner (issue #289): the part read holds more of the
+game's own picture than the banner. In the first three trial banners kept
+from a 3840x2160 screen (2026-11-02, 2026-11-11, 2026-12-05) the group
+frames lay at its left edge and an addon's panel at its right, 3 px from the
+title's end, and once a line of chat ended where the stats row begins, a row
+higher. Every line that ended above the stats line counted as the title, so
+the band reached the frames and, mirrored, the far edge: all three pictures
+are 2304 px wide, the whole part read, where the banner takes about 1,000,
+and other players' names are in them. So a line counts as the banner's by
+where it lies about the centre line (banner_lines). The title is centred, so
+the lines in its place that cross the centre line say how far it reaches
+(_across). The stats row reaches further than a short title does: 1.14 times
+as far under "LUCENT CITADEL" and 1.35 times under "SUNSPIRE", the shortest
+trial name. So the row's lines (_row) are the stats line, which verified,
+what leads up to it from the left (_row_left), and those wholly within the
+row's room of the centre line. What leads up to the score is its label,
+which the recognition read apart from its number in two of the three: 9 px
+before it and 4.9 to 6.3 stats-line heights long. A line is followed when it
+ends within ROW_GAP heights of what was taken so far and is no longer than
+ROW_PIECE heights. A line of chat one row lower than in November would end
+where the row begins, but it comes from the chat's own left edge, 11.6
+heights or more away. The row is followed whatever was read of the title: a
+banner without its label is cut, which is worse than a picture too wide, and
+a piece of a title read in parts says too little of how far the row lies.
+The row's room is as far as those lines reach, a tenth more allowed
+(REACH_SLACK), or ROW_OVER_TITLE times the title's reach, whichever is
+further: it takes in the rest of a row that the frame of the player's target
+split, and the row right of a score whose label was not read. The gaps
+between the lines decide nothing there: the gap the target's frame left
+inside the row (127 px) is as wide as the one before the addon's line on the
+same row (144 px, the unread revives count within it). The furthest the
+row's lines and the title reach is the banner's reach (_reach), and a line
+in the title's place is the banner's when it lies wholly within it, a tenth
+more allowed: a title read in pieces, a title still drawing in. The band is
+as wide as those lines, mirrored about the centre line as before. The row is not
+centred as a whole: where its label was read whole its words began 495 and
+507 px left of the centre line, and they ended, the revives count included,
+about 435 px right of it twice (0/36, not read, measured on the picture) and
+502 px once (31/36), so the left edge mirrored and padded covers the right.
+What the game draws within the banner's own width stays in the picture: the
+target's frame over the stats row in all three, the panel's edge under the
+revives count. What the rule does not tell apart: a line across the centre
+line in the title's place counts as the title whatever it is (the target's
+health did once, and widened nothing); text the recognition joins to the
+stats line is trusted with it; and a short line of other text on the stats
+row counts as the row's when it lies within the row's room, or a word's gap
+before the row. The burst asks whose window each line around the stats line
+lies in (lines_around) and applies the rule to the game's own lines, so
+another window's text sets no reach. By this rule the three pictures are
+1,020 to 1,088 px wide.
+
 What each burst saw goes into banner.log beside crash.log (burst_log_text,
 append_burst_log): the run, when END_TRIAL was written and read, the game's
 window as found (its program, monitor and client area) or that none was, the
@@ -7290,9 +7341,11 @@ with the window, what lay over it at that moment and whether that had been so
 for SETTLE_S. The first verified
 grab is followed by banner_capture.FOLLOW_UP_GRABS more, a second apart, for a
 banner still drawing in. For each verified grab the thread works out the part
-to keep: the band of the banner's lines that were read in the game's window
-(banner_capture.banner_lines, crop_rect), symmetric about the game window's
-centre line, and of that band the part no other window lies over
+to keep: of the lines around the stats line that were read in the game's
+window (banner_capture.lines_around), those that are the banner's by where
+they lie about the game window's centre line (banner_lines; issue #289),
+their band symmetric about that line (crop_rect), and of that band the part
+no other window lies over
 (covered_parts, banner_capture.clear_part; issue #266). The grab kept
 (_better) is one with no window left in its picture before one with, then one
 whose banner lost nothing but padding to a window before one that lost more,
