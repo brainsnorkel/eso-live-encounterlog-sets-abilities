@@ -71,7 +71,13 @@ from gui.fight_render import (
 )
 from gui.glyphs import glyph_image
 from gui.icon_cache import PULSE_STEPS, IconCache
-from gui.instance_render import INSTANCE_COPY_HREF, PLAYER_HREF, fight_from_href, player_from_href
+from gui.instance_render import (
+    INSTANCE_COPY_HREF,
+    INSTANCE_COPY_PLAIN_HREF,
+    PLAYER_HREF,
+    fight_from_href,
+    player_from_href,
+)
 from gui.name_mask import MASK_SCHEME, mask_image, mask_request
 
 ICON_SCHEME = "icon"
@@ -162,10 +168,10 @@ class FightView(QTextBrowser):
     # The Instance page's links (gui.instance_render, issue #196): a pull,
     # by its place in the list the page was drawn from; a player, by the
     # place of the fight to open them on and their unit id there; Copy this
-    # instance
+    # instance, True for its plain text form (session_recap)
     fight_requested = Signal(int)
     player_requested = Signal(int, str)
-    instance_copy_requested = Signal()
+    instance_copy_requested = Signal(bool)
 
     def __init__(self, parent=None, icons: Optional[IconCache] = None,
                  open_external: Optional[Callable[[QUrl], bool]] = None):
@@ -899,8 +905,8 @@ class FightView(QTextBrowser):
         if player is not None:
             self.player_requested.emit(*player)
             return
-        if url.toString() == INSTANCE_COPY_HREF:
-            self.instance_copy_requested.emit()
+        if url.toString() in (INSTANCE_COPY_HREF, INSTANCE_COPY_PLAIN_HREF):
+            self.instance_copy_requested.emit(url.toString() == INSTANCE_COPY_PLAIN_HREF)
             return
         unit_id = build_unit_from_href(url.toString())
         if unit_id is None:

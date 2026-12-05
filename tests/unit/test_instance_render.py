@@ -189,13 +189,16 @@ class TestSections(unittest.TestCase):
     def test_the_heading(self):
         """The zone and difficulty, the span from the first fight's start to
         the last one's end, the fights, the group's size, the game version
-        and the copy link."""
-        from gui.instance_render import COPY_TEXT, INSTANCE_COPY_HREF
+        and the copy's two links, for Discord and as plain text."""
+        from gui.instance_render import INSTANCE_COPY_HREF, INSTANCE_COPY_PLAIN_HREF
         page = self._render()
         self.assertTrue(_text(page).startswith(
             "Sunspire · Veteran 2026-11-04 20:05 to 20:45 · 5 fights · 12 players · game 12.1 · "
-            f"{COPY_TEXT}"))
-        self.assertEqual(_hrefs(page, "esolog:instance/"), [INSTANCE_COPY_HREF])
+            "Copy this instance: for Discord · as plain text"))
+        self.assertEqual(_hrefs(page, "esolog:instance/"),
+                         [INSTANCE_COPY_HREF, INSTANCE_COPY_PLAIN_HREF])
+        self.assertRegex(page, rf'<a href="{INSTANCE_COPY_HREF}"[^>]*>for Discord</a> · '
+                               rf'<a href="{INSTANCE_COPY_PLAIN_HREF}"[^>]*>as plain text</a>')
 
     def test_the_heading_uses_the_recaps_own_figures(self):
         """The span and the group's size are the session recap's, public now."""
@@ -611,14 +614,18 @@ class TestLinks(unittest.TestCase):
         self.assertEqual(_hrefs(page, "esolog:fight/") + _hrefs(page, "esolog:player/"), [])
 
     def test_every_link_has_its_hover(self):
-        """Each pull, name, the copy link and each Misfortune has hover text;
-        a pull's names its boss, verdict, time, start and deaths."""
-        from gui.instance_render import INSTANCE_COPY_HREF
+        """Each pull, name, the copy's two links and each Misfortune has
+        hover text; a pull's names its boss, verdict, time, start and
+        deaths; each copy link's says what its form does with the handles."""
+        from gui.instance_render import INSTANCE_COPY_HREF, INSTANCE_COPY_PLAIN_HREF
         page = self.render(shown=self.night[2])
         tips = self.tips(shown=self.night[2])
         hrefs = set(re.findall(r'href="(esolog:(?:fight|player|instance)/[^"]*)"', page))
         self.assertEqual(hrefs, set(tips))
-        self.assertIn(INSTANCE_COPY_HREF, tips)
+        self.assertIn("for Discord", tips[INSTANCE_COPY_HREF])
+        self.assertIn("each handle as `@name`", tips[INSTANCE_COPY_HREF])
+        self.assertIn("as plain text", tips[INSTANCE_COPY_PLAIN_HREF])
+        self.assertIn("the handles as they are", tips[INSTANCE_COPY_PLAIN_HREF])
         self.assertEqual(_text(tips["esolog:fight/3"]).split(" Click")[0],
                          "Lokkestiiz, pull 1: Wipe 62% · 2:00 · 20:10:00 · 3 deaths")
 
@@ -664,14 +671,16 @@ class TestLinks(unittest.TestCase):
         from gui.instance_render import (
             FIGHT_HREF,
             INSTANCE_COPY_HREF,
+            INSTANCE_COPY_PLAIN_HREF,
             PLAYER_HREF,
             fight_from_href,
             fight_href,
             player_from_href,
             player_href,
         )
-        self.assertEqual((FIGHT_HREF, PLAYER_HREF, INSTANCE_COPY_HREF),
-                         ("esolog:fight/", "esolog:player/", "esolog:instance/copy"))
+        self.assertEqual((FIGHT_HREF, PLAYER_HREF, INSTANCE_COPY_HREF, INSTANCE_COPY_PLAIN_HREF),
+                         ("esolog:fight/", "esolog:player/", "esolog:instance/copy",
+                          "esolog:instance/copy/plain"))
         self.assertEqual(fight_from_href(fight_href(12)), 12)
         self.assertEqual(player_from_href(player_href(3, "45")), (3, "45"))
         for bad in ("esolog:fight/", "esolog:fight/x", "esolog:fight/²", "esolog:fight/-1",
