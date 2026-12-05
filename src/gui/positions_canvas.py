@@ -81,11 +81,16 @@ the selected unit has, with a bar of the trail's colour down the label's
 left edge (the name stays in the ink: six of the eight hues are under
 4.5:1 on the light canvas as text, the amber 2.2:1); and, a player, a mark
 of its own, never a place in a pile, since the reader asked to see that
-one. Selected as well, it keeps its colour: a tick is a colour, whoever is
+one. Its mark is drawn over the others of its kind, and under the kinds
+drawn over that kind: a ticked boss stays under the players who stand on
+it, whose marks and clicks its hexagon would take. Selected as well, it
+keeps its colour: a tick is a colour, whoever is
 selected. The double stroke is the trail again down its middle, DOUBLE_GAP
 of its width, in the canvas's colour, over all but its oldest, thinnest
 stretch (the last quarter of a 10 s trail, what is over 22 s old of the
-whole fight's), which is one line as any trail's is. A ticked boss's name,
+whole fight's), which is one line as any trail's is, and only where the
+trail is a solid line: the second pass is solid, and would rub out what
+lies between a gap's dashes. A ticked boss's name,
 drawn beside it already, takes the bar. A ticked add is drawn though Show
 leaves adds out (build_scene's *kept*): the tick is the narrower choice,
 and with adds off the picture then shows the few the reader follows.
@@ -684,8 +689,10 @@ def _frame_of(units, selected) -> int:
 
 def _where(unit: UnitAt, frame: int, shown: dict, t: int, kept=frozenset()) -> str:
     state = unit.state
+    # *kept* holds the names as a tick keeps them, trimmed
+    # (positions_ticks.identity)
     if unit.mark in shown and not shown[unit.mark] and not (
-            unit.mark == MARK_ADD and unit.name in kept):
+            unit.mark == MARK_ADD and str(unit.name or "").strip() in kept):
         return HIDDEN
     if state is None:
         return NOT_YET
@@ -1298,10 +1305,12 @@ class PositionsCanvas(QWidget):
                 y = under.top() - scaled_px(2)
                 pinned = True
             out.append(Placed(unit, QPointF(x, y), pinned, hits.get(unit.mark, max(6.0, r * 0.6))))
-        # The selected unit on top of all, the ticked ones (#302) next
+        # The selected unit on top of all. A ticked one (#302) on top of its
+        # own kind only: above every kind, a ticked boss's hexagon covered
+        # the players who stand on it and took their clicks
         followed = self._followed
-        out.sort(key=lambda p: (p.unit.key == scene.selected, p.unit.key in followed,
-                                _DRAW_ORDER.get(p.unit.mark, 0),
+        out.sort(key=lambda p: (p.unit.key == scene.selected, _DRAW_ORDER.get(p.unit.mark, 0),
+                                p.unit.key in followed,
                                 p.unit.mark == MARK_PLAYER and p.unit.look != DEAD))
         return out
 
@@ -1480,9 +1489,9 @@ class PositionsCanvas(QWidget):
         the marks may stand, Every player's in the muted ink, a ticked
         unit's in its colour (#302), the selected unit's in ink unless it
         is ticked, on top. A double stroke is the trail drawn again down
-        its middle in the canvas's colour, solid over a gap's dashes too,
-        which splits each dash in two; its oldest, thinnest band stays the
-        one thin line (see DOUBLE_LEAST_PX)."""
+        its middle in the canvas's colour, where it is a solid line; a
+        gap's dashes and its oldest, thinnest band stay one line (see
+        DOUBLE_LEAST_PX)."""
         strokes = self.trail_strokes()
         if not strokes:
             return
@@ -1515,7 +1524,11 @@ class PositionsCanvas(QWidget):
                 width = trails.width_of(band, widest, TRAIL_THINNEST_PX * k)
                 if style != trails.SOLID:
                     width = max(width, GAP_LEAST_PX * k)
-                if double and band > 0:
+                # Doubled where the trail is a solid line only: the second
+                # pass is solid, and along a dashed or dotted stretch (a
+                # gap in the log, a teleport) it rubbed a line out of the
+                # grid and the other trails between the dashes
+                if double and band > 0 and style == trails.SOLID:
                     width = max(width, DOUBLE_LEAST_PX * k)
                     drawn.append((width, path))
                 painter.setPen(pen_of(colour, width, style))

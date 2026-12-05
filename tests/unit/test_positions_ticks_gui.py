@@ -283,14 +283,67 @@ class TestTheWords(unittest.TestCase):
         # of the name have rows while they are there
         self.assertEqual(add_rows([boss, sooner, gone, later], {"Reef Guard"}), [])
         self.assertEqual(add_rows([boss, here, gone], {"Reef Guard"}), [here])
-        pet = _unit("90@1", pc.MARK_PET, "Reef Guard", t=5)   # no row of its own to untick by
-        self.assertEqual(add_rows([pet, gone, later], {"Reef Guard"}), [gone])
+        # ...a boss, not a pet or a player of the name: their rows untick no enemy
+        for mark in (pc.MARK_PET, pc.MARK_PLAYER):
+            other_kind = _unit("90@1", mark, "Reef Guard", 9, t=5)
+            self.assertEqual(add_rows([other_kind, gone, later], {"Reef Guard"}), [gone])
+        # A name is matched as a tick keeps it, trimmed: here and on the picture
+        spaced = _unit("91@1", pc.MARK_ADD, " Reef Guard ", t=5)
+        self.assertEqual(add_rows([spaced], {"Reef Guard"}), [spaced])
+        off = {pc.MARK_ADD: False}
+        self.assertEqual(pc._where(spaced, 0, off, 5, frozenset({"Reef Guard"})), pc.DRAWN)
+        self.assertEqual(pc._where(spaced, 0, off, 5), pc.HIDDEN)
         # The selected add after them, once, and never one Show leaves out
         self.assertEqual(add_rows(units, {"Reef Guard"}, "84@1"), [here, away, other])
         self.assertEqual(add_rows(units, {"Reef Guard"}, "80@1"), [here, away])
         self.assertEqual(add_rows(units, frozenset(), "70@1"), [])
         hidden = _unit("85@1", pc.MARK_ADD, "Hidden Add", where=pc.HIDDEN, t=5)
         self.assertEqual(add_rows([hidden], frozenset(), "85@1"), [])
+
+    def test_a_ticked_player_with_no_number_is_told_without_their_name(self):
+        from gui import positions_canvas as pc
+        from gui.positions_window import UNNUMBERED, ticked_who
+        self.assertEqual(ticked_who(_unit("5", pc.MARK_LOOSE, "@stranger")), UNNUMBERED)
+        self.assertEqual(ticked_who(_unit("1", pc.MARK_PLAYER, "@one", 4)), "4")
+        self.assertIsNone(ticked_who(_unit("90@1", pc.MARK_PET, "Pet")))
+
+    def test_only_the_rows_that_left_go_and_only_the_ones_that_came_come(self):
+        """The rows that stay keep the view's hold on them (a persistent
+        index): the selection, a row being pressed."""
+        from PySide6.QtCore import QPersistentModelIndex
+
+        from gui import positions_canvas as pc
+        from gui.positions_window import PositionsTable
+        one, two = _unit("1", pc.MARK_PLAYER, "@one", 1), _unit("2", pc.MARK_PLAYER, "@two", 2)
+        first, second, last = (_unit(key, pc.MARK_ADD, name, t=5)
+                               for key, name in (("80@1", "Reef Guard"), ("81@1", "Reef Guard"),
+                                                 ("84@1", "Other Add")))
+        model = PositionsTable()
+        changes = []
+        model.modelReset.connect(lambda: changes.append("reset"))
+        model.rowsInserted.connect(lambda _parent, a, b: changes.append(("in", a, b)))
+        model.rowsRemoved.connect(lambda _parent, a, b: changes.append(("out", a, b)))
+        self.assertTrue(model.set_units([one, two, first, last]))
+        held = QPersistentModelIndex(model.index(3, 0))
+        changes.clear()
+        # One guard went and the next came, before the last row
+        self.assertTrue(model.set_units([one, two, second, last]))
+        self.assertEqual(changes, [("out", 2, 2), ("in", 2, 2)])
+        self.assertEqual((held.isValid(), held.row()), (True, 3))
+        self.assertTrue(model.set_units([one, last]))
+        self.assertEqual((held.isValid(), held.row()), (True, 1))
+        self.assertEqual([unit.key for unit in model.units()], ["1", "84@1"])
+        self.assertTrue(model.set_units([one, two, first, second, last]))
+        self.assertEqual((held.isValid(), held.row()), (True, 4))
+        self.assertEqual([unit.key for unit in model.units()], ["1", "2", "80@1", "81@1", "84@1"])
+        self.assertFalse(model.set_units([one, two, first, second, last]))
+        self.assertNotIn("reset", changes)
+        # The same rows in another order, or none of them: anew
+        changes.clear()
+        self.assertTrue(model.set_units([last, one]))
+        self.assertTrue(model.set_units([second]))
+        self.assertEqual(changes, ["reset", "reset"])
+        self.assertFalse(held.isValid())
 
 
 # ------------------------------------------------------------ the window --
@@ -802,6 +855,42 @@ class TestWhatIsDrawn(TicksTestCase):
         canvas.set_followed({})
         self.assertEqual(len(canvas.piles()[0].members), 3)
 
+    def test_a_ticked_boss_stays_under_the_players_who_stand_on_it(self):
+        """Ticked, a unit is over its own kind only: over every kind, the
+        boss's hexagon covered the melee players and took their clicks."""
+        from PySide6.QtCore import QPointF
+
+        from fight_reread import State
+        from gui.positions_canvas import (
+            ALIVE,
+            DRAWN,
+            MARK_ADD,
+            MARK_BOSS,
+            MARK_PLAYER,
+            PositionsCanvas,
+            Scene,
+            UnitAt,
+        )
+        from gui.positions_ticks import follow_of
+
+        def unit(key, mark, x, y, number=None):
+            return UnitAt(key, key, mark, number, "D", key,
+                          State(0, x, y, 0.0, 100, 100, 0, 0, 0, 0, 0, 0, 0, 0), 0, DRAWN, ALIVE)
+        units = (unit("1", MARK_PLAYER, 0.5, 0.5, 1), unit("2", MARK_PLAYER, 0.8, 0.8, 2),
+                 unit("boss", MARK_BOSS, 0.5, 0.5), unit("add", MARK_ADD, 0.2, 0.2),
+                 unit("other", MARK_ADD, 0.3, 0.2))
+        canvas = PositionsCanvas()
+        self.addCleanup(canvas.deleteLater)
+        canvas.resize(400, 400)
+        canvas.set_scene(Scene(0, 0, "Map", (0.0, 1.0, 0.0, 1.0), units, (), None))
+        canvas.set_followed({"boss": follow_of(0, False), "add": follow_of(1, False),
+                             "1": follow_of(2, False)})
+        order = [item.unit.key for item in canvas.placed()]
+        self.assertEqual(order, ["other", "add", "boss", "2", "1"])
+        canvas.set_followed({"boss": follow_of(0, False)})
+        centre = next(item.point for item in canvas.placed() if item.unit.key == "1")
+        self.assertEqual(canvas.unit_at(QPointF(centre).toPoint()).unit.key, "1")
+
     def test_each_tick_takes_the_next_hue_and_keeps_it(self):
         window = self._window(t=AFTER, unit=HEALER)
         for key in (HEALER, DPS, BOSS_KEY):
@@ -839,7 +928,8 @@ class TestWhatIsDrawn(TicksTestCase):
         """A doubled trail is drawn again down its middle in the canvas's
         colour, at DOUBLE_LEAST_PX or wider, over every taper band but the
         oldest: that one stays the thin line (a wide stroke along a whole
-        fight was 14 ms a trail to paint)."""
+        fight was 14 ms a trail to paint). Only where it is a solid line:
+        a gap's dashes are one line."""
         from PySide6.QtGui import QPainterPath
 
         from gui import positions_canvas as pc
@@ -890,9 +980,12 @@ class TestWhatIsDrawn(TicksTestCase):
                 # The oldest band: one thin line, its dashes at their least width
                 self.assertEqual(mine[:2], [(pc.TRAIL_THINNEST_PX, False), (pc.GAP_LEAST_PX, True)])
                 if doubled:
-                    self.assertEqual({width for width, _dashed in mine[2:]}, {pc.DOUBLE_LEAST_PX})
-                    # ...and each newer band again down its middle, solid over the dashes too
-                    self.assertEqual(gaps, [(gap, False)] * (len(paths) - 2))
+                    # ...each newer band again down its middle where it is a
+                    # solid line; a gap's dashes stay one line, or the solid
+                    # second pass would rub out what lies between them
+                    self.assertEqual(mine[2:], [(pc.DOUBLE_LEAST_PX, False)] * newest
+                                     + [(pc.TRAIL_WIDEST_PX, True)])
+                    self.assertEqual(gaps, [(gap, False)] * newest)
                 else:
                     self.assertEqual(max(width for width, _dashed in mine), pc.TRAIL_WIDEST_PX)
                     self.assertEqual(gaps, [])
@@ -1015,6 +1108,75 @@ class TestAdds(TicksTestCase):
         self.assertEqual(sorted(window.ticked()), sorted([DPS, GUARD_KEY, GUARD_NEXT_KEY]))
         self.assertEqual(window.ticked()[GUARD_KEY].slot, 1)
 
+    def test_a_press_on_a_checkbox_that_slips_still_selects_nothing(self):
+        """A hand moves a pixel between the press and the release. The
+        view takes a move with the button down for a drag across rows,
+        with no threshold, and selected the row under it."""
+        from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+        from PySide6.QtGui import QMouseEvent
+        from PySide6.QtTest import QTest
+        window = self._window(t=START + 2000, unit=GUARD_KEY)
+        viewport = window.table.viewport()
+
+        def move(pos, buttons):
+            at = QPointF(pos)
+            _app.sendEvent(viewport, QMouseEvent(QEvent.MouseMove, at, QPointF(viewport.mapToGlobal(pos)),
+                                                 Qt.NoButton, buttons, Qt.NoModifier))
+        box = self._checkbox(window, DPS)
+        self.assertTrue(window.table.in_checkbox(box))
+        QTest.mousePress(viewport, Qt.LeftButton, Qt.NoModifier, box)
+        move(box + QPoint(1, 0), Qt.LeftButton)
+        move(box, Qt.LeftButton)
+        QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, box)
+        self.assertEqual(list(window.ticked()), [DPS])
+        self.assertEqual(window.selected(), GUARD_KEY)
+        self.assertIsNotNone(window.model.row_of(GUARD_KEY))
+        # A press beside the checkbox is the table's own: a drag selects
+        name = window.table.visualRect(window.model.index(window.model.row_of(TANK), 1)).center()
+        self.assertFalse(window.table.in_checkbox(name))
+        QTest.mousePress(viewport, Qt.LeftButton, Qt.NoModifier, name)
+        self.assertEqual(window.selected(), TANK)
+        over = window.table.visualRect(window.model.index(window.model.row_of(DPS), 1)).center()
+        move(over, Qt.LeftButton)
+        QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, over)
+        self.assertEqual(window.selected(), DPS)
+
+    def test_an_adds_row_leaves_the_columns_as_the_reader_set_them(self):
+        """A row coming or going at the table's end fits no column again:
+        at every click on an add, and while a fight with ticked adds
+        played, the columns jumped and the widths the reader had dragged
+        were lost. The name's column alone grows, once, for a name longer
+        than any it was fitted for."""
+        from gui.positions_window import HEALTH_COL, NAME_COL
+        # Opened on the add: every column is fitted with its row there
+        window = self._window(t=START + 2000, unit=GUARD_KEY)
+        table, model = window.table, window.model
+
+        def widths():
+            return [table.columnWidth(column) for column in range(model.columnCount())]
+        window._on_canvas_clicked(HEALER)                       # the add's row goes
+        table.setColumnWidth(HEALTH_COL, table.columnWidth(HEALTH_COL) + 37)   # the reader's drags
+        table.setColumnWidth(NAME_COL, 40)
+        before = widths()
+        window._on_canvas_clicked(GUARD_KEY)                    # ...and comes: a name fitted before
+        self.assertEqual(widths(), before)
+        window._on_canvas_clicked(HEALER)
+        self.assertEqual(widths(), before)
+        # A name longer than any before widens its column to fit, once
+        window._adds_fitted = 0
+        window._on_canvas_clicked(GUARD_KEY)
+        needed = table.sizeHintForIndex(model.index(model.row_of(GUARD_KEY), NAME_COL)).width()
+        self.assertGreater(needed, 40)
+        self.assertIn(table.columnWidth(NAME_COL), (needed, needed + 1))
+        table.setColumnWidth(NAME_COL, 40)                      # the reader narrows it
+        window._on_canvas_clicked(HEALER)
+        window._on_canvas_clicked(GUARD_KEY)
+        self.assertEqual(widths(), before)
+        # Other players and bosses: every column is fitted again
+        window._fitted_for = None
+        window._go_to(START + 2100)
+        self.assertGreater(table.columnWidth(NAME_COL), 40)
+
     def test_an_adds_picture_is_the_canvass_triangle(self):
         from gui.positions_canvas import colors
         window = self._window(t=START + 2000, unit=GUARD_KEY)
@@ -1028,10 +1190,10 @@ class TestAdds(TicksTestCase):
 class TestPlayingAndTelling(TicksTestCase):
 
     def test_played_the_rows_follow_and_the_selected_row_stays_selected(self):
-        """One guard goes and the next comes while the fight plays: the
-        rows from the guard's on go and come, the selected add's, the
-        last, among them. It is selected again, and the table is not
-        scrolled to it: the reader may be reading another row."""
+        """One guard goes and the next comes while the fight plays: its
+        row goes and the next one's comes, before the selected add's, the
+        last. That one stays selected, and the table is not scrolled to
+        it: the reader may be reading another row."""
         from tests.unit.test_positions_playback_gui import FakeClock
         window = self._window(t=START + 2000, unit=GUARD_KEY, size=(760, 600))
         window.toggle_tick()
@@ -1065,6 +1227,32 @@ class TestPlayingAndTelling(TicksTestCase):
         self.assertTrue(window.is_playing())
         self.assertIn(DPS, window.canvas.followed())
         window.pause()
+
+    def test_rows_put_anew_while_it_plays_keep_the_selection_and_the_scroll(self):
+        """The same rows in another order are put anew, which drops the
+        view's selection and scrolls it to its top; selecting a row again
+        scrolls to that one. A frame of playback selects the selected row
+        again and puts the table back where the reader had it."""
+        from unittest import mock
+        window = self._window(t=AFTER, unit=HEALER)
+        rows = self._rows(window)
+        window._on_canvas_clicked(rows[-1])
+        table, bar = window.table, window.table.verticalScrollBar()
+        table.setFixedHeight(table.horizontalHeader().height() + table.rowHeight(0) * 2)
+        _app.processEvents()
+        bar.setValue(bar.maximum())
+        self.assertGreater(bar.value(), 0)
+        units = window._table_units()
+        resets = []
+        window.model.modelReset.connect(lambda: resets.append(1))
+        with mock.patch.object(window, "_table_units", lambda: list(reversed(units))):
+            window._draw(sync_table=False)
+        self.assertEqual(resets, [1])
+        row = window.model.row_of(rows[-1])
+        self.assertEqual(row, 0)
+        self.assertEqual(window.selected(), rows[-1])
+        self.assertTrue(table.selectionModel().isRowSelected(row))
+        self.assertEqual(bar.value(), bar.maximum())
 
     def test_stepped_the_selected_add_stays_selected_as_the_rows_before_it_change(self):
         """The rows' own going is never read as the reader's choice: a
@@ -1105,6 +1293,24 @@ class TestPlayingAndTelling(TicksTestCase):
         window.toggle_tick()
         self.assertIn(HEALER, window.ticked())
         self.assertIn("Trails: Reef Guard's and 3's last 10 s.", window.canvas.accessibleDescription())
+
+    def test_a_ticked_player_with_no_number_is_in_the_description(self):
+        """The stranger has no row in the fight table, so no number: drawn
+        with a name and a trail, they are not passed over in words."""
+        from gui import positions_canvas as pc
+        from gui import positions_trails as tr
+        window = self._window(t=AFTER, unit=HEALER)
+        window.set_ticked("5", True)
+        window.set_trail(length=tr.TRAIL_OFF)
+        for t in range(START, AFTER + 1, 250):
+            window._go_to(t)
+            if next(unit.where for unit in window._scene.units if unit.key == "5") == pc.DRAWN:
+                break
+        else:
+            self.fail("the stranger is never drawn")
+        words = window.canvas.accessibleDescription()
+        self.assertIn("Named on the picture: an unnumbered player.", words)
+        self.assertNotIn("@stranger", words)
 
     def test_the_selected_unit_stood_still_the_ticked_ones_trail_is_told_first(self):
         window = self._window(t=GUARD_WALKED, unit=GUARD_KEY)

@@ -56,14 +56,20 @@ selected add has a row, after the bosses, while it is selected, and keeps
 it once ticked. A tick is by name, so a ticked add's rows are the units
 of its name there at the moment (add_rows, as boss_rows gives a boss's);
 with none there, one row stays for the name, so it can always be
-unticked. The rows therefore change as adds come and go, at the table's
-end and with no reset (set_units), and a frame of playback that describes
-selects the selected row again when they did: a single-selection view
-selects the neighbour of a current row that is removed, which is never
-taken for the reader's choice, and scrolls to a new current row, so the
-table is put back where the reader had it. A tick does not scroll it
-either: the checkbox clicked is seldom the selected row's (a press on a
-checkbox ticks and selects nothing, the delegate takes it).
+unticked, unless a boss has the name, whose row does. The rows therefore
+change as adds come and go: only the rows that left go and only the ones
+that came come, with no reset (set_units), so the view keeps its hold on
+the others, and a frame of playback that describes selects the selected
+row again when they did: a single-selection view selects the neighbour of
+a current row that is removed, which is never taken for the reader's
+choice, and scrolls to a new current row, so the table is put back where
+the reader had it. Such a row fits no column again, which made the
+columns jump at each click on an add and dropped the widths the reader
+had dragged: only the name's column grows, once a name (_fit_adds). A
+tick does not scroll the table either: the checkbox clicked is seldom the
+selected row's. A press on a checkbox ticks and selects nothing: the
+delegate takes the press and the release, and _MomentTable leaves out a
+move between them, which the view would take for a drag across rows.
 Space is play and pause in the table, so a tick takes the mouse or
 Ctrl+T, which ticks the selected unit from anywhere in the window, a
 modified key as the window's others are. Show's last item unticks every
@@ -640,17 +646,21 @@ def add_rows(units, names, selected: str | None = None) -> list:
     groups: dict = {}
     bosses = set()
     for unit in units:
-        if unit.mark == MARK_ADD and unit.name in names:
-            groups.setdefault(unit.name, []).append(unit)
+        # The name as a tick keeps it (identity trims it), so an add that
+        # can be ticked always has the row to untick it by
+        ident = ticks.identity(unit)
+        name = ident[1] if ident is not None else None
+        if unit.mark == MARK_ADD and name in names:
+            groups.setdefault(name, []).append(unit)
         elif unit.mark == MARK_BOSS:
-            bosses.add(unit.name)
+            bosses.add(name)
     rows = []
-    for same in groups.values():
+    for name, same in groups.items():
         there = [unit for unit in same if unit.where in _THERE]
         if there:
             rows += there
             continue
-        if same[0].name in bosses:
+        if name in bosses:
             continue
         known = [unit for unit in same if unit.state is not None]
         rows.append(max(known, key=lambda unit: unit.state.t) if known else same[0])
@@ -668,6 +678,18 @@ def who_of(unit) -> str | None:
     if unit.mark in (MARK_BOSS, MARK_ADD) and unit.name:
         return unit.name
     return None
+
+
+# A ticked player the fight table has no row for, and so no number, in the
+# description's words
+UNNUMBERED = "an unnumbered player"
+
+
+def ticked_who(unit) -> str | None:
+    """who_of for a ticked unit (#302). A player with no number can be
+    ticked, and has a trail and a name on the picture, so the description
+    does not pass over them: 'an unnumbered player', never their name."""
+    return who_of(unit) or (UNNUMBERED if unit.mark == MARK_LOOSE else None)
 
 
 def listed(words) -> str:
@@ -845,11 +867,14 @@ class PositionsTable(QAbstractTableModel):
     def set_units(self, units, names=None, dark: bool = False, icon_side: int = 12,
                   dpr: float = 1.0, selected_ink: str | None = None, ticked=None) -> bool:
         """Show *units* (UnitAt); in place when the rows are the same units.
-        When they are the same up to some row, only the rows from there go
-        and come (#302: the adds' rows are the last, and change while the
-        players' and the bosses' stay, as a played fight's ticked adds
-        come and go; a reset would drop the reader's row and scroll the
-        table to its top each time). With no first row the same, anew.
+        When some of them stay, in the order they had, only the rows that
+        left go and only the ones that came come (#302: the adds' rows
+        change while the players' and the bosses' stay, as a played
+        fight's ticked adds come and go; a reset would drop the reader's
+        row and scroll the table to its top each time, and taking out
+        every row after the first that changed dropped the view's hold on
+        the rows after it, a row being pressed among them). With no row
+        the same, or the same ones in another order, anew.
         *selected_ink*: the colour a selected row's picture is drawn in;
         *ticked*: the ticked units, selection key -> the name of the
         colour its trail has. Whether the rows changed."""
@@ -861,24 +886,26 @@ class PositionsTable(QAbstractTableModel):
         self._ticked = dict(ticked or {})
         self._names, self._dark = names, dark
         self._icon, self._ink = (icon_side, dpr), selected_ink
-        keep = next((row for row, (was, now) in enumerate(zip(old, new)) if was != now),
-                    min(len(old), len(new)))
-        if keep == 0 and old != new:
+        was, now = set(old), set(new)
+        stay = [key for key in old if key in now]
+        if old != new and (not stay or stay != [key for key in new if key in was]):
             self.beginResetModel()
             self._units = units
             self.endResetModel()
             return True
-        if keep < len(old):
-            self.beginRemoveRows(QModelIndex(), keep, len(old) - 1)
-            del self._units[keep:]
-            self.endRemoveRows()
-        self._units[:] = units[:keep]
-        if keep < len(new):
-            self.beginInsertRows(QModelIndex(), keep, len(new) - 1)
-            self._units = units
-            self.endInsertRows()
-        if keep:
-            self.dataChanged.emit(self.index(0, 0), self.index(keep - 1, len(COLUMNS) - 1))
+        for row in range(len(old) - 1, -1, -1):
+            if old[row] not in now:
+                self.beginRemoveRows(QModelIndex(), row, row)
+                del self._units[row]
+                self.endRemoveRows()
+        for row, unit in enumerate(units):
+            if unit.key not in was:
+                self.beginInsertRows(QModelIndex(), row, row)
+                self._units.insert(row, unit)
+                self.endInsertRows()
+        self._units[:] = units
+        if units:
+            self.dataChanged.emit(self.index(0, 0), self.index(len(units) - 1, len(COLUMNS) - 1))
         return old != new
 
     def ticked(self) -> dict:
@@ -1020,13 +1047,49 @@ class _WrapLabel(QLabel):
 class _MomentTable(QTableView):
     """The table, leaving a plain Space to the window, which plays or
     pauses (see the module): a QTableView takes Space to select its current
-    row, which the arrow keys already do in a table of single rows."""
+    row, which the arrow keys already do in a table of single rows.
+
+    A press on a row's checkbox is a tick and never a selection (#302).
+    The delegate takes the press and the release; a move between them, a
+    hand's one pixel, the view takes for a drag across rows, which selects
+    the row under the pointer with no threshold. Such a move is left out
+    until the button is up."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._on_checkbox = False
 
     def keyPressEvent(self, event) -> None:
         if _plain_space(event):
             event.ignore()  # on to the window
             return
         super().keyPressEvent(event)
+
+    def in_checkbox(self, pos) -> bool:
+        """Whether *pos* (in the viewport) is on a cell's checkbox."""
+        index = self.indexAt(pos)
+        if not index.isValid() or not index.flags() & Qt.ItemIsUserCheckable:
+            return False
+        option = QStyleOptionViewItem()
+        self.initViewItemOption(option)
+        option.rect = self.visualRect(index)
+        self.itemDelegateForIndex(index).initStyleOption(option, index)
+        return self.style().subElementRect(QStyle.SE_ItemViewItemCheckIndicator, option,
+                                           self).contains(pos)
+
+    def mousePressEvent(self, event) -> None:
+        self._on_checkbox = (event.button() == Qt.LeftButton
+                             and self.in_checkbox(event.position().toPoint()))
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._on_checkbox and event.buttons() & Qt.LeftButton:
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        super().mouseReleaseEvent(event)
+        self._on_checkbox = False
 
 
 def _plain_space(event) -> bool:
@@ -1088,6 +1151,11 @@ class PositionsWindow(QDialog):
         self._colorblind = False
         self._followed: dict = {}
         self._ink_for = (None, None)  # (palette and style, the selected rows' ink)
+        # The players' and bosses' rows the columns were last fitted for,
+        # and the widest name the name's column has been fitted for since
+        # (_fill_table, _fit_adds)
+        self._fitted_for = None
+        self._adds_fitted = 0
 
         layout = QVBoxLayout(self)
         header = QHBoxLayout()
@@ -1888,7 +1956,7 @@ class PositionsWindow(QDialog):
         lined = {unit.key for unit, stroke in self.canvas.trail_strokes() if stroke.paths}
         moved = selected in lined
         off = self._trail_length == trails.TRAIL_OFF
-        ticked = [who_of(unit) for unit in self._scene.units
+        ticked = [ticked_who(unit) for unit in self._scene.units
                   if unit.key in self._followed and unit.key != selected and unit.where == DRAWN
                   and (off or unit.key in lined)]
         return moment_summary(self._scene, start, end,
@@ -1939,13 +2007,35 @@ class PositionsWindow(QDialog):
                                         self.devicePixelRatioF(), self._selected_ink(), ticked)
         finally:
             self._syncing = syncing
-        changed = rows
-        if self.table.iconSize() != QSize(side, side):
+        # Every column is fitted again for other players and bosses, as it
+        # was before the adds had rows. An add's row comes and goes with a
+        # click on the picture and, ticked, while a fight plays: fitting
+        # then made the columns jump each time and dropped the widths the
+        # reader had dragged, so it only widens the name's column, once a
+        # name (_fit_adds)
+        fixed = tuple(unit.key for unit in units if unit.mark != MARK_ADD)
+        icons = self.table.iconSize() != QSize(side, side)
+        if icons:
             self.table.setIconSize(QSize(side, side))
-            changed = True
-        if changed:
+        if icons or fixed != self._fitted_for:
+            self._fitted_for = fixed
             self._fit_table()
+        elif rows:
+            self._fit_adds()
         return rows
+
+    def _fit_adds(self) -> None:
+        """The name's column wide enough for an add's name longer than any
+        it was fitted for, and no column narrower: a name that fitted
+        before leaves the width where the reader has it."""
+        grid = 1 if self.table.showGrid() else 0
+        needed = max((self.table.sizeHintForIndex(self.model.index(row, NAME_COL)).width() + grid
+                      for row, unit in enumerate(self.model.units()) if unit.mark == MARK_ADD),
+                     default=0)
+        if needed > self._adds_fitted:
+            self._adds_fitted = needed
+            if self.table.columnWidth(NAME_COL) < needed:
+                self.table.setColumnWidth(NAME_COL, needed)
 
     def _selected_ink(self) -> str | None:
         """selected_ink of the table, asked of the style once a palette
@@ -2070,6 +2160,7 @@ class PositionsWindow(QDialog):
             if self.table.columnWidth(column) < least:
                 self.table.setColumnWidth(column, least)
         self._fit_number(metrics, row)
+        self._adds_fitted = self.table.columnWidth(NAME_COL)
 
     def _fit_number(self, metrics, height: int) -> None:
         """The number column wide enough for its widest number beside the
