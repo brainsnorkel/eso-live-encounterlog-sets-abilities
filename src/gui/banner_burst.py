@@ -678,7 +678,7 @@ class _Worker(QThread):
         # The banner: of the lines around the stats line, those read in the
         # game's window; then its band, cut clear of the windows over it (#266)
         stats_line = found[0]
-        own = [index for index in bc.banner_lines(lines, stats_line)
+        own = [index for index in bc.banner_lines(lines, stats_line, centre)
                if index == stats_line or where(index) == bc.IN_GAME]
         banner, stats = [lines[index] for index in own], own.index(stats_line)
         width, height = area[2] - area[0], area[3] - area[1]
@@ -695,7 +695,7 @@ class _Worker(QThread):
         # Whether the cut took more than the band's padding: the banner's own extent is no longer whole
         core = on_screen(bc.crop_rect(banner, stats, width, height, centre_x=centre, padded=False))
         judged.lost = not (clear[0] <= core[0] and core[2] <= clear[2] and clear[1] <= core[1] and core[3] <= clear[3])
-        judged.titled = any(index in own for index in bc.title_lines(lines, stats_line))
+        judged.titled = any(index in own for index in bc.title_lines(lines, stats_line, centre))
         if not judged.titled:
             # A window over the title alone: the band, made without the title, does not reach it
             line = lines[stats_line]
