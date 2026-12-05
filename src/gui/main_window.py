@@ -4,6 +4,7 @@ settings, manual archive, and the freshness status bar.
 """
 
 import base64
+import os
 import sys
 import weakref
 from datetime import datetime
@@ -3357,11 +3358,10 @@ class MainWindow(QMainWindow):
         logs, newest session first, each its name and when its session
         began, its path in its data and, through _shown_path, on its hover;
         then Open log file…, alone when there is no split to list. The
-        folder is the pane's (_scan_activity), so the two list the same
-        files."""
+        folder is _review_folder's, as for the dialog."""
         menu = self.review_menu
         menu.clear()  # deletes the rows, which the menu owns; not the file action
-        splits = recent_activity.recent_splits(self._split_folder(self._known_log()))
+        splits = recent_activity.recent_splits(self._review_folder())
         for split in splits[:recent_activity.MENU_COUNT]:
             when = recent_activity.format_when(recent_activity.split_time(split))
             # A tab puts the time in the menu's second column, where the
@@ -3369,7 +3369,7 @@ class MainWindow(QMainWindow):
             # gap before that column, so the time starts with two em
             # spaces (a trailing space on the name is not measured). '&'
             # would mark a mnemonic
-            row = menu.addAction(f"{recent_activity.split_label(split)}\t  {when}"
+            row = menu.addAction(f"{recent_activity.split_label(split)}\t\u2003\u2003{when}"
                                  f"{' · zipped' if split.zipped else ''}".replace("&", "&&"))
             row.setData(str(split.path))
             row.setToolTip(f"Open {self._shown_path(split.path)} for review")
@@ -3387,8 +3387,10 @@ class MainWindow(QMainWindow):
         path = action.data()
         if not path:
             return
-        if not Path(path).exists():
-            if Path(path + ".zip").exists():
+        # os.path.exists is False on any error, where Path.exists raises
+        # some (a share that has gone): then the file is as good as gone
+        if not os.path.exists(path):
+            if os.path.exists(path + ".zip"):
                 path += ".zip"
             else:
                 self.statusBar().showMessage(
@@ -3408,13 +3410,21 @@ class MainWindow(QMainWindow):
             at = self.mapToGlobal(self.centralWidget().geometry().topLeft())
         self.review_menu.popup(at)
 
+    def _review_folder(self):
+        """The split folder the Open log for review menu lists and its file
+        dialog opens in: the one set, else the log's own (the splitter's
+        rule, split_retention.split_folder), the log as _known_log knows
+        it. The log is looked for once, where _split_folder(None) would
+        look again, and on Windows a look walks the Logs folder."""
+        return split_retention.split_folder(self.config.get("split.dir") or "",
+                                            self._known_log())
+
     def _open_review_dialog(self):
         """Open log file…: the file dialog, opening in the split folder
-        (the one set, else the log's own: split_retention.split_folder,
-        with no search for the log), else the home folder. It took the
-        folder above the split folder until issue #300."""
-        folder = split_retention.split_folder(self.config.get("split.dir") or "",
-                                              self._known_log(search=False))
+        (_review_folder, as the menu above it lists), else the home
+        folder. With a split folder set in Settings it opened in the
+        folder above that one until issue #300."""
+        folder = self._review_folder()
         try:
             if folder is None or not folder.is_dir():
                 folder = Path.home()

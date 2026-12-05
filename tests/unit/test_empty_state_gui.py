@@ -467,7 +467,18 @@ class TestEmptyPane(EmptyStateTestCase):
             win.close()
 
 
-GAP = '  '  # two em spaces before a menu row's time
+GAP = '\u2003\u2003'  # two em spaces before a menu row's time
+
+
+def _wait_for(predicate, timeout_ms: int = 2000) -> bool:
+    """Pump events until *predicate* holds, at most *timeout_ms*; whether
+    it held (PySide's QTest has no qWaitFor)."""
+    from PySide6.QtTest import QTest
+    for _ in range(timeout_ms // 10):
+        if predicate():
+            return True
+        QTest.qWait(10)
+    return bool(predicate())
 
 
 @unittest.skipUnless(HAVE_QT, 'PySide6 not installed')
@@ -592,6 +603,35 @@ class TestReviewMenu(EmptyStateTestCase):
         finally:
             win.close()
 
+    def test_with_nothing_set_the_menu_and_its_dialog_share_the_found_log_folder(self):
+        """A first run: no log and no split folder in Settings, the engine
+        not yet reporting its log. The menu lists the splits beside the
+        log the app finds, the dialog under it opens there too, and the
+        log is looked for once per opening (on Windows a look walks the
+        Logs folder)."""
+        from unittest import mock
+        split = _file(self.dir / '261102195454-Lucent-Citadel-vet.log', datetime(2026, 11, 2, 23))
+        self.config.set('log_path', '')
+        self.config.set('split.dir', '')
+        win = self._window()
+        try:
+            _ensure_app().processEvents()  # the stopped engine's last signals
+            win._log_path = win._empty_expected = None
+            with mock.patch('split_retention.resolve_log', return_value=self.log) as found:
+                self.assertEqual([row.data() for row in self._rows(win)], [str(split)])
+                self.assertEqual(found.call_count, 1)
+                with mock.patch('gui.main_window.QFileDialog.getOpenFileName',
+                                return_value=('', '')) as chooser:
+                    win.review_file_action.trigger()
+                self.assertEqual(chooser.call_args[0][2], str(self.dir))
+            # No log found: one look, not one for the log and another for
+            # its folder, and the menu is the dialog alone
+            with mock.patch('split_retention.resolve_log', return_value=None) as found:
+                self.assertEqual(self._menu(win), [win.review_file_action])
+                self.assertEqual(found.call_count, 1)
+        finally:
+            win.close()
+
     def test_hide_names_leaves_a_rows_hover_its_file_name(self):
         """A path names the Windows user (issue #194): under Hide names the
         hover is the file's name alone, as the status bar's is."""
@@ -620,11 +660,11 @@ class TestReviewMenu(EmptyStateTestCase):
             # button in its overflow)
             win.resize(1600, 800)
             win.show()
-            QTest.qWaitForWindowExposed(win)
+            self.assertTrue(QTest.qWaitForWindowExposed(win))
             win.activateWindow()
-            QTest.qWaitForWindowActive(win)
+            self.assertTrue(QTest.qWaitForWindowActive(win))
             button = win.review_button
-            self.assertTrue(button.isVisible())
+            self.assertTrue(_wait_for(button.isVisible))
             win.history_list.setFocus()
             combo = sequence('Ctrl+O')[0]
             # Where it opens, before Qt keeps it on the screen (the
@@ -639,8 +679,7 @@ class TestReviewMenu(EmptyStateTestCase):
             # In the toolbar's overflow, in a narrow window: at the top left
             # of the window's body
             win.resize(300, 600)
-            QTest.qWait(50)
-            self.assertFalse(button.isVisible())
+            self.assertTrue(_wait_for(lambda: not button.isVisible()))
             self.assertTrue(win.isActiveWindow())
             body = win.mapToGlobal(win.centralWidget().geometry().topLeft())
             self.assertNotEqual(body, QPoint())
