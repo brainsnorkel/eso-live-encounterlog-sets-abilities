@@ -79,22 +79,39 @@ that began while the game did not hold them, with their damage in the
 group's total and their heals under "Other sources": 142 lines, and in 18
 of those combats the member cast or hit. A fight the game cut in two took
 the row of a member who had fought from its start, when the line of its
-second BEGIN_COMBAT came empty. Two rules:
+second BEGIN_COMBAT came empty. Three rules:
 
 - What a line gives none of, bars or gear, is kept from the line before
   (line_replaces). Only two lines with bars and no gear follow a line with
   gear, so nearly every use is a line with no bars. The effects are taken
-  from the new line as before.
+  from the new line as before, but for the meal.
+- A line with no bars that lists no food keeps the food the line before
+  listed. The game writes a meal's fade as it lets go of a member: of the
+  134 such lines whose line before listed a food, 62 list none (179 of the
+  66,058 lines with bars, 0.3%), each with the food's FADED line since the
+  line before. In the 17 where the food was gained again before the
+  member's next line, it came with 20 or more of their other effects within
+  a second and a half, the game announcing them again, and never alone as a
+  meal eaten does. The rest of the list is as any line's: the effects most
+  often lacking against the line before are the same timed ones on both
+  kinds of line. A fade the first part of a fight cut in two saw is
+  forgotten at such a line for the same reason
+  (CombatEncounter.seed_food), and the rules on a meal (build_issues) are
+  judged on the meal kept. The same fade on a member whose line has bars
+  is read as before, which is issue #309.
 - Until a line gives bars again, the member is listed in the fights they
   act in: damage, a heal on another player, or a cast
   (PlayerInfo.bars_withheld, ESOLogAnalyzer._acted_in). In the other 124
   combats the member neither cast nor hit, and in 92 of them no line names
   them at all: the game was not holding them because they were not there.
 
-Replayed over the 423 split logs (9,729 fights), the two rules give 20
-rows in 20 fights, each of a member who acted: 79.9 million damage and 2.0
-million healing that had no row. Two more rows gain the gear a line with
-bars did not give, and 9,707 fights are the same to the last field.
+Replayed over the 423 split logs (9,729 fights), the rules give 20 rows in
+20 fights, each of a member who acted: 79.9 million damage and 2.0 million
+healing that had no row. Without the rule on the meal eleven of the rows
+carried a finding on it, six "no food" and five "ran out"; with it one
+does, of a member none of whose lines lists a food. Two more rows gain the
+gear a line with bars did not give, and 9,707 fights are the same to the
+last field.
 
 Listing them whatever they did was tried first, since a member whose line
 has bars is listed when they do nothing (1,054 lines of the logs are of a

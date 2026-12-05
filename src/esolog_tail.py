@@ -1043,15 +1043,22 @@ class CombatEncounter:
         return self.food.setdefault(
             unit_id, {"up": set(), "seen": set(), "empty_since": None, "ate": None})
 
-    def seed_food(self, unit_id: str, ability_ids) -> None:
+    def seed_food(self, unit_id: str, ability_ids, kept: bool = False) -> None:
         """The food ids a PLAYER_INFO line lists on a player as combat
         starts. A fight the game cut in two writes the line again on the
         same encounter: the ids are added to the record, which keeps what
-        it saw of the first half (build_issues)."""
+        it saw of the first half (build_issues).
+
+        *kept* is a line with no bars, whose meal is the line's or the one
+        the line before listed: a fade the first half saw was the game
+        letting go of the member, not their meal running out, and is
+        forgotten (presence.py, "A member the game gives no bars for")."""
         record = self._food_record(unit_id)
         ids = {str(a) for a in ability_ids}
         record["up"].update(ids)
         record["seen"].update(ids)
+        if kept and ids:
+            record["empty_since"] = None
 
     def note_food(self, unit_id: str, change: str, ability_id: str, timestamp_ms: int) -> None:
         """A food or drink effect gained or faded on a player during the
@@ -1927,12 +1934,19 @@ class ESOLogAnalyzer(ListenerMixin):
                                                         front_bar_slots, back_bar_slots)
                 if line_replaces(player_info.gear_data, player.gear):
                     player.set_gear(player_info.gear_data)
-                player.long_term_effects = list(player_info.ability_ids)
                 # The food and drink effects on the player as combat starts,
-                # for the rule on a meal that runs out (build_issues)
-                self.current_encounter.seed_food(
-                    player.unit_id,
-                    [a for a in player_info.ability_ids if str(a) in food_ids()])
+                # for the rule on a meal that runs out (build_issues). The
+                # game writes a meal's fade as it lets go of a member, and
+                # the line then lists none: the meal the line before listed
+                # is kept as their bars are
+                effects = list(player_info.ability_ids)
+                meal = [a for a in effects if str(a) in food_ids()]
+                if player.bars_withheld and not meal:
+                    meal = [a for a in player.long_term_effects if str(a) in food_ids()]
+                    effects += meal
+                player.long_term_effects = effects
+                self.current_encounter.seed_food(player.unit_id, meal,
+                                                 kept=player.bars_withheld)
                 # Buffs on the player as combat starts, with no GAINED line
                 # of their own (Lucent Echoes at the pull): the pen/crit
                 # tracker opens their spans here (pen_crit)

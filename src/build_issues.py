@@ -194,7 +194,10 @@ rule, player-fights / distinct characters in that survey:
   (Witchmother's Potent Brew) is only out when all of them have faded.
   Judged per fight with no floor: the fact is about combat start, and the
   cue clears once the player eats. Not judged when the table cannot be
-  loaded (the player dict then has no 'food' key).
+  loaded (the player dict then has no 'food' key). A member the game gives
+  no bars for as combat starts is judged on the meal the line before
+  listed, since the game writes a meal's fade as it lets go of a member
+  (presence.py, "A member the game gives no bars for", issue #279).
 - **No Minor Slayer in a veteran trial group** (issue #62; 787 of 10,572
   veteran DPS player-fights, 7%, and 29 of 225 characters, in the 84 newest
   trial split logs of May to October 2026 with 1,581 fights and 18,684

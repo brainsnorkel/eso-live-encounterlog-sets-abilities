@@ -18,6 +18,9 @@ EPOCH = 1759600000000
 BOSS_HEALTH = 10000000
 ABILITY = 12345
 OTHER_ABILITY = 23456
+# Two foods of the bundled table (build_issues)
+FOOD = 61257
+OTHER_FOOD = 84720
 GEAR = '[[HEAD,95044,T,16,ARMOR_DIVINES,LEGENDARY,270,MAGICKA,T,16,LEGENDARY]]'
 OTHER_GEAR = '[[CHEST,215597,T,16,ARMOR_DIVINES,LEGENDARY,809,MAGICKA,T,16,LEGENDARY]]'
 
@@ -42,6 +45,13 @@ def _heal(ts, unit_id, value, target=1):
 
 def _cast(ts, unit_id, track=700):
     return f"{ts},BEGIN_CAST,0,F,{track},{ABILITY},{_state(unit_id)},{_boss(9000000)}"
+
+
+def _meal(ts, unit_id, change, ability_id=None):
+    """A food effect on the player themselves: the log writes '*' for the
+    target."""
+    return (f"{ts},EFFECT_CHANGED,{change},1,4021668,{FOOD if ability_id is None else ability_id},"
+            f"{_state(unit_id)},*")
 
 
 def _added(ts, unit_id, name="Templar Friend", handle="@templar", character="1002"):
@@ -253,6 +263,108 @@ class TestNoBarsAfterALineWithBars(unittest.TestCase):
         row = _row(fights[1])
         self.assertEqual((row['unit_id'], row['dps']), ('5', 60000.0))
         self.assertEqual(_bars(row), ([str(ABILITY)], [str(ABILITY)]))
+
+
+class TestTheirMeal(unittest.TestCase):
+    """The game writes a meal's fade as it lets go of a member, and their
+    line with no bars then lists none: the meal the line before listed is
+    kept, and the rules on a meal (build_issues) are judged on it."""
+
+    FED_FIRST = _fight(10000, 30000, [_info(10001, 1), _info(10001, 2, effects=(45549, FOOD))],
+                       [_hit(11000, 1, 100000), _hit(11000, 2, 50000)])
+
+    def _meal_rules(self, row):
+        return [f['rule'] for f in row['build_issues'] if f['rule'] in ('no-food', 'food-ran-out')]
+
+    def test_a_line_with_no_bars_and_no_food_keeps_the_meal(self):
+        fights = _run(self.FED_FIRST + [_meal(31000, 2, 'FADED')] + _fight(
+            40000, 60000, [_info(40001, 1), _no_bars(40001, 2)], [_hit(41000, 2, 60000)]))
+        row = _row(fights[1])
+        self.assertTrue(row['food'])
+        self.assertEqual(row['food'], _row(fights[0])['food'])
+        self.assertEqual(self._meal_rules(row), [])
+
+    def test_the_rest_of_the_list_is_the_new_lines(self):
+        analyzer = _analyzer(self.FED_FIRST + _fight(
+            40000, 60000, [_info(40001, 1), _no_bars(40001, 2, effects=(45550,))],
+            [_hit(41000, 2, 60000)]))
+        self.assertEqual(analyzer.current_encounter.players['2'].long_term_effects,
+                         ['45550', str(FOOD)])
+
+    def test_it_is_kept_from_one_such_line_to_the_next(self):
+        fights = _run(
+            self.FED_FIRST
+            + _fight(40000, 60000, [_info(40001, 1), _no_bars(40001, 2)], [_hit(41000, 1, 100000)])
+            + _fight(70000, 90000, [_info(70001, 1), _no_bars(70001, 2)], [_hit(71000, 2, 80000)]))
+        row = _row(fights[2])
+        self.assertEqual(row['food'], _row(fights[0])['food'])
+        self.assertEqual(self._meal_rules(row), [])
+
+    def test_a_food_the_line_lists_is_theirs(self):
+        analyzer = _analyzer(self.FED_FIRST + _fight(
+            40000, 60000, [_info(40001, 1), _no_bars(40001, 2, effects=(45549, OTHER_FOOD))],
+            [_hit(41000, 2, 60000)]))
+        self.assertEqual(analyzer.current_encounter.players['2'].long_term_effects,
+                         ['45549', str(OTHER_FOOD)])
+        fights = analyzer.fight_history.fights
+        row = _row(fights[1])
+        self.assertTrue(row['food'])
+        self.assertNotEqual(row['food'], _row(fights[0])['food'])
+        self.assertEqual(self._meal_rules(row), [])
+
+    def test_a_line_with_bars_and_no_food_has_none(self):
+        """As before: the member the game holds has what their line lists."""
+        fights = _run(self.FED_FIRST + [_meal(31000, 2, 'FADED')] + _fight(
+            40000, 60000, [_info(40001, 1), _info(40001, 2)], [_hit(41000, 2, 60000)]))
+        row = _row(fights[1])
+        self.assertIsNone(row['food'])
+        self.assertEqual(self._meal_rules(row), ['no-food'])
+
+    def test_a_member_with_no_meal_before_has_none(self):
+        fights = _run(DESCRIBED + _fight(
+            40000, 60000, [_info(40001, 1), _no_bars(40001, 2)], [_hit(41000, 2, 60000)]))
+        row = _row(fights[1])
+        self.assertIsNone(row['food'])
+        self.assertEqual(self._meal_rules(row), ['no-food'])
+
+    def test_announced_again_in_the_fight_it_is_not_a_meal_eaten(self):
+        """The game announces the member's effects again once it holds
+        them: the meal among them was up all along."""
+        fights = _run(self.FED_FIRST + [_meal(31000, 2, 'FADED')] + _fight(
+            40000, 60000, [_info(40001, 1), _no_bars(40001, 2)],
+            [_meal(42000, 2, 'GAINED'), _hit(43000, 2, 60000)]))
+        self.assertEqual(self._meal_rules(_row(fights[1])), [])
+
+    def test_in_a_fight_cut_in_two_the_fade_before_the_line_is_forgotten(self):
+        """A member who fought the first part, whose meal the log wrote as
+        faded before the line with no bars: the game let go of them."""
+        fights = _run(self.FED_FIRST + [
+            '40000,BEGIN_COMBAT', _info(40001, 1), _info(40001, 2, effects=(45549, FOOD)),
+            _hit(41000, 1, 100000), _hit(41000, 2, 60000), _meal(45000, 2, 'FADED'),
+            '50000,END_COMBAT',
+            '50036,BEGIN_COMBAT', _info(50037, 1), _no_bars(50037, 2),
+            _hit(51000, 1, 100000), '60000,END_COMBAT'])
+        self.assertEqual(len(fights), 2)
+        row = _row(fights[1])
+        self.assertTrue(row['food'])
+        self.assertEqual(self._meal_rules(row), [])
+
+    def test_a_line_with_bars_there_still_reads_it_as_run_out(self):
+        """As before (build_issues): the member the game holds, whose line
+        lists no food after the fade, is out of it."""
+        fights = _run(self.FED_FIRST + [
+            '40000,BEGIN_COMBAT', _info(40001, 1), _info(40001, 2, effects=(45549, FOOD)),
+            _hit(41000, 1, 100000), _hit(41000, 2, 60000), _meal(45000, 2, 'FADED'),
+            '50000,END_COMBAT',
+            '50036,BEGIN_COMBAT', _info(50037, 1), _info(50037, 2),
+            _hit(51000, 1, 100000), '60000,END_COMBAT'])
+        self.assertEqual(self._meal_rules(_row(fights[1])), ['food-ran-out'])
+
+    def test_a_fade_after_the_line_is_judged_like_anyones(self):
+        fights = _run(self.FED_FIRST + _fight(
+            40000, 60000, [_info(40001, 1), _no_bars(40001, 2)],
+            [_hit(41000, 2, 60000), _meal(45000, 2, 'FADED')]))
+        self.assertEqual(self._meal_rules(_row(fights[1])), ['food-ran-out'])
 
 
 class TestWhatIsTakenAsWritten(unittest.TestCase):
