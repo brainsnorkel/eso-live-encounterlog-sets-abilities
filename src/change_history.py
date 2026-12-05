@@ -170,8 +170,8 @@ def link_issues(text: str) -> str:
 def plain_angles(text: str) -> str:
     """*text* with each ``<`` outside a code span escaped, so that it is
     shown. Qt's markdown reader takes ``<owner>`` for raw HTML, and with it
-    drops the rest of the entry, its nested bullets included (PySide6
-    6.12.0: ``- raw <owner> gone, and this`` shows as ``raw``). The
+    drops the rest of the entry, its nested bullets included (Qt 6.12.0:
+    ``- raw <owner> gone, and this`` shows as ``raw``). The
     entries so far write such a word inside a code span, where it is safe,
     but nothing holds a later one to that."""
     return "".join(piece if code else piece.replace("<", "\\<")
