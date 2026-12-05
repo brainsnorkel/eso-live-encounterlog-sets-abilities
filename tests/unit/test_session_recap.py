@@ -85,7 +85,7 @@ class TestRecap(unittest.TestCase):
              "the kill 3:00, 441.0k boss dps"),
             "  First deaths: Grievous Pulse 1, Claw 1",
             "  Killers: Grievous Pulse 1, Claw 1; 100% by Lord Falgravn",
-            "  Most time dead: @other 1:30, @me 30s",
+            # No line naming the players longest dead (issue #301)
             "Trash: 1 fight, 30s",
             "ⓘ 1 player with possible build issues",
             result_text(night[-1].trial_result),
@@ -118,10 +118,29 @@ class TestRecap(unittest.TestCase):
         self.assertTrue(sr.recap_text(night).startswith(
             "Kyne's Aegis · Veteran · 2026-10-31 20:10 to 21:08 · 12 players"))
 
+    def test_no_player_is_named_for_their_time_dead(self):
+        """The run row's hover names the players longest dead; the recap,
+        posted to a channel, leaves that line out and keeps the rest of
+        the hover (issue #301)."""
+        from pull_outcome import run_details, runs
+        night = self._night()
+        run = next(run for run in runs(night) if len(run) > 1)
+        self.assertIn("Most time dead: @other 1:30, @me 30s", run_details(run))
+        text = sr.recap_text(night)
+        self.assertNotIn("Most time dead", text)
+        self.assertNotIn("1:30", text)
+        self.assertEqual([line for line in text.splitlines() if line.startswith("  ")],
+                         ["  " + line for line in run_details(run, longest_dead=False)])
+
     def test_hide_names(self):
-        text = sr.recap_text(self._night(), _Mask())
-        self.assertIn("Most time dead: @▒▒ 1:30, @me 30s", text)
+        """A player is named in a recap only as a killer, through the mask."""
+        night = self._night()
+        night[3].death_recaps = [_recap("1", "@me", 3000, "Snipe", killer="@other")]
+        text = sr.recap_text(night, _Mask())
+        self.assertIn("  First deaths: Grievous Pulse 1, Snipe (@▒▒) 1", text)
+        self.assertIn("  Killers: Grievous Pulse 1, Snipe (@▒▒) 1; 50% by Lord Falgravn", text)
         self.assertNotIn("@other", text)
+        self.assertIn("Snipe (@other) 1", sr.recap_text(night))
 
     def test_one_pull_that_did_not_kill(self):
         text = sr.recap_text([_fight("Lord Falgravn", "2026-10-31 21:00:00", 100.0,

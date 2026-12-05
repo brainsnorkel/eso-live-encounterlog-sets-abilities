@@ -868,12 +868,15 @@ def what_ended(pulls) -> dict:
             "total": sum(killers.values()), "dead": dead, "who": who}
 
 
-def run_details(run, names=None) -> list:
+def run_details(run, names=None, longest_dead: bool = True) -> list:
     """The run's hover lines under its summary (what_ended): the first
     death of each pull, the killers over every death of the run and the
     share by its bosses, and the players who spent longest dead, a player
     with no name in the log by their row's role and class (*names*: the
-    Hide names mask; None keeps every name)."""
+    Hide names mask; None keeps every name). *longest_dead* False leaves
+    that last line out: the session recap, a text posted to a channel,
+    names no player for their time dead (issue #301), and a screen reader
+    hears no player named on a row of the list (gui.fight_list)."""
     ended = what_ended(run)
 
     def shown(name):
@@ -897,7 +900,7 @@ def run_details(run, names=None) -> list:
         if ended["by_boss"]:
             line += f"; {100 * ended['by_boss'] / ended['total']:.0f}% by {run_name(run)}"
         lines.append(line)
-    if ended["dead"]:
+    if longest_dead and ended["dead"]:
         lines.append("Most time dead: " + ", ".join(
             f"{shown(dead_label(ident))} {clock(ms / 1000)}"
             for ident, ms in ended["dead"].most_common(TOP)))

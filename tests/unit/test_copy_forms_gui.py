@@ -105,7 +105,7 @@ class TestDiscordMask(unittest.TestCase):
                 self.assertIsNotNone(code, written)
                 self.assertEqual((code.group(1), code.end()), ("`", len(written)), written)
                 # And in a line, as the mask writes it
-                line = f"Most time dead: {DiscordMask().text(name)} 40s, `@b` 12s"
+                line = f"Killers: Snipe ({DiscordMask().text(name)}) 1, Claw (`@b`) 1"
                 self.assertEqual([found.group(2) for found in DISCORD_CODE.finditer(line)],
                                  [name.replace("`", "'"), "@b"])
 
@@ -146,9 +146,12 @@ class TestTheCopies(unittest.TestCase):
         plain = recap_text(fights, NameMask.for_entries(fights, False))
         text = recap_text(fights, DiscordMask.for_entries(fights, False))
         self.assertIn("  First deaths: Snipe (`@ganker`) 1", text)
-        self.assertIn("  Most time dead: `@other` 40s", text)
+        self.assertIn("  Killers: Snipe (`@ganker`) 1", text)
+        # The player dead longest is not named (issue #301)
+        self.assertNotIn("Most time dead", text)
+        self.assertNotIn("@other", plain)
         self.assertIsNone(BARE_HANDLE.search(text))
-        self.assertEqual(plain.count("@"), 3)  # the killer twice: first deaths, killers
+        self.assertEqual(plain.count("@"), 2)  # the killer twice: first deaths, killers
         self.assertEqual(text.replace("`", ""), plain)
 
 
@@ -238,8 +241,8 @@ class TestTheToolbar(InstanceTabTestCase):
         win.history_list.setFocus()
         for keys, expected in (("Ctrl+C", "[H] `@other` Templar"),
                                ("Ctrl+P", "[H] @other Templar"),
-                               ("Ctrl+Shift+C", "  Most time dead: `@other` 40s"),
-                               ("Ctrl+Shift+P", "  Most time dead: @other 40s")):
+                               ("Ctrl+Shift+C", "  First deaths: Snipe (`@ganker`) 1"),
+                               ("Ctrl+Shift+P", "  First deaths: Snipe (@ganker) 1")):
             with self.subTest(keys):
                 QGuiApplication.clipboard().clear()
                 combo = sequence(keys)[0]
@@ -253,7 +256,8 @@ class TestTheToolbar(InstanceTabTestCase):
         win = self._window(*fights)
         _button, action, plain, _keys = self._buttons(win)[1]
         for_discord = recap_text(fights, DiscordMask.for_entries(fights, False))
-        self.assertIn("  Most time dead: `@other` 40s", for_discord)
+        self.assertIn("  Killers: Snipe (`@ganker`) 1", for_discord)
+        self.assertNotIn("Most time dead", for_discord)
         self.assertEqual(self._copied(action), for_discord)
         self.assertEqual(win.statusBar().currentMessage(),
                          f"Session recap copied to clipboard for Discord, {len(for_discord):,} characters")
@@ -283,8 +287,10 @@ class TestTheToolbar(InstanceTabTestCase):
                 self.assertNotIn("other", text)
                 self.assertEqual(text.count("`"), 2 * text.count("@me"))
                 self.assertEqual(self._copied(plain), text.replace("`", ""))
-        # The session's recap names the one longest dead, hidden
-        self.assertIn(f"Most time dead: @{BLOCK * 5} 40s", self._copied(win.copy_session_action))
+        # The session's recap names a player only as a killer, hidden
+        recap = self._copied(win.copy_session_action)
+        self.assertIn(f"First deaths: Snipe (@{BLOCK * 6}) 1", recap)
+        self.assertNotIn("ganker", recap)
 
     def test_nothing_to_copy(self):
         win = self._window()
