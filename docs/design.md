@@ -1813,7 +1813,8 @@ naming those that did not. CI runs it on every build.
 
 Why it is needed. The app reads its tables (the ability icons, the ESO-Hub
 links, the item, food, skill and set tables, the data's game version) from
-data/ under ability_icons.bundle_root(): the bundle's own folder,
+data/ under ability_icons.bundle_root(), and its changelog (change_history,
+issue #290) beside data/: the bundle's own folder,
 sys._MEIPASS, in a PyInstaller build, and the repository when run from
 source. A loader that cannot read its file returns an empty table, so that
 the app still starts and says nothing rather than something wrong, and a
@@ -1839,8 +1840,8 @@ than an argument: the app takes none, and Qt reads its own from the
 command line.
 
 TABLES holds an entry for each JSON table the spec (esolog-tail.spec)
-bundles and one for each folder of pictures, the icons and the trials' and
-arenas' art; a unit test fails when the spec
+bundles, one for each folder of pictures, the icons and the trials' and
+arenas' art, and one for the changelog; a unit test fails when the spec
 bundles a table that has none, so a table added later is checked too. CI
 runs the check on the Windows and Linux bundles right after PyInstaller,
 and in the smoke-macos job on the downloaded app on each macOS
@@ -6460,6 +6461,77 @@ The notes are the offered release's own, so someone several releases
 behind (a Stable user, issue #134, skips every beta in between) would see
 only the last step; the "Changes since" link compares the running version
 with the offered one on GitHub, however many releases lie between.
+
+## Recent changes: the app's own change history
+
+### src/change_history.py
+
+*[src/change_history.py:1](../src/change_history.py#L1)*
+
+The app's own change history (issue #290): what its newest releases
+changed, read from the CHANGELOG.md bundled with the build, for the Recent
+changes window opened from About (gui/changes_dialog.py).
+
+Why the bundled file and not GitHub. The history asked for is that of the
+version running: a copy of the changelog in the bundle is exactly that, is
+there offline, and costs no request against GitHub's limit of 60 an hour
+(update_check). The update popup already shows the notes of a release that
+is newer than the one running. The file is found under
+ability_icons.bundle_root() like every bundled table, and self_check reads
+it through load() in every build CI makes: a bundle that lost it would
+otherwise only show an empty window.
+
+What is read. The release commit (scripts/release.py) writes each release
+as ``## [X.Y.Z] - YYYY-MM-DD`` over Keep a Changelog's sections (``###
+Added`` and so on), each entry a bullet written for the people who use the
+app. Only a heading that names a version is a release, so an
+``[Unreleased]`` section is left out, and the newest RECENT_RELEASES are
+shown: the file holds every release since 0.1.0 (over a hundred, 200 KB),
+the oldest written to other conventions, and the full file is one link
+away on GitHub. The release commit copies a fragment's lines as written,
+so an entry is read as markdown allows it to be written: under any of the
+bullets ``-``, ``*``, ``+`` or a number, and wrapped over several lines,
+which are joined (a headline is taken from the whole first paragraph, not
+from where an editor broke it).
+
+Headlines and details. An entry runs to a paragraph (500 characters on
+average over the newest twenty releases at 0.47.2, 2,200 a release), which
+buries the list of what changed. Since 0.29.0 every entry opens with its
+headline in bold, followed by its issue number: ``- **A Healing tab for
+the fight** (#278): a sixth tab ...``. The window opens on the headlines
+alone, with the issue numbers, and shows the entries in full when asked.
+An entry with no bold lead gives its first sentence, cut short when that
+is long. The text is handed to Qt as markdown, which reads the entries'
+code spans, emphasis and nested bullets as GitHub does; this module only
+cuts the entries down and turns the issue numbers into links. It leaves
+code spans alone, where ``#3`` is whatever the entry quoted, and links,
+whose text may name an issue of its own.
+
+No Qt here, so the tests and self_check read the file without it.
+
+### src/gui/changes_dialog.py
+
+*[src/gui/changes_dialog.py:1](../src/gui/changes_dialog.py#L1)*
+
+The Recent changes window (issue #290), opened from About: what the newest
+releases changed, newest first, read from the changelog bundled with the
+build (change_history has the reading and the reasons).
+
+It opens on each entry's headline, a line a change, and **Show details**
+puts the entries in full in their place. The page keeps its place across
+that switch: the release heading at or above the top of the view before it
+is at the top after it, since the two forms differ several times over in
+length and a scroll position would land in another release. Issue numbers
+and the link under the page open in the browser. A build whose changelog
+cannot be read says so and still offers the link. The window is modal and
+freed when closed (show_changes), as About and Settings are.
+
+The page is markdown given to QTextBrowser, as the update popup's notes
+are, here with raw HTML off (_render has why). A release's heading is a
+level 2 heading, which is how the page finds them again. Markdown gives no say over spacing, so two things are set on
+the document afterwards: a gap over each release's heading but the first,
+without which a release runs into the one above it, and half of Qt's 40 px
+list indent, which pushed every entry a sixth of the page in.
 
 ## Releases: every tag a beta, and a beta made Stable
 
