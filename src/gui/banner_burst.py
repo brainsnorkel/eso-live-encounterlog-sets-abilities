@@ -34,9 +34,11 @@ with the window, what lay over it at that moment and whether that had been so
 for SETTLE_S. The first verified
 grab is followed by banner_capture.FOLLOW_UP_GRABS more, a second apart, for a
 banner still drawing in. For each verified grab the thread works out the part
-to keep: the band of the banner's lines that were read in the game's window
-(banner_capture.banner_lines, crop_rect), symmetric about the game window's
-centre line, and of that band the part no other window lies over
+to keep: of the lines around the stats line that were read in the game's
+window (banner_capture.lines_around), those that are the banner's by where
+they lie about the game window's centre line (banner_lines; issue #289),
+their band symmetric about that line (crop_rect), and of that band the part
+no other window lies over
 (covered_parts, banner_capture.clear_part; issue #266). The grab kept
 (_better) is one with no window left in its picture before one with, then one
 whose banner lost nothing but padding to a window before one that lost more,
@@ -678,9 +680,12 @@ class _Worker(QThread):
         # The banner: of the lines around the stats line, those read in the
         # game's window; then its band, cut clear of the windows over it (#266)
         stats_line = found[0]
-        own = [index for index in bc.banner_lines(lines, stats_line, centre)
+        own = [index for index in bc.lines_around(lines, stats_line)
                if index == stats_line or where(index) == bc.IN_GAME]
         banner, stats = [lines[index] for index in own], own.index(stats_line)
+        # Which of the game's own lines are the banner's, by where they lie about the game's
+        # centre line (#289): asked of them alone, so no other window's line sets its reach
+        kept = bc.banner_lines(banner, stats, centre)
         width, height = area[2] - area[0], area[3] - area[1]
 
         def on_screen(rect: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
@@ -695,7 +700,7 @@ class _Worker(QThread):
         # Whether the cut took more than the band's padding: the banner's own extent is no longer whole
         core = on_screen(bc.crop_rect(banner, stats, width, height, centre_x=centre, padded=False))
         judged.lost = not (clear[0] <= core[0] and core[2] <= clear[2] and clear[1] <= core[1] and core[3] <= clear[3])
-        judged.titled = any(index in own for index in bc.title_lines(lines, stats_line, centre))
+        judged.titled = bool(bc.title_lines(banner, stats, centre))
         if not judged.titled:
             # A window over the title alone: the band, made without the title, does not reach it
             line = lines[stats_line]
@@ -706,7 +711,7 @@ class _Worker(QThread):
         left_in = any(c[0] <= point[0] < c[2] and c[1] <= point[1] < c[3] for c in covers)
         judged.cover = bc.COVER_LEFT if left_in else bc.COVER_CUT if cut else ""
         judged.rect = (clear[0] - area[0], clear[1] - area[1], clear[2] - clear[0], clear[3] - clear[1])
-        judged.rank = bc.completeness(banner, stats, self._target)
+        judged.rank = bc.completeness([banner[index] for index in kept], kept.index(stats), self._target)
         return judged
 
 

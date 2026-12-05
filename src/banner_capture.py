@@ -82,29 +82,40 @@ higher. Every line that ended above the stats line counted as the title, so
 the band reached the frames and, mirrored, the far edge: all three pictures
 are 2304 px wide, the whole part read, where the banner takes about 1,000,
 and other players' names are in them. So a line counts as the banner's by
-where it lies about the centre line. Three kinds of line are surely the
-banner's: the stats line, which verified; the lines of its row to its left
-that follow it a word's gap apart (_row_start; the recognition read "Final
-Score" apart from its number in two of the three, 9 px from it); and a line
-in the title's place that crosses the centre line, as the centred title
-does. The furthest any of those reaches from the centre line is the banner's
-reach (_reach), and any other line in the title's place or on the row is the
-banner's only when it lies wholly within that reach, a tenth more allowed
-(REACH_SLACK): a title read in two pieces by something over its middle, a
-title still drawing in, the revives count read apart. The row is followed to
-the left only. It is not centred as a whole: where its label was read whole
-its words began 495 and 507 px left of the centre line, and they ended, the
-revives count included, about 435 px right of it twice (0/36, not read,
-measured on the picture) and 502 px once (31/36), so the left edge mirrored
-and padded covers the right; and on the right an
-addon's line began within a pixel of where the count ends, while the gap
-inside the row, where the frame of the player's target hid the timer, was
-127 px, so no gap rule tells the two apart there. What the game draws within
-the banner's own width stays in the picture: the target's frame over the
-stats row in all three, the panel's edge under the revives count. A line
-across the centre line in the title's place counts as the title whatever it
-is (the target's health did once, and widened nothing). By this rule the
-three pictures are 1,020 to 1,088 px wide.
+where it lies about the centre line (banner_lines). The title is centred, so
+the lines in its place that cross the centre line say how far it reaches
+(_across). The stats row reaches further than a short title does: 1.14 times
+as far under "LUCENT CITADEL" and 1.35 times under "SUNSPIRE", the shortest
+trial name. So the row's lines are the stats line, which verified, and those
+wholly within ROW_OVER_TITLE times the title's reach (_row): "Final Score",
+which the recognition read apart from its number in two of the three, and
+the rest of a row that the frame of the player's target split. The gaps
+between the row's lines decide nothing there. A line of chat one row lower
+would end where the row begins, and the gap the target's frame left inside
+the row (127 px) is as wide as the one before the addon's line on the same
+row (144 px, the unread revives count within it). When no title says how far
+the row can lie (not read, read in pieces about the centre line, only the
+target's health across it), cutting a banner is worse than keeping too much:
+the row is then followed left from the stats line through the lines a word's
+gap apart (_row_left, ROW_GAP), and to its right only what lies within the
+stats line's own reach counts. The furthest the row's lines and the title
+reach is the banner's reach (_reach), and a line in the title's place is the
+banner's when it lies wholly within it, a tenth more allowed (REACH_SLACK):
+a title read in pieces, a title still drawing in. The band is as wide as
+those lines, mirrored about the centre line as before. The row is not
+centred as a whole: where its label was read whole its words began 495 and
+507 px left of the centre line, and they ended, the revives count included,
+about 435 px right of it twice (0/36, not read, measured on the picture) and
+502 px once (31/36), so the left edge mirrored and padded covers the right.
+What the game draws within the banner's own width stays in the picture: the
+target's frame over the stats row in all three, the panel's edge under the
+revives count. Two things the rule does not tell apart: a line across the
+centre line in the title's place counts as the title whatever it is (the
+target's health did once, and widened nothing), and text the recognition
+joins to the stats line is trusted with it. The burst asks whose window each
+line around the stats line lies in (lines_around) and applies the rule to
+the game's own lines, so another window's text sets no reach. By this rule
+the three pictures are 1,020 to 1,088 px wide.
 
 What each burst saw goes into banner.log beside crash.log (burst_log_text,
 append_burst_log): the run, when END_TRIAL was written and read, the game's
@@ -237,6 +248,7 @@ __all__ = [
     "existing_banner",
     "game_region",
     "has_digit",
+    "lines_around",
     "long_path",
     "matches",
     "more_complete",
@@ -276,10 +288,14 @@ BANNER_LOG_BURSTS = 50
 # A title line is taken into the band when its bottom lies within this many
 # stats-line heights above the stats line
 TITLE_REACH = 3.0
-# A line of the stats row left of the stats line is the row's own when the
-# gap between them is within this many stats-line heights (issue #289: 9 px
-# between "Final Score" and its number and 26 px between two stats, the line
-# 26 to 36 px high, in three banners at 3840x2160)
+# How much further from the centre line than the title the stats row can
+# reach (issue #289): 1.14 times as far under "LUCENT CITADEL" and 1.35 under
+# "SUNSPIRE", the shortest trial name, in three banners at 3840x2160
+ROW_OVER_TITLE = 1.5
+# With no title to go by, a line of the stats row left of the stats line is
+# the row's own when the gap between them is within this many stats-line
+# heights (issue #289: 9 px between "Final Score" and its number, 26 px
+# between two stats, the line 26 to 36 px high, in the same three banners)
 ROW_GAP = 1.5
 # A line beside the banner counts as the banner's when it lies within the
 # banner's reach of the centre line, and this share more (issue #289)
@@ -521,65 +537,108 @@ def _row_indices(lines: Sequence[OcrLine], stats_index: int) -> list[int]:
     return [i for i, line in enumerate(lines) if stats.y <= line.y + line.h / 2 <= stats.bottom]
 
 
-def _row_start(lines: Sequence[OcrLine], stats_index: int) -> int:
-    """Where the stats row begins, as far as it is the banner's own (issue
-    #289): the stats line's left edge, carried left through the lines of its
-    row that end within ROW_GAP of its height of what was taken so far. The
-    recognition reads "Final Score" apart from its number as often as not,
-    and what lies further left on the row (a group frame) is not the
-    banner's."""
+def lines_around(lines: Sequence[OcrLine], stats_index: int) -> list[int]:
+    """The indices of the lines in the banner's place around the stats line
+    *stats_index*, whatever they are, itself included: its row and the
+    title's place above it. The burst asks whose window each lies in, and
+    banner_lines then says which of the game's own are the banner's."""
+    return sorted({*_row_indices(lines, stats_index), *_above(lines, stats_index)})
+
+
+def _far(line: OcrLine, centre_x: int) -> int:
+    """How far from the centre line *centre_x* *line* reaches, on the side
+    it reaches further."""
+    return max(centre_x - line.x, line.right - centre_x)
+
+
+def _within(line: OcrLine, centre_x: int, limit: int) -> bool:
+    """Whether *line* lies wholly within *limit* of the centre line."""
+    return centre_x - limit <= line.x and line.right <= centre_x + limit
+
+
+def _slack(reach: int) -> int:
+    """*reach* and REACH_SLACK more."""
+    return reach + int(reach * REACH_SLACK)
+
+
+def _across(lines: Sequence[OcrLine], stats_index: int, centre_x: int) -> int:
+    """How far from the centre line *centre_x* the title reaches (issue
+    #289): the furthest of the lines in the title's place that cross that
+    line, as the centred title does. 0 when none does."""
+    return max((_far(lines[i], centre_x) for i in _above(lines, stats_index)
+                if lines[i].x <= centre_x <= lines[i].right), default=0)
+
+
+def _row_left(lines: Sequence[OcrLine], stats_index: int) -> list[int]:
+    """The lines of the stats row that lead up to the stats line a word's
+    gap apart (issue #289): from the stats line leftwards, each line that
+    ends within ROW_GAP of the stats line's height of what was taken so
+    far."""
     stats = lines[stats_index]
-    start, gap = stats.x, stats.h * ROW_GAP
-    left = sorted((lines[i] for i in _row_indices(lines, stats_index) if lines[i].x < stats.x),
-                  key=lambda line: line.right, reverse=True)
-    for line in left:
-        if start - line.right > gap:
+    start, gap, taken = stats.x, stats.h * ROW_GAP, []
+    left = sorted((i for i in _row_indices(lines, stats_index) if lines[i].x < stats.x),
+                  key=lambda i: lines[i].right, reverse=True)
+    for i in left:
+        if start - lines[i].right > gap:
             break
-        start = min(start, line.x)
-    return start
+        taken.append(i)
+        start = min(start, lines[i].x)
+    return taken
+
+
+def _row(lines: Sequence[OcrLine], stats_index: int, centre_x: int) -> list[int]:
+    """The lines of the stats row that are the banner's (issue #289), the
+    stats line among them. The stats line verified, so its own length is
+    trusted, REACH_SLACK more allowed; the recognition often reads "Final
+    Score", or the rest of the row, apart from it. With a title across the
+    centre line the row's lines are those wholly within ROW_OVER_TITLE times
+    the title's reach of that line (_across), wherever the gaps between
+    them fall: a line of chat can end where the row begins, and the frame
+    of the player's target leaves a wider gap inside the row than the one
+    before an addon's line. When the title gives the row no more room than
+    the stats line itself (not read, read in pieces about the centre line,
+    or only the target's health across it), nothing says how far the row
+    can lie, and cutting a banner is worse than keeping too much: the row
+    is then followed left from the stats line through the lines a word's
+    gap apart (_row_left)."""
+    stats = lines[stats_index]
+    own = _slack(_far(stats, centre_x))
+    by_title = int(_across(lines, stats_index, centre_x) * ROW_OVER_TITLE)
+    row = {i for i in _row_indices(lines, stats_index)
+           if i == stats_index or _within(lines[i], centre_x, max(own, by_title))}
+    if by_title <= own:
+        row.update(_row_left(lines, stats_index))
+    return sorted(row)
 
 
 def _reach(lines: Sequence[OcrLine], stats_index: int, centre_x: int) -> int:
     """How far from the centre line *centre_x* the banner's own text reaches
-    (issue #289), from the lines that are surely its own: the stats line,
-    which verified; its row to the left of it (_row_start); and the lines in
-    the title's place that cross the centre line, as the title does."""
-    stats = lines[stats_index]
-    reach = max(centre_x - _row_start(lines, stats_index), stats.right - centre_x)
-    for i in _above(lines, stats_index):
-        line = lines[i]
-        if line.x <= centre_x <= line.right:
-            reach = max(reach, centre_x - line.x, line.right - centre_x)
-    return reach
-
-
-def _within(line: OcrLine, centre_x: int, reach: int) -> bool:
-    """Whether *line* lies wholly within *reach* of the centre line, and
-    REACH_SLACK more."""
-    allowed = reach + int(reach * REACH_SLACK)
-    return centre_x - allowed <= line.x and line.right <= centre_x + allowed
+    (issue #289): its row's lines (_row) and the title across the line
+    (_across)."""
+    return max(_across(lines, stats_index, centre_x),
+               *(_far(lines[i], centre_x) for i in _row(lines, stats_index, centre_x)))
 
 
 def title_lines(lines: Sequence[OcrLine], stats_index: int, centre_x: int) -> list[int]:
     """The indices of the title line(s) of the stats line *stats_index*: of
-    the lines in the title's place (_above), those within the banner's reach
-    of its centre line *centre_x* (_reach, _within; issue #289), which the
-    ones that cross that line are by the reach's making. In a grab of the
-    screen they are whatever was read there, another window's text too."""
-    reach = _reach(lines, stats_index, centre_x)
-    return [i for i in _above(lines, stats_index) if _within(lines[i], centre_x, reach)]
+    the lines in the title's place (_above), those wholly within the
+    banner's reach of its centre line *centre_x*, REACH_SLACK more allowed
+    (_reach; issue #289), which the ones that cross that line are by the
+    reach's making. In a grab of the screen they are whatever was read
+    there, another window's text too."""
+    allowed = _slack(_reach(lines, stats_index, centre_x))
+    return [i for i in _above(lines, stats_index) if _within(lines[i], centre_x, allowed)]
 
 
 def banner_lines(lines: Sequence[OcrLine], stats_index: int, centre_x: int) -> list[int]:
     """The indices of the lines the banner is made of around the stats line
     *stats_index*, in order and itself included: the lines of its row that
-    lie within the banner's reach of the centre line *centre_x*
-    (completeness) and the title line(s) above it (crop_rect). In a grab of
-    the screen another window's text can lie among them; the burst passes on
-    only those read in the game's window (issue #266)."""
-    reach = _reach(lines, stats_index, centre_x)
-    row = [i for i in _row_indices(lines, stats_index) if _within(lines[i], centre_x, reach)]
-    return sorted({stats_index, *row, *title_lines(lines, stats_index, centre_x)})
+    are the banner's by where they lie about the centre line *centre_x*
+    (_row; completeness) and the title line(s) above it (title_lines;
+    crop_rect). A line of another window can set how far the banner seems
+    to reach, so for a grab of the screen the burst gives the lines read in
+    the game's window alone (lines_around; issue #266)."""
+    return sorted({*_row(lines, stats_index, centre_x), *title_lines(lines, stats_index, centre_x)})
 
 
 def crop_rect(lines: Sequence[OcrLine], stats_index: int, width: int, height: int,
