@@ -562,7 +562,8 @@ class TestTankInDoubt(unittest.TestCase):
     def _doubt(self, gear, front=(), back=(), **kw):
         kw.setdefault('role', 'T')
         kw.setdefault('damage_ratio', 1.2)
-        kw.setdefault('players', 4)
+        kw.setdefault('group', 4)
+        kw.setdefault('health_largest', True)
         return _findings(gear, front or [_slot('1', 'Class Skill')],
                          back or [_slot('2', 'Other Skill')], **kw)
 
@@ -580,45 +581,61 @@ class TestTankInDoubt(unittest.TestCase):
             "They dealt 120% of an equal share of the group's damage, where tanks sit near "
             "10%, so this is more likely a damage dealer whose health happens to be their "
             "largest pool."), detail)
-        # Half an equal share or less settles nothing
-        for ratio, share in ((0.5, '50%'), (0.1, '10%')):
+        # Half an equal share or less settles nothing, read as the figure
+        # is shown: a share that prints as 50% has one reading
+        for ratio, share in ((0.5, '50%'), (0.503, '50%'), (0.1, '10%'), (0.0, '0%')):
             quiet = self._doubt(self._gear(), damage_ratio=ratio)[0]['detail']
             self.assertTrue(quiet.endswith(
                 f"They dealt {share} of an equal share of the group's damage, little for a "
                 "damage dealer and within a tank's range, so the fight does not settle it."),
                 quiet)
-        self.assertIn('more likely a damage dealer',
-                      self._doubt(self._gear(), damage_ratio=0.51)[0]['detail'])
+        dealer = self._doubt(self._gear(), damage_ratio=0.506)[0]['detail']
+        self.assertIn('They dealt 51% of an equal share', dealer)
+        self.assertIn('more likely a damage dealer', dealer)
         # No damage in the fight: the question alone
         self.assertTrue(self._doubt(self._gear(), damage_ratio=None)[0]['detail'].endswith(
             'no taunt of theirs was logged this session.'))
 
-    def test_a_healers_signs_come_first(self):
+    def test_a_restoration_staff_comes_first(self):
         ends = ', so this is more likely a healer whose health happens to be their largest pool.'
         staff = self._doubt(self._gear(main='resto', off=None))[0]['detail']
         self.assertTrue(staff.endswith(' A restoration staff is on a bar' + ends), staff)
-        heals = self._doubt(self._gear(), out_heals=True)[0]['detail']
-        self.assertTrue(heals.endswith(
-            ' They healed others for more than the damage they dealt' + ends), heals)
         both = self._doubt(self._gear(back='resto'), out_heals=True)[0]['detail']
         self.assertTrue(both.endswith(
             ' A restoration staff is on a bar and they healed others for more than the damage '
             'they dealt' + ends), both)
         self.assertNotIn('equal share', both)
+        # More healing than damage alone is no healer: a player who dealt
+        # nothing and healed a group member once reads by their damage
+        heals = self._doubt(self._gear(), damage_ratio=0.0, out_heals=True)[0]['detail']
+        self.assertNotIn('healer', heals)
+        self.assertTrue(heals.endswith('so the fight does not settle it.'), heals)
 
     def test_the_gates(self):
         gear = self._gear()
         self.assertEqual(self._doubt(gear, role='D'), [])
         self.assertEqual(self._doubt(gear, role='H'), [])
         self.assertEqual(self._doubt(gear, taunted=True), [])
-        # A group: not alone, and not when the group's size is unknown
-        self.assertEqual(self._doubt(gear, players=1), [])
-        self.assertEqual(self._doubt(gear, players=None), [])
-        self.assertEqual(_rules(self._doubt(gear, players=2)), ['tank-in-doubt'])
-        self.assertEqual(_rules(self._doubt(gear, players=12)), ['tank-in-doubt'])
+        # Two or more of the logging player's group: not alone, not a
+        # player outside the group (0), not when the group is unknown,
+        # however many players the fight had
+        for group in (1, 0, None):
+            self.assertEqual(self._doubt(gear, group=group, players=12), [], group)
+        self.assertEqual(_rules(self._doubt(gear, group=2)), ['tank-in-doubt'])
+        self.assertEqual(_rules(self._doubt(gear, group=12)), ['tank-in-doubt'])
+        # The role from slotted abilities, health not the largest pool
+        self.assertEqual(self._doubt(gear, health_largest=False), [])
+        self.assertEqual(_findings(gear, [_slot('1')], [_slot('2')], role='T', damage_ratio=1.2,
+                                   group=4), [])
         # Bars or gear the log did not write
-        self.assertEqual(_findings(gear, [], [], role='T', damage_ratio=1.2, players=4), [])
+        self.assertEqual(_findings(gear, [], [], role='T', damage_ratio=1.2, group=4,
+                                   health_largest=True), [])
         self.assertEqual(self._doubt({}), [])
+        # A main-hand weapon the table does not know could be an ice staff
+        for slot in ('MAIN_HAND', 'BACKUP_MAIN'):
+            unread = self._gear()
+            unread[slot] = _weapon(slot, 'from-a-new-set')
+            self.assertEqual(self._doubt(unread), [], slot)
         # A taunt or a pull on either bar
         for slot in (_slot('38250', 'Pierce Armor'), _slot('x', 'Inner Rage'),
                      _slot('20492', 'Chains of Flame'), _slot('x', 'Leashing Soul')):
@@ -1126,6 +1143,33 @@ class TestEngine(unittest.TestCase):
         entries = _fights(_session(fight(10000, 39900, taunts=True), fight(50000, 79900, taunts=False)))
         self.assertEqual([[f['rule'] for f in self._players(e)['@alkosh']['build_issues']]
                           for e in entries], [['nirnhoned-off-hand'], ['nirnhoned-off-hand']])
+
+    def test_is_this_a_tank_is_asked_of_the_group_only(self):
+        """The same two players, both with health the largest pool. Grouped,
+        both are asked about. With the second one not of the logging
+        player's group (a stranger at a world boss), neither is: the
+        stranger is no member, and the logging player is then alone."""
+        def session(grouped):
+            lines = _session([
+                '10000,BEGIN_COMBAT',
+                f'10001,PLAYER_INFO,1,{FED},{NIRN_GEAR},[12345],[12345]',
+                f'10001,PLAYER_INFO,2,{FED},{NIRN_GEAR},[12345],[12345]',
+                _cast(10900, 1, health=32000), _hit(11000, 1, 60000, health=32000),
+                _cast(11900, 2, health=32000), _hit(12000, 2, 60000, health=32000),
+                '39900,END_COMBAT'])
+            if not grouped:
+                lines = [line.replace('PLAYER_ALLY,T', 'PLAYER_ALLY,F')
+                         if ',UNIT_ADDED,2,' in line else line for line in lines]
+            return lines
+
+        def asked(lines):
+            players = self._players(_fights(lines)[0])
+            self.assertEqual([p['role'] for p in players.values()], ['T', 'T'])
+            return {name: 'tank-in-doubt' in [f['rule'] for f in p['build_issues']]
+                    for name, p in players.items()}
+
+        self.assertEqual(asked(session(grouped=True)), {'@nirn': True, '@alkosh': True})
+        self.assertEqual(asked(session(grouped=False)), {'@nirn': False, '@alkosh': False})
 
     def test_no_tank_applied_major_breach(self):
         """Issue #243: a taunting tank in a group fight of 30 s or more

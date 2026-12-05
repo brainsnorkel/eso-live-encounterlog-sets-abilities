@@ -118,7 +118,7 @@ rule, player-fights / distinct characters in that survey:
   Goading or Leashing. Destructive Clench taunts only with an ice staff in
   hand, when it is cast as Frost Clench.
 - **Is this a tank at all** (asked for by the maintainer on 2026-12-05;
-  2,227 player-fights and 199 characters in the 422 split logs of 12
+  2,217 player-fights and 194 characters in the 422 split logs of 12
   January to 5 December 2026: 9,495 fights once 231 duplicates are
   dropped, 61,837 player-fights with a build, 1,865 characters). The rule
   above states a fault in a tank; this one questions the role. The app
@@ -129,32 +129,48 @@ rule, player-fights / distinct characters in that survey:
   ice staff on either bar, no taunt this session. Those are who the rule
   asks about, as the maintainer worded it, less the 129 the rule above
   already calls a tank on five heavy pieces and a small share of the
-  damage. What the logs say of the 2,356 is that almost none is a tank.
-  Their health led their next pool by a median 1.10 times, at a median
-  31,686, where the tanks who taunt lead by 1.92 at 43,948. Of the 2,227
-  the question is put to, 415 carried a restoration staff or healed others
-  for more than they dealt; 1,583 dealt more than half an equal share of
-  the group's damage (a median 1.22, where tanks sit near 0.10); and the
-  228 left dealt a median 0.30 and wore at most one heavy piece in 202, so
+  damage, and less 10 by the gates below. What the logs say of the 2,356
+  is that almost none is a tank. Their health led their next pool by a
+  median 1.10 times, at a median 31,686, where the tanks who taunt lead
+  by 1.92 at 43,948. Of the 2,217 the question is put to, 411 carried a
+  restoration staff; 1,572 dealt more than half an equal share of the
+  group's damage (a median 1.22, where tanks sit near 0.10); and the 233
+  left dealt a median 0.31 and wore at most one heavy piece in 201, so
   they read as damage dealers who did little, not as tanks without their
   tools. The finding is therefore a question, and its last sentence says
-  which way the fight leans (_reads_as): a healer's signs first, else the
-  share of the damage, a damage dealer's above TANK_DAMAGE_RATIO and
-  undecided at or under it. Asked in a group only (two players or more):
-  nobody tanks alone, and every row the rule found was in one (1,886 in a
-  group of five or more, 470 in a smaller one); in 2,261 of the 2,356
-  another player of the group read as a tank with the skills or a taunt
-  logged. A build the log wrote with no gear is not judged (the
-  empty-gear trap of issue #49: no shield would be read from nothing).
-  The session's taunts clear it as they clear the rule above: 36 more
-  player-fights (6 characters) had neither the weapons nor the skills and
-  taunted all the same, mostly through the Tormentor set's charges, and no
-  player was asked about in a fight before their first taunt of a log. The
-  rule gives 96 characters their first finding and marks 355 more fights
-  in the fight list (5,137 of the 9,495 had a finding already). The
-  lasting answer would be a role that reads these signs itself; that
-  changes every rule and figure that asks for a role, and is the
-  maintainer's to decide.
+  which way the fight leans (_reads_as): a restoration staff first, else
+  the share of the damage, a damage dealer's above TANK_DAMAGE_RATIO and
+  undecided at or under it. More healing than damage is named beside the
+  staff and is no sign alone: the three rows with it alone had dealt
+  nothing and healed a group member for 1,550 to 9,525 in fights of 9 to
+  22 s. Three gates came out of the review of the rule. The group: the
+  player is of the logging player's group (grouped, or the logging player)
+  and two or more of the group were in the fight (TANK_DOUBT_MIN_GROUP),
+  since nobody tanks alone and a stranger at a world boss holds no role
+  in the reader's group. The fight's player count would not do: it holds
+  every player the zone added, and read 13 to 29 on 389 of the rows, more
+  than a trial holds. This took 9 rows, 6 of players outside the group
+  and 3 of a logging player alone among strangers in Alik'r Desert, and
+  left 1,795 asked among five or more of the group and 422 among two to
+  four. Health the largest pool, as the finding says: the role also comes
+  from slotted abilities when the pools are level or were never read (1
+  row, its pools unread). And no main-hand weapon the bundled table does
+  not know (_unread_weapon), since it could be an ice staff; no row here.
+  A build the log wrote with no gear is not judged either (the empty-gear
+  trap of issue #49: no shield would be read from nothing; 33 rows that
+  read as a tank). In 2,128 of the 2,217 another player of the fight read
+  as a tank with the skills or a taunt logged. The session's taunts clear
+  it as they clear the rule above: 36 more player-fights (6 characters)
+  had neither the weapons nor the skills and taunted all the same, mostly
+  through the Tormentor set's charges, and no player was asked about in a
+  fight before their first taunt of a log. The rule gives 93 characters
+  their first finding and marks 351 more fights in the fight list (5,137
+  of the 9,495 had a finding already). None of the 422 logs holds a PvP
+  session (77 zones, no Cyrodiil, Imperial City or battleground), so what
+  the rule does there is unmeasured; like the other rules that read a
+  role, it is not kept out of them. The lasting answer would be a role
+  that reads these signs itself; that changes every rule and figure that
+  asks for a role, and is the maintainer's to decide.
 - **No food or drink at combat start** (issue #54; 535 player-fights, 3.6%,
   and 39 named characters in 91 split logs of September and October 2026
   with 1,681 fights and 14,895 player-fights, the maintainer's own character
@@ -609,12 +625,12 @@ TANK_DOUBT_DETAIL = (
     "Health is this player's largest pool, which is what the app reads a tank from. Yet "
     + _NO_TAUNT_OR_PULL + ", neither holds a one-hand weapon and shield or an ice staff, "
     "and no taunt of theirs was logged this session.{reads}")
+TANK_DOUBT_MIN_GROUP = 2  # nobody tanks alone
 # What else the fight says about them, the finding's last sentence (_reads_as)
 TANK_DOUBT_HEALER = (
     " {sign}, so this is more likely a healer whose health happens to be their largest "
     "pool.")
 TANK_DOUBT_HEALER_STAFF = "A restoration staff is on a bar"
-TANK_DOUBT_HEALER_HEALS = "They healed others for more than the damage they dealt"
 TANK_DOUBT_HEALER_BOTH = (
     "A restoration staff is on a bar and they healed others for more than the damage they "
     "dealt")
@@ -875,22 +891,33 @@ def _has_restoration_staff(gear: Dict[str, List[str]],
                for _bar, main_slot, _off_slot in BARS)
 
 
+def _unread_weapon(gear: dict[str, list[str]], types: dict[str, str] | None = None) -> bool:
+    """Whether a bar's main hand holds a weapon the bundled table does not
+    know (one from a set newer than the table). It could be an ice staff,
+    so 'no ice staff' cannot be said of this build."""
+    return any(len(gear.get(main_slot, ())) > 1 and not weapon_type(gear[main_slot][1], types)
+               for _bar, main_slot, _off_slot in BARS)
+
+
 def _reads_as(staff: bool, out_heals: bool, damage_ratio: float | None) -> str:
     """What else the fight says about a player who may be no tank, as the
-    closing sentence of the finding: a healer's signs first (a restoration
-    staff, more healing to others than damage), else their share of the
-    damage, a damage dealer's above TANK_DAMAGE_RATIO of an equal share and
-    undecided at or under it (most such players in the logs were damage
-    dealers who did little, see the module notes); '' when the fight had no
-    damage."""
-    if staff or out_heals:
-        sign = (TANK_DOUBT_HEALER_BOTH if staff and out_heals
-                else TANK_DOUBT_HEALER_STAFF if staff else TANK_DOUBT_HEALER_HEALS)
+    closing sentence of the finding: a restoration staff first (a healer's,
+    with their healing named when it passed their damage), else their share
+    of the damage, a damage dealer's above TANK_DAMAGE_RATIO of an equal
+    share and undecided at or under it (most such players in the logs were
+    damage dealers who did little, see the module notes); '' when the fight
+    had no damage. More healing than damage is no sign without the staff:
+    the three such rows in the logs had dealt nothing and healed a group
+    member for 1,550 to 9,525 in fights of 9 to 22 s. The share is read as
+    it is shown, so one printed figure has one reading."""
+    if staff:
+        sign = TANK_DOUBT_HEALER_BOTH if out_heals else TANK_DOUBT_HEALER_STAFF
         return TANK_DOUBT_HEALER.format(sign=sign)
     if damage_ratio is None:
         return ""
-    text = TANK_DOUBT_QUIET if damage_ratio <= TANK_DAMAGE_RATIO else TANK_DOUBT_DAMAGE
-    return text.format(share=f"{damage_ratio:.0%}")
+    percent = round(100 * damage_ratio)
+    text = TANK_DOUBT_QUIET if percent <= 100 * TANK_DAMAGE_RATIO else TANK_DOUBT_DAMAGE
+    return text.format(share=f"{percent}%")
 
 
 def _proc_family(set_id) -> str:
@@ -1096,7 +1123,8 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
                         skills: Optional[Dict[str, dict]] = None,
                         damage_ratio: Optional[float] = None,
                         out_heals: bool = False, players: Optional[int] = None,
-                        veteran: bool = False) -> List[dict]:
+                        veteran: bool = False, group: int | None = None,
+                        health_largest: bool = False) -> List[dict]:
     """The per-fight rules on one build: Nirnhoned off hand, duplicate
     glyph, heavy armor on a DPS who has not taunted, no Minor Slayer on a
     DPS in a veteran trial group, a tank with no taunt or pull or else the
@@ -1110,8 +1138,15 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
     the player's damage this fight over an equal share of the group's (1.0
     is an equal share; None when the fight had no damage), *out_heals*
     whether they healed others for more than they dealt, *players* how
-    many players the fight's group had (None when unknown), *veteran*
-    whether the zone is at veteran difficulty. *set_name_of* names a set
+    many players the fight had (None when unknown), *veteran* whether the
+    zone is at veteran difficulty. *group* is how many players of the
+    logging player's group were in the fight, this player among them (0
+    when this player is not of the group, None when unknown), where
+    *players* counts every player the fight had, grouped or not.
+    *health_largest* is whether health is this player's largest pool: the
+    role 'T' also comes from slotted abilities when the pools are level or
+    were never read. The question whether this is a tank asks for a group
+    of two or more and for the health pool. *set_name_of* names a set
     id (the bundled set data by default); *weights*, *types* and *skills*
     override the bundled tables for tests.
     """
@@ -1157,8 +1192,9 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
     # pool) with nothing on the bars that holds a boss and no taunt logged
     # this session. The health pool alone is not a tank (see the module
     # notes): with tank gear, a small share of the damage and no healer
-    # sign, a tank who cannot hold the boss; with neither a shield nor an
-    # ice staff in a group, the question whether this is a tank at all
+    # sign, a tank who cannot hold the boss; with health the largest pool
+    # and neither a shield nor an ice staff, among two or more of the
+    # group, the question whether this is a tank at all
     if (role == "T" and not taunted and (front_slots or back_slots)
             and not taunts_and_pulls(gear, front_slots, back_slots, types)):
         gear_sign = tank_gear(gear, weights, types)
@@ -1168,8 +1204,8 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
             findings.append(_finding(
                 "tank-no-taunt", TANK_TITLE,
                 TANK_DETAIL.format(gear=gear_sign, share=f"{damage_ratio:.0%}")))
-        elif (gear and not tank_weapon(gear, types)
-              and group_size_class(players or 0) in ("small", "large")):
+        elif (health_largest and (group or 0) >= TANK_DOUBT_MIN_GROUP and gear
+              and not tank_weapon(gear, types) and not _unread_weapon(gear, types)):
             findings.append(_finding(
                 "tank-in-doubt", TANK_DOUBT_TITLE,
                 TANK_DOUBT_DETAIL.format(reads=_reads_as(staff, out_heals, damage_ratio))))
