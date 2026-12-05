@@ -13,11 +13,13 @@ drawing. The page reads, from the top:
   version, the span and the size as the session recap writes them
   (session_recap.span and players), then Copy this instance, which copies
   the block as Copy session writes each instance (session_recap.recap_text,
-  #171). The live list's first instance can have begun before the logging
-  session the app read at its start, since a start reads the log's latest
-  session only (LogFileMonitor._load_latest_session), so that page says
-  it is listed from its first fight and that any earlier fights are in
-  the previous session's log: "any", since mostly there are none.
+  #171), in two links: for Discord and as plain text, the copy's two forms
+  (session_recap). The live list's first instance can have begun before
+  the logging session the app read at its start, since a start reads the
+  log's latest session only (LogFileMonitor._load_latest_session), so
+  that page says it is listed from its first fight and that any earlier
+  fights are in the previous session's log: "any", since mostly there are
+  none.
 - **Result**: a completed veteran trial's or arena's result, as the result
   row writes it (trial_result), with the fight pane's Score banner links,
   which act on the fight with the result whichever fight is on screen;
@@ -136,8 +138,10 @@ FIGHT_HREF = "esolog:fight/"
 # + that place, '/' and the player's unit id in that fight: their player
 # window, on Build
 PLAYER_HREF = "esolog:player/"
-# Copy this instance (session_recap.recap_text)
+# Copy this instance (session_recap.recap_text), for Discord and as plain
+# text
 INSTANCE_COPY_HREF = "esolog:instance/copy"
+INSTANCE_COPY_PLAIN_HREF = "esolog:instance/copy/plain"
 # + the run's number from 1 over every run of the block: the <a name> its
 # row of the Bosses table holds
 RUN_ANCHOR = "run-"
@@ -183,7 +187,9 @@ FIGHT_TIP = "Click to show this fight on the Fight tab"
 PLAYER_TIP = "Click for their build in that fight"
 DEATH_TIP = "Click for their death in that fight"  # a player who never had a row
 COPY_TIP = ("Copy this instance as text for Discord: its bosses, what ended the pulls, the "
-            f"trash and the result, as Copy session ({key_text('Ctrl+Shift+C')}) writes each instance")
+            f"trash and the result, as Copy session ({key_text('Ctrl+Shift+C')}) writes each "
+            f"instance, {session_recap.DISCORD_FORM}")
+COPY_PLAIN_TIP = f"Copy this instance as plain text: the same lines, {session_recap.PLAIN_FORM}"
 
 
 # ----------------------------------------------------------------- links --
@@ -420,8 +426,11 @@ def _heading_html(block, theme: dict, e, base_pt: float, opens_list: bool,
             versions.append(version)
     if versions:
         facts.append("game " + ", ".join(versions))
-    copy = (f'<a href="{INSTANCE_COPY_HREF}" style="color:{theme["link"]}">'
-            f"{COPY_TEXT}</a>")
+    # The copy's two forms (session_recap), each a link
+    copy = f"{COPY_TEXT}: " + " · ".join(
+        f'<a href="{href}" style="color:{theme["link"]}">{e(_lower_first(text))}</a>'
+        for href, text in ((INSTANCE_COPY_HREF, session_recap.FOR_DISCORD),
+                           (INSTANCE_COPY_PLAIN_HREF, session_recap.AS_PLAIN_TEXT)))
     if art_space > 0:
         opening = (f"<p style='margin:0;font-size:1pt'>&nbsp;</p>"
                    f"<p style='margin-top:{int(art_space)}px;margin-bottom:0'>")
@@ -732,7 +741,7 @@ def _pull_tip(run, number: int, pull, e) -> str:
 
 def instance_tooltips(block, index_of, shown=None, names=None) -> dict[str, str]:
     """Hover text per link on the page: each pull, each player's name (the
-    fight it opens), Copy this instance and the Misfortunes. *index_of* and
+    fight it opens), Copy this instance's two and the Misfortunes. *index_of* and
     *shown* as render_instance_html takes them; *names*: the Hide names
     mask."""
     names = names or NO_MASK
@@ -762,6 +771,7 @@ def instance_tooltips(block, index_of, shown=None, names=None) -> dict[str, str]
         tips[player_href(place, unit_id)] = (f"{line}<br>"
                                              f"<span style='font-size:85%'>{tip}</span>")
     tips[INSTANCE_COPY_HREF] = e(COPY_TIP)
+    tips[INSTANCE_COPY_PLAIN_HREF] = e(COPY_PLAIN_TIP)
     fight = _misfortunes_fight(block)
     if fight is not None:
         tips.update(misfortunes_tooltips(fight))

@@ -57,7 +57,9 @@ columns stay where they were; a handle's length identifies nobody.
 Where text is all there is (a tooltip, the strip's pop-up, the graph's
 legend, a window title, the clipboard) a hidden name is ``@`` followed by
 one shade block per hidden character: a QLabel cannot ask a view for an
-image.
+image. A copy made for Discord takes a DiscordMask, which also writes the
+handles it keeps as inline code, so the paste mentions nobody
+(session_recap has the design).
 
 The page asks for the image by URL, ``mask:<word>?color=rrggbb&pt=<n>&b=<0|1>``
 (``image_html``), answered by ``FightView.loadResource`` from
@@ -311,6 +313,35 @@ class NameMask:
         name, suffix = self._split(name)
         at = "@" if name.startswith("@") else ""
         return at + image_html(stand_in(name), color, pt, bold) + html.escape(suffix)
+
+
+def inline_code(text: str) -> str:
+    """*text* as Discord inline code: between two backticks, a backtick
+    inside it written as an apostrophe, so no text can end its code early
+    (a handle comes from a log file, which anyone can write, though no
+    handle of the game was found to hold one: session_recap has the
+    count). A longer fence around it, Markdown's own answer, does not
+    hold in Discord, which reads three backticks in a row as the start of
+    a code block before it looks for inline code (the review of PR #292)."""
+    return "`" + text.replace("`", "'") + "`"
+
+
+class DiscordMask(NameMask):
+    """The mask of a copy made for Discord (session_recap has the design):
+    a NameMask whose text() writes each handle it leaves readable as
+    inline code, `@handle`, where Discord looks for nobody to mention. A
+    companion's owner alone is in the code, "`@handle`'s Companion"; a
+    hidden name stays the blocks it was, which name nobody; a character
+    name, an enemy and "anon" are no handles and stay as they are. The
+    copies name players one at a time, so text_in() and html() are the
+    NameMask's own."""
+
+    def text(self, name) -> str:
+        name = str(name or "")
+        if self.hides(name):
+            return super().text(name)
+        owner, suffix = _owner(name)
+        return inline_code(owner) + suffix if owner.startswith("@") else name
 
 
 NO_MASK = NameMask()  # the identity: what every renderer uses when given none

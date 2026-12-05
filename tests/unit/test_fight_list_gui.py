@@ -292,7 +292,7 @@ class TestWindow(unittest.TestCase):
         self.assertIn('Trash: 2 fights, 3:20', text)
         self.assertIn('Vitality 35/36', text)
         self.assertTrue(self.win.statusBar().currentMessage().startswith(
-            'Session recap copied to clipboard, '))
+            'Session recap copied to clipboard for Discord, '))
         self.assertEqual(self.win.copy_session_action.shortcut().toString(), 'Ctrl+Shift+C')
 
     def test_a_late_result_redraws_the_fight_on_screen(self):

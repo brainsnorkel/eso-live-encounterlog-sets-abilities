@@ -125,6 +125,25 @@ class TestSelfCheck(unittest.TestCase):
         self.assertEqual(status, 1, report)
         self.assertIn(f"FAILED {art}: not found, or empty", report)
 
+    def test_the_changelog_is_found_where_the_app_reads_it(self):
+        """Issue #290: the Recent changes window's file, beside data/; a
+        bundle without it, or with one that names no release, fails."""
+        import version
+        _status, report = self._run()
+        self.assertRegex(report, rf"(?m)^ok     CHANGELOG\.md: \d+ releases, the newest "
+                                 rf"{re.escape(version.__version__)}$")
+        status, report = self._run(_bundle(self.tmp, leave_out={"CHANGELOG.md"}))
+        self.assertEqual(status, 1, report)
+        self.assertIn("FAILED CHANGELOG.md: not found, or empty", report)
+        self.assertEqual(report.count("FAILED "), 1, report)
+        (self.tmp / "CHANGELOG.md").write_text("# Changelog\n\n## [Unreleased]\n- x\n",
+                                               encoding="utf-8")
+        self.assertIn("FAILED CHANGELOG.md: not found, or empty", self._run(self.tmp)[1])
+        (self.tmp / "CHANGELOG.md").write_text("## [1.2.3] - 2027-01-01\n- x\n", encoding="utf-8")
+        status, report = self._run(self.tmp)
+        self.assertEqual(status, 0, report)
+        self.assertIn("ok     CHANGELOG.md: 1 releases, the newest 1.2.3", report)
+
     def test_a_probe_that_raises_is_reported_not_raised(self):
         def broken():
             raise KeyError("sets")
@@ -142,6 +161,9 @@ class TestSelfCheck(unittest.TestCase):
         pictures = {"data/icons/abilities", "data/art/instances"}
         self.assertLessEqual(pictures, set(folders))
         bundled = pictures | set(re.findall(r"\('(data/[^']+)', 'data/", spec))
+        # The changelog, bundled beside data/ (issue #290)
+        bundled |= set(re.findall(r"\('([^'/]+\.md)', '\.'\)", spec))
+        self.assertIn("CHANGELOG.md", bundled)
         for folder in folders:
             if folder not in pictures:
                 bundled |= {path.relative_to(REPO).as_posix()

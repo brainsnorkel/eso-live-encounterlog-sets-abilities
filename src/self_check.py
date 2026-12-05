@@ -6,7 +6,8 @@ naming those that did not. CI runs it on every build.
 
 Why it is needed. The app reads its tables (the ability icons, the ESO-Hub
 links, the item, food, skill and set tables, the data's game version) from
-data/ under ability_icons.bundle_root(): the bundle's own folder,
+data/ under ability_icons.bundle_root(), and its changelog (change_history,
+issue #290) beside data/: the bundle's own folder,
 sys._MEIPASS, in a PyInstaller build, and the repository when run from
 source. A loader that cannot read its file returns an empty table, so that
 the app still starts and says nothing rather than something wrong, and a
@@ -32,8 +33,8 @@ than an argument: the app takes none, and Qt reads its own from the
 command line.
 
 TABLES holds an entry for each JSON table the spec (esolog-tail.spec)
-bundles and one for each folder of pictures, the icons and the trials' and
-arenas' art; a unit test fails when the spec
+bundles, one for each folder of pictures, the icons and the trials' and
+arenas' art, and one for the changelog; a unit test fails when the spec
 bundles a table that has none, so a table added later is checked too. CI
 runs the check on the Windows and Linux bundles right after PyInstaller,
 and in the smoke-macos job on the downloaded app on each macOS
@@ -47,6 +48,7 @@ import sys
 
 import ability_icons
 import build_issues
+import change_history
 import damage_kinds
 import data_staleness
 import eso_sets
@@ -55,8 +57,8 @@ import player_build
 import set_text
 
 # The modules whose loaders TABLES calls; forget_loaded() empties their caches
-MODULES = (ability_icons, build_issues, damage_kinds, data_staleness, eso_sets,
-           pen_crit, player_build, set_text)
+MODULES = (ability_icons, build_issues, change_history, damage_kinds, data_staleness,
+           eso_sets, pen_crit, player_build, set_text)
 
 
 def _counted(table, unit: str) -> str:
@@ -99,9 +101,17 @@ def _data_version() -> str:
     return f"game version {version}" if version else ""
 
 
+def _changelog() -> str:
+    """The changelog the Recent changes window reads (issue #290), through
+    the function the window reads it with: its releases and the newest."""
+    releases = change_history.load()
+    return f"{len(releases):,} releases, the newest {releases[0].version}" if releases else ""
+
+
 # (path under the bundle's folder, probe): a probe returns what the app's
 # loader found, '' when it found nothing
 TABLES = (
+    ("CHANGELOG.md", _changelog),
     ("data/icons/abilities", lambda: _counted(data_staleness.bundled_icon_stems(), "icons")),
     ("data/art/instances", _instance_art),
     ("data/esohub/scribing_en.json", lambda: _counted(

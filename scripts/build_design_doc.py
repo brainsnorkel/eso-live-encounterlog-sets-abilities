@@ -265,6 +265,10 @@ TOPICS = [
         "src/gui/update_poller.py",
         "src/gui/update_popup.py",
     ]),
+    ("Recent changes: the app's own change history", [
+        "src/change_history.py",
+        "src/gui/changes_dialog.py",
+    ]),
     ("Releases: every tag a beta, and a beta made Stable", [
         "scripts/release.py",
         "scripts/changelog_check.py",

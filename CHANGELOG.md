@@ -2,6 +2,19 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.49.0] - 2026-12-05
+
+### Added
+- **Recent changes, from About** (#290): About has a **Recent changes…** button that lists what the newest 20 releases changed, newest first, with the version you have marked. It reads the changelog that now comes with the app, so it works offline and ends at your version. The list opens on a line for each change; **Show details** gives each in full and keeps your place in the list. An issue number opens that issue on GitHub, and a link under the list opens the full changelog there for older releases
+
+## [0.48.0] - 2026-12-05
+
+### Changed
+- **Copy fight, Copy session and Copy this instance come in two forms, for Discord and as plain text**: pasted into Discord, a handle that is also a member's name there is a mention, and pings them. The form for Discord writes each handle as `` `@name` ``, which pings nobody, and is what the buttons, Ctrl+C and Ctrl+Shift+C now give. The plain form, the handles as they were, is under the new arrow beside **Copy fight** and **Copy session** and on Ctrl+P and Ctrl+Shift+P, and the Instance tab has a link for each form after *Copy this instance*. The status bar says which form went to the clipboard. A name **Hide names** hides is `@▒▒▒▒▒▒` in both
+
+### Fixed
+- **The score banner's picture is cut to the banner, not to the whole width that was read** (#289): with group frames, chat or an addon's panel level with the banner, their text counted as part of the title, and the picture came out as wide as the whole part of the screen the app reads (2304 px on a 3840x2160 screen, where the banner takes about 1,000), with other players' names from the group frames in it. A line now counts as the banner's only by where it lies about the game's centre line: the score's row, the title across that line, and what lies within their reach of it. What the game draws within the banner's own width is still in the picture, such as your target's frame over the stats row. Of the three grabs taken, a panel's line beside the stats row no longer makes a banner that is drawing out count as the most complete. Pictures already saved are not changed
+
 ## [0.47.2] - 2026-12-05
 
 ### Fixed

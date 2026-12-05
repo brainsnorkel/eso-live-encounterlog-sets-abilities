@@ -81,6 +81,26 @@ class TestReleaseParsing(unittest.TestCase):
         self.assertTrue(changelog_url('v1.2.3').endswith('/blob/v1.2.3/CHANGELOG.md'))
         self.assertIn(update_check.GITHUB_REPO, changelog_url('v1.2.3'))
 
+    def test_the_release_date_is_in_english_whatever_the_systems_language(self):
+        """The month comes from the module's own list: strftime's follows
+        the process locale, which Qt sets from the environment on Linux and
+        macOS. Tried under a German or French locale where the machine has
+        one."""
+        import locale
+        months = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
+                  'September', 'October', 'November', 'December')
+        for number, month in enumerate(months, start=1):
+            self.assertEqual(format_release_date(f'2026-{number:02d}-15'), f'15 {month} 2026')
+        before = locale.setlocale(locale.LC_TIME)
+        self.addCleanup(locale.setlocale, locale.LC_TIME, before)
+        for name in ('de_DE.UTF-8', 'German_Germany', 'de-DE', 'fr_FR.UTF-8', 'French_France'):
+            try:
+                locale.setlocale(locale.LC_TIME, name)
+            except locale.Error:
+                continue
+            self.assertEqual(format_release_date('2026-12-05'), '5 December 2026', name)
+            self.assertEqual(format_release_date('2026-03-05'), '5 March 2026', name)
+
     def test_asset_follows_platform(self):
         release = _release()
         win = release_to_update_info(release, platform='win32')
