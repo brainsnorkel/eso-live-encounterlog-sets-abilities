@@ -1,2 +1,0 @@
-### Added
-- **Recent changes, from About** (#290): About has a **Recent changes…** button that lists what the newest 20 releases changed, newest first, with the version you have marked. It reads the changelog that now comes with the app, so it works offline and ends at your version. The list opens on a line for each change; **Show details** gives each in full and keeps your place in the list. An issue number opens that issue on GitHub, and a link under the list opens the full changelog there for older releases
