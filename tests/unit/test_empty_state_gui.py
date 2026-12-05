@@ -650,12 +650,13 @@ class TestReviewMenu(EmptyStateTestCase):
         from PySide6.QtCore import QPoint
         from PySide6.QtTest import QTest
 
-        from gui.keys import sequence
+        from gui.keys import key_text, sequence
         self._split_files()
         win = self._window()
         try:
             self.assertEqual(win.review_action.shortcut(), sequence('Ctrl+O'))
-            self.assertIn('(Ctrl+O)', win.review_action.toolTip())
+            # As this platform writes it: ⌘O on macOS
+            self.assertIn(f"({key_text('Ctrl+O')})", win.review_action.toolTip())
             # Wide enough for the whole toolbar (a small window puts the
             # button in its overflow)
             win.resize(1600, 800)
