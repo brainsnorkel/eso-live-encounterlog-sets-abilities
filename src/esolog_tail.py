@@ -41,7 +41,7 @@ from scribing import ScribingTracker, slot_fields
 from player_build import (build_fields, food_ids, has_restoration_staff, is_mythic_set,
                           is_two_handed, normal_set_name, race_name)
 from misfortunes import run_misfortunes
-from presence import present_share
+from presence import line_replaces, present_share
 import casts
 import companions
 import fight_blocks
@@ -279,6 +279,11 @@ class PlayerInfo:
         # Back on another character of the same account: listed before its
         # PLAYER_INFO when grouped with the logging player (rule 4)
         self.switched_character: bool = False
+        # The latest PLAYER_INFO gave no bars and the ones held are an
+        # earlier line's: the game was not holding the member as that combat
+        # started, and they are listed in the fights they act in
+        # (presence.py, "A member the game gives no bars for")
+        self.bars_withheld: bool = False
 
         # Resource tracking (maximum values seen)
         self.max_health: int = 0
@@ -1908,10 +1913,20 @@ class ESOLogAnalyzer(ListenerMixin):
                 player = info_player
                 if self.diagnostic:
                     _console(f"{Fore.MAGENTA}[DIAGNOSTIC] Found player {player.name} in current encounter, setting abilities{Style.RESET_ALL}")
-                player.set_equipped_abilities(equipped_ability_names)
-                player.set_front_back_bar_abilities(front_bar_abilities, back_bar_abilities,
-                                                    front_bar_slots, back_bar_slots)
-                player.set_gear(player_info.gear_data)
+                # A line with no bars, or no gear, for a player an earlier
+                # line described is the game not holding them as combat
+                # starts: what the earlier line gave is kept, and until a
+                # line gives bars again they are listed in the fights they
+                # act in (presence.py, "A member the game gives no bars
+                # for", issue #279)
+                player.bars_withheld = not line_replaces(equipped_ability_names,
+                                                         player.equipped_abilities)
+                if not player.bars_withheld:
+                    player.set_equipped_abilities(equipped_ability_names)
+                    player.set_front_back_bar_abilities(front_bar_abilities, back_bar_abilities,
+                                                        front_bar_slots, back_bar_slots)
+                if line_replaces(player_info.gear_data, player.gear):
+                    player.set_gear(player_info.gear_data)
                 player.long_term_effects = list(player_info.ability_ids)
                 # The food and drink effects on the player as combat starts,
                 # for the rule on a meal that runs out (build_issues)
@@ -4515,6 +4530,14 @@ class ESOLogAnalyzer(ListenerMixin):
         taunts.sort(key=lambda t: (-t['count'], t['name']))
         return taunts
 
+    def _acted_in(self, enc: CombatEncounter, player: PlayerInfo) -> bool:
+        """Whether the player did anything in the fight: damage, theirs or
+        their pets', a heal on another player, or a cast (presence.py, "A
+        member the game gives no bars for")."""
+        return bool(enc.player_damage.get(player.unit_id)
+                    or enc.player_healing.get(player.unit_id)
+                    or self.casts.cast_records(player.unit_id, enc.start_time, enc.end_time))
+
     def _build_fight_entry(self, zone_name: str = None, again: bool = False):
         """Build a FightHistoryEntry from the current encounter. *again*: the
         fight built once more for the group fighting on after it, of which
@@ -4606,6 +4629,10 @@ class ESOLogAnalyzer(ListenerMixin):
             if not player.equipped_abilities and not (
                     player.switched_character and player.grouped
                     and (player.joined_at is None or player.joined_at <= enc.end_time)):
+                continue
+            # A member the game was not holding as combat started, who did
+            # nothing in the fight, was not in it (presence.py, issue #279)
+            if player.bars_withheld and not self._acted_in(enc, player):
                 continue
             player_damage = enc.player_damage.get(player.unit_id, 0)
             players_with_damage.append((player, player_damage))
