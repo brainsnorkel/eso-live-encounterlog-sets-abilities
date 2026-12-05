@@ -493,12 +493,13 @@ class TestTheMoment(PositionsTestCase):
                  and u.key != "82@1200"}
         self.assertEqual(where, {MARK_ADD: DRAWN, MARK_PET: HIDDEN, MARK_UNKNOWN: HIDDEN,
                                  MARK_OTHER: HIDDEN})
-        # The units, then the trail's section (#246): its lengths, then whose
+        # The units, then the trail's section (#246): its lengths, then
+        # whose; then the ticks' one item (#302)
         self.assertEqual([a.text() for a in window.show_menu.actions() if not a.isSeparator()],
                          ["Adds", "Pets", "Companions", "Unannounced units", "Other units",
                           "No trail", "Trail: last 10 s", "Trail: last 30 s",
                           "Trail: whole fight so far", "Trail of the selected unit",
-                          "Trails of every player"])
+                          "Trails of every player", "Untick everyone here"])
         for mark in (MARK_PET, MARK_UNKNOWN, MARK_OTHER):
             window.set_shown(mark, True)
         window.set_shown(MARK_ADD, False)
@@ -790,14 +791,27 @@ class TestSelecting(PositionsTestCase):
         self.assertEqual(window.selected(), STRANGER)
         self.assertEqual(window.canvas.scene().selected, STRANGER)
 
-    def test_a_click_on_an_add_selects_it_with_no_row(self):
+    def test_a_click_on_an_add_selects_it_and_gives_it_a_row(self):
+        """An add has no row until the reader picks it on the picture
+        (#302): then one, after the boss's, selected, for as long as it is
+        selected."""
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest
+
+        from gui.positions_window import NAME_COL, ROLE_COL, cell_text
         window = self._window(t=START + 1500, unit=None)
+        self.assertIsNone(window.model.row_of(f"{ADD}@1200"))
         point = window.canvas.point_of(f"{ADD}@1200")
         QTest.mouseClick(window.canvas, Qt.LeftButton, Qt.NoModifier, point.toPoint())
         self.assertEqual(window.selected(), f"{ADD}@1200")
-        self.assertFalse(window.table.selectionModel().hasSelection())
+        row = window.model.row_of(f"{ADD}@1200")
+        self.assertEqual(row, window.model.rowCount() - 1)
+        self.assertTrue(window.table.selectionModel().isRowSelected(row))
+        unit = window.model.unit_at(row)
+        self.assertEqual((cell_text(unit, NAME_COL), cell_text(unit, ROLE_COL)), ("Test Add", "Add"))
+        # Another unit selected: the add, not ticked, has no row again
+        window.table.setCurrentIndex(window.model.index(window.model.row_of(TANK), 0))
+        self.assertIsNone(window.model.row_of(f"{ADD}@1200"))
 
     def test_coming_back_to_the_window_selects_nothing_by_itself(self):
         """The review's finding 00: a table given the focus with no

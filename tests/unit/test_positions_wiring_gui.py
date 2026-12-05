@@ -62,6 +62,7 @@ def _stand_in():
     class StandInPositionsWindow(QDialog):
         show_in_list_requested = Signal(object)
         player_requested = Signal(object, str)
+        ticks_changed = Signal(object)
 
         def __init__(self, parent=None):
             super().__init__(parent)
@@ -69,6 +70,14 @@ def _stand_in():
             self.note = ""
             self.listed = True
             self.replayed = False
+            self.ticks = None       # the settings' ticks it was given (#302)
+            self.colorblind = None
+
+        def set_ticks(self, stored):
+            self.ticks = stored
+
+        def set_colorblind(self, on):
+            self.colorblind = bool(on)
 
         @property
         def entry(self):
@@ -147,6 +156,16 @@ def _recording(base):
             self.answers = []   # (kind, locator) of each read's answer
             self.rebound = []
             self.marked = 0
+            self.ticks_given = []       # the settings' ticked units, each time (#302)
+            self.colorblind_given = []
+
+        def set_ticks(self, stored):
+            self.ticks_given.append(stored)
+            return super().set_ticks(stored)
+
+        def set_colorblind(self, on):
+            self.colorblind_given.append(on)
+            return super().set_colorblind(on)
 
         def open(self, entry, t_ms, unit_key, dark, names, listed=True):
             self.opened.append((entry, t_ms, unit_key))
@@ -690,6 +709,72 @@ class WiringTests:
         again = self._window(entry)
         again.show_moment(entry, entry.locator.start_ms, None)
         self.assertEqual(again._positions_window.size().width(), window.size().width())
+
+    # ---- the ticked units (#302) ----
+
+    def test_the_ticks_are_the_settings_and_each_change_is_saved_at_once(self):
+        """The window is given the settings' ticked units when it is made,
+        none in a new install; each change it tells is in the file at
+        once (a dialog gets no close event when the app quits), so the
+        next start gives them back."""
+        entry = self._fight()
+        win = self._window(entry)
+        none = {"players": [], "enemies": []}
+        self.assertEqual(win.config.get("positions.ticked"), none)
+        win.show_moment(entry, entry.locator.start_ms, None)
+        window = win._positions_window
+        self.assertEqual(window.ticks_given, [none])
+        ticked = {"players": ["@björk"], "enemies": ["Test Boss"]}
+        window.ticks_changed.emit(ticked)
+        self.assertEqual(win.config.get("positions.ticked"), ticked)
+        on_disk = json.loads((self.root / "config.json").read_text(encoding="utf-8"))
+        self.assertEqual(on_disk["positions"]["ticked"], ticked)
+        self.assertEqual(window.ticks_given, [none])  # told once, never told back
+        again = self._window(entry)
+        again.show_moment(entry, entry.locator.start_ms, None)
+        self.assertEqual(again._positions_window.ticks_given, [ticked])
+
+    def test_the_ticks_key_is_the_modules(self):
+        """The main window spells the key out, since it imports the window
+        and its modules at their first use."""
+        from app_config import DEFAULTS
+        from gui import positions_ticks
+        from gui.main_window import POSITIONS_TICKS_KEY
+        self.assertEqual(POSITIONS_TICKS_KEY, positions_ticks.CONFIG_KEY)
+        section, key = POSITIONS_TICKS_KEY.split(".")
+        self.assertEqual(DEFAULTS[section][key],
+                         positions_ticks.Ticks.from_config(None).to_config())
+
+    def test_the_ticked_units_take_the_graphs_colour_blind_choice(self):
+        """Settings' colour-blind colours, at the window's making and at a
+        Settings save while it is open."""
+        entry = self._fight()
+        win = self._window(entry)
+        win.show_moment(entry, entry.locator.start_ms, None)
+        window = win._positions_window
+        self.assertEqual(window.colorblind_given, [False])
+
+        class Settings:
+            Accepted = 1
+
+            def __init__(self, config, *_args, **_kwargs):
+                self.config = config
+
+            def exec(self):
+                return self.Accepted
+
+            def apply_to_config(self):
+                self.config.set("display.colorblind_graph", True)
+
+            def deleteLater(self):
+                pass
+        with mock.patch("gui.main_window.SettingsDialog", Settings):
+            win._open_settings()
+        self.assertEqual(window.colorblind_given, [False, True])
+        again = self._window(entry)
+        again.config.set("display.colorblind_graph", True)
+        again.show_moment(entry, entry.locator.start_ms, None)
+        self.assertEqual(again._positions_window.colorblind_given, [True])
 
     def test_closing_the_main_window_closes_the_runner(self):
         """The runner closed, its thread ended, its bridge cut off; a link

@@ -186,6 +186,12 @@ def reveal_file(path: Path) -> None:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent)))
 
 
+# The settings' key of the positions window's ticked units (issue #302):
+# gui.positions_ticks.CONFIG_KEY, spelled out here because that module is
+# imported with the window, at its first use (a test holds the two equal)
+POSITIONS_TICKS_KEY = "positions.ticked"
+
+
 def _decode_state(text) -> "QByteArray | None":
     """Inverse of _encode_state; None for a missing or unreadable value."""
     if not isinstance(text, str) or not text:
@@ -2750,10 +2756,22 @@ class MainWindow(QMainWindow):
             geometry = _decode_state(self.config.get("window.positions_geometry"))
             if geometry is not None:
                 window.restoreGeometry(geometry)
+            # The units the reader ticked, kept in the settings (#302), in
+            # the colours the DPS graph has
+            window.set_ticks(self.config.get(POSITIONS_TICKS_KEY))
+            window.set_colorblind(bool(self.config.get("display.colorblind_graph", False)))
+            window.ticks_changed.connect(self._save_positions_ticks)
             window.show_in_list_requested.connect(self._show_in_list)
             window.player_requested.connect(self._open_positions_player)
             self._positions_window = window
         return self._positions_window
+
+    def _save_positions_ticks(self, ticked) -> None:
+        """The positions window's ticks, saved at each change (#302): a
+        dialog gets no close event when the app quits, and a tick is a
+        click, not a burst."""
+        self.config.set(POSITIONS_TICKS_KEY, ticked)
+        self.config.save()
 
     def _positions_read_wanted(self, entry) -> bool:
         """Whether the positions window, shown on *entry*, lacks the states
@@ -3305,6 +3323,10 @@ class MainWindow(QMainWindow):
                                           redraw=on_graph)
             if not on_graph:
                 self._graph_dirty = True
+            # The positions window's ticked units take the graph's colours (#302)
+            if self._positions_window is not None:
+                self._positions_window.set_colorblind(
+                    bool(self.config.get("display.colorblind_graph", False)))
             if self.config.get(text_size.CONFIG_KEY) != text_size.percent():
                 self.set_text_size(self.config.get(text_size.CONFIG_KEY))
             if engine_settings(self.config) != engine_before:

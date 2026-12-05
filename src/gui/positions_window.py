@@ -37,6 +37,43 @@ when they come. The canvas's description ends with the trail drawn and the
 view ('Trail: 3's last 10 s. View follows the group. Zoomed in 2.0x'), and
 says why there is none when no unit is selected.
 
+Ticks (#302, positions_ticks has the rules). The first cell of a row is a
+checkbox: a ticked unit has its trail in a colour of its own, at Show's
+length, and its name beside its mark, whoever is selected, held still or
+played. The checkbox is in the number's cell, before the unit's picture,
+and no column of its own: the table has no width to give at 200% text.
+Ticked, the picture in that cell takes the trail's colour, so the table is
+the picture's legend. On a selected row every picture is the highlighted
+text's colour where the style fills the row with the highlight (Fusion),
+and keeps its own where the style only washes it (windows11, the installed
+look: a pale grey on which the highlighted text's white did not show);
+selected_ink asks the style, by painting a selected cell and reading it.
+That style also lays a cell with a checkbox out wider than the size it
+hints, so the number's column is widened by what the text's room is short
+(_fit_number). Players and bosses have rows already. An add has none,
+a pull has a hundred of them, so the reader picks one on the picture: the
+selected add has a row, after the bosses, while it is selected, and keeps
+it once ticked. A tick is by name, so a ticked add's rows are the units
+of its name there at the moment (add_rows, as boss_rows gives a boss's);
+with none there, one row stays for the name, so it can always be
+unticked. The rows therefore change as adds come and go, at the table's
+end and with no reset (set_units), and a frame of playback that describes
+selects the selected row again when they did: a single-selection view
+selects the neighbour of a current row that is removed, which is never
+taken for the reader's choice, and scrolls to a new current row, so the
+table is put back where the reader had it. A tick does not scroll it
+either: the checkbox clicked is seldom the selected row's (a press on a
+checkbox ticks and selects nothing, the delegate takes it).
+Space is play and pause in the table, so a tick takes the mouse or
+Ctrl+T, which ticks the selected unit from anywhere in the window, a
+modified key as the window's others are. Show's last item unticks every
+unit of the fight shown; names ticked in other fights stay. The window
+tells the main window of each change (ticks_changed), which saves it: the
+window holds no settings. With the trail off a ticked unit keeps its name
+and its mark of its own. The canvas's description lists whose trails are
+drawn ('Trails: 1's, Lord Falgravn's and 3's last 10 s'), a player by
+number, never by name.
+
 What it draws comes from two places. The fight entry gives the numbers,
 the roles and the deaths: a player's number is the place of their row in
 the fight table (companion rows skipped), worked out afresh each time the
@@ -193,6 +230,8 @@ from PySide6.QtCore import (
     QAbstractTableModel,
     QEvent,
     QItemSelectionModel,
+    QModelIndex,
+    QRect,
     QSize,
     Qt,
     QTimer,
@@ -203,7 +242,9 @@ from PySide6.QtGui import (
     QFontMetrics,
     QGuiApplication,
     QIcon,
+    QImage,
     QKeySequence,
+    QPainter,
     QPalette,
     QPixmap,
     QShortcut,
@@ -219,6 +260,8 @@ from PySide6.QtWidgets import (
     QMenu,
     QSizePolicy,
     QSplitter,
+    QStyle,
+    QStyleOptionViewItem,
     QTableView,
     QToolButton,
     QVBoxLayout,
@@ -227,6 +270,7 @@ from PySide6.QtWidgets import (
 
 from companions import ANON
 from fight_locator import LEAD_MS, SELF, TAIL_MS
+from gui import positions_ticks as ticks
 from gui import positions_trails as trails
 from gui import text_size
 from gui.fight_render import ROLE_NAMES
@@ -238,6 +282,7 @@ from gui.positions_canvas import (
     DRAWN,
     EMPTY_ROSTER,
     FIT_KINDS,
+    HIDDEN,
     LEFT,
     LOST,
     MARK_ADD,
@@ -301,6 +346,12 @@ TRAIL_ITEMS = ((trails.TRAIL_OFF, "No trail"), (10_000, "Trail: last 10 s"),
 WHOSE_ITEMS = ((trails.WHOSE_SELECTED, "Trail of the selected unit"),
                (trails.WHOSE_EVERY, "Trails of every player"))
 SHOW_TIP = "What the canvas draws: which units, and the trail ({})"
+# Ticks (#302): the checkbox's hover, and Show's item that unticks the
+# fight's units
+TICK_TIP = (f"Follow this unit: its trail in a colour of its own and its name on the picture "
+            f"({key_text('Ctrl+T')} ticks the selected unit)")
+CLEAR_TICKS = "Untick everyone here"
+CLEAR_TICKS_TIP = "Untick every unit of this fight; ticks made in other fights stay"
 # Playback (#232, see the module): the speeds, the frame timer's interval,
 # and how often the table and the descriptions follow while playing
 SPEEDS = (1, 2, 3, 4, 5)
@@ -340,11 +391,67 @@ _NUMERIC = (NUMBER_COL, HEALTH_COL, SHIELD_COL, MAGICKA_COL, STAMINA_COL, ULT_CO
 # The roles the model answers, as plain ints: a table asks for several of
 # each cell at every paint, and comparing PySide6's enums cost 10 us a
 # call (profiled: 3.1 of 4.3 s over a fight's 331 steps)
-_DISPLAY, _ACCESSIBLE, _DECORATION, _ALIGNMENT, _TOOLTIP = (
+_DISPLAY, _ACCESSIBLE, _DECORATION, _ALIGNMENT, _TOOLTIP, _CHECK = (
     int(role.value) for role in (Qt.DisplayRole, Qt.AccessibleTextRole, Qt.DecorationRole,
-                                 Qt.TextAlignmentRole, Qt.ToolTipRole))
+                                 Qt.TextAlignmentRole, Qt.ToolTipRole, Qt.CheckStateRole))
 _RIGHT = int((Qt.AlignRight | Qt.AlignVCenter).value)
+_CHECKED = int(Qt.Checked.value)
 _TABLE_MARKS = (MARK_PLAYER, MARK_LOOSE, MARK_BOSS)
+# Where a unit is while it is there at the moment, for an add's rows
+_THERE = (DRAWN, OTHER_MAP, OFF_MAP)
+# A selected row's fill this close to the table's base (WCAG contrast) is a
+# wash, not a highlight (selected_fill): Qt's windows11 style, the
+# installed look, paints #f5f5f5 on white (1.1) and #393939 on #2d2d2d
+# (1.2); Fusion's highlight is 3.7 from its base
+WASH_CONTRAST = 1.5
+
+
+def contrast_of(a, b) -> float:
+    """The WCAG contrast of two opaque QColors, 1 to 21."""
+    def luminance(colour):
+        parts = []
+        for value in (colour.redF(), colour.greenF(), colour.blueF()):
+            parts.append(value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4)
+        return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+    high, low = sorted((luminance(a), luminance(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def selected_fill(table):
+    """What *table*'s style paints under a selected row (a QColor), read
+    from a cell it is asked to draw empty: the palette's highlight in most
+    styles, and in Qt's windows11 style a pale wash of the base that no
+    palette role tells (its highlighted text is white in both themes)."""
+    side = 24
+    image = QImage(2 * side, side, QImage.Format_ARGB32_Premultiplied)
+    image.fill(table.palette().color(QPalette.Base))
+    option = QStyleOptionViewItem()
+    table.initViewItemOption(option)
+    option.rect = QRect(0, 0, 2 * side, side)
+    option.state |= QStyle.State_Selected | QStyle.State_Enabled | QStyle.State_Active
+    option.showDecorationSelected = True
+    option.viewItemPosition = QStyleOptionViewItem.Middle
+    painter = QPainter(image)
+    try:
+        table.style().drawControl(QStyle.CE_ItemViewItem, option, painter, table)
+    finally:
+        painter.end()
+    # Right of the middle: the windows11 style draws its accent bar at the left
+    return image.pixelColor(side + side // 2, side // 2)
+
+
+def selected_ink(table) -> str | None:
+    """The colour a selected row's picture is drawn in, None for its own.
+    On a highlight it is the table's highlighted text, whose contrast with
+    the highlight the style keeps (the dark ink on Fusion's blue was
+    1.3:1). On a wash the highlighted text is the wrong one: white, on the
+    windows11 style's #f5f5f5 in the light theme, and the picture was not
+    to be seen; there each picture keeps its own colour, the ink's or a
+    ticked unit's hue (#302), which stand on the wash as on the base."""
+    palette = table.palette()
+    if contrast_of(selected_fill(table), palette.color(QPalette.Base)) < WASH_CONTRAST:
+        return None
+    return palette.color(QPalette.HighlightedText).name()
 
 
 def wall_ms() -> float:
@@ -470,9 +577,11 @@ def cell_text(unit, column: int, names=NO_MASK, compact: bool = False) -> str:
     if column == NUMBER_COL:
         return "" if unit.number is None else str(unit.number)
     if column == ROLE_COL:
-        return "Boss" if unit.mark == MARK_BOSS else ROLE_NAMES.get(unit.role, "")
+        if unit.mark in (MARK_BOSS, MARK_ADD):
+            return "Boss" if unit.mark == MARK_BOSS else "Add"
+        return ROLE_NAMES.get(unit.role, "")
     if column == NAME_COL:
-        return names.text(unit.name) if unit.mark != MARK_BOSS else unit.name
+        return unit.name if unit.mark in (MARK_BOSS, MARK_ADD) else names.text(unit.name)
     if column == HEALTH_COL:
         return health_text(state, compact)
     if column == STATE_COL:
@@ -486,7 +595,7 @@ def cell_text(unit, column: int, names=NO_MASK, compact: bool = False) -> str:
     if column == STAMINA_COL:
         return f"{state.stamina:,}" if state.stamina_max > 0 else ""
     if column == ULT_COL:
-        return str(state.ultimate) if unit.mark != MARK_BOSS else ""
+        return str(state.ultimate) if unit.mark not in (MARK_BOSS, MARK_ADD) else ""
     return ""
 
 
@@ -518,6 +627,57 @@ def boss_rows(units) -> list:
     return rows
 
 
+def add_rows(units, names, selected: str | None = None) -> list:
+    """The adds with a row in the table (#302, see the module). Of each
+    name of *names* (the ticked enemies'), in the order its units come:
+    the adds of that name there at the moment (drawn, or on another map);
+    with none there, the one with the latest state, else the first, so the
+    name keeps a row to untick, unless a boss has the name, whose row
+    unticks it (Lord Falgravn is a boss and, later in his fight, an add:
+    ticking the boss gave the table a second row, 'not in the log yet').
+    Then the *selected* add, when it has no row yet and Show does not
+    leave it out."""
+    groups: dict = {}
+    bosses = set()
+    for unit in units:
+        if unit.mark == MARK_ADD and unit.name in names:
+            groups.setdefault(unit.name, []).append(unit)
+        elif unit.mark == MARK_BOSS:
+            bosses.add(unit.name)
+    rows = []
+    for same in groups.values():
+        there = [unit for unit in same if unit.where in _THERE]
+        if there:
+            rows += there
+            continue
+        if same[0].name in bosses:
+            continue
+        known = [unit for unit in same if unit.state is not None]
+        rows.append(max(known, key=lambda unit: unit.state.t) if known else same[0])
+    if selected is not None and all(unit.key != selected for unit in rows):
+        rows += [unit for unit in units if unit.key == selected and unit.mark == MARK_ADD
+                 and unit.where != HIDDEN]
+    return rows
+
+
+def who_of(unit) -> str | None:
+    """A unit in the description's words, never a player's name: its
+    number, '3'; a boss's or an add's name; None for any other."""
+    if unit.mark == MARK_PLAYER:
+        return str(unit.number)
+    if unit.mark in (MARK_BOSS, MARK_ADD) and unit.name:
+        return unit.name
+    return None
+
+
+def listed(words) -> str:
+    """'1', '1 and 3', '1, 3 and Lord Falgravn'."""
+    words = list(words)
+    if len(words) < 2:
+        return "".join(words)
+    return f"{', '.join(words[:-1])} and {words[-1]}"
+
+
 def boss_bar(unit) -> tuple:
     """A boss of boss_rows as a row of the boss bars (BossBars)."""
     if unit.state is None:
@@ -534,12 +694,39 @@ def length_words(length: int) -> str:
     return f"last {length // 1000} s"
 
 
-def trail_words(scene, length: int, whose: str, moved: bool = True) -> str:
-    """Which trail the canvas draws, in words, never names (#246): 'Trail:
-    3's last 10 s', 'Trails: every player's whole fight so far, 3's
-    strongest', 'No trail: no unit selected', 'No trail: 3 has not moved
-    in the last 10 s' (*moved* False: the selected unit's trail has no
-    line); '' with trails off."""
+def trail_words(scene, length: int, whose: str, moved: bool = True, ticked=()) -> str:
+    """Which trails the canvas draws, in words, never a player's name
+    (#246): 'Trail: 3's last 10 s', 'Trails: every player's whole fight so
+    far, 3's strongest', 'No trail: no unit selected', 'No trail: 3 has
+    not moved in the last 10 s' (*moved* False: the selected unit's trail
+    has no line); '' with trails off. *ticked* (#302): the ticked units
+    drawn, other than the selected one, as who_of gives them. Their trails
+    come first, 'Trails: 1's, Lord Falgravn's and 3's last 10 s'; under
+    Every player they are the ones 'in colour'; when the selected unit
+    has no trail, the reason follows theirs; and with trails off they
+    still have their names, 'Named on the picture: 1 and Lord Falgravn'."""
+    ticked = list(dict.fromkeys(ticked))
+    if length == trails.TRAIL_OFF:
+        return f"Named on the picture: {listed(ticked)}" if ticked else ""
+    plain = _trail_words(scene, length, whose, moved)
+    ticked = [f"{who}'s" for who in ticked]
+    if not ticked:
+        return plain
+    if whose == trails.WHOSE_EVERY:
+        return f"{plain}, {listed(ticked)} in colour"
+    words = length_words(length)
+    if plain.startswith("Trail: "):
+        mine = plain[len("Trail: "):-len(words)].strip()
+        return f"Trails: {listed(ticked + [mine])} {words}"
+    theirs = f"{'Trail' if len(ticked) == 1 else 'Trails'}: {listed(ticked)} {words}"
+    return theirs if plain == NO_SELECTION else f"{theirs}. {plain}"
+
+
+NO_SELECTION = "No trail: no unit selected"
+
+
+def _trail_words(scene, length: int, whose: str, moved: bool = True) -> str:
+    """trail_words with no unit ticked."""
     if length == trails.TRAIL_OFF:
         return ""
     unit = next((u for u in scene.units if u.key == scene.selected), None) if scene.selected else None
@@ -561,7 +748,7 @@ def trail_words(scene, length: int, whose: str, moved: bool = True) -> str:
         return (f"Trails: every player's {length_words(length)}"
                 + (f", {who} strongest" if who and moved else ""))
     if who is None:
-        return "No trail: no unit selected"
+        return NO_SELECTION
     if not moved:
         mover = who.removesuffix("'s")
         # A trail is of the picture's map only: over the whole fight the
@@ -634,8 +821,13 @@ def moment_summary(scene, start: int, end: int, trail: str = "", view: str = "")
 
 class PositionsTable(QAbstractTableModel):
     """The units of the moment as rows (see the module): the canvas's
-    twin for the keyboard and the screen reader. It holds no reference to
-    the window."""
+    twin for the keyboard and the screen reader. The first cell of a unit
+    that can be ticked is a checkbox (#302): the model keeps no tick, it
+    shows the ones it is given and asks for a change (tick_requested).
+    It holds no reference to the window."""
+
+    # A unit's selection key and whether to tick it: the reader's click
+    tick_requested = Signal(str, bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -644,47 +836,70 @@ class PositionsTable(QAbstractTableModel):
         self._dark = False
         self._icon = (12, 1.0)  # side, device pixel ratio
         self._ink = None        # the selected row's ink: the table's highlighted text
+        # The ticked units (#302): selection key -> its colour's name
+        self._ticked: dict = {}
         # The pictures, kept here and not in the module, so no pixmap
         # outlives the application
         self._icons: dict = {}
 
     def set_units(self, units, names=None, dark: bool = False, icon_side: int = 12,
-                  dpr: float = 1.0, selected_ink: str | None = None) -> bool:
-        """Show *units* (UnitAt); in place when the rows are the same units,
-        else anew. *selected_ink*: the colour a selected row's picture is
-        drawn in. Whether the rows changed."""
+                  dpr: float = 1.0, selected_ink: str | None = None, ticked=None) -> bool:
+        """Show *units* (UnitAt); in place when the rows are the same units.
+        When they are the same up to some row, only the rows from there go
+        and come (#302: the adds' rows are the last, and change while the
+        players' and the bosses' stay, as a played fight's ticked adds
+        come and go; a reset would drop the reader's row and scroll the
+        table to its top each time). With no first row the same, anew.
+        *selected_ink*: the colour a selected row's picture is drawn in;
+        *ticked*: the ticked units, selection key -> the name of the
+        colour its trail has. Whether the rows changed."""
         units = list(units)
         names = names or NO_MASK
         if (dark, (icon_side, dpr), selected_ink) != (self._dark, self._icon, self._ink):
             self._icons.clear()
-        same = [u.key for u in units] == [u.key for u in self._units]
-        if same:
-            self._units, self._names, self._dark = units, names, dark
-            self._icon, self._ink = (icon_side, dpr), selected_ink
-            if units:
-                self.dataChanged.emit(self.index(0, 0), self.index(len(units) - 1, len(COLUMNS) - 1))
-            return False
-        self.beginResetModel()
-        self._units, self._names, self._dark = units, names, dark
+        old, new = [u.key for u in self._units], [u.key for u in units]
+        self._ticked = dict(ticked or {})
+        self._names, self._dark = names, dark
         self._icon, self._ink = (icon_side, dpr), selected_ink
-        self.endResetModel()
-        return True
+        keep = next((row for row, (was, now) in enumerate(zip(old, new)) if was != now),
+                    min(len(old), len(new)))
+        if keep == 0 and old != new:
+            self.beginResetModel()
+            self._units = units
+            self.endResetModel()
+            return True
+        if keep < len(old):
+            self.beginRemoveRows(QModelIndex(), keep, len(old) - 1)
+            del self._units[keep:]
+            self.endRemoveRows()
+        self._units[:] = units[:keep]
+        if keep < len(new):
+            self.beginInsertRows(QModelIndex(), keep, len(new) - 1)
+            self._units = units
+            self.endInsertRows()
+        if keep:
+            self.dataChanged.emit(self.index(0, 0), self.index(keep - 1, len(COLUMNS) - 1))
+        return old != new
+
+    def ticked(self) -> dict:
+        return dict(self._ticked)
 
     def icon_of(self, unit) -> QIcon:
-        """A unit's picture: in the ink, and on a selected row in the
-        highlighted text, whose contrast with the highlight the style
-        keeps (the ink on the dark theme's light blue was 1.3:1)."""
+        """A unit's picture: in the ink, a ticked unit's in its trail's
+        colour (#302). On a selected row it is in the selected ink the
+        model was given (selected_ink: the highlighted text, on a
+        highlight), and with none it is the same picture, given outright
+        so that the style makes no tinted one of its own."""
         side, dpr = self._icon
-        key = (unit.mark, unit.role)
+        hue = self._ticked.get(unit.key)
+        key = (unit.mark, unit.role, hue)
         icon = self._icons.get(key)
         if icon is None:
             icon = QIcon()
-            icon.addPixmap(QPixmap.fromImage(marker_icon(unit.mark, unit.role, side, self._dark,
-                                                         dpr)), QIcon.Normal)
-            if self._ink is not None:
-                icon.addPixmap(QPixmap.fromImage(marker_icon(unit.mark, unit.role, side,
-                                                             self._dark, dpr, self._ink)),
-                               QIcon.Selected)
+            normal = QPixmap.fromImage(marker_icon(unit.mark, unit.role, side, self._dark, dpr, hue))
+            icon.addPixmap(normal, QIcon.Normal)
+            icon.addPixmap(normal if self._ink is None else QPixmap.fromImage(
+                marker_icon(unit.mark, unit.role, side, self._dark, dpr, self._ink)), QIcon.Selected)
             self._icons[key] = icon
         return icon
 
@@ -712,16 +927,41 @@ class PositionsTable(QAbstractTableModel):
         return None
 
     def flags(self, index):
-        return Qt.ItemIsEnabled | Qt.ItemIsSelectable if index.isValid() else Qt.NoItemFlags
+        if not index.isValid():
+            return Qt.NoItemFlags
+        flags = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+        if index.column() == NUMBER_COL and self.tickable(index.row()):
+            flags |= Qt.ItemIsUserCheckable
+        return flags
+
+    def tickable(self, row: int) -> bool:
+        """Whether *row*'s unit can be ticked: whether it has a checkbox."""
+        return 0 <= row < len(self._units) and ticks.identity(self._units[row]) is not None
+
+    def setData(self, index, value, role=Qt.EditRole) -> bool:
+        """A click on a row's checkbox asks for the tick (tick_requested);
+        the cell shows it when the window hands the ticks back."""
+        role = int(role.value) if hasattr(role, "value") else int(role)
+        if role != _CHECK or index.column() != NUMBER_COL or not self.tickable(index.row()):
+            return False
+        value = value.value if hasattr(value, "value") else value
+        self.tick_requested.emit(self._units[index.row()].key, int(value) == _CHECKED)
+        return True
 
     def data(self, index, role=_DISPLAY):
         role = int(role.value) if hasattr(role, "value") else int(role)
-        if role not in (_DISPLAY, _ACCESSIBLE, _DECORATION, _ALIGNMENT, _TOOLTIP):
+        if role not in (_DISPLAY, _ACCESSIBLE, _DECORATION, _ALIGNMENT, _TOOLTIP, _CHECK):
             return None
         row, column = index.row(), index.column()
         if not 0 <= row < len(self._units):
             return None
         unit = self._units[row]
+        if role == _CHECK:
+            if column != NUMBER_COL or ticks.identity(unit) is None:
+                return None
+            return Qt.Checked if unit.key in self._ticked else Qt.Unchecked
+        if role == _TOOLTIP and column == NUMBER_COL:
+            return TICK_TIP if ticks.identity(unit) is not None else None
         if role == _DISPLAY:
             return cell_text(unit, column, self._names, compact())
         if role == _ACCESSIBLE:
@@ -804,6 +1044,9 @@ class PositionsWindow(QDialog):
     # The fight and a player's key (their fight-table row's 'unit_id'):
     # open the player window on them
     player_requested = Signal(object, str)
+    # The ticks as the settings keep them (positions_ticks.Ticks.to_config),
+    # at each change of the reader's: the main window saves them (#302)
+    ticks_changed = Signal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -838,6 +1081,13 @@ class PositionsWindow(QDialog):
         self._trail_length = trails.TRAIL_DEFAULT
         self._trail_whose = trails.WHOSE_SELECTED
         self._view_frame = None      # the map frame the reader's view was set in
+        # The ticked units (#302, see the module): the names ticked, the
+        # colour-blind set or not, and the moment's ticked units as the
+        # canvas draws them (selection key -> positions_ticks.Follow)
+        self._ticks = ticks.Ticks()
+        self._colorblind = False
+        self._followed: dict = {}
+        self._ink_for = (None, None)  # (palette and style, the selected rows' ink)
 
         layout = QVBoxLayout(self)
         header = QHBoxLayout()
@@ -896,6 +1146,7 @@ class PositionsWindow(QDialog):
         # no current row makes its first row current, unselected, and the
         # window's return to the front picked player 1 by itself
         self.table.selectionModel().selectionChanged.connect(self._on_row_changed)
+        self.model.tick_requested.connect(self.set_ticked)
         on_row_activated(self.table, self._on_activated)
         self.splitter.addWidget(left)
         self.splitter.addWidget(self.table)
@@ -966,6 +1217,13 @@ class PositionsWindow(QDialog):
             self._whose_actions[whose] = action
         self._lengths.triggered.connect(self._on_length_picked)
         self._owners.triggered.connect(self._on_whose_picked)
+        # Ticks (#302): the fight's units unticked at once
+        self.show_menu.addSeparator()
+        self.clear_ticks_action = self.show_menu.addAction(CLEAR_TICKS)
+        self.clear_ticks_action.setToolTip(CLEAR_TICKS_TIP)
+        self.clear_ticks_action.setEnabled(False)
+        self.clear_ticks_action.triggered.connect(self.clear_ticks)
+        self.show_menu.setToolTipsVisible(True)
         self.show_button.setMenu(self.show_menu)
         self._fill_show_tip()
         # The reader's view (#241): three buttons in the canvas's corner, as
@@ -1017,7 +1275,8 @@ class PositionsWindow(QDialog):
                            ("Ctrl+Shift+Right", self._forward_tenth),
                            ("Ctrl+PgUp", self._previous_death), ("Ctrl+PgDown", self._next_death),
                            ("Ctrl+Up", self._previous_unit), ("Ctrl+Down", self._next_unit),
-                           ("Ctrl+,", self.slower), ("Ctrl+.", self.faster)):
+                           ("Ctrl+,", self.slower), ("Ctrl+.", self.faster),
+                           ("Ctrl+T", self.toggle_tick)):
             QShortcut(sequence(keys), self, slot)
         QShortcut(QKeySequence(QKeySequence.Copy), self, self._copy_moment)
 
@@ -1242,6 +1501,61 @@ class PositionsWindow(QDialog):
         self.show_button.setToolTip(SHOW_TIP.format(words))
         self.show_button.setAccessibleDescription(f"Trail: {words}")
 
+    # ---- ticks (#302, see the module) ----
+
+    def set_ticks(self, stored) -> None:
+        """The ticks as the settings hold them (the main window's, at the
+        window's making); nothing is told back."""
+        self._ticks = ticks.Ticks.from_config(stored)
+        if self._entry is not None and self.isVisible():
+            self._draw()
+
+    def set_colorblind(self, on: bool) -> None:
+        """Settings' colour-blind colours, for the ticked units' too."""
+        if bool(on) == self._colorblind:
+            return
+        self._colorblind = bool(on)
+        if self._entry is not None and self.isVisible():
+            self._draw(sync_table=False, describe=not self._playing)
+
+    def ticked(self) -> dict:
+        """The moment's ticked units: selection key -> how each is drawn
+        (positions_ticks.Follow)."""
+        return dict(self._followed)
+
+    def set_ticked(self, key: str, on: bool) -> None:
+        """Tick or untick the unit of selection key *key*, one of the
+        fight's at the moment; every unit of its name with it. Playing
+        plays on: no moment moves."""
+        scene = self._scene
+        unit = next((u for u in scene.units if u.key == key), None) if scene is not None else None
+        if unit is None or not self._ticks.set(unit, on):
+            return
+        self._ticks_changed()
+
+    def toggle_tick(self) -> None:
+        """Tick the selected unit, or untick it (Ctrl+T): a unit with a
+        row, which a selected add has."""
+        row = self.model.row_of(self._selected) if self._selected else None
+        unit = self.model.unit_at(row) if row is not None else None
+        if unit is not None:
+            self.set_ticked(unit.key, unit.key not in self._followed)
+
+    def clear_ticks(self) -> None:
+        """Untick every unit of the fight shown (Show's last item)."""
+        if self._scene is not None and self._ticks.clear(self._scene.units):
+            self._ticks_changed()
+
+    def _ticks_changed(self) -> None:
+        """Drawn with the new ticks, the table too (a ticked add keeps its
+        row, an unticked one loses it), and the main window told. The
+        table stays where the reader scrolled it, held still as well: the
+        checkbox clicked is seldom the selected row's, and scrolling to
+        that one would take the row from under the pointer."""
+        if self._entry is not None:
+            self._draw(sync_table=False)
+        self.ticks_changed.emit(self._ticks.to_config())
+
     def follows(self) -> bool:
         """Whether the view follows the group at the moment's map frame."""
         scene = self._scene
@@ -1428,6 +1742,8 @@ class PositionsWindow(QDialog):
         self._follow = None
         self._view_frame = None
         self.canvas.set_trails(None, self._trail_length, self._trail_whose, 0)
+        self._followed = {}
+        self.canvas.set_followed({})
         self._message = message
 
     def _bind(self) -> None:
@@ -1484,6 +1800,7 @@ class PositionsWindow(QDialog):
             if self._states is not None:
                 self._scene = self._build_scene()
                 self._keep_view()
+                self._follow_ticked()
                 self.canvas.set_scene(self._scene, self._names)
                 self.boss_bars.set_bosses([boss_bar(unit) for unit in boss_rows(self._scene.units)],
                                           describe=False)
@@ -1493,8 +1810,12 @@ class PositionsWindow(QDialog):
         self.fight_label.setText(header_line(entry, self._t - start if span is not None else None))
         title = str(getattr(entry, "boss_name", "") or getattr(entry, "zone_name", "") or "")
         self.setWindowTitle(f"{TITLE} – {title}" if title else TITLE)
+        rows_changed = False
+        scrolled = self._table_scroll()
         if self._states is None:
             self._scene = None
+            self._followed = {}
+            self.canvas.set_followed({})
             self.canvas.set_message(self._message)
             self._fill_table([])
             self.boss_bars.set_bosses([])
@@ -1503,19 +1824,27 @@ class PositionsWindow(QDialog):
         else:
             self._scene = self._build_scene()
             self._keep_view()
+            self._follow_ticked()
             self.canvas.set_scene(self._scene, self._names)
-            self._fill_table([u for u in self._scene.units if u.mark in _TABLE_MARKS])
+            rows_changed = self._fill_table(self._table_units())
             self.boss_bars.set_bosses([boss_bar(unit) for unit in boss_rows(self._scene.units)])
             self.elsewhere_label.setText(self._elsewhere_text())
             summary = self._summary(start, end)
         self.canvas.setAccessibleDescription(summary)
         self.table.setAccessibleDescription(summary)
         self._fill_view_buttons()
-        # A frame of playback leaves the table where the reader scrolled it
-        # (its rows are the same units throughout: only entry_updated's
-        # redraw, which syncs, can change them)
-        if sync_table:
-            self._sync_table()
+        self.clear_ticks_action.setEnabled(bool(self._followed))
+        # A frame of playback leaves the table where the reader scrolled it:
+        # its rows are the same units unless a ticked add came or went
+        # (#302). Then the selected row is selected again, if its row was
+        # among those that went and came, and the table put back where it
+        # was: a view scrolls to a new current row by itself, sideways to
+        # its first column too
+        if sync_table or rows_changed:
+            self._sync_table(scroll=sync_table)
+            if not sync_table:
+                for bar, value in scrolled:
+                    bar.setValue(value)
         self._fill_scrub(span)
         self._fill_buttons()
         self._fill_play_button()
@@ -1525,7 +1854,21 @@ class PositionsWindow(QDialog):
         the group's in a frame where the view follows it."""
         self._resolve_selected()
         return build_scene(self._states, self._roster, self._t, self._selected, self._shown,
-                           self._boxes, glide=self._playing, follow=self._follow)
+                           self._boxes, glide=self._playing, follow=self._follow,
+                           kept=self._ticks.enemy_names())
+
+    def _follow_ticked(self) -> None:
+        """The scene's ticked units, with their colours, to the canvas."""
+        self._followed = (self._ticks.followed(self._scene.units, is_dark(self.canvas),
+                                               self._colorblind) if len(self._ticks) else {})
+        self.canvas.set_followed(self._followed)
+
+    def _table_units(self) -> list:
+        """The table's rows: the players and the bosses, then the adds
+        with one (add_rows)."""
+        units = self._scene.units
+        return ([unit for unit in units if unit.mark in _TABLE_MARKS]
+                + add_rows(units, self._ticks.enemy_names(), self._selected))
 
     def _keep_view(self) -> None:
         """The reader's view is kept from moment to moment, and fitted
@@ -1536,13 +1879,21 @@ class PositionsWindow(QDialog):
         self._view_frame = frame
 
     def _summary(self, start: int, end: int) -> str:
-        """moment_summary with the trail and the view in words; a selected
-        unit's trail with no line (it stood throughout) said so."""
+        """moment_summary with the trails and the view in words; a selected
+        unit's trail with no line (it stood throughout) said so, and a
+        ticked unit's left out of the trails listed (#302: its row's
+        checkbox says it is ticked). With trails off every ticked unit
+        drawn is listed, as named on the picture."""
         selected = self._scene.selected
-        moved = any(stroke.paths for unit, stroke in self.canvas.trail_strokes()
-                    if unit.key == selected)
+        lined = {unit.key for unit, stroke in self.canvas.trail_strokes() if stroke.paths}
+        moved = selected in lined
+        off = self._trail_length == trails.TRAIL_OFF
+        ticked = [who_of(unit) for unit in self._scene.units
+                  if unit.key in self._followed and unit.key != selected and unit.where == DRAWN
+                  and (off or unit.key in lined)]
         return moment_summary(self._scene, start, end,
-                              trail_words(self._scene, self._trail_length, self._trail_whose, moved),
+                              trail_words(self._scene, self._trail_length, self._trail_whose, moved,
+                                          [who for who in ticked if who]),
                               view_words(self.follows(), self.canvas.zoom(),
                                          self.canvas.view_is_fitted()))
 
@@ -1569,21 +1920,49 @@ class PositionsWindow(QDialog):
             present = [track for track in matches if track.at(self._t) >= 0]
             self._selected = unit_key_of((present or matches)[-1])
 
-    def _fill_table(self, units) -> None:
+    def _fill_table(self, units) -> bool:
+        """The table's rows; whether they are other units than before."""
         side = max(10, scaled_px(12))
         # The icons' ink from the table's own palette, as the canvas reads
-        # its colours; a selected row's in its highlighted text
-        changed = self.model.set_units(units, self._names, is_dark(self.table), side,
-                                       self.devicePixelRatioF(),
-                                       self.table.palette().color(QPalette.HighlightedText).name())
+        # its colours; a selected row's as the style marks the row
+        # (selected_ink), a ticked unit's in its trail's colour (#302)
+        ticked = {key: follow.colour.name() for key, follow in self._followed.items()}
+        # No selection the rows' own going makes is the reader's: when the
+        # current row is among those removed, a single-selection view
+        # selects its neighbour by itself, which read as a choice made the
+        # boss the selected unit and drew again in the middle of this
+        # (#302, found by a ticked add leaving while another add was
+        # selected). The caller selects the selected unit's row again.
+        syncing, self._syncing = self._syncing, True
+        try:
+            rows = self.model.set_units(units, self._names, is_dark(self.table), side,
+                                        self.devicePixelRatioF(), self._selected_ink(), ticked)
+        finally:
+            self._syncing = syncing
+        changed = rows
         if self.table.iconSize() != QSize(side, side):
             self.table.setIconSize(QSize(side, side))
             changed = True
         if changed:
             self._fit_table()
+        return rows
 
-    def _sync_table(self) -> None:
-        """Select the selected unit's row, or none."""
+    def _selected_ink(self) -> str | None:
+        """selected_ink of the table, asked of the style once a palette
+        and style: the table is filled at every step and every second of
+        playback."""
+        key = (self.table.palette().cacheKey(), self.table.style().objectName())
+        if self._ink_for[0] != key:
+            self._ink_for = (key, selected_ink(self.table))
+        return self._ink_for[1]
+
+    def _table_scroll(self) -> list:
+        """Where the reader has scrolled the table: (bar, value) of each."""
+        return [(bar, bar.value())
+                for bar in (self.table.horizontalScrollBar(), self.table.verticalScrollBar())]
+
+    def _sync_table(self, scroll: bool = True) -> None:
+        """Select the selected unit's row, or none, and *scroll* to it."""
         row = self.model.row_of(self._selected)
         selection = self.table.selectionModel()
         self._syncing = True
@@ -1595,7 +1974,8 @@ class PositionsWindow(QDialog):
                 if self.table.currentIndex().row() != row or not selection.isRowSelected(row):
                     selection.setCurrentIndex(index, QItemSelectionModel.ClearAndSelect
                                               | QItemSelectionModel.Rows)
-                self.table.scrollTo(index)
+                if scroll:
+                    self.table.scrollTo(index)
         finally:
             self._syncing = False
 
@@ -1671,8 +2051,12 @@ class PositionsWindow(QDialog):
         # The rows as high as their text and picture need (a QTableView
         # keeps 30 px rows at every text size: see the module)
         header = self.table.verticalHeader()
+        style = self.table.style()
         row = max(self.table.sizeHintForRow(0) if self.model.rowCount() else 0,
-                  self.table.fontMetrics().height() + 4, self.table.iconSize().height() + 4)
+                  self.table.fontMetrics().height() + 4, self.table.iconSize().height() + 4,
+                  # The checkbox (#302), whose height no text size changes;
+                  # row 0 may be a player with none
+                  style.pixelMetric(QStyle.PM_IndicatorHeight, None, self.table) + 2)
         header.setMinimumSectionSize(min(header.minimumSectionSize(), row))
         header.setDefaultSectionSize(row)
         metrics = QFontMetrics(self.table.font())
@@ -1685,6 +2069,29 @@ class PositionsWindow(QDialog):
                 least += self.table.iconSize().width() + scaled_px(4)
             if self.table.columnWidth(column) < least:
                 self.table.setColumnWidth(column, least)
+        self._fit_number(metrics, row)
+
+    def _fit_number(self, metrics, height: int) -> None:
+        """The number column wide enough for its widest number beside the
+        checkbox (#302), by the style's own layout of the cell, not the
+        size it hints. Qt's windows11 style, the installed look, stands
+        the checkbox 9 px in and hints a width without that: '10' and
+        '12' were cut to nothing while '9' showed (6 px short at 100%
+        text, 3 at 200%; Fusion, which the tests draw, is not short)."""
+        row = next((row for row in range(self.model.rowCount()) if self.model.tickable(row)), None)
+        if row is None:
+            return
+        width = self.table.columnWidth(NUMBER_COL) - (1 if self.table.showGrid() else 0)
+        option = QStyleOptionViewItem()
+        self.table.initViewItemOption(option)
+        self.table.itemDelegate().initStyleOption(option, self.model.index(row, NUMBER_COL))
+        option.rect = QRect(0, 0, width, height)
+        style = self.table.style()
+        text = style.subElementRect(QStyle.SE_ItemViewItemText, option, self.table)
+        margin = style.pixelMetric(QStyle.PM_FocusFrameHMargin, option, self.table) + 1
+        short = metrics.horizontalAdvance(TEMPLATES[NUMBER_COL]) + 2 * margin - text.width()
+        if short > 0:
+            self.table.setColumnWidth(NUMBER_COL, self.table.columnWidth(NUMBER_COL) + short)
 
     # ---- moving ----
 

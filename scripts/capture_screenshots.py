@@ -20,7 +20,8 @@ time, so the pictures stay in step with the app:
     instance.png                    the Instance tab: the instance the fight belongs to
     events-tab.png                  the Events tab: the fight's events in order, at its first death
     player-actions.png              the Events tab with Who on the player who wrote the log
-    positions-window.png            the positions window at the fight's first death, paused
+    positions-window.png            the positions window at the fight's first death, paused,
+                                    the tanks and the bosses ticked
     build-window.png                the top damage dealer's player window, on its Build tab
     build-pen-crit.png              the same window on its Pen and crit tab
     build-resources.png             the same window on its Resources tab
@@ -237,6 +238,15 @@ def main():
             # know (no BEGIN_LOG: death_render.positions_known)
             print("  (no session start in this log: positions-window.png not written)")
         elif window.has_states_for(locator):
+            # The tanks and the bosses ticked (#302), as a reader watching
+            # a swap has them: their trails in colour, their names beside
+            # their marks, their checkboxes in the table. The ticks go to
+            # the scratch config
+            from gui.positions_canvas import MARK_BOSS, MARK_PLAYER
+            for unit in window.model.units():
+                if unit.mark == MARK_BOSS or (unit.mark == MARK_PLAYER and unit.role == "T"):
+                    window.set_ticked(unit.key, True)
+            pump(0.5)
             save(window, "positions-window.png")
         else:
             print("  (the fight's lines were not read in time: positions-window.png not written)")
