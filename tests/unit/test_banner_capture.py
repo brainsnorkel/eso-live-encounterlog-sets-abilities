@@ -12,7 +12,9 @@ or nothing when the game has no window. For a banner partly under another
 window (issue #266): the picture cut down to the part no window covers, a
 whole grab kept before a cut one. For banner.log (issue #268): only the
 lines read in the game's window or the app's own are written, and an earlier
-version's log is started afresh."""
+version's log is started afresh. For text the game draws level with the
+banner (issue #289): the band made from the banner's own lines, by where
+they lie about the game's centre line, on three real banners' boxes."""
 
 import datetime
 import os
@@ -226,6 +228,342 @@ class CropTests(unittest.TestCase):
         self.assertEqual(bc.region_rect(1920, 1080), (384, 0, 1152, 486))
 
 
+def _read(*boxes):
+    """Lines as the recognition read them in a saved banner picture, moved
+    400 px down to where the band lies in the region that is read."""
+    return [OcrLine(text, x, y + 400, w, h) for text, x, y, w, h in boxes]
+
+
+# Three real banners at 3840x2160 (the region 2304 wide, its centre 1152) as
+# the Windows recognition read them, with the players' names changed (issue
+# #289). The game drew the group frames at the region's left edge and an
+# addon's panel at its right, level with the banner; the frame of the player's
+# target lies over the middle of the stats row.
+# 2026-12-05, Lucent Citadel: the stats row read in three pieces
+LUCENT = _read(
+    ("/ (100%)", 1, 50, 96, 22),                                         # 0 a group frame
+    ("'rd (Some Name)", 0, 87, 129, 23),                                 # 1 a group frame
+    ("(100%)", 48, 148, 48, 21),                                         # 2 a group frame, 4 px under the row
+    ("Group Setup Warnings - Combat Results", 1566, 0, 372, 18),         # 3 the panel's caption
+    ("COMPLETED: LUC T CITADEL (VETERAN)", 709, 44, 874, 46),            # 4 the title
+    ("JPLICATE DETECTIONS:", 1586, 50, 217, 17),                         # 5 the panel, 3 px right of the title
+    ("Some Passive (CP): Name One, Name-", 1589, 78, 499, 23),           # 6 the panel
+    ("26,483 (100%)", 1101, 107, 106, 18),                               # 7 the target's health
+    ("53213 Total Ti", 833, 124, 212, 30),                               # 8 the stats line
+    ("inal Score", 678, 127, 146, 27),                                   # 9 its label, 9 px left of it
+    ("J54/j$aIity Bonus O", 1172, 127, 273, 38),                         # 10 the rest of the row
+    ("Some Name - Conqueror", 997, 175, 316, 22),                        # 11 the target's name
+    ("Two", 1565, 109, 65, 17),                                          # 12 the panel
+    ("Major Resolve (Frost Cloak) (Skill): Name-Two,", 1589, 137, 499, 23),  # 13 the panel, on the stats row
+    ("Name Three - Some Set (Set): Name-", 1566, 167, 528, 22),          # 14 the panel
+)
+LUCENT_STATS, LUCENT_TITLE, LUCENT_FRAMES, LUCENT_PANEL = 8, 4, (0, 1, 2), (3, 5, 6, 12, 13, 14)
+# 2026-11-02, Lucent Citadel: the score read apart from its label and from
+# the rest of the row; a line of chat ends where the row begins, a row higher
+CHAT = _read(
+    ("(100%)", 48, 48, 48, 22),                                          # 0 a group frame
+    ("Name)", 23, 85, 40, 23),                                           # 1 a group frame
+    ("24k (100%)", 17, 145, 79, 22),                                     # 2 a group frame
+    ("COMPLETED: LUCENT CITADEL VETERAN)", 709, 42, 874, 46),            # 3 the title
+    ("JPLICATE DETECTIONS:", 1586, 48, 217, 17),                         # 4 the panel
+    ("someone said a thing in the chat lmao", 184, 74, 467, 29),         # 5 chat, level with the title's foot
+    ("Some Set (Set): Name One, Name Two", 1589, 76, 409, 23),           # 6 the panel
+    ("36,004 (100%)", 1101, 105, 106, 18),                               # 7 the target's health, across the centre line
+    ("final Score", 645, 122, 163, 30),                                  # 8 the label
+    ("Total TinV1fOW7PMitaIitykBonus0 er", 937, 125, 537, 45),           # 9 the rest of the row
+    ("135846", 817, 126, 94, 26),                                        # 10 the stats line: the score alone
+    ("<Guild>", 1284, 161, 103, 26),                                     # 11 under the row
+    ("Merchant", 1110, 173, 90, 17),                                     # 12 under the row
+)
+CHAT_STATS = 10
+# 2026-11-11, Sunspire: the stats row read as one line, revives count and all
+SUNSPIRE = _read(
+    ("th Name)", 0, 0, 86, 20),                                          # 0 a group frame
+    ("(Name)", 12, 95, 55, 23),                                          # 1 a group frame
+    ("Group Setup Warnings - Combat Results", 1566, 4, 372, 22),         # 2 the panel's caption
+    ("COMPLETED: SUNSPIRE (VETERAN)", 779, 44, 735, 53),                 # 3 the title
+    ("MISSING BUFFS:", 1566, 58, 156, 17),                               # 4 the panel
+    ("• Frost Cloak (Major Resolve)", 1575, 86, 265, 23),                # 5 the panel
+    ("26,625 (100%)", 1101, 115, 106, 18),                               # 6 the target's health
+    ("Final Score 246196 us 31000 S 31/36", 657, 129, 997, 36),          # 7 the stats line
+    ("Some Name - Some Title", 1029, 183, 248, 25),                      # 8 the target's name
+    ("x", 2089, 3, 21, 20),                                              # 9 the panel's close button
+)
+SUNSPIRE_STATS = 7
+
+
+class BesideTheBannerTests(unittest.TestCase):
+    """Text the game draws level with the banner (issue #289): group frames,
+    an addon's panel, chat. The band is made from the banner's own lines:
+    the stats line, its row to its left, the lines in the title's place that
+    cross the centre line, and what lies within their reach of that line."""
+
+    def _band(self, lines, stats):
+        x, y, w, h = bc.crop_rect(lines, stats, 2304, 972)
+        self.assertEqual(x + w / 2, 1152)
+        return x, y, x + w, y + h
+
+    def test_the_three_real_banners_are_cut_to_the_banner(self):
+        # each was saved 2304 wide, the whole region, by the lines beside the title
+        for name, lines, stats, x, w in (("Lucent Citadel, December", LUCENT, LUCENT_STATS, 642, 1020),
+                                         ("Lucent Citadel, November", CHAT, CHAT_STATS, 608, 1088),
+                                         ("Sunspire", SUNSPIRE, SUNSPIRE_STATS, 611, 1082)):
+            with self.subTest(banner=name):
+                band = bc.crop_rect(lines, stats, 2304, 972)
+                self.assertEqual((band[0], band[2]), (x, w))
+                self.assertEqual(band[0] + band[2] / 2, 1152)
+
+    def test_the_band_holds_the_banners_lines_and_no_group_frame(self):
+        left, top, right, bottom = self._band(LUCENT, LUCENT_STATS)
+        for index in (LUCENT_TITLE, LUCENT_STATS, 9, 10):
+            line = LUCENT[index]
+            self.assertTrue(left <= line.x and line.right <= right and top <= line.y and line.bottom <= bottom, line)
+        for index in LUCENT_FRAMES:
+            self.assertLess(LUCENT[index].right, left)
+        # the title's own height above and below, not the panel's caption 44 px above it
+        title, stats = LUCENT[LUCENT_TITLE], LUCENT[LUCENT_STATS]
+        height = stats.bottom - title.y
+        self.assertEqual((top, bottom), (title.y - int(height * bc.PAD_VERTICAL), stats.bottom + int(height * bc.PAD_VERTICAL)))
+
+    def test_only_the_lines_that_are_the_banners_are_its_title(self):
+        self.assertEqual(bc.title_lines(LUCENT, LUCENT_STATS, 1152), [LUCENT_TITLE])
+        self.assertEqual(bc.title_lines(SUNSPIRE, SUNSPIRE_STATS, 1152), [3])
+        # the target's health lies across the centre line in the title's place: taken, and widens nothing
+        self.assertEqual(bc.title_lines(CHAT, CHAT_STATS, 1152), [3, 7])
+
+    def test_the_row_takes_the_label_and_not_the_panels_line(self):
+        self.assertEqual(bc.banner_lines(LUCENT, LUCENT_STATS, 1152), [LUCENT_TITLE, 8, 9, 10])
+        self.assertEqual(bc.banner_lines(CHAT, CHAT_STATS, 1152), [3, 7, 8, 9, 10])
+        self.assertEqual(bc.banner_lines(SUNSPIRE, SUNSPIRE_STATS, 1152), [3, SUNSPIRE_STATS])
+        # so the row is as complete as its own words reach, not as the panel's line does
+        own = [LUCENT[i] for i in bc.banner_lines(LUCENT, LUCENT_STATS, 1152)]
+        rank = bc.completeness(own, own.index(LUCENT[LUCENT_STATS]), _target(score=53213))
+        self.assertEqual(rank[1], LUCENT[10].right)
+
+    def test_a_score_read_alone_is_joined_to_its_label(self):
+        # the stats line is the six digits; the label 9 px left of it gives the row's left edge
+        left, _top, right, _bottom = self._band(CHAT, CHAT_STATS)
+        self.assertLess(left, CHAT[8].x)
+        self.assertLess(CHAT[5].x, left)                # the chat line begins outside it
+        self.assertLess(right, CHAT[4].right)           # and the panel's heading ends outside it
+
+    def test_a_line_of_chat_on_the_stats_row_is_not_the_rows(self):
+        # the chat of the November banner, a line lower: it ends where "final Score" begins
+        chat = OcrLine("and then someone answered in the chat", 184, 524, 440, 29)
+        lines = [*CHAT, chat]
+        self.assertEqual(bc.banner_lines(lines, CHAT_STATS, 1152), bc.banner_lines(CHAT, CHAT_STATS, 1152))
+        self.assertEqual(bc.crop_rect(lines, CHAT_STATS, 2304, 972), bc.crop_rect(CHAT, CHAT_STATS, 2304, 972))
+        # nor is one that overlaps the label, or one that ends a word's gap before it
+        for x, w in ((184, 470), (184, 452)):
+            with self.subTest(ends=x + w):
+                lines = [*CHAT, OcrLine("and then someone answered in the chat", x, 524, w, 29)]
+                self.assertEqual(bc.crop_rect(lines, CHAT_STATS, 2304, 972), bc.crop_rect(CHAT, CHAT_STATS, 2304, 972))
+
+    def test_the_row_reaches_half_again_as_far_as_the_title_and_no_further(self):
+        title = OcrLine("COMPLETED: SUNSPIRE (VETERAN)", 852, 430, 600, 46)   # 300 either side of the centre line
+        stats = OcrLine("253117", 1040, 500, 100, 26)                         # 112 left of it
+        label, far_label = OcrLine("Final Score", 702, 500, 300, 26), OcrLine("Final Score", 701, 500, 301, 26)
+        rest, far_rest = OcrLine("Total Time 22:31", 1200, 500, 402, 26), OcrLine("Total Time 22:31", 1200, 500, 403, 26)
+        self.assertEqual(bc.banner_lines([title, stats, label, rest], 1, 1152), [0, 1, 2, 3])
+        self.assertEqual(bc.banner_lines([title, stats, far_label, far_rest], 1, 1152), [0, 1])
+        # the band is as wide as the row's own lines
+        x, _y, w, _h = bc.crop_rect([title, stats, label, rest], 1, 2304, 972)
+        self.assertEqual((x, x + w), (1152 - 450 - 36, 1152 + 450 + 36))      # 4% of 900 a side
+
+    def test_without_a_title_the_row_is_followed_left_through_a_words_gap(self):
+        stats = OcrLine("253117 Total Time 22:31", 1000, 500, 300, 30)    # 152 left of the centre line, 148 right
+        label = OcrLine("Final Score", 800, 500, 190, 30)                 # 10 px left of the score
+        first = OcrLine("x", 730, 500, 40, 30)                            # 30 px left of the label
+        frame = OcrLine("24k (100%)", 600, 500, 80, 30)                   # 50 px left of that: over 1.5 x 30
+        self.assertEqual(bc.banner_lines([frame, first, label, stats], 3, 1152), [1, 2, 3])
+        self.assertEqual(bc.banner_lines([frame, label, stats], 2, 1152), [1, 2])   # the gap is to what was taken so far
+        self.assertEqual(bc.banner_lines([first, stats], 1, 1152), [1])             # 230 px from the score itself
+        high = OcrLine("Final Score", 800, 460, 190, 30)                  # a row higher
+        self.assertEqual(bc.banner_lines([high, stats], 1, 1152), [1])
+        # the band begins at the label
+        x, _y, _w, _h = bc.crop_rect([frame, label, stats], 2, 2304, 972)
+        self.assertLess(x, label.x)
+        self.assertLess(frame.right, x)
+        # right of the stats line nothing is followed: only what lies within its own reach, a tenth more (167)
+        near, past = OcrLine("35000", 1250, 500, 69, 30), OcrLine("35000", 1250, 500, 70, 30)
+        self.assertEqual(bc.banner_lines([stats, near], 0, 1152), [0, 1])
+        self.assertEqual(bc.banner_lines([stats, past], 0, 1152), [0])
+
+    def test_a_narrow_line_across_the_centre_line_is_no_title_to_go_by(self):
+        # the target's health in the title's place, 53 px either side of the centre line: half again
+        # its reach is far short of the label, which leads up to the score and is the row's all the same
+        stats = OcrLine("135846", 817, 526, 94, 26)
+        label = OcrLine("final Score", 645, 522, 163, 30)
+        health = OcrLine("36,004 (100%)", 1099, 505, 106, 18)
+        self.assertEqual(bc.banner_lines([stats, label, health], 0, 1152), [0, 1, 2])
+
+    def test_what_leads_up_to_the_score_is_no_longer_than_eight_of_its_heights(self):
+        stats = OcrLine("253117 Total Time 22:31", 1000, 500, 300, 30)    # 152 left of the centre line, 148 right
+        short = OcrLine("Final Score in all", 750, 500, 240, 30)          # eight heights long, 10 px left of the score
+        longer = OcrLine("Final Score in all", 749, 500, 241, 30)
+        self.assertEqual(bc.banner_lines([short, stats], 1, 1152), [0, 1])
+        self.assertEqual(bc.banner_lines([longer, stats], 1, 1152), [1])
+        # a longer line ends the following: what lies before it is not the row's either
+        first = OcrLine("x", 700, 500, 40, 30)
+        self.assertEqual(bc.banner_lines([first, short, stats], 2, 1152), [0, 1, 2])
+        self.assertEqual(bc.banner_lines([first, longer, stats], 2, 1152), [2])
+
+    def test_a_long_line_that_ends_where_the_row_begins_is_not_followed(self):
+        # the November banner with its title not read and its line of chat a row lower, ending 6 px
+        # right of where "final Score" begins or a word's gap before it: 17 stats-line heights long
+        lines = [line for i, line in enumerate(CHAT) if i not in (3, 5, 7)]
+        stats = lines.index(CHAT[CHAT_STATS])
+        whole = bc.crop_rect(lines, stats, 2304, 972)
+        self.assertEqual((whole[0], whole[2]), (612, 1080))
+        for w in (467, 440):
+            with self.subTest(ends=184 + w):
+                chat = OcrLine("and then someone answered in the chat", 184, 524, w, 29)
+                self.assertEqual(bc.banner_lines([*lines, chat], stats, 1152), bc.banner_lines(lines, stats, 1152))
+                self.assertEqual(bc.crop_rect([*lines, chat], stats, 2304, 972), whole)
+        # what the rule cannot tell from the label: a short line a word's gap before the row is followed
+        short = OcrLine("lmao", 560, 524, 60, 29)
+        self.assertIn(len(lines), bc.banner_lines([*lines, short], stats, 1152))
+        self.assertLess(bc.crop_rect([*lines, short], stats, 2304, 972)[0], short.x)
+
+    def test_with_no_title_the_row_right_of_a_score_read_alone_counts_by_its_labels_reach(self):
+        # the label leads up to the score and begins 495 px left of the centre line, so the rest of the
+        # row, ending 502 px right of it, is the row's (544 allowed) though the score alone reaches 335
+        label = OcrLine("Final Score", 657, 529, 153, 30)
+        stats = OcrLine("246196", 817, 529, 94, 26)
+        rest = OcrLine("Total Time 24:26 Vitality Bonus 31000 S 31/36", 937, 529, 717, 36)
+        going = OcrLine("Total Time", 937, 529, 160, 36)                  # a second later, the banner drawing out
+        ranks = []
+        for last in (rest, going):
+            lines = [label, stats, last]
+            kept = bc.banner_lines(lines, 1, 1152)
+            self.assertEqual(kept, [0, 1, 2])
+            ranks.append(bc.completeness([lines[i] for i in kept], kept.index(1), _target(score=246196, vitality=31)))
+        self.assertEqual(ranks, [(True, rest.right, 26), (False, going.right, 26)])
+        self.assertFalse(bc.more_complete(ranks[1], ranks[0]))
+        # with the label not read either, nothing says how far the row lies but the score itself (368)
+        self.assertEqual(bc.banner_lines([stats, rest], 0, 1152), [0])
+
+    def test_under_the_shortest_title_a_row_read_a_little_wide_does_not_take_the_chat(self):
+        # Sunspire's row read from 14 px further left, or to 8 px further right, reaches as far as half
+        # again its title does; a line of chat on the row ends 19 to 33 px before it
+        title = SUNSPIRE[3]
+        chat = OcrLine("and then someone answered in the chat", 184, 531, 440, 29)
+        for x, right in ((657, 1654), (643, 1654), (657, 1662)):
+            with self.subTest(x=x, right=right):
+                stats = OcrLine("Final Score 246196 us 31000 S 31/36", x, 529, right - x, 36)
+                self.assertEqual(bc.banner_lines([title, stats, chat], 1, 1152), [0, 1])
+                self.assertEqual(bc.crop_rect([title, stats, chat], 1, 2304, 972),
+                                 bc.crop_rect([title, stats], 1, 2304, 972))
+
+    def test_a_title_in_three_pieces_keeps_the_label_and_the_titles_ends(self):
+        # the November banner's title read in three: the middle piece crosses the centre line and reaches
+        # 268 px from it, and half again that (402) is short of the label (507), which leads up to the score
+        pieces = _read(("COMPLETED:", 709, 42, 231, 46), ("LUCENT CITADEL (V", 960, 42, 460, 46),
+                       ("ETERAN)", 1440, 42, 143, 46))
+        lines = [*(line for i, line in enumerate(CHAT) if i != 3), *pieces]
+        stats = lines.index(CHAT[CHAT_STATS])
+        self.assertEqual(bc.title_lines(lines, stats, 1152), [6, 12, 13, 14])     # the target's health and the three
+        self.assertEqual(bc.crop_rect(lines, stats, 2304, 972), bc.crop_rect(CHAT, CHAT_STATS, 2304, 972))
+
+    def test_a_title_in_pieces_about_the_centre_line_keeps_the_banner_whole(self):
+        # the November banner with something over the middle of its title: no line across the centre
+        # line, and the label that leads up to the score reaches far enough (507) to take both pieces in
+        pieces = _read(("COMPLETED: LUCEN", 709, 42, 391, 46), ("ITADEL VETERAN)", 1200, 42, 383, 46))
+        lines = [*(line for i, line in enumerate(CHAT) if i not in (3, 7)), *pieces]
+        stats = lines.index(CHAT[CHAT_STATS])
+        first, second = len(lines) - 2, len(lines) - 1
+        self.assertEqual(bc.title_lines(lines, stats, 1152), [first, second])
+        band = bc.crop_rect(lines, stats, 2304, 972)
+        self.assertEqual(band, bc.crop_rect(CHAT, CHAT_STATS, 2304, 972))
+        # and with a third piece across the centre line, too short to say how far the row lies
+        middle = _read(("T C", 1100, 42, 90, 46))
+        lines = [*lines, *middle]
+        self.assertEqual(bc.title_lines(lines, stats, 1152), [first, second, first + 2])
+        self.assertEqual(bc.crop_rect(lines, stats, 2304, 972), band)
+
+    def test_a_score_read_alone_under_a_short_title_keeps_the_rest_of_its_row(self):
+        # the label not read at all: the title (373 from the centre line) still says how far the row can lie
+        title = OcrLine("COMPLETED: SUNSPIRE (VETERAN)", 779, 444, 735, 53)
+        stats = OcrLine("246196", 817, 529, 94, 26)
+        rest = OcrLine("Total Time 24:26 Vitality Bonus 31000 S 31/36", 937, 529, 717, 36)
+        lines = [title, stats, rest]
+        self.assertEqual(bc.banner_lines(lines, 1, 1152), [0, 1, 2])
+        rank = bc.completeness(lines, 1, _target(score=246196, vitality=31))
+        self.assertEqual(rank, (True, rest.right, 26))
+        left, _top, right, _bottom = self._band(lines, 1)
+        self.assertGreater(right, rest.right)
+        self.assertEqual(left, 2 * 1152 - right)
+
+    def test_a_title_read_in_two_pieces_is_taken_whole(self):
+        # something over the title's middle: neither piece reaches the centre line (1152), both lie
+        # within the row's reach of it (492)
+        stats = OcrLine("Final Score 253117 Total Time 22:31 Vitality Bonus 35000", 660, 520, 900, 30)
+        first = OcrLine("COMPLETED: SUN", 780, 440, 300, 46)
+        second = OcrLine("RE (VETERAN)", 1230, 440, 285, 46)
+        frame = OcrLine("(Some Name)", 12, 450, 100, 23)
+        lines = [frame, first, second, stats]
+        self.assertEqual(bc.title_lines(lines, 3, 1152), [1, 2])
+        _left, top, _right, _bottom = self._band(lines, 3)
+        self.assertLess(top, first.y)
+
+    def test_a_title_still_drawing_in_is_taken(self):
+        # the wipe has not reached the centre line yet
+        stats = OcrLine("Final Score 557196 Total", 760, 202, 400, 54)
+        title = OcrLine("COMPLETED: MAE", 830, 74, 290, 70)
+        self.assertEqual(bc.title_lines([title, stats], 1, 1152), [0])
+
+    def test_a_title_longer_than_the_row_sets_the_reach(self):
+        stats = OcrLine("Final Score 253117", 900, 520, 260, 30)
+        title = OcrLine("COMPLETED: HALLS OF FABRICATION (VETERAN)", 640, 440, 1024, 46)
+        piece = OcrLine("Vitality Bonus 35000", 1400, 520, 240, 30)        # ends 488 right of the centre line
+        left, _top, right, _bottom = self._band([title, stats, piece], 1)
+        self.assertLessEqual(left, title.x)
+        self.assertGreaterEqual(right, title.right)
+        self.assertEqual(bc.banner_lines([title, stats, piece], 1, 1152), [0, 1, 2])
+
+    def test_a_piece_just_past_the_reach_is_the_banners_and_widens_the_band(self):
+        # the revives count read apart, ending 7 px further right than the row begins left
+        stats = OcrLine("Final Score 246196 Total Time 24:26 Vitality Bonus 31000", 657, 529, 840, 30)
+        count = OcrLine("31/36", 1580, 529, 74, 30)
+        self.assertEqual(bc.banner_lines([stats, count], 0, 1152), [0, 1])
+        _left, _top, right, _bottom = self._band([stats, count], 0)
+        self.assertGreater(right, count.right)
+        # a line that begins within the reach and ends well past it is not
+        panel = OcrLine("Major Resolve (Frost Cloak) (Skill): Name", 1589, 529, 499, 23)
+        self.assertEqual(bc.banner_lines([stats, panel], 0, 1152), [0])
+        self.assertEqual(bc.crop_rect([stats, panel], 0, 2304, 972), bc.crop_rect([stats], 0, 2304, 972))
+
+    def test_the_slack_is_a_tenth_of_the_reach(self):
+        stats = OcrLine("Final Score 253117", 952, 500, 300, 30)           # 200 left of the centre line, 100 right
+        inside = OcrLine("35000", 1300, 500, 72, 30)                       # ends 220 right of it
+        outside = OcrLine("35000", 1300, 500, 73, 30)                      # ends 221 right of it
+        self.assertEqual(bc.banner_lines([stats, inside], 0, 1152), [0, 1])
+        self.assertEqual(bc.banner_lines([stats, outside], 0, 1152), [0])
+        above = OcrLine("COMPLETED", 932, 440, 100, 40)                    # begins 220 left of it
+        self.assertEqual(bc.title_lines([above, stats], 1, 1152), [0])
+        beyond = OcrLine("COMPLETED", 931, 440, 100, 40)
+        self.assertEqual(bc.title_lines([beyond, stats], 1, 1152), [])
+
+    def test_the_stats_line_reaching_right_gives_the_reach_too(self):
+        # the score not read and the timer verifying: the stats line begins 152 px left of the
+        # centre line and ends 448 px right of it, and a piece of the title lies right of the line
+        stats = OcrLine("Total Time 44:10 Vitality Bonus 11000", 1000, 500, 600, 30)
+        piece = OcrLine("ARENA (VETERAN)", 1250, 430, 300, 46)
+        self.assertEqual(bc.title_lines([piece, stats], 1, 1152), [0])
+
+    def test_the_rule_is_about_the_games_centre_line_not_the_pictures(self):
+        # a game in a window whose centre line lies at x 700 of the part read
+        title = OcrLine("COMPLETED: SUNSPIRE (VETERAN)", 400, 40, 600, 40)
+        stats = OcrLine("Final Score 253117 Total Time 22:31", 420, 100, 500, 28)
+        other = OcrLine("a line beside the title", 1100, 44, 500, 20)      # across the picture's middle (1152)
+        lines = [title, stats, other]
+        self.assertEqual(bc.title_lines(lines, 1, 700), [0])
+        self.assertEqual(bc.title_lines(lines, 1, 1152), [0, 2])           # as the picture's middle would have it
+        x, _y, w, _h = bc.crop_rect(lines, 1, 2304, 972, centre_x=700)
+        self.assertEqual(x + w / 2, 700)
+        self.assertLess(x + w, other.right)
+
+
 class ClearPartTests(unittest.TestCase):
     """A banner partly under another window (issue #266): the lines the
     banner is made of, the points asked about, and the part of the band
@@ -292,9 +630,13 @@ class ClearPartTests(unittest.TestCase):
         piece = OcrLine("11000", 1500, 210, 60, 40)                      # on the stats row, split off by the recognition
         below = OcrLine("Maelstrom Arena vet", 800, 300, 400, 30)
         lines = [far, M_TITLE, M_STATS_PART, piece, below]
-        self.assertEqual(bc.title_lines(lines, 2), [1])
-        self.assertEqual(bc.banner_lines(lines, 2), [1, 2, 3])
-        self.assertEqual(bc.banner_lines([M_STATS], 0), [0])
+        self.assertEqual(bc.title_lines(lines, 2, 1152), [1])
+        self.assertEqual(bc.banner_lines(lines, 2, 1152), [1, 2, 3])
+        self.assertEqual(bc.banner_lines([M_STATS], 0, 1152), [0])
+        # the lines whose window is asked about first: the row and the title's place, whatever is there
+        beside = OcrLine("24k (100%)", 2, 100, 90, 30)                   # a group frame level with the title
+        self.assertEqual(bc.lines_around([*lines, beside], 2), [1, 2, 3, 5])
+        self.assertEqual(bc.banner_lines([*lines, beside], 2, 1152), [1, 2, 3])
 
     def test_where_the_title_would_lie_above_a_band_without_one(self):
         band = (104, 36, 296, 54)  # the stats row's alone: the row at y 40, 10 high
@@ -1060,6 +1402,12 @@ COVER_FROM_X = 250
 COVERED = [OcrLine("COMPLETED: MAELSTROM ARENA (V", 50, 20, 120, 12),
            OcrLine("Final Score 557196 Total Time 44:10 Vitality B", 30, 40, 140, 10),
            OcrLine("Inbox 12 unread", 180, 30, 50, 10)]
+# What the game itself draws level with the banner (issue #289): a group
+# frame at the region's left edge and an addon's panel at its right, a line
+# of each beside the title and the panel's second on the stats row
+BESIDE = [OcrLine("24k (100%)", 2, 22, 20, 8),
+          OcrLine("MISSING BUFFS:", 200, 22, 36, 8),
+          OcrLine("Major Resolve 9", 200, 41, 36, 8)]
 
 
 class BurstDryRunTests(unittest.TestCase):
@@ -1972,6 +2320,51 @@ class BurstDryRunTests(unittest.TestCase):
         # the place the title would have, (104, 10) to (296, 36) on the screen, was asked about
         self.assertIn(bc.probe_points((104, 10, 296, 36))[0], self.asked)
 
+    def test_another_windows_line_does_not_make_a_group_frame_the_title(self):
+        """A window over the title whose own text lies across the centre
+        line and reaches further than the banner, and a group frame's line
+        in the game's window beside it (issue #289). By the reach of every
+        line read the frame's line would be the banner's title; by the
+        game's own lines it is not, so the title's place is asked about and
+        the banner counts as cut."""
+        import game_window as gw
+        cover = gw.WindowAbove(0xB0B, 99999, (100, 0, 400, 36))
+        self.over = lambda hwnd, area: gw.Stack(self.game.client, (cover,))
+        self.at = lambda x, y: (gw.TopWindow(0xB0B, 99999) if x >= 100 and y < 36
+                                else gw.TopWindow(self.game.hwnd, self.game.pid))
+        # in the region (the screen's x less 80): the window's line 30..230, 110 from the centre
+        # line (120); the frame's 12..18, 108 from it; the stats line's own reach is 90
+        _FakeSession.EVERY_ROUND = [OcrLine("A long line of the other window's own", 30, 20, 200, 10),
+                                    OcrLine("24k", 12, 22, 6, 8), WHOLE[1]]
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        path, message = self._run(target, {})
+        self.assertEqual(message, f"Score banner saved: {target.file_name} (cut: another window covered part of it)")
+        from PySide6.QtGui import QImage
+        saved = QImage(str(path))
+        self.assertEqual((saved.width(), saved.height()), (192, 18))
+
+    def test_another_windows_line_does_not_bring_a_panels_line_into_the_row(self):
+        """The same window over the title in all three rounds; the row reads
+        as far as "Vitality Bonus" in the first and to "Total Time" in the
+        next two, and an addon's panel has a line on the row further right
+        (issue #289). By the reach of the other window's line the panel's
+        would be the row's; by the game's own lines it is not, so the
+        first grab is the more complete and stays kept."""
+        import game_window as gw
+        cover = gw.WindowAbove(0xB0B, 99999, (100, 0, 400, 36))
+        self.over = lambda hwnd, area: gw.Stack(self.game.client, (cover,))
+        self.at = lambda x, y: (gw.TopWindow(0xB0B, 99999) if x >= 100 and y < 36
+                                else gw.TopWindow(self.game.hwnd, self.game.pid))
+        other, panel = OcrLine("A long line of the other window's own", 30, 20, 200, 10), BESIDE[2]
+        longer = [other, OcrLine("Final Score 557196 Total Time 44:10 Vitality Bonus", 30, 40, 140, 10), panel]
+        shorter = [other, OcrLine("Final Score 557196 Total Time", 30, 40, 70, 10), panel]
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        _path, message = self._run(target, {0: longer, 1: shorter, 2: shorter})
+        self.assertTrue(message.startswith(f"Score banner saved: {target.file_name}"))
+        grabs = self._log_grabs()
+        self.assertIn(", kept", grabs[0])
+        self.assertNotIn(", kept", grabs[2])
+
     def test_a_title_not_read_with_nothing_over_its_place_is_no_cut(self):
         """The recognition misses the title, or the banner is drawing out;
         a window stands to the side of the band with a line of its own in
@@ -2000,6 +2393,45 @@ class BurstDryRunTests(unittest.TestCase):
         from PySide6.QtGui import QImage
         saved = QImage(str(path))
         self.assertEqual((saved.width(), saved.height()), (192, 54))
+
+    def test_the_games_own_text_beside_the_banner_does_not_widen_the_picture(self):
+        """Group frames and an addon's panel level with the banner, in the
+        game's own window (issue #289): the picture is the banner's band, as
+        with nothing beside it, not the whole width that was read (240)."""
+        _FakeSession.EVERY_ROUND = [*BESIDE, *WHOLE]
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        path, message = self._run(target, {})
+        self.assertEqual(message, f"Score banner saved: {target.file_name}")
+        from PySide6.QtGui import QImage
+        saved = QImage(str(path))
+        self.assertEqual((saved.width(), saved.height()), (192, 54))
+
+    def test_text_beside_the_title_is_no_title(self):
+        """The whole banner in the first round; in the next two the title is
+        not read, and the group frame's and the panel's lines still lie in
+        its row (issue #289). They do not stand in for the title: the first
+        grab stays kept."""
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        path, message = self._run(target, {0: [*BESIDE, *WHOLE], 1: [*BESIDE, WHOLE[1]], 2: [*BESIDE, WHOLE[1]]})
+        self.assertEqual(message, f"Score banner saved: {target.file_name}")
+        self.assertTrue(self._log_grabs()[0].endswith("matched the score, kept"))
+        from PySide6.QtGui import QImage
+        saved = QImage(str(path))
+        self.assertEqual((saved.width(), saved.height()), (192, 54))
+
+    def test_a_panels_line_on_the_stats_row_does_not_make_a_shorter_banner_the_more_complete(self):
+        """The first round reads the row as far as "Vitality Bonus"; in the
+        next two the banner is drawing out and the row ends at "Total Time".
+        An addon's panel has a line on the same row, further right than any
+        of the banner (issue #289). How far the row reaches is the banner's
+        own lines', so the first grab stays kept."""
+        panel = BESIDE[2]
+        longer = [WHOLE[0], OcrLine("Final Score 557196 Total Time 44:10 Vitality Bonus", 30, 40, 140, 10), panel]
+        shorter = [WHOLE[0], OcrLine("Final Score 557196 Total Time", 30, 40, 70, 10), panel]
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        _path, message = self._run(target, {0: longer, 1: shorter, 2: shorter})
+        self.assertEqual(message, f"Score banner saved: {target.file_name}")
+        self.assertTrue(self._log_grabs()[0].endswith("matched the score, kept"))
 
     def test_a_window_see_through_at_the_score_and_solid_elsewhere_is_said(self):
         """A window over the whole band that shows the game at the stats
