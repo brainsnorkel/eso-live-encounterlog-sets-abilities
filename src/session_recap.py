@@ -10,24 +10,32 @@ count and a time; then how many players had a possible build issue; then
 the run's result when the block completed a trial. A boss killed on the
 first pull is one line with the kill's time and boss dps. Two pulls or
 more are the run row's summary, the kill's time and dps after it, then
-its hover's lines (first deaths, killers, longest dead) indented under
-it: what ended the pulls is the part of a progression night nobody wants
-to retype.
+the first two lines of its hover, the first deaths and the killers,
+indented under it: what ended the pulls is the part of a progression
+night nobody wants to retype. The hover's third line, the players
+longest dead, is left out (see below).
 
 The copy is plain lines: Discord keeps the breaks and wraps them on a
 phone, where a code block would run off the side. A message is 2,000
 characters at most; a long night is pasted in parts, and the status bar
-says how long the copy is. Every player name goes through the Hide names
-mask, the only names being the run's longest dead; build issues are a
-count, never names, since a recap posted to a channel is the wrong place
-to call players out.
+says how long the copy is. Every name goes through the Hide names mask.
+A recap posted to a channel is the wrong place to call players out, so
+build issues are a count, never names, and the players longest dead,
+the third line of the run row's hover, are left out (issue #301, the
+maintainer's ask of 2026-12-05; the line was in the recap from #171
+until then). The hover and the Instance tab, read in the app and not
+posted, still name them. A recap still names a player where the log
+gives them as a killer, on the first deaths and the killers lines: over
+the 117 logs below, 5 handles in all, each a player the log credits with
+a raid mechanic (Destructive Outbreak, Mirror Drain); issue #305 asks
+whether to drop those too.
 
 Each copy that names players, Copy fight, Copy session and Copy this
 instance, comes in two forms: for Discord and as plain text. They differ
 in the handles alone. Discord takes a pasted @name for a mention when it
 is also the name of a member of the server, and pings them (the
-maintainer's report of 2026-12-05: "unnecessary pings"); a recap names
-the players longest dead, a fight's copy the whole group. The form for
+maintainer's report of 2026-12-05: "unnecessary pings"); a fight's copy
+names the whole group, a recap a player only as a killer. The form for
 Discord writes each handle as inline code, `@name`, which Discord reads
 for no mention; the plain form leaves them as they are, for a paste where
 the backticks would only be noise. The handle is put in code where the name
@@ -46,9 +54,11 @@ positions window's Ctrl+C is left as it was, a table with tabs between
 its cells, which is for a spreadsheet and not for a chat.
 
 Measured over one split log per zone (2026-12-05: 117 logs, 2,295
-fights): the fights' copies held 13,184 handles and the recaps 100, every
-one in code in the form for Discord, which was the plain form to the
-letter once the backticks were taken out. The 232 handles held 30
+fights): the fights' copies held 13,184 handles and the recaps 100 (5
+once #301 took the players longest dead out of them, and 110 of the 113
+recaps then the same in both forms), every one in code in the form for
+Discord, which was the plain form to the letter once the backticks were
+taken out. The 232 handles held 30
 underscores, 12 full stops, 10 hyphens and an apostrophe, and no
 backtick; one would still be written as an apostrophe, so that no handle
 can end its code (gui.name_mask.inline_code), a log being a file anyone
@@ -172,6 +182,7 @@ def _run_lines(run, names) -> list:
     line = f"{run_summary(run)}, {_deaths(deaths)}"
     if killed:
         line += f"; the kill {_kill_part(run[-1])}"
+    # The hover's lines without the players longest dead (see the module)
     return [line] + [f"  {detail}" for detail in run_details(run, names)]
 
 
