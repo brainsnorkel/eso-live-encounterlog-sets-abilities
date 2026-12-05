@@ -391,15 +391,83 @@ class BesideTheBannerTests(unittest.TestCase):
 
     def test_a_narrow_line_across_the_centre_line_is_no_title_to_go_by(self):
         # the target's health in the title's place, 53 px either side of the centre line: half again
-        # its reach is less than the stats line's own, so the row is still followed left
+        # its reach is far short of the label, which leads up to the score and is the row's all the same
         stats = OcrLine("135846", 817, 526, 94, 26)
         label = OcrLine("final Score", 645, 522, 163, 30)
         health = OcrLine("36,004 (100%)", 1099, 505, 106, 18)
         self.assertEqual(bc.banner_lines([stats, label, health], 0, 1152), [0, 1, 2])
 
+    def test_what_leads_up_to_the_score_is_no_longer_than_eight_of_its_heights(self):
+        stats = OcrLine("253117 Total Time 22:31", 1000, 500, 300, 30)    # 152 left of the centre line, 148 right
+        short = OcrLine("Final Score in all", 750, 500, 240, 30)          # eight heights long, 10 px left of the score
+        longer = OcrLine("Final Score in all", 749, 500, 241, 30)
+        self.assertEqual(bc.banner_lines([short, stats], 1, 1152), [0, 1])
+        self.assertEqual(bc.banner_lines([longer, stats], 1, 1152), [1])
+        # a longer line ends the following: what lies before it is not the row's either
+        first = OcrLine("x", 700, 500, 40, 30)
+        self.assertEqual(bc.banner_lines([first, short, stats], 2, 1152), [0, 1, 2])
+        self.assertEqual(bc.banner_lines([first, longer, stats], 2, 1152), [2])
+
+    def test_a_long_line_that_ends_where_the_row_begins_is_not_followed(self):
+        # the November banner with its title not read and its line of chat a row lower, ending 6 px
+        # right of where "final Score" begins or a word's gap before it: 17 stats-line heights long
+        lines = [line for i, line in enumerate(CHAT) if i not in (3, 5, 7)]
+        stats = lines.index(CHAT[CHAT_STATS])
+        whole = bc.crop_rect(lines, stats, 2304, 972)
+        self.assertEqual((whole[0], whole[2]), (612, 1080))
+        for w in (467, 440):
+            with self.subTest(ends=184 + w):
+                chat = OcrLine("and then someone answered in the chat", 184, 524, w, 29)
+                self.assertEqual(bc.banner_lines([*lines, chat], stats, 1152), bc.banner_lines(lines, stats, 1152))
+                self.assertEqual(bc.crop_rect([*lines, chat], stats, 2304, 972), whole)
+        # what the rule cannot tell from the label: a short line a word's gap before the row is followed
+        short = OcrLine("lmao", 560, 524, 60, 29)
+        self.assertIn(len(lines), bc.banner_lines([*lines, short], stats, 1152))
+        self.assertLess(bc.crop_rect([*lines, short], stats, 2304, 972)[0], short.x)
+
+    def test_with_no_title_the_row_right_of_a_score_read_alone_counts_by_its_labels_reach(self):
+        # the label leads up to the score and begins 495 px left of the centre line, so the rest of the
+        # row, ending 502 px right of it, is the row's (544 allowed) though the score alone reaches 335
+        label = OcrLine("Final Score", 657, 529, 153, 30)
+        stats = OcrLine("246196", 817, 529, 94, 26)
+        rest = OcrLine("Total Time 24:26 Vitality Bonus 31000 S 31/36", 937, 529, 717, 36)
+        going = OcrLine("Total Time", 937, 529, 160, 36)                  # a second later, the banner drawing out
+        ranks = []
+        for last in (rest, going):
+            lines = [label, stats, last]
+            kept = bc.banner_lines(lines, 1, 1152)
+            self.assertEqual(kept, [0, 1, 2])
+            ranks.append(bc.completeness([lines[i] for i in kept], kept.index(1), _target(score=246196, vitality=31)))
+        self.assertEqual(ranks, [(True, rest.right, 26), (False, going.right, 26)])
+        self.assertFalse(bc.more_complete(ranks[1], ranks[0]))
+        # with the label not read either, nothing says how far the row lies but the score itself (368)
+        self.assertEqual(bc.banner_lines([stats, rest], 0, 1152), [0])
+
+    def test_under_the_shortest_title_a_row_read_a_little_wide_does_not_take_the_chat(self):
+        # Sunspire's row read from 14 px further left, or to 8 px further right, reaches as far as half
+        # again its title does; a line of chat on the row ends 19 to 33 px before it
+        title = SUNSPIRE[3]
+        chat = OcrLine("and then someone answered in the chat", 184, 531, 440, 29)
+        for x, right in ((657, 1654), (643, 1654), (657, 1662)):
+            with self.subTest(x=x, right=right):
+                stats = OcrLine("Final Score 246196 us 31000 S 31/36", x, 529, right - x, 36)
+                self.assertEqual(bc.banner_lines([title, stats, chat], 1, 1152), [0, 1])
+                self.assertEqual(bc.crop_rect([title, stats, chat], 1, 2304, 972),
+                                 bc.crop_rect([title, stats], 1, 2304, 972))
+
+    def test_a_title_in_three_pieces_keeps_the_label_and_the_titles_ends(self):
+        # the November banner's title read in three: the middle piece crosses the centre line and reaches
+        # 268 px from it, and half again that (402) is short of the label (507), which leads up to the score
+        pieces = _read(("COMPLETED:", 709, 42, 231, 46), ("LUCENT CITADEL (V", 960, 42, 460, 46),
+                       ("ETERAN)", 1440, 42, 143, 46))
+        lines = [*(line for i, line in enumerate(CHAT) if i != 3), *pieces]
+        stats = lines.index(CHAT[CHAT_STATS])
+        self.assertEqual(bc.title_lines(lines, stats, 1152), [6, 12, 13, 14])     # the target's health and the three
+        self.assertEqual(bc.crop_rect(lines, stats, 2304, 972), bc.crop_rect(CHAT, CHAT_STATS, 2304, 972))
+
     def test_a_title_in_pieces_about_the_centre_line_keeps_the_banner_whole(self):
         # the November banner with something over the middle of its title: no line across the centre
-        # line, so the row is followed left to its label, whose reach (507) takes both pieces in
+        # line, and the label that leads up to the score reaches far enough (507) to take both pieces in
         pieces = _read(("COMPLETED: LUCEN", 709, 42, 391, 46), ("ITADEL VETERAN)", 1200, 42, 383, 46))
         lines = [*(line for i, line in enumerate(CHAT) if i not in (3, 7)), *pieces]
         stats = lines.index(CHAT[CHAT_STATS])

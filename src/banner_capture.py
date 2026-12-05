@@ -86,36 +86,43 @@ where it lies about the centre line (banner_lines). The title is centred, so
 the lines in its place that cross the centre line say how far it reaches
 (_across). The stats row reaches further than a short title does: 1.14 times
 as far under "LUCENT CITADEL" and 1.35 times under "SUNSPIRE", the shortest
-trial name. So the row's lines are the stats line, which verified, and those
-wholly within ROW_OVER_TITLE times the title's reach (_row): "Final Score",
-which the recognition read apart from its number in two of the three, and
-the rest of a row that the frame of the player's target split. The gaps
-between the row's lines decide nothing there. A line of chat one row lower
-would end where the row begins, and the gap the target's frame left inside
-the row (127 px) is as wide as the one before the addon's line on the same
-row (144 px, the unread revives count within it). When no title says how far
-the row can lie (not read, read in pieces about the centre line, only the
-target's health across it), cutting a banner is worse than keeping too much:
-the row is then followed left from the stats line through the lines a word's
-gap apart (_row_left, ROW_GAP), and to its right only what lies within the
-stats line's own reach counts. The furthest the row's lines and the title
-reach is the banner's reach (_reach), and a line in the title's place is the
-banner's when it lies wholly within it, a tenth more allowed (REACH_SLACK):
-a title read in pieces, a title still drawing in. The band is as wide as
-those lines, mirrored about the centre line as before. The row is not
+trial name. So the row's lines (_row) are the stats line, which verified,
+what leads up to it from the left (_row_left), and those wholly within the
+row's room of the centre line. What leads up to the score is its label,
+which the recognition read apart from its number in two of the three: 9 px
+before it and 4.9 to 6.3 stats-line heights long. A line is followed when it
+ends within ROW_GAP heights of what was taken so far and is no longer than
+ROW_PIECE heights. A line of chat one row lower than in November would end
+where the row begins, but it comes from the chat's own left edge, 11.6
+heights or more away. The row is followed whatever was read of the title: a
+banner without its label is cut, which is worse than a picture too wide, and
+a piece of a title read in parts says too little of how far the row lies.
+The row's room is as far as those lines reach, a tenth more allowed
+(REACH_SLACK), or ROW_OVER_TITLE times the title's reach, whichever is
+further: it takes in the rest of a row that the frame of the player's target
+split, and the row right of a score whose label was not read. The gaps
+between the lines decide nothing there: the gap the target's frame left
+inside the row (127 px) is as wide as the one before the addon's line on the
+same row (144 px, the unread revives count within it). The furthest the
+row's lines and the title reach is the banner's reach (_reach), and a line
+in the title's place is the banner's when it lies wholly within it, a tenth
+more allowed: a title read in pieces, a title still drawing in. The band is
+as wide as those lines, mirrored about the centre line as before. The row is not
 centred as a whole: where its label was read whole its words began 495 and
 507 px left of the centre line, and they ended, the revives count included,
 about 435 px right of it twice (0/36, not read, measured on the picture) and
 502 px once (31/36), so the left edge mirrored and padded covers the right.
 What the game draws within the banner's own width stays in the picture: the
 target's frame over the stats row in all three, the panel's edge under the
-revives count. Two things the rule does not tell apart: a line across the
-centre line in the title's place counts as the title whatever it is (the
-target's health did once, and widened nothing), and text the recognition
-joins to the stats line is trusted with it. The burst asks whose window each
-line around the stats line lies in (lines_around) and applies the rule to
-the game's own lines, so another window's text sets no reach. By this rule
-the three pictures are 1,020 to 1,088 px wide.
+revives count. What the rule does not tell apart: a line across the centre
+line in the title's place counts as the title whatever it is (the target's
+health did once, and widened nothing); text the recognition joins to the
+stats line is trusted with it; and a short line of other text on the stats
+row counts as the row's when it lies within the row's room, or a word's gap
+before the row. The burst asks whose window each line around the stats line
+lies in (lines_around) and applies the rule to the game's own lines, so
+another window's text sets no reach. By this rule the three pictures are
+1,020 to 1,088 px wide.
 
 What each burst saw goes into banner.log beside crash.log (burst_log_text,
 append_burst_log): the run, when END_TRIAL was written and read, the game's
@@ -292,11 +299,15 @@ TITLE_REACH = 3.0
 # reach (issue #289): 1.14 times as far under "LUCENT CITADEL" and 1.35 under
 # "SUNSPIRE", the shortest trial name, in three banners at 3840x2160
 ROW_OVER_TITLE = 1.5
-# With no title to go by, a line of the stats row left of the stats line is
-# the row's own when the gap between them is within this many stats-line
-# heights (issue #289: 9 px between "Final Score" and its number, 26 px
-# between two stats, the line 26 to 36 px high, in the same three banners)
+# A line of the stats row left of the stats line leads up to it, and is the
+# row's own, when the gap between them is within this many stats-line heights
+# (issue #289: 9 px between "Final Score" and its number, 26 px between two
+# stats, the line 26 to 36 px high, in the same three banners)
 ROW_GAP = 1.5
+# and when it is no longer than this many stats-line heights: "Final Score"
+# is 4.9 to 6.3 of them long there, and a line of chat that reaches it from
+# the chat's own left edge 11.6 or more
+ROW_PIECE = 8.0
 # A line beside the banner counts as the banner's when it lies within the
 # banner's reach of the centre line, and this share more (issue #289)
 REACH_SLACK = 0.10
@@ -570,16 +581,18 @@ def _across(lines: Sequence[OcrLine], stats_index: int, centre_x: int) -> int:
 
 
 def _row_left(lines: Sequence[OcrLine], stats_index: int) -> list[int]:
-    """The lines of the stats row that lead up to the stats line a word's
-    gap apart (issue #289): from the stats line leftwards, each line that
-    ends within ROW_GAP of the stats line's height of what was taken so
-    far."""
+    """The lines of the stats row that lead up to the stats line (issue
+    #289): from the stats line leftwards, each line that ends within ROW_GAP
+    of the stats line's height of what was taken so far, up to the first
+    that is longer than ROW_PIECE of that height. What leads up to the score
+    is its label, a short piece; a line of chat that ends where the row
+    begins came all the way from the chat's own left edge."""
     stats = lines[stats_index]
-    start, gap, taken = stats.x, stats.h * ROW_GAP, []
+    start, gap, longest, taken = stats.x, stats.h * ROW_GAP, stats.h * ROW_PIECE, []
     left = sorted((i for i in _row_indices(lines, stats_index) if lines[i].x < stats.x),
                   key=lambda i: lines[i].right, reverse=True)
     for i in left:
-        if start - lines[i].right > gap:
+        if start - lines[i].right > gap or lines[i].w > longest:
             break
         taken.append(i)
         start = min(start, lines[i].x)
@@ -588,27 +601,20 @@ def _row_left(lines: Sequence[OcrLine], stats_index: int) -> list[int]:
 
 def _row(lines: Sequence[OcrLine], stats_index: int, centre_x: int) -> list[int]:
     """The lines of the stats row that are the banner's (issue #289), the
-    stats line among them. The stats line verified, so its own length is
-    trusted, REACH_SLACK more allowed; the recognition often reads "Final
-    Score", or the rest of the row, apart from it. With a title across the
-    centre line the row's lines are those wholly within ROW_OVER_TITLE times
-    the title's reach of that line (_across), wherever the gaps between
-    them fall: a line of chat can end where the row begins, and the frame
-    of the player's target leaves a wider gap inside the row than the one
-    before an addon's line. When the title gives the row no more room than
-    the stats line itself (not read, read in pieces about the centre line,
-    or only the target's health across it), nothing says how far the row
-    can lie, and cutting a banner is worse than keeping too much: the row
-    is then followed left from the stats line through the lines a word's
-    gap apart (_row_left)."""
-    stats = lines[stats_index]
-    own = _slack(_far(stats, centre_x))
-    by_title = int(_across(lines, stats_index, centre_x) * ROW_OVER_TITLE)
-    row = {i for i in _row_indices(lines, stats_index)
-           if i == stats_index or _within(lines[i], centre_x, max(own, by_title))}
-    if by_title <= own:
-        row.update(_row_left(lines, stats_index))
-    return sorted(row)
+    stats line among them: those wholly within the row's room of the centre
+    line. The recognition often reads "Final Score", or the rest of the row,
+    apart from the stats line. The stats line verified, so it is the row's
+    own, and so is what leads up to it from the left (_row_left), whatever
+    was read of the title: without its label a banner is cut. So the room is
+    as far as those lines reach, REACH_SLACK more allowed, or ROW_OVER_TITLE
+    times as far as the title across the centre line does (_across),
+    whichever is further. Within it the gaps between the lines decide
+    nothing: the frame of the player's target leaves a gap inside the row
+    as wide as the one before an addon's line."""
+    led = _row_left(lines, stats_index)
+    own = _slack(max(_far(lines[i], centre_x) for i in (stats_index, *led)))
+    room = max(own, int(_across(lines, stats_index, centre_x) * ROW_OVER_TITLE))
+    return [i for i in _row_indices(lines, stats_index) if _within(lines[i], centre_x, room)]
 
 
 def _reach(lines: Sequence[OcrLine], stats_index: int, centre_x: int) -> int:
