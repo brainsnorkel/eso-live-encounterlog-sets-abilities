@@ -1632,7 +1632,7 @@ finding's set link, so all three show the same hover (issue #79).
 
 ### FightView._show_key_tip
 
-*[src/gui/fight_view.py:382](../src/gui/fight_view.py#L382)*
+*[src/gui/fight_view.py:388](../src/gui/fight_view.py#L388)*
 
 Design: Hover text from the keyboard. A link's hover text was the
 mouse's alone: Qt reports a hovered link (highlighted) and nothing
@@ -3706,6 +3706,41 @@ mask, the only names being the run's longest dead; build issues are a
 count, never names, since a recap posted to a channel is the wrong place
 to call players out.
 
+Each copy that names players, Copy fight, Copy session and Copy this
+instance, comes in two forms: for Discord and as plain text. They differ
+in the handles alone. Discord takes a pasted @name for a mention when it
+is also the name of a member of the server, and pings them (the
+maintainer's report of 2026-12-05: "unnecessary pings"); a recap names
+the players longest dead, a fight's copy the whole group. The form for
+Discord writes each handle as inline code, `@name`, which Discord reads
+for no mention; the plain form leaves them as they are, for a paste where
+the backticks would only be noise. The handle is put in code where the name
+is written, by the mask every name of a copy already goes through
+(gui.name_mask.DiscordMask), and not found again in the finished text: a
+handle holds full stops, apostrophes, hyphens and underscores, so where
+one ends in a line of words is a guess. A name Hide names hides stays its
+blocks, which name nobody. The buttons, Ctrl+C, Ctrl+Shift+C and the
+Instance page's first link give the form for Discord, where the copies
+are pasted; the plain form is under each button's arrow, on Ctrl+P and
+Ctrl+Shift+P (P for plain), and the page's second link. The menu of the
+two forms belongs to the button's action, not to the button, so a button
+the toolbar has moved into its overflow menu still offers both, and the
+plain form's key is the window's, so it works wherever the button is. The
+positions window's Ctrl+C is left as it was, a table with tabs between
+its cells, which is for a spreadsheet and not for a chat.
+
+Measured over one split log per zone (2026-12-05: 117 logs, 2,295
+fights): the fights' copies held 13,184 handles and the recaps 100, every
+one in code in the form for Discord, which was the plain form to the
+letter once the backticks were taken out. The 232 handles held 30
+underscores, 12 full stops, 10 hyphens and an apostrophe, and no
+backtick; one would still be written as an apostrophe, so that no handle
+can end its code (gui.name_mask.inline_code), a log being a file anyone
+can write. Nothing
+else in the copies is Markdown to Discord, so nothing else is escaped:
+the one find was an ability's name with underscores inside its words,
+which Discord leaves alone.
+
 The sums in the data the lines come from (2026-11-01, 378 split
 sessions): a median session had 18 fights, 4 boss fights over 3 bosses
 and 15 minutes in combat (p90 44 fights), so a typical recap is under 15
@@ -4572,7 +4607,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1734](../src/gui/main_window.py#L1734)*
+*[src/gui/main_window.py:1760](../src/gui/main_window.py#L1760)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -4672,11 +4707,13 @@ drawing. The page reads, from the top:
   version, the span and the size as the session recap writes them
   (session_recap.span and players), then Copy this instance, which copies
   the block as Copy session writes each instance (session_recap.recap_text,
-  #171). The live list's first instance can have begun before the logging
-  session the app read at its start, since a start reads the log's latest
-  session only (LogFileMonitor._load_latest_session), so that page says
-  it is listed from its first fight and that any earlier fights are in
-  the previous session's log: "any", since mostly there are none.
+  #171), in two links: for Discord and as plain text, the copy's two forms
+  (session_recap). The live list's first instance can have begun before
+  the logging session the app read at its start, since a start reads the
+  log's latest session only (LogFileMonitor._load_latest_session), so
+  that page says it is listed from its first fight and that any earlier
+  fights are in the previous session's log: "any", since mostly there are
+  none.
 - **Result**: a completed veteran trial's or arena's result, as the result
   row writes it (trial_result), with the fight pane's Score banner links,
   which act on the fight with the result whichever fight is on screen;
@@ -5393,7 +5430,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1352](../src/gui/main_window.py#L1352)*
+*[src/gui/main_window.py:1378](../src/gui/main_window.py#L1378)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -5452,13 +5489,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3258](../src/gui/main_window.py#L3258)*
+*[src/gui/main_window.py:3323](../src/gui/main_window.py#L3323)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1173](../src/gui/main_window.py#L1173)*
+*[src/gui/main_window.py:1199](../src/gui/main_window.py#L1199)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -5503,13 +5540,13 @@ lacks.
 
 ### Steps after the page is laid out
 
-*[src/gui/fight_view.py:190](../src/gui/fight_view.py#L190)*
+*[src/gui/fight_view.py:196](../src/gui/fight_view.py#L196)*
 
 restore_scroll and open_at_anchor put the page where it should be now, and again in a step on the next pass of the event loop. Qt lays a page out in parts, the first in setHtml and the rest on its timer ticks after that step, and until it is done the bar's range is an estimate from the part laid out, short of the page's or past it. A scroll put back stops at the estimate, so a build window redrawn at or near its end landed up to 92 px short of where it was (97 of 940 redraws of real build pages, issue #196). So the place is held for HOLD_MS: each change of the bar's range puts the page there again, until it gets there, and the reader moving the page, with the wheel, a key, the bar, Tab or the in-fight search, ends the hold at once, so the page is never taken back from under them (release_place). The step runs on a single-shot timer the view owns, connected to the view's own method: deleted with the view, the timer never fires at a dead one, and the connection keeps nothing alive. The forms used before, QTimer.singleShot(0, ...) with a bound method (restore_scroll) or with a lambda holding the window (the build window's anchor scroll), raised "Internal C++ object already deleted" when the view was deleted first, and kept the view's Python wrapper, and the lambda the window's too, alive until then; QTimer.singleShot(0, view, method) does not raise but keeps the method, and so the wrapper, alive (all probed on PySide6 6.12.0). A new page drops the step and the hold of the one it replaces. A redraw of the page while the step is to run or the place is held, a second fight update in the same pass say, puts the page where they were to put it, not where its bar is meanwhile (keeping_place).
 
 ### FightView.keeping_place
 
-*[src/gui/fight_view.py:455](../src/gui/fight_view.py#L455)*
+*[src/gui/fight_view.py:461](../src/gui/fight_view.py#L461)*
 
 Redraw the page the reader is looking at inside the with block,
 and put it back where it was: at the bar's position, or, while the
@@ -6247,7 +6284,7 @@ once a second, so a lone unit far off is pinned to the edge, not followed.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2672](../src/gui/main_window.py#L2672)*
+*[src/gui/main_window.py:2699](../src/gui/main_window.py#L2699)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -6724,7 +6761,7 @@ fight view steps through to make a taunt mark pulse (issue #12).
 
 ### FightView._pulse_step
 
-*[src/gui/fight_view.py:841](../src/gui/fight_view.py#L841)*
+*[src/gui/fight_view.py:847](../src/gui/fight_view.py#L847)*
 
 Design: Taunt marks pulse. A QTextBrowser page cannot animate, but
 the document asks for an image's resource each time it paints, and
@@ -6799,7 +6836,9 @@ columns stay where they were; a handle's length identifies nobody.
 Where text is all there is (a tooltip, the strip's pop-up, the graph's
 legend, a window title, the clipboard) a hidden name is ``@`` followed by
 one shade block per hidden character: a QLabel cannot ask a view for an
-image.
+image. A copy made for Discord takes a DiscordMask, which also writes the
+handles it keeps as inline code, so the paste mentions nobody
+(session_recap has the design).
 
 The page asks for the image by URL, ``mask:<word>?color=rrggbb&pt=<n>&b=<0|1>``
 (``image_html``), answered by ``FightView.loadResource`` from
@@ -6860,7 +6899,7 @@ a strip left behind.
 
 ### FightView._show_hover_cue
 
-*[src/gui/fight_view.py:704](../src/gui/fight_view.py#L704)*
+*[src/gui/fight_view.py:710](../src/gui/fight_view.py#L710)*
 
 Design: the hover cue. Underline the hovered player name or dps
 figure in the link color; any other target, or none, clears the cue.
@@ -7049,6 +7088,57 @@ centred; game_region) is read and only the banner band is kept, so the group
 frames and the chat stay out of the picture and the Hide names switch needs
 no change. For a borderless game the client area is the monitor; for a game
 in a window it is where the window lies, cut to the monitor.
+
+Text level with the banner (issue #289): the part read holds more of the
+game's own picture than the banner. In the first three trial banners kept
+from a 3840x2160 screen (2026-11-02, 2026-11-11, 2026-12-05) the group
+frames lay at its left edge and an addon's panel at its right, 3 px from the
+title's end, and once a line of chat ended where the stats row begins, a row
+higher. Every line that ended above the stats line counted as the title, so
+the band reached the frames and, mirrored, the far edge: all three pictures
+are 2304 px wide, the whole part read, where the banner takes about 1,000,
+and other players' names are in them. So a line counts as the banner's by
+where it lies about the centre line (banner_lines). The title is centred, so
+the lines in its place that cross the centre line say how far it reaches
+(_across). The stats row reaches further than a short title does: 1.14 times
+as far under "LUCENT CITADEL" and 1.35 times under "SUNSPIRE", the shortest
+trial name. So the row's lines (_row) are the stats line, which verified,
+what leads up to it from the left (_row_left), and those wholly within the
+row's room of the centre line. What leads up to the score is its label,
+which the recognition read apart from its number in two of the three: 9 px
+before it and 4.9 to 6.3 stats-line heights long. A line is followed when it
+ends within ROW_GAP heights of what was taken so far and is no longer than
+ROW_PIECE heights. A line of chat one row lower than in November would end
+where the row begins, but it comes from the chat's own left edge, 11.6
+heights or more away. The row is followed whatever was read of the title: a
+banner without its label is cut, which is worse than a picture too wide, and
+a piece of a title read in parts says too little of how far the row lies.
+The row's room is as far as those lines reach, a tenth more allowed
+(REACH_SLACK), or ROW_OVER_TITLE times the title's reach, whichever is
+further: it takes in the rest of a row that the frame of the player's target
+split, and the row right of a score whose label was not read. The gaps
+between the lines decide nothing there: the gap the target's frame left
+inside the row (127 px) is as wide as the one before the addon's line on the
+same row (144 px, the unread revives count within it). The furthest the
+row's lines and the title reach is the banner's reach (_reach), and a line
+in the title's place is the banner's when it lies wholly within it, a tenth
+more allowed: a title read in pieces, a title still drawing in. The band is
+as wide as those lines, mirrored about the centre line as before. The row is not
+centred as a whole: where its label was read whole its words began 495 and
+507 px left of the centre line, and they ended, the revives count included,
+about 435 px right of it twice (0/36, not read, measured on the picture) and
+502 px once (31/36), so the left edge mirrored and padded covers the right.
+What the game draws within the banner's own width stays in the picture: the
+target's frame over the stats row in all three, the panel's edge under the
+revives count. What the rule does not tell apart: a line across the centre
+line in the title's place counts as the title whatever it is (the target's
+health did once, and widened nothing); text the recognition joins to the
+stats line is trusted with it; and a short line of other text on the stats
+row counts as the row's when it lies within the row's room, or a word's gap
+before the row. The burst asks whose window each line around the stats line
+lies in (lines_around) and applies the rule to the game's own lines, so
+another window's text sets no reach. By this rule the three pictures are
+1,020 to 1,088 px wide.
 
 What each burst saw goes into banner.log beside crash.log (burst_log_text,
 append_burst_log): the run, when END_TRIAL was written and read, the game's
@@ -7290,9 +7380,11 @@ with the window, what lay over it at that moment and whether that had been so
 for SETTLE_S. The first verified
 grab is followed by banner_capture.FOLLOW_UP_GRABS more, a second apart, for a
 banner still drawing in. For each verified grab the thread works out the part
-to keep: the band of the banner's lines that were read in the game's window
-(banner_capture.banner_lines, crop_rect), symmetric about the game window's
-centre line, and of that band the part no other window lies over
+to keep: of the lines around the stats line that were read in the game's
+window (banner_capture.lines_around), those that are the banner's by where
+they lie about the game window's centre line (banner_lines; issue #289),
+their band symmetric about that line (crop_rect), and of that band the part
+no other window lies over
 (covered_parts, banner_capture.clear_part; issue #266). The grab kept
 (_better) is one with no window left in its picture before one with, then one
 whose banner lost nothing but padding to a window before one that lost more,
