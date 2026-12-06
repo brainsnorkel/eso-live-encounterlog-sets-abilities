@@ -45,6 +45,9 @@ class TestSettingsDialogLifetime(unittest.TestCase):
     def test_a_closed_dialog_is_freed_without_the_garbage_collector(self):
         from gui.settings_dialog import SettingsDialog
         parent = QWidget()
+        # Off already under pytest (tests/conftest.py), and left as found:
+        # turned on here, it stayed on for every test after this one
+        enabled = gc.isenabled()
         gc.disable()
         try:
             dialog = SettingsDialog(self.config, parent)
@@ -56,7 +59,8 @@ class TestSettingsDialogLifetime(unittest.TestCase):
             QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
             self.assertEqual([ref() for ref in gone], [None] * 4)
         finally:
-            gc.enable()
+            if enabled:
+                gc.enable()
 
     def test_tracked_effect_rules_are_checked_as_typed_and_saved(self):
         from gui.settings_dialog import SettingsDialog

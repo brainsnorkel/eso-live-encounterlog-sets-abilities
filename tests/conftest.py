@@ -186,6 +186,51 @@ def pytest_configure(config):
     qt_set_sequence_auto_mnemonic(True)
 
 
+def pytest_collection_finish(session):
+    """Leave what is alive once the tests are collected out of every later
+    collection (issue #330).
+
+    The full collection after each GUI test (see
+    _free_test_widgets_on_the_ui_thread) walks every object Python tracks.
+    About 160,000 of them are alive by now and stay so to the end of the
+    run: the modules, classes and functions of the app and its tests, the
+    game data tables and the collected tests themselves. The suite's 700
+    full collections walked them every time: 68 ms a collection, 47 s of a
+    110 s run. gc.freeze() puts them where the collector does not look, and
+    a full collection then walks only what the tests have made since.
+
+    What is freed, when and on which thread is as before: the collections
+    are as many, and a frozen object is still freed when its last reference
+    goes. Only a reference cycle among the frozen objects would now stay to
+    the end of the run, so what is garbage already is collected first."""
+    gc.collect()
+    gc.freeze()
+
+
+@contextlib.contextmanager
+def collector_kept_off():
+    """Around one test: fail it if it leaves Python's automatic collector
+    on, and turn the collector off again.
+
+    pytest_configure turns it off for the whole run, so a test that turns
+    it on (a gc.enable() to put back what it took to be there) turns it on
+    for every test after it. One did from October to December 2026: the
+    tests after it in the run, the window-layout test of issue #18 among
+    them, had collections on whichever thread was allocating, and a
+    measured run saw one on an engine thread (issue #330)."""
+    yield
+    if gc.isenabled():
+        gc.disable()
+        pytest.fail("the test left Python's automatic garbage collector on; the suite keeps it off, "
+                    "so put back what gc.isenabled() said before (tests/conftest.py, issue #18)")
+
+
+@pytest.fixture(autouse=True)
+def _collector_kept_off():
+    with collector_kept_off():
+        yield
+
+
 @pytest.fixture(autouse=True)
 def _free_test_widgets_on_the_ui_thread(no_real_log):
     """Free the windows and widgets a test leaves behind before the next test
