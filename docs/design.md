@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:3992](../src/esolog_tail.py#L3992)*
+*[src/esolog_tail.py:3993](../src/esolog_tail.py#L3993)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every item of the uptime line), the timeline strip's built-in rows, and
@@ -34,13 +34,13 @@ source state's health is never the target's.
 
 ### Fights the game cuts in two
 
-*[src/esolog_tail.py:97](../src/esolog_tail.py#L97)*
+*[src/esolog_tail.py:98](../src/esolog_tail.py#L98)*
 
 The game ends and restarts combat in the middle of a fight, most often when the logging player is resurrected: END_COMBAT, then BEGIN_COMBAT a moment later. 48 logs of April to October 2026 held 53 such pairs, 0 to 484 ms apart, 45 of them straight after the player accepted a resurrection. A BEGIN_COMBAT this soon after END_COMBAT continues that fight when an enemy the group hit in the fight's last seconds is still alive; none of the 51 pairs between half a second and three seconds apart was the same pull. Later than that, it continues a boss fight when the group has fought on its enemies since and is still hitting one of them (waiting_hits.FIGHT_ON_MS, issue #162).
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2285](../src/esolog_tail.py#L2285)*
+*[src/esolog_tail.py:2286](../src/esolog_tail.py#L2286)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -52,7 +52,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2316](../src/esolog_tail.py#L2316)*
+*[src/esolog_tail.py:2317](../src/esolog_tail.py#L2317)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -60,7 +60,7 @@ to date when the fight ends (see _publish_fight).
 
 ### A death just after END_COMBAT
 
-*[src/esolog_tail.py:91](../src/esolog_tail.py#L91)*
+*[src/esolog_tail.py:92](../src/esolog_tail.py#L92)*
 
 The blow that kills the last player standing ends combat, and that player's death event is written after END_COMBAT (about 85 ms later in live logs). A player death this soon after END_COMBAT belongs to the fight that just ended.
 
@@ -68,7 +68,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2523](../src/esolog_tail.py#L2523)*
+*[src/esolog_tail.py:2524](../src/esolog_tail.py#L2524)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6255](../src/esolog_tail.py#L6255)*
+*[src/esolog_tail.py:6277](../src/esolog_tail.py#L6277)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -499,7 +499,7 @@ backward BEGIN_LOG search is capped rather than unbounded.
 
 ### infer_player_role
 
-*[src/esolog_tail.py:406](../src/esolog_tail.py#L406)*
+*[src/esolog_tail.py:407](../src/esolog_tail.py#L407)*
 
 Infer player role (T/H/D) from resources, weapon and healing heuristics.
 
@@ -2416,6 +2416,43 @@ rule, player-fights / distinct characters in that survey:
   types of its two slots. The back bar under Oakensoul Ring (set 658; 55
   more player-fights) is skipped, since the ring forbids swapping, and a
   bar whose weapon the bundled table does not know is not judged.
+- **An arena weapon on a bar without its skill** (asked for by the
+  maintainer on 2026-12-06; 831 of 42,938 bars in the 423 split logs of
+  12 January to 6 December 2026, 9,753 fights counted once, 30 named
+  characters and 191 bars of anonymous players). Each arena's six
+  weapons (Dragonstar Arena, Maelstrom Arena, Blackrose Prison,
+  Vateshran Hollows, Infinite Archive; ARENA_WEAPONS) have a two-piece
+  bonus that works only through one skill of the weapon's line and its
+  morphs, as the bundled set text names it: Crushing Wall through Wall of
+  Elements, Void Bash through Power Bash. A set counts only while its bar
+  is the one in use, so the skill has to be on the bar holding the
+  weapon. The skill's morphs, elemental forms and ranks are one base
+  skill in the bundled weapon_skill_lines.json, from UESP's baseAbilityId
+  (Blockade of Fire and Unstable Wall of Storms are Wall of Elements); a
+  rank id the table lacks is matched by name. A bar is judged when the
+  set is at two pieces on it (a staff or two-hander is two, a set's
+  perfected and normal one-handers count together; one arena dagger
+  beside another set's is one piece and no bonus), the bar's skills were
+  logged, and it is not the back bar under Oakensoul Ring (1,040 bars).
+  A bar holding another weapon line's skill is left out (116 bars, mostly
+  a Maelstrom greatsword or staff logged on a bar of the other weapon's
+  skills, which reads as gear and bars that disagree); the wrong-weapon
+  rule names that skill when it can read the bar's weapon. So is a bar
+  whose weapons are of another line than the set's (a weapon-and-shield
+  set's one-handers dual wielded), where the skill cannot be cast at all,
+  and the rule is off when the bundled table holds no base skills, since
+  every bar would then read as lacking its skill. Of the bars judged,
+  41,991 held the skill (33,835 cast it in the fight). Most flagged:
+  Void Bash 203 of 959 bars, Merciless Charge 128 of 15,733, Destructive
+  Impact 105 of 185, Concentrated Force 89 of 2,034; 263 of the 831 are
+  the logging player's own. The premise was checked where the set leaves
+  a trace: Void Bash's Call of the Void (147747) never appeared in the 7
+  logs whose only wearers had no Power Bash, and appeared in 37 of the 41
+  with a wearer who slotted it. In 2 of the 831 the skill was on the
+  other bar, which the finding names, saying whether that bar's own copy
+  of the set gives it the bonus there. Judged per fight, no floor: the
+  build at combat start is the fact. Blackrose Prison's weapons are typed
+  as trial sets in the set data, so the list is by set id.
 - **Elemental Drain** (124 / 5: tanks 69, healers 50, DPS 5, all in
   trials), per player, the maintainer's decision. The finding states both
   morphs: Drain (ids 39095, 41559, 41563, 41567) applies Major Breach and
@@ -2722,15 +2759,80 @@ rule, player-fights / distinct characters in that survey:
   one Halls of Fabrication group's, whose two tanks never applied it and
   whose healer did in five); the finding says by role who did, not by
   name, since the (i) popup's text is not under the Hide names mask.
+- **An ice-staff tank of a large group with no Infused Crusher** (issue
+  #317, asked for by the maintainer on 2026-12-06: "usually a tank in a
+  large group with an ice staff should have infused crusher trait/enchant
+  unless it is handled by the other tank or a healer"). Crusher, the Glyph
+  of Crushing's debuff, takes 1,622 off the target's Physical and Spell
+  Resistance, 2,108 from an Infused weapon (pen_crit.crusher_weapons). In
+  the 423 split logs of 12 January to 6 December 2026 (9,522 fights once
+  duplicates are dropped), 3,876 of the 4,068 tank rows of large-group
+  fights of 30 s or more held an ice staff, and 2,731 of those carried
+  Infused Crusher on it. Infused does more than the 30%: where one tank's
+  ice staff was a large boss fight's only Crusher, an Infused staff kept it
+  on the boss a median 46% of the fight (413 fights), another trait 26%
+  (30). So the rule asks, of a tank (the Major Breach rule's test) of the
+  logging player's group with an ice staff on either bar, in a fight of
+  TANK_CRUSHER_MIN_S or more with five or more of the group, that the ice
+  staff carry Infused Crusher, unless another tank or a healer of the
+  group brings Crusher: a Crushing glyph on any of their weapons, or
+  Crusher they applied to a hostile this fight. Their gear counts as well
+  as the debuff, since a target carries one Crusher at a time and the
+  second tank's, though worn, often never shows (two Infused staves in a
+  Sunspire group, one tank credited in most fights). A tank who has
+  Crusher of their own, not Infused on the staff, is covered only by
+  Infused Crusher (an Infused weapon with a Crushing glyph, or Crusher
+  applied from a weapon the gear line does not show, taken on trust): two
+  tanks each with Crusher on a Decisive staff would otherwise clear each
+  other while the group never had the 2,108 (the on-open review of PR
+  #319), so both are flagged. A tank with no Crusher at all stays covered
+  by anyone's, as the maintainer counts Crusher on a one-hand weapon as
+  covering the group: requiring Infused there too flagged 125 more rows
+  in the proof replay, each beside a tank or healer who brought Crusher
+  that was not Infused. The finding has two forms: no Crusher on the
+  staff (the glyph it carries named), or Crusher on a staff that is not
+  Infused (its weapon and trait named). A tank whose Crusher is on
+  another weapon, their one-hand weapon most often, brings it, which the
+  maintainer counts as covered (2026-12-06), but is told it
+  would do better on the staff, Infused, in a finding whose title begins
+  "Suboptimal" (tank-crusher-weapon); findings have no levels, so that
+  title is what sets it apart. In the survey Crusher from a one-hand
+  weapon as a fight's only Crusher held a median 17% of the fight, in the
+  10 fights there were. Beside a plain Crusher on the staff, an Infused
+  one on another weapon gives the note, titled "Infused Crusher on the
+  dagger", and a plain one the not-Infused finding, since it adds nothing
+  to the staff's. The note is only for the tank whose Crusher is the
+  group's: with another tank or a healer bringing Infused Crusher, where
+  theirs sits does not matter. A damage dealer's Crusher is not counted,
+  as the maintainer worded it; it was the only one in 6 of the rows the
+  first survey flagged. Not judged against the Trial dummy, which keeps Crusher on
+  itself, nor for a tank who applied Crusher though their gear line shows
+  none (2 rows: weapons changed since it was written).
+
+  Five or more of the group means five or more of the fight's player rows
+  are of the logging player's group (grouped, or the logging player; a row
+  is a player who took part). Neither the fight's player count nor the "Is
+  this a tank" rule's count of members present will do: a member who drops
+  out and comes back is written as a second unit, an "Offline" placeholder
+  beside the returned one (issue #78), and either count made a group of
+  five of four players in a veteran Depths of Malatar run (6 rows flagged).
+  Replayed over the same logs against main, the engine changed nothing but
+  the new findings: 383 in 249 fights, 21 characters, of which 295 say no
+  Crusher is on the staff, 58 that the staff's Crusher is not Infused, and
+  30 are the Suboptimal note (29 for a dagger, 1 for a lightning staff); all
+  but 10 in veteran trials (Halls of Fabrication 154, Dreadsail Reef 70,
+  Lucent Citadel 54, Sanity's Edge 34), and 9 fights gain the fight list's
+  mark, the rest having had one. The staves without Crusher carried Absorb
+  Magicka, Weakening with Hardening, Shock or Absorb Health.
 
 The lists a later rules text could lift out (the maintainer's separate
 issue) are module data: GROUP_SETS, GROUP_BUFF_SETS, PROC_SETS, SLAYER_SETS,
-STARS, ELEMENTAL_DRAIN_IDS, OAKENSOUL_SET_ID, the taunt and pull tables,
-the weapon lines table. The checks themselves are code.
+STARS, ARENA_WEAPONS, ELEMENTAL_DRAIN_IDS, OAKENSOUL_SET_ID, the taunt and
+pull tables, the weapon lines table. The checks themselves are code.
 
 ### BuildIssueTracker
 
-*[src/build_issues.py:1359](../src/build_issues.py#L1359)*
+*[src/build_issues.py:1738](../src/build_issues.py#L1738)*
 
 The rules judged over a logging session rather than a fight: the
 proc sets that never fire, a second copy of a group buff set or a
@@ -2742,7 +2844,7 @@ instead of counting twice. reset() at BEGIN_LOG.
 
 ### GroupBuffCredit
 
-*[src/build_issues.py:1013](../src/build_issues.py#L1013)*
+*[src/build_issues.py:1263](../src/build_issues.py#L1263)*
 
 Whose copy of a group buff set's buff each player had, over time
 (issue #172): the spans of GROUP_BUFF_EFFECT_IDS per (effect, source,
@@ -2765,9 +2867,15 @@ are pruned (prune_before), as the uptime rules' are.
 
 Generate data/skills/weapon_skill_lines.json: every active skill of the six
 weapon skill lines (Two Handed, One Hand and Shield, Dual Wield, Bow,
-Destruction Staff, Restoration Staff) by game ability id, with its line and
-name, for the build-issue rule that spots a weapon skill slotted on a bar
-holding another weapon (build_issues.py).
+Destruction Staff, Restoration Staff) by game ability id, with its line,
+name and base skill, for the build-issue rules that spot a weapon skill
+slotted on a bar holding another weapon and an arena weapon on a bar
+without the skill its bonus works through (build_issues.py).
+
+The base skill is the name of the skill the row morphs from, by UESP's
+baseAbilityId: Wall of Elements for Elemental Blockade, Blockade of Fire and
+every other morph or elemental form, at every rank. An arena weapon's bonus
+names the base skill and works through its morphs too.
 
 The encounter log lists a bar's skills by ability id and never says which
 skill line a skill belongs to. UESP's player skill table does: one request
@@ -3032,7 +3140,7 @@ start to its death as forget_unit reported it, or the fight's end.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1103](../src/esolog_tail.py#L1103)*
+*[src/esolog_tail.py:1104](../src/esolog_tail.py#L1104)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group'), and the
@@ -3076,13 +3184,13 @@ here, so the next Save leaves it out of the file.
 
 ### Taunts
 
-*[src/esolog_tail.py:117](../src/esolog_tail.py#L117)*
+*[src/esolog_tail.py:118](../src/esolog_tail.py#L118)*
 
 The game puts one Taunt debuff on a taunted enemy whatever skill taunted, and writes a TAUNTED combat event that shares its cast tracking id with that skill's own cast and hits, which is how the skill is known: no list of taunt skills is needed, and a skill logged under another id (Destructive Clench with an ice staff is logged as Frost Clench) is matched to its bar slot by the icon the two share (mark_taunt_slots). The debuff's spans on each enemy give the uptime line's Taunt item through the default rule ``Taunt = 38254 on boss each`` (effect_rules): each boss's taunted share of its time in the fight, averaged over the bosses, the pack's mobs in a fight without a boss. Checked on 1,361 taunts in twelve logs of October 2026.
 
 ### mark_taunt_slots
 
-*[src/esolog_tail.py:456](../src/esolog_tail.py#L456)*
+*[src/esolog_tail.py:457](../src/esolog_tail.py#L457)*
 
 Put 'taunt': True on each bar slot the player taunted with: the slot
 whose ability id a taunt names, or, for a taunt logged under an id no
@@ -3166,7 +3274,7 @@ of the fight's largest, and a line here is all it takes.
 
 ### What counts as damage
 
-*[src/esolog_tail.py:134](../src/esolog_tail.py#L134)*
+*[src/esolog_tail.py:135](../src/esolog_tail.py#L135)*
 
 A hit on an enemy is written with one of several results, and the dps figures sum the hit value of these: DAMAGE and CRITICAL_DAMAGE (direct hits), DOT_TICK and DOT_TICK_CRITICAL (each tick of a damage-over-time effect), BLOCKED_DAMAGE (what got through a blocking enemy) and DAMAGE_SHIELDED (what an enemy's damage shield absorbed). That is the set Combat Metrics (LibCombat) sums for damage done, and matches ESO Logs, which counts absorbed damage as damage done. Not counted: IMMUNE (the log writes a hit value the target never took), REFLECTED, FALL_DAMAGE, and the overflow field (overkill past the target's remaining health; Combat Metrics drops it too). Until 0.9.2 only the two direct-hit results counted: measured on 29 of Chris's split logs (990 dungeon and arena fights, 34 trial fights) the ticks were 26% of all damage dealt, and the top player's dps in a boss fight of a minute or more was understated by a median 35% in dungeons and 52% in trials, up to 79%. Shield absorbs were 2% and blocked hits 0.2%.
 
@@ -3174,7 +3282,7 @@ A hit on an enemy is written with one of several results, and the dps figures su
 
 ### Dps time
 
-*[src/esolog_tail.py:157](../src/esolog_tail.py#L157)*
+*[src/esolog_tail.py:158](../src/esolog_tail.py#L158)*
 
 Every dps figure divides by the span of the hits it sums, first hit to last, floored at one second, and not by the fight time (BEGIN_COMBAT to END_COMBAT), because that is Combat Metrics' definition (LibCombat's dpstime) and the number players compare against. A player's dps is their damage over the span of their own hits, a boss figure the boss damage over the span of the hits on the bosses, the group's over the span of the group's. The fight time is still what the history line and header show; the header adds the group's dps time when it differs. The long form, with what Combat Metrics does about overkill, shields, pets and the breakdown by ability, is damage_stats' module docstring.
 
@@ -3367,7 +3475,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:771](../src/esolog_tail.py#L771)*
+*[src/esolog_tail.py:772](../src/esolog_tail.py#L772)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -3390,7 +3498,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:918](../src/esolog_tail.py#L918)*
+*[src/esolog_tail.py:919](../src/esolog_tail.py#L919)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -3425,7 +3533,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5451](../src/esolog_tail.py#L5451)*
+*[src/esolog_tail.py:5473](../src/esolog_tail.py#L5473)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -4184,7 +4292,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3556](../src/esolog_tail.py#L3556)*
+*[src/esolog_tail.py:3557](../src/esolog_tail.py#L3557)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
