@@ -9,3 +9,6 @@ minversion = "7.0"
 testpaths = ["tests"]
 # src/ holds the app's modules, tests/fixtures/ the data modules tests share
 pythonpath = ["src", "tests/fixtures"]
+markers = [
+    "log_search: the test runs the app's own search for the game's log, pointed at a folder of its own; in every other test the search finds nothing (tests/conftest.py, no_real_log)",
+]

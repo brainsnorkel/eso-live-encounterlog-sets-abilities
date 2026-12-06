@@ -89,9 +89,10 @@ python -m pytest
 - `pyproject.toml` tells pytest where the tests are and puts `src/` and `tests/fixtures/` on the import path. Test files need no path setup of their own.
 - Tests that create widgets set `QT_QPA_PLATFORM=offscreen` themselves, so no window opens; CI sets it for the whole run.
 - `tests/conftest.py` turns Python's garbage collector off for the run and, after each test, closes any window the test left open (which stops its engine thread), deletes the app's top-level widgets and collects the garbage there, on the UI thread. Left to itself, a collection could run on an engine thread and free GUI objects off the UI thread, which can abort the process (issue #18). So a GUI test needs no teardown of its windows, and must not count on garbage being collected while it runs.
+- A test never reads or archives your own `Encounter.log` (the `no_real_log` fixture in `tests/conftest.py`, issue #330). In a test the app's search for the game's log finds nothing, as on a machine without the game, so a config with no log path waits for a log instead of replaying yours. A test of the search itself is marked `@pytest.mark.log_search` and points it at a home folder of its own. A `LogFileMonitor`, or a `LogArchiver.archive`, on a path outside the temporary folder and the repository raises and fails the test, so keep a test's logs in `tmp_path` or a `tempfile` folder.
 - With `pip install pytest` alone, the tests of the scripts that read the LibSets workbook are skipped: they need `openpyxl`, from `requirements-build.txt`, which CI installs with `requirements.txt`.
 - `tests/integration/test_engine_golden.py` replays `tests/fixtures/golden_fight.log` and compares the fights and split files with `golden_fight_expected.json`. After a change that is meant to alter results, regenerate the expected file with `UPDATE_GOLDENS=1 python -m pytest tests/integration/test_engine_golden.py` and review its diff.
-- CI runs the suite, about 2,800 tests, on Python 3.14 on Windows, Linux and macOS.
+- CI runs the suite, about 3,600 tests, on Python 3.14 on Windows, Linux and macOS.
 
 ## Building
 
