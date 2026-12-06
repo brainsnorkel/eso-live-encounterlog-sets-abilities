@@ -333,7 +333,7 @@ def _players(block, block_pulls) -> list:
     def note(key, name):
         if key not in found:
             found[key] = {"name": name, "roles": [], "classes": [], "pulls": set(), "deaths": 0,
-                          "dead_ms": 0, "issues": {}, "seen": []}
+                          "dead_ms": 0, "issues": {}, "issue_fights": {}, "seen": []}
         # The latest name: an anonymous member's gains its letter when a
         # second one is seen
         found[key]["name"] = name
@@ -367,8 +367,11 @@ def _players(block, block_pulls) -> list:
             was_in(player, fight, unit_id, True, died, time_dead)
             for finding in p.get("build_issues") or []:
                 key = tuple(str(finding.get(part) or "") for part in ("rule", "set", "skill", "star"))
-                _title, fights = player["issues"].get(key, ("", 0))
-                player["issues"][key] = (str(finding.get("title") or ""), fights + 1)
+                # Once a fight: an anonymous member back on a new unit id
+                # can have two rows of their letter in one (anon_names)
+                fights = player["issue_fights"].setdefault(key, set())
+                fights.add(id(fight))
+                player["issues"][key] = (str(finding.get("title") or ""), len(fights))
         # A player who died with no row of their own in this fight
         for recap in recaps:
             unit_id = str(recap.get("unit_id", ""))

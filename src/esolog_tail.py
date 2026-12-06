@@ -4036,6 +4036,14 @@ class ESOLogAnalyzer(ListenerMixin):
         _insert_by_time(self.fight_death_recaps, recap)
 
         if late_entry is not None:
+            # The fight is listed, and nothing reads this death again with
+            # its rows: an anonymous member has the name their row has
+            # there, whatever a second member seen since would make it
+            # (anon_names)
+            if player.is_anonymous():
+                recap['name'] = next(
+                    (row['name'] for row in late_entry.players or ()
+                     if row.get('unit_id') == player.unit_id), recap['name'])
             late_entry.deaths += 1
             recaps = list(late_entry.death_recaps)
             _insert_by_time(recaps, recap)
@@ -4526,10 +4534,10 @@ class ESOLogAnalyzer(ListenerMixin):
         death soon after it, can be pruned by then. A death that joins the
         entry after it is built keeps the casts read as it was counted."""
         for recap, player, died_ms, times in self._recap_deaths:
-            # An anonymous member's name as the fight's rows have it: a
-            # second one seen since the death gave the first their letter
-            # (anon_names)
-            if player.is_anonymous():
+            # A death under an anonymous name reads as the fight's rows
+            # have the player: a second member seen since gave the first
+            # their letter, or the log has named them (anon_names)
+            if player.is_anonymous() or anon_names.is_anon(recap['name']):
                 recap['name'] = player.get_display_name()
                 recap['anon_letter'] = player.kept_letter()
             werewolf_bar = self._werewolf_fields(player, enc).get('werewolf_bar_slots')

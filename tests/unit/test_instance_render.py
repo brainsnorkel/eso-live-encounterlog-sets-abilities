@@ -441,6 +441,20 @@ class TestSections(unittest.TestCase):
         self.assertTrue(_text(tips[f"esolog:player/{fights.index(night[4])}/21"]).startswith(
             "anon-a (D, Sorc) in Nahviintaas, pull 1"))
 
+    def test_two_rows_of_one_letter_in_a_fight_count_a_finding_once(self):
+        """An anonymous member back on a new unit id during a fight, with a
+        row for each: one player, whose finding is counted for that fight
+        once (the review of PR #325)."""
+        from gui.instance_render import _players
+        food = _issue("food", "No food")
+        fight = _fight("Lokkestiiz", "2026-11-04 20:10:00", 120.0,
+                       _pull("wipe", 62.0, "Lokkestiiz", 1000.0, 1120.0),
+                       players=[_player(unit_id, "anon-a", class_abbr="Sorc", issues=[food],
+                                        anon_letter="a") for unit_id in ("3", "9")])
+        fight.session_stamp = "261104200512"
+        (player,) = _players([fight], [[fight]])
+        self.assertEqual(player["issues"], {("food", "", "", ""): ("No food", 1)})
+
     def test_the_tables_keep_their_words_whole_at_large_text(self):
         """Measured at 200% text on real splits: no heading breaks inside a
         word, the figures' columns are as narrow as their words, so the boss

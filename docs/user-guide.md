@@ -123,7 +123,7 @@ The game writes some players into the log with neither a handle nor a character 
 - **Following one**: a tick in the [DPS graph](#dps-over-time)'s legend stays with a lettered member through the session's zones. In the [positions window](#positions) they have a checkbox; that tick is kept until the app is closed and is not saved, since another night's `anon-a` is someone else.
 - [Hide names](#hiding-other-players-names) leaves `anon` and the lettered names as they are: they name nobody.
 
-A member the log names later reads by that name from then on. An anonymous member who leaves the zone and comes back has their letter again; should they leave and come back within one fight, that fight has two rows of the letter, the first greyed as having left, where a named player's would be joined.
+A member the log names later reads by that name from then on. An anonymous member who leaves the zone and comes back has their letter again. Should they come back while a fight is on, their row in that fight stays greyed as having left, where a named player's would carry on, and they have a row again from the next pull; a death of theirs before it is listed under their letter.
 
 With Detail view off, the rows are one line each, for a quick ranking:
 

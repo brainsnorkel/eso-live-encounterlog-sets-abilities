@@ -36,10 +36,12 @@ and two full logs of 59 logging sessions):
   player then reads as their handle.
 - 34 of 1,014 anonymous group members (counted per visit to a zone) came
   back on a new unit id in the zone, one of them while a combat ran. They
-  have their letter again, on a row of its own: a named player's rows are
-  joined by the character id (presence.py, rule 3), which an anonymous
-  player has none of. Joining theirs by the per-session id is left for
-  later.
+  have their letter again, and a row of their own from their next pull,
+  when the game writes their build under the new unit id; in a fight they
+  come back during, the row they left stays greyed and a death of theirs
+  has their letter and no row. A named player's rows are joined by the
+  character id (presence.py, rule 3), which an anonymous player has none
+  of. Joining theirs by the per-session id is left for later.
 
 The rules (the maintainer's answers of 2026-12-06 to the six questions of
 the issue, and two choices made here):

@@ -263,6 +263,21 @@ class TestLettersFromTheLog(unittest.TestCase):
         self.assertEqual(_names(fights[1])['9'], ('anon-a', 'a'))
         self.assertEqual(_names(fights[1])['4'], ('anon-b', 'b'))
 
+    def test_back_during_a_fight_they_have_a_row_again_from_the_next_pull(self):
+        # The game writes a member's build at the pull, and a row needs it:
+        # the row they left stays, and a death on the new unit id has their
+        # letter and no row
+        back = ['14000,UNIT_REMOVED,3', _anon(15000, 9, 7), _hit(16000, 9), _died(17000, 9)]
+        fights = _run([_anon(3000, 3, 7), _anon(3001, 4, 8)] + _fight(10000, (1, 3, 4), back)
+                      + _fight(50000, (1, 4, 9))).fight_history.fights
+        self.assertEqual(_names(fights[0]), {'1': ('@brainsnorkel', ''), '3': ('anon-a', 'a'),
+                                             '4': ('anon-b', 'b')})
+        self.assertTrue(next(p for p in fights[0].players if p['unit_id'] == '3')['left'])
+        recap = fights[0].death_recaps[0]
+        self.assertEqual((recap['unit_id'], recap['name'], recap['anon_letter']),
+                         ('9', 'anon-a', 'a'))
+        self.assertEqual(_names(fights[1])['9'], ('anon-a', 'a'))
+
     def test_a_new_logging_session_starts_again_at_a(self):
         fights = _run(
             [_anon(3000, 3, 7), _anon(3001, 4, 8)] + _fight(10000, (1, 3, 4))
@@ -360,6 +375,24 @@ class TestCompanionsAndDeaths(unittest.TestCase):
         recap = fight.death_recaps[0]
         self.assertEqual((recap['unit_id'], recap['name'], recap['anon_letter']),
                          ('4', 'anon-b', 'b'))
+
+    def test_a_death_joining_a_listed_fight_reads_as_its_rows(self):
+        # Listed while they were the only one; a second member is seen in
+        # the moment before a death that still counts for that fight
+        fight = _run([_anon(3000, 3, 7)] + _fight(10000, (1, 3))
+                     + [_anon(30020, 4, 8), _died(30050, 3)]).fight_history.fights[0]
+        self.assertEqual(_names(fight)['3'], ('anon', 'a'))
+        recap = fight.death_recaps[0]
+        self.assertEqual((recap['name'], recap['anon_letter']), ('anon', 'a'))
+
+    def test_a_member_named_after_dying_has_the_death_under_the_name(self):
+        named = _changed(16000, 3, name="Later Char", handle="@later", character=3003)
+        fight = _run([_anon(3000, 3, 7), _anon(3001, 4, 8)]
+                     + _fight(10000, (1, 3, 4), [_died(15000, 3), named])).fight_history.fights[0]
+        self.assertEqual(_names(fight)['3'], ('@later', ''))
+        recap = fight.death_recaps[0]
+        self.assertEqual((recap['unit_id'], recap['name'], recap['anon_letter']),
+                         ('3', '@later', ''))
 
 
 # --------------------------------------------------------------- readers --
