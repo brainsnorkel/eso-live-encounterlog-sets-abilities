@@ -2,6 +2,13 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.51.1] - 2026-12-06
+
+### Added
+- **A possible build issue for a large group's ice-staff tank without Infused Crusher** (#317): Crusher takes 2,108 off the target's resistances from an Infused weapon, 1,622 from any other, and in the logs behind the rule an Infused ice staff kept it on the boss nearly twice as long. A tank of your group with an ice staff, in a fight of 30 seconds or more with five or more of the group, gets an `ⓘ` when the staff carries no Crusher, or Crusher on a staff that is not Infused, unless another tank or a healer brings Crusher (Infused Crusher, for a tank who has Crusher of their own). A tank whose Crusher is on their one-hand weapon gives the group its Crusher, so their finding only says it would do more on the staff: *Suboptimal: Crusher on the sword, not the ice staff*.
+- **Build issue: an arena weapon on a bar without its skill.** A Maelstrom, Dragonstar, Blackrose Prison, Vateshran or Infinite Archive weapon whose bar holds neither the skill its bonus works through nor a morph of it (Crushing Wall without Wall of Elements, Void Bash without Power Bash) gets an ⓘ finding. The set is active only while its bar is in use, so the skill has to be on that bar; the finding says so when the skill sits on the other bar
+- **The log format reference explains `DIED_COMPANION_XP`** (`docs/reference/encounterlog-format.md`): it is the companion's share of the experience for a kill, written straight after the kill's own `DIED_XP`, and is not a second death. A kill your companion took part in was already counted once, and still is: all 1,776 such lines, in 16 of 441 logs, follow the enemy's `DIED_XP`
+
 ## [0.51.0] - 2026-12-06
 
 ### Added
