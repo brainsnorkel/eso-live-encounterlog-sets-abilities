@@ -54,8 +54,11 @@ _made = []
 
 
 def tearDownModule():
-    for folder in _made:
-        folder.cleanup()
+    # Emptied as it is removed: pytest can leave this file and come back
+    # to it (tests picked from several files, a random order), and the
+    # next test then makes the repository again
+    while _made:
+        _made.pop().cleanup()
 
 
 def _repo(tmp: str) -> Path:
@@ -63,8 +66,13 @@ def _repo(tmp: str) -> Path:
     a copy of one made once for the file, since making it takes seven git
     calls and nine tests start from it."""
     if not _made:
-        _made.append(tempfile.TemporaryDirectory())
-        _make_repo(Path(_made[0].name))
+        folder = tempfile.TemporaryDirectory()
+        try:
+            _make_repo(Path(folder.name))
+        except BaseException:
+            folder.cleanup()  # or every later test would copy one half made
+            raise
+        _made.append(folder)
     return Path(shutil.copytree(_made[0].name, tmp, dirs_exist_ok=True))
 
 
@@ -482,10 +490,12 @@ class DesignCheckTests(unittest.TestCase):
 
     def test_the_check_compares_with_what_the_code_builds(self):
         from unittest.mock import patch
-        # Built once from the real code, which takes half a second; the
-        # comparisons after it are with that text
+        # Built twice from the real code, half a second each: the check is
+        # of one build against a later one. The comparisons after that are
+        # with the same text
         built = design.build()
         self.assertTrue(built.startswith('# Design notes'))
+        self.assertEqual(design.build(), built)
         with tempfile.TemporaryDirectory() as tmp, patch.object(design, 'build', return_value=built):
             path = Path(tmp) / 'design.md'
             self.assertFalse(design.is_current(path))

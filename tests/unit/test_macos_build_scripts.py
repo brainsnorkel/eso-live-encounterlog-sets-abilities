@@ -64,9 +64,8 @@ class TestSmokeVerdict(unittest.TestCase):
         deadline = time.monotonic() + seconds
         while not up.exists() and process.poll() is None and time.monotonic() < deadline:
             time.sleep(0.01)
-        return process.poll() is None
 
-    def _run(self, body: str, seconds=None, wait=smoke_macos.still_running_after):
+    def _run(self, body: str, seconds=None, wait=smoke_macos.wait_out):
         program = self.folder / "stand_in.py"
         program.write_text(textwrap.dedent(_STAND_IN_HEAD) + textwrap.dedent(body),
                            encoding="utf-8")
@@ -333,20 +332,24 @@ class TestMacIcon(unittest.TestCase):
 
     def test_the_icns_holds_every_size(self):
         """Each size is drawn at that size, and each drawing is the one the
-        file holds for it. A plain square in a shade of its own stands in
-        for each drawing, which takes seconds at 1024 px and is the test
-        above's: a size Pillow had scaled down from a larger one would
-        show that one's shade."""
+        file holds for it: a size Pillow had scaled down from a larger one
+        would not match. The real drawing is used up to 512 px. At 1024 px
+        it takes three seconds, so a plain square stands in there, and that
+        one size's drawing is no test's. The build would not show a fault
+        in it either: the script never fails a build over the icon."""
         from PIL import Image
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         path = Path(folder.name) / "icon.icns"
-        shade = {size: 30 * (n + 1) for n, size in enumerate(self.icon.MAC_SIZES)}
+        render_mac = self.icon.render_mac
+        drawn = {}
 
-        def plain(size):
-            return Image.new("RGBA", (size, size), (shade[size],) * 3 + (255,))
+        def draw(size):
+            drawn[size] = (render_mac(size) if size < 1024
+                           else Image.new("RGBA", (size, size), (40, 40, 40, 255)))
+            return drawn[size]
 
-        with mock.patch.object(self.icon, "render_mac", plain):
+        with mock.patch.object(self.icon, "render_mac", draw):
             self.icon.create_mac_icon(path)
         with Image.open(path) as image:
             held = sorted(image.info["sizes"])
@@ -355,7 +358,7 @@ class TestMacIcon(unittest.TestCase):
             with self.subTest(size=width * scale), Image.open(path) as image:
                 image.size = (width, height)
                 image.load(scale=scale)
-                self.assertEqual(image.getpixel((0, 0))[0], shade[width * scale])
+                self.assertEqual(image.convert("RGBA").tobytes(), drawn[width * scale].tobytes())
 
 
 if __name__ == '__main__':
