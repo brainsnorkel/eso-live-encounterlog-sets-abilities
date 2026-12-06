@@ -41,7 +41,7 @@ from scribing import ScribingTracker, slot_fields
 from player_build import (build_fields, food_ids, has_restoration_staff, is_mythic_set,
                           is_two_handed, normal_set_name, race_name)
 from misfortunes import run_misfortunes
-from presence import present_share
+from presence import line_replaces, present_share
 import casts
 import companions
 import fight_blocks
@@ -280,6 +280,11 @@ class PlayerInfo:
         # Back on another character of the same account: listed before its
         # PLAYER_INFO when grouped with the logging player (rule 4)
         self.switched_character: bool = False
+        # The latest PLAYER_INFO gave no bars and the ones held are an
+        # earlier line's: the game was not holding the member as that combat
+        # started, and they are listed in the fights they take part in
+        # (presence.py, "A member the game gives no bars for")
+        self.bars_withheld: bool = False
 
         # Resource tracking: the highest values read in the fight, on the
         # player's casts made outside the ultimates that swell them
@@ -1060,15 +1065,22 @@ class CombatEncounter:
         return self.food.setdefault(
             unit_id, {"up": set(), "seen": set(), "empty_since": None, "ate": None})
 
-    def seed_food(self, unit_id: str, ability_ids) -> None:
+    def seed_food(self, unit_id: str, ability_ids, kept: bool = False) -> None:
         """The food ids a PLAYER_INFO line lists on a player as combat
         starts. A fight the game cut in two writes the line again on the
         same encounter: the ids are added to the record, which keeps what
-        it saw of the first half (build_issues)."""
+        it saw of the first half (build_issues).
+
+        *kept* is a line with no bars, whose meal is the line's or the one
+        the line before listed: a fade the first half saw was the game
+        letting go of the member, not their meal running out, and is
+        forgotten (presence.py, "A member the game gives no bars for")."""
         record = self._food_record(unit_id)
         ids = {str(a) for a in ability_ids}
         record["up"].update(ids)
         record["seen"].update(ids)
+        if kept and ids:
+            record["empty_since"] = None
 
     def note_food(self, unit_id: str, change: str, ability_id: str, timestamp_ms: int) -> None:
         """A food or drink effect gained or faded on a player during the
@@ -1930,16 +1942,33 @@ class ESOLogAnalyzer(ListenerMixin):
                 player = info_player
                 if self.diagnostic:
                     _console(f"{Fore.MAGENTA}[DIAGNOSTIC] Found player {player.name} in current encounter, setting abilities{Style.RESET_ALL}")
-                player.set_equipped_abilities(equipped_ability_names)
-                player.set_front_back_bar_abilities(front_bar_abilities, back_bar_abilities,
-                                                    front_bar_slots, back_bar_slots)
-                player.set_gear(player_info.gear_data)
-                player.long_term_effects = list(player_info.ability_ids)
+                # A line with no bars, or no gear, for a player an earlier
+                # line described is the game not holding them as combat
+                # starts: what the earlier line gave is kept, and until a
+                # line gives bars again they are listed in the fights they
+                # take part in (presence.py, "A member the game gives no
+                # bars for", issue #279)
+                player.bars_withheld = not line_replaces(equipped_ability_names,
+                                                         player.equipped_abilities)
+                if not player.bars_withheld:
+                    player.set_equipped_abilities(equipped_ability_names)
+                    player.set_front_back_bar_abilities(front_bar_abilities, back_bar_abilities,
+                                                        front_bar_slots, back_bar_slots)
+                if line_replaces(player_info.gear_data, player.gear):
+                    player.set_gear(player_info.gear_data)
                 # The food and drink effects on the player as combat starts,
-                # for the rule on a meal that runs out (build_issues)
-                self.current_encounter.seed_food(
-                    player.unit_id,
-                    [a for a in player_info.ability_ids if str(a) in food_ids()])
+                # for the rule on a meal that runs out (build_issues). The
+                # game writes a meal's fade as it lets go of a member, and
+                # the line then lists none: the meal the line before listed
+                # is kept as their bars are
+                effects = list(player_info.ability_ids)
+                meal = [a for a in effects if str(a) in food_ids()]
+                if player.bars_withheld and not meal:
+                    meal = [a for a in player.long_term_effects if str(a) in food_ids()]
+                    effects += meal
+                player.long_term_effects = effects
+                self.current_encounter.seed_food(player.unit_id, meal,
+                                                 kept=player.bars_withheld)
                 # Buffs on the player as combat starts, with no GAINED line
                 # of their own (Lucent Echoes at the pull): the pen/crit
                 # tracker opens their spans here (pen_crit)
@@ -1974,6 +2003,9 @@ class ESOLogAnalyzer(ListenerMixin):
                         break
             
             if player_handle:  # Only update if we have a handle
+                # The record's effects, which hold the meal kept for a
+                # member the line gives no bars for, so that it goes with
+                # them into a new zone as their bars' names and gear do
                 self._update_player_session(
                     player_info.unit_id,
                     player_name,
@@ -1981,7 +2013,9 @@ class ESOLogAnalyzer(ListenerMixin):
                     equipped_ability_names,
                     player_info.gear_data,
                     player_class_id,
-                    long_term_effects=list(player_info.ability_ids)
+                    long_term_effects=(list(info_player.long_term_effects)
+                                       if info_player is not None
+                                       else list(player_info.ability_ids))
                 )
                 
 
@@ -4556,6 +4590,16 @@ class ESOLogAnalyzer(ListenerMixin):
         taunts.sort(key=lambda t: (-t['count'], t['name']))
         return taunts
 
+    def _took_part_in(self, enc: CombatEncounter, player: PlayerInfo) -> bool:
+        """Whether the fight shows the player in it: damage, theirs or
+        their pets', a heal on another player, a cast, or damage they took
+        (presence.py, "A member the game gives no bars for")."""
+        taken = enc.taken.get(player.unit_id)
+        return bool(enc.player_damage.get(player.unit_id)
+                    or enc.player_healing.get(player.unit_id)
+                    or (taken is not None and taken.total)
+                    or self.casts.cast_records(player.unit_id, enc.start_time, enc.end_time))
+
     def _build_fight_entry(self, zone_name: str = None, again: bool = False):
         """Build a FightHistoryEntry from the current encounter. *again*: the
         fight built once more for the group fighting on after it, of which
@@ -4647,6 +4691,10 @@ class ESOLogAnalyzer(ListenerMixin):
             if not player.equipped_abilities and not (
                     player.switched_character and player.grouped
                     and (player.joined_at is None or player.joined_at <= enc.end_time)):
+                continue
+            # A member the game was not holding as combat started, of whom
+            # the fight shows nothing, was not in it (presence.py, issue #279)
+            if player.bars_withheld and not self._took_part_in(enc, player):
                 continue
             player_damage = enc.player_damage.get(player.unit_id, 0)
             players_with_damage.append((player, player_damage))
