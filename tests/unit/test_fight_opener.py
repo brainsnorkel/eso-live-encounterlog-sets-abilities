@@ -573,6 +573,12 @@ class TestTheLine(unittest.TestCase):
     def test_a_name_that_picks_out_no_row_gets_its_role_and_class(self):
         anon = _opener(name="anon", owner="5", kind="taunt", ability="Goading Throw", target="Reef Guardian")
         self.assertEqual(_lines(_entry(anon)), ["anon (T, DK) taunted Reef Guardian first: Goading Throw"])
+        # An anonymous member's letter picks one out in the app; the role
+        # and class still say who they are in a line pasted elsewhere (#308)
+        lettered = _opener(name="anon-a", owner="5", kind="taunt", ability="Goading Throw",
+                           target="Reef Guardian")
+        self.assertEqual(_lines(_entry(lettered)),
+                         ["anon-a (T, DK) taunted Reef Guardian first: Goading Throw"])
         # A player without a row gets none
         self.assertEqual(_lines(_entry(_opener(name="anon", owner="9"))),
                          ["anon hit Sail Ripper first: Light Attack (Ice)"])

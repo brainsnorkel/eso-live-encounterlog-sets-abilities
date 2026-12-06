@@ -114,6 +114,34 @@ class TestThePage(unittest.TestCase):
         self.assertIn("Their shields absorbed 4,500, 4,000 of it for other players",
                       tips[healing_done_href("2")])
 
+    def test_an_anonymous_player_lettered_or_not_has_the_class_after_the_name(self):
+        """'anon' is anyone, and a letter alone (#308) does not say who of
+        the group it is: the row and the casters add the class, the hover
+        the role too. A handle has neither."""
+        from gui.fight_render import healing_done_href
+        from gui.group_healing_render import (
+            group_healing_tooltips,
+            render_group_healing_html,
+        )
+        entry = _page_fight()
+        self.assertNotIn("@templar (", self._text(render_group_healing_html(entry)))
+        rows = {str(p["unit_id"]): p for p in entry.players}
+        rows["2"].update(name="anon-a", class_abbr="Templar", role="H")
+        rows["3"].update(name="anon", class_abbr="Sorc", role="D")
+        page = render_group_healing_html(entry)
+        text = self._text(page)
+        self.assertIn("anon-a (Templar)", text)
+        self.assertIn("anon (Sorc)", text)
+        # Each one's own row, by its link
+        self.assertEqual(_cells(page, healing_done_href("2"))[1], "H anon-a (Templar)")
+        self.assertEqual(_cells(page, healing_done_href("3"))[1], "D anon (Sorc)")
+        self.assertEqual(_cells(page, "Mending Light")[-1],
+                         "anon-a (Templar) 92% · anon (Sorc) 8%")
+        tips = group_healing_tooltips(entry)
+        self.assertIn("<b>anon-a (H, Templar)</b>: 10,000 healing done",
+                      tips[healing_done_href("2")])
+        self.assertIn("<b>anon (D, Sorc)</b>: 600 healing done", tips[healing_done_href("3")])
+
     def test_the_abilities_are_one_row_a_name_with_who_cast_them(self):
         from gui.group_healing_render import render_group_healing_html
         page = render_group_healing_html(_page_fight())

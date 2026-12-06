@@ -75,7 +75,9 @@ Ctrl+T, which ticks the selected unit from anywhere in the window, a
 modified key as the window's others are. Show's last item unticks every
 unit of the fight shown; names ticked in other fights stay. The window
 tells the main window of each change (ticks_changed), which saves it: the
-window holds no settings. With the trail off a ticked unit keeps its name
+window holds no settings. An anonymous group member with a letter (anon-a,
+#308) has a checkbox too; their tick is kept with the fight's logging
+session and is not among those saved. With the trail off a ticked unit keeps its name
 and its mark of its own. The canvas's description lists whose trails are
 drawn ('Trails: 1's, Lord Falgravn's and 3's last 10 s'), a player by
 number, never by name.
@@ -274,7 +276,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from companions import ANON
+from anon_names import is_anon
 from fight_locator import LEAD_MS, SELF, TAIL_MS
 from gui import positions_ticks as ticks
 from gui import positions_trails as trails
@@ -535,7 +537,8 @@ def window_mask(names, locator) -> NameMask:
     for unit in locator.units:
         if unit.kind not in PLAYER_KINDS:
             continue
-        both = {str(unit.name or ""), str(unit.character or "")} - {"", ANON}
+        both = {name for name in (str(unit.name or ""), str(unit.character or ""))
+                if name and not is_anon(name)}
         if unit.kind == SELF:
             keep |= both
         else:
@@ -1575,6 +1578,7 @@ class PositionsWindow(QDialog):
         """The ticks as the settings hold them (the main window's, at the
         window's making); nothing is told back."""
         self._ticks = ticks.Ticks.from_config(stored)
+        self._ticks.session = self._session()
         if self._entry is not None and self.isVisible():
             self._draw()
 
@@ -1822,6 +1826,12 @@ class PositionsWindow(QDialog):
         if locator is None and self._states is not None:
             locator = self._states.locator
         self._names = window_mask(self._given, locator)
+        self._ticks.session = self._session()
+
+    def _session(self) -> str:
+        """The stamp of the logging session of the fight shown, by which an
+        anonymous member's tick is kept (positions_ticks, #308)."""
+        return str(getattr(self._entry, "session_stamp", "") or "")
 
     def _redraw_now(self) -> None:
         if self._entry is None or not self.isVisible():

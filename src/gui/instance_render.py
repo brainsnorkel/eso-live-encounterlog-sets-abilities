@@ -58,10 +58,15 @@ drawing. The page reads, from the top:
   dungeon's Misfortunes once: the run's, the same at every pull
   (misfortunes.py).
 - **Players**: everyone of the instance but the companions, each once,
-  told by handle across its fights, a player the log gives no name
-  ("anon") by unit id and class, as the run row's hover tells them apart:
-  the class keeps apart two that took one unit id in two logging sessions
-  of the instance. Not by role, which the engine guesses fight by fight (a
+  told by handle across its fights; a player the log gives no name by
+  their logging session and the letter kept for them (anon_names), which
+  follow an anonymous member of the group through the instance, the
+  change from "anon" to "anon-a" included, under the name their latest
+  fight gave; and one with no letter (a stranger, or a fight listed before
+  letters were kept) by unit id and class, as the run row's hover tells
+  them apart: the class keeps apart two that took one unit id in two
+  logging sessions of the instance. Not by role, which the engine guesses
+  fight by fight (a
   healer can read as a damage dealer on trash): role and class are the
   ones most of their fights read, the latest winning a tie. Pulls
   counts the pulls they were in; deaths and time dead count every fight,
@@ -116,10 +121,10 @@ from gui.fight_render import (
     _theme,
     misfortunes_tooltips,
 )
+from anon_names import is_anon, row_identity
 from gui.keys import key_text
 from gui.name_mask import NO_MASK
 from pull_outcome import (
-    ANON,
     KILL,
     TOP,
     clock,
@@ -293,12 +298,14 @@ def _run_result(run, fight_index) -> str:
     return ", ".join(parts)
 
 
-def _player_key(name: str, unit_id: str, cls: str) -> tuple:
-    """Who a row or a death is across the block's fights: the handle, or an
-    anon's unit id and class (see the module)."""
-    if name == ANON:
-        return (ANON, unit_id, cls)
-    return (name,)
+def _player_key(name: str, unit_id: str, cls: str, letter="", session="") -> tuple:
+    """Who a row or a death is across the block's fights: the handle; an
+    anon's logging session and the letter kept for them; or, with no
+    letter, their unit id and class (see the module)."""
+    ident = row_identity(name, letter, session, unit_id)
+    if not isinstance(ident, tuple):
+        return (name,)
+    return ident if letter else (*ident, cls)
 
 
 def _most(values: list) -> str:
@@ -320,13 +327,16 @@ def _players(block, block_pulls) -> list:
     # An anon's class by unit id, for a death of theirs with no row
     classes = {str(p.get("unit_id", "")): _join(p.get("class_abbr", ""))
                for fight in block for p in getattr(fight, "players", None) or []
-               if not p.get("companion") and _join(p.get("name", "")) == ANON}
+               if not p.get("companion") and is_anon(_join(p.get("name", "")))}
     found = {}
 
     def note(key, name):
         if key not in found:
             found[key] = {"name": name, "roles": [], "classes": [], "pulls": set(), "deaths": 0,
-                          "dead_ms": 0, "issues": {}, "seen": []}
+                          "dead_ms": 0, "issues": {}, "issue_fights": {}, "seen": []}
+        # The latest name: an anonymous member's gains its letter when a
+        # second one is seen
+        found[key]["name"] = name
         return found[key]
 
     def was_in(player, fight, unit_id, row, died, time_dead):
@@ -340,6 +350,7 @@ def _players(block, block_pulls) -> list:
         recaps = getattr(fight, "death_recaps", None) or []
         died = Counter(str(recap.get("unit_id", "")) for recap in recaps)
         time_dead = getattr(fight, "time_dead", None) or {}
+        session = getattr(fight, "session_stamp", "")
         listed = set()
         for p in getattr(fight, "players", None) or []:
             if p.get("companion"):
@@ -347,7 +358,7 @@ def _players(block, block_pulls) -> list:
             unit_id = str(p.get("unit_id", ""))
             name = _join(p.get("name", ""))
             role, cls = str(p.get("role") or ""), _join(p.get("class_abbr", ""))
-            player = note(_player_key(name, unit_id, cls), name)
+            player = note(_player_key(name, unit_id, cls, p.get("anon_letter"), session), name)
             listed.add(unit_id)
             if role:
                 player["roles"].append(role)
@@ -356,8 +367,11 @@ def _players(block, block_pulls) -> list:
             was_in(player, fight, unit_id, True, died, time_dead)
             for finding in p.get("build_issues") or []:
                 key = tuple(str(finding.get(part) or "") for part in ("rule", "set", "skill", "star"))
-                _title, fights = player["issues"].get(key, ("", 0))
-                player["issues"][key] = (str(finding.get("title") or ""), fights + 1)
+                # Once a fight: an anonymous member back on a new unit id
+                # can have two rows of their letter in one (anon_names)
+                fights = player["issue_fights"].setdefault(key, set())
+                fights.add(id(fight))
+                player["issues"][key] = (str(finding.get("title") or ""), len(fights))
         # A player who died with no row of their own in this fight
         for recap in recaps:
             unit_id = str(recap.get("unit_id", ""))
@@ -365,7 +379,8 @@ def _players(block, block_pulls) -> list:
                 continue
             listed.add(unit_id)
             name = str(recap.get("name") or "unknown")
-            was_in(note(_player_key(name, unit_id, classes.get(unit_id, "")), name),
+            was_in(note(_player_key(name, unit_id, classes.get(unit_id, ""),
+                                    recap.get("anon_letter"), session), name),
                    fight, unit_id, False, died, time_dead)
     out = []
     for player in found.values():
@@ -374,7 +389,7 @@ def _players(block, block_pulls) -> list:
                     "deaths": player["deaths"], "dead_ms": player["dead_ms"],
                     "issues": player["issues"], "seen": player["seen"]})
     return sorted(out, key=lambda p: (ROLE_ORDER.get(p["role"], len(ROLE_ORDER)),
-                                      p["name"] == ANON, p["name"].casefold(), p["class"]))
+                                      is_anon(p["name"]), p["name"].casefold(), p["class"]))
 
 
 def _link_place(player, index_of, shown):
@@ -394,9 +409,10 @@ def _link_place(player, index_of, shown):
 
 
 def _who_text(player) -> str:
-    """The player's name, an anon's with its role and class."""
-    if player["name"] == ANON:
-        return f"{ANON} ({player['role'] or '?'}, {player['class'] or '?'})"
+    """The player's name, an anon's, lettered or not, with its role and
+    class."""
+    if is_anon(player["name"]):
+        return f"{player['name']} ({player['role'] or '?'}, {player['class'] or '?'})"
     return player["name"]
 
 
@@ -573,7 +589,7 @@ def _ended_html(block_pulls, theme: dict, names, base_pt: float, e) -> str:
     def dead_html(ident):
         name, row = ended["who"][ident]
         out = names.html(name, text, base_pt)
-        if name == ANON:
+        if is_anon(name):
             row = row or {}
             out += (f" <span style='color:{muted}'>({e(str(row.get('role') or '?'))}, "
                     f"{e(_join(row.get('class_abbr', '')) or '?')})</span>")

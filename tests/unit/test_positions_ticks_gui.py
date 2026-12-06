@@ -34,7 +34,9 @@ from tests.unit.test_positions_window_gui import (
     foe,
     merged,
     monster,
+    session,
     split_and_states,
+    state,
 )
 
 _app = None
@@ -102,6 +104,68 @@ class TestTheRules(unittest.TestCase):
         self.assertIsNone(ticks.identity(_unit("80@1", pc.MARK_ADD, "")))
         self.assertIsNone(ticks.identity(_unit("1", pc.MARK_PLAYER, ANON, 1)))
         self.assertEqual(ticks.identity(_unit("80@1", pc.MARK_ADD, ANON)), ("enemies", ANON))
+
+    def test_a_lettered_anon_is_ticked_for_its_logging_session_and_never_saved(self):
+        """anon-a is one player (#308), for the logging session only: the
+        tick is kept with the session's stamp and stays out of the
+        settings, where it would tick whoever is anon-a another night."""
+        from gui import positions_canvas as pc
+        from gui import positions_ticks as ticks
+        night, next_night = "261104200512", "261105190000"
+        member, other = (_unit("3", pc.MARK_PLAYER, "anon-a", 3),
+                         _unit("4", pc.MARK_LOOSE, "anon-b"))
+        named = _unit("1", pc.MARK_PLAYER, "@one", 1)
+        self.assertEqual(ticks.identity(member, night), ("players", "anon-a", night))
+        self.assertEqual(ticks.identity(other, night), ("players", "anon-b", night))
+        # A checkbox whatever the session; plain anon has none in any
+        self.assertIsNotNone(ticks.identity(member))
+        self.assertIsNone(ticks.identity(_unit("3", pc.MARK_PLAYER, "anon", 3), night))
+        # An add of that name is an add, saved like any other
+        add = ticks.identity(_unit("80@1", pc.MARK_ADD, "anon-a"), night)
+        self.assertEqual(add, ("enemies", "anon-a"))
+        self.assertEqual([ticks.saved(ident) for ident in (add, ("players", "@one"),
+                                                           ticks.identity(member, night))],
+                         [True, True, False])
+        ticked = ticks.Ticks()
+        ticked.session = night
+        self.assertTrue(ticked.set(member, True))
+        self.assertFalse(ticked.set(member, True))
+        self.assertTrue(ticked.set(named, True))
+        self.assertEqual((ticked.has(member), ticked.has(other), len(ticked)), (True, False, 2))
+        self.assertEqual(ticked.to_config(), {"players": ["@one"], "enemies": []})
+        self.assertEqual(ticked.enemy_names(), frozenset())
+        self.assertEqual(sorted(ticked.followed([member, other, named], False)), ["1", "3"])
+        # On another unit id in the session's next zone: the same player
+        self.assertTrue(ticked.has(_unit("9", pc.MARK_PLAYER, "anon-a", 2)))
+        # Another night's anon-a is someone else; a handle's tick goes on
+        ticked.session = next_night
+        self.assertEqual((ticked.has(member), ticked.has(named)), (False, True))
+        self.assertEqual(sorted(ticked.followed([member, named], False)), ["1"])
+        self.assertFalse(ticked.clear([member]))
+        # Back in the first session the tick is there still, and unticks
+        ticked.session = night
+        self.assertTrue(ticked.has(member))
+        self.assertTrue(ticked.clear([member, other]))
+        self.assertEqual((ticked.has(member), len(ticked)), (False, 1))
+
+    def test_a_tick_that_is_not_saved_is_not_counted_among_the_names_kept(self):
+        from gui import positions_canvas as pc
+        from gui.positions_ticks import KEPT, Ticks
+        member = _unit("3", pc.MARK_PLAYER, "anon-a", 3)
+        ticked = Ticks()
+        ticked.session = "261104200512"
+        ticked.set(member, True)
+        for n in range(KEPT):
+            ticked.set(_unit(str(n), pc.MARK_PLAYER, f"@p{n}", n), True)
+        # KEPT saved names and the member: none is dropped yet
+        self.assertEqual((len(ticked), len(ticked.to_config()["players"])), (KEPT + 1, KEPT))
+        self.assertTrue(ticked.has(_unit("0", pc.MARK_PLAYER, "@p0", 0)))
+        ticked.set(_unit("x", pc.MARK_PLAYER, "@late", 0), True)
+        # The oldest saved name goes, never the member's tick
+        self.assertFalse(ticked.has(_unit("0", pc.MARK_PLAYER, "@p0", 0)))
+        self.assertTrue(ticked.has(member))
+        self.assertEqual(len(ticked.to_config()["players"]), KEPT)
+        self.assertNotIn("anon-a", ticked.to_config()["players"])
 
     def test_no_two_of_the_first_slots_look_alike(self):
         """Eight hues and two strokes, or the colour-blind seven: 16 and 14
@@ -1364,6 +1428,88 @@ class TestPlayingAndTelling(TicksTestCase):
         from fight_reread import RereadEvent
         window.reread_done(RereadEvent("loaded", self.entry.locator, self.states))
         self.assertEqual(list(window.ticked()), [HEALER])
+
+
+# -------------------------------------------- an anonymous member (#308) --
+
+ANON_A, ANON_B = "6", "7"
+
+
+def lettered():
+    """test_positions_window_gui's session with two anonymous members of
+    the group, whom the engine names anon-a and anon-b, each with a state
+    in the fight."""
+    def anon(unit, session_id):
+        return (f'1100,UNIT_ADDED,{unit},PLAYER,F,{session_id},0,F,117,7,"","",0,50,3000,0,'
+                f'PLAYER_ALLY,T')
+    return merged(session(), [
+        anon(ANON_A, 60),
+        anon(ANON_B, 61),
+        effect(START + 600, state(ANON_A, x="0.4200", y="0.5200")),
+        effect(START + 700, state(ANON_B, x="0.4400", y="0.5400")),
+    ])
+
+
+class TestALetteredMember(TicksTestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        global _app
+        _app = _ensure_app()
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls.root = Path(cls._tmp.name)
+        cls.log, cls.path, cls.fights, cls.states = split_and_states(cls.root, lettered())
+        cls.entry = cls.fights[0]
+
+    def _names(self, window):
+        return {unit.key: unit.name for unit in window.scene().units}
+
+    def test_they_have_a_checkbox_and_the_tick_is_not_among_those_saved(self):
+        window = self._window(t=START + 3000, unit=HEALER)
+        names = self._names(window)
+        self.assertEqual((names[ANON_A], names[ANON_B]), ("anon-a", "anon-b"))
+        self.assertTrue(self.entry.session_stamp)
+        for key in (ANON_A, ANON_B):
+            self.assertTrue(window.model.tickable(window.model.row_of(key)), key)
+        told = self._told(window)
+        window.set_ticked(ANON_A, True)
+        window.set_ticked(DPS, True)
+        self.assertEqual(sorted(window.ticked()), sorted([ANON_A, DPS]))
+        self.assertTrue(self._checked(window, ANON_A))
+        self.assertFalse(self._checked(window, ANON_B))
+        self.assertEqual(told, [{"players": [], "enemies": []},
+                                {"players": ["@dps"], "enemies": []}])
+        # Untick everyone here unticks them as well
+        window.clear_ticks_action.trigger()
+        self.assertEqual(window.ticked(), {})
+        self.assertFalse(self._checked(window, ANON_A))
+
+    def test_the_tick_is_the_logging_sessions(self):
+        import copy
+
+        from fight_reread import RereadEvent
+        window = self._window(t=START + 3000, unit=HEALER)
+        window.set_ticked(ANON_A, True)
+        window.set_ticked(DPS, True)
+        # The same fight of another logging session: its anon-a is someone
+        # else, and the handle is who it was
+        other = copy.copy(self.entry)
+        other.session_stamp = "270101000000"
+        window.open(other, START + 3000, HEALER, dark=False)
+        window.reread_done(RereadEvent("loaded", other.locator, self.states))
+        self.assertEqual(self._names(window)[ANON_A], "anon-a")
+        self.assertEqual(list(window.ticked()), [DPS])
+        self.assertFalse(self._checked(window, ANON_A))
+        # Back in the session it was ticked in
+        window.open(self.entry, START + 3000, HEALER, dark=False)
+        window.reread_done(RereadEvent("loaded", self.entry.locator, self.states))
+        self.assertEqual(sorted(window.ticked()), sorted([ANON_A, DPS]))
+
+    def test_hide_names_leaves_the_lettered_name(self):
+        from gui.positions_window import NAME_COL
+        window = self._window(t=START + 3000, unit=HEALER, hide=True)
+        row = window.model.row_of(ANON_A)
+        self.assertEqual(window.model.data(window.model.index(row, NAME_COL)), "anon-a")
 
 
 if __name__ == "__main__":

@@ -15,9 +15,10 @@ count, since the log keeps no recap of them. Each name links to that death
 on the player window's Deaths tab (death_render.recap_href), with a hover
 that says when and to what. A player the fight's table does not list (the
 pane's Also died) is listed like any other, with no role. A player the log
-gives no name, 'anon', has its row's class beside it, and in the time dead
-line its role too, as the opener's line has (fight_render): several anons
-would read as one.
+gives no name, 'anon' or with a letter 'anon-a' (anon_names), has its row's
+class beside it, and in the time dead line its role too, as the opener's
+line has (fight_render): several anons would read as one, and a letter
+alone does not say who of the group it is.
 
 How long one death kept the player down is known in two cases, and given
 only in those. A player's only death in the fight lasted their time dead
@@ -58,6 +59,7 @@ copies, never sorted in place.
 import html
 from collections import Counter
 
+from anon_names import is_anon
 from gui.death_render import (
     _THEMES,
     ICON_PX,
@@ -69,7 +71,7 @@ from gui.death_render import (
 )
 from gui.name_mask import NO_MASK
 from gui.text_size import scaled_px
-from pull_outcome import ANON, WIPE, at_clock, clock, dead_ms_of
+from pull_outcome import WIPE, at_clock, clock, dead_ms_of
 
 # The page of a fight in which no one died, and of one in which only
 # companions did
@@ -131,9 +133,10 @@ def _dead_ms(entry, recap, unit_id, n, of, at_end):
 
 
 def _anon_html(name: str, row, theme: dict, e, role: bool) -> str:
-    """What follows an 'anon' to tell it from the others: its row's class,
-    and its role with *role*; '' for any other name (see the module)."""
-    if name != ANON or not row:
+    """What follows an 'anon', lettered or not, to tell it from the others:
+    its row's class, and its role with *role*; '' for any other name (see
+    the module)."""
+    if not is_anon(name) or not row:
         return ""
     bits = ([str(row.get("role") or "?")] if role else []) + [str(row.get("class_abbr") or "?")]
     return f" <span style='color:{theme['muted']}'>({e(', '.join(bits))})</span>"
@@ -351,7 +354,7 @@ def fight_deaths_tooltips(entry, names=None) -> dict[str, str]:
     for recap, unit_id, n, of in _deaths(entry):
         name = str(recap.get("name") or "unknown")
         row = rows.get(unit_id)
-        if name == ANON and row:
+        if is_anon(name) and row:
             name += f" ({row.get('role') or '?'}, {row.get('class_abbr') or '?'})"
         name = e(names.text(name))
         lines = [f"<b>{name}</b>: death {n} of {of}, at {at_clock(recap.get('time_ms'))}"]

@@ -74,7 +74,7 @@ class TestWhoIsHidden(unittest.TestCase):
         # caster in the penetration section, a strip interval's player
         self.assertTrue(mask.hides("@passerby"))
         # Never an enemy, a pet, an unknown or nothing
-        for name in ("Sharpfang", "Blastbones", "anon", "unknown", "", None):
+        for name in ("Sharpfang", "Blastbones", "anon", "anon-a", "anon-ab", "unknown", "", None):
             self.assertFalse(mask.hides(name), repr(name))
 
     def test_a_reviewed_log_written_by_a_friend_keeps_the_friend(self):
@@ -131,8 +131,11 @@ class TestWhoIsHidden(unittest.TestCase):
         self.assertTrue(mask.hides("@friend's Companion"))
         self.assertEqual(mask.text("@friend's Companion"), "@" + BLOCK * 6 + "'s Companion")
         self.assertEqual(mask.text("Nameless One's Companion"), BLOCK * 12 + "'s Companion")
-        # anon names nobody, however many anonymous players there are
+        # anon names nobody, however many anonymous players there are, and
+        # nor does an anonymous member's letter (#308)
         self.assertFalse(mask.hides("anon's Companion"))
+        self.assertFalse(mask.hides("anon-a's Companion"))
+        self.assertEqual(mask.text("anon-a's Companion"), "anon-a's Companion")
         hidden = mask.html("@friend's Companion", "#202124", 9.0)
         self.assertTrue(hidden.startswith("@<img"), hidden)
         self.assertTrue(hidden.endswith(">&#x27;s Companion"), hidden)
@@ -166,6 +169,8 @@ class TestWhoIsHidden(unittest.TestCase):
         self.assertEqual(mask.text_in("at @me, @friend · interrupted by @friend"),
                          f"at @me, {hidden} · interrupted by {hidden}")
         self.assertEqual(mask.text_in("@friend's Companion, anon"), f"{hidden}'s Companion, anon")
+        self.assertEqual(mask.text_in("healed by anon-a and @friend"),
+                         f"healed by anon-a and {hidden}")
         self.assertEqual(mask.text_in("took Sharpfang from Nameless One"),
                          f"took Sharpfang from {BLOCK * 12}")
         self.assertEqual(mask.text_in("Nameless Ones and My Char"), "Nameless Ones and My Char")
@@ -186,11 +191,14 @@ class TestWhoIsHidden(unittest.TestCase):
         entry = _entry()
         entry.player_names = [dict(p) for p in entry.players] + [
             {"name": "Shy One", "character": "Shy One", "is_local": False},
-            {"name": "anon", "character": "", "is_local": False}]
+            {"name": "anon", "character": "", "is_local": False},
+            {"name": "anon-b", "character": "", "is_local": False}]
         mask = NameMask.for_entry(entry, True)
         self.assertTrue(mask.hides("Shy One"))
         self.assertEqual(mask.text("Shy One"), BLOCK * 7)
         self.assertFalse(mask.hides("anon"))
+        self.assertFalse(mask.hides("anon-b"))
+        self.assertEqual(mask.text_in("anon-b took Sharpfang"), "anon-b took Sharpfang")
         self.assertFalse(mask.hides("@me"))
         self.assertTrue(mask.hides("@friend"))
         # The roster decides who is local too

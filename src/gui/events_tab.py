@@ -105,8 +105,9 @@ alike there.
 
 Who changed keeps the reader's moment: the other mode's rows from the
 selected row's time on. The player picked carries to the next fight as
-the DPS graph's legend ticks do, by legend_key (the handle, or an
-anonymous player's zone and unit id): a fight without them shows everyone,
+the DPS graph's legend ticks do, by legend_key (the handle, an anonymous
+group member's session and letter, or another anonymous player's zone and
+unit id): a fight without them shows everyone,
 and the next fight with them picks them again. A jump from another view
 keeps the mode, but a death's Events link for another player than the one
 picked goes back to everyone, whose rows hold that death. The player
@@ -156,7 +157,7 @@ import action_rows
 import event_rows
 from event_rows import CATEGORIES, DEFAULT_CATEGORIES, MORE, clock
 from gui.death_render import ICON_PX
-from gui.dps_graph import legend_key
+from gui.dps_graph import entry_legend_key
 from gui.fight_render import link_color
 from gui.icon_cache import IconCache
 from gui.keys import key_text, on_row_activated, sequence
@@ -758,13 +759,12 @@ class EventsPage(QWidget):
         everyone."""
         entry = self._entry
         listed = action_rows.players(entry) if getattr(entry, "casts", None) is not None else []
-        zone = str(getattr(entry, "zone_name", "") or "")
         if same:
             want = self._who
         else:
             want = next((str(p["unit_id"]) for p in listed
                          if self._who_carried is not None
-                         and legend_key(p, zone) == self._who_carried), None)
+                         and entry_legend_key(p, entry) == self._who_carried), None)
         self.who_picker.blockSignals(True)
         self.who_picker.clear()
         self.who_picker.addItem(EVERYONE, None)
@@ -799,8 +799,7 @@ class EventsPage(QWidget):
         self._who = self.who_picker.currentData()
         if chosen:
             p = action_rows.player_row(self._entry, self._who) if self._who is not None else None
-            self._who_carried = (legend_key(p, str(getattr(self._entry, "zone_name", "") or ""))
-                                 if p is not None else None)
+            self._who_carried = entry_legend_key(p, self._entry) if p is not None else None
         self._build_rows()
         self._refill(select)
         self._measure_columns()

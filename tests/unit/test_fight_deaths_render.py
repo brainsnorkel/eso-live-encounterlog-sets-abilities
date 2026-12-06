@@ -251,6 +251,25 @@ class TestFightDeathsPage(unittest.TestCase):
         self.assertIn("anon (T, DK) 20s", text)
         self.assertIn("anon (D, ARC) 19s", text)
 
+    def test_a_lettered_member_keeps_the_role_and_class_after_the_name(self):
+        """anon-a tells one from the other in the app; in a recap pasted
+        elsewhere the class says which of the group they are (#308)."""
+        entry = _entry()
+        entry.players += [_player("8", "anon-a", role="T", class_abbr="DK"),
+                          _player("9", "anon-b", role="D", class_abbr="ARC")]
+        entry.death_recaps += [_death("8", "anon-a", 100000, "Sharpfang", "Slap"),
+                               _death("9", "anon-b", 101000, "Sharpfang", "Slap")]
+        entry.time_dead.update({"8": 20000, "9": 19000})
+        page = self._render(entry)
+        self.assertEqual([row[2] for row in _cells(page)[-2:]], ["anon-a (DK)", "anon-b (ARC)"])
+        text = _text(page)
+        self.assertIn("anon-a (T, DK) 20s", text)
+        self.assertIn("anon-b (D, ARC) 19s", text)
+        from gui.fight_deaths_render import fight_deaths_tooltips
+        tips = fight_deaths_tooltips(entry)
+        self.assertIn("<b>anon-a (T, DK)</b>: death 1 of 1", tips["esolog:recap/8/1"])
+        self.assertIn("<b>anon-b (D, ARC)</b>: death 1 of 1", tips["esolog:recap/9/1"])
+
     def test_the_killing_abilitys_icon(self):
         class Icons:
             def has(self, stem):

@@ -44,6 +44,7 @@ from player_build import (build_fields, food_ids, has_restoration_staff, is_myth
                           is_two_handed, normal_set_name, race_name)
 from misfortunes import run_misfortunes
 from presence import line_replaces, present_share
+import anon_names
 import casts
 import companions
 import fight_blocks
@@ -273,6 +274,14 @@ class PlayerInfo:
         self.grouped: bool = False
         self.joined_at: int | None = None
         self.left_at: int | None = None
+        # The game's playerPerSessionId from UNIT_ADDED, theirs for the
+        # logging session; and for a player the log gives no name, the
+        # letter kept for them from when the log shows them grouped, with
+        # the session's letters it is one of, which say whether letters are
+        # shown yet (anon_names)
+        self.session_id: str = ""
+        self.anon_letter: str = ""
+        self.anon_book: anon_names.AnonLetters | None = None
         # The unit ids the player came back on in this fight (rule 3), the
         # latest of their unit ids, and whether a monster was given the
         # record's own unit id (rule 2)
@@ -396,14 +405,38 @@ class PlayerInfo:
             return not self.id_released
         return unit_id in self.alias_ids or unit_id in self.long_unit_ids
 
+    def is_anonymous(self) -> bool:
+        """Whether the log gives this player neither a handle nor a name."""
+        return (self.handle in (None, '""', '', '0')
+                and self.name in (None, '""', '', '0'))
+
     def get_display_name(self) -> str:
-        """Get the display name for this player (handle or 'anon')."""
+        """Get the display name for this player: the handle, else the
+        character's name, else 'anon', or an anonymous group member's
+        lettered name once letters are shown (anon_names)."""
         if self.handle and self.handle not in ['""', '', '0']:
             return self.handle
         elif self.name and self.name not in ['""', '', '0']:
             return self.name
         else:
-            return "anon"
+            return self.lettered_name() or anon_names.ANON
+
+    def kept_letter(self) -> str:
+        """The letter kept for this player while the log gives them no
+        name, shown or not (anon_names); '' for anyone else."""
+        return self.anon_letter if self.is_anonymous() else ""
+
+    def lettered_name(self) -> str:
+        """'anon-a' for an anonymous group member once their session shows
+        letters (anon_names); '' before that and for anyone else. Read
+        from the session's letters each time, so every reader has the name
+        as it is now and none keeps one from before the second member
+        came."""
+        book = self.anon_book
+        if book is None or not book.shown:
+            return ""
+        letter = self.kept_letter()
+        return anon_names.lettered(letter) if letter else ""
 
 def infer_player_role(player: PlayerInfo, player_damage: int = 0, player_healing: int = 0, skill_line_role: str = None,
                       restoration_staff: bool = False, tank_sign: str | None = None) -> str:
@@ -920,11 +953,13 @@ class CombatEncounter:
 
     def name_companions(self, owner_unit_id: str) -> None:
         """Name every companion of the player *owner_unit_id* after them,
-        "<handle>'s Companion" or "anon's Companion" (companions.shown_name):
+        "<handle>'s Companion", or "anon's Companion" or "anon-a's
+        Companion" as an anonymous owner reads (companions.shown_name):
         when the owner is known, and again when an anonymous owner is
-        named."""
+        named, by the log or by their letter (anon_names)."""
         owner = self.players.get(owner_unit_id)
-        name = companions.shown_name(owner.handle if owner is not None else None)
+        name = companions.shown_name(owner.handle if owner is not None else None,
+                                     owner.lettered_name() if owner is not None else "")
         for record in self.companions.values():
             if record.owner_unit_id != owner_unit_id:
                 continue
@@ -1312,6 +1347,9 @@ class ESOLogAnalyzer(ListenerMixin):
         # The character each handle was last seen on in this zone, which
         # tells a member back on another character (presence.py, rule 4)
         self._zone_characters: dict[str, str] = {}
+        # The letters of this logging session's anonymous group members
+        # (anon_names)
+        self.anon_letters = anon_names.AnonLetters()
         self.unit_id_to_handle: Dict[str, str] = {}  # unit_id -> handle
         
         # The per-fight buff/debuff timeline the fight pane's strip draws
@@ -1710,6 +1748,10 @@ class ESOLogAnalyzer(ListenerMixin):
                         added_player.grouped = len(entry.fields) > 15 and entry.fields[15] == "T"
                         if long_unit_id and long_unit_id != "0":
                             added_player.character_id = long_unit_id
+                        # Who they are for the logging session, and an
+                        # anonymous group member's letter (anon_names)
+                        added_player.session_id = entry.fields[3]
+                        self._letter_anon(added_player)
                     if returning is not None:
                         # Held dead, they are followed on the new unit id as
                         # the corpse they left as (issue #267)
@@ -1826,6 +1868,9 @@ class ESOLogAnalyzer(ListenerMixin):
                                                     champion_points=int(cp))
                 if len(entry.fields) > 10:
                     player.grouped = entry.fields[10] == "T"
+                # An anonymous player who joins the group has a letter from
+                # here on (anon_names)
+                self._letter_anon(player)
                 return
 
             # The owner can change after the unit was added: a pet that has
@@ -1923,6 +1968,37 @@ class ESOLogAnalyzer(ListenerMixin):
             slots.append(dict(self._ability_slot(bar.ultimate), werewolf=True, ultimate=True))
         fields['werewolf_bar_slots'] = slots
         return fields
+
+    def _letter_anon(self, player: PlayerInfo) -> None:
+        """Keep a letter for *player* when the log gives them no name and
+        shows them grouped with the logging player, and name them by it
+        once the session has shown a second such member (anon_names): from
+        then on every one of them in the zone reads with their letter, and
+        their companions after them. A player who holds a letter has it
+        again on every unit they are added as, grouped at that moment or
+        not: the flag can lag behind the unit after a zone change."""
+        if not player.is_anonymous():
+            return
+        letters = self.anon_letters
+        session_id = player.session_id
+        if not letters.held(session_id) and not (
+                player.grouped and session_id and session_id != "0"):
+            return
+        was_shown = letters.shown
+        before = player.lettered_name()
+        player.anon_letter = letters.give(session_id)
+        player.anon_book = letters
+        enc = self.current_encounter
+        if enc is None or not letters.shown:
+            return
+        # A companion's name is kept, not read from its owner each time:
+        # the second member seen renames the first one's as well
+        if not was_shown:
+            renamed = [each for each in enc.players.values() if each.kept_letter()]
+        else:
+            renamed = [player] if player.lettered_name() != before else []
+        for each in renamed:
+            enc.name_companions(each.unit_id)
 
     def _note_scribing_identity(self, unit_id: str, session_id: str, character_id: str):
         """Remember who a player unit is for the scribing tracker.
@@ -2860,6 +2936,9 @@ class ESOLogAnalyzer(ListenerMixin):
         self.scribing.reset()
         self.scribing_keys.clear()
         self._scribing_characters.clear()
+        # ... so the anonymous members' letters start again (anon_names),
+        # in a set of their own: the last session's players read as they did
+        self.anon_letters = anon_names.AnonLetters()
         self.werewolf.reset()
         self.casts.reset()
         self._built_casts = None
@@ -4041,6 +4120,7 @@ class ESOLogAnalyzer(ListenerMixin):
         recap = self.death_recap_recorder.note_death(dying_unit_id, died_ms, fields, cause=cause)
         recap['unit_id'] = player.unit_id
         recap['name'] = player.get_display_name()
+        recap['anon_letter'] = player.kept_letter()
         recap['time_ms'] = max(0, died_ms - fight_start)
         # The player's own casts, read again as the fight's entry is built
         # (_refresh_recap_casts)
@@ -4052,6 +4132,14 @@ class ESOLogAnalyzer(ListenerMixin):
         _insert_by_time(self.fight_death_recaps, recap)
 
         if late_entry is not None:
+            # The fight is listed, and nothing reads this death again with
+            # its rows: an anonymous member has the name their row has
+            # there, whatever a second member seen since would make it
+            # (anon_names)
+            if player.is_anonymous():
+                recap['name'] = next(
+                    (row['name'] for row in late_entry.players or ()
+                     if row.get('unit_id') == player.unit_id), recap['name'])
             late_entry.deaths += 1
             recaps = list(late_entry.death_recaps)
             _insert_by_time(recaps, recap)
@@ -4542,6 +4630,12 @@ class ESOLogAnalyzer(ListenerMixin):
         death soon after it, can be pruned by then. A death that joins the
         entry after it is built keeps the casts read as it was counted."""
         for recap, player, died_ms, times in self._recap_deaths:
+            # A death under an anonymous name reads as the fight's rows
+            # have the player: a second member seen since gave the first
+            # their letter, or the log has named them (anon_names)
+            if player.is_anonymous() or anon_names.is_anon(recap['name']):
+                recap['name'] = player.get_display_name()
+                recap['anon_letter'] = player.kept_letter()
             werewolf_bar = self._werewolf_fields(player, enc).get('werewolf_bar_slots')
             # The casts read now that the first read lacks, in the log's
             # order; then all by time, the log's order kept within a
@@ -4906,6 +5000,9 @@ class ESOLogAnalyzer(ListenerMixin):
                     self._resolve_timeline_name, companions=self.companion_accrual),
                 'skill_line_role': skill_line_role or '',
                 'unit_id': player.unit_id,
+                # The letter kept for an anonymous group member, shown in
+                # the name or not yet (anon_names); '' for anyone else
+                'anon_letter': player.kept_letter(),
                 'sets': player_sets,
                 'all_sets': all_sets,
                 'skill_lines': skill_lines,
