@@ -50,6 +50,43 @@ rule, player-fights / distinct characters in that survey:
   types of its two slots. The back bar under Oakensoul Ring (set 658; 55
   more player-fights) is skipped, since the ring forbids swapping, and a
   bar whose weapon the bundled table does not know is not judged.
+- **An arena weapon on a bar without its skill** (asked for by the
+  maintainer on 2026-12-06; 831 of 42,938 bars in the 423 split logs of
+  12 January to 6 December 2026, 9,753 fights counted once, 30 named
+  characters and 191 bars of anonymous players). Each arena's six
+  weapons (Dragonstar Arena, Maelstrom Arena, Blackrose Prison,
+  Vateshran Hollows, Infinite Archive; ARENA_WEAPONS) have a two-piece
+  bonus that works only through one skill of the weapon's line and its
+  morphs, as the bundled set text names it: Crushing Wall through Wall of
+  Elements, Void Bash through Power Bash. A set counts only while its bar
+  is the one in use, so the skill has to be on the bar holding the
+  weapon. The skill's morphs, elemental forms and ranks are one base
+  skill in the bundled weapon_skill_lines.json, from UESP's baseAbilityId
+  (Blockade of Fire and Unstable Wall of Storms are Wall of Elements); a
+  rank id the table lacks is matched by name. A bar is judged when the
+  set is at two pieces on it (a staff or two-hander is two, a set's
+  perfected and normal one-handers count together; one arena dagger
+  beside another set's is one piece and no bonus), the bar's skills were
+  logged, and it is not the back bar under Oakensoul Ring (1,040 bars).
+  A bar holding another weapon line's skill is left out (116 bars, mostly
+  a Maelstrom greatsword or staff logged on a bar of the other weapon's
+  skills, which reads as gear and bars that disagree); the wrong-weapon
+  rule names that skill when it can read the bar's weapon. So is a bar
+  whose weapons are of another line than the set's (a weapon-and-shield
+  set's one-handers dual wielded), where the skill cannot be cast at all,
+  and the rule is off when the bundled table holds no base skills, since
+  every bar would then read as lacking its skill. Of the bars judged,
+  41,991 held the skill (33,835 cast it in the fight). Most flagged:
+  Void Bash 203 of 959 bars, Merciless Charge 128 of 15,733, Destructive
+  Impact 105 of 185, Concentrated Force 89 of 2,034; 263 of the 831 are
+  the logging player's own. The premise was checked where the set leaves
+  a trace: Void Bash's Call of the Void (147747) never appeared in the 7
+  logs whose only wearers had no Power Bash, and appeared in 37 of the 41
+  with a wearer who slotted it. In 2 of the 831 the skill was on the
+  other bar, which the finding names, saying whether that bar's own copy
+  of the set gives it the bonus there. Judged per fight, no floor: the
+  build at combat start is the fact. Blackrose Prison's weapons are typed
+  as trial sets in the set data, so the list is by set id.
 - **Elemental Drain** (124 / 5: tanks 69, healers 50, DPS 5, all in
   trials), per player, the maintainer's decision. The finding states both
   morphs: Drain (ids 39095, 41559, 41563, 41567) applies Major Breach and
@@ -366,8 +403,8 @@ rule, player-fights / distinct characters in that survey:
 
 The lists a later rules text could lift out (the maintainer's separate
 issue) are module data: GROUP_SETS, GROUP_BUFF_SETS, PROC_SETS, SLAYER_SETS,
-STARS, ELEMENTAL_DRAIN_IDS, OAKENSOUL_SET_ID, the taunt and pull tables,
-the weapon lines table. The checks themselves are code.
+STARS, ARENA_WEAPONS, ELEMENTAL_DRAIN_IDS, OAKENSOUL_SET_ID, the taunt and
+pull tables, the weapon lines table. The checks themselves are code.
 """
 
 import json
@@ -443,6 +480,74 @@ SLAYER_SETS = {
     "767": "Slivers of the Null Arca", "772": "Perfected Slivers of the Null Arca",
     "814": "Harmony in Chaos", "821": "Perfected Harmony in Chaos",
     "815": "Kazpian's Cruel Signet", "820": "Perfected Kazpian's Cruel Signet",
+}
+
+
+class ArenaWeapon(NamedTuple):
+    name: str  # the set's name, when the set data cannot name it
+    arena: str  # where it drops, for the finding
+    line: str  # its weapon skill line (WEAPON_LINES)
+    skill: str  # the base skill its bonus works through, as the bundled table's 'base'
+
+
+# The arena weapons by set id, normal and perfected (the bundled set text,
+# data/sets/bonuses_en.json): the five arenas' six weapons each, one per
+# weapon line, whose bonus at two pieces works only through one skill of
+# that line and its morphs. Blackrose Prison's are typed as trial sets in
+# the set data, so the list is by id, not by type
+ARENA_WEAPON_PIECES = 2
+ARENA_WEAPONS: dict[str, ArenaWeapon] = {}
+_ARENA_WEAPON_ROWS = {  # normal id, perfected id, set, weapon line, skill
+    "Dragonstar Arena": (
+        ("313", "528", "Titanic Cleave", "Two Handed", "Cleave"),
+        ("314", "529", "Puncturing Remedy", "One Hand and Shield", "Puncture"),
+        ("315", "530", "Stinging Slashes", "Dual Wield", "Twin Slashes"),
+        ("316", "531", "Caustic Arrow", "Bow", "Poison Arrow"),
+        ("317", "532", "Destructive Impact", "Destruction Staff", "Destructive Touch"),
+        ("318", "533", "Grand Rejuvenation", "Restoration Staff", "Grand Healing"),
+    ),
+    "Maelstrom Arena": (
+        ("369", "522", "Merciless Charge", "Two Handed", "Critical Charge"),
+        ("370", "523", "Rampaging Slash", "One Hand and Shield", "Low Slash"),
+        ("371", "524", "Cruel Flurry", "Dual Wield", "Flurry"),
+        ("372", "525", "Thunderous Volley", "Bow", "Volley"),
+        ("373", "526", "Crushing Wall", "Destruction Staff", "Wall of Elements"),
+        ("374", "527", "Precise Regeneration", "Restoration Staff", "Regeneration"),
+    ),
+    "Blackrose Prison": (
+        ("363", "357", "Disciplined Slash", "Two Handed", "Reverse Slash"),
+        ("364", "358", "Defensive Position", "One Hand and Shield", "Defensive Posture"),
+        ("365", "359", "Chaotic Whirlwind", "Dual Wield", "Whirlwind"),
+        ("366", "360", "Piercing Spray", "Bow", "Arrow Spray"),
+        ("367", "361", "Concentrated Force", "Destruction Staff", "Force Shock"),
+        ("368", "362", "Timeless Blessing", "Restoration Staff", "Blessing of Protection"),
+    ),
+    "Vateshran Hollows": (
+        ("412", "424", "Radial Uppercut", "Two Handed", "Uppercut"),
+        ("411", "423", "Gallant Charge", "One Hand and Shield", "Shield Charge"),
+        ("413", "425", "Spectral Cloak", "Dual Wield", "Blade Cloak"),
+        ("414", "426", "Virulent Shot", "Bow", "Scatter Shot"),
+        ("415", "427", "Wild Impulse", "Destruction Staff", "Impulse"),
+        ("416", "428", "Mender's Ward", "Restoration Staff", "Steadfast Ward"),
+    ),
+    "Infinite Archive": (
+        ("559", "565", "Frenzied Momentum", "Two Handed", "Momentum"),
+        ("558", "564", "Void Bash", "One Hand and Shield", "Power Bash"),
+        ("557", "563", "Executioner's Blade", "Dual Wield", "Hidden Blade"),
+        ("560", "566", "Point-Blank Snipe", "Bow", "Snipe"),
+        ("561", "567", "Wrath of Elements", "Destruction Staff", "Weakness to Elements"),
+        ("562", "568", "Force Overflow", "Restoration Staff", "Force Siphon"),
+    ),
+}
+for _arena, _rows in _ARENA_WEAPON_ROWS.items():
+    for _normal, _perfected, _name, _line, _skill in _rows:
+        ARENA_WEAPONS[_normal] = ArenaWeapon(_name, _arena, _line, _skill)
+        ARENA_WEAPONS[_perfected] = ArenaWeapon("Perfected " + _name, _arena, _line, _skill)
+# How the finding names each line's arena weapon
+ARENA_WEAPON_NOUNS = {
+    "Two Handed": "two-handed weapon", "One Hand and Shield": "one-hand weapon and shield",
+    "Dual Wield": "dual wield weapon", "Bow": "bow",
+    "Destruction Staff": "destruction staff", "Restoration Staff": "restoration staff",
 }
 
 # Taunts and pulls, by the ids a bar can carry (UESP playerSkills for every
@@ -633,6 +738,17 @@ ONE_BAR_DETAIL = (
 PROC_DETAIL = (
     "The {bonus} of {set} fires when {trigger}; this player's {effect} never appeared "
     "this session, so the set is dead weight until that changes.")
+ARENA_TITLE = "{set} on the {bar} bar without {skill}"
+ARENA_DETAIL = (
+    "{set} is the {arena} {weapon}, and its bonus works only through {skill} or one of its "
+    "morphs. A weapon's set counts only while its bar is the one in use, so the skill has to "
+    "be on the {bar} bar with the weapon{elsewhere}.{outcome}")
+ARENA_ELSEWHERE = "; {slotted} is on the {other} bar, where the set is not active"
+ARENA_OUTCOME = " As slotted, the set's two-piece bonus does nothing."
+# The other bar holds the skill and a copy of the set of its own
+ARENA_ELSEWHERE_COPY = (
+    "; {slotted} is on the {other} bar, whose own copy of the set gives it the bonus there")
+ARENA_OUTCOME_COPY = " The {bar} bar's copy adds nothing."
 TANK_TITLE = "Tank with no taunt or pull on either bar"
 # What the two tank rules looked for on the bars, as both findings say it
 _NO_TAUNT_OR_PULL = (
@@ -790,6 +906,52 @@ def skill_line_of_slot(slot: dict, table: Optional[Dict[str, dict]] = None) -> s
     if icon.startswith(GRIMOIRE_ICON_PREFIX):
         return GRIMOIRE_LINES.get(GRIMOIRES.get(icon, ""), "")
     return ""
+
+
+@lru_cache(maxsize=1)
+def _bundled_bases_by_name() -> dict[str, str]:
+    """Skill name -> its base skill's name, from the bundled table."""
+    return {str(v.get("name") or ""): str(v.get("base") or "")
+            for v in _bundled_weapon_skills().values() if v.get("name")}
+
+
+def _bases_known(table: dict[str, dict] | None = None) -> bool:
+    """Whether the weapon skill table (*table*, else the bundled one) holds
+    base skills: one that cannot be read, or that predates the field, would
+    make every bar read as lacking its arena weapon's skill."""
+    known = _bundled_weapon_skills() if table is None else table
+    return any(entry.get("base") for entry in known.values())
+
+
+def skill_base_of_slot(slot: dict, table: dict[str, dict] | None = None) -> str:
+    """The base weapon skill a bar slot's skill morphs from ('Wall of
+    Elements' for Blockade of Fire), '' for a skill the table does not
+    know. By id first, then by the slot's name for a rank id the table
+    lacks. *table* overrides the bundled one; tests use it."""
+    known = _bundled_weapon_skills() if table is None else table
+    entry = known.get(str(slot.get("id", "")))
+    if entry:
+        return str(entry.get("base") or "")
+    name = str(slot.get("name") or "")
+    if table is None:
+        return _bundled_bases_by_name().get(name, "")
+    return next((str(v.get("base") or "") for v in table.values() if v.get("name") == name), "")
+
+
+def arena_weapons_on_bars(gear: dict[str, list[str]]) -> list[tuple[str, str]]:
+    """(bar, set id) for each arena weapon set (ARENA_WEAPONS) at two
+    pieces on a bar, a set's perfected and normal pieces counted together
+    (player_build.family_counts) under the normal version's id when both
+    are worn. An arena set is weapons only, so its count on a bar is that
+    bar's own weapons."""
+    found = []
+    for set_id, (front, back) in sorted(family_counts(gear or {}).items()):
+        if set_id not in ARENA_WEAPONS:
+            continue
+        for bar, count in (("front", front), ("back", back)):
+            if (count or 0) >= ARENA_WEAPON_PIECES:
+                found.append((bar, set_id))
+    return found
 
 
 def bar_weapon_line(gear: Dict[str, List[str]], main_slot: str, off_slot: str,
@@ -1210,8 +1372,8 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
     glyph, heavy armor on a DPS who has not taunted, no Minor Slayer on a
     DPS in a veteran trial group, a tank with no taunt or pull or else the
     question whether a player who reads as one is a tank at all, weapon
-    skill on the wrong bar, Elemental Drain, a group set on one bar; in
-    that order.
+    skill on the wrong bar, an arena weapon on a bar without its skill,
+    Elemental Drain, a group set on one bar; in that order.
 
     *gear* is slot -> the item's eleven log fields, the bar slots the
     engine's {'id', 'name', 'icon'} dicts, *role* the app's 'T', 'H' or
@@ -1311,6 +1473,47 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
                     "wrong-weapon", f"{name} cannot be cast from the {bar} bar",
                     WRONG_WEAPON_DETAIL.format(skill=name, line=skill_line, bar=bar, held=held),
                     skill=name))
+
+    # An arena weapon on a bar without the skill its bonus works through
+    # (see the module notes): judged on a logged bar the player can swap
+    # to, holding the set's own weapon line, with no skill of another line
+    # on it; never without the skill table's base skills, or every bar
+    # would read as lacking its skill
+    bar_slots = {"front": front_slots or [], "back": back_slots or []}
+    bar_hands = {bar: (main_slot, off_slot) for bar, main_slot, off_slot in BARS}
+    on_bars = arena_weapons_on_bars(gear) if _bases_known(skills) else []
+    for bar, set_id in on_bars:
+        weapon = ARENA_WEAPONS[set_id]
+        slots = bar_slots[bar]
+        if not slots or (bar == "back" and oakensoul):
+            continue
+        held_line = bar_weapon_line(gear, *bar_hands[bar], types)[0]
+        if held_line and held_line != weapon.line:
+            continue  # a weapon-and-shield set's one-handers dual wielded
+        if any(skill_base_of_slot(slot, skills) == weapon.skill for slot in slots):
+            continue
+        if any(skill_line_of_slot(slot, skills) not in ("", weapon.line) for slot in slots):
+            continue
+        other = "back" if bar == "front" else "front"
+        there = next((slot for slot in bar_slots[other]
+                      if skill_base_of_slot(slot, skills) == weapon.skill), None)
+        elsewhere, outcome = "", ARENA_OUTCOME
+        if there:
+            # The other bar may hold a copy of the set of its own, which
+            # gives the skill its bonus there
+            slotted = str(there.get("name") or weapon.skill)
+            if (other, set_id) in on_bars:
+                elsewhere = ARENA_ELSEWHERE_COPY.format(slotted=slotted, other=other)
+                outcome = ARENA_OUTCOME_COPY.format(bar=bar)
+            else:
+                elsewhere = ARENA_ELSEWHERE.format(slotted=slotted, other=other)
+        name = (set_name_of(set_id) if set_name_of else None) or weapon.name
+        findings.append(_finding(
+            "arena-weapon-skill", ARENA_TITLE.format(set=name, bar=bar, skill=weapon.skill),
+            ARENA_DETAIL.format(set=name, arena=weapon.arena,
+                                weapon=ARENA_WEAPON_NOUNS[weapon.line], skill=weapon.skill,
+                                bar=bar, elsewhere=elsewhere, outcome=outcome),
+            set_name=name, skill=weapon.skill))
 
     for (bar, _main_slot, _off_slot), slots in zip(BARS, (front_slots, back_slots)):
         if any(str(slot.get("id", "")) in ELEMENTAL_DRAIN_IDS for slot in slots or []):

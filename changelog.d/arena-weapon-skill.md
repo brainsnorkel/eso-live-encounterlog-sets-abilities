@@ -1,0 +1,2 @@
+### Added
+- **Build issue: an arena weapon on a bar without its skill.** A Maelstrom, Dragonstar, Blackrose Prison, Vateshran or Infinite Archive weapon whose bar holds neither the skill its bonus works through nor a morph of it (Crushing Wall without Wall of Elements, Void Bash without Power Bash) gets an ⓘ finding. The set is active only while its bar is in use, so the skill has to be on that bar; the finding says so when the skill sits on the other bar
