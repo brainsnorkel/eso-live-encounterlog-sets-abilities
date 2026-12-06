@@ -2863,7 +2863,7 @@ it has to have been hit.
 
 ### AppConfig.reload
 
-*[src/app_config.py:138](../src/app_config.py#L138)*
+*[src/app_config.py:144](../src/app_config.py#L144)*
 
 Read the file over DEFAULTS. A rules text saved before the uptime
 line's group buffs and taunt became rules (tracking.version absent,
@@ -4672,7 +4672,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1784](../src/gui/main_window.py#L1784)*
+*[src/gui/main_window.py:1790](../src/gui/main_window.py#L1790)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -5495,7 +5495,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1402](../src/gui/main_window.py#L1402)*
+*[src/gui/main_window.py:1408](../src/gui/main_window.py#L1408)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -5554,13 +5554,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3347](../src/gui/main_window.py#L3347)*
+*[src/gui/main_window.py:3369](../src/gui/main_window.py#L3369)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1223](../src/gui/main_window.py#L1223)*
+*[src/gui/main_window.py:1229](../src/gui/main_window.py#L1229)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -5947,6 +5947,49 @@ when they come. The canvas's description ends with the trail drawn and the
 view ('Trail: 3's last 10 s. View follows the group. Zoomed in 2.0x'), and
 says why there is none when no unit is selected.
 
+Ticks (#302, positions_ticks has the rules). The first cell of a row is a
+checkbox: a ticked unit has its trail in a colour of its own, at Show's
+length, and its name beside its mark, whoever is selected, held still or
+played. The checkbox is in the number's cell, before the unit's picture,
+and no column of its own: the table has no width to give at 200% text.
+Ticked, the picture in that cell takes the trail's colour, so the table is
+the picture's legend. On a selected row every picture is the highlighted
+text's colour where the style fills the row with the highlight (Fusion),
+and keeps its own where the style only washes it (windows11, the installed
+look: a pale grey on which the highlighted text's white did not show);
+selected_ink asks the style, by painting a selected cell and reading it.
+That style also lays a cell with a checkbox out wider than the size it
+hints, so the number's column is widened by what the text's room is short
+(_fit_number). Players and bosses have rows already. An add has none,
+a pull has a hundred of them, so the reader picks one on the picture: the
+selected add has a row, after the bosses, while it is selected, and keeps
+it once ticked. A tick is by name, so a ticked add's rows are the units
+of its name there at the moment (add_rows, as boss_rows gives a boss's);
+with none there, one row stays for the name, so it can always be
+unticked, unless a boss has the name, whose row does. The rows therefore
+change as adds come and go: only the rows that left go and only the ones
+that came come, with no reset (set_units), so the view keeps its hold on
+the others, and a frame of playback that describes selects the selected
+row again when they did: a single-selection view selects the neighbour of
+a current row that is removed, which is never taken for the reader's
+choice, and scrolls to a new current row, so the table is put back where
+the reader had it. Such a row fits no column again, which made the
+columns jump at each click on an add and dropped the widths the reader
+had dragged: only the name's column grows, once a name (_fit_adds). A
+tick does not scroll the table either: the checkbox clicked is seldom the
+selected row's. A press on a checkbox ticks and selects nothing: the
+delegate takes the press and the release, and _MomentTable leaves out a
+move between them, which the view would take for a drag across rows.
+Space is play and pause in the table, so a tick takes the mouse or
+Ctrl+T, which ticks the selected unit from anywhere in the window, a
+modified key as the window's others are. Show's last item unticks every
+unit of the fight shown; names ticked in other fights stay. The window
+tells the main window of each change (ticks_changed), which saves it: the
+window holds no settings. With the trail off a ticked unit keeps its name
+and its mark of its own. The canvas's description lists whose trails are
+drawn ('Trails: 1's, Lord Falgravn's and 3's last 10 s'), a player by
+number, never by name.
+
 What it draws comes from two places. The fight entry gives the numbers,
 the roles and the deaths: a player's number is the place of their row in
 the fight table (companion rows skipped), worked out afresh each time the
@@ -6170,12 +6213,35 @@ where marks may stand. The badges and the selected unit's label keep off
 the trail's newest TRAIL_HEAD_RADII radii where the canvas has room, as
 they keep off the marks and the notes.
 
+Ticked units (#302, positions_ticks). The window hands the canvas the
+units the reader follows, each with a colour and a stroke (set_followed).
+Such a unit has its trail whoever is selected, in its colour, over Every
+player's grey and under the selected unit's; its name beside its mark, as
+the selected unit has, with a bar of the trail's colour down the label's
+left edge (the name stays in the ink: six of the eight hues are under
+4.5:1 on the light canvas as text, the amber 2.2:1); and, a player, a mark
+of its own, never a place in a pile, since the reader asked to see that
+one. Its mark is drawn over the others of its kind, and under the kinds
+drawn over that kind: a ticked boss stays under the players who stand on
+it, whose marks and clicks its hexagon would take. Selected as well, it
+keeps its colour: a tick is a colour, whoever is
+selected. The double stroke is the trail again down its middle, DOUBLE_GAP
+of its width, in the canvas's colour, over all but its oldest, thinnest
+stretch (the last quarter of a 10 s trail, what is over 22 s old of the
+whole fight's), which is one line as any trail's is, and only where the
+trail is a solid line: the second pass is solid, and would rub out what
+lies between a gap's dashes. A ticked boss's name,
+drawn beside it already, takes the bar. A ticked add is drawn though Show
+leaves adds out (build_scene's *kept*): the tick is the narrower choice,
+and with adds off the picture then shows the few the reader follows.
+
 Piles. A group stands close, and a marker's radius grows with the text
 size (it must hold '12') while the canvas does not, so numbered players
 whose markers overlap by over a quarter (closer than PILE_SHARE radii)
 are drawn as one badge that lists them: each member's shape and number
 with a short bar of its health, at their mean place, with a dashed line to
-it when the badge had to move. The selected player is never piled. Over
+it when the badge had to move. The selected player is never piled, nor a
+ticked one. Over
 six boss fights this gathered 2 to 61% of the players' seconds at 100%
 text (Chimera's split the most) and 32 to 90% at 200%, where unpiled
 numbers covered each other (the study's critique counted 18 to 82% piled
@@ -6347,9 +6413,61 @@ moves with it, so a pan is seen as one. A box round the moment is fitted
 as the whole fight's is (positions_canvas.box_of) to the places sampled
 once a second, so a lone unit far off is pinned to the edge, not followed.
 
+### src/gui/positions_ticks.py
+
+*[src/gui/positions_ticks.py:1](../src/gui/positions_ticks.py#L1)*
+
+The ticked units of the positions window (issue #302): the players, bosses
+and adds the reader follows, each drawn with its trail in a colour of its
+own and its name beside its mark, paused or played.
+
+Design: A tick is kept by name, not by unit: a player's as the fight names
+them, a boss's or an add's name. A unit's id is the fight's own, and the
+ticks are saved in the settings and last from one start of the app to the
+next (decided for #302), so the two tanks ticked on one pull are ticked on
+the next, and a boss the game removes and adds again (Z'Maja between her
+phases, three units in one pull) stays ticked through all of them. The
+cost is that every add of a ticked name is ticked: tick one Reef Guardian
+and each of them has a trail. A boss and an add share the one kind of
+name, so a ticked boss's add of the same name is ticked with it (Lord
+Falgravn is both in his fight). A player the log gives no name (the engine's
+'anon') and a unit with no name cannot be ticked: the name would tick
+others too.
+
+Which units. Players and bosses, the rows the table has; and any add the
+reader picks on the picture, which has a row while it is selected and
+keeps it once ticked. The log marks a boss and nothing between a boss and
+an add, so no rule here guesses what a miniboss is (decided for #302).
+Pets, companions and the units the log never announced are not ticked.
+
+Colours. Each ticked name in a fight takes a slot, and a slot a hue of the
+DPS graph's set (gui.dps_graph: eight hues, or Settings' colour-blind
+seven), so the picture and the graph speak one palette. A name keeps its
+slot for the app run where it can: unticking one leaves the others'
+colours alone, and the next tick takes the lowest slot free among the
+names in the fight shown. Two names that meet in a later fight with the
+same slot are told apart again, the earlier tick keeping its own.
+
+A second stroke, never dashes. The DPS graph tells lines of one hue apart
+by their dashes. A trail's dashes and dots already say that the log said
+nothing of the unit for a while (#246), so here the second stroke is a
+double line, the trail drawn again down its middle in the canvas's own
+colour: past the hues a slot repeats its hue doubled, and with the
+colour-blind set every second slot is doubled, so two neighbours differ in
+shape as well as hue (seven hues and two strokes: no two of the first 14
+alike). Hue is never the only cue: each ticked unit's name stands beside
+its mark, where its trail ends, with a bar of the trail's colour, and its
+row's picture in the table has it. That matters for the default set: as
+lines on the canvas three of its hues are under 3:1 in the light theme
+(amber 2.2, pink 2.7, teal 2.8 on white) and one in the dark (green 2.8),
+as they are on the graph; the colour-blind set's are all 3:1 or more.
+
+It holds no Qt object but the colours it hands out, and no reference to
+the window.
+
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2723](../src/gui/main_window.py#L2723)*
+*[src/gui/main_window.py:2729](../src/gui/main_window.py#L2729)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
