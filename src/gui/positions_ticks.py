@@ -16,6 +16,14 @@ Falgravn is both in his fight). A player the log gives no name (the engine's
 'anon') and a unit with no name cannot be ticked: the name would tick
 others too.
 
+An anonymous group member with a letter (anon_names, issue #308) can be:
+anon-a is one player. The letter is theirs for the logging session only,
+so the tick is kept with the session's stamp, follows them through its
+zones and fights, and is never written to the settings, where it would
+tick whoever is anon-a another night (decided for #308). It lasts the app
+run. A fight listed while they were the session's only anonymous member
+names them 'anon', and there they have no checkbox.
+
 Which units. Players and bosses, the rows the table has; and any add the
 reader picks on the picture, which has a row while it is selected and
 keeps it once ticked. The log marks a boss and nothing between a boss and
@@ -55,7 +63,7 @@ from typing import NamedTuple
 
 from PySide6.QtGui import QColor
 
-from companions import ANON
+from anon_names import has_letter, is_anon
 from gui.dps_graph import COLORBLIND_SERIES_COLORS, SERIES_COLORS, series_color
 from gui.positions_canvas import MARK_ADD, MARK_BOSS, MARK_LOOSE, MARK_PLAYER
 
@@ -79,14 +87,24 @@ class Follow(NamedTuple):
     slot: int
 
 
-def identity(unit) -> tuple | None:
+def identity(unit, session: str = "") -> tuple | None:
     """What a tick of *unit* (a positions_canvas.UnitAt) is kept by: (kind,
-    name); None for a unit that cannot be ticked (see the module)."""
+    name), and for an anonymous member with a letter (kind, name,
+    *session*), the stamp of the fight's logging session; None for a unit
+    that cannot be ticked (see the module)."""
     kind = _KINDS.get(unit.mark)
     name = str(unit.name or "").strip()
-    if kind is None or not name or (kind == PLAYERS and name == ANON):
+    if kind is None or not name:
         return None
+    if kind == PLAYERS and is_anon(name):
+        return (kind, name, str(session or "")) if has_letter(name) else None
     return kind, name
+
+
+def saved(ident: tuple) -> bool:
+    """Whether a tick kept by *ident* goes to the settings: every one but
+    an anonymous member's, which is the logging session's."""
+    return len(ident) == 2
 
 
 def hues(dark: bool, colorblind: bool) -> int:
@@ -137,13 +155,16 @@ def _names(value) -> list:
 
 class Ticks:
     """The ticked names, in the order they were ticked, and the slots they
-    hold for the app run."""
+    hold for the app run. *session* is the stamp of the logging session of
+    the fight shown, which the window sets: an anonymous member's tick is
+    kept with it."""
 
     def __init__(self, players=(), enemies=()):
         self._order = ([(PLAYERS, name) for name in _names(players)]
                        + [(ENEMIES, name) for name in _names(enemies)])
         self._set = set(self._order)
         self._slots: dict = {}
+        self.session = ""
 
     @classmethod
     def from_config(cls, stored) -> Ticks:
@@ -154,8 +175,9 @@ class Ticks:
 
     def to_config(self) -> dict:
         """The settings' value: each kind's names in tick order, the
-        newest KEPT of them."""
-        return {kind: [name for of, name in self._order if of == kind][-KEPT:]
+        newest KEPT of them; never an anonymous member's (saved)."""
+        return {kind: [ident[1] for ident in self._order
+                       if ident[0] == kind and saved(ident)][-KEPT:]
                 for kind in (PLAYERS, ENEMIES)}
 
     def __len__(self) -> int:
@@ -163,12 +185,12 @@ class Ticks:
 
     def has(self, unit) -> bool:
         """Whether *unit* is ticked."""
-        return identity(unit) in self._set
+        return identity(unit, self.session) in self._set
 
     def set(self, unit, on: bool) -> bool:
         """Tick or untick *unit*; whether anything changed. A unit that
         cannot be ticked changes nothing."""
-        ident = identity(unit)
+        ident = identity(unit, self.session)
         if ident is None or (ident in self._set) == bool(on):
             return False
         if on:
@@ -189,11 +211,12 @@ class Ticks:
         return changed
 
     def _trim(self) -> None:
-        """No more than KEPT names of a kind: the oldest go."""
+        """No more than KEPT saved names of a kind: the oldest go."""
         for kind in (PLAYERS, ENEMIES):
-            over = sum(1 for of, _name in self._order if of == kind) - KEPT
+            kept = [ident for ident in self._order if ident[0] == kind and saved(ident)]
+            over = len(kept) - KEPT
             while over > 0:
-                gone = next(ident for ident in self._order if ident[0] == kind)
+                gone = kept.pop(0)
                 self._order.remove(gone)
                 self._set.discard(gone)
                 self._slots.pop(gone, None)
@@ -201,7 +224,7 @@ class Ticks:
 
     def enemy_names(self) -> frozenset:
         """The ticked bosses' and adds' names."""
-        return frozenset(name for kind, name in self._order if kind == ENEMIES)
+        return frozenset(ident[1] for ident in self._order if ident[0] == ENEMIES)
 
     def followed(self, units, dark: bool, colorblind: bool = False) -> dict:
         """Selection key -> Follow for each ticked one of *units* (every
@@ -210,7 +233,7 @@ class Ticks:
         told apart (assign_slots)."""
         idents = {}
         for unit in units:
-            ident = identity(unit)
+            ident = identity(unit, self.session)
             if ident in self._set:
                 idents[unit.key] = ident
         if not idents:

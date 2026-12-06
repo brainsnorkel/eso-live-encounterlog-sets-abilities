@@ -104,8 +104,9 @@ damage). When a monster acted before anyone hit or taunted an enemy, a
 first line says whom it went for and a second who hit first. The line
 follows the pane's text size, as 'Also died' does, and comes before it.
 Every player's name in it goes through the Hide names mask, and a name
-that picks out no single row ('anon', or a hidden name) is followed by the
-row's role and class; the plain-text copy ends with the same lines.
+that does not say who of the group it is ('anon', a lettered 'anon-a', or
+a hidden name) is followed by the row's role and class; the plain-text
+copy ends with the same lines.
 """
 
 import html
@@ -115,6 +116,7 @@ from typing import List, Optional, Tuple
 
 import set_text
 from ability_icons import slugify
+from anon_names import is_anon
 from eso_sets import likely_masteries, masteries_never_logged
 from fight_opener import PlayerName, opener_parts
 from gear_set_database import gear_set_db
@@ -127,7 +129,7 @@ from gui.death_render import (
     deaths_by_unit,
     positions_known,
 )
-from gui.name_mask import ANON, NO_MASK
+from gui.name_mask import NO_MASK
 from gui.text_size import scaled_px
 from pen_crit import cap_shares
 from player_build import gear_of_rows, normal_set_name, piece_counts
@@ -2103,8 +2105,9 @@ def render_html(entry, detailed: bool, dark: bool = False,
 
 def _opener_name_shows_row(part: PlayerName, names) -> bool:
     """Whether a name in the opener line needs its row's role and class:
-    one that picks out no single row ('anon', or a name the mask hides)."""
-    return bool(part.role_class) and (part.name == ANON or names.hides(part.name))
+    an anonymous player's, lettered or not (anon_names), or a name the
+    mask hides."""
+    return bool(part.role_class) and (is_anon(part.name) or names.hides(part.name))
 
 
 def opener_html(parts, names, color: str, base_pt: float) -> str:

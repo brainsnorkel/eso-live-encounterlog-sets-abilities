@@ -34,9 +34,10 @@ from boss_units import is_fight_boss
 from build_issues import (
     GROUP_BUFF_EFFECT_IDS, GROUP_BUFF_SET_OF_EFFECT, STAR_PROC_IDS, BreachRow, BuildIssueTracker,
     CrusherRow,
-    GroupBuffCredit, PROC_EFFECT_IDS,
+    GroupBuffCredit, PROC_EFFECT_IDS, TANK_ARMOR, TANK_TOOLS,
     fired_proc_sets, food_findings, group_buff_sets_worn, group_buff_shares, stars_slotted,
-    structural_findings, tank_breach_findings, tank_crusher_findings, worn_proc_sets,
+    structural_findings, tank_breach_findings, tank_crusher_findings,
+    tank_sign as build_tank_sign, worn_proc_sets,
 )
 from group_issues import (MAJOR_COURAGE, MAJOR_COURAGE_IDS, GroupFight, GroupMember,
                           group_findings, tank_says_crusher)
@@ -45,6 +46,7 @@ from player_build import (build_fields, food_ids, has_restoration_staff, is_myth
                           is_two_handed, normal_set_name, race_name)
 from misfortunes import run_misfortunes
 from presence import line_replaces, present_share
+import anon_names
 import casts
 import companions
 import fight_blocks
@@ -274,6 +276,14 @@ class PlayerInfo:
         self.grouped: bool = False
         self.joined_at: int | None = None
         self.left_at: int | None = None
+        # The game's playerPerSessionId from UNIT_ADDED, theirs for the
+        # logging session; and for a player the log gives no name, the
+        # letter kept for them from when the log shows them grouped, with
+        # the session's letters it is one of, which say whether letters are
+        # shown yet (anon_names)
+        self.session_id: str = ""
+        self.anon_letter: str = ""
+        self.anon_book: anon_names.AnonLetters | None = None
         # The unit ids the player came back on in this fight (rule 3), the
         # latest of their unit ids, and whether a monster was given the
         # record's own unit id (rule 2)
@@ -397,23 +407,134 @@ class PlayerInfo:
             return not self.id_released
         return unit_id in self.alias_ids or unit_id in self.long_unit_ids
 
+    def is_anonymous(self) -> bool:
+        """Whether the log gives this player neither a handle nor a name."""
+        return (self.handle in (None, '""', '', '0')
+                and self.name in (None, '""', '', '0'))
+
     def get_display_name(self) -> str:
-        """Get the display name for this player (handle or 'anon')."""
+        """Get the display name for this player: the handle, else the
+        character's name, else 'anon', or an anonymous group member's
+        lettered name once letters are shown (anon_names)."""
         if self.handle and self.handle not in ['""', '', '0']:
             return self.handle
         elif self.name and self.name not in ['""', '', '0']:
             return self.name
         else:
-            return "anon"
+            return self.lettered_name() or anon_names.ANON
+
+    def kept_letter(self) -> str:
+        """The letter kept for this player while the log gives them no
+        name, shown or not (anon_names); '' for anyone else."""
+        return self.anon_letter if self.is_anonymous() else ""
+
+    def lettered_name(self) -> str:
+        """'anon-a' for an anonymous group member once their session shows
+        letters (anon_names); '' before that and for anyone else. Read
+        from the session's letters each time, so every reader has the name
+        as it is now and none keeps one from before the second member
+        came."""
+        book = self.anon_book
+        if book is None or not book.shown:
+            return ""
+        letter = self.kept_letter()
+        return anon_names.lettered(letter) if letter else ""
 
 def infer_player_role(player: PlayerInfo, player_damage: int = 0, player_healing: int = 0, skill_line_role: str = None,
-                      restoration_staff: bool = False) -> str:
+                      restoration_staff: bool = False, tank_sign: str | None = None) -> str:
     """Infer player role (T/H/D) from resources, weapon and healing heuristics.
 
-    A player whose largest pool is magicka is a healer when they have a
-    restoration staff equipped, or when they healed other players for more
-    than the damage they dealt (which still finds a healer whose staff the
-    bundled list does not know yet).
+    The largest pool decides. Stamina is a damage dealer. A player whose
+    largest pool is magicka is a healer when they have a restoration staff
+    equipped, or when they healed other players for more than the damage
+    they dealt (which still finds a healer whose staff the bundled list
+    does not know yet). Health is a tank when the build shows something of
+    a tank's (*tank_sign*, below). With all three pools within a tenth of
+    the largest, or none read, the slotted skills decide.
+
+    Design (issue #315, decided by the maintainer on 2026-12-06): health as
+    the largest pool does not make a tank; a tank's tools do. The app read
+    a tank from the health pool alone, and asked "Is this a tank?" of the
+    rows that had none of the tools (build_issues, issue #295). The issue
+    blamed the reading: a pool is the highest value a player's casts carry
+    in the fight, so one short rise in max health would decide the role,
+    and the usual reading should be taken in its place. Measured over the
+    423 split logs of 12 January to 6 December 2026, that is not the cause:
+
+    - Read from each pool's median reading, 222 of the 61,630 player-fights
+      with a reading leave the tank role and 269 enter it (from the value
+      each pool held for the longest time, 243 and 270). Health was the
+      largest pool at every cast of the fight in 12,681 of the 13,329 rows
+      that read as a tank, and for under a quarter of the fight in 99. The
+      stamina necromancer the issue names stays a tank in all 8 fights.
+    - What lifts a damage dealer's health over their stamina is up for the
+      whole fight. Between two casts of a player at most 3 s apart, max
+      health fell by 1.5% or more 36,381 times; Minor Toughness, a tenth
+      more max health from a group member, was lost in 6,770 and 7,023 of
+      those spans (its two ids, 88490 and 88509) and health fell with it in
+      98% and 91%, while it was refreshed 1.3 million times. The other
+      effects that move it are few and small (a scribed banner +1,374,
+      Leashing Soul +1,462, the Necromancer mastery Nothing Wasted +670,
+      Prismatic Resonance: Red +5,039), and 22% of the falls came with no
+      effect lost at all. So there is no reading without the rise to fall
+      back on, as there is for the two ultimates (pools.py), and no list
+      of effects to leave out.
+    - The tools separate the two groups. Of 13,096 player-fights with
+      health the largest pool (a fight two splits hold counted once),
+      10,779 had a taunt logged this session, a taunt or pull on a bar, or
+      a shield or ice staff (9,909 all three), and their health led the
+      next pool by a median 1.91 times. The 2,317 with none led by a median
+      1.10: 1,904 without a restoration staff dealt a median 1.20 of an
+      equal share of the group's damage with stamina next and 0.88 with
+      magicka next, their slotted skills a damage dealer's in 1,862; the
+      413 with a staff dealt a median 0.24 or less however they are split,
+      their skills a healer's in 302.
+    - No size of lead does the same: 210 of the rows with a tool led by
+      under 1.10 (174 of them holding a shield or ice staff and dealing a
+      median 0.18, tanks), and 200 of the rows with none led by 1.5 or
+      more, damage dealers and healers whose three pools are all small.
+
+    The rule, for health the largest pool (*tank_sign* is
+    build_issues.tank_sign's reading of the build):
+
+    1. A tool (TANK_TOOLS): a tank.
+    2. A build that cannot say there is none (None, and every caller that
+       passes no sign): a tank, as before. That is no gear or no bars in
+       the log, or a main-hand weapon the bundled table does not know.
+       Armor of unknown weight is not such a gate, and is not counted
+       heavy (build_issues.tank_sign has the gates and the measure).
+    3. Otherwise a restoration staff: a healer, whichever of magicka and
+       stamina is the larger (the 83 rows with stamina the larger had a
+       healer's skills in 55 and dealt a median 0.24 and 0.01 of a share).
+       More healing than damage is no sign without the staff here: the 4
+       such rows had dealt nothing.
+    4. Otherwise five or more heavy pieces (TANK_ARMOR): a tank. The
+       maintainer's second decision, so that the two findings on such a
+       player stay as they were: "Tank with no taunt or pull" with a small
+       share of the damage (128 rows) and "Is this a tank?" with a larger
+       one. The staff comes first: a healer in heavy armor was asked the
+       question and told they were more likely a healer (104 rows).
+    5. Otherwise a damage dealer.
+
+    The role is one field, so every reader of it follows: the rows and
+    their order, and the rules that ask for a role. Replayed against the
+    main branch (618d364) over the same logs, 9,753 fights and 63,066 rows
+    with the 230 fights two splits hold counted once: 2,189 rows differ, in
+    their role and findings and nothing else, and no fight differs outside
+    its rows. 1,583 tank rows became a damage dealer and 413 a healer
+    (13,257 tank rows to 11,261, 257 players of a log); "Is this a tank?"
+    went from 2,165 rows to 178, whose text now names the armor. Of the
+    new damage dealers, 165 gained "No Minor Slayer" and 108 a finding for
+    two to four heavy pieces, which the tank role had kept from them. 15
+    tanks' "No tank applied Major Breach" names the changed role of the
+    player who did apply it. "Tank with no taunt or pull" kept its 272.
+
+    Left as they are: the pools a row shows (health is still its largest,
+    in bold); the role from the slotted skills when the pools are level or
+    unread (177 tank rows, all of unread pools, 176 with a tool); and a
+    player with no taunt on a bar and no tank's weapon who taunts all the
+    same, through a set's proc say: a tank from that fight to the end of
+    the session (37 rows), as the findings already took them.
 
     Args:
         player: PlayerInfo with max_health, max_magicka, max_stamina
@@ -421,6 +542,7 @@ def infer_player_role(player: PlayerInfo, player_damage: int = 0, player_healing
         player_healing: Total healing done to OTHER players
         skill_line_role: Role from ability-based inference (fallback)
         restoration_staff: Whether a restoration staff is on either bar
+        tank_sign: What the build shows of a tank (build_issues.tank_sign)
 
     Returns:
         'T' for tank, 'H' for healer, 'D' for DPS
@@ -444,7 +566,13 @@ def infer_player_role(player: PlayerInfo, player_damage: int = 0, player_healing
         return 'D'
 
     if h == max_val:
-        return 'T'
+        # Health the largest pool is a tank's with something of a tank's in
+        # the build, and as before where the build cannot say
+        if tank_sign is None or tank_sign == TANK_TOOLS:
+            return 'T'
+        if restoration_staff:
+            return 'H'
+        return 'T' if tank_sign == TANK_ARMOR else 'D'
     if s == max_val:
         return 'D'
     if m == max_val:
@@ -827,11 +955,13 @@ class CombatEncounter:
 
     def name_companions(self, owner_unit_id: str) -> None:
         """Name every companion of the player *owner_unit_id* after them,
-        "<handle>'s Companion" or "anon's Companion" (companions.shown_name):
+        "<handle>'s Companion", or "anon's Companion" or "anon-a's
+        Companion" as an anonymous owner reads (companions.shown_name):
         when the owner is known, and again when an anonymous owner is
-        named."""
+        named, by the log or by their letter (anon_names)."""
         owner = self.players.get(owner_unit_id)
-        name = companions.shown_name(owner.handle if owner is not None else None)
+        name = companions.shown_name(owner.handle if owner is not None else None,
+                                     owner.lettered_name() if owner is not None else "")
         for record in self.companions.values():
             if record.owner_unit_id != owner_unit_id:
                 continue
@@ -1219,6 +1349,9 @@ class ESOLogAnalyzer(ListenerMixin):
         # The character each handle was last seen on in this zone, which
         # tells a member back on another character (presence.py, rule 4)
         self._zone_characters: dict[str, str] = {}
+        # The letters of this logging session's anonymous group members
+        # (anon_names)
+        self.anon_letters = anon_names.AnonLetters()
         self.unit_id_to_handle: Dict[str, str] = {}  # unit_id -> handle
         
         # The per-fight buff/debuff timeline the fight pane's strip draws
@@ -1619,6 +1752,10 @@ class ESOLogAnalyzer(ListenerMixin):
                         added_player.grouped = len(entry.fields) > 15 and entry.fields[15] == "T"
                         if long_unit_id and long_unit_id != "0":
                             added_player.character_id = long_unit_id
+                        # Who they are for the logging session, and an
+                        # anonymous group member's letter (anon_names)
+                        added_player.session_id = entry.fields[3]
+                        self._letter_anon(added_player)
                     if returning is not None:
                         # Held dead, they are followed on the new unit id as
                         # the corpse they left as (issue #267)
@@ -1735,6 +1872,9 @@ class ESOLogAnalyzer(ListenerMixin):
                                                     champion_points=int(cp))
                 if len(entry.fields) > 10:
                     player.grouped = entry.fields[10] == "T"
+                # An anonymous player who joins the group has a letter from
+                # here on (anon_names)
+                self._letter_anon(player)
                 return
 
             # The owner can change after the unit was added: a pet that has
@@ -1832,6 +1972,37 @@ class ESOLogAnalyzer(ListenerMixin):
             slots.append(dict(self._ability_slot(bar.ultimate), werewolf=True, ultimate=True))
         fields['werewolf_bar_slots'] = slots
         return fields
+
+    def _letter_anon(self, player: PlayerInfo) -> None:
+        """Keep a letter for *player* when the log gives them no name and
+        shows them grouped with the logging player, and name them by it
+        once the session has shown a second such member (anon_names): from
+        then on every one of them in the zone reads with their letter, and
+        their companions after them. A player who holds a letter has it
+        again on every unit they are added as, grouped at that moment or
+        not: the flag can lag behind the unit after a zone change."""
+        if not player.is_anonymous():
+            return
+        letters = self.anon_letters
+        session_id = player.session_id
+        if not letters.held(session_id) and not (
+                player.grouped and session_id and session_id != "0"):
+            return
+        was_shown = letters.shown
+        before = player.lettered_name()
+        player.anon_letter = letters.give(session_id)
+        player.anon_book = letters
+        enc = self.current_encounter
+        if enc is None or not letters.shown:
+            return
+        # A companion's name is kept, not read from its owner each time:
+        # the second member seen renames the first one's as well
+        if not was_shown:
+            renamed = [each for each in enc.players.values() if each.kept_letter()]
+        else:
+            renamed = [player] if player.lettered_name() != before else []
+        for each in renamed:
+            enc.name_companions(each.unit_id)
 
     def _note_scribing_identity(self, unit_id: str, session_id: str, character_id: str):
         """Remember who a player unit is for the scribing tracker.
@@ -2769,6 +2940,9 @@ class ESOLogAnalyzer(ListenerMixin):
         self.scribing.reset()
         self.scribing_keys.clear()
         self._scribing_characters.clear()
+        # ... so the anonymous members' letters start again (anon_names),
+        # in a set of their own: the last session's players read as they did
+        self.anon_letters = anon_names.AnonLetters()
         self.werewolf.reset()
         self.casts.reset()
         self._built_casts = None
@@ -3950,6 +4124,7 @@ class ESOLogAnalyzer(ListenerMixin):
         recap = self.death_recap_recorder.note_death(dying_unit_id, died_ms, fields, cause=cause)
         recap['unit_id'] = player.unit_id
         recap['name'] = player.get_display_name()
+        recap['anon_letter'] = player.kept_letter()
         recap['time_ms'] = max(0, died_ms - fight_start)
         # The player's own casts, read again as the fight's entry is built
         # (_refresh_recap_casts)
@@ -3961,6 +4136,14 @@ class ESOLogAnalyzer(ListenerMixin):
         _insert_by_time(self.fight_death_recaps, recap)
 
         if late_entry is not None:
+            # The fight is listed, and nothing reads this death again with
+            # its rows: an anonymous member has the name their row has
+            # there, whatever a second member seen since would make it
+            # (anon_names)
+            if player.is_anonymous():
+                recap['name'] = next(
+                    (row['name'] for row in late_entry.players or ()
+                     if row.get('unit_id') == player.unit_id), recap['name'])
             late_entry.deaths += 1
             recaps = list(late_entry.death_recaps)
             _insert_by_time(recaps, recap)
@@ -4451,6 +4634,12 @@ class ESOLogAnalyzer(ListenerMixin):
         death soon after it, can be pruned by then. A death that joins the
         entry after it is built keeps the casts read as it was counted."""
         for recap, player, died_ms, times in self._recap_deaths:
+            # A death under an anonymous name reads as the fight's rows
+            # have the player: a second member seen since gave the first
+            # their letter, or the log has named them (anon_names)
+            if player.is_anonymous() or anon_names.is_anon(recap['name']):
+                recap['name'] = player.get_display_name()
+                recap['anon_letter'] = player.kept_letter()
             werewolf_bar = self._werewolf_fields(player, enc).get('werewolf_bar_slots')
             # The casts read now that the first read lacks, in the log's
             # order; then all by time, the log's order kept within a
@@ -4746,10 +4935,19 @@ class ESOLogAnalyzer(ListenerMixin):
             # the slotted abilities filling in (eso_sets)
             skill_lines = skill_lines_of(player.long_term_effects, player.equipped_abilities)
 
+            # What the build shows of a tank, which health as the largest
+            # pool needs to read as one (build_issues.tank_sign): a taunt
+            # of theirs this session or in this fight counts as a tool
+            player_key = self._scribing_player_key(player.unit_id)
             role = infer_player_role(player, player_damage=player_damage,
                                      player_healing=player_healing,
                                      skill_line_role=skill_line_role,
-                                     restoration_staff=has_restoration_staff(player.gear))
+                                     restoration_staff=has_restoration_staff(player.gear),
+                                     tank_sign=build_tank_sign(
+                                         player.gear, player.front_bar_slots,
+                                         player.back_bar_slots,
+                                         taunted=(self.build_issues.has_taunted(player_key)
+                                                  or bool(enc.player_taunts.get(player.unit_id)))))
             # The pools the role was read from, for the row and the tank
             # rule: without the ultimates that swell them (pools.py)
             pool_health, pool_magicka, pool_stamina = player.pools()
@@ -4806,6 +5004,9 @@ class ESOLogAnalyzer(ListenerMixin):
                     self._resolve_timeline_name, companions=self.companion_accrual),
                 'skill_line_role': skill_line_role or '',
                 'unit_id': player.unit_id,
+                # The letter kept for an anonymous group member, shown in
+                # the name or not yet (anon_names); '' for anyone else
+                'anon_letter': player.kept_letter(),
                 'sets': player_sets,
                 'all_sets': all_sets,
                 'skill_lines': skill_lines,
@@ -4888,7 +5089,6 @@ class ESOLogAnalyzer(ListenerMixin):
             # taunt this fight, named or not, marks the player a taunter
             # for the session first (one before a zone's first line did
             # as it landed, see TAUNTED in _handle_combat_event)
-            player_key = self._scribing_player_key(player.unit_id)
             worn = worn_proc_sets(player.gear)
             if not again:
                 if enc.player_taunts.get(player.unit_id):

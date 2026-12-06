@@ -53,6 +53,7 @@ TOPICS = [
     ]),
     ("Roles", [
         "src/esolog_tail.py:infer_player_role",
+        "src/build_issues.py:tank_sign",
         "src/pools.py",
     ]),
     ("Class skill lines and subclassing", [
@@ -80,6 +81,9 @@ TOPICS = [
     ]),
     ("Members who leave, come back, or come back on another character", [
         "src/presence.py",
+    ]),
+    ("Anonymous members told apart by a letter", [
+        "src/anon_names.py",
     ]),
     ("Builds: gear, weapon types, armor weights, mundus and food", [
         "src/player_build.py",

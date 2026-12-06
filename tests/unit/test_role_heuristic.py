@@ -1,5 +1,6 @@
 """Tests for player role inference heuristic."""
 
+from build_issues import NO_TANK_SIGN, TANK_ARMOR, TANK_TOOLS
 from esolog_tail import PlayerInfo, infer_player_role
 
 
@@ -99,3 +100,75 @@ def test_zero_resources():
 def test_zero_resources_with_skill_role():
     p = PlayerInfo("8", "New", "@new")
     assert infer_player_role(p, skill_line_role='healer') == 'H'
+
+
+# Health the largest pool is a tank's with something of a tank's in the
+# build (build_issues.tank_sign, issue #315)
+
+def _health_led(health=34000, magicka=15000, stamina=32000):
+    p = PlayerInfo("20", "Narrow", "@narrow")
+    p.max_health, p.max_magicka, p.max_stamina = health, magicka, stamina
+    return p
+
+
+def test_health_led_with_a_tanks_tool_is_a_tank():
+    assert infer_player_role(_health_led(), tank_sign=TANK_TOOLS) == 'T'
+    # A tool outranks a restoration staff on the other bar
+    assert infer_player_role(_health_led(), restoration_staff=True, tank_sign=TANK_TOOLS) == 'T'
+
+
+def test_health_led_with_no_sign_is_a_damage_dealer():
+    assert infer_player_role(_health_led(), tank_sign=NO_TANK_SIGN) == 'D'
+    # However far health leads, and whichever pool comes next
+    assert infer_player_role(_health_led(50000, 20000, 22000), tank_sign=NO_TANK_SIGN) == 'D'
+    assert infer_player_role(_health_led(34000, 32000, 15000), tank_sign=NO_TANK_SIGN) == 'D'
+    # A pool level with health reads as health did
+    assert infer_player_role(_health_led(34000, 15000, 34000), tank_sign=NO_TANK_SIGN) == 'D'
+    assert infer_player_role(_health_led(34000, 15000, 34000), tank_sign=TANK_TOOLS) == 'T'
+
+
+def test_health_led_with_no_sign_and_a_restoration_staff_is_a_healer():
+    # Whichever of magicka and stamina is the larger
+    for pools in ((34000, 32000, 15000), (34000, 15000, 32000)):
+        assert infer_player_role(_health_led(*pools), restoration_staff=True,
+                                 tank_sign=NO_TANK_SIGN) == 'H'
+
+
+def test_more_healing_than_damage_alone_is_no_healer_under_health():
+    p = _health_led(34000, 32000, 15000)
+    assert infer_player_role(p, player_damage=0, player_healing=9000,
+                             tank_sign=NO_TANK_SIGN) == 'D'
+
+
+def test_health_led_in_a_tanks_armor_alone_is_a_tank_unless_a_healer():
+    assert infer_player_role(_health_led(), tank_sign=TANK_ARMOR) == 'T'
+    assert infer_player_role(_health_led(), restoration_staff=True, tank_sign=TANK_ARMOR) == 'H'
+
+
+def test_a_build_that_cannot_say_reads_by_the_pool_alone():
+    # No sign passed, or a build the log does not hold (None): as before
+    assert infer_player_role(_health_led()) == 'T'
+    assert infer_player_role(_health_led(), tank_sign=None) == 'T'
+    assert infer_player_role(_health_led(), restoration_staff=True, tank_sign=None) == 'T'
+
+
+def test_the_sign_is_asked_of_the_health_pool_only():
+    stam = PlayerInfo("21", "Stam", "@stam")
+    stam.max_health, stam.max_magicka, stam.max_stamina = 20000, 16000, 48000
+    mag = _magicka_primary()
+    for sign in (TANK_TOOLS, TANK_ARMOR, NO_TANK_SIGN, None):
+        assert infer_player_role(stam, tank_sign=sign) == 'D'
+        assert infer_player_role(mag, restoration_staff=True, tank_sign=sign) == 'H'
+        assert infer_player_role(mag, player_damage=9, player_healing=1, tank_sign=sign) == 'D'
+
+
+def test_level_pools_and_no_pools_go_by_the_skills_whatever_the_sign():
+    level = PlayerInfo("22", "Hybrid", "@hybrid")
+    level.max_health, level.max_magicka, level.max_stamina = 31000, 30000, 29000
+    unread = PlayerInfo("23", "New", "@new")
+    for sign in (TANK_TOOLS, TANK_ARMOR, NO_TANK_SIGN, None):
+        assert infer_player_role(level, skill_line_role='tank', tank_sign=sign) == 'T'
+        assert infer_player_role(level, skill_line_role='dps', tank_sign=sign) == 'D'
+        assert infer_player_role(level, tank_sign=sign) == 'D'
+        assert infer_player_role(unread, skill_line_role='tank', tank_sign=sign) == 'T'
+        assert infer_player_role(unread, tank_sign=sign) == 'D'

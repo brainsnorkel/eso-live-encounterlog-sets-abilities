@@ -9,11 +9,13 @@ the higher max health in the caster's state. A Swarming Scion is one effect
 (38932) for 20 s, with all three pools higher.
 """
 
+import json
 import unittest
 
 from build_session import fights as _fights
 
 import pools
+from ability_icons import bundle_root
 from esolog_tail import PlayerInfo, infer_player_role
 
 EPOCH = 1759600000000
@@ -67,10 +69,26 @@ def _item(slot, item_id, trait, enchant, set_id='0'):
     return [slot, item_id, 'T', '16', trait, 'LEGENDARY', set_id, enchant, 'T', '16', 'LEGENDARY']
 
 
-# Two daggers and a lightning staff: nothing a tank holds, so a player of
-# the group whose largest pool is health is asked "Is this a tank?"
+def _heavy_ids(count=5):
+    """Item ids the bundled weight table lists as heavy; () without it."""
+    try:
+        table = json.loads(bundle_root().joinpath('data', 'items', 'armor_weights.json')
+                           .read_text(encoding='utf-8'))
+    except OSError:
+        return ()
+    return tuple(str(i) for i in (table.get('heavy') or [])[:count])
+
+
+# Five heavy pieces, two daggers and a lightning staff: nothing that holds
+# a boss, and a tank's armor (build_issues.tank_sign). So the role follows
+# the pools here: a player of the group whose largest pool is health reads
+# as a tank and is asked "Is this a tank?", one whose largest is stamina is
+# a damage dealer
+HEAVY = _heavy_ids()
 GEAR = _gear([
-    _item('HEAD', '95044', 'ARMOR_DIVINES', 'MAGICKA', '270'),
+    _item(slot, item_id, 'ARMOR_DIVINES', 'MAGICKA', '270')
+    for slot, item_id in zip(('HEAD', 'SHOULDERS', 'CHEST', 'LEGS', 'FEET'), HEAVY)
+] + [
     _item('MAIN_HAND', '200834', 'WEAPON_PRECISE', 'POISONED_WEAPON', '726'),
     _item('OFF_HAND', '200834', 'WEAPON_PRECISE', 'FIERY_WEAPON', '726'),
     _item('BACKUP_MAIN', '133257', 'WEAPON_INFUSED', 'BERSERKER', '361'),
@@ -293,6 +311,10 @@ class TestThePlayer(unittest.TestCase):
 
 
 class TestEngine(unittest.TestCase):
+
+    def setUp(self):
+        if len(HEAVY) < 5:
+            self.skipTest('the bundled weight table is missing')
 
     def test_a_damage_dealers_goliath_is_no_tank(self):
         """One cast in the form carried 61,600 health over 32,000 stamina:
