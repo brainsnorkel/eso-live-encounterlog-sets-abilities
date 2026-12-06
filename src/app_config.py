@@ -110,6 +110,12 @@ DEFAULTS = {
         "geometry": None,        # base64 QMainWindow.saveGeometry(), set on close
         "splitter": None,        # base64 QSplitter.saveState() of the main split
     },
+    # The positions window's ticked units (gui.positions_ticks, issue #302):
+    # the names of the players and of the bosses and adds the reader
+    # follows, each in the order ticked, saved at every tick
+    "positions": {
+        "ticked": {"players": [], "enemies": []},
+    },
 }
 
 
