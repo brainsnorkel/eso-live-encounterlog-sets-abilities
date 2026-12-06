@@ -138,7 +138,28 @@ class TestTheForms(unittest.TestCase):
         self.assertTrue(pools.in_form(forms, 10000))
         self.assertTrue(pools.in_form(forms, 31000))
         pools.note_effect(forms, 'FADED', PUMMELING, 32000)
+        self.assertFalse(pools.in_form(forms, 32001))
+        self.assertEqual(forms, {})
+
+    def test_the_fades_own_millisecond_is_in_the_form(self):
+        """The FADED line still carries the form's health, so a cast of its
+        millisecond does too; a millisecond on, the form is over."""
+        forms = {}
+        pools.note_effect(forms, 'GAINED', PUMMELING, 10000)
+        pools.note_effect(forms, 'FADED', PUMMELING, 32000)
+        self.assertEqual(forms, {pools.FADED_AT: 32000})
+        self.assertTrue(pools.in_form(forms, 32000))
+        self.assertTrue(pools.in_form(forms, 32000))
+        self.assertFalse(pools.in_form(forms, 32001))
         self.assertFalse(pools.in_form(forms, 32000))
+
+    def test_a_fade_long_past_is_no_form(self):
+        """The fade's time is not an effect: the cap is not its length."""
+        forms = {}
+        pools.note_effect(forms, 'FADED', PUMMELING, 32000)
+        self.assertFalse(pools.in_form(forms, 32000 + pools.FORM_CAP_MS))
+        pools.note_effect(forms, 'FADED', PUMMELING, 32000)
+        self.assertFalse(pools.in_form(forms, 31999))
 
     def test_up_until_the_last_of_them_fades(self):
         """The transform ends 1.2 s in; the form goes on."""
@@ -148,14 +169,17 @@ class TestTheForms(unittest.TestCase):
         pools.note_effect(forms, 'FADED', TRANSFORM, 11233)
         self.assertTrue(pools.in_form(forms, 11233))
         pools.note_effect(forms, 'FADED', PUMMELING, 32000)
-        self.assertFalse(pools.in_form(forms, 32000))
+        self.assertFalse(pools.in_form(forms, 32001))
 
-    def test_a_fade_of_one_not_up_is_nothing(self):
-        """A form already up when the log began: its FADED alone."""
+    def test_a_fade_of_one_not_up(self):
+        """A form already up when the log began: its FADED alone. Nothing
+        was up to end, and its millisecond is in the form as any fade's."""
         forms = {}
         pools.note_effect(forms, 'FADED', PUMMELING, 9000)
+        self.assertEqual(forms, {pools.FADED_AT: 9000})
+        self.assertTrue(pools.in_form(forms, 9000))
+        self.assertFalse(pools.in_form(forms, 9001))
         self.assertEqual(forms, {})
-        self.assertFalse(pools.in_form(forms, 9000))
 
     def test_an_update_keeps_it_up_and_counts_the_cap_from_there(self):
         forms = {}
@@ -279,10 +303,12 @@ class TestEngine(unittest.TestCase):
         self.assertEqual(_necro(_no_effects(lines)), ('T', SWOLLEN, MAGICKA, STAMINA, True))
 
     def test_a_cast_as_the_form_begins_and_ends(self):
-        """On the GAINED's own millisecond it is left out; on the last
-        FADED's it is read again."""
+        """On the GAINED's own millisecond it is left out, and on the last
+        FADED's, whose line still carries the form's health; a millisecond
+        after that it is read again."""
         lines = _fight(10000, 60000, _goliath(15000, 2)[:1] + [_cast(15000, 2, health=SWOLLEN)]
-                       + _goliath(15000, 2)[1:] + [_cast(37000, 2, health=HEALTH + 500)])
+                       + _goliath(15000, 2)[1:] + [_cast(37000, 2, health=SWOLLEN),
+                                                   _cast(37001, 2, health=HEALTH + 500)])
         self.assertEqual(_necro(lines), ('D', HEALTH + 500, MAGICKA, STAMINA, False))
 
     def test_the_last_of_the_effects_alone_is_the_form(self):

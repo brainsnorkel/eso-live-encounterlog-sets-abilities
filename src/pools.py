@@ -36,14 +36,18 @@ cast made in one of the forms, by 86 players-in-a-combat):
   before the first line that shows the higher health, and the last of the
   effects fades at or before the first line that shows it gone. Of 2,799
   casts made within 3 s of one of these effect lines, none carried the
-  higher health while no effect was up.
+  higher health while no effect was up. The last FADED line itself still
+  carries it, in 111 of the 115 form ends a cast follows; the nearest such
+  cast is 17 ms on and carries the player's own. No cast shares a last
+  FADED's millisecond in the logs.
 
 The rules:
 
 1. A reading on a cast made while one of the effects is up on the caster is
    left out (``in_form``): the pools are the highest values of the other
    casts. A real tank's health still leads, since theirs leads without the
-   form too.
+   form too. The millisecond of an effect's FADED is in the form, since
+   that line's own state is.
 2. A fight whose every reading was left out takes the pools of the player's
    last fight in the zone that read any (``settle``). With no such fight
    there are no pools, as for a player who cast nothing (issue #287): the
@@ -61,16 +65,17 @@ Replayed over the 422 logs against the code before (9,730 fights, 64,254
 rows), 73 rows differ, in 69 fights of 23 logs, and nothing else does. Each
 is a row of a player who cast in a form in that log, and only its pools,
 role and findings differ. 56 rows read as a tank are damage dealers again,
-and 54 of them are no longer asked whether they are a tank (2,236 rows
-were asked, 2,182 are). 15 keep the role: 6 tanks, who show their own
-health (44,924 where 82,724 stood), and 9 whose health is narrowly their
-largest pool without the form too. 2 rows under a Swarming Scion were
-damage dealers before and after. A Goliath's row shows 24,000 to 47,500
-less health (median 40,200), a Scion's about 10,000 less in each pool. The
-86 players-in-a-combat make 73 rows: the app joins the combats of a fight
-the game cut in two (8 fewer), three players of an overland zone have no
-row in any fight (4), and one tank's row is missing for another reason
-(issue #279).
+and 54 of them are no longer asked whether they are a tank. (230 of the
+fights are in two splits, none of them one of the 69; with those counted
+once, 2,217 rows were asked and 2,163 are.) 15 keep the role: 6 tanks, who
+show their own health (44,924 where 82,724 stood), and 9 whose health is
+narrowly their largest pool without the form too. 2 rows under a Swarming
+Scion were damage dealers before and after. A Goliath's row shows 24,000
+to 47,500 less health (median 40,200), a Scion's about 10,000 less in each
+pool. The 86 players-in-a-combat make 73 rows: the app joins the combats of
+a fight the game cut in two (8 fewer), three players of an overland zone
+have no row in any fight (4), and one tank's row is missing for another
+reason (issue #279).
 
 A form is taken to have ended ``FORM_CAP_MS`` after the last line of its
 effect, whether it faded or not, and at once when the log's clock runs
@@ -109,26 +114,35 @@ FORM_EFFECTS = GOLIATH_EFFECTS | SCION_EFFECTS
 # longest span in the logs is 30.0 s, the usual ones 20 to 22 s
 FORM_CAP_MS = 40_000
 
+# The key the log time of a player's last FADED of these effects is kept
+# under, beside the effects that are up
+FADED_AT = "faded"
+
 NO_POOLS = (0, 0, 0)
 
 
 def note_effect(forms: dict[str, int], change: str, ability_id: str, now: int) -> None:
     """Keep *forms*, a player's form effects that are up (effect id -> the
     log time of its last line), in step with an EFFECT_CHANGED line of one
-    of FORM_EFFECTS on them: gone at FADED, up from any other change (the
-    game writes GAINED, then UPDATED for the skill's own id)."""
+    of FORM_EFFECTS on them: gone at FADED, whose time is kept under
+    FADED_AT, and up from any other change (the game writes GAINED, then
+    UPDATED for the skill's own id)."""
     if change == "FADED":
         forms.pop(ability_id, None)
+        forms[FADED_AT] = now
     else:
         forms[ability_id] = now
 
 
 def in_form(forms: dict[str, int], now: int) -> bool:
-    """Whether one of *forms* is up at the log time *now*. An effect whose
+    """Whether a reading at the log time *now* is one made in a form: one
+    of *forms* is up, or one faded this very millisecond. An effect whose
     last line is more than FORM_CAP_MS old, or later than *now* (the clock
-    began again), is forgotten here."""
-    for ability_id in [a for a, since in forms.items() if not 0 <= now - since <= FORM_CAP_MS]:
-        del forms[ability_id]
+    began again), is forgotten here, and so is a fade of an earlier
+    millisecond."""
+    for key in [k for k, since in forms.items()
+                if not 0 <= now - since <= (0 if k == FADED_AT else FORM_CAP_MS)]:
+        del forms[key]
     return bool(forms)
 
 

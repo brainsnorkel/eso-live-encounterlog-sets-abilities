@@ -288,9 +288,9 @@ class PlayerInfo:
         self.max_magicka: int = 0
         self.max_stamina: int = 0
         # Those ultimates' effects up on the player (effect id -> the log
-        # time of its last line), whether a reading of this fight was left
-        # out under one, and the pools of their last fight in the zone
-        # that read any
+        # time of its last line, and of the last fade under pools.FADED_AT),
+        # whether a reading of this fight was left out under one, and the
+        # pools of their last fight in the zone that read any
         self.forms: dict[str, int] = {}
         self.readings_left_out: bool = False
         self.last_pools: tuple[int, int, int] = pools.NO_POOLS
