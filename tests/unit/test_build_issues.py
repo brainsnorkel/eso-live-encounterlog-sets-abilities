@@ -720,7 +720,8 @@ class TestTankBreach(unittest.TestCase):
 class TestTankCrusher(unittest.TestCase):
     """Issue #317: an ice-staff tank of a large group whose staff carries
     no Infused Crusher, when no other tank or healer of the group brings
-    Crusher; the lesser note when their Crusher is on another weapon."""
+    Crusher (Infused Crusher, for a tank with Crusher of their own); the
+    Suboptimal note when their Crusher is on another weapon."""
 
     @staticmethod
     def _gear(staff_trait='WEAPON_INFUSED', staff_glyph='REDUCE_ARMOR',
@@ -781,7 +782,7 @@ class TestTankCrusher(unittest.TestCase):
         self.assertIn('an Infused one kept it on the boss a median 46% of the fight, another trait 26%.',
                       found['t']['detail'])
 
-    def test_crusher_on_the_one_hand_weapon_is_the_lesser_note(self):
+    def test_crusher_on_the_one_hand_weapon_is_the_suboptimal_note(self):
         """The maintainer's decision: the group has Crusher, so the rule is
         met, but the tank is told it would do better on the staff."""
         gear = self._gear('WEAPON_DECISIVE', 'ABSORB_MAGICKA', 'WEAPON_INFUSED', 'REDUCE_ARMOR')
@@ -792,21 +793,52 @@ class TestTankCrusher(unittest.TestCase):
         # Infused Crusher on the staff as well: nothing to say
         both = self._gear('WEAPON_INFUSED', 'REDUCE_ARMOR', 'WEAPON_DEFENDING', 'REDUCE_ARMOR')
         self.assertEqual(self._rule([self._row('t', both)]), {})
-        # Crusher on the sword beside a staff's plain Crusher is the note too
+        # Beside a staff's plain Crusher, a plain one on the sword adds
+        # nothing: the staff's is not Infused; an Infused one is the note,
+        # titled for what it is
         plain = self._gear('WEAPON_DECISIVE', 'REDUCE_ARMOR', 'WEAPON_DEFENDING', 'REDUCE_ARMOR')
-        self.assertEqual(self._rule([self._row('t', plain)])['t']['rule'], 'tank-crusher-weapon')
+        self.assertEqual(self._title(self._rule([self._row('t', plain)])['t']),
+                         ('tank-crusher', 'Crusher on an ice staff that is not Infused'))
+        infused = self._gear('WEAPON_DECISIVE', 'REDUCE_ARMOR', 'WEAPON_INFUSED', 'REDUCE_ARMOR')
+        found = self._rule([self._row('t', infused)])
+        self.assertEqual(self._title(found['t']), ('tank-crusher-weapon',
+                                                   'Suboptimal: Infused Crusher on the sword, not the ice staff'))
+        self.assertIn("from their Infused Sword (front bar), so the group has it", found['t']['detail'])
+
+    @staticmethod
+    def _title(finding):
+        return finding['rule'], finding['title']
 
     def test_another_tank_or_a_healer_bringing_crusher_covers_it(self):
         bare = self._gear('WEAPON_DECISIVE', 'ABSORB_MAGICKA')
-        crusher = {'MAIN_HAND': _weapon('MAIN_HAND', 'inferno', 'WEAPON_DECISIVE', 'REDUCE_ARMOR')}
+        crusher = {'MAIN_HAND': _weapon('MAIN_HAND', 'inferno', 'WEAPON_INFUSED', 'REDUCE_ARMOR')}
+        plain = {'MAIN_HAND': _weapon('MAIN_HAND', 'inferno', 'WEAPON_DECISIVE', 'REDUCE_ARMOR')}
         # The other tank's Crusher, on their gear (a target carries one
         # Crusher at a time, so theirs may never show) or applied
         self.assertEqual(self._rule([self._row('t1', bare), self._row('t2', self._gear())]), {})
         self.assertEqual(self._rule([self._row('t1', bare), self._row('t2', bare, applied=True)]), {})
         # A healer's, even a plain glyph on another weapon
-        self.assertEqual(self._rule([self._row('t', bare), self._row('h', crusher, role='H')]), {})
+        self.assertEqual(self._rule([self._row('t', bare), self._row('h', plain, role='H')]), {})
         self.assertEqual(self._rule([self._row('t', bare), self._row('h', role='H', applied=True)]), {})
-        # It covers the lesser note too: the tank's own Crusher is then not the group's
+        # A tank with Crusher of their own, not Infused on the staff, is
+        # covered only by Infused Crusher: worn, or applied from a weapon
+        # the gear line does not show
+        decisive = self._gear('WEAPON_DECISIVE')
+        self.assertEqual(self._rule([self._row('t', decisive), self._row('h', crusher, role='H')]), {})
+        self.assertEqual(self._rule([self._row('t', decisive), self._row('h', role='H', applied=True)]), {})
+        self.assertEqual(list(self._rule([self._row('t', decisive), self._row('h', plain, role='H')])), ['t'])
+        self.assertEqual(list(self._rule([self._row('t', decisive),
+                                          self._row('h', plain, role='H', applied=True)])), ['t'])
+        # So two tanks each with Crusher on a Decisive staff are both flagged
+        found = self._rule([self._row('t1', decisive), self._row('t2', decisive, applied=True)])
+        self.assertEqual({key: self._title(finding) for key, finding in found.items()},
+                         dict.fromkeys(['t1', 't2'], ('tank-crusher', 'Crusher on an ice staff that is not Infused')))
+        # A tank whose Crusher is on their sword covers a bare one, and gets
+        # the note unless another brings Infused Crusher
+        sword = self._gear('WEAPON_DECISIVE', 'ABSORB_MAGICKA', 'WEAPON_INFUSED', 'REDUCE_ARMOR')
+        self.assertEqual(self._rule([self._row('t1', bare), self._row('t2', sword)]).keys(), {'t2'})
+        self.assertEqual(self._rule([self._row('t', sword), self._row('h', plain, role='H')]).keys(), {'t'})
+        # It covers the Suboptimal note too: the tank's own Crusher is then not the group's
         note = self._gear('WEAPON_DECISIVE', 'ABSORB_MAGICKA', 'WEAPON_INFUSED', 'REDUCE_ARMOR')
         self.assertEqual(self._rule([self._row('t1', note), self._row('t2', self._gear())]), {})
         # Not a damage dealer's, as the maintainer worded it, nor a stranger's,
@@ -1344,9 +1376,9 @@ class TestEngine(unittest.TestCase):
         Trial dummy; the tank must be of the group (the logging player is,
         though the log writes them as not grouped with themselves), and
         Crusher the tank applied, though their gear shows none, clears it."""
-        def tank(staff_trait, staff_glyph, dagger_glyph='DAMAGE_SHIELD'):
+        def tank(staff_trait, staff_glyph, dagger_glyph='DAMAGE_SHIELD', dagger_trait='WEAPON_DEFENDING'):
             return _gear([_item('HEAD', '95044'),
-                          _weapon('MAIN_HAND', '200834', 'WEAPON_DEFENDING', dagger_glyph, '0'),
+                          _weapon('MAIN_HAND', '200834', dagger_trait, dagger_glyph, '0'),
                           _item('OFF_HAND', '139', 'ARMOR_STURDY', '0', 'HEALTH'),
                           _weapon('BACKUP_MAIN', '187194', staff_trait, staff_glyph, '0')])
 
@@ -1395,6 +1427,8 @@ class TestEngine(unittest.TestCase):
                          [('tank-crusher', 'Crusher on an ice staff that is not Infused')])
         self.assertEqual(crusher(tank('WEAPON_DECISIVE', 'ABSORB_MAGICKA', 'REDUCE_ARMOR'))['@alkosh'],
                          [('tank-crusher-weapon', 'Suboptimal: Crusher on the dagger, not the ice staff')])
+        self.assertEqual(crusher(tank('WEAPON_DECISIVE', 'REDUCE_ARMOR', 'REDUCE_ARMOR', 'WEAPON_INFUSED'))['@alkosh'],
+                         [('tank-crusher-weapon', 'Suboptimal: Infused Crusher on the dagger, not the ice staff')])
         # Under 30 s; against the Trial dummy; or with two of the five
         # strangers, which leaves three of the group: not judged
         self.assertEqual(crusher(bare, end=39900)['@alkosh'], [])

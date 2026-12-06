@@ -371,19 +371,33 @@ rule, player-fights / distinct characters in that survey:
   Crusher they applied to a hostile this fight. Their gear counts as well
   as the debuff, since a target carries one Crusher at a time and the
   second tank's, though worn, often never shows (two Infused staves in a
-  Sunspire group, one tank credited in most fights). The finding has two
-  forms: no Crusher on the staff (the glyph it carries named), or Crusher
-  on a staff that is not Infused (its weapon and trait named). A tank whose
-  Crusher is on another weapon, their one-hand weapon most often, brings
-  it, which the maintainer counts as covered (2026-12-06), but is told it
-  would do better on the staff, Infused, in a lesser note titled as such
-  (tank-crusher-weapon); in the survey Crusher from a one-hand weapon as a
-  fight's only Crusher held a median 17% of the fight, in the 10 fights
-  there were. The note is only for the tank whose Crusher is the group's:
-  with another tank or a healer bringing it, where theirs sits does not
-  matter. A damage dealer's Crusher is not counted, as the maintainer
-  worded it; it was the only one in 6 of the rows the first survey
-  flagged. Not judged against the Trial dummy, which keeps Crusher on
+  Sunspire group, one tank credited in most fights). A tank who has
+  Crusher of their own, not Infused on the staff, is covered only by
+  Infused Crusher (an Infused weapon with a Crushing glyph, or Crusher
+  applied from a weapon the gear line does not show, taken on trust): two
+  tanks each with Crusher on a Decisive staff would otherwise clear each
+  other while the group never had the 2,108 (the on-open review of PR
+  #319), so both are flagged. A tank with no Crusher at all stays covered
+  by anyone's, as the maintainer counts Crusher on a one-hand weapon as
+  covering the group: requiring Infused there too flagged 125 more rows
+  in the proof replay, each beside a tank or healer who brought Crusher
+  that was not Infused. The finding has two forms: no Crusher on the
+  staff (the glyph it carries named), or Crusher on a staff that is not
+  Infused (its weapon and trait named). A tank whose Crusher is on
+  another weapon, their one-hand weapon most often, brings it, which the
+  maintainer counts as covered (2026-12-06), but is told it
+  would do better on the staff, Infused, in a finding whose title begins
+  "Suboptimal" (tank-crusher-weapon); findings have no levels, so that
+  title is what sets it apart. In the survey Crusher from a one-hand
+  weapon as a fight's only Crusher held a median 17% of the fight, in the
+  10 fights there were. Beside a plain Crusher on the staff, an Infused
+  one on another weapon gives the note, titled "Infused Crusher on the
+  dagger", and a plain one the not-Infused finding, since it adds nothing
+  to the staff's. The note is only for the tank whose Crusher is the
+  group's: with another tank or a healer bringing Infused Crusher, where
+  theirs sits does not matter. A damage dealer's Crusher is not counted,
+  as the maintainer worded it; it was the only one in 6 of the rows the
+  first survey flagged. Not judged against the Trial dummy, which keeps Crusher on
   itself, nor for a tank who applied Crusher though their gear line shows
   none (2 rows: weapons changed since it was written).
 
@@ -395,9 +409,9 @@ rule, player-fights / distinct characters in that survey:
   beside the returned one (issue #78), and either count made a group of
   five of four players in a veteran Depths of Malatar run (6 rows flagged).
   Replayed over the same logs against main, the engine changed nothing but
-  the new findings: 376 in 242 fights, 21 characters, of which 295 say no
-  Crusher is on the staff, 50 that the staff's Crusher is not Infused, and
-  31 are the lesser note (30 for a dagger, 1 for a lightning staff); all
+  the new findings: 383 in 249 fights, 21 characters, of which 295 say no
+  Crusher is on the staff, 58 that the staff's Crusher is not Infused, and
+  30 are the Suboptimal note (29 for a dagger, 1 for a lightning staff); all
   but 10 in veteran trials (Halls of Fabrication 154, Dreadsail Reef 70,
   Lucent Citadel 54, Sanity's Edge 34), and 9 fights gain the fight list's
   mark, the rest having had one. The staves without Crusher carried Absorb
@@ -406,7 +420,7 @@ rule, player-fights / distinct characters in that survey:
 The lists a later rules text could lift out (the maintainer's separate
 issue) are module data: GROUP_SETS, GROUP_BUFF_SETS, PROC_SETS, SLAYER_SETS,
 STARS, ELEMENTAL_DRAIN_IDS, OAKENSOUL_SET_ID, the taunt and pull tables,
-CRUSHER_ENCHANT, the weapon lines table. The checks themselves are code.
+the weapon lines table. The checks themselves are code.
 """
 
 import json
@@ -526,7 +540,6 @@ TAUNT_FOCUS, TAUNT_PREFIX = "Taunt", "Goading "
 PULL_FOCUS, PULL_PREFIX = "Pull", "Leashing "
 TANK_BREACH_MIN_S = 30.0  # a fight long enough for the tanks to have applied Major Breach
 TANK_CRUSHER_MIN_S = 30.0  # the same floor for the Crusher rule (issue #317)
-CRUSHER_ENCHANT = "REDUCE_ARMOR"  # the Glyph of Crushing, in the gear line's enchant field
 TANK_HEAVY_PIECES = 5  # heavy pieces that read as a tank's armor
 TANK_DAMAGE_RATIO = 0.5  # of an equal share of the group's damage; real tanks sit near 0.1
 
@@ -722,10 +735,11 @@ TANK_CRUSHER_DETAIL = TANK_CRUSHER_RULE + (
 TANK_CRUSHER_PLAIN_TITLE = "Crusher on an ice staff that is not Infused"
 TANK_CRUSHER_PLAIN_DETAIL = TANK_CRUSHER_RULE + (
     " This tank's Crusher is on their {staff}, and no other tank or healer of the group brings "
-    "it. Infused keeps it up longer too: where one tank's ice staff was a large group's "
+    "Infused Crusher. Infused keeps it up longer too: where one tank's ice staff was a large group's "
     "only Crusher, an Infused one kept it on the boss a median 46% of the fight, another "
     "trait 26%.")
 TANK_CRUSHER_WEAPON_TITLE = "Suboptimal: Crusher on the {weapon}, not the ice staff"
+TANK_CRUSHER_WEAPON_INFUSED_TITLE = "Suboptimal: Infused Crusher on the {weapon}, not the ice staff"
 TANK_CRUSHER_WEAPON_DETAIL = (
     "This tank brings the group's Crusher from their {label}, so the group has it, but a "
     "tank with an ice staff usually carries it on the staff, Infused: where one tank's ice "
@@ -1448,11 +1462,15 @@ def _ice_staves(gear: dict[str, list[str]], types: dict[str, str] | None = None)
             and weapon_type(gear[main_slot][1], types) == "ice_staff"]
 
 
-def _brings_crusher(row: CrusherRow) -> bool:
-    """A Crushing glyph on any of the row's weapons, or Crusher it applied."""
-    return row.applied or any(
-        len(row.gear.get(slot) or ()) > 7 and str(row.gear[slot][7]) == CRUSHER_ENCHANT
-        for _bar, main_slot, off_slot in BARS for slot in (main_slot, off_slot))
+def _brings_crusher(row: CrusherRow, infused: bool = False) -> bool:
+    """Crusher on any of the row's weapons, or Crusher it applied; with
+    *infused*, only Infused Crusher on its weapons, or Crusher it applied
+    from a weapon its gear line does not show (no build in the log, or
+    weapons changed since), which is taken on trust."""
+    glyphs = crusher_weapons(row.gear)
+    if infused:
+        return any(glyph["infused"] for glyph in glyphs) or (row.applied and not glyphs)
+    return bool(glyphs) or row.applied
 
 
 def tank_crusher_findings(rows: Iterable[CrusherRow], duration_s: float,
@@ -1460,10 +1478,12 @@ def tank_crusher_findings(rows: Iterable[CrusherRow], duration_s: float,
                           types: dict[str, str] | None = None) -> dict[str, dict]:
     """The finding on each ice-staff tank of a large group fight whose staff
     carries no Infused Crusher when no other tank or healer of the group
-    brings Crusher (see the module notes), by the key of the tank's row;
-    the lesser note when the tank's Crusher is on another weapon. *rows*
-    has every player row of the fight, and the group's size is the rows of
-    its members; *duration_s* is the fight's length; *kept_by_target* says the target keeps Crusher on itself (the Trial
+    brings Crusher, Infused Crusher when the tank has Crusher of their own
+    (see the module notes), by the key of the tank's row; the Suboptimal
+    note when the tank's Crusher is on another weapon.
+    *rows* has every player row of the fight, and the group's size is the
+    rows of its members; *duration_s* is the fight's length;
+    *kept_by_target* says the target keeps Crusher on itself (the Trial
     dummy). *types* maps item ids to weapon types (tests)."""
     rows = list(rows)
     if (kept_by_target or float(duration_s) < TANK_CRUSHER_MIN_S
@@ -1483,14 +1503,22 @@ def tank_crusher_findings(rows: Iterable[CrusherRow], duration_s: float,
             # Infused Crusher on the staff, or Crusher the gear line does
             # not show yet they applied (weapons changed since it)
             continue
-        if any(_brings_crusher(other) for other in rows
+        # With no Crusher of their own, anyone's covers them, as the group
+        # has it; with their own, not Infused on the staff, only Infused
+        # Crusher, or two plain ones would clear each other
+        if any(_brings_crusher(other, infused=bool(glyphs)) for other in rows
                if other is not row and other.member and (other.tank or other.role == "H")):
             continue
+        # The tank's own Crusher on another weapon gives the group its
+        # Crusher (the maintainer's decision), so only the note; beside a
+        # plain Crusher on the staff, only an Infused one is more than the
+        # staff's (the glyphs come strongest first)
         elsewhere = [glyph for glyph in glyphs if glyph["kind"] != "ice_staff"]
-        if elsewhere:
+        if elsewhere and (not on_staff or elsewhere[0]["infused"]):
             weapon = weapon_type_label(elsewhere[0]["kind"]).lower() or "other weapon"
+            title = TANK_CRUSHER_WEAPON_INFUSED_TITLE if on_staff else TANK_CRUSHER_WEAPON_TITLE
             found[row.key] = _finding(
-                "tank-crusher-weapon", TANK_CRUSHER_WEAPON_TITLE.format(weapon=weapon),
+                "tank-crusher-weapon", title.format(weapon=weapon),
                 TANK_CRUSHER_WEAPON_DETAIL.format(label=elsewhere[0]["label"]))
         elif on_staff:
             found[row.key] = _finding("tank-crusher", TANK_CRUSHER_PLAIN_TITLE,
