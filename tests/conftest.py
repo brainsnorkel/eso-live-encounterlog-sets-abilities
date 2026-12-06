@@ -4,6 +4,7 @@ Pytest configuration and shared fixtures for ESO analyzer tests.
 
 import contextlib
 import gc
+import importlib
 import tempfile
 from pathlib import Path
 
@@ -12,31 +13,132 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-class RealLogGuard:
-    """What the no_real_log fixture hands a test: the folders a test may
-    read a log in, and the reads and archives it refused."""
+def _under(path, folders) -> bool:
+    where = Path(path).resolve()
+    return any(where.is_relative_to(folder) for folder in folders)
 
-    def __init__(self, grounds):
-        self.grounds = grounds
+
+class RealLogGuard:
+    """What keeps the tests off the developer's own Encounter.log (see
+    no_real_log): whether the app's search for the log runs, the folders a
+    log may be read in, the ones it may be archived in, and the reads and
+    archives refused so far."""
+
+    def __init__(self, read_in, archive_in):
+        self.read_in = read_in
+        self.archive_in = archive_in
+        self.search = False
         self.refused = []
 
-    def allows(self, path) -> bool:
-        where = Path(path).resolve()
-        return any(where.is_relative_to(ground) for ground in self.grounds)
+    def may_read(self, path) -> bool:
+        return _under(path, self.read_in)
 
-    def check(self, what: str, path) -> None:
-        if self.allows(path):
-            return
+    def may_archive(self, path) -> bool:
+        return _under(path, self.archive_in)
+
+    def refuse(self, what: str, path, rule: str) -> None:
         self.refused.append(f"{what} {path}")
-        raise AssertionError(
-            f"{what} {path}: a test reads and archives logs only under the "
-            f"temporary folder or the repository (tests/conftest.py, no_real_log)")
+        raise AssertionError(f"{what} {path}: {rule} (tests/conftest.py, no_real_log)")
+
+    def fail_if_refused(self) -> None:
+        if self.refused:
+            refused = "; ".join(self.refused)
+            self.refused.clear()
+            pytest.fail("outside the test's folders: " + refused)
+
+    @contextlib.contextmanager
+    def for_a_test(self, search: bool):
+        """One test's use of the guard: the search runs only if the test
+        asked for it, and anything refused meanwhile fails the test when
+        this closes. The engine builds its monitor on a thread of its own,
+        where a raised error reaches nothing that fails a test."""
+        before, self.search = self.search, search
+        try:
+            yield self
+        finally:
+            self.search = before
+        self.fail_if_refused()
+
+
+def _importable(name: str):
+    """The app module *name*, or None on a machine that cannot import it (a
+    bare Python running the scripts' tests): no test there can reach a log
+    through it either, so there is nothing of it to guard."""
+    try:
+        return importlib.import_module(name)
+    except ImportError:
+        return None
+
+
+@contextlib.contextmanager
+def guarded_logs(read_in, archive_in):
+    """Stand a RealLogGuard between the app and the logs while this is
+    open; the guard.
+
+    The search finds nothing unless the guard's ``search`` is on. It is
+    replaced under both names it is reached by: esolog_tail's, which
+    split_retention asks at each call, and the one app_startup took when it
+    was imported. A LogFileMonitor on a path outside *read_in*, or a
+    LogArchiver.archive on one outside *archive_in*, raises before it
+    touches the file."""
+    guard = RealLogGuard(read_in, archive_in)
+    with pytest.MonkeyPatch.context() as patch:
+        esolog_tail = _importable("esolog_tail")
+        if esolog_tail is not None:
+            search = esolog_tail._find_eso_log_file
+
+            def guarded_search(*args, **kwargs):
+                return search(*args, **kwargs) if guard.search else None
+
+            monitor_init = esolog_tail.LogFileMonitor.__init__
+
+            def guarded_init(self, analyzer, log_file, *args, **kwargs):
+                if not guard.may_read(log_file):
+                    guard.refuse("LogFileMonitor on", log_file,
+                                 "a test reads logs only under the temporary folders or the repository")
+                monitor_init(self, analyzer, log_file, *args, **kwargs)
+
+            patch.setattr(esolog_tail, "_find_eso_log_file", guarded_search)
+            patch.setattr(esolog_tail.LogFileMonitor, "__init__", guarded_init)
+            app_startup = _importable("app_startup")
+            if app_startup is not None:
+                patch.setattr(app_startup, "_find_eso_log_file", guarded_search)
+        log_archiver = _importable("log_archiver")
+        if log_archiver is not None:
+            archive = log_archiver.LogArchiver.archive
+
+            def guarded_archive(self, log_path, *args, **kwargs):
+                if not guard.may_archive(log_path):
+                    guard.refuse("LogArchiver.archive of", log_path,
+                                 "a test archives logs only under the temporary folders")
+                return archive(self, log_path, *args, **kwargs)
+
+            patch.setattr(log_archiver.LogArchiver, "archive", guarded_archive)
+        yield guard
+    guard.fail_if_refused()
+
+
+def temporary_folders(tmp_path_factory) -> list:
+    """Where the tests keep files of their own: the system's temporary
+    folder (tempfile) and pytest's (tmp_path), which --basetemp or
+    PYTEST_DEBUG_TEMPROOT can put somewhere else."""
+    return [Path(tempfile.gettempdir()).resolve(), tmp_path_factory.getbasetemp().resolve()]
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _real_log_guard(tmp_path_factory):
+    """The guard of no_real_log, in place for the whole run and not test by
+    test, so it is there for a class's or a module's own set-up too, which
+    pytest runs before any test's fixtures."""
+    temporary = temporary_folders(tmp_path_factory)
+    with guarded_logs(read_in=[*temporary, REPO_ROOT], archive_in=temporary) as guard:
+        yield guard
 
 
 @pytest.fixture(autouse=True)
-def no_real_log(request, monkeypatch):
-    """A test never reads or archives the developer's own Encounter.log
-    (issue #330).
+def no_real_log(request, _real_log_guard):
+    """A test never finds the developer's own Encounter.log, and the app's
+    start-up cannot replay or archive it (issue #330).
 
     With no log path in its config the app looks for the game's log under
     the home folder, and on a machine with the game installed it finds the
@@ -51,59 +153,18 @@ def no_real_log(request, monkeypatch):
     ``@pytest.mark.log_search`` and points it at a folder of its own.
 
     The search is not the only way to a log (a path in a config, one passed
-    in), so the two calls that would do the harm are checked as well: a
-    LogFileMonitor, which replays the log's last session, and
-    LogArchiver.archive, which zips the log beside itself. Either on a path
-    outside the temporary folder and the repository raises, and the test
-    fails when it ends even if an engine thread swallowed the error. The
-    guard is what this fixture yields, for the tests of it."""
-    import app_startup
-    import esolog_tail
+    in), so the two things the start-up does to a log are checked as well:
+    a LogFileMonitor, which replays the log's last session, is refused
+    outside the temporary folders and the repository, and
+    LogArchiver.archive, which writes a zip and can delete the log, outside
+    the temporary folders. Either raises, and the test fails when it ends
+    even if an engine thread swallowed the error. Nothing else is checked:
+    a test that hands a real log to the splitter, say, would read it.
 
-    if request.node.get_closest_marker("log_search") is None:
-        def found_nothing(diagnostic=False):
-            return None
-        # Under both names: app_startup took the function by name when it
-        # was imported; split_retention asks esolog_tail at each call
-        monkeypatch.setattr(esolog_tail, "_find_eso_log_file", found_nothing)
-        monkeypatch.setattr(app_startup, "_find_eso_log_file", found_nothing)
-
-    grounds = [Path(tempfile.gettempdir()).resolve(), REPO_ROOT]
-    basetemp = request.config.getoption("basetemp", None)
-    if basetemp:
-        grounds.append(Path(basetemp).resolve())
-    with guarded_logs(monkeypatch, grounds) as guard:
+    The guard is what this fixture yields, for the tests of it."""
+    asks = request.node.get_closest_marker("log_search") is not None
+    with _real_log_guard.for_a_test(search=asks) as guard:
         yield guard
-
-
-@contextlib.contextmanager
-def guarded_logs(monkeypatch, grounds):
-    """While this is open, a LogFileMonitor or a LogArchiver.archive on a
-    path outside *grounds* raises; the guard that checks them. Closing it
-    fails the test if anything was refused, so a refusal on an engine
-    thread, which nothing on the test's own thread sees, still fails it.
-    The no_real_log fixture's second half, apart so it can be tested."""
-    import esolog_tail
-    import log_archiver
-
-    guard = RealLogGuard(grounds)
-    monitor_init = esolog_tail.LogFileMonitor.__init__
-
-    def guarded_init(self, analyzer, log_file, *args, **kwargs):
-        guard.check("LogFileMonitor on", log_file)
-        monitor_init(self, analyzer, log_file, *args, **kwargs)
-
-    archive = log_archiver.LogArchiver.archive
-
-    def guarded_archive(self, log_path, *args, **kwargs):
-        guard.check("LogArchiver.archive of", log_path)
-        return archive(self, log_path, *args, **kwargs)
-
-    monkeypatch.setattr(esolog_tail.LogFileMonitor, "__init__", guarded_init)
-    monkeypatch.setattr(log_archiver.LogArchiver, "archive", guarded_archive)
-    yield guard
-    if guard.refused:
-        pytest.fail("outside the test's folders: " + "; ".join(guard.refused))
 
 
 def pytest_configure(config):
@@ -131,8 +192,8 @@ def _free_test_widgets_on_the_ui_thread(no_real_log):
     starts, on the UI thread (issue #18).
 
     It takes no_real_log so that fixture is set up first and undone last: a
-    window this one closes has an engine thread that looks for the log every
-    two seconds, and it must not outlive the search finding nothing.
+    window this one closes has an engine thread, and what that thread was
+    refused must be counted against this test, after the thread has stopped.
 
     GUI tests close their windows but do not delete them, and several of the
     app's objects sat in reference cycles, so by the end of the suite about
