@@ -63,18 +63,23 @@ rule, player-fights / distinct characters in that survey:
   perfected and normal one-handers count together; one arena dagger
   beside another set's is one piece and no bonus), the bar's skills were
   logged, and it is not the back bar under Oakensoul Ring (1,040 bars).
-  A bar holding another weapon line's skill is left to the wrong-weapon
-  rule (116 bars, mostly a Maelstrom greatsword or staff logged on a bar
-  of the other weapon's skills, which reads as gear and bars that
-  disagree), so the bar gets one finding. Of the bars judged, 41,991 held
-  the skill (33,835 cast it in the fight). Most flagged: Void Bash 203 of
-  959 bars, Merciless Charge 128 of 15,733, Destructive Impact 105 of 185,
-  Concentrated Force 89 of 2,034; 263 of the 831 are the logging
-  player's own. The premise was checked where the set leaves a
-  trace: Void Bash's Call of the Void (147747) never appeared in the 7
+  A bar holding another weapon line's skill is left out (116 bars, mostly
+  a Maelstrom greatsword or staff logged on a bar of the other weapon's
+  skills, which reads as gear and bars that disagree); the wrong-weapon
+  rule names that skill when it can read the bar's weapon. So is a bar
+  whose weapons are of another line than the set's (a weapon-and-shield
+  set's one-handers dual wielded), where the skill cannot be cast at all,
+  and the rule is off when the bundled table holds no base skills, since
+  every bar would then read as lacking its skill. Of the bars judged,
+  41,991 held the skill (33,835 cast it in the fight). Most flagged:
+  Void Bash 203 of 959 bars, Merciless Charge 128 of 15,733, Destructive
+  Impact 105 of 185, Concentrated Force 89 of 2,034; 263 of the 831 are
+  the logging player's own. The premise was checked where the set leaves
+  a trace: Void Bash's Call of the Void (147747) never appeared in the 7
   logs whose only wearers had no Power Bash, and appeared in 37 of the 41
   with a wearer who slotted it. In 2 of the 831 the skill was on the
-  other bar, which the finding names. Judged per fight, no floor: the
+  other bar, which the finding names, saying whether that bar's own copy
+  of the set gives it the bonus there. Judged per fight, no floor: the
   build at combat start is the fact. Blackrose Prison's weapons are typed
   as trial sets in the set data, so the list is by set id.
 - **Elemental Drain** (124 / 5: tanks 69, healers 50, DPS 5, all in
@@ -529,7 +534,7 @@ for _arena, _rows in _ARENA_WEAPON_ROWS.items():
 # How the finding names each line's arena weapon
 ARENA_WEAPON_NOUNS = {
     "Two Handed": "two-handed weapon", "One Hand and Shield": "one-hand weapon and shield",
-    "Dual Wield": "dual wield weapons", "Bow": "bow",
+    "Dual Wield": "dual wield weapon", "Bow": "bow",
     "Destruction Staff": "destruction staff", "Restoration Staff": "restoration staff",
 }
 
@@ -720,9 +725,13 @@ ARENA_TITLE = "{set} on the {bar} bar without {skill}"
 ARENA_DETAIL = (
     "{set} is the {arena} {weapon}, and its bonus works only through {skill} or one of its "
     "morphs. A weapon's set counts only while its bar is the one in use, so the skill has to "
-    "be on the {bar} bar with the weapon{elsewhere}. As slotted, the set's two-piece bonus "
-    "does nothing.")
+    "be on the {bar} bar with the weapon{elsewhere}.{outcome}")
 ARENA_ELSEWHERE = "; {slotted} is on the {other} bar, where the set is not active"
+ARENA_OUTCOME = " As slotted, the set's two-piece bonus does nothing."
+# The other bar holds the skill and a copy of the set of its own
+ARENA_ELSEWHERE_COPY = (
+    "; {slotted} is on the {other} bar, whose own copy of the set gives it the bonus there")
+ARENA_OUTCOME_COPY = " The {bar} bar's copy adds nothing."
 TANK_TITLE = "Tank with no taunt or pull on either bar"
 # What the two tank rules looked for on the bars, as both findings say it
 _NO_TAUNT_OR_PULL = (
@@ -882,6 +891,14 @@ def _bundled_bases_by_name() -> dict[str, str]:
     """Skill name -> its base skill's name, from the bundled table."""
     return {str(v.get("name") or ""): str(v.get("base") or "")
             for v in _bundled_weapon_skills().values() if v.get("name")}
+
+
+def _bases_known(table: dict[str, dict] | None = None) -> bool:
+    """Whether the weapon skill table (*table*, else the bundled one) holds
+    base skills: one that cannot be read, or that predates the field, would
+    make every bar read as lacking its arena weapon's skill."""
+    known = _bundled_weapon_skills() if table is None else table
+    return any(entry.get("base") for entry in known.values())
 
 
 def skill_base_of_slot(slot: dict, table: dict[str, dict] | None = None) -> str:
@@ -1379,14 +1396,20 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
 
     # An arena weapon on a bar without the skill its bonus works through
     # (see the module notes): judged on a logged bar the player can swap
-    # to, and not on a bar holding another weapon line's skill, which the
-    # rule above already names
+    # to, holding the set's own weapon line, with no skill of another line
+    # on it; never without the skill table's base skills, or every bar
+    # would read as lacking its skill
     bar_slots = {"front": front_slots or [], "back": back_slots or []}
-    for bar, set_id in arena_weapons_on_bars(gear):
+    bar_hands = {bar: (main_slot, off_slot) for bar, main_slot, off_slot in BARS}
+    on_bars = arena_weapons_on_bars(gear) if _bases_known(skills) else []
+    for bar, set_id in on_bars:
         weapon = ARENA_WEAPONS[set_id]
         slots = bar_slots[bar]
         if not slots or (bar == "back" and oakensoul):
             continue
+        held_line = bar_weapon_line(gear, *bar_hands[bar], types)[0]
+        if held_line and held_line != weapon.line:
+            continue  # a weapon-and-shield set's one-handers dual wielded
         if any(skill_base_of_slot(slot, skills) == weapon.skill for slot in slots):
             continue
         if any(skill_line_of_slot(slot, skills) not in ("", weapon.line) for slot in slots):
@@ -1394,14 +1417,22 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
         other = "back" if bar == "front" else "front"
         there = next((slot for slot in bar_slots[other]
                       if skill_base_of_slot(slot, skills) == weapon.skill), None)
-        elsewhere = (ARENA_ELSEWHERE.format(slotted=str(there.get("name") or weapon.skill),
-                                            other=other) if there else "")
+        elsewhere, outcome = "", ARENA_OUTCOME
+        if there:
+            # The other bar may hold a copy of the set of its own, which
+            # gives the skill its bonus there
+            slotted = str(there.get("name") or weapon.skill)
+            if (other, set_id) in on_bars:
+                elsewhere = ARENA_ELSEWHERE_COPY.format(slotted=slotted, other=other)
+                outcome = ARENA_OUTCOME_COPY.format(bar=bar)
+            else:
+                elsewhere = ARENA_ELSEWHERE.format(slotted=slotted, other=other)
         name = (set_name_of(set_id) if set_name_of else None) or weapon.name
         findings.append(_finding(
             "arena-weapon-skill", ARENA_TITLE.format(set=name, bar=bar, skill=weapon.skill),
             ARENA_DETAIL.format(set=name, arena=weapon.arena,
                                 weapon=ARENA_WEAPON_NOUNS[weapon.line], skill=weapon.skill,
-                                bar=bar, elsewhere=elsewhere),
+                                bar=bar, elsewhere=elsewhere, outcome=outcome),
             set_name=name, skill=weapon.skill))
 
     for (bar, _main_slot, _off_slot), slots in zip(BARS, (front_slots, back_slots)):

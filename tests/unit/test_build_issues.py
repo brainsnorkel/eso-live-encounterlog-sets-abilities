@@ -348,7 +348,7 @@ class TestArenaWeaponSkill(unittest.TestCase):
         findings = _findings(gear, [_slot('1', 'Class Skill')], [_slot('39011')])
         self.assertEqual([f['title'] for f in findings],
                          ['Cruel Flurry on the front bar without Flurry'])
-        self.assertIn('Maelstrom Arena dual wield weapons', findings[0]['detail'])
+        self.assertIn('is the Maelstrom Arena dual wield weapon, and', findings[0]['detail'])
         self.assertEqual(_findings(gear, [_slot('38857', 'Rapid Strikes')], [_slot('39011')]), [])
         # One arena dagger beside another set's is one piece: no bonus to judge
         gear['OFF_HAND'] = _weapon('OFF_HAND', 'dagger', enchant='POISONED_WEAPON', set_id='726')
@@ -367,6 +367,43 @@ class TestArenaWeaponSkill(unittest.TestCase):
         self.assertIn('Infinite Archive one-hand weapon and shield', findings[0]['detail'])
         self.assertEqual(_findings(gear, [_slot('38250'), _slot('28365', 'Power Bash')],
                                    [_slot('39011')], role='T', taunted=True), [])
+
+    def test_a_second_copy_on_the_other_bar_gives_the_skill_its_bonus_there(self):
+        # Perfected Crushing Wall in front, the normal one behind with the wall
+        gear = _body()
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'inferno', set_id='526')
+        gear['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', 'ice', enchant='BERSERKER', set_id='373')
+        findings = _findings(gear, [_slot('39089')], [_slot('39012', 'Blockade of Fire')])
+        self.assertEqual([f['title'] for f in findings],
+                         ['Crushing Wall on the front bar without Wall of Elements'])
+        self.assertTrue(findings[0]['detail'].endswith(
+            '; Blockade of Fire is on the back bar, whose own copy of the set gives it the '
+            "bonus there. The front bar's copy adds nothing."))
+        self.assertNotIn('not active', findings[0]['detail'])
+        self.assertNotIn('does nothing', findings[0]['detail'])
+
+    def test_a_weapon_and_shield_sets_one_handers_dual_wielded_are_not_judged(self):
+        # Power Bash cannot be cast with dual wield, so the finding's advice
+        # would be wrong; the set's bonus is out of reach on that bar
+        gear = _body()
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'sword', set_id='558')
+        gear['OFF_HAND'] = _weapon('OFF_HAND', 'sword', enchant='POISONED_WEAPON', set_id='558')
+        gear['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', 'ice')
+        self.assertEqual(arena_weapons_on_bars(gear), [('front', '558')])
+        self.assertEqual(_findings(gear, [_slot('1', 'Class Skill')], [_slot('39011')]), [])
+        # A bar whose weapon the table cannot read is still judged
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'unknown-id', set_id='558')
+        self.assertEqual(_rules(_findings(gear, [_slot('1', 'Class Skill')], [_slot('39011')])),
+                         ['arena-weapon-skill'])
+
+    def test_no_base_skills_in_the_table_means_no_judgement(self):
+        no_bases = {k: {'line': v['line'], 'name': v['name']} for k, v in SKILLS.items()}
+        gear = _body()
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'inferno', set_id='526')
+        gear['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', 'ice')
+        for table in (no_bases, {}):
+            self.assertEqual(structural_findings(gear, [_slot('39011')], [_slot('39089')], 'D',
+                                                 weights=WEIGHTS, types=TYPES, skills=table), [])
 
     def test_skill_bases_come_from_the_table_then_the_name(self):
         self.assertEqual(skill_base_of_slot(_slot('39012'), SKILLS), 'Wall of Elements')
