@@ -51,6 +51,7 @@ import fight_locator
 import fight_opener
 import healing_sources
 import pen_crit
+import pools
 import pull_outcome
 import resources
 import set_text
@@ -280,11 +281,20 @@ class PlayerInfo:
         # PLAYER_INFO when grouped with the logging player (rule 4)
         self.switched_character: bool = False
 
-        # Resource tracking (maximum values seen)
+        # Resource tracking: the highest values read in the fight, on the
+        # player's casts made outside the ultimates that swell them
+        # (pools.py)
         self.max_health: int = 0
         self.max_magicka: int = 0
         self.max_stamina: int = 0
-        
+        # Those ultimates' effects up on the player (effect id -> the log
+        # time of its last line), whether a reading of this fight was left
+        # out under one, and the pools of their last fight in the zone
+        # that read any
+        self.forms: dict[str, int] = {}
+        self.readings_left_out: bool = False
+        self.last_pools: tuple[int, int, int] = pools.NO_POOLS
+
         # Champion Points
         self.champion_points: int = 0
 
@@ -297,11 +307,23 @@ class PlayerInfo:
         if stamina is not None and stamina > self.max_stamina:
             self.max_stamina = stamina
 
+    def pools(self) -> tuple[int, int, int]:
+        """The player's (health, magicka, stamina) for the fight: what its
+        row shows and its role is read from (pools.settle)."""
+        return pools.settle((self.max_health, self.max_magicka, self.max_stamina),
+                            self.readings_left_out, self.last_pools)
+
     def reset_resources(self):
-        """Reset resource tracking."""
+        """Start a new fight's readings. What the last fight read is kept,
+        for a fight spent wholly in a form (pools.py), through any fight
+        that read nothing; the forms that are up stay up."""
+        read = (self.max_health, self.max_magicka, self.max_stamina)
+        if any(read):
+            self.last_pools = read
         self.max_health = 0
         self.max_magicka = 0
         self.max_stamina = 0
+        self.readings_left_out = False
 
     def get_class_name(self) -> str:
         class_mapping = {
@@ -395,7 +417,7 @@ def infer_player_role(player: PlayerInfo, player_damage: int = 0, player_healing
     Returns:
         'T' for tank, 'H' for healer, 'D' for DPS
     """
-    h, m, s = player.max_health, player.max_magicka, player.max_stamina
+    h, m, s = player.pools()
     max_val = max(h, m, s)
 
     if max_val == 0:
@@ -2938,7 +2960,8 @@ class ESOLogAnalyzer(ListenerMixin):
 
             # Parse resource information: health/max, magicka/max, stamina/max in fields 5, 6, 7
             if len(entry.fields) >= 8:
-                self._parse_and_update_player_resources(caster_unit_id, entry.fields[5:8])
+                self._parse_and_update_player_resources(caster_unit_id, entry.fields[5:8],
+                                                        entry.original_line)
                 # Also update enemy health if the caster is an enemy
                 self._parse_and_update_enemy_health(caster_unit_id, entry.fields[5:8])
 
@@ -3125,8 +3148,13 @@ class ESOLogAnalyzer(ListenerMixin):
         except (ValueError, IndexError):
             pass  # Skip invalid health data
 
-    def _parse_and_update_player_resources(self, unit_id: str, resource_fields: List[str]):
-        """Parse resource information and update the corresponding player's maximum values."""
+    def _parse_and_update_player_resources(self, unit_id: str, resource_fields: List[str],
+                                           line: str):
+        """Parse resource information and update the corresponding player's
+        maximum values. *line* is the BEGIN_CAST line the state is from: a
+        reading made while an ultimate that swells the pools is up on the
+        player is left out (pools.py), and the parser stamps a BEGIN_CAST
+        with 0, so its time is read from the line, only when it is needed."""
         if not self.current_encounter:
             return
 
@@ -3134,6 +3162,10 @@ class ESOLogAnalyzer(ListenerMixin):
         player = self.current_encounter.find_player_by_unit_id(unit_id)
 
         if not player:
+            return
+
+        if player.forms and pools.in_form(player.forms, casts.line_time(line)):
+            player.readings_left_out = True
             return
 
         # Parse resource fields: [health_current/health_max, magicka_current/magicka_max, stamina_current/stamina_max]
@@ -4026,6 +4058,15 @@ class ESOLogAnalyzer(ListenerMixin):
                 self.werewolf.note_effect(self._scribing_player_key(target_unit_id),
                                           effect_type, ability_id, entry.timestamp)
 
+            # Bone Goliath and Blood Scion raise the pools of the player they
+            # are on while they last: their casts' readings are left out
+            # (pools.py)
+            if (ability_id in pools.FORM_EFFECTS and extracted is not None
+                    and self.current_encounter):
+                swollen = self.current_encounter.player_of(target_unit_id)
+                if swollen is not None:
+                    pools.note_effect(swollen.forms, effect_type, ability_id, entry.timestamp)
+
             # A skill the log writes no BEGIN_CAST for (Fatecarver): its
             # channel effect on the caster is the cast (casts.py)
             if (effect_type == "GAINED" and ability_id in casts.CHANNEL_EFFECTS
@@ -4656,6 +4697,9 @@ class ESOLogAnalyzer(ListenerMixin):
                                      player_healing=player_healing,
                                      skill_line_role=skill_line_role,
                                      restoration_staff=has_restoration_staff(player.gear))
+            # The pools the role was read from, for the row and the tank
+            # rule: without the ultimates that swell them (pools.py)
+            pool_health, pool_magicka, pool_stamina = player.pools()
 
             # Extract gear sets: mythic and 5-piece sets for compact display
             player_sets = []  # list of (count, name, is_mythic)
@@ -4692,9 +4736,9 @@ class ESOLogAnalyzer(ListenerMixin):
                 # breakdowns by ability and by target (damage_stats)
                 'damage': record.snapshot(ability_name, ability_icon,
                                           self._resolve_timeline_name, enc.start_time),
-                'h': player.max_health,
-                'm': player.max_magicka,
-                's': player.max_stamina,
+                'h': pool_health,
+                'm': pool_magicka,
+                's': pool_stamina,
                 'healing': player_healing,
                 # The damage the player took and the healing they received,
                 # by kind, for the death recap window (damage_kinds)
@@ -4814,8 +4858,8 @@ class ESOLogAnalyzer(ListenerMixin):
                                     group=(group_members
                                            if player.grouped or player.is_local else 0),
                                     health_largest=(
-                                        player.max_health > 0 and player.max_health >= max(
-                                            player.max_magicka, player.max_stamina)))
+                                        pool_health > 0 and pool_health >= max(
+                                            pool_magicka, pool_stamina)))
                 + self.build_issues.findings(player_key, worn))
             # The rules on a meal: none at combat start, or one that ran out
             # (build_issues); not judged when the food table could not load
