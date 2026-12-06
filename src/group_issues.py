@@ -59,7 +59,11 @@ That leaves 1,208 boss fights, in which:
   nothing is said.
   Who applied it and with what is named. A tank's own Crusher, which
   weapon it sits on and whether another player covers it, is issue #317's
-  rule on the tank.
+  rule on the tank; when a tank of the group has one of its findings
+  (TANK_CRUSHER_RULES), the not-Infused finding stays quiet, since the
+  tank's (i) already says to carry it Infused on the staff (the
+  maintainer's decision, 6 December 2026). The tank rules run first and
+  put their findings on the rows, which tank_says_crusher reads.
 
 Who the group is and what it slots is judged in every fight, since it
 does not change from pull to pull:
@@ -124,6 +128,11 @@ GROUP_MIN_S = 30.0  # a boss fight long enough for the group to have put up what
 # What a gold Glyph of Crushing takes off on an Infused weapon (2,108): a
 # caster's strongest glyph below it is not the Crusher a group expects
 CRUSHER_INFUSED_VALUE = int(GOLD_CRUSHER * INFUSED_FACTOR)
+# A tank's own Crusher findings (build_issues.tank_crusher_findings, issue
+# #317): no Crusher on their ice staff, Crusher on it but not Infused, or
+# Crusher on another weapon. Each tells the tank to carry it Infused on the
+# staff, so the group's not-Infused finding stays quiet beside one
+TANK_CRUSHER_RULES = frozenset({"tank-crusher", "tank-crusher-weapon"})
 TANKS_USUAL = 2
 # Veteran Cloudrest's three mini-bosses take a tank each
 TANKS_USUAL_VETERAN = {CLOUDREST_ZONE_ID: 3}
@@ -162,6 +171,8 @@ class GroupFight(NamedTuple):
     # Some of that Crusher came from a source no row stands for: none named,
     # or a unit outside the group's rows, whose glyph cannot be read
     crusher_unread: bool = False
+    # A tank of the group has a Crusher finding of their own (TANK_CRUSHER_RULES)
+    tank_says_crusher: bool = False
 
 
 COURAGE_TITLE = "No Major Courage on the group"
@@ -227,6 +238,13 @@ def _procs_text(count: int) -> str:
     return f"{count} proc" if count == 1 else f"{count} procs"
 
 
+def tank_says_crusher(player_rows: Iterable[dict]) -> bool:
+    """A player row of the fight carries a tank's own Crusher finding
+    (TANK_CRUSHER_RULES) among its build issues."""
+    return any(finding.get("rule") in TANK_CRUSHER_RULES
+               for row in player_rows for finding in row.get("build_issues") or ())
+
+
 def tanks_usual(zone_id) -> int:
     """How many tanks a large group runs in the veteran trial: two, three
     in Cloudrest."""
@@ -254,7 +272,7 @@ def group_findings(fight: GroupFight) -> list[dict]:
         casters = [row for row in rows if row.crusher_applied]
         if not fight.crusher:
             findings.append(_finding("group-no-crusher", CRUSHER_TITLE, CRUSHER_DETAIL))
-        elif (casters and not fight.crusher_unread
+        elif (casters and not fight.crusher_unread and not fight.tank_says_crusher
               and all(row.crusher_value is not None and row.crusher_value < CRUSHER_INFUSED_VALUE
                       for row in casters)):
             findings.append(_finding(

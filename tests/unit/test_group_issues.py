@@ -33,11 +33,11 @@ def _member(key, tank=False, stars=None, applied=False, infused=None, source="",
 
 
 def _fight(rows=(), members=12, duration=60.0, zone=SUNSPIRE, veteran=True, boss=True,
-           dummy=False, courage=True, breach=True, crusher=True, unread=False):
+           dummy=False, courage=True, breach=True, crusher=True, unread=False, tank_says=False):
     if not rows:
         rows = (_member("1", applied=True, infused=True, source="Infused Ice Staff, back bar"),)
     return GroupFight(members, duration, zone, veteran, boss, dummy, courage, breach, crusher,
-                      tuple(rows), unread)
+                      tuple(rows), unread, tank_says)
 
 
 def _rules(fight):
@@ -113,6 +113,25 @@ class TestRules(unittest.TestCase):
         self.assertEqual(group_findings(_fight(rows, unread=True)), [])
         # No Crusher at all is still said
         self.assertEqual(_rules(_fight(rows, crusher=False, unread=False)), ["group-no-crusher"])
+
+    def test_a_tanks_own_crusher_finding_says_it_for_the_group(self):
+        # The maintainer's decision: beside a tank's Crusher finding (issue
+        # #317) the group's not-Infused one stays quiet
+        rows = (_member("5", applied=True, infused=False, source="Defending Ice Staff, front bar"),)
+        self.assertEqual(_rules(_fight(rows)), ["group-crusher-not-infused"])
+        self.assertEqual(group_findings(_fight(rows, tank_says=True)), [])
+        self.assertEqual(_rules(_fight(rows, crusher=False, tank_says=True)), ["group-no-crusher"])
+
+    def test_which_findings_are_a_tanks_own_crusher_finding(self):
+        def rows(*rules):
+            return [{"unit_id": 1, "build_issues": [{"rule": rule} for rule in rules]},
+                    {"unit_id": 2}]
+        says = group_issues.tank_says_crusher
+        self.assertTrue(says(rows("tank-crusher")))
+        self.assertTrue(says(rows("no-food", "tank-crusher-weapon")))
+        self.assertFalse(says(rows("no-tank-breach", "no-food")))
+        self.assertFalse(says(rows()))
+        self.assertFalse(says([]))
 
     def test_a_star_slotted_twice_names_its_holders_with_their_procs(self):
         rows = (_member("1", stars={"Enlivening Overflow": 4, "From the Brink": 0}),
@@ -270,6 +289,19 @@ class TestEngine(unittest.TestCase):
     def test_torugs_pact_behind_a_defending_glyph_is_no_finding(self):
         _entry, found = self._found(courage=True, breach=True, crusher_gear=TORUGS_CRUSHER)
         self.assertEqual([f["rule"] for f in found], ["group-second-star"])
+
+    def test_a_tank_finding_on_a_row_quiets_the_group_finding(self):
+        """The tank rules put their findings on the rows before the group's
+        are judged: a tank's Crusher finding there (issue #317's rule,
+        stood in for by the tank Breach rule's) quiets the group's."""
+        from unittest import mock
+        tank = {"rule": "tank-crusher", "title": "Crusher on an ice staff that is not Infused",
+                "detail": "", "set": "", "skill": ""}
+        with mock.patch("esolog_tail.tank_breach_findings", return_value={"5": tank}):
+            entry, found = self._found(courage=True, breach=True, crusher_gear=DEFENDING_CRUSHER)
+        self.assertEqual([f["rule"] for f in found], ["group-second-star"])
+        row = next(p for p in entry.players if str(p["unit_id"]) == "5")
+        self.assertIn(tank, row["build_issues"])
 
     def test_crusher_from_a_player_outside_the_group_leaves_it_open(self):
         _entry, found = self._found(courage=True, breach=True, crusher_gear=DEFENDING_CRUSHER,

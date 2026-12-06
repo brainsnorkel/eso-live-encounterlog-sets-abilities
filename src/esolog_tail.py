@@ -37,7 +37,8 @@ from build_issues import (
     fired_proc_sets, food_findings, group_buff_sets_worn, group_buff_shares, stars_slotted,
     structural_findings, tank_breach_findings, worn_proc_sets,
 )
-from group_issues import MAJOR_COURAGE, MAJOR_COURAGE_IDS, GroupFight, GroupMember, group_findings
+from group_issues import (MAJOR_COURAGE, MAJOR_COURAGE_IDS, GroupFight, GroupMember,
+                          group_findings, tank_says_crusher)
 from scribing import ScribingTracker, slot_fields
 from player_build import (build_fields, food_ids, has_restoration_staff, is_mythic_set,
                           is_two_handed, normal_set_name, race_name)
@@ -5127,11 +5128,13 @@ class ESOLogAnalyzer(ListenerMixin):
                          if span[1] > span[0]]
         crushers = {str(enc.record_id(span[5])) for span in crusher_spans if span[5]}
         rows = []
+        group_rows = []
         built = {row.get('unit_id'): row for row in entry.players}
         for player, _damage in players_with_damage:
             row = built.get(player.unit_id)
             if row is None or not (player.grouped or player.is_local):
                 continue
+            group_rows.append(row)
             key = str(player.unit_id)
             stars = ({star.name: enc.star_procs.get(star.name, {}).get(player.unit_id, 0)
                       for star in stars_slotted(player.long_term_effects)}
@@ -5153,9 +5156,12 @@ class ESOLogAnalyzer(ListenerMixin):
         judged = {row.key for row in rows}
         crusher_unread = any(not span[5] or str(enc.record_id(span[5])) not in judged
                              for span in crusher_spans)
+        # A tank's own Crusher finding, already on their row (the tank rules
+        # run first), says it for the group (the maintainer's decision)
         return GroupFight(members, duration, str(entry.zone_id or ""), bool(entry.is_vet),
                           enc.boss_damage > 0, kept_by_target, courage, breach,
-                          bool(crusher_spans), tuple(rows), crusher_unread)
+                          bool(crusher_spans), tuple(rows), crusher_unread,
+                          tank_says_crusher(group_rows))
 
     def _second_source_findings(self, entry, enc: 'CombatEncounter', duration: float,
                                 players_with_damage) -> None:
