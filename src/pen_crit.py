@@ -241,6 +241,10 @@ CRIT_CAP = 125
 DIVINES_PER_PIECE = 0.09085  # gold Divines, the spreadsheet's factor
 GOLD_CRUSHER = 1622  # the gold CP 160 Glyph of Crushing
 INFUSED_FACTOR = 1.3
+# What a gold Glyph of Crushing takes off on an Infused weapon (2,108), the
+# Crusher a large group expects: the group rules judge a caster by it, the
+# tank rule another player's cover (group_issues, build_issues)
+CRUSHER_INFUSED_VALUE = int(GOLD_CRUSHER * INFUSED_FACTOR)
 TORUGS_PACT_SET_ID = "75"
 TORUGS_FACTOR = 1.45
 FORCE_OF_NATURE_PER_EFFECT = 660  # Combat Metrics' value per unique status effect

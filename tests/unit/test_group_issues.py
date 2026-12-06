@@ -23,21 +23,23 @@ except ImportError:
 SUNSPIRE = "1121"
 
 
-def _member(key, tank=False, stars=None, applied=False, infused=None, source="", value=None):
+def _member(key, tank=False, stars=None, applied=False, infused=None, source="", value=None,
+            said=False):
     """*infused* stands for the strongest glyph's value: a gold glyph on an
-    Infused weapon (2,108) or on another (1,622); *value* gives it outright."""
+    Infused weapon (2,108) or on another (1,622); *value* gives it outright.
+    *said*: the row carries a tank's own Crusher finding."""
     if value is None and infused is not None:
         value = 2108 if infused else 1622
     return GroupMember(key, tank, dict(stars or {}), crusher_value=value,
-                       crusher_applied=applied, crusher_from=source)
+                       crusher_applied=applied, crusher_from=source, crusher_said=said)
 
 
 def _fight(rows=(), members=12, duration=60.0, zone=SUNSPIRE, veteran=True, boss=True,
-           dummy=False, courage=True, breach=True, crusher=True, unread=False, tank_says=False):
+           dummy=False, courage=True, breach=True, crusher=True, unread=False):
     if not rows:
         rows = (_member("1", applied=True, infused=True, source="Infused Ice Staff, back bar"),)
     return GroupFight(members, duration, zone, veteran, boss, dummy, courage, breach, crusher,
-                      tuple(rows), unread, tank_says)
+                      tuple(rows), unread)
 
 
 def _rules(fight):
@@ -115,23 +117,37 @@ class TestRules(unittest.TestCase):
         self.assertEqual(_rules(_fight(rows, crusher=False, unread=False)), ["group-no-crusher"])
 
     def test_a_tanks_own_crusher_finding_says_it_for_the_group(self):
-        # The maintainer's decision: beside a tank's Crusher finding (issue
-        # #317) the group's not-Infused one stays quiet
-        rows = (_member("5", applied=True, infused=False, source="Defending Ice Staff, front bar"),)
-        self.assertEqual(_rules(_fight(rows)), ["group-crusher-not-infused"])
-        self.assertEqual(group_findings(_fight(rows, tank_says=True)), [])
-        self.assertEqual(_rules(_fight(rows, crusher=False, tank_says=True)), ["group-no-crusher"])
+        # The maintainer's decisions: the group's not-Infused finding stays
+        # quiet when every player it would name has a tank's own Crusher
+        # finding (issue #317) on their row
+        tank = _member("5", tank=True, applied=True, infused=False,
+                       source="Defending Ice Staff, front bar", said=True)
+        self.assertEqual(_rules(_fight([tank._replace(crusher_said=False)])),
+                         ["group-crusher-not-infused"])
+        self.assertEqual(group_findings(_fight([tank])), [])
+        other_tank = _member("6", tank=True, applied=True, infused=False,
+                             source="Charged Ice Staff, back bar", said=True)
+        self.assertEqual(group_findings(_fight([tank, other_tank])), [])
+        # Crusher from another player is still named, theirs and the tank's
+        dps = _member("7", applied=True, infused=False, source="Precise Maul, front bar")
+        found = group_findings(_fight([tank, dps]))
+        self.assertEqual([f["rule"] for f in found], ["group-crusher-not-infused"])
+        self.assertEqual(found[0]["who"], [["5", "Defending Ice Staff, front bar"],
+                                           ["7", "Precise Maul, front bar"]])
+        self.assertEqual(_rules(_fight([dps, _member("8", tank=True, said=True)])),
+                         ["group-crusher-not-infused"])
+        # No Crusher at all is still said beside a tank's finding
+        self.assertEqual(_rules(_fight([tank], crusher=False)), ["group-no-crusher"])
 
     def test_which_findings_are_a_tanks_own_crusher_finding(self):
-        def rows(*rules):
-            return [{"unit_id": 1, "build_issues": [{"rule": rule} for rule in rules]},
-                    {"unit_id": 2}]
+        def row(*rules):
+            return {"unit_id": 1, "build_issues": [{"rule": rule} for rule in rules]}
         says = group_issues.tank_says_crusher
-        self.assertTrue(says(rows("tank-crusher")))
-        self.assertTrue(says(rows("no-food", "tank-crusher-weapon")))
-        self.assertFalse(says(rows("no-tank-breach", "no-food")))
-        self.assertFalse(says(rows()))
-        self.assertFalse(says([]))
+        self.assertTrue(says(row("tank-crusher")))
+        self.assertTrue(says(row("no-food", "tank-crusher-weapon")))
+        self.assertFalse(says(row("no-tank-breach", "no-food")))
+        self.assertFalse(says(row()))
+        self.assertFalse(says({"unit_id": 2}))
 
     def test_a_star_slotted_twice_names_its_holders_with_their_procs(self):
         rows = (_member("1", stars={"Enlivening Overflow": 4, "From the Brink": 0}),
@@ -333,16 +349,19 @@ class TestEngine(unittest.TestCase):
 
     def test_a_tank_finding_on_a_row_quiets_the_group_finding(self):
         """The tank rules put their findings on the rows before the group's
-        are judged: a tank's Crusher finding there (issue #317's rule,
-        stood in for by the tank Breach rule's) quiets the group's."""
+        are judged: issue #317's finding on the row of the player who
+        applied Crusher quiets the group's; on another row it does not."""
         from unittest import mock
         tank = {"rule": "tank-crusher", "title": "Crusher on an ice staff that is not Infused",
                 "detail": "", "set": "", "skill": ""}
-        with mock.patch("esolog_tail.tank_breach_findings", return_value={"5": tank}):
+        with mock.patch("esolog_tail.tank_crusher_findings", return_value={"5": tank}):
             entry, found = self._found(courage=True, breach=True, crusher_gear=DEFENDING_CRUSHER)
         self.assertEqual([f["rule"] for f in found], ["group-second-star"])
         row = next(p for p in entry.players if str(p["unit_id"]) == "5")
         self.assertIn(tank, row["build_issues"])
+        with mock.patch("esolog_tail.tank_crusher_findings", return_value={"4": tank}):
+            _entry, found = self._found(courage=True, breach=True, crusher_gear=DEFENDING_CRUSHER)
+        self.assertEqual([f["rule"] for f in found], ["group-crusher-not-infused", "group-second-star"])
 
     def test_crusher_from_a_player_outside_the_group_leaves_it_open(self):
         _entry, found = self._found(courage=True, breach=True, crusher_gear=DEFENDING_CRUSHER,

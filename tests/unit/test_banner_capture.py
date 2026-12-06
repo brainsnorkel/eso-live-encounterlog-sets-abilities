@@ -1834,9 +1834,12 @@ class BurstDryRunTests(unittest.TestCase):
         from gui import banner_burst
         _FakeSession.EVERY_ROUND = WHOLE
         target = _maelstrom(ended_epoch=time.time() - 100)
+        # The burst must outlast the Qt fallback's first tick, SETTLE_S
+        # (0.5 s) after it starts: a 0.05 s burst ended first on a slow
+        # macOS runner, with 0 grabs and nothing said
         with patch.object(banner_burst, "_Source", _DeadSource), \
                 patch.object(banner_burst, "screen_showing", lambda monitor: None), \
-                patch.object(bc, "BURST_MIN_SECONDS", 0.05):
+                patch.object(bc, "BURST_MIN_SECONDS", banner_burst.SETTLE_S + 1.5):
             path, message = self._run(target, {})
         self.assertIsNone(path)
         self.assertIn("grabbing through Qt; Qt shows no screen where the game's monitor is", message)
