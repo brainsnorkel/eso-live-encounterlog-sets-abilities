@@ -173,9 +173,14 @@ class TestRules(unittest.TestCase):
         self.assertIn("three in veteran Cloudrest", found[0]["detail"])
         self.assertIn("past 3 ", found[0]["detail"])
 
-    def test_every_major_courage_id_the_logs_name(self):
-        self.assertEqual(group_issues.MAJOR_COURAGE_IDS,
-                         {"109966", "109994", "66902", "137295", "172867", "120015"})
+    def test_the_courage_ids_are_the_strip_rows(self):
+        """The finding and the strip's red 0% row agree: the same ids as the
+        strip's default Major Courage row (the old six-id set is gone)."""
+        from effect_rules import UPTIME_LINE_RULES, parse_rules
+        strip = next(rule for rule in parse_rules(UPTIME_LINE_RULES)[0]
+                     if rule.name == group_issues.MAJOR_COURAGE)
+        self.assertEqual(group_issues.MAJOR_COURAGE_IDS, strip.ids)
+        self.assertNotIn("120015", group_issues.MAJOR_COURAGE_IDS)
 
 
 # ---- the engine: a veteran Sunspire group of five ----
@@ -214,14 +219,22 @@ INFUSED_CRUSHER = _gear(_weapon('MAIN_HAND', '200834', 'WEAPON_INFUSED', 'REDUCE
 TORUGS_CRUSHER = _gear(_weapon('MAIN_HAND', '200834', 'WEAPON_DEFENDING', 'REDUCE_ARMOR'),
                        *(_torugs(slot) for slot in ('HEAD', 'CHEST', 'LEGS', 'HAND', 'FEET')))
 OVERFLOW = '[156008],[1]'
+# Spell Power Cure's Major Courage as the log writes it: the buff's own id
+# and the set's second copy, from the same caster to the same receiver
+SPELL_POWER_CURE = ('109966', '66902')
+# The caster-less Major Courage of a fixed 258 some players carry all fight
+PERSONAL_COURAGE = ('120015',)
 
 
-def _session(zone='1121,"Sunspire",VETERAN', courage=False, breach=False, crusher_gear=None,
+def _session(zone='1121,"Sunspire",VETERAN', courage=(), breach=False, crusher_gear=None,
              overflow_proc=False, outsider_crusher=False):
     """Five grouped players and a boss; players 1 and 2 slot Enlivening
-    Overflow; player 5 applies Crusher when *crusher_gear* is given; a
-    player outside the group (unit 9) applies Crusher too when
+    Overflow; player 3 gains Major Courage under the ids *courage* (True:
+    Spell Power Cure's); player 5 applies Crusher when *crusher_gear* is
+    given; a player outside the group (unit 9) applies Crusher too when
     *outsider_crusher*."""
+    if courage is True:
+        courage = SPELL_POWER_CURE
     begin, end = 10000, 50000
     lines = [f'1000,BEGIN_LOG,{EPOCH},15,"NA Megaserver","en","eso.live.12.1"',
              f'1000,ZONE_CHANGED,{zone}']
@@ -243,8 +256,8 @@ def _session(zone='1121,"Sunspire",VETERAN', courage=False, breach=False, crushe
         lines.append(f'{begin + 900 + unit},BEGIN_CAST,0,F,4021667,12345,{_unit(unit)},{BOSS}')
         lines.append(f'{begin + 1000 + unit},COMBAT_EVENT,DAMAGE,PHYSICAL,1,50000,0,4021667,'
                      f'12345,{_unit(unit)},{BOSS}')
-    if courage:
-        lines.append(_effect(begin + 3000, 4, '66902', target=3))
+    for courage_id in courage or ():
+        lines.append(_effect(begin + 3000, 4, courage_id, target=3))
     if breach:
         lines.append(_effect(begin + 3000, 4, '61743'))
     if crusher_gear:
@@ -263,6 +276,34 @@ class TestEngine(unittest.TestCase):
         entries = session_fights(_session(**kw))
         self.assertEqual(len(entries), 1)
         return entries[0], entries[0].group_issues
+
+    def test_only_the_buffs_own_id_clears_no_courage(self):
+        """As the strip's row reads it: Spell Power Cure's twin ids clear
+        it, a caster-less 120015 on one player does not, and the strip's
+        default row reads 0% for that fight too."""
+        from effect_rules import UPTIME_LINE_RULES, EffectTracker, parse_rules
+        from esolog_tail import ESOLogAnalyzer
+        from fight_history import FightHistory
+
+        def rules_of(courage):
+            return [f["rule"] for f in self._found(courage=courage, breach=True,
+                                                   crusher_gear=INFUSED_CRUSHER)[1]]
+        self.assertNotIn("group-no-courage", rules_of(SPELL_POWER_CURE))
+        self.assertNotIn("group-no-courage", rules_of(('109966',)))
+        self.assertIn("group-no-courage", rules_of(PERSONAL_COURAGE))
+        # The strip's default rules, as a fresh install has them
+        analyzer = ESOLogAnalyzer()
+        analyzer.fight_history = FightHistory()
+        analyzer.effect_tracker = EffectTracker(parse_rules(UPTIME_LINE_RULES)[0])
+        analyzer.current_log_file = 'Encounter.log'
+        for line in _session(courage=PERSONAL_COURAGE):
+            parsed = analyzer.log_parser.parse_line(line)
+            if parsed is not None:
+                analyzer.process_log_entry(parsed)
+        entry = analyzer.fight_history.fights[0]
+        row = next(item for item in entry.tracked if item["name"] == "Major Courage")
+        self.assertEqual(row["uptime_pct"], 0.0)
+        self.assertTrue(row["expected"])  # the red 0% row
 
     def test_a_group_without_its_kit(self):
         entry, found = self._found()

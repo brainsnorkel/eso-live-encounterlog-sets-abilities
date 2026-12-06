@@ -34,11 +34,21 @@ That leaves 1,208 boss fights, in which:
 
 - **No Major Courage on the group** (88 fights, 23 logs). Major Courage
   adds 430 Weapon and Spell Damage; Spell Power Cure and Vestment of
-  Olorime give it in a trial. Any span of any id the game names Major
-  Courage (MAJOR_COURAGE_IDS, six in the logs; the default uptime rule
-  lists only Olorime's 109966) on a member of the group clears it. The
-  fights without it cluster by group, not by boss: one Hel Ra Citadel run
-  had none in all 11 of its boss fights, a Sanity's Edge run in all 8.
+  Olorime give it in a trial. A span of the buff's own id on a member of
+  the group clears it, the id the uptime strip's default row follows
+  (MAJOR_COURAGE_IDS), so this finding and the strip's red 0% row agree.
+  The game names six ids Major Courage. 109966 is the buff's own, written
+  whatever gives it; a set's buff is written again under the set's own id
+  (Spell Power Cure's 66902, and 109994, 137295 and 172867), which in the
+  423 logs was never up without 109966 (set_text says the same of the
+  sets). 120015, which the game's text gives a fixed 258, comes with no
+  caster, refreshed each second on one or two players through whole trial
+  fights, so it is no healer's buff to the group: counted on the strip it
+  lifted 80 fights' rows to about 100% (a Dreadsail Reef fight's 18%
+  among them) and cleared one red 0% row of 428, so neither the strip nor
+  this rule counts it. The fights without it cluster by group, not by
+  boss: one Hel Ra Citadel run had none in all 11 of its boss fights, a
+  Sanity's Edge run in all 8.
 - **No Major Breach on the enemies** (11 fights, 7 logs): any span on any
   hostile, whoever applied it, clears it. A tank's own rule
   (build_issues, no-tank-breach) asks the narrower question of the tanks.
@@ -108,12 +118,12 @@ from build_issues import STARS
 from effect_rules import group_size_class
 from pen_crit import GOLD_CRUSHER, INFUSED_FACTOR
 
-# Every effect id the game names Major Courage, as the 441 split logs of 12
-# January to 6 December 2026 carry them (ABILITY_INFO): Vestment of Olorime
-# (109966, 109994), Spell Power Cure (66902), the Trial dummy's (120015) and
-# two more (137295, 172867)
+# Major Courage's own id, written whatever gives the buff: the one the uptime
+# strip's default row follows (effect_rules.UPTIME_LINE_RULES; a test keeps
+# them equal). The other ids the game names Major Courage are a set's second
+# copy of it or no healer's (see the module notes)
 MAJOR_COURAGE = "Major Courage"
-MAJOR_COURAGE_IDS = frozenset({"109966", "109994", "66902", "137295", "172867", "120015"})
+MAJOR_COURAGE_IDS = frozenset({"109966"})
 CLOUDREST_ZONE_ID = "1051"
 # The trials, by the zone id ZONE_CHANGED gives (the names as the logs
 # write them): the twelve-player content whose usual group the rules know
