@@ -2,15 +2,6 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
-## [0.51.0] - 2026-12-06
-
-### Added
-- **Tick the units to follow in the positions window** (#302): each row of its table starts with a checkbox, and a ticked unit has its trail in a colour of its own and its name beside its mark, whoever is selected, held still or played. Tick both tanks and the boss to watch a swap. Players and bosses have rows already; click an add on the picture to give it one, and tick that. The colours are the DPS graph's, its colour-blind set when that setting is on, and past them a trail is a double line. Ctrl+T ticks the selected unit, **Show** → **Untick everyone here** clears the fight's ticks, and the ticks are saved, by handle and by boss or add name, for the next fight and the next start
-
-### Fixed
-- **The selected row's picture in the positions window's table shows in the light theme** (#302): the installed app washes the selected row pale grey, and the unit's picture was drawn white on it
-- **Bone Goliath and Blood Scion no longer make a tank of a damage dealer** (#313): Bone Goliath raises max health for 22 seconds, and Blood Scion all three pools for 20, and a single cast made under one was the fight's highest reading. A necromancer damage dealer then showed as `T` with 70,000 health and was asked "Is this a tank?". Casts made while either ultimate, or a morph of it, is up on the player are now left out of their pools, so the role, the build issues that read it and the pools in the row are the player's own; a fight spent wholly in one shows the pools of their fight before it. A real tank keeps the role and shows their own health instead of the Goliath's. Over 422 logs this changes 73 rows: 56 are damage dealers again, and 54 fewer are asked whether they are a tank. A player whose health is narrowly their largest pool without the ultimate still reads as one
-
 ## [0.50.0] - 2026-12-06
 
 ### Added

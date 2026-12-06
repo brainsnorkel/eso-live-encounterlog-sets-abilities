@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:3958](../src/esolog_tail.py#L3958)*
+*[src/esolog_tail.py:3926](../src/esolog_tail.py#L3926)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every item of the uptime line), the timeline strip's built-in rows, and
@@ -34,13 +34,13 @@ source state's health is never the target's.
 
 ### Fights the game cuts in two
 
-*[src/esolog_tail.py:97](../src/esolog_tail.py#L97)*
+*[src/esolog_tail.py:96](../src/esolog_tail.py#L96)*
 
 The game ends and restarts combat in the middle of a fight, most often when the logging player is resurrected: END_COMBAT, then BEGIN_COMBAT a moment later. 48 logs of April to October 2026 held 53 such pairs, 0 to 484 ms apart, 45 of them straight after the player accepted a resurrection. A BEGIN_COMBAT this soon after END_COMBAT continues that fight when an enemy the group hit in the fight's last seconds is still alive; none of the 51 pairs between half a second and three seconds apart was the same pull. Later than that, it continues a boss fight when the group has fought on its enemies since and is still hitting one of them (waiting_hits.FIGHT_ON_MS, issue #162).
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2251](../src/esolog_tail.py#L2251)*
+*[src/esolog_tail.py:2229](../src/esolog_tail.py#L2229)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -52,7 +52,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2282](../src/esolog_tail.py#L2282)*
+*[src/esolog_tail.py:2260](../src/esolog_tail.py#L2260)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -60,7 +60,7 @@ to date when the fight ends (see _publish_fight).
 
 ### A death just after END_COMBAT
 
-*[src/esolog_tail.py:91](../src/esolog_tail.py#L91)*
+*[src/esolog_tail.py:90](../src/esolog_tail.py#L90)*
 
 The blow that kills the last player standing ends combat, and that player's death event is written after END_COMBAT (about 85 ms later in live logs). A player death this soon after END_COMBAT belongs to the fight that just ended.
 
@@ -68,7 +68,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2489](../src/esolog_tail.py#L2489)*
+*[src/esolog_tail.py:2467](../src/esolog_tail.py#L2467)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6207](../src/esolog_tail.py#L6207)*
+*[src/esolog_tail.py:6163](../src/esolog_tail.py#L6163)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -499,7 +499,7 @@ backward BEGIN_LOG search is capped rather than unbounded.
 
 ### infer_player_role
 
-*[src/esolog_tail.py:401](../src/esolog_tail.py#L401)*
+*[src/esolog_tail.py:379](../src/esolog_tail.py#L379)*
 
 Infer player role (T/H/D) from resources, weapon and healing heuristics.
 
@@ -517,103 +517,6 @@ Args:
 
 Returns:
     'T' for tank, 'H' for healer, 'D' for DPS
-
-### src/pools.py
-
-*[src/pools.py:1](../src/pools.py#L1)*
-
-A player's pools without the ultimates that swell them (engine side, no Qt).
-
-Design: a player's max health, magicka and stamina are the highest values
-their own BEGIN_CAST lines carry in the fight, and the role is read from the
-largest (``esolog_tail.infer_player_role``): health a tank. Two ultimates
-turn the caster into something else for about twenty seconds and raise the
-pools while they last. Bone Goliath (Necromancer) adds 30,000 max health by
-its tooltip, and Blood Scion (Vampire) 10,000 to each of the three. One cast
-made in the form was the fight's highest reading, so a necromancer damage
-dealer who used their ultimate read as a tank, and was asked "Is this a
-tank?" (``build_issues``, rule tank-in-doubt).
-
-What the logs show (422 split logs of January to December 2026; 24 hold a
-cast made in one of the forms, by 86 players-in-a-combat):
-
-- By every cast of the fight, health was the largest pool of 82 of the 86.
-  By the casts made outside the form it was the largest of 19: the tanks,
-  with 44,000 to 49,000 health outside the form, and a few whose health is
-  narrowly over their stamina. The other 63 are led by stamina (60) or
-  magicka (3).
-- The form is a set of effects on the caster, gained and faded together
-  (``GOLIATH_EFFECTS``, ``SCION_EFFECTS``). Each skill's own id is one of
-  them, for the whole 22.0 s of a Goliath and 20.1 s of a Scion; a Goliath
-  has a 1.2 s "Bone Goliath Transform" beside it and one or two more that
-  begin when that ends. Blood Scion itself and Perfect Scion were on no
-  player in these logs; their skill ids are listed by the rule the other
-  five follow.
-- The rise is not the tooltip's. A Goliath's health read 27,000 to 47,500
-  over the same player's readings outside it (median 39,600; 37,800, which
-  is 30,000 x 1.26, for several tanks), magicka and stamina unmoved. A
-  Swarming Scion's three pools read about 10,500 to 13,000 higher each.
-  The tooltip's figure is scaled by the player's own percentage bonuses,
-  which no line gives.
-- The effects bracket the rise. The skill's own id is gained 0 to 1.3 s
-  before the first line that shows the higher health, and the last of the
-  effects fades at or before the first line that shows it gone. Of 2,799
-  casts made within 3 s of one of these effect lines, none carried the
-  higher health while no effect was up. The last FADED line itself still
-  carries it, in 111 of the 115 form ends a cast follows; the nearest such
-  cast is 17 ms on and carries the player's own. No cast shares a last
-  FADED's millisecond in the logs.
-
-The rules:
-
-1. A reading on a cast made while one of the effects is up on the caster is
-   left out (``in_form``): the pools are the highest values of the other
-   casts. A real tank's health still leads, since theirs leads without the
-   form too. The millisecond of an effect's FADED is in the form, since
-   that line's own state is.
-2. A fight whose every reading was left out takes the pools of the player's
-   last fight in the zone that read any (``settle``). With no such fight
-   there are no pools, as for a player who cast nothing (issue #287): the
-   role then comes from the slotted abilities, and nobody is asked whether
-   they are a tank. No row of the 422 logs needed this rule; every
-   player-in-a-combat had a cast outside the form.
-
-Taking the tooltip's figure off the readings made in the form was the other
-way to settle rule 2, and the logs are against it: less 30,000 (and 10,000
-a pool for a Scion), the readings in the form name the same largest pool as
-the readings outside it in 32 of the 86, against 23 for the readings as
-they are.
-
-Replayed over the 422 logs against the code before (9,730 fights, 64,254
-rows), 73 rows differ, in 69 fights of 23 logs, and nothing else does. Each
-is a row of a player who cast in a form in that log, and only its pools,
-role and findings differ. 56 rows read as a tank are damage dealers again,
-and 54 of them are no longer asked whether they are a tank. (230 of the
-fights are in two splits, none of them one of the 69; with those counted
-once, 2,217 rows were asked and 2,163 are.) 15 keep the role: 6 tanks, who
-show their own health (44,924 where 82,724 stood), and 9 whose health is
-narrowly their largest pool without the form too. 2 rows under a Swarming
-Scion were damage dealers before and after. A Goliath's row shows 24,000
-to 47,500 less health (median 40,200), a Scion's about 10,000 less in each
-pool. The 86 players-in-a-combat make 73 rows: the app joins the combats of
-a fight the game cut in two (8 fewer), three players of an overland zone
-have no row in any fight (4), and one tank's row is missing for another
-reason (issue #279).
-
-A form is taken to have ended ``FORM_CAP_MS`` after the last line of its
-effect, whether it faded or not, and at once when the log's clock runs
-backwards (a new BEGIN_LOG). Every one of the 384 times a player gained one
-of these effects in the logs has its FADED, the longest 30.0 s after. The
-cap is for the member the game lets go of in the middle of a fight, whose
-effects it does not always write the end of (issue #279): without it
-everything they cast afterwards in the zone would be left out.
-
-Not covered: a form already up when the log begins. The game writes no
-GAINED for it, so the casts made under it are read as any other. Seen once,
-a FADED 9 s into a log from a player who had cast nothing. Nor anything
-else that raises a pool for a while (Aggressive Horn, werewolf form, a set
-or a synergy): these two ultimates are the ones that turned damage dealers
-into tanks.
 
 ## Class skill lines and subclassing
 
@@ -1871,8 +1774,7 @@ Two reports, by the game version each logging session's BEGIN_LOG names:
 2. **Fires**: every ability id the app depends on (the default tracked
    effects, the penetration and critical damage rules, the build-issue
    rules' ids and sets, class passives and mastery effects, werewolf,
-   Bone Goliath and Blood Scion effects (pools.py), companion and
-   Fatecarver ids, the cast kinds' ids) and the companions'
+   companion and Fatecarver ids, the cast kinds' ids) and the companions'
    and boss-flag adds' monster ids, with the sessions of each version it
    appeared in (an effect, a hit, a cast, a PLAYER_INFO line, a unit). An id
    that appeared on the previous version and in none of the newest
@@ -2447,11 +2349,7 @@ rule, player-fights / distinct characters in that survey:
   left 1,795 asked among five or more of the group and 422 among two to
   four. Health the largest pool, as the finding says: the role also comes
   from slotted abilities when the pools are level or were never read (1
-  row, its pools unread). The pool is the player's own: a cast made in a
-  Bone Goliath or a Blood Scion carries the ultimate's health and is left
-  out (pools.py, issue #313). That came after this rule and took 54 of
-  the 2,217 rows, damage dealers all, leaving 2,163; the other figures
-  here are of the 2,217. And no main-hand weapon the bundled table does
+  row, its pools unread). And no main-hand weapon the bundled table does
   not know (_unread_weapon), since it could be an ice staff; no row here.
   A build the log wrote with no gear is not judged either (the empty-gear
   trap of issue #49: no shield would be read from nothing; 33 rows that
@@ -2649,7 +2547,7 @@ the weapon lines table. The checks themselves are code.
 
 ### BuildIssueTracker
 
-*[src/build_issues.py:1356](../src/build_issues.py#L1356)*
+*[src/build_issues.py:1352](../src/build_issues.py#L1352)*
 
 The rules judged over a logging session rather than a fight: the
 proc sets that never fire, a second copy of a group buff set or a
@@ -2661,7 +2559,7 @@ instead of counting twice. reset() at BEGIN_LOG.
 
 ### GroupBuffCredit
 
-*[src/build_issues.py:1010](../src/build_issues.py#L1010)*
+*[src/build_issues.py:1006](../src/build_issues.py#L1006)*
 
 Whose copy of a group buff set's buff each player had, over time
 (issue #172): the spans of GROUP_BUFF_EFFECT_IDS per (effect, source,
@@ -2951,7 +2849,7 @@ start to its death as forget_unit reported it, or the fight's end.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1091](../src/esolog_tail.py#L1091)*
+*[src/esolog_tail.py:1069](../src/esolog_tail.py#L1069)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group'), and the
@@ -2965,7 +2863,7 @@ it has to have been hit.
 
 ### AppConfig.reload
 
-*[src/app_config.py:144](../src/app_config.py#L144)*
+*[src/app_config.py:138](../src/app_config.py#L138)*
 
 Read the file over DEFAULTS. A rules text saved before the uptime
 line's group buffs and taunt became rules (tracking.version absent,
@@ -2995,13 +2893,13 @@ here, so the next Save leaves it out of the file.
 
 ### Taunts
 
-*[src/esolog_tail.py:117](../src/esolog_tail.py#L117)*
+*[src/esolog_tail.py:116](../src/esolog_tail.py#L116)*
 
 The game puts one Taunt debuff on a taunted enemy whatever skill taunted, and writes a TAUNTED combat event that shares its cast tracking id with that skill's own cast and hits, which is how the skill is known: no list of taunt skills is needed, and a skill logged under another id (Destructive Clench with an ice staff is logged as Frost Clench) is matched to its bar slot by the icon the two share (mark_taunt_slots). The debuff's spans on each enemy give the uptime line's Taunt item through the default rule ``Taunt = 38254 on boss each`` (effect_rules): each boss's taunted share of its time in the fight, averaged over the bosses, the pack's mobs in a fight without a boss. Checked on 1,361 taunts in twelve logs of October 2026.
 
 ### mark_taunt_slots
 
-*[src/esolog_tail.py:451](../src/esolog_tail.py#L451)*
+*[src/esolog_tail.py:429](../src/esolog_tail.py#L429)*
 
 Put 'taunt': True on each bar slot the player taunted with: the slot
 whose ability id a taunt names, or, for a taunt logged under an id no
@@ -3085,7 +2983,7 @@ of the fight's largest, and a line here is all it takes.
 
 ### What counts as damage
 
-*[src/esolog_tail.py:134](../src/esolog_tail.py#L134)*
+*[src/esolog_tail.py:133](../src/esolog_tail.py#L133)*
 
 A hit on an enemy is written with one of several results, and the dps figures sum the hit value of these: DAMAGE and CRITICAL_DAMAGE (direct hits), DOT_TICK and DOT_TICK_CRITICAL (each tick of a damage-over-time effect), BLOCKED_DAMAGE (what got through a blocking enemy) and DAMAGE_SHIELDED (what an enemy's damage shield absorbed). That is the set Combat Metrics (LibCombat) sums for damage done, and matches ESO Logs, which counts absorbed damage as damage done. Not counted: IMMUNE (the log writes a hit value the target never took), REFLECTED, FALL_DAMAGE, and the overflow field (overkill past the target's remaining health; Combat Metrics drops it too). Until 0.9.2 only the two direct-hit results counted: measured on 29 of Chris's split logs (990 dungeon and arena fights, 34 trial fights) the ticks were 26% of all damage dealt, and the top player's dps in a boss fight of a minute or more was understated by a median 35% in dungeons and 52% in trials, up to 79%. Shield absorbs were 2% and blocked hits 0.2%.
 
@@ -3093,7 +2991,7 @@ A hit on an enemy is written with one of several results, and the dps figures su
 
 ### Dps time
 
-*[src/esolog_tail.py:157](../src/esolog_tail.py#L157)*
+*[src/esolog_tail.py:156](../src/esolog_tail.py#L156)*
 
 Every dps figure divides by the span of the hits it sums, first hit to last, floored at one second, and not by the fight time (BEGIN_COMBAT to END_COMBAT), because that is Combat Metrics' definition (LibCombat's dpstime) and the number players compare against. A player's dps is their damage over the span of their own hits, a boss figure the boss damage over the span of the hits on the bosses, the group's over the span of the group's. The fight time is still what the history line and header show; the header adds the group's dps time when it differs. The long form, with what Combat Metrics does about overkill, shields, pets and the breakdown by ability, is damage_stats' module docstring.
 
@@ -3286,7 +3184,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:766](../src/esolog_tail.py#L766)*
+*[src/esolog_tail.py:744](../src/esolog_tail.py#L744)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -3309,7 +3207,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:913](../src/esolog_tail.py#L913)*
+*[src/esolog_tail.py:891](../src/esolog_tail.py#L891)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -3344,7 +3242,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5403](../src/esolog_tail.py#L5403)*
+*[src/esolog_tail.py:5359](../src/esolog_tail.py#L5359)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -4103,7 +4001,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3522](../src/esolog_tail.py#L3522)*
+*[src/esolog_tail.py:3490](../src/esolog_tail.py#L3490)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -4774,7 +4672,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1790](../src/gui/main_window.py#L1790)*
+*[src/gui/main_window.py:1784](../src/gui/main_window.py#L1784)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -5597,7 +5495,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1408](../src/gui/main_window.py#L1408)*
+*[src/gui/main_window.py:1402](../src/gui/main_window.py#L1402)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -5656,13 +5554,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3369](../src/gui/main_window.py#L3369)*
+*[src/gui/main_window.py:3347](../src/gui/main_window.py#L3347)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1229](../src/gui/main_window.py#L1229)*
+*[src/gui/main_window.py:1223](../src/gui/main_window.py#L1223)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -6049,49 +5947,6 @@ when they come. The canvas's description ends with the trail drawn and the
 view ('Trail: 3's last 10 s. View follows the group. Zoomed in 2.0x'), and
 says why there is none when no unit is selected.
 
-Ticks (#302, positions_ticks has the rules). The first cell of a row is a
-checkbox: a ticked unit has its trail in a colour of its own, at Show's
-length, and its name beside its mark, whoever is selected, held still or
-played. The checkbox is in the number's cell, before the unit's picture,
-and no column of its own: the table has no width to give at 200% text.
-Ticked, the picture in that cell takes the trail's colour, so the table is
-the picture's legend. On a selected row every picture is the highlighted
-text's colour where the style fills the row with the highlight (Fusion),
-and keeps its own where the style only washes it (windows11, the installed
-look: a pale grey on which the highlighted text's white did not show);
-selected_ink asks the style, by painting a selected cell and reading it.
-That style also lays a cell with a checkbox out wider than the size it
-hints, so the number's column is widened by what the text's room is short
-(_fit_number). Players and bosses have rows already. An add has none,
-a pull has a hundred of them, so the reader picks one on the picture: the
-selected add has a row, after the bosses, while it is selected, and keeps
-it once ticked. A tick is by name, so a ticked add's rows are the units
-of its name there at the moment (add_rows, as boss_rows gives a boss's);
-with none there, one row stays for the name, so it can always be
-unticked, unless a boss has the name, whose row does. The rows therefore
-change as adds come and go: only the rows that left go and only the ones
-that came come, with no reset (set_units), so the view keeps its hold on
-the others, and a frame of playback that describes selects the selected
-row again when they did: a single-selection view selects the neighbour of
-a current row that is removed, which is never taken for the reader's
-choice, and scrolls to a new current row, so the table is put back where
-the reader had it. Such a row fits no column again, which made the
-columns jump at each click on an add and dropped the widths the reader
-had dragged: only the name's column grows, once a name (_fit_adds). A
-tick does not scroll the table either: the checkbox clicked is seldom the
-selected row's. A press on a checkbox ticks and selects nothing: the
-delegate takes the press and the release, and _MomentTable leaves out a
-move between them, which the view would take for a drag across rows.
-Space is play and pause in the table, so a tick takes the mouse or
-Ctrl+T, which ticks the selected unit from anywhere in the window, a
-modified key as the window's others are. Show's last item unticks every
-unit of the fight shown; names ticked in other fights stay. The window
-tells the main window of each change (ticks_changed), which saves it: the
-window holds no settings. With the trail off a ticked unit keeps its name
-and its mark of its own. The canvas's description lists whose trails are
-drawn ('Trails: 1's, Lord Falgravn's and 3's last 10 s'), a player by
-number, never by name.
-
 What it draws comes from two places. The fight entry gives the numbers,
 the roles and the deaths: a player's number is the place of their row in
 the fight table (companion rows skipped), worked out afresh each time the
@@ -6315,35 +6170,12 @@ where marks may stand. The badges and the selected unit's label keep off
 the trail's newest TRAIL_HEAD_RADII radii where the canvas has room, as
 they keep off the marks and the notes.
 
-Ticked units (#302, positions_ticks). The window hands the canvas the
-units the reader follows, each with a colour and a stroke (set_followed).
-Such a unit has its trail whoever is selected, in its colour, over Every
-player's grey and under the selected unit's; its name beside its mark, as
-the selected unit has, with a bar of the trail's colour down the label's
-left edge (the name stays in the ink: six of the eight hues are under
-4.5:1 on the light canvas as text, the amber 2.2:1); and, a player, a mark
-of its own, never a place in a pile, since the reader asked to see that
-one. Its mark is drawn over the others of its kind, and under the kinds
-drawn over that kind: a ticked boss stays under the players who stand on
-it, whose marks and clicks its hexagon would take. Selected as well, it
-keeps its colour: a tick is a colour, whoever is
-selected. The double stroke is the trail again down its middle, DOUBLE_GAP
-of its width, in the canvas's colour, over all but its oldest, thinnest
-stretch (the last quarter of a 10 s trail, what is over 22 s old of the
-whole fight's), which is one line as any trail's is, and only where the
-trail is a solid line: the second pass is solid, and would rub out what
-lies between a gap's dashes. A ticked boss's name,
-drawn beside it already, takes the bar. A ticked add is drawn though Show
-leaves adds out (build_scene's *kept*): the tick is the narrower choice,
-and with adds off the picture then shows the few the reader follows.
-
 Piles. A group stands close, and a marker's radius grows with the text
 size (it must hold '12') while the canvas does not, so numbered players
 whose markers overlap by over a quarter (closer than PILE_SHARE radii)
 are drawn as one badge that lists them: each member's shape and number
 with a short bar of its health, at their mean place, with a dashed line to
-it when the badge had to move. The selected player is never piled, nor a
-ticked one. Over
+it when the badge had to move. The selected player is never piled. Over
 six boss fights this gathered 2 to 61% of the players' seconds at 100%
 text (Chimera's split the most) and 32 to 90% at 200%, where unpiled
 numbers covered each other (the study's critique counted 18 to 82% piled
@@ -6515,61 +6347,9 @@ moves with it, so a pan is seen as one. A box round the moment is fitted
 as the whole fight's is (positions_canvas.box_of) to the places sampled
 once a second, so a lone unit far off is pinned to the edge, not followed.
 
-### src/gui/positions_ticks.py
-
-*[src/gui/positions_ticks.py:1](../src/gui/positions_ticks.py#L1)*
-
-The ticked units of the positions window (issue #302): the players, bosses
-and adds the reader follows, each drawn with its trail in a colour of its
-own and its name beside its mark, paused or played.
-
-Design: A tick is kept by name, not by unit: a player's as the fight names
-them, a boss's or an add's name. A unit's id is the fight's own, and the
-ticks are saved in the settings and last from one start of the app to the
-next (decided for #302), so the two tanks ticked on one pull are ticked on
-the next, and a boss the game removes and adds again (Z'Maja between her
-phases, three units in one pull) stays ticked through all of them. The
-cost is that every add of a ticked name is ticked: tick one Reef Guardian
-and each of them has a trail. A boss and an add share the one kind of
-name, so a ticked boss's add of the same name is ticked with it (Lord
-Falgravn is both in his fight). A player the log gives no name (the engine's
-'anon') and a unit with no name cannot be ticked: the name would tick
-others too.
-
-Which units. Players and bosses, the rows the table has; and any add the
-reader picks on the picture, which has a row while it is selected and
-keeps it once ticked. The log marks a boss and nothing between a boss and
-an add, so no rule here guesses what a miniboss is (decided for #302).
-Pets, companions and the units the log never announced are not ticked.
-
-Colours. Each ticked name in a fight takes a slot, and a slot a hue of the
-DPS graph's set (gui.dps_graph: eight hues, or Settings' colour-blind
-seven), so the picture and the graph speak one palette. A name keeps its
-slot for the app run where it can: unticking one leaves the others'
-colours alone, and the next tick takes the lowest slot free among the
-names in the fight shown. Two names that meet in a later fight with the
-same slot are told apart again, the earlier tick keeping its own.
-
-A second stroke, never dashes. The DPS graph tells lines of one hue apart
-by their dashes. A trail's dashes and dots already say that the log said
-nothing of the unit for a while (#246), so here the second stroke is a
-double line, the trail drawn again down its middle in the canvas's own
-colour: past the hues a slot repeats its hue doubled, and with the
-colour-blind set every second slot is doubled, so two neighbours differ in
-shape as well as hue (seven hues and two strokes: no two of the first 14
-alike). Hue is never the only cue: each ticked unit's name stands beside
-its mark, where its trail ends, with a bar of the trail's colour, and its
-row's picture in the table has it. That matters for the default set: as
-lines on the canvas three of its hues are under 3:1 in the light theme
-(amber 2.2, pink 2.7, teal 2.8 on white) and one in the dark (green 2.8),
-as they are on the graph; the colour-blind set's are all 3:1 or more.
-
-It holds no Qt object but the colours it hands out, and no reference to
-the window.
-
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2729](../src/gui/main_window.py#L2729)*
+*[src/gui/main_window.py:2723](../src/gui/main_window.py#L2723)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
