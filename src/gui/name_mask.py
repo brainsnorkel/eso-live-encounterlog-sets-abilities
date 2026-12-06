@@ -27,9 +27,10 @@ entry's ``player_names``, every player unit the engine saw, rows or not:
 a player whose PLAYER_INFO never reached the log has no row in the table
 but still casts, heals and dies in the fight's other data (the review of
 2026-10-27 found the gap when the set was read from the rows alone).
-``anon`` (the engine's word for a player with neither handle nor name)
-and enemy names fall through, as no enemy, pet, set or ability name
-starts with ``@``. An entry with no local player at all hides every name,
+``anon`` (the engine's word for a player with neither handle nor name),
+an anonymous group member's lettered ``anon-a`` (anon_names) and enemy
+names fall through: neither names anyone, and no enemy, pet, set or
+ability name starts with ``@``. An entry with no local player at all hides every name,
 the safe direction.
 
 A companion is named after its owner, "<owner>'s Companion" (companions.py).
@@ -79,7 +80,8 @@ from math import ceil
 from PySide6.QtCore import QRectF, Qt, QUrl, QUrlQuery
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter
 
-from companions import ANON, NAME_SUFFIX
+from anon_names import is_anon
+from companions import NAME_SUFFIX
 
 MASK_SCHEME = "mask"
 BLOCK = "▒"  # medium shade: one per hidden character where text is all there is
@@ -227,7 +229,8 @@ class NameMask:
         keep, hidden = set(), set()
         roster = getattr(entry, "player_names", None) or getattr(entry, "players", None) or []
         for p in roster:
-            names = {str(p.get("name") or ""), str(p.get("character") or "")} - {"", ANON}
+            names = {name for name in (str(p.get("name") or ""), str(p.get("character") or ""))
+                     if name and not is_anon(name)}
             if p.get("is_local"):
                 keep |= names
             else:

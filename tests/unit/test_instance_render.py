@@ -393,6 +393,54 @@ class TestSections(unittest.TestCase):
         self.assertIn("Most time dead: anon (D, Sorc) 1:20, anon (D, Sorc) 1:15, @me 1:10",
                       run_details(run, longest_dead=True))
 
+    def test_an_anonymous_member_is_one_player_through_their_change_of_name(self):
+        """#308: alone in the group they read anon; from the second
+        anonymous member on, anon-a. The letter kept on each row and death
+        makes them one player of the instance, under the name their latest
+        fight gave, on a new unit id as well; the second member is told
+        from them by name, and both keep their role and class in the
+        lines."""
+        from pull_outcome import run_details, runs
+        night = _night()
+        for n, fight in enumerate(night):
+            fight.session_stamp = "261104200512"
+            alone = n < 2  # the trash and the wipe: the second member is not there yet
+            if alone:
+                fight.players = [p for p in fight.players if p["unit_id"] != "12"]
+            for p in fight.players:
+                if p["unit_id"] == "11":
+                    p.update(name="anon" if alone else "anon-a", anon_letter="a")
+                elif p["unit_id"] == "12":
+                    p.update(name="anon-b", anon_letter="b")
+            for recap in fight.death_recaps:
+                if recap["unit_id"] == "11":
+                    recap["anon_letter"] = "a"
+        # Back on another unit id for the last boss, where they die again
+        for p in night[4].players:
+            if p["unit_id"] == "11":
+                p["unit_id"] = "21"
+        recap = _recap("21", "anon-a", 100000, "Time Shift", "Nahviintaas")
+        recap["anon_letter"] = "a"
+        night[4].death_recaps.append(recap)
+        night[4].time_dead["21"] = 10000
+        rows = [row for row in _table(self._render(night), "Player")[1:]
+                if row[0].startswith("anon")]
+        self.assertEqual(rows, [["anon-a", "D", "Sorc", "4", "2", "1:30"],
+                                ["anon-b", "D", "Arcanist", "3", "0", "–"]])
+        text = _text(self._render(night))
+        self.assertIn("Most time dead in the pulls: anon-a (D, Sorc) 1:30 · @me 1:13", text)
+        # The Lokkestiiz run: they died in its wipe as anon, and its kill
+        # names them anon-a
+        run = runs(night)[0]
+        self.assertIn("Most time dead: anon-a (D, Sorc) 1:20, @me 1:10, @passerby 1:05",
+                      run_details(run, longest_dead=True))
+        # The hover on their name, which opens their last fight
+        from gui.instance_render import instance_tooltips
+        fights, index_of = _listed(night)
+        tips = instance_tooltips(night, index_of)
+        self.assertTrue(_text(tips[f"esolog:player/{fights.index(night[4])}/21"]).startswith(
+            "anon-a (D, Sorc) in Nahviintaas, pull 1"))
+
     def test_the_tables_keep_their_words_whole_at_large_text(self):
         """Measured at 200% text on real splits: no heading breaks inside a
         word, the figures' columns are as narrow as their words, so the boss

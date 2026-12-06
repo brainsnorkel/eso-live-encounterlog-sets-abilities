@@ -55,6 +55,7 @@ Names go through the Hide names mask (gui.name_mask).
 
 import html
 
+from anon_names import is_anon
 from gui.death_render import _THEMES, ICON_PX, _icon_html
 from gui.fight_render import (
     _fmt_dps,
@@ -74,7 +75,6 @@ from gui.taken_render import (
     _section_title,
 )
 from gui.text_size import scaled_px
-from pull_outcome import ANON
 
 NOT_RECORDED = "Healing by source was not recorded for this fight."
 NOTHING = "Nobody was healed or shielded in this fight."
@@ -239,7 +239,7 @@ def _name_html(row: dict, theme, roles: dict, names, base_pt: float, e) -> str:
                  if role else "")
     link = (f'<a href="{e(healing_done_href(row["id"]), quote=True)}" '
             f'style="text-decoration:none;color:{theme["text"]}">{shown}</a>')
-    anon = _muted(f"({e(str(p.get('class_abbr') or '?'))})", theme) if name == ANON else ""
+    anon = _muted(f"({e(str(p.get('class_abbr') or '?'))})", theme) if is_anon(name) else ""
     return f"{role_html}{link}{' ' + anon if anon else ''}"
 
 
@@ -369,7 +369,7 @@ def _by_html(by: dict, players: dict, theme, names, base_pt: float, e) -> str:
         else:
             raw = _join(p.get("name", ""))
             name = names.html(raw, theme["text"], base_pt)
-            if raw == ANON:
+            if is_anon(raw):
                 name += " " + _muted(f"({e(str(p.get('class_abbr') or '?'))})", theme)
         if len(given) > 1 and whole:
             name += " " + _muted(e(share_text(100.0 * amount / whole)), theme)
@@ -516,7 +516,7 @@ def group_healing_tooltips(entry, names=None) -> dict[str, str]:
             continue
         p = row["p"]
         name = _join(p.get("name", ""))
-        if name == ANON:
+        if is_anon(name):
             name += f" ({p.get('role') or '?'}, {p.get('class_abbr') or '?'})"
         rate = f", {_rate(row['healed'], fight_s)} a second" if fight_s > 0 and row["healed"] else ""
         lines = [f"<b>{e(names.text(name))}</b>: {_n(row['healed'])} healing done{rate}",

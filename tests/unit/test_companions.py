@@ -178,7 +178,8 @@ class TestCompanionRow(unittest.TestCase):
     def test_an_anonymous_owners_handle_never_reaches_the_fight(self):
         # The log gives each owner neither name nor handle, and names the
         # handle only in the companion's name (a Direfrost Keep log of
-        # 2026-07-19 has this shape); two anonymous owners, two anon's
+        # 2026-07-19 has this shape); two anonymous owners in the group,
+        # each read by their letter (#308) and their companion after it
         fight = _run([
             '2000,UNIT_ADDED,3,PLAYER,F,3,0,F,6,3,"","",0,50,122,0,PLAYER_ALLY,T',
             '2000,UNIT_ADDED,4,PLAYER,F,4,0,F,6,3,"","",0,50,122,0,PLAYER_ALLY,T',
@@ -193,9 +194,9 @@ class TestCompanionRow(unittest.TestCase):
             _heal(13000, _companion(24), 5000, _player(1)),
         ] + FIGHT_END).fight_history.fights[0]
         rows = [(p['unit_id'], p['name']) for p in fight.players]
-        for owner, companion in (('3', 'c3-106616'), ('4', 'c4-103089')):
-            at = rows.index((owner, 'anon'))
-            self.assertEqual(rows[at + 1], (companion, "anon's Companion"))
+        for owner, name, companion in (('3', 'anon-a', 'c3-106616'), ('4', 'anon-b', 'c4-103089')):
+            at = rows.index((owner, name))
+            self.assertEqual(rows[at + 1], (companion, f"{name}'s Companion"))
         for slot in FightHistoryEntry.__slots__:
             text = json.dumps(getattr(fight, slot, None), default=str)
             self.assertNotIn('quietowner', text, slot)

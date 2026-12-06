@@ -511,6 +511,41 @@ class TestGraphTab(unittest.TestCase):
         self.assertEqual([panel.legend.item(row).checkState() for row in (1, 2)],
                          [Qt.Unchecked, Qt.Checked])
 
+    def test_an_anonymous_members_tick_follows_them_to_the_next_zone(self):
+        """An anonymous member of the group is kept by their logging session
+        and letter (issue #308): unticked while they read anon, they stay
+        unticked as anon-a in the next zone, on another unit id; the same
+        letter of another logging session is someone else, ticked."""
+        from PySide6.QtCore import Qt
+
+        from gui.dps_graph import DpsGraphPanel
+        panel = DpsGraphPanel()
+        self.addCleanup(panel.deleteLater)
+
+        def fight(zone, session, rows):
+            entry = _entry(players=3)
+            entry.zone_name, entry.session_stamp = zone, session
+            for p, (unit_id, name, letter) in zip(entry.players[1:], rows):
+                p.update(unit_id=unit_id, name=name, anon_letter=letter)
+            return entry
+
+        def state_of(name):
+            return next(panel.legend.item(row) for row in range(panel.legend.count())
+                        if panel.legend.item(row).text().startswith(name)).checkState()
+
+        night = '261104200512'
+        panel.show_graph(fight("Kyne's Aegis", night, [('2', 'anon', 'a'), ('3', '@player3', '')]),
+                         False)
+        panel.legend.item(2).setCheckState(Qt.Unchecked)  # the anonymous member, alone so far
+        # The next zone: a second member came, and the ids were dealt again
+        panel.show_graph(fight('Sunspire', night, [('7', 'anon-b', 'b'), ('8', 'anon-a', 'a')]),
+                         False)
+        self.assertEqual((state_of('anon-a'), state_of('anon-b')), (Qt.Unchecked, Qt.Checked))
+        # Another night's anon-a, in the same zone on the same unit id
+        panel.show_graph(fight('Sunspire', '261105190000', [('8', 'anon-a', 'a'),
+                                                           ('7', 'anon-b', 'b')]), False)
+        self.assertEqual((state_of('anon-a'), state_of('anon-b')), (Qt.Checked, Qt.Checked))
+
     def test_the_tab_is_never_wider_than_the_chart_and_the_narrow_legend(self):
         """The tab asks for no more width than the chart's floor and the
         legend's narrowest, at 100% and 200% text: the legend, fixed at its

@@ -81,6 +81,9 @@ TOPICS = [
     ("Members who leave, come back, or come back on another character", [
         "src/presence.py",
     ]),
+    ("Anonymous members told apart by a letter", [
+        "src/anon_names.py",
+    ]),
     ("Builds: gear, weapon types, armor weights, mundus and food", [
         "src/player_build.py",
         "scripts/generate_weapon_types.py",

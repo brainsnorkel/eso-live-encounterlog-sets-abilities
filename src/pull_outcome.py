@@ -143,6 +143,8 @@ from collections import Counter
 from itertools import pairwise
 from statistics import median
 
+from anon_names import is_anon, row_identity
+
 KILL, WIPE, LEFT, UNSEEN = "kill", "wipe", "left", "unseen"
 
 # Another named boss unit with this share of the boss damage is one of
@@ -183,7 +185,6 @@ TOP = 3
 RUN_NAME_SHARE = 0.25
 
 WORDS = {KILL: "Kill", WIPE: "Wipe", LEFT: "Left", UNSEEN: "Lost sight"}
-ANON = "anon"  # the engine's name for a player the log gives no name
 CUT_WORD = "Cut"
 WENT_ON = "group went on"
 
@@ -825,10 +826,14 @@ def what_ended(pulls) -> dict:
       of every death, each as (ability, killer), the killer '' when it is
       one of those bosses; by_boss and total: the deaths the bosses dealt,
       of all;
-    - dead: a Counter of each player's time dead in ms, by who they are,
-      the handle or, for a player with no name in the log, (ANON, unit id);
+    - dead: a Counter of each player's time dead in ms, by who they are
+      (anon_names.row_identity): the handle or, for a player with no name
+      in the log, their logging session and letter, or their unit id when
+      they have none;
       who: each one's name and their row in the last fight that counted
-      their time, None when it had none."""
+      their time, None when it had none; an anonymous member's name is
+      the one the latest of the fights gives them, 'anon-a' once a second
+      member came, as the Instance tab's table names them."""
     bosses = []
     for pull in pulls:
         for fight in pull:
@@ -842,6 +847,7 @@ def what_ended(pulls) -> dict:
                 "" if not killer or killer in bosses else killer)
 
     firsts, killers, dead, who = Counter(), Counter(), Counter(), {}
+    latest = {}  # an anonymous member's name in the latest fight with a row of theirs
     by_boss = 0
     for pull in pulls:
         for fight in pull:
@@ -856,14 +862,21 @@ def what_ended(pulls) -> dict:
             if str(recap.get("killer") or "") in bosses:
                 by_boss += 1
         names = {str(r.get("unit_id", "")): str(r.get("name") or "") for r in recaps}
+        kept = {str(r.get("unit_id", "")): str(r.get("anon_letter") or "") for r in recaps}
         rows = {str(p.get("unit_id", "")): p for p in (getattr(fight, "players", None) or [])}
+        session = getattr(fight, "session_stamp", "")
         for key, ms in (getattr(fight, "time_dead", None) or {}).items():
             name = names.get(str(key))
             if not name:
                 continue
-            ident = (ANON, str(key)) if name == ANON else name
+            ident = row_identity(name, kept.get(str(key)), session, key)
             dead[ident] += int(ms)
             who[ident] = (name, rows.get(str(key)))
+        for unit_id, row in rows.items():
+            name, letter = row.get("name"), row.get("anon_letter")
+            if letter and is_anon(name):
+                latest[row_identity(name, letter, session, unit_id)] = name
+    who = {ident: (latest.get(ident, name), row) for ident, (name, row) in who.items()}
     return {"bosses": bosses, "firsts": firsts, "killers": killers, "by_boss": by_boss,
             "total": sum(killers.values()), "dead": dead, "who": who}
 
@@ -890,8 +903,8 @@ def run_details(run, names=None, longest_dead: bool = False) -> list:
 
     def dead_label(ident):
         name, row = ended["who"][ident]
-        if name == ANON and row:
-            return f"{ANON} ({row.get('role') or '?'}, {row.get('class_abbr') or '?'})"
+        if is_anon(name) and row:
+            return f"{name} ({row.get('role') or '?'}, {row.get('class_abbr') or '?'})"
         return name
 
     lines = []

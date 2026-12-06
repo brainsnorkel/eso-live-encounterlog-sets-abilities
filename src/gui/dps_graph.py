@@ -40,12 +40,15 @@ leaves, from its 230 px down to 100 px (scaled), each name elided there
 and whole in its hover. The legend is named Lines drawn, and the Show
 label is the mode's buddy, for a screen reader. The legend's ticks are
 kept by the player's handle where there is one, a companion by its name,
-which is its owner's handle and Companion (gui.fight_render), and an
-anonymous player by the zone and the unit id: the game keeps a player's
-unit id through an instance's pulls and gives it to another player in the
-next zone, so ticks kept by the id alone went to whoever had it there, and
-dropped at every pull they followed the anonymous players no further than
-the fight. The mode carries across fights, and the boss switch between
+which is its owner's handle and Companion (gui.fight_render), an
+anonymous member of the group by their logging session and the letter
+kept for them (anon_names, issue #308), which follow them from zone to
+zone, and any other anonymous player by the zone and the unit id: the game
+keeps a player's unit id through an instance's pulls and gives it to
+another player in the next zone, so ticks kept by the id alone went to
+whoever had it there, and dropped at every pull they followed the
+anonymous players no further than the fight. The mode carries across
+fights, and the boss switch between
 boss fights; a fight without boss damage hides and clears it. The chart's
 time axis takes a wider step than the timeline strip's for a long fight
 when its labels would run together: the chart is narrower in the tab than
@@ -79,6 +82,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from anon_names import is_anon
 from damage_stats import running_dps, smoothed_dps
 from event_rows import clock
 from gui.fight_render import _fmt_dps, _fmt_duration, _join
@@ -110,6 +114,9 @@ COLORBLIND_SERIES_COLORS = {
 }
 DASH_CYCLE = (Qt.SolidLine, Qt.DashLine, Qt.DotLine, Qt.DashDotLine)
 GROUP = "Group"
+# Before an anonymous group member's logging session and letter in the key
+# their legend tick is kept by (legend_key): no zone's name starts so
+ANON_KEY = "anon:"
 GROUP_PANEL, PLAYER_PANEL = 0, 1
 PANEL_TITLES = {GROUP_PANEL: "Group", PLAYER_PANEL: "Players"}
 # (label, window in seconds; 0 is the running figure)
@@ -578,15 +585,26 @@ class _LegendRows(QStyledItemDelegate):
         return size
 
 
-def legend_key(p: dict, zone: str = "") -> str:
+def legend_key(p: dict, zone: str = "", session: str = "") -> str:
     """The key a player's legend tick is kept by: their handle, or a
-    companion's name, which is its owner's handle and Companion; else the
-    *zone* and the unit id, the game keeping a player's id through an
-    instance's pulls (see the module notes)."""
+    companion's name, which is its owner's handle and Companion; an
+    anonymous member of the group's logging *session* and the letter kept
+    for them, theirs in every zone of it (anon_names); else the *zone* and
+    the unit id, the game keeping a player's id through an instance's
+    pulls (see the module notes)."""
     name = _join(p.get("name", ""))
     if name.startswith("@"):
         return name
+    letter = str(p.get("anon_letter") or "")
+    if letter and is_anon(name):
+        return f"{ANON_KEY}{session}:{letter}"
     return f"{zone}/{p.get('unit_id', '')}"
+
+
+def entry_legend_key(p: dict, entry) -> str:
+    """legend_key of a row of the fight *entry*."""
+    return legend_key(p, str(getattr(entry, "zone_name", "") or ""),
+                      str(getattr(entry, "session_stamp", "") or ""))
 
 
 class DpsGraphPanel(QWidget):
@@ -707,10 +725,12 @@ class DpsGraphPanel(QWidget):
         the hover."""
         zone = str(getattr(entry, "zone_name", "") or "")
         if zone != self._zone:
-            # An anonymous player's tick is their instance's: in the next
-            # zone the game gives the unit id to another player (legend_key)
+            # A tick kept by a unit id is its instance's: in the next zone
+            # the game gives the id to another player. A handle's, and an
+            # anonymous group member's, kept by their session and letter,
+            # go on (legend_key)
             self._checked = {key: on for key, on in self._checked.items()
-                             if key == GROUP or key.startswith("@")}
+                             if key == GROUP or key.startswith(("@", ANON_KEY))}
             self._zone = zone
         if entry is not self.entry:
             self.graph.set_cursor(None)  # a moment of the last fight
@@ -753,7 +773,7 @@ class DpsGraphPanel(QWidget):
             # Hide names mask, so a hidden player reads as blocks there too
             name = names.text(_join(p.get("name", ""))) or unit_id
             self._players.append((unit_id, name, rank))
-            self._keys[unit_id] = legend_key(p, self._zone)
+            self._keys[unit_id] = entry_legend_key(p, entry)
             item = QListWidgetItem(_line_icon(series_color(rank, dark, self.colorblind),
                                               series_style(rank, self.colorblind)),
                                    self._legend_label(name, p.get("boss_dps"), p.get("dps"),

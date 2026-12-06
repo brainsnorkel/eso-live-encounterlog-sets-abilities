@@ -37,12 +37,13 @@ October 2026):
   the penetration casters and the death recaps.
 - So the log's name for a companion is never used. Every companion, the
   logging player's own included, is "<owner>'s Companion" (shown_name;
-  Chris, 2026-10-29): the owner's handle, or ``anon`` for an owner the log
-  gave no handle, however many anonymous players there are, and for a
-  companion whose owner is not known yet. The name follows the owner: it
-  is set when the owner is (CombatEncounter.name_companions), and again
-  when an anonymous owner is named on joining the group (presence.py,
-  rule 6). The Hide names mask hides the owner part as it hides the
+  Chris, 2026-10-29): the owner's handle; for an owner the log gave no
+  handle, the name they read by, ``anon`` or their lettered ``anon-a``
+  (anon_names, issue #308); and ``anon`` for a companion whose owner is
+  not known yet. The name follows the owner: it is set when the owner is
+  (CombatEncounter.name_companions), and again when an anonymous owner is
+  named on joining the group (presence.py, rule 6) or first reads with
+  their letter. The Hide names mask hides the owner part as it hides the
   owner's own name (gui.name_mask).
 - A companion gets a new unit id every time it is summoned again (after a
   death, a zone change, a dismissal): four unit ids for one Isobel in a
@@ -112,6 +113,8 @@ companion's):
 
 from dataclasses import dataclass, field
 
+from anon_names import ANON
+
 # Monster ids seen in the logs, with the English name for reference only
 # (a companion is shown as its owner's, shown_name)
 COMPANION_MONSTER_IDS = {
@@ -142,7 +145,6 @@ COMPANION_REACTION = "COMPANION"
 # The icon family of companion skills (ABILITY_INFO's .dds path)
 SKILL_ICON_PREFIX = "ability_companion_"
 ROLE = "C"  # the role cell of a companion row
-ANON = "anon"  # the engine's name for a player with neither handle nor name
 NAME_SUFFIX = "'s Companion"  # after the owner's name, in every companion's name
 
 
@@ -152,11 +154,14 @@ def is_companion(monster_id: str, reaction: str) -> bool:
     return reaction == COMPANION_REACTION or str(monster_id) in COMPANION_MONSTER_IDS
 
 
-def shown_name(owner_handle: str | None) -> str:
+def shown_name(owner_handle: str | None, owner_anon_name: str = "") -> str:
     """The name a companion is shown under: "<owner>'s Companion", the
-    owner's handle, or anon when there is no handle or no owner yet."""
+    owner's handle; with no handle, *owner_anon_name*, an anonymous
+    owner's lettered name (anon_names), or anon when they have none or
+    there is no owner yet."""
     handle = str(owner_handle or "")
-    return f"{handle if handle.startswith('@') else ANON}{NAME_SUFFIX}"
+    owner = handle if handle.startswith("@") else (owner_anon_name or ANON)
+    return f"{owner}{NAME_SUFFIX}"
 
 
 def row_key(owner_unit_id: str, monster_id: str) -> str:

@@ -75,9 +75,9 @@ lines.
 
 from datetime import datetime, timedelta
 
+from anon_names import row_identity
 from fight_blocks import blocks, header_text
 from pull_outcome import (
-    ANON,
     KILL,
     clock,
     dps_text,
@@ -188,14 +188,16 @@ def _run_lines(run, names) -> list:
 
 def _flagged_players(fights) -> int:
     """The players with a possible build issue in any fight: by name, and
-    a player the log gives no name by their unit id, so several of them
-    are not one."""
+    a player the log gives no name by their session and letter, or their
+    unit id when they have none (anon_names.row_identity), so several of
+    them are not one and one of them is not several."""
     flagged = set()
     for fight in fights:
+        session = getattr(fight, "session_stamp", "")
         for p in fight.players:
             if p.get("build_issues"):
-                name = p.get("name")
-                flagged.add((ANON, str(p.get("unit_id", ""))) if name == ANON else name)
+                flagged.add(row_identity(p.get("name"), p.get("anon_letter"), session,
+                                         p.get("unit_id", "")))
     return len(flagged)
 
 
