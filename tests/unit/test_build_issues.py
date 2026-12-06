@@ -16,6 +16,7 @@ from build_session import fights as _fights
 
 import build_issues
 from build_issues import (
+    ARENA_WEAPONS,
     ELEMENTAL_DRAIN_IDS,
     GROUP_SETS,
     LONG_FIGHT_S,
@@ -23,10 +24,12 @@ from build_issues import (
     PROC_EFFECT_IDS,
     PROC_SETS,
     BuildIssueTracker,
+    arena_weapons_on_bars,
     bar_weapon_line,
     fired_proc_sets,
     food_findings,
     heavy_pieces,
+    skill_base_of_slot,
     skill_line_of_slot,
     structural_findings,
     worn_proc_sets,
@@ -38,13 +41,17 @@ TYPES = {'dagger': 'dagger', 'sword': 'sword', 'axe': 'axe', 'shield': 'shield',
          'inferno': 'inferno_staff', 'ice': 'ice_staff', 'resto': 'restoration_staff',
          'gs': 'greatsword', 'bow': 'bow'}
 SKILLS = {
-    '38788': {'line': 'Two Handed', 'name': 'Stampede'},
-    '38689': {'line': 'Bow', 'name': 'Endless Hail'},
-    '39011': {'line': 'Destruction Staff', 'name': 'Elemental Blockade'},
-    '38250': {'line': 'One Hand and Shield', 'name': 'Pierce Armor'},
-    '37232': {'line': 'Restoration Staff', 'name': 'Steadfast Ward'},
-    '39089': {'line': 'Destruction Staff', 'name': 'Elemental Susceptibility'},
-    '39095': {'line': 'Destruction Staff', 'name': 'Elemental Drain'},
+    '38788': {'line': 'Two Handed', 'name': 'Stampede', 'base': 'Critical Charge'},
+    '38689': {'line': 'Bow', 'name': 'Endless Hail', 'base': 'Volley'},
+    '39011': {'line': 'Destruction Staff', 'name': 'Elemental Blockade', 'base': 'Wall of Elements'},
+    '39012': {'line': 'Destruction Staff', 'name': 'Blockade of Fire', 'base': 'Wall of Elements'},
+    '38250': {'line': 'One Hand and Shield', 'name': 'Pierce Armor', 'base': 'Puncture'},
+    '28365': {'line': 'One Hand and Shield', 'name': 'Power Bash', 'base': 'Power Bash'},
+    '37232': {'line': 'Restoration Staff', 'name': 'Steadfast Ward', 'base': 'Steadfast Ward'},
+    '39089': {'line': 'Destruction Staff', 'name': 'Elemental Susceptibility',
+              'base': 'Weakness to Elements'},
+    '39095': {'line': 'Destruction Staff', 'name': 'Elemental Drain', 'base': 'Weakness to Elements'},
+    '38857': {'line': 'Dual Wield', 'name': 'Rapid Strikes', 'base': 'Flurry'},
 }
 ARMOR = ('HEAD', 'SHOULDERS', 'CHEST', 'HAND', 'WAIST', 'LEGS', 'FEET')
 
@@ -264,6 +271,160 @@ class TestWrongWeapon(unittest.TestCase):
         # The bundled table knows the weapon skills seen in real logs
         self.assertEqual(skill_line_of_slot(_slot('38788')), 'Two Handed')
         self.assertEqual(skill_line_of_slot(_slot('217228')), 'Destruction Staff')  # Elemental Explosion
+
+
+class TestArenaWeaponSkill(unittest.TestCase):
+    """An arena weapon on a bar without the skill its bonus works through.
+    Set ids: 373/526 Crushing Wall (Maelstrom destruction staff, Wall of
+    Elements), 371/524 Cruel Flurry (Maelstrom dual wield, Flurry), 558
+    Void Bash (Infinite Archive one hand and shield, Power Bash)."""
+
+    def _staff(self, front, back, set_id='526', bar='MAIN_HAND', **kw):
+        gear = _body()
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'inferno',
+                                    set_id=set_id if bar == 'MAIN_HAND' else '0')
+        gear['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', 'ice', enchant='BERSERKER',
+                                      set_id=set_id if bar == 'BACKUP_MAIN' else '0')
+        return _findings(gear, front, back, **kw)
+
+    def test_a_maelstrom_staff_without_its_wall(self):
+        findings = self._staff([_slot('39089', 'Elemental Susceptibility')], [])
+        self.assertEqual(_rules(findings), ['arena-weapon-skill'])
+        finding = findings[0]
+        self.assertEqual(finding['title'],
+                         'Perfected Crushing Wall on the front bar without Wall of Elements')
+        self.assertIn('Perfected Crushing Wall is the Maelstrom Arena destruction staff',
+                      finding['detail'])
+        self.assertIn('only through Wall of Elements or one of its morphs', finding['detail'])
+        self.assertIn('has to be on the front bar with the weapon.', finding['detail'])
+        self.assertEqual((finding['set'], finding['skill']),
+                         ('Perfected Crushing Wall', 'Wall of Elements'))
+        # The set data's name wins over the table's
+        named = self._staff([_slot('39089')], [], set_name_of=lambda set_id: 'Named ' + set_id)
+        self.assertEqual(named[0]['set'], 'Named 526')
+
+    def test_any_morph_or_element_of_the_skill_on_the_weapons_bar_is_enough(self):
+        for slot in (_slot('39011', 'Elemental Blockade'), _slot('39012', 'Blockade of Fire'),
+                     _slot('41739', 'Blockade of Fire')):  # a rank id the test table lacks
+            self.assertEqual(self._staff([slot, _slot('39089')], []), [], slot)
+
+    def test_the_skill_on_the_other_bar_is_named(self):
+        findings = self._staff([_slot('39089')], [_slot('39012', 'Blockade of Fire')])
+        self.assertEqual(_rules(findings), ['arena-weapon-skill'])
+        self.assertIn('; Blockade of Fire is on the back bar, where the set is not active.',
+                      findings[0]['detail'])
+        # On the back bar, with the skill on the front bar
+        findings = self._staff([_slot('39012', 'Blockade of Fire')], [_slot('39089')],
+                               bar='BACKUP_MAIN')
+        self.assertEqual(findings[0]['title'],
+                         'Perfected Crushing Wall on the back bar without Wall of Elements')
+        self.assertIn('Blockade of Fire is on the front bar', findings[0]['detail'])
+
+    def test_a_bar_with_no_skills_logged_is_not_judged(self):
+        self.assertEqual(self._staff([], [_slot('39089')]), [])
+
+    def test_the_back_bar_under_oakensoul_is_skipped(self):
+        gear = _body()
+        gear['RING1'] = _item('RING1', 'j', 'JEWELRY_ARCANE', OAKENSOUL_SET_ID, 'MAGICKA')
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'ice')
+        gear['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', 'inferno', set_id='373')
+        self.assertEqual(_findings(gear, [_slot('39089')], [_slot('39089')]), [])
+        # On the front bar it is judged
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'inferno', set_id='373')
+        gear['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', 'ice')
+        self.assertEqual(_rules(_findings(gear, [_slot('39089')], [_slot('39089')])),
+                         ['arena-weapon-skill'])
+
+    def test_a_bar_holding_another_lines_skill_is_left_to_the_wrong_weapon_rule(self):
+        # The logged weapons and skills disagree; one finding names the bar
+        self.assertEqual(_rules(self._staff([_slot('38788', 'Stampede')], [])), ['wrong-weapon'])
+
+    def test_one_handers_count_two_pieces_perfected_and_normal_together(self):
+        gear = _body()
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'dagger', set_id='371')
+        gear['OFF_HAND'] = _weapon('OFF_HAND', 'dagger', enchant='POISONED_WEAPON', set_id='524')
+        gear['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', 'inferno')
+        self.assertEqual(arena_weapons_on_bars(gear), [('front', '371')])
+        findings = _findings(gear, [_slot('1', 'Class Skill')], [_slot('39011')])
+        self.assertEqual([f['title'] for f in findings],
+                         ['Cruel Flurry on the front bar without Flurry'])
+        self.assertIn('is the Maelstrom Arena dual wield weapon, and', findings[0]['detail'])
+        self.assertEqual(_findings(gear, [_slot('38857', 'Rapid Strikes')], [_slot('39011')]), [])
+        # One arena dagger beside another set's is one piece: no bonus to judge
+        gear['OFF_HAND'] = _weapon('OFF_HAND', 'dagger', enchant='POISONED_WEAPON', set_id='726')
+        self.assertEqual(arena_weapons_on_bars(gear), [])
+        self.assertEqual(_findings(gear, [_slot('1', 'Class Skill')], [_slot('39011')]), [])
+
+    def test_a_weapon_and_shield_set(self):
+        gear = _body()
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'sword', set_id='558')
+        gear['OFF_HAND'] = _item('OFF_HAND', 'shield', 'ARMOR_STURDY', '558', 'HEALTH')
+        gear['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', 'ice')
+        findings = _findings(gear, [_slot('38250', 'Pierce Armor')], [_slot('39011')], role='T',
+                             taunted=True)
+        self.assertEqual([f['title'] for f in findings],
+                         ['Void Bash on the front bar without Power Bash'])
+        self.assertIn('Infinite Archive one-hand weapon and shield', findings[0]['detail'])
+        self.assertEqual(_findings(gear, [_slot('38250'), _slot('28365', 'Power Bash')],
+                                   [_slot('39011')], role='T', taunted=True), [])
+
+    def test_a_second_copy_on_the_other_bar_gives_the_skill_its_bonus_there(self):
+        # Perfected Crushing Wall in front, the normal one behind with the wall
+        gear = _body()
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'inferno', set_id='526')
+        gear['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', 'ice', enchant='BERSERKER', set_id='373')
+        findings = _findings(gear, [_slot('39089')], [_slot('39012', 'Blockade of Fire')])
+        self.assertEqual([f['title'] for f in findings],
+                         ['Crushing Wall on the front bar without Wall of Elements'])
+        self.assertTrue(findings[0]['detail'].endswith(
+            '; Blockade of Fire is on the back bar, whose own copy of the set gives it the '
+            "bonus there. The front bar's copy adds nothing."))
+        self.assertNotIn('not active', findings[0]['detail'])
+        self.assertNotIn('does nothing', findings[0]['detail'])
+
+    def test_a_weapon_and_shield_sets_one_handers_dual_wielded_are_not_judged(self):
+        # Power Bash cannot be cast with dual wield, so the finding's advice
+        # would be wrong; the set's bonus is out of reach on that bar
+        gear = _body()
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'sword', set_id='558')
+        gear['OFF_HAND'] = _weapon('OFF_HAND', 'sword', enchant='POISONED_WEAPON', set_id='558')
+        gear['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', 'ice')
+        self.assertEqual(arena_weapons_on_bars(gear), [('front', '558')])
+        self.assertEqual(_findings(gear, [_slot('1', 'Class Skill')], [_slot('39011')]), [])
+        # A bar whose weapon the table cannot read is still judged
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'unknown-id', set_id='558')
+        self.assertEqual(_rules(_findings(gear, [_slot('1', 'Class Skill')], [_slot('39011')])),
+                         ['arena-weapon-skill'])
+
+    def test_no_base_skills_in_the_table_means_no_judgement(self):
+        no_bases = {k: {'line': v['line'], 'name': v['name']} for k, v in SKILLS.items()}
+        gear = _body()
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'inferno', set_id='526')
+        gear['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', 'ice')
+        for table in (no_bases, {}):
+            self.assertEqual(structural_findings(gear, [_slot('39011')], [_slot('39089')], 'D',
+                                                 weights=WEIGHTS, types=TYPES, skills=table), [])
+
+    def test_skill_bases_come_from_the_table_then_the_name(self):
+        self.assertEqual(skill_base_of_slot(_slot('39012'), SKILLS), 'Wall of Elements')
+        self.assertEqual(skill_base_of_slot(_slot('7', 'Blockade of Fire'), SKILLS),
+                         'Wall of Elements')
+        self.assertEqual(skill_base_of_slot(_slot('7', 'Class Skill'), SKILLS), '')
+        # The bundled table: every morph, element and rank
+        self.assertEqual(skill_base_of_slot(_slot('41772')), 'Wall of Elements')  # Blockade of Storms IV
+        self.assertEqual(skill_base_of_slot(_slot('38788')), 'Critical Charge')  # Stampede
+        self.assertEqual(skill_base_of_slot(_slot('0', 'Force Pulse')), 'Force Shock')
+
+    def test_every_arena_weapon_names_a_skill_of_its_own_line(self):
+        """The table's skills are bases in the bundled weapon skill table, of
+        the weapon's own line, and its set names are the set data's."""
+        from gear_set_database import gear_set_db
+        bundled = build_issues._bundled_weapon_skills()
+        lines = {entry['base']: entry['line'] for entry in bundled.values()}
+        self.assertEqual(len(ARENA_WEAPONS), 60)
+        for set_id, weapon in ARENA_WEAPONS.items():
+            self.assertEqual(lines.get(weapon.skill), weapon.line, (set_id, weapon))
+            self.assertEqual(gear_set_db.get_set_name_by_set_id(set_id), weapon.name, set_id)
 
 
 class TestElementalDrain(unittest.TestCase):
@@ -717,6 +878,173 @@ class TestTankBreach(unittest.TestCase):
         self.assertEqual(rule(rows, 90.0, 4, kept_by_target=True), {})
 
 
+class TestTankCrusher(unittest.TestCase):
+    """Issue #317: an ice-staff tank of a large group whose staff carries
+    no Infused Crusher, when no other tank or healer of the group brings
+    Crusher (Infused Crusher, for a tank with Crusher of their own); the
+    Suboptimal note when their Crusher is on another weapon."""
+
+    @staticmethod
+    def _gear(staff_trait='WEAPON_INFUSED', staff_glyph='REDUCE_ARMOR',
+              sword_trait='WEAPON_DEFENDING', sword_glyph='DAMAGE_SHIELD', back_staff=None):
+        gear = {'MAIN_HAND': _weapon('MAIN_HAND', 'sword', sword_trait, sword_glyph),
+                'OFF_HAND': _item('OFF_HAND', 'shield', 'ARMOR_STURDY', enchant='HEALTH'),
+                'BACKUP_MAIN': _weapon('BACKUP_MAIN', 'ice', staff_trait, staff_glyph)}
+        if back_staff is not None:  # an ice staff on the front bar too
+            gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'ice', *back_staff)
+            del gear['OFF_HAND']
+        return gear
+
+    @staticmethod
+    def _row(key, gear=None, role='T', tank=None, member=True, applied=False, judged=True):
+        return build_issues.CrusherRow(key, role, role == 'T' if tank is None else tank, member,
+                                       {} if gear is None else gear, applied, judged)
+
+    def _rule(self, rows, duration=60.0, members=12, **kw):
+        """The rule on *rows*, with damage dealers of the group added to
+        make *members* rows of the group."""
+        rows = list(rows)
+        rows += [self._row(f'filler{i}', role='D')
+                 for i in range(members - sum(1 for row in rows if row.member))]
+        return build_issues.tank_crusher_findings(rows, duration, types=TYPES, **kw)
+
+    def test_infused_crusher_on_the_staff_is_clean(self):
+        self.assertEqual(self._rule([self._row('t', self._gear()), self._row('d', role='D')]), {})
+
+    def test_no_crusher_on_the_staff(self):
+        found = self._rule([self._row('t', self._gear('WEAPON_DECISIVE', 'ABSORB_MAGICKA')),
+                            self._row('h', role='H'), self._row('d', role='D')])
+        self.assertEqual(list(found), ['t'])
+        self.assertEqual((found['t']['rule'], found['t']['title']),
+                         ('tank-crusher', 'No Crusher on the ice staff'))
+        detail = found['t']['detail']
+        self.assertIn("1,622 off the target's Physical and Spell Resistance, 2,108 from an Infused weapon",
+                      detail)
+        self.assertTrue(detail.endswith("This tank's ice staff carries a Glyph of Absorb Magicka, and "
+                                        "no other tank or healer of the group brings Crusher."), detail)
+        # Two ice staves: both glyphs named, or one name for two alike; a
+        # staff with no glyph says so
+        two = self._gear('WEAPON_DECISIVE', 'ABSORB_MAGICKA',
+                         back_staff=('WEAPON_CHARGED', 'REDUCE_POWER'))
+        self.assertIn('carries a Glyph of Weakening and a Glyph of Absorb Magicka,',
+                      self._rule([self._row('t', two)])['t']['detail'])
+        alike = self._gear('WEAPON_DECISIVE', 'ABSORB_MAGICKA',
+                           back_staff=('WEAPON_CHARGED', 'ABSORB_MAGICKA'))
+        self.assertIn('carries a Glyph of Absorb Magicka,', self._rule([self._row('t', alike)])['t']['detail'])
+        bare = self._gear('WEAPON_DECISIVE', 'INVALID')
+        self.assertIn('carries no glyph,', self._rule([self._row('t', bare)])['t']['detail'])
+
+    def test_crusher_on_a_staff_that_is_not_infused(self):
+        found = self._rule([self._row('t', self._gear('WEAPON_DECISIVE'))])
+        self.assertEqual((found['t']['rule'], found['t']['title']),
+                         ('tank-crusher', 'Crusher on an ice staff that is not Infused'))
+        self.assertIn("This tank's Crusher is on their Decisive Ice Staff (back bar), and no other",
+                      found['t']['detail'])
+        self.assertIn('an Infused one kept it on the boss a median 46% of the fight, another trait 26%.',
+                      found['t']['detail'])
+
+    def test_crusher_on_the_one_hand_weapon_is_the_suboptimal_note(self):
+        """The maintainer's decision: the group has Crusher, so the rule is
+        met, but the tank is told it would do better on the staff."""
+        gear = self._gear('WEAPON_DECISIVE', 'ABSORB_MAGICKA', 'WEAPON_INFUSED', 'REDUCE_ARMOR')
+        found = self._rule([self._row('t', gear)])
+        self.assertEqual((found['t']['rule'], found['t']['title']),
+                         ('tank-crusher-weapon', 'Suboptimal: Crusher on the sword, not the ice staff'))
+        self.assertIn("from their Infused Sword (front bar), so the group has it", found['t']['detail'])
+        # Infused Crusher on the staff as well: nothing to say
+        both = self._gear('WEAPON_INFUSED', 'REDUCE_ARMOR', 'WEAPON_DEFENDING', 'REDUCE_ARMOR')
+        self.assertEqual(self._rule([self._row('t', both)]), {})
+        # Beside a staff's plain Crusher, a plain one on the sword adds
+        # nothing: the staff's is not Infused; an Infused one is the note,
+        # titled for what it is
+        plain = self._gear('WEAPON_DECISIVE', 'REDUCE_ARMOR', 'WEAPON_DEFENDING', 'REDUCE_ARMOR')
+        self.assertEqual(self._title(self._rule([self._row('t', plain)])['t']),
+                         ('tank-crusher', 'Crusher on an ice staff that is not Infused'))
+        infused = self._gear('WEAPON_DECISIVE', 'REDUCE_ARMOR', 'WEAPON_INFUSED', 'REDUCE_ARMOR')
+        found = self._rule([self._row('t', infused)])
+        self.assertEqual(self._title(found['t']), ('tank-crusher-weapon',
+                                                   'Suboptimal: Infused Crusher on the sword, not the ice staff'))
+        self.assertIn("from their Infused Sword (front bar), so the group has it", found['t']['detail'])
+
+    @staticmethod
+    def _title(finding):
+        return finding['rule'], finding['title']
+
+    def test_another_tank_or_a_healer_bringing_crusher_covers_it(self):
+        bare = self._gear('WEAPON_DECISIVE', 'ABSORB_MAGICKA')
+        crusher = {'MAIN_HAND': _weapon('MAIN_HAND', 'inferno', 'WEAPON_INFUSED', 'REDUCE_ARMOR')}
+        plain = {'MAIN_HAND': _weapon('MAIN_HAND', 'inferno', 'WEAPON_DECISIVE', 'REDUCE_ARMOR')}
+        # The other tank's Crusher, on their gear (a target carries one
+        # Crusher at a time, so theirs may never show) or applied
+        self.assertEqual(self._rule([self._row('t1', bare), self._row('t2', self._gear())]), {})
+        self.assertEqual(self._rule([self._row('t1', bare), self._row('t2', bare, applied=True)]), {})
+        # A healer's, even a plain glyph on another weapon
+        self.assertEqual(self._rule([self._row('t', bare), self._row('h', plain, role='H')]), {})
+        self.assertEqual(self._rule([self._row('t', bare), self._row('h', role='H', applied=True)]), {})
+        # A tank with Crusher of their own, not Infused on the staff, is
+        # covered only by Infused Crusher: worn, or applied from a weapon
+        # the gear line does not show
+        decisive = self._gear('WEAPON_DECISIVE')
+        self.assertEqual(self._rule([self._row('t', decisive), self._row('h', crusher, role='H')]), {})
+        self.assertEqual(self._rule([self._row('t', decisive), self._row('h', role='H', applied=True)]), {})
+        self.assertEqual(list(self._rule([self._row('t', decisive), self._row('h', plain, role='H')])), ['t'])
+        self.assertEqual(list(self._rule([self._row('t', decisive),
+                                          self._row('h', plain, role='H', applied=True)])), ['t'])
+        # So two tanks each with Crusher on a Decisive staff are both flagged
+        found = self._rule([self._row('t1', decisive), self._row('t2', decisive, applied=True)])
+        self.assertEqual({key: self._title(finding) for key, finding in found.items()},
+                         dict.fromkeys(['t1', 't2'], ('tank-crusher', 'Crusher on an ice staff that is not Infused')))
+        # A tank whose Crusher is on their sword covers a bare one, and gets
+        # the note unless another brings Infused Crusher
+        sword = self._gear('WEAPON_DECISIVE', 'ABSORB_MAGICKA', 'WEAPON_INFUSED', 'REDUCE_ARMOR')
+        self.assertEqual(self._rule([self._row('t1', bare), self._row('t2', sword)]).keys(), {'t2'})
+        self.assertEqual(self._rule([self._row('t', sword), self._row('h', plain, role='H')]).keys(), {'t'})
+        # It covers the Suboptimal note too: the tank's own Crusher is then not the group's
+        note = self._gear('WEAPON_DECISIVE', 'ABSORB_MAGICKA', 'WEAPON_INFUSED', 'REDUCE_ARMOR')
+        self.assertEqual(self._rule([self._row('t1', note), self._row('t2', self._gear())]), {})
+        # Not a damage dealer's, as the maintainer worded it, nor a stranger's,
+        # nor a player read as a tank who never taunted
+        self.assertEqual(list(self._rule([self._row('t', bare),
+                                          self._row('d', crusher, role='D', applied=True)])), ['t'])
+        self.assertEqual(list(self._rule([self._row('t', bare),
+                                          self._row('h', crusher, role='H', member=False)])), ['t'])
+        self.assertEqual(list(self._rule([self._row('t', bare),
+                                          self._row('x', crusher, tank=False)])), ['t'])
+        # Both tanks bare: both flagged
+        self.assertEqual(sorted(self._rule([self._row('t1', bare), self._row('t2', bare)])),
+                         ['t1', 't2'])
+
+    def test_the_gates(self):
+        bare = self._gear('WEAPON_DECISIVE', 'ABSORB_MAGICKA')
+        rows = [self._row('t', bare), self._row('d', role='D')]
+        self.assertEqual(list(self._rule(rows, build_issues.TANK_CRUSHER_MIN_S)), ['t'])
+        self.assertEqual(self._rule(rows, build_issues.TANK_CRUSHER_MIN_S - 0.1), {})  # too short
+        self.assertEqual(self._rule(rows, members=5).keys(), {'t'})
+        self.assertEqual(self._rule(rows, members=4), {})  # a small group
+        # Players outside the group do not make it large
+        strangers = [self._row(f's{i}', role='D', member=False) for i in range(3)]
+        self.assertEqual(self._rule(rows + strangers, members=4), {})
+        self.assertEqual(self._rule(rows, kept_by_target=True), {})  # the Trial dummy
+        # Not a tank, not of the group, no build in the log, or no ice staff
+        self.assertEqual(self._rule([self._row('t', bare, tank=False)]), {})
+        self.assertEqual(self._rule([self._row('t', bare, member=False)]), {})
+        self.assertEqual(self._rule([self._row('t', bare, judged=False)]), {})
+        sword_and_board = {k: v for k, v in bare.items() if k != 'BACKUP_MAIN'}
+        self.assertEqual(self._rule([self._row('t', sword_and_board)]), {})
+
+    def test_every_finding_is_one_the_group_finding_defers_to(self):
+        """The group's 'Crusher, but not from an Infused weapon' stays quiet
+        beside any of these (group_issues.TANK_CRUSHER_RULES): no rule id
+        this rule gives may be missing there."""
+        from group_issues import TANK_CRUSHER_RULES
+        gears = [self._gear('WEAPON_DECISIVE', 'ABSORB_MAGICKA'),  # no Crusher on the staff
+                 self._gear('WEAPON_DECISIVE'),  # Crusher on a staff not Infused
+                 self._gear('WEAPON_DECISIVE', 'ABSORB_MAGICKA', 'WEAPON_INFUSED', 'REDUCE_ARMOR')]
+        rules = {self._rule([self._row('t', gear)])['t']['rule'] for gear in gears}
+        self.assertEqual(rules, {'tank-crusher', 'tank-crusher-weapon'})
+        self.assertLessEqual(rules, TANK_CRUSHER_RULES)
+
+
 class TestFood(unittest.TestCase):
     TABLE = {'61257': {'kind': 'food', 'type': 'MAX_HEALTH_MAGICKA'},
              '84731': {'kind': 'drink', 'type': 'MAX_HEALTH_MAGICKA_REGEN_MAGICKA'},
@@ -896,7 +1224,7 @@ NIRN_GEAR = _gear([
     _item('HEAD', '95044', set_id='270'), _item('CHEST', '210250', set_id='781'),
     _weapon('MAIN_HAND', '200834', 'WEAPON_PRECISE', 'POISONED_WEAPON', '726'),
     _weapon('OFF_HAND', '200834', 'WEAPON_NIRNHONED', 'FIERY_WEAPON', '726'),
-    _weapon('BACKUP_MAIN', '133257', 'WEAPON_INFUSED', 'BERSERKER', '361'),
+    _weapon('BACKUP_MAIN', '133257', 'WEAPON_INFUSED', 'BERSERKER', '0'),
 ])
 # Five pieces of Roar of Alkosh on the body, two staves
 ALKOSH_GEAR = _gear([
@@ -1213,6 +1541,81 @@ class TestEngine(unittest.TestCase):
                  for line in _session(fight(10000, 40000))]
         self.assertEqual([self._players(e)['@alkosh']['build_issues'] for e in _fights(dummy)], [[]])
 
+    def test_an_ice_staff_tank_without_infused_crusher(self):
+        """Issue #317: a tank who taunts, health their largest pool, with an
+        ice staff on the back bar, in a group of five; the staff's glyph
+        decides the finding. The fight must be 30 s or more, five or more
+        of the logging player's group (not of the fight's players), not the
+        Trial dummy; the tank must be of the group (the logging player is,
+        though the log writes them as not grouped with themselves), and
+        Crusher the tank applied, though their gear shows none, clears it."""
+        def tank(staff_trait, staff_glyph, dagger_glyph='DAMAGE_SHIELD', dagger_trait='WEAPON_DEFENDING'):
+            return _gear([_item('HEAD', '95044'),
+                          _weapon('MAIN_HAND', '200834', dagger_trait, dagger_glyph, '0'),
+                          _item('OFF_HAND', '139', 'ARMOR_STURDY', '0', 'HEALTH'),
+                          _weapon('BACKUP_MAIN', '187194', staff_trait, staff_glyph, '0')])
+
+        bare = tank('WEAPON_DECISIVE', 'ABSORB_MAGICKA')
+
+        def crusher(gear, end=40000, tank_unit=2, strangers=(), applied=False, dummy=False,
+                    stranger_tank=False):
+            units = [1, 2, 3, 4, 5] + ([6] if stranger_tank else [])
+            tanks = {tank_unit} | ({6} if stranger_tank else set())
+            lines = ['10000,BEGIN_COMBAT']
+            for unit in units:
+                build = f'{gear},[38250],[12345]' if unit in tanks else f'{NIRN_GEAR},[12345],[12345]'
+                lines.append(f'10001,PLAYER_INFO,{unit},{FED},{build}')
+            for unit in units:
+                if unit in tanks:
+                    lines += [_cast(10900 + unit, unit, health=45000),
+                              _hit(11000 + unit, unit, 1000, health=45000),
+                              _taunt(11500 + unit, unit), _gained(12000 + unit, unit, '61743')]
+                else:
+                    lines += [_cast(10900 + unit, unit, stamina=30000),
+                              _hit(11000 + unit, unit, 90000, stamina=30000)]
+            if applied:
+                lines.append(_gained(13000, tank_unit, '17906'))
+            lines.append(f'{end},END_COMBAT')
+            session = _session(lines)
+            at = session.index(next(line for line in session if ',UNIT_ADDED,70,' in line))
+            session[at:at] = [
+                f'2000,UNIT_ADDED,{unit},PLAYER,F,{unit},0,F,3,4,"Member{unit}","@member{unit}",'
+                f'100{unit},50,3224,0,PLAYER_ALLY,{"F" if unit in strangers or unit == 6 else "T"}'
+                for unit in units if unit > 2]
+            # As the game writes it: the logging player is not grouped with themselves
+            session = [line.replace('PLAYER_ALLY,T', 'PLAYER_ALLY,F') if ',UNIT_ADDED,1,' in line
+                       else line for line in session]
+            if dummy:
+                session = [line.replace('"Test Boss"', '"Target Iron Atronach, Trial"') for line in session]
+            players = self._players(_fights(session)[0])
+            return {name: [(f['rule'], f['title']) for f in p['build_issues']
+                           if f['rule'].startswith('tank-crusher')]
+                    for name, p in players.items() if p['build_issues'] or name == '@alkosh'}
+
+        found = crusher(bare)
+        self.assertEqual(found['@alkosh'], [('tank-crusher', 'No Crusher on the ice staff')])
+        self.assertEqual(sum(1 for rules in found.values() if rules), 1)
+        self.assertEqual(crusher(tank('WEAPON_INFUSED', 'REDUCE_ARMOR'))['@alkosh'], [])
+        self.assertEqual(crusher(tank('WEAPON_DECISIVE', 'REDUCE_ARMOR'))['@alkosh'],
+                         [('tank-crusher', 'Crusher on an ice staff that is not Infused')])
+        self.assertEqual(crusher(tank('WEAPON_DECISIVE', 'ABSORB_MAGICKA', 'REDUCE_ARMOR'))['@alkosh'],
+                         [('tank-crusher-weapon', 'Suboptimal: Crusher on the dagger, not the ice staff')])
+        self.assertEqual(crusher(tank('WEAPON_DECISIVE', 'REDUCE_ARMOR', 'REDUCE_ARMOR', 'WEAPON_INFUSED'))['@alkosh'],
+                         [('tank-crusher-weapon', 'Suboptimal: Infused Crusher on the dagger, not the ice staff')])
+        # Under 30 s; against the Trial dummy; or with two of the five
+        # strangers, which leaves three of the group: not judged
+        self.assertEqual(crusher(bare, end=39900)['@alkosh'], [])
+        self.assertEqual(crusher(bare, dummy=True)['@alkosh'], [])
+        self.assertEqual(crusher(bare, strangers=(4, 5))['@alkosh'], [])
+        # Crusher the tank applied clears it though their gear shows none
+        self.assertEqual(crusher(bare, applied=True)['@alkosh'], [])
+        # The logging player as the tank is of the group; a stranger tank is not
+        self.assertEqual(crusher(bare, tank_unit=1)['@nirn'],
+                         [('tank-crusher', 'No Crusher on the ice staff')])
+        found = crusher(bare, stranger_tank=True)
+        self.assertEqual(found['@alkosh'], [('tank-crusher', 'No Crusher on the ice staff')])
+        self.assertEqual(found.get('@member6', []), [])
+
     def test_a_warmask_wearer_who_never_marks_is_judged_like_a_proc_set(self):
         # @nirn wears the mythic on the head; the mark's GAINED has the
         # wearer as source and the boss as target
@@ -1308,7 +1711,7 @@ class TestEngine(unittest.TestCase):
 
     def test_a_damage_dealer_in_a_veteran_trial_group_without_minor_slayer(self):
         # Three more players make the group large; @nirn's sets (270, 781,
-        # 726, 361) give no Minor Slayer, @alkosh wears five of Roar of Alkosh
+        # 726) give no Minor Slayer, @alkosh wears five of Roar of Alkosh
         more = [f'2000,UNIT_ADDED,{uid},PLAYER,F,{uid},0,F,3,4,"P{uid}","@p{uid}",100{uid},50,3224,0,PLAYER_ALLY,T'
                 for uid in (3, 4, 5)]
 
@@ -1332,10 +1735,16 @@ class TestEngine(unittest.TestCase):
                          ['nirnhoned-off-hand', 'wrong-weapon'])
 
     def test_the_shared_fixture_session_is_clean(self):
+        """Clean but for the arena weapons: both real builds carry one on
+        a bar whose placeholder skills hold none of its skill (the
+        maintainer's Pique wore that staff without Force Shock in 89 fights
+        of the split logs)."""
         for player in _fights()[0].players:
             self.assertIn('build_issues', player)
-        self.assertEqual([p['build_issues'] for p in _fights()[0].players if p['name'] == '@brainsnorkel'],
-                         [[]])
+        self.assertEqual([[f['title'] for f in p['build_issues']] for p in _fights()[0].players
+                          if p['name'] in ('@brainsnorkel', '@dualwield')],
+                         [['Perfected Concentrated Force on the front bar without Force Shock'],
+                          ['Perfected Crushing Wall on the back bar without Wall of Elements']])
         # The fixture's anonymous third player pulls without food
         self.assertEqual([[f['rule'] for f in p['build_issues']] for p in _fights()[0].players
                           if p['name'] not in ('@brainsnorkel', '@dualwield')],

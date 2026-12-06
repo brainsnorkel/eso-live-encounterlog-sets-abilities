@@ -45,6 +45,43 @@ rule, player-fights / distinct characters in that survey:
   types of its two slots. The back bar under Oakensoul Ring (set 658; 55
   more player-fights) is skipped, since the ring forbids swapping, and a
   bar whose weapon the bundled table does not know is not judged.
+- **An arena weapon on a bar without its skill** (asked for by the
+  maintainer on 2026-12-06; 831 of 42,938 bars in the 423 split logs of
+  12 January to 6 December 2026, 9,753 fights counted once, 30 named
+  characters and 191 bars of anonymous players). Each arena's six
+  weapons (Dragonstar Arena, Maelstrom Arena, Blackrose Prison,
+  Vateshran Hollows, Infinite Archive; ARENA_WEAPONS) have a two-piece
+  bonus that works only through one skill of the weapon's line and its
+  morphs, as the bundled set text names it: Crushing Wall through Wall of
+  Elements, Void Bash through Power Bash. A set counts only while its bar
+  is the one in use, so the skill has to be on the bar holding the
+  weapon. The skill's morphs, elemental forms and ranks are one base
+  skill in the bundled weapon_skill_lines.json, from UESP's baseAbilityId
+  (Blockade of Fire and Unstable Wall of Storms are Wall of Elements); a
+  rank id the table lacks is matched by name. A bar is judged when the
+  set is at two pieces on it (a staff or two-hander is two, a set's
+  perfected and normal one-handers count together; one arena dagger
+  beside another set's is one piece and no bonus), the bar's skills were
+  logged, and it is not the back bar under Oakensoul Ring (1,040 bars).
+  A bar holding another weapon line's skill is left out (116 bars, mostly
+  a Maelstrom greatsword or staff logged on a bar of the other weapon's
+  skills, which reads as gear and bars that disagree); the wrong-weapon
+  rule names that skill when it can read the bar's weapon. So is a bar
+  whose weapons are of another line than the set's (a weapon-and-shield
+  set's one-handers dual wielded), where the skill cannot be cast at all,
+  and the rule is off when the bundled table holds no base skills, since
+  every bar would then read as lacking its skill. Of the bars judged,
+  41,991 held the skill (33,835 cast it in the fight). Most flagged:
+  Void Bash 203 of 959 bars, Merciless Charge 128 of 15,733, Destructive
+  Impact 105 of 185, Concentrated Force 89 of 2,034; 263 of the 831 are
+  the logging player's own. The premise was checked where the set leaves
+  a trace: Void Bash's Call of the Void (147747) never appeared in the 7
+  logs whose only wearers had no Power Bash, and appeared in 37 of the 41
+  with a wearer who slotted it. In 2 of the 831 the skill was on the
+  other bar, which the finding names, saying whether that bar's own copy
+  of the set gives it the bonus there. Judged per fight, no floor: the
+  build at combat start is the fact. Blackrose Prison's weapons are typed
+  as trial sets in the set data, so the list is by set id.
 - **Elemental Drain** (124 / 5: tanks 69, healers 50, DPS 5, all in
   trials), per player, the maintainer's decision. The finding states both
   morphs: Drain (ids 39095, 41559, 41563, 41567) applies Major Breach and
@@ -351,11 +388,76 @@ rule, player-fights / distinct characters in that survey:
   one Halls of Fabrication group's, whose two tanks never applied it and
   whose healer did in five); the finding says by role who did, not by
   name, since the (i) popup's text is not under the Hide names mask.
+- **An ice-staff tank of a large group with no Infused Crusher** (issue
+  #317, asked for by the maintainer on 2026-12-06: "usually a tank in a
+  large group with an ice staff should have infused crusher trait/enchant
+  unless it is handled by the other tank or a healer"). Crusher, the Glyph
+  of Crushing's debuff, takes 1,622 off the target's Physical and Spell
+  Resistance, 2,108 from an Infused weapon (pen_crit.crusher_weapons). In
+  the 423 split logs of 12 January to 6 December 2026 (9,522 fights once
+  duplicates are dropped), 3,876 of the 4,068 tank rows of large-group
+  fights of 30 s or more held an ice staff, and 2,731 of those carried
+  Infused Crusher on it. Infused does more than the 30%: where one tank's
+  ice staff was a large boss fight's only Crusher, an Infused staff kept it
+  on the boss a median 46% of the fight (413 fights), another trait 26%
+  (30). So the rule asks, of a tank (the Major Breach rule's test) of the
+  logging player's group with an ice staff on either bar, in a fight of
+  TANK_CRUSHER_MIN_S or more with five or more of the group, that the ice
+  staff carry Infused Crusher, unless another tank or a healer of the
+  group brings Crusher: a Crushing glyph on any of their weapons, or
+  Crusher they applied to a hostile this fight. Their gear counts as well
+  as the debuff, since a target carries one Crusher at a time and the
+  second tank's, though worn, often never shows (two Infused staves in a
+  Sunspire group, one tank credited in most fights). A tank who has
+  Crusher of their own, not Infused on the staff, is covered only by
+  Infused Crusher (an Infused weapon with a Crushing glyph, or Crusher
+  applied from a weapon the gear line does not show, taken on trust): two
+  tanks each with Crusher on a Decisive staff would otherwise clear each
+  other while the group never had the 2,108 (the on-open review of PR
+  #319), so both are flagged. A tank with no Crusher at all stays covered
+  by anyone's, as the maintainer counts Crusher on a one-hand weapon as
+  covering the group: requiring Infused there too flagged 125 more rows
+  in the proof replay, each beside a tank or healer who brought Crusher
+  that was not Infused. The finding has two forms: no Crusher on the
+  staff (the glyph it carries named), or Crusher on a staff that is not
+  Infused (its weapon and trait named). A tank whose Crusher is on
+  another weapon, their one-hand weapon most often, brings it, which the
+  maintainer counts as covered (2026-12-06), but is told it
+  would do better on the staff, Infused, in a finding whose title begins
+  "Suboptimal" (tank-crusher-weapon); findings have no levels, so that
+  title is what sets it apart. In the survey Crusher from a one-hand
+  weapon as a fight's only Crusher held a median 17% of the fight, in the
+  10 fights there were. Beside a plain Crusher on the staff, an Infused
+  one on another weapon gives the note, titled "Infused Crusher on the
+  dagger", and a plain one the not-Infused finding, since it adds nothing
+  to the staff's. The note is only for the tank whose Crusher is the
+  group's: with another tank or a healer bringing Infused Crusher, where
+  theirs sits does not matter. A damage dealer's Crusher is not counted,
+  as the maintainer worded it; it was the only one in 6 of the rows the
+  first survey flagged. Not judged against the Trial dummy, which keeps Crusher on
+  itself, nor for a tank who applied Crusher though their gear line shows
+  none (2 rows: weapons changed since it was written).
+
+  Five or more of the group means five or more of the fight's player rows
+  are of the logging player's group (grouped, or the logging player; a row
+  is a player who took part). Neither the fight's player count nor the "Is
+  this a tank" rule's count of members present will do: a member who drops
+  out and comes back is written as a second unit, an "Offline" placeholder
+  beside the returned one (issue #78), and either count made a group of
+  five of four players in a veteran Depths of Malatar run (6 rows flagged).
+  Replayed over the same logs against main, the engine changed nothing but
+  the new findings: 383 in 249 fights, 21 characters, of which 295 say no
+  Crusher is on the staff, 58 that the staff's Crusher is not Infused, and
+  30 are the Suboptimal note (29 for a dagger, 1 for a lightning staff); all
+  but 10 in veteran trials (Halls of Fabrication 154, Dreadsail Reef 70,
+  Lucent Citadel 54, Sanity's Edge 34), and 9 fights gain the fight list's
+  mark, the rest having had one. The staves without Crusher carried Absorb
+  Magicka, Weakening with Hardening, Shock or Absorb Health.
 
 The lists a later rules text could lift out (the maintainer's separate
 issue) are module data: GROUP_SETS, GROUP_BUFF_SETS, PROC_SETS, SLAYER_SETS,
-STARS, ELEMENTAL_DRAIN_IDS, OAKENSOUL_SET_ID, the taunt and pull tables,
-the weapon lines table. The checks themselves are code.
+STARS, ARENA_WEAPONS, ELEMENTAL_DRAIN_IDS, OAKENSOUL_SET_ID, the taunt and
+pull tables, the weapon lines table. The checks themselves are code.
 """
 
 import json
@@ -366,6 +468,7 @@ from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Set, Tu
 from ability_icons import bundle_root
 from damage_kinds import ESOHUB_CP
 from effect_rules import group_size_class
+from pen_crit import crusher_weapons
 from player_build import (
     ARMOR_SLOTS,
     NO_VALUE,
@@ -433,6 +536,74 @@ SLAYER_SETS = {
     "815": "Kazpian's Cruel Signet", "820": "Perfected Kazpian's Cruel Signet",
 }
 
+
+class ArenaWeapon(NamedTuple):
+    name: str  # the set's name, when the set data cannot name it
+    arena: str  # where it drops, for the finding
+    line: str  # its weapon skill line (WEAPON_LINES)
+    skill: str  # the base skill its bonus works through, as the bundled table's 'base'
+
+
+# The arena weapons by set id, normal and perfected (the bundled set text,
+# data/sets/bonuses_en.json): the five arenas' six weapons each, one per
+# weapon line, whose bonus at two pieces works only through one skill of
+# that line and its morphs. Blackrose Prison's are typed as trial sets in
+# the set data, so the list is by id, not by type
+ARENA_WEAPON_PIECES = 2
+ARENA_WEAPONS: dict[str, ArenaWeapon] = {}
+_ARENA_WEAPON_ROWS = {  # normal id, perfected id, set, weapon line, skill
+    "Dragonstar Arena": (
+        ("313", "528", "Titanic Cleave", "Two Handed", "Cleave"),
+        ("314", "529", "Puncturing Remedy", "One Hand and Shield", "Puncture"),
+        ("315", "530", "Stinging Slashes", "Dual Wield", "Twin Slashes"),
+        ("316", "531", "Caustic Arrow", "Bow", "Poison Arrow"),
+        ("317", "532", "Destructive Impact", "Destruction Staff", "Destructive Touch"),
+        ("318", "533", "Grand Rejuvenation", "Restoration Staff", "Grand Healing"),
+    ),
+    "Maelstrom Arena": (
+        ("369", "522", "Merciless Charge", "Two Handed", "Critical Charge"),
+        ("370", "523", "Rampaging Slash", "One Hand and Shield", "Low Slash"),
+        ("371", "524", "Cruel Flurry", "Dual Wield", "Flurry"),
+        ("372", "525", "Thunderous Volley", "Bow", "Volley"),
+        ("373", "526", "Crushing Wall", "Destruction Staff", "Wall of Elements"),
+        ("374", "527", "Precise Regeneration", "Restoration Staff", "Regeneration"),
+    ),
+    "Blackrose Prison": (
+        ("363", "357", "Disciplined Slash", "Two Handed", "Reverse Slash"),
+        ("364", "358", "Defensive Position", "One Hand and Shield", "Defensive Posture"),
+        ("365", "359", "Chaotic Whirlwind", "Dual Wield", "Whirlwind"),
+        ("366", "360", "Piercing Spray", "Bow", "Arrow Spray"),
+        ("367", "361", "Concentrated Force", "Destruction Staff", "Force Shock"),
+        ("368", "362", "Timeless Blessing", "Restoration Staff", "Blessing of Protection"),
+    ),
+    "Vateshran Hollows": (
+        ("412", "424", "Radial Uppercut", "Two Handed", "Uppercut"),
+        ("411", "423", "Gallant Charge", "One Hand and Shield", "Shield Charge"),
+        ("413", "425", "Spectral Cloak", "Dual Wield", "Blade Cloak"),
+        ("414", "426", "Virulent Shot", "Bow", "Scatter Shot"),
+        ("415", "427", "Wild Impulse", "Destruction Staff", "Impulse"),
+        ("416", "428", "Mender's Ward", "Restoration Staff", "Steadfast Ward"),
+    ),
+    "Infinite Archive": (
+        ("559", "565", "Frenzied Momentum", "Two Handed", "Momentum"),
+        ("558", "564", "Void Bash", "One Hand and Shield", "Power Bash"),
+        ("557", "563", "Executioner's Blade", "Dual Wield", "Hidden Blade"),
+        ("560", "566", "Point-Blank Snipe", "Bow", "Snipe"),
+        ("561", "567", "Wrath of Elements", "Destruction Staff", "Weakness to Elements"),
+        ("562", "568", "Force Overflow", "Restoration Staff", "Force Siphon"),
+    ),
+}
+for _arena, _rows in _ARENA_WEAPON_ROWS.items():
+    for _normal, _perfected, _name, _line, _skill in _rows:
+        ARENA_WEAPONS[_normal] = ArenaWeapon(_name, _arena, _line, _skill)
+        ARENA_WEAPONS[_perfected] = ArenaWeapon("Perfected " + _name, _arena, _line, _skill)
+# How the finding names each line's arena weapon
+ARENA_WEAPON_NOUNS = {
+    "Two Handed": "two-handed weapon", "One Hand and Shield": "one-hand weapon and shield",
+    "Dual Wield": "dual wield weapon", "Bow": "bow",
+    "Destruction Staff": "destruction staff", "Restoration Staff": "restoration staff",
+}
+
 # Taunts and pulls, by the ids a bar can carry (UESP playerSkills for every
 # rank, plus the ids the bars held in the September and October 2026 logs)
 # and by name, for a rank id neither list has
@@ -473,6 +644,7 @@ PULL_SKILL_NAMES = frozenset({
 TAUNT_FOCUS, TAUNT_PREFIX = "Taunt", "Goading "
 PULL_FOCUS, PULL_PREFIX = "Pull", "Leashing "
 TANK_BREACH_MIN_S = 30.0  # a fight long enough for the tanks to have applied Major Breach
+TANK_CRUSHER_MIN_S = 30.0  # the same floor for the Crusher rule (issue #317)
 TANK_HEAVY_PIECES = 5  # heavy pieces that read as a tank's armor
 TANK_DAMAGE_RATIO = 0.5  # of an equal share of the group's damage; real tanks sit near 0.1
 
@@ -616,6 +788,17 @@ ONE_BAR_DETAIL = (
 PROC_DETAIL = (
     "The {bonus} of {set} fires when {trigger}; this player's {effect} never appeared "
     "this session, so the set is dead weight until that changes.")
+ARENA_TITLE = "{set} on the {bar} bar without {skill}"
+ARENA_DETAIL = (
+    "{set} is the {arena} {weapon}, and its bonus works only through {skill} or one of its "
+    "morphs. A weapon's set counts only while its bar is the one in use, so the skill has to "
+    "be on the {bar} bar with the weapon{elsewhere}.{outcome}")
+ARENA_ELSEWHERE = "; {slotted} is on the {other} bar, where the set is not active"
+ARENA_OUTCOME = " As slotted, the set's two-piece bonus does nothing."
+# The other bar holds the skill and a copy of the set of its own
+ARENA_ELSEWHERE_COPY = (
+    "; {slotted} is on the {other} bar, whose own copy of the set gives it the bonus there")
+ARENA_OUTCOME_COPY = " The {bar} bar's copy adds nothing."
 TANK_TITLE = "Tank with no taunt or pull on either bar"
 # What the two tank rules looked for on the bars, as both findings say it
 _NO_TAUNT_OR_PULL = (
@@ -657,6 +840,27 @@ TANK_BREACH_DETAIL = (
 TANK_BREACH_NOBODY = "nobody else did either"
 TANK_BREACH_COVER = "{who} applied it instead"
 _ROLE_WORDS = {"D": ("damage dealer", "damage dealers"), "H": ("healer", "healers")}
+TANK_CRUSHER_RULE = (
+    "Crusher takes 1,622 off the target's Physical and Spell Resistance, 2,108 from an "
+    "Infused weapon, for everyone's damage, and in a large group a tank with an ice staff "
+    "usually carries it there, Infused, unless the other tank or a healer brings it.")
+TANK_CRUSHER_TITLE = "No Crusher on the ice staff"
+TANK_CRUSHER_DETAIL = TANK_CRUSHER_RULE + (
+    " This tank's ice staff carries {glyphs}, and no other tank or healer of the group "
+    "brings Crusher.")
+TANK_CRUSHER_PLAIN_TITLE = "Crusher on an ice staff that is not Infused"
+TANK_CRUSHER_PLAIN_DETAIL = TANK_CRUSHER_RULE + (
+    " This tank's Crusher is on their {staff}, and no other tank or healer of the group brings "
+    "Infused Crusher. Infused keeps it up longer too: where one tank's ice staff was a large group's "
+    "only Crusher, an Infused one kept it on the boss a median 46% of the fight, another "
+    "trait 26%.")
+TANK_CRUSHER_WEAPON_TITLE = "Suboptimal: Crusher on the {weapon}, not the ice staff"
+TANK_CRUSHER_WEAPON_INFUSED_TITLE = "Suboptimal: Infused Crusher on the {weapon}, not the ice staff"
+TANK_CRUSHER_WEAPON_DETAIL = (
+    "This tank brings the group's Crusher from their {label}, so the group has it, but a "
+    "tank with an ice staff usually carries it on the staff, Infused: where one tank's ice "
+    "staff was a large group's only Crusher, an Infused one kept it on the boss a median "
+    "46% of the fight.")
 FOOD_TITLE = "No food or drink at combat start"
 FOOD_DETAIL = (
     "No food or drink buff was on this player as the fight began, so they fought without a "
@@ -768,6 +972,52 @@ def skill_line_of_slot(slot: dict, table: Optional[Dict[str, dict]] = None) -> s
     if icon.startswith(GRIMOIRE_ICON_PREFIX):
         return GRIMOIRE_LINES.get(GRIMOIRES.get(icon, ""), "")
     return ""
+
+
+@lru_cache(maxsize=1)
+def _bundled_bases_by_name() -> dict[str, str]:
+    """Skill name -> its base skill's name, from the bundled table."""
+    return {str(v.get("name") or ""): str(v.get("base") or "")
+            for v in _bundled_weapon_skills().values() if v.get("name")}
+
+
+def _bases_known(table: dict[str, dict] | None = None) -> bool:
+    """Whether the weapon skill table (*table*, else the bundled one) holds
+    base skills: one that cannot be read, or that predates the field, would
+    make every bar read as lacking its arena weapon's skill."""
+    known = _bundled_weapon_skills() if table is None else table
+    return any(entry.get("base") for entry in known.values())
+
+
+def skill_base_of_slot(slot: dict, table: dict[str, dict] | None = None) -> str:
+    """The base weapon skill a bar slot's skill morphs from ('Wall of
+    Elements' for Blockade of Fire), '' for a skill the table does not
+    know. By id first, then by the slot's name for a rank id the table
+    lacks. *table* overrides the bundled one; tests use it."""
+    known = _bundled_weapon_skills() if table is None else table
+    entry = known.get(str(slot.get("id", "")))
+    if entry:
+        return str(entry.get("base") or "")
+    name = str(slot.get("name") or "")
+    if table is None:
+        return _bundled_bases_by_name().get(name, "")
+    return next((str(v.get("base") or "") for v in table.values() if v.get("name") == name), "")
+
+
+def arena_weapons_on_bars(gear: dict[str, list[str]]) -> list[tuple[str, str]]:
+    """(bar, set id) for each arena weapon set (ARENA_WEAPONS) at two
+    pieces on a bar, a set's perfected and normal pieces counted together
+    (player_build.family_counts) under the normal version's id when both
+    are worn. An arena set is weapons only, so its count on a bar is that
+    bar's own weapons."""
+    found = []
+    for set_id, (front, back) in sorted(family_counts(gear or {}).items()):
+        if set_id not in ARENA_WEAPONS:
+            continue
+        for bar, count in (("front", front), ("back", back)):
+            if (count or 0) >= ARENA_WEAPON_PIECES:
+                found.append((bar, set_id))
+    return found
 
 
 def bar_weapon_line(gear: Dict[str, List[str]], main_slot: str, off_slot: str,
@@ -1136,8 +1386,8 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
     glyph, heavy armor on a DPS who has not taunted, no Minor Slayer on a
     DPS in a veteran trial group, a tank with no taunt or pull or else the
     question whether a player who reads as one is a tank at all, weapon
-    skill on the wrong bar, Elemental Drain, a group set on one bar; in
-    that order.
+    skill on the wrong bar, an arena weapon on a bar without its skill,
+    Elemental Drain, a group set on one bar; in that order.
 
     *gear* is slot -> the item's eleven log fields, the bar slots the
     engine's {'id', 'name', 'icon'} dicts, *role* the app's 'T', 'H' or
@@ -1231,6 +1481,47 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
                     "wrong-weapon", f"{name} cannot be cast from the {bar} bar",
                     WRONG_WEAPON_DETAIL.format(skill=name, line=skill_line, bar=bar, held=held),
                     skill=name))
+
+    # An arena weapon on a bar without the skill its bonus works through
+    # (see the module notes): judged on a logged bar the player can swap
+    # to, holding the set's own weapon line, with no skill of another line
+    # on it; never without the skill table's base skills, or every bar
+    # would read as lacking its skill
+    bar_slots = {"front": front_slots or [], "back": back_slots or []}
+    bar_hands = {bar: (main_slot, off_slot) for bar, main_slot, off_slot in BARS}
+    on_bars = arena_weapons_on_bars(gear) if _bases_known(skills) else []
+    for bar, set_id in on_bars:
+        weapon = ARENA_WEAPONS[set_id]
+        slots = bar_slots[bar]
+        if not slots or (bar == "back" and oakensoul):
+            continue
+        held_line = bar_weapon_line(gear, *bar_hands[bar], types)[0]
+        if held_line and held_line != weapon.line:
+            continue  # a weapon-and-shield set's one-handers dual wielded
+        if any(skill_base_of_slot(slot, skills) == weapon.skill for slot in slots):
+            continue
+        if any(skill_line_of_slot(slot, skills) not in ("", weapon.line) for slot in slots):
+            continue
+        other = "back" if bar == "front" else "front"
+        there = next((slot for slot in bar_slots[other]
+                      if skill_base_of_slot(slot, skills) == weapon.skill), None)
+        elsewhere, outcome = "", ARENA_OUTCOME
+        if there:
+            # The other bar may hold a copy of the set of its own, which
+            # gives the skill its bonus there
+            slotted = str(there.get("name") or weapon.skill)
+            if (other, set_id) in on_bars:
+                elsewhere = ARENA_ELSEWHERE_COPY.format(slotted=slotted, other=other)
+                outcome = ARENA_OUTCOME_COPY.format(bar=bar)
+            else:
+                elsewhere = ARENA_ELSEWHERE.format(slotted=slotted, other=other)
+        name = (set_name_of(set_id) if set_name_of else None) or weapon.name
+        findings.append(_finding(
+            "arena-weapon-skill", ARENA_TITLE.format(set=name, bar=bar, skill=weapon.skill),
+            ARENA_DETAIL.format(set=name, arena=weapon.arena,
+                                weapon=ARENA_WEAPON_NOUNS[weapon.line], skill=weapon.skill,
+                                bar=bar, elsewhere=elsewhere, outcome=outcome),
+            set_name=name, skill=weapon.skill))
 
     for (bar, _main_slot, _off_slot), slots in zip(BARS, (front_slots, back_slots)):
         if any(str(slot.get("id", "")) in ELEMENTAL_DRAIN_IDS for slot in slots or []):
@@ -1354,6 +1645,94 @@ def tank_breach_findings(rows: Iterable[BreachRow], duration_s: float,
     detail = TANK_BREACH_DETAIL.format(cover=cover)
     return {row.key: _finding("no-tank-breach", TANK_BREACH_TITLE, detail)
             for row in tanks if row.judged}
+
+
+class CrusherRow(NamedTuple):
+    """One player of a fight, for tank_crusher_findings."""
+    key: str  # what the finding is returned under (the row's unit id)
+    role: str  # the app's 'T', 'H' or 'D'
+    tank: bool  # the role 'T' and a taunt this session or this fight
+    member: bool  # of the logging player's group (grouped, or the logging player)
+    gear: dict[str, list[str]]  # the PLAYER_INFO gear, {} when the log has none
+    applied: bool  # applied Crusher to a hostile this fight
+    judged: bool  # the row can carry a finding (its build is in the log)
+
+
+def _ice_staves(gear: dict[str, list[str]], types: dict[str, str] | None = None) -> list[list]:
+    """The gear items of the ice staves either bar holds."""
+    return [gear[main_slot] for _bar, main_slot, _off_slot in BARS
+            if len(gear.get(main_slot) or ()) > 1
+            and weapon_type(gear[main_slot][1], types) == "ice_staff"]
+
+
+def _brings_crusher(row: CrusherRow, infused: bool = False) -> bool:
+    """Crusher on any of the row's weapons, or Crusher it applied; with
+    *infused*, only Infused Crusher on its weapons, or Crusher it applied
+    from a weapon its gear line does not show (no build in the log, or
+    weapons changed since), which is taken on trust."""
+    glyphs = crusher_weapons(row.gear)
+    if infused:
+        return any(glyph["infused"] for glyph in glyphs) or (row.applied and not glyphs)
+    return bool(glyphs) or row.applied
+
+
+def tank_crusher_findings(rows: Iterable[CrusherRow], duration_s: float,
+                          kept_by_target: bool = False,
+                          types: dict[str, str] | None = None) -> dict[str, dict]:
+    """The finding on each ice-staff tank of a large group fight whose staff
+    carries no Infused Crusher when no other tank or healer of the group
+    brings Crusher, Infused Crusher when the tank has Crusher of their own
+    (see the module notes), by the key of the tank's row; the Suboptimal
+    note when the tank's Crusher is on another weapon.
+    *rows* has every player row of the fight, and the group's size is the
+    rows of its members; *duration_s* is the fight's length;
+    *kept_by_target* says the target keeps Crusher on itself (the Trial
+    dummy). *types* maps item ids to weapon types (tests)."""
+    rows = list(rows)
+    if (kept_by_target or float(duration_s) < TANK_CRUSHER_MIN_S
+            or group_size_class(sum(1 for row in rows if row.member)) != "large"):
+        return {}
+    kind_of = (lambda item_id: weapon_type(item_id, types)) if types is not None else None
+    found = {}
+    for row in rows:
+        if not (row.tank and row.member and row.judged):
+            continue
+        staves = _ice_staves(row.gear, types)
+        if not staves:
+            continue
+        glyphs = crusher_weapons(row.gear, kind_of)
+        on_staff = [glyph for glyph in glyphs if glyph["kind"] == "ice_staff"]
+        if any(glyph["infused"] for glyph in on_staff) or (row.applied and not glyphs):
+            # Infused Crusher on the staff, or Crusher the gear line does
+            # not show yet they applied (weapons changed since it)
+            continue
+        # With no Crusher of their own, anyone's covers them, as the group
+        # has it; with their own, not Infused on the staff, only Infused
+        # Crusher, or two plain ones would clear each other
+        if any(_brings_crusher(other, infused=bool(glyphs)) for other in rows
+               if other is not row and other.member and (other.tank or other.role == "H")):
+            continue
+        # The tank's own Crusher on another weapon gives the group its
+        # Crusher (the maintainer's decision), so only the note; beside a
+        # plain Crusher on the staff, only an Infused one is more than the
+        # staff's (the glyphs come strongest first)
+        elsewhere = [glyph for glyph in glyphs if glyph["kind"] != "ice_staff"]
+        if elsewhere and (not on_staff or elsewhere[0]["infused"]):
+            weapon = weapon_type_label(elsewhere[0]["kind"]).lower() or "other weapon"
+            title = TANK_CRUSHER_WEAPON_INFUSED_TITLE if on_staff else TANK_CRUSHER_WEAPON_TITLE
+            found[row.key] = _finding(
+                "tank-crusher-weapon", title.format(weapon=weapon),
+                TANK_CRUSHER_WEAPON_DETAIL.format(label=elsewhere[0]["label"]))
+        elif on_staff:
+            found[row.key] = _finding("tank-crusher", TANK_CRUSHER_PLAIN_TITLE,
+                                      TANK_CRUSHER_PLAIN_DETAIL.format(staff=on_staff[0]["label"]))
+        else:
+            labels = [enchant_label(str(staff[7])) if len(staff) > 7 else "" for staff in staves]
+            named = [f"a Glyph of {label}" if label else "no glyph" for label in labels]
+            glyph_text = named[0] if len(set(named)) == 1 else " and ".join(named)
+            found[row.key] = _finding("tank-crusher", TANK_CRUSHER_TITLE,
+                                      TANK_CRUSHER_DETAIL.format(glyphs=glyph_text))
+    return found
 
 
 class BuildIssueTracker:
