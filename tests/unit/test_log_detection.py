@@ -6,7 +6,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 import esolog_tail
+
+# These tests run the real search, each with a home folder of its own; in
+# every other test it finds nothing (tests/conftest.py, no_real_log)
+pytestmark = pytest.mark.log_search
 
 _LOGS = Path('Documents') / 'Elder Scrolls Online' / 'live' / 'Logs'
 _PROTON_USER = (Path('steamapps') / 'compatdata' / '306130' / 'pfx'
