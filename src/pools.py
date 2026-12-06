@@ -3,7 +3,10 @@ A player's pools without the ultimates that swell them (engine side, no Qt).
 
 Design: a player's max health, magicka and stamina are the highest values
 their own BEGIN_CAST lines carry in the fight, and the role is read from the
-largest (``esolog_tail.infer_player_role``): health a tank. Two ultimates
+largest (``esolog_tail.infer_player_role``): health a tank, at the time of
+this note on the pool alone and since issue #315 only with a tank's tool or
+armor in the build, so the roles and questions counted below are of the
+rule as it was. The pools a row shows are still read this way. Two ultimates
 turn the caster into something else for about twenty seconds and raise the
 pools while they last. Bone Goliath (Necromancer) adds 30,000 max health by
 its tooltip, and Blood Scion (Vampire) 10,000 to each of the three. One cast

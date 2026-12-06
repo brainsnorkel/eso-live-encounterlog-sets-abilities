@@ -37,6 +37,11 @@ rule, player-fights / distinct characters in that survey:
   health-stacked DPS reads as a tank and a stamina-heavy fake tank as a
   DPS: 363 "tank" player-fights wore no heavy at all. The rule therefore
   asks for the DPS role and that the player has not taunted this session.
+  (Since issue #315 health as the largest pool is a tank's only with a
+  tank's tool or five heavy pieces, tank_sign; these figures are of the
+  role before that, and the rule now reaches the health-led damage dealers
+  in two to four heavy pieces, 108 player-fights of 63,066 in the logs of
+  that issue.)
 - **A weapon skill on a bar holding another weapon** (235 / 14 with the
   bar in use; Stampede left on a staff back bar is the commonest). The
   skill's line comes from the bundled weapon_skill_lines.json (UESP's
@@ -122,7 +127,7 @@ rule, player-fights / distinct characters in that survey:
   January to 5 December 2026: 9,495 fights once 231 duplicates are
   dropped, 61,837 player-fights with a build, 1,865 characters). The rule
   above states a fault in a tank; this one questions the role. The app
-  reads a tank from the health pool alone (infer_player_role), and of the
+  then read a tank from the health pool alone (infer_player_role), and of the
   13,259 player-fights that read as one, 9,981 had a taunt or pull on a
   bar, a shield or an ice staff, and a taunt logged, while 2,356 had none
   of the three: no taunt or pull on either bar, neither a shield nor an
@@ -172,9 +177,16 @@ rule, player-fights / distinct characters in that survey:
   of the 9,495 had a finding already). None of the 422 logs holds a PvP
   session (77 zones, no Cyrodiil, Imperial City or battleground), so what
   the rule does there is unmeasured; like the other rules that read a
-  role, it is not kept out of them. The lasting answer would be a role
-  that reads these signs itself; that changes every rule and figure that
-  asks for a role, and is the maintainer's to decide.
+  role, it is not kept out of them. The lasting answer was a role that
+  reads these signs itself, which the maintainer decided on 2026-12-06
+  (issue #315; tank_sign here and esolog_tail.infer_player_role, which
+  holds the measures): a player with health the largest pool and none of
+  the signs is a healer with a restoration staff and a damage dealer
+  without, unless they wear five heavy pieces or more, which keeps them a
+  tank. The question is now put to those players alone, and names the
+  armor: 178 of the 2,165 rows it was put to then, the others reading as
+  the damage dealers (1,583) and healers (413) the figures above say they
+  were. The figures above are of the role as it was.
 - **No food or drink at combat start** (issue #54; 535 player-fights, 3.6%,
   and 39 named characters in 91 split logs of September and October 2026
   with 1,681 fights and 14,895 player-fights, the maintainer's own character
@@ -475,6 +487,11 @@ PULL_FOCUS, PULL_PREFIX = "Pull", "Leashing "
 TANK_BREACH_MIN_S = 30.0  # a fight long enough for the tanks to have applied Major Breach
 TANK_HEAVY_PIECES = 5  # heavy pieces that read as a tank's armor
 TANK_DAMAGE_RATIO = 0.5  # of an equal share of the group's damage; real tanks sit near 0.1
+# What a build shows of a tank (tank_sign): something that holds a boss,
+# only the armor, or neither
+TANK_TOOLS = "tools"
+TANK_ARMOR = "armor"
+NO_TANK_SIGN = ""
 
 
 class ProcSet(NamedTuple):
@@ -629,9 +646,12 @@ TANK_DETAIL = (
     "and no taunt of theirs was logged this session, so nothing holds the boss on them.")
 TANK_DOUBT_TITLE = "Is this a tank? No taunt, pull, shield or ice staff"
 TANK_DOUBT_DETAIL = (
-    "Health is this player's largest pool, which is what the app reads a tank from. Yet "
-    + _NO_TAUNT_OR_PULL + ", neither holds a one-hand weapon and shield or an ice staff, "
-    "and no taunt of theirs was logged this session.{reads}")
+    "Health is this player's largest pool{armor}, which is what the app reads a tank from. "
+    "Yet " + _NO_TAUNT_OR_PULL + ", neither holds a one-hand weapon and shield or an ice "
+    "staff, and no taunt of theirs was logged this session.{reads}")
+# The armor that made a tank of them (tank_sign's TANK_ARMOR), named in the
+# question; nothing for a tank read from the slotted skills
+TANK_DOUBT_ARMOR = " and they wear {heavy} heavy armor pieces"
 TANK_DOUBT_MIN_GROUP = 2  # nobody tanks alone
 # What else the fight says about them, the finding's last sentence (_reads_as)
 TANK_DOUBT_HEALER = (
@@ -889,6 +909,37 @@ def tank_gear(gear: Dict[str, List[str]], weights: Optional[Dict[str, str]] = No
         return weapon
     heavy = heavy_pieces(gear, weights)
     return f"{heavy} heavy pieces" if heavy >= TANK_HEAVY_PIECES else ""
+
+
+def tank_sign(gear: dict[str, list[str]] | None, front_slots: list[dict] | None,
+              back_slots: list[dict] | None, taunted: bool = False,
+              weights: dict[str, str] | None = None,
+              types: dict[str, str] | None = None) -> str | None:
+    """What a build shows of a tank, for the role (esolog_tail.
+    infer_player_role, issue #315): TANK_TOOLS when the player has something
+    that holds a boss, which is a taunt of theirs logged this session
+    (*taunted*), a taunt or pull on a bar, a shield or an ice staff;
+    TANK_ARMOR when all it shows is TANK_HEAVY_PIECES heavy pieces or more;
+    NO_TANK_SIGN when it shows neither.
+
+    None when the log does not hold enough of the build to say there is no
+    sign: no gear (the empty-gear trap of issue #49, where no shield would
+    be read from nothing), no bars (a member the game was not holding, a
+    character whose build is not in the log yet), or a main-hand weapon the
+    bundled table does not know, which could be an ice staff. A tool that
+    is there counts whatever else is missing, so the three gates are asked
+    only once no tool was found. They are the gates of the question whether
+    a player is a tank (structural_findings), which is put to the builds
+    this reads as TANK_ARMOR."""
+    gear = gear or {}
+    if (taunted or taunts_and_pulls(gear, front_slots, back_slots, types)
+            or tank_weapon(gear, types)):
+        return TANK_TOOLS
+    if not gear or not (front_slots or back_slots) or _unread_weapon(gear, types):
+        return None
+    if heavy_pieces(gear, weights) >= TANK_HEAVY_PIECES:
+        return TANK_ARMOR
+    return NO_TANK_SIGN
 
 
 def _has_restoration_staff(gear: Dict[str, List[str]],
@@ -1201,7 +1252,9 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
     # notes): with tank gear, a small share of the damage and no healer
     # sign, a tank who cannot hold the boss; with health the largest pool
     # and neither a shield nor an ice staff, among two or more of the
-    # group, the question whether this is a tank at all
+    # group, the question whether this is a tank at all. Such a player
+    # reads as a tank only in five heavy pieces or more (tank_sign, issue
+    # #315), and the question names them
     if (role == "T" and not taunted and (front_slots or back_slots)
             and not taunts_and_pulls(gear, front_slots, back_slots, types)):
         gear_sign = tank_gear(gear, weights, types)
@@ -1213,9 +1266,13 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
                 TANK_DETAIL.format(gear=gear_sign, share=f"{damage_ratio:.0%}")))
         elif (health_largest and (group or 0) >= TANK_DOUBT_MIN_GROUP and gear
               and not tank_weapon(gear, types) and not _unread_weapon(gear, types)):
+            heavy = heavy_pieces(gear, weights)
             findings.append(_finding(
                 "tank-in-doubt", TANK_DOUBT_TITLE,
-                TANK_DOUBT_DETAIL.format(reads=_reads_as(staff, out_heals, damage_ratio))))
+                TANK_DOUBT_DETAIL.format(
+                    armor=(TANK_DOUBT_ARMOR.format(heavy=heavy)
+                           if heavy >= TANK_HEAVY_PIECES else ""),
+                    reads=_reads_as(staff, out_heals, damage_ratio))))
 
     for (bar, main_slot, off_slot), slots in zip(BARS, (front_slots, back_slots)):
         if bar == "back" and oakensoul:

@@ -664,6 +664,123 @@ class TestTankInDoubt(unittest.TestCase):
         self.assertEqual(_rules(self._doubt(heavy, damage_ratio=0.2, out_heals=True)),
                          ['tank-in-doubt'])
 
+    def test_the_question_names_the_armor_that_made_a_tank_of_them(self):
+        """Five heavy pieces or more are what the role read a tank from
+        (tank_sign, issue #315), so the question says so; with fewer, a
+        tank read another way, it names the health pool alone."""
+        for weights, pieces in (('hhhhhmm', 5), ('hhhhhhh', 7)):
+            detail = self._doubt(self._gear(weights=weights), damage_ratio=0.9)[0]['detail']
+            self.assertTrue(detail.startswith(
+                f"Health is this player's largest pool and they wear {pieces} heavy armor "
+                "pieces, which is what the app reads a tank from. Yet neither bar holds"), detail)
+        for weights in ('hhhhmmm', 'mmmmmmm'):
+            detail = self._doubt(self._gear(weights=weights))[0]['detail']
+            self.assertTrue(detail.startswith(
+                "Health is this player's largest pool, which is what the app reads a tank "
+                "from. Yet neither bar holds"), detail)
+
+
+class TestTankSign(unittest.TestCase):
+    """What a build shows of a tank, for the role (issue #315): something
+    that holds a boss, only the armor, neither, or a build the log does not
+    hold enough of to say."""
+
+    BARS = ([_slot('1', 'Class Skill')], [_slot('2', 'Other Skill')])
+
+    def _gear(self, main='dagger', off='dagger', back='inferno', weights='hmmmmmm'):
+        gear = _body(weights)
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', main)
+        if off == 'shield':
+            gear['OFF_HAND'] = _item('OFF_HAND', 'shield', 'ARMOR_STURDY', '0', 'HEALTH')
+        elif off:
+            gear['OFF_HAND'] = _weapon('OFF_HAND', off, enchant='POISONED_WEAPON')
+        if back:
+            gear['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', back, 'WEAPON_INFUSED', 'BERSERKER')
+        return gear
+
+    def _sign(self, gear, front=None, back=None, taunted=False):
+        front, back = (self.BARS[0] if front is None else front,
+                       self.BARS[1] if back is None else back)
+        return build_issues.tank_sign(gear, front, back, taunted, weights=WEIGHTS, types=TYPES)
+
+    def test_the_three_values_differ(self):
+        self.assertEqual(len({build_issues.TANK_TOOLS, build_issues.TANK_ARMOR,
+                              build_issues.NO_TANK_SIGN, None}), 4)
+        self.assertFalse(build_issues.NO_TANK_SIGN)
+
+    def test_nothing_of_a_tanks(self):
+        """Two daggers, a fire staff, one heavy piece, no taunt or pull."""
+        self.assertEqual(self._sign(self._gear()), build_issues.NO_TANK_SIGN)
+        self.assertEqual(self._sign(self._gear(main='resto', off=None)), build_issues.NO_TANK_SIGN)
+        self.assertEqual(self._sign(self._gear(weights='hhhhmmm')), build_issues.NO_TANK_SIGN)
+
+    def test_each_tool_alone(self):
+        plain = self._gear()
+        self.assertEqual(self._sign(plain, taunted=True), build_issues.TANK_TOOLS)
+        for slot in (_slot('38250', 'Pierce Armor'), _slot('20492', 'Chains of Flame'),
+                     _slot('x', 'Leashing Soul')):
+            self.assertEqual(self._sign(plain, front=[slot]), build_issues.TANK_TOOLS, slot)
+            self.assertEqual(self._sign(plain, back=[slot]), build_issues.TANK_TOOLS, slot)
+        for gear in (self._gear(off='shield'), self._gear(back='ice'),
+                     self._gear(main='ice', off=None, back='dagger')):
+            self.assertEqual(self._sign(gear), build_issues.TANK_TOOLS, gear)
+        # Destructive Clench taunts only from the bar with the ice staff,
+        # which is a tool by itself
+        clench = _slot('38984', 'Destructive Clench')
+        self.assertEqual(self._sign(plain, back=[clench]), build_issues.NO_TANK_SIGN)
+
+    def test_the_armor_alone(self):
+        for weights in ('hhhhhmm', 'hhhhhhh'):
+            self.assertEqual(self._sign(self._gear(weights=weights)), build_issues.TANK_ARMOR)
+        # A tool with the armor is the tool
+        self.assertEqual(self._sign(self._gear(off='shield', weights='hhhhhhh')),
+                         build_issues.TANK_TOOLS)
+        self.assertEqual(self._sign(self._gear(weights='hhhhhhh'), taunted=True),
+                         build_issues.TANK_TOOLS)
+
+    def test_a_build_the_log_does_not_hold_cannot_say_there_is_none(self):
+        plain, heavy = self._gear(), self._gear(weights='hhhhhhh')
+        # No gear, no bars: nothing is known
+        self.assertIsNone(self._sign({}))
+        self.assertIsNone(self._sign(None))
+        self.assertIsNone(self._sign(plain, front=[], back=[]))
+        self.assertIsNone(self._sign(heavy, front=[], back=[]))
+        self.assertIsNone(build_issues.tank_sign(plain, None, None, weights=WEIGHTS, types=TYPES))
+        # One bar is enough to read
+        self.assertEqual(self._sign(plain, back=[]), build_issues.NO_TANK_SIGN)
+        self.assertEqual(self._sign(plain, front=[]), build_issues.NO_TANK_SIGN)
+        # A main-hand weapon the table does not know could be an ice staff
+        for slot in ('MAIN_HAND', 'BACKUP_MAIN'):
+            unread = self._gear(weights='hhhhhhh')
+            unread[slot] = _weapon(slot, 'from-a-new-set')
+            self.assertIsNone(self._sign(unread), slot)
+
+    def test_a_tool_counts_whatever_else_is_missing(self):
+        """A taunt logged with no build in the log, a shield with no bars,
+        a taunt slotted with no gear, a shield beside an unread weapon."""
+        self.assertEqual(self._sign({}, front=[], back=[], taunted=True), build_issues.TANK_TOOLS)
+        self.assertEqual(self._sign(None, front=[], back=[], taunted=True),
+                         build_issues.TANK_TOOLS)
+        self.assertEqual(self._sign(self._gear(off='shield'), front=[], back=[]),
+                         build_issues.TANK_TOOLS)
+        self.assertEqual(self._sign({}, front=[_slot('38250', 'Pierce Armor')]),
+                         build_issues.TANK_TOOLS)
+        unread = self._gear(off='shield')
+        unread['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', 'from-a-new-set')
+        self.assertEqual(self._sign(unread), build_issues.TANK_TOOLS)
+
+    def test_the_bundled_tables_by_default(self):
+        """Without tables passed in, the item ids are the game's: 139 a
+        shield, 187194 an ice staff, 200834 a dagger."""
+        gear = {'MAIN_HAND': _weapon('MAIN_HAND', '200834'),
+                'OFF_HAND': _item('OFF_HAND', '139', 'ARMOR_STURDY', '0', 'HEALTH')}
+        self.assertEqual(build_issues.tank_sign(gear, *self.BARS), build_issues.TANK_TOOLS)
+        gear = {'MAIN_HAND': _weapon('MAIN_HAND', '200834'),
+                'BACKUP_MAIN': _weapon('BACKUP_MAIN', '187194')}
+        self.assertEqual(build_issues.tank_sign(gear, *self.BARS), build_issues.TANK_TOOLS)
+        gear = {'MAIN_HAND': _weapon('MAIN_HAND', '200834')}
+        self.assertEqual(build_issues.tank_sign(gear, *self.BARS), build_issues.NO_TANK_SIGN)
+
 
 class TestTankBreach(unittest.TestCase):
     """Issue #243: the tanks of a group fight of 30 s or more none of whom
@@ -916,6 +1033,19 @@ def _heavy_ids(count=5):
     return tuple(str(i) for i in (table.get('heavy') or [])[:count])
 
 
+def _heavy_nirn_gear():
+    """NIRN_GEAR's weapons under five heavy pieces: nothing that holds a
+    boss, and a tank's armor. '' when the bundled weight table is missing."""
+    heavy_ids = _heavy_ids()
+    if len(heavy_ids) < 5:
+        return ''
+    return _gear([_item(slot, item_id, 'ARMOR_STURDY', '0', 'HEALTH')
+                  for slot, item_id in zip(('HEAD', 'SHOULDERS', 'CHEST', 'LEGS', 'FEET'), heavy_ids)]
+                 + [_weapon('MAIN_HAND', '200834', 'WEAPON_PRECISE', 'POISONED_WEAPON', '726'),
+                    _weapon('OFF_HAND', '200834', 'WEAPON_NIRNHONED', 'FIERY_WEAPON', '726'),
+                    _weapon('BACKUP_MAIN', '133257', 'WEAPON_INFUSED', 'BERSERKER', '361')])
+
+
 def _session(*fights, zone='"Scalecaller Peak",VETERAN'):
     lines = [
         f'1000,BEGIN_LOG,{EPOCH},15,"NA Megaserver","en","eso.live.12.1"',
@@ -1110,14 +1240,19 @@ class TestEngine(unittest.TestCase):
         self.assertEqual([self._players(e)['@alkosh']['build_issues'] for e in entries], [[], []])
 
     def test_is_this_a_tank_until_they_taunt(self):
-        """Health the largest pool in a group of two, two daggers and a
-        lightning staff, nothing that taunts or pulls: the question, with
-        the share of the damage that answers it; a taunt clears it for the
+        """Health the largest pool in a group of two, five heavy pieces
+        under two daggers and a lightning staff, nothing that taunts or
+        pulls: a tank by the armor (issue #315), and the question, with the
+        share of the damage that answers it; a taunt clears it for the
         session."""
+        heavy = _heavy_nirn_gear()
+        if not heavy:
+            self.skipTest('the bundled weight table is missing')
+
         def fight(begin, end, taunts):
             lines = [f'{begin},BEGIN_COMBAT',
-                     f'{begin + 1},PLAYER_INFO,1,{FED},{NIRN_GEAR},[12345],[12345]',
-                     f'{begin + 1},PLAYER_INFO,2,{FED},{NIRN_GEAR},[12345],[12345]',
+                     f'{begin + 1},PLAYER_INFO,1,{FED},{heavy},[12345],[12345]',
+                     f'{begin + 1},PLAYER_INFO,2,{FED},{heavy},[12345],[12345]',
                      _cast(begin + 900, 1, stamina=30000),
                      _hit(begin + 1000, 1, 60000, stamina=30000),
                      _cast(begin + 1900, 2, health=32000),
@@ -1134,26 +1269,36 @@ class TestEngine(unittest.TestCase):
                          ['nirnhoned-off-hand', 'tank-in-doubt'])
         self.assertEqual(asked['build_issues'][1]['title'],
                          'Is this a tank? No taunt, pull, shield or ice staff')
+        self.assertIn("Health is this player's largest pool and they wear 5 heavy armor "
+                      "pieces, which is what the app reads a tank from.",
+                      asked['build_issues'][1]['detail'])
         self.assertIn("They dealt 100% of an equal share of the group's damage",
                       asked['build_issues'][1]['detail'])
-        # The same build with stamina the largest pool reads as a damage dealer
+        # The same build with stamina the largest pool reads as a damage
+        # dealer, in heavy armor
         self.assertEqual(players['@nirn']['role'], 'D')
         self.assertEqual([f['rule'] for f in players['@nirn']['build_issues']],
-                         ['nirnhoned-off-hand'])
+                         ['nirnhoned-off-hand', 'heavy-armor'])
         entries = _fights(_session(fight(10000, 39900, taunts=True), fight(50000, 79900, taunts=False)))
+        self.assertEqual([self._players(e)['@alkosh']['role'] for e in entries], ['T', 'T'])
         self.assertEqual([[f['rule'] for f in self._players(e)['@alkosh']['build_issues']]
                           for e in entries], [['nirnhoned-off-hand'], ['nirnhoned-off-hand']])
 
     def test_is_this_a_tank_is_asked_of_the_group_only(self):
-        """The same two players, both with health the largest pool. Grouped,
-        both are asked about. With the second one not of the logging
-        player's group (a stranger at a world boss), neither is: the
-        stranger is no member, and the logging player is then alone."""
+        """The same two players, both with health the largest pool and five
+        heavy pieces. Grouped, both are asked about. With the second one
+        not of the logging player's group (a stranger at a world boss),
+        neither is: the stranger is no member, and the logging player is
+        then alone."""
+        heavy = _heavy_nirn_gear()
+        if not heavy:
+            self.skipTest('the bundled weight table is missing')
+
         def session(grouped):
             lines = _session([
                 '10000,BEGIN_COMBAT',
-                f'10001,PLAYER_INFO,1,{FED},{NIRN_GEAR},[12345],[12345]',
-                f'10001,PLAYER_INFO,2,{FED},{NIRN_GEAR},[12345],[12345]',
+                f'10001,PLAYER_INFO,1,{FED},{heavy},[12345],[12345]',
+                f'10001,PLAYER_INFO,2,{FED},{heavy},[12345],[12345]',
                 _cast(10900, 1, health=32000), _hit(11000, 1, 60000, health=32000),
                 _cast(11900, 2, health=32000), _hit(12000, 2, 60000, health=32000),
                 '39900,END_COMBAT'])
