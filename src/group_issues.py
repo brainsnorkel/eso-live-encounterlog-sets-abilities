@@ -32,7 +32,7 @@ up (no Major Breach in 21% of veteran trial trash fights under 10 s, 0.7%
 of boss fights over a minute), and the floor is the tank Breach rule's.
 That leaves 1,208 boss fights, in which:
 
-- **No Major Courage on the group** (88 fights, 23 logs). Major Courage
+- **No Major Courage on the group** (89 fights, 24 logs). Major Courage
   adds 430 Weapon and Spell Damage; Spell Power Cure and Vestment of
   Olorime give it in a trial. A span of the buff's own id on a member of
   the group clears it, the id the uptime strip's default row follows
@@ -54,7 +54,7 @@ That leaves 1,208 boss fights, in which:
   (build_issues, no-tank-breach) asks the narrower question of the tanks.
 - **No Crusher on the enemies** (125 fights, 16 logs; two Halls of
   Fabrication runs had none in all 39 and all 30 of their boss fights),
-  and **Crusher, but not from an Infused weapon** (51 fights, 14 logs):
+  and **Crusher, but not from an Infused weapon** (15 fights, 4 logs):
   Crusher was on the enemies, and every player who applied it carries
   their Crushing glyphs on weapons of another trait (pen_crit.
   crusher_weapons: Defending and Charged ice staves, a Defending dagger, a
@@ -65,15 +65,17 @@ That leaves 1,208 boss fights, in which:
   2,351, past an Infused one (no caster in the logs wore it). A caster
   whose gear shows no Crushing glyph (2 fights), or Crusher from no named
   source or from a unit outside the group's rows, whose glyph is not read
-  (33 fights, one of which it silences), leaves the question open and
+  (33 fights; none of them would otherwise have the finding), leaves the
+  question open and
   nothing is said.
   Who applied it and with what is named. A tank's own Crusher, which
   weapon it sits on and whether another player covers it, is issue #317's
   rule on the tank; when a tank of the group has one of its findings
   (TANK_CRUSHER_RULES), the not-Infused finding stays quiet, since the
   tank's (i) already says to carry it Infused on the staff (the
-  maintainer's decision, 6 December 2026). The tank rules run first and
-  put their findings on the rows, which tank_says_crusher reads.
+  maintainer's decision, 6 December 2026): 36 more fights would have
+  said it beside the tank's. The tank rules run first and put their
+  findings on the rows, which tank_says_crusher reads.
 
 Who the group is and what it slots is judged in every fight, since it
 does not change from pull to pull:
@@ -94,9 +96,11 @@ does not change from pull to pull:
   with Pierce Armor, Inner Rage, Runic Sunder or the Tormentor set, in
   Kyne's Aegis, Lucent Citadel, Sanity's Edge and Dreadsail Reef.
 
-With these gates 1,879 of the 3,755 veteran trial fights carry a group
-finding, 1,609 of them a doubled star alone; 1,699 of the 1,879 had a
-player's finding already, so the fight list marks 180 fights it did not.
+With these gates 1,875 of the 3,755 veteran trial fights carry a group
+finding, 1,626 of them a doubled star alone; 1,646 of the 1,875 had a
+player's finding already, so the fight list marks 229 fights it did not
+(counted with issue #315's tank reading, which took many players' "Is
+this a tank?" away).
 
 When the group fights on after END_COMBAT (waiting_hits), the findings
 stay as END_COMBAT judged them, as a player's build findings do (the
