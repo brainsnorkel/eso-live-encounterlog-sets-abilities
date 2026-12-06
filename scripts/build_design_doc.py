@@ -53,6 +53,7 @@ TOPICS = [
     ]),
     ("Roles", [
         "src/esolog_tail.py:infer_player_role",
+        "src/build_issues.py:tank_sign",
         "src/pools.py",
     ]),
     ("Class skill lines and subclassing", [
