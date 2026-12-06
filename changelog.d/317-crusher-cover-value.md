@@ -1,2 +1,0 @@
-### Changed
-- **Crusher findings, as decided on #317:** a tank who carries Crusher of their own that is not Infused on the staff is now covered by another tank's or healer's Crusher as strong as an Infused one, which includes five pieces of Torug's Pact behind another trait, not by an Infused weapon only. The fight's *Crusher, but not from an Infused weapon* now stays quiet only when everyone who applied it is a tank whose own `ⓘ` already speaks of their Crusher; Crusher from anyone else is still named.

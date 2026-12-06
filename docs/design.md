@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6546](../src/esolog_tail.py#L6546)*
+*[src/esolog_tail.py:6545](../src/esolog_tail.py#L6545)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -608,7 +608,7 @@ Returns:
 
 ### tank_sign
 
-*[src/build_issues.py:1166](../src/build_issues.py#L1166)*
+*[src/build_issues.py:1169](../src/build_issues.py#L1169)*
 
 What a build shows of a tank, for the role (esolog_tail.
 infer_player_role, issue #315): TANK_TOOLS when the player has something
@@ -1761,7 +1761,7 @@ the bundled set data's by default (perfected_pairs).
 
 ### table_sets_worn
 
-*[src/pen_crit.py:443](../src/pen_crit.py#L443)*
+*[src/pen_crit.py:447](../src/pen_crit.py#L447)*
 
 [(set id, its table entry, [pieces on the front bar, on the back])]
 for the worn sets the offense table lists, in set id order.
@@ -3050,8 +3050,11 @@ rule, player-fights / distinct characters in that survey:
   second tank's, though worn, often never shows (two Infused staves in a
   Sunspire group, one tank credited in most fights). A tank who has
   Crusher of their own, not Infused on the staff, is covered only by
-  Infused Crusher (an Infused weapon with a Crushing glyph, or Crusher
-  applied from a weapon the gear line does not show, taken on trust): two
+  Crusher as strong as an Infused glyph's 2,108 (an Infused weapon, or
+  five pieces of Torug's Pact behind a glyph of another trait, 2,351, as
+  group_issues judges a caster: the maintainer's decision of 6 December
+  2026; no log has it), or by Crusher applied from a weapon the gear line
+  does not show, taken on trust: two
   tanks each with Crusher on a Decisive staff would otherwise clear each
   other while the group never had the 2,108 (the on-open review of PR
   #319), so both are flagged. A tank with no Crusher at all stays covered
@@ -3101,7 +3104,7 @@ pull tables, the weapon lines table. The checks themselves are code.
 
 ### BuildIssueTracker
 
-*[src/build_issues.py:1818](../src/build_issues.py#L1818)*
+*[src/build_issues.py:1823](../src/build_issues.py#L1823)*
 
 The rules judged over a logging session rather than a fight: the
 proc sets that never fire, a second copy of a group buff set or a
@@ -3113,7 +3116,7 @@ instead of counting twice. reset() at BEGIN_LOG.
 
 ### GroupBuffCredit
 
-*[src/build_issues.py:1337](../src/build_issues.py#L1337)*
+*[src/build_issues.py:1340](../src/build_issues.py#L1340)*
 
 Whose copy of a group buff set's buff each player had, over time
 (issue #172): the spans of GROUP_BUFF_EFFECT_IDS per (effect, source,
@@ -3226,7 +3229,7 @@ That leaves 1,208 boss fights, in which:
   (build_issues, no-tank-breach) asks the narrower question of the tanks.
 - **No Crusher on the enemies** (125 fights, 16 logs; two Halls of
   Fabrication runs had none in all 39 and all 30 of their boss fights),
-  and **Crusher, but not from an Infused weapon** (15 fights, 4 logs):
+  and **Crusher, but not from an Infused weapon** (21 fights, 6 logs):
   Crusher was on the enemies, and every player who applied it carries
   their Crushing glyphs on weapons of another trait (pen_crit.
   crusher_weapons: Defending and Charged ice staves, a Defending dagger, a
@@ -3242,12 +3245,19 @@ That leaves 1,208 boss fights, in which:
   nothing is said.
   Who applied it and with what is named. A tank's own Crusher, which
   weapon it sits on and whether another player covers it, is issue #317's
-  rule on the tank; when a tank of the group has one of its findings
-  (TANK_CRUSHER_RULES), the not-Infused finding stays quiet, since the
-  tank's (i) already says to carry it Infused on the staff (the
-  maintainer's decision, 6 December 2026): 36 more fights would have
-  said it beside the tank's. The tank rules run first and put their
-  findings on the rows, which tank_says_crusher reads.
+  rule on the tank; when every player who applied it is a tank of the
+  group with one of its findings (TANK_CRUSHER_RULES), the not-Infused
+  finding stays quiet, since each one's (i) already says to carry it
+  Infused on the staff (the maintainer's decisions of 6 December 2026).
+  He first had it quiet beside any tank's finding, then only when it
+  names no one else, so that Crusher from another player is still named:
+  that showed it again in 6 fights, a veteran Sunspire Lokkestiiz fight
+  whose only caster was a damage dealer with a Precise maul, beside a
+  tank with no Crusher on the staff, and 5 veteran Kyne's Aegis fights of
+  one group, where a damage dealer's Defending lightning staff brought it
+  as well as a flagged tank's. 30 more fights would have said it beside
+  the tanks'. The tank rules run first and put their findings on the
+  rows, which tank_says_crusher reads.
 
 Who the group is and what it slots is judged in every fight, since it
 does not change from pull to pull:
@@ -3268,8 +3278,8 @@ does not change from pull to pull:
   with Pierce Armor, Inner Rage, Runic Sunder or the Tormentor set, in
   Kyne's Aegis, Lucent Citadel, Sanity's Edge and Dreadsail Reef.
 
-With these gates 1,875 of the 3,755 veteran trial fights carry a group
-finding, 1,626 of them a doubled star alone; 1,646 of the 1,875 had a
+With these gates 1,876 of the 3,755 veteran trial fights carry a group
+finding, 1,626 of them a doubled star alone; 1,647 of the 1,876 had a
 player's finding already, so the fight list marks 229 fights it did not
 (counted with issue #315's tank reading, which took many players' "Is
 this a tank?" away).
@@ -3926,7 +3936,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5742](../src/esolog_tail.py#L5742)*
+*[src/esolog_tail.py:5741](../src/esolog_tail.py#L5741)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
