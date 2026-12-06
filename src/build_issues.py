@@ -422,8 +422,11 @@ rule, player-fights / distinct characters in that survey:
   second tank's, though worn, often never shows (two Infused staves in a
   Sunspire group, one tank credited in most fights). A tank who has
   Crusher of their own, not Infused on the staff, is covered only by
-  Infused Crusher (an Infused weapon with a Crushing glyph, or Crusher
-  applied from a weapon the gear line does not show, taken on trust): two
+  Crusher as strong as an Infused glyph's 2,108 (an Infused weapon, or
+  five pieces of Torug's Pact behind a glyph of another trait, 2,351, as
+  group_issues judges a caster: the maintainer's decision of 6 December
+  2026; no log has it), or by Crusher applied from a weapon the gear line
+  does not show, taken on trust: two
   tanks each with Crusher on a Decisive staff would otherwise clear each
   other while the group never had the 2,108 (the on-open review of PR
   #319), so both are flagged. A tank with no Crusher at all stays covered
@@ -480,7 +483,7 @@ from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Set, Tu
 from ability_icons import bundle_root
 from damage_kinds import ESOHUB_CP
 from effect_rules import group_size_class
-from pen_crit import crusher_weapons
+from pen_crit import CRUSHER_INFUSED_VALUE, crusher_weapons
 from player_build import (
     ARMOR_SLOTS,
     NO_VALUE,
@@ -873,7 +876,7 @@ TANK_CRUSHER_DETAIL = TANK_CRUSHER_RULE + (
 TANK_CRUSHER_PLAIN_TITLE = "Crusher on an ice staff that is not Infused"
 TANK_CRUSHER_PLAIN_DETAIL = TANK_CRUSHER_RULE + (
     " This tank's Crusher is on their {staff}, and no other tank or healer of the group brings "
-    "Infused Crusher. Infused keeps it up longer too: where one tank's ice staff was a large group's "
+    "Crusher as strong as an Infused one. Infused keeps it up longer too: where one tank's ice staff was a large group's "
     "only Crusher, an Infused one kept it on the boss a median 46% of the fight, another "
     "trait 26%.")
 TANK_CRUSHER_WEAPON_TITLE = "Suboptimal: Crusher on the {weapon}, not the ice staff"
@@ -1745,14 +1748,16 @@ def _ice_staves(gear: dict[str, list[str]], types: dict[str, str] | None = None)
             and weapon_type(gear[main_slot][1], types) == "ice_staff"]
 
 
-def _brings_crusher(row: CrusherRow, infused: bool = False) -> bool:
+def _brings_crusher(row: CrusherRow, strong: bool = False) -> bool:
     """Crusher on any of the row's weapons, or Crusher it applied; with
-    *infused*, only Infused Crusher on its weapons, or Crusher it applied
-    from a weapon its gear line does not show (no build in the log, or
-    weapons changed since), which is taken on trust."""
+    *strong*, only Crusher on its weapons as strong as an Infused glyph's
+    (CRUSHER_INFUSED_VALUE: Infused, or Torug's Pact behind another trait),
+    or Crusher it applied from a weapon its gear line does not show (no
+    build in the log, or weapons changed since), which is taken on trust."""
     glyphs = crusher_weapons(row.gear)
-    if infused:
-        return any(glyph["infused"] for glyph in glyphs) or (row.applied and not glyphs)
+    if strong:
+        return (any(glyph["value"] >= CRUSHER_INFUSED_VALUE for glyph in glyphs)
+                or (row.applied and not glyphs))
     return bool(glyphs) or row.applied
 
 
@@ -1761,7 +1766,7 @@ def tank_crusher_findings(rows: Iterable[CrusherRow], duration_s: float,
                           types: dict[str, str] | None = None) -> dict[str, dict]:
     """The finding on each ice-staff tank of a large group fight whose staff
     carries no Infused Crusher when no other tank or healer of the group
-    brings Crusher, Infused Crusher when the tank has Crusher of their own
+    brings Crusher, as strong as Infused when the tank has Crusher of their own
     (see the module notes), by the key of the tank's row; the Suboptimal
     note when the tank's Crusher is on another weapon.
     *rows* has every player row of the fight, and the group's size is the
@@ -1787,9 +1792,9 @@ def tank_crusher_findings(rows: Iterable[CrusherRow], duration_s: float,
             # not show yet they applied (weapons changed since it)
             continue
         # With no Crusher of their own, anyone's covers them, as the group
-        # has it; with their own, not Infused on the staff, only Infused
-        # Crusher, or two plain ones would clear each other
-        if any(_brings_crusher(other, infused=bool(glyphs)) for other in rows
+        # has it; with their own, not Infused on the staff, only Crusher
+        # as strong as Infused, or two plain ones would clear each other
+        if any(_brings_crusher(other, strong=bool(glyphs)) for other in rows
                if other is not row and other.member and (other.tank or other.role == "H")):
             continue
         # The tank's own Crusher on another weapon gives the group its

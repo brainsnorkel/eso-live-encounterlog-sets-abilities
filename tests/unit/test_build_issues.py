@@ -1126,6 +1126,10 @@ class TestTankCrusher(unittest.TestCase):
         self.assertEqual(list(self._rule([self._row('t', decisive), self._row('h', plain, role='H')])), ['t'])
         self.assertEqual(list(self._rule([self._row('t', decisive),
                                           self._row('h', plain, role='H', applied=True)])), ['t'])
+        # Five pieces of Torug's Pact behind another trait are as strong
+        # (2,351): the maintainer's decision, as the group rules judge it
+        torugs = {**plain, **{slot: _item(slot, set_id='75') for slot in ('HEAD', 'CHEST', 'LEGS', 'HAND', 'FEET')}}
+        self.assertEqual(self._rule([self._row('t', decisive), self._row('h', torugs, role='H')]), {})
         # So two tanks each with Crusher on a Decisive staff are both flagged
         found = self._rule([self._row('t1', decisive), self._row('t2', decisive, applied=True)])
         self.assertEqual({key: self._title(finding) for key, finding in found.items()},
@@ -1170,8 +1174,9 @@ class TestTankCrusher(unittest.TestCase):
 
     def test_every_finding_is_one_the_group_finding_defers_to(self):
         """The group's 'Crusher, but not from an Infused weapon' stays quiet
-        beside any of these (group_issues.TANK_CRUSHER_RULES): no rule id
-        this rule gives may be missing there."""
+        when it would name only tanks with one of these on their row
+        (group_issues.TANK_CRUSHER_RULES): no rule id this rule gives may be
+        missing there."""
         from group_issues import TANK_CRUSHER_RULES
         gears = [self._gear('WEAPON_DECISIVE', 'ABSORB_MAGICKA'),  # no Crusher on the staff
                  self._gear('WEAPON_DECISIVE'),  # Crusher on a staff not Infused
