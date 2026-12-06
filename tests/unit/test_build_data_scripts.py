@@ -486,14 +486,16 @@ class TestWeaponSkillLines(unittest.TestCase):
     """scripts/generate_weapon_skill_lines.py: the active weapon-line skills
     of UESP's player skill table, by game id (build_issues)."""
 
-    # UESP playerSkills rows cut down: two ranks of a weapon skill, a scribed
-    # one with UESP's synthetic rank id, an internal rank -1 effect, a weapon
-    # passive, a class skill, a broken row
+    # UESP playerSkills rows cut down: the base skill a morph comes from, two
+    # ranks of the morph, a scribed one with UESP's synthetic rank id, an
+    # internal rank -1 effect, a weapon passive, a class skill, a broken row
     SAMPLE = {'playerSkills': [
+        {'id': '28448', 'name': 'Critical Charge', 'skillLine': 'Two Handed', 'rank': '1',
+         'isPassive': '0', 'isCrafted': '0', 'baseAbilityId': '28448'},
         {'id': '38788', 'name': 'Stampede', 'skillLine': 'Two Handed', 'rank': '1',
-         'isPassive': '0', 'isCrafted': '0'},
+         'isPassive': '0', 'isCrafted': '0', 'baseAbilityId': '28448'},
         {'id': '39797', 'name': 'Stampede', 'skillLine': 'Two Handed', 'rank': '2',
-         'isPassive': '0', 'isCrafted': '0'},
+         'isPassive': '0', 'isCrafted': '0', 'baseAbilityId': '28448'},
         {'id': '217228', 'name': 'Elemental Explosion', 'skillLine': 'Destruction Staff',
          'rank': '1', 'isPassive': '0', 'isCrafted': '1'},
         {'id': '20217228', 'name': 'Elemental Explosion', 'skillLine': 'Destruction Staff',
@@ -513,10 +515,13 @@ class TestWeaponSkillLines(unittest.TestCase):
         cls.script = _load('generate_weapon_skill_lines.py')
 
     def test_active_weapon_skills_by_id(self):
+        # A row without a base id is its own base
         self.assertEqual(self.script.weapon_skill_lines(self.SAMPLE), {
-            '38788': {'line': 'Two Handed', 'name': 'Stampede'},
-            '39797': {'line': 'Two Handed', 'name': 'Stampede'},
-            '217228': {'line': 'Destruction Staff', 'name': 'Elemental Explosion'},
+            '28448': {'line': 'Two Handed', 'name': 'Critical Charge', 'base': 'Critical Charge'},
+            '38788': {'line': 'Two Handed', 'name': 'Stampede', 'base': 'Critical Charge'},
+            '39797': {'line': 'Two Handed', 'name': 'Stampede', 'base': 'Critical Charge'},
+            '217228': {'line': 'Destruction Staff', 'name': 'Elemental Explosion',
+                       'base': 'Elemental Explosion'},
         })
         self.assertEqual(self.script.weapon_skill_lines({}), {})
         self.assertEqual(self.script.weapon_skill_lines({'playerSkills': 'nope'}), {})
@@ -529,9 +534,9 @@ class TestWeaponSkillLines(unittest.TestCase):
         text = self.script.render(skills, '2026-10-24T00:00:00+00:00')
         data = json.loads(text)
         self.assertEqual(data['skills'], skills)
-        self.assertEqual(data['count'], 3)
+        self.assertEqual(data['count'], 4)
         self.assertIn('UESP', data['attribution'])
-        self.assertEqual(sum(1 for line in text.splitlines() if '"line":' in line), 3)
+        self.assertEqual(sum(1 for line in text.splitlines() if '"line":' in line), 4)
 
     def test_a_saved_reply_is_read_in_place_of_the_export(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -541,7 +546,7 @@ class TestWeaponSkillLines(unittest.TestCase):
                     mock.patch.object(self.script, 'MIN_ROWS', 1):
                 self.assertEqual(self.script.main(['--from', str(saved)]), 0)
                 data = json.loads((Path(tmp) / 'out.json').read_text(encoding='utf-8'))
-            self.assertEqual(set(data['skills']), {'38788', '39797', '217228'})
+            self.assertEqual(set(data['skills']), {'28448', '38788', '39797', '217228'})
             saved.write_text('not json', encoding='utf-8')
             with self.assertRaises(SystemExit):
                 self.script.main(['--from', str(saved)])
