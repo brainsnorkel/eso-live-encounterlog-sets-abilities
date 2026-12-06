@@ -59,7 +59,94 @@ What is per unit id and not merged in the fight a member comes back to:
 the timeline strip, the uptime spans and the pen/crit buffs on them, which
 the trackers keep by the unit id the log names. From the next pull they
 are keyed as for anyone else.
+
+A member the game gives no bars for (issue #279)
+
+PLAYER_INFO is written for every member as combat starts (all 72,201 lines
+of 399 split logs come within 6 ms of a BEGIN_COMBAT). For a member the
+game does not hold at that moment it writes both bars empty, and often no
+gear: 430 lines in 99 of the logs, none of them the logging player's own.
+The member's unit is still in the log (none had a UNIT_REMOVED), and the
+long-term effects are always there. Of the 142 whose bars an earlier line
+had given, 74 had been named on no line for a minute or more (0.3% of the
+members whose line has bars); in the two cases read line by line, the
+member was announced with all their effects, GAINED over again, one and
+three seconds after the line, as they came into the game's sight.
+
+The fight's table leaves out a player with no bars, as one the log has not
+described. So a member the log had described lost their row in any fight
+that began while the game did not hold them, with their damage in the
+group's total and their heals under "Other sources": 142 lines, and in 18
+of those combats the member cast or hit. A fight the game cut in two took
+the row of a member who had fought from its start, when the line of its
+second BEGIN_COMBAT came empty. Three rules:
+
+- What a line gives none of, bars or gear, is kept from the line before
+  (line_replaces). Only two lines with bars and no gear follow a line with
+  gear, so nearly every use is a line with no bars. The effects are taken
+  from the new line as before, but for the meal.
+- A line with no bars that lists no food keeps the food the line before
+  listed. The game writes a meal's fade as it lets go of a member: of the
+  134 such lines whose line before listed a food, 62 list none (179 of the
+  66,058 lines with bars, 0.3%), each with the food's FADED line since the
+  line before. In the 17 where the food was gained again before the
+  member's next line, it came with 20 or more of their other effects within
+  a second and a half, the game announcing them again, and never alone as a
+  meal eaten does. The rest of the list is as any line's: the effects most
+  often lacking against the line before are the same timed ones on both
+  kinds of line. A fade the first part of a fight cut in two saw is
+  forgotten at such a line for the same reason
+  (CombatEncounter.seed_food), and the rules on a meal (build_issues) are
+  judged on the meal kept. The same fade on a member whose line has bars
+  is read as before, which is issue #309.
+- Until a line gives bars again, the member is listed in the fights they
+  take part in: damage, a heal on another player, a cast, or damage they
+  took (PlayerInfo.bars_withheld, ESOLogAnalyzer._took_part_in). In the
+  other 124 combats the member neither cast nor hit. One of them was hit
+  there, and died; in 92 no line names them at all: the game was not
+  holding them because they were not there. What an ally does to a member,
+  a heal or a buff, does not put them in the fight.
+
+Replayed over the 423 split logs (9,729 fights), the rules give 22 rows in
+22 fights: 20 of a member who cast, hit or healed (79.9 million damage and
+2.0 million healing that had no row), and 2 of a member who did none of
+that and was hit and killed in the fight, one of them in the first part of
+a fight the game cut in two. Without the rule on the meal eleven of the
+rows carried a finding on it, six "no food" and five "ran out"; with it
+one does, of a member none of whose lines lists a food. Two more rows gain
+the gear a line with bars did not give, and 9,705 fights are the same to
+the last field.
+
+Listing them whatever they did was tried first, since a member whose line
+has bars is listed when they do nothing (1,054 lines of the logs are of a
+member named on no line of their combat). Over the 9,729 fights of the 423
+logs it gave 165 rows, 145 of them at 0 with nothing done, 104 of those
+with a possible build issue to their name (86 of them "no food", read
+from a list of effects the game was not keeping up), and rows in later
+fights for members the game no longer wrote a line for.
+
+A member no line has described yet stays off the list (288 lines); 27 of
+them cast or hit in the combat, which is issue #307.
+
+The session's own record of a player (ESOLogAnalyzer._update_player_session)
+already kept the names of the skills this way, and not the bars' slots: a
+member brought back from it, in a new zone or after leaving, has a row
+whose bars are empty until a line gives them. It takes the record's
+effects, so the meal kept goes with them. It does not keep that the last
+line gave no bars, so until their next line such a member is listed like
+anyone; that, the row of one whose first hit comes after END_COMBAT while
+the group fights on, and the rates of one the game picks up part-way
+through a fight are issue #311.
 """
+
+
+def line_replaces(given, held) -> bool:
+    """Whether what a PLAYER_INFO line gives of a player's build (their
+    bars, or their gear) takes the place of what the record holds: always,
+    unless the line gives none and the record holds some ("A member the
+    game gives no bars for", above)."""
+    return bool(given) or not held
+
 
 def present_share(start_ms: int, end_ms: int, joined_ms: int | None,
                   left_ms: int | None) -> float:
