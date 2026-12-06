@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:3926](../src/esolog_tail.py#L3926)*
+*[src/esolog_tail.py:3992](../src/esolog_tail.py#L3992)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every item of the uptime line), the timeline strip's built-in rows, and
@@ -34,13 +34,13 @@ source state's health is never the target's.
 
 ### Fights the game cuts in two
 
-*[src/esolog_tail.py:96](../src/esolog_tail.py#L96)*
+*[src/esolog_tail.py:97](../src/esolog_tail.py#L97)*
 
 The game ends and restarts combat in the middle of a fight, most often when the logging player is resurrected: END_COMBAT, then BEGIN_COMBAT a moment later. 48 logs of April to October 2026 held 53 such pairs, 0 to 484 ms apart, 45 of them straight after the player accepted a resurrection. A BEGIN_COMBAT this soon after END_COMBAT continues that fight when an enemy the group hit in the fight's last seconds is still alive; none of the 51 pairs between half a second and three seconds apart was the same pull. Later than that, it continues a boss fight when the group has fought on its enemies since and is still hitting one of them (waiting_hits.FIGHT_ON_MS, issue #162).
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2229](../src/esolog_tail.py#L2229)*
+*[src/esolog_tail.py:2285](../src/esolog_tail.py#L2285)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -52,7 +52,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2260](../src/esolog_tail.py#L2260)*
+*[src/esolog_tail.py:2316](../src/esolog_tail.py#L2316)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -60,7 +60,7 @@ to date when the fight ends (see _publish_fight).
 
 ### A death just after END_COMBAT
 
-*[src/esolog_tail.py:90](../src/esolog_tail.py#L90)*
+*[src/esolog_tail.py:91](../src/esolog_tail.py#L91)*
 
 The blow that kills the last player standing ends combat, and that player's death event is written after END_COMBAT (about 85 ms later in live logs). A player death this soon after END_COMBAT belongs to the fight that just ended.
 
@@ -68,7 +68,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2467](../src/esolog_tail.py#L2467)*
+*[src/esolog_tail.py:2523](../src/esolog_tail.py#L2523)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6163](../src/esolog_tail.py#L6163)*
+*[src/esolog_tail.py:6255](../src/esolog_tail.py#L6255)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -499,7 +499,7 @@ backward BEGIN_LOG search is capped rather than unbounded.
 
 ### infer_player_role
 
-*[src/esolog_tail.py:379](../src/esolog_tail.py#L379)*
+*[src/esolog_tail.py:406](../src/esolog_tail.py#L406)*
 
 Infer player role (T/H/D) from resources, weapon and healing heuristics.
 
@@ -517,6 +517,103 @@ Args:
 
 Returns:
     'T' for tank, 'H' for healer, 'D' for DPS
+
+### src/pools.py
+
+*[src/pools.py:1](../src/pools.py#L1)*
+
+A player's pools without the ultimates that swell them (engine side, no Qt).
+
+Design: a player's max health, magicka and stamina are the highest values
+their own BEGIN_CAST lines carry in the fight, and the role is read from the
+largest (``esolog_tail.infer_player_role``): health a tank. Two ultimates
+turn the caster into something else for about twenty seconds and raise the
+pools while they last. Bone Goliath (Necromancer) adds 30,000 max health by
+its tooltip, and Blood Scion (Vampire) 10,000 to each of the three. One cast
+made in the form was the fight's highest reading, so a necromancer damage
+dealer who used their ultimate read as a tank, and was asked "Is this a
+tank?" (``build_issues``, rule tank-in-doubt).
+
+What the logs show (422 split logs of January to December 2026; 24 hold a
+cast made in one of the forms, by 86 players-in-a-combat):
+
+- By every cast of the fight, health was the largest pool of 82 of the 86.
+  By the casts made outside the form it was the largest of 19: the tanks,
+  with 44,000 to 49,000 health outside the form, and a few whose health is
+  narrowly over their stamina. The other 63 are led by stamina (60) or
+  magicka (3).
+- The form is a set of effects on the caster, gained and faded together
+  (``GOLIATH_EFFECTS``, ``SCION_EFFECTS``). Each skill's own id is one of
+  them, for the whole 22.0 s of a Goliath and 20.1 s of a Scion; a Goliath
+  has a 1.2 s "Bone Goliath Transform" beside it and one or two more that
+  begin when that ends. Blood Scion itself and Perfect Scion were on no
+  player in these logs; their skill ids are listed by the rule the other
+  five follow.
+- The rise is not the tooltip's. A Goliath's health read 27,000 to 47,500
+  over the same player's readings outside it (median 39,600; 37,800, which
+  is 30,000 x 1.26, for several tanks), magicka and stamina unmoved. A
+  Swarming Scion's three pools read about 10,500 to 13,000 higher each.
+  The tooltip's figure is scaled by the player's own percentage bonuses,
+  which no line gives.
+- The effects bracket the rise. The skill's own id is gained 0 to 1.3 s
+  before the first line that shows the higher health, and the last of the
+  effects fades at or before the first line that shows it gone. Of 2,799
+  casts made within 3 s of one of these effect lines, none carried the
+  higher health while no effect was up. The last FADED line itself still
+  carries it, in 111 of the 115 form ends a cast follows; the nearest such
+  cast is 17 ms on and carries the player's own. No cast shares a last
+  FADED's millisecond in the logs.
+
+The rules:
+
+1. A reading on a cast made while one of the effects is up on the caster is
+   left out (``in_form``): the pools are the highest values of the other
+   casts. A real tank's health still leads, since theirs leads without the
+   form too. The millisecond of an effect's FADED is in the form, since
+   that line's own state is.
+2. A fight whose every reading was left out takes the pools of the player's
+   last fight in the zone that read any (``settle``). With no such fight
+   there are no pools, as for a player who cast nothing (issue #287): the
+   role then comes from the slotted abilities, and nobody is asked whether
+   they are a tank. No row of the 422 logs needed this rule; every
+   player-in-a-combat had a cast outside the form.
+
+Taking the tooltip's figure off the readings made in the form was the other
+way to settle rule 2, and the logs are against it: less 30,000 (and 10,000
+a pool for a Scion), the readings in the form name the same largest pool as
+the readings outside it in 32 of the 86, against 23 for the readings as
+they are.
+
+Replayed over the 422 logs against the code before (9,730 fights, 64,254
+rows), 73 rows differ, in 69 fights of 23 logs, and nothing else does. Each
+is a row of a player who cast in a form in that log, and only its pools,
+role and findings differ. 56 rows read as a tank are damage dealers again,
+and 54 of them are no longer asked whether they are a tank. (230 of the
+fights are in two splits, none of them one of the 69; with those counted
+once, 2,217 rows were asked and 2,163 are.) 15 keep the role: 6 tanks, who
+show their own health (44,924 where 82,724 stood), and 9 whose health is
+narrowly their largest pool without the form too. 2 rows under a Swarming
+Scion were damage dealers before and after. A Goliath's row shows 24,000
+to 47,500 less health (median 40,200), a Scion's about 10,000 less in each
+pool. The 86 players-in-a-combat make 73 rows: the app joins the combats of
+a fight the game cut in two (8 fewer), three players of an overland zone
+have no row in any fight (4), and one tank's row is missing for another
+reason (issue #279).
+
+A form is taken to have ended ``FORM_CAP_MS`` after the last line of its
+effect, whether it faded or not, and at once when the log's clock runs
+backwards (a new BEGIN_LOG). Every one of the 384 times a player gained one
+of these effects in the logs has its FADED, the longest 30.0 s after. The
+cap is for the member the game lets go of in the middle of a fight, whose
+effects it does not always write the end of (issue #279): without it
+everything they cast afterwards in the zone would be left out.
+
+Not covered: a form already up when the log begins. The game writes no
+GAINED for it, so the casts made under it are read as any other. Seen once,
+a FADED 9 s into a log from a player who had cast nothing. Nor anything
+else that raises a pool for a while (Aggressive Horn, werewolf form, a set
+or a synergy): these two ultimates are the ones that turned damage dealers
+into tanks.
 
 ## Class skill lines and subclassing
 
@@ -1202,6 +1299,84 @@ the timeline strip, the uptime spans and the pen/crit buffs on them, which
 the trackers keep by the unit id the log names. From the next pull they
 are keyed as for anyone else.
 
+A member the game gives no bars for (issue #279)
+
+PLAYER_INFO is written for every member as combat starts (all 72,201 lines
+of 399 split logs come within 6 ms of a BEGIN_COMBAT). For a member the
+game does not hold at that moment it writes both bars empty, and often no
+gear: 430 lines in 99 of the logs, none of them the logging player's own.
+The member's unit is still in the log (none had a UNIT_REMOVED), and the
+long-term effects are always there. Of the 142 whose bars an earlier line
+had given, 74 had been named on no line for a minute or more (0.3% of the
+members whose line has bars); in the two cases read line by line, the
+member was announced with all their effects, GAINED over again, one and
+three seconds after the line, as they came into the game's sight.
+
+The fight's table leaves out a player with no bars, as one the log has not
+described. So a member the log had described lost their row in any fight
+that began while the game did not hold them, with their damage in the
+group's total and their heals under "Other sources": 142 lines, and in 18
+of those combats the member cast or hit. A fight the game cut in two took
+the row of a member who had fought from its start, when the line of its
+second BEGIN_COMBAT came empty. Three rules:
+
+- What a line gives none of, bars or gear, is kept from the line before
+  (line_replaces). Only two lines with bars and no gear follow a line with
+  gear, so nearly every use is a line with no bars. The effects are taken
+  from the new line as before, but for the meal.
+- A line with no bars that lists no food keeps the food the line before
+  listed. The game writes a meal's fade as it lets go of a member: of the
+  134 such lines whose line before listed a food, 62 list none (179 of the
+  66,058 lines with bars, 0.3%), each with the food's FADED line since the
+  line before. In the 17 where the food was gained again before the
+  member's next line, it came with 20 or more of their other effects within
+  a second and a half, the game announcing them again, and never alone as a
+  meal eaten does. The rest of the list is as any line's: the effects most
+  often lacking against the line before are the same timed ones on both
+  kinds of line. A fade the first part of a fight cut in two saw is
+  forgotten at such a line for the same reason
+  (CombatEncounter.seed_food), and the rules on a meal (build_issues) are
+  judged on the meal kept. The same fade on a member whose line has bars
+  is read as before, which is issue #309.
+- Until a line gives bars again, the member is listed in the fights they
+  take part in: damage, a heal on another player, a cast, or damage they
+  took (PlayerInfo.bars_withheld, ESOLogAnalyzer._took_part_in). In the
+  other 124 combats the member neither cast nor hit. One of them was hit
+  there, and died; in 92 no line names them at all: the game was not
+  holding them because they were not there. What an ally does to a member,
+  a heal or a buff, does not put them in the fight.
+
+Replayed over the 423 split logs (9,729 fights), the rules give 22 rows in
+22 fights: 20 of a member who cast, hit or healed (79.9 million damage and
+2.0 million healing that had no row), and 2 of a member who did none of
+that and was hit and killed in the fight, one of them in the first part of
+a fight the game cut in two. Without the rule on the meal eleven of the
+rows carried a finding on it, six "no food" and five "ran out"; with it
+one does, of a member none of whose lines lists a food. Two more rows gain
+the gear a line with bars did not give, and 9,705 fights are the same to
+the last field.
+
+Listing them whatever they did was tried first, since a member whose line
+has bars is listed when they do nothing (1,054 lines of the logs are of a
+member named on no line of their combat). Over the 9,729 fights of the 423
+logs it gave 165 rows, 145 of them at 0 with nothing done, 104 of those
+with a possible build issue to their name (86 of them "no food", read
+from a list of effects the game was not keeping up), and rows in later
+fights for members the game no longer wrote a line for.
+
+A member no line has described yet stays off the list (288 lines); 27 of
+them cast or hit in the combat, which is issue #307.
+
+The session's own record of a player (ESOLogAnalyzer._update_player_session)
+already kept the names of the skills this way, and not the bars' slots: a
+member brought back from it, in a new zone or after leaving, has a row
+whose bars are empty until a line gives them. It takes the record's
+effects, so the meal kept goes with them. It does not keep that the last
+line gave no bars, so until their next line such a member is listed like
+anyone; that, the row of one whose first hit comes after END_COMBAT while
+the group fights on, and the rates of one the game picks up part-way
+through a fight are issue #311.
+
 ## Builds: gear, weapon types, armor weights, mundus and food
 
 ### src/player_build.py
@@ -1774,7 +1949,8 @@ Two reports, by the game version each logging session's BEGIN_LOG names:
 2. **Fires**: every ability id the app depends on (the default tracked
    effects, the penetration and critical damage rules, the build-issue
    rules' ids and sets, class passives and mastery effects, werewolf,
-   companion and Fatecarver ids, the cast kinds' ids) and the companions'
+   Bone Goliath and Blood Scion effects (pools.py), companion and
+   Fatecarver ids, the cast kinds' ids) and the companions'
    and boss-flag adds' monster ids, with the sessions of each version it
    appeared in (an effect, a hit, a cast, a PLAYER_INFO line, a unit). An id
    that appeared on the previous version and in none of the newest
@@ -2349,7 +2525,11 @@ rule, player-fights / distinct characters in that survey:
   left 1,795 asked among five or more of the group and 422 among two to
   four. Health the largest pool, as the finding says: the role also comes
   from slotted abilities when the pools are level or were never read (1
-  row, its pools unread). And no main-hand weapon the bundled table does
+  row, its pools unread). The pool is the player's own: a cast made in a
+  Bone Goliath or a Blood Scion carries the ultimate's health and is left
+  out (pools.py, issue #313). That came after this rule and took 54 of
+  the 2,217 rows, damage dealers all, leaving 2,163; the other figures
+  here are of the 2,217. And no main-hand weapon the bundled table does
   not know (_unread_weapon), since it could be an ice staff; no row here.
   A build the log wrote with no gear is not judged either (the empty-gear
   trap of issue #49: no shield would be read from nothing; 33 rows that
@@ -2389,7 +2569,10 @@ rule, player-fights / distinct characters in that survey:
   (Witchmother's Potent Brew) is only out when all of them have faded.
   Judged per fight with no floor: the fact is about combat start, and the
   cue clears once the player eats. Not judged when the table cannot be
-  loaded (the player dict then has no 'food' key).
+  loaded (the player dict then has no 'food' key). A member the game gives
+  no bars for as combat starts is judged on the meal the line before
+  listed, since the game writes a meal's fade as it lets go of a member
+  (presence.py, "A member the game gives no bars for", issue #279).
 - **No Minor Slayer in a veteran trial group** (issue #62; 787 of 10,572
   veteran DPS player-fights, 7%, and 29 of 225 characters, in the 84 newest
   trial split logs of May to October 2026 with 1,581 fights and 18,684
@@ -2547,7 +2730,7 @@ the weapon lines table. The checks themselves are code.
 
 ### BuildIssueTracker
 
-*[src/build_issues.py:1352](../src/build_issues.py#L1352)*
+*[src/build_issues.py:1359](../src/build_issues.py#L1359)*
 
 The rules judged over a logging session rather than a fight: the
 proc sets that never fire, a second copy of a group buff set or a
@@ -2559,7 +2742,7 @@ instead of counting twice. reset() at BEGIN_LOG.
 
 ### GroupBuffCredit
 
-*[src/build_issues.py:1006](../src/build_issues.py#L1006)*
+*[src/build_issues.py:1013](../src/build_issues.py#L1013)*
 
 Whose copy of a group buff set's buff each player had, over time
 (issue #172): the spans of GROUP_BUFF_EFFECT_IDS per (effect, source,
@@ -2849,7 +3032,7 @@ start to its death as forget_unit reported it, or the fight's end.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1069](../src/esolog_tail.py#L1069)*
+*[src/esolog_tail.py:1103](../src/esolog_tail.py#L1103)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group'), and the
@@ -2893,13 +3076,13 @@ here, so the next Save leaves it out of the file.
 
 ### Taunts
 
-*[src/esolog_tail.py:116](../src/esolog_tail.py#L116)*
+*[src/esolog_tail.py:117](../src/esolog_tail.py#L117)*
 
 The game puts one Taunt debuff on a taunted enemy whatever skill taunted, and writes a TAUNTED combat event that shares its cast tracking id with that skill's own cast and hits, which is how the skill is known: no list of taunt skills is needed, and a skill logged under another id (Destructive Clench with an ice staff is logged as Frost Clench) is matched to its bar slot by the icon the two share (mark_taunt_slots). The debuff's spans on each enemy give the uptime line's Taunt item through the default rule ``Taunt = 38254 on boss each`` (effect_rules): each boss's taunted share of its time in the fight, averaged over the bosses, the pack's mobs in a fight without a boss. Checked on 1,361 taunts in twelve logs of October 2026.
 
 ### mark_taunt_slots
 
-*[src/esolog_tail.py:429](../src/esolog_tail.py#L429)*
+*[src/esolog_tail.py:456](../src/esolog_tail.py#L456)*
 
 Put 'taunt': True on each bar slot the player taunted with: the slot
 whose ability id a taunt names, or, for a taunt logged under an id no
@@ -2983,7 +3166,7 @@ of the fight's largest, and a line here is all it takes.
 
 ### What counts as damage
 
-*[src/esolog_tail.py:133](../src/esolog_tail.py#L133)*
+*[src/esolog_tail.py:134](../src/esolog_tail.py#L134)*
 
 A hit on an enemy is written with one of several results, and the dps figures sum the hit value of these: DAMAGE and CRITICAL_DAMAGE (direct hits), DOT_TICK and DOT_TICK_CRITICAL (each tick of a damage-over-time effect), BLOCKED_DAMAGE (what got through a blocking enemy) and DAMAGE_SHIELDED (what an enemy's damage shield absorbed). That is the set Combat Metrics (LibCombat) sums for damage done, and matches ESO Logs, which counts absorbed damage as damage done. Not counted: IMMUNE (the log writes a hit value the target never took), REFLECTED, FALL_DAMAGE, and the overflow field (overkill past the target's remaining health; Combat Metrics drops it too). Until 0.9.2 only the two direct-hit results counted: measured on 29 of Chris's split logs (990 dungeon and arena fights, 34 trial fights) the ticks were 26% of all damage dealt, and the top player's dps in a boss fight of a minute or more was understated by a median 35% in dungeons and 52% in trials, up to 79%. Shield absorbs were 2% and blocked hits 0.2%.
 
@@ -2991,7 +3174,7 @@ A hit on an enemy is written with one of several results, and the dps figures su
 
 ### Dps time
 
-*[src/esolog_tail.py:156](../src/esolog_tail.py#L156)*
+*[src/esolog_tail.py:157](../src/esolog_tail.py#L157)*
 
 Every dps figure divides by the span of the hits it sums, first hit to last, floored at one second, and not by the fight time (BEGIN_COMBAT to END_COMBAT), because that is Combat Metrics' definition (LibCombat's dpstime) and the number players compare against. A player's dps is their damage over the span of their own hits, a boss figure the boss damage over the span of the hits on the bosses, the group's over the span of the group's. The fight time is still what the history line and header show; the header adds the group's dps time when it differs. The long form, with what Combat Metrics does about overkill, shields, pets and the breakdown by ability, is damage_stats' module docstring.
 
@@ -3184,7 +3367,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:744](../src/esolog_tail.py#L744)*
+*[src/esolog_tail.py:771](../src/esolog_tail.py#L771)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -3207,7 +3390,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:891](../src/esolog_tail.py#L891)*
+*[src/esolog_tail.py:918](../src/esolog_tail.py#L918)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -3242,7 +3425,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5359](../src/esolog_tail.py#L5359)*
+*[src/esolog_tail.py:5451](../src/esolog_tail.py#L5451)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -4001,7 +4184,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3490](../src/esolog_tail.py#L3490)*
+*[src/esolog_tail.py:3556](../src/esolog_tail.py#L3556)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
