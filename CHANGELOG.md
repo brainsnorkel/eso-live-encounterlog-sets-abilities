@@ -2,6 +2,12 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.50.1] - 2026-12-06
+
+### Fixed
+- **A group member no longer drops out of a fight's table when the game writes no skill bars for them** (#279): as combat starts the game sometimes has no bars to write for a member, mostly one who was out of its sight at the pull. The table then left them out even when they fought, with their damage still in the group's total and their heals under "Other sources" on the Healing tab. They now keep the bars, gear and food an earlier fight gave and have their row in any fight they take part in. A member such a fight shows nothing of, and one the log has never described, are left out as before
+- **Bone Goliath and Blood Scion no longer make a tank of a damage dealer** (#313): Bone Goliath raises max health for 22 seconds, and Blood Scion all three pools for 20, and a single cast made under one was the fight's highest reading. A necromancer damage dealer then showed as `T` with 70,000 health and was asked "Is this a tank?". Casts made while either ultimate, or a morph of it, is up on the player are now left out of their pools, so the role, the build issues that read it and the pools in the row are the player's own; a fight spent wholly in one shows the pools of their fight before it. A real tank keeps the role and shows their own health instead of the Goliath's. Over 422 logs this changes 73 rows: 56 are damage dealers again, and 54 fewer are asked whether they are a tank. A player whose health is narrowly their largest pool without the ultimate still reads as one
+
 ## [0.50.0] - 2026-12-06
 
 ### Added
