@@ -69,12 +69,13 @@ GLYPHS = {'MAIN_HAND': 'POISONED_WEAPON', 'OFF_HAND': 'FIERY_WEAPON',
           'BACKUP_MAIN': 'BERSERKER', 'BACKUP_OFF': 'ABSORB_STAMINA'}
 
 
-def _gear(weapons, heavy=0):
-    """One medium piece and *heavy* heavy ones under the weapons, each a
-    (slot, item id) pair; a shield carries an armor trait and glyph, as in
-    the log."""
+def _gear(weapons, heavy=0, unread=0):
+    """One medium piece, *heavy* heavy ones and *unread* pieces the weight
+    table lacks under the weapons, each a (slot, item id) pair; a shield
+    carries an armor trait and glyph, as in the log."""
     items = [_item('WAIST', MEDIUM)]
     items += [_item(slot, item_id) for slot, item_id in zip(BODY, HEAVY[:heavy])]
+    items += [_item(slot, f'99999999{n}') for n, slot in enumerate(BODY[heavy:heavy + unread])]
     items += [_item(slot, item_id, 'ARMOR_STURDY', 'HEALTH') if item_id == SHIELD
               else _item(slot, item_id, 'WEAPON_PRECISE', GLYPHS[slot])
               for slot, item_id in weapons]
@@ -200,6 +201,15 @@ class TestTheArmor(unittest.TestCase):
         self.assertEqual(_row(_fight(10000, _gear(DUAL_WIELD, heavy=4))), ('D', ['heavy-armor']))
         self.assertEqual(_row(_fight(10000, _gear(DUAL_WIELD, heavy=1))), ('D', []))
 
+    def test_a_piece_the_weight_table_lacks_is_not_the_fifth(self):
+        """Four heavy pieces and one of no known weight, as the one such
+        build in the logs had (the sandals a new character starts in):
+        four heavy pieces, a damage dealer's. Five unknown pieces are no
+        armor either."""
+        self.assertEqual(_row(_fight(10000, _gear(DUAL_WIELD, heavy=4, unread=1))),
+                         ('D', ['heavy-armor']))
+        self.assertEqual(_row(_fight(10000, _gear(DUAL_WIELD, unread=5))), ('D', []))
+
     def test_a_restoration_staff_comes_before_the_armor(self):
         """A healer in heavy armor: no tank, and no question."""
         staff = _gear((('MAIN_HAND', RESTO), ('BACKUP_MAIN', LIGHTNING)), heavy=5)
@@ -212,9 +222,11 @@ class TestTheArmor(unittest.TestCase):
 
 class TestABuildTheLogDoesNotHold(unittest.TestCase):
     """Nothing can be said to be missing from a build that is not there:
-    the health pool decides alone, as it did. (A player with no bars in
-    the log has no row to read; build_issues.tank_sign is tested for them
-    with the rule.)"""
+    the health pool decides alone, as it did. (A player the log never gave
+    bars for has no row to read. One rebuilt from the session's record,
+    which keeps no bar slots, can have a row with none: issue #311, case
+    2. build_issues.tank_sign is tested for a build with no bars with the
+    rule.)"""
 
     def test_no_gear(self):
         self.assertEqual(_row(_fight(10000, '[]')), ('T', []))

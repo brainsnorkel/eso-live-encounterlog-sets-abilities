@@ -646,11 +646,13 @@ TANK_DETAIL = (
     "and no taunt of theirs was logged this session, so nothing holds the boss on them.")
 TANK_DOUBT_TITLE = "Is this a tank? No taunt, pull, shield or ice staff"
 TANK_DOUBT_DETAIL = (
-    "Health is this player's largest pool{armor}, which is what the app reads a tank from. "
+    "This player reads as a tank: health is their largest pool{armor}. "
     "Yet " + _NO_TAUNT_OR_PULL + ", neither holds a one-hand weapon and shield or an ice "
     "staff, and no taunt of theirs was logged this session.{reads}")
 # The armor that made a tank of them (tank_sign's TANK_ARMOR), named in the
-# question; nothing for a tank read from the slotted skills
+# question; nothing for a tank read from the slotted skills. The sentence
+# says what the player reads as and not why, since health alone no longer
+# makes a tank (issue #315)
 TANK_DOUBT_ARMOR = " and they wear {heavy} heavy armor pieces"
 TANK_DOUBT_MIN_GROUP = 2  # nobody tanks alone
 # What else the fight says about them, the finding's last sentence (_reads_as)
@@ -930,7 +932,28 @@ def tank_sign(gear: dict[str, list[str]] | None, front_slots: list[dict] | None,
     is there counts whatever else is missing, so the three gates are asked
     only once no tool was found. They are the gates of the question whether
     a player is a tank (structural_findings), which is put to the builds
-    this reads as TANK_ARMOR."""
+    this reads as TANK_ARMOR.
+
+    The armor has no such gate: a piece whose weight the bundled table does
+    not know is not counted heavy, and does not make the build one that
+    cannot say. The review of pull request #318 asked for the gate (None
+    where the unknown pieces could bring the heavy ones to
+    TANK_HEAVY_PIECES), and it was built and replayed over the 423 split
+    logs of 12 January to 6 December 2026. The table lacked an armor piece
+    in 58 of 72,659 PLAYER_INFO lines, two item ids on three players of two
+    logs: the Soul-Shriven Shirt and Sandals, the clothes a new character
+    starts in. In 24 lines the piece could have been the fifth: one player
+    in four heavy pieces and the sandals, whom the gate made a tank again
+    in all 23 fights of the log and asked "Is this a tank?", as before
+    issue #315. Sandals are not heavy, so the gate's one catch was wrong,
+    and without it that player reads as a damage dealer in four heavy
+    pieces. The odds point the same way for a set newer than the table: of
+    the 2,317 player-fights with health the largest pool and no tool,
+    1,906 had under five heavy pieces. What is given up is a tank in five
+    heavy pieces of such a set with none of the tools, who reads as a
+    damage dealer until the table knows the set. The weapon's gate stays:
+    an ice staff is a tool by itself, and no line in the logs held a main
+    hand the table lacks."""
     gear = gear or {}
     if (taunted or taunts_and_pulls(gear, front_slots, back_slots, types)
             or tank_weapon(gear, types)):

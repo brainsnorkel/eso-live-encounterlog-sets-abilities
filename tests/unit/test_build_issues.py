@@ -572,7 +572,7 @@ class TestTankInDoubt(unittest.TestCase):
         self.assertEqual(_rules(findings), ['tank-in-doubt'])
         self.assertEqual(findings[0]['title'], 'Is this a tank? No taunt, pull, shield or ice staff')
         detail = findings[0]['detail']
-        self.assertIn("Health is this player's largest pool", detail)
+        self.assertIn("This player reads as a tank: health is their largest pool", detail)
         self.assertIn('neither bar holds a taunt (Puncture', detail)
         self.assertIn('neither holds a one-hand weapon and shield or an ice staff', detail)
         self.assertIn('no taunt of theirs was logged this session.', detail)
@@ -666,18 +666,21 @@ class TestTankInDoubt(unittest.TestCase):
 
     def test_the_question_names_the_armor_that_made_a_tank_of_them(self):
         """Five heavy pieces or more are what the role read a tank from
-        (tank_sign, issue #315), so the question says so; with fewer, a
-        tank read another way, it names the health pool alone."""
+        (tank_sign, issue #315), so the question names them. With fewer the
+        tank was read another way (the slotted skills), and the sentence
+        says what the player reads as without giving the health pool as
+        the reason, which it no longer is."""
         for weights, pieces in (('hhhhhmm', 5), ('hhhhhhh', 7)):
             detail = self._doubt(self._gear(weights=weights), damage_ratio=0.9)[0]['detail']
             self.assertTrue(detail.startswith(
-                f"Health is this player's largest pool and they wear {pieces} heavy armor "
-                "pieces, which is what the app reads a tank from. Yet neither bar holds"), detail)
-        for weights in ('hhhhmmm', 'mmmmmmm'):
+                "This player reads as a tank: health is their largest pool and they wear "
+                f"{pieces} heavy armor pieces. Yet neither bar holds"), detail)
+        for weights in ('hhhhmmm', 'mmmmmmm', 'hhhh?mm'):
             detail = self._doubt(self._gear(weights=weights))[0]['detail']
             self.assertTrue(detail.startswith(
-                "Health is this player's largest pool, which is what the app reads a tank "
-                "from. Yet neither bar holds"), detail)
+                "This player reads as a tank: health is their largest pool. "
+                "Yet neither bar holds"), detail)
+            self.assertNotIn('reads a tank from', detail)
 
 
 class TestTankSign(unittest.TestCase):
@@ -754,6 +757,22 @@ class TestTankSign(unittest.TestCase):
             unread = self._gear(weights='hhhhhhh')
             unread[slot] = _weapon(slot, 'from-a-new-set')
             self.assertIsNone(self._sign(unread), slot)
+
+    def test_armor_the_weight_table_lacks_is_not_counted_heavy(self):
+        """A piece of no known weight ('?' here: the clothes a new character
+        starts in, a set newer than the table) is not heavy, and does not
+        make the build one that cannot say. The one build in the logs where
+        such a piece could have been the fifth was four heavy pieces and a
+        pair of sandals (tank_sign's note has the measure)."""
+        for weights in ('hhhh?mm', 'hhh??mm', '?????mm', '???????'):
+            self.assertEqual(self._sign(self._gear(weights=weights)),
+                             build_issues.NO_TANK_SIGN, weights)
+        # Five known heavy pieces are the armor whatever else is unknown
+        self.assertEqual(self._sign(self._gear(weights='hhhhh??')), build_issues.TANK_ARMOR)
+        # With none of the weights known, no piece is heavy
+        self.assertEqual(build_issues.tank_sign(self._gear(weights='hhhhhhh'), *self.BARS,
+                                                weights={}, types=TYPES),
+                         build_issues.NO_TANK_SIGN)
 
     def test_a_tool_counts_whatever_else_is_missing(self):
         """A taunt logged with no build in the log, a shield with no bars,
@@ -1269,8 +1288,8 @@ class TestEngine(unittest.TestCase):
                          ['nirnhoned-off-hand', 'tank-in-doubt'])
         self.assertEqual(asked['build_issues'][1]['title'],
                          'Is this a tank? No taunt, pull, shield or ice staff')
-        self.assertIn("Health is this player's largest pool and they wear 5 heavy armor "
-                      "pieces, which is what the app reads a tank from.",
+        self.assertIn("This player reads as a tank: health is their largest pool and they "
+                      "wear 5 heavy armor pieces. Yet neither bar holds",
                       asked['build_issues'][1]['detail'])
         self.assertIn("They dealt 100% of an equal share of the group's damage",
                       asked['build_issues'][1]['detail'])

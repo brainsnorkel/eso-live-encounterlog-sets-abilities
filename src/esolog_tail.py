@@ -461,8 +461,11 @@ def infer_player_role(player: PlayerInfo, player_damage: int = 0, player_healing
     build_issues.tank_sign's reading of the build):
 
     1. A tool (TANK_TOOLS): a tank.
-    2. A build the log does not hold enough of to say there is none (None,
-       and every caller that passes no sign): a tank, as before.
+    2. A build that cannot say there is none (None, and every caller that
+       passes no sign): a tank, as before. That is no gear or no bars in
+       the log, or a main-hand weapon the bundled table does not know.
+       Armor of unknown weight is not such a gate, and is not counted
+       heavy (build_issues.tank_sign has the gates and the measure).
     3. Otherwise a restoration staff: a healer, whichever of magicka and
        stamina is the larger (the 83 rows with stamina the larger had a
        healer's skills in 55 and dealt a median 0.24 and 0.01 of a share).
