@@ -89,3 +89,11 @@ Found while building the line under the fight pane that says who opened the figh
 - A hostile monster's `UNIT_ADDED` is written lazily: in 30 logs, 96.6% came in the same millisecond as the monster's first logged line, and all within a second.
 - `castTrackId` 0 occurs on real hits, Inspired Scholarship's procs among them, and names no cast.
 - `mapNormalisedX` and `mapNormalisedY` are normalised to the map the last `MAP_CHANGED` named, usually from 0 to 1 but not always; the heading is in radians.
+
+## Companion kills, as live logs record them
+
+Found while checking whether the engine misses enemy deaths (December 2026, 441 split logs, 1,776 such lines in 16 of them):
+
+- `DIED_COMPANION_XP` is not a death of its own. Every one follows a `DIED_XP` for the same enemy, on the next line in 1,775 cases (the line after that in one), in the same millisecond or 1 ms later. The two lines share the `castTrackId`, the `abilityId` and the target unit state (the enemy at 0 health). Only the source differs: the logging player on the `DIED_XP`, the companion on the `DIED_COMPANION_XP`.
+- The `hitValue` differs between the two (455 and 160 in one pair), and looks like the experience each of them got.
+- The `DIED_XP` carries the death, boss deaths included (39 of the 1,776), so `src/esolog_tail.py` reads no death from `DIED_COMPANION_XP`; taking it as one would count each death twice.
