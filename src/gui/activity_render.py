@@ -41,7 +41,13 @@ import html
 from pathlib import Path
 
 from gui.fight_render import link_color
-from recent_activity import ArchiveFile, RecentActivity, format_when, split_time
+from recent_activity import (
+    ArchiveFile,
+    RecentActivity,
+    format_when,
+    split_label,
+    split_time,
+)
 from split_retention import format_bytes
 
 # The link that opens and closes the lists, + 'show' or 'hide'
@@ -198,7 +204,7 @@ def _lists_html(activity: RecentActivity, dark: bool) -> str:
     if activity.splits:
         rows.append(f"<tr><td colspan='4'>{_group_heading('Split logs', activity.split_count, activity.split_bytes, len(activity.splits))}</td></tr>")
         for split in activity.splits:
-            name = html.escape(split.zone) + (" · Veteran" if split.vet else "")
+            name = html.escape(split_label(split))
             note = "zipped" if split.zipped else ""
             rows.append(
                 f"<tr><td>{format_when(split_time(split))}</td>"

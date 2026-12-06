@@ -4623,6 +4623,16 @@ class ESOLogAnalyzer(ListenerMixin):
         def ability_icon(ability_id):
             return self.ability_icons.get(str(ability_id), '')
 
+        # The logging player's group in this fight, for the build issue
+        # that asks whether a player is a tank: the grouped players and the
+        # local one who were there for part of it, not every player the
+        # zone added (a city, a world boss, a member replaced before the pull)
+        group_members = sum(
+            1 for member in enc.players.values()
+            if (member.grouped or member.is_local)
+            and (enc.end_time if member.left_at is None else min(enc.end_time, member.left_at))
+            > max(enc.start_time, member.joined_at or enc.start_time))
+
         fight_cast_lists = []
         for player, player_damage in players_with_damage:
             # Each player's dps over the span of their own hits, the boss
@@ -4800,7 +4810,12 @@ class ESOLogAnalyzer(ListenerMixin):
                                     set_name_of=gear_set_db.get_set_name_by_set_id,
                                     damage_ratio=damage_ratio,
                                     out_heals=player_healing > player_damage,
-                                    players=len(enc.players), veteran=entry.is_vet)
+                                    players=len(enc.players), veteran=entry.is_vet,
+                                    group=(group_members
+                                           if player.grouped or player.is_local else 0),
+                                    health_largest=(
+                                        player.max_health > 0 and player.max_health >= max(
+                                            player.max_magicka, player.max_stamina)))
                 + self.build_issues.findings(player_key, worn))
             # The rules on a meal: none at combat start, or one that ran out
             # (build_issues); not judged when the food table could not load

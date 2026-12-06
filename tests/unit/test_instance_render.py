@@ -391,7 +391,7 @@ class TestSections(unittest.TestCase):
                       "@me 1:13", text)
         run = runs(night)[0]
         self.assertIn("Most time dead: anon (D, Sorc) 1:20, anon (D, Sorc) 1:15, @me 1:10",
-                      run_details(run))
+                      run_details(run, longest_dead=True))
 
     def test_the_tables_keep_their_words_whole_at_large_text(self):
         """Measured at 200% text on real splits: no heading breaks inside a
