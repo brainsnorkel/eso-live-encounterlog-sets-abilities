@@ -23,17 +23,21 @@ except ImportError:
 SUNSPIRE = "1121"
 
 
-def _member(key, tank=False, stars=None, applied=False, infused=None, source=""):
-    return GroupMember(key, tank, dict(stars or {}), crusher_infused=infused,
+def _member(key, tank=False, stars=None, applied=False, infused=None, source="", value=None):
+    """*infused* stands for the strongest glyph's value: a gold glyph on an
+    Infused weapon (2,108) or on another (1,622); *value* gives it outright."""
+    if value is None and infused is not None:
+        value = 2108 if infused else 1622
+    return GroupMember(key, tank, dict(stars or {}), crusher_value=value,
                        crusher_applied=applied, crusher_from=source)
 
 
 def _fight(rows=(), members=12, duration=60.0, zone=SUNSPIRE, veteran=True, boss=True,
-           dummy=False, courage=True, breach=True, crusher=True):
+           dummy=False, courage=True, breach=True, crusher=True, unread=False):
     if not rows:
         rows = (_member("1", applied=True, infused=True, source="Infused Ice Staff, back bar"),)
     return GroupFight(members, duration, zone, veteran, boss, dummy, courage, breach, crusher,
-                      tuple(rows))
+                      tuple(rows), unread)
 
 
 def _rules(fight):
@@ -91,6 +95,24 @@ class TestRules(unittest.TestCase):
         self.assertEqual(group_findings(_fight(rows_unknown)), [])
         # Nor in a trash fight
         self.assertEqual(group_findings(_fight(rows, boss=False)), [])
+
+    def test_torugs_pact_on_a_glyph_of_another_trait_is_no_finding(self):
+        # Five pieces of Torug's Pact: 1,622 x 1.45 = 2,351, past an
+        # Infused glyph's 2,108 (pen_crit.crusher_weapons)
+        rows = (_member("5", applied=True, value=2351,
+                        source="Defending Ice Staff, front bar, Torug's Pact"),
+                _member("6", applied=True, infused=False, source="Charged Dagger, back bar"))
+        self.assertEqual(group_findings(_fight(rows)), [])
+        self.assertEqual(group_issues.CRUSHER_INFUSED_VALUE, 2108)
+
+    def test_crusher_from_a_source_no_row_stands_for_leaves_it_open(self):
+        # Some Crusher came from no named source or a unit outside the
+        # group's rows: that glyph is not read, so nothing is said
+        rows = (_member("5", applied=True, infused=False, source="Defending Dagger, front bar"),)
+        self.assertEqual(_rules(_fight(rows)), ["group-crusher-not-infused"])
+        self.assertEqual(group_findings(_fight(rows, unread=True)), [])
+        # No Crusher at all is still said
+        self.assertEqual(_rules(_fight(rows, crusher=False, unread=False)), ["group-no-crusher"])
 
     def test_a_star_slotted_twice_names_its_holders_with_their_procs(self):
         rows = (_member("1", stars={"Enlivening Overflow": 4, "From the Brink": 0}),
@@ -160,16 +182,27 @@ def _weapon(slot, item_id, trait, enchant):
     return [slot, item_id, 'T', '16', trait, 'LEGENDARY', '0', enchant, 'T', '16', 'LEGENDARY']
 
 
+def _torugs(slot):
+    # an armour piece of Torug's Pact (set 75)
+    return [slot, '150000', 'T', '16', 'ARMOR_DIVINES', 'LEGENDARY', '75', 'INCREASE_HEALTH',
+            'T', '16', 'LEGENDARY']
+
+
 DAGGERS = _gear(_weapon('MAIN_HAND', '200834', 'WEAPON_PRECISE', 'POISONED_WEAPON'))
 DEFENDING_CRUSHER = _gear(_weapon('MAIN_HAND', '200834', 'WEAPON_DEFENDING', 'REDUCE_ARMOR'))
 INFUSED_CRUSHER = _gear(_weapon('MAIN_HAND', '200834', 'WEAPON_INFUSED', 'REDUCE_ARMOR'))
+# Five pieces of Torug's Pact behind a Defending glyph: 2,351, past Infused
+TORUGS_CRUSHER = _gear(_weapon('MAIN_HAND', '200834', 'WEAPON_DEFENDING', 'REDUCE_ARMOR'),
+                       *(_torugs(slot) for slot in ('HEAD', 'CHEST', 'LEGS', 'HAND', 'FEET')))
 OVERFLOW = '[156008],[1]'
 
 
 def _session(zone='1121,"Sunspire",VETERAN', courage=False, breach=False, crusher_gear=None,
-             overflow_proc=False):
+             overflow_proc=False, outsider_crusher=False):
     """Five grouped players and a boss; players 1 and 2 slot Enlivening
-    Overflow; player 5 applies Crusher when *crusher_gear* is given."""
+    Overflow; player 5 applies Crusher when *crusher_gear* is given; a
+    player outside the group (unit 9) applies Crusher too when
+    *outsider_crusher*."""
     begin, end = 10000, 50000
     lines = [f'1000,BEGIN_LOG,{EPOCH},15,"NA Megaserver","en","eso.live.12.1"',
              f'1000,ZONE_CHANGED,{zone}']
@@ -177,6 +210,9 @@ def _session(zone='1121,"Sunspire",VETERAN', courage=False, breach=False, crushe
         local = 'T' if unit == 1 else 'F'
         lines.append(f'2000,UNIT_ADDED,{unit},PLAYER,{local},{unit},0,F,3,4,"Char{unit}",'
                      f'"@player{unit}",{1000 + unit},50,3224,0,PLAYER_ALLY,T')
+    if outsider_crusher:
+        lines.append('2000,UNIT_ADDED,9,PLAYER,F,9,0,F,3,4,"Char9","@outsider",1009,50,3224,0,'
+                     'PLAYER_ALLY,F')
     lines += ['2500,UNIT_ADDED,70,MONSTER,F,0,105634,T,0,0,"Test Boss","",0,50,160,0,HOSTILE,F',
               '2600,ABILITY_INFO,12345,"Damage Ability","/esoui/art/icons/ability_weapon_001.dds",F,F',
               f'{begin},BEGIN_COMBAT']
@@ -194,6 +230,8 @@ def _session(zone='1121,"Sunspire",VETERAN', courage=False, breach=False, crushe
         lines.append(_effect(begin + 3000, 4, '61743'))
     if crusher_gear:
         lines.append(_effect(begin + 3000, 5, '17906'))
+    if outsider_crusher:
+        lines.append(_effect(begin + 3500, 9, '17906'))
     if overflow_proc:
         lines.append(_effect(begin + 4000, 1, '156012', target=3))
     lines.append(f'{end},END_COMBAT')
@@ -228,6 +266,15 @@ class TestEngine(unittest.TestCase):
         crusher = [f for f in found if f["rule"] == "group-crusher-not-infused"]
         self.assertEqual(len(crusher), 1)
         self.assertEqual(crusher[0]["who"], [["5", "Defending Dagger, front bar"]])
+
+    def test_torugs_pact_behind_a_defending_glyph_is_no_finding(self):
+        _entry, found = self._found(courage=True, breach=True, crusher_gear=TORUGS_CRUSHER)
+        self.assertEqual([f["rule"] for f in found], ["group-second-star"])
+
+    def test_crusher_from_a_player_outside_the_group_leaves_it_open(self):
+        _entry, found = self._found(courage=True, breach=True, crusher_gear=DEFENDING_CRUSHER,
+                                    outsider_crusher=True)
+        self.assertEqual([f["rule"] for f in found], ["group-second-star"])
 
     def test_not_judged_outside_a_veteran_trial(self):
         self.assertEqual(self._found(zone='1121,"Sunspire",NORMAL')[1], [])

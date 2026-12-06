@@ -5140,15 +5140,22 @@ class ESOLogAnalyzer(ListenerMixin):
             glyphs = pen_crit.crusher_weapons(player.gear) if applied else []
             rows.append(GroupMember(
                 key, bool(tank_of.get(key)), stars,
-                crusher_infused=any(g["infused"] for g in glyphs) if glyphs else None,
+                # strongest first: an Infused glyph, or Torug's Pact on a
+                # glyph of another trait, clears the player
+                crusher_value=glyphs[0]["value"] if glyphs else None,
                 crusher_applied=applied,
                 # 'Precise Ice Staff, front bar': the label, its bar
                 # not in brackets, since the finding puts it in some
                 crusher_from=(glyphs[0]["label"].replace(" (", ", ").replace(")", "")
                               if glyphs else "")))
+        # Crusher from no named source, or from a unit no row of the group
+        # stands for, whose glyph is not read: the Infused question stays open
+        judged = {row.key for row in rows}
+        crusher_unread = any(not span[5] or str(enc.record_id(span[5])) not in judged
+                             for span in crusher_spans)
         return GroupFight(members, duration, str(entry.zone_id or ""), bool(entry.is_vet),
                           enc.boss_damage > 0, kept_by_target, courage, breach,
-                          bool(crusher_spans), tuple(rows))
+                          bool(crusher_spans), tuple(rows), crusher_unread)
 
     def _second_source_findings(self, entry, enc: 'CombatEncounter', duration: float,
                                 players_with_damage) -> None:

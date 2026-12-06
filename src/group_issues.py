@@ -44,13 +44,19 @@ That leaves 1,208 boss fights, in which:
   (build_issues, no-tank-breach) asks the narrower question of the tanks.
 - **No Crusher on the enemies** (125 fights, 16 logs; two Halls of
   Fabrication runs had none in all 39 and all 30 of their boss fights),
-  and **Crusher, but not from an Infused weapon** (52 fights, 14 logs):
+  and **Crusher, but not from an Infused weapon** (51 fights, 14 logs):
   Crusher was on the enemies, and every player who applied it carries
   their Crushing glyphs on weapons of another trait (pen_crit.
   crusher_weapons: Defending and Charged ice staves, a Defending dagger, a
   healer's Powered restoration staff), so the debuff took 1,622 off the
-  target where an Infused glyph takes 2,108. A caster whose gear shows no
-  Crushing glyph (2 fights) leaves the question open and nothing is said.
+  target where an Infused glyph takes 2,108. Each caster is judged by
+  their strongest glyph's value (CRUSHER_INFUSED_VALUE), not its trait
+  alone: five pieces of Torug's Pact lift a glyph of another trait to
+  2,351, past an Infused one (no caster in the logs wore it). A caster
+  whose gear shows no Crushing glyph (2 fights), or Crusher from no named
+  source or from a unit outside the group's rows, whose glyph is not read
+  (33 fights, one of which it silences), leaves the question open and
+  nothing is said.
   Who applied it and with what is named. A tank's own Crusher, which
   weapon it sits on and whether another player covers it, is issue #317's
   rule on the tank.
@@ -74,9 +80,16 @@ does not change from pull to pull:
   with Pierce Armor, Inner Rage, Runic Sunder or the Tormentor set, in
   Kyne's Aegis, Lucent Citadel, Sanity's Edge and Dreadsail Reef.
 
-With these gates 1,880 of the 3,755 veteran trial fights carry a group
-finding, 1,609 of them a doubled star alone; 1,699 of the 1,880 had a
-player's finding already, so the fight list marks 181 fights it did not.
+With these gates 1,879 of the 3,755 veteran trial fights carry a group
+finding, 1,609 of them a doubled star alone; 1,699 of the 1,879 had a
+player's finding already, so the fight list marks 180 fights it did not.
+
+When the group fights on after END_COMBAT (waiting_hits), the findings
+stay as END_COMBAT judged them, as a player's build findings do (the
+maintainer's decision 6 there), and the procs named are counted over the
+fight's own time. Replaying 85 of the logs with the rebuild's findings
+taken instead changed no finding in 2,224 fights, only the procs named in
+5 (a Hel Ra Citadel Yokeda Kai kill's 53 to 85, over a long mop-up).
 The (i) and its popup name players by unit id ('who'), and the fight pane
 draws the names, so the Hide names mask covers them. What the group put
 up comes from the pen/crit tracker's fixed rules (Major Courage added to
@@ -89,6 +102,7 @@ from typing import NamedTuple
 
 from build_issues import STARS
 from effect_rules import group_size_class
+from pen_crit import GOLD_CRUSHER, INFUSED_FACTOR
 
 # Every effect id the game names Major Courage, as the 441 split logs of 12
 # January to 6 December 2026 carry them (ABILITY_INFO): Vestment of Olorime
@@ -107,6 +121,9 @@ TRIAL_ZONE_IDS = {
     "1478": "Lucent Citadel", "1548": "Ossein Cage",
 }
 GROUP_MIN_S = 30.0  # a boss fight long enough for the group to have put up what it brings
+# What a gold Glyph of Crushing takes off on an Infused weapon (2,108): a
+# caster's strongest glyph below it is not the Crusher a group expects
+CRUSHER_INFUSED_VALUE = int(GOLD_CRUSHER * INFUSED_FACTOR)
 TANKS_USUAL = 2
 # Veteran Cloudrest's three mini-bosses take a tank each
 TANKS_USUAL_VETERAN = {CLOUDREST_ZONE_ID: 3}
@@ -121,10 +138,11 @@ class GroupMember(NamedTuple):
     key: str  # the row's unit id, which names the player in a finding
     tank: bool  # the role 'T' and a taunt this session or this fight
     stars: dict  # each Champion Point star slotted (build_issues.STARS) -> procs this fight
-    # Crusher applied to a hostile this fight: None when not, else whether
-    # one of the player's Crushing glyphs is on an Infused weapon (None
-    # too when their gear shows no Crushing glyph to read)
-    crusher_infused: bool | None = None
+    # Crusher applied to a hostile this fight: what the player's strongest
+    # Crushing glyph takes off (pen_crit.crusher_weapons: 1,622 gold, 2,108
+    # on an Infused weapon, 2,351 or more with Torug's Pact); None when they
+    # did not apply it or their gear shows no Crushing glyph to read
+    crusher_value: int | None = None
     crusher_applied: bool = False
     crusher_from: str = ""  # their strongest Crushing glyph ('Precise Ice Staff (front bar)')
 
@@ -141,6 +159,9 @@ class GroupFight(NamedTuple):
     breach: bool  # Major Breach on a hostile at any time, whoever applied it
     crusher: bool  # Crusher on a hostile at any time, whoever applied it
     rows: tuple  # GroupMember for each player row
+    # Some of that Crusher came from a source no row stands for: none named,
+    # or a unit outside the group's rows, whose glyph cannot be read
+    crusher_unread: bool = False
 
 
 COURAGE_TITLE = "No Major Courage on the group"
@@ -166,7 +187,8 @@ CRUSHER_UNINFUSED_DETAIL = (
     "Crusher takes 2,108 off the target's Physical and Spell Resistance from a Glyph of "
     "Crushing on an Infused weapon, whose trait raises the glyph's effect by 30%, and "
     "1,622 from any other. In this fight Crusher came only from weapons that are not "
-    "Infused, so the group's penetration was 486 short while it was up.")
+    "Infused, with no Torug's Pact to make up for it, so the group's penetration was 486 "
+    "short while it was up.")
 STAR_TITLE = "{count} players slot {star}"
 STAR_DETAIL = (
     "{star} {does}, once every {cooldown} seconds per player, and that cooldown is shared "
@@ -232,7 +254,9 @@ def group_findings(fight: GroupFight) -> list[dict]:
         casters = [row for row in rows if row.crusher_applied]
         if not fight.crusher:
             findings.append(_finding("group-no-crusher", CRUSHER_TITLE, CRUSHER_DETAIL))
-        elif casters and all(row.crusher_infused is False for row in casters):
+        elif (casters and not fight.crusher_unread
+              and all(row.crusher_value is not None and row.crusher_value < CRUSHER_INFUSED_VALUE
+                      for row in casters)):
             findings.append(_finding(
                 "group-crusher-not-infused", CRUSHER_UNINFUSED_TITLE, CRUSHER_UNINFUSED_DETAIL,
                 [(row.key, row.crusher_from) for row in casters], "Applied by"))

@@ -160,7 +160,7 @@ What the group put up is judged in boss fights of 30 seconds or more, not agains
 
 - **No Major Courage on the group.** Major Courage adds 430 Weapon and Spell Damage, and in a trial a healer usually keeps it up with Spell Power Cure or Vestment of Olorime. Nobody in the group had it at any time in the fight.
 - **No Major Breach on the enemies.** Major Breach takes 5,948 off the target's Physical and Spell Resistance; nobody in the group applied it to an enemy in the fight. (A tank's own `ⓘ` says when no tank applied it.)
-- **No Crusher on the enemies**, or **Crusher, but not from an Infused weapon.** A Glyph of Crushing takes 2,108 off the target's resistance on an Infused weapon and 1,622 on any other trait. The second finding names who applied it and from which weapon; a player whose gear shows no Crushing glyph leaves the question open, and nothing is said.
+- **No Crusher on the enemies**, or **Crusher, but not from an Infused weapon.** A Glyph of Crushing takes 2,108 off the target's resistance on an Infused weapon and 1,622 on any other trait, unless five pieces of Torug's Pact on that bar raise it past an Infused one. The second finding names who applied it and from which weapon. Crusher from a player whose gear shows no Crushing glyph, or from someone outside the group, leaves the question open, and nothing is said.
 
 Who the group is and what it slots is judged in every fight:
 
