@@ -1223,7 +1223,7 @@ def _heavy_nirn_gear():
                   for slot, item_id in zip(('HEAD', 'SHOULDERS', 'CHEST', 'LEGS', 'FEET'), heavy_ids)]
                  + [_weapon('MAIN_HAND', '200834', 'WEAPON_PRECISE', 'POISONED_WEAPON', '726'),
                     _weapon('OFF_HAND', '200834', 'WEAPON_NIRNHONED', 'FIERY_WEAPON', '726'),
-                    _weapon('BACKUP_MAIN', '133257', 'WEAPON_INFUSED', 'BERSERKER', '361')])
+                    _weapon('BACKUP_MAIN', '133257', 'WEAPON_INFUSED', 'BERSERKER', '0')])
 
 
 def _session(*fights, zone='"Scalecaller Peak",VETERAN'):
