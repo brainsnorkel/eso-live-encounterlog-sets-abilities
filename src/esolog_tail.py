@@ -33,9 +33,11 @@ from effect_rules import EffectTracker
 from boss_units import is_fight_boss
 from build_issues import (
     GROUP_BUFF_EFFECT_IDS, GROUP_BUFF_SET_OF_EFFECT, STAR_PROC_IDS, BreachRow, BuildIssueTracker,
+    CrusherRow,
     GroupBuffCredit, PROC_EFFECT_IDS, TANK_ARMOR, TANK_TOOLS,
     fired_proc_sets, food_findings, group_buff_sets_worn, group_buff_shares, stars_slotted,
-    structural_findings, tank_breach_findings, tank_sign as build_tank_sign, worn_proc_sets,
+    structural_findings, tank_breach_findings, tank_crusher_findings,
+    tank_sign as build_tank_sign, worn_proc_sets,
 )
 from scribing import ScribingTracker, slot_fields
 from player_build import (build_fields, food_ids, has_restoration_staff, is_mythic_set,
@@ -5028,19 +5030,40 @@ class ESOLogAnalyzer(ListenerMixin):
         # nothing to judge
         breach_by = {str(enc.record_id(source)) for source in pen_crit.debuff_sources(
             self.pen_crit_tracker, "Major Breach", enc.start_time, enc.end_time)}
+        is_tank = {str(row['unit_id']): row.get('role') == 'T' and (
+            self.build_issues.has_taunted(self._scribing_player_key(row['unit_id']))
+            or bool(enc.player_taunts.get(row['unit_id']))) for row in entry.players}
+        dummy = bool(self._trial_dummies(enc, enc.fight_units()))
         tank_findings = tank_breach_findings(
             [BreachRow(str(row['unit_id']), str(row.get('role') or ''),
-                       row.get('role') == 'T' and (
-                           self.build_issues.has_taunted(self._scribing_player_key(row['unit_id']))
-                           or bool(enc.player_taunts.get(row['unit_id']))),
+                       is_tank[str(row['unit_id'])],
                        str(row['unit_id']) in breach_by, not row.get('no_build'))
              for row in entry.players],
-            duration, len(enc.players),
-            kept_by_target=bool(self._trial_dummies(enc, enc.fight_units())))
+            duration, len(enc.players), kept_by_target=dummy)
+        # An ice-staff tank of a large group with no Infused Crusher, when
+        # no other tank or healer brings it (build_issues.tank_crusher_findings,
+        # issue #317): the same tanks, which rows are of the logging
+        # player's group (their number is the group's size), each player's
+        # gear, and the pen/crit tracker's casters of Crusher
+        crusher_by = {str(enc.record_id(source)) for source in pen_crit.debuff_sources(
+            self.pen_crit_tracker, "Crusher", enc.start_time, enc.end_time)}
+        players_by_unit = {str(player.unit_id): player for player in enc.players.values()}
+
+        def crusher_row(row):
+            unit = str(row['unit_id'])
+            player = players_by_unit.get(unit)
+            return CrusherRow(unit, str(row.get('role') or ''), is_tank[unit],
+                              player is not None and bool(player.grouped or player.is_local),
+                              (player.gear if player is not None else None) or {},
+                              unit in crusher_by, not row.get('no_build'))
+
+        crusher_findings = tank_crusher_findings(
+            [crusher_row(row) for row in entry.players], duration, kept_by_target=dummy)
         for row in entry.players:
-            finding = tank_findings.get(str(row['unit_id']))
-            if finding is not None:
-                row['build_issues'] = list(row.get('build_issues') or []) + [finding]
+            for findings in (tank_findings, crusher_findings):
+                finding = findings.get(str(row['unit_id']))
+                if finding is not None:
+                    row['build_issues'] = list(row.get('build_issues') or []) + [finding]
 
         # Every player row's casts, packed (fight_casts, issue #214). Built
         # again for the group fighting on, the fight keeps the casts its
