@@ -132,6 +132,9 @@ TOPICS = [
         "src/build_issues.py:GroupBuffCredit",
         "scripts/generate_weapon_skill_lines.py",
     ]),
+    ("Possible group issues: what a large group went without or doubled", [
+        "src/group_issues.py",
+    ]),
     ("Tracked effects: the uptime line as rules anyone can paste", [
         "src/effect_rules.py",
         "src/effect_rules.py:EffectTracker",
