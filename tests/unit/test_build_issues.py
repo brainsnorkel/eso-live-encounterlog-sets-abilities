@@ -16,6 +16,7 @@ from build_session import fights as _fights
 
 import build_issues
 from build_issues import (
+    ARENA_WEAPONS,
     ELEMENTAL_DRAIN_IDS,
     GROUP_SETS,
     LONG_FIGHT_S,
@@ -23,10 +24,12 @@ from build_issues import (
     PROC_EFFECT_IDS,
     PROC_SETS,
     BuildIssueTracker,
+    arena_weapons_on_bars,
     bar_weapon_line,
     fired_proc_sets,
     food_findings,
     heavy_pieces,
+    skill_base_of_slot,
     skill_line_of_slot,
     structural_findings,
     worn_proc_sets,
@@ -38,13 +41,17 @@ TYPES = {'dagger': 'dagger', 'sword': 'sword', 'axe': 'axe', 'shield': 'shield',
          'inferno': 'inferno_staff', 'ice': 'ice_staff', 'resto': 'restoration_staff',
          'gs': 'greatsword', 'bow': 'bow'}
 SKILLS = {
-    '38788': {'line': 'Two Handed', 'name': 'Stampede'},
-    '38689': {'line': 'Bow', 'name': 'Endless Hail'},
-    '39011': {'line': 'Destruction Staff', 'name': 'Elemental Blockade'},
-    '38250': {'line': 'One Hand and Shield', 'name': 'Pierce Armor'},
-    '37232': {'line': 'Restoration Staff', 'name': 'Steadfast Ward'},
-    '39089': {'line': 'Destruction Staff', 'name': 'Elemental Susceptibility'},
-    '39095': {'line': 'Destruction Staff', 'name': 'Elemental Drain'},
+    '38788': {'line': 'Two Handed', 'name': 'Stampede', 'base': 'Critical Charge'},
+    '38689': {'line': 'Bow', 'name': 'Endless Hail', 'base': 'Volley'},
+    '39011': {'line': 'Destruction Staff', 'name': 'Elemental Blockade', 'base': 'Wall of Elements'},
+    '39012': {'line': 'Destruction Staff', 'name': 'Blockade of Fire', 'base': 'Wall of Elements'},
+    '38250': {'line': 'One Hand and Shield', 'name': 'Pierce Armor', 'base': 'Puncture'},
+    '28365': {'line': 'One Hand and Shield', 'name': 'Power Bash', 'base': 'Power Bash'},
+    '37232': {'line': 'Restoration Staff', 'name': 'Steadfast Ward', 'base': 'Steadfast Ward'},
+    '39089': {'line': 'Destruction Staff', 'name': 'Elemental Susceptibility',
+              'base': 'Weakness to Elements'},
+    '39095': {'line': 'Destruction Staff', 'name': 'Elemental Drain', 'base': 'Weakness to Elements'},
+    '38857': {'line': 'Dual Wield', 'name': 'Rapid Strikes', 'base': 'Flurry'},
 }
 ARMOR = ('HEAD', 'SHOULDERS', 'CHEST', 'HAND', 'WAIST', 'LEGS', 'FEET')
 
@@ -264,6 +271,160 @@ class TestWrongWeapon(unittest.TestCase):
         # The bundled table knows the weapon skills seen in real logs
         self.assertEqual(skill_line_of_slot(_slot('38788')), 'Two Handed')
         self.assertEqual(skill_line_of_slot(_slot('217228')), 'Destruction Staff')  # Elemental Explosion
+
+
+class TestArenaWeaponSkill(unittest.TestCase):
+    """An arena weapon on a bar without the skill its bonus works through.
+    Set ids: 373/526 Crushing Wall (Maelstrom destruction staff, Wall of
+    Elements), 371/524 Cruel Flurry (Maelstrom dual wield, Flurry), 558
+    Void Bash (Infinite Archive one hand and shield, Power Bash)."""
+
+    def _staff(self, front, back, set_id='526', bar='MAIN_HAND', **kw):
+        gear = _body()
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'inferno',
+                                    set_id=set_id if bar == 'MAIN_HAND' else '0')
+        gear['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', 'ice', enchant='BERSERKER',
+                                      set_id=set_id if bar == 'BACKUP_MAIN' else '0')
+        return _findings(gear, front, back, **kw)
+
+    def test_a_maelstrom_staff_without_its_wall(self):
+        findings = self._staff([_slot('39089', 'Elemental Susceptibility')], [])
+        self.assertEqual(_rules(findings), ['arena-weapon-skill'])
+        finding = findings[0]
+        self.assertEqual(finding['title'],
+                         'Perfected Crushing Wall on the front bar without Wall of Elements')
+        self.assertIn('Perfected Crushing Wall is the Maelstrom Arena destruction staff',
+                      finding['detail'])
+        self.assertIn('only through Wall of Elements or one of its morphs', finding['detail'])
+        self.assertIn('has to be on the front bar with the weapon.', finding['detail'])
+        self.assertEqual((finding['set'], finding['skill']),
+                         ('Perfected Crushing Wall', 'Wall of Elements'))
+        # The set data's name wins over the table's
+        named = self._staff([_slot('39089')], [], set_name_of=lambda set_id: 'Named ' + set_id)
+        self.assertEqual(named[0]['set'], 'Named 526')
+
+    def test_any_morph_or_element_of_the_skill_on_the_weapons_bar_is_enough(self):
+        for slot in (_slot('39011', 'Elemental Blockade'), _slot('39012', 'Blockade of Fire'),
+                     _slot('41739', 'Blockade of Fire')):  # a rank id the test table lacks
+            self.assertEqual(self._staff([slot, _slot('39089')], []), [], slot)
+
+    def test_the_skill_on_the_other_bar_is_named(self):
+        findings = self._staff([_slot('39089')], [_slot('39012', 'Blockade of Fire')])
+        self.assertEqual(_rules(findings), ['arena-weapon-skill'])
+        self.assertIn('; Blockade of Fire is on the back bar, where the set is not active.',
+                      findings[0]['detail'])
+        # On the back bar, with the skill on the front bar
+        findings = self._staff([_slot('39012', 'Blockade of Fire')], [_slot('39089')],
+                               bar='BACKUP_MAIN')
+        self.assertEqual(findings[0]['title'],
+                         'Perfected Crushing Wall on the back bar without Wall of Elements')
+        self.assertIn('Blockade of Fire is on the front bar', findings[0]['detail'])
+
+    def test_a_bar_with_no_skills_logged_is_not_judged(self):
+        self.assertEqual(self._staff([], [_slot('39089')]), [])
+
+    def test_the_back_bar_under_oakensoul_is_skipped(self):
+        gear = _body()
+        gear['RING1'] = _item('RING1', 'j', 'JEWELRY_ARCANE', OAKENSOUL_SET_ID, 'MAGICKA')
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'ice')
+        gear['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', 'inferno', set_id='373')
+        self.assertEqual(_findings(gear, [_slot('39089')], [_slot('39089')]), [])
+        # On the front bar it is judged
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'inferno', set_id='373')
+        gear['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', 'ice')
+        self.assertEqual(_rules(_findings(gear, [_slot('39089')], [_slot('39089')])),
+                         ['arena-weapon-skill'])
+
+    def test_a_bar_holding_another_lines_skill_is_left_to_the_wrong_weapon_rule(self):
+        # The logged weapons and skills disagree; one finding names the bar
+        self.assertEqual(_rules(self._staff([_slot('38788', 'Stampede')], [])), ['wrong-weapon'])
+
+    def test_one_handers_count_two_pieces_perfected_and_normal_together(self):
+        gear = _body()
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'dagger', set_id='371')
+        gear['OFF_HAND'] = _weapon('OFF_HAND', 'dagger', enchant='POISONED_WEAPON', set_id='524')
+        gear['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', 'inferno')
+        self.assertEqual(arena_weapons_on_bars(gear), [('front', '371')])
+        findings = _findings(gear, [_slot('1', 'Class Skill')], [_slot('39011')])
+        self.assertEqual([f['title'] for f in findings],
+                         ['Cruel Flurry on the front bar without Flurry'])
+        self.assertIn('is the Maelstrom Arena dual wield weapon, and', findings[0]['detail'])
+        self.assertEqual(_findings(gear, [_slot('38857', 'Rapid Strikes')], [_slot('39011')]), [])
+        # One arena dagger beside another set's is one piece: no bonus to judge
+        gear['OFF_HAND'] = _weapon('OFF_HAND', 'dagger', enchant='POISONED_WEAPON', set_id='726')
+        self.assertEqual(arena_weapons_on_bars(gear), [])
+        self.assertEqual(_findings(gear, [_slot('1', 'Class Skill')], [_slot('39011')]), [])
+
+    def test_a_weapon_and_shield_set(self):
+        gear = _body()
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'sword', set_id='558')
+        gear['OFF_HAND'] = _item('OFF_HAND', 'shield', 'ARMOR_STURDY', '558', 'HEALTH')
+        gear['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', 'ice')
+        findings = _findings(gear, [_slot('38250', 'Pierce Armor')], [_slot('39011')], role='T',
+                             taunted=True)
+        self.assertEqual([f['title'] for f in findings],
+                         ['Void Bash on the front bar without Power Bash'])
+        self.assertIn('Infinite Archive one-hand weapon and shield', findings[0]['detail'])
+        self.assertEqual(_findings(gear, [_slot('38250'), _slot('28365', 'Power Bash')],
+                                   [_slot('39011')], role='T', taunted=True), [])
+
+    def test_a_second_copy_on_the_other_bar_gives_the_skill_its_bonus_there(self):
+        # Perfected Crushing Wall in front, the normal one behind with the wall
+        gear = _body()
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'inferno', set_id='526')
+        gear['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', 'ice', enchant='BERSERKER', set_id='373')
+        findings = _findings(gear, [_slot('39089')], [_slot('39012', 'Blockade of Fire')])
+        self.assertEqual([f['title'] for f in findings],
+                         ['Crushing Wall on the front bar without Wall of Elements'])
+        self.assertTrue(findings[0]['detail'].endswith(
+            '; Blockade of Fire is on the back bar, whose own copy of the set gives it the '
+            "bonus there. The front bar's copy adds nothing."))
+        self.assertNotIn('not active', findings[0]['detail'])
+        self.assertNotIn('does nothing', findings[0]['detail'])
+
+    def test_a_weapon_and_shield_sets_one_handers_dual_wielded_are_not_judged(self):
+        # Power Bash cannot be cast with dual wield, so the finding's advice
+        # would be wrong; the set's bonus is out of reach on that bar
+        gear = _body()
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'sword', set_id='558')
+        gear['OFF_HAND'] = _weapon('OFF_HAND', 'sword', enchant='POISONED_WEAPON', set_id='558')
+        gear['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', 'ice')
+        self.assertEqual(arena_weapons_on_bars(gear), [('front', '558')])
+        self.assertEqual(_findings(gear, [_slot('1', 'Class Skill')], [_slot('39011')]), [])
+        # A bar whose weapon the table cannot read is still judged
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'unknown-id', set_id='558')
+        self.assertEqual(_rules(_findings(gear, [_slot('1', 'Class Skill')], [_slot('39011')])),
+                         ['arena-weapon-skill'])
+
+    def test_no_base_skills_in_the_table_means_no_judgement(self):
+        no_bases = {k: {'line': v['line'], 'name': v['name']} for k, v in SKILLS.items()}
+        gear = _body()
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'inferno', set_id='526')
+        gear['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', 'ice')
+        for table in (no_bases, {}):
+            self.assertEqual(structural_findings(gear, [_slot('39011')], [_slot('39089')], 'D',
+                                                 weights=WEIGHTS, types=TYPES, skills=table), [])
+
+    def test_skill_bases_come_from_the_table_then_the_name(self):
+        self.assertEqual(skill_base_of_slot(_slot('39012'), SKILLS), 'Wall of Elements')
+        self.assertEqual(skill_base_of_slot(_slot('7', 'Blockade of Fire'), SKILLS),
+                         'Wall of Elements')
+        self.assertEqual(skill_base_of_slot(_slot('7', 'Class Skill'), SKILLS), '')
+        # The bundled table: every morph, element and rank
+        self.assertEqual(skill_base_of_slot(_slot('41772')), 'Wall of Elements')  # Blockade of Storms IV
+        self.assertEqual(skill_base_of_slot(_slot('38788')), 'Critical Charge')  # Stampede
+        self.assertEqual(skill_base_of_slot(_slot('0', 'Force Pulse')), 'Force Shock')
+
+    def test_every_arena_weapon_names_a_skill_of_its_own_line(self):
+        """The table's skills are bases in the bundled weapon skill table, of
+        the weapon's own line, and its set names are the set data's."""
+        from gear_set_database import gear_set_db
+        bundled = build_issues._bundled_weapon_skills()
+        lines = {entry['base']: entry['line'] for entry in bundled.values()}
+        self.assertEqual(len(ARENA_WEAPONS), 60)
+        for set_id, weapon in ARENA_WEAPONS.items():
+            self.assertEqual(lines.get(weapon.skill), weapon.line, (set_id, weapon))
+            self.assertEqual(gear_set_db.get_set_name_by_set_id(set_id), weapon.name, set_id)
 
 
 class TestElementalDrain(unittest.TestCase):
@@ -1051,7 +1212,7 @@ NIRN_GEAR = _gear([
     _item('HEAD', '95044', set_id='270'), _item('CHEST', '210250', set_id='781'),
     _weapon('MAIN_HAND', '200834', 'WEAPON_PRECISE', 'POISONED_WEAPON', '726'),
     _weapon('OFF_HAND', '200834', 'WEAPON_NIRNHONED', 'FIERY_WEAPON', '726'),
-    _weapon('BACKUP_MAIN', '133257', 'WEAPON_INFUSED', 'BERSERKER', '361'),
+    _weapon('BACKUP_MAIN', '133257', 'WEAPON_INFUSED', 'BERSERKER', '0'),
 ])
 # Five pieces of Roar of Alkosh on the body, two staves
 ALKOSH_GEAR = _gear([
@@ -1538,7 +1699,7 @@ class TestEngine(unittest.TestCase):
 
     def test_a_damage_dealer_in_a_veteran_trial_group_without_minor_slayer(self):
         # Three more players make the group large; @nirn's sets (270, 781,
-        # 726, 361) give no Minor Slayer, @alkosh wears five of Roar of Alkosh
+        # 726) give no Minor Slayer, @alkosh wears five of Roar of Alkosh
         more = [f'2000,UNIT_ADDED,{uid},PLAYER,F,{uid},0,F,3,4,"P{uid}","@p{uid}",100{uid},50,3224,0,PLAYER_ALLY,T'
                 for uid in (3, 4, 5)]
 
@@ -1562,10 +1723,16 @@ class TestEngine(unittest.TestCase):
                          ['nirnhoned-off-hand', 'wrong-weapon'])
 
     def test_the_shared_fixture_session_is_clean(self):
+        """Clean but for the arena weapons: both real builds carry one on
+        a bar whose placeholder skills hold none of its skill (the
+        maintainer's Pique wore that staff without Force Shock in 89 fights
+        of the split logs)."""
         for player in _fights()[0].players:
             self.assertIn('build_issues', player)
-        self.assertEqual([p['build_issues'] for p in _fights()[0].players if p['name'] == '@brainsnorkel'],
-                         [[]])
+        self.assertEqual([[f['title'] for f in p['build_issues']] for p in _fights()[0].players
+                          if p['name'] in ('@brainsnorkel', '@dualwield')],
+                         [['Perfected Concentrated Force on the front bar without Force Shock'],
+                          ['Perfected Crushing Wall on the back bar without Wall of Elements']])
         # The fixture's anonymous third player pulls without food
         self.assertEqual([[f['rule'] for f in p['build_issues']] for p in _fights()[0].players
                           if p['name'] not in ('@brainsnorkel', '@dualwield')],

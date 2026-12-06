@@ -2,9 +2,15 @@
 """
 Generate data/skills/weapon_skill_lines.json: every active skill of the six
 weapon skill lines (Two Handed, One Hand and Shield, Dual Wield, Bow,
-Destruction Staff, Restoration Staff) by game ability id, with its line and
-name, for the build-issue rule that spots a weapon skill slotted on a bar
-holding another weapon (build_issues.py).
+Destruction Staff, Restoration Staff) by game ability id, with its line,
+name and base skill, for the build-issue rules that spot a weapon skill
+slotted on a bar holding another weapon and an arena weapon on a bar
+without the skill its bonus works through (build_issues.py).
+
+The base skill is the name of the skill the row morphs from, by UESP's
+baseAbilityId: Wall of Elements for Elemental Blockade, Blockade of Fire and
+every other morph or elemental form, at every rank. An arena weapon's bonus
+names the base skill and works through its morphs too.
 
 The encounter log lists a bar's skills by ability id and never says which
 skill line a skill belongs to. UESP's player skill table does: one request
@@ -37,7 +43,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 OUT_PATH = REPO_ROOT / "data" / "skills" / "weapon_skill_lines.json"
 EXPORT_URL = ("https://esolog.uesp.net/exportJson.php?table=playerSkills"
-              "&fields=id,name,skillLine,rank,isPassive,isCrafted")
+              "&fields=id,name,skillLine,rank,isPassive,isCrafted,baseAbilityId")
 ATTRIBUTION = "Skill data from UESP (esolog.uesp.net), CC-BY-SA 2.5"
 USER_AGENT = ("esolog-tail build script "
               "(+https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities)")
@@ -54,10 +60,14 @@ def fetch(url: str) -> str:
 
 
 def weapon_skill_lines(payload: dict) -> dict:
-    """{ability id: {'line', 'name'}} for every active weapon-line skill in
-    UESP's player skill rows: rank 1 or more, no passives, no synthetic ids.
-    Rows without a numeric id or outside the six lines are skipped."""
+    """{ability id: {'line', 'name', 'base'}} for every active weapon-line
+    skill in UESP's player skill rows: rank 1 or more, no passives, no
+    synthetic ids. 'base' is the name of the row's baseAbilityId, the skill
+    it morphs from; the row's own name when that id has no row. Rows without
+    a numeric id or outside the six lines are skipped."""
     rows = payload.get("playerSkills") if isinstance(payload, dict) else None
+    names = {str(row.get("id", "")).strip(): str(row.get("name") or "").strip()
+             for row in rows or [] if isinstance(row, dict) and str(row.get("id", "")).strip()}
     found = {}
     for row in rows or []:
         if not isinstance(row, dict):
@@ -73,7 +83,9 @@ def weapon_skill_lines(payload: dict) -> dict:
         ability_id = str(row.get("id", "")).strip()
         if not ability_id.isdigit() or int(ability_id) >= SYNTHETIC_ID:
             continue
-        found[ability_id] = {"line": line, "name": str(row.get("name") or "").strip()}
+        name = str(row.get("name") or "").strip()
+        base = names.get(str(row.get("baseAbilityId") or "").strip()) or name
+        found[ability_id] = {"line": line, "name": name, "base": base}
     return dict(sorted(found.items(), key=lambda item: int(item[0])))
 
 
