@@ -6,6 +6,7 @@ import contextlib
 import gc
 import importlib
 import tempfile
+import unittest
 from pathlib import Path
 
 import pytest
@@ -201,34 +202,91 @@ def pytest_collection_finish(session):
 
     What is freed, when and on which thread is as before: the collections
     are as many, and a frozen object is still freed when its last reference
-    goes. Only a reference cycle among the frozen objects would now stay to
-    the end of the run, so what is garbage already is collected first."""
+    goes. The exception is a frozen object in a reference cycle: one that
+    is garbage already is collected first, but one that becomes garbage
+    later stays to the end of the run, with whatever it holds. Two things
+    follow.
+
+    - A unittest test's TestCase object is not frozen
+      (_made_again_for_its_run). It is the one frozen thing that was
+      dropped in a cycle all through the run.
+    - A test does not drop a module or class that was imported before the
+      first test (by reloading the module, say).
+
+    A frozen object is also left out of gc.get_objects() and
+    gc.get_referrers(). A probe that asks who holds a leaked window calls
+    gc.unfreeze() first: without it the test class or module that holds
+    the window is missing from the answer."""
+    for item in session.items:
+        _made_again_for_its_run(item)
     gc.collect()
     gc.freeze()
 
 
+def _made_again_for_its_run(item) -> None:
+    """Drop the TestCase object pytest made for a unittest test when it
+    collected the test; pytest makes another when the test is set up.
+
+    pytest drops the object once the test has run, and a set-up often
+    leaves it in a reference cycle (self.find = lambda: self.game), which
+    the next full collection frees. Frozen, it never would be: with every
+    TestCase object frozen, a run of the suite ended with 64 of them
+    uncollected and 3,000 objects they held (issue #330).
+
+    The two attributes are pytest's own (_pytest.python.Function), set
+    here as its teardown of a unittest test leaves them. Should pytest
+    rename them this does nothing, and the test of it in
+    tests/unit/test_collector_rules.py fails."""
+    if isinstance(getattr(item, "_instance", None), unittest.TestCase):
+        item._obj = None
+        del item._instance
+
+
 @contextlib.contextmanager
 def collector_kept_off():
-    """Around one test: fail it if it leaves Python's automatic collector
-    on, and turn the collector off again.
+    """Around one test's run: fail the test if Python's automatic collector
+    is on when it starts or when it ends, and turn the collector off again
+    either way.
 
     pytest_configure turns it off for the whole run, so a test that turns
     it on (a gc.enable() to put back what it took to be there) turns it on
     for every test after it. One did from October to December 2026: the
     tests after it in the run, the window-layout test of issue #18 among
     them, had collections on whichever thread was allocating, and a
-    measured run saw one on an engine thread (issue #330)."""
-    yield
+    measured run saw one off the main thread (issue #330).
+
+    On at the start, it was turned on by what ran since the test before: a
+    class's or module's set-up or teardown, or a fixture's. The test that
+    finds it so does not run, and its failure says where to look. A test
+    that fails for a reason of its own keeps that failure, and the
+    collector is turned off without a word."""
     if gc.isenabled():
         gc.disable()
+        pytest.fail("Python's automatic garbage collector was on when the test began: a set-up or teardown that "
+                    "ran before it (a setUpClass, a tearDownClass, a fixture) turned it on; the suite keeps it "
+                    "off, so put back what gc.isenabled() said before (tests/conftest.py, issue #18)")
+    try:
+        yield
+    finally:
+        left_on = gc.isenabled()
+        gc.disable()
+    if left_on:
         pytest.fail("the test left Python's automatic garbage collector on; the suite keeps it off, "
                     "so put back what gc.isenabled() said before (tests/conftest.py, issue #18)")
 
 
-@pytest.fixture(autouse=True)
-def _collector_kept_off():
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item):
+    """Every test's run is watched for the collector (collector_kept_off).
+
+    A hook around the run and not a fixture, for two reasons. The failure
+    is the test's own, where a fixture's would be an error at the teardown
+    of a test reported as passed. And the collector is off again before
+    any fixture is undone: _free_test_widgets_on_the_ui_thread closes
+    windows and stops engine threads, which is when a collection on
+    another thread would do the harm of issue #18."""
     with collector_kept_off():
-        yield
+        return (yield)
 
 
 @pytest.fixture(autouse=True)
