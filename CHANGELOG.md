@@ -2,6 +2,18 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.50.0] - 2026-12-06
+
+### Added
+- **A possible build issue that asks "Is this a tank?"**: the app reads a tank from the health pool alone, so a damage dealer or healer whose health is narrowly their largest pool shows as one. A player of your group whose largest pool is health, in a fight with two or more of the group, with no taunt or pull on either bar, no one-hand weapon and shield or ice staff on either bar, and no taunt logged this session now gets an `ⓘ` asking whether they are a tank at all. The finding ends with what else the fight says about them: a restoration staff (more likely a healer), or their share of the group's damage (more likely a damage dealer above half an equal share; at half or under, the fight does not settle it). A player the "tank with no taunt or pull" rule already flags is not asked about, nor is a player fighting alone or outside your group
+
+### Changed
+- **Open log for review lists the ten newest split logs** (#300): the toolbar button opens a menu of them, newest session first, each with its zone and difficulty and when it was played, so last night's run is one click away instead of a search through the split folder by file name. **Open log file…**, at the foot of the menu, opens the file dialog as before, for anything older, an archive or a file from elsewhere. Ctrl+O opens the menu from the keyboard, which could not reach the button before.
+- **Copy session and Copy this instance no longer name the players longest dead** (#301): under a boss pulled two times or more, the recap gave the first deaths, the killers and a `Most time dead:` line naming three players. A recap is posted to a channel, the wrong place to call players out, so that line is gone, as build issues were already only a count. Hover the pulls' row in the list, or open the Instance tab, to see who was dead longest.
+
+### Fixed
+- **The file dialog for a review opens in the split folder** (#300): with a split folder set in Settings, it opened in the folder above it.
+
 ## [0.49.0] - 2026-12-05
 
 ### Added

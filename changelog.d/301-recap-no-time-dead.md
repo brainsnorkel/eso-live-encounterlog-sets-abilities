@@ -1,2 +1,0 @@
-### Changed
-- **Copy session and Copy this instance no longer name the players longest dead** (#301): under a boss pulled two times or more, the recap gave the first deaths, the killers and a `Most time dead:` line naming three players. A recap is posted to a channel, the wrong place to call players out, so that line is gone, as build issues were already only a count. Hover the pulls' row in the list, or open the Instance tab, to see who was dead longest.

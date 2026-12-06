@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6148](../src/esolog_tail.py#L6148)*
+*[src/esolog_tail.py:6163](../src/esolog_tail.py#L6163)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -2312,6 +2312,60 @@ rule, player-fights / distinct characters in that survey:
   skill taunts or pulls by its focus script, Taunt or Pull, which names it
   Goading or Leashing. Destructive Clench taunts only with an ice staff in
   hand, when it is cast as Frost Clench.
+- **Is this a tank at all** (asked for by the maintainer on 2026-12-05;
+  2,217 player-fights and 194 characters in the 422 split logs of 12
+  January to 5 December 2026: 9,495 fights once 231 duplicates are
+  dropped, 61,837 player-fights with a build, 1,865 characters). The rule
+  above states a fault in a tank; this one questions the role. The app
+  reads a tank from the health pool alone (infer_player_role), and of the
+  13,259 player-fights that read as one, 9,981 had a taunt or pull on a
+  bar, a shield or an ice staff, and a taunt logged, while 2,356 had none
+  of the three: no taunt or pull on either bar, neither a shield nor an
+  ice staff on either bar, no taunt this session. Those are who the rule
+  asks about, as the maintainer worded it, less the 129 the rule above
+  already calls a tank on five heavy pieces and a small share of the
+  damage, and less 10 by the gates below. What the logs say of the 2,356
+  is that almost none is a tank. Their health led their next pool by a
+  median 1.10 times, at a median 31,686, where the tanks who taunt lead
+  by 1.92 at 43,948. Of the 2,217 the question is put to, 411 carried a
+  restoration staff; 1,572 dealt more than half an equal share of the
+  group's damage (a median 1.22, where tanks sit near 0.10); and the 233
+  left dealt a median 0.31 and wore at most one heavy piece in 201, so
+  they read as damage dealers who did little, not as tanks without their
+  tools. The finding is therefore a question, and its last sentence says
+  which way the fight leans (_reads_as): a restoration staff first, else
+  the share of the damage, a damage dealer's above TANK_DAMAGE_RATIO and
+  undecided at or under it. More healing than damage is named beside the
+  staff and is no sign alone: the three rows with it alone had dealt
+  nothing and healed a group member for 1,550 to 9,525 in fights of 9 to
+  22 s. Three gates came out of the review of the rule. The group: the
+  player is of the logging player's group (grouped, or the logging player)
+  and two or more of the group were in the fight (TANK_DOUBT_MIN_GROUP),
+  since nobody tanks alone and a stranger at a world boss holds no role
+  in the reader's group. The fight's player count would not do: it holds
+  every player the zone added, and read 13 to 29 on 389 of the rows, more
+  than a trial holds. This took 9 rows, 6 of players outside the group
+  and 3 of a logging player alone among strangers in Alik'r Desert, and
+  left 1,795 asked among five or more of the group and 422 among two to
+  four. Health the largest pool, as the finding says: the role also comes
+  from slotted abilities when the pools are level or were never read (1
+  row, its pools unread). And no main-hand weapon the bundled table does
+  not know (_unread_weapon), since it could be an ice staff; no row here.
+  A build the log wrote with no gear is not judged either (the empty-gear
+  trap of issue #49: no shield would be read from nothing; 33 rows that
+  read as a tank). In 2,128 of the 2,217 another player of the fight read
+  as a tank with the skills or a taunt logged. The session's taunts clear
+  it as they clear the rule above: 36 more player-fights (6 characters)
+  had neither the weapons nor the skills and taunted all the same, mostly
+  through the Tormentor set's charges, and no player was asked about in a
+  fight before their first taunt of a log. The rule gives 93 characters
+  their first finding and marks 351 more fights in the fight list (5,137
+  of the 9,495 had a finding already). None of the 422 logs holds a PvP
+  session (77 zones, no Cyrodiil, Imperial City or battleground), so what
+  the rule does there is unmeasured; like the other rules that read a
+  role, it is not kept out of them. The lasting answer would be a role
+  that reads these signs itself; that changes every rule and figure that
+  asks for a role, and is the maintainer's to decide.
 - **No food or drink at combat start** (issue #54; 535 player-fights, 3.6%,
   and 39 named characters in 91 split logs of September and October 2026
   with 1,681 fights and 14,895 player-fights, the maintainer's own character
@@ -2493,7 +2547,7 @@ the weapon lines table. The checks themselves are code.
 
 ### BuildIssueTracker
 
-*[src/build_issues.py:1216](../src/build_issues.py#L1216)*
+*[src/build_issues.py:1352](../src/build_issues.py#L1352)*
 
 The rules judged over a logging session rather than a fight: the
 proc sets that never fire, a second copy of a group buff set or a
@@ -2505,7 +2559,7 @@ instead of counting twice. reset() at BEGIN_LOG.
 
 ### GroupBuffCredit
 
-*[src/build_issues.py:889](../src/build_issues.py#L889)*
+*[src/build_issues.py:1006](../src/build_issues.py#L1006)*
 
 Whose copy of a group buff set's buff each player had, over time
 (issue #172): the spans of GROUP_BUFF_EFFECT_IDS per (effect, source,
@@ -3188,7 +3242,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5344](../src/esolog_tail.py#L5344)*
+*[src/esolog_tail.py:5359](../src/esolog_tail.py#L5359)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -3695,24 +3749,32 @@ count and a time; then how many players had a possible build issue; then
 the run's result when the block completed a trial. A boss killed on the
 first pull is one line with the kill's time and boss dps. Two pulls or
 more are the run row's summary, the kill's time and dps after it, then
-its hover's lines (first deaths, killers, longest dead) indented under
-it: what ended the pulls is the part of a progression night nobody wants
-to retype.
+the first two lines of its hover, the first deaths and the killers,
+indented under it: what ended the pulls is the part of a progression
+night nobody wants to retype. The hover's third line, the players
+longest dead, is left out (see below).
 
 The copy is plain lines: Discord keeps the breaks and wraps them on a
 phone, where a code block would run off the side. A message is 2,000
 characters at most; a long night is pasted in parts, and the status bar
-says how long the copy is. Every player name goes through the Hide names
-mask, the only names being the run's longest dead; build issues are a
-count, never names, since a recap posted to a channel is the wrong place
-to call players out.
+says how long the copy is. Every name goes through the Hide names mask.
+A recap posted to a channel is the wrong place to call players out, so
+build issues are a count, never names, and the players longest dead,
+the third line of the run row's hover, are left out (issue #301, the
+maintainer's ask of 2026-12-05; the line was in the recap from #171
+until then). The hover and the Instance tab, read in the app and not
+posted, still name them. A recap still names a player where the log
+gives them as a killer, on the first deaths and the killers lines: over
+the 117 logs below, 5 handles in all, each a player the log credits with
+a raid mechanic (Destructive Outbreak, Mirror Drain); issue #305 asks
+whether to drop those too.
 
 Each copy that names players, Copy fight, Copy session and Copy this
 instance, comes in two forms: for Discord and as plain text. They differ
 in the handles alone. Discord takes a pasted @name for a mention when it
 is also the name of a member of the server, and pings them (the
-maintainer's report of 2026-12-05: "unnecessary pings"); a recap names
-the players longest dead, a fight's copy the whole group. The form for
+maintainer's report of 2026-12-05: "unnecessary pings"); a fight's copy
+names the whole group, a recap a player only as a killer. The form for
 Discord writes each handle as inline code, `@name`, which Discord reads
 for no mention; the plain form leaves them as they are, for a paste where
 the backticks would only be noise. The handle is put in code where the name
@@ -3731,9 +3793,11 @@ positions window's Ctrl+C is left as it was, a table with tabs between
 its cells, which is for a spreadsheet and not for a chat.
 
 Measured over one split log per zone (2026-12-05: 117 logs, 2,295
-fights): the fights' copies held 13,184 handles and the recaps 100, every
-one in code in the form for Discord, which was the plain form to the
-letter once the backticks were taken out. The 232 handles held 30
+fights): the fights' copies held 13,184 handles and the recaps 100 (5
+once #301 took the players longest dead out of them, and 110 of the 113
+recaps then the same in both forms), every one in code in the form for
+Discord, which was the plain form to the letter once the backticks were
+taken out. The 232 handles held 30
 underscores, 12 full stops, 10 hyphens and an apostrophe, and no
 backtick; one would still be written as an apostrophe, so that no handle
 can end its code (gui.name_mask.inline_code), a log being a file anyone
@@ -4608,7 +4672,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1760](../src/gui/main_window.py#L1760)*
+*[src/gui/main_window.py:1784](../src/gui/main_window.py#L1784)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -5431,7 +5495,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1378](../src/gui/main_window.py#L1378)*
+*[src/gui/main_window.py:1402](../src/gui/main_window.py#L1402)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -5490,13 +5554,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3323](../src/gui/main_window.py#L3323)*
+*[src/gui/main_window.py:3347](../src/gui/main_window.py#L3347)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1199](../src/gui/main_window.py#L1199)*
+*[src/gui/main_window.py:1223](../src/gui/main_window.py#L1223)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -6285,7 +6349,7 @@ once a second, so a lone unit far off is pinned to the edge, not followed.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2699](../src/gui/main_window.py#L2699)*
+*[src/gui/main_window.py:2723](../src/gui/main_window.py#L2723)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -6346,6 +6410,19 @@ that stamp, not by file time: the splitter writes some old sessions out
 again long after they were played (issue #85; 433 of 899 files in the
 maintainer's folder were more than two days off), and by file time an old
 evening would head the list.
+
+The toolbar's Open log for review (issue #300) is a menu of the newest
+splits, MENU_COUNT of them, with Open log file… under them for the file
+dialog. The pane above goes as soon as a fight is listed, which is when a
+second log is most often wanted, and the dialog alone meant finding last
+night's run by file name in a folder of hundreds (439 on the maintainer's
+machine, 2026-12-05). The menu is made again each time it opens: a scan is
+a listing, as here, and a list made at start-up would miss the split
+written five minutes ago. Splits only, as the maintainer asked: archives
+are rare, months long, and reached through the dialog. Ten, a constant and
+not a setting, is about a week of evenings. A row is the split's name as
+the pane writes it (split_label), then when its session began; the zone
+comes first so that the dates line up in the menu's second column.
 
 ### src/gui/activity_render.py
 
