@@ -94,6 +94,7 @@ Found while building the line under the fight pane that says who opened the figh
 
 Found while checking whether the engine misses enemy deaths (December 2026, 441 split logs, 1,776 such lines in 16 of them):
 
-- `DIED_COMPANION_XP` is not a death of its own. Every one follows a `DIED_XP` for the same enemy, on the next line in 1,775 cases (the line after that in one), in the same millisecond or 1 ms later. The two lines share the `castTrackId`, the `abilityId` and the target unit state (the enemy at 0 health). Only the source differs: the logging player on the `DIED_XP`, the companion on the `DIED_COMPANION_XP`.
-- The `hitValue` differs between the two (455 and 160 in one pair), and looks like the experience each of them got.
+- `DIED_COMPANION_XP` is not a death of its own. Every one follows a `DIED_XP` for the same enemy, on the next line in 1,775 cases (the line after that in one), in the same millisecond or 1 ms later. The two lines share the `castTrackId`, the `abilityId` and the target unit state (the enemy at 0 health).
+- The source differs. On the `DIED_COMPANION_XP` it is always the companion. On the `DIED_XP` it is the unit that landed the killing blow: the logging player in 1,559 pairs, another group member in 91, the companion itself in 78, a pet in 46 and an unowned monster in 2.
+- The `hitValue` differs on every pair (455 and 160 in one). It may be the experience each line awards; that has not been checked.
 - The `DIED_XP` carries the death, boss deaths included (39 of the 1,776), so `src/esolog_tail.py` reads no death from `DIED_COMPANION_XP`; taking it as one would count each death twice.
