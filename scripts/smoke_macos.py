@@ -55,12 +55,26 @@ def verdict(alive: bool, exit_code, crash_log, output: str = ""):
     return ""
 
 
+def still_running_after(process, seconds: float) -> bool:
+    """Wait *seconds* for *process*, less if it ends first; whether it is
+    still running then."""
+    try:
+        process.wait(timeout=seconds)
+        return False
+    except subprocess.TimeoutExpired:
+        return True
+
+
 def smoke(command, seconds: float = 20, log: Path = FIXTURE_LOG, platform: str = "",
-          home=None):
+          home=None, wait=still_running_after):
     """Run *command* (the executable and any arguments) for *seconds* in a
     scratch HOME (*home*, or a new temporary folder that is left behind for
     whoever reads a failure). Returns (problem, report): the verdict, and
-    what to print."""
+    what to print.
+
+    *wait* is the wait itself. The tests pass one that ends as soon as
+    their stand-in has done what it does, so they need not sit out the
+    seconds a slow machine is allowed."""
     home = Path(home) if home else Path(tempfile.mkdtemp(prefix="esolog-smoke-"))
     config_dir = home / CONFIG_DIR
     config_dir.mkdir(parents=True)
@@ -78,11 +92,7 @@ def smoke(command, seconds: float = 20, log: Path = FIXTURE_LOG, platform: str =
     with open(output_path, "wb") as output:
         process = subprocess.Popen(list(command), env=env, stdin=subprocess.DEVNULL,
                                    stdout=output, stderr=subprocess.STDOUT)
-        try:
-            process.wait(timeout=seconds)
-            alive = False
-        except subprocess.TimeoutExpired:
-            alive = True
+        alive = wait(process, seconds)
         exit_code = process.returncode
         if alive:
             process.terminate()

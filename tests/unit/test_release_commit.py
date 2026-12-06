@@ -50,9 +50,25 @@ def _git(repo, *args):
     return done.stdout.strip()
 
 
+_made = []
+
+
+def tearDownModule():
+    for folder in _made:
+        folder.cleanup()
+
+
 def _repo(tmp: str) -> Path:
-    """A repository on main at 0.2.0 with a changelog and a fragment guide."""
-    repo = Path(tmp)
+    """A repository on main at 0.2.0 with a changelog and a fragment guide:
+    a copy of one made once for the file, since making it takes seven git
+    calls and nine tests start from it."""
+    if not _made:
+        _made.append(tempfile.TemporaryDirectory())
+        _make_repo(Path(_made[0].name))
+    return Path(shutil.copytree(_made[0].name, tmp, dirs_exist_ok=True))
+
+
+def _make_repo(repo: Path):
     (repo / 'src').mkdir()
     (repo / 'docs').mkdir()
     (repo / 'changelog.d').mkdir()
@@ -68,7 +84,6 @@ def _repo(tmp: str) -> Path:
     _git(repo, 'checkout', '-q', '-b', 'main')
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-q', '-m', 'start')
-    return repo
 
 
 def _fragment(repo: Path, name: str, text: str):
@@ -466,12 +481,17 @@ class ChangelogCheckTests(unittest.TestCase):
 class DesignCheckTests(unittest.TestCase):
 
     def test_the_check_compares_with_what_the_code_builds(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        from unittest.mock import patch
+        # Built once from the real code, which takes half a second; the
+        # comparisons after it are with that text
+        built = design.build()
+        self.assertTrue(built.startswith('# Design notes'))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(design, 'build', return_value=built):
             path = Path(tmp) / 'design.md'
             self.assertFalse(design.is_current(path))
-            path.write_text(design.build(), encoding='utf-8')
+            path.write_text(built, encoding='utf-8')
             self.assertTrue(design.is_current(path))
-            path.write_text(design.build() + 'stale\n', encoding='utf-8')
+            path.write_text(built + 'stale\n', encoding='utf-8')
             self.assertFalse(design.is_current(path))
 
 
