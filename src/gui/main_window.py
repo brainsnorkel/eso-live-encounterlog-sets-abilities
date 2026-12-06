@@ -30,6 +30,7 @@ from app_config import AppConfig
 from app_startup import engine_settings
 from data_staleness import status_text, status_tooltip
 from fight_blocks import difficulty_of, fight_key
+from group_issues import GROUP_KEY
 from fight_index import (
     FightIndex,
     comparison,
@@ -58,7 +59,8 @@ from gui.fight_list import FightList
 from gui.fight_render import (
     EARLIER_LABEL, ISSUES_CUE, REVIEWED_LABEL, SPLIT_FOLDER_NOTE, SPLIT_LABEL, SPLIT_MISSING_NOTE,
     SPLIT_UNKNOWN_NOTE, SPLITS_OFF_NOTE,
-    anchor_names, anchor_tooltips, build_tooltips, damage_tooltips, healing_tooltips,
+    anchor_names, anchor_tooltips, build_tooltips, damage_tooltips, group_issues_html,
+    healing_tooltips,
     issues_html,
     set_tooltips,
     issues_tooltips, link_color, mastery_tooltips, misfortunes_tooltips, muted_color, pen_crit_tooltips,
@@ -2027,15 +2029,21 @@ class MainWindow(QMainWindow):
         build issues, each with its rule, in a popup at the pointer; under
         the (i) when Enter opened it from the keyboard, since the pointer
         may be anywhere then (issue #196). The popup owns itself (Qt.Popup,
-        deleted on close), so nothing here keeps a reference to it."""
+        deleted on close), so nothing here keeps a reference to it. The
+        (i) after the fight's title (*unit_id* GROUP_KEY) gives the group's
+        findings (group_issues), its players named under Hide names."""
         entry = self.history_list.current_entry()
         if entry is None:
             return
-        text = issues_html(player_for(entry, unit_id), self._dark,
-                           set_links=esohub_set_url, links=esohub_ability_url)
+        if unit_id == GROUP_KEY:
+            text = group_issues_html(entry, self._dark, names=self._names_for(entry))
+            tooltips = {}
+        else:
+            text = issues_html(player_for(entry, unit_id), self._dark,
+                               set_links=esohub_set_url, links=esohub_ability_url)
+            tooltips = set_tooltips(player_for(entry, unit_id), esohub_set_url)
         if text:
-            popup = BuildIssuesPopup(text, self, tooltips=set_tooltips(
-                player_for(entry, unit_id), esohub_set_url))
+            popup = BuildIssuesPopup(text, self, tooltips=tooltips)
             link = self.fight_view.keyboard_link_rect()
             if link is not None:
                 popup.show_under(link)

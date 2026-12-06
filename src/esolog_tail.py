@@ -29,7 +29,7 @@ from damage_kinds import (CAST_RESULTS, HEALTH_RESULTS, SHIELDED_RESULT, CastInd
 from data_staleness import DataCheckTracker
 from death_recap import (DEATH_RESULTS, HEALTH_CAUSE, KILLING_HIT_RESULTS, SUBZONE_DEATH,
                          DeathRecapRecorder, HEAL_RESULTS, RECAP_RESULTS)
-from effect_rules import EffectTracker
+from effect_rules import EffectTracker, Rule
 from boss_units import is_fight_boss
 from build_issues import (
     GROUP_BUFF_EFFECT_IDS, GROUP_BUFF_SET_OF_EFFECT, STAR_PROC_IDS, BreachRow, BuildIssueTracker,
@@ -39,6 +39,8 @@ from build_issues import (
     structural_findings, tank_breach_findings, tank_crusher_findings,
     tank_sign as build_tank_sign, worn_proc_sets,
 )
+from group_issues import (MAJOR_COURAGE, MAJOR_COURAGE_IDS, GroupFight, GroupMember,
+                          group_findings, tank_says_crusher)
 from scribing import ScribingTracker, slot_fields
 from player_build import (build_fields, food_ids, has_restoration_staff, is_mythic_set,
                           is_two_handed, normal_set_name, race_name)
@@ -1362,8 +1364,10 @@ class ESOLogAnalyzer(ListenerMixin):
         # The penetration and crit debuffs, buffs and status effects
         # (pen_crit): fixed rules of their own, so the user's rules text
         # cannot break the build window's figures. Fed wherever
-        # effect_tracker is
-        self.pen_crit_tracker = pen_crit.new_tracker()
+        # effect_tracker is. It follows the group's Major Courage too, for
+        # the possible group issues (group_issues)
+        self.pen_crit_tracker = pen_crit.new_tracker(
+            [Rule(MAJOR_COURAGE, MAJOR_COURAGE_IDS, "group")])
         # A trial dummy's own debuffs were seen in this zone: a parse, so
         # the target has a trial boss's 18,200 resistance (pen_crit)
         self._dummy_seen = False
@@ -5162,6 +5166,12 @@ class ESOLogAnalyzer(ListenerMixin):
                 if finding is not None:
                     row['build_issues'] = list(row.get('build_issues') or []) + [finding]
 
+        # What a large group's fight went without or doubled (group_issues),
+        # behind the (i) after the fight's title: judged on the same tanks,
+        # once the tank rules' findings are on the rows
+        entry.group_issues = group_findings(self._group_fight(
+            entry, enc, duration, players_with_damage, group_members, is_tank, dummy))
+
         # Every player row's casts, packed (fight_casts, issue #214). Built
         # again for the group fighting on, the fight keeps the casts its
         # first build took, as its rows keep their counts (waiting_hits),
@@ -5314,6 +5324,65 @@ class ESOLogAnalyzer(ListenerMixin):
                                                   or unit.removed_at >= enc.start_time):
                 return True
         return False
+
+    def _group_fight(self, entry, enc: 'CombatEncounter', duration: float, players_with_damage,
+                     members: int, tank_of: dict, kept_by_target: bool) -> GroupFight:
+        """What the group rules read of the fight (group_issues): the
+        logging player's group, whether Major Courage was on any of it,
+        whether Major Breach and Crusher were on any hostile, and for each
+        row of the group whether they tank, the Champion Point stars they
+        slot with this fight's procs of each, and the Crushing glyph behind
+        their Crusher. The effects are the pen/crit tracker's, fixed rules
+        the reader's own cannot edit away."""
+        start, end = enc.start_time, enc.end_time
+        tracker = self.pen_crit_tracker
+
+        def in_group(unit_id) -> bool:
+            player = enc.player_of(unit_id)
+            return player is not None and bool(player.grouped or player.is_local)
+
+        courage = any(in_group(span[3]) for span in pen_crit.rule_spans(
+            tracker, MAJOR_COURAGE, start, end) if span[1] > span[0])
+        breach = any(span[1] > span[0] for span in pen_crit.rule_spans(
+            tracker, "Major Breach", start, end))
+        crusher_spans = [span for span in pen_crit.rule_spans(tracker, "Crusher", start, end)
+                         if span[1] > span[0]]
+        crushers = {str(enc.record_id(span[5])) for span in crusher_spans if span[5]}
+        rows = []
+        group_rows = []
+        built = {row.get('unit_id'): row for row in entry.players}
+        for player, _damage in players_with_damage:
+            row = built.get(player.unit_id)
+            if row is None or not (player.grouped or player.is_local):
+                continue
+            group_rows.append(row)
+            key = str(player.unit_id)
+            stars = ({star.name: enc.star_procs.get(star.name, {}).get(player.unit_id, 0)
+                      for star in stars_slotted(player.long_term_effects)}
+                     if not row.get('no_build') else {})
+            applied = key in crushers
+            glyphs = pen_crit.crusher_weapons(player.gear) if applied else []
+            rows.append(GroupMember(
+                key, bool(tank_of.get(key)), stars,
+                # strongest first: an Infused glyph, or Torug's Pact on a
+                # glyph of another trait, clears the player
+                crusher_value=glyphs[0]["value"] if glyphs else None,
+                crusher_applied=applied,
+                # 'Precise Ice Staff, front bar': the label, its bar
+                # not in brackets, since the finding puts it in some
+                crusher_from=(glyphs[0]["label"].replace(" (", ", ").replace(")", "")
+                              if glyphs else "")))
+        # Crusher from no named source, or from a unit no row of the group
+        # stands for, whose glyph is not read: the Infused question stays open
+        judged = {row.key for row in rows}
+        crusher_unread = any(not span[5] or str(enc.record_id(span[5])) not in judged
+                             for span in crusher_spans)
+        # A tank's own Crusher finding, already on their row (the tank rules
+        # run first), says it for the group (the maintainer's decision)
+        return GroupFight(members, duration, str(entry.zone_id or ""), bool(entry.is_vet),
+                          enc.boss_damage > 0, kept_by_target, courage, breach,
+                          bool(crusher_spans), tuple(rows), crusher_unread,
+                          tank_says_crusher(group_rows))
 
     def _second_source_findings(self, entry, enc: 'CombatEncounter', duration: float,
                                 players_with_damage) -> None:

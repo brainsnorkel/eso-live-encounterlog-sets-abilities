@@ -373,18 +373,28 @@ def tracker_rules() -> list[Rule]:
     return rules
 
 
-def new_tracker() -> EffectTracker:
-    return EffectTracker(tracker_rules())
+def new_tracker(extra_rules: Iterable[Rule] = ()) -> EffectTracker:
+    """The pen/crit tracker. *extra_rules*: fixed rules another reader
+    needs followed the same way (the group's Major Courage for
+    group_issues); this module's figures read only its own rules, by name."""
+    return EffectTracker(tracker_rules() + list(extra_rules))
+
+
+def rule_spans(tracker: EffectTracker, name: str, start_ms: int, end_ms: int) -> list[tuple]:
+    """The spans of the tracker's rule *name* clipped to a window, as
+    EffectTracker.spans_in gives them: (start, end, stacks, target, kind,
+    source); [] when the tracker has no such rule."""
+    for index, rule in enumerate(tracker.rules):
+        if rule.name == name:
+            return tracker.spans_in(index, start_ms, end_ms)
+    return []
 
 
 def debuff_sources(tracker: EffectTracker, name: str, start_ms: int, end_ms: int) -> set[str]:
     """The units that applied the DEBUFFS debuff *name* to any hostile
     between *start_ms* and *end_ms*: its spans' casters, an unknown caster
     left out (build_issues.tank_breach_findings reads Major Breach's)."""
-    for index, rule in enumerate(tracker.rules):
-        if rule.name == name:
-            return {str(span[5]) for span in tracker.spans_in(index, start_ms, end_ms) if span[5]}
-    return set()
+    return {str(span[5]) for span in rule_spans(tracker, name, start_ms, end_ms) if span[5]}
 
 
 def pen_cap(instanced: bool, setting=None) -> int:

@@ -171,8 +171,8 @@ damaged enemy), the penetration figures and the pull, read again against
 the pull before it and with the boss as the group left it. The rest stays
 as END_COMBAT left it, though the encounter has gone on gathering: the
 deaths after LATE_DEATH_GRACE_MS, healing, damage taken, a player who came
-after, the build findings (a tank's share of the damage among them), the
-recaps, and the fight's time, which is the log's (the maintainer's
+after, the build findings (a tank's share of the damage among them) and
+the group's (group_issues), the recaps, and the fight's time, which is the log's (the maintainer's
 decision 6). That build has no side effect (the builder's *again*): a
 tracker pruned then would forget the casts under way, and in a replay the
 next fight counted a cast written over its line twice, in 12 rows.

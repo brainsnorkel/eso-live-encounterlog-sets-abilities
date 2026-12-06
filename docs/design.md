@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:3993](../src/esolog_tail.py#L3993)*
+*[src/esolog_tail.py:4180](../src/esolog_tail.py#L4180)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every item of the uptime line), the timeline strip's built-in rows, and
@@ -34,13 +34,13 @@ source state's health is never the target's.
 
 ### Fights the game cuts in two
 
-*[src/esolog_tail.py:98](../src/esolog_tail.py#L98)*
+*[src/esolog_tail.py:102](../src/esolog_tail.py#L102)*
 
 The game ends and restarts combat in the middle of a fight, most often when the logging player is resurrected: END_COMBAT, then BEGIN_COMBAT a moment later. 48 logs of April to October 2026 held 53 such pairs, 0 to 484 ms apart, 45 of them straight after the player accepted a resurrection. A BEGIN_COMBAT this soon after END_COMBAT continues that fight when an enemy the group hit in the fight's last seconds is still alive; none of the 51 pairs between half a second and three seconds apart was the same pull. Later than that, it continues a boss fight when the group has fought on its enemies since and is still hitting one of them (waiting_hits.FIGHT_ON_MS, issue #162).
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2286](../src/esolog_tail.py#L2286)*
+*[src/esolog_tail.py:2461](../src/esolog_tail.py#L2461)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -52,7 +52,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2317](../src/esolog_tail.py#L2317)*
+*[src/esolog_tail.py:2492](../src/esolog_tail.py#L2492)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -60,7 +60,7 @@ to date when the fight ends (see _publish_fight).
 
 ### A death just after END_COMBAT
 
-*[src/esolog_tail.py:92](../src/esolog_tail.py#L92)*
+*[src/esolog_tail.py:96](../src/esolog_tail.py#L96)*
 
 The blow that kills the last player standing ends combat, and that player's death event is written after END_COMBAT (about 85 ms later in live logs). A player death this soon after END_COMBAT belongs to the fight that just ended.
 
@@ -68,7 +68,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2524](../src/esolog_tail.py#L2524)*
+*[src/esolog_tail.py:2699](../src/esolog_tail.py#L2699)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -290,8 +290,8 @@ damaged enemy), the penetration figures and the pull, read again against
 the pull before it and with the boss as the group left it. The rest stays
 as END_COMBAT left it, though the encounter has gone on gathering: the
 deaths after LATE_DEATH_GRACE_MS, healing, damage taken, a player who came
-after, the build findings (a tank's share of the damage among them), the
-recaps, and the fight's time, which is the log's (the maintainer's
+after, the build findings (a tank's share of the damage among them) and
+the group's (group_issues), the recaps, and the fight's time, which is the log's (the maintainer's
 decision 6). That build has no side effect (the builder's *again*): a
 tracker pruned then would forget the casts under way, and in a replay the
 next fight counted a cast written over its line twice, in 12 rows.
@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6277](../src/esolog_tail.py#L6277)*
+*[src/esolog_tail.py:6546](../src/esolog_tail.py#L6546)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -499,14 +499,101 @@ backward BEGIN_LOG search is capped rather than unbounded.
 
 ### infer_player_role
 
-*[src/esolog_tail.py:407](../src/esolog_tail.py#L407)*
+*[src/esolog_tail.py:443](../src/esolog_tail.py#L443)*
 
 Infer player role (T/H/D) from resources, weapon and healing heuristics.
 
-A player whose largest pool is magicka is a healer when they have a
-restoration staff equipped, or when they healed other players for more
-than the damage they dealt (which still finds a healer whose staff the
-bundled list does not know yet).
+The largest pool decides. Stamina is a damage dealer. A player whose
+largest pool is magicka is a healer when they have a restoration staff
+equipped, or when they healed other players for more than the damage
+they dealt (which still finds a healer whose staff the bundled list
+does not know yet). Health is a tank when the build shows something of
+a tank's (*tank_sign*, below). With all three pools within a tenth of
+the largest, or none read, the slotted skills decide.
+
+Design (issue #315, decided by the maintainer on 2026-12-06): health as
+the largest pool does not make a tank; a tank's tools do. The app read
+a tank from the health pool alone, and asked "Is this a tank?" of the
+rows that had none of the tools (build_issues, issue #295). The issue
+blamed the reading: a pool is the highest value a player's casts carry
+in the fight, so one short rise in max health would decide the role,
+and the usual reading should be taken in its place. Measured over the
+423 split logs of 12 January to 6 December 2026, that is not the cause:
+
+- Read from each pool's median reading, 222 of the 61,630 player-fights
+  with a reading leave the tank role and 269 enter it (from the value
+  each pool held for the longest time, 243 and 270). Health was the
+  largest pool at every cast of the fight in 12,681 of the 13,329 rows
+  that read as a tank, and for under a quarter of the fight in 99. The
+  stamina necromancer the issue names stays a tank in all 8 fights.
+- What lifts a damage dealer's health over their stamina is up for the
+  whole fight. Between two casts of a player at most 3 s apart, max
+  health fell by 1.5% or more 36,381 times; Minor Toughness, a tenth
+  more max health from a group member, was lost in 6,770 and 7,023 of
+  those spans (its two ids, 88490 and 88509) and health fell with it in
+  98% and 91%, while it was refreshed 1.3 million times. The other
+  effects that move it are few and small (a scribed banner +1,374,
+  Leashing Soul +1,462, the Necromancer mastery Nothing Wasted +670,
+  Prismatic Resonance: Red +5,039), and 22% of the falls came with no
+  effect lost at all. So there is no reading without the rise to fall
+  back on, as there is for the two ultimates (pools.py), and no list
+  of effects to leave out.
+- The tools separate the two groups. Of 13,096 player-fights with
+  health the largest pool (a fight two splits hold counted once),
+  10,779 had a taunt logged this session, a taunt or pull on a bar, or
+  a shield or ice staff (9,909 all three), and their health led the
+  next pool by a median 1.91 times. The 2,317 with none led by a median
+  1.10: 1,904 without a restoration staff dealt a median 1.20 of an
+  equal share of the group's damage with stamina next and 0.88 with
+  magicka next, their slotted skills a damage dealer's in 1,862; the
+  413 with a staff dealt a median 0.24 or less however they are split,
+  their skills a healer's in 302.
+- No size of lead does the same: 210 of the rows with a tool led by
+  under 1.10 (174 of them holding a shield or ice staff and dealing a
+  median 0.18, tanks), and 200 of the rows with none led by 1.5 or
+  more, damage dealers and healers whose three pools are all small.
+
+The rule, for health the largest pool (*tank_sign* is
+build_issues.tank_sign's reading of the build):
+
+1. A tool (TANK_TOOLS): a tank.
+2. A build that cannot say there is none (None, and every caller that
+   passes no sign): a tank, as before. That is no gear or no bars in
+   the log, or a main-hand weapon the bundled table does not know.
+   Armor of unknown weight is not such a gate, and is not counted
+   heavy (build_issues.tank_sign has the gates and the measure).
+3. Otherwise a restoration staff: a healer, whichever of magicka and
+   stamina is the larger (the 83 rows with stamina the larger had a
+   healer's skills in 55 and dealt a median 0.24 and 0.01 of a share).
+   More healing than damage is no sign without the staff here: the 4
+   such rows had dealt nothing.
+4. Otherwise five or more heavy pieces (TANK_ARMOR): a tank. The
+   maintainer's second decision, so that the two findings on such a
+   player stay as they were: "Tank with no taunt or pull" with a small
+   share of the damage (128 rows) and "Is this a tank?" with a larger
+   one. The staff comes first: a healer in heavy armor was asked the
+   question and told they were more likely a healer (104 rows).
+5. Otherwise a damage dealer.
+
+The role is one field, so every reader of it follows: the rows and
+their order, and the rules that ask for a role. Replayed against the
+main branch (618d364) over the same logs, 9,753 fights and 63,066 rows
+with the 230 fights two splits hold counted once: 2,189 rows differ, in
+their role and findings and nothing else, and no fight differs outside
+its rows. 1,583 tank rows became a damage dealer and 413 a healer
+(13,257 tank rows to 11,261, 257 players of a log); "Is this a tank?"
+went from 2,165 rows to 178, whose text now names the armor. Of the
+new damage dealers, 165 gained "No Minor Slayer" and 108 a finding for
+two to four heavy pieces, which the tank role had kept from them. 15
+tanks' "No tank applied Major Breach" names the changed role of the
+player who did apply it. "Tank with no taunt or pull" kept its 272.
+
+Left as they are: the pools a row shows (health is still its largest,
+in bold); the role from the slotted skills when the pools are level or
+unread (177 tank rows, all of unread pools, 176 with a tool); and a
+player with no taunt on a bar and no tank's weapon who taunts all the
+same, through a set's proc say: a tank from that fight to the end of
+the session (37 rows), as the findings already took them.
 
 Args:
     player: PlayerInfo with max_health, max_magicka, max_stamina
@@ -514,9 +601,52 @@ Args:
     player_healing: Total healing done to OTHER players
     skill_line_role: Role from ability-based inference (fallback)
     restoration_staff: Whether a restoration staff is on either bar
+    tank_sign: What the build shows of a tank (build_issues.tank_sign)
 
 Returns:
     'T' for tank, 'H' for healer, 'D' for DPS
+
+### tank_sign
+
+*[src/build_issues.py:1166](../src/build_issues.py#L1166)*
+
+What a build shows of a tank, for the role (esolog_tail.
+infer_player_role, issue #315): TANK_TOOLS when the player has something
+that holds a boss, which is a taunt of theirs logged this session
+(*taunted*), a taunt or pull on a bar, a shield or an ice staff;
+TANK_ARMOR when all it shows is TANK_HEAVY_PIECES heavy pieces or more;
+NO_TANK_SIGN when it shows neither.
+
+None when the log does not hold enough of the build to say there is no
+sign: no gear (the empty-gear trap of issue #49, where no shield would
+be read from nothing), no bars (a member the game was not holding, a
+character whose build is not in the log yet), or a main-hand weapon the
+bundled table does not know, which could be an ice staff. A tool that
+is there counts whatever else is missing, so the three gates are asked
+only once no tool was found. They are the gates of the question whether
+a player is a tank (structural_findings), which is put to the builds
+this reads as TANK_ARMOR.
+
+The armor has no such gate: a piece whose weight the bundled table does
+not know is not counted heavy, and does not make the build one that
+cannot say. The review of pull request #318 asked for the gate (None
+where the unknown pieces could bring the heavy ones to
+TANK_HEAVY_PIECES), and it was built and replayed over the 423 split
+logs of 12 January to 6 December 2026. The table lacked an armor piece
+in 58 of 72,659 PLAYER_INFO lines, two item ids on three players of two
+logs: the Soul-Shriven Shirt and Sandals, the clothes a new character
+starts in. In 24 lines the piece could have been the fifth: one player
+in four heavy pieces and the sandals, whom the gate made a tank again
+in all 23 fights of the log and asked "Is this a tank?", as before
+issue #315. Sandals are not heavy, so the gate's one catch was wrong,
+and without it that player reads as a damage dealer in four heavy
+pieces. The odds point the same way for a set newer than the table: of
+the 2,317 player-fights with health the largest pool and no tool,
+1,906 had under five heavy pieces. What is given up is a tank in five
+heavy pieces of such a set with none of the tools, who reads as a
+damage dealer until the table knows the set. The weapon's gate stays:
+an ice staff is a tool by itself, and no line in the logs held a main
+hand the table lacks.
 
 ### src/pools.py
 
@@ -526,7 +656,10 @@ A player's pools without the ultimates that swell them (engine side, no Qt).
 
 Design: a player's max health, magicka and stamina are the highest values
 their own BEGIN_CAST lines carry in the fight, and the role is read from the
-largest (``esolog_tail.infer_player_role``): health a tank. Two ultimates
+largest (``esolog_tail.infer_player_role``): health a tank, at the time of
+this note on the pool alone and since issue #315 only with a tank's tool or
+armor in the build, so the roles and questions counted below are of the
+rule as it was. The pools a row shows are still read this way. Two ultimates
 turn the caster into something else for about twenty seconds and raise the
 pools while they last. Bone Goliath (Necromancer) adds 30,000 max health by
 its tooltip, and Blood Scion (Vampire) 10,000 to each of the three. One cast
@@ -1160,12 +1293,13 @@ October 2026):
   the penetration casters and the death recaps.
 - So the log's name for a companion is never used. Every companion, the
   logging player's own included, is "<owner>'s Companion" (shown_name;
-  Chris, 2026-10-29): the owner's handle, or ``anon`` for an owner the log
-  gave no handle, however many anonymous players there are, and for a
-  companion whose owner is not known yet. The name follows the owner: it
-  is set when the owner is (CombatEncounter.name_companions), and again
-  when an anonymous owner is named on joining the group (presence.py,
-  rule 6). The Hide names mask hides the owner part as it hides the
+  Chris, 2026-10-29): the owner's handle; for an owner the log gave no
+  handle, the name they read by, ``anon`` or their lettered ``anon-a``
+  (anon_names, issue #308); and ``anon`` for a companion whose owner is
+  not known yet. The name follows the owner: it is set when the owner is
+  (CombatEncounter.name_companions), and again when an anonymous owner is
+  named on joining the group (presence.py, rule 6) or first reads with
+  their letter. The Hide names mask hides the owner part as it hides the
   owner's own name (gui.name_mask).
 - A companion gets a new unit id every time it is summoned again (after a
   death, a zone change, a dismissal): four unit ids for one Isobel in a
@@ -1377,6 +1511,129 @@ anyone; that, the row of one whose first hit comes after END_COMBAT while
 the group fights on, and the rates of one the game picks up part-way
 through a fight are issue #311.
 
+## Anonymous members told apart by a letter
+
+### src/anon_names.py
+
+*[src/anon_names.py:1](../src/anon_names.py#L1)*
+
+Letters for the players the log gives no name (issue #308): anon-a, anon-b.
+
+Design: a player the log adds with neither a name nor a handle is ``anon``
+in every part of the app, and a group often has several, who all read the
+same. An anonymous member of the logging player's group is told from the
+others by a letter, ``anon-a``, ``anon-b``, that stays theirs for the
+logging session, so one of them can be followed from the fight table to a
+death, the DPS graph, the positions window and a copied fight.
+
+What the log gives (surveyed 2026-12-06 over the 405 distinct split logs
+and two full logs of 59 logging sessions):
+
+- 4,718 UNIT_ADDED lines of a PLAYER with no name and no handle, in 308 of
+  the logs. Every one has character id 0, and none a playerPerSessionId of
+  0. 989 of them are grouped with the logging player
+  (isGroupedWithLocalPlayer); the rest are strangers nearby, up to 86 in
+  one visit to a zone.
+- The playerPerSessionId is the player's for the whole BEGIN_LOG session,
+  in every zone, while unit ids are handed out afresh in each. In the full
+  logs no handle was added under two of them and none of them had two
+  handles (640 named players); no anonymous one changed its class or race
+  (408 in the full logs, every one in the splits); and 35 of the 99
+  anonymous group members were seen grouped in a second zone. So the id
+  says who an anonymous player is from zone to zone, which their unit id
+  cannot. A new BEGIN_LOG numbers the players anew, and nothing ties an
+  anonymous player to who they were before it.
+- Replayed, the 303 of those logs with a fight hold 6,051 fights: 4,084
+  with an anonymous row, 2,629 with two or more, and 666 with two of one
+  role and class, which no page could tell apart. Each of the 11,221
+  anonymous rows is of a player the log showed grouped. A session never
+  had more than 11 anonymous players with a row, a fight never more than
+  10.
+- No UNIT_CHANGED named an anonymous player (588 of them on one); the
+  engine still takes the name when one does (presence.py, rule 6), and the
+  player then reads as their handle.
+- 34 of 1,014 anonymous group members (counted per visit to a zone) came
+  back on a new unit id in the zone, one of them while a combat ran. They
+  have their letter again, and a row of their own from their next pull,
+  when the game writes their build under the new unit id; in a fight they
+  come back during, the row they left stays greyed and a death of theirs
+  has their letter and no row. A named player's rows are joined by the
+  character id (presence.py, rule 3), which an anonymous player has none
+  of. Joining theirs by the per-session id is left for later.
+
+The rules (the maintainer's answers of 2026-12-06 to the six questions of
+the issue, and two choices made here):
+
+- Who. A player with no name and no handle whom the log shows grouped with
+  the logging player, on their UNIT_ADDED or a later UNIT_CHANGED. A
+  stranger stays ``anon``: letters in the order of every anonymous player
+  seen would have made a group's own members anon-bk after a city.
+- Which letter. The next one free when the log first shows them grouped:
+  a to z, then aa, ab and on, as a spreadsheet names its columns. It is
+  kept by the playerPerSessionId, so a member who leaves and comes back,
+  or goes on to the next zone, has the same one; and it is never given to
+  another player in the session, the member it was for having left or been
+  named (a choice made here: a letter that moved would say two players
+  were one).
+- For how long. The logging session: a BEGIN_LOG starts the letters again
+  at a. A split log is one logging session, so opened for review it gives
+  the letters the night gave. (The app started in the middle of a session
+  reads from the zone it finds, and can give other letters than a reading
+  from the session's start.)
+- One alone. While a session has shown one anonymous group member only,
+  they are plain ``anon``; from the second on, every one of them reads
+  with their letter, the first as anon-a, for the rest of the session.
+  Fights listed before that keep the name they had. So the letter is kept
+  from the start and shown from the second (AnonLetters.shown), and each
+  row and death carries the letter kept (``anon_letter``) whether it is
+  shown or not: the pages that follow a player from fight to fight, the
+  Instance tab's table, a run's time dead, the DPS graph's ticks, key an
+  anonymous member by the session and that letter (row_identity), through
+  the change of name and through the zones.
+- Companions. ``anon-a's Companion`` once the owner reads anon-a
+  (companions.shown_name): the rule of #145, the owner's shown name and
+  never the handle the log leaks, with the name the owner now has.
+- The role and class that follow ``anon`` where the name alone picks out
+  no one stay after a lettered name too: in a recap pasted elsewhere the
+  class tells a reader which of the group anon-a is.
+- Ticks in the positions window. A lettered member can be ticked; the tick
+  is kept for the logging session and never written to the settings, where
+  it would tick whoever is anon-a next time (gui.positions_ticks).
+- The Hide names mask leaves ``anon`` and a lettered name as they are:
+  neither names anyone.
+
+A name is tested with is_anon, never by equality with ANON.
+
+The name is read from the session's letters each time it is asked for
+(PlayerInfo.lettered_name), never kept on the player, so a row, a death
+and the positions window's units have it as it is when the fight is
+listed. A name written into a record as the lines pass, an event's or a
+cast's target, is the name at that moment: in the one fight of a session
+where the second member is first seen grouped part-way through, the first
+one's earlier events say ``anon``.
+
+What it changed (the same logs replayed through the engine before and
+after, 2026-12-06: 6,051 fights each, every one in both). With the
+lettered names read as ``anon`` each fight's entry is the same, but for
+two things a name decides:
+
+- A player's damage taken lists its sources by name, so two to six
+  anonymous players who each hit them were one source ``anon`` with their
+  hits added up (470 rows in 113 fights; Lightning Conduit in Kyne's
+  Aegis, which the log writes as one player's hit on another). Each is now
+  a source of their own, and added up again they are the old figure.
+- A list ordered by name where two entries tie puts them in another order
+  (59 more fights: the targets of a player's healing, the healers of
+  their damage taken).
+
+9,870 of the 11,221 anonymous rows read with a letter and 1,351 are their
+session's only anonymous member so far, plain ``anon`` with the letter
+kept. No row is without a letter, no fight has two rows of one letter or
+two of plain ``anon``, every death is named as its row, and of the 666
+fights with two anonymous rows of one role and class none has two alike
+any more. A session had at most 11 letters. One fight's events and casts
+name a member both ways, as said above.
+
 ## Builds: gear, weapon types, armor weights, mundus and food
 
 ### src/player_build.py
@@ -1504,7 +1761,7 @@ the bundled set data's by default (perfected_pairs).
 
 ### table_sets_worn
 
-*[src/pen_crit.py:433](../src/pen_crit.py#L433)*
+*[src/pen_crit.py:443](../src/pen_crit.py#L443)*
 
 [(set id, its table entry, [pieces on the front bar, on the back])]
 for the worn sets the offense table lists, in set id order.
@@ -1522,7 +1779,7 @@ which needs its count in perfected pieces, so it keeps them
 
 ### set_entries
 
-*[src/gui/fight_render.py:1469](../src/gui/fight_render.py#L1469)*
+*[src/gui/fight_render.py:1565](../src/gui/fight_render.py#L1565)*
 
 Design: Perfected and normal pieces on the gear line. The log gives
 a perfected set and its normal version two set ids and two names, but
@@ -1782,7 +2039,7 @@ Chance". The bundled file keeps UESP's text as it came.
 
 ### set_hovers
 
-*[src/gui/fight_render.py:1567](../src/gui/fight_render.py#L1567)*
+*[src/gui/fight_render.py:1663](../src/gui/fight_render.py#L1663)*
 
 Design: A set link's hover. What each set link of one player
 carries, by the set's name as the link shows it (a set worn in both
@@ -2408,6 +2665,11 @@ rule, player-fights / distinct characters in that survey:
   health-stacked DPS reads as a tank and a stamina-heavy fake tank as a
   DPS: 363 "tank" player-fights wore no heavy at all. The rule therefore
   asks for the DPS role and that the player has not taunted this session.
+  (Since issue #315 health as the largest pool is a tank's only with a
+  tank's tool or five heavy pieces, tank_sign; these figures are of the
+  role before that, and the rule now reaches the health-led damage dealers
+  in two to four heavy pieces, 108 player-fights of 63,066 in the logs of
+  that issue.)
 - **A weapon skill on a bar holding another weapon** (235 / 14 with the
   bar in use; Stampede left on a staff back bar is the commonest). The
   skill's line comes from the bundled weapon_skill_lines.json (UESP's
@@ -2530,7 +2792,7 @@ rule, player-fights / distinct characters in that survey:
   January to 5 December 2026: 9,495 fights once 231 duplicates are
   dropped, 61,837 player-fights with a build, 1,865 characters). The rule
   above states a fault in a tank; this one questions the role. The app
-  reads a tank from the health pool alone (infer_player_role), and of the
+  then read a tank from the health pool alone (infer_player_role), and of the
   13,259 player-fights that read as one, 9,981 had a taunt or pull on a
   bar, a shield or an ice staff, and a taunt logged, while 2,356 had none
   of the three: no taunt or pull on either bar, neither a shield nor an
@@ -2580,9 +2842,16 @@ rule, player-fights / distinct characters in that survey:
   of the 9,495 had a finding already). None of the 422 logs holds a PvP
   session (77 zones, no Cyrodiil, Imperial City or battleground), so what
   the rule does there is unmeasured; like the other rules that read a
-  role, it is not kept out of them. The lasting answer would be a role
-  that reads these signs itself; that changes every rule and figure that
-  asks for a role, and is the maintainer's to decide.
+  role, it is not kept out of them. The lasting answer was a role that
+  reads these signs itself, which the maintainer decided on 2026-12-06
+  (issue #315; tank_sign here and esolog_tail.infer_player_role, which
+  holds the measures): a player with health the largest pool and none of
+  the signs is a healer with a restoration staff and a damage dealer
+  without, unless they wear five heavy pieces or more, which keeps them a
+  tank. The question is now put to those players alone, and names the
+  armor: 178 of the 2,165 rows it was put to then, the others reading as
+  the damage dealers (1,583) and healers (413) the figures above say they
+  were. The figures above are of the role as it was.
 - **No food or drink at combat start** (issue #54; 535 player-fights, 3.6%,
   and 39 named characters in 91 split logs of September and October 2026
   with 1,681 fights and 14,895 player-fights, the maintainer's own character
@@ -2832,7 +3101,7 @@ pull tables, the weapon lines table. The checks themselves are code.
 
 ### BuildIssueTracker
 
-*[src/build_issues.py:1738](../src/build_issues.py#L1738)*
+*[src/build_issues.py:1818](../src/build_issues.py#L1818)*
 
 The rules judged over a logging session rather than a fight: the
 proc sets that never fire, a second copy of a group buff set or a
@@ -2844,7 +3113,7 @@ instead of counting twice. reset() at BEGIN_LOG.
 
 ### GroupBuffCredit
 
-*[src/build_issues.py:1263](../src/build_issues.py#L1263)*
+*[src/build_issues.py:1337](../src/build_issues.py#L1337)*
 
 Whose copy of a group buff set's buff each player had, over time
 (issue #172): the spans of GROUP_BUFF_EFFECT_IDS per (effect, source,
@@ -2895,6 +3164,127 @@ to UESP, which asks heavy users to go lightly, so do not loop it):
     python scripts/generate_weapon_skill_lines.py
 or from a reply already on disk, such as the one the esobuild export keeps:
     python scripts/generate_weapon_skill_lines.py --from build/esobuild-assets/sources/player_skills.json
+
+## Possible group issues: what a large group went without or doubled
+
+### src/group_issues.py
+
+*[src/group_issues.py:1](../src/group_issues.py#L1)*
+
+Possible group issues: what a large group's fight says the group went
+without, or doubled, shown behind an (i) after the fight's title in the
+fight pane and counted in the fight list's mark (engine side, no Qt).
+
+Asked for by the maintainer on 2026-12-06: an (i) for large groups with
+the things not present that would be expected, naming six: no Major
+Courage, a From the Brink slotted twice and who holds it, Enlivening
+Overflow slotted twice and who holds it, no Major Breach, no Infused
+Crusher, and more than two tanks (three being the norm in veteran
+Cloudrest). A player's (i) (build_issues) says what one build lacks; this
+one says what the group as a whole lacked, which no player's row can say.
+
+Measured by replaying the 423 split logs of 12 January to 6 December 2026
+through the engine (9,522 fights once 231 duplicates are dropped). Of the
+3,946 fights with five or more of the logging player's group in them,
+3,755 were veteran trials, 128 normal trials and 63 other content: Night
+Market and Opulent Ordeal, twelve-player content of no difficulty whose
+usual group is not known (Opulent Ordeal had three tanks in all nine of
+its fights), and four-player dungeons where a member was replaced
+mid-run. In normal trials the group's kit was often simply not brought
+(no Major Courage in 25 to 74% of the fights by length, no Crusher in 21
+to 74%), so a finding there would be a permanent note on every pick-up
+group, as the Minor Slayer rule found for normal difficulty (build_issues).
+So the rules judge a large group (effect_rules.group_size_class) in a
+veteran trial (TRIAL_ZONE_IDS) only.
+
+What the group put up is judged in boss fights of GROUP_MIN_S or more and
+not against the Trial dummy, which keeps a trial group's debuffs and
+buffs on itself (pen_crit): a trash pull is often over before the kit is
+up (no Major Breach in 21% of veteran trial trash fights under 10 s, 0.7%
+of boss fights over a minute), and the floor is the tank Breach rule's.
+That leaves 1,208 boss fights, in which:
+
+- **No Major Courage on the group** (89 fights, 24 logs). Major Courage
+  adds 430 Weapon and Spell Damage; Spell Power Cure and Vestment of
+  Olorime give it in a trial. A span of the buff's own id on a member of
+  the group clears it, the id the uptime strip's default row follows
+  (MAJOR_COURAGE_IDS), so this finding and the strip's red 0% row agree.
+  The game names six ids Major Courage. 109966 is the buff's own, written
+  whatever gives it; a set's buff is written again under the set's own id
+  (Spell Power Cure's 66902, and 109994, 137295 and 172867), which in the
+  423 logs was never up without 109966 (set_text says the same of the
+  sets). 120015, which the game's text gives a fixed 258, comes with no
+  caster, refreshed each second on one or two players through whole trial
+  fights, so it is no healer's buff to the group: counted on the strip it
+  lifted 80 fights' rows to about 100% (a Dreadsail Reef fight's 18%
+  among them) and cleared one red 0% row of 428, so neither the strip nor
+  this rule counts it. The fights without it cluster by group, not by
+  boss: one Hel Ra Citadel run had none in all 11 of its boss fights, a
+  Sanity's Edge run in all 8.
+- **No Major Breach on the enemies** (11 fights, 7 logs): any span on any
+  hostile, whoever applied it, clears it. A tank's own rule
+  (build_issues, no-tank-breach) asks the narrower question of the tanks.
+- **No Crusher on the enemies** (125 fights, 16 logs; two Halls of
+  Fabrication runs had none in all 39 and all 30 of their boss fights),
+  and **Crusher, but not from an Infused weapon** (15 fights, 4 logs):
+  Crusher was on the enemies, and every player who applied it carries
+  their Crushing glyphs on weapons of another trait (pen_crit.
+  crusher_weapons: Defending and Charged ice staves, a Defending dagger, a
+  healer's Powered restoration staff), so the debuff took 1,622 off the
+  target where an Infused glyph takes 2,108. Each caster is judged by
+  their strongest glyph's value (CRUSHER_INFUSED_VALUE), not its trait
+  alone: five pieces of Torug's Pact lift a glyph of another trait to
+  2,351, past an Infused one (no caster in the logs wore it). A caster
+  whose gear shows no Crushing glyph (2 fights), or Crusher from no named
+  source or from a unit outside the group's rows, whose glyph is not read
+  (33 fights; none of them would otherwise have the finding), leaves the
+  question open and
+  nothing is said.
+  Who applied it and with what is named. A tank's own Crusher, which
+  weapon it sits on and whether another player covers it, is issue #317's
+  rule on the tank; when a tank of the group has one of its findings
+  (TANK_CRUSHER_RULES), the not-Infused finding stays quiet, since the
+  tank's (i) already says to carry it Infused on the staff (the
+  maintainer's decision, 6 December 2026): 36 more fights would have
+  said it beside the tank's. The tank rules run first and put their
+  findings on the rows, which tank_says_crusher reads.
+
+Who the group is and what it slots is judged in every fight, since it
+does not change from pull to pull:
+
+- **A Champion Point star slotted twice** (1,734 fights in 112 logs:
+  Enlivening Overflow in 1,255, From the Brink in 803; three holders in 67
+  of those findings). Both
+  stars' per-player cooldown is shared by every holder (build_issues,
+  issue #172: of 282,366 Enlivening Overflow procs, 2 landed while another
+  holder's cooldown stood), so a second holder adds little. The holders
+  are named with their procs in the fight. The player rule of issue #172
+  stays: it flags the holder whose procs over the session fell well short
+  of an even share, which is the copy to change.
+- **More tanks than the trial takes** (49 fights, 6 logs): a tank is the
+  role 'T' and a taunt this session or this fight, as in the tank Breach
+  rule. Two is the usual, three in veteran Cloudrest, whose groups ran
+  three in 38 of 82 fights and two in 40. The third tanks found taunted
+  with Pierce Armor, Inner Rage, Runic Sunder or the Tormentor set, in
+  Kyne's Aegis, Lucent Citadel, Sanity's Edge and Dreadsail Reef.
+
+With these gates 1,875 of the 3,755 veteran trial fights carry a group
+finding, 1,626 of them a doubled star alone; 1,646 of the 1,875 had a
+player's finding already, so the fight list marks 229 fights it did not
+(counted with issue #315's tank reading, which took many players' "Is
+this a tank?" away).
+
+When the group fights on after END_COMBAT (waiting_hits), the findings
+stay as END_COMBAT judged them, as a player's build findings do (the
+maintainer's decision 6 there), and the procs named are counted over the
+fight's own time. Replaying 85 of the logs with the rebuild's findings
+taken instead changed no finding in 2,224 fights, only the procs named in
+5 (a Hel Ra Citadel Yokeda Kai kill's 53 to 85, over a long mop-up).
+The (i) and its popup name players by unit id ('who'), and the fight pane
+draws the names, so the Hide names mask covers them. What the group put
+up comes from the pen/crit tracker's fixed rules (Major Courage added to
+them for this), never from the uptime line's rules, which the reader can
+edit away.
 
 ## Tracked effects: the uptime line as rules anyone can paste
 
@@ -3140,7 +3530,7 @@ start to its death as forget_unit reported it, or the fight's end.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1104](../src/esolog_tail.py#L1104)*
+*[src/esolog_tail.py:1236](../src/esolog_tail.py#L1236)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group'), and the
@@ -3184,13 +3574,13 @@ here, so the next Save leaves it out of the file.
 
 ### Taunts
 
-*[src/esolog_tail.py:118](../src/esolog_tail.py#L118)*
+*[src/esolog_tail.py:122](../src/esolog_tail.py#L122)*
 
 The game puts one Taunt debuff on a taunted enemy whatever skill taunted, and writes a TAUNTED combat event that shares its cast tracking id with that skill's own cast and hits, which is how the skill is known: no list of taunt skills is needed, and a skill logged under another id (Destructive Clench with an ice staff is logged as Frost Clench) is matched to its bar slot by the icon the two share (mark_taunt_slots). The debuff's spans on each enemy give the uptime line's Taunt item through the default rule ``Taunt = 38254 on boss each`` (effect_rules): each boss's taunted share of its time in the fight, averaged over the bosses, the pack's mobs in a fight without a boss. Checked on 1,361 taunts in twelve logs of October 2026.
 
 ### mark_taunt_slots
 
-*[src/esolog_tail.py:457](../src/esolog_tail.py#L457)*
+*[src/esolog_tail.py:587](../src/esolog_tail.py#L587)*
 
 Put 'taunt': True on each bar slot the player taunted with: the slot
 whose ability id a taunt names, or, for a taunt logged under an id no
@@ -3274,7 +3664,7 @@ of the fight's largest, and a line here is all it takes.
 
 ### What counts as damage
 
-*[src/esolog_tail.py:135](../src/esolog_tail.py#L135)*
+*[src/esolog_tail.py:139](../src/esolog_tail.py#L139)*
 
 A hit on an enemy is written with one of several results, and the dps figures sum the hit value of these: DAMAGE and CRITICAL_DAMAGE (direct hits), DOT_TICK and DOT_TICK_CRITICAL (each tick of a damage-over-time effect), BLOCKED_DAMAGE (what got through a blocking enemy) and DAMAGE_SHIELDED (what an enemy's damage shield absorbed). That is the set Combat Metrics (LibCombat) sums for damage done, and matches ESO Logs, which counts absorbed damage as damage done. Not counted: IMMUNE (the log writes a hit value the target never took), REFLECTED, FALL_DAMAGE, and the overflow field (overkill past the target's remaining health; Combat Metrics drops it too). Until 0.9.2 only the two direct-hit results counted: measured on 29 of Chris's split logs (990 dungeon and arena fights, 34 trial fights) the ticks were 26% of all damage dealt, and the top player's dps in a boss fight of a minute or more was understated by a median 35% in dungeons and 52% in trials, up to 79%. Shield absorbs were 2% and blocked hits 0.2%.
 
@@ -3282,7 +3672,7 @@ A hit on an enemy is written with one of several results, and the dps figures su
 
 ### Dps time
 
-*[src/esolog_tail.py:158](../src/esolog_tail.py#L158)*
+*[src/esolog_tail.py:162](../src/esolog_tail.py#L162)*
 
 Every dps figure divides by the span of the hits it sums, first hit to last, floored at one second, and not by the fight time (BEGIN_COMBAT to END_COMBAT), because that is Combat Metrics' definition (LibCombat's dpstime) and the number players compare against. A player's dps is their damage over the span of their own hits, a boss figure the boss damage over the span of the hits on the bosses, the group's over the span of the group's. The fight time is still what the history line and header show; the header adds the group's dps time when it differs. The long form, with what Combat Metrics does about overkill, shields, pets and the breakdown by ability, is damage_stats' module docstring.
 
@@ -3445,12 +3835,15 @@ leaves, from its 230 px down to 100 px (scaled), each name elided there
 and whole in its hover. The legend is named Lines drawn, and the Show
 label is the mode's buddy, for a screen reader. The legend's ticks are
 kept by the player's handle where there is one, a companion by its name,
-which is its owner's handle and Companion (gui.fight_render), and an
-anonymous player by the zone and the unit id: the game keeps a player's
-unit id through an instance's pulls and gives it to another player in the
-next zone, so ticks kept by the id alone went to whoever had it there, and
-dropped at every pull they followed the anonymous players no further than
-the fight. The mode carries across fights, and the boss switch between
+which is its owner's handle and Companion (gui.fight_render), an
+anonymous member of the group by their logging session and the letter
+kept for them (anon_names, issue #308), which follow them from zone to
+zone, and any other anonymous player by the zone and the unit id: the game
+keeps a player's unit id through an instance's pulls and gives it to
+another player in the next zone, so ticks kept by the id alone went to
+whoever had it there, and dropped at every pull they followed the
+anonymous players no further than the fight. The mode carries across
+fights, and the boss switch between
 boss fights; a fight without boss damage hides and clears it. The chart's
 time axis takes a wider step than the timeline strip's for a long fight
 when its labels would run together: the chart is narrower in the tab than
@@ -3475,7 +3868,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:772](../src/esolog_tail.py#L772)*
+*[src/esolog_tail.py:902](../src/esolog_tail.py#L902)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -3498,7 +3891,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:919](../src/esolog_tail.py#L919)*
+*[src/esolog_tail.py:1051](../src/esolog_tail.py#L1051)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -3533,7 +3926,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5473](../src/esolog_tail.py#L5473)*
+*[src/esolog_tail.py:5742](../src/esolog_tail.py#L5742)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -4292,7 +4685,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3557](../src/esolog_tail.py#L3557)*
+*[src/esolog_tail.py:3735](../src/esolog_tail.py#L3735)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -4519,7 +4912,7 @@ the engine's rows (damage_kinds) stay one per id.
 
 ### healing_token_parts
 
-*[src/gui/fight_render.py:1004](../src/gui/fight_render.py#L1004)*
+*[src/gui/fight_render.py:1098](../src/gui/fight_render.py#L1098)*
 
 ('4.1k', '46%'), the healing done a second of the fight and the
 share of the group's, for a row that shows the healing token: a player
@@ -4963,7 +5356,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1790](../src/gui/main_window.py#L1790)*
+*[src/gui/main_window.py:1792](../src/gui/main_window.py#L1792)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -5006,9 +5399,10 @@ count, since the log keeps no recap of them. Each name links to that death
 on the player window's Deaths tab (death_render.recap_href), with a hover
 that says when and to what. A player the fight's table does not list (the
 pane's Also died) is listed like any other, with no role. A player the log
-gives no name, 'anon', has its row's class beside it, and in the time dead
-line its role too, as the opener's line has (fight_render): several anons
-would read as one.
+gives no name, 'anon' or with a letter 'anon-a' (anon_names), has its row's
+class beside it, and in the time dead line its role too, as the opener's
+line has (fight_render): several anons would read as one, and a letter
+alone does not say who of the group it is.
 
 How long one death kept the player down is known in two cases, and given
 only in those. A player's only death in the fight lasted their time dead
@@ -5108,10 +5502,15 @@ drawing. The page reads, from the top:
   dungeon's Misfortunes once: the run's, the same at every pull
   (misfortunes.py).
 - **Players**: everyone of the instance but the companions, each once,
-  told by handle across its fights, a player the log gives no name
-  ("anon") by unit id and class, as the run row's hover tells them apart:
-  the class keeps apart two that took one unit id in two logging sessions
-  of the instance. Not by role, which the engine guesses fight by fight (a
+  told by handle across its fights; a player the log gives no name by
+  their logging session and the letter kept for them (anon_names), which
+  follow an anonymous member of the group through the instance, the
+  change from "anon" to "anon-a" included, under the name their latest
+  fight gave; and one with no letter (a stranger, or a fight listed before
+  letters were kept) by unit id and class, as the run row's hover tells
+  them apart: the class keeps apart two that took one unit id in two
+  logging sessions of the instance. Not by role, which the engine guesses
+  fight by fight (a
   healer can read as a damage dealer on trash): role and class are the
   ones most of their fights read, the latest winning a tie. Pulls
   counts the pulls they were in; deaths and time dead count every fight,
@@ -5347,8 +5746,9 @@ alike there.
 
 Who changed keeps the reader's moment: the other mode's rows from the
 selected row's time on. The player picked carries to the next fight as
-the DPS graph's legend ticks do, by legend_key (the handle, or an
-anonymous player's zone and unit id): a fight without them shows everyone,
+the DPS graph's legend ticks do, by legend_key (the handle, an anonymous
+group member's session and letter, or another anonymous player's zone and
+unit id): a fight without them shows everyone,
 and the next fight with them picks them again. A jump from another view
 keeps the mode, but a death's Events link for another player than the one
 picked goes back to everyone, whose rows hold that death. The player
@@ -5737,7 +6137,7 @@ began; none in that folder did (the latest ended at 23:46).
 
 ### split_lines_html
 
-*[src/gui/fight_render.py:225](../src/gui/fight_render.py#L225)*
+*[src/gui/fight_render.py:235](../src/gui/fight_render.py#L235)*
 
 Design: the split logs beside a run (issue #194). The result strip
 of the fight that completed a run, and the Instance tab under its
@@ -5786,7 +6186,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1408](../src/gui/main_window.py#L1408)*
+*[src/gui/main_window.py:1410](../src/gui/main_window.py#L1410)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -5845,13 +6245,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3369](../src/gui/main_window.py#L3369)*
+*[src/gui/main_window.py:3377](../src/gui/main_window.py#L3377)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1229](../src/gui/main_window.py#L1229)*
+*[src/gui/main_window.py:1231](../src/gui/main_window.py#L1231)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -6276,7 +6676,9 @@ Ctrl+T, which ticks the selected unit from anywhere in the window, a
 modified key as the window's others are. Show's last item unticks every
 unit of the fight shown; names ticked in other fights stay. The window
 tells the main window of each change (ticks_changed), which saves it: the
-window holds no settings. With the trail off a ticked unit keeps its name
+window holds no settings. An anonymous group member with a letter (anon-a,
+#308) has a checkbox too; their tick is kept with the fight's logging
+session and is not among those saved. With the trail off a ticked unit keeps its name
 and its mark of its own. The canvas's description lists whose trails are
 drawn ('Trails: 1's, Lord Falgravn's and 3's last 10 s'), a player by
 number, never by name.
@@ -6725,6 +7127,14 @@ Falgravn is both in his fight). A player the log gives no name (the engine's
 'anon') and a unit with no name cannot be ticked: the name would tick
 others too.
 
+An anonymous group member with a letter (anon_names, issue #308) can be:
+anon-a is one player. The letter is theirs for the logging session only,
+so the tick is kept with the session's stamp, follows them through its
+zones and fights, and is never written to the settings, where it would
+tick whoever is anon-a another night (decided for #308). It lasts the app
+run. A fight listed while they were the session's only anonymous member
+names them 'anon', and there they have no checkbox.
+
 Which units. Players and bosses, the rows the table has; and any add the
 reader picks on the picture, which has a row while it is selected and
 keeps it once ticked. The log marks a boss and nothing between a boss and
@@ -6758,7 +7168,7 @@ the window.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2729](../src/gui/main_window.py#L2729)*
+*[src/gui/main_window.py:2737](../src/gui/main_window.py#L2737)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -7364,9 +7774,10 @@ entry's ``player_names``, every player unit the engine saw, rows or not:
 a player whose PLAYER_INFO never reached the log has no row in the table
 but still casts, heals and dies in the fight's other data (the review of
 2026-10-27 found the gap when the set was read from the rows alone).
-``anon`` (the engine's word for a player with neither handle nor name)
-and enemy names fall through, as no enemy, pet, set or ability name
-starts with ``@``. An entry with no local player at all hides every name,
+``anon`` (the engine's word for a player with neither handle nor name),
+an anonymous group member's lettered ``anon-a`` (anon_names) and enemy
+names fall through: neither names anyone, and no enemy, pet, set or
+ability name starts with ``@``. An entry with no local player at all hides every name,
 the safe direction.
 
 A companion is named after its owner, "<owner>'s Companion" (companions.py).

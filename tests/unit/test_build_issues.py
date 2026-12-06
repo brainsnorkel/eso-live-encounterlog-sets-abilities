@@ -1168,6 +1168,18 @@ class TestTankCrusher(unittest.TestCase):
         sword_and_board = {k: v for k, v in bare.items() if k != 'BACKUP_MAIN'}
         self.assertEqual(self._rule([self._row('t', sword_and_board)]), {})
 
+    def test_every_finding_is_one_the_group_finding_defers_to(self):
+        """The group's 'Crusher, but not from an Infused weapon' stays quiet
+        beside any of these (group_issues.TANK_CRUSHER_RULES): no rule id
+        this rule gives may be missing there."""
+        from group_issues import TANK_CRUSHER_RULES
+        gears = [self._gear('WEAPON_DECISIVE', 'ABSORB_MAGICKA'),  # no Crusher on the staff
+                 self._gear('WEAPON_DECISIVE'),  # Crusher on a staff not Infused
+                 self._gear('WEAPON_DECISIVE', 'ABSORB_MAGICKA', 'WEAPON_INFUSED', 'REDUCE_ARMOR')]
+        rules = {self._rule([self._row('t', gear)])['t']['rule'] for gear in gears}
+        self.assertEqual(rules, {'tank-crusher', 'tank-crusher-weapon'})
+        self.assertLessEqual(rules, TANK_CRUSHER_RULES)
+
 
 class TestFood(unittest.TestCase):
     TABLE = {'61257': {'kind': 'food', 'type': 'MAX_HEALTH_MAGICKA'},

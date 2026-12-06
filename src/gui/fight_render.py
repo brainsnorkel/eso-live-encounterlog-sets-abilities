@@ -40,6 +40,13 @@ hovering it lists the findings and clicking it opens a popup with each
 finding and the rule behind it (issues_html, which the build window shows
 too). A player without findings keeps a plain row.
 
+A large group's fight with a possible group issue (see group_issues: no
+Major Courage, Major Breach or Crusher, a doubled Champion Point star, more
+tanks than the trial takes) gets the same drawn (i) right after its title,
+a link to a popup of those findings (group_issues_html), each with the rule
+behind it and the players it names, under the Hide names mask; hovering it
+lists their titles. The fight list's mark and its hover count them too.
+
 A player's name is a link to their build window (see build_render): it looks
 like the plain bold name it replaces, and the fight view underlines it in the
 theme's link color while the pointer is over it. Their dps figure is the same
@@ -113,6 +120,7 @@ from anon_names import is_anon
 from eso_sets import likely_masteries, masteries_never_logged
 from fight_opener import PlayerName, opener_parts
 from gear_set_database import gear_set_db
+from group_issues import GROUP_ISSUES_TITLE, GROUP_KEY
 from gui.death_render import (
     FIGHT_DEATHS_HREF,
     FIGHT_POSITIONS_HREF,
@@ -305,6 +313,9 @@ HEAL_TOKEN_SHARE = 10.0
 # estimated as 1.3 em, Segoe UI's
 ISSUES_GLYPH = "issues"
 ISSUES_GLYPH_LINE = 1.3
+# The same (i) after a fight's title, for the group's findings (group_issues)
+GROUP_ISSUES_ALT = "possible group issues"
+TITLE_SCALE = 1.3  # the fight's title against the pane's font
 # What a screen reader says for each glyph (its alt text; FightView reads
 # alt text out in place of the image, issue #77)
 GLYPH_ALT = {GRAPH_GLYPH: "DPS graph", BREAKDOWN_GLYPH: "damage breakdown",
@@ -419,12 +430,15 @@ def glyph_px(base_pt: float) -> int:
     return max(8, round(float(base_pt) * 96 / 72 * 1.1))
 
 
-def glyph_html(kind: str, color: str, px: int, align: str = "middle") -> str:
+def glyph_html(kind: str, color: str, px: int, align: str = "middle",
+               alt: Optional[str] = None) -> str:
     """The <img> of a link glyph (see gui.glyphs) in *color* ('#rrggbb'),
     *px* pixels square, aligned on its line by *align* (a CSS
-    vertical-align Qt knows)."""
+    vertical-align Qt knows); *alt* says what it is when GLYPH_ALT's word
+    for the kind does not (the group's (i))."""
+    alt = GLYPH_ALT.get(kind, "") if alt is None else alt
     return (f'<img src="{GLYPH_SCHEME}:{kind}?color={color.lstrip("#")}&amp;px={px}" '
-            f'alt="{GLYPH_ALT.get(kind, "")}" style="vertical-align:{align}">')
+            f'alt="{html.escape(alt, quote=True)}" style="vertical-align:{align}">')
 
 
 def issues_glyph_px(base_pt: float, line_px: int = 0) -> int:
@@ -446,10 +460,15 @@ def issues_cue_html(unit_id, color: str, base_pt: float, line_px: int = 0) -> st
     image on half the x-height above the baseline, which pushes an image as
     tall as the line 2 px below it and makes every marked row taller. A
     top-aligned image no taller than the line leaves the line alone, and
-    its ring then sits centred on the capitals of the name beside it."""
+    its ring then sits centred on the capitals of the name beside it.
+
+    With *unit_id* GROUP_KEY it is the group's mark after the fight's
+    title, a link to the group's findings (group_issues)."""
+    alt = GROUP_ISSUES_ALT if str(unit_id) == GROUP_KEY else None
     return (f'<a href="{html.escape(issues_href(unit_id), quote=True)}" '
             f'style="text-decoration:none">'
-            f'{glyph_html(ISSUES_GLYPH, color, issues_glyph_px(base_pt, line_px), "top")}</a>')
+            f'{glyph_html(ISSUES_GLYPH, color, issues_glyph_px(base_pt, line_px), "top", alt)}'
+            f'</a>')
 
 
 def damage_href(unit_id) -> str:
@@ -526,18 +545,26 @@ def issues_unit_from_href(href: str) -> Optional[str]:
     return None
 
 
+def group_issues_of(entry) -> list:
+    """The fight's possible group issues (group_issues); [] for none, and
+    for an entry built before them."""
+    return list(getattr(entry, "group_issues", None) or [])
+
+
 def issues_tooltips(entry) -> dict:
     """Hover text per (i): the findings' titles, and that a click gives the
-    rules behind them (see build_issues)."""
+    rules behind them (see build_issues); the group's (i) after the title
+    the same for the group's findings (group_issues)."""
     e = html.escape
     tips = {}
-    for p in entry.players:
-        unit_id = str(p.get("unit_id", ""))
-        findings = p.get("build_issues") or []
-        if unit_id and findings:
+    targets = [(str(p.get("unit_id", "")), ISSUES_TITLE, p.get("build_issues") or [])
+               for p in entry.players]
+    targets.append((GROUP_KEY, GROUP_ISSUES_TITLE, group_issues_of(entry)))
+    for key, heading, findings in targets:
+        if key and findings:
             titles = "<br>".join(f"• {e(str(f.get('title', '')))}" for f in findings)
-            tips[issues_href(unit_id)] = (
-                f"<b>{ISSUES_TITLE}</b><br>{titles}<br>"
+            tips[issues_href(key)] = (
+                f"<b>{heading}</b><br>{titles}<br>"
                 f"<span style='font-size:85%'>Click for the rules behind them</span>")
     return tips
 
@@ -616,9 +643,15 @@ def fight_issues_tooltip(entry, names=None) -> str:
     name and the class text their row shows ('NB +Herald of the Tome'),
     with the findings' titles under it; then where the rules are. '' for a
     fight without one. *names*: the Hide names mask (gui.name_mask), whose
-    text form is all a tooltip can show."""
+    text form is all a tooltip can show. The group's findings, when it has
+    any (group_issues), come first under their own heading."""
     names = names or NO_MASK
     e = html.escape
+    group = group_issues_of(entry)
+    head = ""
+    if group:
+        titles = "".join(f"<br>&nbsp;&nbsp;• {e(str(f.get('title', '')))}" for f in group)
+        head = f"<b>{GROUP_ISSUES_TITLE}</b>{titles}"
     blocks = []
     for p in entry.players:
         findings = p.get("build_issues") or []
@@ -631,22 +664,35 @@ def fight_issues_tooltip(entry, names=None) -> str:
             label += f" · {e(build)}"
         titles = "".join(f"<br>&nbsp;&nbsp;• {e(str(f.get('title', '')))}" for f in findings)
         blocks.append(f"<br><b>{label}</b>{titles}")
-    if not blocks:
+    if not blocks and not head:
         return ""
-    return (f"<b>{ISSUES_TITLE}</b>{''.join(blocks)}<br>"
-            f"<span style='font-size:85%'>Select the fight and click a player's "
-            f"{ISSUES_CUE} for the rules behind them</span>")
+    if not blocks:
+        where = f"the {ISSUES_CUE} after its title"
+    elif not head:
+        where = f"a player's {ISSUES_CUE}"
+    else:
+        where = f"the {ISSUES_CUE} after its title or a player's"
+    players = f"<b>{ISSUES_TITLE}</b>{''.join(blocks)}" if blocks else ""
+    return (f"{head}{'<br>' if head and players else ''}{players}<br>"
+            f"<span style='font-size:85%'>Select the fight and click {where} "
+            f"for the rules behind them</span>")
 
 
 def issues_description(entry) -> str:
     """'Possible build issues: 2 players' for a fight with flagged players,
     '' for one without: what a screen reader hears for the fight list's
-    (i), which it would otherwise read as a letter. No names, so Hide names
-    has nothing in it to hide."""
+    (i), which it would otherwise read as a letter. A fight with possible
+    group issues says so first ('Possible group issues: 2; possible build
+    issues: 1 player'). No names, so Hide names has nothing in it to hide."""
+    parts = []
+    group = len(group_issues_of(entry))
+    if group:
+        parts.append(f"{GROUP_ISSUES_TITLE}: {group}")
     count = sum(1 for p in entry.players if p.get("build_issues"))
-    if not count:
-        return ""
-    return f"{ISSUES_TITLE}: {count} player{'' if count == 1 else 's'}"
+    if count:
+        title = ISSUES_TITLE if not parts else ISSUES_TITLE.lower()
+        parts.append(f"{title}: {count} player{'' if count == 1 else 's'}")
+    return "; ".join(parts)
 
 
 def misfortunes_text(entry) -> str:
@@ -744,18 +790,64 @@ def issues_html(p, dark: bool = False, set_links=None, links=None,
             if url:
                 extras.append(f'<a href="{e(url, quote=True)}" style="color:{theme["link"]}">'
                               f'{e(name)} on ESO-Hub</a>')
-        star, star_url = str(finding.get("star") or ""), str(finding.get("star_url") or "")
-        if star and star_url:
-            extras.append(f'<a href="{e(star_url, quote=True)}" style="color:{theme["link"]}">'
-                          f'{e(star)} on ESO-Hub</a>')
-        extra = (f"<br><span style='font-size:{base_pt * 0.85:.2f}pt'>"
-                 f"{' · '.join(extras)}</span>" if extras else "")
-        rows.append(
-            f"<tr><td valign='top' style='color:{theme['link']}'>{ISSUES_CUE}</td>"
+        rows.append(_finding_row(finding, theme, extras, base_pt))
+    return (f"<p style='margin:6px 0 2px 0'><b>{ISSUES_TITLE}</b></p>"
+            f"<table cellpadding='2' cellspacing='0'>{''.join(rows)}</table>")
+
+
+def _finding_row(finding: dict, theme: dict, extras: list, base_pt: float,
+                 who: str = "") -> str:
+    """One finding of a player's or the group's as a table row: the (i),
+    the title in bold over the rule behind it, then *who* (HTML: the
+    players it names) and the links in *extras* with the Champion Point
+    star's ESO-Hub page the finding carries ('star_url')."""
+    e = html.escape
+    extras = list(extras)
+    star, star_url = str(finding.get("star") or ""), str(finding.get("star_url") or "")
+    if star and star_url:
+        extras.append(f'<a href="{e(star_url, quote=True)}" style="color:{theme["link"]}">'
+                      f'{e(star)} on ESO-Hub</a>')
+    small = f"font-size:{base_pt * 0.85:.2f}pt"
+    who_html = f"<br><span style='{small}'>{who}</span>" if who else ""
+    extra = f"<br><span style='{small}'>{' · '.join(extras)}</span>" if extras else ""
+    return (f"<tr><td valign='top' style='color:{theme['link']}'>{ISSUES_CUE}</td>"
             f"<td style='padding-bottom:6px'><b>{e(str(finding.get('title', '')))}</b><br>"
             f"<span style='color:{theme['detail']}'>{e(str(finding.get('detail', '')))}</span>"
-            f"{extra}</td></tr>")
-    return (f"<p style='margin:6px 0 2px 0'><b>{ISSUES_TITLE}</b></p>"
+            f"{who_html}{extra}</td></tr>")
+
+
+def group_who_text(entry, finding: dict, names=None) -> str:
+    """'Slotted by @Ayla (4 procs), @Brin (0 procs)': the players a group
+    finding names (group_issues), each by the name their row shows under
+    the Hide names mask *names* in its text form (a popup or a copy cannot
+    show the pixelated stand-in), with the finding's note on them; '' when
+    it names nobody."""
+    names = names or NO_MASK
+    rows = {str(p.get("unit_id", "")): p for p in entry.players}
+    parts = []
+    for key, note in finding.get("who") or []:
+        row = rows.get(str(key))
+        name = names.text(_join(row.get("name", ""))) if row else "a player with no row"
+        parts.append(f"{name} ({note})" if note else name)
+    if not parts:
+        return ""
+    label = str(finding.get("who_label") or "")
+    return f"{label} {', '.join(parts)}" if label else ", ".join(parts)
+
+
+def group_issues_html(entry, dark: bool = False, names=None, base_pt: float = 9.0) -> str:
+    """The fight's possible group issues as HTML (group_issues): the
+    heading, then each finding's title in bold over the rule behind it and
+    the players it names (group_who_text). '' for a fight without any.
+    Shown in the popup of the (i) after the fight's title."""
+    findings = group_issues_of(entry)
+    if not findings:
+        return ""
+    theme = _theme(dark)
+    rows = [_finding_row(finding, theme, [], base_pt,
+                         html.escape(group_who_text(entry, finding, names)))
+            for finding in findings]
+    return (f"<p style='margin:6px 0 2px 0'><b>{GROUP_ISSUES_TITLE}</b></p>"
             f"<table cellpadding='2' cellspacing='0'>{''.join(rows)}</table>")
 
 
@@ -1205,7 +1297,8 @@ def summary_line(entry, death_cue: bool = False, issue_cue: bool = False,
 
     death_cue: mark a fight in which a player died with DEATH_CUE after the
     boss or mob name; issue_cue: mark a fight in which a player's build has
-    a possible issue (build_issues) with ISSUES_LIST_CUE after that. The
+    a possible issue (build_issues), or the group has (group_issues), with
+    ISSUES_LIST_CUE after that. The
     history list asks for both; the clipboard copy, which is read without
     the app's legend, does not. zone=False leaves the zone out, for the
     history list, whose block header names it (gui.fight_list). The
@@ -1225,7 +1318,8 @@ def summary_line(entry, death_cue: bool = False, issue_cue: bool = False,
     parts.append(str(entry.timestamp))
     if death_cue and entry.deaths:
         parts[0] = f"{parts[0]} {DEATH_CUE}"
-    if issue_cue and any(p.get("build_issues") for p in entry.players):
+    if issue_cue and (group_issues_of(entry)
+                      or any(p.get("build_issues") for p in entry.players)):
         parts[0] = f"{parts[0]} {ISSUES_LIST_CUE}"
     return " · ".join(parts)
 
@@ -1792,12 +1886,20 @@ def render_html(entry, detailed: bool, dark: bool = False,
             f"<tr><td><b>{e(result_text(result))}</b>{_banner_links(entry, theme)}"
             f"{''.join('<br>' + line for line in split_lines_html(split_files, theme, hide_paths))}"
             f"</td></tr></table>")
+    # A large group's possible group issues (group_issues): the players'
+    # (i) after the title, as tall as the title's line, which is 1.3 times
+    # the pane's
+    group_cue = ""
+    if group_issues_of(entry):
+        group_cue = "&nbsp;" + issues_cue_html(
+            GROUP_KEY, theme["link"], base_pt * TITLE_SCALE,
+            round(line_px * TITLE_SCALE) if line_px else 0)
     # Not an <h3>: Qt would scale the nested stats by the heading's size
     # adjustment on top of their point size
     parts += [
         f"<p style='margin:0'>"
-        f"<span style='font-size:{base_pt * 1.3:.2f}pt;font-weight:bold'>{title}</span>"
-        f"&nbsp;&nbsp; <span style='color:{muted}'>{stats}</span></p>",
+        f"<span style='font-size:{base_pt * TITLE_SCALE:.2f}pt;font-weight:bold'>{title}</span>"
+        f"{group_cue}&nbsp;&nbsp; <span style='color:{muted}'>{stats}</span></p>",
     ]
     # The pull against the earlier kills of its boss (fight_index)
     if history:

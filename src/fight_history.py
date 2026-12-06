@@ -15,7 +15,7 @@ class FightHistoryEntry:
                  'death_recaps', 'tracked', 'dps_time_s', 'boss_dps_time_s',
                  'damage_series', 'pen_crit', 'player_names', 'misfortunes',
                  'zone_id', 'difficulty', 'pull', 'time_dead', 'banner_path', 'game_version',
-                 'session_stamp', 'locator', 'events', 'casts', 'healing']
+                 'session_stamp', 'locator', 'events', 'casts', 'healing', 'group_issues']
 
     def __init__(self):
         self.timestamp = ""
@@ -151,6 +151,11 @@ class FightHistoryEntry:
         # and the abilities (healing_sources.summary); None on an entry
         # built without it
         self.healing = None
+        # What a large group's fight went without or doubled, behind the
+        # (i) after the fight's title: one dict per finding with rule,
+        # title, detail and who ([[unit id, note], ...]), see group_issues;
+        # [] for a fight without any
+        self.group_issues = []
 
 
 class FightHistory:
