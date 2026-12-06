@@ -25,7 +25,8 @@ Two reports, by the game version each logging session's BEGIN_LOG names:
 2. **Fires**: every ability id the app depends on (the default tracked
    effects, the penetration and critical damage rules, the build-issue
    rules' ids and sets, class passives and mastery effects, werewolf,
-   companion and Fatecarver ids, the cast kinds' ids) and the companions'
+   Bone Goliath and Blood Scion effects (pools.py), companion and
+   Fatecarver ids, the cast kinds' ids) and the companions'
    and boss-flag adds' monster ids, with the sessions of each version it
    appeared in (an effect, a hit, a cast, a PLAYER_INFO line, a unit). An id
    that appeared on the previous version and in none of the newest
@@ -66,6 +67,7 @@ import casts
 import companions
 import data_staleness
 import pen_crit
+import pools
 import resources
 import werewolf
 from ability_icons import icon_stem
@@ -120,6 +122,7 @@ def tracked_groups() -> tuple:
         pass
     groups += [
         ("Werewolf", "ability", werewolf.CAST_IDS | werewolf.EFFECT_IDS),
+        ("Pools: Bone Goliath and Blood Scion", "ability", pools.FORM_EFFECTS),
         ("Companion ultimates", "ability", set(companions.ULTIMATES)),
         ("Companions", "monster", set(companions.COMPANION_MONSTER_IDS)),
         ("Fatecarver channel", "ability", set(casts.CHANNEL_EFFECTS) | set(resources.CHANNEL_TICKS)),
