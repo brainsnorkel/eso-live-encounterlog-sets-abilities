@@ -154,7 +154,11 @@ rule, player-fights / distinct characters in that survey:
   left 1,795 asked among five or more of the group and 422 among two to
   four. Health the largest pool, as the finding says: the role also comes
   from slotted abilities when the pools are level or were never read (1
-  row, its pools unread). And no main-hand weapon the bundled table does
+  row, its pools unread). The pool is the player's own: a cast made in a
+  Bone Goliath or a Blood Scion carries the ultimate's health and is left
+  out (pools.py, issue #313). That came after this rule and took 54 of
+  the 2,217 rows, damage dealers all, leaving 2,163; the other figures
+  here are of the 2,217. And no main-hand weapon the bundled table does
   not know (_unread_weapon), since it could be an ice staff; no row here.
   A build the log wrote with no gear is not judged either (the empty-gear
   trap of issue #49: no shield would be read from nothing; 33 rows that
