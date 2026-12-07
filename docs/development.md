@@ -103,7 +103,19 @@ python -m pytest
 - Every test begins with no modifier key held (`modifiers_let_go` in `tests/conftest.py`, issue #330). Qt keeps the modifiers named by the last key or mouse event for the whole app, so after `QTest.keyClick(widget, key, Qt.ShiftModifier)` Shift stays held, and the app reads that record (the positions window's step buttons do). The conftest lets go of what a test before, or a class's or module's set-up, left held. A test that needs a modifier held sends its own event.
 - With `pip install pytest` alone, the tests of the scripts that read the LibSets workbook are skipped: they need `openpyxl`, from `requirements-build.txt`, which CI installs with `requirements.txt`.
 - `tests/integration/test_engine_golden.py` replays `tests/fixtures/golden_fight.log` and compares the fights and split files with `golden_fight_expected.json`. After a change that is meant to alter results, regenerate the expected file with `UPDATE_GOLDENS=1 python -m pytest tests/integration/test_engine_golden.py` and review its diff.
-- CI runs the suite, about 3,600 tests, on Python 3.14 on Windows, Linux and macOS.
+- CI runs the suite, about 3,600 tests, on Python 3.14 on Windows, Linux and macOS, in one process.
+- The suite takes about a minute in one process. To spread it over several cores, which is optional:
+  ```cmd
+  pip install "pytest-xdist>=3.8"
+  python -m pytest -n 4 --dist loadfile
+  ```
+  - Measured in December 2026 on a machine with 24 logical cores, on Python 3.13 and 3.14 with `pytest-xdist` 3.8.0: 58 to 59 s in one process, 16 to 17 s with four workers. More workers gained less than a second.
+  - Do not use a `pytest-xdist` older than 3.6.1. Before it a worker could run tests off its main thread, which the GUI tests and the conftest's rules cannot take.
+  - Keep `--dist loadfile`. It gives each test file to one worker, which runs the file's tests one after another in their usual order. Without it a class's tests are split between workers: its `setUpClass` runs in each, and tests of one file run at the same moment in different processes.
+  - Each worker is a process of its own, with its own `QApplication` and its own folder under pytest's temporary root, so the rules above hold in each. What is outside the processes is shared between them: the system's temporary folder and, on Windows, the registry value the auto-start tests write.
+  - A parallel pass does not show that the suite passes in CI's order. Before opening a pull request, run the whole suite once in one process, as CI does.
+  - A test that passes one way and fails the other was helped or broken by a test that ran before it in one of the two orders. A failure that comes and goes between parallel runs may instead be a wait that ran out on a busy machine.
+  - `pytest-xdist` is not in a requirements file, and CI does not use it.
 
 ## Replay check
 
