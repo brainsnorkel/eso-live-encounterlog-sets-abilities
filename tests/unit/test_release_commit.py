@@ -89,6 +89,12 @@ def _make_repo(repo: Path):
     _git(repo, 'config', 'user.name', 'Test')
     _git(repo, 'config', 'user.email', 'test@example.invalid')
     _git(repo, 'config', 'core.autocrlf', 'false')
+    # No tidying after a commit: git starts it in the background, and its
+    # objects/maintenance.lock came and went under a copy of this
+    # repository on the macOS runner, which failed the copy. The copies
+    # carry the setting, so nothing is tidying one as its folder is removed
+    _git(repo, 'config', 'maintenance.auto', 'false')
+    _git(repo, 'config', 'gc.auto', '0')
     _git(repo, 'checkout', '-q', '-b', 'main')
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-q', '-m', 'start')
