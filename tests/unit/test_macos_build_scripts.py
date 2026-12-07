@@ -108,13 +108,24 @@ class TestSmokeVerdict(unittest.TestCase):
         self.assertIn("logged a crash", problem)
         self.assertIn("Traceback", report)
 
+    def _until_up_then_the_scripts_own_wait(self, process, seconds):
+        """_until_up, then the script's own wait, which runs out on a
+        stand-in that stays up."""
+        self._until_up(process, seconds)
+        smoke_macos.wait_out(process, 0.05)
+
     def test_an_app_that_never_writes_its_crash_log_fails(self):
-        # Up, but Python's start-up was never reached (a hung bootloader).
-        # Nothing has to be written in time, so the wait is short; it is
-        # the script's own wait, running out
-        problem, report = self._run('time.sleep(60)', seconds=0.2)
+        # Up, but with no crash.log (a hung bootloader never reaches
+        # Python's start-up). The stand-in is ended only once it is up.
+        # Ended 0.2 s after it was started, a Python that starts through a
+        # launcher (a virtual environment on Windows) could lose the
+        # launcher and keep the interpreter, which held the output file
+        # open, and the test's folder could not be removed: one run in 96
+        # on a busy machine
+        problem, report = self._run('stay_up()', wait=self._until_up_then_the_scripts_own_wait)
         self.assertIn("no crash.log", problem)
         self.assertIn("(none)", report)
+        self.assertIn("still running after 5 s: True", report)
 
     def test_the_verdict(self):
         verdict = smoke_macos.verdict
