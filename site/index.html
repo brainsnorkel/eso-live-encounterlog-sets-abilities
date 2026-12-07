@@ -159,6 +159,16 @@ figcaption { font-size: 0.95rem; color: var(--muted); padding: 10px 16px; border
 }
 .steps h3 { margin-top: 2px; }
 
+/* ---- research ---------------------------------------------------------- */
+.papers { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: 16px; }
+.papers li {
+  padding: 18px 20px 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.papers p { max-width: 46rem; }
+
 /* ---- footer ------------------------------------------------------------ */
 footer { margin-top: 3.5rem; padding: 28px 0 44px; border-top: 1px solid var(--line); font-size: 0.92rem; color: var(--muted); }
 footer p { max-width: 60rem; }
@@ -365,6 +375,18 @@ footer nav a { margin-right: 18px; }
       <p>Start the app before or during play; it finds the log on its own. The status bar's <strong>Last entry</strong> turns green while the log is being written, and each fight appears as combat ends. The <a href="https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities/blob/main/docs/user-guide.md#first-run">user guide</a> takes it from there.</p>
     </li>
   </ol>
+</section>
+
+<section id="research">
+  <h2>Research</h2>
+  <p class="muted">What the project has measured in real encounter logs, written up with its method and its limits.</p>
+  <ul class="papers">
+    <li>
+      <h3><a href="research/group-buff-values/">Which group buffs and debuffs are worth most?</a></h3>
+      <p>Major Breach, Major Courage and a critical damage buff are said to be the best value a group can bring. This working paper tests that rule against 406 encounter logs from 2026, hit against hit. It ends with what a group should prioritise, by each effect's real-world effect on boss DPS, and what the logs show of the cost of bringing it. It is a pilot and has not been peer reviewed; its method and its limits are set out in full.</p>
+      <p class="also">Also as a <a href="research/group-buff-values/group-buff-values.pdf">PDF</a>. Questions and corrections are welcome on <a href="https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities/issues/335">issue #335</a>.</p>
+    </li>
+  </ul>
 </section>
 
 <footer>
