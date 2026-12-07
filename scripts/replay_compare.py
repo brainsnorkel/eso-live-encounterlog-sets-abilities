@@ -43,10 +43,12 @@ The cache
     A replay is kept under a key of everything it read: every file of the
     side's src/ and data/, the Python version, the machine's time zone,
     this script, and the log's name, size, time and the bytes read of it.
-    A run during which a side's tree is edited keeps nothing for that side. A second run on a branch
-    replays only the side that changed. It is under build/replay-cache of
-    the main checkout and can be deleted at any time. A run removes the
-    replays and exported trees that no run has used for 14 days.
+    A second run on a branch replays only the side that changed. A run
+    during which a side's tree is edited keeps nothing for that side, and
+    one during which this script is edited keeps nothing. The cache is
+    under build/replay-cache of the main checkout and can be deleted at
+    any time. A run removes the replays and exported trees that no run
+    has used for 14 days.
 
 The logs
     --set quick reads tests/replay/quick.tsv: the logs picked to stand for
@@ -260,12 +262,17 @@ def open_log(path: pathlib.Path):
         yield stream
 
 
-def replay(tree: pathlib.Path, log: pathlib.Path, limit: int | None, scratch: pathlib.Path) -> list[str]:
+def replay(tree: pathlib.Path, log: pathlib.Path, limit: int | None, scratch: pathlib.Path,
+           at_fight=None) -> list[str]:
     """Replay *log* (its first *limit* bytes, whole lines only) through the
     engine of *tree*; the replay's lines in the stable form.
 
     The engine is imported from tree/src, which must be the first engine
-    this process imports: run it in a process of its own (--replay)."""
+    this process imports: run it in a process of its own (--replay).
+
+    *at_fight*(bytes read, the history's fights) is called after each line
+    that ended a fight: a replay limited to those bytes ends with that
+    fight (replay_pick.py measures a log's front parts there)."""
     source = str(tree / "src")
     if source not in sys.path:
         sys.path.insert(0, source)
@@ -278,7 +285,8 @@ def replay(tree: pathlib.Path, log: pathlib.Path, limit: int | None, scratch: pa
     analyzer.current_log_file = str(log)
     parse = analyzer.log_parser.parse_line
     process = analyzer.process_log_entry
-    done = count = 0
+    history = analyzer.fight_history
+    done = count = fought = 0
     with open_log(log) as stream:
         for raw in stream:
             at, done = done, done + len(raw)
@@ -293,6 +301,9 @@ def replay(tree: pathlib.Path, log: pathlib.Path, limit: int | None, scratch: pa
                 analyzer.line_offset = at
                 process(entry)
                 count += 1
+                if at_fight is not None and len(history.fights) != fought:
+                    fought = len(history.fights)
+                    at_fight(done, history.fights)
     analyzer.line_offset = None
     # The log (or the part read) has ended: the group's hits after its last
     # fight go to that fight, as in a review. A fight still open is in
@@ -301,7 +312,7 @@ def replay(tree: pathlib.Path, log: pathlib.Path, limit: int | None, scratch: pa
     if finish is not None:
         finish()
 
-    fights = list(analyzer.fight_history.fights)
+    fights = list(history.fights)
     place = {id(entry): index for index, entry in enumerate(fights)}
     lines = [_text({"log": log.name, "bytes": done, "entries": count, "fights": len(fights),
                     "events": len(recorder.events)})]
@@ -332,16 +343,17 @@ def read_replay(path: pathlib.Path) -> tuple[dict, list[dict], list[dict]]:
     return rows[0], [row for row in rows[1:] if "event" in row], [row for row in rows[1:] if "fight" in row]
 
 
-def replay_process(tree: str, log: str, limit: str, out: str) -> int:
+def replay_process(tree: str, log: str, limit: str, out: str, run=replay) -> int:
     """--replay: one replay in this process, written to *out*. It runs in
     a folder of its own, removed afterwards, so anything the engine writes
-    by a relative path goes there."""
+    by a relative path goes there. *run* is what makes the lines (a script
+    that measures a replay hands in its own)."""
     paths = [pathlib.Path(name).resolve() for name in (tree, log, out)]
     here = os.getcwd()
     scratch = pathlib.Path(tempfile.mkdtemp(prefix="replay-"))
     try:
         os.chdir(scratch)
-        lines = replay(paths[0], paths[1], int(limit) if limit != "all" else None, scratch)
+        lines = run(paths[0], paths[1], int(limit) if limit != "all" else None, scratch)
     finally:
         os.chdir(here)
         shutil.rmtree(scratch, ignore_errors=True)
@@ -736,22 +748,29 @@ class Counts:
     wrote: list = dataclasses.field(default_factory=list)
 
 
-def replay_file(side: Side, part: LogPart, cache: pathlib.Path) -> pathlib.Path:
-    key = hashlib.sha256(f"{side.key} {harness_key()} {part.key()}".encode()).hexdigest()
+def replay_file(side: Side, part: LogPart, cache: pathlib.Path, kind: str = "") -> pathlib.Path:
+    key = hashlib.sha256(f"{side.key} {harness_key()} {part.key()} {kind}".encode()).hexdigest()
     return cache / "replays" / key[:2] / f"{key}.jsonl.gz"
 
 
 def run_replays(sides: list[Side], parts: list[LogPart], cache: pathlib.Path, jobs: int,
-                use_cache: bool = True, say=lambda text: None) -> tuple[dict, dict, Counts]:
+                use_cache: bool = True, say=lambda text: None,
+                script: pathlib.Path | None = None, kind: str = "") -> tuple[dict, dict, Counts]:
     """Replay every part on every side that has no replay kept;
     ({(side label, part): file}, {(side label, part): the error of a replay
-    that failed}, what was run)."""
+    that failed}, what was run).
+
+    Another script that keeps something else of a replay (replay_pick.py:
+    what the replay ran) names itself as *script*, whose --replay is then
+    started in place of this one's, and gives a *kind* that is in the key
+    of what it keeps."""
     files, errors, counts = {}, {}, Counts()
     todo = []
     seen = set()
+    script = pathlib.Path(__file__).resolve() if script is None else script
     for side in sides:
         for part in parts:
-            out = replay_file(side, part, cache)
+            out = replay_file(side, part, cache, kind)
             files[side.label, part] = out
             if out in seen:
                 continue  # the two sides are the same tree
@@ -773,7 +792,7 @@ def run_replays(sides: list[Side], parts: list[LogPart], cache: pathlib.Path, jo
         side, part, out = task
         with budget.of(MEMORY_BASE + int(part.read * MEMORY_PER_BYTE)):
             run = subprocess.run(
-                [sys.executable, "-X", "utf8", str(pathlib.Path(__file__).resolve()), "--replay",
+                [sys.executable, "-X", "utf8", str(script), "--replay",
                  # The bytes the log had when the run looked at it, for a
                  # whole log too: a log still being written grows meanwhile
                  str(side.tree), str(part.path), str(part.read), str(out)],
@@ -803,7 +822,14 @@ def unchanged_or_raise(sides: list[Side], counts: Counts) -> None:
     process reads src/ and data/ as it starts, up to minutes after the
     side's key was taken, so some replays ran other code than their key
     says. What this run wrote for that side is removed: left in the cache,
-    it would be handed to a later run as the old tree's."""
+    it would be handed to a later run as the old tree's. The same goes for
+    this script, which each replay process runs as it is on disk then."""
+    if counts.wrote and harness_key.__wrapped__() != harness_key():
+        for _key, out in counts.wrote:
+            with contextlib.suppress(OSError):
+                out.unlink()
+        raise CannotCompare(f"{pathlib.Path(__file__).name} changed while its replays ran, so none of them is "
+                            "kept: run it again")
     for side in {side.tree: side for side in sides}.values():
         wrote = [out for key, out in counts.wrote if key == side.key]
         if wrote and tree_key(side.tree) != side.key:
@@ -811,6 +837,38 @@ def unchanged_or_raise(sides: list[Side], counts: Counts) -> None:
                 with contextlib.suppress(OSError):
                     out.unlink()
             raise CannotCompare(f"{side.tree} changed while its replays ran, so none of them is kept: run it again")
+
+
+def results_of(sides: list[Side], parts: list[LogPart], files: dict, errors: dict) -> list[LogResult]:
+    """Each part's comparison of the two sides' replays; a part with a
+    replay that failed is a result that says so."""
+    before, after = sides
+    results = []
+    for part in parts:
+        failed = [f"{side.label}: the replay failed, {errors[side.label, part]}" for side in sides
+                  if (side.label, part) in errors]
+        if failed:
+            results.append(LogResult(part.path.name, notes=failed, failed=True))
+        else:
+            results.append(compare(part.path.name, files[before.label, part], files[after.label, part]))
+    return results
+
+
+def logs_folder(named: pathlib.Path | None) -> pathlib.Path:
+    """The folder of logs: the one named, or the environment's."""
+    folder = named or (pathlib.Path(os.environ[LOGS_VARIABLE]) if os.environ.get(LOGS_VARIABLE) else None)
+    if folder is None or not folder.is_dir():
+        raise CannotCompare(f"where are the logs? Give their folder with --logs or in {LOGS_VARIABLE}"
+                            + (f" ({folder} is not a folder)" if folder else ""))
+    return folder
+
+
+def refuse_cache_by(parts: list[LogPart], cache: pathlib.Path) -> None:
+    """Raise when the cache is in or under the folder of a log to read."""
+    beside = next((part for part in parts if cache.resolve().is_relative_to(part.path.resolve().parent)), None)
+    if beside is not None:
+        raise CannotCompare(f"the cache, {cache}, is under the folder of {beside.path.name}, and nothing is "
+                            "written in a log's folder: name another folder with --cache")
 
 
 def report(results: list[LogResult], sides: list[Side], counts: Counts, seconds: float,
@@ -895,7 +953,6 @@ def main(argv: list[str] | None = None) -> int:
     say = (lambda text: None) if args.quiet else (lambda text: print(text, file=sys.stderr, flush=True))
     kept = None
     try:
-        folder = args.logs or (pathlib.Path(os.environ[LOGS_VARIABLE]) if os.environ.get(LOGS_VARIABLE) else None)
         if args.logs_named:
             parts = [LogPart(pathlib.Path(name)) for name in args.logs_named]
             missing = [str(part.path) for part in parts if not part.path.is_file()]
@@ -903,25 +960,21 @@ def main(argv: list[str] | None = None) -> int:
                 raise CannotCompare("no such log: " + ", ".join(missing))
         elif args.set is None:
             raise CannotCompare("name the logs, or a set of them (--set quick or --set full)")
-        elif folder is None or not folder.is_dir():
-            raise CannotCompare(f"where are the logs? Give their folder with --logs or in {LOGS_VARIABLE}"
-                                + (f" ({folder} is not a folder)" if folder else ""))
-        elif args.set == "quick":
-            if not MANIFEST.is_file():
-                raise CannotCompare(f"{MANIFEST.relative_to(ROOT).as_posix()} is not there: no set has been picked")
-            parts = read_manifest(MANIFEST, folder)
         else:
-            parts = folder_logs(folder)
-        if not parts:
-            raise CannotCompare(f"no logs in {folder}")
+            folder = logs_folder(args.logs)
+            if args.set == "full":
+                parts = folder_logs(folder)
+            elif MANIFEST.is_file():
+                parts = read_manifest(MANIFEST, folder)
+            else:
+                raise CannotCompare(f"{MANIFEST.relative_to(ROOT).as_posix()} is not there: no set has been picked")
+            if not parts:
+                raise CannotCompare(f"no logs in {folder}")
 
         if args.no_cache:
             kept = pathlib.Path(tempfile.mkdtemp(prefix="replay-compare-"))
         cache = kept or args.cache or default_cache()
-        beside = next((part for part in parts if cache.resolve().is_relative_to(part.path.resolve().parent)), None)
-        if beside is not None:
-            raise CannotCompare(f"the cache, {cache}, is under the folder of {beside.path.name}, and nothing is "
-                                "written in a log's folder: name another folder with --cache")
+        refuse_cache_by(parts, cache)
         if args.before:
             before = Side(str(args.before), args.before.resolve())
         else:
@@ -937,14 +990,7 @@ def main(argv: list[str] | None = None) -> int:
         files, errors, counts = run_replays(sides, parts, cache, args.jobs, say=say)
         unchanged_or_raise(sides, counts)
 
-        results = []
-        for part in parts:
-            failed = [f"{side.label}: the replay failed, {errors[side.label, part]}" for side in sides
-                      if (side.label, part) in errors]
-            if failed:
-                results.append(LogResult(part.path.name, notes=failed, failed=True))
-            else:
-                results.append(compare(part.path.name, files[before.label, part], files[after.label, part]))
+        results = results_of(sides, parts, files, errors)
         if kept is None:
             removed = prune(cache)
             if removed:

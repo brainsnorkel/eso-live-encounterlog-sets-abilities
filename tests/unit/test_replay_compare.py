@@ -85,8 +85,8 @@ def replayed(tmp_path, monkeypatch):
     have imported already, over a log."""
     monkeypatch.setattr(sys, 'path', list(sys.path))
 
-    def run(log=GOLDEN, limit=None):
-        return rc.replay(REPO_ROOT, Path(log), limit, tmp_path)
+    def run(log=GOLDEN, limit=None, at_fight=None):
+        return rc.replay(REPO_ROOT, Path(log), limit, tmp_path, at_fight=at_fight)
     return run
 
 
@@ -217,6 +217,33 @@ def test_the_part_read_ends_at_a_whole_line(replayed):
     assert (head["bytes"], head["fights"]) == (line_start, 1)
     whole, *_rest = _rows(replayed(limit=len(data)))
     assert (whole["bytes"], whole["fights"]) == (len(data), 2)
+
+
+def test_a_replay_tells_where_each_fight_ended(replayed):
+    seen = []
+    whole = replayed(at_fight=lambda done, fights: seen.append((done, len(fights))))
+    assert [count for _done, count in seen] == [1, 2]
+    assert whole == replayed()  # being told changes nothing of the replay
+    # A replay limited to those bytes ends with that fight, and one byte
+    # short of them lacks it
+    for done, count in seen:
+        head = _rows(replayed(limit=done))[0]
+        assert (head["bytes"], head["fights"]) == (done, count)
+        assert _rows(replayed(limit=done - 1))[0]["fights"] == count - 1
+
+
+def test_a_replay_process_writes_the_lines_of_what_it_is_handed_to_run(tmp_path):
+    out = tmp_path / "kept" / "out.jsonl.gz"
+    seen = []
+
+    def run(tree, log, limit, scratch):
+        seen.append((tree, log, limit, os.path.samefile(scratch, os.getcwd())))
+        return ['{"made": "here"}']
+
+    here = os.getcwd()
+    assert rc.replay_process(str(tmp_path), str(GOLDEN), "12", str(out), run=run) == 0
+    assert seen == [(tmp_path.resolve(), GOLDEN.resolve(), 12, True)]
+    assert rc.read_replay(out)[0] == {"made": "here"} and os.getcwd() == here
 
 
 def test_a_zipped_log_replays_as_the_log_does(replayed, tmp_path):
@@ -577,6 +604,43 @@ def test_a_tree_edited_while_its_replays_ran_keeps_none_of_them(tmp_path, capsys
     monkeypatch.setattr(rc, "run_replays", run_replays)
     status, out, err = _run(capsys, "--before", before, "--after", after, "--cache", tmp_path / "cache", "--quiet", log)
     assert (status, out) == (2, "") and "changed while its replays ran" in err
+
+
+def test_the_script_edited_while_its_replays_ran_keeps_none_of_them(tmp_path, monkeypatch):
+    tree = _tree(tmp_path / "tree")
+    side = rc.Side("after", tree, key=rc.tree_key(tree))
+    wrote = [(side.key, tmp_path / "one.jsonl.gz"), ("another side", tmp_path / "two.jsonl.gz")]
+    for _key, out in wrote:
+        out.write_bytes(b"")
+    monkeypatch.setattr(rc.harness_key, "__wrapped__", lambda: "the script as it is on disk now")
+    rc.unchanged_or_raise([side], rc.Counts())  # a run that wrote nothing has nothing to take back
+    with pytest.raises(rc.CannotCompare, match="replay_compare.py changed while its replays ran"):
+        rc.unchanged_or_raise([side], rc.Counts(wrote=wrote))
+    assert [out.exists() for _key, out in wrote] == [False, False]
+
+
+def test_another_script_keeps_its_own_kind_of_replay(tmp_path, monkeypatch):
+    log = tmp_path / "a.log"
+    log.write_bytes(b"x")
+    side, part = rc.Side("covered", tmp_path / "tree", key="k"), rc.LogPart(log)
+    ran = []
+
+    def run(command, **_kw):
+        ran.append(command[3:5])
+        rc.write_replay(["{}"], Path(command[-1]))
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(rc.subprocess, "run", run)
+    cache, other = tmp_path / "cache", tmp_path / "replay_pick.py"
+    own, _errors, _counts = rc.run_replays([side], [part], cache, jobs=1)
+    kept, _errors, counts = rc.run_replays([side], [part], cache, jobs=1, script=other, kind="what it ran")
+    # Its own --replay made the file, which is not the replay's file
+    assert ran == [[str(REPO_ROOT / "scripts" / "replay_compare.py"), "--replay"], [str(other), "--replay"]]
+    assert kept["covered", part] != own["covered", part] and counts.replayed == 1
+    assert rc.replay_file(side, part, cache) == own["covered", part]
+    _files, _errors, counts = rc.run_replays([side], [part], cache, jobs=1, script=other, kind="what it ran")
+    assert (counts.replayed, counts.from_cache) == (0, 1)
+    assert rc.replay_file(side, part, cache, "another kind") not in (own["covered", part], kept["covered", part])
 
 
 def test_a_kept_replay_is_also_for_this_script_and_this_python(tmp_path, monkeypatch):
