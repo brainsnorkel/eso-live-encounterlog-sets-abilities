@@ -1,0 +1,60 @@
+# The quick set of the replay check: python scripts/replay_compare.py --set quick
+# Picked by scripts/replay_pick.py --reach 99 on 2026-12-08 from 424 logs (38149 MB).
+# 53 logs or front parts, 1441 MB. Replayed by themselves they reach
+# 2739 of the 2763 branches (99.13%) and 8086 of the 8112 statements (99.68%)
+# that a replay of the whole collection reaches in src/ outside gui/.
+# Pick again after a game update. A bug this set did not show: add its log by hand, the reason beginning 'bug:' and naming the bug; a new pick keeps the row.
+# name	bytes to read	hash of the first megabyte	why it is in the set
+260606131342-Night-Market.log	all	41cd9ff1d25f1439	9361 statements and branches that the picks before it do not reach; game version eso.live.11.3
+261027212259-Fungal-Grotto-I.log	all	0d181b5ab83220fc	283 statements and branches that the picks before it do not reach
+260204195006-Dreadsail-Reef-vet.log	all	7ce49b036ecd1b89	109 statements and branches that the picks before it do not reach; game version eso.live.11.2
+260823144116-Unhallowed-Grave-vet.log	all	b20b314d8b343723	165 statements and branches that the picks before it do not reach; game version eso.live.12.0
+260301191700-Hel-Ra-Citadel-vet-31.log	all	58ac00c70be588b4	213 statements and branches that the picks before it do not reach
+260607154922-Infinite-Archive.log	all	fe34ce7281a44a61	38 statements and branches that the picks before it do not reach
+261026201856-Moon-Hunter-Keep.log	all	9c5287d67cc36d85	42 statements and branches that the picks before it do not reach
+261112195844-Grahtwood.log	all	88e503c646fbe778	25 statements and branches that the picks before it do not reach
+260523154215-Night-Market.log	all	2724d780a4a9695b	72 statements and branches that the picks before it do not reach
+261014191044-Spindleclutch-I.log	all	eedb0898ec714dc2	34 statements and branches that the picks before it do not reach
+261206111303-Elinhir-Private-Arena.log	all	eabff6fb6adc9db9	13 statements and branches that the picks before it do not reach; game version eso.live.12.1
+260603192007-Mournful-Catacomb.log	all	9fd27098e9cee874	36 statements and branches that the picks before it do not reach
+261004083112-Sunspire-vet.log	all	c4790d80068f6acc	70 statements and branches that the picks before it do not reach
+261010084159-Elinhir-Private-Arena.log	all	98a00df92c7bebd3	7 statements and branches that the picks before it do not reach
+260717195754-Dreadsail-Reef-vet.log	all	45388c64ff5af2b6	25 statements and branches that the picks before it do not reach
+260919113006-Hel-Ra-Citadel-vet.log	16695087	9c8b821906353151	80 statements and branches that the picks before it do not reach
+260411140435-Fungal-Grotto-I-6.log	all	ad4393ccac15fdaa	5 statements and branches that the picks before it do not reach
+260508214739-Darkshade-Caverns-I.log	all	e3473aad6046c58f	15 statements and branches that the picks before it do not reach
+261001192408-Voyage-on-the-Abecean-Sea.log	all	4e7063f8b8bfa2a9	8 statements and branches that the picks before it do not reach
+260429195039-Wayrest-Sewers-II-vet.log	all	ef4163026e972cff	8 statements and branches that the picks before it do not reach
+260709201235-Falkreath-Hold-vet.log	22899556	76b83d7fc2a6f963	55 statements and branches that the picks before it do not reach
+261025133705-March-of-Sacrifices.log	all	9e93ff5f7b49c792	2 statements and branches that the picks before it do not reach
+261101150312-Grahtwood.log	all	41ebe7db36f40c27	3 statements and branches that the picks before it do not reach
+260703184525-Rockgrove-vet.log	11034189	72ed6b29cbc9a263	16 statements and branches that the picks before it do not reach
+261101131324-Vateshran-Hollows-vet.log	all	94ac3727ef7e2ce9	20 statements and branches that the picks before it do not reach
+260927154507-Sunspire-vet.log	all	555b0fb8d5c5b1d7	4 statements and branches that the picks before it do not reach
+261013185128-Spindleclutch-I.log	all	d370174d415d8f4b	3 statements and branches that the picks before it do not reach
+261206114307-Sanity's-Edge-vet.log	11049493	2cd0e2fd0616e98a	10 statements and branches that the picks before it do not reach
+260303200108-Infinite-Archive.log	all	8f312fba2d6857c7	18 statements and branches that the picks before it do not reach
+260527174830-Night-Market.log	all	b8742da47fb5aafc	2 statements and branches that the picks before it do not reach
+260830161626-Bloodroot-Forge-vet.log	11793675	48f8bf2ffbb14c22	8 statements and branches that the picks before it do not reach
+260828215904-The-Dread-Cellar-vet.log	10620512	75e943315b7b98d3	6 statements and branches that the picks before it do not reach
+260926195252-Dreadsail-Reef-vet.log	11375381	b552c7b665794f17	6 statements and branches that the picks before it do not reach
+260503204301-Night-Market.log	all	79752a9216df0a76	3 statements and branches that the picks before it do not reach
+260809103731-Cloudrest.log	13925111	fe89072b950acb68	7 statements and branches that the picks before it do not reach
+261104193747-Alik'r-Desert.log	12464269	2ebaa6dd2747f800	6 statements and branches that the picks before it do not reach
+260626200719-Kyne's-Aegis-vet.log	all	3e815032a67ffcea	2 statements and branches that the picks before it do not reach
+260823194209-Unhallowed-Grave-vet.log	11176432	035351374d87d0f3	4 statements and branches that the picks before it do not reach
+260819192325-Lucent-Citadel-vet.log	14244386	dc4ee33d6707adae	5 statements and branches that the picks before it do not reach
+261204185120-Sunspire-vet.log	15418725	106e1f434080dcbc	5 statements and branches that the picks before it do not reach
+260620163811-Kyne's-Aegis-vet.log	15586667	14745f5ad317ce70	5 statements and branches that the picks before it do not reach
+260618194903-Castle-Thorn-vet.log	all	46d3df9c7aca4909	2 statements and branches that the picks before it do not reach
+260425144232-Kyne's-Aegis-vet.log	13073954	9d429d05d1d5cb69	3 statements and branches that the picks before it do not reach
+261105202510-Infinite-Archive.log	10548949	1d8dd300da4d3e2c	2 statements and branches that the picks before it do not reach
+260702194132-Infinite-Archive.log	all	33c7cc5b5ee08bf9	1 statements and branches that the picks before it do not reach
+260426153615-Kyne's-Aegis-vet.log	13608230	3d5e374bc7cfa91f	2 statements and branches that the picks before it do not reach
+260124192320-Aetherian-Archive-vet.log	13621569	387821611e4842b6	2 statements and branches that the picks before it do not reach
+260927202357-Sunspire-vet.log	21135397	a267551a66cdd62e	3 statements and branches that the picks before it do not reach
+260509195250-Sanity's-Edge-vet.log	22429921	dbdb980352424c34	3 statements and branches that the picks before it do not reach
+260823144801-Unhallowed-Grave-vet.log	all	98b1ff945a145eb3	2 statements and branches that the picks before it do not reach
+260531072530-Sunspire-vet.log	52391117	eb7cf3ec541e159e	the largest group, 15 players
+260902204127-Dreadsail-Reef-vet.log	all	90322ca3eed996b6	the longest session, 2 h 23 min from its first fight to its last
+261111204251-Sunspire-vet.log	all	328479a3edbcd854	bug: a player at 0 health who leaves while the engine waits on them (issue #221); of the collection only this log showed seeded fault 15 (#341)
