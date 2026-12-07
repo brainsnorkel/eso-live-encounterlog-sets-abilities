@@ -127,28 +127,28 @@ python scripts/replay_compare.py D:\esologs\splits\260902204127-Dreadsail-Reef-v
 - **The cache.** Each replay is kept in `build/replay-cache` of the main checkout, which every worktree shares and git ignores. Its key is everything the replay read: every file of the side's `src/` and `data/`, the Python version, the script itself, the machine's time zone (a fight's label is in local time), and the log's name, size, time and the bytes read of it. So a second run replays only the side that changed, and "before" is replayed once for every branch cut from the same commit. Leave `src/` and `data/` alone while a run replays the working tree: the tree is hashed again when its replays end, and if a file changed meanwhile the run keeps none of them and asks to be run again. A run removes the replays that no run has used for 14 days, and the folder can be deleted at any time. `--no-cache` replays everything and keeps nothing, and `--cache` names another folder.
 - **How long it takes.** One process for each log and side, as many at once as the machine has logical cores (`--jobs`), fewer while free memory is short. Measured on the maintainer's machine (12 cores, 24 threads, 32 GB, the logs on an NVMe disk). The slower figures were taken with the game open on the same machine:
 
-  | Run | `--set quick`: 245 logs or front parts, 4.3 GB | `--set full`: 424 logs, 38 GB, 9,774 fights |
+  | Run | `--set quick`: 52 logs or front parts, 1.0 GB | `--set full`: 424 logs, 38 GB, 9,774 fights |
   |---|---|---|
-  | One side to replay (the usual run on a branch: "before" is in the cache) | 71 s and 79 s; 98 s with the game open | 320 s, 322 s and 330 s; 451 s with the game open |
-  | Both sides to replay (the first run of a branch cut from a commit not replayed before) | 132 s with the game open | 937 s with the game open |
+  | One side to replay (the usual run on a branch: "before" is in the cache) | 90 s and 92 s | 320 s, 322 s and 330 s; 451 s with the game open |
+  | Both sides to replay (the first run of a branch cut from a commit not replayed before) | 122 s | 937 s with the game open |
   | Nothing to replay (both sides in the cache) | 2 s | 3 s |
 
-  The quick set's time is set by its one whole 572 MB log (the longest session, below), which takes over a minute by itself: without it the rest take 38 s. The replays of one side of the full set are 384 MB in the cache. Two runs of one tree wrote the same bytes for every log.
+  The quick set's time is set by its one whole 572 MB log (the longest session, below), which takes about 80 s by itself: without it the other 51 take 10 s. The replays of one side of the full set are 384 MB in the cache. Two runs of one tree wrote the same bytes for every log.
 
 ### The quick set
 
 `tests/replay/quick.tsv` names the logs of `--set quick`, each with the bytes to read of it (`all`, or the front part up to the end of a fight), a hash of its first megabyte, and why it is in the set. The logs themselves stay on the maintainer's disk; a log that is missing, shorter than its part, or not the one the hash names stops the run.
 
-`scripts/replay_pick.py` picks it, by what each log makes the engine do. It needs coverage.py (`pip install coverage`), which nothing else in the project uses, and runs best on Python 3.14, where coverage's cheap core measures branches.
+`scripts/replay_pick.py` picks it, by what each log makes the engine do. It needs coverage.py (`pip install coverage`), which nothing else in the project uses, and runs best on Python 3.14, where coverage's cheap core measures branches. An older Python's core is slower and can count a few branches otherwise (an exception that leaves a function), so a measurement is kept under its core and never mixed with another's.
 
 ```cmd
 py -3.14 scripts/replay_pick.py --logs D:\esologs\splits
 py -3.14 scripts/replay_pick.py --logs D:\esologs\splits --write
 ```
 
-1. Every log is replayed once under coverage, and what it reached in `src/` outside `gui/` is kept, lines and branches: for the whole log, and for its front parts as things stood at the first fight to end after 10, 20, 40 and 80 MB. The measurements go in the replay cache, so a second pick on the same tree takes under a minute.
-2. A greedy pick: at each step, the log or front part that adds the most lines and branches not yet reached for each megabyte it adds.
-3. The set is the pick at the share of the collection's branches that `--reach` names, 99% unless told otherwise. The report gives the pick's size at each share; in the collection it was first picked from, 97% took 1 GB and 117 logs, 99% 3.7 GB and 244, and the last percent another 13 GB, since most of what it holds is in one log each.
+1. Every log is replayed once under coverage, and what it reached in `src/` outside `gui/` is kept: for the whole log, and for its front parts as things stood at the first fight to end after 10, 20, 40 and 80 MB. It is counted as coverage's own reports count it with their default settings, in statements and branches (the ways out of a line that has more than one), leaving out what they exclude, such as `# pragma: no cover`. The measurements go in the replay cache, so a second pick on the same tree takes under a minute.
+2. A greedy pick: at each step, the log or front part that adds the most statements and branches not yet reached for each megabyte it adds.
+3. The set is the pick at the share of the collection's branches that `--reach` names, 99% unless told otherwise. The report gives the pick's size at each share; in the collection it was first picked from, 97% took 114 MB and 25 logs, 99% 393 MB and 50, and the last percent another 2.4 GB, since most of what it holds is in one log each.
 4. By hand, what coverage cannot see: a log of each game version in the collection, the largest group, and the longest session, whole. (A file of several sessions was asked for too; the collection has none.)
 5. The picked parts are replayed once more, each to its own end, and what they reach together is set against the collection's. The branches they miss are listed by file and line.
 

@@ -103,9 +103,10 @@ def sites(file: str, source: str, ran: set[int]) -> list[Fault]:
         # A rule's threshold kept as a constant of the module
         if isinstance(node, ast.Assign) and isinstance(node.value, (ast.Constant, ast.UnaryOp)):
             numbers(node.value, KINDS[1])
-    # A loop's test is left alone: a fault there can make a replay run for
-    # ever, and a replay has no time limit
-    looping = {id(inner) for node in ast.walk(tree) if isinstance(node, ast.While) for inner in ast.walk(node.test)}
+    # A loop is left alone, its test and its body: a fault there can make
+    # a replay run for ever (an `if ...: break` never taken, a step that no
+    # longer moves on), and a replay has no time limit
+    looping = {id(inner) for node in ast.walk(tree) if isinstance(node, ast.While) for inner in ast.walk(node)}
     for node in ast.walk(tree):
         if id(node) in looping:
             continue
@@ -154,31 +155,64 @@ def choose(found: list[Fault], count: int, seed: int) -> list[Fault]:
     return sorted(chosen, key=lambda fault: (fault.file, fault.line, fault.start))
 
 
-def lines_run(index: dict) -> dict[str, set[int]]:
-    """{file: the lines some replay ran}, from the pick's measurements."""
+def lines_run(files: list[tuple[harness.LogPart, pathlib.Path]]) -> dict[str, set[int]]:
+    """{file: the lines some replay ran}: the ends of the raw arcs that
+    replay_pick measured, line by line. Not as coverage's reports read
+    them, which credit a statement written over several lines with all of
+    them, though an `and` may have left the later ones unrun."""
     ran: dict[str, set] = {}
-    for name, start, end in index:
-        ran.setdefault(name, set()).update(line for line in (start, end) if line > 0)
+    for _part, path in files:
+        for part in harness.read_replay(path)[0]["parts"]:
+            for name, ends in part["new"].items():
+                ran.setdefault(name, set()).update(end for end in ends if end > 0)
     return ran
+
+
+@dataclasses.dataclass
+class Seen:
+    """What one comparison of the tree and a fault showed."""
+    said: str = ""          # '' when nothing differs
+    crashed: bool = False   # it differs only where a replay of the fault failed
+
+    def __bool__(self) -> bool:
+        return bool(self.said)
 
 
 @dataclasses.dataclass
 class Outcome:
     fault: Fault
-    quick: str = ""
-    full: str = ""
+    quick: Seen = dataclasses.field(default_factory=Seen)
+    full: Seen = dataclasses.field(default_factory=Seen)
+    full_asked: bool = True     # off under --quick-only
 
     @property
     def caught_by(self) -> str:
-        return "quick" if self.quick else "full" if self.full else "nothing"
+        """quick, full, nothing, or not asked (the quick set missed it and
+        the whole collection was not asked); or crash: the quick set saw
+        nothing but replays of the fault that failed, which any set that
+        runs the line shows, so it says little of the set. A fault that
+        only the whole collection shows is full, crash or not: the quick
+        set missed it."""
+        if self.quick:
+            return "crash" if self.quick.crashed else "quick"
+        if self.full:
+            return "full"
+        return "nothing" if self.full_asked else "not asked"
 
 
-def tried(sides: list[harness.Side], parts: list[harness.LogPart], cache: pathlib.Path, jobs: int) -> str:
-    """What the comparison of *sides* over *parts* shows, in a few words;
-    '' when it shows nothing. The replays of the second side are not
-    kept: a fault is never compared twice."""
+def tried(sides: list[harness.Side], parts: list[harness.LogPart], cache: pathlib.Path, jobs: int) -> Seen:
+    """What the comparison of *sides* (the tree, then the fault) over
+    *parts* shows. The fault's replays are not kept: a fault is never
+    compared twice. A replay of the tree that fails, or a tree edited
+    while its replays ran, stops the run: a fault would be judged against
+    the wrong results."""
     files, errors, counts = harness.run_replays(sides, parts, cache, jobs)
     try:
+        harness.unchanged_or_raise(sides[:1], counts)
+        broken = [(part, error) for (label, part), error in errors.items() if label == sides[0].label]
+        if broken:
+            part, error = broken[0]
+            raise harness.CannotCompare(f"{len(broken)} replays of the tree itself failed; {part.path.name}: {error}")
         results = harness.results_of(sides, parts, files, errors)
     finally:
         for key, out in counts.wrote:
@@ -187,7 +221,7 @@ def tried(sides: list[harness.Side], parts: list[harness.LogPart], cache: pathli
                     out.unlink()
     differing = [result for result in results if result.differs]
     if not differing:
-        return ""
+        return Seen()
     failed = sum(1 for result in differing if result.failed)
     fights = sum(len(result.differing) for result in differing)
     smallest = min(differing, key=lambda result: next(part.read for part in parts
@@ -195,22 +229,27 @@ def tried(sides: list[harness.Side], parts: list[harness.LogPart], cache: pathli
     said = f"{fights} fights in {len(differing)} logs" if fights else f"{len(differing)} logs"
     if failed:
         said += f" ({failed} replays failed)"
-    return f"{said}; the smallest: {smallest.name}"
+    return Seen(f"{said}; the smallest: {smallest.name}", crashed=failed == len(differing))
 
 
 def table(outcomes: list[Outcome]) -> str:
     lines = ["| # | Where | Fault | The quick set | The whole collection |", "|---|---|---|---|---|"]
     for number, outcome in enumerate(outcomes, 1):
         fault = outcome.fault
-        quick = outcome.quick.split(";")[0] or "nothing"
-        full = "not run" if outcome.quick else outcome.full or "nothing"
+        quick = outcome.quick.said.split(";")[0] or "nothing"
+        asked = outcome.full_asked and not outcome.quick
+        full = (outcome.full.said or "nothing") if asked else "not run"
         lines.append(f"| {number} | `{fault.file}:{fault.line}` | {fault.kind}: `{fault.old.strip()}` to "
                      f"`{fault.new.strip()}` | {quick} | {full} |")
     counts = {name: sum(1 for outcome in outcomes if outcome.caught_by == name)
-              for name in ("quick", "full", "nothing")}
+              for name in ("quick", "full", "nothing", "not asked", "crash")}
+    said = [f"{counts['quick']} caught by the quick set", f"{counts['full']} by the whole collection only",
+            f"{counts['nothing']} by nothing"]
+    if counts["not asked"]:
+        said.append(f"{counts['not asked']} missed by the quick set, the whole collection not asked")
     lines.append("")
-    lines.append(f"Of {len(outcomes)} faults: {counts['quick']} caught by the quick set, {counts['full']} by the "
-                 f"whole collection only, {counts['nothing']} by nothing.")
+    lines.append(f"Of {len(outcomes)} faults: {', '.join(said)}, and {counts['crash']} made the quick set's "
+                 "replays fail (which any set that runs the line shows, so it says little of the set).")
     return "\n".join(lines)
 
 
@@ -240,23 +279,29 @@ def main(argv: list[str] | None = None) -> int:
         harness.refuse_cache_by(full, cache)
         base = harness.Side("the tree", args.tree.resolve())
         base.key = harness.tree_key(base.tree)
-        _measured, index = pick.load(pick.measure(base, full, cache, args.jobs, say))
-        ran = lines_run(index)
+        ran = lines_run(pick.measure(base, full, cache, args.jobs, say))
+
+        # The copy that is edited, and the faults read from it: it must be
+        # the tree that was measured, whose replays the faults are set
+        # against (they can come from the cache, which no later check of
+        # the checkout would see)
+        work = pathlib.Path(tempfile.mkdtemp(prefix="replay-faults-"))
+        for folder in ("src", "data"):
+            shutil.copytree(base.tree / folder, work / folder, ignore=shutil.ignore_patterns("__pycache__"))
+        if harness.tree_key(work) != base.key:
+            raise harness.CannotCompare(f"{base.tree} changed while it was measured: run it again")
         found = []
         for name in sorted(ran):
-            source = (base.tree / "src" / name).read_text(encoding="utf-8")
+            source = (work / "src" / name).read_text(encoding="utf-8")
             found.extend(sites(name, source, ran[name]))
         chosen = choose(found, args.count, args.seed)
         say(f"{len(found)} faults could be put on the lines a replay runs; {len(chosen)} chosen (seed {args.seed})")
 
-        # The copy that is edited, compiled once as it is. The replays write
-        # no bytecode: a file edited twice in one second to the same length
-        # would be run from the bytecode of the first edit. An edited file
-        # (and the file put back, which has a new time) no longer matches
-        # its bytecode, and is compiled afresh in each replay
-        work = pathlib.Path(tempfile.mkdtemp(prefix="replay-faults-"))
-        for folder in ("src", "data"):
-            shutil.copytree(base.tree / folder, work / folder, ignore=shutil.ignore_patterns("__pycache__"))
+        # Compiled once as it is. The replays write no bytecode: a file
+        # edited twice in one second to the same length would be run from
+        # the bytecode of the first edit. An edited file (and the file put
+        # back, which has a new time) no longer matches its bytecode, and is
+        # compiled afresh in each replay
         compileall.compile_dir(work / "src", quiet=1)
         os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
         outcomes = []
@@ -267,7 +312,8 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 path.write_text(seeded(source.decode("utf-8"), fault), encoding="utf-8", newline="")
                 mutant = harness.Side(f"fault {number}", work, harness.tree_key(work))
-                outcome = Outcome(fault, quick=tried([base, mutant], quick, cache, args.jobs))
+                outcome = Outcome(fault, quick=tried([base, mutant], quick, cache, args.jobs),
+                                  full_asked=not args.quick_only)
                 if not outcome.quick and not args.quick_only:
                     outcome.full = tried([base, mutant], full, cache, args.jobs)
             finally:

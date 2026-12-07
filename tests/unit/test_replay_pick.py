@@ -66,8 +66,8 @@ def test_the_part_that_adds_the_most_for_each_megabyte_is_picked_first():
     assert [step.reach for step in steps] == [_mask(*range(4)), _mask(*range(10))]
     picked = pick.taken(steps)
     assert _picked(measured, picked) == {
-        "small.log": (0, ["4 lines and branches that the picks before it do not reach"]),
-        "big.log": (0, ["6 lines and branches that the picks before it do not reach"])}
+        "small.log": (0, ["4 statements and branches that the picks before it do not reach"]),
+        "big.log": (0, ["6 statements and branches that the picks before it do not reach"])}
 
 
 def test_a_front_part_stands_for_its_log_until_more_of_the_log_adds_something():
@@ -79,8 +79,8 @@ def test_a_front_part_stands_for_its_log_until_more_of_the_log_adds_something():
     assert _steps(measured, steps) == [("night.log", 0, 8, 10), ("other.log", 0, 3, 30), ("night.log", 2, 1, 420)]
     # The night is in the set once, as its largest part taken, with all it added
     assert _picked(measured, pick.taken(steps)) == {
-        "night.log": (2, ["9 lines and branches that the picks before it do not reach"]),
-        "other.log": (0, ["3 lines and branches that the picks before it do not reach"])}
+        "night.log": (2, ["9 statements and branches that the picks before it do not reach"]),
+        "other.log": (0, ["3 statements and branches that the picks before it do not reach"])}
     assert _picked(measured, pick.taken(steps[:2]))["night.log"][0] == 0
 
 
@@ -108,6 +108,9 @@ def test_the_set_is_the_pick_at_a_share_of_the_branches():
     assert [pick.steps_to(steps, branches, share) for share in (10, 50, 50.1, 90, 90.1, 100)] == [1, 1, 2, 2, 3, 3]
     # The share is of what all the steps reach, not of every bit there is
     assert pick.steps_to(steps, _mask(*range(20)), 100) == 3 and pick.steps_to([], branches, 99) == 0
+    # At 100, every step: the last one adds a statement and no branch
+    more = [*steps, pick.Step(3, 0, 1, 4, _mask(*range(10), 10, 11))]
+    assert pick.steps_to(more, branches, 99.9) == 3 and pick.steps_to(more, branches, 100) == 4
 
 
 def test_the_report_gives_the_picks_size_at_each_share():
@@ -223,10 +226,17 @@ def _kept(tmp_path, name, *parts, fights=(), size=100):
     return rc.LogPart(Path(name)), path
 
 
+class _AsMeasured:
+    """Shapes that take the measured arcs as they are."""
+
+    def items(self, name, arcs):
+        return {(name, start, end) for start, end in arcs}
+
+
 def test_a_parts_reach_is_all_that_ran_up_to_it(tmp_path):
     files = [_kept(tmp_path, "a.log", (40, 1, {"x.py": [(1, 1), (1, 2)]}), (100, 2, {"x.py": [(2, 2)], "y.py": [(5, -3)]})),
              _kept(tmp_path, "b.log", (100, 1, {"x.py": [(1, 1), (9, 9)]}))]
-    measured, index = pick.load(files)
+    measured, index = pick.load(files, _AsMeasured())
     assert index == {("x.py", 1, 1): 0, ("x.py", 1, 2): 1, ("x.py", 2, 2): 2, ("y.py", 5, -3): 3, ("x.py", 9, 9): 4}
     assert [[(part.bytes, part.fights, part.mask, part.whole) for part in log.parts] for log in measured] == [
         [(40, 1, 0b00011, False), (100, 2, 0b01111, True)], [(100, 1, 0b10001, True)]]
@@ -234,9 +244,45 @@ def test_a_parts_reach_is_all_that_ran_up_to_it(tmp_path):
     # Measured again against the same index: what the collection never
     # reached is no part of the count, and a part read to a limit is not whole
     again, same = pick.load([(rc.LogPart(Path("a.log"), 40), _kept(tmp_path, "c", (40, 1, {"x.py": [(1, 1), (7, 7)]}))[1])],
-                            index, grow=False)
+                            _AsMeasured(), index, grow=False)
     assert same is index and len(index) == 5
     assert [(part.mask, part.whole) for part in again[0].parts] == [(0b00001, False)]
+
+
+SHAPED = '''def rule(hits,
+         kind):
+    total = (hits +
+             1)
+    if total > 2:
+        return kind
+    if kind:  # pragma: no cover
+        return 0
+    if hits:
+        return 1
+    return None
+'''
+
+
+def test_raw_arcs_are_read_as_coverage_reads_them(tmp_path):
+    pytest.importorskip("coverage")
+    (tmp_path / "m.py").write_text(SHAPED, encoding="utf-8")
+    shapes = pick.Shapes(tmp_path)
+    # A line inside a statement is that statement. Only an arc out of a
+    # line with two ways out is a branch: not one out of a line with one,
+    # nor one the parser does not list (5 to 3). What coverage excludes by
+    # default is no statement, and a way into it no branch (5 has one way
+    # out left)
+    raw = [(4, 4), (2, 2), (-1, 3), (3, 5), (5, 7), (5, 3), (7, 7), (7, 9), (9, 11), (11, -1)]
+    assert shapes.items("m.py", raw) == {("m.py", 1, 1), ("m.py", 3, 3), ("m.py", 5, 5), ("m.py", 9, 9),
+                                         ("m.py", 11, 11), ("m.py", 9, 11)}
+
+
+def test_the_lines_a_replay_ran_are_the_ends_of_the_raw_arcs(tmp_path):
+    # Line by line, as the core saw them: a statement over lines 3 and 4
+    # whose second line never ran (an `and` cut short) offers no fault there
+    files = [_kept(tmp_path, "a.log", (40, 1, {"x.py": [(3, 3), (3, 7)]}), (100, 2, {"x.py": [(7, -2)], "y.py": [(-1, 1)]})),
+             _kept(tmp_path, "b.log", (100, 1, {"x.py": [(9, 9)]}))]
+    assert faults.lines_run(files) == {"x.py": {3, 7, 9}, "y.py": {1}}
 
 
 def test_the_branches_not_reached_are_listed_by_file():
@@ -265,6 +311,8 @@ def rule(hits, kind):
     if hits in (1, 2) or 1 < hits < 4:
         return 4
     while hits > 0 and kind != "x":
+        if hits == 2:
+            break
         hits -= 1
     return 0
 '''
@@ -290,7 +338,8 @@ def test_the_faults_that_can_be_put_in_a_source():
         # `in` and a chain of two are not turned; their numbers are changed
         (15, "hits in (1, 2) or 1 < hits < 4", "False", branch),
         (15, "1", "2", number), (15, "2", "3", number), (15, "1", "2", number), (15, "4", "5", number)]
-    # ... and nothing in a loop's test (line 17), which could run for ever
+    # ... and nothing in a loop (lines 17 to 20), its test or its body: a
+    # fault there could make a replay run for ever
     assert all(fault.file == "m.py" for fault in found)
     # Only on the lines a replay runs
     assert {fault.line for fault in faults.sites("m.py", SOURCE, {1, 9})} == {1, 9}
@@ -324,24 +373,30 @@ def test_the_same_seed_chooses_the_same_faults_of_each_kind_alike():
     assert sum(1 for fault in faults.choose(few, 9, seed=1) if fault.kind == faults.KINDS[2]) == 1
 
 
-def test_the_lines_a_replay_ran_are_the_ends_of_what_was_measured():
-    index = {("a.py", 3, 3): 0, ("a.py", 3, 7): 1, ("a.py", 9, -2): 2, ("b.py", 1, 1): 3}
-    assert faults.lines_run(index) == {"a.py": {3, 7, 9}, "b.py": {1}}
-
-
 def test_the_table_says_what_caught_each_fault():
     fault = faults.Fault("fight.py", 12, 0, 4, " >= ", " > ", faults.KINDS[0])
-    outcomes = [faults.Outcome(fault, quick="3 fights in 2 logs; the smallest: a.log"),
-                faults.Outcome(fault, full="1 fights in 1 logs; the smallest: 260101200000-Zone.log"),
-                faults.Outcome(fault)]
-    assert [outcome.caught_by for outcome in outcomes] == ["quick", "full", "nothing"]
+    outcomes = [faults.Outcome(fault, quick=faults.Seen("3 fights in 2 logs; the smallest: a.log")),
+                faults.Outcome(fault, full=faults.Seen("1 fights in 1 logs; the smallest: 260101200000-Zone.log")),
+                faults.Outcome(fault),
+                faults.Outcome(fault, quick=faults.Seen("2 logs (2 replays failed); the smallest: a.log", True)),
+                faults.Outcome(fault, full=faults.Seen("1 logs (1 replays failed); the smallest: b.log", True)),
+                faults.Outcome(fault, full_asked=False)]
+    # A crash that only the whole collection shows is a fault the quick
+    # set missed; under --quick-only a miss is not one of nothing's
+    assert [outcome.caught_by for outcome in outcomes] == ["quick", "full", "nothing", "crash", "full", "not asked"]
     assert faults.table(outcomes).splitlines()[2:] == [
         "| 1 | `fight.py:12` | a comparison turned: `>=` to `>` | 3 fights in 2 logs | not run |",
         ("| 2 | `fight.py:12` | a comparison turned: `>=` to `>` | nothing | 1 fights in 1 logs; the smallest: "
          "260101200000-Zone.log |"),
         "| 3 | `fight.py:12` | a comparison turned: `>=` to `>` | nothing | nothing |",
+        "| 4 | `fight.py:12` | a comparison turned: `>=` to `>` | 2 logs (2 replays failed) | not run |",
+        ("| 5 | `fight.py:12` | a comparison turned: `>=` to `>` | nothing | 1 logs (1 replays failed); the smallest: "
+         "b.log |"),
+        "| 6 | `fight.py:12` | a comparison turned: `>=` to `>` | nothing | not run |",
         "",
-        "Of 3 faults: 1 caught by the quick set, 1 by the whole collection only, 1 by nothing."]
+        ("Of 6 faults: 1 caught by the quick set, 2 by the whole collection only, 1 by nothing, 1 missed by the "
+         "quick set, the whole collection not asked, and 1 made the quick set's replays fail (which any set that "
+         "runs the line shows, so it says little of the set).")]
 
 
 # ------------------------------------------------ replays of the golden log --
@@ -365,10 +420,58 @@ def test_a_covered_replay_says_what_ran_by_each_mark(tmp_path):
     assert "esolog_tail.py" in first["new"] and not any(name.startswith("gui/") for part in row["parts"]
                                                          for name in part["new"])
     # Each part holds only what the ones before it lack
-    measured, index = pick.load([(rc.LogPart(GOLDEN), out)])
+    shapes = pick.Shapes(REPO_ROOT / "src")
+    measured, index = pick.load([(rc.LogPart(GOLDEN), out)], shapes)
     whole = measured[0].parts
     assert whole[0].mask & ~whole[1].mask == 0 and whole[1].mask != whole[0].mask and whole[1].whole
-    assert len(index) == sum(len(ends) // 2 for part in row["parts"] for ends in part["new"].values())
+    # Read as coverage's reports read it: statements and branches, nothing else
+    for name, start, end in index:
+        parser, possible, branchy = shapes._of(name)
+        assert start in parser.statements if start == end else start in branchy and (start, end) in possible
+
+
+def test_a_folder_of_empty_logs_is_picked_from(tmp_path, capsys):
+    pytest.importorskip("coverage")
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    for name in ("a.log", "b.log"):
+        (logs / name).write_bytes(b"")
+    # Each reaches the engine's import, so one is picked, of 0 bytes in all
+    status = pick.main(["--logs", str(logs), "--cache", str(tmp_path / "cache"), "--quiet",
+                        "--manifest", str(tmp_path / "quick.tsv"), "--write"])
+    out = capsys.readouterr().out
+    assert status == 0, out
+    assert "1 logs or front parts, 0 MB, 0.0% of the collection's bytes" in out
+    assert len(rc.read_manifest(tmp_path / "quick.tsv", logs)) == 1
+
+
+def test_a_tree_edited_before_its_copy_is_made_stops_the_faults(tmp_path, monkeypatch, capsys):
+    pytest.importorskip("coverage")
+    tree = tmp_path / "tree"
+    shutil.copytree(REPO_ROOT / "src", tree / "src", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(REPO_ROOT / "data", tree / "data")
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    shutil.copy2(GOLDEN, logs / "a.log")
+    manifest = tmp_path / "quick.tsv"
+    manifest.write_text(pick.manifest_text([rc.LogPart(logs / "a.log")], []), encoding="utf-8")
+    args = ["--logs", str(logs), "--tree", str(tree), "--manifest", str(manifest), "--cache", str(tmp_path / "cache"),
+            "--quiet"]
+    engine = tree / "src" / "esolog_tail.py"
+    monkeypatch.setenv("PYTHONDONTWRITEBYTECODE", "1")   # main sets it for its replays; put back afterwards
+
+    def measured(*_args):
+        return []
+    monkeypatch.setattr(faults.pick, "measure", measured)
+    assert faults.main(args) == 0 and "Of 0 faults" in capsys.readouterr().out
+
+    # Edited once measured (its replays could all come from the cache,
+    # which no later check of the checkout would see): no fault is tried
+    def measured_then_edited(*_args):
+        engine.write_text(engine.read_text(encoding="utf-8") + "\n# edited\n", encoding="utf-8")
+        return []
+    monkeypatch.setattr(faults.pick, "measure", measured_then_edited)
+    assert faults.main(args) == 2 and "changed while it was measured" in capsys.readouterr().err
 
 
 def test_a_fault_is_tried_and_its_replays_are_not_kept(tmp_path):
@@ -388,8 +491,23 @@ def test_a_fault_is_tried_and_its_replays_are_not_kept(tmp_path):
     base = rc.Side("the tree", REPO_ROOT, rc.tree_key(REPO_ROOT))
     cache = tmp_path / "cache"
     said = faults.tried([base, rc.Side("fault 1", tree, rc.tree_key(tree))], parts, cache, jobs=4)
-    assert said == "4 fights in 2 logs; the smallest: a.log"
+    assert said == faults.Seen("4 fights in 2 logs; the smallest: a.log", crashed=False)
     # The tree's own replays are kept for the next fault; the fault's are not
     assert sorted(path.name for path in cache.rglob("*.jsonl.gz")) == sorted(
         rc.replay_file(base, part, cache).name for part in parts)
-    assert faults.tried([base, base], parts, cache, jobs=4) == ""
+    assert not faults.tried([base, base], parts, cache, jobs=4)
+
+    # A fault that breaks the engine is a crash, not a catch
+    engine.write_text("raise RuntimeError('broken')\n", encoding="utf-8")
+    said = faults.tried([base, rc.Side("fault 2", tree, rc.tree_key(tree))], parts, cache, jobs=4)
+    assert said.crashed and said.said.startswith("2 logs (2 replays failed)")
+    # A replay of the tree itself that fails stops the run, and so does the
+    # tree edited while its replays ran
+    with pytest.raises(rc.CannotCompare, match="2 replays of the tree itself failed"):
+        faults.tried([rc.Side("broken tree", tree, rc.tree_key(tree)), base], parts, tmp_path / "other", jobs=4)
+    base_copy = tmp_path / "base"
+    shutil.copytree(REPO_ROOT / "src", base_copy / "src", ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(REPO_ROOT / "data", base_copy / "data")
+    edited = rc.Side("the tree", base_copy, "a key the tree no longer has")
+    with pytest.raises(rc.CannotCompare, match="changed while its replays ran"):
+        faults.tried([edited, base], parts[:1], tmp_path / "third", jobs=4)

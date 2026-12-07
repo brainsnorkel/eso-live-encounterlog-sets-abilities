@@ -8,16 +8,16 @@
 This script chooses them, by what each log makes the engine do:
 
 1. Every log of the folder is replayed once under coverage.py, one process
-   a log. What it reaches in src/ outside gui/ is kept, lines and
-   branches, for the whole log and for its front parts: as things stood at
-   the first fight to end at or after 10, 20, 40 and 80 MB.
-2. Greedy: at each step the log or front part that adds the most lines
-   and branches not yet reached for each megabyte it adds. The steps go on
-   until no part adds anything, and the report says what size the pick has
-   at each share of the collection's branches. The set is the pick at one
-   share (--reach, 99% unless told otherwise). In the collection the set
-   was first picked from, 3% of the branches were reached by one log
-   each, and the last percent took over three times the megabytes of the 99.
+   a log. What it reaches in src/ outside gui/ is kept, for the whole log
+   and for its front parts: as things stood at the first fight to end at
+   or after 10, 20, 40 and 80 MB. It is read as coverage's reports read
+   it: statements, and branches (the ways out of a line that has more
+   than one).
+2. Greedy: at each step the log or front part that adds the most
+   statements and branches not yet reached for each megabyte it adds. The
+   steps go on until no part adds anything, and the report says what size
+   the pick has at each share of the collection's branches. The set is the
+   pick at one share (--reach, 99% unless told otherwise).
 3. By hand, what coverage cannot see: every game version in the
    collection, the largest group, the longest session, and a file that
    holds several sessions.
@@ -27,8 +27,11 @@ This script chooses them, by what each log makes the engine do:
 
 Needs coverage.py (pip install coverage), which neither the app nor its
 tests do. Run it with the Python that has the cheap core for branches
-(3.14, coverage's sysmon). The logs are only read; the measurements go in
-replay_compare's cache and --write writes the manifest.
+(3.14, coverage's sysmon). An older Python's core is slower and can count
+a few branches otherwise (an exception that leaves a function); the core
+is part of a measurement's key, so the two are never mixed.
+The logs are only read; the measurements go in replay_compare's cache and
+--write writes the manifest.
 
 Exit status: 0 the set was picked, 2 it could not be.
 """
@@ -65,8 +68,9 @@ REACH = 99.0
 # ------------------------------------------------------ one covered replay --
 
 def reached(cov, source: pathlib.Path) -> dict[str, set]:
-    """{a file of src/ outside gui/: what coverage has seen of it so far}.
-    A line is (n, n) and a branch is (from, to), as coverage keeps them."""
+    """{a file of src/ outside gui/: the arcs coverage has recorded in it
+    so far}, raw: pairs of line numbers as the core saw them, which differ
+    from core to core. load() reads them as coverage's reports do."""
     data = cov.get_data()
     found = {}
     for name in data.measured_files():
@@ -131,15 +135,17 @@ def need_coverage() -> None:
 
 def own_key() -> str:
     """What a kept measurement depends on beyond a replay's own key: the
-    code that measures, the marks and coverage.py's version. Not the rest
-    of this script, so the rules of the pick can change without every log
-    being measured again."""
+    code that measures, the marks, coverage.py's version and the core
+    asked of it (cover() asks for sysmon unless COVERAGE_CORE names
+    another). Not the rest of this script, so the rules of the pick can
+    change without every log being measured again."""
     try:
         from coverage import __version__ as version
     except ImportError:
         version = "none"
     made = "".join(inspect.getsource(part) for part in (cover, reached))
-    return f"covered {hashlib.sha256(made.encode('utf-8')).hexdigest()[:16]} {MARKS} {version}"
+    core = os.environ.get("COVERAGE_CORE", "sysmon")
+    return f"covered {hashlib.sha256(made.encode('utf-8')).hexdigest()[:16]} {MARKS} {version} {core}"
 
 
 # ------------------------------------------------------------ what was read --
@@ -166,18 +172,56 @@ class Measured:
         return self.log.path.name
 
 
-def load(files: list[tuple[harness.LogPart, pathlib.Path]], index: dict | None = None,
+class Shapes:
+    """coverage's reading of the files of one tree's src/, as its reports
+    read them with its default settings: which lines are statements (not
+    those it excludes, such as `# pragma: no cover`), which arcs are
+    branches, and the statement a raw line number belongs to (one written
+    over several lines is one statement). Through it, coverage's cores
+    come to nearly the same statements and branches, though their raw arcs
+    differ a great deal."""
+
+    def __init__(self, source: pathlib.Path):
+        self.source = source
+        self._files: dict = {}
+
+    def _of(self, name: str):
+        if name not in self._files:
+            from coverage.config import DEFAULT_EXCLUDE
+            from coverage.misc import join_regex
+            from coverage.parser import PythonParser
+            parser = PythonParser(filename=str(self.source / name), exclude=join_regex(DEFAULT_EXCLUDE))
+            parser.parse_source()
+            branchy = {line for line, count in parser.exit_counts().items() if count > 1}
+            self._files[name] = (parser, parser.arcs(), branchy)
+        return self._files[name]
+
+    def items(self, name: str, arcs) -> set[tuple[str, int, int]]:
+        """What the raw *arcs* of the file *name* reach: (name, n, n) for
+        each statement n, and (name, a, b) for each branch taken from line
+        a to line b (b negative: out of the function that begins on -b)."""
+        parser, possible, branchy = self._of(name)
+        found = set()
+        for start, end in parser.translate_arcs(arcs):
+            found.update((name, line, line) for line in (start, end) if line in parser.statements)
+            if start in branchy and (start, end) in possible:
+                found.add((name, start, end))
+        return found
+
+
+def load(files: list[tuple[harness.LogPart, pathlib.Path]], shapes: Shapes, index: dict | None = None,
          grow: bool = True) -> tuple[list[Measured], dict]:
-    """The measurements of *files*, each part's reach as a bit mask over
-    *index* ({(file, from, to): bit}). With grow off, what the index does
-    not hold is left out: it is no part of what is being counted."""
+    """The measurements of *files*, read through *shapes*: each part's
+    reach as a bit mask over *index* ({(file, from, to): bit}, a statement
+    as (file, n, n)). With grow off, what the index does not hold is left
+    out: it is no part of what is being counted."""
     index = {} if index is None else index
     rows = []
     for log, path in files:
         row = harness.read_replay(path)[0]
         for part in row["parts"]:
-            part["arcs"] = [(name, ends[at], ends[at + 1])
-                            for name, ends in part["new"].items() for at in range(0, len(ends), 2)]
+            part["arcs"] = sorted({item for name, ends in part["new"].items()
+                                   for item in shapes.items(name, zip(ends[0::2], ends[1::2]))})
             if grow:
                 for arc in part["arcs"]:
                     index.setdefault(arc, len(index))
@@ -212,7 +256,7 @@ class Step:
     """One step of the greedy pick, and where the pick stands after it."""
     log: int            # which of the measured logs
     part: int           # which of its parts
-    adds: int           # the lines and branches the steps before it lack
+    adds: int           # the statements and branches the steps before it lack
     bytes: int          # of every part picked so far
     reach: int          # the mask of every part picked so far
 
@@ -249,9 +293,10 @@ def greedy(measured: list[Measured]) -> list[Step]:
 
 def steps_to(steps: list[Step], wanted: int, share: float) -> int:
     """How many of the steps it takes to reach *share* percent of the
-    bits of *wanted* that all the steps reach together."""
-    if not steps:
-        return 0
+    bits of *wanted* that all the steps reach together. At 100, all of
+    them: a step can add statements and no branch."""
+    if not steps or share >= 100:
+        return len(steps)
     all_of_it = (steps[-1].reach & wanted).bit_count()
     for count, step in enumerate(steps, 1):
         if (step.reach & wanted).bit_count() * 100 >= share * all_of_it:
@@ -268,7 +313,7 @@ def taken(steps: list[Step]) -> dict[int, Pick]:
         adds[step.log] = adds.get(step.log, 0) + step.adds
         picked.setdefault(step.log, Pick(step.log, step.part, [])).part = step.part
     for number, pick in picked.items():
-        pick.reasons.append(f"{adds[number]} lines and branches that the picks before it do not reach")
+        pick.reasons.append(f"{adds[number]} statements and branches that the picks before it do not reach")
     return picked
 
 
@@ -434,7 +479,8 @@ def main(argv: list[str] | None = None) -> int:
         tree = harness.Side("the tree measured", args.tree.resolve())
         tree.key = harness.tree_key(tree.tree)
         say(f"{len(parts)} logs, {sum(part.read for part in parts) / MB:.0f} MB, each replayed under coverage")
-        measured, index = load(measure(tree, parts, cache, args.jobs, say))
+        shapes = Shapes(tree.tree / "src")
+        measured, index = load(measure(tree, parts, cache, args.jobs, say), shapes)
         branches = sum(1 << bit for (_name, start, end), bit in index.items() if start != end)
 
         steps = greedy(measured)
@@ -445,7 +491,7 @@ def main(argv: list[str] | None = None) -> int:
         # What the set really reaches: each part replayed once more, to its
         # own limit and with the end-of-log step that a cut log gets
         say(f"{len(chosen)} logs or front parts picked; measuring what they reach together")
-        again, _ = load(measure(tree, chosen, cache, args.jobs, say), index, grow=False)
+        again, _ = load(measure(tree, chosen, cache, args.jobs, say), shapes, index, grow=False)
     except harness.CannotCompare as problem:
         print(f"replay_pick: {problem}", file=sys.stderr)
         return 2
@@ -453,14 +499,14 @@ def main(argv: list[str] | None = None) -> int:
     got = 0
     for log in again:
         got |= log.parts[-1].mask
-    total, size = sum(log.bytes for log in measured), sum(part.read for part in chosen)
+    total, size = max(sum(log.bytes for log in measured), 1), sum(part.read for part in chosen)
     lines_all, branches_all = len(index) - branches.bit_count(), branches.bit_count()
     lines_got, branches_got = (got & ~branches).bit_count(), (got & branches).bit_count()
     reached = (f"{branches_got} of the {branches_all} branches ({100 * branches_got / max(branches_all, 1):.2f}%) "
-               f"and {lines_got} of the {lines_all} lines ({100 * lines_got / max(lines_all, 1):.2f}%)")
+               f"and {lines_got} of the {lines_all} statements ({100 * lines_got / max(lines_all, 1):.2f}%)")
     collection = (f"The collection: {len(measured)} logs, {total / MB:.0f} MB, "
-                  f"{sum(len(log.fights) for log in measured)} fights. A replay of it reaches {lines_all} lines and "
-                  f"{branches_all} branches of src/ outside gui/ (coverage.py's core: "
+                  f"{sum(len(log.fights) for log in measured)} fights. A replay of it reaches {lines_all} statements "
+                  f"and {branches_all} branches of src/ outside gui/, as coverage.py counts them (its core: "
                   f"{', '.join(sorted({log.core for log in measured}))}).")
     the_set = (f"The set, picked to {args.reach:g}% (--reach) and then by hand: {len(chosen)} logs or front parts, "
                f"{size / MB:.0f} MB, {100 * size / total:.1f}% of the collection's bytes.")
