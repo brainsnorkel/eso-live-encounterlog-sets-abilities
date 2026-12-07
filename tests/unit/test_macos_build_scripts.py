@@ -10,8 +10,10 @@ import shutil
 import sys
 import tempfile
 import textwrap
+import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
@@ -33,30 +35,43 @@ _STAND_IN_HEAD = '''
     from pathlib import Path
     config = Path(os.environ["HOME"]) / "Library" / "Application Support" / "esolog-tail"
     crash = config / "crash.log"
+
+    def stay_up():
+        (config / "up").write_text("")
+        time.sleep(60)
 '''
 
 
 class TestSmokeVerdict(unittest.TestCase):
     """smoke() on programs that behave as a built app could."""
 
-    # The wait for a stand-in that must write its file before the wait
-    # ends: long enough for Python to start on a slow CI machine (a cold
-    # Windows runner can take seconds)
+    # The longest wait for a stand-in that must write its file before the
+    # wait ends: long enough for Python to start on a slow CI machine (a
+    # cold Windows runner can take seconds). A stand-in that stays up says
+    # when it has written, and the wait ends there (_until_up)
     SECONDS = 5
 
     def setUp(self):
         self._folder = tempfile.TemporaryDirectory()
         self.addCleanup(self._folder.cleanup)
         self.folder = Path(self._folder.name)
+        self.home = self.folder / "home"
 
-    def _run(self, body: str, seconds=None):
+    def _until_up(self, process, seconds):
+        """The smoke test's wait, ended as soon as the stand-in has written
+        its files and settled down to stay up (stay_up in its head)."""
+        up = self.home / smoke_macos.CONFIG_DIR / "up"
+        deadline = time.monotonic() + seconds
+        while not up.exists() and process.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.01)
+
+    def _run(self, body: str, seconds=None, wait=smoke_macos.wait_out):
         program = self.folder / "stand_in.py"
         program.write_text(textwrap.dedent(_STAND_IN_HEAD) + textwrap.dedent(body),
                            encoding="utf-8")
-        home = self.folder / "home"
         return smoke_macos.smoke([sys.executable, str(program)],
                                  seconds=self.SECONDS if seconds is None else seconds,
-                                 home=home)
+                                 home=self.home, wait=wait)
 
     def test_an_app_that_stays_up_passes(self):
         # It prints far more than a pipe holds before it writes crash.log:
@@ -67,8 +82,8 @@ class TestSmokeVerdict(unittest.TestCase):
             sys.stdout.write("x" * 1_000_000)
             sys.stdout.flush()
             crash.write_text("--- session ---\\n")
-            time.sleep(60)
-        ''')
+            stay_up()
+        ''', wait=self._until_up)
         self.assertEqual(problem, "", report)
         self.assertIn("still running after 5 s: True", report)
         # The config it was given: the fixture log, and no update check
@@ -88,17 +103,29 @@ class TestSmokeVerdict(unittest.TestCase):
     def test_an_app_that_logs_a_crash_fails_though_it_stays_up(self):
         problem, report = self._run('''
             crash.write_text("--- session ---\\n[10:00:00] Unhandled exception:\\nTraceback\\n")
-            time.sleep(60)
-        ''')
+            stay_up()
+        ''', wait=self._until_up)
         self.assertIn("logged a crash", problem)
         self.assertIn("Traceback", report)
 
+    def _until_up_then_the_scripts_own_wait(self, process, seconds):
+        """_until_up, then the script's own wait, which runs out on a
+        stand-in that stays up."""
+        self._until_up(process, seconds)
+        smoke_macos.wait_out(process, 0.05)
+
     def test_an_app_that_never_writes_its_crash_log_fails(self):
-        # Up, but Python's start-up was never reached (a hung bootloader).
-        # Nothing has to be written in time, so the wait is short
-        problem, report = self._run('time.sleep(60)', seconds=1)
+        # Up, but with no crash.log (a hung bootloader never reaches
+        # Python's start-up). The stand-in is ended only once it is up.
+        # Ended 0.2 s after it was started, a Python that starts through a
+        # launcher (a virtual environment on Windows) could lose the
+        # launcher and keep the interpreter, which held the output file
+        # open, and the test's folder could not be removed: one run in 96
+        # on a busy machine
+        problem, report = self._run('stay_up()', wait=self._until_up_then_the_scripts_own_wait)
         self.assertIn("no crash.log", problem)
         self.assertIn("(none)", report)
+        self.assertIn("still running after 5 s: True", report)
 
     def test_the_verdict(self):
         verdict = smoke_macos.verdict
@@ -315,14 +342,34 @@ class TestMacIcon(unittest.TestCase):
         self.assertEqual(alpha.getpixel((64, 64)), 255)
 
     def test_the_icns_holds_every_size(self):
+        """Each size is drawn at that size, and each drawing is the one the
+        file holds for it: a size Pillow had scaled down from a larger one
+        would not match. The real drawing is used up to 512 px. At 1024 px
+        it takes three seconds, so a plain square stands in there, and that
+        one size's drawing is no test's. The build would not show a fault
+        in it either: the script never fails a build over the icon."""
         from PIL import Image
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         path = Path(folder.name) / "icon.icns"
-        self.icon.create_mac_icon(path)
+        render_mac = self.icon.render_mac
+        drawn = {}
+
+        def draw(size):
+            drawn[size] = (render_mac(size) if size < 1024
+                           else Image.new("RGBA", (size, size), (40, 40, 40, 255)))
+            return drawn[size]
+
+        with mock.patch.object(self.icon, "render_mac", draw):
+            self.icon.create_mac_icon(path)
         with Image.open(path) as image:
-            sizes = {(width * scale) for width, _, scale in image.info["sizes"]}
-        self.assertEqual(sizes, set(self.icon.MAC_SIZES))
+            held = sorted(image.info["sizes"])
+        self.assertEqual({width * scale for width, _, scale in held}, set(self.icon.MAC_SIZES))
+        for width, height, scale in held:
+            with self.subTest(size=width * scale), Image.open(path) as image:
+                image.size = (width, height)
+                image.load(scale=scale)
+                self.assertEqual(image.convert("RGBA").tobytes(), drawn[width * scale].tobytes())
 
 
 if __name__ == '__main__':
