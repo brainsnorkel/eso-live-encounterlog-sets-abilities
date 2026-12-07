@@ -50,9 +50,33 @@ def _git(repo, *args):
     return done.stdout.strip()
 
 
+_made = []
+
+
+def tearDownModule():
+    # Emptied as it is removed: pytest can leave this file and come back
+    # to it (tests picked from several files, a random order), and the
+    # next test then makes the repository again
+    while _made:
+        _made.pop().cleanup()
+
+
 def _repo(tmp: str) -> Path:
-    """A repository on main at 0.2.0 with a changelog and a fragment guide."""
-    repo = Path(tmp)
+    """A repository on main at 0.2.0 with a changelog and a fragment guide:
+    a copy of one made once for the file, since making it takes seven git
+    calls and nine tests start from it."""
+    if not _made:
+        folder = tempfile.TemporaryDirectory()
+        try:
+            _make_repo(Path(folder.name))
+        except BaseException:
+            folder.cleanup()  # or every later test would copy one half made
+            raise
+        _made.append(folder)
+    return Path(shutil.copytree(_made[0].name, tmp, dirs_exist_ok=True))
+
+
+def _make_repo(repo: Path):
     (repo / 'src').mkdir()
     (repo / 'docs').mkdir()
     (repo / 'changelog.d').mkdir()
@@ -65,10 +89,15 @@ def _repo(tmp: str) -> Path:
     _git(repo, 'config', 'user.name', 'Test')
     _git(repo, 'config', 'user.email', 'test@example.invalid')
     _git(repo, 'config', 'core.autocrlf', 'false')
+    # No tidying after a commit: git starts it in the background, and its
+    # objects/maintenance.lock came and went under a copy of this
+    # repository on the macOS runner, which failed the copy. The copies
+    # carry the setting, so nothing is tidying one as its folder is removed
+    _git(repo, 'config', 'maintenance.auto', 'false')
+    _git(repo, 'config', 'gc.auto', '0')
     _git(repo, 'checkout', '-q', '-b', 'main')
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-q', '-m', 'start')
-    return repo
 
 
 def _fragment(repo: Path, name: str, text: str):
@@ -466,12 +495,19 @@ class ChangelogCheckTests(unittest.TestCase):
 class DesignCheckTests(unittest.TestCase):
 
     def test_the_check_compares_with_what_the_code_builds(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        from unittest.mock import patch
+        # Built twice from the real code, half a second each: the check is
+        # of one build against a later one. The comparisons after that are
+        # with the same text
+        built = design.build()
+        self.assertTrue(built.startswith('# Design notes'))
+        self.assertEqual(design.build(), built)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(design, 'build', return_value=built):
             path = Path(tmp) / 'design.md'
             self.assertFalse(design.is_current(path))
-            path.write_text(design.build(), encoding='utf-8')
+            path.write_text(built, encoding='utf-8')
             self.assertTrue(design.is_current(path))
-            path.write_text(design.build() + 'stale\n', encoding='utf-8')
+            path.write_text(built + 'stale\n', encoding='utf-8')
             self.assertFalse(design.is_current(path))
 
 
