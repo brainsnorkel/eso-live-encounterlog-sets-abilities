@@ -194,11 +194,14 @@ def pytest_collection_finish(session):
     The full collection after each GUI test (see
     _free_test_widgets_on_the_ui_thread) walks every object Python tracks.
     About 160,000 of them are alive by now and stay so to the end of the
-    run: the modules, classes and functions of the app and its tests, the
-    game data tables and the collected tests themselves. The suite's 700
-    full collections walked them every time: 68 ms a collection, 47 s of a
+    run: the modules, classes and functions of the test files and of what
+    those import at the top (most of the engine, with the game data
+    tables), and the collected tests themselves. The suite's 700 full
+    collections walked them every time: 68 ms a collection, 47 s of a
     110 s run. gc.freeze() puts them where the collector does not look, and
-    a full collection then walks only what the tests have made since.
+    a full collection then walks only what the tests have made since. That
+    takes in a module first imported inside a test, as most of the gui's
+    are: it comes after the freeze and is still walked.
 
     What is freed, when and on which thread is as before: the collections
     are as many, and a frozen object is still freed when its last reference
@@ -259,7 +262,11 @@ def collector_kept_off():
     class's or module's set-up or teardown, or a fixture's. The test that
     finds it so does not run, and its failure says where to look. A test
     that fails for a reason of its own keeps that failure, and the
-    collector is turned off without a word."""
+    collector is turned off without a word.
+
+    A test marked as an expected failure is not covered: pytest takes
+    this failure for the one it expects and reports XFAIL. The collector
+    is turned off all the same. No test in the suite is marked so."""
     if gc.isenabled():
         gc.disable()
         pytest.fail("Python's automatic garbage collector was on when the test began: a set-up or teardown that "
