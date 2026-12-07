@@ -315,7 +315,12 @@ def _free_test_widgets_on_the_ui_thread(no_real_log):
     window left open, which also stops its engine thread, deletes the app's
     top-level widgets, runs the queued deletions and collects the garbage
     here, where pytest_configure leaves the collector's only runs. Qt's own
-    top-level widgets (tooltips, popups) are left alone."""
+    top-level widgets (tooltips, popups) are left alone.
+
+    Before the test, a modifier key that what ran before it left held is
+    let go (modifiers_let_go): a test before it, or a class's or module's
+    set-up, which runs before this fixture is set up."""
+    modifiers_let_go()
     yield
     try:
         from PySide6.QtCore import QEvent
@@ -339,6 +344,43 @@ def _free_test_widgets_on_the_ui_thread(no_real_log):
     # A full collection after a GUI test; the young generations otherwise,
     # which keeps the suite's time (a full one after every test tripled it)
     gc.collect() if ours else gc.collect(1)
+
+
+def modifiers_let_go() -> None:
+    """Put Qt's record of the modifier keys held down back to none.
+
+    Qt keeps the modifiers named by the last key or mouse event, for the
+    whole app (QGuiApplication.keyboardModifiers()). A test's
+    QTest.keyClick(widget, key, Qt.ShiftModifier) sends the release with
+    Shift still named, so Shift stayed held for the tests after it, until
+    one sent an event that named none. The positions window's step buttons
+    read that record: after such a test they stepped a tenth of a second
+    where test_the_buttons_step_a_second expects a second, and it failed
+    in some orders of the suite (issue #330).
+
+    A key release that names no modifier clears it. Qt takes the record
+    only from an event marked as the system's own, which QTest can send
+    and plain Python cannot, and QTest sends to a widget: one made for
+    this and deleted again, and only when a modifier is held.
+
+    Every test begins with none held: _free_test_widgets_on_the_ui_thread
+    calls this as the test is set up. The mouse buttons Qt records in the
+    same way (a press with no release) are left as they are: nothing in
+    the app reads them."""
+    try:
+        from PySide6.QtCore import QEvent, Qt
+        from PySide6.QtGui import QGuiApplication
+        from PySide6.QtWidgets import QApplication, QWidget
+    except ImportError:
+        return
+    app = QApplication.instance()
+    if not isinstance(app, QApplication) or QGuiApplication.keyboardModifiers() == Qt.NoModifier:
+        return
+    from PySide6.QtTest import QTest
+    widget = QWidget()
+    QTest.keyRelease(widget, Qt.Key_Shift)
+    widget.deleteLater()
+    app.sendPostedEvents(widget, QEvent.DeferredDelete)
 
 
 @pytest.fixture
