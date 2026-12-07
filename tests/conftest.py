@@ -207,9 +207,11 @@ def _free_test_widgets_on_the_ui_thread(no_real_log):
     here, where pytest_configure leaves the collector's only runs. Qt's own
     top-level widgets (tooltips, popups) are left alone.
 
-    A modifier key the test left held is let go first (modifiers_let_go)."""
-    yield
+    Before the test, a modifier key that what ran before it left held is
+    let go (modifiers_let_go): a test before it, or a class's or module's
+    set-up, which runs before this fixture is set up."""
     modifiers_let_go()
+    yield
     try:
         from PySide6.QtCore import QEvent
         from PySide6.QtWidgets import QApplication
@@ -249,7 +251,12 @@ def modifiers_let_go() -> None:
     A key release that names no modifier clears it. Qt takes the record
     only from an event marked as the system's own, which QTest can send
     and plain Python cannot, and QTest sends to a widget: one made for
-    this and deleted again, and only when a modifier is held."""
+    this and deleted again, and only when a modifier is held.
+
+    Every test begins with none held: _free_test_widgets_on_the_ui_thread
+    calls this as the test is set up. The mouse buttons Qt records in the
+    same way (a press with no release) are left as they are: nothing in
+    the app reads them."""
     try:
         from PySide6.QtCore import QEvent, Qt
         from PySide6.QtGui import QGuiApplication

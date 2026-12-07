@@ -1,5 +1,5 @@
 """A modifier key one test leaves held is not held in the next (issue
-#330): modifiers_let_go of tests/conftest.py, which runs after every test.
+#330): modifiers_let_go of tests/conftest.py, which runs before every test.
 
 Qt keeps the modifiers named by the last key or mouse event for the whole
 app, so a test that ends on a Shift+click left Shift held for the tests
@@ -86,13 +86,17 @@ def test_with_none_held_no_key_is_sent(app):
     release.assert_not_called()
 
 
-# The next two are a pair, in this order: the first leaves Shift held, as
-# a test of the app does, and the second finds what the conftest left
+class TestAfterWhatRanBeforeLeftShiftHeld:
+    """The class's set-up stands for whatever ran before a test: it runs
+    first in any order of the suite, alone or on a parallel worker, and
+    only the conftest comes between it and the test."""
 
-def test_this_test_ends_with_shift_held(app):
-    _key_click(Qt.ShiftModifier)
-    assert _held() == Qt.ShiftModifier
+    @classmethod
+    def setup_class(cls):
+        QApplication.instance() or QApplication([])
+        _key_click(Qt.ShiftModifier)
+        cls.held_after_the_set_up = _held()
 
-
-def test_and_the_test_after_it_finds_none_held(app):
-    assert _held() == Qt.NoModifier
+    def test_the_test_begins_with_none_held(self):
+        assert self.held_after_the_set_up == Qt.ShiftModifier
+        assert _held() == Qt.NoModifier
