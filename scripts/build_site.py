@@ -14,6 +14,14 @@ plus {{site_url}} and {{beta_line}}. A placeholder left unfilled, a missing
 asset or an unreadable release fails the build: a page with holes must not
 be published.
 
+site/ may hold more pages in folders of their own (site/research/ has the
+project's working papers). Every other .html file under site/ has the same
+placeholders filled, which is how such a page gets its absolute address
+({{site_url}}) for the canonical link and the link preview; every other
+file is copied as it is, at the same path. Such a page brings what it needs
+with it: only the home page's img/ files are fetched from docs/screencaps/.
+Files and folders whose names start with a dot are left out.
+
 The buttons name the latest release, which is the Stable one: every release
 is published as a pre-release, a beta, and only a promotion makes one the
 latest (issue #134). {{beta_line}} is a smaller line under them naming the
@@ -139,13 +147,29 @@ def beta_line(releases, stable_version: str) -> str:
             f'Windows{notes}. To keep getting betas, choose Beta under Settings → Updates.</p>')
 
 
-def render(template: str, values: dict) -> str:
-    """Fill every {{name}} in *template*; an unknown name is an error."""
+def render(template: str, values: dict, page: str = "index.html") -> str:
+    """Fill every {{name}} in *template*; an unknown name is an error that
+    names *page*, the file the template came from."""
     missing = sorted(set(_PLACEHOLDER_RE.findall(template)) - set(values))
     if missing:
         raise SiteBuildError(
-            "index.html has placeholders without a value: " + ", ".join(missing))
+            f"{page} has placeholders without a value: " + ", ".join(missing))
     return _PLACEHOLDER_RE.sub(lambda m: values[m.group(1)], template)
+
+
+def site_files(site_dir: Path) -> list:
+    """Every file under *site_dir* but the home page, as paths relative to
+    it in a stable order; a file or folder whose name starts with a dot is
+    left out with everything in it."""
+    found = []
+    for path in sorted(site_dir.rglob("*")):
+        relative = path.relative_to(site_dir)
+        if not path.is_file() or relative == Path("index.html"):
+            continue
+        if any(part.startswith(".") for part in relative.parts):
+            continue
+        found.append(relative)
+    return found
 
 
 def page_images(html: str) -> list:
@@ -177,18 +201,24 @@ def build(out_dir: Path, release: dict, site_url: str = SITE_URL,
             shutil.rmtree(stale)
         else:
             stale.unlink()
-    for path in site_dir.iterdir():
-        if path.name == "index.html" or path.name.startswith("."):
-            continue
-        if path.is_file():
-            shutil.copy2(path, out_dir / path.name)
+    for relative in site_files(site_dir):
+        target = out_dir / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if relative.suffix == ".html":
+            # Another page of the site: the same placeholders, most of all
+            # {{site_url}} for its canonical link and link preview
+            page = render((site_dir / relative).read_text(encoding="utf-8"),
+                          values, relative.as_posix())
+            target.write_text(page, encoding="utf-8", newline="\n")
+        else:
+            shutil.copy2(site_dir / relative, target)
     (out_dir / "index.html").write_text(html, encoding="utf-8", newline="\n")
     # Pages is deployed from an Actions artifact, which skips Jekyll anyway;
     # the marker keeps it that way if the source is ever switched to a branch
     (out_dir / ".nojekyll").write_text("", encoding="utf-8")
 
     img_dir = out_dir / "img"
-    img_dir.mkdir()
+    img_dir.mkdir(exist_ok=True)
     for name in page_images(html):
         source = screencaps_dir / name
         if not source.is_file():

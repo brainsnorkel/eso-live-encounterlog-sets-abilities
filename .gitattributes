@@ -1,0 +1,4 @@
+# A paper's PDF on the site (site/research/) is published byte for byte.
+# Git guesses text or binary from a file's first bytes, and a PDF taken
+# for text would have its line endings rewritten on a Windows checkout.
+*.pdf binary
