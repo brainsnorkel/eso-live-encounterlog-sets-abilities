@@ -20,7 +20,9 @@ This script chooses them, by what each log makes the engine do:
    pick at one share (--reach, 99% unless told otherwise).
 3. By hand, what coverage cannot see: every game version in the
    collection, the largest group, the longest session, and a file that
-   holds several sessions.
+   holds several sessions. The rows of the manifest that were added by
+   hand for a bug the set did not show (their reason begins "bug: ") are
+   kept.
 4. The picked parts are replayed under coverage once more, each to its
    own limit, and what they reach together is set against what the whole
    collection reaches. The branches they miss are listed.
@@ -47,6 +49,7 @@ import json
 import os
 import pathlib
 import sys
+import tempfile
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -63,6 +66,9 @@ STAMP = "%Y-%m-%d %H:%M:%S"
 # and the one the set is picked to
 CURVE = (90, 95, 97, 98, 99, 99.5, 100)
 REACH = 99.0
+# A row added to the manifest by hand, for a bug the set did not show: its
+# reason begins so, and a new pick keeps the row
+BUG = "bug: "
 
 
 # ------------------------------------------------------ one covered replay --
@@ -388,6 +394,53 @@ def rows(measured: list[Measured], picked: dict[int, Pick]) -> list[harness.LogP
     return found
 
 
+def by_hand_reason(reason: str) -> str:
+    """What of a row's reason was written by hand: from its first part that
+    begins with BUG to its end ('' for none). The pick's own reasons come
+    first on a row (with_kept puts a kept one after them), and a bug's own
+    words may hold a '; '."""
+    said = reason.split("; ")
+    first = next((number for number, part in enumerate(said) if part.startswith(BUG)), None)
+    return "" if first is None else "; ".join(said[first:])
+
+
+def kept_by_hand(manifest: pathlib.Path, logs: pathlib.Path) -> list[harness.LogPart]:
+    """The rows of *manifest* added by hand for a bug, read as the
+    comparison reads them, each with the part of its reason written by hand
+    (by_hand_reason). [] when there is no manifest. A kept row whose log is
+    missing or changed stops the pick, as it would stop the comparison; the
+    other rows are not looked at, since the pick replaces them."""
+    if not manifest.is_file():
+        return []
+    lines = [line for line in manifest.read_text(encoding="utf-8").splitlines()
+             if line.strip() and not line.startswith("#") and by_hand_reason(line.split("\t", 3)[-1])]
+    if not lines:
+        return []
+    with tempfile.TemporaryDirectory() as folder:
+        hand = pathlib.Path(folder) / manifest.name
+        hand.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        parts = harness.read_manifest(hand, logs)
+    return [dataclasses.replace(part, reason=by_hand_reason(part.reason)) for part in parts]
+
+
+def with_kept(chosen: list[harness.LogPart], kept: list[harness.LogPart]) -> tuple[list[harness.LogPart], list[str]]:
+    """*chosen* with the rows *kept* by hand. A kept row of a log the pick
+    took as well goes on that log's row, which then reads the larger of
+    the two parts and gives both reasons; any other is added at the end.
+    The lines say what was kept."""
+    found, said = list(chosen), []
+    for row in kept:
+        same = next((number for number, part in enumerate(found) if part.path == row.path), None)
+        if same is None:
+            found.append(row)
+        else:
+            other = found[same]
+            limit = None if None in (other.limit, row.limit) else max(other.limit, row.limit)
+            found[same] = harness.LogPart(other.path, limit, f"{other.reason}; {row.reason}")
+        said.append(f"kept by hand: {row.reason.removeprefix(BUG)} ({row.path.name})")
+    return found, said
+
+
 def manifest_text(parts: list[harness.LogPart], about: list[str]) -> str:
     lines = [f"# {line}".rstrip() for line in about]
     lines.append("# name\tbytes to read\thash of the first megabyte\twhy it is in the set")
@@ -476,6 +529,7 @@ def main(argv: list[str] | None = None) -> int:
         if not parts:
             raise harness.CannotCompare(f"no logs in {logs}")
         harness.refuse_cache_by(parts, cache)
+        hand = kept_by_hand(args.manifest, logs)
         tree = harness.Side("the tree measured", args.tree.resolve())
         tree.key = harness.tree_key(tree.tree)
         say(f"{len(parts)} logs, {sum(part.read for part in parts) / MB:.0f} MB, each replayed under coverage")
@@ -486,7 +540,8 @@ def main(argv: list[str] | None = None) -> int:
         steps = greedy(measured)
         picked = taken(steps[:steps_to(steps, branches, args.reach)])
         notes = by_hand(measured, picked)
-        chosen = rows(measured, picked)
+        chosen, kept = with_kept(rows(measured, picked), hand)
+        notes += kept
 
         # What the set really reaches: each part replayed once more, to its
         # own limit and with the end-of-log step that a cut log gets
@@ -534,7 +589,8 @@ def main(argv: list[str] | None = None) -> int:
             f"{len(chosen)} logs or front parts, {size / MB:.0f} MB. Replayed by themselves they reach",
             reached,
             "that a replay of the whole collection reaches in src/ outside gui/.",
-            "Pick again after a game update. A bug this set did not show: add its log by hand, the bug as the reason.",
+            (f"Pick again after a game update. A bug this set did not show: add its log by hand, the reason "
+             f"beginning '{BUG.strip()}' and naming the bug; a new pick keeps the row."),
         ]
         args.manifest.parent.mkdir(parents=True, exist_ok=True)
         args.manifest.write_text(manifest_text(chosen, about), encoding="utf-8", newline="\n")

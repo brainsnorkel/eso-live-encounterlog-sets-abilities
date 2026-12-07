@@ -1,9 +1,9 @@
 # The quick set of the replay check: python scripts/replay_compare.py --set quick
-# Picked by scripts/replay_pick.py --reach 99 on 2026-12-07 from 424 logs (38149 MB).
-# 52 logs or front parts, 1015 MB. Replayed by themselves they reach
-# 2737 of the 2763 branches (99.06%) and 8084 of the 8112 statements (99.65%)
+# Picked by scripts/replay_pick.py --reach 99 on 2026-12-08 from 424 logs (38149 MB).
+# 53 logs or front parts, 1441 MB. Replayed by themselves they reach
+# 2739 of the 2763 branches (99.13%) and 8086 of the 8112 statements (99.68%)
 # that a replay of the whole collection reaches in src/ outside gui/.
-# Pick again after a game update. A bug this set did not show: add its log by hand, the bug as the reason.
+# Pick again after a game update. A bug this set did not show: add its log by hand, the reason beginning 'bug:' and naming the bug; a new pick keeps the row.
 # name	bytes to read	hash of the first megabyte	why it is in the set
 260606131342-Night-Market.log	all	41cd9ff1d25f1439	9361 statements and branches that the picks before it do not reach; game version eso.live.11.3
 261027212259-Fungal-Grotto-I.log	all	0d181b5ab83220fc	283 statements and branches that the picks before it do not reach
@@ -57,3 +57,4 @@
 260823144801-Unhallowed-Grave-vet.log	all	98b1ff945a145eb3	2 statements and branches that the picks before it do not reach
 260531072530-Sunspire-vet.log	52391117	eb7cf3ec541e159e	the largest group, 15 players
 260902204127-Dreadsail-Reef-vet.log	all	90322ca3eed996b6	the longest session, 2 h 23 min from its first fight to its last
+261111204251-Sunspire-vet.log	all	328479a3edbcd854	bug: a player at 0 health who leaves while the engine waits on them (issue #221); of the collection only this log showed seeded fault 15 (#341)

@@ -213,6 +213,59 @@ def test_the_manifest_written_is_the_manifest_the_check_reads(tmp_path):
     assert "\nb.log\tall\t" in text and "\na.log\t2000\t" in text
 
 
+def _row(logs, name, size, reason):
+    return "\t".join([name, size, rc.head_hash(logs / name), reason])
+
+
+def test_rows_added_by_hand_for_a_bug_are_kept_by_a_new_pick(tmp_path):
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    for name in ("a.log", "b.log", "c.log", "d.log", "e.log"):
+        shutil.copy2(GOLDEN, logs / name)
+    manifest = tmp_path / "quick.tsv"
+    assert pick.kept_by_hand(manifest, logs) == []
+    manifest.write_text("\n".join([
+        "# name\tbytes to read\thash of the first megabyte\twhy it is in the set",
+        # A bug's own words may hold the '; ' the pick joins its reasons with
+        _row(logs, "a.log", "2000", "12 statements and branches that the picks before it do not reach; "
+                                    "bug: the first; seen in one log"),
+        _row(logs, "b.log", "all", "bug: the second"),
+        _row(logs, "c.log", "1000", "bug: the third"),
+        _row(logs, "d.log", "all", "the largest group, 15 players"),
+        _row(logs, "e.log", "all", "bug: the fourth"),
+        # A picked row whose log is gone: the new pick replaces it, unread
+        "gone.log\tall\t0123456789abcdef\tthe longest session",
+    ]) + "\n", encoding="utf-8")
+    kept = pick.kept_by_hand(manifest, logs)
+    assert [(part.path.name, part.limit, part.reason) for part in kept] == [
+        ("a.log", 2000, "bug: the first; seen in one log"), ("b.log", None, "bug: the second"), ("c.log", 1000, "bug: the third"),
+        ("e.log", None, "bug: the fourth")]
+
+    # The pick took a.log further, c.log and e.log not as far, b.log not at all
+    chosen = [rc.LogPart(logs / "a.log", 5000, "picked"), rc.LogPart(logs / "c.log", 500, "also picked"),
+              rc.LogPart(logs / "d.log", None, "the largest group, 15 players"),
+              rc.LogPart(logs / "e.log", 3000, "picked too")]
+    rows, said = pick.with_kept(chosen, kept)
+    assert [(part.path.name, part.limit, part.reason) for part in rows] == [
+        ("a.log", 5000, "picked; bug: the first; seen in one log"), ("c.log", 1000, "also picked; bug: the third"),
+        ("d.log", None, "the largest group, 15 players"), ("e.log", None, "picked too; bug: the fourth"),
+        ("b.log", None, "bug: the second")]
+    assert said == ["kept by hand: the first; seen in one log (a.log)", "kept by hand: the second (b.log)",
+                    "kept by hand: the third (c.log)", "kept by hand: the fourth (e.log)"]
+    assert pick.with_kept(chosen, []) == (chosen, [])
+
+    # Written and picked again, the rows are kept again
+    manifest.write_text(pick.manifest_text(rows, ["What this is."]), encoding="utf-8")
+    assert [(part.path.name, part.limit, part.reason) for part in pick.kept_by_hand(manifest, logs)] == [
+        ("a.log", 5000, "bug: the first; seen in one log"), ("c.log", 1000, "bug: the third"), ("e.log", None, "bug: the fourth"),
+        ("b.log", None, "bug: the second")]
+
+    # A kept row's log gone or changed stops the pick, as it stops the check
+    (logs / "b.log").write_bytes(b"another log")
+    with pytest.raises(rc.CannotCompare, match="b.log: not the log the set was picked from"):
+        pick.kept_by_hand(manifest, logs)
+
+
 # ------------------------------------------------------- what a replay ran --
 
 def _kept(tmp_path, name, *parts, fights=(), size=100):
@@ -443,6 +496,25 @@ def test_a_folder_of_empty_logs_is_picked_from(tmp_path, capsys):
     assert status == 0, out
     assert "1 logs or front parts, 0 MB, 0.0% of the collection's bytes" in out
     assert len(rc.read_manifest(tmp_path / "quick.tsv", logs)) == 1
+
+
+def test_a_pick_written_keeps_the_rows_added_by_hand(tmp_path, capsys):
+    pytest.importorskip("coverage")
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    for name in ("a.log", "b.log", "c.log"):
+        (logs / name).write_bytes(b"")
+    manifest = tmp_path / "quick.tsv"
+    manifest.write_text(_row(logs, "c.log", "all", "bug: a bug the set did not show") + "\n", encoding="utf-8")
+    status = pick.main(["--logs", str(logs), "--cache", str(tmp_path / "cache"), "--quiet",
+                        "--manifest", str(manifest), "--write"])
+    out = capsys.readouterr().out
+    assert status == 0, out
+    assert "kept by hand: a bug the set did not show (c.log)" in out
+    parts = rc.read_manifest(manifest, logs)
+    assert [part.reason for part in parts if part.path.name == "c.log"][-1].endswith(
+        "bug: a bug the set did not show")
+    assert "beginning 'bug:' and naming the bug; a new pick keeps the row." in manifest.read_text(encoding="utf-8")
 
 
 def test_a_tree_edited_before_its_copy_is_made_stops_the_faults(tmp_path, monkeypatch, capsys):
