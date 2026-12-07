@@ -103,7 +103,19 @@ python -m pytest
 - Every test begins with no modifier key held (`modifiers_let_go` in `tests/conftest.py`, issue #330). Qt keeps the modifiers named by the last key or mouse event for the whole app, so after `QTest.keyClick(widget, key, Qt.ShiftModifier)` Shift stays held, and the app reads that record (the positions window's step buttons do). The conftest lets go of what a test before, or a class's or module's set-up, left held. A test that needs a modifier held sends its own event.
 - With `pip install pytest` alone, the tests of the scripts that read the LibSets workbook are skipped: they need `openpyxl`, from `requirements-build.txt`, which CI installs with `requirements.txt`.
 - `tests/integration/test_engine_golden.py` replays `tests/fixtures/golden_fight.log` and compares the fights and split files with `golden_fight_expected.json`. After a change that is meant to alter results, regenerate the expected file with `UPDATE_GOLDENS=1 python -m pytest tests/integration/test_engine_golden.py` and review its diff.
-- CI runs the suite, about 3,600 tests, on Python 3.14 on Windows, Linux and macOS.
+- CI runs the suite, about 3,600 tests, on Python 3.14 on Windows, Linux and macOS, in one process.
+- The suite takes about a minute in one process. To spread it over several cores, which is optional:
+
+  ```cmd
+  pip install pytest-xdist
+  python -m pytest -n 4 --dist loadfile
+  ```
+
+  - Measured in December 2026 on a machine with 24 logical cores: 58 s in one process, 16 s with four workers. More workers gained less than a second.
+  - Keep `--dist loadfile`. It gives each test file to one worker and runs its tests in their usual order. Without it a class's tests are split between workers and its `setUpClass` runs in each.
+  - Each worker is a process of its own, with its own `QApplication` and temporary folders, so the rules above hold in each.
+  - The files run in a different order from CI's. If a test fails one way and passes the other, it leans on a test that ran before it: run it in one process, as CI does, before opening a pull request.
+  - `pytest-xdist` is not in a requirements file, and CI does not use it.
 
 ## Building
 
