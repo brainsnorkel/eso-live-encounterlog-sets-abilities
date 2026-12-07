@@ -6,6 +6,7 @@ import contextlib
 import gc
 import importlib
 import tempfile
+import unittest
 from pathlib import Path
 
 import pytest
@@ -186,6 +187,115 @@ def pytest_configure(config):
     qt_set_sequence_auto_mnemonic(True)
 
 
+def pytest_collection_finish(session):
+    """Leave what is alive once the tests are collected out of every later
+    collection (issue #330).
+
+    The full collection after each GUI test (see
+    _free_test_widgets_on_the_ui_thread) walks every object Python tracks.
+    About 160,000 of them are alive by now and stay so to the end of the
+    run: the modules, classes and functions of the test files and of what
+    those import at the top (most of the engine, with the game data
+    tables), and the collected tests themselves. The suite's 700 full
+    collections walked them every time: 68 ms a collection, 47 s of a
+    110 s run. gc.freeze() puts them where the collector does not look, and
+    a full collection then walks only what the tests have made since. That
+    takes in a module first imported inside a test, as most of the gui's
+    are: it comes after the freeze and is still walked.
+
+    What is freed, when and on which thread is as before: the collections
+    are as many, and a frozen object is still freed when its last reference
+    goes. The exception is a frozen object in a reference cycle: one that
+    is garbage already is collected first, but one that becomes garbage
+    later stays to the end of the run, with whatever it holds. Two things
+    follow.
+
+    - A unittest test's TestCase object is not frozen
+      (_made_again_for_its_run). It is the one frozen thing that was
+      dropped in a cycle all through the run.
+    - A test does not drop a module or class that was imported before the
+      first test (by reloading the module, say).
+
+    A frozen object is also left out of gc.get_objects() and
+    gc.get_referrers(). A probe that asks who holds a leaked window calls
+    gc.unfreeze() first: without it the test class or module that holds
+    the window is missing from the answer."""
+    for item in session.items:
+        _made_again_for_its_run(item)
+    gc.collect()
+    gc.freeze()
+
+
+def _made_again_for_its_run(item) -> None:
+    """Drop the TestCase object pytest made for a unittest test when it
+    collected the test; pytest makes another when the test is set up.
+
+    pytest drops the object once the test has run, and a set-up often
+    leaves it in a reference cycle (self.find = lambda: self.game), which
+    the next full collection frees. Frozen, it never would be: with every
+    TestCase object frozen, a run of the suite ended with 64 of them
+    uncollected and 3,000 objects they held (issue #330).
+
+    The two attributes are pytest's own (_pytest.python.Function), set
+    here as its teardown of a unittest test leaves them. Should pytest
+    rename them this does nothing, and the test of it in
+    tests/unit/test_collector_rules.py fails."""
+    if isinstance(getattr(item, "_instance", None), unittest.TestCase):
+        item._obj = None
+        del item._instance
+
+
+@contextlib.contextmanager
+def collector_kept_off():
+    """Around one test's run: fail the test if Python's automatic collector
+    is on when it starts or when it ends, and turn the collector off again
+    either way.
+
+    pytest_configure turns it off for the whole run, so a test that turns
+    it on (a gc.enable() to put back what it took to be there) turns it on
+    for every test after it. One did from October to December 2026: the
+    tests after it in the run, the window-layout test of issue #18 among
+    them, had collections on whichever thread was allocating, and a
+    measured run saw one off the main thread (issue #330).
+
+    On at the start, it was turned on by what ran since the test before: a
+    class's or module's set-up or teardown, or a fixture's. The test that
+    finds it so does not run, and its failure says where to look. A test
+    that fails for a reason of its own keeps that failure, and the
+    collector is turned off without a word.
+
+    A test marked as an expected failure is not covered: pytest takes
+    this failure for the one it expects and reports XFAIL. The collector
+    is turned off all the same. No test in the suite is marked so."""
+    if gc.isenabled():
+        gc.disable()
+        pytest.fail("Python's automatic garbage collector was on when the test began: a set-up or teardown that "
+                    "ran before it (a setUpClass, a tearDownClass, a fixture) turned it on; the suite keeps it "
+                    "off, so put back what gc.isenabled() said before (tests/conftest.py, issue #18)")
+    try:
+        yield
+    finally:
+        left_on = gc.isenabled()
+        gc.disable()
+    if left_on:
+        pytest.fail("the test left Python's automatic garbage collector on; the suite keeps it off, "
+                    "so put back what gc.isenabled() said before (tests/conftest.py, issue #18)")
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item):
+    """Every test's run is watched for the collector (collector_kept_off).
+
+    A hook around the run and not a fixture, for two reasons. The failure
+    is the test's own, where a fixture's would be an error at the teardown
+    of a test reported as passed. And the collector is off again before
+    any fixture is undone: _free_test_widgets_on_the_ui_thread closes
+    windows and stops engine threads, which is when a collection on
+    another thread would do the harm of issue #18."""
+    with collector_kept_off():
+        return (yield)
+
+
 @pytest.fixture(autouse=True)
 def _free_test_widgets_on_the_ui_thread(no_real_log):
     """Free the windows and widgets a test leaves behind before the next test
@@ -205,7 +315,12 @@ def _free_test_widgets_on_the_ui_thread(no_real_log):
     window left open, which also stops its engine thread, deletes the app's
     top-level widgets, runs the queued deletions and collects the garbage
     here, where pytest_configure leaves the collector's only runs. Qt's own
-    top-level widgets (tooltips, popups) are left alone."""
+    top-level widgets (tooltips, popups) are left alone.
+
+    Before the test, a modifier key that what ran before it left held is
+    let go (modifiers_let_go): a test before it, or a class's or module's
+    set-up, which runs before this fixture is set up."""
+    modifiers_let_go()
     yield
     try:
         from PySide6.QtCore import QEvent
@@ -229,6 +344,43 @@ def _free_test_widgets_on_the_ui_thread(no_real_log):
     # A full collection after a GUI test; the young generations otherwise,
     # which keeps the suite's time (a full one after every test tripled it)
     gc.collect() if ours else gc.collect(1)
+
+
+def modifiers_let_go() -> None:
+    """Put Qt's record of the modifier keys held down back to none.
+
+    Qt keeps the modifiers named by the last key or mouse event, for the
+    whole app (QGuiApplication.keyboardModifiers()). A test's
+    QTest.keyClick(widget, key, Qt.ShiftModifier) sends the release with
+    Shift still named, so Shift stayed held for the tests after it, until
+    one sent an event that named none. The positions window's step buttons
+    read that record: after such a test they stepped a tenth of a second
+    where test_the_buttons_step_a_second expects a second, and it failed
+    in some orders of the suite (issue #330).
+
+    A key release that names no modifier clears it. Qt takes the record
+    only from an event marked as the system's own, which QTest can send
+    and plain Python cannot, and QTest sends to a widget: one made for
+    this and deleted again, and only when a modifier is held.
+
+    Every test begins with none held: _free_test_widgets_on_the_ui_thread
+    calls this as the test is set up. The mouse buttons Qt records in the
+    same way (a press with no release) are left as they are: nothing in
+    the app reads them."""
+    try:
+        from PySide6.QtCore import QEvent, Qt
+        from PySide6.QtGui import QGuiApplication
+        from PySide6.QtWidgets import QApplication, QWidget
+    except ImportError:
+        return
+    app = QApplication.instance()
+    if not isinstance(app, QApplication) or QGuiApplication.keyboardModifiers() == Qt.NoModifier:
+        return
+    from PySide6.QtTest import QTest
+    widget = QWidget()
+    QTest.keyRelease(widget, Qt.Key_Shift)
+    widget.deleteLater()
+    app.sendPostedEvents(widget, QEvent.DeferredDelete)
 
 
 @pytest.fixture
