@@ -124,15 +124,15 @@ python scripts/replay_compare.py D:\esologs\splits\260902204127-Dreadsail-Reef-v
 - **A change that is meant to alter results** ends with exit status 1, as it should. Say in the pull request which fields were meant to change, and check that the block counts no other field and that the places are the ones the change is about.
 - **Exit status.** 0 when nothing differs, 1 when something differs or a replay failed, 2 when the comparison could not be made (no logs, no merge-base, a tree edited while its replays ran).
 - **The cache.** Each replay is kept in `build/replay-cache` of the main checkout, which every worktree shares and git ignores. Its key is everything the replay read: every file of the side's `src/` and `data/`, the Python version, the script itself, the machine's time zone (a fight's label is in local time), and the log's name, size, time and the bytes read of it. So a second run replays only the side that changed, and "before" is replayed once for every branch cut from the same commit. Leave `src/` and `data/` alone while a run replays the working tree: the tree is hashed again when its replays end, and if a file changed meanwhile the run keeps none of them and asks to be run again. A run removes the replays that no run has used for 14 days, and the folder can be deleted at any time. `--no-cache` replays everything and keeps nothing, and `--cache` names another folder.
-- **How long it takes.** One process for each log and side, as many at once as the machine has logical cores (`--jobs`), fewer while free memory is short. Measured on the maintainer's machine (12 cores, 24 threads, 32 GB, the logs on an NVMe disk) over 426 logs, 38 GB, 9,774 fights:
+- **How long it takes.** One process for each log and side, as many at once as the machine has logical cores (`--jobs`), fewer while free memory is short. Measured on the maintainer's machine (12 cores, 24 threads, 32 GB, the logs on an NVMe disk) over 424 logs, 38 GB, 9,774 fights:
 
   | Run | Replays | Time |
   |---|---|---|
-  | One side to replay (the usual run on a branch: "before" is in the cache) | 426 | 5 min 20 s |
-  | Both sides to replay (the first run of a branch cut from a commit not replayed before) | 852 | not timed; twice the replays |
+  | One side to replay (the usual run on a branch: "before" is in the cache) | 424 | 5 min 20 s to 5 min 30 s (three runs) |
+  | Both sides to replay (the first run of a branch cut from a commit not replayed before) | 848 | not timed; twice the replays |
   | Nothing to replay (both sides in the cache) | 0 | 3 s |
 
-  The replays of one side are 384 MB in the cache. Two runs of one tree wrote the same bytes for all 426 logs.
+  The replays of one side are 384 MB in the cache. Two runs of one tree wrote the same bytes for every log.
 - `--set quick`, a picked set of logs that stands for the whole collection in a fraction of the time, is not there yet, and the script says so.
 
 ## Building
