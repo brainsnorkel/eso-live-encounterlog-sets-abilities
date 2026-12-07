@@ -45,6 +45,9 @@ class TestSettingsDialogLifetime(unittest.TestCase):
     def test_a_closed_dialog_is_freed_without_the_garbage_collector(self):
         from gui.settings_dialog import SettingsDialog
         parent = QWidget()
+        # Off already under pytest (tests/conftest.py), and left as found:
+        # turned on here, it stayed on for every test after this one
+        enabled = gc.isenabled()
         gc.disable()
         try:
             dialog = SettingsDialog(self.config, parent)
@@ -56,7 +59,8 @@ class TestSettingsDialogLifetime(unittest.TestCase):
             QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
             self.assertEqual([ref() for ref in gone], [None] * 4)
         finally:
-            gc.enable()
+            if enabled:
+                gc.enable()
 
     def test_tracked_effect_rules_are_checked_as_typed_and_saved(self):
         from gui.settings_dialog import SettingsDialog
@@ -67,6 +71,10 @@ class TestSettingsDialogLifetime(unittest.TestCase):
         self.assertEqual(dialog.rules_status.text(), "15 rules")
         dialog.rules_edit.setPlainText("Crux = 184220 on self stacks\nBad = 1 on mobs\n")
         self.assertTrue(dialog.rules_status.text().startswith("1 rule; skipped: line 2:"))
+        # The class shares the config: left set, the two rules were what the
+        # tests after this one found in the box (in a random order one
+        # failed). Put back even if this test fails
+        self.addCleanup(self.config.set, "tracking.rules", DEFAULT_RULES)
         dialog.apply_to_config()
         self.assertEqual(self.config.get("tracking.rules"), "Crux = 184220 on self stacks\nBad = 1 on mobs\n")
         dialog.deleteLater()

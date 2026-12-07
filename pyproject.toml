@@ -5,7 +5,11 @@
 # configures tools.
 
 [tool.pytest.ini_options]
-minversion = "7.0"
+# The lowest pytest the whole suite has been run on and passed (8.3.0, in
+# December 2026). On 8.0.2 and 8.2.0 a test of test_restart_race.py fails,
+# and below 8.0 tests/conftest.py does not load: its wrapper hook
+# (pytest_runtest_call) needs the pluggy that 8.0 brings
+minversion = "8.3"
 testpaths = ["tests"]
 # src/ holds the app's modules, tests/fixtures/ the data modules tests share
 pythonpath = ["src", "tests/fixtures"]
