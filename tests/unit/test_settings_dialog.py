@@ -75,6 +75,9 @@ class TestSettingsDialogLifetime(unittest.TestCase):
         self.assertEqual(self.config.get("tracking.rules"), "Crux = 184220 on self stacks\nBad = 1 on mobs\n")
         dialog.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+        # The class shares the config: left set, the two rules were what the
+        # tests after this one found in the box (in a random order one failed)
+        self.config.set("tracking.rules", DEFAULT_RULES)
 
     def test_example_lines_are_appended_without_duplicates_and_reported(self):
         from gui.settings_dialog import SettingsDialog
