@@ -8,6 +8,7 @@ start the script's own replay processes."""
 
 import array
 import dataclasses
+import datetime
 import enum
 import importlib.util
 import json
@@ -156,6 +157,8 @@ def test_the_wall_clock_is_left_out_of_an_entry():
     assert rc.entry_fields(one) == rc.entry_fields(other)
     assert 'ended_at' not in rc.entry_fields(one)
     assert set(rc.entry_fields(one)) == set(FightHistoryEntry.__slots__) - {'ended_at'}
+    # ... and of an entry inside whatever a callback is handed
+    assert 'ended_at' not in rc.stable([one])[0] and rc.stable({"fight": one}) == rc.stable({"fight": other})
     other.deaths = 1
     assert rc.entry_fields(one) != rc.entry_fields(other)
 
@@ -223,12 +226,7 @@ def test_a_zipped_log_replays_as_the_log_does(replayed, tmp_path):
     plain, zipped = _rows(replayed()), _rows(replayed(packed))
     assert zipped[0].pop("log") == "golden_fight.log.zip"
     plain[0].pop("log")
-    # The log's path is part of where a fight's lines are (its locator)
-    for rows in (plain, zipped):
-        for row in rows[1:]:
-            row.get("fields", {}).pop("locator", None)
-            for arg in row.get("args", []):
-                arg.get("fields", {}).pop("locator", None)
+    # Everything else is the same, where each fight's lines are in the log included
     assert zipped == plain
     assert rc.log_size(packed) == GOLDEN.stat().st_size
     assert rc.head_hash(packed) == rc.head_hash(GOLDEN)
@@ -258,8 +256,10 @@ def test_the_differences_of_two_forms():
         ("f.b (length)", 3, 2), ("f.b[1]", 2, 5), ("f.c.x", 1, "1"),
         ("f.gone", 0, "(absent)"), ("f.new", "(absent)", 0)]
     assert list(rc.differences([1, {"k": 2.0}], [1, {"k": 2.0}])) == []
-    # 1 and True are equal to Python and not the same result
+    # 1 and True are equal to Python and not the same result; nor are 1 and 1.0, or 0.0 and -0.0
     assert list(rc.differences({"k": 1}, {"k": True}, "f")) == [("f.k", 1, True)]
+    assert [repr(found) for found in rc.differences([1, 0.0, 2.5], [1.0, -0.0, 2.5], "f")] == [
+        "('f[0]', 1, 1.0)", "('f[1]', 0.0, -0.0)"]
 
 
 def _replay_files(replayed, tmp_path, change):
@@ -371,6 +371,41 @@ def test_an_entry_that_differed_only_when_it_was_delivered_shows(replayed, tmp_p
     assert len(result.notes) == 1 and "(fight_completed) in group_dps" in result.notes[0]
 
 
+def _two_replays(replayed, tmp_path, change):
+    """Two replay files of the golden log, *change* made to the rows of
+    each with 0 for the first and 1 for the second."""
+    lines = replayed()
+    for number, name in enumerate(("before", "after")):
+        rows = _rows(lines)
+        change(rows, number)
+        rc.write_replay([rc._text(row) for row in rows], tmp_path / f"{name}.jsonl.gz")
+    return tmp_path / "before.jsonl.gz", tmp_path / "after.jsonl.gz"
+
+
+def test_a_value_that_differs_in_type_only_shows_in_a_fight_and_in_an_event(replayed, tmp_path):
+    def change(rows, number):
+        event = next(row for row in rows if row.get("event") == "zone_changed")
+        event["args"][0]["value"] = (1, True)[number]
+        fight = next(row for row in rows if row.get("fight") == 0)
+        fight["fields"]["deaths"] = (0, False)[number]
+
+    result = rc.compare("a.log", *_two_replays(replayed, tmp_path, change))
+    assert result.differs and dict(result.event_kinds) == {"zone_changed": 1}
+    assert result.differing == {0: {"deaths": [("deaths", 0, False)]}}
+    assert type(result.differing[0]["deaths"][0][2]) is bool
+
+
+def test_two_replays_that_are_not_the_same_bytes_never_compare_equal(replayed, tmp_path):
+    """Whatever the comparison looks at: here the head's name of the log,
+    which it does not."""
+    def change(rows, number):
+        rows[0]["log"] = ("a.log", "b.log")[number]
+
+    result = rc.compare("a.log", *_two_replays(replayed, tmp_path, change))
+    assert result.differs and not result.differing and not result.event_kinds
+    assert len(result.notes) == 1 and "not the same bytes" in result.notes[0]
+
+
 def test_a_fight_or_an_event_more_or_less_is_said(replayed, tmp_path):
     def change(rows):
         rows[:] = [row for row in rows if row.get("fight") != 1 and row.get("event") != "zone_changed"]
@@ -413,6 +448,9 @@ def test_a_log_that_is_not_the_one_picked_stops_the_run(logs, tmp_path):
     for cells in ((name, "all"), (name, "all", head)):
         with pytest.raises(rc.CannotCompare, match="line 3: name, bytes, hash and reason"):
             rc.read_manifest(_manifest(tmp_path, cells), logs)
+    for size in ("1.5MB", "", "-5"):
+        with pytest.raises(rc.CannotCompare, match="line 3: the bytes to read are a number or 'all'"):
+            rc.read_manifest(_manifest(tmp_path, (name, size, head, "r")), logs)
 
 
 def test_a_zipped_split_stands_for_its_log_in_the_manifest(tmp_path):
@@ -423,7 +461,8 @@ def test_a_zipped_split_stands_for_its_log_in_the_manifest(tmp_path):
 
 
 def test_the_full_set_is_every_log_of_the_folder(tmp_path):
-    for name in ("b.log", "a.log", "c.log.zip", "notes.txt", "d.zip"):
+    # ... but the session the app's splitter is still writing
+    for name in ("b.log", "a.log", "c.log.zip", "notes.txt", "d.zip", "261207120000-temp.log"):
         (tmp_path / name).write_bytes(b"")
     (tmp_path / "folder.log").mkdir()
     assert [part.path.name for part in rc.folder_logs(tmp_path)] == ["a.log", "b.log", "c.log.zip"]
@@ -482,12 +521,62 @@ def test_a_kept_replay_is_for_one_tree_one_log_and_one_part_of_it(tmp_path):
     others.append(rc.replay_file(side, rc.LogPart(twin), tmp_path))
     # The log written again: the same bytes later, and more bytes at the same time
     os.utime(log, ns=(found.st_atime_ns, found.st_mtime_ns + 2_000_000_000))
-    others.append(rc.replay_file(side, part, tmp_path))
+    others.append(rc.replay_file(side, rc.LogPart(log), tmp_path))
     log.write_bytes(b"1,BEGIN_LOG\n2,END_LOG\n")
     os.utime(log, ns=(found.st_atime_ns, found.st_mtime_ns))
     assert log.stat().st_mtime_ns == found.st_mtime_ns
-    others.append(rc.replay_file(side, part, tmp_path))
+    others.append(rc.replay_file(side, rc.LogPart(log), tmp_path))
     assert len({kept, *others}) == 6
+    # Within one run a log is what it was when the run first looked at it
+    assert rc.replay_file(side, part, tmp_path) == kept and part.read == len(b"1,BEGIN_LOG\n")
+
+
+def test_a_log_still_being_written_is_read_to_where_it_was_on_both_sides(tmp_path, monkeypatch):
+    log = tmp_path / "Encounter.log"
+    log.write_bytes(b"x" * 10)
+    part = rc.LogPart(log)
+    sides = [rc.Side("before", tmp_path / "b", key="b"), rc.Side("after", tmp_path / "a", key="a")]
+    ran = []
+
+    def run(command, **_kw):
+        ran.append(command[-3:-1])
+        log.write_bytes(b"x" * (10 + 15 * len(ran)))  # the game writes on
+        rc.write_replay(["{}"], Path(command[-1]))
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(rc.subprocess, "run", run)
+    rc.run_replays(sides, [part], tmp_path / "cache", jobs=1)
+    assert ran == [[str(log), "10"], [str(log), "10"]]
+
+
+def test_a_tree_edited_while_its_replays_ran_keeps_none_of_them(tmp_path, capsys, monkeypatch):
+    before, after = _tree(tmp_path / "before"), _tree(tmp_path / "after")
+    (after / "src" / "engine.py").write_text("RULE = 2\n", encoding="utf-8")
+    sides = [rc.Side("before", before, key=rc.tree_key(before)), rc.Side("after", after, key=rc.tree_key(after))]
+    wrote = []
+    for side in sides:
+        wrote.append((side.key, tmp_path / f"{side.label}.jsonl.gz"))
+        wrote[-1][1].write_bytes(b"")
+    rc.unchanged_or_raise(sides, rc.Counts(wrote=wrote))  # nothing changed: nothing is said
+    (after / "src" / "engine.py").write_text("RULE = 3  # saved while the replays ran\n", encoding="utf-8")
+    # A side with no replay of this run has put nothing in the cache
+    rc.unchanged_or_raise(sides, rc.Counts(wrote=wrote[:1]))
+    with pytest.raises(rc.CannotCompare, match="after changed while its replays ran"):
+        rc.unchanged_or_raise(sides, rc.Counts(wrote=wrote))
+    assert [path.is_file() for _key, path in wrote] == [True, False]
+
+    # The command: the run ends with status 2, and nothing is reported
+    log = tmp_path / "logs" / "a.log"
+    log.parent.mkdir()
+    log.write_bytes(b"")
+
+    def run_replays(sides, parts, cache, jobs, **_kw):
+        (sides[1].tree / "data" / "table.json").write_text("[]", encoding="utf-8")
+        return {}, {}, rc.Counts(replayed=1, wrote=[(sides[1].key, tmp_path / "missing.jsonl.gz")])
+
+    monkeypatch.setattr(rc, "run_replays", run_replays)
+    status, out, err = _run(capsys, "--before", before, "--after", after, "--cache", tmp_path / "cache", "--quiet", log)
+    assert (status, out) == (2, "") and "changed while its replays ran" in err
 
 
 def test_a_kept_replay_is_also_for_this_script_and_this_python(tmp_path, monkeypatch):
@@ -512,6 +601,19 @@ def test_a_kept_replay_is_also_for_this_script_and_this_python(tmp_path, monkeyp
     assert len({key, other_script, other_python}) == 3 and rc.harness_key() == key
 
 
+def test_a_kept_replay_is_also_for_the_machines_time_zone():
+    """A fight's timestamp is written in local time, so a replay made in
+    one zone is not handed to a run in another. Two processes, each with
+    a zone of its own in TZ, which the C library reads on every platform."""
+    keys = []
+    for zone in ("UTC0", "EST5"):
+        done = subprocess.run([sys.executable, "-c", "import replay_compare; print(replay_compare.harness_key())"],
+                              cwd=REPO_ROOT / "scripts", env={**os.environ, "TZ": zone}, capture_output=True,
+                              text=True, check=True)
+        keys.append(done.stdout.strip())
+    assert len(keys[0]) == 64 and keys[0] != keys[1]
+
+
 def test_what_is_kept_is_not_replayed_and_one_tree_on_both_sides_is_replayed_once(tmp_path, monkeypatch):
     log = tmp_path / "a.log"
     log.write_bytes(b"")
@@ -528,7 +630,8 @@ def test_what_is_kept_is_not_replayed_and_one_tree_on_both_sides_is_replayed_onc
     files, errors, counts = rc.run_replays(sides, [part], tmp_path / "cache", jobs=4)
     assert (len(ran), counts.replayed, counts.from_cache, errors) == (1, 1, 0, {})
     assert files["before", part] == files["after", part]
-    assert ran[0][-4:] == [str(tmp_path), str(log), "all", str(files["before", part])]
+    assert ran[0][-4:] == [str(tmp_path), str(log), "0", str(files["before", part])]
+    assert counts.wrote == [("same", files["before", part])]
     _old(files["before", part])
     _files, _errors, counts = rc.run_replays(sides, [part], tmp_path / "cache", jobs=4)
     assert (len(ran), counts.replayed, counts.from_cache) == (1, 0, 1)
@@ -721,12 +824,60 @@ def test_the_before_side_is_the_branchs_merge_base_as_git_has_it(tmp_path):
     assert rc.default_cache(repo) == repo / "build" / "replay-cache"
 
 
+@pytest.mark.skipif(not shutil.which('git'), reason='git not installed')
+def test_an_exported_tree_that_cannot_be_put_in_place_is_tried_again_then_said(tmp_path, monkeypatch):
+    repo = _tree(tmp_path / "repo")
+    _git(repo, 'init', '-q')
+    _git(repo, 'config', 'maintenance.auto', 'false')
+    _git(repo, 'config', 'gc.auto', '0')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-q', '-m', 'the base')
+    real, held = os.replace, []
+
+    def replace(source, target):
+        if "trees" in Path(target).parts and len(held) < refused:
+            held.append(target)
+            raise PermissionError("a scanner holds a file of the folder")
+        real(source, target)
+
+    monkeypatch.setattr(rc.os, "replace", replace)
+    monkeypatch.setattr(rc.time, "sleep", lambda seconds: None)
+    refused = 1
+    tree = rc.export_tree("HEAD", tmp_path / "once", repo)
+    assert len(held) == 1 and (tree / "src" / "engine.py").is_file()
+    held.clear()
+    refused = 99
+    with pytest.raises(rc.CannotCompare, match="could not be put in the cache: a scanner holds"):
+        rc.export_tree("HEAD", tmp_path / "never", repo)
+    # Tried three times, and nothing half made is left for the next run to trip on
+    assert len(held) == rc.EXPORT_TRIES and list((tmp_path / "never" / "trees").iterdir()) == []
+
+    # Refused because another run put the same tree there first: that one is used
+    def beaten(source, target):
+        shutil.copytree(source, target)
+        raise PermissionError("the folder is there already")
+
+    monkeypatch.setattr(rc.os, "replace", beaten)
+    tree = rc.export_tree("HEAD", tmp_path / "raced", repo)
+    assert (tree / "src" / "engine.py").is_file() and (tree / "data").is_dir()
+    assert [path.name for path in (tmp_path / "raced" / "trees").iterdir()] == [tree.name]
+
+
 # ------------------------------------------------------- the whole command --
 
 def _run(capsys, *args):
     status = rc.main([str(arg) for arg in args])
     out = capsys.readouterr()
     return status, out.out, out.err
+
+
+def _local_time(seconds: int) -> str:
+    """The time the engine gives a fight that begins *seconds* into the
+    golden log: the log's start (its BEGIN_LOG line, in milliseconds) and
+    the fight's own time, in the time zone of the machine the test is on."""
+    start_ms = int(GOLDEN.read_bytes().split(b",", 3)[2])
+    local = datetime.datetime.fromtimestamp(start_ms / 1000 + seconds)  # noqa: DTZ006 - the machine's zone is meant
+    return local.strftime("%Y-%m-%d %H:%M:%S")
 
 
 def test_a_changed_rule_is_reported_by_fight_and_field_and_nothing_is_written_by_the_logs(
@@ -743,8 +894,8 @@ def test_a_changed_rule_is_reported_by_fight_and_field_and_nothing_is_written_by
     assert status == 1
     assert "250821084125-Golden.log: 2 fights, 2 differ" in out
     # A fight is named by its zone, time and boss: no player is in its label
-    assert "  fight 0 (Coral Aerie, 2025-08-21 08:41:35, Test Boss): deaths\n    deaths: 0 -> 1\n" in out
-    assert "  fight 1 (Coral Aerie, 2025-08-21 08:43:05, Test Boss): deaths\n  (values are shown" in out
+    assert f"  fight 0 (Coral Aerie, {_local_time(10)}, Test Boss): deaths\n    deaths: 0 -> 1\n" in out
+    assert f"  fight 1 (Coral Aerie, {_local_time(100)}, Test Boss): deaths\n  (values are shown" in out
     assert "       2  deaths\n" in out
     assert "2 logs" not in out and "  named (0 MB): 1 logs, 2 fights compared; 2 fights differ in 1 logs" in out
     # The run tidied the cache of what no run had used for weeks
@@ -835,5 +986,6 @@ def test_no_picked_set_and_a_cache_among_the_logs_are_refused(logs, capsys, monk
     assert status == 2 and "tests/replay/quick.tsv is not there: no set has been picked" in err
     status, _out, err = _run(capsys, "--before", REPO_ROOT, "--after", REPO_ROOT, "--cache", logs / "cache",
                              logs / '250821084125-Golden.log')
-    assert status == 2 and "nothing is written there" in err
-    assert not (logs / "cache").exists()
+    assert status == 2 and not (logs / "cache").exists()
+    assert "is under the folder of 250821084125-Golden.log, and nothing is written in a log's folder" in err
+    assert "--cache" in err

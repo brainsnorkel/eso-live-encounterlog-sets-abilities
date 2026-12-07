@@ -41,8 +41,9 @@ The stable form
 
 The cache
     A replay is kept under a key of everything it read: every file of the
-    side's src/ and data/, the Python version, this script, and the log's
-    name, size, time and the bytes read of it. A second run on a branch
+    side's src/ and data/, the Python version, the machine's time zone,
+    this script, and the log's name, size, time and the bytes read of it.
+    A run during which a side's tree is edited keeps nothing for that side. A second run on a branch
     replays only the side that changed. It is under build/replay-cache of
     the main checkout and can be deleted at any time. A run removes the
     replays and exported trees that no run has used for 14 days.
@@ -50,8 +51,11 @@ The cache
 The logs
     --set quick reads tests/replay/quick.tsv: the logs picked to stand for
     the whole collection, each with the bytes to read. --set full reads
-    every log of the folder. The folder is --logs or the environment
-    variable ESOLOG_REPLAY_LOGS; the logs stay on the maintainer's disk.
+    every log of the folder but the one the app's splitter is still
+    writing (-temp.log). The folder is --logs or the environment variable
+    ESOLOG_REPLAY_LOGS; the logs stay on the maintainer's disk. Of a log
+    that is still growing, both sides read the bytes it had when the run
+    began.
 
 Exit status: 0 when nothing differs, 1 when something does or a replay
 failed, 2 when the comparison could not be made.
@@ -105,6 +109,10 @@ HEAD_BYTES = 1 << 20
 # A replay or an exported tree that no run has used for this long is
 # removed from the cache (the whole collection is about 400 MB a side)
 KEPT_DAYS = 14
+# How often an exported tree is moved into its place before giving up
+EXPORT_TRIES = 3
+# 15 January and 15 July 2025, 00:00 UTC: their local times name the zone
+ZONE_PROBES = (1736899200, 1752537600)
 # Their names in the cache, and the name each has while it is written
 REPLAY_NAME = re.compile(r"[0-9a-f]{64}\.jsonl\.gz(\.\d+\.part)?")
 TREE_NAME = re.compile(r"[0-9a-f]{16}-[0-9a-f]{16}(\.\d+\.part)?")
@@ -180,9 +188,17 @@ def stable(value, _inside=()):
     if found is None:
         # Nothing of it can be told the same way twice (a function, a lock)
         return {"__type__": type(value).__name__}
-    form = {_key(name): stable(item, inside) for name, item in found.items()}
+    # A fight entry's wall clock is left out wherever the entry is met
+    skipped = SKIPPED_FIELDS if _is_fight(value) else ()
+    form = {_key(name): stable(item, inside) for name, item in found.items() if name not in skipped}
     form["__type__"] = type(value).__name__
     return form
+
+
+def _is_fight(value) -> bool:
+    """Whether *value* is a fight entry (FightHistoryEntry), told by its
+    shape: each side's engine has a class of its own."""
+    return hasattr(type(value), "__slots__") and hasattr(value, "players") and hasattr(value, "zone_name")
 
 
 def _digest(form) -> str:
@@ -220,7 +236,7 @@ class Recorder:
 
     @staticmethod
     def _seen(arg):
-        if hasattr(type(arg), "__slots__") and hasattr(arg, "players") and hasattr(arg, "zone_name"):
+        if _is_fight(arg):
             # A fight entry, as it stands now. The entry itself is kept
             # too, to say at the end which fight of the history it is
             return ("fight", arg, {name: _digest(form) for name, form in entry_fields(arg).items()})
@@ -379,11 +395,19 @@ def export_tree(revision: str, cache: pathlib.Path, root: pathlib.Path = ROOT) -
         raise CannotCompare(f"git archive {revision}: {packed.stderr.decode('utf-8', 'replace').strip()}")
     with tarfile.open(fileobj=io.BytesIO(packed.stdout)) as archive:
         archive.extractall(partial, filter="data")
-    try:
-        os.replace(partial, tree)
-    except OSError:
-        # Another run put the same tree in place first
-        shutil.rmtree(partial, ignore_errors=True)
+    for attempt in range(EXPORT_TRIES):
+        try:
+            os.replace(partial, tree)
+            break
+        except OSError as problem:
+            if (tree / "src").is_dir() and (tree / "data").is_dir():
+                break  # another run put the same tree in place first
+            if attempt == EXPORT_TRIES - 1:
+                shutil.rmtree(partial, ignore_errors=True)
+                raise CannotCompare(f"the tree of {revision} could not be put in the cache: {problem}") from problem
+            # A virus scanner can hold a file of a folder just written
+            time.sleep(0.5)
+    shutil.rmtree(partial, ignore_errors=True)
     return tree
 
 
@@ -434,30 +458,44 @@ def tree_key(tree: pathlib.Path) -> str:
 
 @functools.cache
 def harness_key() -> str:
-    """This script's bytes and the Python that runs it: a change to either
-    can change what a replay writes."""
+    """This script's bytes, the Python that runs it and the machine's time
+    zone: a change to any of them can change what a replay writes (a
+    fight's timestamp is in local time)."""
     own = hashlib.sha256(pathlib.Path(__file__).read_bytes()).hexdigest()
-    return hashlib.sha256(f"{own} {sys.version}".encode()).hexdigest()
+    # The zone as the engine meets it: what local time two moments are, one
+    # in January and one in July (time.tzname does not follow a TZ variable
+    # on Windows; fromtimestamp does)
+    zone = " ".join(datetime.datetime.fromtimestamp(moment).isoformat()  # noqa: DTZ006
+                    for moment in ZONE_PROBES)
+    return hashlib.sha256(f"{own} {sys.version} {zone}".encode()).hexdigest()
 
 
 # -------------------------------------------------------------- the logs --
 
 @dataclasses.dataclass(frozen=True)
 class LogPart:
-    """A log, or its front part: the first *limit* bytes (None: all)."""
+    """A log, or its front part: the first *limit* bytes (None: all), as
+    the file is when the run first looks at it. A log the game or the
+    app's splitter is still writing grows, and both sides are to read the
+    same bytes of it: those it has then."""
     path: pathlib.Path
     limit: int | None = None
     reason: str = ""
 
+    @functools.cached_property
+    def _found(self) -> tuple[int, int, int]:
+        """(the file's size, its time, the log's own size), looked at once."""
+        found = self.path.stat()
+        own = log_size(self.path) if zipfile.is_zipfile(self.path) else found.st_size
+        return found.st_size, found.st_mtime_ns, own
+
     @property
     def read(self) -> int:
         """The bytes a replay reads of it."""
-        size = log_size(self.path)
-        return size if self.limit is None else min(size, self.limit)
+        return self._found[2] if self.limit is None else min(self._found[2], self.limit)
 
     def key(self) -> str:
-        found = self.path.stat()
-        return f"{self.path.name} {found.st_size} {found.st_mtime_ns} {self.limit}"
+        return f"{self.path.name} {self._found[0]} {self._found[1]} {self.limit}"
 
 
 def log_size(path: pathlib.Path) -> int:
@@ -490,6 +528,8 @@ def read_manifest(manifest: pathlib.Path, logs: pathlib.Path) -> list[LogPart]:
         path = logs / name
         if not path.is_file() and (logs / f"{name}.zip").is_file():
             path = logs / f"{name}.zip"
+        if size != "all" and not size.isdigit():
+            raise CannotCompare(f"{manifest.name} line {number}: the bytes to read are a number or 'all', not {size!r}")
         limit = None if size == "all" else int(size)
         if not path.is_file():
             wrong.append(f"{name}: not in {logs}")
@@ -505,9 +545,12 @@ def read_manifest(manifest: pathlib.Path, logs: pathlib.Path) -> list[LogPart]:
 
 
 def folder_logs(logs: pathlib.Path) -> list[LogPart]:
-    """Every log of the folder, whole: *.log and the zipped *.log.zip."""
+    """Every log of the folder, whole: *.log and the zipped *.log.zip. Not
+    <stamp>-temp.log, the session the app's splitter is still writing,
+    which the app's own scans of its split folder leave out too."""
     found = sorted(path for path in logs.iterdir()
-                   if path.is_file() and (path.suffix == ".log" or path.name.endswith(".log.zip")))
+                   if path.is_file() and (path.suffix == ".log" or path.name.endswith(".log.zip"))
+                   and not path.name.endswith("-temp.log"))
     return [LogPart(path) for path in found]
 
 
@@ -533,7 +576,10 @@ def differences(before, after, path: str = ""):
             yield f"{path} (length)", len(before), len(after)
         for index, (one, other) in enumerate(zip(before, after)):
             yield from differences(one, other, f"{path}[{index}]")
-    elif before != after or type(before) is not type(after):
+    elif type(before) is not type(after) or before != after or (
+            isinstance(before, float) and repr(before) != repr(after)):
+        # As the replay files hold them: 1 is not True or 1.0 here, and 0.0
+        # is not -0.0, though Python calls each pair equal
         yield path, before, after
 
 
@@ -588,9 +634,11 @@ def compare(name: str, before: pathlib.Path, after: pathlib.Path) -> LogResult:
     for one, other in zip(fights_a, fights_b):
         fields = {}
         for field in sorted(one["fields"].keys() | other["fields"].keys()):
+            ours, theirs = one["fields"].get(field, "(absent)"), other["fields"].get(field, "(absent)")
+            if _text(ours) == _text(theirs):
+                continue  # most fields of most fights: no walk through them
             found = []
-            for count, difference in enumerate(differences(one["fields"].get(field, "(absent)"),
-                                                           other["fields"].get(field, "(absent)"), field), 1):
+            for count, difference in enumerate(differences(ours, theirs, field), 1):
                 result.places[place(difference[0])] += 1
                 if count <= SHOWN_PER_FIELD:
                     found.append(difference)
@@ -605,7 +653,7 @@ def compare(name: str, before: pathlib.Path, after: pathlib.Path) -> LogResult:
         result.notes.append(f"listener events: {len(events_a)} -> {len(events_b)}")
     first = None
     for index, (one, other) in enumerate(zip(events_a, events_b)):
-        if one != other:
+        if _text(one) != _text(other):
             kind = one["event"] if one["event"] == other["event"] else f"{one['event']} -> {other['event']}"
             result.event_kinds[kind] += 1
             first = index if first is None else first
@@ -618,6 +666,10 @@ def compare(name: str, before: pathlib.Path, after: pathlib.Path) -> LogResult:
         result.notes.append(f"listener events that differ: {sum(result.event_kinds.values())} of "
                             f"{min(len(events_a), len(events_b))}; the first is event {first} "
                             f"({one['event']}){detail}")
+    if not result.differs:
+        # Never "nothing differs" for two files that are not the same
+        result.notes.append("the two replays are not the same bytes, though no fight, event or count of them "
+                            "was found to differ")
     return result
 
 
@@ -680,6 +732,8 @@ class Side:
 class Counts:
     replayed: int = 0
     from_cache: int = 0
+    # (the side's key, the file) of each replay this run wrote
+    wrote: list = dataclasses.field(default_factory=list)
 
 
 def replay_file(side: Side, part: LogPart, cache: pathlib.Path) -> pathlib.Path:
@@ -720,7 +774,9 @@ def run_replays(sides: list[Side], parts: list[LogPart], cache: pathlib.Path, jo
         with budget.of(MEMORY_BASE + int(part.read * MEMORY_PER_BYTE)):
             run = subprocess.run(
                 [sys.executable, "-X", "utf8", str(pathlib.Path(__file__).resolve()), "--replay",
-                 str(side.tree), str(part.path), "all" if part.limit is None else str(part.limit), str(out)],
+                 # The bytes the log had when the run looked at it, for a
+                 # whole log too: a log still being written grows meanwhile
+                 str(side.tree), str(part.path), str(part.read), str(out)],
                 capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
         with lock:
             done[0] += 1
@@ -738,7 +794,23 @@ def run_replays(sides: list[Side], parts: list[LogPart], cache: pathlib.Path, jo
         with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
             list(pool.map(one, todo))
     counts.replayed = len(todo)
+    counts.wrote = [(side.key, out) for side, _part, out in todo]
     return files, errors, counts
+
+
+def unchanged_or_raise(sides: list[Side], counts: Counts) -> None:
+    """Raise when a side's tree changed while its replays ran. A replay
+    process reads src/ and data/ as it starts, up to minutes after the
+    side's key was taken, so some replays ran other code than their key
+    says. What this run wrote for that side is removed: left in the cache,
+    it would be handed to a later run as the old tree's."""
+    for side in {side.tree: side for side in sides}.values():
+        wrote = [out for key, out in counts.wrote if key == side.key]
+        if wrote and tree_key(side.tree) != side.key:
+            for out in wrote:
+                with contextlib.suppress(OSError):
+                    out.unlink()
+            raise CannotCompare(f"{side.tree} changed while its replays ran, so none of them is kept: run it again")
 
 
 def report(results: list[LogResult], sides: list[Side], counts: Counts, seconds: float,
@@ -846,8 +918,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.no_cache:
             kept = pathlib.Path(tempfile.mkdtemp(prefix="replay-compare-"))
         cache = kept or args.cache or default_cache()
-        if any(cache.resolve().is_relative_to(part.path.resolve().parent) for part in parts):
-            raise CannotCompare(f"{cache} is in the logs' folder: nothing is written there")
+        beside = next((part for part in parts if cache.resolve().is_relative_to(part.path.resolve().parent)), None)
+        if beside is not None:
+            raise CannotCompare(f"the cache, {cache}, is under the folder of {beside.path.name}, and nothing is "
+                                "written in a log's folder: name another folder with --cache")
         if args.before:
             before = Side(str(args.before), args.before.resolve())
         else:
@@ -861,6 +935,7 @@ def main(argv: list[str] | None = None) -> int:
         what = f"{'--set ' + args.set if not args.logs_named else 'named'} ({megabytes:.0f} MB)"
         say(f"before: {before.label}, after: {after.label}; {len(parts)} logs, {megabytes:.0f} MB each side")
         files, errors, counts = run_replays(sides, parts, cache, args.jobs, say=say)
+        unchanged_or_raise(sides, counts)
 
         results = []
         for part in parts:
