@@ -8,7 +8,7 @@ How the repository is laid out, and how to run, test, build and release ESO Log 
 |---|---|
 | `src/` | The app. Engine modules sit at the top level; the Qt frontend is the `gui/` package. |
 | `data/` | Data bundled with the app: ability icons, ESO-Hub link maps, the item, buff, set, skill and client-name tables, `version.json` (the game version the tables match, and each table's date), and the LibSets workbook the gear set data is generated from. |
-| `scripts/` | Scripts to build, refresh the game data, build the documentation and release, and local surveys and checks (see [Other scripts](#other-scripts)). None of them ships with the app. |
+| `scripts/` | Scripts to build, refresh the game data, build the documentation and release, the replay check of an engine change (see [Replay check](#replay-check)), and local surveys and checks (see [Other scripts](#other-scripts)). None of them ships with the app. |
 | `tests/` | The pytest suite: `unit/`, `integration/`, and `fixtures/` (a golden log and shared test data). |
 | `installer/esolog-gui.iss` | The Inno Setup script for the Windows installer. |
 | `esolog-tail.spec` | The PyInstaller spec, used for the Windows, Linux and macOS builds. |
@@ -116,6 +116,36 @@ python -m pytest
   - A parallel pass does not show that the suite passes in CI's order. Before opening a pull request, run the whole suite once in one process, as CI does.
   - A test that passes one way and fails the other was helped or broken by a test that ran before it in one of the two orders. A failure that comes and goes between parallel runs may instead be a wait that ran out on a busy machine.
   - `pytest-xdist` is not in a requirements file, and CI does not use it.
+
+## Replay check
+
+`scripts/replay_compare.py` is the proof that a change to the engine alters no result, or only the results it means to (issue #329). It replays real encounter logs through the engine as it was before the change and as it is in the working tree, and compares every fight. Run it before opening a pull request that changes an engine module (`src/` outside `gui/`) or a table in `data/`, and paste the last lines of its report into the pull request.
+
+```cmd
+python scripts/replay_compare.py --set full --logs D:\esologs\splits
+python scripts/replay_compare.py D:\esologs\splits\260902204127-Dreadsail-Reef-vet.log
+```
+
+- **The logs** are your own. None is in the repository, so CI runs none of this; the script's own tests replay the two-fight golden log. `--set full` reads every `*.log` and `*.log.zip` of one folder but a split the app is still writing (`*-temp.log`), and the app's split folder is such a folder. Name it with `--logs` or in the environment variable `ESOLOG_REPLAY_LOGS`. Logs named on the command line are compared in place of a set. A log that is still growing is read as far as it went when the run first looked at it, the same bytes on both sides. The script only reads the logs, and writes nothing in their folder.
+- **Before and after.** "After" is the working tree as it is on disk, uncommitted edits included. "Before" is the commit the branch left `main` at (its merge-base with `origin/main`), not `main` as it is now: once `main` has moved on, a comparison with it shows other changes as yours. `--base <revision>` compares with another commit, and `--before` and `--after` take any folder that holds `src/` and `data/`.
+- **What is compared.** Every field of every fight's `FightHistoryEntry` but `ended_at` (the wall clock), as the entry stands when the log ends, and every listener callback in order, so a fight that was sent differently and ends the same still shows. A replay hands the log's lines to the engine as a review does. So the comparison does not cover the splitter and its files, the archiver, the tailing of a live log, or anything in `gui/`.
+- **The report** has three parts.
+  - Each log that differs, with every fight of it that differs and that fight's fields. For the log's first three such fights the values follow, before and after, each cut to a line (`--all-values` gives them for every fight, `--no-values` for none).
+  - *Where the values differ*: every difference of every log counted by its place in the entry, such as `players[].anon_letter` (whichever player of whichever fight), the commonest 25 places.
+  - A block headed *For the pull request*: the two sides, the logs and fights compared, the fights that differ counted by field, and the replays run. Paste that block. The lines above it can hold players' names, so keep them out of a public pull request.
+- **A change that is meant to alter results** ends with exit status 1, as it should. Say in the pull request which fields were meant to change, and check that the block counts no other field and that the places are the ones the change is about.
+- **Exit status.** 0 when nothing differs, 1 when something differs or a replay failed, 2 when the comparison could not be made (no logs, no merge-base, a tree edited while its replays ran).
+- **The cache.** Each replay is kept in `build/replay-cache` of the main checkout, which every worktree shares and git ignores. Its key is everything the replay read: every file of the side's `src/` and `data/`, the Python version, the script itself, the machine's time zone (a fight's label is in local time), and the log's name, size, time and the bytes read of it. So a second run replays only the side that changed, and "before" is replayed once for every branch cut from the same commit. Leave `src/` and `data/` alone while a run replays the working tree: the tree is hashed again when its replays end, and if a file changed meanwhile the run keeps none of them and asks to be run again. A run removes the replays that no run has used for 14 days, and the folder can be deleted at any time. `--no-cache` replays everything and keeps nothing, and `--cache` names another folder.
+- **How long it takes.** One process for each log and side, as many at once as the machine has logical cores (`--jobs`), fewer while free memory is short. Measured on the maintainer's machine (12 cores, 24 threads, 32 GB, the logs on an NVMe disk) over 424 logs, 38 GB, 9,774 fights:
+
+  | Run | Replays | Time |
+  |---|---|---|
+  | One side to replay (the usual run on a branch: "before" is in the cache) | 424 | 5 min 20 s to 5 min 30 s (three runs) |
+  | Both sides to replay (the first run of a branch cut from a commit not replayed before) | 848 | not timed; twice the replays |
+  | Nothing to replay (both sides in the cache) | 0 | 3 s |
+
+  The replays of one side are 384 MB in the cache. Two runs of one tree wrote the same bytes for every log.
+- `--set quick`, a picked set of logs that stands for the whole collection in a fraction of the time, is not there yet, and the script says so.
 
 ## Building
 
