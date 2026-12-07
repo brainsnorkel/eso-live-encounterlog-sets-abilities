@@ -14,6 +14,21 @@ plus {{site_url}} and {{beta_line}}. A placeholder left unfilled, a missing
 asset or an unreadable release fails the build: a page with holes must not
 be published.
 
+site/ may hold more pages in folders of their own (site/research/ has the
+project's working papers). Every other .html file under site/ has the same
+placeholders filled, which is how such a page gets its absolute address
+({{site_url}}) for the canonical link and the link preview; every other
+file is copied as it is, at the same path. Such a page brings what it needs
+with it: only the home page's img/ files are fetched from docs/screencaps/,
+and a file of site/img/ with the name of one of them stops the build, since
+one would replace the other. Files and folders whose names start with a dot
+are left out. A page that has to show two opening braces as text writes
+them as ``&#123;&#123;``, which the build leaves alone.
+
+Everything that can refuse a build (a placeholder without a value in any
+page, a missing screenshot, a clash of names in img/) is checked before the
+output folder is touched, so a refused build leaves the last one whole.
+
 The buttons name the latest release, which is the Stable one: every release
 is published as a pre-release, a beta, and only a promotion makes one the
 latest (issue #134). {{beta_line}} is a smaller line under them naming the
@@ -139,13 +154,29 @@ def beta_line(releases, stable_version: str) -> str:
             f'Windows{notes}. To keep getting betas, choose Beta under Settings → Updates.</p>')
 
 
-def render(template: str, values: dict) -> str:
-    """Fill every {{name}} in *template*; an unknown name is an error."""
+def render(template: str, values: dict, page: str = "index.html") -> str:
+    """Fill every {{name}} in *template*; an unknown name is an error that
+    names *page*, the file the template came from."""
     missing = sorted(set(_PLACEHOLDER_RE.findall(template)) - set(values))
     if missing:
         raise SiteBuildError(
-            "index.html has placeholders without a value: " + ", ".join(missing))
+            f"{page} has placeholders without a value: " + ", ".join(missing))
     return _PLACEHOLDER_RE.sub(lambda m: values[m.group(1)], template)
+
+
+def site_files(site_dir: Path) -> list:
+    """Every file under *site_dir* but the home page, as paths relative to
+    it in a stable order; a file or folder whose name starts with a dot is
+    left out with everything in it."""
+    found = []
+    for path in sorted(site_dir.rglob("*")):
+        relative = path.relative_to(site_dir)
+        if not path.is_file() or relative == Path("index.html"):
+            continue
+        if any(part.startswith(".") for part in relative.parts):
+            continue
+        found.append(relative)
+    return found
 
 
 def page_images(html: str) -> list:
@@ -168,6 +199,21 @@ def build(out_dir: Path, release: dict, site_url: str = SITE_URL,
     values["site_url"] = site_url
     values["beta_line"] = beta_line(releases, values["version"])
     html = render((site_dir / "index.html").read_text(encoding="utf-8"), values)
+    # Everything that can refuse the build comes before the output folder is
+    # touched: the other pages are filled, and the screenshots looked for
+    files = site_files(site_dir)
+    pages = {relative: render((site_dir / relative).read_text(encoding="utf-8"),
+                              values, relative.as_posix())
+             for relative in files if relative.suffix == ".html"}
+    images = page_images(html)
+    for name in images:
+        if not (screencaps_dir / name).is_file():
+            raise SiteBuildError(f"index.html uses img/{name}, "
+                                 f"not found in {screencaps_dir}")
+        if Path("img", name) in files:
+            raise SiteBuildError(
+                f"site/img/{name} has the name of a screenshot index.html uses: "
+                f"the copy from {screencaps_dir} would replace it")
 
     # Empty the folder rather than remove it: a local server left serving
     # it (python -m http.server in _site/) holds the folder open on Windows
@@ -177,24 +223,24 @@ def build(out_dir: Path, release: dict, site_url: str = SITE_URL,
             shutil.rmtree(stale)
         else:
             stale.unlink()
-    for path in site_dir.iterdir():
-        if path.name == "index.html" or path.name.startswith("."):
-            continue
-        if path.is_file():
-            shutil.copy2(path, out_dir / path.name)
+    for relative in files:
+        target = out_dir / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if relative in pages:
+            # Another page of the site: the same placeholders, most of all
+            # {{site_url}} for its canonical link and link preview
+            target.write_text(pages[relative], encoding="utf-8", newline="\n")
+        else:
+            shutil.copy2(site_dir / relative, target)
     (out_dir / "index.html").write_text(html, encoding="utf-8", newline="\n")
     # Pages is deployed from an Actions artifact, which skips Jekyll anyway;
     # the marker keeps it that way if the source is ever switched to a branch
     (out_dir / ".nojekyll").write_text("", encoding="utf-8")
 
     img_dir = out_dir / "img"
-    img_dir.mkdir()
-    for name in page_images(html):
-        source = screencaps_dir / name
-        if not source.is_file():
-            raise SiteBuildError(f"index.html uses img/{name}, "
-                                 f"not found in {screencaps_dir}")
-        shutil.copy2(source, img_dir / name)
+    img_dir.mkdir(exist_ok=True)
+    for name in images:
+        shutil.copy2(screencaps_dir / name, img_dir / name)
     return out_dir
 
 
