@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """The home page build (scripts/build_site.py): the release's version and
 asset links fill the page, every placeholder is known, the screenshots the
-page uses exist, and a release that cannot serve the page stops the build."""
+page uses exist, and a release that cannot serve the page stops the build.
+The site's other pages, in folders of their own under site/, are built with
+the same placeholders and their files copied beside them."""
 
 import importlib.util
 import json
+import re
 import tempfile
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -89,6 +93,47 @@ class RenderTests(unittest.TestCase):
         self.assertTrue(used <= known, used - known)
         # The buttons and the card need these; a page without them is wrong
         self.assertTrue({'version', 'windows_setup_url', 'site_url'} <= used)
+
+    def test_unknown_placeholder_names_its_page(self):
+        with self.assertRaises(build_site.SiteBuildError) as caught:
+            build_site.render('{{typo}}', {}, 'research/paper/index.html')
+        self.assertIn('research/paper/index.html has placeholders', str(caught.exception))
+        # The home page is the page when none is named
+        with self.assertRaises(build_site.SiteBuildError) as caught:
+            build_site.render('{{typo}}', {})
+        self.assertIn('index.html has placeholders', str(caught.exception))
+
+    def test_two_braces_written_as_references_are_left_alone(self):
+        """How a page shows a placeholder's own spelling as text."""
+        page = '<code>&#123;&#123;version}}</code> is {{version}}'
+        self.assertEqual(build_site.render(page, {'version': '1.2.3'}),
+                         '<code>&#123;&#123;version}}</code> is 1.2.3')
+
+    def test_every_page_uses_only_known_placeholders(self):
+        """A page in a folder of its own is rendered like the home page, so a
+        stray pair of braces in one (a paper's text or its styles) would
+        stop the whole site's build: caught here, not in the Pages job."""
+        known = set(build_site.release_values(_release())) | {'site_url', 'beta_line'}
+        pages = [p for p in build_site.site_files(REPO_ROOT / 'site')
+                 if p.suffix == '.html']
+        self.assertTrue(pages, 'the site has a page besides the home page')
+        for page in pages:
+            with self.subTest(page=page.as_posix()):
+                html = (REPO_ROOT / 'site' / page).read_text(encoding='utf-8')
+                used = set(build_site._PLACEHOLDER_RE.findall(html))
+                self.assertTrue(used <= known, used - known)
+
+
+def _small_site(folder: Path, files: dict) -> Path:
+    """A site folder holding *files* (relative path -> text or bytes)."""
+    for name, content in files.items():
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, bytes):
+            path.write_bytes(content)
+        else:
+            path.write_text(content, encoding='utf-8')
+    return folder
 
 
 class BuildTests(unittest.TestCase):
@@ -174,6 +219,292 @@ class BuildTests(unittest.TestCase):
             saved.write_text(json.dumps(_release(draft=True)), encoding='utf-8')
             self.assertEqual(build_site.main(['--out', str(Path(tmp) / 'site'),
                                               '--release-json', str(saved)]), 1)
+
+
+_ELSEWHERE_RE = re.compile(r'(?i)(?:https?:)?//[a-z0-9]')
+_SHEET_ELSEWHERE_RE = re.compile(r'(?i)@import|url\(\s*["\']?(?:https?:)?//')
+# Attributes that are words for a reader, never an address to fetch
+_WORDS = {'title', 'alt', 'aria-label', 'aria-description', 'datetime'}
+
+
+class _OtherServers(HTMLParser):
+    """What a page would ask another server for by itself, and its scripts.
+
+    Any attribute that names another server counts, whatever the tag (an
+    icon, a srcset, an SVG image, an object, a form, a base), but for the
+    ones that fetch nothing: a link the reader follows, the canonical link,
+    the content of a meta tag that is not a refresh, an XML namespace, and
+    attributes that are words. Style rules count when they import a sheet
+    or name a url() elsewhere."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.found = []
+        self.scripts = 0
+        self._in_style = False
+
+    def handle_starttag(self, tag, attrs):
+        attrs = [(name.lower(), value or '') for name, value in attrs]
+        named = dict(attrs)
+        if tag == 'script':
+            self.scripts += 1
+        if tag == 'style':
+            self._in_style = True
+        for name, value in attrs:
+            if name.startswith('xmlns') or name in _WORDS:
+                continue
+            if tag == 'a' and name == 'href':
+                continue
+            if (tag == 'link' and name == 'href'
+                    and named.get('rel', '').lower().split() == ['canonical']):
+                continue
+            if (tag == 'meta' and name == 'content'
+                    and named.get('http-equiv', '').lower() != 'refresh'):
+                continue
+            if _ELSEWHERE_RE.search(value):
+                self.found.append(f'<{tag} {name}="{value}">')
+
+    def handle_endtag(self, tag):
+        if tag == 'style':
+            self._in_style = False
+
+    def handle_data(self, data):
+        if self._in_style and _SHEET_ELSEWHERE_RE.search(data):
+            self.found.append('<style> ' + ' '.join(data.split())[:80])
+
+
+def _other_servers(html: str) -> _OtherServers:
+    seen = _OtherServers()
+    seen.feed(html)
+    seen.close()
+    return seen
+
+
+class PagesInFoldersTests(unittest.TestCase):
+    """The pages besides the home page: site/<folder>/.../<page>.html."""
+
+    def test_a_page_in_a_folder_is_built_and_its_files_copied(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            site = _small_site(Path(tmp) / 'site', {
+                'index.html': '<a href="{{site_url}}">home {{version}}</a>',
+                'favicon.png': b'\x89PNG top',
+                'papers/one/index.html':
+                    '<link rel="canonical" href="{{site_url}}papers/one/">'
+                    '<a href="one.pdf">PDF</a>',
+                'papers/one/one.pdf': b'%PDF-1.7 \x00\xff not text',
+                'papers/index.html': '<a href="../#papers">{{version}}</a>',
+                # Left out, with everything under a dotted folder
+                '.DS_Store': b'junk',
+                'papers/.drafts/index.html': '{{not_a_placeholder}}',
+                'papers/one/.notes.txt': 'private',
+            })
+            out = build_site.build(Path(tmp) / 'out', _release('v0.13.3'),
+                                   site_url='https://example.invalid/tail',
+                                   site_dir=site, screencaps_dir=Path(tmp) / 'none')
+            page = (out / 'papers' / 'one' / 'index.html').read_text(encoding='utf-8')
+            self.assertEqual(
+                page, '<link rel="canonical" href="https://example.invalid/tail/papers/one/">'
+                      '<a href="one.pdf">PDF</a>')
+            self.assertEqual((out / 'papers' / 'index.html').read_text(encoding='utf-8'),
+                             '<a href="../#papers">0.13.3</a>')
+            # Bytes as they were: a PDF is not text to fill in
+            self.assertEqual((out / 'papers' / 'one' / 'one.pdf').read_bytes(),
+                             b'%PDF-1.7 \x00\xff not text')
+            self.assertEqual((out / 'favicon.png').read_bytes(), b'\x89PNG top')
+            self.assertEqual((out / 'index.html').read_text(encoding='utf-8'),
+                             '<a href="https://example.invalid/tail/">home 0.13.3</a>')
+            built = sorted(p.relative_to(out).as_posix()
+                           for p in out.rglob('*') if p.is_file())
+            self.assertEqual(built, ['.nojekyll', 'favicon.png', 'index.html',
+                                     'papers/index.html', 'papers/one/index.html',
+                                     'papers/one/one.pdf'])
+
+    def test_site_files_lists_everything_but_the_home_page_and_dotted_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            site = _small_site(Path(tmp), {
+                'index.html': '', 'b.png': b'', 'a/index.html': '', 'a/z.pdf': b'',
+                '.hidden/x.html': '', 'a/.keep': ''})
+            self.assertEqual([p.as_posix() for p in build_site.site_files(site)],
+                             ['a/index.html', 'a/z.pdf', 'b.png'])
+
+    def test_an_unknown_placeholder_in_a_page_stops_the_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            site = _small_site(Path(tmp) / 'site', {
+                'index.html': '{{version}}',
+                'papers/one/index.html': '<p>{{typo}}</p>'})
+            with self.assertRaises(build_site.SiteBuildError) as caught:
+                build_site.build(Path(tmp) / 'out', _release(), site_dir=site,
+                                 screencaps_dir=Path(tmp) / 'none')
+            self.assertIn('papers/one/index.html', str(caught.exception))
+            self.assertIn('typo', str(caught.exception))
+
+    def test_a_folder_named_img_in_the_site_does_not_stop_the_build(self):
+        """The home page's screenshots go to img/; a site that brings an
+        img/ folder of its own keeps its files beside them."""
+        with tempfile.TemporaryDirectory() as tmp:
+            site = _small_site(Path(tmp) / 'site', {
+                'index.html': '<img src="img/shot.png">', 'img/own.png': b'own'})
+            shots = _small_site(Path(tmp) / 'shots', {'shot.png': b'shot'})
+            out = build_site.build(Path(tmp) / 'out', _release(), site_dir=site,
+                                   screencaps_dir=shots)
+            self.assertEqual((out / 'img' / 'own.png').read_bytes(), b'own')
+            self.assertEqual((out / 'img' / 'shot.png').read_bytes(), b'shot')
+
+    def test_a_site_file_with_a_screenshots_name_stops_the_build(self):
+        """Both would be img/shot.png, and the screenshot would replace the
+        site's own file without a word."""
+        with tempfile.TemporaryDirectory() as tmp:
+            site = _small_site(Path(tmp) / 'site', {
+                'index.html': '<img src="img/shot.png">', 'img/shot.png': b'own'})
+            shots = _small_site(Path(tmp) / 'shots', {'shot.png': b'shot'})
+            with self.assertRaises(build_site.SiteBuildError) as caught:
+                build_site.build(Path(tmp) / 'out', _release(), site_dir=site,
+                                 screencaps_dir=shots)
+            self.assertIn('img/shot.png', str(caught.exception))
+            self.assertFalse((Path(tmp) / 'out').exists())
+
+    def test_a_refused_build_leaves_the_last_one_whole(self):
+        """A local server may still be serving the last build: a page with a
+        wrong placeholder, a missing screenshot or a clash of names in img/
+        is found before the folder is emptied."""
+        with tempfile.TemporaryDirectory() as tmp:
+            good = {'index.html': '<img src="img/shot.png"> {{version}}',
+                    'a/index.html': '{{version}}', 'a/a.pdf': b'%PDF-'}
+            shots = _small_site(Path(tmp) / 'shots', {'shot.png': b'shot'})
+            out = build_site.build(Path(tmp) / 'out', _release('v0.13.3'),
+                                   site_dir=_small_site(Path(tmp) / 'site', good),
+                                   screencaps_dir=shots)
+
+            def built():
+                return {p.relative_to(out).as_posix(): p.read_bytes()
+                        for p in out.rglob('*') if p.is_file()}
+
+            before = built()
+            self.assertEqual(sorted(before), ['.nojekyll', 'a/a.pdf', 'a/index.html',
+                                              'img/shot.png', 'index.html'])
+            refused = {
+                'a page with a wrong placeholder': (
+                    {**good, 'z/index.html': '{{typo}}'}, shots),
+                'a missing screenshot': (
+                    {**good, 'index.html': '<img src="img/gone.png">'}, shots),
+                'a clash of names in img/': (
+                    {**good, 'img/shot.png': b'own'}, shots),
+            }
+            for number, (case, (files, screencaps)) in enumerate(refused.items()):
+                with self.subTest(case=case):
+                    site = _small_site(Path(tmp) / f'site{number}', files)
+                    with self.assertRaises(build_site.SiteBuildError):
+                        build_site.build(out, _release('v0.14.0'), site_dir=site,
+                                         screencaps_dir=screencaps)
+                    self.assertEqual(built(), before)
+
+    def test_the_research_paper_is_published(self):
+        """The working paper on group buffs: its page under research/ with
+        its own address filled in, the PDF beside it, and the way to both
+        from the home page."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = build_site.build(Path(tmp) / 'out', _release())
+            folder = out / 'research' / 'group-buff-values'
+            page = (folder / 'index.html').read_text(encoding='utf-8')
+            here = f'{build_site.SITE_URL}research/group-buff-values/'
+            self.assertNotIn('{{', page)
+            self.assertIn(f'<link rel="canonical" href="{here}">', page)
+            self.assertIn(f'<meta property="og:url" content="{here}">', page)
+            self.assertIn(f'content="{build_site.SITE_URL}social-card.png"', page)
+            # The link preview is the large card, as the home page's is, and
+            # the line a print of the page carries has the address too
+            self.assertIn('<meta name="twitter:card" content="summary_large_image">', page)
+            self.assertIn(f'<meta name="twitter:image" content="{build_site.SITE_URL}'
+                          'social-card.png">', page)
+            self.assertIn(f'Online at {here}.', page)
+            # Back to the home page, and its own PDF, by relative links
+            self.assertIn('href="../../"', page)
+            self.assertIn('href="group-buff-values.pdf"', page)
+            pdf = (folder / 'group-buff-values.pdf').read_bytes()
+            self.assertTrue(pdf.startswith(b'%PDF-'))
+            self.assertTrue(pdf.rstrip().endswith(b'%%EOF'))
+            # Byte for byte the file in site/: a PDF is not text to fill in
+            self.assertEqual(pdf, (REPO_ROOT / 'site' / 'research' / 'group-buff-values'
+                                   / 'group-buff-values.pdf').read_bytes())
+            home = (out / 'index.html').read_text(encoding='utf-8')
+            self.assertIn('href="research/group-buff-values/"', home)
+            self.assertIn('href="research/group-buff-values/group-buff-values.pdf"', home)
+            # research/ itself leads to the home page's list of papers
+            self.assertIn('../#research', (out / 'research' / 'index.html')
+                          .read_text(encoding='utf-8'))
+            self.assertIn('id="research"', home)
+
+    def test_a_paper_built_for_another_address_names_the_usual_one_nowhere(self):
+        """Every address of the site in a paper's page comes from the build
+        (--site-url), the one in the line it prints with included."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = build_site.build(Path(tmp) / 'out', _release(),
+                                   site_url='https://example.invalid/tail/')
+            for path in sorted((out / 'research').rglob('*.html')):
+                with self.subTest(page=path.relative_to(out).as_posix()):
+                    page = path.read_text(encoding='utf-8')
+                    self.assertNotIn(build_site.SITE_URL.split('//', 1)[1].split('/', 1)[0], page)
+            page = (out / 'research' / 'group-buff-values' / 'index.html').read_text(
+                encoding='utf-8')
+            self.assertIn('Online at https://example.invalid/tail/research/group-buff-values/.',
+                          page)
+
+    def test_the_check_of_other_servers_sees_what_a_browser_would_fetch(self):
+        """The checker the next test relies on, on the ways a page can
+        fetch from elsewhere and on the mentions that fetch nothing."""
+        fetched = {
+            'a script': '<script src="https://cdn.example/x.js"></script>',
+            'an icon': '<link rel="icon" href="https://cdn.example/x.png">',
+            'a style sheet': '<link rel="stylesheet" href="//cdn.example/x.css">',
+            'a srcset': '<img src="a.png" srcset="b.png 1x, https://cdn.example/c.png 2x">',
+            'an SVG image': '<svg><image href="https://cdn.example/x.png"/></svg>',
+            'an object': '<object data="https://cdn.example/x.pdf"></object>',
+            'an inline style': '<p style="background:url(//cdn.example/x.png)">',
+            'a base': '<base href="https://cdn.example/">',
+            'a refresh to elsewhere':
+                '<meta http-equiv="refresh" content="0; url=https://example.invalid/">',
+            'an imported sheet': '<style>@import "more.css";</style>',
+            'a font from elsewhere':
+                '<style>@font-face{src:url("https://cdn.example/f.woff2")}</style>',
+        }
+        for case, html in fetched.items():
+            with self.subTest(fetched=case):
+                self.assertTrue(_other_servers(html).found, html)
+        self.assertEqual(_other_servers(fetched['a script']).scripts, 1)
+        nothing = (
+            '<link rel="canonical" href="https://example.invalid/paper/">'
+            '<meta property="og:image" content="https://example.invalid/card.png">'
+            '<meta http-equiv="refresh" content="0; url=../#research">'
+            '<a href="https://example.invalid/issues/1">an issue</a>'
+            '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">'
+            '<a href="https://example.invalid/"><title>see https://example.invalid/</title></a></svg>'
+            '<img src="img/a.png" alt="https://example.invalid/ as text">'
+            '<style>@media print{p{background:url(img/a.png)}}</style>'
+            '<p>Online at https://example.invalid/paper/</p>')
+        seen = _other_servers(nothing)
+        self.assertEqual(seen.found, [])
+        self.assertEqual(seen.scripts, 0)
+
+    def test_the_published_papers_ask_no_other_server_for_anything(self):
+        """The site's promise is that nothing is fetched from a third party
+        and no script runs: every page under research/ keeps it, as built.
+        Links to other sites are fine; what the browser would load by
+        itself is not."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = build_site.build(Path(tmp) / 'out', _release())
+            pages = sorted((out / 'research').rglob('*.html'))
+            self.assertIn(out / 'research' / 'group-buff-values' / 'index.html', pages)
+            for path in pages:
+                with self.subTest(page=path.relative_to(out).as_posix()):
+                    page = path.read_text(encoding='utf-8')
+                    seen = _other_servers(page)
+                    self.assertEqual(seen.found, [])
+                    self.assertEqual(seen.scripts, 0)
+                    # No player is named: a handle would carry an at sign,
+                    # which a page otherwise has only in its style rules
+                    # (@media, @page)
+                    text = re.sub(r'(?s)<style\b.*?</style>', '', page)
+                    self.assertNotIn('@', text)
 
 
 if __name__ == '__main__':
