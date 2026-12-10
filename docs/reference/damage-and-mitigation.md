@@ -1,0 +1,168 @@
+# Damage and mitigation formulas
+
+How the game turns a skill and a set of buffs into the number on a hit, and how a player's defences shrink the hits they take. Both formulas are the ones players usually quote, corrected where encounter logs say otherwise. They are written down here so the app can later assess and compare builds with them.
+
+ZeniMax has never published either formula. What follows was checked against pairs of hits in real logs: two hits of one skill, by one attacker on one target, a moment apart, that differ in exactly one buff or debuff. The hit with it divided by the hit without it is that effect's factor on a hit. Damage in ESO is close to exact arithmetic, so two hits with nothing changed between them are often identical. A factor that comes back as a round number therefore says a lot about the formula's shape. Each claim below says how it was checked:
+
+- **measured**: read from pairs of hits in the logs.
+- **consistent**: the logs agree with it, but do not pin it down alone.
+- **not checked**: someone else's figure (the community's, ZeniMax's, or an assumption the app makes) that the logs could not test.
+
+The damage-dealt checks come from the buff paper ([*Which group buffs and debuffs are worth most?*](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/), version 0.4: 406 logs, about 5 million pairs of player hits on monsters), plus further cuts of its data made for this guide. The mitigation checks come from a scan made for this guide of monster hits on players in 409 logs. Both cover game versions 11.2 to 12.1 (January to December 2026). [How these were checked](#how-these-were-checked) has the detail.
+
+## Damage a player deals to a monster
+
+```
+Damage = (a × MaxResource + b × Power + c)                                  the skill's base
+       × (1 + DamageDone)                                                    the attacker's damage-done sum
+       × (1 + DamageTaken)                                                   the target's damage-taken sum
+       × (1 + min(CritDamage, CritCap))                                      critical hits only
+       × (1 − min(max(0, Resistance − Penetration), 25,000) / 50,000)        the target's armour
+```
+
+| Term | What goes in it | Check |
+|---|---|---|
+| **MaxResource** | The larger of maximum Magicka and maximum Stamina. Since Update 33 (2022), ZeniMax says almost every player skill scales off the higher of the two pools and the higher of the two powers. | **Measured** that hits scale with the pools: the war horn raises both by 10% and multiplies a hit by ×1.0226 over 6,546 pairs. That the larger pool is the one used is ZeniMax's statement, **not checked**. |
+| **Power** | Weapon Damage or Spell Damage, whichever is higher. Since 12.1 the game has only Brutality and Savagery, each covering both kinds (Sorcery and Prophecy are gone). Before 12.1 a Brutality and a Sorcery of one rank were one buff: with one standing, the other added nothing. Major and Minor Courage, Powerful Assault, Pearlescent Ward and Aura of Pride add flat amounts. | **Measured.** Before 12.1, Minor Brutality or Minor Sorcery reads ×1.0000 over 11,260 pairs when the other already stands. The Major pair reads the same on thin ground (214 pairs). Major Courage (+430) reads ×1.060 on normal hits. Whether the percentage buffs also multiply the flat ones is **not checked**. |
+| **a, b, c** | Fixed for each skill. *b* is about 10.5 × *a* for most skills, so 10.5 points of the larger pool are worth one point of power. Some skills differ, and *c* is a constant that some skills have. | **Consistent.** Horn and Major Courage pairs from 103 players put *b*/*a* at 11.4 per player at the median (middle half 9.2 to 13.4). That assumes the percentage buffs multiply Courage by 1.2; between 1.0 and 1.4 the median runs from 13.7 to 9.8. The resource term was about a quarter of a hit's base: the horn's ×1.0226 for 10% more pool makes it 23%, and over the 4,681 horn pairs whose hit grew it was 29% at the median (middle half 21% to 47%), at a median larger pool of 30,800. Per-skill coefficients are in UESP's mined skill data. Some hits barely move with power: dual-wield light attacks (×1.0000 for Major Courage over 629 pairs), Bash, the status effects' own ticks and some procs. |
+| **DamageDone** | One sum of the attacker's damage-done bonuses: Major and Minor Berserk, Major and Minor Slayer, and presumably the Champion Point stars, passives and set bonuses too. Each counts only on the hits it covers (direct, damage over time, area, single target). | **Measured** that the buffs share one sum. Within one player in one fight, a standing damage-done buff makes another read smaller: Major Berserk by 0.61 points [0.40, 0.95] with Major Slayer, Major Slayer by 0.68 [0.49, 0.83] with Major Berserk, Minor Berserk by 0.38 [0.28, 0.45] with Major Slayer, Major Slayer by 0.46 [0.34, 0.55] with Minor Berserk, and Minor Berserk by 0.35 [0.16, 0.46] with Major Berserk. Separate multipliers predict 0. One sum predicts 0.3 to 0.6 points, computed from each buff's factor without the other. The sixth comparison, Major Berserk with Minor Berserk, reads −0.11 [−0.40, +0.34] and cannot tell the two apart. That the player's other bonuses are in the sum is **consistent**: each buff reads about three quarters of its tooltip (Major Slayer's 10% reads ×1.071 to ×1.075), as it would if it joined a sum already holding 33 to 41 points. The sum itself was not measured. |
+| **DamageTaken** | A second sum, on the target: Major Vulnerability (10%) and Minor Vulnerability (5%). It multiplies the damage-done sum and does not join it. Other "damage taken" debuffs on a monster presumably go here too. | **Measured** for the Vulnerabilities. Major Vulnerability reads ×1.1001 over 2,283 pairs with Minor Vulnerability absent, and ×1.0951 over 10,252 pairs with it standing, which is 115/105. Within one player in one fight, a standing Major Slayer moves Major Vulnerability by −0.03 points [−0.13, 0.00], and a standing Minor Berserk by +0.00 [−0.03, +0.03]. The other way round, a standing Major Vulnerability lowers Major Slayer by 0.12 [0.01, 0.35]; one sum would give about 0.5. Other damage-taken debuffs are **not checked**. |
+| **CritDamage** | 50% base, plus the player's own sources, plus the group's: Major and Minor Force, Lucent Echoes, and on the target Major and Minor Brittle and the Elemental Weaknesses or Catalyst. All of it is one pool. | **Measured.** A damage dealer reaches 72% at the median on their own, base included (52 to 90 for the middle 80% of players). Group sources add points to that pool, not a multiplier each: Major Force reads ×1.115 with under 10 other points on the hit and ×1.029 with 40 to 55. `src/pen_crit.py` sums the sources. |
+| **CritCap** | 125%. By the game's text, 155% for a player with the Nightblade Class Mastery Above and Beyond (ability 263605 in `PLAYER_INFO`). | **Measured** for 125%: in large groups, 41% of critical pairs with over 50 group points sit within 1.5 points of it. **Consistent** for 155%: the pairs are grouped by class, not by who holds the mastery. 49% of Nightblades' critical pairs read 130% or more, against 2% to 6% for every other class. 13,397 of them sit within 1.5 points of 155%, and 10% read higher still. This explains the paper's "second wall near 150%" (its section 5.4): 89% of the pairs between 148% and 157% are Nightblades'. The paper's value for the critical pool caps everyone at 125%, so it may undercount Nightblades. |
+| **Resistance** | 18,200 for the bosses and mobs of dungeons, trials and arenas, which by itself takes 36.4% off a hit. The app also assumes 9,100 overland, and 27,300 for every solo dungeon boss (its labels note that the final boss has 36,400). | **Consistent** for 18,200: it is the community's figure, and the pairs fit it. What they measure is the resistance left after the player's own penetration, not 18,200 itself. The overland and solo-dungeon figures are **not checked** (`src/pen_crit.py`, user guide). |
+| **Penetration** | The attacker's own penetration plus the armour debuffs on the target (Major Breach 5,948, Minor Breach 2,974, Crusher 2,108 Infused, Roar of Alkosh 6,000 and the rest). Penetration past the target's resistance does nothing. | **Measured.** Debuffs lose value as the resistance runs out: Major Breach reads ×1.164 with under 2,000 other debuff penetration on the target and ×1.050 with 11,000 to 14,000. |
+| **50,000** | 500 resistance per 1% of damage against monsters. | **Measured.** Of nine constants tried, the fit to the armour-debuff pairs prefers 50,000: mean misfit 0.0223, against 0.0225 at 48,000 and 52,000 and 0.0275 at 66,000. At 66,000, Major Breach could be worth at most ×1.124 even with no other penetration on the hit, and it reads ×1.164. |
+| **25,000** | The game caps an enemy's armour at 25,000, which is 50% at this constant. It matters only for armour above 25,000, which means the solo dungeon bosses. | **Not checked.** Hyperioxes' solo dungeon guide gives it as a 50% reduction; the app applies it. |
+
+Two more rules decide which buffs a hit gets:
+
+- **Buffs are read when the hit lands, not when it is cast.** A damage over time put down without a buff gains it as soon as the buff arrives: ticks that differ in Major Courage only at the hit read ×1.057 over 15,365 pairs, and ticks that differ only at the cast read ×1.0000. Two exceptions were found, Barbed Trap and Fulminating Rune, whose damage is fixed at the cast.
+- **For an average hit, weigh critical hits by critical chance.** A hit's expected size is the normal hit × (1 + CritChance × min(CritDamage, CritCap)), with the critical damage as a fraction. Minor Savagery adds 1,314 critical rating, which is 6 points of chance. Before 12.1, Minor Prophecy was one buff with it.
+
+### What differs from the formula usually quoted
+
+The version quoted to us is: base × (1 + DamageDone%) × (1 + CritDamage%) × (1 − (Resistance − Penetration) / 66,000), with 660 resistance per 1% and a 50% cap. The logs disagree in three places:
+
+1. **Against monsters it is 500 resistance per 1%, not 660.** A trial boss's 18,200 takes 36.4% off a hit, not 27.6%. So penetration is worth about a third more than the 660 rule says: each 1,000 is 2% of the hit, not 1.5%. Hyperioxes' enemy armour cap of 25,000 at 50% implies the same 500 per 1%.
+2. **Vulnerability needs a bracket of its own.** The quoted version has none. Major Vulnerability reads its full 10% on a hit (9.5% with Minor Vulnerability up), while a damage-done bonus of the same size reads about 7%.
+3. **The critical cap is not always 125%.** It is 155% with Above and Beyond.
+
+The quoted version also leaves two points implicit. Penetration past the target's resistance does nothing, so the bracket has a floor at zero. The 50% cap is the 25,000 cap on an enemy's armour, which only solo dungeon bosses exceed.
+
+## Damage a player takes from a monster
+
+```
+Damage taken = Incoming × (1 + the attacker's DamageDone)                 Maim counts negative here
+             × (1 − min(max(0, Resistance − Penetration), K / 2) / K)      K: see the table
+             × (1 − 0.10) if Major Protection     × (1 − 0.05) if Minor Protection
+             × (1 − 0.20) if Major Evasion        × (1 − 0.10) if Minor Evasion    (area attacks)
+             × (1 + DamageTaken)                  increases such as Vulnerability: not checked on players
+             × (1 − r) for each other reduction   Champion Points, passives, sets: not checked
+             × (1 − Block%)                       while blocking
+             × (1 − BattleSpirit%)                PvP only
+then a damage shield absorbs from what is left.
+
+Total mitigation = 1 − Damage taken / Incoming
+```
+
+Every bracket multiplies the others, so reductions give diminishing returns. Two separate 20% reductions leave 0.8 × 0.8 = 64% of the hit, which is 36% mitigation, not 40%.
+
+The two sides do not mirror each other. On a monster, Major and Minor Vulnerability add up into one sum. On a player, Major and Minor Protection multiply, and so do Major and Minor Evasion. Both are measured.
+
+| Term | What goes in it | Check |
+|---|---|---|
+| **The attacker's DamageDone** | The monster's damage-done sum. Major Maim (−10%) and Minor Maim (−5%) on the monster go into it, so together they make ×0.85. | **Measured.** Major Maim reads ×0.9000 and Minor Maim ×0.9501. With Minor Maim standing, Major Maim reads exactly ×0.8947 (= 0.85/0.95) in 144 pairs and ×0.9000 in 4. With Major Maim standing, Minor Maim reads exactly ×0.9444 (= 0.85/0.90) in 47 pairs and ×0.9500 in none. With Major Protection standing on the player, Major Maim still reads ×0.9002 (47 pairs) and Minor Maim ×0.9500 (131 pairs): Maim and Protection multiply. |
+| **Resistance** | Physical Resistance against Physical, Bleed, Poison and Disease damage, and Spell Resistance against Magic, Fire, Cold and Shock, in each case after the attacker's penetration. Some attacks ignore it: Oblivion damage, and some boss mechanics. | **Consistent** with a straight line up to a cap. At the median, Major Resolve (+5,948) takes 0.1118 off a hit and Minor Resolve (+2,974) takes 0.0560, half as much. These are medians over different players. Two players read ×1.00 for Major Resolve, as players at the cap would. **Measured** that some attacks ignore resistance: on cold-damage pairs Major Resolve reads exactly ×1.000 in 61% of 648 pairs, nearly all of them one trial mechanic, Frigid Cold (ability 116584). Which resistance meets which damage type, and Oblivion damage, are the community's, **not checked**. |
+| **K** | The resistance constant against a player: 66,000 by the community's figures, which put the 50% cap at 33,000. | **Not checked, and the logs lean lower.** Fitting each player's resistance to their Resolve pairs (1,303 pairs from 94 players) fits best at 55,000. 50,000 fits slightly better than 66,000 (misfit +0.5 against +1.1, on a total of 60.3). Of the 15 players with 10 or more Major Resolve pairs, 2 read lower than 66,000 allows, and none lower than 50,000 allows. The difference is small and the effects the scan does not follow could account for it, so the constant stays open. Use 66,000 for the community's 33,000 cap until a controlled test settles it. |
+| **Protection** | Major Protection −10% and Minor Protection −5%, **each its own multiplier**. Together they make ×0.90 × ×0.95 = ×0.855, not ×0.85. | **Measured.** Major Protection reads ×0.9000 over 1,404 pairs and Minor Protection ×0.9499 over 1,996. With Minor Protection standing, Major Protection reads exactly ×0.9000 in 84 pairs and ×0.8947 in none. With Major standing, Minor reads exactly ×0.9500 in 84 pairs and ×0.9444 in 1. The commonest reading is the tooltip exactly: 207 of the 476 Major Protection pairs with Minor absent and no shield. The rest scatter around it (middle half ×0.872 to ×0.901). So for those players no other reduction they carry shares Protection's sum. |
+| **Evasion** | Major Evasion −20% and Minor Evasion −10%, against area attacks, **each its own multiplier** like Protection. | **Measured** for the values and the multiplying. Major Evasion reads exactly ×0.8000 in 42 of the 341 pairs without a shield, and Minor Evasion exactly ×0.9000 in 58 of 701. With Minor Evasion standing, Major Evasion reads exactly ×0.8000 in 75 pairs and ×0.7778 (= 0.70/0.90) in none. With a Protection standing at both hits, Major Evasion still reads exactly ×0.8000 in 33 of 227 pairs. **Consistent** for area attacks only: 93 of those 341 pairs read exactly ×1.000, which fits attacks that are not area attacks. That was not checked attack by attack. |
+| **Block** | Blocking stops about two thirds of a hit at the median, from under half to 90% depending on the build. | **Measured.** A blocked hit against an unblocked one of the same attack, nothing else changed (2,769 pairs): the blocked hit kept 31% at the median, so 69% was stopped. 137 of 138 players kept 10% to 55%, stopping 45% to 90%, and one kept nearly all. |
+| **Shields** | A damage shield absorbs after everything above. | **Measured.** With the absorbed part added back, a hit a shield touched gives the same factors: Major Protection ×0.900 with a shield and without (670 and 734 pairs). |
+| **Battle Spirit** | PvP only. | **Not checked.** The logs hold no PvP. |
+| **Vulnerability on a player** | By the rule on monsters, a multiplier above 1. | **Not checked.** There were only 5 pairs to test. Whether it sums with Protection is unknown. |
+| **Critical hits** | Monsters almost never crit players. | **Measured.** 11 critical hits among 1,105,157 monster hits on players. |
+
+### What differs from the formula usually quoted
+
+The usual version (the ESO forum thread [*Damage Mitigation: Explanation*](https://forums.elderscrollsonline.com/en/discussion/comment/3962897), updated 21 March 2021) says bonuses of the same kind add up first. Its example is Major and Minor Protection adding to 15% and applying as one ×0.85. The logs disagree in two places:
+
+1. **Major and Minor Protection multiply**, and so do Major and Minor Evasion. Protection is ×0.855, not ×0.85. Summing of the same kind does happen on the attacker's side: Major and Minor Maim add to ×0.85.
+2. **Maim belongs to the attacker.** It is a cut to the monster's damage done, in a bracket of its own that multiplies the player's Protection.
+
+The rest is consistent with the logs or untested. One bracket per separate source and diminishing returns are consistent with them. The constant, the cap's value, monster penetration and Battle Spirit were not tested.
+
+## Using the formulas to compare builds
+
+Every bracket already holds other sources, so each new one adds less than its tooltip says. What one more source is worth depends on what is already there:
+
+| Adding | Multiplies the hit by |
+|---|---|
+| *x* points of damage done | (1 + *D* + *x*) / (1 + *D*), where *D* is the sum already there |
+| *x* points of damage taken on the target | (1 + *V* + *x*) / (1 + *V*) |
+| *x* penetration | (1 − min(max(0, *R* − *P* − *x*), 25,000) / 50,000) / (1 − min(max(0, *R* − *P*), 25,000) / 50,000) |
+| *x* points of critical damage, averaged over all hits | (1 + CritChance × min(*C* + *x*, cap)) / (1 + CritChance × min(*C*, cap)), where *C* is the critical damage already there |
+| *x* flat weapon or spell damage | 1 + *b* × *k* × *x* / (*a* × *M* + *b* × *W* + *c*), with the skill's *a*, *b* and *c*, *M* the larger resource pool, *W* the power as the character sheet shows it (percentage buffs included), and *k* the percentage multiplier on power. It assumes the percentage buffs also multiply flat ones, which is not checked. Flat power is worth more to a player with less of their own |
+
+A worked example: a hit with a base of 10,000 on a trial boss, from a player with 30 points of damage done, 6,000 penetration of their own, 110% critical damage and 60% critical chance. Minor Vulnerability and both Breaches are on the boss, leaving 18,200 − 6,000 − 8,922 = 3,278 resistance.
+
+- A normal hit is 10,000 × 1.30 × 1.05 × (1 − 3,278 / 50,000) = 12,755. A critical one is 12,755 × 2.10 = 26,786, and the average hit is 12,755 × (1 + 0.6 × 1.10) = 21,173.
+- Major Berserk would add 10 points of damage done: ×1.40/1.30, +7.7%.
+- Major Vulnerability would add 10 points of damage taken: ×1.15/1.05, +9.5%.
+- Crusher would add 2,108 penetration: +4.5%. Roar of Alkosh's 6,000 instead would be +7.0%, the most any penetration can add here, since only 3,278 resistance is left. The other 2,722 does nothing.
+- Major Force would add 20 points of critical damage, but 110% + 20 passes the 125% cap, so only 15 count: +5.4% on the average hit. Had the hit already had 120%, only 5 would count: +1.7%.
+
+What the log gives each term, and so what the app can and cannot compute for a player:
+
+| Term | In the log? | Where the app has it |
+|---|---|---|
+| MaxResource | Yes: every line's unit state carries maximum Magicka and Stamina. | The engine's unit state. |
+| Power | No. It could be fitted from a player's pairs of hits (the "what-if model" the buff paper proposes in its section 7, not built), or estimated from gear and buffs. | Not computed. |
+| a, b, c per skill | No. UESP's mined skill data has the coefficients. | Not bundled. |
+| DamageDone | In part: buffs as effects (Berserk, Slayer), and effect-type Champion Point stars in `PLAYER_INFO`. Stat-type stars never appear. | Tracked effects. The sum itself is not computed. |
+| DamageTaken (the target's) | Yes: the Vulnerabilities as effects on the target. | Tracked effects. |
+| CritDamage, CritCap | The player's own sources by passive, set and mundus in `PLAYER_INFO`, the group's as effects. Stat-type stars are assumed. | `src/pen_crit.py`. |
+| CritChance | Only the buffs (Savagery). A player's own chance can be measured from the share of their hits that crit. | Not computed. |
+| Penetration and Resistance | Own penetration from `PLAYER_INFO`, the debuffs as effects. The target's resistance is assumed by zone. | `src/pen_crit.py`, the Armour row. |
+| A player's own resistance | No: armour pieces are in `PLAYER_INFO`, but their values and the Champion Points are not. | Not computed. |
+| Protection, Evasion, Maim, Block, shields | Yes: effects, `BLOCKED_DAMAGE` and `DAMAGE_SHIELDED` results. | Tracked effects, the Damage taken window. |
+
+## How these were checked
+
+**Damage dealt.** The buff paper's pairs:
+
+- Two hits of one skill by one player on one target, of the same kind (direct or tick, critical or not), at most 4 seconds apart, with the player's maximum Magicka and Stamina unchanged.
+- Both hits 30 ms or more from any change of a followed effect, and neither inside a refresh.
+
+In 998,886 pairs nothing followed changed: 30% of those are identical and the median ratio is ×1.0010, which is the noise floor. The paper also carries 27 placebo effects that cannot change a hit (Major Resolve, Minor Maim, Major Heroism and others) through every step. In large groups, each of their 40 measurements with 1,000 pairs or more reads between ×0.9991 and ×1.0021. The paper's sections 3.2, 4.1, 4.3 and 4.4 give the method and the figures.
+
+Three cuts of the same data were made for this guide:
+
+- **Within-player comparison.** Each player's median factor in one fight with the other effect standing and without it, then the median difference over player-fights, with a resampled 95% interval. Comparing all hits instead misleads: there, Minor Berserk also reads smaller when Major Vulnerability stands, because the groups that run one run more of everything.
+- **Critical cap by class.** The paper's 744,133 critical-against-normal pairs, grouped by the player's class.
+- ***b*/*a*.** Estimated from the horn and Major Courage pairs of the same players.
+
+**Damage taken.** A new scan of 409 split logs (429 files, 20 duplicates dropped) found 1,105,157 monster hits on players.
+
+- A shield's absorbed part, logged as `DAMAGE_SHIELDED` on the line before the hit, is added back. Killing blows are left out.
+- The scan follows 12 effects on the player that could change the hit, and Maim and Cowardice on the monster.
+- It also follows 22 placebos: the player's own offensive buffs, and the armour debuffs and other debuffs on the monster.
+- Pairs are two hits of one monster's ability on one player, of the same kind and damage type, at most 4 seconds apart, with the player's maximum Health unchanged. Both hits must be 100 ms or more from any change of a followed effect on either unit.
+
+That gives 236,836 pairs from 392 logs. In the 148,259 with nothing followed changed, 56% of hits are identical and the median is ×1.0000. All 22 placebos read a median of ×1.0000. Major and Minor Cowardice on the monster read ×0.952 and ×0.958 at the median, with a wide spread, and are left unexplained here.
+
+**What would settle the open points:**
+
+- A test at a target dummy, or between two players in a duel, with known resistance and Major Resolve added, would fix the constant against players.
+- A PvP log would show Battle Spirit.
+- A boss that puts Vulnerability on players would show whether it sums with Protection.
+- Pairs keyed on Above and Beyond in `PLAYER_INFO`, not on class, would pin the 155% cap.
+
+The analysis scripts live outside the repository, beside the buff paper's (see the paper's section 8). They read only the split logs, and their outputs hold counts and factors, never names.
+
+## Sources
+
+- The buff paper, *Which group buffs and debuffs are worth most?*, version 0.4: <https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/>. It is the source of the 50,000 constant, the critical pool and the 125% cap, the damage-done and damage-taken sums, and the Brutality, Sorcery and Courage rules.
+- *Damage Mitigation: Explanation*, ESO forums, updated 21 March 2021: <https://forums.elderscrollsonline.com/en/discussion/comment/3962897>. It is the usual stacking rule tested above. The forum refuses automated reading, so its text was taken as quoted to us, not read.
+- Hyperioxes' solo dungeon guide, <https://hyperioxes.com/eso/solo-dungeon>, gives the enemy armour cap of 25,000 as a 50% reduction.
+- ZeniMax's Update 33 combat preview (2022) describes skills scaling off a player's highest offensive stats: <https://forums.elderscrollsonline.com/en/discussion/comment/7505258>.
+- Combat Metrics (Solinur) values the armour and critical debuffs the same way `src/pen_crit.py` does. The user guide's [Penetration and critical damage](../user-guide.md#penetration-and-critical-damage) section lists the credits.
