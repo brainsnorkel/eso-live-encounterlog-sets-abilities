@@ -2,8 +2,8 @@
 Fight history data structures shared by the engine and frontends.
 
 FightHistoryEntry is the per-fight summary contract: everything a frontend
-needs to render a completed fight. FightHistory is the session-scoped,
-cursor-navigable collection of those summaries.
+needs to render a completed fight. FightHistory is the session-scoped list
+of those summaries.
 """
 
 

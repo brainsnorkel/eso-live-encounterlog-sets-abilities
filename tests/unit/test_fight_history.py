@@ -1,4 +1,4 @@
-"""Tests for FightHistory ring buffer."""
+"""Tests for FightHistory, the list of fight summaries."""
 
 from esolog_tail import FightHistory, FightHistoryEntry
 

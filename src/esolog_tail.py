@@ -1303,10 +1303,6 @@ class ESOLogAnalyzer(ListenerMixin):
         self.subclass_analyzer = ESOSubclassAnalyzer()
         self.current_log_file: Optional[str] = None  # Track current log file path
         self.log_start_unix_timestamp: Optional[int] = None  # Unix timestamp from BEGIN_LOG event
-        
-        # Testing flag for listing hostile monsters
-        
-        # Diagnostic mode for debugging data flow and timing
 
         # Zone history tracking for rewind functionality
         # (timestamp, zone_name, zone_id, difficulty)
@@ -6254,8 +6250,6 @@ class LogFileMonitor:
         self.running = False
         self.last_entry_offset_ms = None  # latest line's relative ms, for freshness
         self._split_warning = None  # the split failure last reported
-        # The last session's split was closed at its END_LOG (issue #225)
-        self._ended_at_end_log = False
         # Offsets in another file mean nothing in this one (fight_locator),
         # nor does its session: both are this file's once its BEGIN_LOG is
         # read, and a fight of a file whose BEGIN_LOG never is names none
@@ -6426,7 +6420,6 @@ class LogFileMonitor:
             if start is None:
                 # Session began beyond the lookback cap: sweep what we can
                 start = max(0, end - self.PREAMBLE_LOOKBACK_BYTES)
-            processed = 0
             with open(self.log_file, 'rb') as f:
                 f.seek(start)
                 position = start
@@ -6448,7 +6441,6 @@ class LogFileMonitor:
                         # (fight_locator)
                         self.analyzer.line_offset = at
                         self.analyzer.process_log_entry(entry)
-                        processed += 1
             self.analyzer.line_offset = None
             self.last_position = position
         except Exception as exc:
@@ -6678,7 +6670,6 @@ class LogFileMonitor:
             
         # Handle BEGIN_LOG - start new encounter
         if entry.event_type == "BEGIN_LOG":
-            self._ended_at_end_log = False
             # Start encounter without zone info - will wait for first zone
             self.log_splitter.start_encounter(entry)
             # Write the BEGIN_LOG line
@@ -6717,7 +6708,6 @@ class LogFileMonitor:
         # next BEGIN_LOG (all 252 in the maintainer's raw logs), so closing
         # here loses no line
         elif entry.event_type == "END_LOG":
-            self._ended_at_end_log = True
             # Always write END_LOG to split file if we have an active split file
             if self.log_splitter.file_handle:
                 self.log_splitter.write_log_line(line)
