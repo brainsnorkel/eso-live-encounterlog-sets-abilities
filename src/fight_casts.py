@@ -160,10 +160,3 @@ def pack(players: Iterable[tuple[str, list]], start: int,
     order = sorted(targets, key=targets.get)
     return FightCasts(tuple(keys), tuple(blobs), tuple(name for name, _key in order),
                       tuple(key for _name, key in order), bytes(ids), tuple(names), tuple(icons))
-
-
-def casts_of(entry, key: str) -> list[Cast]:
-    """The casts of the player *key* in *entry*, [] for an entry built
-    before the casts were kept (FightHistoryEntry.casts None)."""
-    casts = getattr(entry, "casts", None)
-    return casts.of(key) if casts is not None else []

@@ -25,11 +25,6 @@ class TestListenerMixin(unittest.TestCase):
         self.emitter.add_listener(self.recorder)
         self.assertEqual(len(self.emitter.listeners), 1)
 
-    def test_remove_listener(self):
-        self.emitter.remove_listener(self.recorder)
-        self.emitter._notify('on_zone_changed', 'Coral Aerie', 'VETERAN')
-        self.assertEqual(self.recorder.events, [])
-
     def test_notify_fans_out_in_order(self):
         second = RecordingListener()
         self.emitter.add_listener(second)

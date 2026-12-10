@@ -1150,10 +1150,6 @@ class PositionsCanvas(QWidget):
         super().resizeEvent(event)
         self._place_overlay()
 
-    def trail_setting(self) -> tuple:
-        """(length, whose, fight start) as set_trails was last given."""
-        return self._trail
-
     # ---- the reader's view (#241) ----
 
     def zoom(self) -> float:

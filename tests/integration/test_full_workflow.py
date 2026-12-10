@@ -9,7 +9,6 @@ import io
 from contextlib import redirect_stdout
 
 from esolog_tail import ESOLogAnalyzer, ESOLogEntry
-from sample_data import SAMPLE_LOG_LINES
 
 
 class TestFullWorkflow(unittest.TestCase):
@@ -188,18 +187,6 @@ class TestFullWorkflow(unittest.TestCase):
 
 class TestAnalyzerConfiguration(unittest.TestCase):
     """Test analyzer configuration and options."""
-    
-    def test_diagnostic_mode(self):
-        """Test analyzer in diagnostic mode."""
-        analyzer = ESOLogAnalyzer(diagnostic=True)
-        
-        # Process some entries - should not crash in diagnostic mode
-        entry = ESOLogEntry.parse(SAMPLE_LOG_LINES['unit_added_player'])
-        if entry:
-            analyzer.process_log_entry(entry)
-        
-        self.assertIsNotNone(analyzer)
-        self.assertTrue(analyzer.diagnostic)
     
     def test_list_hostiles_mode(self):
         """Test analyzer in list hostiles mode."""

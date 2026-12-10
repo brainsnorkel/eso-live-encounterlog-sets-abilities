@@ -107,10 +107,6 @@ class ListenerMixin:
         if listener not in self.listeners:
             self.listeners.append(listener)
 
-    def remove_listener(self, listener: AnalyzerListener) -> None:
-        if listener in self.listeners:
-            self.listeners.remove(listener)
-
     def _notify(self, callback_name: str, *args) -> None:
         for listener in list(self.listeners):
             try:

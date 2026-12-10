@@ -57,7 +57,6 @@ class TestReviewLoad(unittest.TestCase):
         self.assertEqual(outline.recent(fights=3), 0)  # needs both: the whole log
         self.assertEqual(outline.begin_log(0), -1)
         self.assertEqual(outline.begin_log(1), 1)
-        self.assertEqual(outline.fights_from(1), 2)
         self.assertLess(outline.size_from(1), outline.total)
 
     def test_replay_from_a_session_start_gives_its_fights(self):

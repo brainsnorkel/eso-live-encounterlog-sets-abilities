@@ -6,7 +6,7 @@ This module contains optimized data structures for fast gear set lookups
 without requiring Excel file parsing at runtime.
 """
 
-from typing import Dict, List, Optional, Set
+from typing import Dict, Optional
 
 # Set ID to Set Name mapping
 SET_ID_TO_NAME: Dict[str, str] = {

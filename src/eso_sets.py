@@ -449,10 +449,6 @@ class ESOSubclassAnalyzer:
         cleaned = re.sub(r'\s*\([^)]*\)', '', cleaned)  # Remove parenthetical content
         return cleaned.strip()
 
-    def _ability_matches(self, pattern: str, ability: str) -> bool:
-        """Whether a logged ability name is the listed skill (exact, case-insensitive)."""
-        return pattern.strip().lower() == ability.strip().lower()
-
 
 # ---- skill lines from the passives PLAYER_INFO lists ----
 

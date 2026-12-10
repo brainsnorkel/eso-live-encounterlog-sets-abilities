@@ -170,10 +170,6 @@ def row_key(owner_unit_id: str, monster_id: str) -> str:
     return f"c{owner_unit_id}-{monster_id}"
 
 
-def is_row_key(unit_id) -> bool:
-    return str(unit_id or "").startswith("c")
-
-
 def bar_ability(icon_stem: str) -> bool:
     """Whether a cast with this icon is a companion skill for its bar."""
     return str(icon_stem or "").startswith(SKILL_ICON_PREFIX)

@@ -18,10 +18,9 @@ import re
 from pathlib import Path
 from collections import Counter, defaultdict
 from typing import Dict, List, Optional, Tuple, Set
-from datetime import datetime
 from gear_set_database import gear_set_db
-from fight_history import FightHistory, FightHistoryEntry
-from engine_events import AnalyzerListener, ArchiveEvent, ListenerMixin, LogStatus
+from fight_history import FightHistory, FightHistoryEntry  # noqa: F401  FightHistory: the tests import it from here
+from engine_events import ListenerMixin
 from log_freshness import parse_relative_ms, status_from_tracking
 from buff_timeline import BuffTimelineRecorder, extract_effect_fields
 from damage_kinds import (CAST_RESULTS, HEALTH_RESULTS, SHIELDED_RESULT, CastIndex, TakenTally,
@@ -66,23 +65,9 @@ import werewolf
 from waiting_hits import FIGHT_ON_MS, GroupHit, WaitingHits, take_damage_figures
 
 
-class _PlainAnsi:
-    """No-op stand-in for colorama: every attribute is an empty string.
-
-    Legacy format strings reference Fore/Style heavily; with no terminal
-    frontend the codes are dead weight, and reports were already saved
-    ANSI-stripped.
-    """
-    def __getattr__(self, name):
-        return ''
-
-
-Fore = _PlainAnsi()
-Style = _PlainAnsi()
-
-
 def _console(*args, **kwargs):
-    """Best-effort console output for diagnostics.
+    """Best-effort console output, for the few error reports a run from a
+    terminal still prints (the rest went with the terminal, issue #331).
 
     Safe in windowed (no-console) builds where stdout may be unusable.
     """
@@ -90,8 +75,6 @@ def _console(*args, **kwargs):
         print(*args, **kwargs)
     except Exception:
         pass
-
-from version import __version__
 
 # Design: A death just after END_COMBAT. The blow that kills the last player
 # standing ends combat, and that player's
@@ -1287,7 +1270,7 @@ class CombatEncounter:
 class ESOLogAnalyzer(ListenerMixin):
     """Main analyzer class for processing ESO encounter logs."""
 
-    def __init__(self, list_hostiles: bool = False, diagnostic: bool = False):
+    def __init__(self, list_hostiles: bool = False):
         ListenerMixin.__init__(self)
         self.current_encounter: Optional[CombatEncounter] = None
         self.ability_cache: Dict[str, str] = {}  # ability_id -> ability_name
@@ -1327,7 +1310,6 @@ class ESOLogAnalyzer(ListenerMixin):
         self.engaged_monsters: Set[str] = set()  # Track monsters that appear in combat events
         
         # Diagnostic mode for debugging data flow and timing
-        self.diagnostic = diagnostic
 
         # Zone history tracking for rewind functionality
         # (timestamp, zone_name, zone_id, difficulty)
@@ -1483,10 +1465,6 @@ class ESOLogAnalyzer(ListenerMixin):
         # Initialize gear set mapping database
         self._initialize_gear_database()
 
-    def get_trial_name(self, trial_id: int) -> str:
-        """Get trial name from trial ID."""
-        return trial_result.trial_name(trial_id)
-
     def _add_zone_to_history(self, timestamp: int, zone_name: str, zone_id: str = "",
                              difficulty: str = ""):
         """Add a zone change to the history for rewind functionality."""
@@ -1503,7 +1481,6 @@ class ESOLogAnalyzer(ListenerMixin):
         # Get the most recent zone, with its id and difficulty
         last_timestamp, last_zone, last_zone_id, last_difficulty = self.zone_history[-1]
 
-        _console(f"{Fore.YELLOW}No current zone detected. Rewinding to last zone: {last_zone}{Style.RESET_ALL}")
 
         # Set the current zone to the last known zone
         self.current_zone = last_zone
@@ -1535,7 +1512,7 @@ class ESOLogAnalyzer(ListenerMixin):
                         if entry:
                             entries.append(entry)
         except (IOError, UnicodeDecodeError) as e:
-            _console(f"{Fore.RED}Error reading log file for rewind: {e}{Style.RESET_ALL}")
+            _console(f"Error reading log file for rewind: {e}")
         
         return entries
 
@@ -1574,9 +1551,6 @@ class ESOLogAnalyzer(ListenerMixin):
                 casts.line_time(entry.original_line)):
             self._settle_fought_on()
 
-        if self.diagnostic and entry.event_type in ["ZONE_CHANGED", "UNIT_ADDED", "UNIT_CHANGED", "BEGIN_COMBAT", "END_COMBAT", "PLAYER_INFO", "COMBAT_EVENT", "EFFECT_CHANGED", "HEALTH_REGEN", "ENDLESS_DUNGEON_BEGIN", "ENDLESS_DUNGEON_STAGE_END", "ENDLESS_DUNGEON_BUFF_ADDED", "ENDLESS_DUNGEON_BUFF_REMOVED"]:
-            timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-            _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: Processing {entry.event_type} at {entry.timestamp}{Style.RESET_ALL}")
         
         if entry.event_type == "UNIT_ADDED":
             self._handle_unit_added(entry)
@@ -1659,9 +1633,6 @@ class ESOLogAnalyzer(ListenerMixin):
         # UNIT_ADDED format: timestamp,UNIT_ADDED,unit_id,unit_type,F/T,unknown,unknown,F/T,unknown,unknown,"name","@handle",...
         # After parsing, fields[0] = unit_id, fields[1] = unit_type, etc.
         
-        if self.diagnostic:
-            timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-            _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: _handle_unit_added called with {len(entry.fields)} fields{Style.RESET_ALL}")
         
         if len(entry.fields) >= 10:
             # Correct field indexing after ESOLogEntry.parse() processing
@@ -1669,31 +1640,22 @@ class ESOLogAnalyzer(ListenerMixin):
             unit_id = entry.fields[0]  # unit_id is in field 0
             unit_type = entry.fields[1]  # unit_type is in field 1
             
-            if self.diagnostic:
-                timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: UNIT_ADDED unit_id={unit_id}, unit_type={unit_type}{Style.RESET_ALL}")
             
             # Handle player units
             if unit_type == "PLAYER":
-                name = entry.fields[8] if len(entry.fields) > 8 else ""  # Name is in field 8
-                handle = entry.fields[9] if len(entry.fields) > 9 else ""  # Handle is in field 9
+                name = entry.fields[8]  # Name is in field 8
+                handle = entry.fields[9]  # Handle is in field 9
                 long_unit_id = entry.fields[10] if len(entry.fields) > 10 else ""  # Long unit ID is in field 10
-                class_id = entry.fields[6] if len(entry.fields) > 6 else ""  # Class ID is in field 6
+                class_id = entry.fields[6]  # Class ID is in field 6
                 champion_points = int(entry.fields[12]) if len(entry.fields) > 12 and entry.fields[12].isdigit() else 0  # Champion Points is in field 12
                 self._note_scribing_identity(unit_id, entry.fields[3], long_unit_id)  # playerPerSessionId is in field 3
-                race_id = entry.fields[7] if len(entry.fields) > 7 else ""  # Race ID is in field 7
+                race_id = entry.fields[7]  # Race ID is in field 7
 
                 # Create encounter if it doesn't exist (UNIT_ADDED can happen before ZONE_CHANGED)
                 if not self.current_encounter:
                     self.current_encounter = CombatEncounter()
                     self.current_encounter.start_time = entry.timestamp
-                    if self.diagnostic:
-                        timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                        _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: UNIT_ADDED created new encounter at {entry.timestamp}{Style.RESET_ALL}")
                 
-                if self.diagnostic:
-                    timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                    _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: UNIT_ADDED player {unit_id}, encounter exists: {self.current_encounter is not None}{Style.RESET_ALL}")
                 
                 # Clean up name and handle (remove quotes if present)
                 clean_name = name.strip('"') if name else ""
@@ -1701,9 +1663,6 @@ class ESOLogAnalyzer(ListenerMixin):
                 # A loading placeholder: the real unit follows (presence.py)
                 if self.current_encounter and clean_name != "Offline":
                     enc = self.current_encounter
-                    if self.diagnostic:
-                        timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                        _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: Adding player {unit_id} ({clean_name}) to encounter{Style.RESET_ALL}")
 
                     # The same character back in the zone is the same row
                     # (presence.py, rule 3)
@@ -2061,8 +2020,6 @@ class ESOLogAnalyzer(ListenerMixin):
 
     def _handle_player_info(self, entry: ESOLogEntry):
         """Handle PLAYER_INFO events to get equipped abilities and gear."""
-        if self.diagnostic:
-            _console(f"{Fore.MAGENTA}[DIAGNOSTIC] _handle_player_info called for unit_id: {entry.fields[0] if entry.fields else 'unknown'}{Style.RESET_ALL}")
         
         # Use the shared robust parser to handle the complex PLAYER_INFO format
         # Ensure caches are synchronized (both directions)
@@ -2075,8 +2032,6 @@ class ESOLogAnalyzer(ListenerMixin):
         player_info = self.log_parser.parse_player_info(entry)
             
         if player_info:
-            if self.diagnostic:
-                _console(f"{Fore.MAGENTA}[DIAGNOSTIC] player_info found for unit_id: {player_info.unit_id}{Style.RESET_ALL}")
             
             # This player's scribed skills: their name and scripts are the
             # player's own, not a property of the ability id
@@ -2116,8 +2071,6 @@ class ESOLogAnalyzer(ListenerMixin):
                            if self.current_encounter else None)
             if info_player is not None:
                 player = info_player
-                if self.diagnostic:
-                    _console(f"{Fore.MAGENTA}[DIAGNOSTIC] Found player {player.name} in current encounter, setting abilities{Style.RESET_ALL}")
                 # A line with no bars, or no gear, for a player an earlier
                 # line described is the game not holding them as combat
                 # starts: what the earlier line gave is kept, and until a
@@ -2153,9 +2106,6 @@ class ESOLogAnalyzer(ListenerMixin):
                                            self._unit_kind(player_info.unit_id))
                 # Store equipped ability IDs for gear set detection (both bars)
                 player._equipped_ability_ids = set(player_info.champion_points + player_info.additional_data)
-            else:
-                if self.diagnostic:
-                    _console(f"{Fore.MAGENTA}[DIAGNOSTIC] No current encounter or player {player_info.unit_id} not in encounter{Style.RESET_ALL}")
             
             # Always update session data with new player info, regardless of encounter status
             # This ensures player data is available when they join encounters later
@@ -2198,17 +2148,12 @@ class ESOLogAnalyzer(ListenerMixin):
     def _handle_zone_changed(self, entry: ESOLogEntry):
         """Handle ZONE_CHANGED events to reset all known players."""
         # ZONE_CHANGED format: zone_id, zone_name, difficulty
-        if self.diagnostic:
-            timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-            _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: _handle_zone_changed called{Style.RESET_ALL}")
         
         if len(entry.fields) >= 3:
             zone_id = entry.fields[0].strip('"')
             zone_name = entry.fields[1].strip('"')
             difficulty = entry.fields[2].strip('"')
             
-            _console(f"\n{Fore.YELLOW}=== ZONE CHANGED ==={Style.RESET_ALL}")
-            _console(f"{Fore.YELLOW}Zone: {zone_name} ({difficulty}){Style.RESET_ALL}")
 
             # A player who waited at 0 health long enough died, in the fight
             # that runs or just ended (issue #221); the line's own time, the
@@ -2284,17 +2229,11 @@ class ESOLogAnalyzer(ListenerMixin):
             self.current_encounter = CombatEncounter()
             self.current_encounter.start_time = entry.timestamp
             
-            if self.diagnostic:
-                timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: ZONE_CHANGED created new encounter at {entry.timestamp}{Style.RESET_ALL}")
 
     def _handle_begin_combat_event(self, entry: ESOLogEntry):
         """Handle BEGIN_COMBAT events to start combat tracking."""
         # BEGIN_COMBAT format: timestamp,BEGIN_COMBAT (no additional data)
         
-        if self.diagnostic:
-            timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-            _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: BEGIN_COMBAT at {entry.timestamp}, encounter exists: {self.current_encounter is not None}, players: {len(self.current_encounter.players) if self.current_encounter else 0}{Style.RESET_ALL}")
         
         # Check if we need to rewind to a previous zone
         if not self.current_zone and self.zone_history:
@@ -2454,9 +2393,6 @@ class ESOLogAnalyzer(ListenerMixin):
         if opened:
             self._open_hits_before_line(taken)
 
-        if self.diagnostic:
-            timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-            _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: After BEGIN_COMBAT, players: {len(self.current_encounter.players)}{Style.RESET_ALL}")
 
     def _continues_last_fight(self, timestamp_ms: int) -> bool:
         """Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
@@ -2803,9 +2739,6 @@ class ESOLogAnalyzer(ListenerMixin):
         """Handle END_COMBAT events to start grace period for combat tracking."""
         # END_COMBAT format: timestamp,END_COMBAT (no additional data)
         
-        if self.diagnostic:
-            timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-            _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: END_COMBAT at {entry.timestamp}, encounter exists: {self.current_encounter is not None}, players: {len(self.current_encounter.players) if self.current_encounter else 0}{Style.RESET_ALL}")
         
         # The opener's pending millisecond settles into the fight before it
         # is built, and a new memory starts (fight_opener)
@@ -2957,24 +2890,15 @@ class ESOLogAnalyzer(ListenerMixin):
 
     def _handle_trial_init(self, entry: ESOLogEntry):
         """TRIAL_INIT: the state of the instance's trial on entering it.
-        Only reported: a completed=T here is a run finished before this
-        session or split, not one of its fights' (trial_result)."""
+        Nothing is kept: a completed=T here is a run finished before this
+        session or split, not one of its fights' (trial_result). It was
+        only printed for a terminal (issue #331)."""
         # TRIAL_INIT format: timestamp,TRIAL_INIT,id,inProgress,completed,startTimeMS,durationMS,success,finalScore
-        if len(entry.fields) >= 8 and self.diagnostic:
-            timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-            _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: TRIAL_INIT - ID: {entry.fields[0]}, "
-                     f"Completed: {entry.fields[2]}, Success: {entry.fields[5]}, "
-                     f"Score: {entry.fields[6]}{Style.RESET_ALL}")
 
     def _handle_begin_trial(self, entry: ESOLogEntry):
-        """BEGIN_TRIAL: the trial's timer started. Only reported."""
+        """BEGIN_TRIAL: the trial's timer started. Nothing is kept (it was
+        only printed for a terminal, issue #331)."""
         # BEGIN_TRIAL format: timestamp,BEGIN_TRIAL,id,startTimeMS
-        if len(entry.fields) >= 2 and self.diagnostic:
-            trial_id = int(entry.fields[0]) if entry.fields[0].isdigit() else 0
-            timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-            _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: BEGIN_TRIAL - "
-                     f"{self.current_zone or self.get_trial_name(trial_id)} (ID: {trial_id}), "
-                     f"Start: {entry.fields[1]}{Style.RESET_ALL}")
 
     def _handle_end_trial(self, entry: ESOLogEntry):
         """END_TRIAL: the run's result (trial_result), for the fight it
@@ -2985,10 +2909,6 @@ class ESOLogAnalyzer(ListenerMixin):
         # END_TRIAL format: timestamp,END_TRIAL,id,durationMS,success,finalScore,finalVitalityBonus
         result = trial_result.from_end_trial(entry.fields, self.current_zone,
                                              self.current_difficulty)
-        if self.diagnostic:
-            timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-            _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: END_TRIAL - "
-                     f"{trial_result.result_text(result) if result else entry.fields}{Style.RESET_ALL}")
         if result is None:
             return
         # The line's own moment, for the frontends that act on the result
@@ -3084,9 +3004,6 @@ class ESOLogAnalyzer(ListenerMixin):
         # The group fighting on stops with the log, as at BEGIN_LOG
         # (waiting_hits)
         self._settle_fought_on()
-        if self.diagnostic:
-            timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-            _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: END_LOG detected{Style.RESET_ALL}")
 
     def _handle_begin_cast(self, entry: ESOLogEntry):
         """Handle BEGIN_CAST events."""
@@ -3156,8 +3073,6 @@ class ESOLogAnalyzer(ListenerMixin):
                 if enemy is not None and enemy.is_boss:
                     self._note_boss_cast(entry, enemy)
 
-            if self.diagnostic and caster_unit_id == "31":
-                _console(f"{Fore.MAGENTA}[DIAGNOSTIC] BEGIN_CAST for unit_id 31: {entry.fields[5:8] if len(entry.fields) >= 8 else 'insufficient fields'}{Style.RESET_ALL}")
 
             # A companion's skills, for the bar on its row, and its casts,
             # counted like a player's under its row key (companions.py)
@@ -3448,10 +3363,6 @@ class ESOLogAnalyzer(ListenerMixin):
                     and self.effect_tracker and len(entry.fields) > 6):
                 self.effect_tracker.dot_tick(entry.fields[6])
 
-            if self.diagnostic and len(entry.fields) >= 10:
-                unit_id = entry.fields[0]
-                if unit_id == "31":
-                    _console(f"{Fore.MAGENTA}[DIAGNOSTIC] COMBAT_EVENT for unit_id 31: {entry.fields[9:12] if len(entry.fields) >= 12 else 'insufficient fields'}{Style.RESET_ALL}")
             
             # Track any monster that appears in combat events as "engaged"
             if self.list_hostiles and self.current_encounter:
@@ -4233,8 +4144,6 @@ class ESOLogAnalyzer(ListenerMixin):
                     self.resources.observe(source_player.unit_id, entry.timestamp,
                                            entry.fields[6], entry.fields[7], entry.fields[8])
 
-            if self.diagnostic and target_unit_id == "31":
-                _console(f"{Fore.MAGENTA}[DIAGNOSTIC] EFFECT_CHANGED for unit_id 31: {entry.fields[9:12] if len(entry.fields) >= 12 else 'insufficient fields'}{Style.RESET_ALL}")
 
             # The timeline strip's built-in rows
             if self.track_buff_timeline and extracted is not None:
@@ -5554,9 +5463,7 @@ class ESOLogAnalyzer(ListenerMixin):
                 gear_of, zone, self._dummy_seen or bool(permanent),
                 always_on={uid: own["gives"] for uid, own in own_rows.items() if own.get("gives")},
                 permanent_debuffs=permanent)
-        except Exception as exc:  # a figure must never cost the fight entry
-            if self.diagnostic:
-                _console(f"pen_crit failed: {exc}")
+        except Exception:  # a figure must never cost the fight entry
             return
         entry.pen_crit = group
         for row in entry.players:
@@ -5782,9 +5689,8 @@ class LogSplitter:
     CATCH_UP_SLACK = 65536
     CATCH_UP_SLACK_SHARE = 0.002
 
-    def __init__(self, log_file: Path, diagnostic: bool = False, split_dir: Optional[Path] = None):
+    def __init__(self, log_file: Path, split_dir: Optional[Path] = None):
         self.log_file = log_file
-        self.diagnostic = diagnostic
         self.split_dir = split_dir or log_file.parent  # Use custom dir or same as log file
         self.current_split_file = None
         self.current_split_path = None
@@ -5946,13 +5852,6 @@ class LogSplitter:
         # If we already have zone info, rename immediately
         if zone_name:
             self._rename_to_final()
-            if self.diagnostic:
-                timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: BEGIN_LOG detected with zone: {zone_name}{Style.RESET_ALL}")
-        else:
-            if self.diagnostic:
-                timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: BEGIN_LOG detected, waiting for first zone{Style.RESET_ALL}")
     
     def _create_temp_file(self):
         """Create a temporary file immediately for writing."""
@@ -5980,14 +5879,8 @@ class LogSplitter:
                 'difficulty': self.current_difficulty
             }
             
-            if self.diagnostic:
-                timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.GREEN}[{timestamp_str}] DIAGNOSTIC: Created temporary file: {self.temp_file_path}{Style.RESET_ALL}")
                 
         except Exception as e:
-            if self.diagnostic:
-                timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.RED}[{timestamp_str}] DIAGNOSTIC: Failed to create temporary file {self.temp_file_path}: {e}{Style.RESET_ALL}")
             if self.write_error is None:
                 self.write_error = f"could not create {self.temp_file_path}: {e}"
             self.current_split_file = None
@@ -6005,10 +5898,8 @@ class LogSplitter:
         try:
             self.file_handle.close()
             self.file_handle = None
-        except Exception as e:
-            if self.diagnostic:
-                timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.RED}[{timestamp_str}] DIAGNOSTIC: Failed to close file before rename: {e}{Style.RESET_ALL}")
+        except Exception:
+            pass
         
         # Create final filename based on BEGIN_LOG timestamp and combat zone
         timestamp = self.pending_begin_log.timestamp
@@ -6042,14 +5933,8 @@ class LogSplitter:
             self.file_handle = open(self.final_file_path, 'a', encoding='utf-8',
                                     newline=self.NEWLINE)
             
-            if self.diagnostic:
-                timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.GREEN}[{timestamp_str}] DIAGNOSTIC: Renamed to final file: {self.final_file_path}{Style.RESET_ALL}")
                 
-        except Exception as e:
-            if self.diagnostic:
-                timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.RED}[{timestamp_str}] DIAGNOSTIC: Failed to rename file to {self.final_file_path}: {e}{Style.RESET_ALL}")
+        except Exception:
             
             # Try to handle rename conflict
             if self._handle_rename_conflict(self.temp_file_path, self.final_file_path):
@@ -6098,9 +5983,6 @@ class LogSplitter:
             if passed:
                 temp_file_path.unlink()
                 self._continue_existing(target_file_path, passed)
-                if self.diagnostic:
-                    timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                    _console(f"{Fore.YELLOW}[{timestamp_str}] DIAGNOSTIC: Same session on disk, continuing it: {target_file_path}{Style.RESET_ALL}")
                 return True
             else:
                 # Different content - find available suffix
@@ -6115,17 +5997,11 @@ class LogSplitter:
                         temp_file_path.rename(suffix_file_path)
                         # Update final_file_path to the suffixed version
                         self.final_file_path = suffix_file_path
-                        if self.diagnostic:
-                            timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                            _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: Renamed to suffixed file: {suffix_file_path}{Style.RESET_ALL}")
                         return True
                     
                     suffix += 1
                     
-        except Exception as e:
-            if self.diagnostic:
-                timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.RED}[{timestamp_str}] DIAGNOSTIC: Failed to handle rename conflict: {e}{Style.RESET_ALL}")
+        except Exception:
             return False
     
     @staticmethod
@@ -6263,9 +6139,6 @@ class LogSplitter:
             try:
                 self.file_handle.write(line + '\n')
             except Exception as e:
-                if self.diagnostic:
-                    timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                    _console(f"{Fore.RED}[{timestamp_str}] DIAGNOSTIC: Failed to write to split file: {e}{Style.RESET_ALL}")
                 self._batch_failed = True
                 if self.write_error is None:
                     self.write_error = f"could not write to {self.current_split_path}: {e}"
@@ -6284,9 +6157,6 @@ class LogSplitter:
                 if not failed:
                     self.write_error = None
             except Exception as e:
-                if self.diagnostic:
-                    timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                    _console(f"{Fore.RED}[{timestamp_str}] DIAGNOSTIC: Failed to write to split file: {e}{Style.RESET_ALL}")
                 if self.write_error is None:
                     self.write_error = f"could not write to {self.current_split_path}: {e}"
 
@@ -6294,9 +6164,6 @@ class LogSplitter:
         """Mark that combat has started - rename file to current zone."""
         if not self.combat_started:
             self.combat_started = True
-            if self.diagnostic:
-                timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: Combat started in zone: {self.current_zone} ({self.current_difficulty}){Style.RESET_ALL}")
             
             # Rename the file to reflect the current zone when combat started
             self._rename_to_final()
@@ -6307,16 +6174,11 @@ class LogSplitter:
     
     def handle_zone_change(self, zone_name: str, difficulty: str):
         """Handle a zone change - update current zone tracking."""
-        # Check if this is the first zone we've encountered
-        first_zone = not self.current_zone
         
         # Update current zone information
         self.current_zone = zone_name
         self.current_difficulty = difficulty
         
-        if self.diagnostic:
-            timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-            _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: Zone changed to: {zone_name} ({difficulty}){Style.RESET_ALL}")
         
         # Don't rename here - wait for combat to start
         # The file will be renamed when combat begins
@@ -6329,44 +6191,25 @@ class LogSplitter:
             # Delete temp files with no combat or very few combat events (likely incomplete encounters)
             if self.combat_event_count == 0:
                 should_delete_temp = True
-                if self.diagnostic:
-                    timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                    _console(f"{Fore.YELLOW}[{timestamp_str}] DIAGNOSTIC: No combat events detected, will delete temp file: {self.temp_file_path}{Style.RESET_ALL}")
             elif self.combat_event_count < 5 and not self.combat_started:
                 # Delete temp files with very few combat events that never had proper combat start
                 should_delete_temp = True
-                if self.diagnostic:
-                    timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                    _console(f"{Fore.YELLOW}[{timestamp_str}] DIAGNOSTIC: Minimal combat events ({self.combat_event_count}) and no combat start, will delete temp file: {self.temp_file_path}{Style.RESET_ALL}")
             elif self.temp_file_path.name.endswith('-temp.log') and not self.final_file_path:
                 # Delete temp files that were never properly renamed (orphaned temp files)
                 should_delete_temp = True
-                if self.diagnostic:
-                    timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                    _console(f"{Fore.YELLOW}[{timestamp_str}] DIAGNOSTIC: Orphaned temp file never renamed, will delete: {self.temp_file_path}{Style.RESET_ALL}")
         
         if self.file_handle:
             try:
                 self.file_handle.close()
-                if self.diagnostic:
-                    timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                    _console(f"{Fore.YELLOW}[{timestamp_str}] DIAGNOSTIC: Closed split file: {self.current_split_path}{Style.RESET_ALL}")
-            except Exception as e:
-                if self.diagnostic:
-                    timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                    _console(f"{Fore.RED}[{timestamp_str}] DIAGNOSTIC: Failed to close split file {self.current_split_path}: {e}{Style.RESET_ALL}")
+            except Exception:
+                pass
         
         # Delete temp file if it should be cleaned up
         if should_delete_temp:
             try:
                 self.temp_file_path.unlink()
-                if self.diagnostic:
-                    timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                    _console(f"{Fore.GREEN}[{timestamp_str}] DIAGNOSTIC: Deleted temp file: {self.temp_file_path}{Style.RESET_ALL}")
-            except Exception as e:
-                if self.diagnostic:
-                    timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                    _console(f"{Fore.RED}[{timestamp_str}] DIAGNOSTIC: Failed to delete temp file {self.temp_file_path}: {e}{Style.RESET_ALL}")
+            except Exception:
+                pass
         
         # Dedup check: now that the file is complete, compare against the
         # folder as it is now (another file of the same stamp with the same
@@ -6381,9 +6224,6 @@ class LogSplitter:
                         self.final_file_path.unlink()
                     except OSError:
                         pass
-                    if self.diagnostic:
-                        ts = time.strftime("%H:%M:%S", time.localtime())
-                        _console(f"{Fore.YELLOW}[{ts}] DIAGNOSTIC: Removed duplicate split: {self.final_file_path.name}{Style.RESET_ALL}")
             except OSError:
                 pass
 
@@ -6421,29 +6261,9 @@ class LogSplitter:
         if self.file_handle:
             try:
                 self.file_handle.close()
-                if self.diagnostic:
-                    timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                    _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: Closed split file for waiting: {self.current_split_path}{Style.RESET_ALL}")
                 self.file_handle = None
-            except Exception as e:
-                if self.diagnostic:
-                    timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                    _console(f"{Fore.RED}[{timestamp_str}] DIAGNOSTIC: Failed to close split file for waiting: {e}{Style.RESET_ALL}")
-    
-    def reopen_for_append(self):
-        """Reopen the current split file for appending when new events arrive."""
-        if self.current_split_path and not self.file_handle:
-            try:
-                self.file_handle = open(self.current_split_path, 'a', encoding='utf-8',
-                                        newline=self.NEWLINE)
-                if self.diagnostic:
-                    timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                    _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: Reopened split file for append: {self.current_split_path}{Style.RESET_ALL}")
-            except Exception as e:
-                if self.diagnostic:
-                    timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                    _console(f"{Fore.RED}[{timestamp_str}] DIAGNOSTIC: Failed to reopen split file for append: {e}{Style.RESET_ALL}")
-                self.file_handle = None
+            except Exception:
+                pass
 
     def cleanup(self):
         """Close the current split and give the folder's lock up."""
@@ -6461,7 +6281,6 @@ class LogFileMonitor:
         self.read_all_then_tail = read_all_then_tail
         self.tail_and_split = tail_and_split
         self.has_read_all = False
-        self.diagnostic = analyzer.diagnostic
         self.running = False
         self.last_entry_offset_ms = None  # latest line's relative ms, for freshness
         self._split_warning = None  # the split failure last reported
@@ -6475,7 +6294,7 @@ class LogFileMonitor:
         analyzer.session_epoch_ms = None
 
         # Initialize log splitter if needed
-        self.log_splitter = LogSplitter(log_file, diagnostic=self.diagnostic, split_dir=split_dir) if tail_and_split else None
+        self.log_splitter = LogSplitter(log_file, split_dir=split_dir) if tail_and_split else None
         if self.log_splitter is not None and self.log_splitter.disabled:
             # Another instance of the app holds the folder's lock: two
             # splitters would append one session from two sides
@@ -6488,10 +6307,8 @@ class LogFileMonitor:
         if self.log_file.exists():
             if read_all_then_tail:
                 # Start from the beginning to read everything first
-                _console(f"{Fore.CYAN}Reading entire log file from the beginning...{Style.RESET_ALL}")
                 self.last_position = 0
                 self._process_entire_file()
-                _console(f"{Fore.GREEN}Monitoring for new data. Ctrl-C to stop...{Style.RESET_ALL}\n")
             else:
                 # Look back through recent log entries to find zone changes
                 self._initialize_zone_history()
@@ -6664,9 +6481,6 @@ class LogFileMonitor:
                         processed += 1
             self.analyzer.line_offset = None
             self.last_position = position
-            if processed and self.diagnostic:
-                _console(f"{Fore.CYAN}Session preamble: learned roster from "
-                         f"{processed} events{Style.RESET_ALL}")
         except Exception as exc:
             _console(f"Session preamble backfill failed: {exc}")
 
@@ -6695,10 +6509,8 @@ class LogFileMonitor:
         lookback_size = min(50000, file_size)
         start_position = max(0, file_size - lookback_size)
         
-        _console(f"{Fore.CYAN}Scanning recent log entries for zone changes...{Style.RESET_ALL}")
         
         entries = self.analyzer._process_log_file_from_position(self.log_file, start_position)
-        zone_found = False
         latest_zone = None
 
         # Process entries in chronological order to find the most recent zone change
@@ -6709,17 +6521,12 @@ class LogFileMonitor:
                 difficulty = entry.fields[2].strip('"')
                 self.analyzer._add_zone_to_history(entry.timestamp, zone_name, zone_id, difficulty)
                 latest_zone = (zone_name, zone_id, difficulty)  # zone_history's order
-                if not zone_found:
-                    _console(f"{Fore.GREEN}Found recent zone: {zone_name}{Style.RESET_ALL}")
-                    zone_found = True
 
         if latest_zone is not None:
             # Seed current zone from the lookback and tell frontends
             (self.analyzer.current_zone, self.analyzer.current_zone_id,
              self.analyzer.current_difficulty) = latest_zone
             self.analyzer._notify('on_zone_changed', latest_zone[0], latest_zone[2])
-        else:
-            _console(f"{Fore.YELLOW}No recent zone changes found in log{Style.RESET_ALL}")
 
     def _find_catchup_start(self, file_size, max_fights=20):
         """Scan backward through the file for BEGIN_COMBAT markers.
@@ -6773,15 +6580,7 @@ class LogFileMonitor:
         # For large files, jump ahead to only scan the last ~20 fights
         if file_size > 2_000_000:
             start_position = self._find_catchup_start(file_size, max_fights=20)
-            if start_position > 0:
-                mb_skipped = start_position / 1_000_000
-                _console(f"{Fore.CYAN}Large log ({file_size / 1_000_000:.1f} MB) "
-                      f"— skipping to last ~20 fights ({mb_skipped:.1f} MB ahead){Style.RESET_ALL}")
 
-        if self.diagnostic:
-            timestamp = time.strftime("%H:%M:%S", time.localtime())
-            _console(f"{Fore.GREEN}[{timestamp}] DIAGNOSTIC: Processing {self.log_file.name} "
-                  f"from position {start_position}{Style.RESET_ALL}")
 
         line_count = 0
         # Read as text, so with no offsets for the fights' locators
@@ -6807,47 +6606,12 @@ class LogFileMonitor:
 
             self.last_position = f.tell()
 
-        if self.diagnostic:
-            timestamp = time.strftime("%H:%M:%S", time.localtime())
-            _console(f"{Fore.GREEN}[{timestamp}] DIAGNOSTIC: Processed {line_count} lines "
-                  f"from {self.log_file.name}, now tailing{Style.RESET_ALL}")
 
         # Close any open split files after processing
         if self.log_splitter:
             self.log_splitter.end_encounter()
 
         self.has_read_all = True
-
-    def check_for_changes(self, cancel_check=None):
-        """Check for file changes and process new lines.
-
-        Args:
-            cancel_check: Optional callable returning True to abort processing early
-                (used to keep 'q' responsive during catch-up on large backlogs).
-        """
-        if not self.log_file.exists():
-            return False
-
-        current_size = self.log_file.stat().st_size
-        if current_size > self.last_position:
-            # Reopen split file for appending when new data arrives
-            if self.log_splitter:
-                self.log_splitter.reopen_for_append()
-
-            if self.diagnostic:
-                timestamp = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.GREEN}[{timestamp}] DIAGNOSTIC: File growth detected in {self.log_file.name} (size: {current_size}, pos: {self.last_position}){Style.RESET_ALL}")
-            self._process_new_lines(cancel_check=cancel_check)
-            return True
-        else:
-            # Close split file when waiting for new data
-            if self.log_splitter:
-                self.log_splitter.close_for_waiting()
-            
-            if self.diagnostic:
-                timestamp = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.BLUE}[{timestamp}] DIAGNOSTIC: No changes in {self.log_file.name} (size: {current_size}, pos: {self.last_position}){Style.RESET_ALL}")
-        return False
 
     def _process_new_lines(self, cancel_check=None):
         """Process new lines added to the log file.
@@ -6866,14 +6630,8 @@ class LogFileMonitor:
 
         current_size = self.log_file.stat().st_size
         if current_size <= self.last_position:
-            if self.diagnostic:
-                timestamp = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.BLUE}[{timestamp}] DIAGNOSTIC: No new data in {self.log_file.name} (size: {current_size}, pos: {self.last_position}){Style.RESET_ALL}")
             return
 
-        if self.diagnostic:
-            timestamp = time.strftime("%H:%M:%S", time.localtime())
-            _console(f"{Fore.GREEN}[{timestamp}] DIAGNOSTIC: Reading new data from {self.log_file.name} (size: {current_size}, pos: {self.last_position}){Style.RESET_ALL}")
 
         with open(self.log_file, 'rb') as f:
             f.seek(self.last_position)
@@ -6881,9 +6639,6 @@ class LogFileMonitor:
         if new_lines and not new_lines[-1].endswith(b'\n'):
             new_lines.pop()  # still being written: read whole at the next poll
 
-        if self.diagnostic:
-            timestamp = time.strftime("%H:%M:%S", time.localtime())
-            _console(f"{Fore.GREEN}[{timestamp}] DIAGNOSTIC: Read {len(new_lines)} lines from {self.log_file.name}{Style.RESET_ALL}")
 
         CANCEL_POLL_INTERVAL = 500
         position = self.last_position
@@ -6892,9 +6647,6 @@ class LogFileMonitor:
                 # Periodic cancel check during large catch-up batches
                 if cancel_check is not None and idx % CANCEL_POLL_INTERVAL == 0 and idx > 0:
                     if cancel_check():
-                        if self.diagnostic:
-                            timestamp = time.strftime("%H:%M:%S", time.localtime())
-                            _console(f"{Fore.YELLOW}[{timestamp}] DIAGNOSTIC: Line processing aborted at line {idx}/{len(new_lines)}{Style.RESET_ALL}")
                         return  # the next poll resumes at this line
                 # Past the line before the engine takes it: a line the engine
                 # raises on is passed once, and the lines before it are not
@@ -6967,7 +6719,6 @@ class LogFileMonitor:
             # Extract zone name and difficulty from ZONE_CHANGED
             # Format: ZONE_CHANGED,zone_id,"Zone Name",difficulty
             if len(entry.fields) >= 3:
-                zone_id = entry.fields[0].strip('"') if entry.fields[0] else ""
                 zone_name = entry.fields[1].strip('"') if len(entry.fields) > 1 else ""
                 difficulty = entry.fields[2].strip('"') if len(entry.fields) > 2 else ""
                 
@@ -7000,37 +6751,16 @@ class LogFileMonitor:
             # Always write END_LOG to split file if we have an active split file
             if self.log_splitter.file_handle:
                 self.log_splitter.write_log_line(line)
-                if self.diagnostic:
-                    timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                    _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: END_LOG written to split file{Style.RESET_ALL}")
-            else:
-                if self.diagnostic:
-                    timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                    _console(f"{Fore.RED}[{timestamp_str}] DIAGNOSTIC: END_LOG NOT written - no file handle{Style.RESET_ALL}")
             
             # End the encounter and close the split file
             if self.log_splitter.pending_begin_log or self.log_splitter.current_split_file:
                 self.log_splitter.end_encounter()
-                if self.diagnostic:
-                    timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                    _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: END_LOG detected, closing split file{Style.RESET_ALL}")
-            else:
-                if self.diagnostic:
-                    timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                    _console(f"{Fore.RED}[{timestamp_str}] DIAGNOSTIC: END_LOG detected but no active split file to close{Style.RESET_ALL}")
         
         # Write all other lines to current split file
         else:
-            if self._ended_at_end_log and self.diagnostic:
-                # The game has never been seen to write a line between an
-                # END_LOG and the next BEGIN_LOG (all 252 in the
-                # maintainer's raw logs, issue #225); should one come, the
-                # closed split does not take it
-                timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.RED}[{timestamp_str}] DIAGNOSTIC: {entry.event_type} after END_LOG with no BEGIN_LOG, not written to a split{Style.RESET_ALL}")
             self.log_splitter.write_log_line(line)
 
-def _find_eso_log_file_windows(diagnostic: bool = False) -> Optional[Path]:
+def _find_eso_log_file_windows() -> Optional[Path]:
     """Enhanced Windows-specific ESO log file detection with comprehensive search."""
     
     # Windows-specific search locations
@@ -7041,106 +6771,32 @@ def _find_eso_log_file_windows(diagnostic: bool = False) -> Optional[Path]:
     
     found_directories = []
     found_encounter_logs = []
-    
-    if diagnostic:
-        timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-        _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: Searching Windows locations for ESO log directories{Style.RESET_ALL}")
-    
+
     # Check each directory
     for directory in search_locations:
         if directory.exists():
             found_directories.append(directory)
             encounter_log = directory / "Encounter.log"
-            
-            if diagnostic:
-                timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: Found directory: {directory}{Style.RESET_ALL}")
-            
+
             # Check for Encounter.log in this directory
             if encounter_log.exists():
                 try:
-                    # Get file modification time
-                    mod_time = encounter_log.stat().st_mtime
-                    mod_datetime = datetime.fromtimestamp(mod_time)
-                    mod_time_str = mod_datetime.strftime("%Y-%m-%d %H:%M:%S")
-                    
                     found_encounter_logs.append({
                         'path': encounter_log,
-                        'directory': directory,
-                        'mod_time': mod_time,
-                        'mod_time_str': mod_time_str
+                        'mod_time': encounter_log.stat().st_mtime,
                     })
-                    
-                    _console(f"{Fore.GREEN}Encounter.log found: {encounter_log}{Style.RESET_ALL}")
-                    _console(f"{Fore.GREEN}Last modified: {mod_time_str} (local time){Style.RESET_ALL}")
-                    
-                except OSError as e:
-                    if diagnostic:
-                        timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                        _console(f"{Fore.RED}[{timestamp_str}] DIAGNOSTIC: Error accessing {encounter_log}: {e}{Style.RESET_ALL}")
-            else:
-                if diagnostic:
-                    timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                    _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: No Encounter.log in {directory}{Style.RESET_ALL}")
-        else:
-            if diagnostic:
-                timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: Directory not found: {directory}{Style.RESET_ALL}")
-    
-    # If no directories found, exit with summary
+                except OSError:
+                    pass
+
+    # No log folder at all
     if not found_directories:
-        _console(f"{Fore.YELLOW}No ESO log directories found on Windows.{Style.RESET_ALL}")
-        _console(f"{Fore.CYAN}Searched locations:{Style.RESET_ALL}")
-        for location in search_locations:
-            _console(f"{Fore.WHITE}  - {location}{Style.RESET_ALL}")
-        _console(f"{Fore.CYAN}Please ensure ESO is installed and encounter logging is enabled.{Style.RESET_ALL}")
         return None
-    
-    # Print found directories
-    _console(f"{Fore.GREEN}Found {len(found_directories)} ESO log directory(ies):{Style.RESET_ALL}")
-    for directory in found_directories:
-        _console(f"{Fore.WHITE}  - {directory}{Style.RESET_ALL}")
-        
-        # Find most recently updated file in directory
-        try:
-            most_recent_file = None
-            most_recent_time = 0
-            
-            for file_path in directory.iterdir():
-                if file_path.is_file():
-                    try:
-                        file_time = file_path.stat().st_mtime
-                        if file_time > most_recent_time:
-                            most_recent_time = file_time
-                            most_recent_file = file_path
-                    except OSError:
-                        continue
-            
-            if most_recent_file:
-                mod_datetime = datetime.fromtimestamp(most_recent_time)
-                mod_time_str = mod_datetime.strftime("%Y-%m-%d %H:%M:%S")
-                _console(f"{Fore.CYAN}    Most recent file: {most_recent_file.name} ({mod_time_str}){Style.RESET_ALL}")
-            else:
-                _console(f"{Fore.CYAN}    Directory is empty{Style.RESET_ALL}")
-                
-        except OSError as e:
-            if diagnostic:
-                timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.RED}[{timestamp_str}] DIAGNOSTIC: Error scanning {directory}: {e}{Style.RESET_ALL}")
-    
+
     # If Encounter.log files found, pick the most recent one
     if found_encounter_logs:
         # Sort by modification time (most recent first)
         found_encounter_logs.sort(key=lambda x: x['mod_time'], reverse=True)
-        
-        most_recent_log = found_encounter_logs[0]
-        
-        if len(found_encounter_logs) > 1:
-            _console(f"{Fore.GREEN}Selected most recently updated Encounter.log:{Style.RESET_ALL}")
-            _console(f"{Fore.WHITE}  {most_recent_log['path']}{Style.RESET_ALL}")
-            _console(f"{Fore.WHITE}  Last modified: {most_recent_log['mod_time_str']}{Style.RESET_ALL}")
-        
-        return most_recent_log['path']
+        return found_encounter_logs[0]['path']
     
     # If directories found but no Encounter.log files, pick the directory with most recent activity
     if found_directories:
@@ -7173,18 +6829,16 @@ def _find_eso_log_file_windows(diagnostic: bool = False) -> Optional[Path]:
                 continue
         
         if best_directory:
-            _console(f"{Fore.YELLOW}No Encounter.log files found, but will monitor:{Style.RESET_ALL}")
-            _console(f"{Fore.WHITE}  {best_directory / 'Encounter.log'}{Style.RESET_ALL}")
             return best_directory / "Encounter.log"
     
     return None
 
-def _find_eso_log_file(diagnostic: bool = False) -> Optional[Path]:
+def _find_eso_log_file() -> Optional[Path]:
     """Try to find the ESO encounter log file in common locations with enhanced detection."""
     
     # Use Windows-specific detection for Windows
     if sys.platform == "win32":
-        return _find_eso_log_file_windows(diagnostic)
+        return _find_eso_log_file_windows()
     
     # Enhanced ESO log file locations with more comprehensive coverage for other platforms
     possible_paths = []
@@ -7219,14 +6873,6 @@ def _find_eso_log_file(diagnostic: bool = False) -> Optional[Path]:
             Path.home() / ".var" / "app" / "com.valvesoftware.Steam" / ".local" / "share" / "Steam" / "steamapps" / "compatdata" / "306130" / "pfx" / "drive_c" / "users" / "steamuser" / "Documents" / "Elder Scrolls Online" / "live" / "Logs" / "Encounter.log",
         ]
 
-    # Show diagnostic information if requested
-    if diagnostic:
-        timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-        _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: Searching for Encounter.log in {len(possible_paths)} locations{Style.RESET_ALL}")
-        for i, path in enumerate(possible_paths, 1):
-            status = "✓ EXISTS" if path.exists() else "✗ not found"
-            _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: {i:2d}. {path} - {status}{Style.RESET_ALL}")
-
     # Search for existing files
     found_paths = []
     for path in possible_paths:
@@ -7235,9 +6881,6 @@ def _find_eso_log_file(diagnostic: bool = False) -> Optional[Path]:
     
     # Return the first found path, or None if none found
     if found_paths:
-        if diagnostic:
-            timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-            _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: Found {len(found_paths)} log file(s), using: {found_paths[0]}{Style.RESET_ALL}")
         return found_paths[0]
 
     return None
@@ -7256,7 +6899,6 @@ def _handle_replay_log_splitting(log_splitter, entry, line: str):
         # Extract zone name and difficulty from ZONE_CHANGED
         # Format: ZONE_CHANGED,zone_id,"Zone Name",difficulty
         if len(entry.fields) >= 3:
-            zone_id = entry.fields[0].strip('"') if entry.fields[0] else ""
             zone_name = entry.fields[1].strip('"') if len(entry.fields) > 1 else ""
             difficulty = entry.fields[2].strip('"') if len(entry.fields) > 2 else ""
             
@@ -7284,24 +6926,10 @@ def _handle_replay_log_splitting(log_splitter, entry, line: str):
         # Always write END_LOG to split file if we have an active split file
         if log_splitter.file_handle:
             log_splitter.write_log_line(line)
-            if log_splitter.diagnostic:
-                timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: END_LOG written to split file{Style.RESET_ALL}")
-        else:
-            if log_splitter.diagnostic:
-                timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.RED}[{timestamp_str}] DIAGNOSTIC: END_LOG NOT written - no file handle{Style.RESET_ALL}")
         
         # End the encounter and close the split file
         if log_splitter.pending_begin_log or log_splitter.current_split_file:
             log_splitter.end_encounter()
-            if log_splitter.diagnostic:
-                timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.CYAN}[{timestamp_str}] DIAGNOSTIC: END_LOG detected, closing split file{Style.RESET_ALL}")
-        else:
-            if log_splitter.diagnostic:
-                timestamp_str = time.strftime("%H:%M:%S", time.localtime())
-                _console(f"{Fore.RED}[{timestamp_str}] DIAGNOSTIC: END_LOG detected but no active split file to close{Style.RESET_ALL}")
     
     # Write all other lines to current split file
     else:

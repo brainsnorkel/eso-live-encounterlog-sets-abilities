@@ -53,34 +53,6 @@ class TestESOLogParser(unittest.TestCase):
         self.assertEqual(entry.timestamp, 2110)
         self.assertEqual(entry.event_type, "MAP_CHANGED")
 
-    def test_unit_added_parsing(self):
-        """Test UNIT_ADDED entry parsing."""
-        # Test player with handle
-        entry = self.parser.parse_line(self.sample_lines['unit_added_player'])
-        parsed = self.parser.parse_unit_added(entry)
-        
-        self.assertIsNotNone(parsed)
-        self.assertEqual(parsed.timestamp, 5)
-        self.assertEqual(parsed.unit_id, "1")
-        self.assertEqual(parsed.unit_type, "PLAYER")
-        self.assertEqual(parsed.name, "Beam Hal")
-        self.assertEqual(parsed.handle, "@brainsnorkel")
-        self.assertEqual(parsed.level, 50)
-        self.assertEqual(parsed.alliance, 3084)
-        
-        # Test anonymous player
-        entry = self.parser.parse_line(self.sample_lines['unit_added_anon'])
-        parsed = self.parser.parse_unit_added(entry)
-        
-        self.assertIsNotNone(parsed)
-        self.assertEqual(parsed.timestamp, 5)
-        self.assertEqual(parsed.unit_id, "30")
-        self.assertEqual(parsed.unit_type, "PLAYER")
-        self.assertEqual(parsed.name, "")
-        self.assertEqual(parsed.handle, "")
-        self.assertEqual(parsed.level, 50)
-        self.assertEqual(parsed.alliance, 787)
-
     def test_ability_info_parsing(self):
         """Test ABILITY_INFO entry parsing."""
         entry = self.parser.parse_line(self.sample_lines['ability_info'])
@@ -95,51 +67,6 @@ class TestESOLogParser(unittest.TestCase):
         
         # Test that ability was cached
         self.assertEqual(self.parser.get_ability_name("84734"), "Witchfest Food: Max HM, Reg M")
-
-    def test_begin_cast_parsing(self):
-        """Test BEGIN_CAST entry parsing."""
-        entry = self.parser.parse_line(self.sample_lines['begin_cast'])
-        parsed = self.parser.parse_begin_cast(entry)
-        
-        self.assertIsNotNone(parsed)
-        self.assertEqual(parsed.timestamp, 2928)
-        self.assertEqual(parsed.unknown1, "0")
-        self.assertEqual(parsed.unknown2, "F")
-        self.assertEqual(parsed.caster_unit_id, "4021667")
-        self.assertEqual(parsed.ability_id, "84734")
-        self.assertEqual(parsed.target_unit_id, "1")
-        self.assertGreater(len(parsed.stats), 10)  # Should have many stat fields
-
-    def test_effect_changed_parsing(self):
-        """Test EFFECT_CHANGED entry parsing."""
-        # Test GAINED effect
-        entry = self.parser.parse_line(self.sample_lines['effect_changed_gained'])
-        parsed = self.parser.parse_effect_changed(entry)
-        
-        self.assertIsNotNone(parsed)
-        self.assertEqual(parsed.timestamp, 2928)
-        self.assertEqual(parsed.effect_type, "GAINED")
-        self.assertEqual(parsed.target_unit_id, "1")
-        self.assertEqual(parsed.source_unit_id, "4021667")
-        self.assertEqual(parsed.ability_id, "84734")
-        self.assertEqual(parsed.stacks, "1")
-        self.assertGreater(len(parsed.target_stats), 5)
-        
-        # Test FADED effect
-        entry = self.parser.parse_line(self.sample_lines['effect_changed_faded'])
-        parsed = self.parser.parse_effect_changed(entry)
-        
-        self.assertIsNotNone(parsed)
-        self.assertEqual(parsed.effect_type, "FADED")
-        self.assertEqual(parsed.target_unit_id, "1")
-        self.assertEqual(parsed.source_unit_id, "4021288")
-        
-        # Test UPDATED effect
-        entry = self.parser.parse_line(self.sample_lines['effect_changed_updated'])
-        parsed = self.parser.parse_effect_changed(entry)
-        
-        self.assertIsNotNone(parsed)
-        self.assertEqual(parsed.effect_type, "UPDATED")
 
     def test_player_info_parsing(self):
         """Test PLAYER_INFO entry parsing - the most complex one."""
@@ -185,29 +112,6 @@ class TestESOLogParser(unittest.TestCase):
         # Test additional data
         self.assertGreater(len(parsed.additional_data), 0)
 
-    def test_equipped_abilities_extraction(self):
-        """Test extraction of equipped abilities from PLAYER_INFO."""
-        # First, add some abilities to the cache using IDs that are actually in the equipped bars
-        # Front bar: [183006,183122,38901,25267,217699,113105]
-        # Back bar: [39028,86169,86156,185842,217699,86113]
-        self.parser.ability_cache["183006"] = "Front Bar Ability 1"
-        self.parser.ability_cache["183122"] = "Front Bar Ability 2"
-        self.parser.ability_cache["39028"] = "Back Bar Ability 1"
-        self.parser.ability_cache["86169"] = "Back Bar Ability 2"
-        
-        # Parse PLAYER_INFO
-        entry = self.parser.parse_line(self.sample_lines['player_info'])
-        parsed = self.parser.parse_player_info(entry)
-        
-        # Get equipped abilities
-        equipped_abilities = self.parser.get_equipped_abilities(parsed)
-        
-        # Should contain the abilities we cached
-        self.assertIn("Front Bar Ability 1", equipped_abilities)
-        self.assertIn("Front Bar Ability 2", equipped_abilities)
-        self.assertIn("Back Bar Ability 1", equipped_abilities)
-        self.assertIn("Back Bar Ability 2", equipped_abilities)
-
     def test_invalid_entries(self):
         """Test handling of invalid entries."""
         # Test empty line
@@ -217,11 +121,6 @@ class TestESOLogParser(unittest.TestCase):
         # Test malformed line
         entry = self.parser.parse_line("invalid")
         self.assertIsNone(entry)
-        
-        # Test incomplete UNIT_ADDED
-        entry = self.parser.parse_line("5,UNIT_ADDED,1")
-        parsed = self.parser.parse_unit_added(entry)
-        self.assertIsNone(parsed)
         
         # Test incomplete ABILITY_INFO
         entry = self.parser.parse_line("2928,ABILITY_INFO")
@@ -241,15 +140,6 @@ class TestESOLogParser(unittest.TestCase):
         
         self.assertIsNotNone(parsed)
         self.assertEqual(parsed.ability_name, "Ability with, comma in name")
-        
-        # Test empty strings in UNIT_ADDED
-        line = '5,UNIT_ADDED,30,PLAYER,F,2,0,F,6,1,"","",0,50,787,0,PLAYER_ALLY,F'
-        entry = self.parser.parse_line(line)
-        parsed = self.parser.parse_unit_added(entry)
-        
-        self.assertIsNotNone(parsed)
-        self.assertEqual(parsed.name, "")
-        self.assertEqual(parsed.handle, "")
 
 
 if __name__ == '__main__':

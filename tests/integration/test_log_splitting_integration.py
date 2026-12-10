@@ -25,7 +25,7 @@ class TestLogSplittingIntegration(unittest.TestCase):
         # Create a mock log file with some content
         self.log_file.touch()
         
-        self.analyzer = ESOLogAnalyzer(diagnostic=False)
+        self.analyzer = ESOLogAnalyzer()
         self.analyzer.current_log_file = str(self.log_file)
     
     def tearDown(self):
@@ -37,7 +37,7 @@ class TestLogSplittingIntegration(unittest.TestCase):
     def test_full_encounter_with_splitting(self):
         """Test complete encounter processing with splitting."""
         # Create a log splitter
-        log_splitter = LogSplitter(self.log_file, diagnostic=False, split_dir=self.split_dir)
+        log_splitter = LogSplitter(self.log_file, split_dir=self.split_dir)
         
         # Simulate a complete encounter sequence
         encounter_sequence = [
@@ -110,7 +110,7 @@ class TestLogSplittingIntegration(unittest.TestCase):
     
     def test_multiple_encounters_with_splitting(self):
         """Test multiple encounters with log splitting."""
-        log_splitter = LogSplitter(self.log_file, diagnostic=False, split_dir=self.split_dir)
+        log_splitter = LogSplitter(self.log_file, split_dir=self.split_dir)
         
         # First encounter
         encounter1 = [
@@ -188,7 +188,7 @@ class TestLogSplittingIntegration(unittest.TestCase):
     
     def test_encounter_without_zone_info(self):
         """Test encounter processing when zone information is missing."""
-        log_splitter = LogSplitter(self.log_file, diagnostic=False, split_dir=self.split_dir)
+        log_splitter = LogSplitter(self.log_file, split_dir=self.split_dir)
         
         # Encounter without ZONE_CHANGED event
         encounter_sequence = [
@@ -225,7 +225,7 @@ class TestLogSplittingIntegration(unittest.TestCase):
     
     def test_file_handling_edge_cases(self):
         """Test file handling edge cases in integration."""
-        log_splitter = LogSplitter(self.log_file, diagnostic=False, split_dir=self.split_dir)
+        log_splitter = LogSplitter(self.log_file, split_dir=self.split_dir)
         
         # Test with special characters in zone name
         encounter_sequence = [
@@ -267,7 +267,7 @@ class TestLogSplittingIntegration(unittest.TestCase):
     
     def test_concurrent_file_operations(self):
         """Test concurrent file operations between splitter and analyzer."""
-        log_splitter = LogSplitter(self.log_file, diagnostic=False, split_dir=self.split_dir)
+        log_splitter = LogSplitter(self.log_file, split_dir=self.split_dir)
         
         # Simulate rapid log events
         rapid_events = []

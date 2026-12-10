@@ -24,8 +24,6 @@ class TestSubclassDetection(unittest.TestCase):
         vampire = {'Swallow Soul', 'Twisting Path', 'Siphoning Attacks', 'Swarming Scion'}
         self.assertNotIn('Animal Companions',
                          self.analyzer.analyze_subclass(vampire)['skill_lines'])
-        self.assertFalse(self.analyzer._ability_matches('Fatecarver', 'Carve'))
-        self.assertTrue(self.analyzer._ability_matches('fatecarver', 'Fatecarver '))
 
     def test_at_most_three_best_supported_lines_in_table_order(self):
         mixed = {'Flame Lash', 'Molten Whip', 'Burning Embers',          # Ardent Flame x3

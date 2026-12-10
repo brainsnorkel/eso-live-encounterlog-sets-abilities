@@ -25,7 +25,7 @@ class TestLogSplitter(unittest.TestCase):
         # Create a mock log file
         self.log_file.touch()
         
-        self.splitter = LogSplitter(self.log_file, diagnostic=False, split_dir=self.split_dir)
+        self.splitter = LogSplitter(self.log_file, split_dir=self.split_dir)
     
     def tearDown(self):
         """Clean up test fixtures."""
@@ -221,40 +221,6 @@ class TestLogSplitter(unittest.TestCase):
                 content = f.read()
             self.assertIn(f"encounter {i} line", content)
     
-    def test_close_for_waiting_and_reopen(self):
-        """Test closing file for waiting and reopening."""
-        # Start encounter
-        begin_log_entry = ESOLogEntry(1755729685851, "BEGIN_LOG", ["1755729685851", "15", "NA Megaserver", "en", "eso.live.11.1"])
-        self.splitter.start_encounter(begin_log_entry, "Test Zone", "NORMAL")
-        
-        # Write initial content
-        self.splitter.write_log_line("initial line")
-        
-        # Get file path before closing
-        file_path = self.splitter.current_split_path
-        
-        # Close for waiting
-        self.splitter.close_for_waiting()
-        self.assertIsNone(self.splitter.file_handle)
-        
-        # Reopen for append
-        self.splitter.reopen_for_append()
-        self.assertIsNotNone(self.splitter.file_handle)
-        
-        # Write more content
-        self.splitter.write_log_line("appended line")
-        
-        # End encounter and verify both lines are present
-        self.splitter.end_encounter()
-        
-        # Read the file content
-        with open(file_path, 'r') as f:
-            content = f.read()
-        
-        # Both lines should be present
-        self.assertIn("initial line", content)
-        self.assertIn("appended line", content)
-    
     def test_cleanup(self):
         """Test cleanup functionality."""
         # Start encounter
@@ -276,7 +242,7 @@ class TestLogSplitter(unittest.TestCase):
         """Test using custom split directory."""
         custom_dir = Path(self.temp_dir) / "custom_splits"
         
-        splitter = LogSplitter(self.log_file, diagnostic=False, split_dir=custom_dir)
+        splitter = LogSplitter(self.log_file, split_dir=custom_dir)
         
         # Verify custom directory was created
         self.assertTrue(custom_dir.exists())
