@@ -9,6 +9,7 @@ The [README](../README.md) covers installing the app and turning on logging. Thi
 | [development.md](development.md) | Working on the code: repository layout and what each module does, running from source, tests, building the installer, refreshing game data after a patch, exporting game data for esobuild.com, the documentation and the home page, other scripts, releasing. |
 | [reference/encounterlog-format.md](reference/encounterlog-format.md) | The encounter log's line types and fields. |
 | [reference/gear-slots.md](reference/gear-slots.md) | The gear part of a `PLAYER_INFO` line: slot names, item fields, and what the log leaves out. |
+| [reference/damage-and-mitigation.md](reference/damage-and-mitigation.md) | The damage and mitigation formulas, each term checked against pairs of hits in real logs, and what a log gives each term, for assessing and comparing builds. |
 | [research/esohub-icons-and-tooltips.md](research/esohub-icons-and-tooltips.md) | Research notes (October 2026) on ESO-Hub's tooltip API and page links, and on extracting ability icons from the game files. |
 | [archive/](archive/README.md) | Documents from the terminal version, kept for their history. |
 
