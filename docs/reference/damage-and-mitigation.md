@@ -8,7 +8,7 @@ ZeniMax has never published either formula. What follows was checked against pai
 - **consistent**: the logs agree with it, but do not pin it down alone.
 - **not checked**: someone else's figure (the community's, ZeniMax's, or an assumption the app makes) that the logs could not test.
 
-The damage-dealt checks come from the buff paper ([*Which group buffs and debuffs are worth most?*](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/), version 0.4: 406 logs, about 5 million pairs of player hits on monsters), plus further cuts of its data made for this guide. The mitigation checks come from a scan made for this guide of monster hits on players in 409 logs. Both cover game versions 11.2 to 12.1 (January to December 2026). [How these were checked](#how-these-were-checked) has the detail.
+The damage-dealt checks come from the buff paper ([*Which ESO PvE group buffs and debuffs add the most DPS?*](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/), version 0.4: 406 logs, about 5 million pairs of player hits on monsters), plus further cuts of its data made for this guide. The mitigation checks come from a scan made for this guide of monster hits on players in 409 logs. Both cover game versions 11.2 to 12.1 (January to December 2026). [How these were checked](#how-these-were-checked) has the detail.
 
 ## Damage a player deals to a monster
 
@@ -160,7 +160,7 @@ The analysis scripts live outside the repository, beside the buff paper's (see t
 
 ## Sources
 
-- The buff paper, *Which group buffs and debuffs are worth most?*, version 0.4: <https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/>. It is the source of the 50,000 constant, the critical pool and the 125% cap, the damage-done and damage-taken sums, and the Brutality, Sorcery and Courage rules.
+- The buff paper, *Which ESO PvE group buffs and debuffs add the most DPS?*, version 0.4: <https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/>. It is the source of the 50,000 constant, the critical pool and the 125% cap, the damage-done and damage-taken sums, and the Brutality, Sorcery and Courage rules.
 - *Damage Mitigation: Explanation*, ESO forums, updated 21 March 2021: <https://forums.elderscrollsonline.com/en/discussion/comment/3962897>. It is the usual stacking rule tested above. The forum refuses automated reading, so its text was taken as quoted to us, not read.
 - Hyperioxes' solo dungeon guide, <https://hyperioxes.com/eso/solo-dungeon>, gives the enemy armour cap of 25,000 as a 50% reduction.
 - ZeniMax's Update 33 combat preview (2022) describes skills scaling off a player's highest offensive stats: <https://forums.elderscrollsonline.com/en/discussion/comment/7505258>.
