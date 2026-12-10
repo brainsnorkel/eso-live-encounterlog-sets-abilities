@@ -76,9 +76,6 @@ class Outline:
             return self.total
         return self.total - self.starts[session]
 
-    def fights_from(self, session: int) -> int:
-        return sum(self.fights[max(session, 0):])
-
 
 def estimate_seconds(size: int) -> float:
     return size / REVIEW_BYTES_PER_SECOND

@@ -7,38 +7,21 @@ Phase 3 Migration: Complete replacement with structured parser while maintaining
 backward compatibility with existing functionality.
 """
 
-import re
 import csv
 import io
-from typing import Dict, List, Optional, Set, Any, Tuple
+from typing import Dict, List, Optional, Any, Tuple
 from dataclasses import dataclass, field
 
 # Import structured parser for Phase 3 complete replacement
 try:
     from eso_log_structures import _line_fields
     from eso_log_structures import (
-        ESOLogStructureParser, 
+        ESOLogStructureParser,
         PlayerInfoEntry as StructuredPlayerInfoEntry,
-        UnitAddedEntry as StructuredUnitAddedEntry,
-        UnitChangedEntry as StructuredUnitChangedEntry,
         AbilityInfoEntry as StructuredAbilityInfoEntry,
-        BeginCastEntry as StructuredBeginCastEntry,
-        EndCastEntry as StructuredEndCastEntry,
-        EffectChangedEntry as StructuredEffectChangedEntry,
-        CombatEventEntry as StructuredCombatEventEntry,
-        BeginCombatEntry as StructuredBeginCombatEntry,
-        EndCombatEntry as StructuredEndCombatEntry,
         TrialInitEntry as StructuredTrialInitEntry,
         BeginTrialEntry as StructuredBeginTrialEntry,
         EndTrialEntry as StructuredEndTrialEntry,
-        EndLogEntry as StructuredEndLogEntry,
-        HealthRegenEntry as StructuredHealthRegenEntry,
-        EndlessDungeonBeginEntry as StructuredEndlessDungeonBeginEntry,
-        EndlessDungeonStageEndEntry as StructuredEndlessDungeonStageEndEntry,
-        EndlessDungeonBuffAddedEntry as StructuredEndlessDungeonBuffAddedEntry,
-        EndlessDungeonBuffRemovedEntry as StructuredEndlessDungeonBuffRemovedEntry,
-        EndlessDungeonEndEntry as StructuredEndlessDungeonEndEntry,
-        EventType
     )
     STRUCTURED_PARSER_AVAILABLE = True
 except ImportError:
@@ -95,20 +78,6 @@ class ESOLogEntry:
 
 
 @dataclass
-class UnitAddedEntry:
-    """Parsed UNIT_ADDED entry."""
-    timestamp: int
-    unit_id: str
-    unit_type: str
-    flags: List[str]
-    name: str
-    handle: str
-    player_id: str
-    level: int
-    alliance: int
-
-
-@dataclass
 class AbilityInfoEntry:
     """Parsed ABILITY_INFO entry."""
     timestamp: int
@@ -131,31 +100,6 @@ class PlayerInfoEntry:
     gear_data: List[List[str]] = field(default_factory=list)
     champion_points: List[str] = field(default_factory=list)
     additional_data: List[str] = field(default_factory=list)
-
-
-@dataclass
-class BeginCastEntry:
-    """Parsed BEGIN_CAST entry."""
-    timestamp: int
-    unknown1: str
-    unknown2: str
-    caster_unit_id: str
-    ability_id: str
-    target_unit_id: str
-    stats: List[str]
-
-
-@dataclass
-class EffectChangedEntry:
-    """Parsed EFFECT_CHANGED entry."""
-    timestamp: int
-    effect_type: str  # GAINED, FADED, UPDATED
-    target_unit_id: str
-    source_unit_id: str
-    ability_id: str
-    stacks: str
-    target_stats: List[str]
-    additional_targets: List[List[str]]
 
 
 
@@ -270,91 +214,6 @@ class ESOLogParser:
             fields=fields,
             original_line=original_line
         )
-
-    def parse_unit_added(self, entry: ESOLogEntry) -> Optional[UnitAddedEntry]:
-        """
-        Parse UNIT_ADDED entry with Phase 3 structured parser replacement.
-        
-        This method now uses the structured parser exclusively for better field parsing
-        and error handling while maintaining backward compatibility.
-        """
-        if not entry or entry.event_type != "UNIT_ADDED":
-            return None
-        
-        # Use structured parser for all parsing
-        try:
-            structured_result = self.structured_parser.parse_line(entry.original_line)
-            if isinstance(structured_result, StructuredUnitAddedEntry):
-                # Convert structured result to legacy format for backward compatibility
-                return self._convert_structured_to_legacy_unit_added(structured_result)
-        except Exception as e:
-            print(f"Structured UNIT_ADDED parsing failed: {e}")
-            return None
-        
-        return None
-    
-    def _convert_structured_to_legacy_unit_added(self, structured: StructuredUnitAddedEntry) -> Optional[UnitAddedEntry]:
-        """Convert structured UnitAddedEntry to legacy format for backward compatibility"""
-        try:
-            return UnitAddedEntry(
-                timestamp=structured.line_number,
-                unit_id=structured.unit_id,
-                unit_type=structured.unit_type.value,
-                flags=[
-                    "T" if structured.is_local_player else "F",
-                    str(structured.player_per_session_id),
-                    str(structured.monster_id),
-                    "T" if structured.is_boss else "F",
-                    str(structured.class_id),
-                    str(structured.race_id)
-                ],
-                name=structured.name,
-                handle=structured.display_name,
-                player_id=structured.character_id,
-                level=structured.level,
-                alliance=structured.champion_points  # Map champion_points to alliance for backward compatibility
-            )
-        except Exception as e:
-            print(f"Failed to convert structured UnitAddedEntry: {e}")
-            return None
-    
-    def parse_unit_changed(self, entry: ESOLogEntry) -> Optional[ESOLogEntry]:
-        """Parse UNIT_CHANGED entry with structured parser."""
-        if not entry or entry.event_type != "UNIT_CHANGED":
-            return None
-        
-        # Use structured parser for all parsing
-        try:
-            structured_result = self.structured_parser.parse_line(entry.original_line)
-            if isinstance(structured_result, StructuredUnitChangedEntry):
-                # Convert structured result to legacy format for backward compatibility
-                return self._convert_structured_to_legacy_unit_changed(structured_result)
-        except Exception as e:
-            print(f"Structured UNIT_CHANGED parsing failed: {e}")
-            return None
-        
-        return None
-    
-    def _convert_structured_to_legacy_unit_changed(self, structured: StructuredUnitChangedEntry) -> Optional[ESOLogEntry]:
-        """Convert structured UnitChangedEntry to legacy format for backward compatibility"""
-        try:
-            # Create a simple ESOLogEntry with the fields array
-            fields = [
-                structured.unit_id,
-                str(structured.class_id),
-                str(structured.race_id),
-                structured.name,
-                structured.display_name,
-                str(structured.character_id),
-                str(structured.level),
-                str(structured.champion_points),
-                str(structured.owner_unit_id),
-                structured.reaction
-            ]
-            return ESOLogEntry(structured.line_number, "UNIT_CHANGED", fields, "")
-        except Exception as e:
-            print(f"Failed to convert structured UnitChangedEntry: {e}")
-            return None
     
     def parse_ability_info(self, entry: ESOLogEntry) -> Optional[AbilityInfoEntry]:
         """Parse ABILITY_INFO entry with Phase 3 structured parser replacement."""
@@ -446,136 +305,9 @@ class ESOLogParser:
             print(f"Failed to convert structured PlayerInfoEntry: {e}")
             return None
     
-    
-    def parse_begin_cast(self, entry: ESOLogEntry) -> Optional[BeginCastEntry]:
-        """Parse BEGIN_CAST entry with Phase 3 structured parser replacement."""
-        if entry.event_type != "BEGIN_CAST":
-            return None
-        
-        # Use structured parser for all parsing
-        try:
-            structured_result = self.structured_parser.parse_line(entry.original_line)
-            if isinstance(structured_result, StructuredBeginCastEntry):
-                # Convert structured result to legacy format for backward compatibility
-                return self._convert_structured_to_legacy_begin_cast(structured_result, entry.original_line)
-        except Exception as e:
-            print(f"Structured BEGIN_CAST parsing failed: {e}")
-            return None
-        
-        return None
-    
-    def _convert_structured_to_legacy_begin_cast(self, structured: StructuredBeginCastEntry, original_line: str) -> Optional[BeginCastEntry]:
-        """Convert structured BeginCastEntry to legacy format for backward compatibility"""
-        try:
-            # Extract stats from the original line for backward compatibility
-            stats = []
-            try:
-                reader = csv.reader(io.StringIO(original_line))
-                fields = next(reader)
-                if len(fields) > 7:  # Skip line_number, event_type, and first 5 fields
-                    stats = fields[7:]
-            except:
-                pass
-                
-            return BeginCastEntry(
-                timestamp=structured.line_number,
-                unknown1=str(structured.channel_id),
-                unknown2="T" if structured.is_channeled else "F",
-                caster_unit_id=str(structured.caster_unit_id),
-                ability_id=str(structured.ability_id),
-                target_unit_id=str(structured.target_unit_id),
-                stats=stats
-            )
-        except Exception as e:
-            print(f"Failed to convert structured BeginCastEntry: {e}")
-            return None
-    
-    def parse_effect_changed(self, entry: ESOLogEntry) -> Optional[EffectChangedEntry]:
-        """Parse EFFECT_CHANGED entry with Phase 3 structured parser replacement."""
-        if entry.event_type != "EFFECT_CHANGED":
-            return None
-        
-        # Use structured parser for all parsing
-        try:
-            structured_result = self.structured_parser.parse_line(entry.original_line)
-            if isinstance(structured_result, StructuredEffectChangedEntry):
-                # Convert structured result to legacy format for backward compatibility
-                return self._convert_structured_to_legacy_effect_changed(structured_result, entry.original_line)
-        except Exception as e:
-            print(f"Structured EFFECT_CHANGED parsing failed: {e}")
-            return None
-        
-        return None
-    
-    def _convert_structured_to_legacy_effect_changed(self, structured: StructuredEffectChangedEntry, original_line: str) -> Optional[EffectChangedEntry]:
-        """Convert structured EffectChangedEntry to legacy format for backward compatibility"""
-        try:
-            # Extract target_stats from the original line for backward compatibility
-            target_stats = []
-            try:
-                reader = csv.reader(io.StringIO(original_line))
-                fields = next(reader)
-                if len(fields) > 7:  # Skip line_number, event_type, and first 5 fields
-                    target_stats = fields[7:]
-            except:
-                pass
-                
-            return EffectChangedEntry(
-                timestamp=structured.line_number,  # EFFECT_CHANGED uses line_number as timestamp
-                effect_type=structured.change_type.value,
-                target_unit_id=str(structured.target_unit_id),
-                source_unit_id=str(structured.source_unit_id),
-                ability_id=str(structured.effect_id),
-                stacks=str(structured.stack_count),
-                target_stats=target_stats,
-                additional_targets=[[str(t)] for t in structured.additional_targets]
-            )
-        except Exception as e:
-            print(f"Failed to convert structured EffectChangedEntry: {e}")
-            return None
-    
     def get_ability_name(self, ability_id: str) -> Optional[str]:
         """Get ability name from ID using the cache."""
         return self.ability_cache.get(ability_id)
-    
-    def get_equipped_abilities(self, player_info: PlayerInfoEntry) -> Set[str]:
-        """Get all equipped ability names for a player (front + back bar).
-        
-        The equipped bar abilities are split between:
-        - champion_points array: Front bar abilities
-        - additional_data array: Back bar abilities
-        The main ability_ids array contains ALL abilities including passives, champion points, etc.
-        """
-        equipped_abilities = set()
-        # Get front bar abilities (champion_points array)
-        for ability_id in player_info.champion_points:
-            ability_name = self.get_ability_name(ability_id)
-            if ability_name:
-                equipped_abilities.add(ability_name)
-        # Get back bar abilities (additional_data array)
-        for ability_id in player_info.additional_data:
-            ability_name = self.get_ability_name(ability_id)
-            if ability_name:
-                equipped_abilities.add(ability_name)
-        return equipped_abilities
-
-    def get_front_bar_abilities(self, player_info: PlayerInfoEntry) -> List[str]:
-        """Get front bar ability names in order."""
-        front_bar_abilities = []
-        for ability_id in player_info.champion_points:
-            ability_name = self.get_ability_name(ability_id)
-            if ability_name:
-                front_bar_abilities.append(ability_name)
-        return front_bar_abilities
-
-    def get_back_bar_abilities(self, player_info: PlayerInfoEntry) -> List[str]:
-        """Get back bar ability names in order."""
-        back_bar_abilities = []
-        for ability_id in player_info.additional_data:
-            ability_name = self.get_ability_name(ability_id)
-            if ability_name:
-                back_bar_abilities.append(ability_name)
-        return back_bar_abilities
 
     def _convert_structured_to_legacy_trial_init(self, structured: StructuredTrialInitEntry) -> ESOLogEntry:
         """Convert TrialInitEntry to legacy ESOLogEntry format."""

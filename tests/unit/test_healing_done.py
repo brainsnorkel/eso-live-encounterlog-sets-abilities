@@ -508,7 +508,6 @@ class TestThePage(unittest.TestCase):
         from gui.healing_render import (
             NO_HEALING_DONE,
             NOT_RECORDED,
-            healing_done_title,
             render_healing_done_html,
         )
         entry = _page_entry()
@@ -520,7 +519,6 @@ class TestThePage(unittest.TestCase):
         self.assertNotIn("By ability", text)
         self.assertNotIn("All overheal", text)
         self.assertIn(NOT_RECORDED, self._text(render_healing_done_html(entry, "2")))
-        self.assertEqual(healing_done_title(entry, "4"), "Healing done – @healer")
 
     def test_a_player_whose_every_heal_overflowed_is_told_what_it_was(self):
         """Nothing landed, so they healed nobody, but the abilities that

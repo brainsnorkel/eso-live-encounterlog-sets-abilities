@@ -58,7 +58,6 @@ from gui.build_render import player_for
 from gui.death_render import _THEMES, ICON_PX, _icon_html
 from gui.fight_render import (
     _fmt_duration,
-    _join,
     _theme,
     group_healing,
     healing_href,
@@ -107,13 +106,6 @@ SHIELD_NOTE = ("Damage shields are not in it: what a shield absorbs is counted o
 SHARE_NOTE = ("Healers draw on one supply of missing health, so a share says who reached it "
               "first, not how well each healed; a pull with little damage to heal reads low.")
 NOTES = (PER_SECOND_NOTE, OWN_NOTE, SHIELD_NOTE, SHARE_NOTE)
-
-
-def healing_done_title(entry, unit_id, names=None) -> str:
-    """Window title: 'Healing done – @name'; *names* is the Hide names mask."""
-    player = player_for(entry, unit_id)
-    name = (names or NO_MASK).text(_join(player.get("name", ""))) if player else ""
-    return f"Healing done – {name}" if name else "Healing done"
 
 
 def _paragraphs(lines) -> str:

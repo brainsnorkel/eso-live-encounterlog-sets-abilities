@@ -9,7 +9,8 @@ SRC = Path(sys.argv[1])
 OUT = Path(sys.argv[2])
 sys.path.insert(0, str(SRC))
 
-from esolog_tail import ESOLogAnalyzer, AnalyzerListener  # noqa: E402
+from esolog_tail import ESOLogAnalyzer  # noqa: E402
+from engine_events import AnalyzerListener  # noqa: E402
 from fight_history import FightHistory  # noqa: E402
 from effect_rules import EffectTracker, parse_rules, DEFAULT_RULES  # noqa: E402
 

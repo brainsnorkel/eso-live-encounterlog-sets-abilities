@@ -2,8 +2,8 @@
 Fight history data structures shared by the engine and frontends.
 
 FightHistoryEntry is the per-fight summary contract: everything a frontend
-needs to render a completed fight. FightHistory is the session-scoped,
-cursor-navigable collection of those summaries.
+needs to render a completed fight. FightHistory is the session-scoped list
+of those summaries.
 """
 
 
@@ -163,58 +163,6 @@ class FightHistory:
 
     def __init__(self):
         self.fights = []
-        self.cursor = 0
-        self._live = True
 
     def append(self, entry: FightHistoryEntry):
         self.fights.append(entry)
-        if self._live:
-            self.cursor = len(self.fights) - 1
-
-    def current(self):
-        if not self.fights:
-            return None
-        if self._live:
-            return self.fights[-1]
-        return self.fights[self.cursor]
-
-    def scroll_up(self):
-        if not self.fights:
-            return
-        # Single-entry history: nothing to scroll to, stay live
-        if len(self.fights) <= 1:
-            return
-        if self._live:
-            self._live = False
-            self.cursor = len(self.fights) - 2
-        elif self.cursor > 0:
-            self.cursor -= 1
-
-    def scroll_down(self):
-        if not self.fights:
-            return
-        if self._live:
-            return
-        if self.cursor < len(self.fights) - 1:
-            self.cursor += 1
-        if self.cursor == len(self.fights) - 1:
-            self._live = True
-
-    def snap_to_latest(self):
-        self._live = True
-        if self.fights:
-            self.cursor = len(self.fights) - 1
-
-    @property
-    def is_live(self):
-        return self._live
-
-    @property
-    def display_index(self):
-        if self.cursor == -1:
-            return len(self.fights)
-        return self.cursor + 1
-
-    @property
-    def total(self):
-        return len(self.fights)

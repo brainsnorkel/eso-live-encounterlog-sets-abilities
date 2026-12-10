@@ -189,7 +189,6 @@ class TestPacked(unittest.TestCase):
                                                                 13300)]),
                                                    ("2", [_cast(12000, POTION)]), ("3", [])],
                                                   10000, _named))
-        self.assertEqual(fight_casts.casts_of(SimpleNamespace(casts=None), "1"), [])
 
     def test_an_interrupted_cast(self):
         packed = fight_casts.pack([("1", [_cast(100, FORCE_PULSE, None, 900, interrupted=True)])],

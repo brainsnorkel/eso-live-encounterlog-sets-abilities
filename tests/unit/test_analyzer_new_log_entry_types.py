@@ -15,7 +15,6 @@ class TestAnalyzerNewLogEntryTypes(unittest.TestCase):
     def setUp(self):
         """Set up test fixtures."""
         self.analyzer = ESOLogAnalyzer()
-        self.analyzer.diagnostic = True  # Enable diagnostic mode for testing
 
     def test_health_regen_event_processing(self):
         """Test that HEALTH_REGEN events are processed by the analyzer."""
@@ -112,31 +111,6 @@ class TestAnalyzerNewLogEntryTypes(unittest.TestCase):
                 self.analyzer.process_log_entry(entry)
             except Exception as e:
                 self.fail(f"Processing {expected_type} event raised an exception: {e}")
-
-    def test_new_event_types_with_diagnostic_mode(self):
-        """Test that new event types are included in diagnostic output."""
-        # This test verifies that the diagnostic mode includes the new event types
-        # in the list of events that trigger diagnostic messages
-        
-        # The diagnostic check is in the process_log_entry method
-        # We can't easily test the output without mocking, but we can verify
-        # that the event types are in the diagnostic list
-        
-        diagnostic_event_types = [
-            "ZONE_CHANGED", "UNIT_ADDED", "UNIT_CHANGED", "BEGIN_COMBAT", "END_COMBAT", 
-            "PLAYER_INFO", "COMBAT_EVENT", "EFFECT_CHANGED", "HEALTH_REGEN", 
-            "ENDLESS_DUNGEON_BEGIN", "ENDLESS_DUNGEON_STAGE_END", 
-            "ENDLESS_DUNGEON_BUFF_ADDED", "ENDLESS_DUNGEON_BUFF_REMOVED"
-        ]
-        
-        new_event_types = [
-            "HEALTH_REGEN", "ENDLESS_DUNGEON_BEGIN", "ENDLESS_DUNGEON_STAGE_END",
-            "ENDLESS_DUNGEON_BUFF_ADDED", "ENDLESS_DUNGEON_BUFF_REMOVED"
-        ]
-        
-        for event_type in new_event_types:
-            self.assertIn(event_type, diagnostic_event_types, 
-                         f"{event_type} should be included in diagnostic event types")
 
     def test_handler_methods_exist(self):
         """Test that handler methods exist for new event types."""

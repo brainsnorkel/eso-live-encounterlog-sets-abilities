@@ -32,7 +32,6 @@ from app_config import AppConfig
 from app_startup import build_analyzer, resolve_log_path, run_startup_sequence
 from engine_events import AnalyzerListener
 from esolog_tail import LogFileMonitor
-from fight_history import FightHistory
 from log_archiver import LogArchiver
 
 POLL_INTERVAL_MS = 1000

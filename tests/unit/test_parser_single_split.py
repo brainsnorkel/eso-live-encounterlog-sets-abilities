@@ -11,7 +11,6 @@ from eso_log_structures import (
     CombatEventEntry,
     EffectChangedEntry,
     ESOLogStructureParser,
-    EventType,
     UnitStats,
 )
 
@@ -80,8 +79,6 @@ class TestSingleSplit(unittest.TestCase):
 
     def test_unknown_event_type(self):
         self.assertIsNone(self.parser.parse_line('100,NOT_AN_EVENT,1,2'))
-        self.assertIsNone(self.parser.get_event_type('100,NOT_AN_EVENT,1,2'))
-        self.assertEqual(self.parser.get_event_type(COMBAT_EVENT), EventType.COMBAT_EVENT)
 
     def test_legacy_entries_take_the_shared_split(self):
         import csv
@@ -106,9 +103,8 @@ class TestSingleSplit(unittest.TestCase):
                 self.assertEqual(entry.fields, next(csv.reader(io.StringIO(line)))[2:])
                 self.assertEqual(entry.original_line, line)
 
-    def test_unit_stats_fields_match_string(self):
+    def test_unit_stats_from_too_few_fields(self):
         fields = EFFECT_CHANGED.split(',')[7:16]
-        self.assertEqual(UnitStats.from_fields(fields), UnitStats.from_string(','.join(fields)))
         self.assertEqual(UnitStats.from_fields(fields[:4]).max_health, 0)
 
 

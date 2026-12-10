@@ -14,7 +14,7 @@ Each structure includes:
 """
 
 from dataclasses import dataclass, field
-from typing import List, Optional, Dict, Any, Tuple, Union
+from typing import List, Optional, Dict, Any, Tuple
 from enum import Enum
 import csv
 import io
@@ -130,11 +130,6 @@ class UnitStats:
     stamina_regen: float
     ultimate_regen: float
     forward_camps: int = 0
-
-    @classmethod
-    def from_string(cls, stats_str: str) -> 'UnitStats':
-        """Parse unit stats from string format like '22762/22762,26657/26657,13021/13021,500/500,1000/1000,0,0.2696,0.5942,5.5492'"""
-        return cls.from_fields(stats_str.split(','))
 
     @classmethod
     def from_fields(cls, parts: List[str]) -> 'UnitStats':
@@ -1248,16 +1243,6 @@ class ESOLogStructureParser:
                 return None
             _last_split = (line, fields)
             return parser(line)
-        except (ValueError, IndexError, StopIteration):
-            return None
-
-    def get_event_type(self, line: str) -> Optional[EventType]:
-        """Get the event type from a log line"""
-        try:
-            fields = next(csv.reader(io.StringIO(line)))
-            if len(fields) < 2:
-                return None
-            return _EVENT_TYPES.get(fields[1])
         except (ValueError, IndexError, StopIteration):
             return None
 
