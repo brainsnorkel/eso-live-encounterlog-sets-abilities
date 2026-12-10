@@ -185,23 +185,6 @@ class TestFullWorkflow(unittest.TestCase):
             self.assertIsNotNone(analyzer.current_encounter.player_damage)
 
 
-class TestAnalyzerConfiguration(unittest.TestCase):
-    """Test analyzer configuration and options."""
-    
-    def test_list_hostiles_mode(self):
-        """Test analyzer in list hostiles mode."""
-        analyzer = ESOLogAnalyzer(list_hostiles=True)
-        
-        # Add a hostile enemy
-        enemy_line = '1000,UNIT_ADDED,70,MONSTER,F,0,105634,F,0,0,"Test Boss","",0,50,160,0,HOSTILE,F'
-        entry = ESOLogEntry.parse(enemy_line)
-        if entry:
-            analyzer.process_log_entry(entry)
-        
-        self.assertIsNotNone(analyzer)
-        self.assertTrue(analyzer.list_hostiles)
-
-
 if __name__ == '__main__':
     unittest.main()
 

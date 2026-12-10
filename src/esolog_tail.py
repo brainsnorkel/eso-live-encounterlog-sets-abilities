@@ -1270,7 +1270,7 @@ class CombatEncounter:
 class ESOLogAnalyzer(ListenerMixin):
     """Main analyzer class for processing ESO encounter logs."""
 
-    def __init__(self, list_hostiles: bool = False):
+    def __init__(self):
         ListenerMixin.__init__(self)
         self.current_encounter: Optional[CombatEncounter] = None
         self.ability_cache: Dict[str, str] = {}  # ability_id -> ability_name
@@ -1305,9 +1305,6 @@ class ESOLogAnalyzer(ListenerMixin):
         self.log_start_unix_timestamp: Optional[int] = None  # Unix timestamp from BEGIN_LOG event
         
         # Testing flag for listing hostile monsters
-        self.list_hostiles = list_hostiles
-        self.hostile_monsters: List[Tuple[str, str, str]] = []  # (unit_id, name, unit_type)
-        self.engaged_monsters: Set[str] = set()  # Track monsters that appear in combat events
         
         # Diagnostic mode for debugging data flow and timing
 
@@ -1794,9 +1791,6 @@ class ESOLogAnalyzer(ListenerMixin):
                     if is_hostile:
                         self.current_encounter.update_highest_health_hostile(enemy)
                         
-                        # Track hostile monsters for testing flag
-                        if self.list_hostiles:
-                            self.hostile_monsters.append((unit_id, clean_name, unit_type))
 
     def _handle_unit_changed(self, entry: ESOLogEntry):
         """Handle UNIT_CHANGED events to track when monsters become hostile."""
@@ -1858,9 +1852,6 @@ class ESOLogAnalyzer(ListenerMixin):
                 # Update highest health hostile monster now that this enemy is hostile
                 self.current_encounter.update_highest_health_hostile(enemy)
                 
-                # Track hostile monsters for testing flag
-                if self.list_hostiles:
-                    self.hostile_monsters.append((unit_id, clean_name, enemy.unit_type))
 
     def _bar_slots(self, ability_ids: List[str],
                    scribed: Optional[Dict[str, Dict]] = None,
@@ -3364,23 +3355,6 @@ class ESOLogAnalyzer(ListenerMixin):
                 self.effect_tracker.dot_tick(entry.fields[6])
 
             
-            # Track any monster that appears in combat events as "engaged"
-            if self.list_hostiles and self.current_encounter:
-                # COMBAT_EVENT format: timestamp,COMBAT_EVENT,actionResult,damageType,powerType,hitValue,overflow,castTrackId,abilityId,sourceUnitState,targetUnitState
-                # After parsing: fields[0]=actionResult, fields[1]=damageType, ..., fields[8]=sourceUnitId, fields[17]=targetUnitId
-                if combat_event_type in ['DAMAGE', 'CRITICAL_DAMAGE']:
-                    if len(entry.fields) > 17:
-                        source_unit_id = entry.fields[7]  # Source unit (dealing damage)
-                        target_unit_id = entry.fields[17]  # Target unit (receiving damage)
-                        
-                        # Track when players damage hostile monsters
-                        if (target_unit_id and target_unit_id in self.current_encounter.enemies):
-                            enemy = self.current_encounter.enemies[target_unit_id]
-                            if enemy.is_hostile:
-                                # Check if source is a player or player's pet
-                                if (self.current_encounter.find_player_by_unit_id(source_unit_id) or 
-                                    source_unit_id in self.current_encounter.pet_ownership):
-                                    self.engaged_monsters.add(target_unit_id)
             
             if combat_event_type in ENEMY_HIT_RESULTS and len(entry.fields) > 17:
                 self._note_enemy_hit(entry)
@@ -4321,10 +4295,6 @@ class ESOLogAnalyzer(ListenerMixin):
         already has brought up to date (see COMBAT_RESUME_MS)."""
         if not self.current_encounter:
             return
-
-        # Clear the hostile monsters list and engaged monsters set for the next encounter
-        self.hostile_monsters.clear()
-        self.engaged_monsters.clear()
 
         if hasattr(self, 'fight_history') and self.fight_history is not None:
             fight_entry = self._build_fight_entry(zone_name)
