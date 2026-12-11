@@ -2,3 +2,5 @@
 # Git guesses text or binary from a file's first bytes, and a PDF taken
 # for text would have its line endings rewritten on a Windows checkout.
 *.pdf binary
+
+site/research/group-buff-values/blind-pass/** text eol=lf

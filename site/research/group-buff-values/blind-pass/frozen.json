@@ -1,0 +1,31 @@
+{
+ "env": {
+  "numpy": "2.4.4",
+  "pandas": "3.0.2",
+  "python": "3.13.17"
+ },
+ "set": "confirm",
+ "sha256": {
+  "bbundle.py": "d4d806a6ba1e721a15163a395c27be716c6d3354ad710c5d144022e5dc10f4ad",
+  "bcompare.py": "79dd4a2104d27d5331f61cbc4d1afc4adf4f1528e032ba4c496470667d75b0d8",
+  "bdata.py": "c41e7a3c46f6bf3ecf8aac0261ceeff5c2d185133665646014ed311175bc9e02",
+  "bfit.py": "f63e35bb25d03dc2365e3b58db4585184fb2a469fd850eb4d444f1ad40bbb5d7",
+  "bfollow.py": "725709e67e9cdc505bd6a35b3511ea9e5fe2fc6329feec6ecd00aa649168ddd6",
+  "bipm.py": "e4d646458ab0097b08cd316914a8843704850a079eba24914b721c3e0d05bc73",
+  "bjob.py": "985da37879bd2acbace777e17e94c1dfcfea22adaddc735c55fdaacba2596cff",
+  "bledger.py": "f4b8b70268abe44f789c8587dfddaaa93c0d6044af9ac32469f86fde3f45048b",
+  "bmanifest.py": "f77b9f4b8c30e84ed9f3d09846bcde9916f1afe8fb5c48331bb5d57316a167d5",
+  "bnames.py": "8c40b3afb497a015e6d83309d7feee803a4f21a84680885ff6212aef80513952",
+  "bpass.py": "d0a95e32f76361cc5d932656c6568559c7c313c885377eccfe1019f4f87668d7",
+  "bpipe.sh": "d5d280aef4bb47c2f9489a108dd6d977452cfb4be6c86e608cb9e4c2b9c536d4",
+  "bresult.py": "d6d9451ce7d13891bbe6a5cec0f32632b0f5bcc8079aab1091c318d59fc79e30",
+  "brule.py": "11bf8efd779bed2deeb61a5fd213f0c809c49ac1a97e064473145219bb4a7779",
+  "brun.py": "7b4f8c9d7142cc3973b1736096e5e11de2a7ef1dd2a6e7c73bcab6587e9f75f0",
+  "bscan.py": "4accd3007f58fdb407160aeada20aad80bf9536fccf1bea56cf9b53d86203c5f",
+  "bstate.py": "4490263c66dcac662aa7a6aaf493bde840b2d7972a701dbb9e9783d6893c7140",
+  "bvalue.py": "041ab0b3f2d37b12578d6a3e0afa9d72d79c6ff1e8b93fe794ef8ef820b9d055",
+  "frozen/effects.csv": "2cc98fedf20dbd50947d54028fa3eed78e336bfa421f4467d947a8c7d2d54bf6",
+  "frozen/watch.py": "5f93ab276f0753fd1dabb312186b1bdeecfc4f1dcfb3e94c462d2641d1430e46",
+  "manifest.json": "84278a71bdfcc9118e8040b618fcb78df311c37a8668a922fb6ccd05c14e8410"
+ }
+}
