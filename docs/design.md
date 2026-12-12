@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4180](../src/esolog_tail.py#L4180)*
+*[src/esolog_tail.py:4069](../src/esolog_tail.py#L4069)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every item of the uptime line), the timeline strip's built-in rows, and
@@ -34,13 +34,13 @@ source state's health is never the target's.
 
 ### Fights the game cuts in two
 
-*[src/esolog_tail.py:102](../src/esolog_tail.py#L102)*
+*[src/esolog_tail.py:85](../src/esolog_tail.py#L85)*
 
 The game ends and restarts combat in the middle of a fight, most often when the logging player is resurrected: END_COMBAT, then BEGIN_COMBAT a moment later. 48 logs of April to October 2026 held 53 such pairs, 0 to 484 ms apart, 45 of them straight after the player accepted a resurrection. A BEGIN_COMBAT this soon after END_COMBAT continues that fight when an enemy the group hit in the fight's last seconds is still alive; none of the 51 pairs between half a second and three seconds apart was the same pull. Later than that, it continues a boss fight when the group has fought on its enemies since and is still hitting one of them (waiting_hits.FIGHT_ON_MS, issue #162).
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2461](../src/esolog_tail.py#L2461)*
+*[src/esolog_tail.py:2386](../src/esolog_tail.py#L2386)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -52,7 +52,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2492](../src/esolog_tail.py#L2492)*
+*[src/esolog_tail.py:2417](../src/esolog_tail.py#L2417)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -60,7 +60,7 @@ to date when the fight ends (see _publish_fight).
 
 ### A death just after END_COMBAT
 
-*[src/esolog_tail.py:96](../src/esolog_tail.py#L96)*
+*[src/esolog_tail.py:79](../src/esolog_tail.py#L79)*
 
 The blow that kills the last player standing ends combat, and that player's death event is written after END_COMBAT (about 85 ms later in live logs). A player death this soon after END_COMBAT belongs to the fight that just ended.
 
@@ -68,7 +68,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2699](../src/esolog_tail.py#L2699)*
+*[src/esolog_tail.py:2624](../src/esolog_tail.py#L2624)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6545](../src/esolog_tail.py#L6545)*
+*[src/esolog_tail.py:6333](../src/esolog_tail.py#L6333)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -499,7 +499,7 @@ backward BEGIN_LOG search is capped rather than unbounded.
 
 ### infer_player_role
 
-*[src/esolog_tail.py:443](../src/esolog_tail.py#L443)*
+*[src/esolog_tail.py:426](../src/esolog_tail.py#L426)*
 
 Infer player role (T/H/D) from resources, weapon and healing heuristics.
 
@@ -3370,9 +3370,78 @@ the boss fights, almost never on the adds alone).
 Dead units: the game does not always write FADED for an effect on a unit
 that dies or is removed. 124 of the 376 fights ended with a span still
 open on a dead or removed mob, and such a span runs into every later fight
-of the zone. The engine tells the tracker when a unit dies or is removed
-(forget_unit) and when the zone changes (zone_changed), which ends those
-spans there.
+of the zone. The engine tells the tracker when a hostile dies or any unit
+is removed (forget_unit) and when the zone changes (zone_changed), which
+ends those spans there. A player's death ends nothing (player_died, below).
+
+Casters (issue #336): one effect on one unit can be up from several
+casters at once, each copy running out on its own, and the log writes a
+GAINED and a FADED for each. In a veteran Sunspire log of October 2026
+(211,513 effect lines), 2,111 GAINED lines came while another caster's
+copy of that effect was on that unit. One span per unit and id, which
+any caster's line moved or ended, let the first copy's FADED end the
+effect while the other copy was still up: a debuff from two casters at
+0-4 s and 2-10 s read 40% of the 10 s where it was up throughout. Each
+caster's copy is a span of its own now, and every measurement takes the
+union (_measure, _unit_shares). The rules are copy_change's, each from
+what the logs show:
+- A FADED ends its caster's copy, which is what 76,663 of the log's
+  77,715 did. 938 came with nothing open. 114 named a caster with no copy
+  while another's stood, as caster 0 does (no caster): over three trial
+  logs (Sunspire, Lucent Citadel, Dreadsail Reef) caster 0's FADED ended
+  a copy of its own 717 times and came with only others' open 389 times,
+  one copy standing in 315 of those. The copies standing then were seldom
+  ended by their own caster soon after (10 within a second; the unit was
+  removed first for 293, and 73 were open at the log's end), so such a
+  FADED ends every copy, as any FADED did before.
+- An UPDATED naming a caster with no copy came 117 times while another
+  caster's copy stood. It is passed over: the effect is up already, and
+  the line is no GAINED of a copy of the caster's own. With no copy
+  standing (18 times) it opens one, as it always did for a missed GAINED.
+- The taunt is the same either way: over five trial logs, 958 GAINED and
+  957 FADED of 38254, never an UPDATED and never two tanks' at once, a
+  swap being a FADED and then a GAINED.
+- A player's death (player_died): over the same five logs, 154 deaths
+  with 8,068 copies standing on the dying players. The caster's FADED
+  ended 5,452 of them within 0.1 s and 1,051 later, 708 after 30 s or
+  more (food, a mythic's buff, which outlast a death); 1,294 ended with
+  the player's removal and 121 never. A death is no place to end them
+  all, and a copy is not sure to end with its FADED either, so the
+  copies standing turn loose: any caster's FADED of the effect on the
+  player ends them, as before.
+- A copy from an UPDATED with no GAINED seen, a seeded one (seed) and one
+  whose caster is not known are loose from the start, and a FADED by any
+  caster ends them too; the caster's GAINED makes a copy firm again.
+- A copy whose FADED the log missed: in a Sunspire log of May 2026 one
+  player's Major Force went out to twelve players at once and its FADED
+  was written for eleven, the twelfth out of the logger's range. That
+  copy stood through the next fight and into the one after, which read
+  100% where one span per unit had read 26%. So a FADED also ends every
+  copy its caster has not applied or refreshed for more than twice
+  (STALE_FACTOR) the longest a copy of the id has lasted so far in the
+  log. Over six trial logs of 2026 (two Sunspire, Lucent Citadel,
+  Dreadsail Reef, Kyne's Aegis, Ossein Cage; 565,039 copies of the
+  tracked ids) that ended 50 copies of the tracked ids, 49 of which had
+  no FADED of their own coming: their caster's next line on the unit was
+  a fresh GAINED (25), the unit was removed (15), a FADED ending every
+  copy came first (8) or an UPDATED came in the same millisecond (1).
+  That is 7,130 s of effect that was not up. The fiftieth had its own
+  FADED half a second later. At once the longest it ended 78, 3 of them
+  wrongly (12 s); twice leaves room for a copy outlasting any of its id
+  seen so far, as early in a log. Over every id, twice ended 356 copies,
+  6 of them wrongly (70 s). It acts only at a FADED, after which one span
+  per unit had nothing up, so no effect reads less for it than with one
+  span per unit. Rules without the learned length failed on the same
+  logs: ending every copy applied before the fading one ended 4,905
+  copies of all ids, and 4,142 of them had their own FADED later, which
+  then named a caster with no copy and ended 2,269 more; ending a copy
+  ten times older than the fading copy's life cut 711 copies of the
+  tracked ids wrongly for 118 rightly, since one id lasts longer from one
+  cast than from another (Saxhleel Champion's Major Force lasts 1 s per
+  15 ultimate spent); and ending a caster's copies applied in the same
+  millisecond together cut 6,116 wrongly (56,304 s) for 74 rightly, since
+  copies from one cast end apart (a death, an aura left, a cleanse).
+A ``dots`` rule keeps its own rules (below).
 
 Seen or expected (issue #13): an item is shown, as a row of the timeline
 strip and in the copied text, when its effect was on a unit in scope
@@ -3502,24 +3571,26 @@ of 1.5 to 2.9 with a peak of 3 in every fight.
 
 ### EffectTracker
 
-*[src/effect_rules.py:704](../src/effect_rules.py#L704)*
+*[src/effect_rules.py:832](../src/effect_rules.py#L832)*
 
 Open and closed spans of each rule's effect on each unit in scope,
-with the stack count and the unit's kind, in raw log milliseconds;
-snapshot() reads a fight's window out of them, as the timeline
-recorder does.
+with the stack count, the unit's kind and the caster, in raw log
+milliseconds; snapshot() reads a fight's window out of them, as the
+timeline recorder does.
 
-Each id of a rule runs its own span on a unit, so overlapping ids do
-not cut each other short, and the measurement merges them. A span is
-closed by FADED, by a stack change (one span ends, the next begins),
-by the unit's death or removal (forget_unit: the game does not always
-write FADED for a corpse's effects) or by a zone change for hostiles
-and pets (zone_changed: unit ids are handed out afresh). Closed spans
-are pruned once the fight they belong to has been published.
+Each id of a rule runs its own span on a unit, and so does each
+caster's copy of it (copy_change), so neither overlapping ids nor
+overlapping casters cut each other short, and the measurement merges
+them. A span is closed by its caster's FADED, by a stack change (one
+span ends, the next begins), by the unit's death or removal
+(forget_unit: the game does not always write FADED for a corpse's
+effects) or by a zone change for hostiles and pets (zone_changed: unit
+ids are handed out afresh). Closed spans are pruned once the fight
+they belong to has been published.
 
 ### EffectTracker.snapshot
 
-*[src/effect_rules.py:900](../src/effect_rules.py#L900)*
+*[src/effect_rules.py:1074](../src/effect_rules.py#L1074)*
 
 One entry per rule for the fight window: name, scope, kind, what
 it was measured on ('units': the scope, or 'mobs' for a hostile
@@ -3540,7 +3611,7 @@ start to its death as forget_unit reported it, or the fight's end.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1236](../src/esolog_tail.py#L1236)*
+*[src/esolog_tail.py:1219](../src/esolog_tail.py#L1219)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group'), and the
@@ -3584,13 +3655,13 @@ here, so the next Save leaves it out of the file.
 
 ### Taunts
 
-*[src/esolog_tail.py:122](../src/esolog_tail.py#L122)*
+*[src/esolog_tail.py:105](../src/esolog_tail.py#L105)*
 
 The game puts one Taunt debuff on a taunted enemy whatever skill taunted, and writes a TAUNTED combat event that shares its cast tracking id with that skill's own cast and hits, which is how the skill is known: no list of taunt skills is needed, and a skill logged under another id (Destructive Clench with an ice staff is logged as Frost Clench) is matched to its bar slot by the icon the two share (mark_taunt_slots). The debuff's spans on each enemy give the uptime line's Taunt item through the default rule ``Taunt = 38254 on boss each`` (effect_rules): each boss's taunted share of its time in the fight, averaged over the bosses, the pack's mobs in a fight without a boss. Checked on 1,361 taunts in twelve logs of October 2026.
 
 ### mark_taunt_slots
 
-*[src/esolog_tail.py:587](../src/esolog_tail.py#L587)*
+*[src/esolog_tail.py:570](../src/esolog_tail.py#L570)*
 
 Put 'taunt': True on each bar slot the player taunted with: the slot
 whose ability id a taunt names, or, for a taunt logged under an id no
@@ -3674,7 +3745,7 @@ of the fight's largest, and a line here is all it takes.
 
 ### What counts as damage
 
-*[src/esolog_tail.py:139](../src/esolog_tail.py#L139)*
+*[src/esolog_tail.py:122](../src/esolog_tail.py#L122)*
 
 A hit on an enemy is written with one of several results, and the dps figures sum the hit value of these: DAMAGE and CRITICAL_DAMAGE (direct hits), DOT_TICK and DOT_TICK_CRITICAL (each tick of a damage-over-time effect), BLOCKED_DAMAGE (what got through a blocking enemy) and DAMAGE_SHIELDED (what an enemy's damage shield absorbed). That is the set Combat Metrics (LibCombat) sums for damage done, and matches ESO Logs, which counts absorbed damage as damage done. Not counted: IMMUNE (the log writes a hit value the target never took), REFLECTED, FALL_DAMAGE, and the overflow field (overkill past the target's remaining health; Combat Metrics drops it too). Until 0.9.2 only the two direct-hit results counted: measured on 29 of Chris's split logs (990 dungeon and arena fights, 34 trial fights) the ticks were 26% of all damage dealt, and the top player's dps in a boss fight of a minute or more was understated by a median 35% in dungeons and 52% in trials, up to 79%. Shield absorbs were 2% and blocked hits 0.2%.
 
@@ -3682,7 +3753,7 @@ A hit on an enemy is written with one of several results, and the dps figures su
 
 ### Dps time
 
-*[src/esolog_tail.py:162](../src/esolog_tail.py#L162)*
+*[src/esolog_tail.py:145](../src/esolog_tail.py#L145)*
 
 Every dps figure divides by the span of the hits it sums, first hit to last, floored at one second, and not by the fight time (BEGIN_COMBAT to END_COMBAT), because that is Combat Metrics' definition (LibCombat's dpstime) and the number players compare against. A player's dps is their damage over the span of their own hits, a boss figure the boss damage over the span of the hits on the bosses, the group's over the span of the group's. The fight time is still what the history line and header show; the header adds the group's dps time when it differs. The long form, with what Combat Metrics does about overkill, shields, pets and the breakdown by ability, is damage_stats' module docstring.
 
@@ -3878,7 +3949,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:902](../src/esolog_tail.py#L902)*
+*[src/esolog_tail.py:885](../src/esolog_tail.py#L885)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -3901,7 +3972,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:1051](../src/esolog_tail.py#L1051)*
+*[src/esolog_tail.py:1034](../src/esolog_tail.py#L1034)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -3936,7 +4007,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5741](../src/esolog_tail.py#L5741)*
+*[src/esolog_tail.py:5621](../src/esolog_tail.py#L5621)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -4695,7 +4766,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3735](../src/esolog_tail.py#L3735)*
+*[src/esolog_tail.py:3619](../src/esolog_tail.py#L3619)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -5888,22 +5959,30 @@ the analyzer's track_buff_timeline gate remains for tests.
 Interval times are raw log-relative milliseconds; snapshot_fight() clips them
 to a fight's [start, end] window and rebases them to fight-relative ms.
 
+Each caster's copy of an effect on a unit is an interval of its own, as in
+the tracked effects (issue #336): which line opens, refreshes or ends a copy
+is effect_rules.copy_change's, and a unit's death or removal, a zone change
+for hostiles and pets, and a player's death are taken as EffectTracker takes
+them.
+
 ### EffectTracker.record
 
-*[src/effect_rules.py:777](../src/effect_rules.py#L777)*
+*[src/effect_rules.py:911](../src/effect_rules.py#L911)*
 
 An EFFECT_CHANGED line. *target_kind* is what the engine knows
 the target to be: 'self', 'group', 'pet', 'boss', 'enemy' or None.
 
-*source_id* is the caster, kept on the span so a row of the uptime
-strip can say who applied it ("" when unknown). Another caster
-refreshing the effect ends one span and starts the next, so each
-span is credited to whoever last applied it; the spans abut, and
-every measurement takes their union, so no number changes.
+*source_id* is the caster ("" when unknown). Each caster's copy of
+the effect is a span of its own, kept on the span so a row of the
+uptime strip can say who applied it (issue #19). Copies from two
+casters overlap, and every measurement takes their union. Which
+line opens, refreshes or ends a copy is copy_change's (issue #336).
 
-A ``dots`` rule's spans are kept per caster (each wearer's Touch of
-Z'en is their own debuff), and while one is held every effect a
-caster has on a hostile is followed too (_record_effect).
+A ``dots`` rule's copies keep simpler rules (each wearer's Touch of
+Z'en is their own debuff): any GAINED or UPDATED of the caster's
+opens or refreshes theirs, and only their FADED ends it. While one
+is held, every effect a caster has on a hostile is followed too
+(_record_effect).
 
 ### src/effect_summary.py
 
@@ -7710,6 +7789,21 @@ Placeholders in index.html are {{name}} for the names in release_values()
 plus {{site_url}} and {{beta_line}}. A placeholder left unfilled, a missing
 asset or an unreadable release fails the build: a page with holes must not
 be published.
+
+site/ may hold more pages in folders of their own (site/research/ has the
+project's working papers). Every other .html file under site/ has the same
+placeholders filled, which is how such a page gets its absolute address
+({{site_url}}) for the canonical link and the link preview; every other
+file is copied as it is, at the same path. Such a page brings what it needs
+with it: only the home page's img/ files are fetched from docs/screencaps/,
+and a file of site/img/ with the name of one of them stops the build, since
+one would replace the other. Files and folders whose names start with a dot
+are left out. A page that has to show two opening braces as text writes
+them as ``&#123;&#123;``, which the build leaves alone.
+
+Everything that can refuse a build (a placeholder without a value in any
+page, a missing screenshot, a clash of names in img/) is checked before the
+output folder is touched, so a refused build leaves the last one whole.
 
 The buttons name the latest release, which is the Stable one: every release
 is published as a pre-release, a beta, and only a promotion makes one the
