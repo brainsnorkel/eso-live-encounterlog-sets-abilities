@@ -2,6 +2,20 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.54.0] - 2026-12-12
+
+### Added
+- **The ESO buff paper's version 0.5 blind pass** (#344): a preregistered test of the measured-effect list, with the newly found candidates measured and reported.
+
+### Changed
+- **The ESO buff paper's version 0.5.1** (#350): its advice on Bright Harbinger now says that it is a Templar Class Mastery, which only a Templar who has kept all three Templar skill lines can take, and when it is worth taking, in trials and in four-player groups. It is no reason to bring a Templar.
+
+### Fixed
+- **An effect two players keep up at once is no longer cut short when the first copy fades** (#336): each caster's copy of a buff or debuff on a unit now counts until its own end. Before, a rule for a status effect such as Burning or Poisoned read 11 to 21% short, one for a Minor buff or debuff 1 to 7%, and the default items less than 1%. A copy whose end the log missed, as when its player was out of the logger's range, no longer reads as up through the fights after.
+- **The timeline strip no longer carries an effect into later fights from a mob that died or a unit that left** (#336), nor from a mob or pet once the zone changes. It now keeps each player's copy of an effect as the tracked effects do, so one player's Major Berserk fading no longer ends the bar for another's that is still up.
+- **The critical-damage cap model**: Above and Beyond holders now use their 155% cap and holder-specific measured critical damage in the value tables.
+- **Three figures in the buff paper's findings**: Bright Harbinger, Calculated Defense and Standard of Might were quoted over every fight, trash included. They now read +1.1%, +0.8% and +0.5% over boss fights, as Appendix A does.
+
 ## [0.53.0] - 2026-12-06
 
 ### Changed
