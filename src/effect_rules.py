@@ -64,9 +64,78 @@ the boss fights, almost never on the adds alone).
 Dead units: the game does not always write FADED for an effect on a unit
 that dies or is removed. 124 of the 376 fights ended with a span still
 open on a dead or removed mob, and such a span runs into every later fight
-of the zone. The engine tells the tracker when a unit dies or is removed
-(forget_unit) and when the zone changes (zone_changed), which ends those
-spans there.
+of the zone. The engine tells the tracker when a hostile dies or any unit
+is removed (forget_unit) and when the zone changes (zone_changed), which
+ends those spans there. A player's death ends nothing (player_died, below).
+
+Casters (issue #336): one effect on one unit can be up from several
+casters at once, each copy running out on its own, and the log writes a
+GAINED and a FADED for each. In a veteran Sunspire log of October 2026
+(211,513 effect lines), 2,111 GAINED lines came while another caster's
+copy of that effect was on that unit. One span per unit and id, which
+any caster's line moved or ended, let the first copy's FADED end the
+effect while the other copy was still up: a debuff from two casters at
+0-4 s and 2-10 s read 40% of the 10 s where it was up throughout. Each
+caster's copy is a span of its own now, and every measurement takes the
+union (_measure, _unit_shares). The rules are copy_change's, each from
+what the logs show:
+- A FADED ends its caster's copy, which is what 76,663 of the log's
+  77,715 did. 938 came with nothing open. 114 named a caster with no copy
+  while another's stood, as caster 0 does (no caster): over three trial
+  logs (Sunspire, Lucent Citadel, Dreadsail Reef) caster 0's FADED ended
+  a copy of its own 717 times and came with only others' open 389 times,
+  one copy standing in 315 of those. The copies standing then were seldom
+  ended by their own caster soon after (10 within a second; the unit was
+  removed first for 293, and 73 were open at the log's end), so such a
+  FADED ends every copy, as any FADED did before.
+- An UPDATED naming a caster with no copy came 117 times while another
+  caster's copy stood. It is passed over: the effect is up already, and
+  the line is no GAINED of a copy of the caster's own. With no copy
+  standing (18 times) it opens one, as it always did for a missed GAINED.
+- The taunt is the same either way: over five trial logs, 958 GAINED and
+  957 FADED of 38254, never an UPDATED and never two tanks' at once, a
+  swap being a FADED and then a GAINED.
+- A player's death (player_died): over the same five logs, 154 deaths
+  with 8,068 copies standing on the dying players. The caster's FADED
+  ended 5,452 of them within 0.1 s and 1,051 later, 708 after 30 s or
+  more (food, a mythic's buff, which outlast a death); 1,294 ended with
+  the player's removal and 121 never. A death is no place to end them
+  all, and a copy is not sure to end with its FADED either, so the
+  copies standing turn loose: any caster's FADED of the effect on the
+  player ends them, as before.
+- A copy from an UPDATED with no GAINED seen, a seeded one (seed) and one
+  whose caster is not known are loose from the start, and a FADED by any
+  caster ends them too; the caster's GAINED makes a copy firm again.
+- A copy whose FADED the log missed: in a Sunspire log of May 2026 one
+  player's Major Force went out to twelve players at once and its FADED
+  was written for eleven, the twelfth out of the logger's range. That
+  copy stood through the next fight and into the one after, which read
+  100% where one span per unit had read 26%. So a FADED also ends every
+  copy its caster has not applied or refreshed for more than twice
+  (STALE_FACTOR) the longest a copy of the id has lasted so far in the
+  log. Over six trial logs of 2026 (two Sunspire, Lucent Citadel,
+  Dreadsail Reef, Kyne's Aegis, Ossein Cage; 565,039 copies of the
+  tracked ids) that ended 50 copies of the tracked ids, 49 of which had
+  no FADED of their own coming: their caster's next line on the unit was
+  a fresh GAINED (25), the unit was removed (15), a FADED ending every
+  copy came first (8) or an UPDATED came in the same millisecond (1).
+  That is 7,130 s of effect that was not up. The fiftieth had its own
+  FADED half a second later. At once the longest it ended 78, 3 of them
+  wrongly (12 s); twice leaves room for a copy outlasting any of its id
+  seen so far, as early in a log. Over every id, twice ended 356 copies,
+  6 of them wrongly (70 s). It acts only at a FADED, after which one span
+  per unit had nothing up, so no effect reads less for it than with one
+  span per unit. Rules without the learned length failed on the same
+  logs: ending every copy applied before the fading one ended 4,905
+  copies of all ids, and 4,142 of them had their own FADED later, which
+  then named a caster with no copy and ended 2,269 more; ending a copy
+  ten times older than the fading copy's life cut 711 copies of the
+  tracked ids wrongly for 118 rightly, since one id lasts longer from one
+  cast than from another (Saxhleel Champion's Major Force lasts 1 s per
+  15 ultimate spent); and ending a caster's copies applied in the same
+  millisecond together cut 6,116 wrongly (56,304 s) for 74 rightly, since
+  copies from one cast end apart (a death, an aura left, a cleanse).
+A ``dots`` rule keeps its own rules (below).
 
 Seen or expected (issue #13): an item is shown, as a row of the timeline
 strip and in the copied text, when its effect was on a unit in scope
@@ -701,19 +770,80 @@ def _ht_shows_stacks(tracker: dict) -> bool:
 
 # ---- the tracker ----
 
+# A copy unrefreshed for this many times the longest its id has lasted has
+# run out, its FADED missed (copy_change)
+STALE_FACTOR = 2
+
+
+def copy_change(copies: Dict[str, list], effect_type: str, source_id: str,
+                timestamp_ms: int = 0, longest: Optional[Dict[str, int]] = None,
+                ability_id: str = "") -> Tuple[List[str], Optional[str]]:
+    """What an EFFECT_CHANGED line does to the copies of one effect on one
+    unit (issue #336). *copies* maps each caster to the open span of their
+    copy, whose last two items are when its caster last applied or
+    refreshed it and whether it is firm; "" is a caster not known. Returns
+    the casters whose copies end at this line, and what the line's own
+    caster gets: None, "refresh" (their copy stands), or a new copy,
+    "firm" or "loose".
+
+    A copy is firm when its caster's GAINED opened or refreshed it, and
+    loose when the log is less sure of it: an UPDATED opened it with no
+    GAINED seen, it was seeded, its caster is not known, or it stood on a
+    player through their death (player_died).
+
+    - GAINED: the caster's copy is refreshed, or a firm one opens for
+      them; a copy whose caster is not known gives way to it.
+    - UPDATED: the caster's copy is refreshed; with none, a loose one
+      opens for them only if no other caster's copy stands. Otherwise the
+      line is passed over.
+    - FADED: the caster's copy ends, and with it every loose copy and
+      every copy its caster has not applied or refreshed for more than
+      STALE_FACTOR times the longest a copy of the id has lasted, from its
+      caster's last GAINED or UPDATED to its own FADED (this one's
+      included). *longest* keeps that per *ability_id*, and this line adds
+      to it. Such a copy has run out, its FADED missed (the module's
+      docstring has the measurements). A FADED naming a caster with no
+      copy (caster 0, or a copy from before the log) ends every copy, as
+      any FADED did before the copies were kept apart."""
+    own = copies.get(source_id)
+    if effect_type == "FADED":
+        if own is None:
+            return list(copies), None
+        stale_ms = 0
+        if longest is not None:
+            lasted = max(longest.get(ability_id, 0), timestamp_ms - own[-2])
+            longest[ability_id] = lasted
+            stale_ms = STALE_FACTOR * lasted
+        return [caster for caster, span in copies.items()
+                if caster == source_id or not span[-1]
+                or (stale_ms and timestamp_ms - span[-2] > stale_ms)], None
+    if effect_type not in ("GAINED", "UPDATED"):
+        return [], None
+    if own is not None:
+        return [], "refresh"
+    unknown = [caster for caster in copies if caster == ""]
+    if effect_type == "GAINED":
+        return unknown, ("firm" if source_id else "loose")
+    if len(unknown) == len(copies):
+        return unknown, "loose"
+    return [], None
+
+
 class EffectTracker:
     """Open and closed spans of each rule's effect on each unit in scope,
-    with the stack count and the unit's kind, in raw log milliseconds;
-    snapshot() reads a fight's window out of them, as the timeline
-    recorder does.
+    with the stack count, the unit's kind and the caster, in raw log
+    milliseconds; snapshot() reads a fight's window out of them, as the
+    timeline recorder does.
 
-    Each id of a rule runs its own span on a unit, so overlapping ids do
-    not cut each other short, and the measurement merges them. A span is
-    closed by FADED, by a stack change (one span ends, the next begins),
-    by the unit's death or removal (forget_unit: the game does not always
-    write FADED for a corpse's effects) or by a zone change for hostiles
-    and pets (zone_changed: unit ids are handed out afresh). Closed spans
-    are pruned once the fight they belong to has been published."""
+    Each id of a rule runs its own span on a unit, and so does each
+    caster's copy of it (copy_change), so neither overlapping ids nor
+    overlapping casters cut each other short, and the measurement merges
+    them. A span is closed by its caster's FADED, by a stack change (one
+    span ends, the next begins), by the unit's death or removal
+    (forget_unit: the game does not always write FADED for a corpse's
+    effects) or by a zone change for hostiles and pets (zone_changed: unit
+    ids are handed out afresh). Closed spans are pruned once the fight
+    they belong to has been published."""
 
     def __init__(self, rules: List[Rule]):
         self.rules = list(rules)
@@ -721,8 +851,11 @@ class EffectTracker:
         for index, rule in enumerate(self.rules):
             for ability_id in rule.ids:
                 self._by_id.setdefault(ability_id, []).append(index)
-        # (rule index, target id, ability id) -> [start_ms, stacks, kind, source_id]
-        self._open: Dict[tuple, list] = {}
+        # (rule index, target id, ability id) -> {source_id: [start_ms,
+        # stacks, kind, seen_ms, firm]}, a copy per caster (copy_change)
+        self._open: Dict[tuple, Dict[str, list]] = {}
+        # ability id -> the longest a copy of it has lasted (copy_change)
+        self._longest: Dict[str, int] = {}
         # rule index -> [[start_ms, end_ms, stacks, target_id, kind, source_id], ...]
         self._closed: Dict[int, List[list]] = {}
         # unit id -> log ms it died or was removed (forget_unit)
@@ -741,6 +874,7 @@ class EffectTracker:
 
     def reset(self) -> None:
         self._open.clear()
+        self._longest.clear()
         self._closed.clear()
         self._gone.clear()
         self._effects_open.clear()
@@ -780,20 +914,23 @@ class EffectTracker:
         """An EFFECT_CHANGED line. *target_kind* is what the engine knows
         the target to be: 'self', 'group', 'pet', 'boss', 'enemy' or None.
 
-        *source_id* is the caster, kept on the span so a row of the uptime
-        strip can say who applied it ("" when unknown). Another caster
-        refreshing the effect ends one span and starts the next, so each
-        span is credited to whoever last applied it; the spans abut, and
-        every measurement takes their union, so no number changes.
+        *source_id* is the caster ("" when unknown). Each caster's copy of
+        the effect is a span of its own, kept on the span so a row of the
+        uptime strip can say who applied it (issue #19). Copies from two
+        casters overlap, and every measurement takes their union. Which
+        line opens, refreshes or ends a copy is copy_change's (issue #336).
 
-        A ``dots`` rule's spans are kept per caster (each wearer's Touch of
-        Z'en is their own debuff), and while one is held every effect a
-        caster has on a hostile is followed too (_record_effect)."""
+        A ``dots`` rule's copies keep simpler rules (each wearer's Touch of
+        Z'en is their own debuff): any GAINED or UPDATED of the caster's
+        opens or refreshes theirs, and only their FADED ends it. While one
+        is held, every effect a caster has on a hostile is followed too
+        (_record_effect)."""
         target_id = str(target_id)
+        ability_id = str(ability_id)
         source_id = str(source_id or "")
         if self._counts_dots and source_id and target_kind in HOSTILE_KINDS:
-            self._record_effect(effect_type, str(ability_id), source_id, target_id, timestamp_ms)
-        indexes = self._by_id.get(str(ability_id))
+            self._record_effect(effect_type, ability_id, source_id, target_id, timestamp_ms)
+        indexes = self._by_id.get(ability_id)
         if not indexes or target_kind is None:
             return
         try:
@@ -801,42 +938,77 @@ class EffectTracker:
         except (TypeError, ValueError):
             stacks = 1
         for index in indexes:
-            if target_kind not in _SCOPE_KINDS[self.rules[index].scope]:
+            rule = self.rules[index]
+            if target_kind not in _SCOPE_KINDS[rule.scope]:
                 continue
-            key = (index, target_id, str(ability_id) if self.rules[index].kind != "dots"
-                   else f"{ability_id}@{source_id}")
-            opened = self._open.get(key)
-            if effect_type in ("GAINED", "UPDATED"):
-                if opened is None:
-                    self._open[key] = [timestamp_ms, stacks, target_kind, source_id]
-                elif opened[1] != stacks or (source_id and opened[3] != source_id):
-                    # A stack change, or another caster's refresh, ends one
-                    # span and starts the next
-                    self._close(index, opened[0], timestamp_ms, opened[1], target_id,
-                                opened[2], opened[3])
-                    self._open[key] = [timestamp_ms, stacks, target_kind,
-                                       source_id or opened[3]]
-            elif effect_type == "FADED" and opened is not None:
+            key = (index, target_id, ability_id)
+            copies = self._open.get(key)
+            if copies is None:
+                if effect_type == "FADED":
+                    continue
+                copies = self._open[key] = {}
+            if rule.kind == "dots":
+                ending = ([source_id] if effect_type == "FADED" and source_id in copies
+                          else [])
+                opening = (None if effect_type not in ("GAINED", "UPDATED")
+                           else "refresh" if source_id in copies else "firm")
+            else:
+                ending, opening = copy_change(copies, effect_type, source_id, timestamp_ms,
+                                              self._longest, ability_id)
+            for caster in ending:
+                start, held, kind, _seen, _firm = copies.pop(caster)
+                self._close(index, start, timestamp_ms, held, target_id, kind, caster)
+            if opening == "refresh":
+                copy = copies[source_id]
+                if copy[1] != stacks:
+                    # A stack change ends one span and starts the next
+                    self._close(index, copy[0], timestamp_ms, copy[1], target_id,
+                                copy[2], source_id)
+                    copy[0], copy[1], copy[2] = timestamp_ms, stacks, target_kind
+                copy[3] = timestamp_ms
+                if effect_type == "GAINED" and source_id:
+                    copy[4] = True
+            elif opening is not None:
+                copies[source_id] = [timestamp_ms, stacks, target_kind, timestamp_ms,
+                                     opening == "firm"]
+            if not copies:
                 del self._open[key]
-                self._close(index, opened[0], timestamp_ms, opened[1], target_id,
-                            opened[2], opened[3])
 
     def forget_unit(self, unit_id: str, timestamp_ms: int) -> None:
         """The unit died or was removed at *timestamp_ms*: its open spans
-        end here, and an ``each`` rule measures it to this moment."""
+        end here, every caster's, and an ``each`` rule measures it to this
+        moment. The engine calls it for a hostile's death and any unit's
+        removal; a player's death is player_died."""
         unit_id = str(unit_id)
         for key in [key for key in self._open if key[1] == unit_id]:
-            start, stacks, kind, source = self._open.pop(key)
-            self._close(key[0], start, timestamp_ms, stacks, unit_id, kind, source)
+            for caster, (start, stacks, kind, _seen, _firm) in self._open.pop(key).items():
+                self._close(key[0], start, timestamp_ms, stacks, unit_id, kind, caster)
         self._close_effects(timestamp_ms, unit_id)
         self._gone.setdefault(unit_id, timestamp_ms)
+
+    def player_died(self, unit_id: str) -> None:
+        """A player died. The copies on them stay open but turn loose, so
+        any caster's FADED of the effect on them ends it, as before the
+        copies were kept apart: the game writes most of a dying player's
+        FADED lines at the death, and keeps some effects through it (food,
+        a mythic's buff), so a death is no place to end them all."""
+        unit_id = str(unit_id)
+        for key, copies in self._open.items():
+            if key[1] == unit_id:
+                for copy in copies.values():
+                    copy[-1] = False
 
     def zone_changed(self, timestamp_ms: int) -> None:
         """A new zone hands unit ids out afresh: open spans on hostiles and
         pets end here. A player's buffs carry over, and so do their spans."""
-        for key in [key for key, span in self._open.items() if span[2] not in PLAYER_KINDS]:
-            start, stacks, kind, source = self._open.pop(key)
-            self._close(key[0], start, timestamp_ms, stacks, key[1], kind, source)
+        for key in list(self._open):
+            copies = self._open[key]
+            for caster in [caster for caster, copy in copies.items()
+                           if copy[2] not in PLAYER_KINDS]:
+                start, stacks, kind, _seen, _firm = copies.pop(caster)
+                self._close(key[0], start, timestamp_ms, stacks, key[1], kind, caster)
+            if not copies:
+                del self._open[key]
         self._close_effects(timestamp_ms)
         self._gone.clear()
 
@@ -868,9 +1040,9 @@ class EffectTracker:
         """Effects already on *target_id* at *timestamp_ms* that had no GAINED
         line of their own: the long-term list of a PLAYER_INFO line names the
         buffs a player has as combat starts (Lucent Echoes at the pull, a
-        mythic's permanent buff). A span opens here for each id a rule
-        tracks, unless one is open; a later GAINED by a named caster takes
-        over as a refresh does, and a FADED closes it (pen_crit)."""
+        mythic's permanent buff). A loose copy opens here for each id a rule
+        tracks, unless some caster's copy is open; a later GAINED by a named
+        caster takes over (copy_change), and any FADED closes it (pen_crit)."""
         if target_kind is None:
             return
         target_id = str(target_id)
@@ -882,15 +1054,17 @@ class EffectTracker:
                     continue
                 key = (index, target_id, ability_id)
                 if key not in self._open:
-                    self._open[key] = [timestamp_ms, 1, target_kind, str(source_id or "")]
+                    self._open[key] = {str(source_id or ""): [timestamp_ms, 1, target_kind,
+                                                              timestamp_ms, False]}
 
     def _window(self, index: int, fight_start_ms: int, fight_end_ms: int) -> List[tuple]:
         """A rule's spans clipped to the fight: (start, end, stacks, target,
         kind, source), open spans running to the fight's end."""
         spans = list(self._closed.get(index, []))
-        spans.extend([start, fight_end_ms, stacks, target, kind, source]
-                     for (ri, target, _aid), (start, stacks, kind, source) in self._open.items()
-                     if ri == index)
+        for (ri, target, _aid), copies in self._open.items():
+            if ri == index:
+                spans.extend([start, fight_end_ms, stacks, target, kind, source]
+                             for source, (start, stacks, kind, _seen, _firm) in copies.items())
         clipped = [(max(s, fight_start_ms), min(e, fight_end_ms), stacks, target, kind, source)
                    for s, e, stacks, target, kind, source in spans
                    if e > fight_start_ms and s < fight_end_ms]

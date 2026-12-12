@@ -9,12 +9,18 @@ the analyzer's track_buff_timeline gate remains for tests.
 
 Interval times are raw log-relative milliseconds; snapshot_fight() clips them
 to a fight's [start, end] window and rebases them to fight-relative ms.
+
+Each caster's copy of an effect on a unit is an interval of its own, as in
+the tracked effects (issue #336): which line opens, refreshes or ends a copy
+is effect_rules.copy_change's, and a unit's death or removal, a zone change
+for hostiles and pets, and a player's death are taken as EffectTracker takes
+them.
 """
 
 from collections import defaultdict
 from typing import Callable, Dict, List, Optional
 
-from effect_rules import Interval
+from effect_rules import PLAYER_KINDS, Interval, copy_change
 
 # Effect name -> ability IDs observed in live logs. A named buff can be
 # applied by several distinct ability IDs (different sources/sets).
@@ -48,30 +54,74 @@ class BuffTimelineRecorder:
             for effect, ids in TRACKED_TIMELINE_EFFECTS.items()
             for ability_id in ids
         }
-        # (effect, target_id) -> [start_ms, source_id]
-        self._open: Dict[tuple, list] = {}
+        # (effect, target_id, ability_id) -> {source_id: [start_ms, kind, seen_ms, firm]}
+        self._open: Dict[tuple, Dict[str, list]] = {}
+        # ability id -> the longest a copy of it has lasted (copy_change)
+        self._longest: Dict[str, int] = {}
         # effect -> [[start_ms, end_ms, source_id, target_id], ...] (closed)
         self._closed: Dict[str, List[list]] = defaultdict(list)
 
     def reset(self) -> None:
         """Drop all state (a new BEGIN_LOG restarts the ms timestamp domain)."""
         self._open.clear()
+        self._longest.clear()
         self._closed.clear()
 
     def record(self, effect_type: str, ability_id: str,
-               source_id: str, target_id: str, timestamp_ms: int) -> None:
+               source_id: str, target_id: str, timestamp_ms: int,
+               target_kind: Optional[str] = None) -> None:
+        """An EFFECT_CHANGED line; *target_kind* is the engine's kind of the
+        target ('self', 'group', 'pet', 'boss', 'enemy' or None), which
+        zone_changed reads. An UPDATED with no copy open means we attached
+        mid-effect (or missed the GAINED): it opens one."""
         effect = self._id_to_effect.get(str(ability_id))
         if effect is None:
             return
-        key = (effect, str(target_id))
-        if effect_type in ("GAINED", "UPDATED"):
-            # UPDATED without an open interval means we attached mid-effect
-            # (or a stack refresh after a missed GAINED): open one now.
-            self._open.setdefault(key, [timestamp_ms, str(source_id)])
-        elif effect_type == "FADED":
-            opened = self._open.pop(key, None)
-            if opened is not None:
-                self._append(effect, opened[0], timestamp_ms, opened[1], key[1])
+        source_id = str(source_id or "")
+        key = (effect, str(target_id), str(ability_id))
+        copies = self._open.get(key, {})
+        ending, opening = copy_change(copies, effect_type, source_id, timestamp_ms,
+                                      self._longest, key[2])
+        for caster in ending:
+            self._append(effect, copies.pop(caster)[0], timestamp_ms, caster, key[1])
+        if opening == "refresh":
+            copy = copies[source_id]
+            copy[2] = timestamp_ms
+            if effect_type == "GAINED" and source_id:
+                copy[3] = True
+        elif opening is not None:
+            copies[source_id] = [timestamp_ms, target_kind, timestamp_ms, opening == "firm"]
+        if copies:
+            self._open[key] = copies
+        else:
+            self._open.pop(key, None)
+
+    def forget_unit(self, unit_id: str, timestamp_ms: int) -> None:
+        """The unit died or was removed: every copy on it ends here."""
+        unit_id = str(unit_id)
+        for key in [key for key in self._open if key[1] == unit_id]:
+            for caster, (start, _kind, _seen, _firm) in self._open.pop(key).items():
+                self._append(key[0], start, timestamp_ms, caster, unit_id)
+
+    def zone_changed(self, timestamp_ms: int) -> None:
+        """Unit ids are handed out afresh: copies on anything but a player
+        end here."""
+        for key in list(self._open):
+            copies = self._open[key]
+            for caster in [caster for caster, copy in copies.items()
+                           if copy[1] not in PLAYER_KINDS]:
+                self._append(key[0], copies.pop(caster)[0], timestamp_ms, caster, key[1])
+            if not copies:
+                del self._open[key]
+
+    def player_died(self, unit_id: str) -> None:
+        """A player died: the copies on them turn loose
+        (EffectTracker.player_died)."""
+        unit_id = str(unit_id)
+        for key, copies in self._open.items():
+            if key[1] == unit_id:
+                for copy in copies.values():
+                    copy[-1] = False
 
     def _append(self, effect: str, start: int, end: int,
                 source_id: str, target_id: str) -> None:
@@ -103,11 +153,10 @@ class BuffTimelineRecorder:
         for effect in TRACKED_TIMELINE_EFFECTS:
             rows = []
             candidates = list(self._closed.get(effect, []))
-            candidates.extend(
-                [start, fight_end_ms, source, key[1]]
-                for key, (start, source) in self._open.items()
-                if key[0] == effect
-            )
+            for key, copies in self._open.items():
+                if key[0] == effect:
+                    candidates.extend([start, fight_end_ms, source, key[1]]
+                                      for source, (start, _kind, _seen, _firm) in copies.items())
             for start, end, source_id, target_id in candidates:
                 if end <= fight_start_ms or start >= fight_end_ms:
                     continue
