@@ -316,28 +316,80 @@ class TestTracker(unittest.TestCase):
         [x] = t.snapshot(0, 2000)
         self.assertEqual(len(x["intervals"]), 1)
 
-    def test_each_span_names_who_last_applied_it(self):
-        """Issue #19: a tank's Alkosh is credited to that tank; another
-        caster's refresh starts a span of theirs, and the uptime is the
-        same as without casters."""
+    def test_each_casters_copy_is_a_span_of_its_own(self):
+        """Issue #336: two tanks' Alkosh on the boss overlap, and the first
+        one's FADED does not end the other's; each span names its caster
+        (issue #19), and the uptime is their union."""
         t = _tracker("Alkosh = 76667 on boss\n")
-        t.record("GAINED", "76667", "70", "1", 0, "boss", source_id="5")
-        t.record("UPDATED", "76667", "70", "1", 4000, "boss", source_id="5")
-        t.record("UPDATED", "76667", "70", "1", 6000, "boss", source_id="6")
-        # A line without a caster keeps the span's
-        t.record("UPDATED", "76667", "70", "1", 7000, "boss")
-        t.record("FADED", "76667", "70", "1", 10000, "boss", source_id="6")
-        names = {"5": "@tankA", "6": "@tankB", "70": "Boss"}
-        [alkosh] = t.snapshot(0, 20000, names.get)
-        self.assertEqual(alkosh["uptime_pct"], 50.0)
+        t.record("GAINED", "76667", "70", "1", 0, "boss", source_id="11")
+        t.record("GAINED", "76667", "70", "1", 2000, "boss", source_id="12")
+        t.record("FADED", "76667", "70", "1", 4000, "boss", source_id="11")
+        t.record("FADED", "76667", "70", "1", 10000, "boss", source_id="12")
+        names = {"11": "@tankA", "12": "@tankB", "70": "Boss"}
+        [alkosh] = t.snapshot(0, 10000, names.get)
+        self.assertEqual(alkosh["uptime_pct"], 100.0)
         self.assertEqual([(iv["start_ms"], iv["end_ms"], iv["source"], iv["target"])
                           for iv in alkosh["intervals"]],
-                         [(0, 6000, "@tankA", "Boss"), (6000, 10000, "@tankB", "Boss")])
+                         [(0, 4000, "@tankA", "Boss"), (2000, 10000, "@tankB", "Boss")])
         # Recorded without a caster: an empty source
         t = _tracker("X = 5 on boss\n")
         t.record("GAINED", "5", "70", "1", 0, "boss")
         [x] = t.snapshot(0, 1000)
         self.assertEqual(x["intervals"][0]["source"], "")
+
+    def test_an_update_naming_a_caster_with_no_copy_is_passed_over(self):
+        """While another caster's copy stands, an UPDATED from a caster with
+        no GAINED of their own opens nothing; with none standing it opens a
+        loose copy, which any caster's FADED ends."""
+        t = _tracker("X = 5 on boss\n")
+        t.record("GAINED", "5", "70", "1", 0, "boss", source_id="11")
+        t.record("UPDATED", "5", "70", "1", 2000, "boss", source_id="12")
+        t.record("FADED", "5", "70", "1", 4000, "boss", source_id="11")
+        t.record("UPDATED", "5", "70", "1", 5000, "boss", source_id="12")
+        t.record("GAINED", "5", "70", "1", 6000, "boss", source_id="13")
+        t.record("FADED", "5", "70", "1", 8000, "boss", source_id="13")
+        [x] = t.snapshot(0, 10000)
+        self.assertEqual([(iv["start_ms"], iv["end_ms"], iv["source"]) for iv in x["intervals"]],
+                         [(0, 4000, "11"), (5000, 8000, "12"), (6000, 8000, "13")])
+
+    def test_a_copy_unrefreshed_past_twice_the_longest_its_id_lasted_ends(self):
+        """The log can miss a copy's FADED (its unit out of the logger's
+        range). Another caster's FADED ends a copy its caster has not
+        applied or refreshed for more than twice the longest a copy of the
+        id has lasted. One applied before the fading copy but within that
+        stands: an id can last longer from one set than another."""
+        t = _tracker("Force = 61747 on group\n")
+        # 12's copy lasts 10 s and 11's, applied first, 15 s
+        t.record("GAINED", "61747", "2", "1", 0, "group", source_id="11")
+        t.record("GAINED", "61747", "2", "1", 2000, "group", source_id="12")
+        t.record("FADED", "61747", "2", "1", 12000, "group", source_id="12")
+        t.record("FADED", "61747", "2", "1", 15000, "group", source_id="11")
+        # 11's next copy, 50 s unrefreshed at 12's FADED, is past twice 15 s
+        t.record("GAINED", "61747", "2", "1", 20000, "group", source_id="11")
+        t.record("GAINED", "61747", "2", "1", 60000, "group", source_id="12")
+        t.record("FADED", "61747", "2", "1", 70000, "group", source_id="12")
+        # Refreshed 10 s before 12's FADED, 11's copy stands
+        t.record("GAINED", "61747", "2", "1", 80000, "group", source_id="11")
+        t.record("UPDATED", "61747", "2", "1", 110000, "group", source_id="11")
+        t.record("GAINED", "61747", "2", "1", 115000, "group", source_id="12")
+        t.record("FADED", "61747", "2", "1", 120000, "group", source_id="12")
+        t.record("FADED", "61747", "2", "1", 125000, "group", source_id="11")
+        [force] = t.snapshot(0, 130000)
+        self.assertEqual([(iv["start_ms"], iv["end_ms"], iv["source"]) for iv in force["intervals"]],
+                         [(0, 15000, "11"), (2000, 12000, "12"), (20000, 70000, "11"),
+                          (60000, 70000, "12"), (80000, 125000, "11"), (115000, 120000, "12")])
+
+    def test_a_faded_naming_a_caster_with_no_copy_ends_every_copy(self):
+        # Caster 0 is no caster; its FADED ends both tanks' copies
+        t = _tracker("X = 5 on boss\n")
+        t.record("GAINED", "5", "70", "1", 0, "boss", source_id="11")
+        t.record("GAINED", "5", "70", "1", 1000, "boss", source_id="12")
+        t.record("FADED", "5", "70", "1", 3000, "boss", source_id="0")
+        t.record("FADED", "5", "70", "1", 9000, "boss", source_id="12")
+        [x] = t.snapshot(0, 10000)
+        self.assertEqual([(iv["start_ms"], iv["end_ms"], iv["source"]) for iv in x["intervals"]],
+                         [(0, 3000, "11"), (1000, 3000, "12")])
+        self.assertEqual(x["uptime_pct"], 30.0)
 
     def test_another_casters_recast_within_the_gap_is_bridged_and_theirs(self):
         t = _tracker("X = 5 on boss\n")
@@ -524,6 +576,25 @@ class TestUnitsThatGo(unittest.TestCase):
         t.zone_changed(10000)
         boss, mine, pet = t.snapshot(0, 20000)
         self.assertEqual((boss["uptime_pct"], mine["uptime_pct"], pet["uptime_pct"]), (50.0, 100.0, 50.0))
+
+    def test_a_players_death_lets_any_casters_faded_end_the_copies_on_them(self):
+        """The game keeps some effects through a death and writes no FADED
+        for others: a copy on the dead player ends at the next FADED of the
+        effect on them, whoever's, until its caster's GAINED makes it sure."""
+        t = _tracker("Courage = 109966 on group\n")
+        t.record("GAINED", "109966", "2", "1", 0, "group", source_id="11")
+        t.record("GAINED", "109966", "2", "1", 1000, "group", source_id="12")
+        t.player_died("2")
+        t.record("FADED", "109966", "2", "1", 3000, "group", source_id="12")
+        t.record("GAINED", "109966", "2", "1", 5000, "group", source_id="11")
+        t.player_died("2")
+        t.record("GAINED", "109966", "2", "1", 6000, "group", source_id="11")
+        t.record("GAINED", "109966", "2", "1", 6000, "group", source_id="12")
+        t.record("FADED", "109966", "2", "1", 7000, "group", source_id="12")
+        [c] = t.snapshot(0, 10000)
+        self.assertEqual([(iv["start_ms"], iv["end_ms"], iv["source"]) for iv in c["intervals"]],
+                         [(0, 3000, "11"), (1000, 3000, "12"), (5000, 10000, "11"),
+                          (6000, 7000, "12")])
 
 
 if __name__ == '__main__':

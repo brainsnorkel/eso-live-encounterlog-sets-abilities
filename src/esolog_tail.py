@@ -1557,6 +1557,7 @@ class ESOLogAnalyzer(ListenerMixin):
                 self._enemy_last_hit.pop(entry.fields[0], None)
                 self.effect_tracker.forget_unit(entry.fields[0], entry.timestamp)
                 self.pen_crit_tracker.forget_unit(entry.fields[0], entry.timestamp)
+                self.buff_timeline_recorder.forget_unit(entry.fields[0], entry.timestamp)
                 self.group_buff_credit.forget_unit(entry.fields[0], entry.timestamp)
                 self.set_buff_recorder.forget_unit(entry.fields[0], entry.timestamp)
                 # A player followed at 0 health who left (issue #221)
@@ -2195,6 +2196,7 @@ class ESOLogAnalyzer(ListenerMixin):
             # effects on hostiles and pets end here
             self.effect_tracker.zone_changed(entry.timestamp)
             self.pen_crit_tracker.zone_changed(entry.timestamp)
+            self.buff_timeline_recorder.zone_changed(entry.timestamp)
             self.group_buff_credit.zone_changed(entry.timestamp)
             self.set_buff_recorder.zone_changed(entry.timestamp)
             self._dummy_seen = False
@@ -3448,6 +3450,7 @@ class ESOLogAnalyzer(ListenerMixin):
                     # write FADED for a corpse's (see effect_rules)
                     self.effect_tracker.forget_unit(dying_unit_id, entry.timestamp)
                     self.pen_crit_tracker.forget_unit(dying_unit_id, entry.timestamp)
+                    self.buff_timeline_recorder.forget_unit(dying_unit_id, entry.timestamp)
                     self.set_buff_recorder.forget_unit(dying_unit_id, entry.timestamp)
                     # Only track deaths of hostile monsters, not friendly pets or NPCs
                     if enemy.is_hostile:
@@ -3987,6 +3990,11 @@ class ESOLogAnalyzer(ListenerMixin):
         it joins (inside the late-death grace when END_COMBAT came between)."""
         if cause != HEALTH_CAUSE and not self._death_line_on_run(player, dying_unit_id, died_ms):
             return
+        # The effects on them run on until a FADED ends them, any caster's
+        # (EffectTracker.player_died)
+        self.effect_tracker.player_died(dying_unit_id)
+        self.pen_crit_tracker.player_died(dying_unit_id)
+        self.buff_timeline_recorder.player_died(dying_unit_id)
         route_ms = died_ms if route_ms is None else route_ms
         # First the combat that met no enemy, should it have just ended:
         # the death makes it a fight (see _note_enemy_met)
@@ -4115,14 +4123,13 @@ class ESOLogAnalyzer(ListenerMixin):
                                            entry.fields[6], entry.fields[7], entry.fields[8])
 
 
+            # What the target is, read once for the four that ask
+            target_kind = self._unit_kind(target_unit_id) if extracted is not None else None
             # The timeline strip's built-in rows
             if self.track_buff_timeline and extracted is not None:
                 self.buff_timeline_recorder.record(
                     effect_type, ability_id, source_unit_id, target_unit_id,
-                    entry.timestamp)
-
-            # What the target is, read once for the three that ask
-            target_kind = self._unit_kind(target_unit_id) if extracted is not None else None
+                    entry.timestamp, target_kind)
             # The tracked effects, every item of the uptime line: any id,
             # judged by the target's kind
             if self.effect_tracker and extracted is not None:

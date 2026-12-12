@@ -109,6 +109,59 @@ class TestRecorder(unittest.TestCase):
         snap = self.rec.snapshot_fight(0, 60_000, _names)
         self.assertEqual(len(snap['effects']['Major Slayer']), 2)
 
+    def test_each_casters_copy_is_an_interval_of_its_own(self):
+        """Issue #336: a second caster's copy is kept, and the first one's
+        FADED does not end it."""
+        self.rec.record('GAINED', '61747', '1', '2', 0)
+        self.rec.record('GAINED', '61747', '3', '2', 2_000)
+        self.rec.record('FADED', '61747', '1', '2', 4_000)
+        self.rec.record('FADED', '61747', '3', '2', 10_000)
+        snap = self.rec.snapshot_fight(0, 10_000, _names)
+        self.assertEqual([(iv['start_ms'], iv['end_ms'], iv['source'])
+                          for iv in snap['effects']['Major Force']],
+                         [(0, 4_000, '@caster'), (2_000, 10_000, 'unit 3')])
+
+    def test_a_copy_unrefreshed_past_twice_the_longest_its_id_lasted_ends(self):
+        """A copy whose FADED the log missed ends at another caster's FADED
+        once unrefreshed for more than twice the longest its id lasted."""
+        # Unit 3's copy lasts 10 s and the caster's, applied first, 15 s
+        self.rec.record('GAINED', '61747', '1', '2', 0)
+        self.rec.record('GAINED', '61747', '3', '2', 2_000)
+        self.rec.record('FADED', '61747', '3', '2', 12_000)
+        self.rec.record('FADED', '61747', '1', '2', 15_000)
+        # The caster's next, 50 s unrefreshed at unit 3's FADED, is past 30 s
+        self.rec.record('GAINED', '61747', '1', '2', 20_000)
+        self.rec.record('GAINED', '61747', '3', '2', 60_000)
+        self.rec.record('FADED', '61747', '3', '2', 70_000)
+        # Refreshed 10 s before unit 3's FADED, it stands
+        self.rec.record('GAINED', '61747', '1', '2', 80_000)
+        self.rec.record('UPDATED', '61747', '1', '2', 110_000)
+        self.rec.record('GAINED', '61747', '3', '2', 115_000)
+        self.rec.record('FADED', '61747', '3', '2', 120_000)
+        self.rec.record('FADED', '61747', '1', '2', 125_000)
+        snap = self.rec.snapshot_fight(0, 130_000, _names)
+        self.assertEqual([(iv['start_ms'], iv['end_ms'], iv['source'])
+                          for iv in snap['effects']['Major Force']],
+                         [(0, 15_000, '@caster'), (2_000, 12_000, 'unit 3'),
+                          (20_000, 70_000, '@caster'), (60_000, 70_000, 'unit 3'),
+                          (80_000, 125_000, '@caster'), (115_000, 120_000, 'unit 3')])
+
+    def test_a_unit_gone_a_zone_change_and_a_players_death(self):
+        self.rec.record('GAINED', '38254', '1', '70', 0, 'boss')
+        self.rec.record('GAINED', '38254', '1', '71', 0, 'enemy')
+        self.rec.record('GAINED', '61747', '1', '2', 0, 'group')
+        self.rec.record('GAINED', '61747', '3', '2', 1_000, 'group')
+        self.rec.forget_unit('70', 5_000)  # no FADED was written
+        # Dead, player 2's copies end at any caster's FADED
+        self.rec.player_died('2')
+        self.rec.record('FADED', '61747', '3', '2', 6_000, 'group')
+        self.rec.zone_changed(8_000)
+        snap = self.rec.snapshot_fight(0, 10_000, _names)
+        self.assertEqual([(iv['target'], iv['end_ms']) for iv in snap['effects']['Taunt']],
+                         [('Test Boss', 5_000), ('unit 71', 8_000)])
+        self.assertEqual([(iv['source'], iv['end_ms']) for iv in snap['effects']['Major Force']],
+                         [('@caster', 6_000), ('unit 3', 6_000)])
+
     def test_reset_clears_everything(self):
         self.rec.record('GAINED', '61747', '1', '2', 10_000)
         self.rec.reset()
