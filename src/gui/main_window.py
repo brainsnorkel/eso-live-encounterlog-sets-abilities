@@ -4,6 +4,7 @@ settings, manual archive, and the freshness status bar.
 """
 
 import base64
+import html
 import os
 import sys
 import weakref
@@ -574,6 +575,12 @@ class MainWindow(QMainWindow):
         right_layout.setContentsMargins(6, 6, 6, 6)
         self.banner = QLabel("")
         self.banner.setWordWrap(True)
+        self.banner.setTextFormat(Qt.RichText)
+        self.banner.setTextInteractionFlags(
+            Qt.LinksAccessibleByMouse | Qt.LinksAccessibleByKeyboard)
+        self.banner.setFocusPolicy(Qt.StrongFocus)
+        self.banner.setOpenExternalLinks(False)
+        self.banner.linkActivated.connect(self._on_review_banner_link)
         self.banner.setVisible(False)
         self.banner.setStyleSheet(
             "background: #37474f; color: #eceff1; padding: 6px; border-radius: 4px;")
@@ -2283,9 +2290,12 @@ class MainWindow(QMainWindow):
         """The Tab order: the list, the tab bar, the search (or the Find
         button standing for it), the page; set again when the search moves
         between the bar's corner and its own row, which gives it another
-        parent. The Events page's controls in its own order (gui.events_tab)."""
+        parent. The review banner's link is between the list and the bar
+        when it is visible. The Events page's controls follow in their own
+        order (gui.events_tab)."""
         bar = self.fight_tabs.tabBar()
-        QWidget.setTabOrder(self.history_list, bar)
+        QWidget.setTabOrder(self.history_list, self.banner)
+        QWidget.setTabOrder(self.banner, bar)
         QWidget.setTabOrder(bar, self.fight_views.find_button)
         QWidget.setTabOrder(self.fight_views.find_button, self.search_field)
         QWidget.setTabOrder(self.search_field, self.fight_view)
@@ -3076,9 +3086,19 @@ class MainWindow(QMainWindow):
         return Path(path).name if self._hide_names else str(path)
 
     def _review_banner_text(self) -> str:
-        """The review banner's line, the file as _shown_path shows it."""
-        return (f"Reviewing {self._shown_path(self._review_path or '')} — live monitoring "
-                f"continues in the background")
+        """The review banner's line and internal return link."""
+        # Rich text makes one space of several, and a folder's name can have them
+        path = ("<span style=\"white-space:pre-wrap\">"
+                f"{html.escape(self._shown_path(self._review_path or ''))}</span>")
+        return (f"Reviewing {path} — live monitoring continues in the background"
+                " · <a href=\"esolog:back-to-live\" "
+                "style=\"color:#99ebff;text-decoration:underline\">Back to live</a>")
+
+    def _on_review_banner_link(self, href: str):
+        """A link in the review banner; only its internal return link acts."""
+        if href == "esolog:back-to-live":
+            self._exit_review()
+            self.history_list.setFocus(Qt.OtherFocusReason)
 
     def _refresh_names(self):
         """Redraw everything that shows a player name with the current

@@ -44,6 +44,21 @@ time, so the pictures stay in step with the app:
     examples-dialog.png             the example tracking rules picker
     review-mode.png                 a log opened for review
 
+The fight list's own pictures need no log and are drawn apart, on Windows:
+
+    python scripts/capture_screenshots.py --fight-list
+
+    fight-list-light.png            made-up fights: a block past midnight, one fight selected
+    fight-list-dark.png             the same in the dark theme
+    fight-list-sticky-light.png     scrolled, the block's header pinned
+    fight-list-push-light.png       and the next block's header pushing it off
+
+They have the style of the installed app, which the offscreen platform does
+not: it draws Fusion, whose rows are half as high and whose selection is
+another, and Windows 11's style set on it comes out with blank tabs and
+washed-out text (issue #252). So they are drawn on the real platform, kept
+off the desktop by Qt.WA_DontShowOnScreen.
+
 Needs PySide6 and, on Windows, the fonts under C:\\Windows\\Fonts (the
 offscreen platform draws nothing without a font directory).
 """
@@ -58,6 +73,94 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SIZE = (1400, 880)
+
+# The fights of the fight list's own pictures, made up, block by block: boss,
+# the health a wipe left it at (None for a kill), start, length, group DPS
+LISTED = (
+    ("Sunspire", "1121", (
+        ("Yolnahkriin", None, "2026-10-21 23:31:08", 214.0, 498200.0),
+        ("Lokkestiiz", 41, "2026-10-21 23:42:37", 168.0, 471900.0),
+        ("Lokkestiiz", None, "2026-10-21 23:49:52", 237.0, 512600.0),
+        ("Nahviintaas", 63, "2026-10-22 00:03:27", 141.0, 455300.0),
+        ("Nahviintaas", None, "2026-10-22 00:09:40", 402.0, 489700.0))),
+    ("Cloudrest", "1051", (
+        ("Shade of Galenwe", None, "2026-10-23 20:14:05", 96.0, 533100.0),
+        ("Shade of Relequen", None, "2026-10-23 20:19:31", 102.0, 520800.0),
+        ("Z'Maja", 28, "2026-10-23 20:27:16", 318.0, 476500.0),
+        ("Z'Maja", None, "2026-10-23 20:36:02", 371.0, 494400.0))),
+)
+
+
+def listed_fights():
+    from fight_history import FightHistoryEntry
+    fights = []
+    for zone, zone_id, pulls in LISTED:
+        for boss, left, stamp, duration, dps in pulls:
+            entry = FightHistoryEntry()
+            entry.boss_name, entry.zone_name, entry.zone_id = boss, zone, zone_id
+            entry.difficulty, entry.is_vet = "VETERAN", True
+            entry.timestamp, entry.duration_s, entry.group_dps = stamp, duration, dps
+            entry.pull = {"outcome": "kill" if left is None else "wipe", "boss": boss,
+                          "bosses": [boss], "health_left": float(left or 0), "zone": zone_id}
+            if left is not None:  # a wipe has the marks of a death and of an issue
+                entry.deaths, entry.players = 12, [{"build_issues": [{"title": "No food"}]}]
+            fights.append(entry)
+    return fights
+
+
+def fight_list_pictures(out):
+    """The fight list's own pictures, in the installed app's look (see the
+    module)."""
+    if sys.platform != "win32":
+        sys.exit("--fight-list draws the look of the app on Windows, on Windows")
+    os.environ.pop("QT_QPA_PLATFORM", None)
+    sys.path.insert(0, str(ROOT / "src"))
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QFont
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication([])
+    app.setFont(QFont("Segoe UI", 9))
+    from gui.fight_list import FightList
+    fights = listed_fights()
+
+    def settle():
+        for _ in range(20):
+            app.processEvents()
+            time.sleep(0.02)
+
+    def scroll_to(listing, row, y):
+        """*row*'s top to *y* in the list."""
+        bar = listing.verticalScrollBar()
+        bar.setValue(bar.value() + listing.visualItemRect(listing.item(row)).top() - y)
+
+    def picture(name, height, selected, scroll=None):
+        listing = FightList()
+        listing.setAttribute(Qt.WA_DontShowOnScreen)
+        listing.set_fights(fights)
+        listing.resize(560, height)
+        listing.show()
+        settle()
+        listing.select_entry(fights[selected])
+        if scroll is not None:
+            header = listing.visualItemRect(listing.item(0)).height()
+            scroll(listing, header)
+        settle()
+        listing.grab().save(str(out / name))
+        print(f"  {name}")
+        listing.close()
+
+    app.styleHints().setColorScheme(Qt.ColorScheme.Light)
+    picture("fight-list-light.png", 420, 3)
+    # The selected fight straight under its block's pinned header
+    picture("fight-list-sticky-light.png", 180, 3, lambda listing, header:
+            scroll_to(listing, listing.row_of(fights[3]), header))
+    # The second block's header a third up the first one's
+    picture("fight-list-push-light.png", 180, 5, lambda listing, header:
+            scroll_to(listing, listing.row_of(fights[5]) - 1, header * 2 // 3))
+    app.styleHints().setColorScheme(Qt.ColorScheme.Dark)
+    settle()
+    picture("fight-list-dark.png", 420, 3)
 
 
 def main():
@@ -81,12 +184,18 @@ def main():
                              "split folder: attaching writes a session's missing split")
     parser.add_argument("--dark", action="store_true",
                         help="the dark theme (the Windows 11 style's dark palette, set by hand)")
+    parser.add_argument("--fight-list", action="store_true",
+                        help="only the fight list's own pictures, in both themes and the installed "
+                             "app's look, over made-up fights (Windows; no log is read)")
     args = parser.parse_args()
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    if args.fight_list:
+        fight_list_pictures(out)
+        return
     log = Path(args.log).resolve()
     if not log.exists():
         sys.exit(f"no such log: {log}")
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
 
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     if sys.platform == "win32":

@@ -314,9 +314,10 @@ class TestFightDeathsPage(unittest.TestCase):
                           positions_href("77", 61000), positions_href("1", 95000)])
         for time in ("0:54", "1:00", "1:01", "1:35"):
             self.assertIn(f'color:{link_color(False)}">{time}</a>', page)
-        self.assertNotIn(">Positions<", page)
+        self.assertNotIn(">Replay here<", page)
         tips = fight_deaths_tooltips(entry)
-        self.assertIn("Positions at 1:35", tips[positions_href("1", 95000)])
+        self.assertIn("Replay here", tips[positions_href("1", 95000)])
+        self.assertIn("Paused at 1:35", tips[positions_href("1", 95000)])
         self.assertFalse(any("@" in tip for href, tip in tips.items()
                              if href.startswith("esolog:positions/")))
         entry.locator = entry.locator._replace(session_epoch_ms=None)

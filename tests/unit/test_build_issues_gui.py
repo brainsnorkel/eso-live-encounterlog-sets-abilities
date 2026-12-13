@@ -634,12 +634,13 @@ class TestFightListHover(IssuesGuiTestCase):
     def test_the_mark_is_found_where_the_list_paints_it(self):
         # Paint the row with and without the mark: the first column that
         # differs is where the mark's ink starts
-        from gui.fight_render import ISSUES_LIST_CUE
         with_mark = self._list()
         without = self._list()
         row = self._flagged_row(with_mark)
-        text = with_mark.item(row).text()
-        without.item(row).setText(text[:text.index(ISSUES_LIST_CUE)])
+        entry = without.entry_at(row)
+        for player in entry.players:
+            player['build_issues'] = []
+        without.update_fight(entry)
         _app.processEvents()
         rect = with_mark.issues_mark_rect(row)
         self.assertIsNotNone(rect)
@@ -649,7 +650,10 @@ class TestFightListHover(IssuesGuiTestCase):
         first = next(x for x in range(a.width())
                      if any(a.pixel(x, y) != b.pixel(x, y)
                             for y in range(int(rect.top() * dpr), int(rect.bottom() * dpr))))
-        self.assertGreaterEqual(first / dpr, rect.left() - 1)
+        # Without the mark the separator starts a space further left, which
+        # has ink where there are no fonts: a space is a box there
+        space = with_mark.fontMetrics().horizontalAdvance(' ')
+        self.assertGreaterEqual(first / dpr, rect.left() - space - 1)
         self.assertLessEqual(first / dpr, rect.right() + 1)
 
     def test_hovering_the_mark_shows_the_hovered_fights_players(self):

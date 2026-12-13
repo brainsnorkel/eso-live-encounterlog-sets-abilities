@@ -71,7 +71,8 @@ POSITIONS_HREF = "esolog:positions/"
 # The fight header's Positions: the window at the fight's first death, that
 # player selected, else at its start (fight_moment)
 FIGHT_POSITIONS_HREF = "esolog:positions/fight"
-POSITIONS_LABEL = "Positions"
+FIGHT_REPLAY_LABEL = "Replay fight"
+DEATH_REPLAY_LABEL = "Replay here"
 # A link to the Events tab around a moment (issue #214): + the unit key of
 # the player whose death it is ('' for none), '/', and the ms into the fight
 EVENTS_HREF = "esolog:events/"
@@ -291,7 +292,7 @@ def fight_moment(entry) -> tuple[int, str | None]:
 
 
 def death_positions_tooltips(entry) -> dict[str, str]:
-    """Hover text per death's Positions link (the Deaths tab's rows and the
+    """Hover text per death's Replay here link (the Deaths tab's rows and the
     player window's recap headings: one href per death, the same on both);
     {} for a fight with no Positions links (positions_known). It names no
     player, so Hide names has nothing in it to hide."""
@@ -301,21 +302,21 @@ def death_positions_tooltips(entry) -> dict[str, str]:
     for recap in getattr(entry, "death_recaps", None) or []:
         ms = recap.get("time_ms") or 0
         tips[positions_href(recap.get("unit_id", ""), ms)] = (
-            f"<b>Positions at {_clock(ms)}</b><br><span style='font-size:85%'>"
-            f"Click to see where everyone stood as this player died</span>")
+            f"<b>{DEATH_REPLAY_LABEL}</b><br><span style='font-size:85%'>"
+            f"Paused at {_clock(ms)} into the fight, as this player died</span>")
     return tips
 
 
 def fight_positions_tooltips(entry) -> dict[str, str]:
-    """The fight header's Positions hover: where it opens (fight_moment);
+    """The fight header's Replay fight hover: where it opens (fight_moment);
     {} for a fight with no link. No player is named."""
     if not positions_known(entry):
         return {}
     ms, unit_key = fight_moment(entry)
     where = (f"at the first death, {_clock(ms)} into the fight" if unit_key is not None
              else "as the fight began")
-    return {FIGHT_POSITIONS_HREF: (f"<b>Positions</b><br><span style='font-size:85%'>"
-                                   f"Click to see where everyone stood {where}</span>")}
+    return {FIGHT_POSITIONS_HREF: (f"<b>{FIGHT_REPLAY_LABEL}</b><br>"
+                                   f"<span style='font-size:85%'>Paused {where}</span>")}
 
 
 def deaths_by_unit(entry) -> Dict[str, List[dict]]:
@@ -753,7 +754,7 @@ def _death_html(recap: dict, index: int, total: int, theme: dict, icons, e,
     if positions is not None:
         href = positions_href(recap.get("unit_id", ""), recap.get("time_ms") or 0)
         link = (f" <span style='color:{muted}'>·</span> <a href=\"{e(href, quote=True)}\" "
-                f"style=\"text-decoration:none;color:{positions}\">{POSITIONS_LABEL}</a>")
+                f"style=\"text-decoration:none;color:{positions}\">{DEATH_REPLAY_LABEL}</a>")
     # And what happened around the death, on the Events tab
     if events is not None:
         href = events_href(recap.get("time_ms") or 0, recap.get("unit_id", ""))

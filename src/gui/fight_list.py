@@ -118,10 +118,52 @@ are. Nor do the rows move under a pointer that is over the list, where a
 click may be on its way: the list goes on once the pointer has left it. A
 list at its foot stays there when it is resized, which would otherwise
 leave its end out of view, and the next result after it.
+
+A fight row's look (issues #253 and #255): the style draws a row in one
+colour and weight, so the delegate draws a fight's itself (_paint_fight),
+part by part (fight_render.summary_line_parts): the boss's name strongest,
+the outcome bold and a kill or a wipe in a colour of its own beside its
+word, the figures and the time muted. The item's text is still the whole
+line with the full date, for the search, the copy and a screen reader. The
+date is in the block's header, once, and a row draws its time alone, unless
+the block runs past midnight: then every row draws its own date and the
+header gives the first and the last. A row is as wide as what is drawn, not
+as its text, which gave a 330 px list 78 px of sideways scroll where 18 px
+of a row were out of view.
+
+The selected fight has a bar at its left edge and an outline in the link
+colour over a light tint, whether or not the list has the focus. Windows
+11's style marks it with a fill of 1.09:1 against the background (1.19:1 in
+the dark theme) and a 3 px bar, and the block's band is 1.17:1 (1.25:1), so
+the eye came to the band first (measured 2026-11-21, issue #253). The
+outline does not rely on the fill or on a hue.
+
+The pinned header (issue #254): while a block's own header is cut off at
+the top, the list draws it again at its top edge, over the rows
+(paintEvent), and the next block's header pushes it off. It is the block of
+whatever row is at the top edge, a run's result and score banner too: told
+by the topmost fight, the header went the moment the last fight did, with
+the result and the banner, 94 px, still to come. It is drawn, neither a row
+nor a widget, so no key stops at it and a screen reader does not hear the
+header twice; a click, the hand and the hover line are the header's own
+(_inert_at). Qt, bringing a row into view, does not know the header covers
+the list's top, and the Up key into the block above left the selected fight
+wholly under it, so the list scrolls on by as much (scrollTo).
 """
 
+from datetime import datetime
+
 from PySide6.QtCore import QEvent, QModelIndex, QPoint, QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QCursor, QFont, QPalette
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QCursor,
+    QFont,
+    QFontMetrics,
+    QPainter,
+    QPalette,
+    QPen,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QListWidget,
@@ -139,22 +181,28 @@ from gui.fight_render import (
     ISSUES_LIST_CUE,
     fight_issues_tooltip,
     issues_description,
+    muted_color,
     summary_line,
+    summary_line_parts,
 )
 from gui.keys import key_text
 from gui.name_mask import NameMask
+from gui.text_size import scaled_px
 from pull_outcome import run_details, run_summary, runs
 from trial_result import result_text
 
 # Item data: the fight's FightHistoryEntry (None on a header or result
 # row), the row's kind, the block's number, on a run row the run
-# (pull_outcome.runs), on a header row its block's zone id, '' for none, and
-# on a result row the path of the run's saved score banner, '' for none
+# (pull_outcome.runs), on a header row its block's zone id, '' for none, on
+# a fight row whether its block has more than one date, and its own, and on
+# a result row the path of the run's saved score banner, '' for none
 ENTRY_ROLE = Qt.UserRole
 KIND_ROLE = Qt.UserRole + 1
 BLOCK_ROLE = Qt.UserRole + 2
 RUN_ROLE = Qt.UserRole + 3
 ZONE_ROLE = Qt.UserRole + 4
+MULTI_DATE_ROLE = Qt.UserRole + 5
+DATE_ROLE = Qt.UserRole + 6
 BANNER_ROLE = Qt.UserRole + 7
 
 HEADER, FIGHT, RESULT, RUN = "header", "fight", "result", "run"
@@ -165,6 +213,28 @@ BAND_MIX = 0.07
 
 # Pixels either side of the (i) that still count as over it
 MARK_SLACK = 3
+
+# A date as a header or a row draws it, '21 Oct', whatever the system's language
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun",
+          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+# How far the selected row's background is from its own, towards the
+# theme's highlight colour
+SELECTION_TINT = 0.08
+
+# How far the row under the pointer is from its own, towards the text's
+# colour, as Windows 11's style shades it (#2d2d2d to #393939 in its dark theme)
+HOVER_TINT = 0.05
+
+# A kill's and a wipe's word, and the figures and the time, by dark theme or
+# not: each 4.5:1 or more on the list's base and on its band, selected or
+# not. The fight pane's muted grey is too dark for the dark theme's band,
+# 4.18:1, and 3.61:1 on the selected row there
+OUTCOME_COLORS = {
+    False: {"Kill": "#1b5e20", "Wipe": "#b71c1c"},
+    True: {"Kill": "#81c784", "Wipe": "#f4adad"},
+}
+QUIET_COLORS = {False: muted_color(False), True: "#bdbdbd"}
 
 # A header, run or result row's hover line, and what a screen reader hears
 # for it: a click on one opens the Instance tab (issue #196)
@@ -228,6 +298,34 @@ def band_color(base: QColor, text: QColor) -> QColor:
                   mix(base.blue(), text.blue()))
 
 
+def fight_datetime(value) -> datetime | None:
+    """Parse the fight list's local timestamp, or None for a legacy value."""
+    try:
+        return datetime.strptime(str(value), "%Y-%m-%d %H:%M:%S")  # noqa: DTZ007  local, as the engine writes it
+    except (TypeError, ValueError):
+        return None
+
+
+def _short_date(value: datetime, include_year=False) -> str:
+    text = f"{value.day} {MONTHS[value.month - 1]}"
+    return f"{text} {value.year}" if include_year else text
+
+
+def _block_header_text(entry, dates) -> str:
+    """The header of *entry*'s block with its date, 'Sunspire · Veteran ·
+    21 Oct', or its first and last; *dates* those of its fights."""
+    text = header_text(entry)
+    if not dates:
+        return text
+    first, last = min(dates), max(dates)
+    if first == last:
+        date = _short_date(first)
+    else:
+        include_year = first.year != last.year
+        date = f"{_short_date(first, include_year)}–{_short_date(last, include_year)}"
+    return f"{text} · {date}"
+
+
 def text_left(item, view) -> int:
     """Where the style starts the text of a row, *item* its option (see
     issues_mark_rect). Measured on a row of a fixed size: asked for a row's
@@ -243,9 +341,10 @@ def text_left(item, view) -> int:
 
 
 class HeaderDelegate(QStyledItemDelegate):
-    """Draws a header row with its instance's art (issue #249, see the
-    module and gui.instance_art) and leaves every other row to the style.
-    It keeps no reference to the list: the option names the widget."""
+    """Draws a header row with its instance's art (issue #249), a fight row
+    (issues #253 and #255) and a run's score banner (issue #357), see the
+    module, and leaves every other row to the style. It keeps no reference
+    to the list: the option names the widget."""
 
     @staticmethod
     def art_zone(index) -> str:
@@ -257,6 +356,13 @@ class HeaderDelegate(QStyledItemDelegate):
 
     def sizeHint(self, option, index):
         size = super().sizeHint(option, index)
+        if index.data(KIND_ROLE) == FIGHT:
+            item = QStyleOptionViewItem(option)
+            self.initStyleOption(item, index)
+            item.rect = QRect(0, 0, size.width(), size.height())
+            # As wide as what is drawn, with the room before it after it too
+            layout = self.text_layout(item, index)
+            size.setWidth(layout[-1][2].right() + 1 + layout[0][2].left())
         if self.art_zone(index):
             item = QStyleOptionViewItem(option)
             self.initStyleOption(item, index)
@@ -268,6 +374,110 @@ class HeaderDelegate(QStyledItemDelegate):
             # sideways scroll bar
             size.setWidth(size.width() - option.fontMetrics.horizontalAdvance(BANNER_CUE))
         return size
+
+    @staticmethod
+    def _fight_parts(index):
+        """What a fight row draws, as (kind, text): the parts of its text,
+        the time without its date unless the block has more than one."""
+        entry = index.data(ENTRY_ROLE)
+        if entry is None:
+            return [("plain", str(index.data(Qt.DisplayRole) or ""))]
+        multi_date = bool(index.data(MULTI_DATE_ROLE))
+        parts = summary_line_parts(entry, death_cue=True, issue_cue=True, zone=False)
+        if " · ".join(text for _, text in parts) != index.data(Qt.DisplayRole):
+            return [("plain", str(index.data(Qt.DisplayRole) or ""))]
+        shown = []
+        for kind, text in parts:
+            if kind == "timestamp":
+                stamp = fight_datetime(text)
+                if stamp is not None:
+                    time = stamp.strftime("%H:%M:%S")
+                    text = f"{_short_date(stamp)} {time}" if multi_date else time
+            shown.append((kind, text))
+        return shown
+
+    @staticmethod
+    def _part_font(font, kind):
+        part = QFont(font)
+        if kind == "boss":
+            part.setWeight(QFont.DemiBold)
+        elif kind == "outcome":
+            part.setBold(True)
+        return part
+
+    def text_layout(self, option, index):
+        """(kind, text, rect, font) for the visible row, including separators."""
+        x = text_left(option, option.widget)
+        parts = self._fight_parts(index)
+        layout = []
+        for i, (kind, text) in enumerate(parts):
+            font = self._part_font(option.font, kind)
+            width = QFontMetrics(font).horizontalAdvance(text)
+            layout.append((kind, text, QRect(x, option.rect.top(), width, option.rect.height()), font))
+            x += width
+            if i + 1 < len(parts):
+                separator = " · "
+                sep_width = option.fontMetrics.horizontalAdvance(separator)
+                layout.append(("separator", separator,
+                               QRect(x, option.rect.top(), sep_width, option.rect.height()),
+                               option.font))
+                x += sep_width
+        return layout
+
+    @staticmethod
+    def ground(option, index):
+        """What the row is drawn on: its block's band, or the list's base."""
+        brush = index.data(Qt.BackgroundRole)
+        if isinstance(brush, QBrush) and brush.style() != Qt.NoBrush:
+            return brush.color()
+        return option.palette.color(QPalette.Active, QPalette.Base)
+
+    @staticmethod
+    def _mix(base, color, amount):
+        return QColor(*(round(a * (1 - amount) + b * amount) for a, b in zip(
+            (base.red(), base.green(), base.blue()),
+            (color.red(), color.green(), color.blue()))))
+
+    def _paint_fight(self, painter, option, index):
+        item = QStyleOptionViewItem(option)
+        self.initStyleOption(item, index)
+        view = item.widget
+        palette = item.palette
+        dark = palette.color(QPalette.Base).lightness() < 128
+        selected = bool(item.state & QStyle.State_Selected)
+        row = QRect(item.rect)
+        ground = self.ground(item, index)
+
+        painter.save()
+        painter.fillRect(row, ground)
+        if item.state & QStyle.State_MouseOver and not selected:
+            painter.fillRect(row, self._mix(ground, palette.color(QPalette.Text), HOVER_TINT))
+        if selected:
+            fill = self._mix(ground, palette.color(QPalette.Highlight), SELECTION_TINT)
+            painter.fillRect(row, fill)
+            visible_left = max(row.left(), view.viewport().rect().left())
+            marker = QRect(visible_left, row.top(), scaled_px(3), row.height())
+            painter.fillRect(marker, palette.color(QPalette.Link))
+            painter.setPen(QPen(palette.color(QPalette.Link), 1))
+            painter.drawRect(row.adjusted(0, 0, -1, -1))
+        if item.state & QStyle.State_HasFocus:
+            # Just inside the outline: further in, it ran through the text in
+            # Fusion's rows, 16 px high
+            painter.setPen(QPen(palette.color(QPalette.Text), 1, Qt.DotLine))
+            painter.drawRect(row.adjusted(scaled_px(3), 1, -2, -2))
+
+        for kind, text, rect, font in self.text_layout(item, index):
+            if kind in ("detail", "timestamp", "separator"):
+                color = QColor(QUIET_COLORS[dark])
+            elif kind == "outcome" and text.startswith(("Kill", "Wipe")):
+                status = "Kill" if text.startswith("Kill") else "Wipe"
+                color = QColor(OUTCOME_COLORS[dark][status])
+            else:
+                color = palette.color(QPalette.Text)
+            painter.setFont(font)
+            painter.setPen(color)
+            painter.drawText(rect, Qt.AlignVCenter | Qt.AlignLeft | Qt.TextSingleLine, text)
+        painter.restore()
 
     def banner_rect(self, option, index):
         """Where the score banner of the result row at *index* is drawn,
@@ -316,6 +526,9 @@ class HeaderDelegate(QStyledItemDelegate):
             view.scheduleDelayedItemsLayout()
 
     def paint(self, painter, option, index):
+        if index.data(KIND_ROLE) == FIGHT:
+            self._paint_fight(painter, option, index)
+            return
         if index.data(BANNER_ROLE):
             self._paint_result(painter, option, index)
             return
@@ -377,12 +590,23 @@ class FightList(QListWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setAccessibleName("Fights")
+        self.setVerticalScrollMode(QAbstractItemView.ScrollPerPixel)
         # A header row's art (issue #249); the delegate is the list's child
         # and holds nothing of it. The art is cut to the room in view, so a
         # sideways scroll, which Qt does by moving the pixels it has, paints
         # the viewport again
         self.setItemDelegate(HeaderDelegate(self))
         self.horizontalScrollBar().valueChanged.connect(self._repaint_art)
+        self._pinned_header = None
+        self._pinned_rect = QRect()
+        # Whether a button went down on the pinned header, and the header it
+        # was then, for the left button's release
+        self._pinned_press_active = False
+        self._pinned_pressed = None
+        self._pinned_check = QTimer(self)
+        self._pinned_check.setSingleShot(True)
+        self._pinned_check.setInterval(0)
+        self._pinned_check.timeout.connect(self._refresh_pinned_header)
         # The inert row a button last went down on, for the left button's
         # release; and whether the pointer shows the hand over one (see the
         # module), for which the viewport follows the pointer with no button
@@ -404,14 +628,20 @@ class FightList(QListWidget):
         self._hand_check.setInterval(0)
         self._hand_check.timeout.connect(self._recheck_hand)
         self.verticalScrollBar().valueChanged.connect(self._check_hand_later)
+        self.verticalScrollBar().valueChanged.connect(self._check_pinned_later)
         self.model().rowsInserted.connect(self._check_hand_later)
         self.model().rowsRemoved.connect(self._check_hand_later)
+        self.model().rowsInserted.connect(self._check_pinned_later)
+        self.model().rowsRemoved.connect(self._check_pinned_later)
+        self.model().modelReset.connect(self._check_pinned_later)
         self._last_entry = None  # the newest fight, for the next one's block
         self._block = -1
         # Each block's fight rows and run rows, so a block's run rows are
         # redone without a pass over the whole list
         self._block_items: dict[int, list] = {}
         self._block_runs: dict[int, list] = {}
+        self._block_headers: dict[int, QListWidgetItem] = {}
+        self._block_dates: dict[int, dict] = {}
         self._batch = False  # set_fights: one refresh per block at the end
         # The fight history (fight_index.FightIndex, issue #170) the run
         # rows read their best earlier kill from: plain Python, no Qt, and
@@ -448,6 +678,36 @@ class FightList(QListWidget):
         self._block = -1
         self._block_items = {}
         self._block_runs = {}
+        self._block_headers = {}
+        self._block_dates = {}
+        self._pinned_header = None
+        self._pinned_rect = QRect()
+        self._pinned_pressed = None
+
+    def _track_date(self, entry, block, item):
+        """The date of *entry*, on *item*, in its block's count of them, so
+        a block's header and rows follow without a pass over the block for
+        each fight added."""
+        stamp = fight_datetime(getattr(entry, "timestamp", None))
+        date = stamp.date() if stamp is not None else None
+        before = item.data(DATE_ROLE)
+        counts = self._block_dates.setdefault(block, {})
+        several = len(counts) > 1
+        if date != before:
+            # Only then: to Qt a date is another value each time, and it laid
+            # the whole list out again at every update, 146 ms for 915 fights
+            item.setData(DATE_ROLE, date)
+            if date is not None:
+                counts[date] = counts.get(date, 0) + 1
+            if before is not None:
+                counts[before] -= 1
+                if not counts[before]:
+                    del counts[before]
+            self._block_headers[block].setText(
+                _block_header_text(self._block_items[block][0].data(ENTRY_ROLE), counts))
+        now = len(counts) > 1
+        for each in self._block_items[block] if now != several else (item,):
+            each.setData(MULTI_DATE_ROLE, now)
 
     def set_fights(self, fights):
         """Every row anew for *fights*; none is made current."""
@@ -466,14 +726,15 @@ class FightList(QListWidget):
         block and its result row when it completed a run; its row."""
         if starts_block(self._last_entry, entry):
             self._block += 1
-            self._add_row(HEADER, header_text(entry),
-                          zone=str(getattr(entry, "zone_id", "") or ""))
+            self._block_headers[self._block] = self._add_row(
+                HEADER, header_text(entry), zone=str(getattr(entry, "zone_id", "") or ""))
         self._last_entry = entry
         item = self._add_row(FIGHT, summary_line(entry, death_cue=True, issue_cue=True,
                                                  zone=False), entry)
         if getattr(entry, "trial_result", None):
             self._add_row(RESULT, result_row_text(entry), banner=banner_of(entry))
         self._block_items.setdefault(self._block, []).append(item)
+        self._track_date(entry, self._block, item)
         if not self._batch:
             # A run row above it can move down under it
             self._refresh_runs(self._block)
@@ -491,6 +752,7 @@ class FightList(QListWidget):
         block = self.item(row).data(BLOCK_ROLE)
         self.item(row).setText(summary_line(entry, death_cue=True, issue_cue=True, zone=False))
         self.item(row).setData(Qt.AccessibleDescriptionRole, issues_description(entry))
+        self._track_date(entry, block, self.item(row))
         result = getattr(entry, "trial_result", None)
         at_foot = self._at_foot()  # a run's banner can come after the next fight
         if result:
@@ -523,6 +785,8 @@ class FightList(QListWidget):
             item.setData(BANNER_ROLE, banner)
         if kind == FIGHT:
             item.setData(Qt.AccessibleDescriptionRole, issues_description(entry))
+            item.setData(MULTI_DATE_ROLE, False)
+            item.setData(DATE_ROLE, None)
         else:
             item.setFlags(Qt.NoItemFlags)
             item.setData(Qt.AccessibleDescriptionRole, INSTANCE_DESCRIPTION)
@@ -720,6 +984,8 @@ class FightList(QListWidget):
 
     def _inert_at(self, pos):
         """The header, run or result row at *pos* in the viewport, or None."""
+        if self._pinned_rect.contains(pos):
+            return self._pinned_header
         item = self.itemAt(pos)
         return item if item is not None and item.data(KIND_ROLE) != FIGHT else None
 
@@ -738,10 +1004,21 @@ class FightList(QListWidget):
         return rect is not None and rect.contains(pos)
 
     def mousePressEvent(self, event):
+        pos = event.position().toPoint()
+        self._pinned_press_active = self._pinned_rect.contains(pos)
+        if self._pinned_press_active:
+            self._pinned_pressed = (
+                self._pinned_header if event.button() == Qt.LeftButton else None
+            )
+            self._pressed = None
+            self._opened = False
+            event.accept()
+            return
+        self._pinned_pressed = None
         # The inert row the button went down on, for its release: a click of
         # its own, which no double-click follows yet
-        self._pressed = self._inert_at(event.position().toPoint())
-        self._pressed_banner = self._on_banner(self._pressed, event.position().toPoint())
+        self._pressed = self._inert_at(pos)
+        self._pressed_banner = self._on_banner(self._pressed, pos)
         self._opened = False
         super().mousePressEvent(event)
 
@@ -749,8 +1026,18 @@ class FightList(QListWidget):
         """The left button let go over the inert row it went down on: that
         row's instance, or its score banner when both were on the picture
         (see the module); neither when one was."""
-        pressed, self._pressed = self._pressed, None
         pos = event.position().toPoint()
+        if self._pinned_press_active:
+            # Qt never heard of the press (mousePressEvent)
+            pressed, self._pinned_pressed = self._pinned_pressed, None
+            self._pinned_press_active = False
+            self._opened = (pressed is not None and event.button() == Qt.LeftButton
+                            and pressed is self._pinned_header and self._pinned_rect.contains(pos))
+            event.accept()
+            if self._opened:
+                self.instance_requested.emit(self.row(pressed))
+            return
+        pressed, self._pressed = self._pressed, None
         super().mouseReleaseEvent(event)
         if (pressed is not None and event.button() == Qt.LeftButton
                 and self._inert_at(pos) is pressed
@@ -762,9 +1049,13 @@ class FightList(QListWidget):
     def mouseDoubleClickEvent(self, event):
         # The double-click a click on an inert row began is that click's
         # (see the module): it opens nothing more and selects nothing
-        if self._opened or self._inert_at(event.position().toPoint()) is not None:
+        if (self._opened or self._pinned_rect.contains(event.position().toPoint())
+                or self._inert_at(event.position().toPoint()) is not None):
             self._pressed = None
             self._opened = False
+            self._pinned_pressed = None
+            self._pinned_press_active = False
+            event.accept()
             return
         super().mouseDoubleClickEvent(event)
 
@@ -797,6 +1088,76 @@ class FightList(QListWidget):
         # The rows moved under a pointer that did not
         self._set_hand(self.viewport().mapFromGlobal(QCursor.pos()))
 
+    def _check_pinned_later(self, *_):
+        self._pinned_check.start()
+
+    def _refresh_pinned_header(self):
+        """Which header is drawn at the list's top edge, and where: that of
+        the block of the row there, while its own is cut off or out of view
+        (see the module)."""
+        width = self.viewport().width()
+        top = self.itemAt(QPoint(min(2, max(0, width - 1)), 0))
+        header = self._block_headers.get(top.data(BLOCK_ROLE)) if top is not None else None
+        rect = QRect()
+        if header is not None:
+            own = self.visualItemRect(header)
+            if own.top() < 0:
+                rect = QRect(0, 0, width, own.height())
+                following = self._block_headers.get(top.data(BLOCK_ROLE) + 1)
+                if following is not None:
+                    rect.moveTop(min(0, self.visualItemRect(following).top() - own.height()))
+            else:
+                header = None
+        changed = header is not self._pinned_header or rect != self._pinned_rect
+        self._pinned_header = header
+        self._pinned_rect = rect
+        if changed:
+            self._check_hand_later()  # it came or went under a pointer that did not move
+            self.viewport().update()
+
+    def scrollContentsBy(self, dx, dy):
+        """Qt scrolls by moving the pixels it has, the pinned header's with
+        them, so what the header was on and is on is painted again: not the
+        whole list, which took six times as long as a scroll without it."""
+        super().scrollContentsBy(dx, dy)
+        if self._pinned_rect.isValid():
+            self.viewport().update(0, 0, self.viewport().width(),
+                                   self._pinned_rect.bottom() + 1 + abs(dy))
+
+    def scrollTo(self, index, hint=QAbstractItemView.EnsureVisible):
+        """Qt's own, and a fight clear of the pinned header with it (see
+        the module), as far as the list has the height for both."""
+        super().scrollTo(index, hint)
+        item = self.itemFromIndex(index)
+        header = (self._block_headers.get(item.data(BLOCK_ROLE))
+                  if item is not None and item.data(KIND_ROLE) == FIGHT else None)
+        if header is None:
+            return
+        rect = self.visualItemRect(item)
+        room = min(self.visualItemRect(header).height(), self.viewport().height() - rect.height())
+        if rect.top() < room:
+            bar = self.verticalScrollBar()
+            bar.setValue(bar.value() + rect.top() - room)
+
+    def paintEvent(self, event):
+        """The rows, then the pinned header over them."""
+        super().paintEvent(event)
+        self._refresh_pinned_header()
+        if self._pinned_header is None or not self._pinned_rect.isValid():
+            return
+        option = QStyleOptionViewItem()
+        self.initViewItemOption(option)
+        index = self.indexFromItem(self._pinned_header)
+        option.rect = self._pinned_rect
+        delegate = self.itemDelegate()
+        delegate.initStyleOption(option, index)
+        painter = QPainter(self.viewport())
+        # The style draws nothing behind a row without a band, and the fight
+        # under the pinned header showed through it
+        painter.fillRect(self._pinned_rect, delegate.ground(option, index))
+        delegate.paint(painter, option, index)
+        painter.end()
+
     def focusInEvent(self, event):
         """Taking the focus never makes a fight current. Qt makes the first
         row current when a list with none takes the focus, unless a current
@@ -826,13 +1187,16 @@ class FightList(QListWidget):
         option = QStyleOptionViewItem()
         self.initViewItemOption(option)
         option.rect = self.visualItemRect(item)
-        self.itemDelegate().initStyleOption(option, self.indexFromItem(item))
-        style = self.style()
-        text_rect = style.subElementRect(QStyle.SE_ItemViewItemText, option, self)
-        margin = style.pixelMetric(QStyle.PM_FocusFrameHMargin, None, self) + 1
-        left = text_rect.left() + margin + option.fontMetrics.horizontalAdvance(text[:at])
-        return QRect(left, option.rect.top(),
-                     option.fontMetrics.horizontalAdvance(ISSUES_LIST_CUE), option.rect.height())
+        index = self.indexFromItem(item)
+        delegate = self.itemDelegate()
+        delegate.initStyleOption(option, index)
+        for _kind, part, rect, font in delegate.text_layout(option, index):
+            if ISSUES_LIST_CUE in part:
+                metrics = QFontMetrics(font)
+                left = rect.left() + metrics.horizontalAdvance(part[:part.index(ISSUES_LIST_CUE)])
+                return QRect(left, option.rect.top(), metrics.horizontalAdvance(ISSUES_LIST_CUE),
+                             option.rect.height())
+        return None
 
     def viewportEvent(self, event):
         """The (i)'s hover text over a fight row's mark, a run row's over
@@ -842,6 +1206,11 @@ class FightList(QListWidget):
         if event.type() != QEvent.ToolTip:
             return super().viewportEvent(event)
         pos = event.pos()
+        if self._pinned_rect.contains(pos):
+            self.current_tooltip = INSTANCE_CUE
+            QToolTip.showText(event.globalPos(), INSTANCE_CUE,
+                              self.viewport(), self._pinned_rect)
+            return True
         item = self.itemAt(pos)
         row = self.row(item) if item is not None else -1
         mark = self.issues_mark_rect(row)
@@ -902,6 +1271,7 @@ class FightList(QListWidget):
         at_foot = self._at_foot()
         banner_thumb.cache().recheck()
         self.scheduleDelayedItemsLayout()
+        self._check_pinned_later()
         self.viewport().update()
         if at_foot:
             self._show_foot()
@@ -921,6 +1291,7 @@ class FightList(QListWidget):
         # for the pointer to leave
         at_foot = self._foot_due is None and self._at_foot()
         super().resizeEvent(event)
+        self._check_pinned_later()
         # A header's art is cut to the room after its title, and a score
         # banner gets less high in a list narrower than it. Laying out a
         # 900-fight review at each step of a dragged splitter took 53 ms
