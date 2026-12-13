@@ -164,6 +164,62 @@ class TestFightListRuns(unittest.TestCase):
         self.view.set_fights(entries)
         self.assertEqual(self._texts(), live)
 
+    def test_twin_titles_and_run_rows_at_200_percent_text(self):
+        from PySide6.QtGui import QFontMetrics
+        from PySide6.QtWidgets import QStyle, QStyleOptionViewItem
+
+        from gui import text_size
+        title = "Count Ryelaz and Zilyesset"
+        before = text_size.percent()
+        try:
+            text_size.apply(200)
+            for boss in ("Count Ryelaz", "Zilyesset"):
+                pull = _pull("wipe", 54.0, boss)
+                pull.update(zone="1478|VETERAN", encounter_id="lucent-citadel-twins")
+                entry = _entry(title, pull)
+                entry.zone_name, entry.zone_id = "Lucent Citadel", "1478"
+                self.view.add_fight(entry)
+            self.view.resize(400, 240)
+            self.view.show()
+            _app.processEvents()
+            self.assertTrue(self._texts()[1].startswith(f"{title} · Wipe, Count Ryelaz 54%"))
+            self.assertTrue(self._texts()[2].startswith(f"{title} · Wipe, Zilyesset 54%"))
+            self.assertTrue(self._texts()[3].startswith(f"{title}: 2 pulls"))
+            reach = self.view.viewport().width() + self.view.horizontalScrollBar().maximum()
+            delegate = self.view.itemDelegate()
+            for row in (1, 2, 3):
+                item = self.view.item(row)
+                option = QStyleOptionViewItem()
+                delegate.initStyleOption(option, self.view.indexFromItem(item))
+                option.rect, option.widget = self.view.visualItemRect(item), self.view
+                self.assertGreaterEqual(option.rect.height(), option.fontMetrics.height())
+                # A narrow sidebar uses the existing sideways scroll, without
+                # cutting a name: the parts the list draws a fight row in,
+                # and a run row's text, which the style draws
+                if row < 3:
+                    parts = delegate.text_layout(option, self.view.indexFromItem(item))
+                    self.assertEqual(parts[0][:2], ("boss", title))
+                    for _kind, text, rect, font in parts:
+                        self.assertGreaterEqual(rect.width(),
+                                                QFontMetrics(font).horizontalAdvance(text))
+                    end = parts[-1][2].right()
+                else:
+                    text = self.view.style().subElementRect(
+                        QStyle.SE_ItemViewItemText, option, self.view)
+                    width = option.fontMetrics.horizontalAdvance(option.text)
+                    self.assertLessEqual(width, text.width())
+                    end = text.left() + width
+                self.assertLessEqual(end, option.rect.right() + 1)
+                self.assertLessEqual(end, reach)
+            self.assertGreater(self.view.horizontalScrollBar().maximum(), 0)
+            self.view.horizontalScrollBar().setValue(self.view.horizontalScrollBar().maximum())
+            _app.processEvents()
+            self.assertLessEqual(self.view.visualItemRect(self.view.item(3)).right(),
+                                 self.view.viewport().width())
+        finally:
+            self.view.hide()
+            text_size.apply(before)
+
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
 class TestPaneAndCopy(unittest.TestCase):
@@ -191,6 +247,19 @@ class TestPaneAndCopy(unittest.TestCase):
         self.assertIn("Wipe 62% · 5:10", page)
         self.assertIn("First death: @other to Grievous Pulse", page)
         self.assertIn("dead 1:32", page)
+
+    def test_combined_title_in_the_pane_and_copy_keeps_wipe_health_attributed(self):
+        from gui.fight_render import render_html, render_plain_text
+        title = "Count Ryelaz and Zilyesset"
+        pull = _pull("kill", 0.0, "Zilyesset")
+        pull.update(zone="1478|VETERAN", encounter_id="lucent-citadel-twins")
+        entry = _entry(title, pull)
+        self.assertTrue(render_plain_text(entry).startswith(f"{title} · Kill · "))
+        self.assertIn(title, render_html(entry, detailed=False))
+        self.assertNotIn("Kill (Zilyesset)", render_html(entry, detailed=False))
+        pull.update(outcome="wipe", health_left=54.0)
+        self.assertTrue(render_plain_text(entry).startswith(f"{title} · Wipe, Zilyesset 54% · "))
+        self.assertIn("Wipe, Zilyesset 54%", render_html(entry, detailed=False))
 
     def test_hide_names_draws_the_stand_in_as_the_opener_line_does(self):
         from gui.fight_render import render_html, render_plain_text

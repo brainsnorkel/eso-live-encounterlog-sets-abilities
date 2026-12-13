@@ -44,6 +44,13 @@ def _entry(start_s, outcome="kill", boss="Lord Falgravn", roster=ROSTER, version
     return entry
 
 
+def _twin_entry(start_s, boss="Count Ryelaz", zone_id="1478", **kwargs):
+    entry = _entry(start_s, boss=boss, **kwargs)
+    entry.zone_id = zone_id
+    entry.zone_name = "Lucent Citadel" if zone_id == "1478" else "Maw of Lorkhaj"
+    return entry
+
+
 class TestLine(unittest.TestCase):
 
     def test_the_line_holds_the_figures_not_the_build(self):
@@ -167,6 +174,95 @@ class TestComparison(unittest.TestCase):
         entry.group_dps = 540_000.0
         self.assertEqual(fi.comparison_text(fi.comparison(self.index, entry)),
                          "Your earlier Lord Falgravn kill: 441.0k. This pull: 540.0k")
+
+    def test_legacy_twin_history_merges_once_without_rewriting_the_file(self):
+        for offset, zone, members, title in (
+                (0, "1478", ("Count Ryelaz", "Zilyesset"), "Count Ryelaz and Zilyesset"),
+                (1000, "725", ("Vashai", "S'Kinrai"), "Vashai and S'kinrai")):
+            with self.subTest(zone=zone):
+                first = _twin_entry(offset + 100, members[0], zone, boss_dps=400_000)
+                second = _twin_entry(offset + 200, members[1], zone, boss_dps=500_000)
+                second.pull["bosses"] = list(members)
+                self._add(first, second)
+                # A revised line changes which member led this same fight.
+                first.pull.update(boss=members[1], bosses=[members[1]])
+                updated = fi.fight_line(first)
+                updated.pop("bosses")
+                self.index.add(updated)
+                written = self.index.path.read_bytes()
+                self.index.load()
+                self.assertEqual(self.index.path.read_bytes(), written)
+                for name in members:
+                    kills = self.index.kills(zone, "VETERAN", name, offset + 300)
+                    self.assertEqual([line["start_s"] for line in kills],
+                                     [offset + 100, offset + 200])
+                current = _twin_entry(offset + 300, members[0], zone)
+                found = fi.comparison(self.index, current)
+                self.assertEqual(found["boss"], title)
+                self.assertEqual(found["all"], [400_000, 500_000])
+                self.assertIn(f"Your {title} kills", fi.comparison_text(found))
+                values = fi.player_history(self.index, current, "@p0")
+                self.assertEqual(len(values), 2)
+                self.assertTrue(fi.player_history_text(current, "@p0", values).startswith(
+                    f"@p0 on {title}: "))
+                self.assertEqual(fi.run_best_kill(self.index, [[current]]), 500_000)
+
+    def test_twin_history_filters_and_ambiguous_chain_pulls(self):
+        normal = _twin_entry(250, difficulty="NORMAL")
+        other_zone = _twin_entry(260, "Zilyesset", zone_id="725")
+        wipe = _twin_entry(270, outcome="wipe")
+        tail = _twin_entry(280, "Zilyesset")
+        tail.pull["continues"] = True
+        chain = _twin_entry(150)
+        chain.pull["bosses"] = ["Count Ryelaz", "Xoryn"]
+        current = _twin_entry(300)
+        self._add(_twin_entry(100), _twin_entry(200, "Zilyesset"),
+                  normal, other_zone, wipe, tail, chain, current, _twin_entry(400))
+        self.assertEqual([line["start_s"] for line in fi.earlier_kills(self.index, current)],
+                         [100, 200])
+        current.pull["bosses"] = ["Count Ryelaz", "Xoryn"]
+        self.assertEqual([line["start_s"] for line in fi.earlier_kills(self.index, current)],
+                         [150])
+        self.assertEqual(fi.comparison(self.index, current)["boss"], "Count Ryelaz")
+
+    def test_new_identity_preserves_a_deliberate_nonmatch_and_matches_legacy_rows(self):
+        legacy = _twin_entry(100)
+        known = _twin_entry(200, "Zilyesset")
+        known.pull["encounter_id"] = "lucent-citadel-twins"
+        unknown = _twin_entry(250)
+        unknown.pull["encounter_id"] = ""
+        self._add(legacy, known, unknown)
+        self.index.load()
+        self.assertNotIn("encounter_id", self.index.lines["100.000"])
+        self.assertEqual(self.index.lines["250.000"]["encounter_id"], "")
+        current = _twin_entry(300)
+        current.pull["encounter_id"] = "lucent-citadel-twins"
+        self.assertEqual([line["start_s"] for line in fi.earlier_kills(self.index, current)],
+                         [100, 200])
+        current.pull["encounter_id"] = ""
+        self.assertEqual([line["start_s"] for line in fi.earlier_kills(self.index, current)], [250])
+        self.assertEqual(fi.comparison(self.index, current)["boss"], "Count Ryelaz")
+        # Updating a legacy line to a deliberate nonmatch moves it out of the shared key.
+        legacy.pull["encounter_id"] = ""
+        self._add(legacy)
+        current.pull["encounter_id"] = "lucent-citadel-twins"
+        self.assertEqual([line["start_s"] for line in fi.earlier_kills(self.index, current)], [200])
+
+    def test_merged_twin_history_keeps_roster_and_version_narrowing(self):
+        strangers = [f"@s{i}" for i in range(12)]
+        self._add(_twin_entry(100, roster=strangers, boss_dps=300_000),
+                  _twin_entry(200, "Zilyesset", boss_dps=400_000),
+                  _twin_entry(210, boss_dps=500_000),
+                  _twin_entry(220, "Zilyesset", boss_dps=600_000))
+        current = _twin_entry(300)
+        found = fi.comparison(self.index, current)
+        self.assertEqual(found["all"], [300_000, 400_000, 500_000, 600_000])
+        self.assertEqual(found["narrow"], [400_000, 500_000, 600_000])
+        self.assertEqual(found["label"], "with 8+ of this roster on 12.1")
+        self._add(_twin_entry(220, "Zilyesset", version="eso.live.11.3", boss_dps=600_000))
+        found = fi.comparison(self.index, current)
+        self.assertEqual(found["narrow"], [400_000, 500_000, 600_000])
+        self.assertEqual(found["label"], "with 8+ of this roster")
 
 
 class TestPlayer(unittest.TestCase):

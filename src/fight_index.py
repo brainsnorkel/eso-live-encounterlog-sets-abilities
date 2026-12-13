@@ -65,6 +65,13 @@ four):
 Anonymous players (no handle in the log) are kept without one and never
 matched. The game version is the session's own (BEGIN_LOG), so a patch
 narrows the set by itself.
+
+Known twins (issue #354, boss_encounters) share an in-memory boss key and
+comparison label. New lines also store the engine's encounter_id (empty
+for an unlisted/ambiguous fight); older lines lacking it use zone-scoped
+member-name aliases. A deliberate non-match must not be reclassified by
+the filtered names alone. The individual boss and observed bosses are
+unchanged, and the last line per fight key still counts once.
 """
 
 from __future__ import annotations
@@ -76,10 +83,11 @@ import re
 import threading
 import zipfile
 import zlib
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from statistics import median
 
+import boss_encounters
 from pull_outcome import dps_text
 
 INDEX_NAME = "fights.jsonl"
@@ -152,7 +160,7 @@ def fight_line(entry, app_version: str = "") -> dict | None:
             if p.get("is_local"):
                 local = name
     health = pull.get("health_left")
-    return {
+    line = {
         "v": FORMAT,
         "key": line_key(pull["start_s"]),
         "start_s": round(float(pull["start_s"]), 3),
@@ -180,6 +188,9 @@ def fight_line(entry, app_version: str = "") -> dict | None:
         "local": local,
         "rows": rows,
     }
+    if "encounter_id" in pull:
+        line["encounter_id"] = pull["encounter_id"]
+    return line
 
 
 def _metric(line: dict) -> float:
@@ -320,13 +331,21 @@ class FightIndex:
 
     # ---- queries ----
 
-    def kills(self, zone_id: str, difficulty: str, boss: str, before_s: float | None) -> list[dict]:
+    def kills(self, zone_id: str, difficulty: str, boss: str, before_s: float | None,
+              *, bosses: Iterable[str] = (), encounter_id: str | None = None) -> list[dict]:
         """The kills of *boss* at *difficulty* in the zone, before
         *before_s* (Unix seconds; None for every one), oldest first. A
         kill that carried on a pull the game cut in two is left out: its
-        figures are the tail's (34 such fights in 2,362 pulls)."""
+        figures are the tail's (34 such fights in 2,362 pulls). *bosses*:
+        the pull's other named bosses, so mixed encounters are not twins.
+        *encounter_id*: the engine's resolution, including '' for no match;
+        None for a legacy query resolved from names."""
+        query = {"zone_id": zone_id, "difficulty": difficulty, "boss": boss, "bosses": bosses}
+        if encounter_id is not None:
+            query["encounter_id"] = encounter_id
+        key = _boss_key(query)
         with self._lock:
-            keys = list(self._by_boss.get((str(zone_id), str(difficulty), str(boss)), ()))
+            keys = list(self._by_boss.get(key, ()))
             found = [self.lines[k] for k in keys if k in self.lines]
         found = [line for line in found if line.get("outcome") == "kill"
                  and not line.get("continues")
@@ -352,9 +371,17 @@ def _same(old: dict | None, new: dict) -> bool:
     return all(old.get(key) == new.get(key) for key in keys)
 
 
+def _encounter(zone_id: str, record: dict) -> boss_encounters.BossEncounter | None:
+    if "encounter_id" in record:
+        return boss_encounters.from_key(zone_id, str(record.get("encounter_id") or ""))
+    return boss_encounters.from_names(
+        zone_id, [str(record.get("boss") or ""), *(record.get("bosses") or ())])
+
+
 def _boss_key(line: dict) -> tuple:
-    return (str(line.get("zone_id") or ""), str(line.get("difficulty") or ""),
-            str(line.get("boss") or ""))
+    zone_id, boss = str(line.get("zone_id") or ""), str(line.get("boss") or "")
+    encounter = _encounter(zone_id, line)
+    return (zone_id, str(line.get("difficulty") or ""), encounter.key if encounter else boss)
 
 
 # --------------------------------------------------------- comparisons --
@@ -362,6 +389,13 @@ def _boss_key(line: dict) -> tuple:
 def _roster(entry) -> set[str]:
     return {str(p.get("name") or "") for p in (getattr(entry, "player_names", None) or [])
             if str(p.get("name") or "").startswith("@")}
+
+
+def _boss_name(entry) -> str:
+    pull = getattr(entry, "pull", None) or {}
+    boss = str(pull.get("boss") or "")
+    encounter = _encounter(str(getattr(entry, "zone_id", "") or ""), pull)
+    return encounter.name if encounter is not None else boss
 
 
 def earlier_kills(index: FightIndex | None, entry) -> list[dict]:
@@ -372,7 +406,8 @@ def earlier_kills(index: FightIndex | None, entry) -> list[dict]:
     if index is None or not pull or pull.get("start_s") is None:
         return []
     return index.kills(getattr(entry, "zone_id", ""), getattr(entry, "difficulty", ""),
-                       pull.get("boss") or "", float(pull["start_s"]))
+                       pull.get("boss") or "", float(pull["start_s"]),
+                       bosses=pull.get("bosses") or (), encounter_id=pull.get("encounter_id"))
 
 
 def comparison(index: FightIndex | None, entry, kills: list[dict] | None = None) -> dict | None:
@@ -396,7 +431,7 @@ def comparison(index: FightIndex | None, entry, kills: list[dict] | None = None)
     if every:
         narrow = []  # the same set as every kill: said once, with its label
     this = float(getattr(entry, "group_boss_dps", 0) or getattr(entry, "group_dps", 0) or 0)
-    return {"boss": getattr(entry, "pull", {}).get("boss") or "",
+    return {"boss": _boss_name(entry),
             "all": [_metric(line) for line in kills],
             "narrow": [_metric(line) for line in narrow],
             "label": label if (narrow or every) else "",
@@ -450,13 +485,12 @@ def player_history_text(entry, handle: str, values: list[float], names=None) -> 
     *names*: the Hide names mask."""
     if not values:
         return ""
-    pull = getattr(entry, "pull", None) or {}
     local = any(p.get("is_local") and p.get("name") == handle
                 for p in (getattr(entry, "player_names", None) or []))
     count = _COUNT_WORDS.get(len(values), f"{len(values)} kills")
     tail = f"in your last {count}" if local else f"in their last {count} with you"
     who = names.text(handle) if names is not None else handle
-    return f"{who} on {pull.get('boss') or 'this boss'}: {', '.join(fmt_dps(v) for v in values)} {tail}"
+    return f"{who} on {_boss_name(entry) or 'this boss'}: {', '.join(fmt_dps(v) for v in values)} {tail}"
 
 
 def run_best_kill(index: FightIndex | None, run) -> float | None:
@@ -466,12 +500,8 @@ def run_best_kill(index: FightIndex | None, run) -> float | None:
     if index is None or not run:
         return None
     first, last = run[0][0], run[-1][-1]
-    pull = getattr(first, "pull", None)
-    if not pull or pull.get("start_s") is None:
-        return None
     roster = _roster(last)
-    kills = index.kills(getattr(first, "zone_id", ""), getattr(first, "difficulty", ""),
-                        pull.get("boss") or "", float(pull["start_s"]))
+    kills = earlier_kills(index, first)
     figures = [_metric(line) for line in kills
                if len(roster & set(line.get("handles") or [])) >= ROSTER_MIN]
     return max(figures) if figures else None

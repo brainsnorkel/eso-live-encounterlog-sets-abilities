@@ -46,6 +46,7 @@ from player_build import (build_fields, food_ids, has_restoration_staff, is_myth
 from misfortunes import run_misfortunes
 from presence import line_replaces, present_share
 import anon_names
+import boss_encounters
 import casts
 import companions
 import fight_blocks
@@ -5151,6 +5152,9 @@ class ESOLogAnalyzer(ListenerMixin):
         # down from the last fight count only when this one carries its
         # pull on
         entry.pull = self._pull_record(enc, entry)
+        encounter = boss_encounters.from_pull(entry.pull)
+        if encounter is not None:
+            entry.boss_name = encounter.name
         carries = bool(entry.pull and entry.pull["continues"])
         if carries:
             present = {p.unit_id for p in enc.players.values()}
@@ -5175,6 +5179,9 @@ class ESOLogAnalyzer(ListenerMixin):
                    enemy.died_at is not None and enemy.died_at >= enc.start_time)
                   for unit_id, enemy in enc.enemies.items()
                   if enemy.is_boss and enc.enemy_damage.get(unit_id, 0) > 0]
+        encounter = boss_encounters.from_monsters(
+            entry.zone_id, (enc.enemies[unit_id].monster_id
+                            for unit_id, name, _damage, _died in bosses if name))
         present = [p for p in enc.players.values()
                    if (p.grouped or p.is_local)
                    and (p.left_at is None or p.left_at > enc.end_time)]
@@ -5188,7 +5195,7 @@ class ESOLogAnalyzer(ListenerMixin):
             local_dead_at_end=local is not None and local.unit_id in at_end,
             start_s=self.get_absolute_timestamp(enc.start_time),
             end_s=self.get_absolute_timestamp(enc.end_time),
-            zone=f"{self.current_zone_id}|{entry.difficulty}")
+            zone=f"{self.current_zone_id}|{entry.difficulty}", encounter=encounter)
         if pull is not None:
             pull["continues"] = pull_outcome.continues(self._last_pull, pull)
         return pull

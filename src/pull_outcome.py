@@ -137,12 +137,19 @@ the kill or the best pull, the wipes that keep ending in one band of
 WALL_BAND_PCT (WALL_MIN_WIPES or more, half of them in the band), and the
 median time between pulls; its hover adds the first death of each pull,
 the killers over the run and the players who spent longest dead.
+
+Known twins (issue #354, boss_encounters) carry an encounter_id resolved
+from monster ids before the damage-share filter. Their titles and runs
+use the same ordered pair even when only one member made that filter.
+The pull's boss and health remain per-unit; verdict rules are unchanged.
+Non-kill text names the measured unit beside its health under a combined title.
 """
 
 from collections import Counter
 from itertools import pairwise
 from statistics import median
 
+import boss_encounters
 from anon_names import is_anon, row_identity
 
 KILL, WIPE, LEFT, UNSEEN = "kill", "wipe", "left", "unseen"
@@ -523,12 +530,14 @@ def verdict(pull: dict) -> str:
 
 def pull_record(bosses, health: BossHealth, trial_done: bool, players: int,
                 dead_at_end, local_dead_at_end: bool, start_s=None, end_s=None,
-                zone: str = "", out_at_end=()) -> dict | None:
+                zone: str = "", out_at_end=(),
+                encounter: boss_encounters.BossEncounter | None = None) -> dict | None:
     """The fight's pull, or None in a fight without a named boss the
     players damaged. *bosses*: (unit id, name, damage, died) per boss unit
     the players damaged, died meaning a death line in the fight.
     *out_at_end*: those of *dead_at_end* there by their own revive alone
-    (TimeDead.out_at_end)."""
+    (TimeDead.out_at_end). *encounter*: naming identity resolved from the
+    damaged bosses' monster ids, before BOSS_SHARE filters their names."""
     named = [b for b in bosses if b[1] and b[2] > 0]
     if not named:
         return None
@@ -546,6 +555,8 @@ def pull_record(bosses, health: BossHealth, trial_done: bool, players: int,
     record = {
         "boss": main_name,
         "bosses": pull_bosses,
+        # Empty means resolved but unlisted/ambiguous, not a legacy record.
+        "encounter_id": encounter.key if encounter is not None else "",
         "health_start": pct(health.first_of(main_id)),
         "health_left": pct(last),
         "health": by_name,
@@ -693,13 +704,20 @@ def outcome_text(pull: dict | None, title: str = "") -> str:
     """'Kill', 'Wipe 62%', 'Left 84%', 'Lost sight 31%, group went on',
     'Cut 63%' for a fight the next one carries on (the pull's 'cut' and
     'went_on', mark_context); '' without a pull. The boss is named when it
-    is not the row's *title* (another unit took more damage than it)."""
+    is not the row's *title* (another unit took more damage than it).
+    Known twins omit a redundant member on kills and attribute non-kill
+    health to the member, including callers without a title."""
     if not pull:
         return ""
+    encounter = boss_encounters.from_pull(pull)
+    if encounter is not None and not title:
+        title = encounter.name
     outcome = pull.get("outcome")
     if outcome == KILL:
         word = WORDS[KILL]
         boss = pull.get("boss") or ""
+        if encounter is not None and title == encounter.name:
+            return word
         return f"{word} ({boss})" if title and boss and boss != title else word
     cut = bool(pull.get("cut"))
     word = CUT_WORD if cut else WORDS.get(outcome, "")
@@ -719,6 +737,9 @@ def _pull_of(entry):
 
 
 def _shares_boss(a: dict, b: dict) -> bool:
+    first, second = boss_encounters.from_pull(a), boss_encounters.from_pull(b)
+    if first is not None and second is not None:
+        return first == second and a.get("zone") == b.get("zone")
     return bool(set(a.get("bosses") or [a.get("boss")]) & set(b.get("bosses") or [b.get("boss")]))
 
 
@@ -753,10 +774,14 @@ def runs(entries) -> list:
 
 
 def run_name(run) -> str:
-    """The run's boss: its pulls' top boss, and the second most frequent
-    joined to it ('Lylanar and Turlassil') only when it was the top in
-    RUN_NAME_SHARE of the pulls or more: an add on top once in a long
-    run does not name it."""
+    """A known encounter's name; otherwise its pulls' top boss and the
+    second most frequent joined to it ('Lylanar and Turlassil') only when
+    it was the top in RUN_NAME_SHARE of the pulls or more: an add on top
+    once in a long run does not name it."""
+    encounter = boss_encounters.from_pull(_pull_of(run[0][-1])) if run else None
+    if encounter is not None and all(
+            boss_encounters.from_pull(_pull_of(pull[-1])) == encounter for pull in run):
+        return encounter.name
     counts = Counter(_pull_of(pull[-1]).get("boss") for pull in run)
     common = [(name, n) for name, n in counts.most_common(2) if name]
     if not common:

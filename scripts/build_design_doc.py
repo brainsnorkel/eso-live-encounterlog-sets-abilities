@@ -153,6 +153,9 @@ TOPICS = [
     ("What a boss is: the game's flag and its exceptions", [
         "src/boss_units.py",
     ]),
+    ("Names for known multi-boss encounters", [
+        "src/boss_encounters.py",
+    ]),
     ("What counts as damage", [
         "src/esolog_tail.py#What counts as damage",
     ]),

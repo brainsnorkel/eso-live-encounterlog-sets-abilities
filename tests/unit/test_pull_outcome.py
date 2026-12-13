@@ -456,6 +456,21 @@ class TestTexts(unittest.TestCase):
         self.assertEqual(po.mmss(98.9), "1:38")
         self.assertEqual(po.at_clock(102_500), "1:42")
 
+    def test_twin_kills_name_the_encounter_but_wipe_health_names_the_member(self):
+        for key, zone, names in (
+                ("lucent-citadel-twins", "1478", ("Count Ryelaz", "Zilyesset")),
+                ("maw-of-lorkhaj-twins", "725", ("Vashai", "S'kinrai"))):
+            for boss in names:
+                with self.subTest(boss=boss):
+                    title = " and ".join(names)
+                    pull = _pull(po.KILL, boss=boss, encounter_id=key, zone=f"{zone}|VETERAN")
+                    self.assertEqual(po.outcome_text(pull, title), "Kill")
+                    self.assertEqual(po.outcome_text(pull), "Kill")
+                    self.assertEqual(po.outcome_text(pull, "Another title"), f"Kill ({boss})")
+                    pull.update(outcome=po.WIPE, health_left=54.0)
+                    self.assertEqual(po.outcome_text(pull, title), f"Wipe, {boss} 54%")
+                    self.assertEqual(po.outcome_text(pull), f"Wipe, {boss} 54%")
+
     def test_a_late_end_trial_is_a_kill(self):
         pull = _pull(dead_at_end=list("abcdef"))
         self.assertEqual(pull["outcome"], po.WIPE)
@@ -464,6 +479,24 @@ class TestTexts(unittest.TestCase):
 
 
 class TestRuns(unittest.TestCase):
+
+    def test_known_twins_share_a_run_without_sharing_filtered_names(self):
+        facts = {"zone": "1478|VETERAN", "encounter_id": "lucent-citadel-twins"}
+        a = _Entry(_pull(po.UNSEEN, 63.0, boss="Count Ryelaz", end_s=100.0, **facts))
+        b = _Entry(_pull(po.WIPE, 40.0, boss="Zilyesset", start_s=112.0, end_s=200.0, **facts))
+        c = _Entry(_pull(po.KILL, 0.0, boss="Zilyesset", start_s=300.0, **facts))
+        d = _Entry(_pull(po.WIPE, 90.0, boss="Count Ryelaz", start_s=500.0, **facts))
+        self.assertFalse(po.continues(a.pull, b.pull))
+        self.assertEqual(po.pulls([a, b]), [[a], [b]])
+        runs = po.runs([a, b, c, d])
+        self.assertEqual(runs, [[[a], [b], [c]], [[d]]])
+        for run in runs:
+            self.assertEqual(po.run_name(run), "Count Ryelaz and Zilyesset")
+        po.mark_context([a, b])
+        self.assertFalse(a.pull["went_on"])
+        self.assertFalse(a.pull["cut"])
+        b.pull["zone"] = "1478|NORMAL"
+        self.assertEqual(po.runs([a, b]), [[[a]], [[b]]])
 
     def test_pulls_join_a_cut_fight_and_runs_end_at_a_kill(self):
         a = _Entry(_pull(po.UNSEEN, 63.0, end_s=100.0))

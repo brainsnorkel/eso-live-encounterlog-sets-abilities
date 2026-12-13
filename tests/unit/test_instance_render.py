@@ -172,7 +172,7 @@ class _History:
     def __init__(self, lines):
         self.lines = lines
 
-    def kills(self, zone_id, difficulty, boss, before_s):
+    def kills(self, zone_id, difficulty, boss, before_s, *, bosses=(), encounter_id=None):
         return [line for line in self.lines
                 if line["boss"] == boss and (before_s is None or line["start_s"] < before_s)]
 
@@ -208,6 +208,19 @@ class TestSections(unittest.TestCase):
         self.assertEqual(session_recap.players(night), 12)
         self.assertTrue(session_recap.recap_text(night).startswith(
             "Sunspire · Veteran · 2026-11-04 20:05 to 20:45 · 12 players"))
+
+    def test_twin_run_and_pull_labels_name_the_encounter_and_attribute_health(self):
+        title = "Count Ryelaz and Zilyesset"
+        fights = []
+        for i, boss in enumerate(("Count Ryelaz", "Zilyesset")):
+            pull = _pull("wipe", 54.0, boss, i * 200, i * 200 + 100)
+            pull.update(zone="1478|VETERAN", encounter_id="lucent-citadel-twins")
+            fights.append(_fight(title, f"2026-11-04 20:0{i}:00", 100, pull,
+                                 zone="Lucent Citadel", zone_id="1478"))
+        text = _text(self._render(fights))
+        self.assertIn(title, text)
+        self.assertIn("pull 1 (wipe, Count Ryelaz 54%)", text)
+        self.assertIn("pull 2 (wipe, Zilyesset 54%)", text)
 
     def test_the_result_and_its_banner_links(self):
         """A completed run's result, as the list's result row writes it, in a
