@@ -68,6 +68,7 @@ from PySide6.QtGui import (
 from gui.build_render import _num
 from gui.fight_render import _theme
 from gui.name_mask import NO_MASK
+from pen_crit import cap_bar, player_totals
 
 BAR_SCHEME = "capbar"
 SWATCH = "swatch"
@@ -129,6 +130,11 @@ def _hatch(painter: QPainter, rect: QRectF, step: float, weight: float) -> None:
     painter.restore()
 
 
+def fitted(width: int) -> int:
+    """The width a bar with *width* px to itself is drawn at."""
+    return max(LEAST_WIDTH, int(width) // CUT_PX * CUT_PX)
+
+
 class CapBar:
     """One section's bar: *key* 'pen' or 'crit', *figures* from
     pen_crit.cap_bar, *width* the logical pixels it may take, *base_pt* the
@@ -144,7 +150,7 @@ class CapBar:
         self.effective = float(figures["effective"])
         self.average = float(figures["average"])
         self.dark = bool(dark)
-        self.width = max(LEAST_WIDTH, int(width) // CUT_PX * CUT_PX)
+        self.width = fitted(width)
         self._base_pt = float(base_pt)
         self._target = {"boss": "the boss", "enemies": "the enemies"}.get(on, "the target")
         self._names = names or NO_MASK
@@ -385,6 +391,22 @@ class CapBar:
                              Qt.AlignLeft | Qt.AlignVCenter, text)
         painter.end()
         return image
+
+
+def cap_bars(player_pc: dict | None, fight_pc: dict | None, options: dict | None, width: int,
+             dark: bool, base_pt: float, names=None) -> dict[str, CapBar]:
+    """The bars of a player's two sections, by key ('pen', 'crit'), from the
+    fight entry's and the player's 'pen_crit' and the Settings' *options*;
+    none for a player without damage to weigh, or on an entry from before
+    the sources were kept (pen_crit.cap_bar)."""
+    totals = player_totals(player_pc, fight_pc, options)
+    bars = {}
+    for key in ("pen", "crit"):
+        figures = cap_bar(player_pc, fight_pc, totals, key)
+        if figures is not None:
+            bars[key] = CapBar(key, figures, width, dark, base_pt,
+                               on=str((fight_pc or {}).get("on") or ""), names=names)
+    return bars
 
 
 def swatch(group: str, dark: bool, px: int, dpr: float = 1.0) -> QImage | None:

@@ -80,10 +80,12 @@ from gui.build_render import (
     NO_BUILD,
     PEN_CRIT_PART,
     RESOURCES_PART,
+    bar_room,
     build_title,
     player_for,
     render_build_html,
 )
+from gui.cap_bar import cap_bars, fitted
 from gui.damage_render import damage_title, render_damage_html
 from gui.death_render import (
     SKULL,
@@ -315,6 +317,15 @@ class PlayerWindow(QDialog):
         self._redraw.setSingleShot(True)
         self._redraw.setInterval(0)
         self._redraw.timeout.connect(self._redraw_current)
+        # The Pen and crit tab's bars are drawn to its page's width. Looked
+        # at on the next turn and not as the width changes: setting a page
+        # empties it first, so its scroll bar goes and comes back, two
+        # changes of width that are none
+        self._fit_bars = QTimer(self)
+        self._fit_bars.setSingleShot(True)
+        self._fit_bars.setInterval(0)
+        self._fit_bars.timeout.connect(self._on_fit_bars)
+        self._views[PEN_CRIT_TAB].page_width_changed.connect(self._fit_bars.start)
 
         self._fit_width()
         self.resize(*self._default_size())
@@ -545,9 +556,33 @@ class PlayerWindow(QDialog):
     def _render(self, tab: str) -> None:
         view = self._views[tab]
         view.set_link_hover_color(_theme(self._dark)["link"])
+        if tab == PEN_CRIT_TAB:
+            view.set_cap_bars(self._bars(view))
         tooltips, page = self._page(tab, view)
         view.set_tooltips(tooltips)
         view.setHtml(page)
+
+    def _bars(self, view: FightView) -> dict:
+        """The Pen and crit tab's bars against the cap (gui.cap_bar), drawn
+        to the page's width."""
+        p = player_for(self._entry, self._unit_id) or {}
+        return cap_bars(p.get("pen_crit"), getattr(self._entry, "pen_crit", None), self._pen_crit_options(),
+                        bar_room(view.page_width()), self._dark, view.font().pointSizeF(), self._names)
+
+    def _pen_crit_options(self) -> dict:
+        """The Settings' assumed Champion Point rows and cap, the config's
+        own, read at each drawing (decision 10)."""
+        return (self._config.get("pen_crit") if self._config is not None else None) or {}
+
+    def _on_fit_bars(self) -> None:
+        """The Pen and crit tab has had another width: drawn again, keeping
+        its place, when its bars are not the width they should be. That is
+        also how a page drawn before the window was laid out gets its bars'
+        width. A hidden page waits: it has its width when it is shown."""
+        view = self._views[PEN_CRIT_TAB]
+        width = fitted(bar_room(view.page_width()))
+        if view.isVisible() and any(bar.width != width for bar in view.cap_bars().values()):
+            self._draw(PEN_CRIT_TAB)
 
     def _page(self, tab: str, view: FightView):
         """(hover text, HTML) of the page of *tab*."""
@@ -577,14 +612,14 @@ class PlayerWindow(QDialog):
             tooltips.update(kind_tooltips())
             part = {BUILD_TAB: BUILD_PART, PEN_CRIT_TAB: PEN_CRIT_PART,
                     RESOURCES_TAB: RESOURCES_PART}[tab]
-            # The Settings' assumed Champion Point rows and cap, the
-            # config's own, read at each drawing (decision 10)
-            options = (self._config.get("pen_crit") if self._config is not None else None) or {}
+            bars = view.cap_bars()
+            for bar in bars.values():
+                tooltips.update(bar.tooltips())
             return tooltips, render_build_html(
                 entry, unit_id, dark=dark, icons=view.icons, links=esohub_ability_url,
                 set_links=esohub_set_url, script_links=esohub_script_url, base_pt=base_pt,
-                text_color=text_color, pen_crit_options=options, names=names,
-                header=False, part=part)
+                text_color=text_color, pen_crit_options=self._pen_crit_options(), names=names,
+                header=False, part=part, bars=bars)
         if tab == DAMAGE_TAB:
             return kind_tooltips(), render_damage_html(
                 entry, unit_id, boss_only=self.boss_only.isChecked(), dark=dark,
