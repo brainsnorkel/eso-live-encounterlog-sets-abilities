@@ -1779,7 +1779,7 @@ which needs its count in perfected pieces, so it keeps them
 
 ### set_entries
 
-*[src/gui/fight_render.py:1565](../src/gui/fight_render.py#L1565)*
+*[src/gui/fight_render.py:1570](../src/gui/fight_render.py#L1570)*
 
 Design: Perfected and normal pieces on the gear line. The log gives
 a perfected set and its normal version two set ids and two names, but
@@ -2039,7 +2039,7 @@ Chance". The bundled file keeps UESP's text as it came.
 
 ### set_hovers
 
-*[src/gui/fight_render.py:1663](../src/gui/fight_render.py#L1663)*
+*[src/gui/fight_render.py:1668](../src/gui/fight_render.py#L1668)*
 
 Design: A set link's hover. What each set link of one player
 carries, by the set's name as the link shows it (a set worn in both
@@ -2064,7 +2064,7 @@ finding's set link, so all three show the same hover (issue #79).
 
 ### FightView._show_key_tip
 
-*[src/gui/fight_view.py:388](../src/gui/fight_view.py#L388)*
+*[src/gui/fight_view.py:390](../src/gui/fight_view.py#L390)*
 
 Design: Hover text from the keyboard. A link's hover text was the
 mouse's alone: Qt reports a hovered link (highlighted) and nothing
@@ -3625,7 +3625,7 @@ it has to have been hit.
 
 ### AppConfig.reload
 
-*[src/app_config.py:144](../src/app_config.py#L144)*
+*[src/app_config.py:145](../src/app_config.py#L145)*
 
 Read the file over DEFAULTS. A rules text saved before the uptime
 line's group buffs and taunt became rules (tracking.version absent,
@@ -4097,14 +4097,17 @@ on every completed run in a year of split logs (146 runs, 2026-01 to -10):
   UESP's Leaderboards page says scores are set in veteran mode only.
 - The maximum (VITALITY_MAX) is the game's starting pool, which UESP gives
   as "typically 15, 24 or 36", and the runs fit 15 for a solo arena, 24
-  for a four-player one and 36 for a trial. Measured (issue #183):
+  for a four-player one and for the three Craglorn trials, and 36 for every
+  later trial. The Craglorn 24 is read off the game's own banner
+  (2026-12-13): 22/24, 13/24 and 0/24 in three Hel Ra Citadel runs, 15/24
+  in Aetherian Archive, 0/24 in Sanctum Ophidia. Twelve logged runs of the
+  first two had 23 left at most. Measured for the arenas (issue #183):
   Maelstrom Arena 15 (11 left after the 4 deaths of a solo run, which logs
   every death), Vateshran Hollows 15 (14 left, 1 death), Dragonstar Arena
   24 (a published run's banner reads 24/24; ours kept 14 with 7 of its
   deaths logged). Blackrose Prison's 24 is from a veteran banner Chris
   saw with the Unchained achievement, 24/24: every logged run used it
-  all. Sanctum Ophidia's 36 is the trial rule alone, no run being logged.
-  A run of an id not in the table shows the points alone.
+  all. A run of an id not in the table shows the points alone.
 - success is T in every END_TRIAL: a run that fails or is abandoned writes
   none, so there is never a failed result to show. An earlier veteran
   Vateshran attempt (December 2025) has BEGIN_TRIAL and no END_TRIAL.
@@ -4230,6 +4233,30 @@ the room there is, so the viewport is painted again when its width
 changes, and the rows are laid out again when the art is turned on or off
 or the font changes (refresh_art).
 
+The score banner (issue #357, gui.banner_thumb has the design and which
+banners are not shown): the result row of a run whose banner was captured
+shows it under its words. The row keeps the banner's path (BANNER_ROLE),
+and the delegate makes it taller by the picture and draws the words as the
+style does, in the height a row always had. The picture starts where the
+row's text does and scrolls sideways with it. A click on it opens the saved
+picture (banner_requested), one beside it or on the words the instance.
+BANNER_CUE, which says there is one, is in the row's text, for a screen
+reader, and drawn only when the picture is not.
+
+The result row is under the fight it belongs to, so a list that follows
+the newest fight, scrolled just far enough to show that one, ended above
+the result: 30 px out of view at the end of a live run (measured), the
+banner with it, half a minute later. So the list goes on to the last rows
+under the newest fight (_show_foot) when it selects it (select_newest),
+when End, Page Down or Down reaches it, since the keys stop at a fight and
+never at its result, and when that fight's result or banner comes to a list
+that is at its foot: the fight current, the scroll bar at its end. A reader
+who has gone to another fight, or scrolled up at all, is left where they
+are. Nor do the rows move under a pointer that is over the list, where a
+click may be on its way: the list goes on once the pointer has left it. A
+list at its foot stays there when it is resized, which would otherwise
+leave its end out of view, and the next result after it.
+
 ## Instance art: a trial's or an arena's painting on its header and its tab
 
 ### src/gui/instance_art.py
@@ -4290,7 +4317,8 @@ file has no art, so a trial the game adds, a dungeon, a house or the open
 world shows the header it always had and no strip, with nothing reserved
 for one: only trials and arenas have a file (the maintainer's choice).
 
-Settings → Display → Instance art turns both off (display.instance_art,
+Settings → Display → Instance art and score banners turns both off, with the
+picture of a run's score banner (gui.banner_thumb; display.instance_art,
 on by default: an install with no such setting saved has the art, a new
 one and one updated from a version before it alike), and so does a system
 set to high contrast, where a picture behind a title's row is what the
@@ -4351,6 +4379,70 @@ only read.
 ```
     python scripts/extract_instance_art.py --sheet build/instance-art.png
 ```
+
+### src/gui/banner_thumb.py
+
+*[src/gui/banner_thumb.py:1](../src/gui/banner_thumb.py#L1)*
+
+The score banner in the fight list: a small picture of the banner captured
+for a run, under the run's result.
+
+Design: the score banner at the foot of a run (issue #357). A trial's or an
+arena's block opens with the instance's art on its header (gui.instance_art,
+#249) and ends at its result row; with the run's score banner captured
+(banner_capture, #167) that row shows it, so the block closes as it opened.
+It was drawn in the real window first, over an evening of four runs and the
+ten banners saved by then (2026-12-13), in six ways:
+
+- As wide as the list: three rows at 461 px, but 175 px at 930 px, which
+  left 24 of 34 fights in view.
+- In place of the result's words: the words are what a search of the eye, a
+  screen reader and high contrast go by, and say vitality as left of 36.
+- A strip on the right of the result, as the header has: at the default
+  window's 342 px the words leave no room for it.
+- 44 px high: the title reads, the score line only just.
+- **60 px high, under the words: the score line reads at a pixel ratio of 1
+  and 1.5, the picture is 320 px wide, which the default window's list just
+  holds, and it stays that size in a wide one.** Two rows of the list, once
+  a run. THUMB_LINES is what is left of it without its foot (below).
+- On the Instance tab, which has the art across its top: a second large
+  picture straight under the first, with the bosses pushed down the page.
+  The tab keeps its links to the banner.
+
+The picture is part of the result row, not a row of its own, so the list's
+rows, its keys and what a screen reader hears are what they were. A click on
+the picture opens the saved PNG, as the Score banner link does: someone who
+clicks a small picture wants the large one, and the instance, which a click
+on the words opens, is often on screen already (the UX review of #357).
+
+The foot of the saved picture is cut (KEPT): the crop leaves 0.4 of the
+banner's height under it (banner_capture.PAD_VERTICAL), 22% of the picture,
+where the top half of a line of chat or of an addon's panel showed in three
+of the six banners of the day. 14% off took all of them and no score line.
+
+Not every banner is shown (usable, thumb_size). The row then has its words
+alone, with fight_list.BANNER_CUE after them, and the links of the fight's
+result strip are still there:
+
+- With Hide names on, none: a picture's names cannot be masked, and a
+  banner can hold the frame of a target, group frames or a line of chat.
+- One whose shape is not a banner's (SHAPES): whole ones are 4.7 to 5.3
+  times as wide as high. Those saved before the crop followed the banner
+  (#289, v0.48.0) are 11 to 15 times, group frames and addons' panels
+  beside the banner, and one was of another program on another monitor
+  (#261); the files are found again by name, so they would all be back. One
+  grabbed while it was still being drawn is 2.9 times, half its words gone.
+- One whose file is in the cloud alone (CLOUD_ONLY): the folder is beside
+  the log by default, in Documents, which OneDrive often keeps, and reading
+  such a file waits for its download, on the thread that draws the window.
+  It is asked again before each reading of the picture (fitted), since a
+  file can be sent up while the app runs.
+
+What was found for a file stands until the list is built or laid out anew
+(recheck), not for one drawing: a row that grew between two layouts would be
+drawn over the one under it.
+- With Instance art and score banners off, or the system set to high
+  contrast: one switch for the pictures in the list (instance_art.enabled).
 
 ## Kill or wipe, time dead, and a boss's pulls in a row
 
@@ -4993,7 +5085,7 @@ the engine's rows (damage_kinds) stay one per id.
 
 ### healing_token_parts
 
-*[src/gui/fight_render.py:1098](../src/gui/fight_render.py#L1098)*
+*[src/gui/fight_render.py:1103](../src/gui/fight_render.py#L1103)*
 
 ('4.1k', '46%'), the healing done a second of the fight and the
 share of the group's, for a row that shows the healing token: a player
@@ -5437,7 +5529,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1792](../src/gui/main_window.py#L1792)*
+*[src/gui/main_window.py:1803](../src/gui/main_window.py#L1803)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -5965,6 +6057,34 @@ is effect_rules.copy_change's, and a unit's death or removal, a zone change
 for hostiles and pets, and a player's death are taken as EffectTracker takes
 them.
 
+Two ids for one cast (issue #358): the game writes a cast of Major Berserk or
+Major Vulnerability under an id of its own and, within 5 ms, under one the
+effect shares whoever gave it (SHARED_IDS). Over 432 logs of 2026:
+- Where nothing else keeps Major Berserk up, the shared copy's FADED comes
+  with the source's 99 times in 100. 332 times it never came, and the bar ran
+  on into later fights. The damage says the buff was over: it is 10% more
+  damage done, and the receivers' next hits were 0.945 of the ones before (110
+  such moments), as at a FADED of both (0.940, 13,970 moments). So a source's
+  FADED ends its caster's shared copy (_end_shared).
+- Not every shared copy: while another source stands, the shared id writes an
+  UPDATED at the fade, and the next hits are as large as before (1.003, 253
+  moments). That UPDATED speaks of the other source, so it opens no copy:
+  the 74 that opened so had nothing to end them.
+- Werewolf form is such a source, Major Berserk for as long as it lasts, and
+  is followed by its own id, 267420. Its shared copy is no guide: it outlasts
+  every other, so another caster's FADED ends it as a stale one, or as one a
+  death turned loose (copy_change), and a form taken while another's copy is
+  up gets no GAINED. 0.54.0 missed 19,609 s of Major Berserk, most of it so.
+- A form taken again as the last one ends is written first, and the old form's
+  FADED up to 68 ms after it. The cast numbers tell them apart, as for two
+  other sources' casts (10 fades in all), so a source's FADED ends only the
+  cast it names.
+- The two are one bar: a bar is the time a caster's effect was on a receiver,
+  under whichever of its ids (_join).
+Of 3,114 fights with Major Berserk, the row's label was over 10 points off the
+sources' own time in 961 as 0.53.0 read it, in 390 as 0.54.0 did, and in none
+this way.
+
 ### EffectTracker.record
 
 *[src/effect_rules.py:911](../src/effect_rules.py#L911)*
@@ -6226,7 +6346,7 @@ began; none in that folder did (the latest ended at 23:46).
 
 ### split_lines_html
 
-*[src/gui/fight_render.py:235](../src/gui/fight_render.py#L235)*
+*[src/gui/fight_render.py:240](../src/gui/fight_render.py#L240)*
 
 Design: the split logs beside a run (issue #194). The result strip
 of the fight that completed a run, and the Instance tab under its
@@ -6275,7 +6395,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1410](../src/gui/main_window.py#L1410)*
+*[src/gui/main_window.py:1417](../src/gui/main_window.py#L1417)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -6334,13 +6454,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3377](../src/gui/main_window.py#L3377)*
+*[src/gui/main_window.py:3502](../src/gui/main_window.py#L3502)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1231](../src/gui/main_window.py#L1231)*
+*[src/gui/main_window.py:1237](../src/gui/main_window.py#L1237)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -6364,7 +6484,8 @@ writes on its own thread and then sends fight_updated, and the
 windows read the entry without a lock, as the pane and the run rows
 do: safe while each write replaces a value, a slot or a key the
 entry was built with. So the GUI writes nothing into an entry, a
-pull, a player row or a recap (banner_path aside), and orders with
+pull, a player row or a recap (banner_path and banner_choices
+aside), and orders with
 sorted() and new dicts, never .sort() or an added key: CPython
 empties a list while it sorts it, so an engine write built from that
 list meanwhile would lose its items.
@@ -6385,13 +6506,13 @@ lacks.
 
 ### Steps after the page is laid out
 
-*[src/gui/fight_view.py:196](../src/gui/fight_view.py#L196)*
+*[src/gui/fight_view.py:198](../src/gui/fight_view.py#L198)*
 
 restore_scroll and open_at_anchor put the page where it should be now, and again in a step on the next pass of the event loop. Qt lays a page out in parts, the first in setHtml and the rest on its timer ticks after that step, and until it is done the bar's range is an estimate from the part laid out, short of the page's or past it. A scroll put back stops at the estimate, so a build window redrawn at or near its end landed up to 92 px short of where it was (97 of 940 redraws of real build pages, issue #196). So the place is held for HOLD_MS: each change of the bar's range puts the page there again, until it gets there, and the reader moving the page, with the wheel, a key, the bar, Tab or the in-fight search, ends the hold at once, so the page is never taken back from under them (release_place). The step runs on a single-shot timer the view owns, connected to the view's own method: deleted with the view, the timer never fires at a dead one, and the connection keeps nothing alive. The forms used before, QTimer.singleShot(0, ...) with a bound method (restore_scroll) or with a lambda holding the window (the build window's anchor scroll), raised "Internal C++ object already deleted" when the view was deleted first, and kept the view's Python wrapper, and the lambda the window's too, alive until then; QTimer.singleShot(0, view, method) does not raise but keeps the method, and so the wrapper, alive (all probed on PySide6 6.12.0). A new page drops the step and the hold of the one it replaces. A redraw of the page while the step is to run or the place is held, a second fight update in the same pass say, puts the page where they were to put it, not where its bar is meanwhile (keeping_place).
 
 ### FightView.keeping_place
 
-*[src/gui/fight_view.py:461](../src/gui/fight_view.py#L461)*
+*[src/gui/fight_view.py:463](../src/gui/fight_view.py#L463)*
 
 Redraw the page the reader is looking at inside the with block,
 and put it back where it was: at the bar's position, or, while the
@@ -7257,7 +7378,7 @@ the window.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2737](../src/gui/main_window.py#L2737)*
+*[src/gui/main_window.py:2756](../src/gui/main_window.py#L2756)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -7833,7 +7954,7 @@ fight view steps through to make a taunt mark pulse (issue #12).
 
 ### FightView._pulse_step
 
-*[src/gui/fight_view.py:847](../src/gui/fight_view.py#L847)*
+*[src/gui/fight_view.py:849](../src/gui/fight_view.py#L849)*
 
 Design: Taunt marks pulse. A QTextBrowser page cannot animate, but
 the document asks for an image's resource each time it paints, and
@@ -7972,7 +8093,7 @@ a strip left behind.
 
 ### FightView._show_hover_cue
 
-*[src/gui/fight_view.py:710](../src/gui/fight_view.py#L710)*
+*[src/gui/fight_view.py:712](../src/gui/fight_view.py#L712)*
 
 Design: the hover cue. Underline the hovered player name or dps
 figure in the link color; any other target, or none, clears the cue.
@@ -8104,10 +8225,12 @@ appears, cropped to the banner, as a PNG. Two things together make the capture
 whatever the client language, and the line that holds them must lie where the
 game's window is the one on top (verify_on_screen). The game's own timer text
 (trial_result.duration_text) is the fallback for a score the recognition split
-badly. Nothing is kept when no grab verifies (the game in exclusive
+badly. No banner is saved when no grab verifies (the game in exclusive
 fullscreen, alt-tabbed away, no recognition language installed, the banner
-never shown) or when the game has no window on screen; the app's diagnostic
-line says so.
+never shown, its score hidden or misread) or when the game has no window on
+screen; the app's diagnostic line says so. Grabs that did show something of
+the banner are then kept apart for the user to choose from (Chris,
+2026-12-13; banner_choices has the design).
 
 Whose window (issue #261): the score alone proved too little. ESO Log Tail
 writes the run's score and time on its own result strip (trial_result.
@@ -8221,8 +8344,9 @@ were read and whether the score or the time matched, or was read in another
 window. Of the recognised text only the
 lines holding a digit are kept in full (the stats line, the timer); other
 announcements pass through the region, so the rest is only counted (Chris,
-2026-11-01). No pictures: an unverified grab is never kept. The newest
-BANNER_LOG_BURSTS bursts are kept.
+2026-11-01), and no pictures: those a miss keeps to choose from are in a
+folder of their own (banner_choices), and the log says which grabs they are.
+The newest BANNER_LOG_BURSTS bursts are kept.
 
 Whose text the log keeps (issue #268): the part read is the game's, but a
 window lying over the game there is read with it, a browser or a chat program
@@ -8297,6 +8421,93 @@ and gui.banner_burst.frame_to_image turns it into sRGB: divide by the display's 
 brightness Windows shows SDR white at lands on white, then Qt's colour-space
 conversion from linear to sRGB. Qt's grab (QScreen.grabWindow) is the fallback
 when duplication is refused, as it is in a remote session.
+
+### src/banner_choices.py
+
+*[src/banner_choices.py:1](../src/banner_choices.py#L1)*
+
+The grabs of a missed score banner, kept for the user to choose from.
+
+Design: Choosing a banner. The capture (banner_capture, gui.banner_burst)
+saves a picture as a run's banner only when the run's exact score or time is
+read off it. In three of the ten runs its log held on 2026-12-13 the banner
+was on screen and the score was never read whole: 116058 came out as "11605"
+in three grabs, 104417 as "10441" in two, 73450 as "734!" once. Every grab was
+deleted, so nobody could see what was in the way. Chris's answer, 2026-12-13:
+keep the best candidates, let the user pick one, show why each was not good
+enough, and keep what is not chosen for seven days. The app still never claims
+that a picture it could not confirm is the banner; the user does.
+
+What a grab read is set against what the log says of the run (read_banner):
+the trial's name, the score, the time, the vitality bonus and the revives. A
+sign is what hardly occurs on screen but in the banner, and one is enough for
+the grab to be offered. With its points, by which the offers are ranked:
+
+- the trial's name in capitals on a line across the game's centre line, 4;
+- the score one digit out (a digit missing, extra or wrong), 4, or two digits
+  short and the rest unbroken ("734" of 73450), 3;
+- the time, exactly, 3;
+- the revives, exactly ("22/24"), 2;
+- the vitality bonus, exactly, when it is not 0, 2;
+- "Final Score", "Total Time" or both of "Vitality" and "Bonus", which only an
+  English client shows, 1.
+
+The time, the revives or the bonus one digit out, and one of those two words
+alone (an addon's "Set Bonus"), add a point beside a sign and are none
+themselves. Tried on the text of those ten runs, the signs came while
+the banner was showing and at no other time. Two looser rules did not pass: a
+bonus two digits out took the "100" that stood on screen for a whole burst,
+and the "+15000" of the points message. A score two digits out in any way is
+as loose: a "100" that stands on screen is so of 21050, in every grab, and the
+four pictures were then all of it. A bonus of 0 is shown as read and counts
+for nothing, since a lone 0 is anywhere.
+
+The trial's name is matched by its letters alone (title_share), since the
+recognition reads a title badly: "COMPLÜED: I-14RA CITADEL" holds 9 of the 12
+letters of Hel Ra Citadel in runs of three or more. At 70% the titles of six
+real screenshots pass (the seventh's was not read at all). It must be in
+capitals too, as the game writes it: an addon made for a trial has the trial's
+name on its panel all the run long, and was read in one of the ten runs. The
+titles came out with 12% small letters at most, and every other line that held
+a trial's name, that panel and those of 386 more screenshots, with 75% or more.
+
+pick takes the most points first, of equal ones the later, and none within
+CHOICE_GAP_S of one taken, so the pictures come from different moments: most
+runs show the banner twice, some 3 and 18 s after the end.
+
+A picture is cut about one place, so only what was read there counts: the row
+with the most points, its lines taken together, since the recognition splits a
+row into pieces that each say less than the run's time on an addon's timer.
+The title adds its points to the row it is over (banner_capture.title_lines).
+Read anywhere else it stands against the row, and is taken when the row does
+not show more: it says where the banner is, and an exact time alone does not.
+
+The crop (choice_band) is a confirmed banner's where it can be. But part of
+the row was not read, so the row's extent is not known from its text: the band
+reaches at least HALF_WIDTH row heights to each side of the game's centre line
+(the row ends 502 px from it in pictures whose row is 25 to 27 px high), up by
+TITLE_ABOVE of them when no title was read, and down by ROW_BELOW of the
+title's heights when the title alone was. The row's height is that of the
+shortest line that showed something of the banner: a row read in one piece
+comes out 35 to 39 px high, and a group frame's number on the same row is 15.
+On seven real banners at 3840x2160 the band held the whole banner whether the
+row and title, the left piece, the right piece or the title alone was read,
+1,080 to 1,986 px wide, where a confirmed one's is 1,020 to 1,088.
+
+Only lines read wholly in the game's window are judged (the burst's rule for
+banner.log, issue #268), and the picture is cut clear of every other window.
+
+On disk (store, find, expire) a run's pictures are a folder of their own in
+banner-choices, beside banner.log: not in the banner folder, which can be a
+synced or shared one, since nobody has said yet that these are to be kept. The
+folder is named as the run's banner file would be, so a run is matched to its
+pictures as it is to its banner, after a restart and in a reviewed log. The
+list of its pictures (choices.json) is written last, and a folder without one
+is not offered. Nothing is renamed: Windows refuses that to a folder while a
+virus scanner or a backup has a new picture in it open, and every picture of
+the run was lost with it.
+They can show other players' names, so what is not chosen, and what is past
+CHOICE_DAYS, is deleted outright, not moved to the Recycle Bin.
 
 ### src/game_window.py
 
@@ -8464,9 +8675,16 @@ whose banner lost nothing but padding to a window before one that lost more,
 then one whose title was read before one without, then the most complete
 (banner_capture.more_complete), and the UI thread saves that part of its PNG
 under the run's name in the banner folder. A burst that runs out with nothing
-verified, or with no game window found, ends with nothing kept, and the
-reasons the thread noted (no duplication, a lost monitor, the score read
-outside the game's window) go into the status-bar line. Every outcome, a
+verified, or with no game window found, or whose recognition dies, saves no
+banner, and the reasons the thread noted (no duplication, a lost monitor, the score read
+outside the game's window) go into the status-bar line. Its best grabs are
+then kept for the user to choose from (banner_choices has the design): each
+grab that did not verify is asked what it read of the run, of the lines read
+wholly in the game's window alone (_Worker._offer, by the stricter rule of
+banner.log, since what a line says is shown beside its picture), and one with
+a sign of the banner is an offer, its picture cut clear of other windows as a
+verified one's is, and no offer at all when a window lies over the line it is
+cropped about. Every outcome, a
 cancelled burst's too, is written to banner.log with the game's window as
 last found and a line per grab (banner_capture.burst_log_text); a recognised
 line's text goes in only when the line was read in the game's window or the
@@ -8475,3 +8693,19 @@ app's own, with no other window over any part of its box
 The thread holds frames, images, paths and text, never a widget, so nothing of
 Qt's widgets is touched off the UI thread (the rule of issue #18); the burst
 deletes itself after it reports.
+
+### src/gui/banner_choice_dialog.py
+
+*[src/gui/banner_choice_dialog.py:1](../src/gui/banner_choice_dialog.py#L1)*
+
+The window in which a run's score banner is chosen from the grabs of a
+capture that confirmed none (banner_choices has the design).
+
+Each picture is shown with when it was taken, why it was not confirmed, and
+what it read of the run against what the log says, so that the choice rests on
+the picture and what keeps getting in the way can be seen. The window only
+asks: picked and none_of_these say what was answered, and the main window
+saves and deletes. Closing it any other way leaves the pictures for later.
+
+Decide later is the button that Enter presses when the window opens, so that
+a key meant for the game cannot choose a picture or delete them.
