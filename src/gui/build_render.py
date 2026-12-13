@@ -117,7 +117,7 @@ PEN_CRIT_NOTE = ("After LunaCairu's PenCrit Calc sheet and the Hyperioxes calcul
                  "skinnycheeks.gg recommends; debuffs valued as Combat Metrics (Solinur) values them; "
                  "passive and set texts from UESP (CC-BY-SA). Assumed rows are Champion Point stars "
                  "the log cannot show, chosen in Settings. Effective figures weigh each second's "
-                 "debuffs by this player's damage that second, as Combat Metrics weighs each hit; a "
+                 "buffs and debuffs by this player's damage that second, as Combat Metrics weighs each hit; a "
                  "two-bar total reads front / back, and the effective figure uses the front bar.")
 # Type: an armor piece's weight, a weapon's or shield's kind
 COLUMNS = (("Slot", 9, "left"), ("Type", 12, "left"), ("Set", 23, "left"),
@@ -723,9 +723,9 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
     """The Penetration and Critical damage sections (pen_crit): the player's
     own rows and the assumed Champion Point rows, the fight's debuffs on
     the boss (uptime, value, casters) and the buffs on the player, then the
-    totals: own, with every debuff at full uptime, and effective (each
-    second of the player's damage capped, as Combat Metrics caps each
-    hit), against the cap. The effective line is the conclusion, so it
+    totals: own, with every buff and debuff at full uptime, and effective
+    (each second of the player's damage capped, as Combat Metrics caps
+    each hit), against the cap. The effective line is the conclusion, so it
     sits in a framed row of its own with a 3 px bar at its left edge
     (issue #143): a box rather than an underline, because the app's one
     underline is the hover cue on a clickable name or figure; a table
@@ -854,7 +854,7 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
     if eff_pen.get("damage"):
         pen_effective = (f"<b>Effective {_num(eff_pen['effective'])} of {_num(cap)}</b> over this player's damage, "
                          f"{eff_pen['over_pct']:.0f}% of it dealt over the cap")
-    elif not (pen_buffs or pen_debuffs):
+    else:
         pen_totals.append(f"<span style='color:{muted}'>{NO_DAMAGE_MEASURED}</span>")
     kind = group.get("kind") or ("instanced" if instanced else "overland")
     if group.get("dummy"):
@@ -890,7 +890,7 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
     if eff_crit.get("damage"):
         crit_effective = (f"<b>Effective {_num(eff_crit['effective'], True)} of {_num(crit_cap, True)}</b> "
                           f"over this player's damage, {eff_crit['over_pct']:.0f}% of it dealt over the cap")
-    elif not (crit_buffs or crit_debuffs):
+    else:
         crit_totals.append(f"<span style='color:{muted}'>{NO_DAMAGE_MEASURED}</span>")
     crit_cap_text = f"cap {_num(crit_cap, True)}" + (" with Above and Beyond" if crit_cap != CRIT_CAP else "")
     crit_table = table(CRIT_TITLE, crit_cap_text, 3, crit_body, crit_totals, crit_effective)

@@ -215,6 +215,13 @@ those fights counting it raised the effective penetration of a player who
 dealt damage by a median of 576 and a mean of 1,086, and by nothing for
 16%, whom the debuffs had already brought to the cap; in 28 boss fights of
 smaller groups (7 logs), with fewer debuffs, by a median of 2,819.
+
+The log writes the buff's end, so its time comes from the log and not from
+its 20 s. A late or missing end line leaves it standing until the buff next
+ends on that player or they leave (effect_rules), and its uptime reads
+high. That is rare: against a count that never lets it outlast its
+duration, 2 of 4,424 readings (a player in a fight, 53 veteran logs) were
+off by more than a point, both high, the larger by 10.
 """
 
 import math

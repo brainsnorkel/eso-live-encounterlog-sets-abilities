@@ -1017,15 +1017,15 @@ class TestRender(unittest.TestCase):
             self.assertNotIn("background-color", "".join(
                 re.findall(r"<td colspan='3' style='(border-style:solid;[^']*)'>", html)))
 
-    def _with_buffs(self, buffs, debuffs=()):
+    def _with_buffs(self, buffs, debuffs=(), **figures):
         """The Penetration and the Critical damage tables of a player with
-        *buffs*, under *debuffs*."""
+        *buffs*, under *debuffs*; *figures* replace others of theirs."""
         import copy
 
         from gui.build_render import render_build_html
         entry = copy.deepcopy(self.entry)
         entry.pen_crit = dict(entry.pen_crit, debuffs=list(debuffs))
-        entry.players[0]["pen_crit"] = dict(entry.players[0]["pen_crit"], buffs=list(buffs))
+        entry.players[0]["pen_crit"] = dict(entry.players[0]["pen_crit"], buffs=list(buffs), **figures)
         html = render_build_html(entry, entry.players[0]["unit_id"], part="pen_crit")
         pen, crit = html.split("Critical damage", 1)
         return pen, crit
@@ -1068,6 +1068,22 @@ class TestRender(unittest.TestCase):
         html = render_build_html(entry, "1")
         self.assertIn(NO_DAMAGE_MEASURED, html)
         self.assertNotIn("border-left-width:3px", html)
+
+    def test_no_damage_measured_is_said_whatever_the_group_gave(self):
+        # The fight's effects are listed and there is nothing to weigh them
+        # by, so there is no effective figure: both tables say why
+        from gui.build_render import NO_DAMAGE_MEASURED
+        breach = {"name": "Major Breach", "pen": 5948, "crit": 0, "uptime_pct": 90, "casters": []}
+        brittle = {"name": "Minor Brittle", "pen": 0, "crit": 10, "uptime_pct": 90, "casters": []}
+        exploitation = {"name": "Exploitation", "pen": 2974, "uptime_pct": 52}
+        force = {"name": "Major Force", "crit": 20, "uptime_pct": 40}
+        for buffs, debuffs in (([exploitation, force], []), ([], [breach, brittle])):
+            with self.subTest(buffs=buffs, debuffs=debuffs):
+                for table in self._with_buffs(buffs, debuffs, pen_hist=[], crit_hist=[]):
+                    self.assertIn("at full uptime", table)
+                    self.assertIn(NO_DAMAGE_MEASURED, table)
+        for table in self._with_buffs([exploitation, force], [breach, brittle]):
+            self.assertNotIn(NO_DAMAGE_MEASURED, table)
 
     def test_an_old_entry_without_the_fields_renders(self):
         import copy
