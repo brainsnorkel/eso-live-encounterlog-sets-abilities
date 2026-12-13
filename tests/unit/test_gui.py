@@ -786,6 +786,71 @@ class TestMainWindowStates(GuiTestCase):
         finally:
             win.close()
 
+    def _skip_from_open_notes(self, win, meanwhile):
+        """The notes of 9.9.9 opened, *meanwhile* run as a check would while
+        they are open, and their skip link clicked."""
+        from gui.update_popup import SKIP_HREF, UpdateNotesPopup
+        win._on_update_available(self._update_info())
+        win._show_update_notes()
+        _app.processEvents()
+        popup = next(w for w in _app.topLevelWidgets() if isinstance(w, UpdateNotesPopup))
+        self.assertIn('9.9.9', popup.heading.text())
+        meanwhile()
+        popup._on_link(SKIP_HREF)
+        _app.processEvents()
+
+    def test_the_skip_link_skips_the_version_its_notes_are_of(self):
+        """Issue #395: 9.9.10 is found while the notes of 9.9.9 are open. The
+        reader has declined 9.9.9 and not seen a word about 9.9.10, which
+        stays on offer."""
+        from unittest.mock import patch
+        win = self._window()
+        try:
+            with patch('gui.main_window.HAS_INSTALLER', True):
+                self._skip_from_open_notes(
+                    win, lambda: win._on_update_available(self._update_info('9.9.10')))
+            self.assertEqual(self.config.get('update.skip_version'), '9.9.9')
+            self.assertTrue(win.update_action.isVisible())
+            self.assertEqual(win.update_button.text(), 'Update to 9.9.10')
+            self.assertIn('9.9.10 available', win.windowTitle())
+        finally:
+            win.close()
+
+    def test_a_version_withdrawn_while_its_notes_are_open_can_be_skipped(self):
+        """Nothing is on offer any more, and the choice is still kept: the
+        release may be published again."""
+        win = self._window()
+        try:
+            self._skip_from_open_notes(win, win._on_update_gone)
+            self.assertEqual(self.config.get('update.skip_version'), '9.9.9')
+            self.assertFalse(win.update_action.isVisible())
+        finally:
+            win.close()
+
+    def test_an_archives_bar_comes_back_after_a_download_ends(self):
+        """Issue #395: the two share the bar. A download beside an archive
+        turns it into a busy bar, then hides it when it ends."""
+        from engine_events import ArchiveEvent
+        win = self._window()
+        try:
+            download = win.update_poller.download_progress
+            win._on_archive_event(ArchiveEvent(kind='started', total_bytes=100))
+            download.emit('Downloading x.exe', 0, 0)
+            download.emit('Downloading x.exe', 1, 1)
+            win._on_archive_event(ArchiveEvent(kind='progress', done_bytes=50, total_bytes=100))
+            self.assertTrue(win.progress_bar.isVisibleTo(win))
+            self.assertEqual((win.progress_bar.value(), win.progress_bar.maximum()), (500, 1000))
+            # With its words, which the download's had replaced
+            self.assertEqual(win.statusBar().currentMessage(), 'Archiving Encounter.log…')
+            # Another message is left its time
+            win.statusBar().showMessage('Fight copied', 4000)
+            win._on_archive_event(ArchiveEvent(kind='progress', done_bytes=60, total_bytes=100))
+            self.assertEqual(win.statusBar().currentMessage(), 'Fight copied')
+            win._on_archive_event(ArchiveEvent(kind='completed', archive_path=Path('C:/x/y.zip')))
+            self.assertFalse(win.progress_bar.isVisibleTo(win))
+        finally:
+            win.close()
+
     def test_update_settings_start_and_stop_the_poller(self):
         from unittest.mock import patch
 
