@@ -181,6 +181,7 @@ TOPICS = [
     ("A trial's result, and the fight list in blocks by instance", [
         "src/trial_result.py",
         "src/gui/fight_list.py",
+        "src/gui/fight_columns.py",
     ]),
     ("Instance art: a trial's or an arena's painting on its header and its tab", [
         "src/gui/instance_art.py",

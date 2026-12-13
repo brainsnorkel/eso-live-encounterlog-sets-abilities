@@ -353,7 +353,9 @@ class TestRowsOpenTheInstance(InstanceTabTestCase):
             hand = viewport.cursor().shape() == Qt.PointingHandCursor
             self.assertEqual(hand, row != YANDIR, row)
         for row in (HEADER, RESULT_ROW, OTHER_HEADER):
-            self.assertEqual(hover(row), INSTANCE_CUE)
+            # Under the result's own line, where the list is too narrow for it
+            self.assertEqual(hover(row).removeprefix(f"{lst.item(RESULT_ROW).text()}\n"),
+                             INSTANCE_CUE)
             self.assertEqual(lst.item(row).data(Qt.AccessibleDescriptionRole), INSTANCE_DESCRIPTION)
         run = lst.item(RUN).data(RUN_ROLE)
         self.assertEqual(hover(RUN), f"{run_tooltip(run)}\n{INSTANCE_CUE}")
