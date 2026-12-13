@@ -15,10 +15,12 @@ appears, cropped to the banner, as a PNG. Two things together make the capture
 whatever the client language, and the line that holds them must lie where the
 game's window is the one on top (verify_on_screen). The game's own timer text
 (trial_result.duration_text) is the fallback for a score the recognition split
-badly. Nothing is kept when no grab verifies (the game in exclusive
+badly. No banner is saved when no grab verifies (the game in exclusive
 fullscreen, alt-tabbed away, no recognition language installed, the banner
-never shown) or when the game has no window on screen; the app's diagnostic
-line says so.
+never shown, its score hidden or misread) or when the game has no window on
+screen; the app's diagnostic line says so. Grabs that did show something of
+the banner are then kept apart for the user to choose from (Chris,
+2026-12-13; banner_choices has the design).
 
 Whose window (issue #261): the score alone proved too little. ESO Log Tail
 writes the run's score and time on its own result strip (trial_result.
@@ -132,8 +134,9 @@ were read and whether the score or the time matched, or was read in another
 window. Of the recognised text only the
 lines holding a digit are kept in full (the stats line, the timer); other
 announcements pass through the region, so the rest is only counted (Chris,
-2026-11-01). No pictures: an unverified grab is never kept. The newest
-BANNER_LOG_BURSTS bursts are kept.
+2026-11-01), and no pictures: those a miss keeps to choose from are in a
+folder of their own (banner_choices), and the log says which grabs they are.
+The newest BANNER_LOG_BURSTS bursts are kept.
 
 Whose text the log keeps (issue #268): the part read is the game's, but a
 window lying over the game there is read with it, a browser or a chat program
@@ -214,6 +217,7 @@ from __future__ import annotations
 import datetime as _dt
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -259,11 +263,14 @@ __all__ = [
     "long_path",
     "matches",
     "more_complete",
+    "number_tokens",
     "ocr_available",
     "parse_ocr_output",
     "probe_points",
     "read_in",
+    "reason",
     "region_rect",
+    "row_indices",
     "tidy_burst_log",
     "title_lines",
     "title_place",
@@ -345,6 +352,7 @@ class BannerTarget:
     ended_epoch: float
     trial_id: int = 0
     vitality: int | None = None
+    vitality_max: int | None = None
 
     @classmethod
     def from_result(cls, result, fallback_epoch: float | None = None) -> BannerTarget | None:
@@ -365,6 +373,7 @@ class BannerTarget:
             ended_epoch=float(ended),
             trial_id=int(result.get("trial_id") or 0),
             vitality=result.get("vitality"),
+            vitality_max=result.get("vitality_max"),
         )
 
     @classmethod
@@ -436,6 +445,15 @@ def banner_file_name(name: str, is_vet: bool, score: int, ended_epoch: float) ->
     return f"{clean} {'Veteran' if is_vet else 'Normal'} {score} {when}.png"
 
 
+def reason(exc: OSError) -> str:
+    """Why a banner could not be written, without the path that str(exc)
+    gives: the folder names the Windows user, and this is said in the status
+    bar under Hide names and in banner.log, which goes on public issues."""
+    if isinstance(exc, shutil.SameFileError):
+        return "it is the banner's own file"
+    return exc.strerror or str(exc)
+
+
 def existing_banner(folder: Path | None, target: BannerTarget) -> Path | None:
     """The banner already saved for *target* in *folder*, if any (the history
     is rebuilt from the log at every start, so the link is found again by
@@ -455,7 +473,7 @@ _DIGIT_GAP = re.compile(r"(?<=\d)[ ,.](?=\d{3}\b)")
 _TIME_TOKEN = re.compile(r"\d{1,2}:\d{2}(?::\d{2})?")
 
 
-def _number_tokens(text: str) -> list[str]:
+def number_tokens(text: str) -> list[str]:
     """The numbers in *text*, with the spaces, commas and points the
     recognition puts between digit groups removed ('253 117' -> '253117')."""
     return re.findall(r"\d+", _DIGIT_GAP.sub("", text))
@@ -467,7 +485,7 @@ def matches(lines: Sequence[OcrLine], target: BannerTarget) -> list[tuple[int, s
     number on the line, or ('time') the run's timer text on a line that also
     carries a word."""
     score = str(target.score)
-    found = [(i, "score") for i, line in enumerate(lines) if score in _number_tokens(line.text)]
+    found = [(i, "score") for i, line in enumerate(lines) if score in number_tokens(line.text)]
     timer = target.time_text
     found += [(i, "time") for i, line in enumerate(lines)
               if timer in _TIME_TOKEN.findall(line.text) and re.search(r"[A-Za-z]{3,}", line.text)]
@@ -541,7 +559,7 @@ def _above(lines: Sequence[OcrLine], stats_index: int) -> list[int]:
             if i != stats_index and line.bottom <= stats.y and stats.y - line.bottom <= reach]
 
 
-def _row_indices(lines: Sequence[OcrLine], stats_index: int) -> list[int]:
+def row_indices(lines: Sequence[OcrLine], stats_index: int) -> list[int]:
     """The lines on the stats line's row, itself included: those whose
     vertical middle lies within its box (the recognition can split a row)."""
     stats = lines[stats_index]
@@ -553,7 +571,7 @@ def lines_around(lines: Sequence[OcrLine], stats_index: int) -> list[int]:
     *stats_index*, whatever they are, itself included: its row and the
     title's place above it. The burst asks whose window each lies in, and
     banner_lines then says which of the game's own are the banner's."""
-    return sorted({*_row_indices(lines, stats_index), *_above(lines, stats_index)})
+    return sorted({*row_indices(lines, stats_index), *_above(lines, stats_index)})
 
 
 def _far(line: OcrLine, centre_x: int) -> int:
@@ -589,7 +607,7 @@ def _row_left(lines: Sequence[OcrLine], stats_index: int) -> list[int]:
     begins came all the way from the chat's own left edge."""
     stats = lines[stats_index]
     start, gap, longest, taken = stats.x, stats.h * ROW_GAP, stats.h * ROW_PIECE, []
-    left = sorted((i for i in _row_indices(lines, stats_index) if lines[i].x < stats.x),
+    left = sorted((i for i in row_indices(lines, stats_index) if lines[i].x < stats.x),
                   key=lambda i: lines[i].right, reverse=True)
     for i in left:
         if start - lines[i].right > gap or lines[i].w > longest:
@@ -614,7 +632,7 @@ def _row(lines: Sequence[OcrLine], stats_index: int, centre_x: int) -> list[int]
     led = _row_left(lines, stats_index)
     own = _slack(max(_far(lines[i], centre_x) for i in (stats_index, *led)))
     room = max(own, int(_across(lines, stats_index, centre_x) * ROW_OVER_TITLE))
-    return [i for i in _row_indices(lines, stats_index) if _within(lines[i], centre_x, room)]
+    return [i for i in row_indices(lines, stats_index) if _within(lines[i], centre_x, room)]
 
 
 def _reach(lines: Sequence[OcrLine], stats_index: int, centre_x: int) -> int:
@@ -731,8 +749,8 @@ def title_place(band: tuple[int, int, int, int], stats_top: int, stats_height: i
 
 
 def _stats_row(lines: Sequence[OcrLine], stats_index: int) -> list[OcrLine]:
-    """The lines on the stats line's row (_row_indices)."""
-    return [lines[i] for i in _row_indices(lines, stats_index)]
+    """The lines on the stats line's row (row_indices)."""
+    return [lines[i] for i in row_indices(lines, stats_index)]
 
 
 def completeness(lines: Sequence[OcrLine], stats_index: int, target: BannerTarget) -> tuple[bool, int, int]:
@@ -741,7 +759,7 @@ def completeness(lines: Sequence[OcrLine], stats_index: int, target: BannerTarge
     the row reaches (the banner is drawn in and out from the left), and the
     row's height, the slack more_complete allows."""
     row = _stats_row(lines, stats_index)
-    tokens = [token for line in row for token in _number_tokens(line.text)]
+    tokens = [token for line in row for token in number_tokens(line.text)]
     score = str(target.score)
     if score in tokens:
         tokens.remove(score)
@@ -831,7 +849,8 @@ def _clock(epoch: float, with_date: bool = False) -> str:
 
 
 def burst_log_text(target: BannerTarget, acted_epoch: float, seconds: float, outcome: str,
-                   grabs: Sequence[GrabRecord], kept: int | None = None, window: str = "") -> str:
+                   grabs: Sequence[GrabRecord], kept: int | None = None, window: str = "",
+                   offered: Sequence[int] = ()) -> str:
     """One burst's block for banner.log: a '=== ' header naming the run,
     when END_TRIAL was written and when the app acted on it, *window* (the
     game's window as found, or that none was; left out when empty), the
@@ -842,7 +861,8 @@ def burst_log_text(target: BannerTarget, acted_epoch: float, seconds: float, out
     while the windows over the game were changing, are counted too (issue
     #268). The header ends with BANNER_LOG_MARK, by which append_burst_log
     knows the block as this version's. *kept* is the index in *grabs* of
-    the grab saved."""
+    the grab saved, *offered* those of the grabs kept to choose from
+    (banner_choices)."""
     vet = " vet" if target.is_vet else ""
     late = acted_epoch - target.ended_epoch
     out = [(f"=== {_clock(target.ended_epoch, with_date=True)} {target.name}{vet}:"
@@ -868,6 +888,8 @@ def burst_log_text(target: BannerTarget, acted_epoch: float, seconds: float, out
             verdict += f" ({grab.elsewhere})"
         if i == kept:
             verdict += ", kept"
+        if i in offered:
+            verdict += ", offered to choose from"
         if grab.match and grab.cover:
             verdict += (", part of the banner under another window" if i != kept
                         else ", cut to the part no other window covered" if grab.cover == COVER_CUT

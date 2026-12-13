@@ -508,6 +508,20 @@ class TestLinks(InstanceTabTestCase):
         win._show_banner("copy")
         self.assertEqual(win.statusBar().currentMessage(), "The score banner file is gone")
 
+    def test_the_link_to_choose_acts_on_the_instances_result(self):
+        from unittest.mock import patch
+
+        from gui.fight_render import BANNER_HREF
+        fights = _session()
+        fights[3].banner_choices = object()
+        win = self._window(*fights)
+        win.history_list.select_entry(fights[1])
+        win.fight_tabs.setCurrentWidget(win.instance_view)
+        self._settle()
+        with patch.object(win, "_choose_banner") as chosen:
+            self._activate(win, f"{BANNER_HREF}choose")
+        self.assertIs(chosen.call_args.args[0], fights[3])
+
 
 class TestRedraws(InstanceTabTestCase):
 

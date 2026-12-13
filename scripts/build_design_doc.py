@@ -303,9 +303,11 @@ TOPICS = [
     ]),
     ("The trial score banner", [
         "src/banner_capture.py",
+        "src/banner_choices.py",
         "src/game_window.py",
         "src/desktop_duplication.py",
         "src/gui/banner_burst.py",
+        "src/gui/banner_choice_dialog.py",
     ]),
 ]
 
