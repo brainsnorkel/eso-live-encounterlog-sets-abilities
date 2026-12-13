@@ -49,7 +49,7 @@ GROUP_PAGES = {
     "Death recaps": "Fights", "Companions": "Fights",
     "Penetration and critical damage": "Fights",
     "Fight history": "History", "Score banner": "History",
-    "Display": "Display", "Privacy": "Display",
+    "Display": "Display", "Player icons": "Display", "Privacy": "Display",
     "Per-encounter split files": "Files and splits",
     "Automatic log archiving": "Files and splits",
 }

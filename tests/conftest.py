@@ -119,6 +119,19 @@ def guarded_logs(read_in, archive_in):
     guard.fail_if_refused()
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _no_real_addons():
+    """No test finds the addons of the game installed on this machine: the
+    Documents folder the players' icons are looked for under is none (issue
+    #384). A test of the icons names a folder of its own. With the real one,
+    a page in a test would show icons on one machine and none on another."""
+    player_icons = _importable("gui.player_icons")
+    with pytest.MonkeyPatch.context() as patch:
+        if player_icons is not None:
+            patch.setattr(player_icons, "documents", lambda: "")
+        yield
+
+
 def temporary_folders(tmp_path_factory) -> list:
     """Where the tests keep files of their own: the system's temporary
     folder (tempfile) and pytest's (tmp_path), which --basetemp or

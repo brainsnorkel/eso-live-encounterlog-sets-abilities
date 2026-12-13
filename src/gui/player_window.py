@@ -60,7 +60,7 @@ fight kept while the fight is in the list. It stores no lambda on a child.
 """
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
-from PySide6.QtGui import QGuiApplication, QPalette, QShortcut
+from PySide6.QtGui import QGuiApplication, QPalette, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -75,6 +75,7 @@ from PySide6.QtWidgets import (
 
 from ability_icons import esohub_ability_url, esohub_script_url, esohub_set_url
 from action_rows import player_row
+from gui import player_icons
 from gui.build_render import (
     BUILD_PART,
     NO_BUILD,
@@ -196,6 +197,57 @@ def _player_name(entry, unit_id, names) -> str:
     return names.text(str(recaps[0].get("name") or "")) if recaps else ""
 
 
+class PlayerFace(QLabel):
+    """The player's own icon (gui.player_icons) after the picker, as tall
+    as it: the window's face on every tab, beside the buttons that page
+    through the group. Not there at all for a player without one. The
+    picker says the name, so a screen reader is told nothing of it."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._face = None
+        self._frame = -1
+        self._clock = QTimer(self)
+        self._clock.setInterval(player_icons.PERIOD_MS)
+        self._clock.timeout.connect(self._step)
+        self.setVisible(False)
+
+    def show_player(self, name, names, dark: bool, side: int) -> None:
+        self._face = player_icons.face(name, names, side, dark)
+        self._frame = -1
+        if self._face is None:
+            self.clear()
+        else:
+            self._draw()
+        self.setVisible(self._face is not None)
+        self._run()
+
+    def _draw(self) -> None:
+        frame = player_icons.frame_now(self._face)
+        if frame != self._frame:
+            self._frame = frame
+            self.setPixmap(QPixmap.fromImage(
+                player_icons.image(self._face, self.devicePixelRatioF(), frame)))
+
+    def _step(self) -> None:
+        if self._face is not None and not self.window().isMinimized():
+            self._draw()
+
+    def _run(self) -> None:
+        if self.isVisible() and self._face is not None and self._face.moves:
+            self._clock.start()
+        else:
+            self._clock.stop()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._run()
+
+    def hideEvent(self, event) -> None:
+        super().hideEvent(event)
+        self._run()
+
+
 class PlayerWindow(QDialog):
     """See the module notes."""
 
@@ -244,11 +296,13 @@ class PlayerWindow(QDialog):
         self.next_player.setAccessibleName("Next player")
         self.next_player.setToolTip(f"Next player ({key_text('Ctrl+Down')})")
         self.next_player.clicked.connect(self._next_player)
+        self.face = PlayerFace()
         self.boss_only = QCheckBox(BOSS_ONLY_LABEL)
         self.boss_only.toggled.connect(self._on_boss_only)
         players.addWidget(self.previous_player)
         players.addWidget(self.picker)
         players.addWidget(self.next_player)
+        players.addWidget(self.face)
         players.addStretch(1)
         players.addWidget(self.boss_only)
         layout.addLayout(players)
@@ -487,6 +541,8 @@ class PlayerWindow(QDialog):
         self.picker.setAccessibleDescription(line)
         for view in self._views.values():
             view.set_accessible_lead(line)
+        self.face.show_player(_player_name(entry, self._unit_id, NO_MASK), self._names, self._dark,
+                              self.picker.sizeHint().height())
         self._fill_boss_only()
         self._fill_actions()
         self._fill_title()
