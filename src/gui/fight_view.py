@@ -58,7 +58,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QTextBrowser, QTextEdit, QToolTip
 
-from gui import instance_art
+from gui import instance_art, player_icons
 from gui.activity_render import activity_action_from_href, review_index_from_href
 from gui.cap_bar import BAR_SCHEME, CapBar, bar_image
 from gui.death_render import (
@@ -97,6 +97,7 @@ def set_reduce_motion(on: bool) -> None:
     stops at its plain phase and no new pulse starts."""
     global _reduce_motion
     _reduce_motion = bool(on)
+    player_icons.set_still(on)
     if _reduce_motion:
         for view in list(_views):
             view._still()
@@ -255,6 +256,14 @@ class FightView(QTextBrowser):
         self._art_zone = ""
         self._next_art = ""
         _views.add(self)
+        # The players' icons on the page, by their addresses, and the frame
+        # each moving one was last drawn at (_icons_step)
+        self._faces: dict[str, player_icons.Face] = {}
+        self._frames: dict[str, int] = {}
+        self._icons_at: int | None = None  # where in the text the first one is
+        self._icons_clock = QTimer(self)
+        self._icons_clock.setInterval(player_icons.PERIOD_MS)
+        self._icons_clock.timeout.connect(self._icons_step)
         # What a screen reader is given in place of the images (see above),
         # after a lead line of the window's (set_accessible_lead)
         self._accessible_lead = ""
@@ -316,10 +325,18 @@ class FightView(QTextBrowser):
         self._left_link = None
         # The art asked for this page, or none (see the module)
         self._art_zone, self._next_art = self._next_art, ""
+        # Read off the page: a picture _icons_step gave the last page is
+        # kept by Qt, so loadResource is not asked for it again
+        self._faces = player_icons.faces_in(text)
+        self._frames = {}
+        self._icons_at = None
         super().setHtml(text)
+        self._run_icons()
 
     def clear(self) -> None:
         self._art_zone = self._next_art = ""  # an empty page has no art
+        self._faces = {}
+        self._run_icons()
         super().clear()
 
     def set_art(self, zone) -> None:
@@ -833,6 +850,10 @@ class FightView(QTextBrowser):
             image = _glyph(name, self.devicePixelRatioF())
             if image is not None:
                 return image
+        if resource_type == QTextDocument.ImageResource and name.scheme() == player_icons.SCHEME:
+            face = player_icons.face_at(name.toString())
+            if face is not None:
+                return player_icons.image(face, self.devicePixelRatioF())
         if resource_type == QTextDocument.ImageResource and name.scheme() == MASK_SCHEME:
             # A hidden player name: the pixelated stand-in (gui.name_mask)
             # in this view's font family and at its device pixel ratio
@@ -917,6 +938,73 @@ class FightView(QTextBrowser):
             if image is not None:
                 document.addResource(QTextDocument.ImageResource, url, image)
         self.viewport().update()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._run_icons()
+
+    def hideEvent(self, event) -> None:
+        super().hideEvent(event)
+        self._run_icons()
+
+    def _run_icons(self) -> None:
+        """The icons' clock runs while the view is shown and its page has
+        one that moves."""
+        if self.isVisible() and any(face.moves for face in self._faces.values()):
+            if not self._icons_clock.isActive():
+                self._icons_clock.start()
+        else:
+            self._icons_clock.stop()
+
+    def icons_strip(self) -> QRect:
+        """The column of the players' icons, in the viewport, from its top
+        to its bottom; empty without one."""
+        if self._icons_at is None:
+            self._icons_at = self._first_icon()
+        if self._icons_at < 0:
+            return QRect()
+        cursor = QTextCursor(self.document())
+        cursor.setPosition(self._icons_at)
+        side = max(face.side for face in self._faces.values())
+        return QRect(self.cursorRect(cursor).left() - 1, 0, side + 3, self.viewport().height())
+
+    def _first_icon(self) -> int:
+        """The place in the text of the page's first player's icon, -1
+        without one."""
+        block = self.document().begin()
+        while self._faces and block.isValid():
+            it = block.begin()
+            while not it.atEnd():
+                fmt = it.fragment().charFormat()
+                if fmt.isImageFormat() and fmt.toImageFormat().name() in self._faces:
+                    return it.fragment().position()
+                it += 1
+            block = block.next()
+        return -1
+
+    def _icons_step(self) -> None:
+        """Design: Players' icons move on a page. As the taunt marks do
+        (_pulse_step): each moving icon whose frame is not the one last
+        drawn is given to the document again and painted, with no layout.
+        The icons are one column, so that strip is all that is painted,
+        and nothing is while no frame changed or the window is
+        minimised. Three moving icons in a table of twelve cost about 1%
+        of a core while the page is on screen (0.3 to 0.9 ms a step)."""
+        if self.window().isMinimized():
+            return
+        changed = False
+        for address, face in self._faces.items():
+            if not face.moves:
+                continue
+            frame = player_icons.frame_now(face)
+            if frame != self._frames.get(address):
+                self._frames[address] = frame
+                self.document().addResource(
+                    QTextDocument.ImageResource, QUrl(address),
+                    player_icons.image(face, self.devicePixelRatioF(), frame))
+                changed = True
+        if changed:
+            self.viewport().update(self.icons_strip())
 
     def _on_highlighted(self, url) -> None:
         key = url.toString() if isinstance(url, QUrl) else str(url)
