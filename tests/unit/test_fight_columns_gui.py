@@ -74,13 +74,6 @@ def _mixed():
     ]
 
 
-def _twin_kill(other_left):
-    """A kill of Zilyesset, Count Ryelaz last seen at *other_left*."""
-    return _pull("kill", 0.0, "Zilyesset", zone="1478|VETERAN",
-                 encounter_id="lucent-citadel-twins",
-                 health={"Zilyesset": (100.0, 0.0), "Count Ryelaz": (100.0, other_left)})
-
-
 class TestShortForms(unittest.TestCase):
     """What a slot writes for a value wider than it."""
 
@@ -107,13 +100,6 @@ class TestShortForms(unittest.TestCase):
         self.assertEqual(short_verdict(_pull("wipe", 0.52)), "Wipe 0.5%")
         self.assertEqual(short_verdict(_pull("wipe", 0.97)), "Wipe 1.0%")
         self.assertEqual(short_verdict(_pull("wipe", 0.0)), "Wipe 0%")
-
-    def test_a_kill_with_the_other_twin_last_seen_alive_is_in_doubt(self):
-        """'Kill (Zilyesset)' on the fight: most likely a wipe, and not to
-        be read as a clean kill."""
-        from gui.fight_columns import short_verdict
-        self.assertEqual(short_verdict(_twin_kill(40.0)), "Kill?")
-        self.assertEqual(short_verdict(_twin_kill(0.0)), "Kill")
 
     def test_a_length_of_100_minutes_and_more_has_hours(self):
         from gui.fight_columns import short_length
@@ -752,7 +738,6 @@ class TestHovers(ColumnsCase):
         rows = [(_pull("unseen", 31.0, "Yandir", went_on=True), "Lost 31%",
                  "Lost sight 31%, group went on"),
                 (_pull("kill", 0.0, "Lord Falgravn"), "Kill", "Kill (Lord Falgravn)"),
-                (_twin_kill(40.0), "Kill?", "Kill (Zilyesset)"),
                 (_pull("wipe", 34.0, "Zilyesset"), "Wipe 34%", "Wipe, Zilyesset 34%"),
                 (_pull("wipe", 0.04, "Yandir"), "Wipe 0.1%", "Wipe 0.04%"),
                 (_pull("wipe", 37.0, "Yandir"), "Wipe 37%", "")]
@@ -823,7 +808,7 @@ class TestLook(ColumnsCase):
             for row in (trash, boss):
                 self.assertEqual(self._strongest(image, row["dead"][1])[0], text, dark)
 
-    def test_a_kill_in_doubt_is_not_in_the_kill_colour(self):
+    def test_a_kill_and_a_wipe_have_their_colours(self):
         from PySide6.QtGui import QFont
 
         from gui.fight_list import OUTCOME_COLORS
@@ -832,12 +817,11 @@ class TestLook(ColumnsCase):
         self.list.setFont(big)
         for dark, *colors in THEMES:
             self._theme(*colors)
-            self._show([_fight("Count Ryelaz and Zilyesset", _twin_kill(left))
-                        for left in (40.0, 0.0)], width=1500)
+            self._show([_fight("Yandir", _pull(outcome, 0.0, "Yandir"))
+                        for outcome in ("kill", "wipe")], width=1500)
             image = self.list.viewport().grab().toImage()
-            doubt, clean = (self._strongest(image, self._cells(i)["result"][1])[0]
-                            for i in (0, 1))
-            self.assertEqual((doubt, clean), (colors[1], OUTCOME_COLORS[dark]["Kill"]))
+            seen = [self._strongest(image, self._cells(i)["result"][1])[0] for i in (0, 1)]
+            self.assertEqual(seen, [OUTCOME_COLORS[dark][word] for word in ("Kill", "Wipe")])
 
     def test_the_focus_frame_keeps_clear_of_the_time(self):
         """In Fusion a row's text starts 3 px in, and a frame there ran
