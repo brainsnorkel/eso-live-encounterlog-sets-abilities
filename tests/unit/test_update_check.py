@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Unit tests for the GitHub release update check."""
 
+import hashlib
+import http.server
 import json
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.error
@@ -118,6 +121,36 @@ class TestReleaseParsing(unittest.TestCase):
             self.assertEqual(
                 release_to_update_info(release).installer_name,
                 release_to_update_info(release, sys.platform).installer_name)
+
+    def test_the_files_size_and_checksum_come_with_the_offer(self):
+        """Issue #387: what the download is checked against, and this
+        platform's file's own, not that of another file of the release."""
+        release = _release()
+        for number, asset in enumerate(release['assets']):
+            asset['size'] = 1000 + number
+            asset['digest'] = 'sha256:' + f'{number:x}' * 64
+        win = release_to_update_info(release, platform='win32')
+        self.assertEqual((win.installer_size, win.installer_sha256), (1000, '0' * 64))
+        linux = release_to_update_info(release, platform='linux')
+        self.assertEqual((linux.installer_size, linux.installer_sha256), (1002, '2' * 64))
+
+    def test_a_reply_without_a_usable_checksum_still_offers_the_release(self):
+        """The maintainer's decision of 2026-12-14 (issue #387): no checksum means the
+        size alone is checked, never that the release is withheld. A digest
+        of another kind cannot be compared, so it counts as none."""
+        for digest in (None, '', 'sha512:' + 'a' * 128, 'sha256:', 'sha256:abc',
+                       'sha256:' + 'g' * 64, 'sha256:' + 'a' * 65, 'a' * 64, 7):
+            release = _release()
+            release['assets'][0].update(size=1000, digest=digest)
+            info = release_to_update_info(release, platform='win32')
+            self.assertEqual((info.installer_size, info.installer_sha256), (1000, ''), digest)
+        for size in (None, 'junk', -1):
+            release = _release()
+            release['assets'][0].update(size=size, digest='sha256:' + 'AB' * 32)
+            info = release_to_update_info(release, platform='win32')
+            self.assertEqual((info.installer_size, info.installer_sha256), (0, 'ab' * 32), size)
+        info = release_to_update_info(_release(), platform='win32')   # neither field
+        self.assertEqual((info.installer_size, info.installer_sha256), (0, ''))
 
     def test_platform_without_a_build_is_rejected(self):
         self.assertNotIn('freebsd14', update_check.PLATFORM_ASSETS)
@@ -428,28 +461,92 @@ class TestCheckForUpdate(unittest.TestCase):
         self.assertEqual(result.info.version, '9.9.9')
 
 
+class _CutShort(http.server.BaseHTTPRequestHandler):
+    """Announces the whole of the server's payload and sends half of it, as a
+    connection lost on the way does."""
+
+    def do_GET(self):
+        payload = self.server.payload
+        self.send_response(200)
+        self.send_header('Content-Length', str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload[:len(payload) // 2])
+        self.close_connection = True
+
+    def log_message(self, *_args):
+        pass
+
+
 class TestDownload(unittest.TestCase):
+    """download_file: None for a file that arrived whole, else the reason,
+    with no file left behind."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.payload = os.urandom(700 * 1024)  # multiple 256 KiB chunks
+        self.sha256 = hashlib.sha256(self.payload).hexdigest()
+        self.src = Path(folder.name) / 'src.bin'
+        self.src.write_bytes(self.payload)
+        self.dest = Path(folder.name) / 'dest.bin'
+
+    def _assert_refused(self, error, reason):
+        self.assertEqual(error, reason)
+        self.assertFalse(self.dest.exists(), 'the file was left behind')
 
     def test_download_local_file_with_progress(self):
-        with tempfile.TemporaryDirectory() as td:
-            src = Path(td) / 'src.bin'
-            payload = os.urandom(700 * 1024)  # multiple 256 KiB chunks
-            src.write_bytes(payload)
-            dest = Path(td) / 'dest.bin'
-            calls = []
-            ok = download_file(src.as_uri(), dest,
-                               progress=lambda d, t: calls.append((d, t)))
-            self.assertTrue(ok)
-            self.assertEqual(dest.read_bytes(), payload)
-            self.assertGreaterEqual(len(calls), 2)
-            self.assertEqual(calls[-1][0], len(payload))
+        calls = []
+        error = download_file(self.src.as_uri(), self.dest,
+                              progress=lambda d, t: calls.append((d, t)))
+        self.assertIsNone(error)
+        self.assertEqual(self.dest.read_bytes(), self.payload)
+        self.assertGreaterEqual(len(calls), 2)
+        self.assertEqual(calls[-1][0], len(self.payload))
 
     def test_download_failure_removes_partial(self):
-        with tempfile.TemporaryDirectory() as td:
-            dest = Path(td) / 'dest.bin'
-            ok = download_file((Path(td) / 'missing.bin').as_uri(), dest)
-            self.assertFalse(ok)
-            self.assertFalse(dest.exists())
+        missing = self.src.with_name('missing.bin').as_uri()
+        self._assert_refused(download_file(missing, self.dest),
+                             update_check.DOWNLOAD_FAILED)
+
+    def test_a_file_that_matches_is_kept(self):
+        error = download_file(self.src.as_uri(), self.dest,
+                              size=len(self.payload), sha256=self.sha256)
+        self.assertIsNone(error)
+        self.assertEqual(self.dest.read_bytes(), self.payload)
+
+    def test_a_connection_lost_on_the_way_is_not_a_download(self):
+        """The fault of issue #387: the read ends quietly at the half, and
+        half an installer was handed over as a whole one. Caught by what the
+        server announced when GitHub's reply named no size."""
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), _CutShort)
+        server.payload = self.payload
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = f'http://127.0.0.1:{server.server_port}/setup.exe'
+        self._assert_refused(download_file(url, self.dest),
+                             update_check.DOWNLOAD_DAMAGED)
+        self._assert_refused(
+            download_file(url, self.dest, size=len(self.payload), sha256=self.sha256),
+            update_check.DOWNLOAD_DAMAGED)
+
+    def test_a_file_of_another_size_is_refused_without_a_checksum(self):
+        """No digest in GitHub's reply: the size decides alone."""
+        for size in (len(self.payload) + 1, len(self.payload) - 1):
+            self._assert_refused(
+                download_file(self.src.as_uri(), self.dest, size=size),
+                update_check.DOWNLOAD_DAMAGED)
+        self.assertIsNone(download_file(self.src.as_uri(), self.dest,
+                                        size=len(self.payload)))
+
+    def test_one_wrong_byte_is_refused(self):
+        wrong = bytearray(self.payload)
+        wrong[len(wrong) // 2] ^= 1
+        self.src.write_bytes(wrong)
+        self._assert_refused(
+            download_file(self.src.as_uri(), self.dest,
+                          size=len(self.payload), sha256=self.sha256),
+            update_check.DOWNLOAD_DAMAGED)
 
 
 if __name__ == '__main__':

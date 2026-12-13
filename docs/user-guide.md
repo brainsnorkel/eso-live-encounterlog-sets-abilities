@@ -667,7 +667,7 @@ The app checks GitHub for a newer release a few seconds after it starts and ever
 
 ![The release notes popup](screencaps/update-notes.png)
 
-If a download fails, the button comes back and the status bar says why.
+Before the installer starts, the app checks that the whole file arrived: its size and its checksum (SHA-256) must be the ones GitHub gives for that release. If the download fails or the file is damaged, nothing is installed: the app stays open, the button comes back and the status bar says why.
 
 ### Automatic log archiving
 
