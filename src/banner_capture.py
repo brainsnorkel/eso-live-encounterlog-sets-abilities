@@ -217,6 +217,7 @@ from __future__ import annotations
 import datetime as _dt
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -267,6 +268,7 @@ __all__ = [
     "parse_ocr_output",
     "probe_points",
     "read_in",
+    "reason",
     "region_rect",
     "row_indices",
     "tidy_burst_log",
@@ -441,6 +443,15 @@ def banner_file_name(name: str, is_vet: bool, score: int, ended_epoch: float) ->
     when = _dt.datetime.fromtimestamp(ended_epoch).strftime("%Y-%m-%d %H%M")  # noqa: DTZ006  local, like the fight list
     clean = re.sub(r"\s+", " ", _BAD_NAME_CHARS.sub(" ", name)).strip() or "Trial"
     return f"{clean} {'Veteran' if is_vet else 'Normal'} {score} {when}.png"
+
+
+def reason(exc: OSError) -> str:
+    """Why a banner could not be written, without the path that str(exc)
+    gives: the folder names the Windows user, and this is said in the status
+    bar under Hide names and in banner.log, which goes on public issues."""
+    if isinstance(exc, shutil.SameFileError):
+        return "it is the banner's own file"
+    return exc.strerror or str(exc)
 
 
 def existing_banner(folder: Path | None, target: BannerTarget) -> Path | None:

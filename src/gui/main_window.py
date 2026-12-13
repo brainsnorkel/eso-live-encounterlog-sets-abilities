@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QTextEdit, QToolButton, QVBoxLayout, QWidget,
 )
 
+import banner_capture
 import banner_choices
 import fight_index
 import fight_reread
@@ -3359,7 +3360,7 @@ class MainWindow(QMainWindow):
                     shutil.copyfile(path, target)
                     self.statusBar().showMessage(f"Saved {self._shown_path(target)}", 5000)
                 except OSError as exc:
-                    self.statusBar().showMessage(f"Could not save the banner: {exc}", 8000)
+                    self.statusBar().showMessage(f"Could not save the banner: {banner_capture.reason(exc)}", 8000)
         elif action == "copy":
             from PySide6.QtGui import QImage
             image = QImage(str(path))
@@ -3397,7 +3398,7 @@ class MainWindow(QMainWindow):
             try:
                 path = self._save_choice(picked, target)
             except OSError as exc:
-                self.statusBar().showMessage(f"Could not save the banner: {exc}", 8000)
+                self.statusBar().showMessage(f"Could not save the banner: {banner_capture.reason(exc)}", 8000)
                 return
             self._banner_files[target.key] = path
             banner_choices.discard(found)

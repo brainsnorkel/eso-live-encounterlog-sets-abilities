@@ -1457,10 +1457,29 @@ class BannerInTheGuiTests(unittest.TestCase):
             (folder / "Banners").write_bytes(b"a file where the folder should be")
             self._answer(pick=0)
             win._show_banner("choose")
-            self.assertTrue(win.statusBar().currentMessage().startswith("Could not save the banner: "))
+            said = win.statusBar().currentMessage()
+            self.assertTrue(said.startswith("Could not save the banner: "))
+            self.assertNotIn(folder.name, said)  # the folder names the Windows user
             self.assertTrue(kept.folder.exists())
             self.assertIsNone(entry.banner_path)
             self.assertEqual(self._links(win), ["choose"])
+
+        self._with_window(body)
+
+    def test_a_save_that_fails_is_said_without_a_path(self):
+        """Over the banner's own file, and into a folder that is not there."""
+        from PySide6.QtWidgets import QFileDialog
+
+        def body(win, folder):
+            entry = self._entry()
+            banner = folder / "banner.png"
+            banner.write_bytes(b"png")
+            entry.banner_path = banner
+            for target, said in ((banner, "it is the banner's own file"),
+                                 (folder / "none" / "x.png", "No such file or directory")):
+                with patch.object(QFileDialog, "getSaveFileName", lambda *_args, to=target: (str(to), "")):
+                    win._banner_action(entry, "save")
+                self.assertEqual(win.statusBar().currentMessage(), f"Could not save the banner: {said}")
 
         self._with_window(body)
 
@@ -1910,6 +1929,36 @@ class BurstDryRunTests(unittest.TestCase):
                                   " the run's result, for 7 days")
         self.assertEqual(banner_choices.find(self.choices_root, target), self.choices)
         self.assertEqual(sum(line.endswith("offered to choose from") for line in self._log_grabs()), 2)
+
+    def test_a_recognition_that_dies_after_the_banner_keeps_the_banner(self):
+        """Dead while the two follow-up grabs are read: the one confirmed is
+        saved, and nothing is left to choose."""
+        read = _FakeSession.read
+
+        def dies(session, path):
+            if int(Path(path).name.split("-")[1]) >= 2:
+                raise bc.OcrError("the text recognition stopped")
+            return read(session, path)
+
+        self.choices_root = self.dir / "config" / "banner-choices"
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        with patch.object(_FakeSession, "read", dies):
+            path, message = self._run(target, {0: NEAR, 1: WHOLE})
+        self.assertEqual(path, self.folder / target.file_name)
+        self.assertTrue(message.startswith("Score banner saved"), message)
+        self.assertIsNone(self.choices)
+        self.assertFalse(self.choices_root.exists())
+        self.assertTrue(self._log_grabs()[1].endswith("matched the score, kept"))
+
+    def test_a_banner_folder_that_cannot_be_made_is_said_without_its_path(self):
+        """The folder names the Windows user, and the line is in banner.log,
+        which the guide asks people to attach to an issue."""
+        self.folder.write_bytes(b"a file where the folder should be")
+        path, message = self._run(_maelstrom(ended_epoch=time.time() - 1), {0: WHOLE})
+        self.assertIsNone(path)
+        self.assertTrue(message.startswith("Score banner: cannot make the banner folder ("), message)
+        self.assertNotIn(str(self.dir), message)
+        self.assertNotIn(self.dir.name, message)
 
     def test_one_picture_is_said_as_one(self):
         _target, message = self._miss({0: NEAR})

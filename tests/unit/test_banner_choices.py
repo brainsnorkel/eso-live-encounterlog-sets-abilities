@@ -21,6 +21,7 @@ TITLE = OcrLine("COMPLÜED: I-14RA CITADEL", 833, 533, 626, 47)
 LEFT = OcrLine("Final Score 11605", 664, 624, 258, 26)
 RIGHT = OcrLine("22/24", 1575, 621, 79, 26)
 FRAME = OcrLine("769", 1655, 636, 28, 15)  # a group frame's number on the same row
+TARGET_NAME = OcrLine("The Warrior", 1060, 592, 180, 20)  # on the target's frame, between title and row
 
 
 def _target(**overrides):
@@ -56,7 +57,7 @@ class ReadingTests(unittest.TestCase):
         self.assertTrue(reading.on_row)
         self.assertEqual(reading.anchor, 1)
         self.assertEqual(reading.row_height, 26)
-        self.assertEqual(reading.weight, 2 + 4 + 2 + 1)  # title, score, revives, "Final Score"
+        self.assertEqual(reading.weight, 4 + 4 + 2 + 1)  # title, score, revives, "Final Score"
 
     def test_a_score_two_digits_out_counts_less(self):
         one = self._read(_centred("11605"))
@@ -115,7 +116,7 @@ class ReadingTests(unittest.TestCase):
     def test_the_title_alone(self):
         reading = self._read(TITLE)
         self.assertFalse(reading.on_row)
-        self.assertEqual(reading.weight, 2)
+        self.assertEqual(reading.weight, 4)
         self.assertAlmostEqual(reading.row_height, 47 * 2 / 3)
         self.assertEqual({state for state, _read in list(_states(reading).values())[1:]}, {UNREAD})
 
@@ -135,6 +136,41 @@ class ReadingTests(unittest.TestCase):
 
     def test_a_title_in_a_script_without_capitals(self):
         self.assertIsNotNone(self._read(OcrLine("完了: サンスパイア", 833, 533, 626, 47), name="サンスパイア"))
+
+    def test_the_row_that_read_the_most_is_the_banners(self):
+        """Read in pieces, none of them worth what an addon's line is."""
+        row = (OcrLine("Final Score", 664, 624, 162, 26), OcrLine("22000", 1380, 624, 90, 26), RIGHT)
+        timer = OcrLine("13:37", 1100, 900, 100, 26)
+        for lines in ((TITLE, *row, timer), (*row, timer)):
+            with self.subTest(len(lines)):
+                reading = self._read(*lines)
+                self.assertIn(lines[reading.anchor], row)
+                self.assertEqual(_states(reading)["Time"], (UNREAD, ""))
+                self.assertEqual(_states(reading)["Revives"], (READ, "22/24"))
+
+    def test_a_title_counts_only_over_its_row(self):
+        """The picture is cut about the row, so a title elsewhere is not in
+        it: the title's own place is the banner's, unless the row shows more."""
+        for other in ("13:37", "22/24", "Vitality Bonus"):
+            with self.subTest(other):
+                reading = self._read(TITLE, OcrLine(other, 1052, 900, 200, 26))
+                self.assertEqual((reading.anchor, reading.on_row, reading.weight), (0, False, choices.TITLE_POINTS))
+                self.assertEqual(_states(reading)["Title"][0], READ)
+                self.assertEqual({state for state, _read in list(_states(reading).values())[1:]}, {UNREAD})
+        reading = self._read(TITLE, OcrLine("Final Score 11605", 1002, 900, 300, 26))
+        self.assertEqual((reading.anchor, reading.on_row), (1, True))
+        self.assertEqual(_states(reading)["Title"], (UNREAD, ""))
+
+    def test_one_common_word_is_no_sign(self):
+        """An addon's 'Set Bonus' is no banner; it is worth its point beside
+        a sign."""
+        for text in ("Set Bonus active", "BONUS", "Vitality"):
+            with self.subTest(text):
+                self.assertIsNone(self._read(_centred(text)))
+        for text in ("Final Score", "Total Time", "Vitality Bonus"):
+            with self.subTest(text):
+                self.assertEqual(self._read(_centred(text)).weight, 1)
+        self.assertEqual(self._read(_centred("Bonus 22000")).weight, 2 + 1)
 
     def test_a_row_line_far_from_the_centre_is_not_the_banners(self):
         self.assertIsNone(self._read(OcrLine(LEFT.text, 20, 624, 258, 26)))
@@ -190,7 +226,9 @@ class BandTests(unittest.TestCase):
         """Whatever part of it was read: the row reaches x 664 to 1654 and
         the title and the row y 539 to 650."""
         for name, lines in {"all": (TITLE, LEFT, RIGHT), "left": (LEFT,), "right": (RIGHT,),
-                            "right beside a group frame": (RIGHT, FRAME), "title": (TITLE,)}.items():
+                            "right beside a group frame": (RIGHT, FRAME), "title": (TITLE,),
+                            "row, a target's name over it": (LEFT, RIGHT, TARGET_NAME),
+                            "title and a timer elsewhere": (TITLE, OcrLine("13:37", 1100, 900, 100, 26))}.items():
             with self.subTest(read=name):
                 x, y, w, h = self._band(*lines)
                 self.assertLessEqual(x, 664)

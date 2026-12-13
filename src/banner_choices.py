@@ -16,16 +16,18 @@ the trial's name, the score, the time, the vitality bonus and the revives. A
 sign is what hardly occurs on screen but in the banner, and one is enough for
 the grab to be offered. With its points, by which the offers are ranked:
 
+- the trial's name in capitals on a line across the game's centre line, 4;
 - the score one digit out (a digit missing, extra or wrong), 4, or two digits
   short and the rest unbroken ("734" of 73450), 3;
 - the time, exactly, 3;
 - the revives, exactly ("22/24"), 2;
 - the vitality bonus, exactly, when it is not 0, 2;
-- the trial's name in capitals on a line across the game's centre line, 2;
-- the banner's own words, which only an English client shows, 1.
+- "Final Score", "Total Time" or both of "Vitality" and "Bonus", which only an
+  English client shows, 1.
 
-The time, the revives or the bonus one digit out add a point beside a sign and
-are none themselves. Tried on the text of those ten runs, the signs came while
+The time, the revives or the bonus one digit out, and one of those two words
+alone (an addon's "Set Bonus"), add a point beside a sign and are none
+themselves. Tried on the text of those ten runs, the signs came while
 the banner was showing and at no other time. Two looser rules did not pass: a
 bonus two digits out took the "100" that stood on screen for a whole burst,
 and the "+15000" of the points message. A score two digits out in any way is
@@ -45,6 +47,13 @@ a trial's name, that panel and those of 386 more screenshots, with 75% or more.
 pick takes the most points first, of equal ones the later, and none within
 CHOICE_GAP_S of one taken, so the pictures come from different moments: most
 runs show the banner twice, some 3 and 18 s after the end.
+
+A picture is cut about one place, so only what was read there counts: the row
+with the most points, its lines taken together, since the recognition splits a
+row into pieces that each say less than the run's time on an addon's timer.
+The title adds its points to the row it is over (banner_capture.title_lines).
+Read anywhere else it stands against the row, and is taken when the row does
+not show more: it says where the banner is, and an exact time alone does not.
 
 The crop (choice_band) is a confirmed banner's where it can be. But part of
 the row was not read, so the row's extent is not known from its text: the band
@@ -115,6 +124,8 @@ CHOICES_MAX = 4
 CHOICE_GAP_S = 2.5
 # How long they are kept when none is chosen (Chris, 2026-12-13)
 CHOICE_DAYS = 7
+# What the title is worth: more than any one sign but the score
+TITLE_POINTS = 4
 # The share of the trial name's letters a line must hold to be the title
 TITLE_LIKE = 0.7
 # and the share of its letters that can be small ones
@@ -143,6 +154,7 @@ TITLE, SCORE, TIME, BONUS, REVIVES = "Title", "Score", "Time", "Vitality bonus",
 _TIMER = re.compile(r"\d{1,2}:\d{2}(?::\d{2})?")
 _COUNT = re.compile(r"(?<!\d)\d{1,2}/\d{2}(?!\d)")
 _WORDS = re.compile(r"final\s*score|total\s*time|vitality|bonus", re.IGNORECASE)
+_OWN_WORDS = re.compile(r"final\s*score|total\s*time|vitality.*bonus", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -264,8 +276,23 @@ def _read_row_line(text: str, expected: dict[str, str]) -> _Found:
                      and _distance(token, bonus) == 1), None)
         if near is not None:
             found[BONUS] = (1, near, PARTLY)
-    words = bool(_WORDS.search(text))
-    return _Found(found, words, sign or words)
+    return _Found(found, bool(_WORDS.search(text)), sign or bool(_OWN_WORDS.search(text)))
+
+
+def _read_row(lines: Sequence[bc.OcrLine], read: dict[int, _Found], anchor: int,
+              expected: dict[str, str]) -> tuple[dict[str, Fact], int, float]:
+    """What the row of the line *anchor* shows, of what each line *read*: the
+    facts found, their points and the row's height."""
+    row = [i for i in bc.row_indices(lines, anchor) if i in read and (read[i].facts or read[i].words)]
+    facts, weight = {}, int(any(read[i].words for i in row))
+    for name, wanted in expected.items():
+        best = max((read[i].facts[name] for i in row if name in read[i].facts), default=None,
+                   key=lambda found: found[0])
+        if best is not None:
+            points, text, state = best
+            weight += points
+            facts[name] = Fact(name, wanted, text, state)
+    return facts, weight, min(lines[i].h for i in row)
 
 
 def read_banner(lines: Sequence[bc.OcrLine], target: bc.BannerTarget, centre_x: int) -> Reading | None:
@@ -283,28 +310,20 @@ def read_banner(lines: Sequence[bc.OcrLine], target: bc.BannerTarget, centre_x: 
     read = {i: _read_row_line(line.text, expected) for i, line in enumerate(lines) if near_centre(line)}
     titles = [i for i, line in enumerate(lines)
               if line.x <= centre_x <= line.right and _is_title(line.text, target.name)]
-    signs = [i for i, found in read.items() if found.sign]
-    facts = {name: Fact(name, wanted) for name, wanted in expected.items()}
-    if not signs:
-        if not titles:
-            return None
+    blank = {name: Fact(name, wanted) for name, wanted in expected.items()}
+    titled = {TITLE: Fact(TITLE, target.name, target.name, READ)}
+    readings = []  # the title's first, which of equal points is taken
+    if titles:
         anchor = max(titles, key=lambda i: title_share(lines[i].text, target.name))
-        facts[TITLE] = Fact(TITLE, target.name, target.name, READ)
-        return Reading(tuple(facts.values()), anchor, False, lines[anchor].h * ROW_TO_TITLE, 2)
-    anchor = max(signs, key=lambda i: read[i].points)
-    row = [i for i in bc.row_indices(lines, anchor) if i in read and (read[i].facts or read[i].words)]
-    weight = int(any(read[i].words for i in row))
-    for name in expected:
-        best = max((read[i].facts[name] for i in row if name in read[i].facts), default=None,
-                   key=lambda found: found[0])
-        if best is not None:
-            points, text, state = best
-            weight += points
-            facts[name] = Fact(name, expected[name], text, state)
-    if any(lines[i].y < lines[anchor].y and i not in row for i in titles):
-        weight += 2
-        facts[TITLE] = Fact(TITLE, target.name, target.name, READ)
-    return Reading(tuple(facts.values()), anchor, True, min(lines[i].h for i in row), weight)
+        readings.append(Reading(tuple({**blank, **titled}.values()), anchor, False,
+                                lines[anchor].h * ROW_TO_TITLE, TITLE_POINTS))
+    # Of one row's lines the one that says the most comes first
+    for anchor in sorted((i for i, found in read.items() if found.sign), key=lambda i: -read[i].points):
+        facts, weight, row_height = _read_row(lines, read, anchor, expected)
+        if not set(titles).isdisjoint(bc.title_lines(lines, anchor, centre_x)):
+            facts, weight = {**facts, **titled}, weight + TITLE_POINTS
+        readings.append(Reading(tuple({**blank, **facts}.values()), anchor, True, row_height, weight))
+    return max(readings, key=lambda reading: reading.weight, default=None)
 
 
 def pick(offers: Sequence, limit: int = CHOICES_MAX, gap_s: float = CHOICE_GAP_S) -> list:
@@ -331,7 +350,8 @@ def choice_band(lines: Sequence[bc.OcrLine], reading: Reading, width: int, heigh
         x, top, w, h = bc.crop_rect(lines, reading.anchor, width, height, centre_x=centre_x, padded=False)
         bottom = top + h
         half = max(centre_x - x, x + w - centre_x, least)
-        if not bc.title_lines(lines, reading.anchor, centre_x):
+        if not any(fact.name == TITLE and fact.state == READ for fact in reading.facts):
+            # Whatever else was read there, the name on a target's frame say
             top = min(top, anchor.y - TITLE_ABOVE * reading.row_height)
     else:
         top, bottom = anchor.y, anchor.y + ROW_BELOW * anchor.h

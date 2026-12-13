@@ -717,7 +717,7 @@ The link opens a window with the pictures, the likeliest first. Under each is wh
 
 Pictures you have not chosen from are deleted after seven days, or, if the app is closed then, the next time it starts. Until then the link comes back after a restart. For a run that is no longer in the live list, [review its split log](#reviewing-and-copying-fights): the link is on its result there too.
 
-A picture is offered only when something in it matches the run: the score with a digit missing or wrong, the exact time or the trial's name, for example. When the banner never showed, there is usually nothing to choose from. Any other window over the banner is cut away, as it is in a confirmed picture.
+A picture is offered only when something in it matches the run: the score with a digit missing or wrong, the exact time or the trial's name, for example, or the banner's own words ("Final Score") on an English client. When the banner never showed, there is usually nothing to choose from. Any other window over the banner is cut away, as it is in a confirmed picture.
 
 The pictures wait in a `banner-choices` folder beside the settings file. They can show other players' names, also while **Hide names** is on, so attach `banner.log` to a GitHub issue, not the pictures.
 

@@ -417,6 +417,7 @@ class _Worker(QThread):
         self._offering = offering               # whether a grab that does not verify is judged as an offer
         self._offers: list[_Offer] = []
         self.offered: list[_Offer] = []         # the best of them, once the burst is over
+        self._died = ""                         # why the recognition stopped, when it did
         self.notes: list[str] = []
         self.records: list[bc.GrabRecord] = []  # every grab read, for banner.log
         self.kept: int | None = None            # the record of the grab kept
@@ -512,6 +513,7 @@ class _Worker(QThread):
                         return
                     over, found = self._read(n, i, at_s, grab)
                     if over:
+                        self._report_dead(best)
                         return
                     if found is not None and (best is None or _better(found, best)):
                         best = found
@@ -529,8 +531,7 @@ class _Worker(QThread):
             if self._stop.is_set():
                 return
             if best is not None:
-                self.kept = best.record
-                self.verified.emit(best.path, best.judged.rect, best.judged.cover)
+                self._report_verified(best)
             else:
                 if self.elsewhere:
                     self.note(f"the run's score or time was read in another window in {_grabs(self.elsewhere)}")
@@ -545,6 +546,22 @@ class _Worker(QThread):
             if self._session is not None:
                 self._session.close()
                 self._session = None
+
+    def _report_verified(self, best: _Candidate) -> None:
+        self.kept = best.record
+        self.verified.emit(best.path, best.judged.rect, best.judged.cover)
+
+    def _report_dead(self, best: _Candidate | None) -> None:
+        """The recognition died: the grab already verified, if it died in
+        the follow-up grabs, else the failure with what there is to choose
+        from. Nothing when the burst was stopped, which ends it too."""
+        if self._stop.is_set():
+            return
+        if best is not None:
+            self._report_verified(best)
+        else:
+            self._pick_offered()
+            self.failed.emit(self._died)
 
     def _pick_offered(self) -> None:
         """The grabs to choose from, before the burst reports that none
@@ -637,10 +654,7 @@ class _Worker(QThread):
         try:
             lines = self._session.read(str(path))
         except bc.OcrError as exc:
-            if not self._stop.is_set():
-                self._pick_offered()
-                self.failed.emit(str(exc))
-            self._stop.set()
+            self._died = str(exc)
             return True, None
         area = (left + x, top + y, left + x + w, top + y + h)  # the part on the screen
         judged = self._judge(grab, lines, area, centre)
@@ -905,7 +919,7 @@ class BannerBurst(QObject):
         try:
             self.folder.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
-            self._finish(None, f"Score banner: cannot make {self.folder} ({exc})")
+            self._finish(None, f"Score banner: cannot make the banner folder ({bc.reason(exc)})")
             return
         out = self.folder / self.target.file_name
         if not banner.save(str(out), "PNG"):

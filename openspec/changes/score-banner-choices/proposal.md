@@ -46,10 +46,12 @@ This changes the rule of 2026-11-01 from "keep nothing that is not confirmed" to
 | Time, exactly | 3 |
 | Revives, exactly (`22/24`) | 2 |
 | Vitality bonus, exactly, when it is not 0 | 2 |
-| The trial's name, in capitals, on a line across the game's centre: at least 70% of its letters, in runs of three or more | 2 |
-| The banner's English words (Final Score, Total Time, Vitality, Bonus) | 1 |
+| The trial's name, in capitals, on a line across the game's centre: at least 70% of its letters, in runs of three or more | 4 |
+| The banner's English words: Final Score, Total Time, or both Vitality and Bonus | 1 |
 
-Time, revives or bonus one digit out are shown, and add a point beside another sign, but are no sign by themselves. A bonus of 0 is shown and adds nothing.
+A grab is judged by one place in it, the one the picture is cut about: the row with the most points, with the title's added when it is right above, or the title alone when no row shows more. (The title was worth 2 at first. The review of the pull request showed an addon's timer with the run's time outweighing it, and the picture cut about the timer.)
+
+Time, revives or bonus one digit out, and Vitality or Bonus alone, add a point beside another sign, but are no sign by themselves. A bonus of 0 is shown and adds nothing.
 
 **Which are kept.** The most points first; of equal ones the later. Each is at least 2.5 s from those already taken, so they come from different moments. Four at most.
 
