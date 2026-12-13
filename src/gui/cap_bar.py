@@ -42,8 +42,8 @@ for each source: there are up to eight sources, and the table's order and
 headings already name them. The hues hold at least 10 (CIEDE2000) apart
 under the three colour-vision deficiencies in either theme, and each
 segment's name is on it where it fits, so colour is never the only cue
-(issue #77). On the light page the orange and the green are under 3:1
-against the white, which the names, the gaps and the legend make up for.
+(issue #77). Every fill stands at 3:1 or more against both backgrounds of
+its theme, the floor for the app's bars (tests/unit/test_palette.py).
 
 The page asks for a slice by address, ``capbar:<key>/<n>?v=<token>``, and for
 a legend's square by ``capbar:swatch/<group>?dark=<0|1>&px=<n>``, which
@@ -78,7 +78,7 @@ SOURCE_HREF = "esolog:source/"  # + the bar's key and the segment's number
 # The fills, by theme (dark?): a group's hue, the stretch still short of the
 # cap and its edge
 COLOURS = {
-    False: {"base": "#6f757b", "own": "#257de0", "buff": "#f47230", "debuff": "#00b894",
+    False: {"base": "#6f757b", "own": "#257de0", "buff": "#f25b0f", "debuff": "#009f80",
             "track": "#eceff1", "edge": "#c3c8cd"},
     True: {"base": "#b1b7bd", "own": "#3f7fee", "buff": "#e76624", "debuff": "#00a888",
            "track": "#3a3f45", "edge": "#565c63"},
@@ -189,11 +189,13 @@ class CapBar:
     def _words(self, segment: dict) -> tuple[str, str, list[str]]:
         """A segment's name, what it is, and the lines about it, as text."""
         value = self._number(segment["value"])
-        if segment["group"] == "base":
-            return segment["name"], "every character", [f"{value} all fight"]
-        if segment["group"] == "own":
+        if segment["group"] in ("base", "own"):
             parts = ", ".join(f"{name} {self._number(part)}" for name, part in segment.get("parts") or [])
-            return segment["name"], "the front bar's build", [f"{value} all fight"] + ([parts] if parts else [])
+            kind = ("the front bar's build" if segment["group"] == "own" else
+                    "every character and the front bar's build" if parts else "every character")
+            # Own is the front bar's figure, counted for every second whichever bar was up
+            held = "all fight" if segment["group"] == "base" and not parts else "counted all fight"
+            return segment["name"], kind, [f"{value} {held}"] + ([parts] if parts else [])
         lines = [f"{value} on average over this player's damage",
                  (f"{self._number(segment.get('full'))} while it was up: "
                   f"{int(segment.get('uptime_pct') or 0)}% of the fight, "
@@ -238,7 +240,8 @@ class CapBar:
     def _legend(self) -> str:
         """A square and its meaning for each group the bar has, each held
         together so that a narrow page breaks the line between two."""
-        labels = {"base": "Base", "own": "Own", "buff": "Buffs on this player",
+        base = next((segment["name"] for segment in self.segments if segment["group"] == "base"), "Base")
+        labels = {"base": base, "own": "Own", "buff": "Buffs on this player",
                   "debuff": f"Group on {self._target}", OVER: OVER_TEXT}
         groups = {segment["group"] for segment in self.segments} | ({OVER} if self._is_over() else set())
         px = max(6, round(self._base_pt * 1.1))

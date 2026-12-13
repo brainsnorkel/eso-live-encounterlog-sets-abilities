@@ -1569,13 +1569,16 @@ def cap_bar(player_pc: dict | None, fight_pc: dict | None, totals: dict | None, 
     'group' ('base', 'own', 'buff' or 'debuff'), 'value'}; a buff's or a
     debuff's has 'full' (what it gives while up), 'uptime_pct',
     'damage_pct', 'via' and 'casters' too, and the own part 'parts', its
-    rows as (name, value)."""
+    rows as (name, value).
+
+    An own part below zero has no length to draw: Malacath's Band of
+    Brutality takes 50% critical damage away. It is one piece with the base
+    then, 'Base and own', as the totals under the table have the two, and no
+    piece at all when nothing is left of them."""
     data, group = player_pc or {}, fight_pc or {}
     if not totals or not totals[stat].get("damage") or data.get("sources") is None:
         return None
     segments = []
-    if stat == "crit":
-        segments.append({"name": "Base", "group": "base", "value": CRIT_BASE})
     parts = [(row["name"], row[stat][FRONT]) for row in list(data.get("rows") or []) + totals["assumed"]
              if row.get(stat) and row[stat][FRONT] and not row.get("when") and not row.get("measured")]
     own = totals["static_" + stat][FRONT]
@@ -1583,7 +1586,13 @@ def cap_bar(player_pc: dict | None, fight_pc: dict | None, totals: dict | None, 
     if status:
         parts.append(("Force of Nature", status))
         own += status
-    if own:
+    if stat == "crit" and own < 0:
+        if CRIT_BASE + own >= CAP_BAR_LEAST[stat]:
+            segments.append({"name": "Base and own", "group": "base", "value": CRIT_BASE + own,
+                             "parts": [("Base", CRIT_BASE), *parts]})
+    elif stat == "crit":
+        segments.append({"name": "Base", "group": "base", "value": CRIT_BASE})
+    if own > 0:
         segments.append({"name": "Own", "group": "own", "value": own, "parts": parts})
     for on, kind, rows in (("player", "buff", data.get("buffs")), ("target", "debuff", group.get("debuffs"))):
         by_name = {row["name"]: row for row in rows or []}

@@ -910,7 +910,7 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
         crit_body.extend(group_row(d, "crit", True) for d in crit_debuffs)
     own_crit = [CRIT_BASE + v for v in static_crit]
     full_crit = own_crit[0] + at_full_uptime(crit_buffs, "crit") + at_full_uptime(crit_debuffs, "crit")
-    crit_totals = [f"Own {_pair_text(own_crit, True)}"]
+    crit_totals = [f"Base and own {_pair_text(own_crit, True)}"]  # the bar's Own is without the base
     if crit_buffs or crit_debuffs:
         gap = full_crit - crit_cap
         crit_totals.append(f"With every buff and debuff at full uptime {_num(full_crit, True)}, "

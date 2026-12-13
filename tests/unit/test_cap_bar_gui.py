@@ -210,6 +210,14 @@ class TestColours(CapBarTestCase):
                 fill = COLOURS[dark][group]
                 self.assertGreaterEqual(colour_measure.contrast(ink(fill), fill), 4.5, (dark, group))
 
+    def test_each_fill_stands_out_from_the_page(self):
+        from gui.cap_bar import COLOURS
+        for dark in (False, True):
+            for group in ("base", "own", "buff", "debuff"):
+                for background in colour_measure.BACKGROUNDS[dark]:
+                    self.assertGreaterEqual(colour_measure.contrast(COLOURS[dark][group], background), 3.0,
+                                            (dark, group, background))
+
     def test_the_groups_are_told_apart(self):
         from gui.cap_bar import COLOURS
         for dark in (False, True):
@@ -233,7 +241,7 @@ class TestWords(CapBarTestCase):
                          "From @tank 79%, @me via Tremorscale 7%")
         self.assertIn("debuff on the boss", tips["esolog:source/pen/2"])
         self.assertEqual(tips["esolog:source/pen/0"],
-                         "<b>Own</b> · the front bar's build<br>6,426 all fight<br>"
+                         "<b>Own</b> · the front bar's build<br>6,426 counted all fight<br>"
                          "The Lover 4,239, Tzogvin's Warband 4 pieces 1,487, Piercing 700")
         crit = self._bar(key="crit").tooltips()
         self.assertEqual(crit["esolog:source/crit/0"], "<b>Base</b> · every character<br>50% all fight")
@@ -258,6 +266,22 @@ class TestWords(CapBarTestCase):
         self.assertIn("> Base<", crit)
         self.assertNotIn("> Own<", crit)
         self.assertNotIn("Over the cap", crit)
+
+    def test_a_penalty_is_named_with_the_base(self):
+        merged = {"name": "Base and own", "group": "base", "value": 42.0,
+                  "parts": [("Base", 50), ("Malacath's Band of Brutality", -50), ("Hemorrhage", 42)]}
+        bar = self._bar(dict(CRIT, segments=[merged, *CRIT["segments"][1:]]), key="crit")
+        self.assertEqual(bar.tooltips()["esolog:source/crit/0"],
+                         "<b>Base and own</b> · every character and the front bar&#x27;s build<br>42% counted all fight<br>"
+                         "Base 50%, Malacath&#x27;s Band of Brutality -50%, Hemorrhage 42%")
+        self.assertIn("> Base and own<", bar.html().replace("&nbsp;", " "))
+
+    def test_a_bar_with_no_piece_at_all_is_one_empty_slice(self):
+        bar = self._bar({"cap": 125, "effective": 0.0, "average": 0.0, "segments": []}, key="crit")
+        self.assertEqual(bar.slices, [(0, bar.width, None)])
+        self.assertEqual(bar.tooltips(), {})
+        self.assertIn("Effective 0% of 125%, 125% short", bar.html())
+        self.assertFalse(bar.image(0, self.font, 1.0).isNull())
 
     def test_hidden_names_stay_hidden(self):
         from gui.name_mask import NameMask

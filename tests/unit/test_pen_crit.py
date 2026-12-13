@@ -648,6 +648,22 @@ class TestCapBar(unittest.TestCase):
         self.player["static_crit"] = [0.0, 0.0]
         self.assertEqual([s["group"] for s in self._bar("crit")["segments"]], ["base", "buff"])
 
+    def test_a_penalty_is_one_piece_with_the_base(self):
+        # Malacath's Band of Brutality: a piece below zero was drawn back over the ones before it
+        self.player["rows"].append(pen_crit._row("Malacath's Band of Brutality", "Set bonus", "set", None, [-18, -18]))
+        self.player["static_crit"] = [-8.0, -8.0]
+        bar = self._bar("crit")
+        self.assertEqual([(s["name"], s["group"], s["value"]) for s in bar["segments"]],
+                         [("Base and own", "base", 42.0), ("Major Force", "buff", 20.0)])
+        self.assertEqual(bar["segments"][0]["parts"],
+                         [("Base", 50), ("Hemorrhage", 10), ("Malacath's Band of Brutality", -18)])
+        self.assertAlmostEqual(sum(s["value"] for s in bar["segments"]), bar["average"], delta=0.5)
+        # Nothing left of the two: no piece, and the bar still ends at the average
+        self.player["static_crit"] = [-50.0, -50.0]
+        bar = self._bar("crit")
+        self.assertEqual([(s["name"], s["value"]) for s in bar["segments"]], [("Major Force", 20.0)])
+        self.assertEqual(bar["average"], 20)
+
     def test_no_bar_without_damage_or_on_an_entry_from_before_it(self):
         sources = self.player.pop("sources")
         self.assertIsNone(self._bar("pen"))
@@ -1147,7 +1163,7 @@ class TestRender(unittest.TestCase):
             self.assertIn("(assumed)", html)
             self.assertIn("cap 18,200", html)
             self.assertIn("Own 2,187", html)  # Aerie's Cry 1,487 + Piercing 700
-            self.assertIn("Own 58%", html)  # 50 base + Fighting Finesse
+            self.assertIn("Base and own 58%", html)  # 50 base + Fighting Finesse
             self.assertIn("Effective", html)
             self.assertIn("skinnycheeks.gg", html)
 
@@ -1155,7 +1171,7 @@ class TestRender(unittest.TestCase):
         html = self._html(None)
         self.assertNotIn("(assumed)", html)
         self.assertIn("Own 1,487", html)
-        self.assertIn("Own 50%", html)
+        self.assertIn("Base and own 50%", html)
 
     def test_cap_setting_overrides_the_zone(self):
         self.assertIn("cap 9,100", self._html({"cap": 9100}))
