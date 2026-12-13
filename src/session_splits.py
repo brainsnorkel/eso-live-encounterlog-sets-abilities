@@ -14,9 +14,10 @@ the fight is sent, and carried onto a fight the game cut in two with its
 other slots. So a fight finds its file by name. A guess from the fights'
 own clock times could pick a neighbouring session, since a session starts
 before its first fight and can run on into the next instance. The zone in
-the file's name is never compared: the splitter names a session after the
-zone of its first fight, and of 633 fights replayed from 34 of Chris's
-splits (2026-11-09), 39 were in another zone than their file's name, all
+the file's name is never compared: a session can hold fights in several
+zones and its file is named for one, the zone with the most of its combat
+(esolog_tail.LogSplitter; up to 0.55.0 its first fight's), and of 633
+fights replayed from 34 of Chris's splits (2026-11-09), 39 were in another zone than their file's name, all
 in two files (Lucent Citadel fights in a ``…-Maw-of-Lorkhaj-vet`` split,
 The Cauldron in a ``…-Volenfell-vet`` one).
 
@@ -139,8 +140,9 @@ def earlier_split(stamp: str, zone: str, vet: bool, split_dir: Path | str | None
     splits in the maintainer's folder, 31 begin inside a trial already in
     progress (the fresh review of PR #210). The session before is the one
     to offer when its file's name says the same instance. The splitter
-    names a file after its session's first fight's zone, so an earlier
-    session that began elsewhere is not offered, nor one hours older."""
+    names a file for the zone with the most of its session's combat, so an
+    earlier session fought mostly elsewhere is not offered, nor one hours
+    older."""
     if not stamp or split_dir is None:
         return None
     try:
