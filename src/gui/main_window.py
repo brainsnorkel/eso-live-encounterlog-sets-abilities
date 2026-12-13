@@ -1346,11 +1346,13 @@ class MainWindow(QMainWindow):
             if event.total_bytes:
                 # The bar is shared: a download or a replay beside the
                 # archive may have made it a busy one, or hidden it at its
-                # own end (issue #395)
+                # own end, and its words with it (issue #395)
                 self.progress_bar.setVisible(True)
                 self.progress_bar.setRange(0, 1000)
                 self.progress_bar.setValue(
                     int(1000 * event.done_bytes / event.total_bytes))
+                if not self.statusBar().currentMessage():
+                    self.statusBar().showMessage("Archiving Encounter.log…")
         elif event.kind == "completed":
             self.progress_bar.setVisible(False)
             deleted = " — original deleted" if event.original_deleted else ""

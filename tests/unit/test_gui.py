@@ -840,6 +840,12 @@ class TestMainWindowStates(GuiTestCase):
             win._on_archive_event(ArchiveEvent(kind='progress', done_bytes=50, total_bytes=100))
             self.assertTrue(win.progress_bar.isVisibleTo(win))
             self.assertEqual((win.progress_bar.value(), win.progress_bar.maximum()), (500, 1000))
+            # With its words, which the download's had replaced
+            self.assertEqual(win.statusBar().currentMessage(), 'Archiving Encounter.log…')
+            # Another message is left its time
+            win.statusBar().showMessage('Fight copied', 4000)
+            win._on_archive_event(ArchiveEvent(kind='progress', done_bytes=60, total_bytes=100))
+            self.assertEqual(win.statusBar().currentMessage(), 'Fight copied')
             win._on_archive_event(ArchiveEvent(kind='completed', archive_path=Path('C:/x/y.zip')))
             self.assertFalse(win.progress_bar.isVisibleTo(win))
         finally:
