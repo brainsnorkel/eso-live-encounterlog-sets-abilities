@@ -2,6 +2,16 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.57.0] - 2026-12-13
+
+### Changed
+- **The ESO buff paper's page and PDF use one typeface** (#335), with larger tables, so the numbers in the text look like the numbers in the tables
+
+### Fixed
+- **Two figures in the ESO buff paper, in its version 0.7** (#335). Touch of Z'en gives 1% for each damage over time effect its wearer has on the boss, up to five, so it is now counted hit by hit: about +3.3% boss DPS in the veteran trial fights that had it, and +1.4% in four-player groups. Burning, Poisoned and Hemorrhaging count among the five. Exploitation is penetration for the group, worth only what the armour debuffs leave of the boss's resistance: about +1.9% in trials, a figure that could be off by nearly half, and no longer among the priorities for four-player groups, where too few fights had it
+- **Exploitation's penetration counts** (#366). Since game version 12.1 a Sorcerer's Dark Magic skill gives the whole group 2,974 Offensive Penetration for 20 seconds, and the app left it out, so a player's `p:` figure read too low in a fight that had it. It now counts for each player over the seconds they had it, and the Pen and crit tab lists it with its uptime, under Penetration. The Armour row is as it was: it shows the target's armour, and Exploitation is on the attackers
+- **The Pen and crit tab says when a player dealt no damage** (#366), which is why it has no effective figure for them. Any buff or debuff in the list used to hide that line
+
 ## [0.56.0] - 2026-12-13
 
 ### Changed
