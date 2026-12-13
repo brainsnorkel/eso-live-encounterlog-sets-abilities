@@ -167,6 +167,93 @@ class TestFightList(unittest.TestCase):
         self.assertEqual(self.list.item(0).text(),
                          'Sunspire · Veteran · 11 Oct 2026–1 Jan 2027')
 
+    def _drawn_times(self):
+        """The time each fight row draws, with its date or without."""
+        delegate = self.list.itemDelegate()
+        return [delegate._fight_parts(self.list.indexFromItem(self.list.fight_item(i)))[-1][1]
+                for i in range(self.list.fight_count())]
+
+    def test_every_fight_after_midnight_draws_its_date(self):
+        """Not the first one after it alone: each later fight came to a
+        block that already had two dates, and kept the time without one."""
+        fights = []
+        for stamp in ('2026-10-11 23:48:00', '2026-10-11 23:55:00', '2026-10-12 00:02:00',
+                      '2026-10-12 00:08:00', '2026-10-12 00:14:00'):
+            fights.append(_entry('Lokkestiiz'))
+            fights[-1].timestamp = stamp
+        dated = ['11 Oct 23:48:00', '11 Oct 23:55:00', '12 Oct 00:02:00', '12 Oct 00:08:00',
+                 '12 Oct 00:14:00']
+        self.list.set_fights(fights)
+        self.assertEqual(self._drawn_times(), dated)
+        # As they come, live
+        self.list.clear()
+        for i, entry in enumerate(fights):
+            self.list.add_fight(entry)
+            self.assertEqual(self._drawn_times(),
+                             dated[:i + 1] if i > 1 else ['23:48:00', '23:55:00'][:i + 1])
+        # A block that has one date again draws the times alone
+        for entry in fights[2:]:
+            entry.timestamp = '2026-10-11 23:59:00'
+            self.list.update_fight(entry)
+        self.assertEqual(self._drawn_times(), ['23:48:00', '23:55:00'] + ['23:59:00'] * 3)
+        self.assertEqual(self.list.item(0).text(), 'Sunspire · Veteran · 11 Oct')
+
+    def test_an_update_that_changes_nothing_lays_nothing_out(self):
+        """The row's date was set anew each time, which to Qt is another
+        value: 146 ms for each update of a fight in a list of 915."""
+        from PySide6.QtTest import QSignalSpy
+        self.list.set_fights(self.fights)
+        changed = QSignalSpy(self.list.model().dataChanged)
+        self.list.update_fight(self.fights[-1])
+        self.assertEqual(changed.count(), 0)
+
+    def test_a_row_is_as_wide_as_what_it_draws(self):
+        """Its text has the whole date, which is not drawn: as wide as the
+        text, the list scrolled sideways to nothing."""
+        from PySide6.QtWidgets import QStyleOptionViewItem
+        entry = _entry('Lokkestiiz')
+        self.list.set_fights([entry])
+        self.list.resize(200, 120)
+        self.list.show()
+        _app.processEvents()
+        item = self.list.fight_item(0)
+        index = self.list.indexFromItem(item)
+        option = QStyleOptionViewItem()
+        self.list.initViewItemOption(option)
+        delegate = self.list.itemDelegate()
+        width = delegate.sizeHint(option, index).width()
+        option.rect = self.list.visualItemRect(item)
+        delegate.initStyleOption(option, index)
+        layout = delegate.text_layout(option, index)
+        drawn = layout[-1][2].right() + 1 - option.rect.left()
+        self.assertGreaterEqual(width, drawn)
+        self.assertLessEqual(width - drawn, layout[0][2].left() - option.rect.left())
+        self.assertGreater(option.fontMetrics.horizontalAdvance(item.text()), width)
+
+    def test_the_words_of_a_row_keep_their_contrast(self):
+        """Kill, Wipe and the quiet figures, on the list's base and on its
+        band, selected or not, in both themes (issue #77's rule)."""
+        from PySide6.QtGui import QColor
+
+        from gui.fight_list import (
+            OUTCOME_COLORS,
+            QUIET_COLORS,
+            SELECTION_TINT,
+            HeaderDelegate,
+            band_color,
+        )
+        from tests.unit.colour_measure import contrast
+        for dark, base, text, highlight in ((False, '#ffffff', '#000000', '#0067c0'),
+                                            (True, '#2d2d2d', '#ffffff', '#4cc2ff')):
+            grounds = [QColor(base), band_color(QColor(base), QColor(text))]
+            grounds += [HeaderDelegate._mix(ground, QColor(highlight), SELECTION_TINT)
+                        for ground in grounds]
+            words = dict(OUTCOME_COLORS[dark], quiet=QUIET_COLORS[dark])
+            for word, color in words.items():
+                for ground in grounds:
+                    self.assertGreaterEqual(contrast(color, ground.name()), 4.5,
+                                            (word, dark, ground.name()))
+
     def test_an_unparseable_timestamp_keeps_its_text_without_a_date_header(self):
         entry = _entry('Lokkestiiz')
         entry.timestamp = 'unknown time'
@@ -223,6 +310,38 @@ class TestFightList(unittest.TestCase):
         _app.processEvents()
         self.assertEqual(self.list.visualItemRect(next_header).top(), 0)
         self.assertIsNone(self.list._pinned_header)
+
+    def test_the_pinned_header_hides_the_fight_under_it(self):
+        """The first block has no band, and the style draws nothing behind
+        such a row: the fight under the pinned header showed through it."""
+        fights = self._show_scrollable_blocks()
+        self._scroll_fight_to_top(fights[1])
+        header = self.list._block_headers[0]
+        self.assertIs(self.list._pinned_header, header)
+        rect = self.list._pinned_rect
+        pinned = self.list.viewport().grab(rect).toImage()
+        self.list.scrollToTop()
+        _app.processEvents()
+        self.assertIsNone(self.list._pinned_header)
+        self.assertEqual(self.list.visualItemRect(header).top(), 0)
+        self.assertEqual(pinned, self.list.viewport().grab(rect).toImage())
+
+    def test_the_header_stays_over_its_runs_result(self):
+        """The rows under a block's last fight are the block's too: its
+        header went with the fight, the result still on screen."""
+        fights = self._show_scrollable_blocks()
+        fights[3].trial_result = RESULT
+        self.list.set_fights(fights)
+        _app.processEvents()
+        result = self.list.item(self.list.row_of(fights[3]) + 1)
+        bar = self.list.verticalScrollBar()
+        bar.setValue(bar.value() + self.list.visualItemRect(result).top() + 1)
+        _app.processEvents()
+        self.assertEqual(self.list.visualItemRect(result).top(), -1)
+        self.assertIs(self.list._pinned_header, self.list._block_headers[0])
+        # And the next block's header, a pixel from its place, pushes it
+        self.assertEqual(self.list._pinned_rect.bottom() + 1,
+                         self.list.visualItemRect(self.list._block_headers[1]).top())
 
     def test_sticky_header_click_and_tooltip_use_the_instance_action(self):
         from PySide6.QtCore import QEvent, QPoint, Qt
@@ -281,6 +400,25 @@ class TestFightList(unittest.TestCase):
         _app.processEvents()
         rect = self.list.visualItemRect(self.list.item(self.list.row_of(fights[4])))
         self.assertGreater(rect.top(), self.list._pinned_rect.bottom())
+
+    def test_the_arrow_keys_never_leave_a_fight_under_the_pinned_header(self):
+        """Up from a block's first fight: the last of the block above came
+        to the list's top, wholly under the header pinned a moment later."""
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        fights = self._show_scrollable_blocks()
+        self.list.select_fight(-1)
+        _app.processEvents()
+        keys = [Qt.Key_Up] * (len(fights) - 1) + [Qt.Key_Down] * (len(fights) - 1)
+        for key in keys:
+            QTest.keyClick(self.list, key)
+            _app.processEvents()
+            row = self.list.visualItemRect(self.list.currentItem())
+            where = self.list.current_entry().boss_name
+            self.assertFalse(self.list._pinned_rect.intersects(row), where)
+            self.assertGreaterEqual(row.top(), 0, where)
+            self.assertLess(row.bottom(), self.list.viewport().height(), where)
+        self.assertIs(self.list.current_entry(), fights[-1])
 
     def test_sticky_header_reflows_on_resize_and_disappears_after_list_reset(self):
         fights = self._show_scrollable_blocks()
@@ -534,6 +672,7 @@ class TestWindow(unittest.TestCase):
 
     def test_review_banner_link_is_safe_keyboard_accessible_and_returns_to_live(self):
         from PySide6.QtCore import Qt
+        from PySide6.QtGui import QAccessible
         from PySide6.QtTest import QTest
 
         from tests.unit.colour_measure import contrast
@@ -554,6 +693,10 @@ class TestWindow(unittest.TestCase):
         self.assertIn('href="esolog:back-to-live"', self.win.banner.text())
         self.assertNotIn(path, self.win.banner.text())
         self.assertGreaterEqual(contrast('#99ebff', '#37474f'), 4.5)
+        # A screen reader hears the line itself, not a name in its place
+        heard = QAccessible.queryAccessibleInterface(self.win.banner).text(QAccessible.Text.Name)
+        self.assertIn('<Trial & final>.log', heard)
+        self.assertTrue(heard.endswith('Back to live'), heard)
 
         self.win._toggle_hide_names(True)
         self.assertIn('&lt;Trial &amp; final&gt;.log', self.win.banner.text())

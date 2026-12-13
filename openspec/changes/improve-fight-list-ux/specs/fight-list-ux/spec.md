@@ -89,11 +89,11 @@ The current fight SHALL remain distinguishable from unselected fights after the 
 
 ### Requirement: Keep the current instance context visible while scrolling
 
-When the fight list is scrolled so that the header of the block owning the topmost visible fight is no longer visible, the application SHALL pin that block's header at the top of the list viewport. The next block's header SHALL replace it as that block becomes the topmost visible block. The pinned header SHALL retain the existing action that opens the corresponding Instance tab.
+When the fight list is scrolled so that the header of the block owning the topmost visible row is no longer wholly visible, the application SHALL pin that block's header at the top of the list viewport. The topmost row may be a fight, a run summary, or a run's result with its score banner. The next block's header SHALL replace it as that block becomes the topmost visible block. The pinned header SHALL be opaque, and a fight selected with the keyboard SHALL be scrolled clear of it. The pinned header SHALL retain the existing action that opens the corresponding Instance tab.
 
 #### Scenario: Scroll within a long block
 
-- **WHEN** the ordinary header for the block owning the topmost visible fight scrolls out of view
+- **WHEN** the ordinary header for the block owning the topmost visible row begins to scroll out of view
 - **THEN** that block's header remains visible at the top of the fight list
 
 #### Scenario: Scroll into the next block

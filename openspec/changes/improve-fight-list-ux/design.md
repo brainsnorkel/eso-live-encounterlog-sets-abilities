@@ -49,7 +49,7 @@ Alternatives considered:
 
 ### Keep the sticky header as a single visual representation of an existing row
 
-Use an overlay painted within the list viewport rather than adding a second model row or inserting widgets per fight. Derive the active header from the block owning the topmost visible fight; hide the overlay while that ordinary header is visible, and let the next header push it away. Reuse existing header text, block identity, art rendering, and click-to-Instance behavior. The overlay intercepts pointer input over its extent so covered rows cannot receive clicks or tooltips.
+Use an overlay painted within the list viewport rather than adding a second model row or inserting widgets per fight. Derive the active header from the block owning the topmost visible row, since a run's result and score banner are rows of the block too; hide the overlay while that ordinary header is wholly visible, and let the next header push it away. Reuse existing header text, block identity, art rendering, and click-to-Instance behavior. The overlay intercepts pointer input over its extent so covered rows cannot receive clicks or tooltips.
 
 The overlay must not create another accessible object or tab stop. Continue to let normal fight rows own keyboard selection; if scrolling a keyboard-selected row behind the overlay would obscure it, adjust the viewport/scroll position so that row remains visible. Recompute after scroll, viewport resize, font or palette changes, row insertion/removal, and art changes. Batch updates so loading a long review does not recompute the pinned header for each inserted row.
 
@@ -71,7 +71,7 @@ Keep the existing internal hrefs and routes. Use **Replay fight** for the fight-
 
 ### Update user documentation and native screenshots
 
-Update the guide's wording and screenshots for the banner, fight rows, selection, and replay names. Capture with the real Windows 11 Qt style while suppressing display via `Qt.WA_DontShowOnScreen`; offscreen Fusion captures are not representative. Include light and dark examples and at least one multi-date block. Do not overwrite or incorporate unrelated screenshot changes.
+Update the guide's wording and screenshots for the banner, fight rows, selection, and replay names. Capture the fight list's own pictures with the real Windows 11 Qt style while suppressing display via `Qt.WA_DontShowOnScreen`; offscreen Fusion captures are not representative of it, and the Windows 11 style forced on the offscreen platform draws blank tabs and washed-out text. The whole-window pictures stay in the offscreen style of the rest of the guide until issue #252 is decided. Include light and dark examples and at least one multi-date block. Do not overwrite or incorporate unrelated screenshot changes.
 
 ## Risks / Trade-offs
 

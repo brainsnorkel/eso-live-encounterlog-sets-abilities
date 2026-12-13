@@ -581,7 +581,6 @@ class MainWindow(QMainWindow):
         self.banner.setFocusPolicy(Qt.StrongFocus)
         self.banner.setOpenExternalLinks(False)
         self.banner.linkActivated.connect(self._on_review_banner_link)
-        self.banner.setAccessibleName("Review status")
         self.banner.setVisible(False)
         self.banner.setStyleSheet(
             "background: #37474f; color: #eceff1; padding: 6px; border-radius: 4px;")
