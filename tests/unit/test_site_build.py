@@ -10,6 +10,7 @@ import json
 import re
 import tempfile
 import unittest
+import zlib
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -505,6 +506,27 @@ class PagesInFoldersTests(unittest.TestCase):
                     # (@media, @page)
                     text = re.sub(r'(?s)<style\b.*?</style>', '', page)
                     self.assertNotIn('@', text)
+
+    def test_no_published_pdf_links_to_a_file_on_the_authors_computer(self):
+        """A relative link in a page that is printed from a folder comes out
+        as a file:/// address, which names that folder and leads nowhere for
+        a reader. The buff paper's PDF had four of them until version 0.6. A
+        text search of the PDF does not show a link, so this reads the file's
+        own bytes, and what its compressed streams hold."""
+        pdfs = sorted((REPO_ROOT / 'site').rglob('*.pdf'))
+        self.assertTrue(pdfs)
+        for path in pdfs:
+            with self.subTest(pdf=path.relative_to(REPO_ROOT).as_posix()):
+                data = path.read_bytes()
+                parts = [data]
+                for found in re.finditer(rb'stream\r?\n', data):
+                    try:
+                        parts.append(zlib.decompressobj().decompress(data[found.end():]))
+                    except zlib.error:
+                        pass  # not a compressed stream: its bytes are in data
+                self.assertGreater(len(parts), 1)
+                self.assertFalse([part for part in parts if b'file:' in part.lower()],
+                                 'a link to a file on the computer it was printed on')
 
 
 if __name__ == '__main__':
