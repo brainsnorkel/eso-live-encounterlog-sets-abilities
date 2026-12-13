@@ -538,8 +538,9 @@ class TestHeaderRows(ArtTestCase):
         from PySide6.QtGui import QColor, QPalette
 
         from tests.unit.test_fight_list_gui import _entry
-        lst = self._list(room=300, fights=[_entry("Lokkestiiz"),
-                                           _entry("A boss with a very long name " * 12)])
+        # A header is the row that is never cut short
+        lst = self._list(room=300, fights=[_entry("Lokkestiiz"), _entry(
+            "Iron Atronach", "A zone with a very long name " * 12, CRAGLORN, "NONE")])
         bar = lst.horizontalScrollBar()
         self.assertGreater(bar.maximum(), 300)
         header = lst.item(0)
@@ -570,8 +571,8 @@ class TestHeaderRows(ArtTestCase):
         with patch.object(FightList, "_repaint_art", autospec=True) as again:
             lst = FightList()
             self.addCleanup(lst.close)
-            lst.resize(300, 300)
-            lst.set_fights([_entry("A boss with a very long name " * 12)])
+            lst.resize(120, 300)
+            lst.set_fights([_entry("Lokkestiiz")])
             lst.show()
             self._pump()
             again.reset_mock()
