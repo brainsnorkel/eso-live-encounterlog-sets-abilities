@@ -30,7 +30,7 @@ thread.
 A download takes the whole offer, not an address and a name, so it cannot
 be started without the size and the checksum GitHub gave for the file.
 update_ready is sent only for a file that matched them, since the window
-runs what it names; one that did not is already deleted, and the app stays
+runs what it names. For any other it sends update_failed, and the app stays
 open on its old version (issue #387; update_check has the reasons).
 
 start() clears the ETag so its first request is a full one: Settings saved

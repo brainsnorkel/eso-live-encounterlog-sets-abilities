@@ -373,8 +373,9 @@ def download_file(url: str, dest_path, progress=None,
 
     None when the whole file arrived: *size* bytes (as many as the server
     announced when *size* is 0) whose checksum is *sha256*, when one is
-    given. Otherwise the reason, DOWNLOAD_FAILED or DOWNLOAD_DAMAGED, and no
-    file is left: what did arrive must not be run.
+    given. Otherwise the reason, DOWNLOAD_FAILED or DOWNLOAD_DAMAGED: what
+    did arrive must not be run, and is deleted unless another program (a
+    virus scanner, say) has it open, when Windows refuses.
     """
     request = urllib.request.Request(
         url, headers={"User-Agent": "esolog-tail-update-check"})
