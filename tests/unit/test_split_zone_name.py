@@ -7,6 +7,7 @@ name its file has, and a file that cannot be renamed left as it is."""
 
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -177,6 +178,85 @@ class TestTheSessionMetAgain(ZoneNameCase):
         self.assertEqual(split.read_bytes(), self._written(other))
         self.assertEqual(len(self._zones()), 2)
 
+    def test_a_name_given_by_hand_stands(self):
+        first = self._splitter()
+        self._feed(first, SESSION[:-1])
+        first.close_for_waiting()
+        (split,) = self.folder.glob('*-Ossein-Cage-vet.log')
+        split.rename(split.with_name(split.name.replace('-vet', '-vet-for-guild')))
+        self._feed(self._splitter(), SESSION)
+        self.assertEqual(self._zones(), ['Ossein-Cage-vet-for-guild.log'])
+        self.assertEqual(self._bytes(), self._written(SESSION))
+
+    def _hold(self, name, times):
+        """The folder's file of *name* refuses its first *times* opens, as
+        one a scanner or a sync client is reading."""
+        left = [times]
+
+        def opened(path, *args, **kwargs):
+            if str(path).endswith(name) and left[0]:
+                left[0] -= 1
+                raise PermissionError('in use')
+            return open(path, *args, **kwargs)
+        return mock.patch('esolog_tail.open', opened, create=True)
+
+    def test_a_split_held_for_a_moment_is_still_met(self):
+        first = self._splitter()
+        self._feed(first, SESSION[:-6])
+        first.close_for_waiting()
+        with self._hold('-Ossein-Cage-vet.log', 2), mock.patch('esolog_tail.time.sleep'):
+            self._feed(self._splitter(), SESSION)
+        self.assertEqual(self._zones(), ['Ossein-Cage-vet.log'])
+        self.assertEqual(self._bytes(), self._written(SESSION))
+
+    def test_a_split_held_throughout_leaves_no_second_copy(self):
+        self._feed(self._splitter(), SESSION)
+        again = self._splitter()
+        with self._hold('-Ossein-Cage-vet.log', 99), mock.patch('esolog_tail.time.sleep'):
+            self._feed(again, START)
+        self._feed(again, SESSION[len(START):])
+        self.assertEqual(self._zones(), ['Ossein-Cage-vet.log'])
+        self.assertEqual(self._bytes(), self._written(SESSION))
+
+    def test_a_split_zipped_under_its_first_fights_zone_is_the_sessions(self):
+        self._feed(self._splitter(), SESSION)
+        (split,) = self.folder.glob('*.log')
+        old = split.name.replace('Ossein-Cage-vet', "Alik'r-Desert")
+        with zipfile.ZipFile(self.folder / f'{old}.zip', 'w') as z:
+            z.write(split, old)
+        split.unlink()
+        self._feed(self._splitter(), SESSION)
+        self.assertEqual(self._zones(), [])
+        self.assertTrue((self.folder / f'{old}.zip').exists())
+
+    def test_a_split_cut_off_just_before_its_first_fight_is_completed(self):
+        """The file ends where the replay meets it: nothing to catch up with."""
+        self._feed(self._splitter(), SESSION)
+        (split,) = self.folder.glob('*.log')
+        split.write_bytes(self._written(SESSION[:SESSION.index('20,BEGIN_COMBAT')]))
+        self._feed(self._splitter(), SESSION)
+        self.assertEqual(self._zones(), ['Ossein-Cage-vet.log'])
+        self.assertEqual(self._bytes(), self._written(SESSION))
+
+
+class _FullDisk:
+    """An open split on a disk with no room, until *full* is False."""
+
+    def __init__(self, handle):
+        self.handle, self.full = handle, True
+
+    def write(self, text):
+        return self.handle.write(text)
+
+    def flush(self):
+        if self.full:
+            raise OSError(28, 'No space left on device')
+        self.handle.flush()
+
+    def close(self):
+        self.flush()
+        self.handle.close()
+
 
 class TestWhenTheNameCannotChange(ZoneNameCase):
 
@@ -201,6 +281,54 @@ class TestWhenTheNameCannotChange(ZoneNameCase):
         self._feed(splitter, _fight(12) + ['40,END_LOG'])
         self.assertEqual(taken.read_bytes(), b'another session\r\n')
         self.assertEqual(self._zones(), ["Alik'r-Desert.log", 'Ossein-Cage-vet.log'])
+
+    def test_a_full_disk_at_the_rename_is_reported_and_loses_no_line(self):
+        splitter = self._splitter()
+        self._feed(splitter, START)
+        disk = splitter.file_handle = _FullDisk(splitter.file_handle)
+        self._feed(splitter, _fight(12))
+        self.assertEqual(self._zones(), ["Alik'r-Desert.log"])
+        self.assertIn('No space left', splitter.write_error)
+        disk.full = False
+        splitter.flush()                                   # the failed batch's own
+        self._feed(splitter, _fight(1) + ['40,END_LOG'])
+        self.assertEqual(self._zones(), ['Ossein-Cage-vet.log'])
+        self.assertEqual(self._bytes(),
+                         self._written(START + _fight(12) + _fight(1) + ['40,END_LOG']))
+
+    def test_a_split_that_does_not_open_again_keeps_the_lines_for_when_it_does(self):
+        splitter = self._splitter()
+        self._feed(splitter, START)
+        with mock.patch('esolog_tail.open', side_effect=PermissionError('in use'), create=True):
+            self._feed(splitter, _fight(12) + _fight(2)[:-1])
+            splitter.flush()
+            self.assertIn('in use', splitter.write_error)
+        splitter.flush()                                   # the next poll
+        self.assertIsNone(splitter.write_error)
+        rest = ['30,END_COMBAT', '40,END_LOG']
+        self._feed(splitter, rest)
+        self.assertEqual(self._zones(), ['Ossein-Cage-vet.log'])
+        self.assertEqual(self._bytes(), self._written(START + _fight(12) + _fight(2)[:-1] + rest))
+
+    def test_a_session_that_ends_with_its_split_still_shut_gets_its_last_line(self):
+        splitter = self._splitter()
+        self._feed(splitter, START)
+        with mock.patch('esolog_tail.open', side_effect=PermissionError('in use'), create=True):
+            self._feed(splitter, _fight(12))
+        self._feed(splitter, ['40,END_LOG'])
+        self.assertEqual(self._bytes(), self._written(START + _fight(12) + ['40,END_LOG']))
+
+    def test_a_split_that_never_opens_again_ends_whole_up_to_the_rename(self):
+        """The lines held are limited; the next replay adds the rest."""
+        splitter = self._splitter()
+        self._feed(splitter, START)
+        with (mock.patch('esolog_tail.open', side_effect=PermissionError('in use'), create=True),
+              mock.patch.object(LogSplitter, 'HELD_LINES', 5)):
+            self._feed(splitter, _fight(12) + _fight(9))
+        splitter.flush()
+        self._feed(splitter, _fight(2) + ['40,END_LOG'])
+        self.assertEqual(self._bytes(), self._written(START + _fight(12)))
+        self.assertIn('in use', splitter.write_error)
 
 
 if __name__ == '__main__':

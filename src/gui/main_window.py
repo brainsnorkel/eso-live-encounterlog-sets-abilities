@@ -88,7 +88,7 @@ from pen_crit import armour_row
 from pull_outcome import runs
 import recent_activity
 from recycle_bin import TRASH_NAME
-from session_splits import earlier_split, splits_for
+from session_splits import earlier_split, split_now, splits_for
 import review_load
 from session_recap import (
     AS_PLAIN_TEXT,
@@ -2687,9 +2687,11 @@ class MainWindow(QMainWindow):
     def _split_action(self, files, place, action):
         """Open the folder of the *place*-th split log of *files* with the
         file selected, or copy its full path, Hide names or not: it is for
-        a file dialog, not a post (issue #194)."""
+        a file dialog, not a post (issue #194). A split renamed since the
+        page was drawn is found under its new name (session_splits.split_now)."""
         path = files[place][1] if 0 <= place < len(files) else None
-        if path is None or not Path(path).is_file():
+        path = split_now(path) if path is not None else None
+        if path is None:
             self.statusBar().showMessage("That log is not there now", 5000)
             return
         if action == "copy":

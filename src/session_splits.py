@@ -76,7 +76,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from split_retention import KEEP_FOLDER, SplitFile, scan_splits, zipped_log_size
+from split_retention import (
+    KEEP_FOLDER,
+    SplitFile,
+    parse_split_name,
+    scan_splits,
+    zipped_log_size,
+)
 
 # The copy number the splitter added to a name already taken (issue #85)
 _COPY = re.compile(r"-(\d+)\.log(?:\.zip)?$")
@@ -161,6 +167,20 @@ def earlier_split(stamp: str, zone: str, vet: bool, split_dir: Path | str | None
     if best.vet != bool(vet) or _zone_key(best.zone) != _zone_key(zone):
         return None
     return best
+
+
+def split_now(path: Path | str) -> Path | None:
+    """Where the split a page linked as *path* is now: *path*, or the whole
+    file of its session in that folder when the splitter has renamed it
+    since the page was drawn, as another zone took the lead in its combat
+    (esolog_tail.LogSplitter), or split retention has zipped it. None when
+    it is gone, or is no split and not there."""
+    path = Path(path)
+    if path.is_file():
+        return path
+    parsed = parse_split_name(path.name)
+    best = splits_for([parsed[0]], path.parent)[0].best if parsed else None
+    return best.path if best is not None else None
 
 
 def _zone_key(zone) -> str:

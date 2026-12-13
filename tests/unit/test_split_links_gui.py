@@ -236,6 +236,19 @@ class TestTheLinks(SplitLinksTestCase):
         self.assertEqual(shown, [])
         self.assertEqual(win.statusBar().currentMessage(), "That log is not there now")
 
+    def test_a_file_renamed_since_the_page_was_drawn_is_followed(self):
+        """The splitter names a split for the zone with most of its combat,
+        so a second trial in the session can rename it while the first one's
+        page is on screen (the review of PR #368)."""
+        win = self._split_window(*_stamped(_session()))
+        self._click(win, HEADER)
+        renamed = self.kynes.with_name(f"{self.kynes.name[:12]}-Sunspire-vet.log")
+        self.kynes.rename(renamed)
+        shown = []
+        with mock.patch("gui.main_window.reveal_file", shown.append):
+            self._activate(win, "esolog:split/0/open")
+        self.assertEqual(shown, [renamed])
+
 
 class TestNoFile(SplitLinksTestCase):
 
