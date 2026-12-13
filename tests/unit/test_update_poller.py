@@ -2,6 +2,7 @@
 """Tests for the update poller (offscreen): the schedule, the thread
 hand-off to the UI thread, each outcome of a check, and the download."""
 
+import hashlib
 import os
 import tempfile
 import threading
@@ -32,10 +33,11 @@ def _ensure_app():
     return _app
 
 
-def _info(version='9.9.9'):
-    return UpdateInfo(version=version, tag=f'v{version}', installer_url='u',
-                      installer_name='n', notes='', page_url='',
-                      published='2026-10-26T00:23:57Z')
+def _info(version='9.9.9', **installer):
+    return UpdateInfo(**{
+        'version': version, 'tag': f'v{version}', 'installer_url': 'u',
+        'installer_name': 'n', 'notes': '', 'page_url': '',
+        'published': '2026-10-26T00:23:57Z', **installer})
 
 
 def _pump(until, timeout=5.0):
@@ -210,7 +212,10 @@ class TestUpdatePoller(unittest.TestCase):
     def test_download_reports_progress_and_ready(self):
         src = Path(self.tmp.name) / 'setup.exe'
         src.write_bytes(b'installer-bytes')
-        self.assertTrue(self.poller.download(src.as_uri(), 'esolog-test-setup.exe'))
+        self.assertTrue(self.poller.download(_info(
+            installer_url=src.as_uri(), installer_name='esolog-test-setup.exe',
+            installer_size=15,
+            installer_sha256=hashlib.sha256(b'installer-bytes').hexdigest())))
         self.assertTrue(_pump(lambda: self.ready or self.failed))
         self.assertEqual(self.failed, [])
         self.assertTrue(self.ready[0].endswith('esolog-test-setup.exe'))
@@ -221,10 +226,27 @@ class TestUpdatePoller(unittest.TestCase):
 
     def test_download_failure_reports(self):
         missing = (Path(self.tmp.name) / 'missing.exe').as_uri()
-        self.assertTrue(self.poller.download(missing, 'esolog-test-missing.exe'))
+        self.assertTrue(self.poller.download(_info(
+            installer_url=missing, installer_name='esolog-test-missing.exe')))
         self.assertTrue(_pump(lambda: self.ready or self.failed))
         self.assertEqual(self.ready, [])
         self.assertIn('download failed', self.failed[0])
+
+    def test_a_download_unlike_the_offer_is_never_ready(self):
+        """Issue #387: the offer's size and its checksum each refuse a file,
+        which is deleted, and the reason says what to do."""
+        src = Path(self.tmp.name) / 'setup.exe'
+        src.write_bytes(b'installer-bytes')
+        dest = Path(tempfile.gettempdir()) / 'esolog-test-damaged.exe'
+        for unlike in ({'installer_size': 16}, {'installer_sha256': '0' * 64}):
+            self.failed.clear()
+            self.assertTrue(self.poller.download(_info(
+                installer_url=src.as_uri(), installer_name=dest.name, **unlike)))
+            self.assertTrue(_pump(lambda: self.ready or self.failed))
+            self.assertEqual(self.ready, [], unlike)
+            self.assertIn('download was damaged', self.failed[0])
+            self.assertIn('try again', self.failed[0])
+            self.assertFalse(dest.exists(), unlike)
 
     def test_download_refused_while_busy(self):
         gate = threading.Event()
@@ -236,7 +258,7 @@ class TestUpdatePoller(unittest.TestCase):
         with patch.object(update_check, 'check_for_update', side_effect=slow):
             self.poller.start()
             self.poller.check_now()
-            self.assertFalse(self.poller.download('file:///x', 'x.exe'))
+            self.assertFalse(self.poller.download(_info()))
             gate.set()
             _pump(lambda: self.outcomes)
 
