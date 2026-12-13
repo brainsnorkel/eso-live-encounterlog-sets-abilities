@@ -115,7 +115,9 @@ never at its result, and when that fight's result or banner comes to a list
 that is at its foot: the fight current, the scroll bar at its end. A reader
 who has gone to another fight, or scrolled up at all, is left where they
 are. Nor do the rows move under a pointer that is over the list, where a
-click may be on its way: the list goes on once the pointer has left it.
+click may be on its way: the list goes on once the pointer has left it. A
+list at its foot stays there when it is resized, which would otherwise
+leave its end out of view, and the next result after it.
 """
 
 from PySide6.QtCore import QEvent, QModelIndex, QPoint, QRect, QSize, Qt, QTimer, Signal
@@ -264,8 +266,12 @@ class HeaderDelegate(QStyledItemDelegate):
         item = QStyleOptionViewItem(option)
         self.initStyleOption(item, index)
         left = text_left(item, view)
+        # The room beside the vertical scroll bar, there or not: a picture
+        # that grew when the bar went brought it back, which shrank the
+        # picture, without end at some sizes (the review of PR #361)
+        room = view.maximumViewportSize().width() - view.verticalScrollBar().sizeHint().width()
         size = banner_thumb.thumb_size(
-            path, view.viewport().width() - 2 * (left - option.rect.left()),
+            path, room - 2 * (left - option.rect.left()),
             item.fontMetrics.height(), view.devicePixelRatioF(),
             hide_names=getattr(view, "hide_names", False))
         if size is None:
@@ -401,7 +407,7 @@ class FightList(QListWidget):
         # not the window's _names_for: a bound method kept here would tie
         # the window and the list in a reference cycle
         self._hide_names = False
-        self._banner_heights = []  # of the rows with a score banner, at the last resize
+        self._banner_heights = []  # of the rows with a score banner, as laid out
         # Where the list was scrolled to when rows came to its foot under the
         # pointer, to go on to them once it has left (leaveEvent); or None
         self._foot_due = None
@@ -882,17 +888,27 @@ class FightList(QListWidget):
     def _repaint_art(self, *_):
         self.viewport().update()
 
+    def _banner_row_heights(self) -> list:
+        return [self.sizeHintForRow(row) for row in self._banner_rows()]
+
+    def doItemsLayout(self):
+        super().doItemsLayout()
+        self._banner_heights = self._banner_row_heights()
+
     def resizeEvent(self, event):
+        # Asked before Qt moves the scroll bar's end; not with rows waiting
+        # for the pointer to leave
+        at_foot = self._foot_due is None and self._at_foot(self.current_entry())
         super().resizeEvent(event)
         # A header's art is cut to the room after its title, and a score
         # banner gets less high in a list narrower than it. Laying out a
         # 900-fight review at each step of a dragged splitter took 53 ms
         # against 13, so only when a banner's row did change height
         self._repaint_art()
-        heights = [self.sizeHintForRow(row) for row in self._banner_rows()]
-        if heights != self._banner_heights:
-            self._banner_heights = heights
+        if self._banner_row_heights() != self._banner_heights:
             self.scheduleDelayedItemsLayout()
+        if at_foot:
+            self._show_foot()
 
     def changeEvent(self, event):
         super().changeEvent(event)

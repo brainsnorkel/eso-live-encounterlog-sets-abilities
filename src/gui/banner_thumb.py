@@ -50,11 +50,14 @@ result strip are still there:
 - One whose file is in the cloud alone (CLOUD_ONLY): the folder is beside
   the log by default, in Documents, which OneDrive often keeps, and reading
   such a file waits for its download, on the thread that draws the window.
-  It is asked again when the list is built or laid out anew (recheck), not
-  at each drawing: a row that grew between two layouts would be drawn over
-  the one under it.
-- With Instance art off, or the system set to high contrast: one switch for
-  the pictures in the list (instance_art.enabled).
+  It is asked again before each reading of the picture (fitted), since a
+  file can be sent up while the app runs.
+
+What was found for a file stands until the list is built or laid out anew
+(recheck), not for one drawing: a row that grew between two layouts would be
+drawn over the one under it.
+- With Instance art and score banners off, or the system set to high
+  contrast: one switch for the pictures in the list (instance_art.enabled).
 """
 
 import os
@@ -112,10 +115,10 @@ class ThumbCache:
         return self._sizes[key]
 
     def recheck(self):
-        """Ask again about the banners that were not to be shown: a file can
-        have come down from the cloud, or back to its folder, since. For a
-        caller about to lay the rows out (see the module)."""
-        self._sizes = {key: size for key, size in self._sizes.items() if size is not None}
+        """Ask again about every banner: a file can have gone up to the cloud
+        or come down, or been deleted or put back, since. For a caller about
+        to lay the rows out (see the module)."""
+        self._sizes.clear()
 
     @staticmethod
     def _read_size(path: Path) -> QSize | None:
@@ -136,7 +139,10 @@ class ThumbCache:
         key = (str(path), size.width(), size.height(), round(dpr * 100))
         fitted = self._fitted.get(key)
         if fitted is None:
-            image = QImage(str(path))
+            try:
+                image = QImage() if _cloud_only(Path(path)) else QImage(str(path))
+            except OSError:
+                image = QImage()
             if image.isNull():
                 self._sizes[str(path)] = None
                 return None

@@ -154,6 +154,32 @@ class TestWhichBannersAreShown(ThumbTestCase):
                                  side_effect=AssertionError("the file was read")):
                 self.assertIsNone(self._size(path))
 
+    def test_a_file_sent_to_the_cloud_since_is_not_read_for_a_new_size(self):
+        """OneDrive can free up a file's space while the app runs."""
+        from PySide6.QtCore import QSize
+
+        from gui import banner_thumb
+        path, cache = self._png(), banner_thumb.ThumbCache()
+        self.assertIsNotNone(cache.usable(path))
+        self.assertIsNotNone(cache.fitted(path, QSize(300, 48)))
+        with patch.object(banner_thumb.os, "stat",
+                          return_value=SimpleNamespace(st_file_attributes=0x400000)):
+            self.assertIsNone(cache.fitted(path, QSize(200, 32)))
+            self.assertIsNone(cache.usable(path))
+            cache.recheck()
+            self.assertIsNone(cache.usable(path))
+        cache.recheck()
+        self.assertIsNotNone(cache.usable(path))
+
+    def test_a_deleted_file_is_not_shown_after_the_next_layout(self):
+        path = self._png()
+        lst = self._list(self._run(banner=path))
+        lst.viewport().grab()
+        path.unlink()
+        lst.refresh_art()
+        self._pump()
+        self.assertEqual(self._height(lst), self._plain_height(lst))
+
     def test_a_file_that_comes_back_is_shown_at_the_next_layout(self):
         """Down from the cloud, or back in its folder."""
         lst = self._list(self._run(banner=self.root / "banner.png"))
@@ -303,6 +329,52 @@ class TestTheResultRow(ThumbTestCase):
         self._pump()
         self.assertEqual(height(), tall)
 
+    def test_the_scroll_bar_does_not_change_its_size(self):
+        """A picture that grew as the bar went brought the bar back, and the
+        list was laid out without end (the review of PR #361)."""
+        lst = self._list(self._run(banner=self._png()), size=(250, 400))
+        bar, heights, widths = lst.verticalScrollBar(), [], []
+        for size, shown in (((250, 400), False), ((250, 90), True)):
+            lst.resize(*size)
+            self._pump()
+            self.assertEqual(bar.isVisible(), shown)
+            heights.append(self._height(lst))
+            widths.append(lst.viewport().width())
+            picture = lst.banner_rect(self._result_items(lst)[0])
+            self.assertLess(picture.right(), lst.viewport().width())
+        self.assertGreater(widths[0], widths[1])
+        self.assertEqual(heights[0], heights[1])
+
+    def test_a_resize_that_leaves_its_size_lays_nothing_out(self):
+        """A layout at each step of a dragged splitter is slow in a long list."""
+        lst = self._list(self._run(banner=self._png()))
+        with patch.object(lst, "scheduleDelayedItemsLayout") as asked:
+            lst.resize(880, 400)
+            self._pump()
+            asked.assert_not_called()
+            lst.resize(200, 400)
+            self._pump()
+            asked.assert_called()
+
+    def test_a_height_laid_out_between_two_resizes_is_the_one_compared(self):
+        """Names shown again between them made the row taller: the list then
+        resized to no room for the picture left a gap under the words."""
+        lst = self._list(self._run(banner=self._png())
+                         + self._run(zone="Kyne's Aegis", zone_id="1196"), size=(400, 400))
+        item = self._result_items(lst)[0]
+        lst.hide_names = True
+        self._pump()
+        lst.resize(398, 400)
+        self._pump()
+        lst.hide_names = False
+        self._pump()
+        self.assertGreater(lst.visualItemRect(item).height(), self._plain_height(lst))
+        lst.resize(110, 400)
+        self._pump()
+        self.assertEqual(lst.visualItemRect(item).height(), self._plain_height(lst))
+        under = lst.visualItemRect(lst.item(lst.row(item) + 1))
+        self.assertEqual(under.top(), lst.visualItemRect(item).bottom() + 1)
+
     def test_a_file_that_can_be_read_no_more_gives_the_words_back(self):
         path = self._png()
         lst = self._list(self._run(banner=path), size=(900, 60))  # the result below the view
@@ -429,6 +501,43 @@ class TestTheListGoesOnToIt(ThumbTestCase):
             lst.update_fight(run[-1])
             self._pump()
             self.assertEqual(bar.value(), place)
+
+    def test_a_list_at_its_foot_stays_there_when_resized(self):
+        run = self._run(30)
+        lst = self._list(run, (900, 340))
+        lst.select_newest()
+        self._pump()
+        lst.resize(900, 240)
+        self._pump()
+        self.assertTrue(self._in_view(lst, self._result_items(lst)[0]))
+        run[-1].banner_path = self._png()  # and what comes next is followed still
+        lst.update_fight(run[-1])
+        self._pump()
+        self.assertTrue(self._in_view(lst, self._result_items(lst)[0]))
+        lst.resize(200, 240)
+        self._pump()
+        small = self._height(lst)
+        lst.resize(340, 240)  # a wider list, a larger picture
+        self._pump()
+        self.assertGreater(self._height(lst), small)
+        self.assertTrue(self._in_view(lst, self._result_items(lst)[0]))
+
+    def test_a_resize_moves_no_reader_who_is_elsewhere(self):
+        run = self._run(30, banner=self._png())
+        lst = self._list(run, (900, 340))
+        bar = lst.verticalScrollBar()
+        lst.select_newest()
+        self._pump()
+        bar.setValue(bar.maximum() - 2)
+        place = bar.value()
+        lst.resize(900, 300)
+        self._pump()
+        self.assertEqual(bar.value(), place)
+        lst.select_fight(5)
+        bar.setValue(4)
+        lst.resize(900, 240)
+        self._pump()
+        self.assertEqual(bar.value(), 4)
 
     def test_the_rows_do_not_move_under_the_pointer(self):
         """A click may be on its way: the list goes on once it has left."""
