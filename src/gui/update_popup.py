@@ -13,6 +13,11 @@ The notes are the offered release's own, so someone several releases
 behind (a Stable user, issue #134, skips every beta in between) would see
 only the last step; the "Changes since" link compares the running version
 with the offered one on GitHub, however many releases lie between.
+
+The skip link names the version the notes are of. The checks go on while
+the popup is open and can put a newer release on offer, which the reader
+has seen nothing of; up to 0.58.0 the link skipped whatever was on offer at
+the click, and that release was never offered (issue #395).
 """
 
 from PySide6.QtCore import QPoint, Qt, QUrl, Signal
@@ -30,7 +35,7 @@ NO_NOTES = "No notes were published with this release."
 
 class UpdateNotesPopup(QFrame):
 
-    skip_requested = Signal()
+    skip_requested = Signal(str)   # the version these notes are of
 
     def __init__(self, info, current_version: str, dark: bool, parent=None):
         super().__init__(parent, Qt.Popup)
@@ -78,7 +83,7 @@ class UpdateNotesPopup(QFrame):
 
     def _on_link(self, href: str) -> None:
         if href == SKIP_HREF:
-            self.skip_requested.emit()
+            self.skip_requested.emit(self.info.version)
             self.close()
         elif href:
             QDesktopServices.openUrl(QUrl(href))

@@ -1345,8 +1345,15 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("Archiving Encounter.log…")
         elif event.kind == "progress":
             if event.total_bytes:
+                # The bar is shared: a download or a replay beside the
+                # archive may have made it a busy one, or hidden it at its
+                # own end, and its words with it (issue #395)
+                self.progress_bar.setVisible(True)
+                self.progress_bar.setRange(0, 1000)
                 self.progress_bar.setValue(
                     int(1000 * event.done_bytes / event.total_bytes))
+                if not self.statusBar().currentMessage():
+                    self.statusBar().showMessage("Archiving Encounter.log…")
         elif event.kind == "completed":
             self.progress_bar.setVisible(False)
             deleted = " — original deleted" if event.original_deleted else ""
@@ -1800,13 +1807,16 @@ class MainWindow(QMainWindow):
         popup.skip_requested.connect(self._skip_update)
         popup.show_at(QCursor.pos())
 
-    def _skip_update(self):
-        if self._update is None:
-            return
-        self.config.set("update.skip_version", self._update.version)
+    @Slot(str)
+    def _skip_update(self, version):
+        """The notes' skip link: never offer *version* again. The offer goes,
+        and its download, unless a check has put another release in its
+        place since the notes were opened (issue #395)."""
+        self.config.set("update.skip_version", version)
         self.config.save()
-        self.update_poller.give_up_download()  # skipped while it downloads
-        self._on_update_gone()
+        if self._update is not None and self._update.version == version:
+            self.update_poller.give_up_download()  # skipped while it downloads
+            self._on_update_gone()
 
     # ---- freshness ----
 

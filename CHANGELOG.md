@@ -2,6 +2,21 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.59.0] - 2026-12-14
+
+### Added
+- **Players' own icons** (#384): with the [LibCustomIcons](https://github.com/m00nyONE/LibCustomIcons) addon installed, a player's custom icon shows beside their name in the fight table, on the Instance tab, in the player window and in the positions window, on the map and in its table. Animated icons move; Settings → Display → **Player icons** keeps them still, turns them all off, and shows the AddOns folder the app found, which you can change. While names are hidden, only your own icon shows. The icons are read from your own copy of the addon and none come with the app. The addon is by m00nyONE and seadotarley, credited in About
+
+### Changed
+- **The fight list's lines are columns** (#375): the time a fight began, the boss or mob, how the pull ended, the `ⓘ`, the deaths, the length and the group's DPS each start at the same place on every line, so a figure can be read down the list. `☠` now counts the deaths: `☠12`. Boss pulls stand out: their names are bold, and the fights between them are grey. The time is `19:07`, and hovering it gives the date, the start and end to the second, the length and how long ago the fight ended; hovering the DPS of a boss pull gives its boss DPS
+- **Long lines no longer make the fight list scroll sideways** (#375): a boss's name, or the line that sums up a boss's pulls, ends in `…` where the list is too narrow for it, and its hover has the whole. How a pull ended is short in the list, `Lost 31%` or `Wipe 34%`, with the whole in its hover, `Lost sight 31%, group went on` or `Wipe, Zilyesset 34%`; the fight itself and its copy are unchanged. A narrow list leaves the length out. Only a very narrow list, or a large text size, still scrolls sideways
+
+### Fixed
+- **A damaged update is no longer installed** (#387): the Update button on Windows now checks the installer's size and SHA-256 checksum against GitHub's before it starts it. Until now, if the connection dropped partway through the download, the app started the incomplete installer and closed. Now nothing is installed, the app stays open, and the status bar says to try again. The check comes with this version, so it protects the updates after this one
+- **A version you skip while it is downloading is no longer installed** (#389): choosing *Don't show this version again* during the download only hid the button, and the app still closed and ran the installer when the file had arrived. The download now stops and nothing is installed. Turning the update check off or changing the channel stops it too, and the progress bar no longer stays on screen afterwards
+- **Two downloads of an update no longer run at once** (#389): saving changed update settings during a download could bring the button back, and a second click wrote to the same file as the first
+- **The purple ring on a taunt keeps pulsing**: it stopped, sometimes at its brightest, the first time the page was redrawn, which a live fight does all the time. Turning *Reduce motion* off now starts it again at once
+
 ## [0.58.0] - 2026-12-14
 
 ### Added
