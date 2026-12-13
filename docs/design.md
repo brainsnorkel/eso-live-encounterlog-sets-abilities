@@ -3896,7 +3896,10 @@ before the pull's damage-share filter. One member identifies its pair;
 another named boss makes the fight ambiguous and keeps the old title.
 Legacy history rows lack monster ids, so explicit, zone-scoped member names
 identify their encounter without rewriting the stored individual boss.
-This is naming only: no member's damage, health or death is inferred.
+No member's damage, health or death is inferred. The list names the fights,
+and the kill or wipe verdict asks about every member of it (pull_outcome,
+issue #382): a twin gets up again while the other lives, so a pair added
+here must do the same, or its verdicts be checked against its logs.
 
 Why a name of their own: the title was the boss that took more damage,
 which is close to a coin toss. Of the maintainer's fights with both twins
@@ -4537,15 +4540,11 @@ is 66 px, so a boss's last percent has one decimal there and is never
 written as none; '100:00' is 33 px where '88:88' is 27 and ran into the
 deaths, so a length from 100 minutes is '1h40'. Deaths of three digits take
 the space before them: the most in one of 2,652 indexed boss fights is 93.
-A kill of one twin with the other last seen alive (pull_outcome.
-killed_alone), 'Kill (Zilyesset)' in full, was most likely a wipe, so it is
-'Kill?' and not in a kill's colour: nothing on a plain 'Kill' would say that
-its hover has a doubt. A name that is cut ends in '…' and has a hover then, and
-only then. The time is the hour and the minute, also in a block that runs
-past midnight: its header has the dates and the hover has the fight's, with
-its start and end to the second. The end is the start and the length;
-the entry's ended_at is when the app built it, which in a review is when
-the log was replayed.
+A name that is cut ends in '…' and has a hover then, and only then. The time
+is the hour and the minute, also in a block that runs past midnight: its
+header has the dates and the hover has the fight's, with its start and end to
+the second. The end is the start and the length; the entry's ended_at is when
+the app built it, which in a review is when the log was replayed.
 
 Most rows are trash: 77 of 103 in five logs replayed for the issue, 36 of
 42 in an Infinite Archive run. A row without a pull record (pull_outcome,
@@ -4981,8 +4980,8 @@ A first version also called a pull a wipe when another boss unit with 10%
 of the damage was left standing with half the group dead (twin bosses):
 of the 20 fights that turned into wipes, 15 were never pulled again and
 the group went on to the next boss (the unit left was a helper or
-Archwizard Twelvane at 0%), so the rule was dropped; 3 real twin wipes now
-read as kills, and the next pull of the pair shows the group still at it.
+Archwizard Twelvane at 0%), so the rule was dropped. Only the encounters
+boss_encounters lists ask about both bosses (see Known twins).
 
 Time dead: a player's DIED, KILLING_BLOW or KILLED_BY_SUBZONE (a fall,
 issue #184) opens a span, and so does a death the log wrote no such line
@@ -5055,21 +5054,36 @@ median time between pulls; its hover adds the first death of each pull,
 the killers over the run and the players who spent longest dead.
 
 Known twins (issue #354, boss_encounters) carry an encounter_id resolved
-from monster ids before the damage-share filter. Their titles and runs
-use the same ordered pair even when only one member made that filter.
-The pull's boss and health remain per-unit; verdict rules are unchanged.
-Non-kill text names the measured unit beside its health under a combined
-title, and so does a run's best.
+from monster ids. Their titles and runs use the same ordered pair even when
+the group damaged only one of them.
+The pull's boss and health remain per-unit: non-kill text names the
+measured unit beside its health under a combined title, and so does a run's
+best.
 
-The verdict asks only about the twin that took more damage, and a twin that
-goes down while the other lives gets up again, its death line standing: of
-47 twin pulls that read as kills in the maintainer's logs, 10 were wipes, a
-twin back at 6 to 30% after both or either had died. The verdict is left as
-it is here, but a kill drops the twin's name only when the other one was not
-last seen over LOW_HEALTH_KILL_PCT (killed_alone): 9 of those 10 keep it,
-'Kill (Zilyesset)', and none of the 37 others does. A twin under BOSS_SHARE
-of the damage has no health in the pull, so its partner's kill is written
-plainly: no real kill was one.
+Their verdict asks about both (issue #382). A twin that goes down while the
+other lives gets up again at 30%, and its death line stands: of 48 twin
+pulls that read as kills in the maintainer's 50 logs of the two trials (one
+log a copy), 10 were wipes. So a pull with a twin last seen over
+LOW_HEALTH_KILL_PCT (twins_up) is no kill (twin_alive), but for the one way
+a real one ended like that: Zilyesset, up again after its death line, was
+last seen at 27.5% and died out of sight, with Count Ryelaz at 0, 1 of 13
+dead and the logging player standing. Any of these rules such a death out:
+
+- half the group or more dead at the end: nine of the ten, each with 12 of
+  12 or 12 of 13 dead and the twins pulled again 29 to 576 s later;
+- neither twin last seen down: the tenth, whose log held no player of the
+  group;
+- the logging player dead at the end, which ends the log's fight whatever
+  the group does next, or a twin up that has no death line at all. No pull
+  of the 48 needed these two, and they turn none of the 38 real kills.
+
+None of the 38 changed, and no other pull of those twins followed one in its
+log. A pull that is no kill, its boss last seen down, takes the name and
+health of the twin still up (judged), as 2 of the ten do. Both twins are the
+pull's bosses whatever their share of the damage: one the group hardly
+touched is up as well. A fight that took a third boss along is not known as
+the pair's, so its verdict asks about its main boss alone; none of the 272
+boss pulls in those logs did.
 
 ## The session recap: the fight list as text for Discord
 
@@ -5253,6 +5267,21 @@ game's client. So a twin pull also looks for older lines under the names
 its own log gives the pair, and the names newer lines of the pair hold
 (FightIndex.kills): without that, such a client's earlier twin kills were
 all lost to the comparison.
+
+Twin kills stored before issue #382 can be wipes (pull_outcome, Known
+twins), and their lines do not say what the other twin was last seen at. A
+twin pull's line now holds both, ``twins``, and the next backfill notes the
+log of each twin kill without it as not read yet, so that it, or a later one
+should it stop, reads it like any new log, other fights and all. A kill's
+log is the last one begun by its start, by the start in the log's name,
+which the line keeps as ``sought_in`` until the log's own line replaces it:
+a kill whose log is gone stays as it is, and is not sought in the same log
+twice. In the maintainer's index that was 47 kills in 38 logs of 438, 15
+minutes, and all 47 were found: ten are no kills now, and Count Ryelaz and
+Zilyesset's 41 veteran kills, median 411k, became 31, median 457k. A line's
+deaths could have spared 27 of the logs, but not every false kill has many
+(pull_outcome's other tests). A client in another language, whose older
+lines name no twin of the list, keeps its older kills as they are.
 
 ## Death recaps
 
@@ -6027,7 +6056,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1845](../src/gui/main_window.py#L1845)*
+*[src/gui/main_window.py:1855](../src/gui/main_window.py#L1855)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -6894,7 +6923,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1453](../src/gui/main_window.py#L1453)*
+*[src/gui/main_window.py:1460](../src/gui/main_window.py#L1460)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -6953,7 +6982,7 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3567](../src/gui/main_window.py#L3567)*
+*[src/gui/main_window.py:3577](../src/gui/main_window.py#L3577)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
@@ -7888,7 +7917,7 @@ the window.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2804](../src/gui/main_window.py#L2804)*
+*[src/gui/main_window.py:2814](../src/gui/main_window.py#L2814)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -8158,6 +8187,11 @@ The notes are the offered release's own, so someone several releases
 behind (a Stable user, issue #134, skips every beta in between) would see
 only the last step; the "Changes since" link compares the running version
 with the offered one on GitHub, however many releases lie between.
+
+The skip link names the version the notes are of. The checks go on while
+the popup is open and can put a newer release on offer, which the reader
+has seen nothing of; up to 0.58.0 the link skipped whatever was on offer at
+the click, and that release was never offered (issue #395).
 
 ## Recent changes: the app's own change history
 

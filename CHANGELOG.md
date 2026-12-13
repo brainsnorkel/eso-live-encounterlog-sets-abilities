@@ -2,6 +2,14 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.59.1] - 2026-12-14
+
+### Fixed
+- **A wipe on twin bosses no longer reads as a kill** (#382): on Count Ryelaz and Zilyesset and on Vashai and S'kinrai, a twin that goes down while the other lives gets up again, and the app took its first death for the kill. Ten of 48 kills of these twins in the logs checked were wipes. Such a pull now reads `Wipe, Zilyesset 27%`, naming a twin that was still up, and stays in its run of pulls instead of ending it. `Kill (Zilyesset)`, and `Kill?` in the fight list, which marked these pulls in 0.58.0 and 0.59.0, are gone: a kill is a kill
+- **Your earlier kills of these twins can be corrected**: press **Settings → Fight history → Build from split logs** once. It reads the logs that hold these kills again, if they are still in your split folder
+- **Don't show this version again skips the version whose notes you are reading** (#395): when a newer release was found while the notes were open, the link skipped the newer one, and you were never told about it
+- **An archive's progress bar comes back when an update's download ends beside it** (#395): the two share the bar, and the end of the download hid it for the rest of the archive
+
 ## [0.59.0] - 2026-12-14
 
 ### Added
