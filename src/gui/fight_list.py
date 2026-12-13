@@ -94,9 +94,31 @@ height it always had. The header's zone id is kept on its item
 the room there is, so the viewport is painted again when its width
 changes, and the rows are laid out again when the art is turned on or off
 or the font changes (refresh_art).
+
+The score banner (issue #357, gui.banner_thumb has the design and which
+banners are not shown): the result row of a run whose banner was captured
+shows it under its words. The row keeps the banner's path (BANNER_ROLE),
+and the delegate makes it taller by the picture and draws the words as the
+style does, in the height a row always had. The picture starts where the
+row's text does and scrolls sideways with it. A click on it opens the saved
+picture (banner_requested), one beside it or on the words the instance.
+BANNER_CUE, which says there is one, is in the row's text, for a screen
+reader, and drawn only when the picture is not.
+
+The result row is under the fight it belongs to, so a list that follows
+the newest fight, scrolled just far enough to show that one, ended above
+the result: 30 px out of view at the end of a live run (measured), the
+banner with it, half a minute later. So the list goes on to the last rows
+under the newest fight (_show_foot) when it selects it (select_newest),
+when End, Page Down or Down reaches it, since the keys stop at a fight and
+never at its result, and when that fight's result or banner comes to a list
+that is at its foot: the fight current, the scroll bar at its end. A reader
+who has gone to another fight, or scrolled up at all, is left where they
+are. Nor do the rows move under a pointer that is over the list, where a
+click may be on its way: the list goes on once the pointer has left it.
 """
 
-from PySide6.QtCore import QEvent, QModelIndex, QRect, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QModelIndex, QPoint, QRect, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QBrush, QColor, QCursor, QFont, QPalette
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -110,7 +132,7 @@ from PySide6.QtWidgets import (
 
 from fight_blocks import header_text, starts_block
 from fight_index import fmt_dps, run_best_kill
-from gui import instance_art
+from gui import banner_thumb, instance_art
 from gui.fight_render import (
     ISSUES_LIST_CUE,
     fight_issues_tooltip,
@@ -124,12 +146,14 @@ from trial_result import result_text
 
 # Item data: the fight's FightHistoryEntry (None on a header or result
 # row), the row's kind, the block's number, on a run row the run
-# (pull_outcome.runs), and on a header row its block's zone id, '' for none
+# (pull_outcome.runs), on a header row its block's zone id, '' for none, and
+# on a result row the path of the run's saved score banner, '' for none
 ENTRY_ROLE = Qt.UserRole
 KIND_ROLE = Qt.UserRole + 1
 BLOCK_ROLE = Qt.UserRole + 2
 RUN_ROLE = Qt.UserRole + 3
 ZONE_ROLE = Qt.UserRole + 4
+BANNER_ROLE = Qt.UserRole + 7
 
 HEADER, FIGHT, RESULT, RUN = "header", "fight", "result", "run"
 
@@ -144,6 +168,12 @@ MARK_SLACK = 3
 # for it: a click on one opens the Instance tab (issue #196)
 INSTANCE_CUE = f"Click for the instance ({key_text('Alt+I')})"
 INSTANCE_DESCRIPTION = f"{key_text('Alt+I')} opens the instance"
+
+# What a result row's text ends with when the run's score banner was saved,
+# and the hover line over its picture (issue #357)
+BANNER_CUE = " · banner saved"
+BANNER_HOVER = "Click to open the score banner"
+
 
 def run_text(run, index=None) -> str:
     """A run row's line: the run's summary, and the best earlier kill of
@@ -174,7 +204,13 @@ def result_row_text(entry) -> str:
     """The result row's text, with a cue when the run's score banner was
     captured from the screen (issue #167)."""
     text = result_text(entry.trial_result)
-    return f"{text} · banner" if getattr(entry, "banner_path", None) else text
+    return text + BANNER_CUE if getattr(entry, "banner_path", None) else text
+
+
+def banner_of(entry) -> str:
+    """The path of the run's saved score banner, for its result row; ''
+    for none."""
+    return str(getattr(entry, "banner_path", None) or "")
 
 
 def band_color(base: QColor, text: QColor) -> QColor:
@@ -183,6 +219,14 @@ def band_color(base: QColor, text: QColor) -> QColor:
         return round(a + (b - a) * BAND_MIX)
     return QColor(mix(base.red(), text.red()), mix(base.green(), text.green()),
                   mix(base.blue(), text.blue()))
+
+
+def text_left(item, view) -> int:
+    """Where the style starts the text of a row, *item* its option (see
+    issues_mark_rect)."""
+    style = view.style()
+    return (style.subElementRect(QStyle.SE_ItemViewItemText, item, view).left()
+            + style.pixelMetric(QStyle.PM_FocusFrameHMargin, None, view) + 1)
 
 
 class HeaderDelegate(QStyledItemDelegate):
@@ -204,9 +248,57 @@ class HeaderDelegate(QStyledItemDelegate):
             item = QStyleOptionViewItem(option)
             self.initStyleOption(item, index)
             size.setHeight(instance_art.header_height(size.height(), item.fontMetrics.height()))
+        thumb = self.banner_rect(option, index)
+        if thumb is not None:
+            size.setHeight(thumb.bottom() + 1 - option.rect.top() + banner_thumb.THUMB_GAP)
         return size
 
+    def banner_rect(self, option, index):
+        """Where the score banner of the result row at *index* is drawn,
+        under its words; None for any other row and for a banner that is not
+        shown (gui.banner_thumb)."""
+        path = index.data(BANNER_ROLE)
+        view = option.widget
+        if not path or not isinstance(view, QAbstractItemView):
+            return None
+        item = QStyleOptionViewItem(option)
+        self.initStyleOption(item, index)
+        left = text_left(item, view)
+        size = banner_thumb.thumb_size(
+            path, view.viewport().width() - 2 * (left - option.rect.left()),
+            item.fontMetrics.height(), view.devicePixelRatioF(),
+            hide_names=getattr(view, "hide_names", False))
+        if size is None:
+            return None
+        words = super().sizeHint(option, index).height()
+        return QRect(QPoint(left, option.rect.top() + words), size)
+
+    def _paint_result(self, painter, option, index):
+        """A result row with a saved score banner: its words as the style
+        draws them, without BANNER_CUE, and the picture under them; the row
+        as any other when the picture is not shown."""
+        thumb = self.banner_rect(option, index)
+        if thumb is None:
+            super().paint(painter, option, index)
+            return
+        words = QStyleOptionViewItem(option)
+        self.initStyleOption(words, index)
+        words.text = words.text.removesuffix(BANNER_CUE)
+        words.rect = QRect(option.rect.topLeft(),
+                           QSize(option.rect.width(), thumb.top() - option.rect.top()))
+        if words.backgroundBrush.style() != Qt.NoBrush:
+            # The block's band, under the picture too
+            painter.fillRect(option.rect, words.backgroundBrush)
+        view = option.widget
+        view.style().drawControl(QStyle.CE_ItemViewItem, words, painter, view)
+        if not banner_thumb.paint_thumb(painter, index.data(BANNER_ROLE), thumb):
+            # Its file can be read no more: the row goes back to its words
+            view.scheduleDelayedItemsLayout()
+
     def paint(self, painter, option, index):
+        if index.data(BANNER_ROLE):
+            self._paint_result(painter, option, index)
+            return
         zone = self.art_zone(index)
         if not zone:
             super().paint(painter, option, index)
@@ -235,9 +327,7 @@ class HeaderDelegate(QStyledItemDelegate):
                       QPalette.Active, QPalette.Base))
         left = row.left()
         if style is not None:
-            # Where the style starts a row's text (see issues_mark_rect)
-            left = (style.subElementRect(QStyle.SE_ItemViewItemText, item, view).left()
-                    + style.pixelMetric(QStyle.PM_FocusFrameHMargin, None, view) + 1)
+            left = text_left(item, view)
         title = item.fontMetrics.horizontalAdvance(item.text)
         painter.save()
         painter.setClipRect(row, Qt.IntersectClip)
@@ -261,6 +351,8 @@ class FightList(QListWidget):
     # A click on a header, run or result row: its row, whose instance the
     # window shows (instance_of, issue #196)
     instance_requested = Signal(int)
+    # A click on the score banner under a run's result: its row (issue #357)
+    banner_requested = Signal(int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -276,9 +368,10 @@ class FightList(QListWidget):
         # module), for which the viewport follows the pointer with no button
         # down
         self._pressed = None
+        self._pressed_banner = False  # on its score banner
         self._hand = False
-        # Whether the last click opened an instance: a double-click it
-        # begins is the same gesture (mouseDoubleClickEvent)
+        # Whether the last click opened an instance or a banner: a
+        # double-click it begins is the same gesture (mouseDoubleClickEvent)
         self._opened = False
         self.viewport().setMouseTracking(True)
         # The hand is set again once rows have moved under a pointer that did
@@ -307,13 +400,30 @@ class FightList(QListWidget):
         # The window's Hide names switch, for the (i)'s hover text. A flag,
         # not the window's _names_for: a bound method kept here would tie
         # the window and the list in a reference cycle
-        self.hide_names = False
+        self._hide_names = False
+        self._banner_heights = []  # of the rows with a score banner, at the last resize
+        # Where the list was scrolled to when rows came to its foot under the
+        # pointer, to go on to them once it has left (leaveEvent); or None
+        self._foot_due = None
         self.current_tooltip = ""  # the hover text last shown, for tests
+
+    @property
+    def hide_names(self) -> bool:
+        return self._hide_names
+
+    @hide_names.setter
+    def hide_names(self, on):
+        if bool(on) != self._hide_names:
+            self._hide_names = bool(on)
+            if self._banner_rows():
+                self.refresh_art()  # no score banner is shown with names hidden
 
     # ---- building ----
 
     def clear(self):
         super().clear()
+        banner_thumb.cache().recheck()
+        self._foot_due = None
         self._last_entry = None
         self._block = -1
         self._block_items = {}
@@ -342,7 +452,7 @@ class FightList(QListWidget):
         item = self._add_row(FIGHT, summary_line(entry, death_cue=True, issue_cue=True,
                                                  zone=False), entry)
         if getattr(entry, "trial_result", None):
-            self._add_row(RESULT, result_row_text(entry))
+            self._add_row(RESULT, result_row_text(entry), banner=banner_of(entry))
         self._block_items.setdefault(self._block, []).append(item)
         if not self._batch:
             # A run row above it can move down under it
@@ -362,6 +472,7 @@ class FightList(QListWidget):
         self.item(row).setText(summary_line(entry, death_cue=True, issue_cue=True, zone=False))
         self.item(row).setData(Qt.AccessibleDescriptionRole, issues_description(entry))
         result = getattr(entry, "trial_result", None)
+        at_foot = self._at_foot(entry)
         if result:
             # Under the fight, past a run row that may sit there
             below = row + 1
@@ -370,18 +481,26 @@ class FightList(QListWidget):
             item = self.item(below)
             if item is not None and item.data(KIND_ROLE) == RESULT:
                 item.setText(result_row_text(entry))
+                item.setData(BANNER_ROLE, banner_of(entry))
             else:
-                self._add_row(RESULT, result_row_text(entry), at=below, block=block)
+                self._add_row(RESULT, result_row_text(entry), at=below, block=block,
+                              banner=banner_of(entry))
         self._refresh_runs(block)
+        if at_foot and self.viewport().underMouse():
+            self._foot_due = self.verticalScrollBar().value()
+        elif at_foot:
+            self._show_foot()
         return self.row_of(entry)
 
-    def _add_row(self, kind, text, entry=None, at=None, block=None, zone=""):
+    def _add_row(self, kind, text, entry=None, at=None, block=None, zone="", banner=""):
         item = QListWidgetItem(text)
         item.setData(ENTRY_ROLE, entry)
         item.setData(KIND_ROLE, kind)
         item.setData(BLOCK_ROLE, self._block if block is None else block)
         if kind == HEADER:
             item.setData(ZONE_ROLE, zone)
+        if banner:
+            item.setData(BANNER_ROLE, banner)
         if kind == FIGHT:
             item.setData(Qt.AccessibleDescriptionRole, issues_description(entry))
         else:
@@ -461,6 +580,32 @@ class FightList(QListWidget):
         if -len(rows) <= index < len(rows):
             self.setCurrentRow(rows[index])
 
+    def select_newest(self):
+        """Make the newest fight current and show what is under it, the
+        run's result and its score banner (see the module)."""
+        self.select_fight(-1)
+        self._show_foot()
+
+    def _at_foot(self, entry) -> bool:
+        """Whether the reader is at the list's foot: *entry* is the newest
+        fight and current, and the list is scrolled to its end. The scroll
+        bar tells, not the last row's place: a new text size or the Hide
+        names switch has changed that row's height by the time this asks."""
+        bar = self.verticalScrollBar()
+        return (entry is not None and entry is self._last_entry
+                and self.current_entry() is entry and bar.value() == bar.maximum())
+
+    def _show_foot(self):
+        """Scroll on to the last row, as far as keeps the current fight in
+        view."""
+        self._foot_due = None
+        if self.currentItem() is not None:
+            self.scrollToItem(self.item(self.count() - 1))
+            self.scrollToItem(self.currentItem())
+
+    def _banner_rows(self) -> list:
+        return [row for row in range(self.count()) if self.item(row).data(BANNER_ROLE)]
+
     def select_entry(self, entry):
         row = self.row_of(entry)
         if row is not None:
@@ -535,29 +680,57 @@ class FightList(QListWidget):
                 near += step
         return self.currentIndex()
 
-    # ---- the instance (issue #196) ----
+    def keyPressEvent(self, event):
+        """Qt's own, and the newest fight's result with it when a key that
+        goes down reaches that fight or is pressed on it: no key lands on
+        the rows under it (see the module)."""
+        super().keyPressEvent(event)
+        if (event.key() in (Qt.Key_Down, Qt.Key_PageDown, Qt.Key_End)
+                and self.current_entry() is self._last_entry):
+            self._show_foot()
+
+    # ---- the instance (issue #196) and the score banner (issue #357) ----
 
     def _inert_at(self, pos):
         """The header, run or result row at *pos* in the viewport, or None."""
         item = self.itemAt(pos)
         return item if item is not None and item.data(KIND_ROLE) != FIGHT else None
 
+    def banner_rect(self, item):
+        """Where *item*'s score banner is drawn, in viewport coordinates;
+        None on a row that shows none."""
+        if item is None or not item.data(BANNER_ROLE):
+            return None
+        option = QStyleOptionViewItem()
+        self.initViewItemOption(option)
+        option.rect = self.visualItemRect(item)
+        return self.itemDelegate().banner_rect(option, self.indexFromItem(item))
+
+    def _on_banner(self, item, pos) -> bool:
+        rect = self.banner_rect(item)
+        return rect is not None and rect.contains(pos)
+
     def mousePressEvent(self, event):
         # The inert row the button went down on, for its release: a click of
         # its own, which no double-click follows yet
         self._pressed = self._inert_at(event.position().toPoint())
+        self._pressed_banner = self._on_banner(self._pressed, event.position().toPoint())
         self._opened = False
         super().mousePressEvent(event)
 
     def mouseReleaseEvent(self, event):
         """The left button let go over the inert row it went down on: that
-        row's instance (see the module)."""
+        row's instance, or its score banner when both were on the picture
+        (see the module); neither when one was."""
         pressed, self._pressed = self._pressed, None
+        pos = event.position().toPoint()
         super().mouseReleaseEvent(event)
         if (pressed is not None and event.button() == Qt.LeftButton
-                and self._inert_at(event.position().toPoint()) is pressed):
+                and self._inert_at(pos) is pressed
+                and self._on_banner(pressed, pos) == self._pressed_banner):
             self._opened = True
-            self.instance_requested.emit(self.row(pressed))
+            wanted = self.banner_requested if self._pressed_banner else self.instance_requested
+            wanted.emit(self.row(pressed))
 
     def mouseDoubleClickEvent(self, event):
         # The double-click a click on an inert row began is that click's
@@ -582,6 +755,13 @@ class FightList(QListWidget):
     def mouseMoveEvent(self, event):
         self._set_hand(event.position().toPoint())
         super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        if (self._foot_due is not None and self.current_entry() is self._last_entry
+                and self.verticalScrollBar().value() == self._foot_due):
+            self._show_foot()
+        self._foot_due = None
 
     def _check_hand_later(self, *_):
         self._hand_check.start()
@@ -629,9 +809,9 @@ class FightList(QListWidget):
 
     def viewportEvent(self, event):
         """The (i)'s hover text over a fight row's mark, a run row's over
-        the row, and INSTANCE_CUE over a header or result row; nothing
-        anywhere else: the rows carry no tooltip of their own (see the
-        module)."""
+        the row, BANNER_HOVER over a score banner, and INSTANCE_CUE over the
+        rest of a header or result row; nothing anywhere else: the rows
+        carry no tooltip of their own (see the module)."""
         if event.type() != QEvent.ToolTip:
             return super().viewportEvent(event)
         pos = event.pos()
@@ -648,9 +828,15 @@ class FightList(QListWidget):
             # who spent longest dead (pull_outcome), and what a click opens
             band = self.visualItemRect(item)
             text = f"{run_tooltip(item.data(RUN_ROLE), self.hide_names)}\n{INSTANCE_CUE}"
+        elif self._on_banner(item, pos):
+            band = self.banner_rect(item)
+            text = BANNER_HOVER
         elif item is not None and item.data(KIND_ROLE) != FIGHT:
             band = self.visualItemRect(item)  # a header or result row
             text = INSTANCE_CUE
+            banner = self.banner_rect(item)
+            if banner is not None and pos.y() < banner.top():
+                band.setBottom(banner.top() - 1)  # another line over the picture
         self.current_tooltip = text
         if text:
             QToolTip.showText(event.globalPos(), text, self.viewport(), band)
@@ -686,16 +872,27 @@ class FightList(QListWidget):
     def refresh_art(self):
         """The rows laid out and drawn again: the headers' art was turned on
         or off, or their height follows a new font (issue #249)."""
+        at_foot = self._at_foot(self.current_entry())
+        banner_thumb.cache().recheck()
         self.scheduleDelayedItemsLayout()
         self.viewport().update()
+        if at_foot:
+            self._show_foot()
 
     def _repaint_art(self, *_):
         self.viewport().update()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        # A header's art is cut to the room after its title
+        # A header's art is cut to the room after its title, and a score
+        # banner gets less high in a list narrower than it. Laying out a
+        # 900-fight review at each step of a dragged splitter took 53 ms
+        # against 13, so only when a banner's row did change height
         self._repaint_art()
+        heights = [self.sizeHintForRow(row) for row in self._banner_rows()]
+        if heights != self._banner_heights:
+            self._banner_heights = heights
+            self.scheduleDelayedItemsLayout()
 
     def changeEvent(self, event):
         super().changeEvent(event)

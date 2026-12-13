@@ -103,7 +103,8 @@ DEFAULTS = {
         # The taunt ring stays still rather than pulsing (gui.fight_view)
         "reduce_motion": False,
         # A trial's or an arena's art on its header in the fight list and
-        # on the Instance tab (gui.instance_art, issue #249)
+        # on the Instance tab (gui.instance_art, issue #249), and a run's score
+        # banner under its result in the list (gui.banner_thumb, issue #357)
         "instance_art": True,
     },
     "window": {
