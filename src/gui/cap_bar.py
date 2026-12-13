@@ -32,10 +32,12 @@ and each source needs its own. So it is drawn once and cut into upright
 slices, one for each segment and one for the space after them, which the
 page puts side by side: each slice is in a link of its own, so the pointer
 and Tab reach a source as they reach an icon on a bar, and its alt text
-gives a screen reader the words of its hover. The cuts are on multiples of
-CUT_PX logical pixels, which is a whole number of device pixels at every
-quarter step of display scaling, so the slices meet without a seam; a
-segment too thin to point at has a slice of at least LEAST_SLICE_PX.
+gives a screen reader its name and its average. The rest of its hover is in
+the row under the bar, where a listener would hear every caster again. The
+cuts are on multiples of CUT_PX logical pixels, which is a whole number of
+device pixels at every quarter step of display scaling, so the slices meet
+without a seam; a segment too thin to point at has a slice of at least
+LEAST_SLICE_PX.
 
 Colours. One hue for each group of rows in the table under the bar, not one
 for each source: there are up to eight sources, and the table's order and
@@ -221,7 +223,7 @@ class CapBar:
 
     def html(self) -> str:
         """The bar and its legend for the page: the slices side by side, each
-        source's in a link with the words of its hover as alt text, and the
+        source's in a link with its name and average as alt text, and the
         effective figure against the cap as the last one's."""
         e = html.escape
         out = []
@@ -231,7 +233,7 @@ class CapBar:
                 alt = ", ".join(words + ([self._differences()] if self._differences() else []))
             else:
                 name, kind, lines = self._words(self.segments[index])
-                alt = ", ".join([name, kind, *lines]) + ";"
+                alt = ", ".join([name, kind, lines[0]]) + ";"
             image = f'<img src="{BAR_SCHEME}:{self.key}/{number}?v={self._token}" alt="{e(alt)}">'
             out.append(image if index is None else f'<a href="{self.href(index)}">{image}</a>')
         return (f"<p style='margin:0;white-space:nowrap'>{''.join(out)}</p>"

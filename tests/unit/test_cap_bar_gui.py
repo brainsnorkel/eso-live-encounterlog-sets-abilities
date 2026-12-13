@@ -252,8 +252,8 @@ class TestWords(CapBarTestCase):
         links = re.findall(r"<a href=\"(esolog:source/pen/\d)\"><img src=\"capbar:pen/(\d)\?v=\w+\" alt=\"([^\"]*)\"", html)
         self.assertEqual([href for href, _n, _alt in links], [f"esolog:source/pen/{i}" for i in range(6)])
         self.assertEqual(links[1][2],
-                         "Exploitation, buff on this player, 2,404 on average over this player&#x27;s damage, "
-                         "2,974 while it was up: 35% of the fight, 81% of this player&#x27;s damage;")
+                         "Exploitation, buff on this player, 2,404 on average over this player&#x27;s damage;")
+        self.assertNotIn("@tank", html)  # who put it there is the table's to say
         self.assertIn('alt="Effective 17,183 of 18,200, 1,017 short · 2,916 over the cap when it landed"', html)
         self.assertNotRegex(html, r"</a>\s+<(a|img)")  # nothing between the slices
 
