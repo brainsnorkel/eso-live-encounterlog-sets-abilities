@@ -504,12 +504,15 @@ class TestSources(unittest.TestCase):
     """What each buff and debuff gave on average over a player's damage, for
     the bars against the cap (issue #367)."""
 
-    GROUP = {"1": ("group", None, None), "2": ("group", None, None)}
+    @staticmethod
+    def _units(*bosses):
+        return {"1": ("group", None, None), "2": ("group", None, None),
+                **{boss: ("boss", None, None) for boss in bosses}}
 
     def _fields(self, tracker, buckets, units=None, gear=None, **kwargs):
         """Fight fields of a 20 s fight from 10 s, player 1's damage *buckets*."""
         _entry, players = pen_crit.fight_fields(
-            tracker, 10000, 30000, units or dict(self.GROUP, **{"70": ("boss", None, None)}), {},
+            tracker, 10000, 30000, units or self._units("70"), {},
             {"1": buckets}, lambda u: u, lambda u: (gear or {}).get(u, {}), zone="instanced",
             set_table=SETS, kind_of=lambda i: KINDS.get(i, ""), **kwargs)
         return players["1"]
@@ -546,8 +549,7 @@ class TestSources(unittest.TestCase):
     def test_the_share_is_of_the_damage_on_every_target(self):
         tracker = pen_crit.new_tracker()
         tracker.record("GAINED", "61743", "70", 1, 10000, "boss", source_id="2")
-        units = dict(self.GROUP, **{"70": ("boss", None, None), "71": ("boss", None, None)})
-        one = self._fields(tracker, {"70": {12: 100}, "71": {12: 300}}, units)
+        one = self._fields(tracker, {"70": {12: 100}, "71": {12: 300}}, self._units("70", "71"))
         self.assertEqual(one["sources"], [{"name": "Major Breach", "on": "target", "pen": 1487.0,
                                            "crit": 0.0, "damage_pct": 25}])
         self._adds_up(one)
