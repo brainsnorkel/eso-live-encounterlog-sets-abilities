@@ -603,8 +603,8 @@ class TestPenCritBars(PlayerWindowTestCase):
         _win, _window, view = self._open(self._fight())
         pictures = self._pictures(view)
         self.assertEqual([p.split("?")[0] for p in pictures if "swatch" not in p],
-                         ["capbar:pen/0", "capbar:pen/1", "capbar:pen/2",  # Own, Major Breach, the space
-                          # Base, Own (Fighting Finesse), Major Force, the space
+                         ["capbar:pen/0", "capbar:pen/1", "capbar:pen/2",  # Major Breach, Own, the space
+                          # Base, Major Force, Own (Fighting Finesse), the space
                           "capbar:crit/0", "capbar:crit/1", "capbar:crit/2", "capbar:crit/3"])
         for picture in pictures:
             image = view.loadResource(QTextDocument.ImageResource, QUrl(picture))
@@ -612,6 +612,7 @@ class TestPenCritBars(PlayerWindowTestCase):
         text = view.toPlainText()
         self.assertIn("35% · 81% of damage · @someone 35%", text)
         self.assertIn("40% · 100% of damage", text)
+        self.assertIn("uptime · share of damage · who", text)
         spoken = view.accessibleDescription()
         self.assertIn("Major Breach, debuff on the boss, 4,818 on average", spoken)
         self.assertEqual(view.horizontalScrollBar().maximum(), 0)
@@ -655,7 +656,9 @@ class TestPenCritBars(PlayerWindowTestCase):
         window.resize(window.width(), 400)  # most of the page below the fold
         _app.processEvents()
         before = view.cap_bars()["pen"].width
-        view.verticalScrollBar().setValue(40)
+        # As the reader moves it: setValue would leave the place the first
+        # drawing holds, at the top, to be put back
+        view.verticalScrollBar().setSliderPosition(40)
         with mock.patch.object(window, "_render", wraps=window._render) as render:
             window.resize(window.width() + 100, window.height())
             for _ in range(5):
@@ -670,6 +673,53 @@ class TestPenCritBars(PlayerWindowTestCase):
         self.assertAlmostEqual(after, before + 99, delta=4)
         self.assertEqual(view.horizontalScrollBar().maximum(), 0)
         self.assertEqual(view.verticalScrollBar().value(), 40)
+
+    def test_the_bars_follow_the_pages_text_size(self):
+        # Ctrl and the mouse wheel zoom the view: its font alone changes
+        _win, window, view = self._open(self._fight())
+        before = view.cap_bars()["pen"]
+        view.zoomIn(4)
+        for _ in range(5):
+            _app.processEvents()
+        after = view.cap_bars()["pen"]
+        self.assertEqual(after.base_pt, view.font().pointSizeF())
+        self.assertGreater(after.base_pt, before.base_pt)
+        with mock.patch.object(window, "_render", wraps=window._render) as render:
+            view.setFont(view.font())
+            for _ in range(5):
+                _app.processEvents()
+            self.assertEqual(render.call_count, 0)
+
+    def test_selected_text_stays_selected_at_a_new_width(self):
+        from PySide6.QtGui import QTextCursor
+        _win, window, view = self._open(self._fight())
+        window.resize(window.width(), 400)
+        _app.processEvents()
+        cursor = view.document().find("Major Breach")
+        cursor.movePosition(QTextCursor.End, QTextCursor.KeepAnchor)
+        view.setTextCursor(cursor)
+        view.verticalScrollBar().setSliderPosition(30)  # as the reader moves it
+        ends, text = (cursor.anchor(), cursor.position()), cursor.selectedText()
+        window.resize(window.width() + 40, window.height())
+        for _ in range(5):
+            _app.processEvents()
+        kept = view.textCursor()
+        self.assertEqual((kept.anchor(), kept.position()), ends)
+        self.assertEqual(kept.selectedText(), text)
+        self.assertEqual(view.verticalScrollBar().value(), 30)
+
+    def test_a_link_tab_reached_keeps_its_frame_at_a_new_width(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        _win, window, view = self._open(self._fight())
+        self._active(window)
+        view.setFocus()
+        QTest.keyClick(view, Qt.Key_Tab)
+        window.resize(window.width() + 40, window.height())
+        for _ in range(5):
+            _app.processEvents()
+        self.assertEqual(view.textCursor().charFormat().anchorHref(), "esolog:source/pen/0")
+        self.assertIsNone(view.selection())  # Tab's link is not text the reader selected
 
     def test_hidden_names_stay_hidden_in_the_bars(self):
         from gui.name_mask import NameMask
@@ -687,6 +737,7 @@ class TestPenCritBars(PlayerWindowTestCase):
         _win, window, view = self._open(entry)
         self.assertEqual(self._pictures(view), [])
         self.assertIn("35% · @someone 35%", view.toPlainText())  # as it was
+        self.assertIn("uptime · who", view.toPlainText())
         entry.players[0]["pen_crit"].update(sources=[], pen_hist=[], crit_hist=[])
         window.refresh(False)
         self.assertEqual(self._pictures(view), [])

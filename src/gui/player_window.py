@@ -325,7 +325,7 @@ class PlayerWindow(QDialog):
         self._fit_bars.setSingleShot(True)
         self._fit_bars.setInterval(0)
         self._fit_bars.timeout.connect(self._on_fit_bars)
-        self._views[PEN_CRIT_TAB].page_width_changed.connect(self._fit_bars.start)
+        self._views[PEN_CRIT_TAB].page_fit_changed.connect(self._fit_bars.start)
 
         self._fit_width()
         self.resize(*self._default_size())
@@ -575,14 +575,21 @@ class PlayerWindow(QDialog):
         return (self._config.get("pen_crit") if self._config is not None else None) or {}
 
     def _on_fit_bars(self) -> None:
-        """The Pen and crit tab has had another width: drawn again, keeping
-        its place, when its bars are not the width they should be. That is
+        """The Pen and crit tab has had another width or text size: drawn
+        again, keeping its place, when its bars are not made for them. That is
         also how a page drawn before the window was laid out gets its bars'
-        width. A hidden page waits: it has its width when it is shown."""
+        width. A hidden page waits: it has its width when it is shown.
+
+        The text the reader has selected stays selected, since to them
+        nothing on the page has changed but its width."""
         view = self._views[PEN_CRIT_TAB]
-        width = fitted(bar_room(view.page_width()))
-        if view.isVisible() and any(bar.width != width for bar in view.cap_bars().values()):
-            self._draw(PEN_CRIT_TAB)
+        fit = fitted(bar_room(view.page_width())), view.font().pointSizeF()
+        if not view.isVisible() or all((bar.width, bar.base_pt) == fit for bar in view.cap_bars().values()):
+            return
+        selected, text = view.selection(), view.toPlainText()
+        self._draw(PEN_CRIT_TAB)
+        if selected and view.toPlainText() == text:
+            view.select(selected)
 
     def _page(self, tab: str, view: FightView):
         """(hover text, HTML) of the page of *tab*."""

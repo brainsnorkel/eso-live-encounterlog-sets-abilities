@@ -51,7 +51,7 @@ import weakref
 from contextlib import contextmanager
 from typing import Callable, Dict, List, Optional
 
-from PySide6.QtCore import QRect, Qt, QTimer, QUrl, QUrlQuery, Signal
+from PySide6.QtCore import QEvent, QRect, Qt, QTimer, QUrl, QUrlQuery, Signal
 from PySide6.QtGui import (
     QColor, QCursor, QDesktopServices, QPainter, QPalette, QTextCharFormat, QTextCursor,
     QTextDocument, QTextFormat,
@@ -177,9 +177,9 @@ class FightView(QTextBrowser):
     fight_requested = Signal(int)
     player_requested = Signal(int, str)
     instance_copy_requested = Signal(bool)
-    # The page is another width than it was (page_width), for a window whose
-    # page has pictures drawn to it
-    page_width_changed = Signal()
+    # The page is another width than it was (page_width) or its text another
+    # size, for a window whose page has pictures drawn to them
+    page_fit_changed = Signal()
 
     def __init__(self, parent=None, icons: Optional[IconCache] = None,
                  open_external: Optional[Callable[[QUrl], bool]] = None):
@@ -353,7 +353,12 @@ class FightView(QTextBrowser):
             # The strip is cut to the page's width
             self.viewport().update()
         if event.size().width() != event.oldSize().width():
-            self.page_width_changed.emit()
+            self.page_fit_changed.emit()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.FontChange:
+            self.page_fit_changed.emit()  # Ctrl and the mouse wheel zoom the view this way
 
     def _apply_selections(self) -> None:
         self.setExtraSelections(self._search_selections + self._hover_selections)
@@ -596,6 +601,24 @@ class FightView(QTextBrowser):
             if run is not None:
                 yield tuple(run)
             block = block.next()
+
+    def selection(self) -> tuple[int, int] | None:
+        """The text the reader has selected, as its two ends, the one it was
+        begun at first; None without any. Not a link Tab reached, which Qt
+        selects too: keeping_place gives that back."""
+        cursor = self.textCursor()
+        if not cursor.hasSelection() or self._tab_link() is not None:
+            return None
+        return cursor.anchor(), cursor.position()
+
+    def select(self, ends: tuple[int, int]) -> None:
+        """Select the text between *ends* (selection), the page's place kept."""
+        scroll = self.verticalScrollBar().value()
+        cursor = self.textCursor()
+        cursor.setPosition(ends[0])
+        cursor.setPosition(ends[1], QTextCursor.KeepAnchor)
+        self.setTextCursor(cursor)
+        self.verticalScrollBar().setValue(scroll)
 
     def _tab_link(self):
         """The link Tab has the focus on, as (href, its place among the

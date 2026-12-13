@@ -44,7 +44,7 @@ the row under the bar, where a listener would hear every caster again. The
 cuts are on multiples of CUT_PX logical pixels, which is a whole number of
 device pixels at every quarter step of display scaling, so the slices meet
 without a seam; a segment too thin to point at has a slice of at least
-LEAST_SLICE_PX.
+LEAST_SLICE_PX, whose room comes from both sides of it (CapBar._cut).
 
 Colours. One hue for each group of rows in the table under the bar, not one
 for each source: there are up to eight sources, and the table's order and
@@ -77,7 +77,7 @@ from PySide6.QtGui import (
     QPen,
 )
 
-from gui.build_render import _num
+from gui.build_render import ASSUMED_MARK, _num
 from gui.fight_render import _theme
 from gui.name_mask import NO_MASK
 from pen_crit import cap_bar, player_totals
@@ -164,13 +164,13 @@ class CapBar:
         self.average = float(figures["average"])
         self.dark = bool(dark)
         self.width = fitted(width)
-        self._base_pt = float(base_pt)
+        self.base_pt = float(base_pt)
         self._target = {"boss": "the boss", "enemies": "the enemies"}.get(on, "the target")
         self._names = names or NO_MASK
         self._scale = (self.width - RIGHT_PX) / max(self.cap, self.average, 1.0)
         self.slices = self._cut()
         self._pictures: dict = {}
-        shown = (key, figures, self.width, self.dark, self._base_pt)
+        shown = (key, figures, self.width, self.dark, self.base_pt)
         self._token = hashlib.blake2b(repr(shown).encode("utf-8"), digest_size=6).hexdigest()
 
     # ---- what it says ----
@@ -199,14 +199,19 @@ class CapBar:
     def _words(self, segment: dict) -> tuple[str, str, list[str]]:
         """A segment's name, what it is, and the lines about it, as text."""
         value = self._number(segment["value"])
+        average = f"{value} on average over this player's damage"
+        if segment.get("each"):
+            return segment["name"], f"Champion Point passive ({ASSUMED_MARK})", [
+                average, f"{self._number(segment['each'])} × {segment['effects']:.1f} status effects on the target"]
         if segment["group"] in ("base", "own"):
-            parts = ", ".join(f"{name} {self._number(part)}" for name, part in segment.get("parts") or [])
+            parts = ", ".join(f"{name}{f' ({ASSUMED_MARK})' if assumed else ''} {self._number(part)}"
+                              for name, part, assumed in segment.get("parts") or [])
             kind = ("the front bar's build" if segment["group"] == "own" else
                     "every character and the front bar's build" if parts else "every character")
             # Own is the front bar's figure, counted for every second whichever bar was up
             held = "all fight" if segment["group"] == "base" and not parts else "counted all fight"
             return segment["name"], kind, [f"{value} {held}"] + ([parts] if parts else [])
-        lines = [f"{value} on average over this player's damage",
+        lines = [average,
                  (f"{self._number(segment.get('full'))} while it was up: "
                   f"{int(segment.get('uptime_pct') or 0)}% of the fight, "
                   f"{int(segment.get('damage_pct') or 0)}% of this player's damage")]
@@ -254,8 +259,8 @@ class CapBar:
         labels = {"base": base, "buff": "Buffs on this player", "debuff": f"Group on {self._target}",
                   "own": "Own", OVER: OVER_TEXT}
         groups = {segment["group"] for segment in self.segments} | ({OVER} if self._is_over() else set())
-        px = max(6, round(self._base_pt * 1.1))
-        small = f"font-size:{self._base_pt * TEXT_SCALE:.2f}pt"
+        px = max(6, round(self.base_pt * 1.1))
+        small = f"font-size:{self.base_pt * TEXT_SCALE:.2f}pt"
         hatched = f"{OVER}-{self.segments[-1]['group']}" if self.segments else OVER
         items = [f'<img src="{BAR_SCHEME}:{SWATCH}/{hatched if group == OVER else group}'
                  f'?dark={int(self.dark)}&amp;px={px}" alt="">'
@@ -268,16 +273,24 @@ class CapBar:
 
     def _cut(self) -> list[tuple[int, int, int | None]]:
         """The slices, left to right, as (x, width, the segment's number or
-        None for the space after the last one)."""
-        edges, at = [0], 0.0
-        for segment in self.segments:
+        None for the space after the last one).
+
+        A thin segment's slice is wider than the segment, so the cuts near it
+        are not where the segments meet. With the least width of every slice
+        before it taken off, a cut only has to be no less than the one before
+        it; halfway between the most of those up to it and the least of those
+        from it on is then as near as all of them can be, and a cut with room
+        on both sides stays where it was. Pushed along to the right instead,
+        three thin debuffs put the first 15 px of Own under the last of
+        them."""
+        most = self.width - CUT_PX - len(self.segments) * LEAST_SLICE_PX
+        free, at = [0], 0.0
+        for number, segment in enumerate(self.segments, 1):
             at += segment["value"]
-            edges.append(round(at * self._scale / CUT_PX) * CUT_PX)
-        for i in range(1, len(edges)):
-            edges[i] = max(edges[i], edges[i - 1] + LEAST_SLICE_PX)
-        edges[-1] = min(edges[-1], self.width - CUT_PX)
-        for i in range(len(edges) - 2, 0, -1):
-            edges[i] = min(edges[i], edges[i + 1] - LEAST_SLICE_PX)
+            cut = round(at * self._scale / CUT_PX) * CUT_PX
+            free.append(min(max(0, cut - number * LEAST_SLICE_PX), most))
+        edges = [round((max(free[:i + 1]) + min(free[i:])) / 2 / CUT_PX) * CUT_PX + i * LEAST_SLICE_PX
+                 for i in range(len(free))]
         slices = [(edges[i], edges[i + 1] - edges[i], i) for i in range(len(self.segments))]
         return [*slices, (edges[-1], self.width - edges[-1], None)]
 
@@ -306,6 +319,13 @@ class CapBar:
         _top, bottom = self.band(font)
         return ceil((bottom + self._tick(font) + self._line(font) + 2) / CUT_PX) * CUT_PX
 
+    def pointer(self, font: QFont) -> tuple[float, float]:
+        """The middle of the foot of the effective figure's triangle, and
+        half its width. Its tip is at the figure; at either end of the bar
+        the foot moves in, so that all of it is in the picture."""
+        half = self._line(font) * MARK * 0.65
+        return min(max(half, self.effective * self._scale), self.width - half), half
+
     def texts(self, font: QFont) -> list[tuple[float, float, str]]:
         """The words under the bar, each (x, width, text): the effective
         figure beside its mark, on the left of it where that fits, and what
@@ -315,7 +335,7 @@ class CapBar:
         figure, note = f"Effective {self._number(self.effective)}", self._differences()
         a = ceil(bold.horizontalAdvance(figure))
         b = ceil(plain.horizontalAdvance(note)) if note else 0
-        mark = self.effective * self._scale
+        mark, _half = self.pointer(font)
         line = self._line(font)
         space, between = round(line * SPACE), round(line * WORDS_GAP)
         left, right = mark - space, mark + space
@@ -403,9 +423,10 @@ class CapBar:
         painter.drawText(QRectF(x, 0, wide + 1, self._line(font)), Qt.AlignLeft | Qt.AlignVCenter, label)
         # The effective figure: a triangle under the bar and the words by it
         size, tip = self._line(font) * MARK, bottom + tick * 0.75
+        foot, half = self.pointer(font)
         path = QPainterPath(QPointF(mark, tip))
-        path.lineTo(QPointF(mark - size * 0.65, tip + size))
-        path.lineTo(QPointF(mark + size * 0.65, tip + size))
+        path.lineTo(QPointF(foot - half, tip + size))
+        path.lineTo(QPointF(foot + half, tip + size))
         path.closeSubpath()
         painter.setRenderHint(QPainter.Antialiasing)
         painter.fillPath(path, QColor(theme["text"]))

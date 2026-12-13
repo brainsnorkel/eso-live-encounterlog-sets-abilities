@@ -833,10 +833,12 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
         parts.append("</table>")
         return "".join(parts)
 
+    columns = " · ".join(["uptime", *(["share of damage"] if shares else []), "who"])
+
     def group_header(label):
         return (f"<tr><td style='{heading}'>{label}</td>"
                 f"<td align='right' style='color:{muted};{small}'>value</td>"
-                f"<td style='color:{muted};{small}'>uptime · who</td></tr>")
+                f"<td style='color:{muted};{small}'>{columns}</td></tr>")
 
     def group_row(d, stat, pct: bool):
         who = (f"{uptime(d, 'target')} · "

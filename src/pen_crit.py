@@ -1564,12 +1564,15 @@ def cap_bar(player_pc: dict | None, fight_pc: dict | None, totals: dict | None, 
 
     The segments run from zero to the average: every character's base
     (critical damage alone), the buffs on the player, the target's debuffs,
-    then the player's own part on the front bar, which the effective figure
-    is computed on, with Force of Nature's average in it. Each is {'name',
-    'group' ('base', 'own', 'buff' or 'debuff'), 'value'}; a buff's or a
-    debuff's has 'full' (what it gives while up), 'uptime_pct',
-    'damage_pct', 'via' and 'casters' too, and the own part 'parts', its
-    rows as (name, value).
+    Force of Nature where Settings assumes it, then the player's own part on
+    the front bar, which the effective figure is computed on. Each is
+    {'name', 'group' ('base', 'own', 'buff' or 'debuff'), 'value'}; a buff's
+    or a debuff's has 'full' (what it gives while up), 'uptime_pct',
+    'damage_pct', 'via' and 'casters' too, Force of Nature's 'each' and
+    'effects' (its value for a status effect, and how many there were on
+    average), and the own part 'parts', its rows as (name, value, whether
+    it is assumed). Force of Nature is not in the own part, since the totals
+    under the table leave it out of theirs.
 
     An own part below zero has no length to draw: Malacath's Band of
     Brutality takes 50% critical damage away. It is one piece with the base
@@ -1579,17 +1582,14 @@ def cap_bar(player_pc: dict | None, fight_pc: dict | None, totals: dict | None, 
     if not totals or not totals[stat].get("damage") or data.get("sources") is None:
         return None
     segments = []
-    parts = [(row["name"], row[stat][FRONT]) for row in list(data.get("rows") or []) + totals["assumed"]
+    parts = [(row["name"], row[stat][FRONT], row.get("kind") == "assumed")
+             for row in list(data.get("rows") or []) + totals["assumed"]
              if row.get(stat) and row[stat][FRONT] and not row.get("when") and not row.get("measured")]
     own = totals["static_" + stat][FRONT]
-    status = totals["per_status"] * (totals["pen"].get("status") or 0.0) if stat == "pen" else 0.0
-    if status:
-        parts.append(("Force of Nature", status))
-        own += status
     if stat == "crit" and own < 0:
         if CRIT_BASE + own >= CAP_BAR_LEAST[stat]:
             segments.append({"name": "Base and own", "group": "base", "value": CRIT_BASE + own,
-                             "parts": [("Base", CRIT_BASE), *parts]})
+                             "parts": [("Base", CRIT_BASE, False), *parts]})
     elif stat == "crit":
         segments.append({"name": "Base", "group": "base", "value": CRIT_BASE})
     for on, kind, rows in (("player", "buff", data.get("buffs")), ("target", "debuff", group.get("debuffs"))):
@@ -1602,6 +1602,10 @@ def cap_bar(player_pc: dict | None, fight_pc: dict | None, totals: dict | None, 
                              "full": row.get(stat), "uptime_pct": row.get("uptime_pct") or 0,
                              "damage_pct": source["damage_pct"], "via": row.get("via") or "",
                              "casters": row.get("casters") or []})
+    effects = totals["pen"].get("status") or 0.0
+    if stat == "pen" and totals["per_status"] * effects >= CAP_BAR_LEAST[stat]:
+        segments.append({"name": "Force of Nature", "group": "own", "value": totals["per_status"] * effects,
+                         "each": totals["per_status"], "effects": effects})
     if own > 0:
         segments.append({"name": "Own", "group": "own", "value": own, "parts": parts})
     return {"segments": segments, "cap": totals["cap" if stat == "pen" else "crit_cap"],

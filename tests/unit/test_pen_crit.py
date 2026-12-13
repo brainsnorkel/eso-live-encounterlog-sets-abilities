@@ -635,8 +635,19 @@ class TestCapBar(unittest.TestCase):
         own = self._bar("pen", {"piercing": True, "force_of_nature": True,
                                 "force_of_nature_per_effect": 660})["segments"][-1]
         # Not the back bar's Sharpened, nor what a condition gives
-        self.assertEqual(own["parts"], [("The Lover", 4000), ("Piercing", 700), ("Force of Nature", 1320.0)])
-        self.assertEqual(own["value"], 4000 + 700 + 1320)
+        self.assertEqual(own["parts"], [("The Lover", 4000, False), ("Piercing", 700, True)])
+        self.assertEqual(own["value"], 4000 + 700)
+
+    def test_force_of_nature_is_a_segment_of_its_own(self):
+        # The totals line's Own leaves it out, so the bar's does too
+        options = {"piercing": True, "force_of_nature": True, "force_of_nature_per_effect": 660}
+        bar = self._bar("pen", options)
+        self.assertEqual(bar["segments"][-2], {"name": "Force of Nature", "group": "own", "value": 1320.0,
+                                               "each": 660.0, "effects": 2.0})
+        totals = pen_crit.player_totals(self.player, self.group, options)
+        self.assertEqual(bar["segments"][-1]["value"], totals["static_pen"][0])
+        self.assertAlmostEqual(sum(s["value"] for s in bar["segments"]), bar["average"], delta=1)
+        self.assertNotIn("Force of Nature", [s["name"] for s in self._bar("crit", options)["segments"]])
 
     def test_critical_damage_starts_at_every_characters_base(self):
         bar = self._bar("crit")
@@ -656,7 +667,8 @@ class TestCapBar(unittest.TestCase):
         self.assertEqual([(s["name"], s["group"], s["value"]) for s in bar["segments"]],
                          [("Base and own", "base", 42.0), ("Major Force", "buff", 20.0)])
         self.assertEqual(bar["segments"][0]["parts"],
-                         [("Base", 50), ("Hemorrhage", 10), ("Malacath's Band of Brutality", -18)])
+                         [("Base", 50, False), ("Hemorrhage", 10, False),
+                          ("Malacath's Band of Brutality", -18, False)])
         self.assertAlmostEqual(sum(s["value"] for s in bar["segments"]), bar["average"], delta=0.5)
         # Nothing left of the two: no piece, and the bar still ends at the average
         self.player["static_crit"] = [-50.0, -50.0]

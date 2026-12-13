@@ -18,7 +18,7 @@ from tests.unit.test_gui import HAVE_QT, _ensure_app
 # part of the damage (an Orphic Shattered Shard pull's figures)
 PEN = {"cap": 18200, "effective": 17183.0, "average": 20099.0, "segments": [
     {"name": "Own", "group": "own", "value": 6426.0,
-     "parts": [("The Lover", 4239), ("Tzogvin's Warband 4 pieces", 1487), ("Piercing", 700)]},
+     "parts": [("The Lover", 4239, False), ("Tzogvin's Warband 4 pieces", 1487, False), ("Piercing", 700, True)]},
     {"name": "Exploitation", "group": "buff", "value": 2404.0, "full": 2974, "uptime_pct": 35,
      "damage_pct": 81, "via": "", "casters": []},
     {"name": "Major Breach", "group": "debuff", "value": 5136.0, "full": 5948, "uptime_pct": 88,
@@ -110,6 +110,21 @@ class TestSlices(CapBarTestCase):
         self.assertTrue(all(width >= 8 for _x, width, segment in bar.slices if segment is not None))
         self.assertGreaterEqual(bar.slices[-1][1], 4)
 
+    def test_thin_segments_take_their_room_from_both_neighbours(self):
+        # Each is widened to be pointed at; all of it taken from the one
+        # after them, the first 15 px of Own named a weakness
+        thin = [{"name": name, "group": "debuff", "value": 0.5, "full": 5, "uptime_pct": 10,
+                 "damage_pct": 10, "via": "", "casters": []} for name in ("Flame", "Frost", "Shock")]
+        bar = self._bar({"cap": 125, "effective": 83.5, "average": 83.5, "segments": [
+            *CRIT["segments"][:2], *thin, {"name": "Own", "group": "own", "value": 12.0, "parts": []}]}, key="crit")
+        scale, at = (bar.width - 4) / 125, 0.0
+        for (x, width, _index), segment in zip(bar.slices, bar.segments):
+            self.assertGreaterEqual(width, 8)
+            self.assertLessEqual(abs(x - at * scale), 10, segment["name"])
+            at += segment["value"]
+        x, width, _index = bar.slices[5]
+        self.assertAlmostEqual(x + width, at * scale, delta=2)  # a wide one ends where it is drawn
+
     def test_the_slices_join_without_a_seam_at_every_scaling(self):
         for dpr in (1.0, 1.25, 1.5, 1.75, 2.0):
             with self.subTest(dpr):
@@ -122,6 +137,27 @@ class TestSlices(CapBarTestCase):
 
 
 class TestPicture(CapBarTestCase):
+
+    def test_the_triangle_is_whole_at_either_end_of_the_bar(self):
+        from PySide6.QtGui import QFont
+        font = QFont(self.font)
+        font.setPointSizeF(18.0)
+        for effective, from_the_end in ((0.0, False), (18190.0, True)):
+            with self.subTest(effective):
+                bar = self._bar({"cap": 18200, "effective": effective, "average": max(effective, 18195.0),
+                                 "segments": PEN["segments"][:1]}, base_pt=18.0)
+                image = bar.picture(font)
+                _top, bottom = bar.band(font)
+                widest = 0
+                for y in range(bottom, image.height()):
+                    xs = range(image.width() - 1, -1, -1) if from_the_end else range(image.width())
+                    run = 0
+                    for x in xs:
+                        if image.pixelColor(x, y).alpha() < 128:
+                            break
+                        run += 1
+                    widest = max(widest, run)
+                self.assertGreaterEqual(widest, 2 * bar.pointer(font)[1] - 3)
 
     def test_each_segment_is_its_groups_colour_and_as_long_as_its_average(self):
         from gui.cap_bar import COLOURS
@@ -242,7 +278,7 @@ class TestWords(CapBarTestCase):
         self.assertIn("debuff on the boss", tips["esolog:source/pen/2"])
         self.assertEqual(tips["esolog:source/pen/0"],
                          "<b>Own</b> · the front bar's build<br>6,426 counted all fight<br>"
-                         "The Lover 4,239, Tzogvin's Warband 4 pieces 1,487, Piercing 700")
+                         "The Lover 4,239, Tzogvin's Warband 4 pieces 1,487, Piercing (assumed) 700")
         crit = self._bar(key="crit").tooltips()
         self.assertEqual(crit["esolog:source/crit/0"], "<b>Base</b> · every character<br>50% all fight")
         self.assertIn("Velothi Ur-Mage&#x27;s Amulet at all times", crit["esolog:source/crit/2"])
@@ -269,12 +305,20 @@ class TestWords(CapBarTestCase):
 
     def test_a_penalty_is_named_with_the_base(self):
         merged = {"name": "Base and own", "group": "base", "value": 42.0,
-                  "parts": [("Base", 50), ("Malacath's Band of Brutality", -50), ("Hemorrhage", 42)]}
+                  "parts": [("Base", 50, False), ("Malacath's Band of Brutality", -50, False),
+                            ("Hemorrhage", 42, False)]}
         bar = self._bar(dict(CRIT, segments=[merged, *CRIT["segments"][1:]]), key="crit")
         self.assertEqual(bar.tooltips()["esolog:source/crit/0"],
                          "<b>Base and own</b> · every character and the front bar&#x27;s build<br>42% counted all fight<br>"
                          "Base 50%, Malacath&#x27;s Band of Brutality -50%, Hemorrhage 42%")
         self.assertIn("> Base and own<", bar.html().replace("&nbsp;", " "))
+
+    def test_force_of_nature_says_it_is_assumed(self):
+        star = {"name": "Force of Nature", "group": "own", "value": 1320.0, "each": 660.0, "effects": 2.0}
+        bar = self._bar(dict(PEN, segments=[*PEN["segments"][1:], star, PEN["segments"][0]]))
+        self.assertEqual(bar.tooltips()["esolog:source/pen/5"],
+                         "<b>Force of Nature</b> · Champion Point passive (assumed)<br>"
+                         "1,320 on average over this player&#x27;s damage<br>660 × 2.0 status effects on the target")
 
     def test_a_bar_with_no_piece_at_all_is_one_empty_slice(self):
         bar = self._bar({"cap": 125, "effective": 0.0, "average": 0.0, "segments": []}, key="crit")
