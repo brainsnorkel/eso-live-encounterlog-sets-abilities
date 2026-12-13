@@ -3,6 +3,7 @@
 # 53 logs or front parts, 1441 MB. Replayed by themselves they reach
 # 2739 of the 2763 branches (99.13%) and 8086 of the 8112 statements (99.68%)
 # that a replay of the whole collection reaches in src/ outside gui/.
+# Added by hand since: 260921204045-Kyne's-Aegis-vet.log (issue #358), which makes it 54 logs or front parts, 1554 MB.
 # Pick again after a game update. A bug this set did not show: add its log by hand, the reason beginning 'bug:' and naming the bug; a new pick keeps the row.
 # name	bytes to read	hash of the first megabyte	why it is in the set
 260606131342-Night-Market.log	all	41cd9ff1d25f1439	9361 statements and branches that the picks before it do not reach; game version eso.live.11.3
@@ -58,3 +59,4 @@
 260531072530-Sunspire-vet.log	52391117	eb7cf3ec541e159e	the largest group, 15 players
 260902204127-Dreadsail-Reef-vet.log	all	90322ca3eed996b6	the longest session, 2 h 23 min from its first fight to its last
 261111204251-Sunspire-vet.log	all	328479a3edbcd854	bug: a player at 0 health who leaves while the engine waits on them (issue #221); of the collection only this log showed seeded fault 15 (#341)
+260921204045-Kyne's-Aegis-vet.log	all	8a40bf061e3d5b80	bug: Major Force renewed each second on the whole group lost the start of the fight to a limit on the strip's bars (issue #358); of the logs that show it, the smallest, and Major Berserk runs on after its source's end in it
