@@ -240,7 +240,10 @@ def main():
         "split": {"enabled": bool(args.split_dir), "dir": args.split_dir},
         "archive": {"delete_original": False, "size_threshold_mb": 1000000},
         "update": {"check_enabled": False},
-        "display": {"text_scale": args.text_size, "colorblind_graph": args.colorblind_graph},
+        # No icons of an addon installed on this machine: the pictures are
+        # the same wherever they are taken, and an icon is another's art
+        "display": {"text_scale": args.text_size, "colorblind_graph": args.colorblind_graph,
+                    "player_icons": False},
     }), encoding="utf-8")
 
     # The engine says "monitoring started" once it has replayed the log's
@@ -508,6 +511,8 @@ def main():
     # The box only, again: the scratch config keeps archiving off with a
     # threshold at the spin box's maximum, which is not what a user sees
     dialog.threshold.setValue(1024)
+    # And as a user has it, on
+    dialog.player_icons.setChecked(True)
     dialog.show()
     pump(1)
     # One picture per page, the dialog at its natural size (its tallest

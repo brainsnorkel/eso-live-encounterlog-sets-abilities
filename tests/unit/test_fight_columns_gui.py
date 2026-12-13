@@ -72,6 +72,13 @@ def _mixed():
     ]
 
 
+def _twin_kill(other_left):
+    """A kill of Zilyesset, Count Ryelaz last seen at *other_left*."""
+    return _pull("kill", 0.0, "Zilyesset", zone="1478|VETERAN",
+                 encounter_id="lucent-citadel-twins",
+                 health={"Zilyesset": (100.0, 0.0), "Count Ryelaz": (100.0, other_left)})
+
+
 class TestShortForms(unittest.TestCase):
     """What a slot writes for a value wider than it."""
 
@@ -98,6 +105,19 @@ class TestShortForms(unittest.TestCase):
         self.assertEqual(short_verdict(_pull("wipe", 0.52)), "Wipe 0.5%")
         self.assertEqual(short_verdict(_pull("wipe", 0.97)), "Wipe 1.0%")
         self.assertEqual(short_verdict(_pull("wipe", 0.0)), "Wipe 0%")
+
+    def test_a_kill_with_the_other_twin_last_seen_alive_is_in_doubt(self):
+        """'Kill (Zilyesset)' on the fight: most likely a wipe, and not to
+        be read as a clean kill."""
+        from gui.fight_columns import short_verdict
+        self.assertEqual(short_verdict(_twin_kill(40.0)), "Kill?")
+        self.assertEqual(short_verdict(_twin_kill(0.0)), "Kill")
+
+    def test_a_length_of_100_minutes_and_more_has_hours(self):
+        from gui.fight_columns import short_length
+        for seconds, text in ((8, "8s"), (145.4, "2:25"), (5999.4, "99:59"), (5999.6, "1h40"),
+                              (6000, "1h40"), (7500, "2h05"), (0, "0s")):
+            self.assertEqual(short_length(seconds), text)
 
     def test_a_dps_has_four_figures_at_most(self):
         from gui.fight_columns import short_dps
@@ -130,6 +150,12 @@ class TestShortForms(unittest.TestCase):
         self.assertEqual(
             dps_hover(_fight("Yandir the Butcher", _pull("kill"), boss_dps=498_100.0)),
             "Group dps 546.8k, boss dps 498.1k")
+
+    def test_a_dps_reads_the_same_in_the_row_and_its_hover(self):
+        from gui.fight_columns import dps_hover
+        self.assertEqual(dps_hover(_fight("Yandir", _pull("kill"), dps=999_960.0,
+                                          boss_dps=999_960.0)),
+                         "Group dps 1.00M, boss dps 1.00M")
 
     def test_a_screen_reader_hears_the_deaths(self):
         from gui.fight_columns import fight_description
@@ -199,14 +225,28 @@ class TestColumns(ColumnsCase):
     def test_only_a_name_is_ever_cut_short(self):
         """Segoe UI's widths are fractions of a pixel: cut to a slot of whole
         ones, every time read '19:…' in the installed look, and none did
-        in this test's font, whose widths are whole. A length too wide for
-        its slot in any font stands in for it."""
-        self._show([_fight("A name with no end to it " * 20, _pull("wipe", 100.0), deaths=99,
+        in this test's font, whose widths are whole. Deaths too many for
+        their slot in any font stand in for it."""
+        self._show([_fight("A name with no end to it " * 20, _pull("wipe", 100.0), deaths=120,
                            length=6000)], width=900)
         self.assertEqual({column: text for column, (text, _) in self._cells(0).items()
                           if column != "name"},
-                         {"time": "19:07", "result": "Wipe 100%", "dead": "☠99",
-                          "length": "100:00", "dps": "546.8k"})
+                         {"time": "19:07", "result": "Wipe 100%", "dead": "☠120",
+                          "length": "1h40", "dps": "546.8k"})
+
+    def test_the_widest_values_do_not_run_into_the_column_before(self):
+        """Only a death count of three digits is wider than its slot, by a
+        digit, and has the space before it to run into."""
+        from PySide6.QtGui import QFontMetrics
+        self._show([_fight("Yandir", _pull("kill"), deaths=120, length=seconds, dps=888_800.0,
+                           issues=True) for seconds in (5999, 6000, 35999)], width=900)
+        for i in range(3):
+            for column, text, rect, font in self.list.cells(
+                    self.list.row(self.list.fight_item(i))):
+                metrics = QFontMetrics(font)
+                digit = metrics.horizontalAdvance("8") + 1
+                self.assertLessEqual(metrics.horizontalAdvance(text) - rect.width(),
+                                     digit if column == "dead" else 0, (column, text))
 
     def test_the_columns_line_up_down_the_list(self):
         self._show(_mixed(), width=900)
@@ -314,6 +354,35 @@ class TestColumns(ColumnsCase):
             self.assertAlmostEqual(short[1], full[1], delta=2, msg=column)
             self.assertGreater(short[0], full[0] + 3, column)
 
+    def test_a_result_row_that_ends_out_of_view_has_a_hover(self):
+        """A long header makes every row as wide as itself: the style has no
+        need to cut the line then, and the list's edge does."""
+        from PySide6.QtCore import QPoint
+
+        from gui.fight_list import INSTANCE_CUE, KIND_ROLE, RESULT
+        entry = _fight("Yandir", _pull("kill"))
+        entry.zone_name = "A zone with a very long name " * 12
+        entry.trial_result = {"trial_id": 12, "name": "A trial with a long name",
+                              "is_vet": True, "duration_ms": 1351407, "score": 253117,
+                              "vitality": 35, "vitality_max": 36}
+        self._show([entry], width=900)
+        item = next(self.list.item(row) for row in range(self.list.count())
+                    if self.list.item(row).data(KIND_ROLE) == RESULT)
+        rect = self.list.visualItemRect(item)
+        self.assertGreater(rect.width(), 1200)
+
+        def hover():
+            return self._hover(QPoint(40, self.list.visualItemRect(item).center().y()))
+
+        self.assertEqual(hover(), INSTANCE_CUE)
+        whole = self.list.fontMetrics().horizontalAdvance(item.text())
+        self._resize_view(whole - 20)
+        self.assertEqual(hover(), f"{item.text()}\n{INSTANCE_CUE}")
+        # Nor is it whole with its start scrolled out of view
+        self._resize_view(900)
+        self.list.horizontalScrollBar().setValue(60)
+        self.assertEqual(hover(), f"{item.text()}\n{INSTANCE_CUE}")
+
     def test_a_run_and_a_result_row_never_widen_the_list(self):
         from gui.fight_list import KIND_ROLE, RESULT, RUN
         fights = [_fight("Yandir the Butcher", _pull("wipe", 37.0, "Yandir the Butcher"))
@@ -389,6 +458,7 @@ class TestHovers(ColumnsCase):
         rows = [(_pull("unseen", 31.0, "Yandir", went_on=True), "Lost 31%",
                  "Lost sight 31%, group went on"),
                 (_pull("kill", 0.0, "Lord Falgravn"), "Kill", "Kill (Lord Falgravn)"),
+                (_twin_kill(40.0), "Kill?", "Kill (Zilyesset)"),
                 (_pull("wipe", 34.0, "Zilyesset"), "Wipe 34%", "Wipe, Zilyesset 34%"),
                 (_pull("wipe", 0.04, "Yandir"), "Wipe 0.1%", "Wipe 0.04%"),
                 (_pull("wipe", 37.0, "Yandir"), "Wipe 37%", "")]
@@ -466,6 +536,58 @@ class TestLook(ColumnsCase):
                 self.assertEqual(self._strongest(image, boss[column][1])[0], text, (column, dark))
             for row in (trash, boss):
                 self.assertEqual(self._strongest(image, row["dead"][1])[0], text, dark)
+
+    def test_a_kill_in_doubt_is_not_in_the_kill_colour(self):
+        from PySide6.QtGui import QFont
+
+        from gui.fight_list import OUTCOME_COLORS
+        big = QFont(self.list.font())
+        big.setPointSize(30)
+        self.list.setFont(big)
+        for dark, *colors in THEMES:
+            self._theme(*colors)
+            self._show([_fight("Count Ryelaz and Zilyesset", _twin_kill(left))
+                        for left in (40.0, 0.0)], width=1500)
+            image = self.list.viewport().grab().toImage()
+            doubt, clean = (self._strongest(image, self._cells(i)["result"][1])[0]
+                            for i in (0, 1))
+            self.assertEqual((doubt, clean), (colors[1], OUTCOME_COLORS[dark]["Kill"]))
+
+    def test_the_focus_frame_keeps_clear_of_the_time(self):
+        """In Fusion a row's text starts 3 px in, and a frame there ran
+        through the time's first digit: '19:30' read as '9:30'."""
+        from PySide6.QtGui import QImage, QPainter
+        from PySide6.QtWidgets import QStyle, QStyleFactory, QStyleOptionViewItem
+        fusion = QStyleFactory.create("Fusion")
+        self.list.setStyle(fusion)
+        self.addCleanup(fusion.deleteLater)
+        self.addCleanup(self.list.setStyle, None)
+        self._show(_mixed(), width=700)
+        self.list.select_fight(2)
+        self._pump()
+        time = self._cells(2)["time"][1]
+        item = self.list.fight_item(2)
+        pictures = []
+        for focused in (False, True):
+            option = QStyleOptionViewItem(self.list._option_of(item))
+            option.state = QStyle.State_Enabled | QStyle.State_Selected | QStyle.State_Active
+            if focused:
+                option.state |= QStyle.State_HasFocus
+            image = QImage(self.list.viewport().size(), QImage.Format_RGB32)
+            image.fill(0)
+            painter = QPainter(image)
+            self.list.itemDelegate().paint(painter, option, self.list.indexFromItem(item))
+            painter.end()
+            pictures.append(image)
+        row = self.list.visualItemRect(item)
+        changed = {(x, y) for x in range(row.width()) for y in range(row.top(), row.bottom() + 1)
+                   if pictures[0].pixel(x, y) != pictures[1].pixel(x, y)}
+        self.assertTrue(changed)
+        # Its two sides, between its top and its bottom
+        sides = {x for x, y in changed if row.top() + 1 < y < row.bottom() - 1}
+        self.assertEqual(len(sides), 2)
+        self.assertLess(min(sides), time.left() - 1)
+        self.assertGreater(max(sides), self._cells(2)["dps"][1].right())
 
     def test_the_boss_is_semibold_and_the_figures_regular(self):
         from PySide6.QtGui import QFont

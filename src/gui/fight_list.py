@@ -395,8 +395,8 @@ class HeaderDelegate(QStyledItemDelegate):
         as it is drawn, a name cut to its rectangle. The rest is never cut:
         Segoe UI's widths have fractions, and a time in a slot a third of a
         pixel too narrow for it read '19:…'. A figure wider than its slot,
-        such as the length of a 100-minute fight, is drawn on into the space
-        before it."""
+        such as deaths of three digits, is drawn on into the space before
+        it."""
         cells = index.data(CELLS_ROLE)
         if cells is None:
             return []
@@ -468,10 +468,11 @@ class HeaderDelegate(QStyledItemDelegate):
             painter.setPen(QPen(palette.color(QPalette.Link), 1))
             painter.drawRect(row.adjusted(0, 0, -1, -1))
         if item.state & QStyle.State_HasFocus:
-            # Just inside the outline: further in, it ran through the text in
-            # Fusion's rows, 16 px high
+            # Just inside the outline, on the marker at the left: further
+            # in, it ran through the text in Fusion's rows, 16 px high with
+            # their text 3 px in, and made '9:30' of '19:30'
             painter.setPen(QPen(palette.color(QPalette.Text), 1, Qt.DotLine))
-            painter.drawRect(row.adjusted(scaled_px(3), 1, -2, -2))
+            painter.drawRect(row.adjusted(1, 1, -2, -2))
 
         for column, text, rect, font in self.text_layout(item, index):
             painter.setFont(font)
@@ -1218,15 +1219,19 @@ class FightList(QListWidget):
         return "", None
 
     def _cut_short(self, item) -> bool:
-        """Whether the style ends a run or result row's line in '…'."""
+        """Whether a run or result row's line is not all in view: the style
+        ends it in '…', or the list's edge cuts it where a wide header has
+        made every row as wide as itself."""
         option = self._option_of(item)
         text = option.text
         if self.banner_rect(item) is not None:
             text = text.removesuffix(BANNER_CUE)
         style = self.style()
         margin = style.pixelMetric(QStyle.PM_FocusFrameHMargin, None, self) + 1
-        room = style.subElementRect(QStyle.SE_ItemViewItemText, option, self).width() - 2 * margin
-        return option.fontMetrics.horizontalAdvance(text) > room
+        rect = style.subElementRect(QStyle.SE_ItemViewItemText, option, self).adjusted(
+            margin, 0, -margin, 0)
+        end = rect.left() + option.fontMetrics.horizontalAdvance(text)
+        return rect.left() < 0 or end > min(rect.right() + 1, self.viewport().width())
 
     def viewportEvent(self, event):
         """The hover text of the column under the pointer on a fight row

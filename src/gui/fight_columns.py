@@ -17,18 +17,24 @@ the rest. The digits of Segoe UI are one width in its regular weight and
 not in its semibold, so the figures are regular. Under NAME_FLOOR of room
 for the name the length gives way, for the whole list at once so the rest
 still lines up; it is in the time's hover. In the Windows 11 look at 100%
-text the name has some 103 px in the default window's 360 px list, where
-the boss's name is whole in four of five of 2,733 boss fights, and in all
-of them from 432 px. Narrower than the columns without the length, about
-315 px, or at large text, the list scrolls sideways. Qt then makes every row as wide as the widest, so the
-slots are placed from the row's left edge and the viewport's width, never
-from the row's right edge.
+text the name has 107 px in the default window's 360 px list, where the
+boss's name is whole in four of five of 2,733 boss fights, and in all of
+them from 432 px. Narrower than the columns without the length, about
+315 px, or at large text, the list scrolls sideways. Qt then makes every
+row as wide as the widest, so the slots are placed from the row's left edge
+and the viewport's width, never from the row's right edge.
 
 What is wider than its slot is written shorter, with the whole in the
 slot's hover: 'Lost sight 31%, group went on' is 168 px where 'Wipe 100%' is
 63, so the slot has the word and the percentage, 'Lost 31%'; 'Wipe 0.04%'
 is 66 px, so a boss's last percent has one decimal there and is never
-written as none. A name that is cut ends in '…' and has a hover then, and
+written as none; '100:00' is 33 px where '88:88' is 27 and ran into the
+deaths, so a length from 100 minutes is '1h40'. Deaths of three digits take
+the space before them: the most in one of 2,652 indexed boss fights is 93.
+A kill of one twin with the other last seen alive (pull_outcome.
+killed_alone), 'Kill (Zilyesset)' in full, was most likely a wipe, so it is
+'Kill?' and not in a kill's colour: nothing on a plain 'Kill' would say that
+its hover has a doubt. A name that is cut ends in '…' and has a hover then, and
 only then. The time is the hour and the minute, also in a block that runs
 past midnight: its header has the dates and the hover has the fight's, with
 its start and end to the second. The end is the start and the length;
@@ -58,7 +64,15 @@ from gui.fight_render import (
     issues_description,
 )
 from gui.text_size import scaled_px
-from pull_outcome import CUT_WORD, UNSEEN, WORDS, clock, dps_text, health_text
+from pull_outcome import (
+    CUT_WORD,
+    UNSEEN,
+    WORDS,
+    clock,
+    dps_text,
+    health_text,
+    killed_alone,
+)
 
 COLUMNS = ("time", "name", "result", "mark", "dead", "length", "dps")
 RIGHT_ALIGNED = frozenset(("dead", "length", "dps"))
@@ -107,9 +121,12 @@ def fight_datetime(value) -> datetime | None:
 
 def short_verdict(pull: dict | None) -> str:
     """The word and the percentage of a pull's verdict (pull_outcome.
-    outcome_text), 'Wipe 37%', 'Lost 31%', 'Kill'; '' without a pull."""
+    outcome_text), 'Wipe 37%', 'Lost 31%', 'Kill', 'Kill?' for one twin's
+    alone; '' without a pull."""
     if not pull:
         return ""
+    if killed_alone(pull):
+        return f"{WORDS['kill']}?"
     outcome = pull.get("outcome")
     word = (CUT_WORD if pull.get("cut") else "Lost" if outcome == UNSEEN
             else WORDS.get(outcome, ""))
@@ -121,14 +138,23 @@ def short_verdict(pull: dict | None) -> str:
     return f"{word} {health_text(left) if left else '0%'}"
 
 
+def short_length(seconds) -> str:
+    """A length in the width of '88:88': as clock has it, '2:25', and from
+    100 minutes in hours, '1h40'."""
+    minutes = round(float(seconds or 0)) // 60
+    return f"{minutes // 60}h{minutes % 60:02d}" if minutes >= 100 else clock(seconds)
+
+
+def _whole_dps(dps) -> str:
+    """dps_text, with 999,950 and up as '1.00M' and not '1000.0k'."""
+    return "1.00M" if 999_950 <= float(dps or 0) < 1_000_000 else dps_text(dps)
+
+
 def short_dps(dps) -> str:
     """A dps in the width of '888.8k': as dps_text has it, '1.71M', and from
     ten million in three figures, '12.3M'."""
     dps = float(dps or 0)
-    if dps >= 9_995_000:
-        return f"{dps / 1_000_000:.3g}M"
-    # 999,950 and up would be 1000.0k
-    return "1.00M" if 999_950 <= dps < 1_000_000 else dps_text(dps)
+    return f"{dps / 1_000_000:.3g}M" if dps >= 9_995_000 else _whole_dps(dps)
 
 
 def cells_of(entry) -> Cells:
@@ -141,9 +167,8 @@ def cells_of(entry) -> Cells:
         name=str(entry.boss_name or ""),
         result=short_verdict(pull),
         mark=ISSUES_LIST_CUE if has_issues(entry) else "",
-        # Two digits: the most in one of 2,652 indexed boss fights is 93
-        dead=f"{DEATH_CUE}{min(deaths, 99)}" if deaths else "",
-        length=clock(entry.duration_s),
+        dead=f"{DEATH_CUE}{deaths}" if deaths else "",
+        length=short_length(entry.duration_s),
         dps=short_dps(entry.group_dps),
         boss=bool(pull))
 
@@ -207,9 +232,9 @@ def time_hover(entry, now: datetime | None = None) -> str:
 def dps_hover(entry) -> str:
     """'Group dps 546.8k', with the group's dps on the bosses in a boss's
     fight."""
-    text = f"Group dps {dps_text(entry.group_dps)}"
+    text = f"Group dps {_whole_dps(entry.group_dps)}"
     if getattr(entry, "pull", None):
-        text += f", boss dps {dps_text(getattr(entry, 'group_boss_dps', 0))}"
+        text += f", boss dps {_whole_dps(getattr(entry, 'group_boss_dps', 0))}"
     return text
 
 
