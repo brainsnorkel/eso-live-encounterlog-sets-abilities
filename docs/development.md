@@ -139,13 +139,13 @@ python scripts/replay_compare.py D:\esologs\splits\260902204127-Dreadsail-Reef-v
 - **The cache.** Each replay is kept in `build/replay-cache` of the main checkout, which every worktree shares and git ignores. Its key is everything the replay read: every file of the side's `src/` and `data/`, the Python version, the script itself, the machine's time zone (a fight's label is in local time), and the log's name, size, time and the bytes read of it. So a second run replays only the side that changed, and "before" is replayed once for every branch cut from the same commit. Leave `src/` and `data/` alone while a run replays the working tree: the tree is hashed again when its replays end, and if a file changed meanwhile the run keeps none of them and asks to be run again. A run removes the replays that no run has used for 14 days, and the folder can be deleted at any time. `--no-cache` replays everything and keeps nothing, and `--cache` names another folder.
 - **How long it takes.** One process for each log and side, as many at once as the machine has logical cores (`--jobs`), fewer while free memory is short. Measured on the maintainer's machine (12 cores, 24 threads, 32 GB, the logs on an NVMe disk). The slower figures were taken with the game open on the same machine:
 
-  | Run | `--set quick`: 53 logs or front parts, 1.4 GB | `--set full`: 424 logs, 38 GB, 9,774 fights |
+  | Run | `--set quick`: 54 logs or front parts, 1.5 GB | `--set full`: 424 logs, 38 GB, 9,774 fights |
   |---|---|---|
   | One side to replay (the usual run on a branch: "before" is in the cache) | 87 s and 90 s | 320 s, 322 s and 330 s; 451 s with the game open |
-  | Both sides to replay (the first run of a branch cut from a commit not replayed before) | 91 s | 937 s with the game open |
+  | Both sides to replay (the first run of a branch cut from a commit not replayed before) | 91 s; 108 s since the log added for issue #358 | 937 s with the game open |
   | Nothing to replay (both sides in the cache) | 2 s | 3 s |
 
-  Each log's replay has a process of its own, so the quick set's time is that of its longest replay: the whole 572 MB log of the longest session (below), about 80 s. The 425 MB log kept for a bug (below) takes about 60 s beside it, and the other 51 parts are done in 10 s. The replays of one side of the full set are 384 MB in the cache. Two runs of one tree wrote the same bytes for every log.
+  Each log's replay has a process of its own, so the quick set's time is that of its longest replay: the whole 572 MB log of the longest session (below), about 80 s. The 425 MB log kept for a bug (below) takes about 60 s beside it, and the other 51 parts of the set as picked are done in 10 s. The replays of one side of the full set are 384 MB in the cache. Two runs of one tree wrote the same bytes for every log.
 
 ### The quick set
 

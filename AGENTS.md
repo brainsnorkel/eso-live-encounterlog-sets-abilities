@@ -10,7 +10,7 @@ These rules apply to every pull request, whichever tool wrote it. They are not a
   - Always run `--set quick`.
   - Run `--set full` as well when the change touches fight boundaries, the roster or what a fight's entry holds.
   - Paste the report's *For the pull request* block into the description as it is, and say which fields you meant to change. Do not replace it with a summary.
-  - Claim only what the set you ran can show. "No uptime changes" after `--set quick` is true of 53 logs, not of every log.
+  - Claim only what the set you ran can show. "No uptime changes" after `--set quick` is true of that set's logs, not of every log.
   - The logs are on the maintainer's machine. If you cannot reach them, say in the pull request that the check was not run, so that someone runs it before the merge.
 - **Add a changelog fragment** in [changelog.d/](changelog.d/README.md), or the `no-changelog` label for a change the app's users would not notice. Only the release commit edits `CHANGELOG.md` and `docs/design.md`.
 - **Put the reasoning in the docstring** of the code it explains, with the measurements behind it. `docs/design.md` is built from those.
