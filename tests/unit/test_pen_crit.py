@@ -500,6 +500,191 @@ class TestFightFields(unittest.TestCase):
         self.assertEqual(entry["pen_hist"], [[0, 0.0, 300], [2974, 0.0, 100]])
 
 
+class TestSources(unittest.TestCase):
+    """What each buff and debuff gave on average over a player's damage, for
+    the bars against the cap (issue #367)."""
+
+    @staticmethod
+    def _units(*bosses):
+        return {"1": ("group", None, None), "2": ("group", None, None),
+                **{boss: ("boss", None, None) for boss in bosses}}
+
+    def _fields(self, tracker, buckets, units=None, gear=None, **kwargs):
+        """Fight fields of a 20 s fight from 10 s, player 1's damage *buckets*."""
+        _entry, players = pen_crit.fight_fields(
+            tracker, 10000, 30000, units or self._units("70"), {},
+            {"1": buckets}, lambda u: u, lambda u: (gear or {}).get(u, {}), zone="instanced",
+            set_table=SETS, kind_of=lambda i: KINDS.get(i, ""), **kwargs)
+        return players["1"]
+
+    def _adds_up(self, player):
+        """The sources' averages make up the uncapped averages the tab has."""
+        pen = pen_crit.effective_pen(player["pen_hist"], 0, 18200)["average"]
+        crit = pen_crit.effective_crit(player["crit_hist"], 0, 125)["average"]
+        self.assertAlmostEqual(sum(s["pen"] for s in player["sources"]), pen, delta=1)
+        self.assertAlmostEqual(sum(s["crit"] for s in player["sources"]), crit, delta=1)
+
+    def test_a_source_is_weighed_by_the_damage_dealt_under_it(self):
+        tracker = pen_crit.new_tracker()
+        tracker.record("GAINED", "61743", "70", 1, 10000, "boss", source_id="2")
+        tracker.record("FADED", "61743", "70", 1, 15000, "boss", source_id="2")
+        tracker.record("GAINED", "61747", "1", 1, 10000, "group", source_id="2")
+        tracker.record("FADED", "61747", "1", 1, 25000, "group", source_id="2")
+        one = self._fields(tracker, {"70": {12: 900, 20: 50, 27: 50}})
+        # Up a quarter of the fight, and for nine tenths of the damage
+        self.assertEqual(one["sources"], [
+            {"name": "Major Force", "on": "player", "pen": 0.0, "crit": 19.0, "damage_pct": 95},
+            {"name": "Major Breach", "on": "target", "pen": 5353.2, "crit": 0.0, "damage_pct": 90}])
+        self.assertEqual(one["buffs"][0]["uptime_pct"], 75)
+        self._adds_up(one)
+
+    def test_a_second_partly_covered_counts_for_that_part(self):
+        tracker = pen_crit.new_tracker()
+        tracker.record("GAINED", "61743", "70", 1, 12500, "boss", source_id="2")
+        one = self._fields(tracker, {"70": {12: 100, 15: 100}})
+        self.assertEqual(one["sources"], [{"name": "Major Breach", "on": "target", "pen": 4461.0,
+                                           "crit": 0.0, "damage_pct": 75}])
+        self._adds_up(one)
+
+    def test_the_share_is_of_the_damage_on_every_target(self):
+        tracker = pen_crit.new_tracker()
+        tracker.record("GAINED", "61743", "70", 1, 10000, "boss", source_id="2")
+        one = self._fields(tracker, {"70": {12: 100}, "71": {12: 300}}, self._units("70", "71"))
+        self.assertEqual(one["sources"], [{"name": "Major Breach", "on": "target", "pen": 1487.0,
+                                           "crit": 0.0, "damage_pct": 25}])
+        self._adds_up(one)
+
+    def test_crusher_weighs_each_casters_glyph(self):
+        tracker = pen_crit.new_tracker()
+        tracker.record("GAINED", "17906", "70", 1, 10000, "boss", source_id="1")
+        tracker.record("GAINED", "17906", "70", 1, 20000, "boss", source_id="2")
+        gear = {"1": {"MAIN_HAND": _item("MAIN_HAND", "205", "WEAPON_PRECISE", "0", "REDUCE_ARMOR")},
+                "2": {"MAIN_HAND": _item("MAIN_HAND", "205", "WEAPON_INFUSED", "0", "REDUCE_ARMOR")}}
+        one = self._fields(tracker, {"70": {12: 100, 25: 100}}, gear=gear)
+        source, = one["sources"]
+        self.assertEqual((source["name"], source["damage_pct"]), ("Crusher", 100))
+        self.assertEqual(source["pen"], (1622 + 2108) / 2)
+        self._adds_up(one)
+
+    def test_what_a_target_or_a_set_keeps_up_counts_in_full(self):
+        one = self._fields(pen_crit.new_tracker(), {"70": {12: 100}},
+                           permanent_debuffs={"70": list(pen_crit.TRIAL_DUMMY_DEBUFFS)},
+                           always_on={"1": {"Minor Force": "Velothi Ur-Mage's Amulet"}})
+        self.assertEqual([s["name"] for s in one["sources"]],
+                         ["Minor Force", "Major Breach", "Minor Breach", "Crusher", "Roar of Alkosh",
+                          "Minor Brittle", "Elemental Catalyst"])
+        self.assertEqual({s["damage_pct"] for s in one["sources"]}, {100})
+        self._adds_up(one)
+
+    def test_a_source_up_away_from_the_damage_is_kept_at_nothing(self):
+        tracker = pen_crit.new_tracker()
+        tracker.record("GAINED", "62320", "1", 1, 10000, "group", source_id="2")
+        tracker.record("FADED", "62320", "1", 1, 20000, "group", source_id="2")
+        one = self._fields(tracker, {"70": {25: 100}})
+        self.assertEqual(one["sources"], [{"name": "Exploitation", "on": "player", "pen": 0.0,
+                                           "crit": 0.0, "damage_pct": 0}])
+
+    def test_without_damage_there_is_nothing_to_weigh(self):
+        tracker = pen_crit.new_tracker()
+        tracker.record("GAINED", "61743", "70", 1, 10000, "boss", source_id="2")
+        for buckets in ({}, {"70": {12: 0}}):
+            with self.subTest(buckets):
+                self.assertEqual(self._fields(tracker, buckets)["sources"], [])
+
+
+class TestCapBar(unittest.TestCase):
+    """The figures of a section's bar against its cap (issue #367)."""
+
+    def setUp(self):
+        self.player = {
+            "rows": [pen_crit._row("The Lover", "Mundus boon", "mundus", [4000, 4000]),
+                     pen_crit._row("Sharpened", "Weapon trait", "trait", [0, 1638]),
+                     pen_crit._row("Dismember", "Grave Lord passive", "passive", [3271, 3271], when="while"),
+                     pen_crit._row("Hemorrhage", "Assassination passive", "passive", None, [10, 10])],
+            "static_pen": [4000, 5638], "static_crit": [10.0, 10.0], "crit_cap": 125,
+            "buffs": [{"name": "Major Force", "crit": 20, "uptime_pct": 60},
+                      {"name": "Exploitation", "pen": 2974, "uptime_pct": 35}],
+            "pen_hist": [[0, 2.0, 25], [8922, 2.0, 75]], "crit_hist": [[20, 100]], "damage": 100,
+            "sources": [
+                {"name": "Major Force", "on": "player", "pen": 0.0, "crit": 20.0, "damage_pct": 100},
+                {"name": "Exploitation", "on": "player", "pen": 2230.5, "crit": 0.0, "damage_pct": 75},
+                {"name": "Major Breach", "on": "target", "pen": 4461.0, "crit": 0.0, "damage_pct": 75},
+                {"name": "Minor Breach", "on": "target", "pen": 0.2, "crit": 0.0, "damage_pct": 0}]}
+        self.group = {"on": "boss", "cap": 18200, "instanced": True, "debuffs": [
+            {"name": "Major Breach", "pen": 5948, "crit": 0, "uptime_pct": 50,
+             "casters": [{"name": "@two", "pct": 50, "via": "", "value": None}]},
+            {"name": "Minor Breach", "pen": 2974, "crit": 0, "uptime_pct": 4, "casters": []}]}
+
+    def _bar(self, stat, options=None):
+        totals = pen_crit.player_totals(self.player, self.group, options)
+        return pen_crit.cap_bar(self.player, self.group, totals, stat)
+
+    def test_the_segments_are_the_buffs_then_the_targets_debuffs_then_own(self):
+        bar = self._bar("pen")
+        self.assertEqual([(s["name"], s["group"], s["value"]) for s in bar["segments"]],
+                         [("Exploitation", "buff", 2230.5), ("Major Breach", "debuff", 4461.0),
+                          ("Own", "own", 4000)])  # 0.2 of Minor Breach is nothing to draw
+        self.assertEqual(bar["segments"][0]["full"], 2974)
+        self.assertEqual(bar["segments"][0]["uptime_pct"], 35)
+        self.assertEqual(bar["segments"][0]["damage_pct"], 75)
+        self.assertEqual(bar["segments"][1]["casters"], self.group["debuffs"][0]["casters"])
+        self.assertEqual((bar["cap"], round(bar["average"], 1)), (18200, 10691.5))
+        self.assertAlmostEqual(sum(s["value"] for s in bar["segments"]), bar["average"], delta=1)
+
+    def test_own_lists_the_front_bars_rows_and_the_assumed_ones(self):
+        own = self._bar("pen", {"piercing": True, "force_of_nature": True,
+                                "force_of_nature_per_effect": 660})["segments"][-1]
+        # Not the back bar's Sharpened, nor what a condition gives
+        self.assertEqual(own["parts"], [("The Lover", 4000, False), ("Piercing", 700, True)])
+        self.assertEqual(own["value"], 4000 + 700)
+
+    def test_force_of_nature_is_a_segment_of_its_own(self):
+        # The totals line's Own leaves it out, so the bar's does too
+        options = {"piercing": True, "force_of_nature": True, "force_of_nature_per_effect": 660}
+        bar = self._bar("pen", options)
+        self.assertEqual(bar["segments"][-2], {"name": "Force of Nature", "group": "own", "value": 1320.0,
+                                               "each": 660.0, "effects": 2.0})
+        totals = pen_crit.player_totals(self.player, self.group, options)
+        self.assertEqual(bar["segments"][-1]["value"], totals["static_pen"][0])
+        self.assertAlmostEqual(sum(s["value"] for s in bar["segments"]), bar["average"], delta=1)
+        self.assertNotIn("Force of Nature", [s["name"] for s in self._bar("crit", options)["segments"]])
+
+    def test_critical_damage_starts_at_every_characters_base(self):
+        bar = self._bar("crit")
+        self.assertEqual([(s["name"], s["group"], s["value"]) for s in bar["segments"]],
+                         [("Base", "base", 50), ("Major Force", "buff", 20.0), ("Own", "own", 10.0)])
+        self.assertEqual((bar["cap"], bar["effective"], bar["average"]), (125, 80, 80))
+
+    def test_a_player_with_nothing_of_their_own_has_no_own_segment(self):
+        self.player["static_crit"] = [0.0, 0.0]
+        self.assertEqual([s["group"] for s in self._bar("crit")["segments"]], ["base", "buff"])
+
+    def test_a_penalty_is_one_piece_with_the_base(self):
+        # Malacath's Band of Brutality: a piece below zero was drawn back over the ones before it
+        self.player["rows"].append(pen_crit._row("Malacath's Band of Brutality", "Set bonus", "set", None, [-18, -18]))
+        self.player["static_crit"] = [-8.0, -8.0]
+        bar = self._bar("crit")
+        self.assertEqual([(s["name"], s["group"], s["value"]) for s in bar["segments"]],
+                         [("Base and own", "base", 42.0), ("Major Force", "buff", 20.0)])
+        self.assertEqual(bar["segments"][0]["parts"],
+                         [("Base", 50, False), ("Hemorrhage", 10, False),
+                          ("Malacath's Band of Brutality", -18, False)])
+        self.assertAlmostEqual(sum(s["value"] for s in bar["segments"]), bar["average"], delta=0.5)
+        # Nothing left of the two: no piece, and the bar still ends at the average
+        self.player["static_crit"] = [-50.0, -50.0]
+        bar = self._bar("crit")
+        self.assertEqual([(s["name"], s["value"]) for s in bar["segments"]], [("Major Force", 20.0)])
+        self.assertEqual(bar["average"], 20)
+
+    def test_no_bar_without_damage_or_on_an_entry_from_before_it(self):
+        sources = self.player.pop("sources")
+        self.assertIsNone(self._bar("pen"))
+        self.player.update(sources=sources, pen_hist=[], crit_hist=[])
+        self.assertIsNone(self._bar("pen"))
+        self.assertIsNone(self._bar("crit"))
+        self.assertIsNone(pen_crit.cap_bar(None, None, None, "pen"))
+
+
 class TestZones(unittest.TestCase):
     """The zone's kind and the armour it gives a target (issue #55)."""
 
@@ -990,7 +1175,7 @@ class TestRender(unittest.TestCase):
             self.assertIn("(assumed)", html)
             self.assertIn("cap 18,200", html)
             self.assertIn("Own 2,187", html)  # Aerie's Cry 1,487 + Piercing 700
-            self.assertIn("Own 58%", html)  # 50 base + Fighting Finesse
+            self.assertIn("Base and own 58%", html)  # 50 base + Fighting Finesse
             self.assertIn("Effective", html)
             self.assertIn("skinnycheeks.gg", html)
 
@@ -998,7 +1183,7 @@ class TestRender(unittest.TestCase):
         html = self._html(None)
         self.assertNotIn("(assumed)", html)
         self.assertIn("Own 1,487", html)
-        self.assertIn("Own 50%", html)
+        self.assertIn("Base and own 50%", html)
 
     def test_cap_setting_overrides_the_zone(self):
         self.assertIn("cap 9,100", self._html({"cap": 9100}))

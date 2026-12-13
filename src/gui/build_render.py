@@ -118,7 +118,9 @@ PEN_CRIT_NOTE = ("After LunaCairu's PenCrit Calc sheet and the Hyperioxes calcul
                  "passive and set texts from UESP (CC-BY-SA). Assumed rows are Champion Point stars "
                  "the log cannot show, chosen in Settings. Effective figures weigh each second's "
                  "buffs and debuffs by this player's damage that second, as Combat Metrics weighs each hit; a "
-                 "two-bar total reads front / back, and the effective figure uses the front bar.")
+                 "two-bar total reads front / back, and the effective figure uses the front bar. "
+                 "An uptime is of the whole fight; the share of damage beside it is how much of this "
+                 "player's damage landed while the effect was up.")
 # Type: an armor piece's weight, a weapon's or shield's kind
 COLUMNS = (("Slot", 9, "left"), ("Type", 12, "left"), ("Set", 23, "left"),
            ("Pcs", 5, "center"), ("Quality", 13, "left"), ("Trait", 11, "left"),
@@ -719,7 +721,15 @@ def _resources_html(p, dark: bool, theme, base_pt: float, e, names) -> str:
     return "".join(parts)
 
 
-def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, names) -> str:
+def bar_room(page_width: int) -> int:
+    """The width a bar against the cap has on a page *page_width* px wide:
+    inside the two sections' tables, 99% of the page with 3 px of padding at
+    each side of a cell, and a pixel or two to spare, since a picture wider
+    than its cell would widen the page."""
+    return int(page_width * 0.99) - 8
+
+
+def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, names, bars=None) -> str:
     """The Penetration and Critical damage sections (pen_crit): the player's
     own rows and the assumed Champion Point rows, the fight's debuffs on
     the boss (uptime, value, casters) and the buffs on the player, then the
@@ -734,7 +744,13 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
     colour gives the cue the contrast a hairline lacks (about 6:1 against
     the page in either theme), so it is seen without colour vision. The
     muted 'no damage measured' line stays in the plain row: a frame round
-    an absence would draw the eye to nothing."""
+    an absence would draw the eye to nothing.
+
+    *bars* has each section's bar against the cap (gui.cap_bar.cap_bars,
+    issue #367), drawn under the section's head. Each buff and debuff says
+    both how long it was up, over the whole fight, and how much of this
+    player's damage landed under it, since the bar is as long as the second
+    makes it and the two can be far apart (pen_crit._source_average)."""
     data = p.get("pen_crit") or {}
     group = getattr(entry, "pen_crit", None) or {}
     if not data and not group:
@@ -793,10 +809,23 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
     frame = (f"border-style:solid;border-width:1px;border-color:{theme['frame_border']};"
              f"border-left-width:3px;border-left-color:{muted};padding:5px;padding-left:8px")
 
-    def table(title, cap_text, columns, body, totals, conclusion=""):
+    # The share of this player's damage that landed under each source
+    shares = {(s["on"], s["name"]): s["damage_pct"] for s in data.get("sources") or []}
+
+    def uptime(row, on):
+        share = shares.get((on, row["name"]))
+        return f"{int(row.get('uptime_pct') or 0)}%" + (f" · {share}% of damage" if share is not None else "")
+
+    def table(key, title, cap_text, columns, body, totals, conclusion=""):
         head = (f"<tr><td colspan='3' style='{heading};{under}'>{title}"
                 f" <span style='font-weight:normal'>· {cap_text}</span></td></tr>")
-        parts = ["<table cellpadding='3' cellspacing='0' width='99%'>", head]
+        opening = "<table cellpadding='3' cellspacing='0' width='99%'>"
+        parts = [opening, head]
+        if bars and key in bars:
+            # The head and the bar in a table of their own: in one with the
+            # rows, a picture across the three columns widened the first by
+            # 270 px and wrapped the last
+            parts.append(f"<tr><td colspan='3'>{bars[key].html()}</td></tr></table>{opening}")
         parts.extend(body)
         parts.append(f"<tr><td colspan='3' style='padding-top:6px'>{'<br>'.join(totals)}</td></tr>")
         if conclusion:
@@ -804,13 +833,15 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
         parts.append("</table>")
         return "".join(parts)
 
+    columns = " · ".join(["uptime", *(["share of damage"] if shares else []), "who"])
+
     def group_header(label):
         return (f"<tr><td style='{heading}'>{label}</td>"
                 f"<td align='right' style='color:{muted};{small}'>value</td>"
-                f"<td style='color:{muted};{small}'>uptime · who</td></tr>")
+                f"<td style='color:{muted};{small}'>{columns}</td></tr>")
 
     def group_row(d, stat, pct: bool):
-        who = (f"{int(d.get('uptime_pct') or 0)}% · "
+        who = (f"{uptime(d, 'target')} · "
                f"{_casters_text(d.get('casters'), e, names, muted, base_pt * 0.85)}")
         return (f"<tr>{cell(e(str(d['name'])))}{cell(_num(d[stat], pct), 'right')}"
                 f"{cell(who, color=muted, extra=small)}</tr>")
@@ -820,11 +851,11 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
             return []
         out = [group_header("Buffs on this player")]
         for b in own:
-            uptime = f"{int(b.get('uptime_pct') or 0)}%"
+            detail = uptime(b, "player")
             if b.get("via"):
-                uptime += f" · {e(str(b['via']))}"
+                detail += f" · {e(str(b['via']))}"
             out.append(f"<tr>{cell(e(str(b['name'])))}{cell(_num(b[stat], pct), 'right')}"
-                       f"{cell(uptime, color=muted, extra=small)}</tr>")
+                       f"{cell(detail, color=muted, extra=small)}</tr>")
         return out
 
     def at_full_uptime(own, stat):
@@ -869,7 +900,7 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
     else:
         where = " overland"
     cap_text = f"cap {_num(cap)}{where}"
-    pen_table = table(PEN_TITLE, cap_text, 3, pen_body, pen_totals, pen_effective)
+    pen_table = table("pen", PEN_TITLE, cap_text, 3, pen_body, pen_totals, pen_effective)
 
     # Critical damage
     crit_body = [f"<tr>{cell('Base')}{cell(_num(CRIT_BASE, True), 'right')}{cell('every character', color=muted, extra=small)}</tr>"]
@@ -881,7 +912,7 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
         crit_body.extend(group_row(d, "crit", True) for d in crit_debuffs)
     own_crit = [CRIT_BASE + v for v in static_crit]
     full_crit = own_crit[0] + at_full_uptime(crit_buffs, "crit") + at_full_uptime(crit_debuffs, "crit")
-    crit_totals = [f"Own {_pair_text(own_crit, True)}"]
+    crit_totals = [f"Base and own {_pair_text(own_crit, True)}"]  # the bar's Own is without the base
     if crit_buffs or crit_debuffs:
         gap = full_crit - crit_cap
         crit_totals.append(f"With every buff and debuff at full uptime {_num(full_crit, True)}, "
@@ -893,7 +924,7 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
     else:
         crit_totals.append(f"<span style='color:{muted}'>{NO_DAMAGE_MEASURED}</span>")
     crit_cap_text = f"cap {_num(crit_cap, True)}" + (" with Above and Beyond" if crit_cap != CRIT_CAP else "")
-    crit_table = table(CRIT_TITLE, crit_cap_text, 3, crit_body, crit_totals, crit_effective)
+    crit_table = table("crit", CRIT_TITLE, crit_cap_text, 3, crit_body, crit_totals, crit_effective)
 
     # The named anchor lets a reader (the screenshot script) scroll to here
     return (f"<a name='{PEN_CRIT_ANCHOR}'></a>" + pen_table + crit_table
@@ -903,7 +934,8 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
 def render_build_html(entry, unit_id, dark: bool = False, icons=None, links=None,
                       set_links=None, script_links=None, base_pt: float = 9.0,
                       text_color: Optional[str] = None, pen_crit_options: Optional[dict] = None,
-                      names=None, header: bool = True, part: str | None = None) -> str:
+                      names=None, header: bool = True, part: str | None = None,
+                      bars: dict | None = None) -> str:
     """One player's build in a fight as HTML for the build window.
 
     icons: object with has(stem) -> bool (the view's IconCache); None draws
@@ -914,7 +946,9 @@ def render_build_html(entry, unit_id, dark: bool = False, icons=None, links=None
     which set names keep although they are links. pen_crit_options: the
     config's pen_crit section (the assumed Champion Point rows and the cap);
     None assumes nothing and takes the cap from the zone. names: the Hide
-    names mask (gui.name_mask) for the header and the casters.
+    names mask (gui.name_mask) for the header and the casters. bars: the two
+    cap sections' bars (gui.cap_bar.cap_bars), for a view that was given the
+    same ones; None draws the sections without.
 
     For a page under a header of its own, which names the player and the
     fight (issue #196): header=False puts the facts line (_facts_html) where
@@ -944,7 +978,7 @@ def render_build_html(entry, unit_id, dark: bool = False, icons=None, links=None
         return skills + _damage_dealt_html(p, dark, dict(theme, text=text), base_pt, e)
     head = _header_html(entry, p, theme, base_pt, e, names, text) if header else ""
     if part == PEN_CRIT_PART:
-        return head + _pen_crit_html(entry, p, dark, theme, pen_crit_options, base_pt, e, names)
+        return head + _pen_crit_html(entry, p, dark, theme, pen_crit_options, base_pt, e, names, bars)
     if part == RESOURCES_PART:
         return head + _resources_html(p, dark, theme, base_pt, e, names)
     build = "".join((
@@ -964,7 +998,7 @@ def render_build_html(entry, unit_id, dark: bool = False, icons=None, links=None
         # the damage dealt (damage_kinds), then the penetration and
         # critical damage figures weighed by that damage
         _damage_dealt_html(p, dark, dict(theme, text=text), base_pt, e),
-        _pen_crit_html(entry, p, dark, theme, pen_crit_options, base_pt, e, names),
+        _pen_crit_html(entry, p, dark, theme, pen_crit_options, base_pt, e, names, bars),
         # Magicka, stamina and ultimate spent and gained (resources), the
         # tallest section, last (issue #143)
         _resources_html(p, dark, theme, base_pt, e, names),
