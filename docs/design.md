@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6333](../src/esolog_tail.py#L6333)*
+*[src/esolog_tail.py:6493](../src/esolog_tail.py#L6493)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -4014,10 +4014,11 @@ Handles automatic splitting of encounter logs into individual encounter files.
 Design: one split per session, continued rather than copied (issue #85).
 A session's split is named at its first BEGIN_COMBAT from the BEGIN_LOG
 stamp and the zone, so a session split again meets its own file at the
-rename. Until 0.18.0 the two were compared by whole-file MD5, which can
-never match there (the temp file holds the lines up to that BEGIN_COMBAT,
-the file on disk the whole session), so the session was written out
-again under the next ``-N``: 513 of the 899 files in the maintainer's
+rename (the file of its stamp that begins with its lines, whatever zone
+it is named for by then, see below). Until 0.18.0 the two were compared
+by whole-file MD5, which can never match there (the temp file holds the
+lines up to that BEGIN_COMBAT, the file on disk the whole session), so
+the session was written out again under the next ``-N``: 513 of the 899 files in the maintainer's
 split folder were byte-identical copies, 512 of them written by the
 pre-GUI tool's ``--read-all-then-tail`` between January and April 2026,
 which re-split the whole log at every start. Now the file on disk is the
@@ -4041,6 +4042,37 @@ is written, the ones the parser rejects included (an END_CAST with a
 cancel reason, an OBJECT unit), so a split is the session's bytes; the
 older splits are a few hundred bytes to 57 KB short of that, which the
 continuation tolerates.
+
+The zone in the name is the one that holds most of the session's
+combat: the hits (COMBAT_EVENT lines) between BEGIN_COMBAT and
+END_COMBAT, a zone's visits added up and its difficulties kept apart,
+the first met on a tie. The name is judged as each fight ends and at the
+session's end, and the file renamed when another zone has taken the
+lead. Up to 0.55.0 the first fight's zone named it for good. Logging
+left on from one place to the next makes one session of them, so an
+Ossein Cage run of 2026-12-13, 98% of its file, sat in
+``...-Alik'r-Desert.log``, after six open-world fights. Of the 436
+splits of 12 January to 13 December 2026, 24 hold combat in more than
+one zone, and 15 of those were named for one with less of it than
+another; by this rule each of the 15 is renamed once, the other 421
+never. The name follows as fights end, not at the session's end
+alone, because the result strip offers the split's path as a trial ends,
+with logging still on. A session of two trials still carries one name,
+the larger's. While a file on disk is being caught up with, its name
+stands: the lines replayed so far are only the session's beginning, and
+would give the first fight's zone its name back. A name already taken,
+or a file another program holds open (Windows refuses the rename), also
+leaves the name as it is, to be tried again as the next fight ends. A
+name the splitter would not have given (the file renamed by hand) is
+never changed.
+
+A file has to be closed to be renamed, so a rename must lose no line.
+What is written so far goes to the disk before the close, and a disk
+that refuses it is reported with the file left open and its name as it
+was. Should the file not open again, the lines to come are held
+(HELD_LINES at most) and written once it does, tried at each flush and
+each fight's end; past that the file ends whole at the rename, and the
+session's next replay adds the rest.
 
 ### scripts/dedupe_splits.py
 
@@ -6290,9 +6322,10 @@ the fight is sent, and carried onto a fight the game cut in two with its
 other slots. So a fight finds its file by name. A guess from the fights'
 own clock times could pick a neighbouring session, since a session starts
 before its first fight and can run on into the next instance. The zone in
-the file's name is never compared: the splitter names a session after the
-zone of its first fight, and of 633 fights replayed from 34 of Chris's
-splits (2026-11-09), 39 were in another zone than their file's name, all
+the file's name is never compared: a session can hold fights in several
+zones and its file is named for one, the zone with the most of its combat
+(esolog_tail.LogSplitter; up to 0.55.0 its first fight's), and of 633
+fights replayed from 34 of Chris's splits (2026-11-09), 39 were in another zone than their file's name, all
 in two files (Lucent Citadel fights in a ``…-Maw-of-Lorkhaj-vet`` split,
 The Cauldron in a ``…-Volenfell-vet`` one).
 
@@ -6454,7 +6487,7 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3502](../src/gui/main_window.py#L3502)*
+*[src/gui/main_window.py:3504](../src/gui/main_window.py#L3504)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
@@ -7378,7 +7411,7 @@ the window.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2756](../src/gui/main_window.py#L2756)*
+*[src/gui/main_window.py:2758](../src/gui/main_window.py#L2758)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
