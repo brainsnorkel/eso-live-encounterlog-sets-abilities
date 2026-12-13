@@ -112,6 +112,7 @@ from collections import Counter
 import session_recap
 from fight_blocks import header_text
 from fight_index import fmt_dps, run_best_kill, short_version
+from gui import player_icons
 from gui.fight_render import (
     ISSUES_TITLE,
     MISFORTUNE_HREF,
@@ -643,7 +644,8 @@ def _misfortunes_html(block, theme: dict, e) -> str:
             f"{' · '.join(items) or 'none'}</p>")
 
 
-def _players_html(players, index_of, shown, theme: dict, names, base_pt: float, e) -> str:
+def _players_html(players, index_of, shown, theme: dict, names, base_pt: float, e,
+                  line_px: int = 0, dark: bool = False) -> str:
     """The players' table (see the module), a player's build issues on a
     line of their own under their row; '' with none."""
     if not players:
@@ -656,10 +658,14 @@ def _players_html(players, index_of, shown, theme: dict, names, base_pt: float, 
     # Each column as narrow as its words and an empty one taking the rest,
     # so role and class stay by the name: the issues' line lent the role
     # and class columns its width, and they drifted across the page
+    # The players' own icons before their names, as in the fight table
+    # (gui.player_icons, issue #384); no column when nobody has one to show
+    faces = player_icons.cells(players, names, line_px, dark)
+    lead = ("&nbsp;",) if faces else ()
     parts = ["<table cellpadding='3' cellspacing='0' width='99%' style='margin-top:8px'>",
-             _head_row(PLAYER_HEADINGS + ("",), theme, numeric=("Pulls", "Deaths", "Time dead"),
-                       fit=PLAYER_HEADINGS)]
-    for player in players:
+             _head_row(lead + PLAYER_HEADINGS + ("",), theme,
+                       numeric=("Pulls", "Deaths", "Time dead"), fit=lead + PLAYER_HEADINGS)]
+    for row, player in enumerate(players):
         name = names.html(player["name"], text, base_pt)
         place = _link_place(player, index_of, shown)
         if place is not None:
@@ -678,12 +684,13 @@ def _players_html(players, index_of, shown, theme: dict, names, base_pt: float, 
             (figure, FIGURE, dead),
             ("", "", ""),
         )
-        parts.append("<tr>" + "".join(f"<td{attrs} valign='top' style='{style}'>{content}</td>"
-                                      for attrs, style, content in cells) + "</tr>")
+        parts.append(f"<tr>{faces[row] if faces else ''}"
+                     + "".join(f"<td{attrs} valign='top' style='{style}'>{content}</td>"
+                               for attrs, style, content in cells) + "</tr>")
         if player["issues"]:
             issues = " · ".join(e(title) + (f" ×{fights}" if fights > 1 else "")
                                 for title, fights in player["issues"].values())
-            parts.append(f"<tr><td colspan='{len(cells)}' "
+            parts.append(f"<tr><td colspan='{len(lead) + len(cells)}' "
                          f"style='padding-left:14px;padding-top:0;{small}'>"
                          f"{ISSUES_LEAD} {issues}</td></tr>")
     parts.append("</table>")
@@ -695,7 +702,7 @@ def _players_html(players, index_of, shown, theme: dict, names, base_pt: float, 
 def render_instance_html(block, index_of, shown=None, dark: bool = False, icons=None,
                          base_pt: float = 9.0, names=None, text_color: str | None = None,
                          opens_list: bool = False, fight_index=None, split_files=None,
-                         hide_paths: bool = False, art_space: int = 0) -> str:
+                         hide_paths: bool = False, art_space: int = 0, line_px: int = 0) -> str:
     """The instance *block* (fight_blocks.blocks: one instance's fights, in
     order) as HTML for the Instance tab (see the module).
 
@@ -733,7 +740,8 @@ def render_instance_html(block, index_of, shown=None, dark: bool = False, icons=
         _ended_html(block_pulls, theme, names, base_pt, e),
         _trash_html(block, theme, e),
         _misfortunes_html(block, theme, e),
-        _players_html(_players(block, block_pulls), index_of, shown, theme, names, base_pt, e),
+        _players_html(_players(block, block_pulls), index_of, shown, theme, names, base_pt, e,
+                      line_px or round(base_pt * 16 / 9), dark),
     ))
 
 

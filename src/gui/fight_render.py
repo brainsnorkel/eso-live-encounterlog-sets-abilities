@@ -121,6 +121,7 @@ from eso_sets import likely_masteries, masteries_never_logged
 from fight_opener import PlayerName, opener_parts
 from gear_set_database import gear_set_db
 from group_issues import GROUP_ISSUES_TITLE, GROUP_KEY
+from gui import player_icons
 from gui.death_render import (
     FIGHT_DEATHS_HREF,
     FIGHT_POSITIONS_HREF,
@@ -1935,7 +1936,10 @@ def render_html(entry, detailed: bool, dark: bool = False,
     # pane, which shows a horizontal scroll bar
     parts.append("<table cellpadding='3' cellspacing='0' width='99%'>")
     deaths = deaths_by_unit(entry)
-    for p in entry.players:
+    # The players' own icons, in a column of their own before the names
+    # (gui.player_icons, issue #384); no column when nobody has one to show
+    faces = player_icons.cells(entry.players, names, issues_glyph_px(base_pt, line_px), dark)
+    for place, p in enumerate(entry.players):
         role = p.get("role") or "D"
         # A player who left during the fight: the row in the muted color
         # (presence.py)
@@ -2033,6 +2037,7 @@ def render_html(entry, detailed: bool, dark: bool = False,
                     f'{e(heal).replace(" ", "&nbsp;")}</a>')
         pct_style = f" style='color:{muted}'" if left else ""
         row = (f"<tr><td style='color:{color};font-weight:bold'>{role}</td>"
+               f"{faces[place] if faces else ''}"
                f"<td><b>{name}</b> <span style='color:{muted}'>{class_abbr}</span>"
                f"{subclass_html}{recap_html}{taken_cue}</td>"
                f"<td align='right'>{dps}</td>"
@@ -2085,7 +2090,7 @@ def render_html(entry, detailed: bool, dark: bool = False,
             gear = (f"<span style='font-size:{base_pt * UNDER_BARS_SCALE:.2f}pt'>"
                     f"{sets}</span>"
                     if sets else "")
-            detail = (f"<tr><td></td><td colspan='5' "
+            detail = (f"<tr><td></td><td colspan='{6 if faces else 5}' "
                       f"style='color:{detail_color};padding-top:0'>"
                       f"{card}"
                       f"{gear}"

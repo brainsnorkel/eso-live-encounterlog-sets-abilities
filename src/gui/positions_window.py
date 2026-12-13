@@ -269,6 +269,7 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSplitter,
     QStyle,
+    QStyledItemDelegate,
     QStyleOptionViewItem,
     QTableView,
     QToolButton,
@@ -278,9 +279,9 @@ from PySide6.QtWidgets import (
 
 from anon_names import is_anon
 from fight_locator import LEAD_MS, SELF, TAIL_MS
+from gui import player_icons, text_size
 from gui import positions_ticks as ticks
 from gui import positions_trails as trails
-from gui import text_size
 from gui.fight_render import ROLE_NAMES
 from gui.keys import key_text, on_row_activated, sequence
 from gui.name_mask import NO_MASK, NameMask
@@ -863,6 +864,8 @@ class PositionsTable(QAbstractTableModel):
         self._ink = None        # the selected row's ink: the table's highlighted text
         # The ticked units (#302): selection key -> its colour's name
         self._ticked: dict = {}
+        self._face_side = 0     # the players' icons' side, 0 with none to show
+        self._face_icons: dict = {}
         # The pictures, kept here and not in the module, so no pixmap
         # outlives the application
         self._icons: dict = {}
@@ -933,6 +936,36 @@ class PositionsTable(QAbstractTableModel):
             self._icons[key] = icon
         return icon
 
+    def set_faces(self, side: int) -> bool:
+        """The players' own icons (gui.player_icons) before their names,
+        *side* px square, when any unit shown has one; whether the names
+        have that room now and had not, or the other way round."""
+        old, self._face_side = self._face_side, side if any(
+            unit.mark == MARK_PLAYER and player_icons.has_icon(unit.name, self._names)
+            for unit in self._units) else 0
+        return old != self._face_side
+
+    def face_side(self) -> int:
+        return self._face_side
+
+    def face_of(self, unit) -> QIcon:
+        """A player's own icon, still: the rows are read, and the canvas
+        beside them moves. An empty picture for every other row, so the
+        names stay in line. The selected row's is the same picture, given
+        outright so that the style tints none of its own."""
+        face = (player_icons.face(unit.name, self._names, self._face_side, self._dark)
+                if unit.mark == MARK_PLAYER else None)
+        face = face._replace(moves=False) if face is not None else None
+        ratio = self._icon[1]
+        key = (face, self._face_side, ratio)
+        if key not in self._face_icons:
+            pixmap = (QPixmap.fromImage(player_icons.image(face, ratio)) if face is not None
+                      else QPixmap.fromImage(player_icons.blank(self._face_side, ratio)))
+            icon = QIcon(pixmap)
+            icon.addPixmap(pixmap, QIcon.Selected)
+            self._face_icons[key] = icon
+        return self._face_icons[key]
+
     def units(self) -> list:
         return list(self._units)
 
@@ -999,10 +1032,23 @@ class PositionsTable(QAbstractTableModel):
                 return HIDDEN_NAME
             return None
         if role == _DECORATION:
+            if column == NAME_COL and self._face_side:
+                return self.face_of(unit)
             return self.icon_of(unit) if column == NUMBER_COL else None
         if role == _ALIGNMENT:
             return _RIGHT if column in _NUMERIC else None
         return cell_text(unit, column, self._names) if column == NAME_COL else None
+
+
+class NameRows(QStyledItemDelegate):
+    """The names' cells: their picture is a player's own icon, a line
+    high, where the table's iconSize is the number's marker."""
+
+    def initStyleOption(self, option, index) -> None:
+        super().initStyleOption(option, index)
+        side = index.model().face_side()
+        if side:
+            option.decorationSize = QSize(side, side)
 
 
 # ------------------------------------------------------------ the window --
@@ -1198,6 +1244,7 @@ class PositionsWindow(QDialog):
         left_layout.addWidget(self.elsewhere_label)
         self.table = _MomentTable()
         self.model = PositionsTable(self)
+        self.table.setItemDelegateForColumn(NAME_COL, NameRows(self.table))
         self.table.setModel(self.model)
         self.table.setAccessibleName("Players and bosses")
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -1867,6 +1914,7 @@ class PositionsWindow(QDialog):
         entry = self._entry
         if entry is None:
             return
+        self.canvas.set_moving(self._playing)
         span = self._span()
         if span is not None:
             self._t = max(span[0], min(span[3], self._t))
@@ -2024,7 +2072,8 @@ class PositionsWindow(QDialog):
         # reader had dragged, so it only widens the name's column, once a
         # name (_fit_adds)
         fixed = tuple(unit.key for unit in units if unit.mark != MARK_ADD)
-        icons = self.table.iconSize() != QSize(side, side)
+        faces = self.model.set_faces(QFontMetrics(self.table.font()).height())
+        icons = self.table.iconSize() != QSize(side, side) or faces
         if icons:
             self.table.setIconSize(QSize(side, side))
         if icons or fixed != self._fitted_for:

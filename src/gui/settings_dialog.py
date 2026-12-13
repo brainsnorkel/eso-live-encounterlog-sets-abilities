@@ -7,7 +7,7 @@ import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QRect, QSize, Qt
+from PySide6.QtCore import QRect, QSize, Qt, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
@@ -20,7 +20,7 @@ import split_retention
 from app_config import AppConfig
 from death_recap import DEFAULT_WINDOW_S, MAX_WINDOW_S, MIN_WINDOW_S, recap_window_s
 from effect_rules import DEFAULT_RULES, parse_rules
-from gui import text_size
+from gui import player_icons, text_size
 from gui.fight_render import _theme
 from gui.keys import key_text
 from recycle_bin import TRASH_NAME
@@ -225,6 +225,13 @@ INSTANCE_ART_HELP = ("A strip of the game's loading-screen painting on the insta
                      "to high contrast.")
 
 
+PLAYER_ICONS_HELP = ("Beside players' names in the fight table, the Instance tab, the player "
+                     "window and the positions window. The app only reads this folder. While "
+                     "names are hidden, only your own icon shows. Off while the system is set "
+                     "to high contrast.")
+LOOK_AGAIN_MS = 300  # after the last key typed in the AddOns folder's field
+
+
 class SettingsDialog(QDialog):
     """Edits the AppConfig; the caller saves and, when a setting the engine
     reads changed (app_startup.engine_settings), restarts monitoring.
@@ -234,17 +241,20 @@ class SettingsDialog(QDialog):
     then saves or cancels (fight_index, issue #170). *open_page* names
     the page to open on (one of PAGES); otherwise the dialog opens on
     General the first time and, until the app is closed, on the page it
-    was last closed on (issue #187)."""
+    was last closed on (issue #187). *live_log*: the log being followed,
+    beside which the game's AddOns folder is looked for (issue #384)."""
 
     # The page the dialog was last closed on this run: an index, never a
     # widget, so nothing of a freed dialog is kept
     _last_page = 0
 
     def __init__(self, config: AppConfig, parent=None, history_status: str = "",
-                 on_build_history=None, open_page: str | None = None):
+                 on_build_history=None, open_page: str | None = None,
+                 live_log=None):
         super().__init__(parent)
         self.config = config
         self._on_build_history = on_build_history
+        self._live_log = live_log
         self.setWindowTitle("Settings")
         # Six pages in a tab bar above fixed Save and Cancel buttons (issue
         # #187): one column of thirteen groups was 2,139 px tall at 100%,
@@ -420,7 +430,7 @@ class SettingsDialog(QDialog):
         display_form.addRow(self.colorblind_graph)
         display_form.addRow(self._help(COLORBLIND_HELP, self.colorblind_graph))
         self.reduce_motion = QCheckBox(
-            "Reduce motion: the ring on a taunt skill's icon stays still instead of pulsing")
+            "Reduce motion: taunt rings and players' icons stay still")
         self.reduce_motion.setChecked(bool(config.get("display.reduce_motion", False)))
         display_form.addRow(self.reduce_motion)
         self.instance_art = QCheckBox("Instance art and score banners: pictures of a trial or "
@@ -429,6 +439,7 @@ class SettingsDialog(QDialog):
         display_form.addRow(self.instance_art)
         display_form.addRow(self._help(INSTANCE_ART_HELP, self.instance_art))
         display.addWidget(display_group)
+        display.addWidget(self._player_icons_group())
 
         # Privacy: the Hide names switch (issue #72, gui.name_mask), the
         # same state as the toolbar button and Ctrl+H
@@ -649,6 +660,51 @@ class SettingsDialog(QDialog):
         theme = _theme(self.palette().color(self.backgroundRole()).lightness() < 128)
         color = theme["vet"] if role == "warning" else theme["muted"]
         return f"color: {color}; {size}"
+
+    def _player_icons_group(self) -> QGroupBox:
+        """The players' own icons from the LibCustomIcons addon (issue #384,
+        gui.player_icons): shown or not, moving or not, and the AddOns
+        folder, with what the app finds there. Show stays on offer with no
+        addon found: installing it is then all there is to do, and a box
+        greyed out cannot be reached to hear why."""
+        group = QGroupBox("Player icons")
+        form = _form(group)
+        self.player_icons = QCheckBox("Show players' custom icons from the LibCustomIcons addon")
+        self.player_icons.setChecked(bool(self.config.get("display.player_icons", True)))
+        self.animate_icons = QCheckBox("Animate them (Reduce motion keeps them still)")
+        self.animate_icons.setChecked(bool(self.config.get("display.animate_player_icons", True)))
+        self.addons_dir = _PathRow(self.config.get("addons.dir") or "", directory=True,
+                                   name="Game's AddOns folder", blank="auto-detect")
+        self.addons_status = self._help("")
+        form.addRow(self.player_icons)
+        form.addRow(self.animate_icons)
+        form.addRow("AddOns folder (blank = auto-detect):", self.addons_dir)
+        form.addRow(self.addons_status)
+        form.addRow(self._help(PLAYER_ICONS_HELP, self.player_icons, self.addons_dir.edit))
+        self.player_icons.toggled.connect(self._couple_icons)
+        self.reduce_motion.toggled.connect(self._couple_icons)
+        self._couple_icons()
+        self._addons_said = self.addons_dir.edit.accessibleDescription()
+        self._look_again = QTimer(self)
+        self._look_again.setSingleShot(True)
+        self._look_again.setInterval(LOOK_AGAIN_MS)
+        self._look_again.timeout.connect(self._look_for_addon)
+        self.addons_dir.edit.textChanged.connect(self._look_again.start)
+        self.log_row.edit.textChanged.connect(self._look_again.start)
+        self._look_for_addon()
+        return group
+
+    def _couple_icons(self, *_) -> None:
+        self.animate_icons.setEnabled(self.player_icons.isChecked()
+                                      and not self.reduce_motion.isChecked())
+
+    def _look_for_addon(self) -> None:
+        """What a save would find, said under the folder's field and by it."""
+        status = player_icons.report(self.addons_dir.value() or "",
+                                     self.log_row.value() or self._live_log)
+        self.addons_status.setText(status)
+        self.addons_dir.edit.setAccessibleDescription(
+            f"{self._addons_said} {status.replace(chr(0x200b), '')}")
 
     def _help(self, text: str, *controls: QWidget, role: str = "muted") -> QLabel:
         """A wrapped helper paragraph under *controls*, the settings it
@@ -912,6 +968,9 @@ class SettingsDialog(QDialog):
         self.config.set("display.colorblind_graph", self.colorblind_graph.isChecked())
         self.config.set("display.reduce_motion", self.reduce_motion.isChecked())
         self.config.set("display.instance_art", self.instance_art.isChecked())
+        self.config.set("display.player_icons", self.player_icons.isChecked())
+        self.config.set("display.animate_player_icons", self.animate_icons.isChecked())
+        self.config.set("addons.dir", self.addons_dir.value())
         self.config.set("companions.accrue_to_owner", self.companion_accrual.isChecked())
         self.config.set("death_recap.window_s", self.recap_window.value())
         self.config.set("pen_crit.piercing", self.assume_piercing.isChecked())

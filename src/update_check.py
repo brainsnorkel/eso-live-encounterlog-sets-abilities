@@ -39,9 +39,31 @@ counts only when its tag is exactly
 read any such tag as a version. Neither channel offers a version lower
 than the one running, so someone who leaves Beta keeps the version they
 have until a Stable release passes it.
+
+A download is checked before anything runs it (issue #387). GitHub's reply
+gives each file's ``size`` and a SHA-256 of it (``digest``; all 290 files of
+the 99 releases up to 0.58.0 have both), so the check costs no request. It
+is needed because a connection lost on the way raises nothing: ``read(n)``
+on the reply returns what came and then an empty chunk, the same as at the
+end of a whole file (tried on Python 3.13.17 and 3.14.10 with a server that
+sent 500,000 of the 1,000,000 bytes it announced). Up to 0.58.0 the app
+started that half file as the installer and closed. The checksum is taken
+from the file on disk once it is closed, not from the chunks as they arrive:
+it is the file that will be run, and reading 52 MB back took 30 ms.
+
+The check finds a file damaged on its way here, not one tampered with at its
+source: the checksum comes from the same release as the file, so whoever can
+replace one can replace the other. Only a signed installer would show that,
+and ours is not signed. So a reply without a checksum still lets the update
+through when its size is right (the maintainer's decision of 2026-12-14).
+Refusing would end one-click updates for every installed copy should GitHub
+ever drop the field, and the checksum was no defence against a tampered
+release to begin with.
 """
 
+import hashlib
 import json
+import os
 import re
 import sys
 import time
@@ -78,6 +100,11 @@ _MAX_WAIT_S = 3600          # the longest a rate-limit reply can hold checks off
 _RATE_LIMIT_CODES = (403, 429)
 _VERSION_RE = re.compile(r"v?(\d+)\.(\d+)\.(\d+)")
 _TAG_RE = re.compile(r"v(\d+)\.(\d+)\.(\d+)")   # a release tag, matched whole
+_SHA256_RE = re.compile(r"sha256:([0-9a-f]{64})", re.IGNORECASE)   # an asset's digest
+
+# Why a download did not give a file to run (download_file)
+DOWNLOAD_FAILED = "download failed"
+DOWNLOAD_DAMAGED = "download damaged"
 
 
 @dataclass
@@ -89,6 +116,8 @@ class UpdateInfo:
     notes: str            # release body (may be empty)
     page_url: str         # html_url of the release
     published: str = ""   # published_at as GitHub gives it (ISO 8601), may be empty
+    installer_size: int = 0      # the asset's bytes; 0 when the reply names none
+    installer_sha256: str = ""   # its SHA-256 in lower-case hex; "" when the reply has none
 
 
 @dataclass
@@ -132,6 +161,19 @@ def normalize_channel(value) -> str:
     return value if value in CHANNELS else DEFAULT_CHANNEL
 
 
+def _asset_size(asset: dict) -> int:
+    """The bytes GitHub says the file has, or 0 when it does not say."""
+    size = asset.get("size")
+    return size if isinstance(size, int) and size > 0 else 0
+
+
+def _asset_sha256(asset: dict) -> str:
+    """The file's SHA-256 from its ``digest`` ("sha256:<64 hex digits>"), or
+    "" for none and for any other kind, which could not be compared."""
+    match = _SHA256_RE.fullmatch(str(asset.get("digest") or ""))
+    return match.group(1).lower() if match else ""
+
+
 def release_to_update_info(release: dict,
                            platform: Optional[str] = None,
                            allow_prerelease: bool = False) -> Optional[UpdateInfo]:
@@ -170,6 +212,8 @@ def release_to_update_info(release: dict,
         notes=(release.get("body") or "").strip(),
         page_url=release.get("html_url") or "",
         published=release.get("published_at") or "",
+        installer_size=_asset_size(installer),
+        installer_sha256=_asset_sha256(installer),
     )
 
 
@@ -312,10 +356,26 @@ def check_for_update(current_version: str,
     return result
 
 
-def download_file(url: str, dest_path, progress=None) -> bool:
+def _is_whole(path, size: int, sha256: str) -> bool:
+    """Whether the file at *path* has *size* bytes and the checksum *sha256*;
+    a size of 0 or a checksum of "" is not known, and not checked."""
+    if size and os.path.getsize(path) != size:
+        return False
+    if not sha256:
+        return True
+    with open(path, "rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest() == sha256
+
+
+def download_file(url: str, dest_path, progress=None,
+                  size: int = 0, sha256: str = "") -> Optional[str]:
     """Stream *url* to *dest_path*; progress(done, total) per chunk.
 
-    Returns True on success; on failure removes the partial file.
+    None when the whole file arrived: *size* bytes (as many as the server
+    announced when *size* is 0) whose checksum is *sha256*, when one is
+    given. Otherwise the reason, DOWNLOAD_FAILED or DOWNLOAD_DAMAGED: what
+    did arrive must not be run, and is deleted unless another program (a
+    virus scanner, say) has it open, when Windows refuses.
     """
     request = urllib.request.Request(
         url, headers={"User-Agent": "esolog-tail-update-check"})
@@ -332,11 +392,13 @@ def download_file(url: str, dest_path, progress=None) -> bool:
                     done += len(chunk)
                     if progress is not None:
                         progress(done, total)
-        return True
+        if _is_whole(dest_path, size or total, sha256):
+            return None
+        error = DOWNLOAD_DAMAGED
     except Exception:
-        try:
-            import os
-            os.unlink(dest_path)
-        except OSError:
-            pass
-        return False
+        error = DOWNLOAD_FAILED
+    try:
+        os.unlink(dest_path)
+    except OSError:
+        pass
+    return error

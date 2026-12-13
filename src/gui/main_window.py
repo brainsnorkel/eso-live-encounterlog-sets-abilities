@@ -44,7 +44,7 @@ from fight_index import (
     player_history,
     player_history_text,
 )
-from gui import instance_art, text_size
+from gui import instance_art, player_icons, text_size
 from gui.activity_render import (
     OPEN_AT_FIRST, activity_paths, activity_tooltips, empty_state_html, status_text as empty_status_text,
 )
@@ -331,6 +331,10 @@ class MainWindow(QMainWindow):
         # A trial's or an arena's art on its header in the fight list and
         # on the Instance tab (gui.instance_art, issue #249)
         instance_art.set_enabled(bool(config.get("display.instance_art", True)))
+        # The players' own icons from the LibCustomIcons addon
+        self._log_path = None
+        self._read_player_icons()
+        self._icons_shown = player_icons.state()
         # The fight history across sessions (fight_index, issue #170): read
         # once here, beside the config, and written as fights come
         self.fight_index = FightIndex(index_path(config.path))
@@ -372,8 +376,29 @@ class MainWindow(QMainWindow):
     def _on_color_scheme_changed(self, *_):
         self._on_theme_maybe_changed()
 
+    def _read_player_icons(self) -> None:
+        """The players' icons as the settings have them, from the AddOns
+        folder they name or the one found beside the live log, else in
+        Documents (gui.player_icons, issue #384)."""
+        player_icons.configure(bool(self.config.get("display.player_icons", True)),
+                               bool(self.config.get("display.animate_player_icons", True)),
+                               str(self.config.get("addons.dir") or ""),
+                               self._known_log(search=False))
+
+    def _follow_player_icons(self) -> None:
+        """Every page and window with players' icons drawn again when what
+        they show has changed: a setting, Reduce motion, the addon, the
+        system's contrast."""
+        state = player_icons.state()
+        if state == self._icons_shown:
+            return
+        self._icons_shown = state
+        self._instance_dirty = True
+        self._refresh_names()
+
     def _on_contrast_changed(self, *_):
         self._follow_instance_art()
+        self._follow_player_icons()
 
     def _follow_instance_art(self):
         """The fight list's headers and the Instance page drawn again when
@@ -1407,6 +1432,9 @@ class MainWindow(QMainWindow):
         # No log: the pane says where it was looked for and, when the app
         # archived and removed it, that it did (gui.activity_render)
         self._empty_expected = expected or ""
+        # The AddOns folder beside the log to come
+        self._read_player_icons()
+        self._follow_player_icons()
         if self._review_fights is None and self.history_list.current_entry() is None:
             self._show_empty_state("waiting")  # and the bar with it
         else:
@@ -1574,6 +1602,9 @@ class MainWindow(QMainWindow):
     def _on_monitoring_started(self, path):
         self._log_path = path
         self._log_missing = False
+        # The AddOns folder beside a log the app had to look for
+        self._read_player_icons()
+        self._follow_player_icons()
         # The fights replayed at attach came before the log was known: the
         # banners saved beside it are found now (banner_capture, #167)
         for entry in self._fights:
@@ -1729,7 +1760,7 @@ class MainWindow(QMainWindow):
         if not HAS_INSTALLER:
             QDesktopServices.openUrl(QUrl(info.page_url))
             return
-        if not self.update_poller.download(info.installer_url, info.installer_name):
+        if not self.update_poller.download(info):
             self.statusBar().showMessage(
                 "Update check in progress; try again in a moment", 5000)
             return
@@ -1738,7 +1769,8 @@ class MainWindow(QMainWindow):
 
     @Slot(str)
     def _on_update_ready(self, installer_path):
-        """The installer has downloaded: hand over to it and close. The click on
+        """The installer has downloaded and is the file GitHub named (the
+        poller sends no other): hand over to it and close. The click on
         the button was the consent; settings are kept and the installer
         relaunches the app."""
         import subprocess
@@ -2539,7 +2571,8 @@ class MainWindow(QMainWindow):
             text_color=view.palette().color(QPalette.Text).name(),
             opens_list=opens_list, fight_index=self.fight_index, split_files=split_files,
             hide_paths=self._hide_names,
-            art_space=instance_art.STRIP_SPACE if art else 0)
+            art_space=instance_art.STRIP_SPACE if art else 0,
+            line_px=QFontMetrics(view.font()).height())
         view.set_art(art)
         view.setHtml(page)
         self._instance_split_files = split_files
@@ -3480,8 +3513,13 @@ class MainWindow(QMainWindow):
                 self._banner_settled(BannerTarget.from_entry(entry))
 
     def _open_settings(self):
+        # An addon installed or updated since: the pages follow it here,
+        # whether or not a setting is saved
+        self._read_player_icons()
+        self._follow_player_icons()
         dialog = SettingsDialog(self.config, self, history_status=self.history_status(),
-                                on_build_history=self.start_backfill)
+                                on_build_history=self.start_backfill,
+                                live_log=self._known_log(search=False))
         updates_before = self._update_settings_key()
         engine_before = engine_settings(self.config)
         pen_crit_before = repr(self.config.get("pen_crit") or {})
@@ -3495,6 +3533,8 @@ class MainWindow(QMainWindow):
             set_reduce_motion(bool(self.config.get("display.reduce_motion", False)))
             instance_art.set_enabled(bool(self.config.get("display.instance_art", True)))
             self._follow_instance_art()
+            self._read_player_icons()
+            self._follow_player_icons()
             # The graph on screen redraws with the new colours; a hidden one
             # is drawn when it is next shown
             on_graph = self.fight_tabs.currentWidget() is self.dps_panel

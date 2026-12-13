@@ -20,6 +20,8 @@ from PySide6.QtCore import QSize
 from PySide6.QtWidgets import QMessageBox
 
 from data_staleness import data_stamps, short_version
+from player_icon_book import AUTHORS as LIBCUSTOMICONS_AUTHORS
+from player_icon_book import URL as LIBCUSTOMICONS_URL
 
 REPO_URL = "https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities"
 ESOHUB_URL = "https://eso-hub.com"
@@ -79,6 +81,10 @@ def about_html(version: str, updates: str = "", data=None) -> str:
         f"arenas' art on their headers and on the Instance tab, are extracted "
         f"from your own game installation. They are &copy; ZeniMax Online "
         f"Studios and are not the property of this application.</li>"
+        f"<li><b>Player icons</b>: players' custom icons are read from your own copy of "
+        f"the <a href='{LIBCUSTOMICONS_URL}'>LibCustomIcons</a> addon by "
+        f"{LIBCUSTOMICONS_AUTHORS}, when it is installed. The pictures belong to the "
+        f"players who use them; none come with this app.</li>"
         f"<li><b>Gear set data</b>: <a href='{LIBSETS_URL}'>LibSets</a> by Baertram.</li>"
         f"<li><b>Food and drink buffs</b>: the buff list of "
         f"<a href='{LIBFOODDRINKBUFF_URL}'>LibFoodDrinkBuff</a> by Scootworks and "
