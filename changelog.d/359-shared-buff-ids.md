@@ -1,0 +1,4 @@
+### Fixed
+- **Major Courage, Major Force and Major Slayer no longer run on after they end** (#359): the game sometimes leaves out the line that ends one of these buffs. It then read as up until the next cast, even through later fights, so a fight could show 100% for a buff nobody had. This corrects the timeline strip, the tracked effects and the possible issue "No Major Courage on the group", which a buff that ran on could hide. In 8,449 real fights, Major Courage read more than 10 points too high in 227 and Major Force in 159
+- **Penetration and crit: Major Force no longer reads too high** (#359): Aggressive Horn's Major Force could count for minutes after it ended, which raised a player's average critical damage. Major Force's uptime there was more than 10 points too high in 359 of those fights
+- **The example rule "Major Berserk on yourself" counts werewolf form** (#359): pick it again from the examples in Settings to get the change

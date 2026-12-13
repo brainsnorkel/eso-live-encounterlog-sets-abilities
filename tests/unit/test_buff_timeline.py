@@ -332,6 +332,28 @@ class TestRecorder(unittest.TestCase):
         self.rec.record('FADED', '61745', '1', '2', 45_000)
         self.assertEqual(self._bars('Major Berserk'), [(10_000, 45_000, '@caster', '@receiver')])
 
+    def test_a_cast_that_fades_as_it_starts_ends_its_shared_copy(self):
+        """Issue #359: the shared copy's own start is no refresh of it."""
+        self.rec.record('GAINED', '62195', '1', '2', 10_000)
+        self.rec.record('GAINED', '61745', '1', '2', 10_001)
+        self.rec.record('FADED', '62195', '1', '2', 10_040)
+        self.assertEqual(self._bars('Major Berserk'), [(10_000, 10_040, '@caster', '@receiver')])
+
+    def test_a_fade_ends_no_other_casters_shared_copy(self):
+        """Issue #359: a FADED takes another caster's copy under the source's
+        id for stale. Their shared copy is the shared id's to end."""
+        self.rec.record('GAINED', '263306', '3', '2', 1_000)
+        self.rec.record('FADED', '263306', '3', '2', 2_000)  # so far it lasts 1 s
+        self.rec.record('GAINED', '263306', '3', '2', 8_000)
+        self.rec.record('GAINED', '61745', '3', '2', 8_000)
+        self.rec.record('GAINED', '263306', '1', '2', 16_000)
+        self.rec.record('GAINED', '61745', '1', '2', 16_000)
+        self.rec.record('FADED', '263306', '1', '2', 17_000)
+        self.rec.record('FADED', '61745', '3', '2', 38_000)
+        self.assertEqual(self._bars('Major Berserk')[1:],
+                         [(8_000, 38_000, 'unit 3', '@receiver'),
+                          (16_000, 17_000, '@caster', '@receiver')])
+
     def test_the_fade_of_an_earlier_cast_leaves_the_one_that_stands(self):
         """Issue #358: a form taken again as the last one ends is written
         first, and the old form's FADED after it, under the old cast's
