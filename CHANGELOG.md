@@ -2,6 +2,24 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.55.0] - 2026-12-13
+
+### Added
+- **The ESO buff paper's version 0.6** (#335) measures Resonating Glyphic: in the veteran trial fights that had it, the ultimate added about +0.8% to +1.0% boss DPS, near the bottom of the order of what a group should prioritise. Few groups had it, and two people cast most of it. It also holds version 0.5.2's note on why these logs cannot yet say what Xoryn's Masterpiece is worth (#349)
+- **The score banner closes its run in the fight list** (#357): once a trial's or an arena's score banner has been captured (Windows only, off until you turn it on under Settings → History), a small picture of it is shown under the run's result, as the instance's art opens the run at its header. Click it to open the saved picture. It is left out while Hide names is on, since names in a picture cannot be hidden, and with Settings → Display → Instance art and score banners off
+- **Choose the score banner when the app could not confirm one**: when the banner was on screen but its score could not be read whole, the app threw its pictures away and the run had no banner. It now keeps up to four of the best for seven days. **Choose a score banner…** on the run's result shows them, with what was read in each against what the log says, and saves the one you pick
+
+### Fixed
+- **Numbers in the buff paper's text that version 0.5 left behind** (#335): about two dozen counts and factors were still version 0.4's, such as 94 effects followed where it was 107. The paper also gives a wider uncertainty: a tenth to a fifth of the figure for most effects near +2%, where it said up to a tenth, and half or more for Touch of Z'en and Exploitation. The paper's advice has not changed
+- **The buff paper's PDF links to the blind test's files** (#335): the four links led to files on the author's computer, and now lead to the site
+- **A finished run's result is in view** (#357): when the fight list followed the newest fight, it stopped at a run's last fight, with the result line just out of view below it. It now scrolls on to the result, as do End, Page Down and Down on the newest fight
+- **Major Berserk on the timeline strip ends when the buff does** (#358): since 0.54.0 its bar could run on for the rest of the fight, and into later ones, when the log left out one of the two lines that end a cast. A fight could read 100% where nobody had the buff
+- **A werewolf's own Major Berserk is always on the strip** (#358): werewolf form gives it for as long as the form lasts, but the row dropped it once another player's Major Berserk faded, or never showed it if theirs was up as the form began
+- **The strip lists each Major Berserk and Major Vulnerability cast once** (#358): since 0.54.0 hovering the row named the same caster and receiver twice, and the *spans* in its pop-up counted double
+- **The strip's Major Force row keeps the start of a long fight** (#358): where Major Force is renewed every second on the whole group, the row could begin minutes into the fight
+- **Vitality is out of 24 in the three Craglorn trials**: the result of a Hel Ra Citadel, Aetherian Archive or Sanctum Ophidia run said 22/36 where the game's own score banner says 22/24
+- **A reviewed log shows its runs' score banners**: opening a split log for review left out the banners already saved for its runs, so an earlier run's banner could only be opened from its folder
+
 ## [0.54.0] - 2026-12-12
 
 ### Added
