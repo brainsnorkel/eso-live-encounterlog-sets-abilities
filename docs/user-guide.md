@@ -50,13 +50,13 @@ Until the session's first fight is listed, the fight pane says what the app is d
 
 The list on the left has one line per completed fight, `boss · outcome · duration · group DPS · time`, grouped by the instance it was fought in. A bold header above each group names the zone and its difficulty, `Sunspire · Veteran`, and neighbouring groups alternate between a plain and a faintly shaded background. A single-day block shows its date in the header; a block spanning dates shows the inclusive date range there and the date beside each fight's time. The header of a trial or an arena is a little taller and carries a strip of the game's art for that instance after its name; any other zone, a dungeon or the open world, and a trial newer than this version of the app, has the plain header. Settings → Display → *Instance art and score banners* turns the art off. A new group starts when you change zone or difficulty, or at the first fight after a completed trial run, even in the same trial; walking back into the instance after a wipe keeps the group. `☠` marks a fight in which a player died, and `ⓘ` a fight with a player whose build has a [possible issue](#possible-build-issues). Hover the `ⓘ` to see who, with their class and the title of each finding, without selecting the fight; with **Hide names** on, the other players' names are hidden there too. The boss name is emphasized, supporting figures are quieter, and outcomes such as `Kill` and `Wipe` remain words, not just colours. The selected fight keeps a clear marker and outline after the list loses focus. As you scroll, the header for the fight at the top stays pinned; the next block's header pushes it away, and clicking either header opens that instance. A fight appears when combat ends. The newest fight is selected as it ends; select an older fight to read it (following pauses), and select the newest again to follow live fights.
 
-![Fight rows and a multi-date block in the light theme](screencaps/fight-list-light.png)
+![The fight list: a run past midnight, its fights dated, one of them selected; then a run on one date](screencaps/fight-list-light.png)
 
-![Fight rows and selection in the dark theme](screencaps/fight-list-dark.png)
+![The same list in the dark theme](screencaps/fight-list-dark.png)
 
-![The pinned instance header above the selected fight](screencaps/fight-list-sticky-light.png)
+![The same list scrolled: the block's header stays at the top](screencaps/fight-list-sticky-light.png)
 
-![The next block pushing the pinned header away](screencaps/fight-list-push-light.png)
+![Scrolled on: the next block's header pushes it off](screencaps/fight-list-push-light.png)
 
 A fight with a boss says how the pull ended, after the boss's name:
 
@@ -434,7 +434,7 @@ With **Hide names** on, other players are masked on both tabs as everywhere, as 
 
 A player who died has a red skull (**☠**) on their row, `☠ ×2` for two deaths. Hover it for when and to what they died, and how long they spent dead, `Dead for 1:32 of 5:10 (30%)`: from each death until they were back on their feet, or the fight's end. When that was a tenth of the fight or more, the row says so after the skull, `dead 1:32`, and **Copy fight** adds it to their line. Click the skull for the Deaths tab. It shows a death the game writes just after the fight ended, and the rest of a fight the game had cut in two, as they come in.
 
-![The Deaths tab: the last seconds before a death, the player's own casts among them, with Positions and Events on the death's heading](screencaps/death-recap.png)
+![The Deaths tab: the last seconds before a death, the player's own casts among them, with Replay here and Events on the death's heading](screencaps/death-recap.png)
 
 Each death names the killing ability and who used it (for a fall into lava or off a ledge, *a fall or lava*; for a death the log wrote no line for, the hit that left the player at 0, marked *read from health reaching 0*), lists the last seconds of damage and healing with the player's own casts among them, oldest first (3 seconds by default, 1 to 10 in [Settings](#settings)), and sums those seconds by kind under the table. **Replay here**, at the end of each death's heading, opens the [fight replay](#positions) paused at that moment; **Events** after it opens the main window's [Events tab](#the-fights-events) on the ten seconds either side of the death. The line after the last death, **Over the whole fight: Damage taken tab**, opens [Damage taken](#damage-taken): everything that reached the player's health over the fight, summed the same way, with every ability, the units that did the damage and the healers.
 
