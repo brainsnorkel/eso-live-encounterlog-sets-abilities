@@ -1164,7 +1164,7 @@ class MainWindow(QMainWindow):
         if self._banner_burst is not None:
             self._banner_burst.cancel()  # its recognition thread ends with the window
             self._banner_burst = None
-        self.update_poller.stop()  # a thread still checking is ignored
+        self.update_poller.stop()  # a check is ignored, a download given up
         self._retention_first.stop()
         self._retention_daily.stop()
         self._retention.stop()  # a zip in progress stops within one chunk
@@ -1763,7 +1763,8 @@ class MainWindow(QMainWindow):
             return
         if not self.update_poller.download(info):
             self.statusBar().showMessage(
-                "Update check in progress; try again in a moment", 5000)
+                "Still finishing the last update check or download; "
+                "try again in a moment", 5000)
             return
         self.update_button.setText(f"Downloading {info.version}…")
         self.update_button.setEnabled(False)
@@ -1804,6 +1805,7 @@ class MainWindow(QMainWindow):
             return
         self.config.set("update.skip_version", self._update.version)
         self.config.save()
+        self.update_poller.give_up_download()  # skipped while it downloads
         self._on_update_gone()
 
     # ---- freshness ----
