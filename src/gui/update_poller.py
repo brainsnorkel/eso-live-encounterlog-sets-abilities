@@ -27,6 +27,12 @@ tick during one is skipped. A result that arrives after stop() is dropped
 (the generation counter), so a closing window never hears from a late
 thread.
 
+A download takes the whole offer, not an address and a name, so it cannot
+be started without the size and the checksum GitHub gave for the file.
+update_ready is sent only for a file that matched them, since the window
+runs what it names; one that did not is already deleted, and the app stays
+open on its old version (issue #387; update_check has the reasons).
+
 start() clears the ETag so its first request is a full one: Settings saved
 with the check on also clears a skipped version, and a 304 would otherwise
 hide the release that was skipped and is wanted again.
@@ -62,7 +68,7 @@ class UpdatePoller(QObject):
     update_available = Signal(object)   # update_check.UpdateInfo
     update_gone = Signal()              # the offer no longer stands
     download_progress = Signal(str, int, int)  # label, done, total (as parse_progress)
-    update_ready = Signal(str)          # downloaded installer path
+    update_ready = Signal(str)          # downloaded and checked installer path
     update_failed = Signal(str)         # reason, for the status bar
     checked = Signal(str)               # the outcome of each check, for diagnostics
 
@@ -194,21 +200,22 @@ class UpdatePoller(QObject):
 
     # ---- the download ----
 
-    def download(self, url: str, name: str) -> bool:
-        """Fetch the installer to the temp folder on a thread; False while
-        a check or download is still running."""
+    def download(self, info) -> bool:
+        """Fetch the installer of *info* (the update_check.UpdateInfo on
+        offer) to the temp folder on a thread, and check it there; False
+        while a check or download is still running."""
         if self._busy:
             return False
         self._busy = True
-        dest = Path(tempfile.gettempdir()) / name
-        label = f"Downloading {name}"
+        dest = Path(tempfile.gettempdir()) / info.installer_name
+        label = f"Downloading {info.installer_name}"
         self.download_progress.emit(label, 0, 0)
         threading.Thread(target=self._run_download,
-                         args=(self._generation, url, dest, label),
+                         args=(self._generation, info, dest, label),
                          name="esolog-update-download", daemon=True).start()
         return True
 
-    def _run_download(self, generation, url, dest, label):
+    def _run_download(self, generation, info, dest, label):
         def progress(done, total):
             try:
                 self._progressed.emit((generation, label, done, total or 0))
@@ -216,11 +223,13 @@ class UpdatePoller(QObject):
                 pass
 
         try:
-            ok = update_check.download_file(url, dest, progress=progress)
+            error = update_check.download_file(
+                info.installer_url, dest, progress=progress,
+                size=info.installer_size, sha256=info.installer_sha256)
         except Exception:
-            ok = False
+            error = update_check.DOWNLOAD_FAILED
         try:
-            self._downloaded.emit((generation, ok, str(dest), label))
+            self._downloaded.emit((generation, error, str(dest), label))
         except RuntimeError:
             pass
 
@@ -232,13 +241,16 @@ class UpdatePoller(QObject):
 
     @Slot(object)
     def _on_downloaded(self, payload):
-        generation, ok, path, label = payload
+        generation, error, path, label = payload
         if generation != self._generation:
             return
         self._busy = False
         self.download_progress.emit(label, 1, 1)  # hides the bar
-        if ok:
+        if error is None:
             self.update_ready.emit(path)
+        elif error == update_check.DOWNLOAD_DAMAGED:
+            self.update_failed.emit("download was damaged and was not installed; "
+                                    "try again or download from the releases page")
         else:
             self.update_failed.emit("download failed; try again later or "
                                     "download from the releases page")

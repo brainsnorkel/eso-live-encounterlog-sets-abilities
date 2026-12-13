@@ -1729,7 +1729,7 @@ class MainWindow(QMainWindow):
         if not HAS_INSTALLER:
             QDesktopServices.openUrl(QUrl(info.page_url))
             return
-        if not self.update_poller.download(info.installer_url, info.installer_name):
+        if not self.update_poller.download(info):
             self.statusBar().showMessage(
                 "Update check in progress; try again in a moment", 5000)
             return
@@ -1738,7 +1738,8 @@ class MainWindow(QMainWindow):
 
     @Slot(str)
     def _on_update_ready(self, installer_path):
-        """The installer has downloaded: hand over to it and close. The click on
+        """The installer has downloaded and is the file GitHub named (the
+        poller sends no other): hand over to it and close. The click on
         the button was the consent; settings are kept and the installer
         relaunches the app."""
         import subprocess
