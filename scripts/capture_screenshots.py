@@ -76,22 +76,23 @@ SIZE = (1400, 880)
 
 # The fights of the fight list's own pictures, made up, block by block: boss
 # or mob, how it ended (KILL, the health a wipe left the boss at, or TRASH),
-# deaths, start, length, group DPS
+# deaths, start, length, group DPS (a block's best pull some 2.5 times its
+# weakest, as in real ones, for the bars)
 KILL, TRASH = "kill", "trash"
 LISTED = (
     ("Sunspire", "1121", (
-        ("Yolnahkriin", KILL, 1, "2026-10-21 23:31:08", 214.0, 498200.0),
+        ("Yolnahkriin", KILL, 1, "2026-10-21 23:31:08", 214.0, 398200.0),
         ("Frost Atronach", TRASH, 0, "2026-10-21 23:38:20", 38.0, 611400.0),
-        ("Lokkestiiz", 41, 12, "2026-10-21 23:42:37", 168.0, 471900.0),
+        ("Lokkestiiz", 41, 12, "2026-10-21 23:42:37", 168.0, 271900.0),
         ("Lokkestiiz", KILL, 0, "2026-10-21 23:49:52", 237.0, 512600.0),
         ("Flame Atronach", TRASH, 2, "2026-10-21 23:58:03", 52.0, 587900.0),
-        ("Nahviintaas", 63, 14, "2026-10-22 00:03:27", 141.0, 455300.0),
-        ("Nahviintaas", KILL, 3, "2026-10-22 00:09:40", 402.0, 489700.0))),
+        ("Nahviintaas", 63, 14, "2026-10-22 00:03:27", 141.0, 205300.0),
+        ("Nahviintaas", KILL, 3, "2026-10-22 00:09:40", 402.0, 389700.0))),
     ("Cloudrest", "1051", (
         ("Shade of Galenwe", KILL, 0, "2026-10-23 20:14:05", 96.0, 533100.0),
-        ("Shade of Relequen", KILL, 1, "2026-10-23 20:19:31", 102.0, 520800.0),
-        ("Z'Maja", 28, 12, "2026-10-23 20:27:16", 318.0, 476500.0),
-        ("Z'Maja", KILL, 2, "2026-10-23 20:36:02", 371.0, 494400.0))),
+        ("Shade of Relequen", KILL, 1, "2026-10-23 20:19:31", 102.0, 420800.0),
+        ("Z'Maja", 28, 12, "2026-10-23 20:27:16", 318.0, 236500.0),
+        ("Z'Maja", KILL, 2, "2026-10-23 20:36:02", 371.0, 344400.0))),
 )
 
 
