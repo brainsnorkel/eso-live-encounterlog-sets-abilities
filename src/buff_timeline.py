@@ -61,6 +61,7 @@ from effect_rules import (
     SAME_MOMENT_MS,
     SHARED_ID,
     SOURCE_IDS,
+    STALE_FACTOR,
     Interval,
     SharedEnds,
     copy_change,
@@ -148,15 +149,16 @@ class BuffTimelineRecorder:
         effect = self._id_to_effect.get(ability_id)
         source_id = str(source_id or "")
         if effect is None:
-            if effect_type == "FADED" and ability_id in SHARED_ID:
+            if (ability_id in SHARED_ID and not self._shared_ends.of_earlier_cast(
+                    effect_type, ability_id, source_id, str(target_id), cast_id)
+                    and effect_type == "FADED"):
                 self._source_faded(SHARED_ID[ability_id], source_id, str(target_id), timestamp_ms)
             return
         key = (effect, str(target_id), ability_id)
         shared = ability_id == SHARED_IDS.get(effect)
         copies = self._open.get(key, {})
-        if ability_id in SOURCE_IDS and self._shared_ends.shared_line(
-                key, copies, effect_type, source_id, timestamp_ms) == "ended":
-            return  # the end its source gave
+        if ability_id in SOURCE_IDS:  # a copy its source ended may be back
+            self._shared_ends.goes_on(key, copies, effect_type, source_id)
         if (shared and effect_type == "UPDATED" and source_id not in copies
                 and any(start < timestamp_ms - SAME_MOMENT_MS
                         for start in self._sources_since(effect, key[1]))):
@@ -169,8 +171,9 @@ class BuffTimelineRecorder:
         for caster in ending:
             began = copies.pop(caster)[0]
             self._append(effect, began, timestamp_ms, caster, key[1])
-            if not shared and caster == source_id:
-                self._end_shared(effect, caster, key[1], timestamp_ms, began)
+            if not shared:
+                self._end_shared(effect, caster, key[1], timestamp_ms, began,
+                                 named=caster == source_id)
         if opening == "refresh":
             copy = copies[source_id]
             copy[2:4] = cast_id, timestamp_ms
@@ -204,11 +207,13 @@ class BuffTimelineRecorder:
                 for copy in self._open.get((effect, target_id, ability_id), {}).values()]
 
     def _end_shared(self, effect: str, source_id: str, target_id: str,
-                    timestamp_ms: int, began: int) -> None:
+                    timestamp_ms: int, began: int, named: bool) -> None:
         """A source's copy, up since *began*, ended: its caster's copy under
         the effect's shared id ends too, and the two are one bar (_join). It
         stays if the shared id was refreshed at this moment, and not by the
-        cast's own start, and no source is up to account for that. Should
+        cast's own start, and no source is up to account for that. It also
+        stays if the FADED did not name its caster (*named*) and it is
+        neither loose nor stale itself, as copy_change has it. Should
         its own FADED follow (82 times in 432 logs, all Major
         Berserk), it names a caster with no copy, which ends every shared
         copy on the unit (copy_change): none was open then, and one opened by
@@ -218,6 +223,9 @@ class BuffTimelineRecorder:
         copy = copies.get(source_id)
         if copy is None or (timestamp_ms - copy[3] <= SAME_MOMENT_MS < timestamp_ms - began
                             and not self._sources_since(effect, target_id)):
+            return
+        stale_ms = STALE_FACTOR * self._longest.get(key[2], 0)
+        if not named and copy[4] and not 0 < stale_ms < timestamp_ms - copy[3]:
             return
         self._append(effect, copies.pop(source_id)[0], timestamp_ms, source_id, target_id)
         if not copies:
@@ -229,6 +237,7 @@ class BuffTimelineRecorder:
         for key in [key for key in self._open if key[1] == unit_id]:
             for caster, copy in self._open.pop(key).items():
                 self._append(key[0], copy[0], timestamp_ms, caster, unit_id)
+        self._shared_ends.forget_unit(unit_id)
 
     def zone_changed(self, timestamp_ms: int) -> None:
         """Unit ids are handed out afresh: copies on anything but a player
@@ -240,6 +249,7 @@ class BuffTimelineRecorder:
                 self._append(key[0], copies.pop(caster)[0], timestamp_ms, caster, key[1])
             if not copies:
                 del self._open[key]
+        self._shared_ends.zone_changed(lambda copy: copy[1] in PLAYER_KINDS)
 
     def player_died(self, unit_id: str) -> None:
         """A player died: the copies on them turn loose
@@ -249,6 +259,7 @@ class BuffTimelineRecorder:
             if key[1] == unit_id:
                 for copy in copies.values():
                     copy[-1] = False
+        self._shared_ends.player_died(unit_id)
 
     def _append(self, effect: str, start: int, end: int,
                 source_id: str, target_id: str) -> None:

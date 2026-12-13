@@ -354,6 +354,33 @@ class TestRecorder(unittest.TestCase):
                          [(8_000, 38_000, 'unit 3', '@receiver'),
                           (16_000, 17_000, '@caster', '@receiver')])
 
+    def test_a_loose_copy_of_another_casters_ends_under_both_ids(self):
+        """Caster 3's two copies stood through the player's death and never
+        fade: the FADED that ends the one ends the other, with nothing else
+        to end it."""
+        self.rec.record('GAINED', '263306', '3', '2', 5_000)
+        self.rec.record('GAINED', '61745', '3', '2', 5_000)
+        self.rec.player_died('2')
+        self.rec.record('GAINED', '263306', '1', '2', 10_000)
+        self.rec.record('GAINED', '61745', '1', '2', 10_000)
+        self.rec.record('FADED', '263306', '1', '2', 16_000)
+        self.assertEqual(self._bars('Major Berserk'),
+                         [(5_000, 16_000, 'unit 3', '@receiver'),
+                          (10_000, 16_000, '@caster', '@receiver')])
+
+    def test_a_stale_copy_of_another_casters_ends_under_both_ids(self):
+        for ability_id in ('263306', '61745'):  # it lasts 6 s
+            self.rec.record('GAINED', ability_id, '1', '2', 1_000)
+        for ability_id in ('61745', '263306'):
+            self.rec.record('FADED', ability_id, '1', '2', 7_000)
+        for caster, at in (('3', 10_000), ('1', 24_000)):
+            self.rec.record('GAINED', '263306', caster, '2', at)
+            self.rec.record('GAINED', '61745', caster, '2', at)
+        self.rec.record('FADED', '263306', '1', '2', 30_000)
+        self.assertEqual(self._bars('Major Berserk')[1:],
+                         [(10_000, 30_000, 'unit 3', '@receiver'),
+                          (24_000, 30_000, '@caster', '@receiver')])
+
     def test_the_fade_of_an_earlier_cast_leaves_the_one_that_stands(self):
         """Issue #358: a form taken again as the last one ends is written
         first, and the old form's FADED after it, under the old cast's

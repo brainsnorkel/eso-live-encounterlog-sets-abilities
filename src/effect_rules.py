@@ -150,7 +150,9 @@ of 2026 show, on players, the Trial dummy's own ids left out:
   beside Ink-Scribe's Verve, 263418). A GAINED says that the buff was down:
   without such a fade before it, 290 of 203,000 of Major Courage's and 616
   of 632,000 of Major Force's came on a copy that stood. So the source's
-  FADED ends its caster's shared copy (SharedEnds).
+  FADED ends its caster's shared copy, until the shared id says otherwise:
+  an UPDATED or a FADED of that caster's puts the copy back, up to 8 s later
+  in those 93 (SharedEnds).
 - The source fades and the shared id is refreshed within 50 ms, 1,921
   times. Its next line was a GAINED 10 times: something else holds the
   buff, and the copy stays.
@@ -160,9 +162,13 @@ of 2026 show, on players, the Trial dummy's own ids left out:
   where the source fades alone (65; 95% 0.874 to 0.943), 1.009 where the
   shared id is refreshed (9). Major Courage moves hits by 2%, too little to
   tell its 378 moments from no change.
-- The shared FADED came after the source's some 6,600 times, 3 of them with
-  another caster's copy up, and a refresh only after it 7,800 times, 54 of
-  them so. Hence the last word of SharedEnds.
+- The shared FADED came just after the source's some 6,600 times, 3 of them
+  with another caster's copy up, and a refresh only after it 7,800 times, 54
+  of them so. Read as the line of a caster with no copy, such a FADED would
+  end the other's too, and the UPDATED open none.
+- A cast taken again is written first, and the last one's FADED more than
+  50 ms after it 58 times. The shared copy was up in 4 of them and stood on,
+  so a source's FADED that names an earlier cast ends nothing.
 - A source's own id is no measure of the time the buff was up: 40225 stood
   for up to 35 minutes where it lasts 14 s at most. On 34,785 readings of a
   player in a fight the sources of Major Force were up for 118,000 s with
@@ -170,13 +176,13 @@ of 2026 show, on players, the Trial dummy's own ids left out:
   pen_crit followed 40225 and 154830 beside 61747 until then.
 Of the copies whose caster's next GAINED found them still standing, 4,194 of
 Major Courage's are 90 now and 1,320 of Major Force's 63. A FADED for a copy
-already ended, the mistake the other way, went from 83 to 84 and from 66 to
-80. Major Slayer had this fault 3 times in all. Of 8,449 fights of 10 s or
+already ended, the mistake the other way, went from 83 to 82 and stayed at
+66. Major Slayer had this fault 3 times in all. Of 8,449 fights of 10 s or
 more, the row's label falls by over 10 points in 227 for Major Courage, 159
 for Major Force and 4 for Major Slayer, to 0 in 55 of them, and rises in none.
 
-A FADED that names another cast than the copy's is still an end. Major
-Slayer's shared id alone does that, 8,581 times, and all of them are the
+A FADED of the shared id that names another cast than the copy's is still an
+end. Major Slayer's alone does that, 8,581 times, and all of them are the
 Trial dummy's (caster 0), which writes its new cast before the old one's
 FADED. Passing those over kept the dummy's buff up through the trial that
 followed, in 17 fights of two logs.
@@ -839,45 +845,80 @@ class SharedEnds:
     buff's shared id, whose own FADED can be missing (the module's
     docstring, issue #359). The trackers keep their copies in their own
     ways; each is a list that begins with the copy's start and ends with
-    when it was last refreshed and whether it is firm, as for copy_change.
+    when it was last refreshed and whether it is firm, as for copy_change,
+    under a key whose second part is the unit.
 
-    The shared id's own lines have the last word for SAME_MOMENT_MS on
-    either side: a refresh says that something else holds the buff, and a
-    FADED is the end already given, not one naming a caster unknown, which
-    would end every caster's copy (copy_change)."""
+    Such an end stands until the shared id next speaks for that caster. A
+    GAINED says that the buff was down. An UPDATED or a FADED says that it
+    was up all along, however late: the copy is put back, and the line does
+    to it, and to other casters' copies, what it always does."""
 
     def __init__(self):
-        # (key of the copies, caster) -> (end ms, the copy that ended)
-        self._given: Dict[tuple, tuple] = {}
+        # unit -> {(key of the copies, caster): (end ms, the copy that ended)}
+        self._given: Dict[str, Dict[tuple, tuple]] = {}
+        # unit -> {(source's id, caster): the cast their last line of it named}
+        self._casts: Dict[str, Dict[tuple, int]] = {}
 
     def clear(self) -> None:
         self._given.clear()
+        self._casts.clear()
+
+    def of_earlier_cast(self, effect_type: str, ability_id: str, caster: str,
+                        unit_id: str, cast_id: Optional[str]) -> bool:
+        """A line under a source's id: whether it is the FADED of a cast
+        before its caster's present one, which ends nothing. *cast_id* is
+        the line's castTrackId, the same on every line of a cast."""
+        try:
+            cast = int(cast_id or 0)
+        except ValueError:
+            cast = 0
+        casts = self._casts.setdefault(unit_id, {})
+        if effect_type != "FADED":
+            casts[ability_id, caster] = cast
+            return False
+        return 0 < cast < casts.get((ability_id, caster), 0)
 
     def source_faded(self, key: tuple, copies: Dict[str, list], caster: str,
                      timestamp_ms: int) -> Optional[list]:
         """A source of *caster*'s faded: their copy, taken out of *copies*
-        because it ends here, or None when there is none or it stays."""
+        because it ends here, or None when there is none, or when the shared
+        id was refreshed at this moment: something else holds the buff."""
         copy = copies.get(caster)
         if copy is None or timestamp_ms - copy[-2] <= SAME_MOMENT_MS:
             return None
-        self._given[key, caster] = (timestamp_ms, copy)
+        self._given.setdefault(key[1], {})[key, caster] = (timestamp_ms, copy)
         return copies.pop(caster)
 
-    def shared_line(self, key: tuple, copies: Dict[str, list], effect_type: str,
-                    caster: str, timestamp_ms: int) -> Optional[str]:
-        """A line of the shared id, before it is read: "ended" when it is
-        the FADED of a copy that source_faded has just ended, and says no
-        more; "back" when it is a refresh, which puts that copy back into
-        *copies*, open from where it ended; None otherwise."""
-        given = self._given.pop((key, caster), None)
-        if given is None or timestamp_ms - given[0] > SAME_MOMENT_MS:
-            return None
-        if effect_type == "FADED":
-            return "ended"
+    def goes_on(self, key: tuple, copies: Dict[str, list], effect_type: str,
+                caster: str) -> bool:
+        """A line of the shared id, before it is read: whether it says that
+        the copy source_faded ended was still up. That copy is then back in
+        *copies*, open from where it ended."""
+        given = self._given.get(key[1], {}).pop((key, caster), None)
+        if given is None or effect_type == "GAINED":
+            return False
         end_ms, copy = given
         copy[0] = end_ms
         copies[caster] = copy
-        return "back"
+        return True
+
+    def player_died(self, unit_id: str) -> None:
+        """A copy put back after a death is loose, as one that stood through
+        it is (EffectTracker.player_died)."""
+        for _end_ms, copy in self._given.get(unit_id, {}).values():
+            copy[-1] = False
+
+    def forget_unit(self, unit_id: str) -> None:
+        self._given.pop(unit_id, None)
+        self._casts.pop(unit_id, None)
+
+    def zone_changed(self, is_player: Callable[[list], bool]) -> None:
+        """Unit ids are handed out afresh to all but players: the ends of
+        copies that *is_player* says were on one are kept."""
+        self._casts.clear()
+        for unit_id, given in list(self._given.items()):
+            if not all(is_player(copy) for _end_ms, copy in given.values()):
+                del self._given[unit_id]
 
 
 # ---- the tracker ----
@@ -1024,7 +1065,7 @@ class EffectTracker:
 
     def record(self, effect_type: str, ability_id: str, target_id: str,
                stack_count, timestamp_ms: int, target_kind: Optional[str],
-               source_id: str = "") -> None:
+               source_id: str = "", cast_id: Optional[str] = None) -> None:
         """An EFFECT_CHANGED line. *target_kind* is what the engine knows
         the target to be: 'self', 'group', 'pet', 'boss', 'enemy' or None.
 
@@ -1034,7 +1075,9 @@ class EffectTracker:
         casters overlap, and every measurement takes their union. Which
         line opens, refreshes or ends a copy is copy_change's (issue #336).
         A rule on a buff's shared id follows its sources' FADED lines too,
-        whether or not it names them (SharedEnds, issue #359).
+        whether or not it names them, but for the FADED of a cast before the
+        present one: *cast_id* is the line's castTrackId (SharedEnds, issue
+        #359).
 
         A ``dots`` rule's copies keep simpler rules (each wearer's Touch of
         Z'en is their own debuff): any GAINED or UPDATED of the caster's
@@ -1046,8 +1089,12 @@ class EffectTracker:
         source_id = str(source_id or "")
         if self._counts_dots and source_id and target_kind in HOSTILE_KINDS:
             self._record_effect(effect_type, ability_id, source_id, target_id, timestamp_ms)
-        if effect_type == "FADED" and ability_id in SHARED_ID:
-            self._source_faded(SHARED_ID[ability_id], source_id, target_id, timestamp_ms)
+        if ability_id in SHARED_ID:
+            if self._shared_ends.of_earlier_cast(effect_type, ability_id, source_id, target_id,
+                                                 cast_id):
+                return
+            if effect_type == "FADED":
+                self._source_faded(SHARED_ID[ability_id], source_id, target_id, timestamp_ms)
         indexes = self._by_id.get(ability_id)
         if not indexes or target_kind is None:
             return
@@ -1062,13 +1109,8 @@ class EffectTracker:
                 continue
             key = (index, target_id, ability_id)
             copies = self._open.get(key, {})
-            if shared:
-                answer = self._shared_ends.shared_line(key, copies, effect_type, source_id,
-                                                       timestamp_ms)
-                if answer == "ended":
-                    continue
-                if answer == "back":
-                    self._reopen(index, copies[source_id], target_id, source_id)
+            if shared and self._shared_ends.goes_on(key, copies, effect_type, source_id):
+                self._reopen(index, copies[source_id], target_id, source_id)
             if effect_type == "FADED" and not copies:
                 continue
             if rule.kind == "dots":
@@ -1115,7 +1157,7 @@ class EffectTracker:
                     del self._open[key]
 
     def _reopen(self, index: int, copy: list, target_id: str, source_id: str) -> None:
-        """A copy its source had ended is back (SharedEnds.shared_line): the
+        """A copy its source had ended is back (SharedEnds.goes_on): the
         span closed then is open again from its own start, so one cast
         stays one span."""
         spans = self._closed.get(index, [])
@@ -1138,6 +1180,7 @@ class EffectTracker:
             for caster, (start, stacks, kind, _seen, _firm) in self._open.pop(key).items():
                 self._close(key[0], start, timestamp_ms, stacks, unit_id, kind, caster)
         self._close_effects(timestamp_ms, unit_id)
+        self._shared_ends.forget_unit(unit_id)
         self._gone.setdefault(unit_id, timestamp_ms)
 
     def player_died(self, unit_id: str) -> None:
@@ -1151,6 +1194,7 @@ class EffectTracker:
             if key[1] == unit_id:
                 for copy in copies.values():
                     copy[-1] = False
+        self._shared_ends.player_died(unit_id)
 
     def zone_changed(self, timestamp_ms: int) -> None:
         """A new zone hands unit ids out afresh: open spans on hostiles and
@@ -1164,6 +1208,7 @@ class EffectTracker:
             if not copies:
                 del self._open[key]
         self._close_effects(timestamp_ms)
+        self._shared_ends.zone_changed(lambda copy: copy[2] in PLAYER_KINDS)
         self._gone.clear()
 
     def _close(self, index: int, start: int, end: int, stacks: int,
