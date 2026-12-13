@@ -345,6 +345,35 @@ class TestTheResultRow(ThumbTestCase):
         self.assertGreater(widths[0], widths[1])
         self.assertEqual(heights[0], heights[1])
 
+    def test_its_height_is_the_same_asked_outside_a_layout(self):
+        """Windows 11's style starts the text elsewhere in the empty row Qt
+        asks with then, so a resize compared with heights never laid out."""
+        from PySide6.QtWidgets import QProxyStyle, QStyle
+
+        class Windows11(QProxyStyle):
+            def subElementRect(self, element, option, widget=None):
+                rect = super().subElementRect(element, option, widget)
+                if element == QStyle.SE_ItemViewItemText and not option.rect.isEmpty():
+                    rect.translate(6, 0)
+                return rect
+
+        lst = self._list(self._run(banner=self._png()), size=(250, 400))
+        style = Windows11("Fusion")
+        self.addCleanup(lst.setStyle, None)
+        lst.setStyle(style)
+        self._pump()
+        item = self._result_items(lst)[0]
+        self.assertEqual(lst.sizeHintForRow(lst.row(item)), lst.visualItemRect(item).height())
+
+    def test_the_cue_that_is_not_drawn_takes_no_room(self):
+        lst = self._list(self._run(banner=self._png()))
+        index = lst.indexFromItem(self._result_items(lst)[0])
+        with_picture = lst.sizeHintForIndex(index).width()
+        lst.hide_names = True
+        self._pump()
+        self.assertEqual(lst.sizeHintForIndex(index).width() - with_picture,
+                         lst.fontMetrics().horizontalAdvance(" · banner saved"))
+
     def test_a_resize_that_leaves_its_size_lays_nothing_out(self):
         """A layout at each step of a dragged splitter is slow in a long list."""
         lst = self._list(self._run(banner=self._png()))
@@ -475,6 +504,18 @@ class TestTheListGoesOnToIt(ThumbTestCase):
         self.assertTrue(self._in_view(lst, lst.currentItem()))
         self.assertIs(lst.current_entry(), run[-1])
 
+    def test_a_banner_for_the_run_before_keeps_the_newest_fight_in_view(self):
+        """The next fight can end before the capture does."""
+        run = self._run(30)
+        lst = self._list([*run, _entry("Later", "Kyne's Aegis", "1196")], self.SIZE)
+        lst.select_newest()
+        self._pump()
+        run[-1].banner_path = self._png()
+        lst.update_fight(run[-1])
+        self._pump()
+        self.assertGreater(self._height(lst), self._plain_height(lst))
+        self.assertTrue(self._in_view(lst, lst.currentItem()))
+
     def test_a_reader_elsewhere_is_not_moved(self):
         run = self._run(30)
         lst = self._list(run, self.SIZE)
@@ -501,6 +542,18 @@ class TestTheListGoesOnToIt(ThumbTestCase):
             lst.update_fight(run[-1])
             self._pump()
             self.assertEqual(bar.value(), place)
+
+    def test_the_page_keys_pass_it_in_a_very_short_list(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        lst = self._list(self._run(4, banner=self._png())
+                         + self._run(4, zone="Kyne's Aegis", zone_id="1196"), (900, 60))
+        for key, start, end in ((Qt.Key_PageDown, 0, 7), (Qt.Key_PageUp, -1, 0)):
+            lst.select_fight(start)
+            self._pump()
+            for _ in range(8):
+                QTest.keyClick(lst, key)
+            self.assertEqual(lst.current_fight_index(), end)
 
     def test_a_list_at_its_foot_stays_there_when_resized(self):
         run = self._run(30)

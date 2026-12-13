@@ -225,9 +225,15 @@ def band_color(base: QColor, text: QColor) -> QColor:
 
 def text_left(item, view) -> int:
     """Where the style starts the text of a row, *item* its option (see
-    issues_mark_rect)."""
+    issues_mark_rect). Measured on a row of a fixed size: asked for a row's
+    height outside a layout, Qt gives an empty one (sizeHintForRow), for
+    which Windows 11's style starts the text 6 px further left, and the
+    score banner's height came out as another than the one laid out."""
     style = view.style()
-    return (style.subElementRect(QStyle.SE_ItemViewItemText, item, view).left()
+    row = QStyleOptionViewItem(item)
+    row.rect = QRect(0, 0, 300, 30)
+    return (item.rect.left()
+            + style.subElementRect(QStyle.SE_ItemViewItemText, row, view).left()
             + style.pixelMetric(QStyle.PM_FocusFrameHMargin, None, view) + 1)
 
 
@@ -253,6 +259,9 @@ class HeaderDelegate(QStyledItemDelegate):
         thumb = self.banner_rect(option, index)
         if thumb is not None:
             size.setHeight(thumb.bottom() + 1 - option.rect.top() + banner_thumb.THUMB_GAP)
+            # The cue is not drawn then, and its width alone gave a list a
+            # sideways scroll bar
+            size.setWidth(size.width() - option.fontMetrics.horizontalAdvance(BANNER_CUE))
         return size
 
     def banner_rect(self, option, index):
@@ -478,7 +487,7 @@ class FightList(QListWidget):
         self.item(row).setText(summary_line(entry, death_cue=True, issue_cue=True, zone=False))
         self.item(row).setData(Qt.AccessibleDescriptionRole, issues_description(entry))
         result = getattr(entry, "trial_result", None)
-        at_foot = self._at_foot(entry)
+        at_foot = self._at_foot()  # a run's banner can come after the next fight
         if result:
             # Under the fight, past a run row that may sit there
             below = row + 1
@@ -592,14 +601,14 @@ class FightList(QListWidget):
         self.select_fight(-1)
         self._show_foot()
 
-    def _at_foot(self, entry) -> bool:
-        """Whether the reader is at the list's foot: *entry* is the newest
-        fight and current, and the list is scrolled to its end. The scroll
-        bar tells, not the last row's place: a new text size or the Hide
-        names switch has changed that row's height by the time this asks."""
+    def _at_foot(self) -> bool:
+        """Whether the reader is at the list's foot: the newest fight is
+        current, and the list is scrolled to its end. The scroll bar tells,
+        not the last row's place: a new text size or the Hide names switch
+        has changed that row's height by the time this asks."""
         bar = self.verticalScrollBar()
-        return (entry is not None and entry is self._last_entry
-                and self.current_entry() is entry and bar.value() == bar.maximum())
+        return (self._last_entry is not None and self.current_entry() is self._last_entry
+                and bar.value() == bar.maximum())
 
     def _show_foot(self):
         """Scroll on to the last row, as far as keeps the current fight in
@@ -673,6 +682,13 @@ class FightList(QListWidget):
             if rows:
                 return self.model().index(rows[-1], 0)
         index = super().moveCursor(action, modifiers)
+        if index == self.currentIndex() and action in (
+                QAbstractItemView.MovePageDown, QAbstractItemView.MovePageUp):
+            # A page with no other fight on it, in a list little higher than
+            # a score banner and the next header: the next fight
+            index = super().moveCursor(
+                QAbstractItemView.MoveDown if action == QAbstractItemView.MovePageDown
+                else QAbstractItemView.MoveUp, modifiers)
         if not index.isValid() or index.flags() & Qt.ItemIsEnabled:
             return index
         up = action in (QAbstractItemView.MoveUp, QAbstractItemView.MovePrevious,
@@ -878,7 +894,7 @@ class FightList(QListWidget):
     def refresh_art(self):
         """The rows laid out and drawn again: the headers' art was turned on
         or off, or their height follows a new font (issue #249)."""
-        at_foot = self._at_foot(self.current_entry())
+        at_foot = self._at_foot()
         banner_thumb.cache().recheck()
         self.scheduleDelayedItemsLayout()
         self.viewport().update()
@@ -898,7 +914,7 @@ class FightList(QListWidget):
     def resizeEvent(self, event):
         # Asked before Qt moves the scroll bar's end; not with rows waiting
         # for the pointer to leave
-        at_foot = self._foot_due is None and self._at_foot(self.current_entry())
+        at_foot = self._foot_due is None and self._at_foot()
         super().resizeEvent(event)
         # A header's art is cut to the room after its title, and a score
         # banner gets less high in a list narrower than it. Laying out a
