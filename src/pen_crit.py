@@ -1068,18 +1068,20 @@ def _source_average(name: str, on: str, pen: int, crit: int, hits: list[tuple[st
     part, the same all fight, plus a sum over the seconds of what each
     source gave, weighed by the damage of that second. So it splits by
     source with nothing left over, and the bar's segments, each source's
-    own weighted average, end where the average does: over 336 readings of
-    three veteran trial logs the two differed by 0.49 penetration and 0.40
-    critical damage at most, the rounding of the histograms' keys. The
-    capped figure does not split (which source was the one too many is not
+    own weighted average, end where the average does: over the 262 readings
+    of a player against a boss in three veteran trial logs the two differed
+    by 0.48 penetration and 0.18 critical damage at most, the rounding of
+    the histograms' keys. The capped figure does not split (which source was the one too many is not
     in the log), so the bar marks the effective figure as one point on it.
 
     The share of damage is not the uptime of the row beside it, which is
-    time over the whole fight. The two part where the damage came in
-    bursts: on an Orphic Shattered Shard pull a player hit the boss in 72 of
-    419 seconds, and Exploitation, up for 35% of the fight, was up for 81%
-    of that damage. In that log's boss fights its two figures were more than
-    ten points apart in 74 of 110 readings. The bar is as long as the share
+    time over the whole fight. The two part where a boss cannot be hit for
+    much of its fight, where the damage comes in bursts, and where a player
+    hits one boss of two: on a 521 s Orphic Shattered Shard pull Major
+    Brittle was up for 11% of the fight and for all of one player's damage,
+    and Count Ryelaz had Major Breach for 90% of a fight in which another
+    player hit only Zilyesset. In those logs the two figures were more than
+    ten points apart in 1,501 of 2,532 rows. The bar is as long as the share
     makes it, so the tab says both."""
     total = pen_sum = crit_sum = covered = 0.0
     for target, second, damage in hits:

@@ -188,7 +188,7 @@ class FightView(QTextBrowser):
         self._open_external = open_external or QDesktopServices.openUrl
         self._tooltips: Dict[str, str] = {}
         self._anchor_names: Dict[str, str] = {}
-        self._cap_bars: Dict[str, CapBar] = {}
+        self._cap_bars: dict[str, CapBar] = {}
         self.current_tooltip = ""  # text shown for the hovered anchor, "" when none
         self._key_tip = False  # the text on show is a link's that Tab reached
         self.hovered_build_link = ""  # href of the name carrying the hover cue
@@ -273,12 +273,12 @@ class FightView(QTextBrowser):
         """Plain ability name per anchor href, so searches can match icons."""
         self._anchor_names = dict(names or {})
 
-    def set_cap_bars(self, bars: Dict[str, CapBar]) -> None:
+    def set_cap_bars(self, bars: dict[str, CapBar]) -> None:
         """The bars against the cap of the page about to be set, by the key
         its addresses name them with (gui.cap_bar)."""
         self._cap_bars = dict(bars or {})
 
-    def cap_bars(self) -> Dict[str, CapBar]:
+    def cap_bars(self) -> dict[str, CapBar]:
         return dict(self._cap_bars)
 
     def page_width(self) -> int:

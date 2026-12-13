@@ -152,6 +152,22 @@ class TestPicture(CapBarTestCase):
         self.assertTrue(any(c.alpha() < 60 for c in over))  # the page shows through
         self.assertTrue(any(c.alpha() == 255 for c in over))
 
+    def test_the_mark_grows_with_the_text(self):
+        from PySide6.QtGui import QFont
+
+        from gui.fight_render import _theme
+        widest = []
+        for pt in (9.0, 18.0):
+            font = QFont(self.font)
+            font.setPointSizeF(pt)
+            bar = self._bar(width=1160, base_pt=pt)
+            whole, (_top, bottom) = self._whole(bar, font=font), bar.band(font)
+            mark = int(PEN["effective"] * (bar.width - 4) / PEN["average"])
+            text = _theme(False)["text"]
+            widest.append(max(sum(whole.pixelColor(x, y).name() == text for x in range(mark - 8, mark + 9))
+                              for y in range(bottom + 2, whole.height())))
+        self.assertGreater(widest[1], 1.6 * widest[0])
+
     def test_no_text_leaves_the_picture(self):
         # At 200% the window is at least 1,203 px wide, at 100% 700
         from PySide6.QtGui import QFont

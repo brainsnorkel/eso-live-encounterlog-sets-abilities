@@ -819,9 +819,13 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
     def table(key, title, cap_text, columns, body, totals, conclusion=""):
         head = (f"<tr><td colspan='3' style='{heading};{under}'>{title}"
                 f" <span style='font-weight:normal'>· {cap_text}</span></td></tr>")
-        parts = ["<table cellpadding='3' cellspacing='0' width='99%'>", head]
+        opening = "<table cellpadding='3' cellspacing='0' width='99%'>"
+        parts = [opening, head]
         if bars and key in bars:
-            parts.append(f"<tr><td colspan='3'>{bars[key].html()}</td></tr>")
+            # The head and the bar in a table of their own: in one with the
+            # rows, a picture across the three columns widened the first by
+            # 270 px and wrapped the last
+            parts.append(f"<tr><td colspan='3'>{bars[key].html()}</td></tr></table>{opening}")
         parts.extend(body)
         parts.append(f"<tr><td colspan='3' style='padding-top:6px'>{'<br>'.join(totals)}</td></tr>")
         if conclusion:
@@ -929,7 +933,7 @@ def render_build_html(entry, unit_id, dark: bool = False, icons=None, links=None
                       set_links=None, script_links=None, base_pt: float = 9.0,
                       text_color: Optional[str] = None, pen_crit_options: Optional[dict] = None,
                       names=None, header: bool = True, part: str | None = None,
-                      bars: Optional[dict] = None) -> str:
+                      bars: dict | None = None) -> str:
     """One player's build in a fight as HTML for the build window.
 
     icons: object with has(stem) -> bool (the view's IconCache); None draws

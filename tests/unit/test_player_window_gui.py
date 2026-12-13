@@ -616,6 +616,28 @@ class TestPenCritBars(PlayerWindowTestCase):
         self.assertIn("Major Breach, debuff on the boss, 4,818 on average", spoken)
         self.assertEqual(view.horizontalScrollBar().maximum(), 0)
 
+    def test_the_tables_columns_are_where_they_were_without_the_bars(self):
+        # A picture across the table's columns widened the first of them
+        def columns(view):
+            found = view.document().find("5,948")
+            return view.cursorRect(found).x()
+        entry = self._fight()
+        # A trial's row: six casters, more than the page is wide
+        entry.pen_crit["debuffs"][0]["casters"] = [
+            {"name": f"@someone-{n}", "pct": 35, "via": "Elemental Susceptibility", "value": None}
+            for n in range(6)]
+        _win, window, view = self._open(entry)
+        font = view.font()
+        font.setPointSizeF(5)  # the lines across all columns shorter than the page, in any font
+        view.setFont(font)
+        window.refresh(False)
+        self.assertTrue(self._pictures(view))
+        with_bars = columns(view)
+        with mock.patch("gui.player_window.cap_bars", return_value={}):
+            window.refresh(False)
+        self.assertEqual(self._pictures(view), [])
+        self.assertEqual(with_bars, columns(view))
+
     def test_tab_reaches_a_source_and_shows_its_words(self):
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest

@@ -15,8 +15,10 @@ table under the bar lists what is in it, and split by passive, set and star
 most of its pieces were too thin to name.
 
 Short and over at once. Debuffs come and go, so a player can be past the cap
-for most of their damage and short of it for the rest: 83 of 285 readings
-against a boss in three veteran trial logs. One mark at the cap would tell
+for most of their damage and short of it for the rest. In 165 of 262
+readings of a player against a boss, in three veteran trial logs, the
+penetration was both short of its cap and over it by half a percent of the
+cap or more, and the critical damage in 80. One mark at the cap would tell
 such a player that all is well. So the bar has a mark of its own at the
 effective figure, each second capped, and the two differences in words
 beside it: up to the cap is what was short, up to the average is what went
@@ -91,10 +93,11 @@ LEAST_WIDTH = 240
 MOST_SWATCH_PX = 200
 RIGHT_PX = 4  # after a bar that ends at its scale's end: room for the cap's line
 GAP_PX = 2  # between two segments
-TICK_PX = 4  # the cap's line above and below the bar
-MARK_PX = 7  # the effective figure's triangle
-SPACE_PX = 9  # between the triangle and the words beside it
-WORDS_GAP_PX = 12  # between two of those
+# Shares of a line of text (15 px at 9 pt), so that they grow with it
+TICK = 0.27  # the cap's line above and below the bar
+MARK = 0.47  # the effective figure's triangle
+SPACE = 0.6  # between the triangle and the words beside it
+WORDS_GAP = 0.8  # between two of those
 # A difference from the cap under this share of it is not worth the words
 WORTH_SAYING = 0.005
 
@@ -278,11 +281,15 @@ class CapBar:
         """The bar's top and bottom in the picture: a line of text and the
         cap's tick above it."""
         line = self._line(font)
-        return line + TICK_PX, 2 * line + TICK_PX + 6
+        top = line + self._tick(font)
+        return top, top + round(line * 1.4)
+
+    def _tick(self, font: QFont) -> int:
+        return round(self._line(font) * TICK)
 
     def height(self, font: QFont) -> int:
         _top, bottom = self.band(font)
-        return ceil((bottom + TICK_PX + self._line(font) + 2) / CUT_PX) * CUT_PX
+        return ceil((bottom + self._tick(font) + self._line(font) + 2) / CUT_PX) * CUT_PX
 
     def texts(self, font: QFont) -> list[tuple[float, float, str]]:
         """The words under the bar, each (x, width, text): the effective
@@ -294,21 +301,23 @@ class CapBar:
         a = ceil(bold.horizontalAdvance(figure))
         b = ceil(plain.horizontalAdvance(note)) if note else 0
         mark = self.effective * self._scale
-        left, right = mark - SPACE_PX, mark + SPACE_PX
+        line = self._line(font)
+        space, between = round(line * SPACE), round(line * WORDS_GAP)
+        left, right = mark - space, mark + space
         if not note:
             return [(left - a if left >= a else right, a, figure)]
         if left >= a and right + b <= self.width:
             return [(left - a, a, figure), (right, b, note)]
-        if left >= a + WORDS_GAP_PX + b:
-            return [(left - a, a, figure), (left - a - WORDS_GAP_PX - b, b, note)]
-        if right + a + WORDS_GAP_PX + b <= self.width:
-            return [(right, a, figure), (right + a + WORDS_GAP_PX, b, note)]
+        if left >= a + between + b:
+            return [(left - a, a, figure), (left - a - between - b, b, note)]
+        if right + a + between + b <= self.width:
+            return [(right, a, figure), (right + a + between, b, note)]
         # No side has the room: from the left edge, the note cut at the right
-        room = floor(max(0.0, self.width - a - WORDS_GAP_PX))
+        room = floor(max(0.0, self.width - a - between))
         if b > room:
             note = plain.elidedText(note, Qt.ElideRight, room)
             b = min(room, ceil(plain.horizontalAdvance(note)))
-        return [(0.0, a, figure), (a + WORDS_GAP_PX, b, note)]
+        return [(0.0, a, figure), (a + between, b, note)]
 
     # ---- the picture ----
 
@@ -341,7 +350,7 @@ class CapBar:
         painter = QPainter(image)
         painter.setRenderHint(QPainter.TextAntialiasing)
         top, bottom = self.band(font)
-        height = bottom - top
+        height, tick = bottom - top, self._tick(font)
         mark, end = self.effective * self._scale, self.average * self._scale
         cap_x = self.cap * self._scale
         if self.cap > self.average:
@@ -371,23 +380,24 @@ class CapBar:
             _hatch(painter, QRectF(mark, top, end - mark, height), height / 3.0, height / 10.0)
         # The cap: its figure above, and a line across the bar
         painter.setPen(Qt.NoPen)
-        painter.fillRect(QRectF(cap_x - 1, top - TICK_PX, 2, height + 2 * TICK_PX), QColor(theme["text"]))
+        painter.fillRect(QRectF(cap_x - 1, top - tick, 2, height + 2 * tick), QColor(theme["text"]))
         label = f"cap {self._number(self.cap)}"
         wide = ceil(metrics.horizontalAdvance(label))
         painter.setPen(QColor(theme["muted"]))
         x = min(max(0.0, cap_x - wide / 2.0), self.width - wide)
         painter.drawText(QRectF(x, 0, wide + 1, self._line(font)), Qt.AlignLeft | Qt.AlignVCenter, label)
         # The effective figure: a triangle under the bar and the words by it
-        path = QPainterPath(QPointF(mark, bottom + 3))
-        path.lineTo(QPointF(mark - MARK_PX * 0.65, bottom + 3 + MARK_PX))
-        path.lineTo(QPointF(mark + MARK_PX * 0.65, bottom + 3 + MARK_PX))
+        size, tip = self._line(font) * MARK, bottom + tick * 0.75
+        path = QPainterPath(QPointF(mark, tip))
+        path.lineTo(QPointF(mark - size * 0.65, tip + size))
+        path.lineTo(QPointF(mark + size * 0.65, tip + size))
         path.closeSubpath()
         painter.setRenderHint(QPainter.Antialiasing)
         painter.fillPath(path, QColor(theme["text"]))
         for number, (x, wide, text) in enumerate(self.texts(font)):
             painter.setFont(self._font(font, bold=number == 0))
             painter.setPen(QColor(theme["muted" if number else "text"]))
-            painter.drawText(QRectF(x, bottom + TICK_PX, wide + 1, self._line(font)),
+            painter.drawText(QRectF(x, bottom + tick, wide + 1, self._line(font)),
                              Qt.AlignLeft | Qt.AlignVCenter, text)
         painter.end()
         return image
