@@ -500,6 +500,96 @@ class TestFightFields(unittest.TestCase):
         self.assertEqual(entry["pen_hist"], [[0, 0.0, 300], [2974, 0.0, 100]])
 
 
+class TestSources(unittest.TestCase):
+    """What each buff and debuff gave on average over a player's damage, for
+    the bars against the cap (issue #367)."""
+
+    GROUP = {"1": ("group", None, None), "2": ("group", None, None)}
+
+    def _fields(self, tracker, buckets, units=None, gear=None, **kwargs):
+        """Fight fields of a 20 s fight from 10 s, player 1's damage *buckets*."""
+        _entry, players = pen_crit.fight_fields(
+            tracker, 10000, 30000, units or dict(self.GROUP, **{"70": ("boss", None, None)}), {},
+            {"1": buckets}, lambda u: u, lambda u: (gear or {}).get(u, {}), zone="instanced",
+            set_table=SETS, kind_of=lambda i: KINDS.get(i, ""), **kwargs)
+        return players["1"]
+
+    def _adds_up(self, player):
+        """The sources' averages make up the uncapped averages the tab has."""
+        pen = pen_crit.effective_pen(player["pen_hist"], 0, 18200)["average"]
+        crit = pen_crit.effective_crit(player["crit_hist"], 0, 125)["average"]
+        self.assertAlmostEqual(sum(s["pen"] for s in player["sources"]), pen, delta=1)
+        self.assertAlmostEqual(sum(s["crit"] for s in player["sources"]), crit, delta=1)
+
+    def test_a_source_is_weighed_by_the_damage_dealt_under_it(self):
+        tracker = pen_crit.new_tracker()
+        tracker.record("GAINED", "61743", "70", 1, 10000, "boss", source_id="2")
+        tracker.record("FADED", "61743", "70", 1, 15000, "boss", source_id="2")
+        tracker.record("GAINED", "61747", "1", 1, 10000, "group", source_id="2")
+        tracker.record("FADED", "61747", "1", 1, 25000, "group", source_id="2")
+        one = self._fields(tracker, {"70": {12: 900, 20: 50, 27: 50}})
+        # Up a quarter of the fight, and for nine tenths of the damage
+        self.assertEqual(one["sources"], [
+            {"name": "Major Force", "on": "player", "pen": 0.0, "crit": 19.0, "damage_pct": 95},
+            {"name": "Major Breach", "on": "target", "pen": 5353.2, "crit": 0.0, "damage_pct": 90}])
+        self.assertEqual(one["buffs"][0]["uptime_pct"], 75)
+        self._adds_up(one)
+
+    def test_a_second_partly_covered_counts_for_that_part(self):
+        tracker = pen_crit.new_tracker()
+        tracker.record("GAINED", "61743", "70", 1, 12500, "boss", source_id="2")
+        one = self._fields(tracker, {"70": {12: 100, 15: 100}})
+        self.assertEqual(one["sources"], [{"name": "Major Breach", "on": "target", "pen": 4461.0,
+                                           "crit": 0.0, "damage_pct": 75}])
+        self._adds_up(one)
+
+    def test_the_share_is_of_the_damage_on_every_target(self):
+        tracker = pen_crit.new_tracker()
+        tracker.record("GAINED", "61743", "70", 1, 10000, "boss", source_id="2")
+        units = dict(self.GROUP, **{"70": ("boss", None, None), "71": ("boss", None, None)})
+        one = self._fields(tracker, {"70": {12: 100}, "71": {12: 300}}, units)
+        self.assertEqual(one["sources"], [{"name": "Major Breach", "on": "target", "pen": 1487.0,
+                                           "crit": 0.0, "damage_pct": 25}])
+        self._adds_up(one)
+
+    def test_crusher_weighs_each_casters_glyph(self):
+        tracker = pen_crit.new_tracker()
+        tracker.record("GAINED", "17906", "70", 1, 10000, "boss", source_id="1")
+        tracker.record("GAINED", "17906", "70", 1, 20000, "boss", source_id="2")
+        gear = {"1": {"MAIN_HAND": _item("MAIN_HAND", "205", "WEAPON_PRECISE", "0", "REDUCE_ARMOR")},
+                "2": {"MAIN_HAND": _item("MAIN_HAND", "205", "WEAPON_INFUSED", "0", "REDUCE_ARMOR")}}
+        one = self._fields(tracker, {"70": {12: 100, 25: 100}}, gear=gear)
+        source, = one["sources"]
+        self.assertEqual((source["name"], source["damage_pct"]), ("Crusher", 100))
+        self.assertEqual(source["pen"], (1622 + 2108) / 2)
+        self._adds_up(one)
+
+    def test_what_a_target_or_a_set_keeps_up_counts_in_full(self):
+        one = self._fields(pen_crit.new_tracker(), {"70": {12: 100}},
+                           permanent_debuffs={"70": list(pen_crit.TRIAL_DUMMY_DEBUFFS)},
+                           always_on={"1": {"Minor Force": "Velothi Ur-Mage's Amulet"}})
+        self.assertEqual([s["name"] for s in one["sources"]],
+                         ["Minor Force", "Major Breach", "Minor Breach", "Crusher", "Roar of Alkosh",
+                          "Minor Brittle", "Elemental Catalyst"])
+        self.assertEqual({s["damage_pct"] for s in one["sources"]}, {100})
+        self._adds_up(one)
+
+    def test_a_source_up_away_from_the_damage_is_kept_at_nothing(self):
+        tracker = pen_crit.new_tracker()
+        tracker.record("GAINED", "62320", "1", 1, 10000, "group", source_id="2")
+        tracker.record("FADED", "62320", "1", 1, 20000, "group", source_id="2")
+        one = self._fields(tracker, {"70": {25: 100}})
+        self.assertEqual(one["sources"], [{"name": "Exploitation", "on": "player", "pen": 0.0,
+                                           "crit": 0.0, "damage_pct": 0}])
+
+    def test_without_damage_there_is_nothing_to_weigh(self):
+        tracker = pen_crit.new_tracker()
+        tracker.record("GAINED", "61743", "70", 1, 10000, "boss", source_id="2")
+        for buckets in ({}, {"70": {12: 0}}):
+            with self.subTest(buckets):
+                self.assertEqual(self._fields(tracker, buckets)["sources"], [])
+
+
 class TestZones(unittest.TestCase):
     """The zone's kind and the armour it gives a target (issue #55)."""
 

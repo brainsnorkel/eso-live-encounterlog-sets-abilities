@@ -837,7 +837,10 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
     (_armour_window), 'weighted_pen' the debuffs' sum weighed by the damage
     dealt over those hits, None without a target) and one dict per player ('buffs' rows, each with
     the 'pen' or the 'crit' it gives, their own 'pen_hist' and 'crit_hist'
-    with their buffs folded in, 'damage')."""
+    with their buffs folded in, 'damage', and 'sources', what each buff and
+    debuff gave on average over that damage (_source_average): the buffs
+    ('on': 'player') then the debuffs ('target'), as their rows are
+    ordered; [] for a player without damage on a target)."""
     duration = max(0, end_ms - start_ms)
     index_of = {rule.name: i for i, rule in enumerate(tracker.rules)}
     bosses = [u for u, info in units.items() if info[0] == "boss"]
@@ -865,6 +868,9 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
     crit_by_target: dict[str, dict[int, float]] = {t: {} for t in targets}
     status_by_target: dict[str, dict[int, float]] = {t: {} for t in targets}
     debuff_rows: list[dict] = []
+    # The same per debuff, for what each gave a player (_source_average):
+    # name -> target -> (penetration, share covered), each per second
+    given: dict[str, dict[str, tuple[dict, dict]]] = {}
     crusher_value: dict[str, int] = {}
     permanent_debuffs = permanent_debuffs or {}
     perm_pen: dict[str, float] = {}  # a target's permanent debuffs, summed
@@ -919,8 +925,14 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
                             names_by_target[target].setdefault(second, set()).add(name)
                 for second, value in weighted.items():
                     pen_by_target[target][second] = pen_by_target[target].get(second, 0.0) + value
+                if target in target_set:
+                    given.setdefault(name, {})[target] = (weighted, _coverage((s[0], s[1]) for s in own))
                 continue
-            for second, frac in _coverage((s[0], s[1]) for s in own).items():
+            coverage = _coverage((s[0], s[1]) for s in own)
+            if target in target_set:
+                given.setdefault(name, {})[target] = (
+                    {second: pen * frac for second, frac in coverage.items()} if pen else {}, coverage)
+            for second, frac in coverage.items():
                 if pen:
                     pen_by_target[target][second] = pen_by_target[target].get(second, 0.0) + pen * frac
                     if frac >= 0.5:
@@ -996,10 +1008,14 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
              "armour": armour}
 
     version = parse_game_version(game_version)
+    listed = {row["name"] for row in debuff_rows}
     buffs = [buff for buff in BUFFS if version is None or version >= BUFF_SINCE.get(buff[0], version)]
     players: dict[str, dict] = {}
     for player_id, buckets in player_target_buckets.items():
         buff_rows = []
+        sources = []
+        hits = [(target, second, damage) for target in targets
+                for second, damage in (buckets.get(target) or {}).items() if damage > 0]
         own_pen: dict[int, float] = {}
         own_crit: dict[int, float] = {}
         permanent = (always_on or {}).get(player_id) or {}
@@ -1013,18 +1029,75 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
                 permanent_crit += crit
                 buff_rows.append({"name": name, **gives, "uptime_pct": 100,
                                   "via": f"{permanent[name]} at all times"})
+                sources.append(_source_average(name, "player", pen, crit, hits, {}, set(targets)))
                 continue
             spans = spans_of(name, {player_id})
             if not spans:
                 continue
-            for second, frac in _coverage((s[0], s[1]) for s in spans).items():
+            coverage = _coverage((s[0], s[1]) for s in spans)
+            for second, frac in coverage.items():
                 own_pen[second] = own_pen.get(second, 0.0) + pen * frac
                 own_crit[second] = own_crit.get(second, 0.0) + crit * frac
+            by_second = ({second: pen * frac for second, frac in coverage.items()} if pen else {}, coverage)
+            sources.append(_source_average(name, "player", pen, crit, hits,
+                                           dict.fromkeys(targets, by_second)))
             buff_rows.append({"name": name, **gives,
                               "uptime_pct": _pct(_union_ms((s[0], s[1]) for s in spans), duration)})
         p_pen, p_crit, p_total = histograms(buckets, own_pen, own_crit, permanent_pen, permanent_crit)
-        players[player_id] = {"buffs": buff_rows, "pen_hist": p_pen, "crit_hist": p_crit, "damage": p_total}
+        sources.extend(_source_average(name, "target", pen, crit, hits, given.get(name, {}),
+                                       {t for t in targets if name in permanent_debuffs.get(t, ())})
+                       for name, _ids, pen, crit in DEBUFFS if name in listed)
+        players[player_id] = {"buffs": buff_rows, "pen_hist": p_pen, "crit_hist": p_crit, "damage": p_total,
+                              "sources": sources if hits else []}
     return entry, players
+
+
+def _source_average(name: str, on: str, pen: int, crit: int, hits: list[tuple[str, int, int]],
+                    given: dict[str, tuple[dict, dict]], always: Iterable[str] = ()) -> dict:
+    """What one buff or debuff gave a player on average over their damage
+    (issue #367): {'name', 'on', 'pen', 'crit', 'damage_pct'}, the last the
+    share of that damage which landed while it was up.
+
+    *pen* and *crit* are what it gives while it is up; *hits* the player's
+    damage, (target, log second, damage); *given* per target (the
+    penetration per second, which follows the casters' glyphs for Crusher,
+    and the share of each second it was up); *always* the targets it was on
+    for good.
+
+    Design: The bars' arithmetic. The tab's uncapped average is the own
+    part, the same all fight, plus a sum over the seconds of what each
+    source gave, weighed by the damage of that second. So it splits by
+    source with nothing left over, and the bar's segments, each source's
+    own weighted average, end where the average does: over 336 readings of
+    three veteran trial logs the two differed by 0.49 penetration and 0.40
+    critical damage at most, the rounding of the histograms' keys. The
+    capped figure does not split (which source was the one too many is not
+    in the log), so the bar marks the effective figure as one point on it.
+
+    The share of damage is not the uptime of the row beside it, which is
+    time over the whole fight. The two part where the damage came in
+    bursts: on an Orphic Shattered Shard pull a player hit the boss in 72 of
+    419 seconds, and Exploitation, up for 35% of the fight, was up for 81%
+    of that damage. In that log's boss fights its two figures were more than
+    ten points apart in 74 of 110 readings. The bar is as long as the share
+    makes it, so the tab says both."""
+    total = pen_sum = crit_sum = covered = 0.0
+    for target, second, damage in hits:
+        total += damage
+        if target in always:
+            pen_sum += pen * damage
+            crit_sum += crit * damage
+            covered += damage
+        elif target in given:
+            pen_at, share_at = given[target]
+            share = share_at.get(second)
+            if share:
+                pen_sum += pen_at.get(second, 0.0) * damage
+                crit_sum += crit * share * damage
+                covered += share * damage
+    total = total or 1.0
+    return {"name": name, "on": on, "pen": round(pen_sum / total, 1), "crit": round(crit_sum / total, 2),
+            "damage_pct": round(100.0 * covered / total)}
 
 
 def _armour_spans(start_ms: int, end_ms: int, pen_by_second: dict[int, float],
