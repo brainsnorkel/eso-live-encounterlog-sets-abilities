@@ -22,10 +22,11 @@ The thread calls update_check functions only, creates no Qt object and
 holds no widget, and hands its result back through a signal carrying plain
 data, which Qt queues to this object's thread, the UI thread (see
 engine_worker.py and the 0.6.x settings crash for why a Qt object must
-never be freed off the UI thread). One check or download runs at a time; a
-tick during one is skipped. A check's result that arrives after stop() is
-dropped (the generation counter), so a closing window never hears from a
-late thread.
+never be freed off the UI thread). One check or download runs at a time, and
+a tick during one is skipped; only while a download that was given up
+(below) is ending do the checks go on beside it. A check's result that
+arrives after stop() is dropped (the generation counter), so a closing
+window never hears from a late thread.
 
 A download takes the whole offer, not an address and a name, so it cannot
 be started without the size and the checksum GitHub gave for the file.
@@ -40,12 +41,15 @@ version, turning the checks off and changing the channel take it back; a
 Settings save that only restarts the checks does not. A download given up
 hides its bar at once, stops at its next 256 KB and deletes its file, and
 its report starts nothing. The record stays until that report, and no other
-download starts before it, because both would write the same path: a thread
-held by a stalled network can take the 10-second timeout to end. Up to
-0.58.0 start() and stop() forgot the thread instead, and skipping told the
-poller nothing (issue #389): a version skipped while it downloaded was
-installed all the same and the app closed, the bar stayed on screen, and a
-second download could write over the first.
+download starts before it, because both would write the same path. At 1 MB/s
+that is a quarter of a second, at 4 KB/s a minute: the 10-second timeout is
+for each read from the socket, not for the 256 KB. When the app itself
+closes, the process can end before the thread does, and the part file then
+stays in the temp folder, where the next download of that version writes
+over it. Up to 0.58.0 start() and stop() forgot the thread instead, and
+skipping told the poller nothing (issue #389): a version skipped while it
+downloaded was installed all the same and the app closed, the bar stayed on
+screen, and a second download could write over the first.
 
 start() clears the ETag so its first request is a full one: Settings saved
 with the check on also clears a skipped version, and a 304 would otherwise
