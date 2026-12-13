@@ -23,15 +23,29 @@ holds no widget, and hands its result back through a signal carrying plain
 data, which Qt queues to this object's thread, the UI thread (see
 engine_worker.py and the 0.6.x settings crash for why a Qt object must
 never be freed off the UI thread). One check or download runs at a time; a
-tick during one is skipped. A result that arrives after stop() is dropped
-(the generation counter), so a closing window never hears from a late
-thread.
+tick during one is skipped. A check's result that arrives after stop() is
+dropped (the generation counter), so a closing window never hears from a
+late thread.
 
 A download takes the whole offer, not an address and a name, so it cannot
 be started without the size and the checksum GitHub gave for the file.
 update_ready is sent only for a file that matched them, since the window
 runs what it names. For any other it sends update_failed, and the app stays
 open on its old version (issue #387; update_check has the reasons).
+
+A download has a record of its own (_Download), apart from the checks'
+generation, and ends in one of two ways: its thread reports, or the user
+takes back what it was for and give_up_download() marks it. Skipping the
+version, turning the checks off and changing the channel take it back; a
+Settings save that only restarts the checks does not. A download given up
+hides its bar at once, stops at its next 256 KB and deletes its file, and
+its report starts nothing. The record stays until that report, and no other
+download starts before it, because both would write the same path: a thread
+held by a stalled network can take the 10-second timeout to end. Up to
+0.58.0 start() and stop() forgot the thread instead, and skipping told the
+poller nothing (issue #389): a version skipped while it downloaded was
+installed all the same and the app closed, the bar stayed on screen, and a
+second download could write over the first.
 
 start() clears the ETag so its first request is a full one: Settings saved
 with the check on also clears a skipped version, and a 304 would otherwise
@@ -59,6 +73,20 @@ import update_check
 FIRST_CHECK_MS = 3000
 DEFAULT_INTERVAL_MIN = 15
 MAX_WAIT_S = 3600
+
+
+class _Download:
+    """One download, from the click until its thread has reported."""
+
+    def __init__(self, info):
+        self.info = info
+        self.path = Path(tempfile.gettempdir()) / info.installer_name
+        self.label = f"Downloading {info.installer_name}"
+        self.given_up = threading.Event()   # set on the UI thread, read on both
+
+
+class _GivenUp(Exception):
+    """Raised between two chunks to end a download that was given up."""
 
 
 class UpdatePoller(QObject):
@@ -89,9 +117,10 @@ class UpdatePoller(QObject):
         self._etag = None
         self._offered = None      # the version on offer, or None
         self._offered_channel = None  # the channel that made the offer
-        self._busy = False        # a check or download thread is running
+        self._checking = False    # a check's thread is running
+        self._download = None     # the _Download whose thread has not reported, or None
         self._wait_until = 0.0    # no check before this time (rate limit)
-        self._generation = 0      # bumped by start() and stop(); late results are dropped
+        self._generation = 0      # bumped by start() and stop(); late checks are dropped
         self._running = False
         self.last_outcome = ""
         self._checked.connect(self._on_checked, Qt.QueuedConnection)
@@ -112,12 +141,13 @@ class UpdatePoller(QObject):
         """Begin, or begin again: a full check shortly, then one every interval."""
         self._generation += 1
         self._running = True
-        self._busy = False
+        self._checking = False
         self._etag = None
         self._wait_until = 0.0
         if (self._offered is not None
                 and self._offered_channel != self._channel()):
             self._offered = None
+            self.give_up_download()
             self.update_gone.emit()
         self._timer.start(self.interval_ms())
         self._first.start(FIRST_CHECK_MS)
@@ -126,13 +156,15 @@ class UpdatePoller(QObject):
         return update_check.normalize_channel(self.config.get("update.channel"))
 
     def stop(self) -> None:
-        """End the schedule; a thread still running is ignored when it reports."""
+        """End the schedule, and any download; a check still running is
+        ignored when it reports."""
         self._running = False
         self._generation += 1
-        self._busy = False
+        self._checking = False
         self._first.stop()
         self._timer.stop()
         self._offered = None
+        self.give_up_download()
 
     def is_running(self) -> bool:
         return self._running
@@ -145,11 +177,11 @@ class UpdatePoller(QObject):
 
     @Slot()
     def _tick(self):
-        if not self._running or self._busy:
+        if not self._running or self._checking or self._downloading():
             return
         if time.time() < self._wait_until:
             return
-        self._busy = True
+        self._checking = True
         args = (self._generation, self.current_version,
                 self.config.get("update.skip_version"), self._etag, self._channel())
         threading.Thread(target=self._run_check, args=args,
@@ -171,7 +203,7 @@ class UpdatePoller(QObject):
         generation, channel, result = payload
         if generation != self._generation:
             return
-        self._busy = False
+        self._checking = False
         if result.retry_at:
             self._wait_until = min(result.retry_at, time.time() + MAX_WAIT_S)
         if result.error:
@@ -200,54 +232,77 @@ class UpdatePoller(QObject):
 
     # ---- the download ----
 
+    def _downloading(self) -> bool:
+        """A download is running and still wanted."""
+        return self._download is not None and not self._download.given_up.is_set()
+
     def download(self, info) -> bool:
         """Fetch the installer of *info* (the update_check.UpdateInfo on
         offer) to the temp folder on a thread, and check it there; False
-        while a check or download is still running."""
-        if self._busy:
+        while a check or a download, one given up included, is still
+        running."""
+        if self._checking or self._download is not None:
             return False
-        self._busy = True
-        dest = Path(tempfile.gettempdir()) / info.installer_name
-        label = f"Downloading {info.installer_name}"
-        self.download_progress.emit(label, 0, 0)
-        threading.Thread(target=self._run_download,
-                         args=(self._generation, info, dest, label),
+        self._download = job = _Download(info)
+        self.download_progress.emit(job.label, 0, 0)
+        threading.Thread(target=self._run_download, args=(job,),
                          name="esolog-update-download", daemon=True).start()
         return True
 
-    def _run_download(self, generation, info, dest, label):
+    def give_up_download(self) -> None:
+        """The user took back the update being downloaded: hide the bar now,
+        and have the thread stop and delete what it has. Nothing to do when
+        no download is running, as when the window closes for an installer it
+        has just started."""
+        if self._downloading():
+            self._download.given_up.set()
+            self.download_progress.emit(self._download.label, 1, 1)  # hides the bar
+
+    def _run_download(self, job):
         def progress(done, total):
+            if job.given_up.is_set():
+                # download_file deletes the part file and reports a failure,
+                # as for any error on the way
+                raise _GivenUp
             try:
-                self._progressed.emit((generation, label, done, total or 0))
+                self._progressed.emit((job, done, total or 0))
             except RuntimeError:
                 pass
 
+        info = job.info
         try:
             error = update_check.download_file(
-                info.installer_url, dest, progress=progress,
+                info.installer_url, job.path, progress=progress,
                 size=info.installer_size, sha256=info.installer_sha256)
         except Exception:
             error = update_check.DOWNLOAD_FAILED
         try:
-            self._downloaded.emit((generation, error, str(dest), label))
+            self._downloaded.emit((job, error))
         except RuntimeError:
             pass
 
     @Slot(object)
     def _on_progressed(self, payload):
-        generation, label, done, total = payload
-        if generation == self._generation:
-            self.download_progress.emit(label, done, total)
+        job, done, total = payload
+        if not job.given_up.is_set():
+            self.download_progress.emit(job.label, done, total)
 
     @Slot(object)
     def _on_downloaded(self, payload):
-        generation, error, path, label = payload
-        if generation != self._generation:
+        job, error = payload
+        # First: update_ready closes the window, which calls stop(), and
+        # the file is the installer's from then on
+        self._download = None
+        if job.given_up.is_set():
+            # Given up after the last chunk: the whole file is still there
+            try:
+                job.path.unlink(missing_ok=True)
+            except OSError:
+                pass
             return
-        self._busy = False
-        self.download_progress.emit(label, 1, 1)  # hides the bar
+        self.download_progress.emit(job.label, 1, 1)  # hides the bar
         if error is None:
-            self.update_ready.emit(path)
+            self.update_ready.emit(str(job.path))
         elif error == update_check.DOWNLOAD_DAMAGED:
             self.update_failed.emit("download was damaged and was not installed; "
                                     "try again or download from the releases page")
