@@ -46,6 +46,7 @@ a page set without the asking has none, so no later page can be drawn over
 a strip left behind.
 """
 
+import re
 import weakref
 
 from contextlib import contextmanager
@@ -57,6 +58,7 @@ from PySide6.QtGui import (
     QTextDocument, QTextFormat,
 )
 from PySide6.QtWidgets import QTextBrowser, QTextEdit, QToolTip
+from shiboken6 import isValid
 
 from gui import instance_art, player_icons
 from gui.activity_render import activity_action_from_href, review_index_from_href
@@ -85,22 +87,28 @@ from gui.name_mask import MASK_SCHEME, mask_image, mask_request
 
 ICON_SCHEME = "icon"
 _RING_QUERY = "ring"  # icon:<stem>?ring=<rrggbb> asks for the icon ringed in that color
+_RINGED = re.compile(rf'{ICON_SCHEME}:[^"?]+\?{_RING_QUERY}=[0-9A-Fa-f]{{6}}')
 PULSE_INTERVAL_MS = 150  # a glow cycle is PULSE_STEPS of these: about a breath
 HOLD_MS = 500  # how long a place put back is held while Qt lays the page out (see __init__)
 _ALT_PROPERTY = getattr(QTextFormat.Property, "ImageAltText", 0x5002)  # an <img>'s alt
 _reduce_motion = False  # Settings → Display → Reduce motion
-_views = weakref.WeakSet()  # every live view, for set_reduce_motion
+# Every view, for set_reduce_motion: some may be a closed window's, deleted by
+# Qt and not yet collected by Python
+_views = weakref.WeakSet()
 
 
 def set_reduce_motion(on: bool) -> None:
     """Reduce motion on or off for every view: on, a pulsing taunt ring
-    stops at its plain phase and no new pulse starts."""
+    stops at its plain phase and no new pulse starts; off, the rings on
+    show pulse again."""
     global _reduce_motion
     _reduce_motion = bool(on)
     player_icons.set_still(on)
-    if _reduce_motion:
-        for view in list(_views):
+    for view in filter(isValid, list(_views)):
+        if _reduce_motion:
             view._still()
+        else:
+            view._run_pulse()
 
 
 def reduce_motion() -> bool:
@@ -199,6 +207,7 @@ class FightView(QTextBrowser):
         # Taunt marks pulse: the ringed icons on the page are redrawn at the
         # next glow phase on a timer (see _pulse_step)
         self._ring_urls: Dict[str, QUrl] = {}
+        self._rings_at: list[tuple[int, int]] | None = None  # see _ring_rects
         self._pulse_phase = 0
         self._pulse = QTimer(self)
         self._pulse.setInterval(PULSE_INTERVAL_MS)
@@ -312,10 +321,14 @@ class FightView(QTextBrowser):
         self._hover_selections = []
         self.hovered_build_link = ""
         self.setExtraSelections([])
-        # The new page asks for its ringed icons afresh (loadResource)
-        self._ring_urls = {}
-        self._pulse_phase = 0
-        self._pulse.stop()
+        # Read off the page, as the players' icons are below; a page with
+        # rings again goes on at the phase the last one was at
+        self._ring_urls = {address: QUrl(address) for address in _RINGED.findall(text)
+                           if self.icons.has(QUrl(address).path())}
+        self._rings_at = None
+        if _reduce_motion or not self._ring_urls:
+            self._pulse_phase = 0
+        self._draw_rings()
         # A scroll still to be put back belongs to the page being replaced,
         # and so do the link Tab reached (keeping_place gives it back) and
         # a link to give back (give_link_back)
@@ -331,10 +344,14 @@ class FightView(QTextBrowser):
         self._frames = {}
         self._icons_at = None
         super().setHtml(text)
+        self._run_pulse()
         self._run_icons()
 
     def clear(self) -> None:
         self._art_zone = self._next_art = ""  # an empty page has no art
+        self._ring_urls = {}
+        self._pulse_phase = 0
+        self._run_pulse()
         self._faces = {}
         self._run_icons()
         super().clear()
@@ -838,13 +855,8 @@ class FightView(QTextBrowser):
 
     def loadResource(self, resource_type, name: QUrl):
         if resource_type == QTextDocument.ImageResource and name.scheme() == ICON_SCHEME:
-            ring = _ring_color(name)
-            image = self.icons.image(name.path(), ring=ring)
+            image = self.icons.image(name.path(), ring=_ring_color(name))
             if image is not None:
-                if ring:
-                    self._ring_urls[name.toString()] = QUrl(name)
-                    if not self._pulse.isActive() and not _reduce_motion:
-                        self._pulse.start()
                 return image
         if resource_type == QTextDocument.ImageResource and name.scheme() == GLYPH_SCHEME:
             image = _glyph(name, self.devicePixelRatioF())
@@ -905,46 +917,94 @@ class FightView(QTextBrowser):
 
     def _still(self) -> None:
         """Stop the pulse with every ringed icon at its plain phase."""
-        self._pulse.stop()
-        if self._pulse_phase:
-            self._pulse_phase = 0
-            document = self.document()
-            for url in self._ring_urls.values():
-                image = self.icons.image(url.path(), ring=_ring_color(url), phase=0.0)
-                if image is not None:
-                    document.addResource(QTextDocument.ImageResource, url, image)
-            self.viewport().update()
+        self._pulse_phase = 0
+        self._run_pulse()
+        self._draw_rings()
+        self.viewport().update()
 
-    def _pulse_step(self) -> None:
-        """Design: Taunt marks pulse. A QTextBrowser page cannot animate, but
-        the document asks for an image's resource each time it paints, and
-        one set with addResource is taken before loadResource is asked. So
-        every ringed icon the page has loaded is redrawn at the next phase
-        of the glow (IconCache keeps PULSE_STEPS images per ring colour) and
-        the viewport repainted: a few small images and a repaint every
-        PULSE_INTERVAL_MS, no layout, so the page never moves. The timer
-        runs only while the page holds a ringed icon and the view is shown.
-        """
-        if not self._ring_urls:
+    def _run_pulse(self) -> None:
+        """The pulse runs while the view is shown, its page has a ringed
+        icon and Reduce motion is off."""
+        if self.isVisible() and self._ring_urls and not _reduce_motion:
+            if not self._pulse.isActive():
+                self._pulse.start()
+        else:
             self._pulse.stop()
-            return
-        if not self.isVisible():
-            return
-        self._pulse_phase = (self._pulse_phase + 1) % PULSE_STEPS
+
+    def _draw_rings(self) -> None:
+        """Every ringed icon of the page given to the document at the phase
+        the glow is at."""
         document = self.document()
         for url in self._ring_urls.values():
             image = self.icons.image(url.path(), ring=_ring_color(url),
                                      phase=self._pulse_phase / PULSE_STEPS)
             if image is not None:
                 document.addResource(QTextDocument.ImageResource, url, image)
-        self.viewport().update()
+
+    def _pulse_step(self) -> None:
+        """Design: Taunt marks pulse. A QTextBrowser page cannot animate, but
+        the document asks for an image's resource each time it paints, and
+        one set with addResource is taken before loadResource is asked. So
+        every ringed icon of the page is redrawn at the next phase
+        of the glow (IconCache keeps PULSE_STEPS images per ring colour) and
+        painted: a few small images every PULSE_INTERVAL_MS, no layout, so
+        the page never moves. The timer runs only while the page holds a
+        ringed icon and the view is shown.
+
+        The document keeps an image set with addResource when its page is
+        replaced, and so does not ask loadResource for it again. The rings
+        are therefore read off each page's HTML (setHtml): noted as they were
+        loaded, they stopped pulsing at the first redraw of the page, and a
+        live fight is redrawn all the time.
+        """
+        if not self._ring_urls or not self.isVisible() or self.window().isMinimized():
+            return
+        self._pulse_phase = (self._pulse_phase + 1) % PULSE_STEPS
+        self._draw_rings()
+        for rect in self._ring_rects():
+            self.viewport().update(rect)
+
+    def _ring_rects(self) -> list[QRect]:
+        """Where the ringed icons are in the viewport, each as tall as its
+        line. These alone are painted at a step: over a trial fight of
+        twelve in Detail view a step took 1.0 to 1.6 ms with the four rings
+        on screen and 0.3 to 0.5 ms with them scrolled away, where painting
+        the whole page took 3.7 to 8.7 ms."""
+        if self._rings_at is None:
+            self._rings_at = [
+                (position, round(fmt.width())) for position, fmt in self._images()
+                if fmt.name() in self._ring_urls]
+        cursor = QTextCursor(self.document())
+        rects = []
+        for position, width in self._rings_at:
+            cursor.setPosition(position)
+            line = self.cursorRect(cursor)
+            rects.append(QRect(line.left() - 1, line.top(), width + 3, line.height()))
+        return rects
+
+    def _images(self):
+        """Each image of the page: its place in the text and its format."""
+        block = self.document().begin()
+        while block.isValid():
+            it = block.begin()
+            while not it.atEnd():
+                fragment = it.fragment()
+                if fragment.charFormat().isImageFormat():
+                    # Images alike side by side are one fragment
+                    for position in range(fragment.position(),
+                                          fragment.position() + fragment.length()):
+                        yield position, fragment.charFormat().toImageFormat()
+                it += 1
+            block = block.next()
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
+        self._run_pulse()
         self._run_icons()
 
     def hideEvent(self, event) -> None:
         super().hideEvent(event)
+        self._run_pulse()
         self._run_icons()
 
     def _run_icons(self) -> None:
@@ -971,16 +1031,9 @@ class FightView(QTextBrowser):
     def _first_icon(self) -> int:
         """The place in the text of the page's first player's icon, -1
         without one."""
-        block = self.document().begin()
-        while self._faces and block.isValid():
-            it = block.begin()
-            while not it.atEnd():
-                fmt = it.fragment().charFormat()
-                if fmt.isImageFormat() and fmt.toImageFormat().name() in self._faces:
-                    return it.fragment().position()
-                it += 1
-            block = block.next()
-        return -1
+        if not self._faces:
+            return -1
+        return next((position for position, fmt in self._images() if fmt.name() in self._faces), -1)
 
     def _icons_step(self) -> None:
         """Design: Players' icons move on a page. As the taunt marks do
