@@ -127,6 +127,10 @@ TOPICS = [
         "scripts/generate_set_offense.py",
         "src/gui/build_render.py:_pen_crit_html",
     ]),
+    ("The bars against the cap on the Pen and crit tab", [
+        "src/gui/cap_bar.py",
+        "src/pen_crit.py:_source_average",
+    ]),
     ("Section headings: the one element Qt rich text draws a rule on", [
         "src/gui/build_render.py:_heading_html",
     ]),

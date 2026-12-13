@@ -563,6 +563,196 @@ class TestTheWindowsFight(PlayerWindowTestCase):
         self.assertIsNotNone(pane)
 
 
+class TestPenCritBars(PlayerWindowTestCase):
+    """The stacked bar of each section of the Pen and crit tab (issue #367,
+    gui.cap_bar)."""
+
+    def _fight(self):
+        """A fight whose first player hit the boss under Major Breach, given
+        by another player, and had Major Force for some of it."""
+        entry = fights()[0]
+        own = entry.players[0]["pen_crit"]
+        entry.pen_crit["on"] = "boss"
+        entry.pen_crit["debuffs"] = [
+            {"name": "Major Breach", "pen": 5948, "crit": 0, "uptime_pct": 35,
+             "casters": [{"name": "@someone", "pct": 35, "via": "", "value": None}]}]
+        own["buffs"] = [{"name": "Major Force", "crit": 20, "uptime_pct": 40}]
+        own["pen_hist"], own["crit_hist"] = [[0, 0.0, 190], [5948, 0.0, 810]], [[20, 1000]]
+        own["sources"] = [
+            {"name": "Major Force", "on": "player", "pen": 0.0, "crit": 20.0, "damage_pct": 100},
+            {"name": "Major Breach", "on": "target", "pen": 4817.9, "crit": 0.0, "damage_pct": 81}]
+        return entry
+
+    def _open(self, entry, show=True):
+        from gui.player_window import PEN_CRIT_TAB
+        win = self._window(entry, show=show)
+        window = self._click(win, f"esolog:pencrit/{entry.players[0]['unit_id']}")
+        _app.processEvents()
+        return win, window, window.view(PEN_CRIT_TAB)
+
+    @staticmethod
+    def _pictures(view):
+        """The address of each of the bars' pictures on the page."""
+        import re
+        from html import unescape
+        return [unescape(url) for url in re.findall(r'src="(capbar:[^"]+)"', view.toHtml())]
+
+    def test_each_section_has_its_bar_with_the_share_of_damage_in_the_table(self):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QTextDocument
+        _win, _window, view = self._open(self._fight())
+        pictures = self._pictures(view)
+        self.assertEqual([p.split("?")[0] for p in pictures if "swatch" not in p],
+                         ["capbar:pen/0", "capbar:pen/1", "capbar:pen/2",  # Major Breach, Own, the space
+                          # Base, Major Force, Own (Fighting Finesse), the space
+                          "capbar:crit/0", "capbar:crit/1", "capbar:crit/2", "capbar:crit/3"])
+        for picture in pictures:
+            image = view.loadResource(QTextDocument.ImageResource, QUrl(picture))
+            self.assertFalse(image.isNull(), picture)
+        text = view.toPlainText()
+        self.assertIn("35% · 81% of damage · @someone 35%", text)
+        self.assertIn("40% · 100% of damage", text)
+        self.assertIn("uptime · share of damage · who", text)
+        spoken = view.accessibleDescription()
+        self.assertIn("Major Breach, debuff on the boss, 4,818 on average", spoken)
+        self.assertEqual(view.horizontalScrollBar().maximum(), 0)
+
+    def test_the_tables_columns_are_where_they_were_without_the_bars(self):
+        # A picture across the table's columns widened the first of them
+        def columns(view):
+            found = view.document().find("5,948")
+            return view.cursorRect(found).x()
+        entry = self._fight()
+        # A trial's row: six casters, more than the page is wide
+        entry.pen_crit["debuffs"][0]["casters"] = [
+            {"name": f"@someone-{n}", "pct": 35, "via": "Elemental Susceptibility", "value": None}
+            for n in range(6)]
+        _win, window, view = self._open(entry)
+        font = view.font()
+        font.setPointSizeF(5)  # the lines across all columns shorter than the page, in any font
+        view.setFont(font)
+        window.refresh(False)
+        self.assertTrue(self._pictures(view))
+        with_bars = columns(view)
+        with mock.patch("gui.player_window.cap_bars", return_value={}):
+            window.refresh(False)
+        self.assertEqual(self._pictures(view), [])
+        self.assertEqual(with_bars, columns(view))
+
+    def test_tab_reaches_a_source_and_shows_its_words(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        _win, window, view = self._open(self._fight())
+        self._active(window)
+        view.setFocus()
+        said = []
+        for _ in range(5):
+            QTest.keyClick(view, Qt.Key_Tab)
+            said.append(view.current_tooltip.split("</b>")[0])
+        self.assertEqual(said, ["<b>Major Breach", "<b>Own", "<b>Base", "<b>Major Force", "<b>Own"])
+
+    def test_the_bars_follow_the_pages_width(self):
+        _win, window, view = self._open(self._fight())
+        window.resize(window.width(), 400)  # most of the page below the fold
+        _app.processEvents()
+        before = view.cap_bars()["pen"].width
+        # As the reader moves it: setValue would leave the place the first
+        # drawing holds, at the top, to be put back
+        view.verticalScrollBar().setSliderPosition(40)
+        with mock.patch.object(window, "_render", wraps=window._render) as render:
+            window.resize(window.width() + 100, window.height())
+            for _ in range(5):
+                _app.processEvents()
+            self.assertEqual(render.call_count, 1)
+            # A new height alone changes nothing on the page
+            window.resize(window.width(), window.height() - 20)
+            for _ in range(5):
+                _app.processEvents()
+            self.assertEqual(render.call_count, 1)
+        after = view.cap_bars()["pen"].width
+        self.assertAlmostEqual(after, before + 99, delta=4)
+        self.assertEqual(view.horizontalScrollBar().maximum(), 0)
+        self.assertEqual(view.verticalScrollBar().value(), 40)
+
+    def test_the_bars_follow_the_pages_text_size(self):
+        # Ctrl and the mouse wheel zoom the view: its font alone changes
+        _win, window, view = self._open(self._fight())
+        before = view.cap_bars()["pen"]
+        view.zoomIn(4)
+        for _ in range(5):
+            _app.processEvents()
+        after = view.cap_bars()["pen"]
+        self.assertEqual(after.base_pt, view.font().pointSizeF())
+        self.assertGreater(after.base_pt, before.base_pt)
+        with mock.patch.object(window, "_render", wraps=window._render) as render:
+            view.setFont(view.font())
+            for _ in range(5):
+                _app.processEvents()
+            self.assertEqual(render.call_count, 0)
+
+    def test_selected_text_stays_selected_at_a_new_width(self):
+        from PySide6.QtGui import QTextCursor
+        _win, window, view = self._open(self._fight())
+        window.resize(window.width(), 400)
+        _app.processEvents()
+        cursor = view.document().find("Major Breach")
+        cursor.movePosition(QTextCursor.End, QTextCursor.KeepAnchor)
+        view.setTextCursor(cursor)
+        view.verticalScrollBar().setSliderPosition(30)  # as the reader moves it
+        ends, text = (cursor.anchor(), cursor.position()), cursor.selectedText()
+        window.resize(window.width() + 40, window.height())
+        for _ in range(5):
+            _app.processEvents()
+        kept = view.textCursor()
+        self.assertEqual((kept.anchor(), kept.position()), ends)
+        self.assertEqual(kept.selectedText(), text)
+        self.assertEqual(view.verticalScrollBar().value(), 30)
+
+    def test_a_link_tab_reached_keeps_its_frame_at_a_new_width(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        _win, window, view = self._open(self._fight())
+        self._active(window)
+        view.setFocus()
+        QTest.keyClick(view, Qt.Key_Tab)
+        window.resize(window.width() + 40, window.height())
+        for _ in range(5):
+            _app.processEvents()
+        self.assertEqual(view.textCursor().charFormat().anchorHref(), "esolog:source/pen/0")
+        self.assertIsNone(view.selection())  # Tab's link is not text the reader selected
+
+    def test_hidden_names_stay_hidden_in_the_bars(self):
+        from gui.name_mask import NameMask
+        entry = self._fight()
+        _win, window, view = self._open(entry)
+        self.assertIn("@someone", str(view.cap_bars()["pen"].tooltips()))
+        window.refresh(False, names=NameMask.for_entry(entry, True))
+        self.assertNotIn("@someone", str(view.cap_bars()["pen"].tooltips()))
+        self.assertNotIn("@someone", view.accessibleDescription())
+        self.assertNotIn("@someone", view.toHtml())
+
+    def test_no_bar_without_damage_or_on_an_older_entry(self):
+        entry = self._fight()
+        entry.players[0]["pen_crit"].pop("sources")
+        _win, window, view = self._open(entry)
+        self.assertEqual(self._pictures(view), [])
+        self.assertIn("35% · @someone 35%", view.toPlainText())  # as it was
+        self.assertIn("uptime · who", view.toPlainText())
+        entry.players[0]["pen_crit"].update(sources=[], pen_hist=[], crit_hist=[])
+        window.refresh(False)
+        self.assertEqual(self._pictures(view), [])
+        self.assertIn("35% · @someone 35%", view.toPlainText())
+        self.assertIn("no damage of this player's", view.toPlainText())
+
+    def test_the_other_tabs_have_none(self):
+        from gui.player_window import PEN_CRIT_TAB, TAB_KEYS
+        _win, window, _view = self._open(self._fight())
+        for index, key in enumerate(TAB_KEYS):
+            if key != PEN_CRIT_TAB:
+                window.tabs.setCurrentIndex(index)
+                self.assertEqual(window.view(key).cap_bars(), {})
+
+
 class TestSizeAndTeardown(PlayerWindowTestCase):
 
     def test_the_size_its_least_width_and_its_place_saved(self):
