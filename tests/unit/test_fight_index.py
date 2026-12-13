@@ -248,6 +248,51 @@ class TestComparison(unittest.TestCase):
         current.pull["encounter_id"] = "lucent-citadel-twins"
         self.assertEqual([line["start_s"] for line in fi.earlier_kills(self.index, current)], [200])
 
+    def test_older_twin_kills_of_a_client_in_another_language_are_found(self):
+        """A log names its bosses in the client's language, which the
+        English aliases miss: 'Graf Ryelaz' stands in for such a name."""
+        pair = ["Graf Ryelaz", "Zilyesset"]
+        older = [_twin_entry(100 + i, boss) for i, boss in enumerate(pair * 2)]
+        for entry in older:
+            entry.pull["bosses"] = list(pair)
+        chain = _twin_entry(150, "Zilyesset")
+        chain.pull["bosses"] = ["Zilyesset", "Graf Ryelaz", "Xoryn"]
+        unlisted = _twin_entry(160, "Zilyesset")
+        unlisted.pull["encounter_id"] = ""
+        self._add(*older, chain, unlisted)
+        current = _twin_entry(300, "Zilyesset")
+        current.pull.update(bosses=list(pair), encounter_id="lucent-citadel-twins")
+        starts = [100, 101, 102, 103]
+        self.assertEqual([line["start_s"] for line in fi.earlier_kills(self.index, current)], starts)
+        # A pull that saw one twin learns the other's name from the pair's
+        # own lines
+        current.pull["bosses"] = ["Zilyesset"]
+        self.assertEqual(fi.earlier_kills(self.index, current), [])
+        named = _twin_entry(200, "Graf Ryelaz")
+        named.pull.update(bosses=list(pair), encounter_id="lucent-citadel-twins")
+        self._add(named)
+        self.assertEqual([line["start_s"] for line in fi.earlier_kills(self.index, current)],
+                         [*starts, 200])
+
+    def test_an_older_line_read_again_is_written_only_when_its_encounter_changes(self):
+        for boss, encounter_id, written in (
+                ("Xoryn", "", False), ("Zilyesset", "lucent-citadel-twins", False),
+                ("Zilyesset", "", True), ("Graf Ryelaz", "lucent-citadel-twins", True)):
+            with self.subTest(boss=boss, encounter_id=encounter_id):
+                index = fi.FightIndex(self.index.path.with_name(f"{boss}-{encounter_id}.jsonl"))
+                entry = _twin_entry(100, boss)
+                index.add(fi.fight_line(entry))
+                entry.pull["encounter_id"] = encounter_id
+                self.assertEqual(index.add(fi.fight_line(entry)), written)
+
+    def test_a_hand_edited_bosses_field_does_not_stop_the_load(self):
+        line = fi.fight_line(_twin_entry(100))
+        for i, bosses in enumerate(([1], 5, "Zilyesset", {"a": 1}, None, [None, "Count Ryelaz"])):
+            with open(self.index.path, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps({**line, "key": f"k{i}", "bosses": bosses}) + "\n")
+        self.assertEqual(self.index.load(), 6)
+        self.assertEqual(len(self.index.kills("1478", "VETERAN", "Zilyesset", None)), 5)
+
     def test_merged_twin_history_keeps_roster_and_version_narrowing(self):
         strangers = [f"@s{i}" for i in range(12)]
         self._add(_twin_entry(100, roster=strangers, boss_dps=300_000),

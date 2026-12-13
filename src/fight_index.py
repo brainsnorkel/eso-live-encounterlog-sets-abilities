@@ -72,6 +72,12 @@ for an unlisted/ambiguous fight); older lines lacking it use zone-scoped
 member-name aliases. A deliberate non-match must not be reclassified by
 the filtered names alone. The individual boss and observed bosses are
 unchanged, and the last line per fight key still counts once.
+
+The aliases are English, and a log names its bosses in the language of the
+game's client. So a twin pull also looks for older lines under the names
+its own log gives the pair, and the names newer lines of the pair hold
+(FightIndex.kills): without that, such a client's earlier twin kills were
+all lost to the comparison.
 """
 
 from __future__ import annotations
@@ -340,13 +346,25 @@ class FightIndex:
         the pull's other named bosses, so mixed encounters are not twins.
         *encounter_id*: the engine's resolution, including '' for no match;
         None for a legacy query resolved from names."""
-        query = {"zone_id": zone_id, "difficulty": difficulty, "boss": boss, "bosses": bosses}
+        query = {"zone_id": zone_id, "difficulty": difficulty, "boss": boss,
+                 "bosses": list(bosses)}
         if encounter_id is not None:
             query["encounter_id"] = encounter_id
         key = _boss_key(query)
         with self._lock:
             keys = list(self._by_boss.get(key, ()))
             found = [self.lines[k] for k in keys if k in self.lines]
+            encounter = _encounter(key[0], query)
+            if encounter is not None:
+                # Older lines in the language of the game's client, filed
+                # under one twin's name: theirs when they name no boss but
+                # the pair, as this pull and the pair's lines name it
+                names = {name for _monster_id, name in encounter.members}
+                names.update(_names(query), *map(_names, found))
+                found += [line for name in sorted(names)
+                          for k in self._by_boss.get((key[0], key[1], name), ())
+                          if "encounter_id" not in (line := self.lines[k])
+                          and names.issuperset(_names(line))]
         found = [line for line in found if line.get("outcome") == "kill"
                  and not line.get("continues")
                  and (before_s is None or float(line.get("start_s") or 0) < before_s)]
@@ -364,18 +382,30 @@ class FightIndex:
 
 
 def _same(old: dict | None, new: dict) -> bool:
-    """Whether two lines hold the same fight figures (_NOT_COMPARED aside)."""
+    """Whether two lines hold the same fight figures (_NOT_COMPARED aside).
+    A line from before encounter_id is the same when its names give the
+    encounter the new one holds: or every boss fight read again would be
+    written once more for that field alone."""
     if old is None:
         return False
-    keys = (set(old) | set(new)) - _NOT_COMPARED
-    return all(old.get(key) == new.get(key) for key in keys)
+    keys = (set(old) | set(new)) - _NOT_COMPARED - {"encounter_id"}
+    return (all(old.get(key) == new.get(key) for key in keys)
+            and _encounter(str(old.get("zone_id") or ""), old)
+            == _encounter(str(new.get("zone_id") or ""), new))
+
+
+def _names(record: dict) -> set[str]:
+    """The bosses a line or a query names. The file can be edited by hand,
+    so a 'bosses' that is no list is passed over."""
+    bosses = record.get("bosses")
+    return {str(name) for name in (record.get("boss"),
+                                   *(bosses if isinstance(bosses, list) else ())) if name}
 
 
 def _encounter(zone_id: str, record: dict) -> boss_encounters.BossEncounter | None:
     if "encounter_id" in record:
         return boss_encounters.from_key(zone_id, str(record.get("encounter_id") or ""))
-    return boss_encounters.from_names(
-        zone_id, [str(record.get("boss") or ""), *(record.get("bosses") or ())])
+    return boss_encounters.from_names(zone_id, _names(record))
 
 
 def _boss_key(line: dict) -> tuple:

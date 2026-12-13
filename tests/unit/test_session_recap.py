@@ -159,7 +159,7 @@ class TestRecap(unittest.TestCase):
                                  zone="Lucent Citadel", zone_id="1478"))
         self.assertIn(f"{title}: kill in 1 pull", sr.recap_text(fights[:1]))
         self.assertIn(f"{title}: 1 pull, wipe, Zilyesset 54%", sr.recap_text(fights[1:2]))
-        self.assertIn(f"{title}: 2 pulls, best 40%", sr.recap_text(fights[1:]))
+        self.assertIn(f"{title}: 2 pulls, best Count Ryelaz 40%", sr.recap_text(fights[1:]))
 
     def test_blocks_apart(self):
         night = self._night()

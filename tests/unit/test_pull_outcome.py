@@ -471,6 +471,19 @@ class TestTexts(unittest.TestCase):
                     self.assertEqual(po.outcome_text(pull, title), f"Wipe, {boss} 54%")
                     self.assertEqual(po.outcome_text(pull), f"Wipe, {boss} 54%")
 
+    def test_a_twin_kill_names_its_boss_when_the_other_was_last_seen_alive(self):
+        title = "Count Ryelaz and Zilyesset"
+        facts = {"encounter_id": "lucent-citadel-twins", "zone": "1478|VETERAN"}
+        for other, expected in ((7.2, "Kill (Zilyesset)"), (2.0, "Kill"), (0.0, "Kill"),
+                                (None, "Kill")):
+            with self.subTest(other=other):
+                pull = _pull(po.KILL, boss="Zilyesset", **facts)
+                # Its own health says nothing: a twin that got up again and
+                # died unseen had 27.5% in one real kill
+                pull["health"] = {"Zilyesset": [100.0, 27.5], "Count Ryelaz": [100.0, other]}
+                self.assertEqual(po.outcome_text(pull, title), expected)
+                self.assertEqual(po.outcome_text(pull), expected)
+
     def test_a_late_end_trial_is_a_kill(self):
         pull = _pull(dead_at_end=list("abcdef"))
         self.assertEqual(pull["outcome"], po.WIPE)
@@ -497,6 +510,23 @@ class TestRuns(unittest.TestCase):
         self.assertFalse(a.pull["cut"])
         b.pull["zone"] = "1478|NORMAL"
         self.assertEqual(po.runs([a, b]), [[[a]], [[b]]])
+
+    def test_one_mixed_pull_does_not_rename_a_run_of_twins(self):
+        facts = {"zone": "1478|VETERAN"}
+        twins = {**facts, "encounter_id": "lucent-citadel-twins"}
+        wipes = [_Entry(_pull(po.WIPE, health, boss=boss, start_s=i * 200.0, **twins))
+                 for i, (boss, health) in enumerate((("Zilyesset", 54.0), ("Count Ryelaz", 40.0)))]
+        mixed = [_Entry(_pull(po.WIPE, 60.0, boss="Zilyesset", start_s=s, encounter_id="",
+                              bosses=["Zilyesset", "Count Ryelaz", "Xoryn"], **facts))
+                 for s in (600.0, 800.0, 1000.0)]
+        for first in (wipes + mixed[:1], mixed[:1] + wipes, wipes + mixed[:2]):
+            run, = po.runs(first)
+            self.assertEqual(po.run_name(run), "Count Ryelaz and Zilyesset")
+            self.assertIn("best Count Ryelaz 40%", po.run_summary(run))
+        # Most of its pulls another fight's: named and written as before
+        run, = po.runs(wipes[:1] + mixed)
+        self.assertEqual(po.run_name(run), "Zilyesset")
+        self.assertIn("best 54%", po.run_summary(run))
 
     def test_pulls_join_a_cut_fight_and_runs_end_at_a_kill(self):
         a = _Entry(_pull(po.UNSEEN, 63.0, end_s=100.0))

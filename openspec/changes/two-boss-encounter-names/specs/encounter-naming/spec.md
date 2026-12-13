@@ -34,6 +34,10 @@ The system MUST retain the actual pull boss and that unit's health, death state,
 - **WHEN** a configured encounter member is the pull boss and the fight title is the combined encounter name
 - **THEN** the kill text does not append that member as a conflicting boss name
 
+#### Scenario: A kill with the other member last seen alive names the one that died
+- **WHEN** a configured encounter's pull reads as a kill and another member was last seen above the health that reads as a kill
+- **THEN** the kill text names the pull boss, so that the combined title does not claim both members died
+
 #### Scenario: Wipe health remains attributable to the measured boss
 - **WHEN** a configured encounter ends in a wipe and the displayed health belongs to one member
 - **THEN** the text identifies that member when needed to disambiguate its health value
@@ -58,6 +62,14 @@ The system MUST treat pulls identified as the same configured encounter as one r
 - **WHEN** a run of a configured encounter has pulls led by either member
 - **THEN** its summary and session recap use the configured name and member order rather than selecting names by pull frequency
 
+#### Scenario: One mixed pull does not rename a run
+- **WHEN** at least half of a run's pulls are of the configured encounter and another pull of it also damaged an unrelated boss
+- **THEN** the run keeps the configured name
+
+#### Scenario: A run's best health names its member
+- **WHEN** a configured encounter's run is summarised by its lowest boss health
+- **THEN** the summary names the member that health belongs to
+
 ### Requirement: Combine legacy kill history by encounter
 
 The system MUST include eligible historical kills filed under either configured member when showing a configured encounter's kill comparisons and player history. Each fight MUST be counted at most once. Zone, difficulty, before-time, roster, game-version, and continued-tail eligibility MUST remain unchanged.
@@ -65,6 +77,10 @@ The system MUST include eligible historical kills filed under either configured 
 #### Scenario: Legacy member names contribute to one encounter history
 - **WHEN** an encounter comparison is requested and earlier indexed kills are filed under either member's legacy name
 - **THEN** all eligible kills for that configured encounter are included in the comparison
+
+#### Scenario: Legacy names in another client language contribute too
+- **WHEN** a configured encounter's pull names its members in a language the aliases do not cover, and earlier kills name only those members
+- **THEN** those kills are included in the comparison
 
 #### Scenario: Current and future fights are not included as earlier kills
 - **WHEN** an encounter comparison is requested for a fight at a given start time

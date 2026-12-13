@@ -6,6 +6,24 @@ another named boss makes the fight ambiguous and keeps the old title.
 Legacy history rows lack monster ids, so explicit, zone-scoped member names
 identify their encounter without rewriting the stored individual boss.
 This is naming only: no member's damage, health or death is inferred.
+
+Why a name of their own: the title was the boss that took more damage,
+which is close to a coin toss. Of the maintainer's fights with both twins
+over the pull's 10% line, Lucent Citadel's 64 were titled Zilyesset 38
+times and Count Ryelaz 26, and one night of 22 Maw of Lorkhaj pulls read
+Vashai on 10 rows and S'kinrai on 12. Their veteran kills were filed 24 and
+17, and 4 and 2.
+
+Why a list and not a rule: joining whatever bosses a pull names would also
+join chain pulls of separate bosses, a boss with its next phase and a boss
+with its helpers. Over 430 split logs (10,468 fights), 435 fights in 49 sets
+of names had two or more bosses over the 10% line. Equal maximum health
+finds every pair of twins, and trios, arena waves and others with them.
+
+The monster ids are the logs' own: each twin kept one id in every log read,
+50 splits of the two trials, veteran only. With this list the replay of
+435 logs (9,986 fights) titled 98 fights after a pair, all of them fights
+one twin had named before, and changed no other title.
 """
 
 from collections.abc import Iterable
