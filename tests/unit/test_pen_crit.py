@@ -590,6 +590,71 @@ class TestSources(unittest.TestCase):
                 self.assertEqual(self._fields(tracker, buckets)["sources"], [])
 
 
+class TestCapBar(unittest.TestCase):
+    """The figures of a section's bar against its cap (issue #367)."""
+
+    def setUp(self):
+        self.player = {
+            "rows": [pen_crit._row("The Lover", "Mundus boon", "mundus", [4000, 4000]),
+                     pen_crit._row("Sharpened", "Weapon trait", "trait", [0, 1638]),
+                     pen_crit._row("Dismember", "Grave Lord passive", "passive", [3271, 3271], when="while"),
+                     pen_crit._row("Hemorrhage", "Assassination passive", "passive", None, [10, 10])],
+            "static_pen": [4000, 5638], "static_crit": [10.0, 10.0], "crit_cap": 125,
+            "buffs": [{"name": "Major Force", "crit": 20, "uptime_pct": 60},
+                      {"name": "Exploitation", "pen": 2974, "uptime_pct": 35}],
+            "pen_hist": [[0, 2.0, 25], [8922, 2.0, 75]], "crit_hist": [[20, 100]], "damage": 100,
+            "sources": [
+                {"name": "Major Force", "on": "player", "pen": 0.0, "crit": 20.0, "damage_pct": 100},
+                {"name": "Exploitation", "on": "player", "pen": 2230.5, "crit": 0.0, "damage_pct": 75},
+                {"name": "Major Breach", "on": "target", "pen": 4461.0, "crit": 0.0, "damage_pct": 75},
+                {"name": "Minor Breach", "on": "target", "pen": 0.2, "crit": 0.0, "damage_pct": 0}]}
+        self.group = {"on": "boss", "cap": 18200, "instanced": True, "debuffs": [
+            {"name": "Major Breach", "pen": 5948, "crit": 0, "uptime_pct": 50,
+             "casters": [{"name": "@two", "pct": 50, "via": "", "value": None}]},
+            {"name": "Minor Breach", "pen": 2974, "crit": 0, "uptime_pct": 4, "casters": []}]}
+
+    def _bar(self, stat, options=None):
+        totals = pen_crit.player_totals(self.player, self.group, options)
+        return pen_crit.cap_bar(self.player, self.group, totals, stat)
+
+    def test_the_segments_are_own_then_the_buffs_then_the_targets_debuffs(self):
+        bar = self._bar("pen")
+        self.assertEqual([(s["name"], s["group"], s["value"]) for s in bar["segments"]],
+                         [("Own", "own", 4000), ("Exploitation", "buff", 2230.5),
+                          ("Major Breach", "debuff", 4461.0)])  # 0.2 of Minor Breach is nothing to draw
+        self.assertEqual(bar["segments"][1]["full"], 2974)
+        self.assertEqual(bar["segments"][1]["uptime_pct"], 35)
+        self.assertEqual(bar["segments"][1]["damage_pct"], 75)
+        self.assertEqual(bar["segments"][2]["casters"], self.group["debuffs"][0]["casters"])
+        self.assertEqual((bar["cap"], round(bar["average"], 1)), (18200, 10691.5))
+        self.assertAlmostEqual(sum(s["value"] for s in bar["segments"]), bar["average"], delta=1)
+
+    def test_own_lists_the_front_bars_rows_and_the_assumed_ones(self):
+        own = self._bar("pen", {"piercing": True, "force_of_nature": True,
+                                "force_of_nature_per_effect": 660})["segments"][0]
+        # Not the back bar's Sharpened, nor what a condition gives
+        self.assertEqual(own["parts"], [("The Lover", 4000), ("Piercing", 700), ("Force of Nature", 1320.0)])
+        self.assertEqual(own["value"], 4000 + 700 + 1320)
+
+    def test_critical_damage_starts_at_every_characters_base(self):
+        bar = self._bar("crit")
+        self.assertEqual([(s["name"], s["group"], s["value"]) for s in bar["segments"]],
+                         [("Base", "base", 50), ("Own", "own", 10.0), ("Major Force", "buff", 20.0)])
+        self.assertEqual((bar["cap"], bar["effective"], bar["average"]), (125, 80, 80))
+
+    def test_a_player_with_nothing_of_their_own_has_no_own_segment(self):
+        self.player["static_crit"] = [0.0, 0.0]
+        self.assertEqual([s["group"] for s in self._bar("crit")["segments"]], ["base", "buff"])
+
+    def test_no_bar_without_damage_or_on_an_entry_from_before_it(self):
+        sources = self.player.pop("sources")
+        self.assertIsNone(self._bar("pen"))
+        self.player.update(sources=sources, pen_hist=[], crit_hist=[])
+        self.assertIsNone(self._bar("pen"))
+        self.assertIsNone(self._bar("crit"))
+        self.assertIsNone(pen_crit.cap_bar(None, None, None, "pen"))
+
+
 class TestZones(unittest.TestCase):
     """The zone's kind and the armour it gives a target (issue #55)."""
 

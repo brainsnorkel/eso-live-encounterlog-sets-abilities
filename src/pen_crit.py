@@ -1548,6 +1548,54 @@ def player_totals(player_pc: dict | None, fight_pc: dict | None,
             "pen": pen, "crit": crit}
 
 
+# A source that gave less than this on average would be drawn as nothing:
+# half of the last digit the tab writes
+CAP_BAR_LEAST = {"pen": 0.5, "crit": 0.05}
+
+
+def cap_bar(player_pc: dict | None, fight_pc: dict | None, totals: dict | None, stat: str) -> dict | None:
+    """The figures of one section's bar against its cap (issue #367),
+    *stat* 'pen' or 'crit' and *totals* player_totals' of the same player:
+    {'segments', 'cap', 'effective', 'average'}, None without damage to
+    weigh by or on an entry built before the sources were kept.
+
+    The segments run from zero to the average: every character's base
+    (critical damage alone), the player's own part on the front bar, which
+    the effective figure is computed on, with Force of Nature's average in
+    it, the buffs on the player, then the target's debuffs. Each is {'name',
+    'group' ('base', 'own', 'buff' or 'debuff'), 'value'}; a buff's or a
+    debuff's has 'full' (what it gives while up), 'uptime_pct',
+    'damage_pct', 'via' and 'casters' too, and the own part 'parts', its
+    rows as (name, value)."""
+    data, group = player_pc or {}, fight_pc or {}
+    if not totals or not totals[stat].get("damage") or data.get("sources") is None:
+        return None
+    segments = []
+    if stat == "crit":
+        segments.append({"name": "Base", "group": "base", "value": CRIT_BASE})
+    parts = [(row["name"], row[stat][FRONT]) for row in list(data.get("rows") or []) + totals["assumed"]
+             if row.get(stat) and row[stat][FRONT] and not row.get("when") and not row.get("measured")]
+    own = totals["static_" + stat][FRONT]
+    status = totals["per_status"] * (totals["pen"].get("status") or 0.0) if stat == "pen" else 0.0
+    if status:
+        parts.append(("Force of Nature", status))
+        own += status
+    if own:
+        segments.append({"name": "Own", "group": "own", "value": own, "parts": parts})
+    for on, kind, rows in (("player", "buff", data.get("buffs")), ("target", "debuff", group.get("debuffs"))):
+        by_name = {row["name"]: row for row in rows or []}
+        for source in data["sources"]:
+            row = by_name.get(source["name"])
+            if source["on"] != on or row is None or source[stat] < CAP_BAR_LEAST[stat]:
+                continue
+            segments.append({"name": source["name"], "group": kind, "value": source[stat],
+                             "full": row.get(stat), "uptime_pct": row.get("uptime_pct") or 0,
+                             "damage_pct": source["damage_pct"], "via": row.get("via") or "",
+                             "casters": row.get("casters") or []})
+    return {"segments": segments, "cap": totals["cap" if stat == "pen" else "crit_cap"],
+            "effective": totals[stat]["effective"], "average": totals[stat]["average"]}
+
+
 def cap_shares(player_pc: dict | None, fight_pc: dict | None, options: dict | None) -> dict | None:
     """The figures a player's row shows: how much of each cap their effective
     penetration and critical damage reached over this fight's damage, as
