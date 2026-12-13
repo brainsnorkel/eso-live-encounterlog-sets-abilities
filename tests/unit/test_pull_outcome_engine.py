@@ -45,24 +45,100 @@ def _boss_died(ts):
             f"1,{_PLAYER},70,{_boss(0)}")
 
 
+def _enemy(unit_id, monster_id, name):
+    return (f'2500,UNIT_ADDED,{unit_id},MONSTER,F,0,{monster_id},T,0,0,'
+            f'"{name}","",0,50,160,0,HOSTILE,F')
+
+
 class TestPullFromTheEngine(unittest.TestCase):
 
-    def _run(self, lines):
+    def _run(self, lines, zone_id="1196", zone_name="Kyne's Aegis", bosses=None):
         analyzer = ESOLogAnalyzer()
         analyzer.fight_history = FightHistory()
         base = [
             f'5,BEGIN_LOG,{EPOCH},15,"NA Megaserver","en","eso.live.12.1"',
-            '1000,ZONE_CHANGED,1196,"Kyne\'s Aegis",VETERAN',
+            f'1000,ZONE_CHANGED,{zone_id},"{zone_name}",VETERAN',
             '2000,UNIT_ADDED,1,PLAYER,T,1,0,F,117,7,"Beam Hal","@me",17085246191555785013,50,3084,0,PLAYER_ALLY,T',
             '2000,UNIT_ADDED,2,PLAYER,F,2,0,F,6,1,"Templar Friend","@templar",1708524619155578000,50,787,0,PLAYER_ALLY,T',
             '2000,UNIT_ADDED,3,PLAYER,F,3,0,F,4,1,"Warden Friend","@warden",1708524619155578001,50,900,0,PLAYER_ALLY,T',
-            '2500,UNIT_ADDED,70,MONSTER,F,0,105634,T,0,0,"Lord Falgravn","",0,50,160,0,HOSTILE,F',
         ]
+        base += bosses if bosses is not None else [_enemy(70, 105634, "Lord Falgravn")]
         for line in base + lines:
             entry = analyzer.log_parser.parse_line(line)
             if entry is not None:
                 analyzer.process_log_entry(entry)
         return analyzer.fight_history.fights
+
+    def test_twin_titles_ignore_damage_and_unit_order(self):
+        pairs = [
+            ("1478", "Lucent Citadel", ("121166", "Count Ryelaz"), ("121469", "Zilyesset")),
+            ("725", "Maw of Lorkhaj", ("60374", "Vashai"), ("60375", "S'kinrai")),
+        ]
+        for zone_id, zone, first, second in pairs:
+            for damage in ((1000, 500), (500, 1000), (1000, 1000)):
+                for reverse in (False, True):
+                    with self.subTest(zone=zone, damage=damage, reverse=reverse):
+                        bosses = [_enemy(70, *first), _enemy(71, *second)]
+                        if reverse:
+                            bosses.reverse()
+                        fight = self._run([
+                            '10000,BEGIN_COMBAT',
+                            _hit(11000, 1, BOSS_MAX // 2, damage[0]),
+                            _hit(12000, 1, BOSS_MAX // 2, damage[1], boss=71),
+                            '20000,END_COMBAT'], zone_id, zone, bosses)[0]
+                        self.assertEqual(fight.boss_name, f"{first[1]} and {second[1]}")
+                        main = second if damage[1] > damage[0] or (
+                            damage[1] == damage[0] and reverse) else first
+                        self.assertEqual(fight.pull["boss"], main[1])
+                        self.assertEqual(fight.pull["outcome"], "left")
+                        self.assertAlmostEqual(fight.pull["health_left"], 50.0, places=1)
+
+    def test_one_twin_identifies_the_pair_without_inventing_partner_health(self):
+        for member, partner in ((("121166", "Count Ryelaz"), ("121469", "Zilyesset")),
+                                (("121469", "Zilyesset"), ("121166", "Count Ryelaz"))):
+            for partner_hit in (0, 25):
+                with self.subTest(member=member[1], partner_hit=partner_hit):
+                    bosses = [_enemy(70, *member)]
+                    lines = ['10000,BEGIN_COMBAT', _hit(11000, 1, BOSS_MAX // 2, 975)]
+                    if partner_hit:
+                        bosses.append(_enemy(71, *partner))
+                        lines.append(_hit(12000, 1, BOSS_MAX * 9 // 10, partner_hit, boss=71))
+                    lines += [_died(13000, 2), _died(14000, 3), '20000,END_COMBAT']
+                    fight = self._run(lines, "1478", "Lucent Citadel", bosses)[0]
+                    self.assertEqual(fight.boss_name, "Count Ryelaz and Zilyesset")
+                    self.assertEqual(fight.pull["bosses"], [member[1]])
+                    self.assertEqual(set(fight.pull["health"]), {member[1]})
+                    self.assertEqual(fight.pull["outcome"], "wipe")
+                    # The same log without a recognized ID has identical combat facts.
+                    plain = self._run(lines, "1478", "Lucent Citadel",
+                                      [line.replace(member[0], "999999") for line in bosses])[0]
+                    self.assertEqual({k: v for k, v in fight.pull.items() if k != "encounter_id"},
+                                     {k: v for k, v in plain.pull.items() if k != "encounter_id"})
+                    self.assertEqual(plain.pull["encounter_id"], "")
+                    for field in ("group_dps", "group_boss_dps", "duration_s", "time_dead"):
+                        self.assertEqual(getattr(fight, field), getattr(plain, field))
+
+    def test_unknown_ids_other_zones_and_chain_pulls_keep_the_old_title(self):
+        cases = [
+            ("725", [_enemy(70, "121469", "Zilyesset")], []),
+            ("1478", [_enemy(70, "999999", "Zilyesset")], []),
+            ("1478", [_enemy(70, "121469", "Zilyesset"), _enemy(71, "999999", "Another Boss")],
+             [_hit(12000, 1, BOSS_MAX // 2, 25, boss=71)]),
+        ]
+        for zone, bosses, extra in cases:
+            with self.subTest(zone=zone, bosses=bosses):
+                fight = self._run(['10000,BEGIN_COMBAT', _hit(11000, 1, BOSS_MAX // 2, 975),
+                                   *extra, '20000,END_COMBAT'], zone, "Test Zone", bosses)[0]
+                self.assertEqual(fight.boss_name, "Zilyesset")
+                self.assertEqual(fight.pull["encounter_id"], "")
+
+    def test_an_undamaged_twin_in_the_session_does_not_name_the_fight(self):
+        fight = self._run([
+            '10000,BEGIN_COMBAT', _hit(11000, 1, BOSS_MAX // 2, boss=71),
+            '20000,END_COMBAT'], "1478", "Lucent Citadel",
+            [_enemy(70, "121469", "Zilyesset"), _enemy(71, "999999", "Another Boss")])[0]
+        self.assertEqual(fight.boss_name, "Another Boss")
+        self.assertEqual(fight.pull["encounter_id"], "")
 
     def test_the_boss_dying_is_a_kill(self):
         fights = self._run([

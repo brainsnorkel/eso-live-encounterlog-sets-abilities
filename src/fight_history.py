@@ -121,7 +121,9 @@ class FightHistoryEntry:
         # revive, issue #223), local_dead_at_end, start_s and end_s (Unix
         # seconds, None without the log's start), zone and continues (it
         # carries on the last pull). None in a fight without a named boss
-        # the players damaged
+        # the players damaged. New pulls carry encounter_id: a known pair's
+        # key, or "" for no match (boss_encounters). Legacy pulls omit it;
+        # boss and health still name the individual unit
         self.pull = None
         # Each player's time dead in the fight: unit id -> milliseconds,
         # for a player who was down at some point (pull_outcome.TimeDead)

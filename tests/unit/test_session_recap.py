@@ -147,6 +147,22 @@ class TestRecap(unittest.TestCase):
                                      _pull("wipe", 62.4, "Lord Falgravn", 0.0, 100.0))])
         self.assertIn("Lord Falgravn: 1 pull, wipe 62%, no deaths", text)
 
+    def test_twin_names_match_for_a_single_kill_and_alternating_wipes(self):
+        title = "Count Ryelaz and Zilyesset"
+        fights = []
+        for i, (boss, outcome, health) in enumerate((
+                ("Count Ryelaz", "kill", 0), ("Zilyesset", "wipe", 54),
+                ("Count Ryelaz", "wipe", 40))):
+            pull = _pull(outcome, health, boss, i * 200, i * 200 + 100)
+            pull.update(zone="1478|VETERAN", encounter_id="lucent-citadel-twins")
+            fights.append(_fight(title, f"2026-10-31 21:0{i}:00", 100, pull,
+                                 zone="Lucent Citadel", zone_id="1478"))
+        self.assertIn(f"{title}: kill in 1 pull", sr.recap_text(fights[:1]))
+        fights[0].pull["health"] = {"Count Ryelaz": [100.0, 0.0], "Zilyesset": [100.0, 9.6]}
+        self.assertIn(f"{title}: kill (Count Ryelaz) in 1 pull", sr.recap_text(fights[:1]))
+        self.assertIn(f"{title}: 1 pull, wipe, Zilyesset 54%", sr.recap_text(fights[1:2]))
+        self.assertIn(f"{title}: 2 pulls, best Count Ryelaz 40%", sr.recap_text(fights[1:]))
+
     def test_blocks_apart(self):
         night = self._night()
         night.append(_fight("Lokkestiiz", "2026-10-31 22:00:00", 200.0,

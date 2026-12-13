@@ -456,6 +456,39 @@ class TestTexts(unittest.TestCase):
         self.assertEqual(po.mmss(98.9), "1:38")
         self.assertEqual(po.at_clock(102_500), "1:42")
 
+    def test_twin_kills_name_the_encounter_but_wipe_health_names_the_member(self):
+        for key, zone, names in (
+                ("lucent-citadel-twins", "1478", ("Count Ryelaz", "Zilyesset")),
+                ("maw-of-lorkhaj-twins", "725", ("Vashai", "S'kinrai"))):
+            for boss in names:
+                with self.subTest(boss=boss):
+                    title = " and ".join(names)
+                    pull = _pull(po.KILL, boss=boss, encounter_id=key, zone=f"{zone}|VETERAN")
+                    self.assertEqual(po.outcome_text(pull, title), "Kill")
+                    self.assertEqual(po.outcome_text(pull), "Kill")
+                    self.assertEqual(po.outcome_text(pull, "Another title"), f"Kill ({boss})")
+                    pull.update(outcome=po.WIPE, health_left=54.0)
+                    self.assertEqual(po.outcome_text(pull, title), f"Wipe, {boss} 54%")
+                    self.assertEqual(po.outcome_text(pull), f"Wipe, {boss} 54%")
+
+    def test_a_twin_kill_names_its_boss_when_the_other_was_last_seen_alive(self):
+        title = "Count Ryelaz and Zilyesset"
+        facts = {"encounter_id": "lucent-citadel-twins", "zone": "1478|VETERAN"}
+        for other, expected in ((7.2, "Kill (Zilyesset)"), (2.7, "Kill (Zilyesset)"),
+                                (2.0, "Kill"), (0.0, "Kill"), (None, "Kill")):
+            with self.subTest(other=other):
+                pull = _pull(po.KILL, boss="Zilyesset", **facts)
+                # Its own health says nothing: a twin that got up again and
+                # died unseen had 27.5% in one real kill
+                pull["health"] = {"Zilyesset": [100.0, 27.5], "Count Ryelaz": [100.0, other]}
+                self.assertEqual(po.outcome_text(pull, title), expected)
+                self.assertEqual(po.outcome_text(pull), expected)
+                wipe = _pull(po.WIPE, 54.0, boss="Count Ryelaz", **facts)
+                run, = po.runs([_Entry(wipe), _Entry({**pull, "start_s": 200.0, "end_s": 300.0})])
+                self.assertEqual(po.run_summary(run).split(", ")[:2], [
+                    f"{title}: 2 pulls", "Zilyesset killed on pull 2" if "(" in expected
+                    else "killed on pull 2"])
+
     def test_a_late_end_trial_is_a_kill(self):
         pull = _pull(dead_at_end=list("abcdef"))
         self.assertEqual(pull["outcome"], po.WIPE)
@@ -464,6 +497,41 @@ class TestTexts(unittest.TestCase):
 
 
 class TestRuns(unittest.TestCase):
+
+    def test_known_twins_share_a_run_without_sharing_filtered_names(self):
+        facts = {"zone": "1478|VETERAN", "encounter_id": "lucent-citadel-twins"}
+        a = _Entry(_pull(po.UNSEEN, 63.0, boss="Count Ryelaz", end_s=100.0, **facts))
+        b = _Entry(_pull(po.WIPE, 40.0, boss="Zilyesset", start_s=112.0, end_s=200.0, **facts))
+        c = _Entry(_pull(po.KILL, 0.0, boss="Zilyesset", start_s=300.0, **facts))
+        d = _Entry(_pull(po.WIPE, 90.0, boss="Count Ryelaz", start_s=500.0, **facts))
+        self.assertFalse(po.continues(a.pull, b.pull))
+        self.assertEqual(po.pulls([a, b]), [[a], [b]])
+        runs = po.runs([a, b, c, d])
+        self.assertEqual(runs, [[[a], [b], [c]], [[d]]])
+        for run in runs:
+            self.assertEqual(po.run_name(run), "Count Ryelaz and Zilyesset")
+        po.mark_context([a, b])
+        self.assertFalse(a.pull["went_on"])
+        self.assertFalse(a.pull["cut"])
+        b.pull["zone"] = "1478|NORMAL"
+        self.assertEqual(po.runs([a, b]), [[[a]], [[b]]])
+
+    def test_one_mixed_pull_does_not_rename_a_run_of_twins(self):
+        facts = {"zone": "1478|VETERAN"}
+        twins = {**facts, "encounter_id": "lucent-citadel-twins"}
+        wipes = [_Entry(_pull(po.WIPE, health, boss=boss, start_s=i * 200.0, **twins))
+                 for i, (boss, health) in enumerate((("Zilyesset", 54.0), ("Count Ryelaz", 40.0)))]
+        mixed = [_Entry(_pull(po.WIPE, 60.0, boss="Zilyesset", start_s=s, encounter_id="",
+                              bosses=["Zilyesset", "Count Ryelaz", "Xoryn"], **facts))
+                 for s in (600.0, 800.0, 1000.0)]
+        for first in (wipes + mixed[:1], mixed[:1] + wipes, wipes + mixed[:2]):
+            run, = po.runs(first)
+            self.assertEqual(po.run_name(run), "Count Ryelaz and Zilyesset")
+            self.assertIn("best Count Ryelaz 40%", po.run_summary(run))
+        # Most of its pulls another fight's: named and written as before
+        run, = po.runs(wipes[:1] + mixed)
+        self.assertEqual(po.run_name(run), "Zilyesset")
+        self.assertIn("best 54%", po.run_summary(run))
 
     def test_pulls_join_a_cut_fight_and_runs_end_at_a_kill(self):
         a = _Entry(_pull(po.UNSEEN, 63.0, end_s=100.0))

@@ -1,0 +1,90 @@
+"""Stable names for known multi-boss encounters (issue #354).
+
+The engine resolves the named bosses damaged in this fight by monster id,
+before the pull's damage-share filter. One member identifies its pair;
+another named boss makes the fight ambiguous and keeps the old title.
+Legacy history rows lack monster ids, so explicit, zone-scoped member names
+identify their encounter without rewriting the stored individual boss.
+This is naming only: no member's damage, health or death is inferred.
+
+Why a name of their own: the title was the boss that took more damage,
+which is close to a coin toss. Of the maintainer's fights with both twins
+over the pull's 10% line, Lucent Citadel's 64 were titled Zilyesset 38
+times and Count Ryelaz 26, and one night of 22 Maw of Lorkhaj pulls read
+Vashai on 10 rows and S'kinrai on 12. Their veteran kills were filed 24 and
+17, and 4 and 2.
+
+Why a list and not a rule: joining whatever bosses a pull names would also
+join chain pulls of separate bosses, a boss with its next phase and a boss
+with its helpers. Over 430 split logs (10,468 fights), 435 fights in 49 sets
+of names had two or more bosses over the 10% line. Equal maximum health
+finds every pair of twins, and trios, arena waves and others with them.
+
+The monster ids are the logs' own: each twin kept one id in every log read,
+50 splits of the two trials, veteran only. With this list the replay of
+435 logs (9,986 fights) titled 98 fights after a pair, all of them fights
+one twin had named before, and changed no other title.
+"""
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class BossEncounter:
+    key: str
+    zone_id: str
+    members: tuple[tuple[str, str], ...]
+
+    @property
+    def name(self) -> str:
+        return " and ".join(name for _monster_id, name in self.members)
+
+
+ENCOUNTERS = (
+    BossEncounter("lucent-citadel-twins", "1478",
+                  (("121166", "Count Ryelaz"), ("121469", "Zilyesset"))),
+    BossEncounter("maw-of-lorkhaj-twins", "725",
+                  (("60374", "Vashai"), ("60375", "S'kinrai"))),
+)
+
+
+def in_zone(zone_id: str) -> bool:
+    """Whether the list has an encounter of the zone."""
+    return any(encounter.zone_id == zone_id for encounter in ENCOUNTERS)
+
+
+def from_monsters(zone_id: str, monster_ids: Iterable[str]) -> BossEncounter | None:
+    """The encounter of all the fight's named, damaged bosses, or None."""
+    seen = set(monster_ids)
+    if seen:
+        for encounter in ENCOUNTERS:
+            if encounter.zone_id == zone_id and seen <= {mid for mid, _ in encounter.members}:
+                return encounter
+    return None
+
+
+def from_names(zone_id: str, names: Iterable[str]) -> BossEncounter | None:
+    """Resolve legacy history names; mixed encounters keep their old key."""
+    seen = {name.casefold() for name in names if name}
+    if seen:
+        for encounter in ENCOUNTERS:
+            if encounter.zone_id == zone_id and seen <= {
+                    name.casefold() for _, name in encounter.members}:
+                return encounter
+    return None
+
+
+def from_key(zone_id: str, key: str) -> BossEncounter | None:
+    for encounter in ENCOUNTERS:
+        if encounter.key == key and encounter.zone_id == zone_id:
+            return encounter
+    return None
+
+
+def from_pull(pull: dict | None) -> BossEncounter | None:
+    """The engine-resolved identity, never inferred from a live pull's names."""
+    if not pull:
+        return None
+    return from_key(str(pull.get("zone") or "").partition("|")[0],
+                    str(pull.get("encounter_id") or ""))
