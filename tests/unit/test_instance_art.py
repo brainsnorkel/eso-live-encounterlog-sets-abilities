@@ -399,7 +399,8 @@ class TestHeaderRows(ArtTestCase):
         self.assertEqual([lst.item(row).data(ZONE_ROLE) for row in headers],
                          [SUNSPIRE, CRAGLORN, KYNES_AEGIS])
         self.assertIsNone(lst.item(headers[0] + 1).data(ZONE_ROLE))  # a fight row has none
-        self.assertEqual(lst.item(headers[0]).text(), "Sunspire · Veteran")  # the item is as it was
+        self.assertEqual(lst.item(headers[0]).text(),
+                         "Sunspire · Veteran · 21 Oct")  # the item keeps its date
 
     def test_a_header_with_art_is_taller_and_one_without_is_as_before(self):
         from PySide6.QtGui import QFontMetrics

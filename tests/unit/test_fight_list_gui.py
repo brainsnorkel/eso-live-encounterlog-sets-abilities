@@ -129,15 +129,237 @@ class TestFightList(unittest.TestCase):
         rows = self._rows()
         self.assertEqual([kind for kind, _ in rows], [
             'header', 'fight', 'fight', 'result', 'header', 'fight', 'header', 'fight'])
-        self.assertEqual(rows[0][1], 'Sunspire · Veteran')
+        self.assertEqual(rows[0][1], 'Sunspire · Veteran · 21 Oct')
         self.assertEqual(rows[3][1], '✓ Sunspire vet · Vitality 35/36 · 253,117 · 22:31')
-        self.assertEqual(rows[6][1], 'Craglorn')
+        self.assertEqual(rows[6][1], 'Craglorn · 21 Oct')
         # The header names the zone, so the fight rows do not
         self.assertTrue(rows[1][1].startswith('Lokkestiiz · 1:40 · 150.0k gdps · '))
         for kind, text in rows:
             if kind == 'fight':
                 self.assertNotIn('Sunspire', text)
                 self.assertNotIn('Craglorn', text)
+
+    def test_dates_are_compact_until_a_block_crosses_midnight(self):
+        from gui.fight_list import ENTRY_ROLE
+
+        one = _entry('Lokkestiiz')
+        one.timestamp = '2026-10-11 23:40:00'
+        two = _entry('Nahviintaas')
+        two.timestamp = '2026-10-12 00:01:00'
+        self.list.set_fights([one])
+        self.assertEqual(self.list.item(0).text(), 'Sunspire · Veteran · 11 Oct')
+        delegate = self.list.itemDelegate()
+        item = self.list.fight_item(0)
+        parts = delegate._fight_parts(self.list.indexFromItem(item))
+        self.assertIn(('timestamp', '23:40:00'), parts)
+        self.assertEqual(item.data(ENTRY_ROLE), one)
+        self.assertIn('2026-10-11 23:40:00', item.text())
+
+        self.list.set_fights([one, two])
+        self.assertEqual(self.list.item(0).text(), 'Sunspire · Veteran · 11 Oct–12 Oct')
+        for item, stamp in ((self.list.fight_item(0), '11 Oct 23:40:00'),
+                            (self.list.fight_item(1), '12 Oct 00:01:00')):
+            parts = delegate._fight_parts(self.list.indexFromItem(item))
+            self.assertIn(('timestamp', stamp), parts)
+
+        two.timestamp = '2027-01-01 00:01:00'
+        self.list.update_fight(two)
+        self.assertEqual(self.list.item(0).text(),
+                         'Sunspire · Veteran · 11 Oct 2026–1 Jan 2027')
+
+    def test_an_unparseable_timestamp_keeps_its_text_without_a_date_header(self):
+        entry = _entry('Lokkestiiz')
+        entry.timestamp = 'unknown time'
+        self.list.set_fights([entry])
+        self.assertEqual(self.list.item(0).text(), 'Sunspire · Veteran')
+        parts = self.list.itemDelegate()._fight_parts(
+            self.list.indexFromItem(self.list.fight_item(0)))
+        self.assertIn(('timestamp', 'unknown time'), parts)
+
+    def _show_scrollable_blocks(self):
+        fights = []
+        for block in range(3):
+            for fight in range(4):
+                entry = _entry(f'Boss {block}-{fight}', f'Zone {block}', str(100 + block))
+                entry.timestamp = f'2026-10-21 21:{50 + block * 4 + fight:02}:00'
+                fights.append(entry)
+        self.list.set_fights(fights)
+        self.list.resize(420, 70)
+        self.list.show()
+        _app.processEvents()
+        self.assertGreater(self.list.verticalScrollBar().maximum(), 0)
+        return fights
+
+    def _scroll_fight_to_top(self, entry):
+        bar = self.list.verticalScrollBar()
+        rect = self.list.visualItemRect(self.list.item(self.list.row_of(entry)))
+        bar.setValue(bar.value() + rect.top())
+        _app.processEvents()
+
+    def test_header_sticks_and_is_pushed_by_the_next_block(self):
+        from gui.fight_list import BLOCK_ROLE
+
+        fights = self._show_scrollable_blocks()
+        self._scroll_fight_to_top(fights[4])
+        block = self.list.item(self.list.row_of(fights[4])).data(BLOCK_ROLE)
+        header = self.list._block_headers[block]
+        self.assertIs(self.list._pinned_header, header)
+        self.assertFalse(self.list.visualItemRect(header).intersects(self.list.viewport().rect()))
+        self.assertEqual(self.list._pinned_rect.top(), 0)
+        self.assertEqual(self.list._pinned_rect.width(), self.list.viewport().width())
+
+        next_header = self.list._block_headers[block + 1]
+        next_rect = self.list.visualItemRect(next_header)
+        height = self.list._pinned_rect.height()
+        desired_top = height // 2
+        bar = self.list.verticalScrollBar()
+        bar.setValue(bar.value() + next_rect.top() - desired_top)
+        _app.processEvents()
+        next_rect = self.list.visualItemRect(next_header)
+        self.assertIs(self.list._pinned_header, header)
+        self.assertLess(self.list._pinned_rect.top(), 0)
+        self.assertEqual(self.list._pinned_rect.bottom(), next_rect.top() - 1)
+        bar.setValue(bar.value() + next_rect.top())
+        _app.processEvents()
+        self.assertEqual(self.list.visualItemRect(next_header).top(), 0)
+        self.assertIsNone(self.list._pinned_header)
+
+    def test_sticky_header_click_and_tooltip_use_the_instance_action(self):
+        from PySide6.QtCore import QEvent, QPoint, Qt
+        from PySide6.QtGui import QHelpEvent
+        from PySide6.QtTest import QTest
+
+        from gui.fight_list import INSTANCE_CUE
+        from gui.fight_render import summary_line
+
+        fights = self._show_scrollable_blocks()
+        self._scroll_fight_to_top(fights[4])
+        self.assertIsNotNone(self.list._pinned_header)
+        row = self.list.row_of(fights[4])
+        fights[4].players[0]["build_issues"] = [{"name": "Test issue"}]
+        self.list.item(row).setText(summary_line(fights[4], issue_cue=True, zone=False))
+        horizontal = self.list.horizontalScrollBar()
+        self.assertGreater(horizontal.maximum(), 0)
+        mark = self.list.issues_mark_rect(row)
+        self.assertIsNotNone(mark)
+        if mark.right() >= self.list.viewport().width():
+            horizontal.setValue(min(horizontal.maximum(),
+                                    horizontal.value() + mark.right()
+                                    - self.list.viewport().width() // 2))
+        _app.processEvents()
+        mark = self.list.issues_mark_rect(row)
+        self.assertTrue(self.list._pinned_rect.contains(mark.center()))
+        point = mark.center()
+        self.list._set_hand(point)
+        self.assertEqual(self.list.viewport().cursor().shape(), Qt.PointingHandCursor)
+
+        tooltip = QHelpEvent(QEvent.ToolTip, point,
+                             self.list.viewport().mapToGlobal(point))
+        _app.sendEvent(self.list.viewport(), tooltip)
+        self.assertEqual(self.list.current_tooltip, INSTANCE_CUE)
+
+        opened = []
+        self.list.instance_requested.connect(opened.append)
+        current = self.list.currentRow()
+        expected = self.list.row(self.list._pinned_header)
+        QTest.mouseClick(self.list.viewport(), Qt.LeftButton, pos=point)
+        self.assertEqual(opened, [expected])
+        self.assertEqual(self.list.currentRow(), current)
+        QTest.mouseDClick(self.list.viewport(), Qt.LeftButton, pos=point)
+        self.assertEqual(opened, [expected])
+
+        outside = QPoint(point.x(), self.list._pinned_rect.bottom() + 2)
+        QTest.mousePress(self.list.viewport(), Qt.LeftButton, pos=point)
+        QTest.mouseMove(self.list.viewport(), outside)
+        QTest.mouseRelease(self.list.viewport(), Qt.LeftButton, pos=outside)
+        self.assertEqual(opened, [expected])
+
+    def test_keyboard_selection_moves_clear_of_the_sticky_header(self):
+        fights = self._show_scrollable_blocks()
+        self._scroll_fight_to_top(fights[4])
+        self.list.setCurrentRow(self.list.row_of(fights[4]))
+        _app.processEvents()
+        rect = self.list.visualItemRect(self.list.item(self.list.row_of(fights[4])))
+        self.assertGreater(rect.top(), self.list._pinned_rect.bottom())
+
+    def test_sticky_header_reflows_on_resize_and_disappears_after_list_reset(self):
+        fights = self._show_scrollable_blocks()
+        self._scroll_fight_to_top(fights[4])
+        header = self.list._pinned_header
+        self.assertIsNotNone(header)
+        row_count = self.list.count()
+        self.list.resize(520, 72)
+        self.list.refresh_art()
+        _app.processEvents()
+        self.assertIs(self.list._pinned_header, header)
+        self.assertEqual(self.list._pinned_rect.width(), self.list.viewport().width())
+        self.assertEqual(self.list.count(), row_count)
+        self.assertEqual(self.list.accessibleName(), "Fights")
+
+        self.list.clear()
+        _app.processEvents()
+        self.assertIsNone(self.list._pinned_header)
+        self.assertFalse(self.list._pinned_rect.isValid())
+        self.list.set_fights([_entry("One fresh fight")])
+        self.list.scrollToTop()
+        _app.processEvents()
+        self.assertIsNone(self.list._pinned_header)
+
+    def test_pinned_context_refreshes_once_after_bulk_review_load(self):
+        from PySide6.QtTest import QSignalSpy
+
+        checks = QSignalSpy(self.list._pinned_check.timeout)
+        self.list.set_fights(self.fights * 25)
+        _app.processEvents()
+        self.assertEqual(checks.count(), 1)
+
+    def test_selected_fight_remains_obvious_without_focus_at_all_text_sizes(self):
+        from PySide6.QtGui import QFontMetrics, QPalette
+        from PySide6.QtWidgets import QLineEdit
+
+        from gui import text_size
+        from tests.unit.colour_measure import contrast
+
+        original = text_size.percent()
+        other = QLineEdit()
+        other.show()
+        self.addCleanup(other.deleteLater)
+        second = _entry('Iron Atronach', 'Craglorn', '888', 'NONE')
+        themes = (('#ffffff', '#000000', '#0067c0', '#003e92'),
+                  ('#1e1e1e', '#ffffff', '#4cc2ff', '#99ebff'))
+        try:
+            for percent in (100, 150, 200):
+                for base, text, highlight, link in themes:
+                    text_size.apply(percent)
+                    self.list.set_fights([self.fights[0], second])
+                    palette = QPalette(self.list.palette())
+                    palette.setColor(QPalette.Base, base)
+                    palette.setColor(QPalette.Text, text)
+                    palette.setColor(QPalette.Highlight, highlight)
+                    palette.setColor(QPalette.Link, link)
+                    self.list.setPalette(palette)
+                    self.list.restyle()
+                    self.list.show()
+                    self.list.select_fight(1)
+                    other.setFocus()
+                    _app.processEvents()
+                    row = self.list.visualItemRect(self.list.fight_item(1))
+                    unselected_row = self.list.visualItemRect(self.list.fight_item(0))
+                    image = self.list.viewport().grab().toImage()
+                    marker = image.pixelColor(1, row.center().y())
+                    tint = image.pixelColor(4, row.center().y())
+                    unselected = image.pixelColor(1, unselected_row.center().y())
+                    ground = palette.color(QPalette.Base)
+                    band = self.list.fight_item(1).background().color()
+                    self.assertEqual(marker, palette.color(QPalette.Link))
+                    self.assertGreaterEqual(contrast(marker.name(), ground.name()), 3)
+                    self.assertGreaterEqual(contrast(marker.name(), band.name()), 3)
+                    self.assertNotEqual(tint, ground)
+                    self.assertNotEqual(marker, unselected)
+                    self.assertFalse(self.list.hasFocus())
+                    self.assertGreaterEqual(row.height(), QFontMetrics(self.list.font()).height())
+        finally:
+            text_size.apply(original)
 
     def test_header_and_result_rows_are_inert(self):
         from PySide6.QtCore import Qt
@@ -238,7 +460,7 @@ class TestFightList(unittest.TestCase):
             self.assertEqual(listed.count(), 3)
             # The next fight opens a block of its own
             listed.add_fight(_entry('Lokkestiiz'))
-            self.assertEqual(listed.item(3).text(), 'Sunspire · Veteran')
+            self.assertEqual(listed.item(3).text(), 'Sunspire · Veteran · 21 Oct')
             self.assertIsNone(listed.update_fight(_entry('not listed')))
         finally:
             listed.deleteLater()
@@ -309,6 +531,43 @@ class TestWindow(unittest.TestCase):
         self.win._on_review_loaded('review.log', fights)
         self.assertEqual(self.win.history_list.count(), 5)
         self.assertIs(self.win.history_list.current_entry(), fights[-1])
+
+    def test_review_banner_link_is_safe_keyboard_accessible_and_returns_to_live(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+
+        from tests.unit.colour_measure import contrast
+
+        live = _entry('Lokkestiiz')
+        reviewed = _entry('Iron Atronach', 'Craglorn', '888', 'NONE')
+        self.win._on_fight_completed(live)
+        path = str(Path(self.tmp.name) / '<Trial & final>.log')
+        self.win.show()
+        self.win._on_review_loaded(path, [reviewed])
+        _app.processEvents()
+
+        self.assertTrue(self.win.back_to_live_action.isVisible())
+        self.assertEqual(self.win.banner.textFormat(), Qt.RichText)
+        self.assertTrue(self.win.banner.textInteractionFlags() & Qt.LinksAccessibleByMouse)
+        self.assertTrue(self.win.banner.textInteractionFlags() & Qt.LinksAccessibleByKeyboard)
+        self.assertIn('&lt;Trial &amp; final&gt;.log', self.win.banner.text())
+        self.assertIn('href="esolog:back-to-live"', self.win.banner.text())
+        self.assertNotIn(path, self.win.banner.text())
+        self.assertGreaterEqual(contrast('#99ebff', '#37474f'), 4.5)
+
+        self.win._toggle_hide_names(True)
+        self.assertIn('&lt;Trial &amp; final&gt;.log', self.win.banner.text())
+        self.assertIn('Back to live</a>', self.win.banner.text())
+        self.assertNotIn(self.tmp.name, self.win.banner.text())
+
+        self.win.banner.setFocus()
+        self.assertTrue(self.win.banner.hasFocus())
+        QTest.keyClick(self.win.banner, Qt.Key_Tab)
+        QTest.keyClick(self.win.banner, Qt.Key_Enter)
+        _app.processEvents()
+        self.assertIsNone(self.win._review_fights)
+        self.assertIs(self.win.history_list.current_entry(), live)
+        self.assertTrue(self.win.history_list.hasFocus())
 
 
 if __name__ == '__main__':

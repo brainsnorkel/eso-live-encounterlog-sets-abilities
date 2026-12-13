@@ -124,7 +124,7 @@ from group_issues import GROUP_ISSUES_TITLE, GROUP_KEY
 from gui.death_render import (
     FIGHT_DEATHS_HREF,
     FIGHT_POSITIONS_HREF,
-    POSITIONS_LABEL,
+    FIGHT_REPLAY_LABEL,
     death_chip_html,
     deaths_by_unit,
     positions_known,
@@ -876,7 +876,7 @@ def _positions_link(entry, theme: dict) -> str:
     if not positions_known(entry):
         return ""
     return (f' · <a href="{FIGHT_POSITIONS_HREF}" style="text-decoration:none;'
-            f'color:{theme["link"]}">{POSITIONS_LABEL}</a>')
+            f'color:{theme["link"]}">{FIGHT_REPLAY_LABEL}</a>')
 
 
 def _dps_time_text(seconds: float) -> str:
@@ -1291,9 +1291,9 @@ def _mastery_text(p) -> str:
     return ", ".join(str(name) for name in (p.get("masteries") or []) if name)
 
 
-def summary_line(entry, death_cue: bool = False, issue_cue: bool = False,
-                 zone: bool = True) -> str:
-    """Fight line: boss · outcome · duration · gdps · zone · timestamp.
+def summary_line_parts(entry, death_cue: bool = False, issue_cue: bool = False,
+                       zone: bool = True) -> list[tuple[str, str]]:
+    """The fight line's unjoined parts, tagged for visual presentation.
 
     death_cue: mark a fight in which a player died with DEATH_CUE after the
     boss or mob name; issue_cue: mark a fight in which a player's build has
@@ -1306,22 +1306,31 @@ def summary_line(entry, death_cue: bool = False, issue_cue: bool = False,
     """
     parts = []
     if entry.boss_name:
-        parts.append(entry.boss_name)
+        parts.append(("boss", entry.boss_name))
     outcome = outcome_text(getattr(entry, "pull", None), entry.boss_name)
     if outcome:
-        parts.append(outcome)
-    parts.append(_fmt_duration(entry.duration_s))
-    parts.append(f"{_fmt_dps(entry.group_dps)} gdps")
+        parts.append(("outcome", outcome))
+    parts.append(("detail", _fmt_duration(entry.duration_s)))
+    parts.append(("detail", f"{_fmt_dps(entry.group_dps)} gdps"))
     if zone:
         vet = " vet" if entry.is_vet else ""
-        parts.append(f"{entry.zone_name or 'Unknown'}{vet}")
-    parts.append(str(entry.timestamp))
+        parts.append(("detail", f"{entry.zone_name or 'Unknown'}{vet}"))
+    parts.append(("timestamp", str(entry.timestamp)))
     if death_cue and entry.deaths:
-        parts[0] = f"{parts[0]} {DEATH_CUE}"
+        kind, text = parts[0]
+        parts[0] = (kind, f"{text} {DEATH_CUE}")
     if issue_cue and (group_issues_of(entry)
                       or any(p.get("build_issues") for p in entry.players)):
-        parts[0] = f"{parts[0]} {ISSUES_LIST_CUE}"
-    return " · ".join(parts)
+        kind, text = parts[0]
+        parts[0] = (kind, f"{text} {ISSUES_LIST_CUE}")
+    return parts
+
+
+def summary_line(entry, death_cue: bool = False, issue_cue: bool = False,
+                 zone: bool = True) -> str:
+    """Fight line: boss · outcome · duration · gdps · zone · timestamp."""
+    return " · ".join(text for _, text in summary_line_parts(
+        entry, death_cue=death_cue, issue_cue=issue_cue, zone=zone))
 
 
 def _is_scribed(slot: dict) -> bool:

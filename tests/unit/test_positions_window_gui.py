@@ -580,7 +580,7 @@ class TestTheMoment(PositionsTestCase):
         self.assertIn("Test Boss · Test Arena VET", window.fight_label.text())
         self.assertIn("0:06.0 of 12s", window.fight_label.text())
         self.assertEqual(window.clock.text(), "0:06.0")
-        self.assertEqual(window.windowTitle(), "Positions – Test Boss")
+        self.assertEqual(window.windowTitle(), "Fight replay – Test Boss")
         window._go_to(START - 3000)
         self.assertEqual(window.clock.text(), "-0:03.0")
 

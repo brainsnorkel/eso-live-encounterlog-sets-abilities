@@ -325,7 +325,8 @@ class WiringTests:
         view = self._deaths_page(win)
         links = self._links(view)
         self.assertEqual(links, [positions_href("2", 5000), positions_href("1", 7000)])
-        self.assertIn("Positions at 0:05", view._tooltips[links[0]])
+        self.assertIn("Replay here", view._tooltips[links[0]])
+        self.assertIn("Paused at 0:05", view._tooltips[links[0]])
         view.anchorClicked.emit(QUrl(links[1]))
         window = win._positions_window
         self.assertEqual(window.opened, [(entry, entry.locator.start_ms + 7000, "1")])
@@ -352,9 +353,10 @@ class WiringTests:
         win.fight_view.anchorClicked.emit(QUrl(death_href("2")))
         page = win._player_window.view(DEATHS_TAB)
         self.assertEqual(self._links(page), [positions_href("2", 5000)])
-        self.assertIn("Death 1 of 1 · 0:05 into the fight · 18,678 max health · Positions",
+        self.assertIn("Death 1 of 1 · 0:05 into the fight · 18,678 max health · Replay here",
                       page.toPlainText())
-        self.assertIn("Positions at 0:05", page._tooltips[positions_href("2", 5000)])
+        self.assertIn("Replay here", page._tooltips[positions_href("2", 5000)])
+        self.assertIn("Paused at 0:05", page._tooltips[positions_href("2", 5000)])
         later = self._fight()
         win._on_fight_completed(later)  # the list moves on; the player window keeps its fight
         page.anchorClicked.emit(QUrl(positions_href("2", 5000)))
@@ -369,8 +371,8 @@ class WiringTests:
         from gui.death_render import FIGHT_POSITIONS_HREF
         entry = self._fight()
         win = self._window(entry)
-        self.assertIn("Deaths 2 Deaths tab · Positions", win.fight_view.accessible_text())
-        self.assertIn("at the first death, 0:05 into the fight",
+        self.assertIn("Deaths 2 Deaths tab · Replay fight", win.fight_view.accessible_text())
+        self.assertIn("Paused at the first death, 0:05 into the fight",
                       win.fight_view._tooltips[FIGHT_POSITIONS_HREF])
         win.fight_view.anchorClicked.emit(QUrl(FIGHT_POSITIONS_HREF))
         window = win._positions_window
@@ -398,7 +400,7 @@ class WiringTests:
             win = self._window(entry)
             for view in (win.fight_view, self._deaths_page(win)):
                 self.assertNotIn("esolog:positions", view.toHtml())
-                self.assertNotIn("Positions", view.toPlainText())
+                self.assertNotIn("Replay", view.toPlainText())
             win.fight_view.anchorClicked.emit(QUrl(death_href(entry.death_recaps[0]["unit_id"])))
             self.assertNotIn("esolog:positions", win._player_window.view(DEATHS_TAB).toHtml())
             win.show_moment(entry, 0, "1")

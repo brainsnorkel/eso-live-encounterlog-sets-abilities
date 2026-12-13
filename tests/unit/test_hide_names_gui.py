@@ -702,7 +702,7 @@ class TestPositionsWindowNames(HideNamesTestCase):
         for name in ("@dps", "@healer", "@stranger", "Lead Leaver"):
             self.assertNotIn(name, shown)
         self.assertIn("@" + BLOCK * 3, shown)
-        self.assertEqual(window.windowTitle(), "Positions – Test Boss")
+        self.assertEqual(window.windowTitle(), "Fight replay – Test Boss")
         text = window.moment_text()
         for name in ("@dps", "@healer", "@stranger", "Lead Leaver", "Dps Char"):
             self.assertNotIn(name, text)

@@ -313,7 +313,7 @@ class TestRowsOpenTheInstance(InstanceTabTestCase):
         QCursor.setPos(lst.viewport().mapToGlobal(lst.visualItemRect(lst.item(HEADER)).center()))
         lst._recheck_hand()
         self.assertEqual(lst.viewport().cursor().shape(), Qt.PointingHandCursor)
-        bar.setValue(1)  # Yandir's row under the pointer now
+        bar.setValue(row_height)  # Yandir's row under the pointer now
         _app.processEvents()
         self.assertNotEqual(lst.viewport().cursor().shape(), Qt.PointingHandCursor)
 
