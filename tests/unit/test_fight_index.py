@@ -612,6 +612,18 @@ class TestTwinKillsReadAgain(unittest.TestCase):
                 self.assertEqual(self._build(), (1, 0, 0, 1))
                 self.assertEqual(self._twin_line()["outcome"], "wipe")
                 self.assertEqual(self._build(), (0, 0, 0, 0))
+        self._as_stored_before(outcome="wipe")
+        self.assertEqual(self._build(), (0, 0, 0, 0))
+
+    def test_a_kill_read_with_the_fix_is_not_read_again(self):
+        text = self.twins.read_text(encoding="utf-8").splitlines()
+        self.twins.write_text("\n".join([*text[:8], text[-1]]) + "\n", encoding="utf-8")
+        self._as_stored_before()
+        self.assertEqual(self._build(), (1, 0, 0, 1))
+        line = self._twin_line()
+        self.assertEqual((line["outcome"], line["twins"]), ("kill", {"Zilyesset": 0.0}))
+        self.assertNotIn("sought_in", line)
+        self.assertEqual(self._build(), (0, 0, 0, 0))
 
     def test_a_copy_of_the_log_is_still_passed_over(self):
         copy = self.twins.with_name(self.twins.name.replace(".log", "-1.log"))
@@ -620,18 +632,23 @@ class TestTwinKillsReadAgain(unittest.TestCase):
         self._as_stored_before()
         self.assertEqual(self._build(), (1, 1, 0, 1))
 
-    def test_a_kill_with_most_of_the_group_never_dead_is_left_alone(self):
-        self._as_stored_before(deaths=2, players=5)
-        self.assertEqual(self._build(), (0, 0, 0, 0))
-        self.assertEqual(self._twin_line()["outcome"], "kill")
+    def test_a_kill_with_few_deaths_is_read_again_too(self):
+        """Neither twin last seen down, or the writer dead: no line says."""
+        self._as_stored_before(deaths=1, players=12)
+        self.assertEqual(self._build(), (1, 0, 0, 1))
+        self.assertEqual(self._twin_line()["outcome"], "wipe")
 
-    def test_a_fight_its_log_no_longer_holds_is_not_looked_for_again(self):
-        """Its log gone, the one before it is read in its place; the kill is
-        kept as it was."""
+    def test_a_kill_whose_log_is_gone_is_looked_for_once_until_it_is_back(self):
+        """The log before it is read in its place; the kill is kept as it
+        was."""
         self._as_stored_before()
-        self.twins.unlink()
+        away = self.twins.rename(self.twins.with_name("away"))
         self.assertEqual(self._build(), (1, 0, 0, 0))
-        self.assertEqual((self._twin_line()["outcome"], self._twin_line()["twins"]), ("kill", {}))
+        self.assertEqual(self._twin_line()["outcome"], "kill")
+        self.assertEqual(self._build(), (0, 0, 0, 0))
+        away.rename(self.twins)
+        self.assertEqual(self._build(), (1, 0, 0, 1))
+        self.assertEqual(self._twin_line()["outcome"], "wipe")
         self.assertEqual(self._build(), (0, 0, 0, 0))
 
     def test_a_kill_older_than_every_log_reads_none(self):
@@ -641,8 +658,8 @@ class TestTwinKillsReadAgain(unittest.TestCase):
 
     def _cut_short_split(self):
         short = self.twins.with_name(self.twins.name.replace("vet", "vet-1"))
-        short.write_text("\n".join(self.twins.read_text(encoding="utf-8").splitlines()[:5]) + "\n",
-                         encoding="utf-8")
+        lines = self.twins.read_text(encoding="utf-8").splitlines()
+        short.write_text("\n".join([*lines[:7], "12000,END_COMBAT"]) + "\n", encoding="utf-8")
 
     def test_a_session_with_a_split_that_fails_is_read_again(self):
         self._cut_short_split()
@@ -661,8 +678,9 @@ class TestTwinKillsReadAgain(unittest.TestCase):
         self.assertEqual(self._twin_line()["outcome"], "wipe")
 
     def test_a_build_stopped_between_a_sessions_splits_reads_them_again(self):
-        """The old splitter's cut-short split of the session comes first and
-        does not hold the fight (issue #85)."""
+        """The old splitter's cut-short split of the session comes first
+        (issue #85): it holds the fight up to an END_COMBAT the full log
+        carries on from."""
         import review_load
         self._cut_short_split()
         self._as_stored_before()
@@ -678,7 +696,7 @@ class TestTwinKillsReadAgain(unittest.TestCase):
 
         with self.assertRaises(review_load.ReviewCancelled):
             fi.backfill(self.splits, self.index, stops_at_the_second, cancel=cancel)
-        self.assertEqual(self._twin_line()["outcome"], "kill")
+        self.assertEqual(self._twin_line()["outcome"], "left")
         self._build()
         self.assertEqual(self._twin_line()["outcome"], "wipe")
 

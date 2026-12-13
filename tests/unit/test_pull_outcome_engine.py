@@ -108,6 +108,10 @@ class TestPullFromTheEngine(unittest.TestCase):
                 # The group dead before it was up again: its twin is named
                 ([_died(13000, 2, 0), _died(14000, 3, 0)], "wipe", "Count Ryelaz", 20.0),
                 ([up_again], "left", "Zilyesset", 30.0),
+                # One twin down and the other never: the group standing,
+                # and the writer dead
+                ([], "left", "Count Ryelaz", 20.0),
+                ([_died(13000, 1, 0)], "unseen", "Count Ryelaz", 20.0),
                 ([up_again, *deaths, partner_dies, _boss_died(18500)], "kill", "Zilyesset", 0.0),
                 # Its second death not seen, the group standing
                 ([up_again, partner_dies], "kill", "Zilyesset", 30.0)):
@@ -130,18 +134,18 @@ class TestPullFromTheEngine(unittest.TestCase):
                     lines += [_died(13000, 2), _died(14000, 3), '20000,END_COMBAT']
                     fight = self._run(lines, "1478", "Lucent Citadel", bosses)[0]
                     self.assertEqual(fight.boss_name, "Count Ryelaz and Zilyesset")
-                    self.assertEqual(fight.pull["bosses"], [member[1]])
-                    # The partner's health only where a line gave it, however
-                    # little damage it took (issue #382)
-                    self.assertEqual(set(fight.pull["health"]),
-                                     {member[1], partner[1]} if partner_hit else {member[1]})
+                    # The partner only when it was hit, however little (#382)
+                    seen = [member[1], partner[1]] if partner_hit else [member[1]]
+                    self.assertEqual(fight.pull["bosses"], seen)
+                    self.assertEqual(list(fight.pull["health"]), seen)
                     self.assertEqual(fight.pull["outcome"], "wipe")
                     # The same log without a recognized ID has identical combat facts.
                     plain = self._run(lines, "1478", "Lucent Citadel",
                                       [line.replace(member[0], "999999") for line in bosses])[0]
-                    own = ("encounter_id", "health")
+                    own = ("encounter_id", "bosses", "health", "twins_died")
                     self.assertEqual({k: v for k, v in fight.pull.items() if k not in own},
                                      {k: v for k, v in plain.pull.items() if k not in own})
+                    self.assertEqual(plain.pull["bosses"], [member[1]])
                     self.assertEqual(set(plain.pull["health"]), {member[1]})
                     self.assertEqual(plain.pull["encounter_id"], "")
                     for field in ("group_dps", "group_boss_dps", "duration_s", "time_dead"):

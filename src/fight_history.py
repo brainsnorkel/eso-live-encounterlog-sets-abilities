@@ -123,6 +123,7 @@ class FightHistoryEntry:
         # carries on the last pull). None in a fight without a named boss
         # the players damaged. New pulls carry encounter_id: a known pair's
         # key, or "" for no match (boss_encounters). Legacy pulls omit it;
+        # twins_died are those of the pair with a death line in the fight;
         # boss and health still name the individual unit
         self.pull = None
         # Each player's time dead in the fight: unit id -> milliseconds,

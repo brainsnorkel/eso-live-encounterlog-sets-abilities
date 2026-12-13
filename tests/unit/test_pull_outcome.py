@@ -33,9 +33,11 @@ TWINS = "Count Ryelaz and Zilyesset"
 
 def _twins(main, other, dead=0, players=12, boss="Zilyesset", died=True, **facts):
     """A Lucent Citadel pull: *boss* took the more damage and was last seen
-    at *main* %, its twin at *other* %, *dead* of the group dead at the end."""
+    at *main* %, its twin at *other* %, *dead* of the group dead at the end.
+    Both twins have a death line unless *twins_died* says otherwise."""
     twin = "Count Ryelaz" if boss == "Zilyesset" else "Zilyesset"
-    facts = {"encounter_id": "lucent-citadel-twins", "zone": "1478|VETERAN", **facts}
+    facts = {"encounter_id": "lucent-citadel-twins", "zone": "1478|VETERAN",
+             "twins_died": [boss, twin], **facts}
     return _pull(health_left=main, boss=boss, bosses=[boss, twin], boss_died=died, players=players,
                  health={boss: [100.0, main], twin: [99.0, other]},
                  dead_at_end=[f"p{n:02d}" for n in range(dead)], **facts)
@@ -131,6 +133,17 @@ class TestTwins(unittest.TestCase):
         self.assertEqual(po.verdict(_twins(27.5, 0.0, 1, 13)), po.KILL)
         self.assertEqual(po.verdict(_twins(0.0, 27.5, 1, 13)), po.KILL)
 
+    def test_a_twin_up_that_never_went_down_is_no_kill(self):
+        pull = po.judged(_twins(0.0, 60.0, 1, twins_died=["Zilyesset"]))
+        self.assertEqual(po.outcome_text(pull), "Left, Count Ryelaz 60%")
+
+    def test_a_twin_up_as_the_writer_lay_dead_is_lost_sight(self):
+        """Their death ends the log's fight, whatever the group does next."""
+        for died in (["Zilyesset"], ["Zilyesset", "Count Ryelaz"]):
+            pull = po.judged(_twins(0.0, 60.0, 1, local_dead_at_end=True, twins_died=died))
+            self.assertEqual(po.outcome_text(pull), "Lost sight, Count Ryelaz 60%")
+        self.assertEqual(po.verdict(_twins(0.0, 0.0, 6, local_dead_at_end=True)), po.KILL)
+
     def test_both_twins_down_is_a_kill_whoever_lay_dead(self):
         for main, other in ((0.0, 0.0), (0.0, po.LOW_HEALTH_KILL_PCT), (None, 0.0), (0.0, None)):
             with self.subTest(main=main, other=other):
@@ -166,8 +179,8 @@ class TestTwins(unittest.TestCase):
             self.assertEqual(record["outcome"], outcome)
 
     def test_a_twin_the_group_hardly_touched_counts_as_up(self):
-        """Its health is in the pull however small its share of the damage,
-        though the pull's bosses leave it out."""
+        """However small its share of the damage, it is one of the pull's
+        bosses."""
         health = po.BossHealth()
         for unit_id, field in (("70", "0/100"), ("71", "95/100")):
             health.note(unit_id, field)
@@ -176,11 +189,14 @@ class TestTwins(unittest.TestCase):
                  "local_dead_at_end": True, "zone": "1478|VETERAN"}
         record = po.pull_record(units, encounter=boss_encounters.from_key(
             "1478", "lucent-citadel-twins"), **facts)
-        self.assertEqual(record["bosses"], ["Zilyesset"])
+        self.assertEqual(record["bosses"], ["Zilyesset", "Count Ryelaz"])
         self.assertEqual(record["health"], {"Zilyesset": [0.0, 0.0], "Count Ryelaz": [95.0, 95.0]})
+        self.assertEqual(record["twins_died"], ["Zilyesset"])
         self.assertEqual(po.outcome_text(record), "Wipe, Count Ryelaz 95%")
         plain = po.pull_record(units, **facts)
-        self.assertEqual((plain["outcome"], set(plain["health"])), (po.KILL, {"Zilyesset"}))
+        self.assertEqual((plain["outcome"], plain["bosses"], set(plain["health"])),
+                         (po.KILL, ["Zilyesset"], {"Zilyesset"}))
+        self.assertNotIn("twins_died", plain)
 
     def test_the_wipes_join_the_run_the_kill_ends(self):
         """2026-11-20: two wipes read as kills, and cut one night's run in

@@ -35,8 +35,8 @@ The system MUST retain the actual pull boss and that unit's health, death state,
 - **THEN** the kill text does not append that member as a conflicting boss name
 
 #### Scenario: A member last seen alive over a dead group is no kill
-- **WHEN** a configured encounter's pull has a member last seen above the health that reads as a kill, and half the group or more was dead at the end or no member was last seen down
-- **THEN** the pull does not read as a kill, whatever death line the log holds, and a wipe names a member that was still up beside its health
+- **WHEN** a configured encounter's pull has a member last seen above the health that reads as a kill, and half the group or more was dead at the end, the logging player was dead, that member has no death line, or no member was last seen down
+- **THEN** the pull does not read as a kill, whatever death line the log holds, and its text names a member that was still up beside its health
 
 #### Scenario: Wipe health remains attributable to the measured boss
 - **WHEN** a configured encounter ends in a wipe and the displayed health belongs to one member
