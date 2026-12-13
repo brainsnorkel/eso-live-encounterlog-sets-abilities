@@ -2,6 +2,23 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.58.0] - 2026-12-14
+
+### Added
+- **The instance's header stays in view** (#254): as you scroll the fight list, the header of the fights you are looking at is kept at the top until the next one pushes it off. Click it for the instance, as before
+- **Back to live in the review banner** (#245): the line that names the log under review ends in a link back to the live session, with the mouse or with Tab and Enter. The toolbar's button is still there
+- **The Pen and crit tab shows each section as a bar against the cap** (#367): one piece for each buff on the player, each of the group's debuffs on the boss and the player's own part, as long as what it gave on average over their damage. A line marks the cap and a triangle the effective figure, with how far it is short of the cap and how much went over the cap when it landed; a player can have both in one fight. Hover a piece, or move to it with Tab, for its average, its uptime and who put it there
+- **How much of a player's damage landed under each buff and debuff** (#367), beside its uptime on the Pen and crit tab. The uptime is of the whole fight, so a debuff that was up only while the boss could be hit reads low there and high here
+
+### Changed
+- **Fight list rows are easier to read** (#255): the boss's name stands out, *Kill* and *Wipe* have a colour as well as their word, and the figures are quieter. The date is in the block's header, `Sunspire · Veteran · 21 Oct`, and each row shows its time alone; in a block that runs past midnight every row keeps its date. Copy session and the search are as they were
+- **The selected fight is easy to find** (#253): a bar and an outline around the row, in both themes and whether or not the list has the keyboard. Windows 11's own mark was fainter than the shading of every other block
+- **Positions links say what they do** (#244): **Replay fight** in a fight's header opens the fight replay at the first death, or at the start when nobody died, and **Replay here** beside a death opens it at that death. Both open paused, as before
+- **The first of the critical damage totals reads `Base and own`** (#367), not `Own`: it holds the 50% every character has, which the bar shows apart
+
+### Fixed
+- **Twin fights keep both bosses in their name** (#354): Count Ryelaz and Zilyesset in Lucent Citadel, and Vashai and S'kinrai in Maw of Lorkhaj, now name the fight and its pulls consistently. Earlier kills saved under either twin are compared together; wipe health still names the boss it measures.
+
 ## [0.57.0] - 2026-12-13
 
 ### Changed

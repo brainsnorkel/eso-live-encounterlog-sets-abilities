@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4069](../src/esolog_tail.py#L4069)*
+*[src/esolog_tail.py:4070](../src/esolog_tail.py#L4070)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every item of the uptime line), the timeline strip's built-in rows, and
@@ -34,13 +34,13 @@ source state's health is never the target's.
 
 ### Fights the game cuts in two
 
-*[src/esolog_tail.py:85](../src/esolog_tail.py#L85)*
+*[src/esolog_tail.py:86](../src/esolog_tail.py#L86)*
 
 The game ends and restarts combat in the middle of a fight, most often when the logging player is resurrected: END_COMBAT, then BEGIN_COMBAT a moment later. 48 logs of April to October 2026 held 53 such pairs, 0 to 484 ms apart, 45 of them straight after the player accepted a resurrection. A BEGIN_COMBAT this soon after END_COMBAT continues that fight when an enemy the group hit in the fight's last seconds is still alive; none of the 51 pairs between half a second and three seconds apart was the same pull. Later than that, it continues a boss fight when the group has fought on its enemies since and is still hitting one of them (waiting_hits.FIGHT_ON_MS, issue #162).
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2386](../src/esolog_tail.py#L2386)*
+*[src/esolog_tail.py:2387](../src/esolog_tail.py#L2387)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -52,7 +52,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2417](../src/esolog_tail.py#L2417)*
+*[src/esolog_tail.py:2418](../src/esolog_tail.py#L2418)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -60,7 +60,7 @@ to date when the fight ends (see _publish_fight).
 
 ### A death just after END_COMBAT
 
-*[src/esolog_tail.py:79](../src/esolog_tail.py#L79)*
+*[src/esolog_tail.py:80](../src/esolog_tail.py#L80)*
 
 The blow that kills the last player standing ends combat, and that player's death event is written after END_COMBAT (about 85 ms later in live logs). A player death this soon after END_COMBAT belongs to the fight that just ended.
 
@@ -68,7 +68,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2624](../src/esolog_tail.py#L2624)*
+*[src/esolog_tail.py:2625](../src/esolog_tail.py#L2625)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6493](../src/esolog_tail.py#L6493)*
+*[src/esolog_tail.py:6500](../src/esolog_tail.py#L6500)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -499,7 +499,7 @@ backward BEGIN_LOG search is capped rather than unbounded.
 
 ### infer_player_role
 
-*[src/esolog_tail.py:426](../src/esolog_tail.py#L426)*
+*[src/esolog_tail.py:427](../src/esolog_tail.py#L427)*
 
 Infer player role (T/H/D) from resources, weapon and healing heuristics.
 
@@ -1779,7 +1779,7 @@ which needs its count in perfected pieces, so it keeps them
 
 ### set_entries
 
-*[src/gui/fight_render.py:1570](../src/gui/fight_render.py#L1570)*
+*[src/gui/fight_render.py:1579](../src/gui/fight_render.py#L1579)*
 
 Design: Perfected and normal pieces on the gear line. The log gives
 a perfected set and its normal version two set ids and two names, but
@@ -2039,7 +2039,7 @@ Chance". The bundled file keeps UESP's text as it came.
 
 ### set_hovers
 
-*[src/gui/fight_render.py:1668](../src/gui/fight_render.py#L1668)*
+*[src/gui/fight_render.py:1677](../src/gui/fight_render.py#L1677)*
 
 Design: A set link's hover. What each set link of one player
 carries, by the set's name as the link shows it (a set worn in both
@@ -2064,7 +2064,7 @@ finding's set link, so all three show the same hover (issue #79).
 
 ### FightView._show_key_tip
 
-*[src/gui/fight_view.py:390](../src/gui/fight_view.py#L390)*
+*[src/gui/fight_view.py:416](../src/gui/fight_view.py#L416)*
 
 Design: Hover text from the keyboard. A link's hover text was the
 mouse's alone: Qt reports a hovered link (highlighted) and nothing
@@ -2620,7 +2620,7 @@ or from a reply already on disk, such as the one the esobuild export keeps:
 
 ### _pen_crit_html
 
-*[src/gui/build_render.py:722](../src/gui/build_render.py#L722)*
+*[src/gui/build_render.py:732](../src/gui/build_render.py#L732)*
 
 The Penetration and Critical damage sections (pen_crit): the player's
 own rows and the assumed Champion Point rows, the fight's debuffs on
@@ -2638,11 +2638,120 @@ the page in either theme), so it is seen without colour vision. The
 muted 'no damage measured' line stays in the plain row: a frame round
 an absence would draw the eye to nothing.
 
+*bars* has each section's bar against the cap (gui.cap_bar.cap_bars,
+issue #367), drawn under the section's head. Each buff and debuff says
+both how long it was up, over the whole fight, and how much of this
+player's damage landed under it, since the bar is as long as the second
+makes it and the two can be far apart (pen_crit._source_average).
+
+## The bars against the cap on the Pen and crit tab
+
+### src/gui/cap_bar.py
+
+*[src/gui/cap_bar.py:1](../src/gui/cap_bar.py#L1)*
+
+Design: The bars against the cap. The Pen and crit tab listed every source
+of penetration and critical damage with its value and its uptime, and left
+the adding up to the reader: how far each one went, what was still missing,
+and how much of it all was past the cap when it landed (issue #367). So each
+of the tab's two sections begins with one stacked bar, from zero to the
+player's average (or to the cap, when the average is short of it), with the
+cap drawn across it.
+
+What the lengths are. A segment is as long as what that source gave on
+average over this player's damage, so the segments end at the average
+(pen_crit._source_average has the arithmetic, and why the share of damage is
+not the uptime in the table). The player's own part is one segment: the
+table under the bar lists what is in it, and split by passive, set and star
+most of its pieces were too thin to name.
+
+Short and over at once. Debuffs come and go, so a player can be past the cap
+for most of their damage and short of it for the rest. In 165 of 262
+readings of a player against a boss, in three veteran trial logs, the
+penetration was both short of its cap and over it by half a percent of the
+cap or more, and the critical damage in 80. One mark at the cap would tell
+such a player that all is well. So the bar has a mark of its own at the
+effective figure, each second capped, and the two differences in words
+beside it: up to the cap is what was short, up to the average is what went
+over when it landed. The second stretch is hatched. The hatching says how
+much was over, not whose it was: the log does not say which source was the
+one too many, so it covers whatever lies at the end of the bar.
+
+Why the own part is at the end. It is what this player can trade for
+something else, where the debuffs are there for everybody. Over 315 damage
+dealers who were over the cap, in 64 veteran trial boss fights, it was 4,228
+penetration (medians), and the effective figure would have been 1,242 less
+without it. At the start of the bar all of it was drawn solid; at the end,
+714 is. The price: a small own part can be hatched from end to end.
+
+One picture, cut up. Qt's rich text draws neither a line across table cells
+nor a hatch, so the bar is a picture. A picture has one link and one hover,
+and each source needs its own. So it is drawn once and cut into upright
+slices, one for each segment and one for the space after them, which the
+page puts side by side: each slice is in a link of its own, so the pointer
+and Tab reach a source as they reach an icon on a bar, and its alt text
+gives a screen reader its name and its average. The rest of its hover is in
+the row under the bar, where a listener would hear every caster again. The
+cuts are on multiples of CUT_PX logical pixels, which is a whole number of
+device pixels at every quarter step of display scaling, so the slices meet
+without a seam; a segment too thin to point at has a slice of at least
+LEAST_SLICE_PX, whose room comes from both sides of it (CapBar._cut).
+
+Colours. One hue for each group of rows in the table under the bar, not one
+for each source: there are up to eight sources, and the table's order and
+headings already name them. The hues hold at least 10 (CIEDE2000) apart
+under the three colour-vision deficiencies in either theme, and each
+segment's name is on it where it fits, so colour is never the only cue
+(issue #77). Every fill stands at 3:1 or more against both backgrounds of
+its theme, the floor for the app's bars (tests/unit/test_palette.py).
+
+The page asks for a slice by address, ``capbar:<key>/<n>?v=<token>``, and for
+a legend's square by ``capbar:swatch/<group>?dark=<0|1>&px=<n>`` (the
+hatched one is ``over-<group>``, in the colour the hatching lies on), which
+FightView.loadResource answers from the bars the window gave it
+(FightView.set_cap_bars). Qt keeps a page's pictures by address, so the
+token is made from all that the picture shows.
+
+### _source_average
+
+*[src/pen_crit.py:1055](../src/pen_crit.py#L1055)*
+
+What one buff or debuff gave a player on average over their damage
+(issue #367): {'name', 'on', 'pen', 'crit', 'damage_pct'}, the last the
+share of that damage which landed while it was up.
+
+*pen* and *crit* are what it gives while it is up; *hits* the player's
+damage, (target, log second, damage); *given* per target (the
+penetration per second, which follows the casters' glyphs for Crusher,
+and the share of each second it was up); *always* the targets it was on
+for good.
+
+Design: The bars' arithmetic. The tab's uncapped average is the own
+part, the same all fight, plus a sum over the seconds of what each
+source gave, weighed by the damage of that second. So it splits by
+source with nothing left over, and the bar's segments, each source's
+own weighted average, end where the average does: over the 262 readings
+of a player against a boss in three veteran trial logs the two differed
+by 0.48 penetration and 0.18 critical damage at most, the rounding of
+the histograms' keys. The capped figure does not split (which source
+was the one too many is not in the log), so the bar marks the effective
+figure as one point on it.
+
+The share of damage is not the uptime of the row beside it, which is
+time over the whole fight. The two part where a boss cannot be hit for
+much of its fight, where the damage comes in bursts, and where a player
+hits one boss of two: on a 521 s Orphic Shattered Shard pull Major
+Brittle was up for 11% of the fight and for all of one player's damage,
+and Count Ryelaz had Major Breach for 90% of a fight in which another
+player hit only Zilyesset. In those logs the two figures were more than
+ten points apart in 1,501 of 2,532 rows. The bar is as long as the share
+makes it, so the tab says both.
+
 ## Section headings: the one element Qt rich text draws a rule on
 
 ### _heading_html
 
-*[src/gui/build_render.py:554](../src/gui/build_render.py#L554)*
+*[src/gui/build_render.py:556](../src/gui/build_render.py#L556)*
 
 A section heading with its rule, as a one-cell table head: Qt rich
 text draws borders on table cells and never on a <p>, so the Damage
@@ -3644,7 +3753,7 @@ start to its death as forget_unit reported it, or the fight's end.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1219](../src/esolog_tail.py#L1219)*
+*[src/esolog_tail.py:1220](../src/esolog_tail.py#L1220)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group'), and the
@@ -3688,13 +3797,13 @@ here, so the next Save leaves it out of the file.
 
 ### Taunts
 
-*[src/esolog_tail.py:105](../src/esolog_tail.py#L105)*
+*[src/esolog_tail.py:106](../src/esolog_tail.py#L106)*
 
 The game puts one Taunt debuff on a taunted enemy whatever skill taunted, and writes a TAUNTED combat event that shares its cast tracking id with that skill's own cast and hits, which is how the skill is known: no list of taunt skills is needed, and a skill logged under another id (Destructive Clench with an ice staff is logged as Frost Clench) is matched to its bar slot by the icon the two share (mark_taunt_slots). The debuff's spans on each enemy give the uptime line's Taunt item through the default rule ``Taunt = 38254 on boss each`` (effect_rules): each boss's taunted share of its time in the fight, averaged over the bosses, the pack's mobs in a fight without a boss. Checked on 1,361 taunts in twelve logs of October 2026.
 
 ### mark_taunt_slots
 
-*[src/esolog_tail.py:570](../src/esolog_tail.py#L570)*
+*[src/esolog_tail.py:571](../src/esolog_tail.py#L571)*
 
 Put 'taunt': True on each bar slot the player taunted with: the slot
 whose ability id a taunt names, or, for a taunt logged under an id no
@@ -3774,11 +3883,44 @@ pulls, by design. A new trial can bring a new unit of this kind; the
 survey script lists every flagged unit by zone with its health as a share
 of the fight's largest, and a line here is all it takes.
 
+## Names for known multi-boss encounters
+
+### src/boss_encounters.py
+
+*[src/boss_encounters.py:1](../src/boss_encounters.py#L1)*
+
+Stable names for known multi-boss encounters (issue #354).
+
+The engine resolves the named bosses damaged in this fight by monster id,
+before the pull's damage-share filter. One member identifies its pair;
+another named boss makes the fight ambiguous and keeps the old title.
+Legacy history rows lack monster ids, so explicit, zone-scoped member names
+identify their encounter without rewriting the stored individual boss.
+This is naming only: no member's damage, health or death is inferred.
+
+Why a name of their own: the title was the boss that took more damage,
+which is close to a coin toss. Of the maintainer's fights with both twins
+over the pull's 10% line, Lucent Citadel's 64 were titled Zilyesset 38
+times and Count Ryelaz 26, and one night of 22 Maw of Lorkhaj pulls read
+Vashai on 10 rows and S'kinrai on 12. Their veteran kills were filed 24 and
+17, and 4 and 2.
+
+Why a list and not a rule: joining whatever bosses a pull names would also
+join chain pulls of separate bosses, a boss with its next phase and a boss
+with its helpers. Over 430 split logs (10,468 fights), 435 fights in 49 sets
+of names had two or more bosses over the 10% line. Equal maximum health
+finds every pair of twins, and trios, arena waves and others with them.
+
+The monster ids are the logs' own: each twin kept one id in every log read,
+50 splits of the two trials, veteran only. With this list the replay of
+435 logs (9,986 fights) titled 98 fights after a pair, all of them fights
+one twin had named before, and changed no other title.
+
 ## What counts as damage
 
 ### What counts as damage
 
-*[src/esolog_tail.py:122](../src/esolog_tail.py#L122)*
+*[src/esolog_tail.py:123](../src/esolog_tail.py#L123)*
 
 A hit on an enemy is written with one of several results, and the dps figures sum the hit value of these: DAMAGE and CRITICAL_DAMAGE (direct hits), DOT_TICK and DOT_TICK_CRITICAL (each tick of a damage-over-time effect), BLOCKED_DAMAGE (what got through a blocking enemy) and DAMAGE_SHIELDED (what an enemy's damage shield absorbed). That is the set Combat Metrics (LibCombat) sums for damage done, and matches ESO Logs, which counts absorbed damage as damage done. Not counted: IMMUNE (the log writes a hit value the target never took), REFLECTED, FALL_DAMAGE, and the overflow field (overkill past the target's remaining health; Combat Metrics drops it too). Until 0.9.2 only the two direct-hit results counted: measured on 29 of Chris's split logs (990 dungeon and arena fights, 34 trial fights) the ticks were 26% of all damage dealt, and the top player's dps in a boss fight of a minute or more was understated by a median 35% in dungeons and 52% in trials, up to 79%. Shield absorbs were 2% and blocked hits 0.2%.
 
@@ -3786,7 +3928,7 @@ A hit on an enemy is written with one of several results, and the dps figures su
 
 ### Dps time
 
-*[src/esolog_tail.py:145](../src/esolog_tail.py#L145)*
+*[src/esolog_tail.py:146](../src/esolog_tail.py#L146)*
 
 Every dps figure divides by the span of the hits it sums, first hit to last, floored at one second, and not by the fight time (BEGIN_COMBAT to END_COMBAT), because that is Combat Metrics' definition (LibCombat's dpstime) and the number players compare against. A player's dps is their damage over the span of their own hits, a boss figure the boss damage over the span of the hits on the bosses, the group's over the span of the group's. The fight time is still what the history line and header show; the header adds the group's dps time when it differs. The long form, with what Combat Metrics does about overkill, shields, pets and the breakdown by ability, is damage_stats' module docstring.
 
@@ -3982,7 +4124,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:885](../src/esolog_tail.py#L885)*
+*[src/esolog_tail.py:886](../src/esolog_tail.py#L886)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -4005,7 +4147,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:1034](../src/esolog_tail.py#L1034)*
+*[src/esolog_tail.py:1035](../src/esolog_tail.py#L1035)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -4040,7 +4182,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5621](../src/esolog_tail.py#L5621)*
+*[src/esolog_tail.py:5628](../src/esolog_tail.py#L5628)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -4321,6 +4463,37 @@ are. Nor do the rows move under a pointer that is over the list, where a
 click may be on its way: the list goes on once the pointer has left it. A
 list at its foot stays there when it is resized, which would otherwise
 leave its end out of view, and the next result after it.
+
+A fight row's look (issues #253 and #255): the style draws a row in one
+colour and weight, so the delegate draws a fight's itself (_paint_fight),
+part by part (fight_render.summary_line_parts): the boss's name strongest,
+the outcome bold and a kill or a wipe in a colour of its own beside its
+word, the figures and the time muted. The item's text is still the whole
+line with the full date, for the search, the copy and a screen reader. The
+date is in the block's header, once, and a row draws its time alone, unless
+the block runs past midnight: then every row draws its own date and the
+header gives the first and the last. A row is as wide as what is drawn, not
+as its text, which gave a 330 px list 78 px of sideways scroll where 18 px
+of a row were out of view.
+
+The selected fight has a bar at its left edge and an outline in the link
+colour over a light tint, whether or not the list has the focus. Windows
+11's style marks it with a fill of 1.09:1 against the background (1.19:1 in
+the dark theme) and a 3 px bar, and the block's band is 1.17:1 (1.25:1), so
+the eye came to the band first (measured 2026-11-21, issue #253). The
+outline does not rely on the fill or on a hue.
+
+The pinned header (issue #254): while a block's own header is cut off at
+the top, the list draws it again at its top edge, over the rows
+(paintEvent), and the next block's header pushes it off. It is the block of
+whatever row is at the top edge, a run's result and score banner too: told
+by the topmost fight, the header went the moment the last fight did, with
+the result and the banner, 94 px, still to come. It is drawn, neither a row
+nor a widget, so no key stops at it and a screen reader does not hear the
+header twice; a click, the hand and the hover line are the header's own
+(_inert_at). Qt, bringing a row into view, does not know the header covers
+the list's top, and the Up key into the block above left the selected fight
+wholly under it, so the list scrolls on by as much (scrollTo).
 
 ## Instance art: a trial's or an arena's painting on its header and its tab
 
@@ -4654,6 +4827,23 @@ WALL_BAND_PCT (WALL_MIN_WIPES or more, half of them in the band), and the
 median time between pulls; its hover adds the first death of each pull,
 the killers over the run and the players who spent longest dead.
 
+Known twins (issue #354, boss_encounters) carry an encounter_id resolved
+from monster ids before the damage-share filter. Their titles and runs
+use the same ordered pair even when only one member made that filter.
+The pull's boss and health remain per-unit; verdict rules are unchanged.
+Non-kill text names the measured unit beside its health under a combined
+title, and so does a run's best.
+
+The verdict asks only about the twin that took more damage, and a twin that
+goes down while the other lives gets up again, its death line standing: of
+47 twin pulls that read as kills in the maintainer's logs, 10 were wipes, a
+twin back at 6 to 30% after both or either had died. The verdict is left as
+it is here, but a kill drops the twin's name only when the other one was not
+last seen over LOW_HEALTH_KILL_PCT (killed_alone): 9 of those 10 keep it,
+'Kill (Zilyesset)', and none of the 37 others does. A twin under BOSS_SHARE
+of the damage has no health in the pull, so its partner's kill is written
+plainly: no real kill was one.
+
 ## The session recap: the fight list as text for Discord
 
 ### src/session_recap.py
@@ -4821,6 +5011,22 @@ Anonymous players (no handle in the log) are kept without one and never
 matched. The game version is the session's own (BEGIN_LOG), so a patch
 narrows the set by itself.
 
+Known twins (issue #354, boss_encounters) share an in-memory boss key and
+comparison label. In a zone of the list, new lines also store the engine's
+encounter_id (empty for another or an ambiguous fight); lines lacking it
+use zone-scoped member-name aliases. Lines of other zones never hold it:
+the engine looked for nothing there. An empty one would keep a fight out
+of an encounter listed later, and every stored boss fight would be written
+once more when its log is read again. A deliberate non-match must not be
+reclassified by the filtered names alone. The individual boss and observed
+bosses are unchanged, and the last line per fight key still counts once.
+
+The aliases are English, and a log names its bosses in the language of the
+game's client. So a twin pull also looks for older lines under the names
+its own log gives the pair, and the names newer lines of the pair hold
+(FightIndex.kills): without that, such a client's earlier twin kills were
+all lost to the comparison.
+
 ## Death recaps
 
 ### src/death_recap.py
@@ -4923,7 +5129,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3619](../src/esolog_tail.py#L3619)*
+*[src/esolog_tail.py:3620](../src/esolog_tail.py#L3620)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -5594,7 +5800,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1803](../src/gui/main_window.py#L1803)*
+*[src/gui/main_window.py:1810](../src/gui/main_window.py#L1810)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -5660,7 +5866,7 @@ Where everyone stood (issue #214). In a fight whose lines the app can read
 again (death_render.positions_known: the engine gave it a locator, with
 its session known) each row's time is a link to the positions window at
 that death's moment, the player who died selected; its hover says
-'Positions at 0:54'. The link carries the moment, never the death's
+'Replay here', paused at 0:54. The link carries the moment, never the death's
 number, which a death the game writes late shifts. It is in the link
 colour, as a time gives no other sign of being a link. It takes no room of
 its own: a column of its own, after Dead for, took the room the 22% shares
@@ -6461,7 +6667,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1417](../src/gui/main_window.py#L1417)*
+*[src/gui/main_window.py:1424](../src/gui/main_window.py#L1424)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -6520,13 +6726,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3504](../src/gui/main_window.py#L3504)*
+*[src/gui/main_window.py:3524](../src/gui/main_window.py#L3524)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1237](../src/gui/main_window.py#L1237)*
+*[src/gui/main_window.py:1244](../src/gui/main_window.py#L1244)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -6572,13 +6778,13 @@ lacks.
 
 ### Steps after the page is laid out
 
-*[src/gui/fight_view.py:198](../src/gui/fight_view.py#L198)*
+*[src/gui/fight_view.py:205](../src/gui/fight_view.py#L205)*
 
 restore_scroll and open_at_anchor put the page where it should be now, and again in a step on the next pass of the event loop. Qt lays a page out in parts, the first in setHtml and the rest on its timer ticks after that step, and until it is done the bar's range is an estimate from the part laid out, short of the page's or past it. A scroll put back stops at the estimate, so a build window redrawn at or near its end landed up to 92 px short of where it was (97 of 940 redraws of real build pages, issue #196). So the place is held for HOLD_MS: each change of the bar's range puts the page there again, until it gets there, and the reader moving the page, with the wheel, a key, the bar, Tab or the in-fight search, ends the hold at once, so the page is never taken back from under them (release_place). The step runs on a single-shot timer the view owns, connected to the view's own method: deleted with the view, the timer never fires at a dead one, and the connection keeps nothing alive. The forms used before, QTimer.singleShot(0, ...) with a bound method (restore_scroll) or with a lambda holding the window (the build window's anchor scroll), raised "Internal C++ object already deleted" when the view was deleted first, and kept the view's Python wrapper, and the lambda the window's too, alive until then; QTimer.singleShot(0, view, method) does not raise but keeps the method, and so the wrapper, alive (all probed on PySide6 6.12.0). A new page drops the step and the hold of the one it replaces. A redraw of the page while the step is to run or the place is held, a second fight update in the same pass say, puts the page where they were to put it, not where its bar is meanwhile (keeping_place).
 
 ### FightView.keeping_place
 
-*[src/gui/fight_view.py:463](../src/gui/fight_view.py#L463)*
+*[src/gui/fight_view.py:489](../src/gui/fight_view.py#L489)*
 
 Redraw the page the reader is looking at inside the with block,
 and put it back where it was: at the bar's position, or, while the
@@ -7444,7 +7650,7 @@ the window.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2758](../src/gui/main_window.py#L2758)*
+*[src/gui/main_window.py:2768](../src/gui/main_window.py#L2768)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -8020,7 +8226,7 @@ fight view steps through to make a taunt mark pulse (issue #12).
 
 ### FightView._pulse_step
 
-*[src/gui/fight_view.py:849](../src/gui/fight_view.py#L849)*
+*[src/gui/fight_view.py:897](../src/gui/fight_view.py#L897)*
 
 Design: Taunt marks pulse. A QTextBrowser page cannot animate, but
 the document asks for an image's resource each time it paints, and
@@ -8136,7 +8342,9 @@ not), so the pane shows they can be clicked while the pointer is over them:
 the text is underlined in the link color (see _show_hover_cue). The glyphs
 are images the page asks for by URL, served by loadResource like the icons,
 and so are the pixelated stand-ins the Hide names switch puts in place of
-other players' names (``mask:`` URLs, see gui.name_mask).
+other players' names (``mask:`` URLs, see gui.name_mask) and the bars
+against the cap (``capbar:`` URLs, see gui.cap_bar), which the window gives
+the view before the page (set_cap_bars).
 
 Design: a screen reader reads a QTextBrowser's text, where every image is
 U+FFFC; Qt keeps an image's alt attribute but never reads it out. So the
@@ -8159,7 +8367,7 @@ a strip left behind.
 
 ### FightView._show_hover_cue
 
-*[src/gui/fight_view.py:712](../src/gui/fight_view.py#L712)*
+*[src/gui/fight_view.py:756](../src/gui/fight_view.py#L756)*
 
 Design: the hover cue. Underline the hovered player name or dps
 figure in the link color; any other target, or none, clears the cue.
