@@ -62,6 +62,7 @@ from gui.fight_list import FightList
 from gui.fight_render import (
     EARLIER_LABEL, ISSUES_CUE, REVIEWED_LABEL, SPLIT_FOLDER_NOTE, SPLIT_LABEL, SPLIT_MISSING_NOTE,
     SPLIT_UNKNOWN_NOTE, SPLITS_OFF_NOTE,
+    age_text,
     anchor_names, anchor_tooltips, build_tooltips, damage_tooltips, group_issues_html,
     healing_tooltips,
     issues_html,
@@ -1828,7 +1829,7 @@ class MainWindow(QMainWindow):
         approx = "~" if status.source == "approximate" else ""
         stamp = status.latest_entry_time.strftime("%Y-%m-%d %H:%M:%S")
         self.freshness_label.setText(
-            f"Last entry: {approx}{stamp} ({_age_text(age)} ago)")
+            f"Last entry: {approx}{stamp} ({age_text(age)} ago)")
         self.freshness_label.setStyleSheet(state_style(state, self._dark))
 
     # ---- history / detail views ----
@@ -3721,14 +3722,3 @@ def _player_handle(entry, unit_id) -> str:
         return str(p.get("name") or "")
     recaps = deaths_by_unit(entry).get(str(unit_id), [])
     return str(recaps[0].get("name") or "") if recaps else ""
-
-
-def _age_text(seconds: float) -> str:
-    seconds = max(0, int(seconds))
-    if seconds < 60:
-        return f"{seconds}s"
-    if seconds < 3600:
-        return f"{seconds // 60}m"
-    if seconds < 86400:
-        return f"{seconds // 3600}h {(seconds % 3600) // 60}m"
-    return f"{seconds // 86400}d"
