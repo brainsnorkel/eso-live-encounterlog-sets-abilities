@@ -121,6 +121,25 @@ class TestPullFromTheEngine(unittest.TestCase):
                 self.assertAlmostEqual(fight.pull["health_left"], left, places=1)
                 self.assertEqual(fight.boss_name, "Count Ryelaz and Zilyesset")
 
+    def test_a_twin_that_died_before_the_cut_had_died_in_the_pull(self):
+        """The log cuts the pull in two as the writer dies, and only the
+        first part holds the twin's death line."""
+        twins = [_enemy(70, "121469", "Zilyesset"), _enemy(71, "121166", "Count Ryelaz")]
+        for other_hit in (500, 5000):  # whichever took more in the second part
+            for other_dies, outcome in ((True, "kill"), (False, "left")):
+                with self.subTest(other_hit=other_hit, other_dies=other_dies):
+                    fights = self._run([
+                        '10000,BEGIN_COMBAT', _hit(11000, 1, BOSS_MAX // 2, 2000), _boss_died(12000),
+                        _hit(13000, 1, BOSS_MAX * 3 // 10), _hit(13500, 1, BOSS_MAX // 5, 1000, boss=71),
+                        _died(14000, 1, BOSS_MAX * 3 // 10), '20000,END_COMBAT', _healed(25000, 1),
+                        '30000,BEGIN_COMBAT', _hit(31000, 1, BOSS_MAX * 3 // 10),
+                        _hit(32000, 1, BOSS_MAX // 5, other_hit, boss=71),
+                        *([_boss_died(33000, boss=71)] if other_dies else []),
+                        '40000,END_COMBAT'], "1478", "Lucent Citadel", twins)
+                    self.assertEqual([f.pull["outcome"] for f in fights], ["unseen", outcome])
+                    self.assertEqual([f.pull["continues"] for f in fights], [False, True])
+                    self.assertIn("Zilyesset", fights[1].pull["twins_died"])
+
     def test_one_twin_identifies_the_pair_without_inventing_partner_health(self):
         for member, partner in ((("121166", "Count Ryelaz"), ("121469", "Zilyesset")),
                                 (("121469", "Zilyesset"), ("121166", "Count Ryelaz"))):

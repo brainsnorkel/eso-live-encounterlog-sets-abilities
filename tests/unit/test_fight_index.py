@@ -662,20 +662,33 @@ class TestTwinKillsReadAgain(unittest.TestCase):
         short.write_text("\n".join([*lines[:7], "12000,END_COMBAT"]) + "\n", encoding="utf-8")
 
     def test_a_session_with_a_split_that_fails_is_read_again(self):
+        """Whichever of the two fails, the full log is read last (#85)."""
         self._cut_short_split()
+        for fails, outcome in ((1, "wipe"), (2, "left")):
+            with self.subTest(fails=fails):
+                self._as_stored_before()
+                made = [TestBackfill._analyzer(), TestBackfill._analyzer()]
+                made[fails - 1] = RuntimeError("an engine error on one odd log")
+                result = fi.backfill(self.splits, self.index, mock.Mock(side_effect=made))
+                self.assertEqual((result["logs"], result["failed"]), (1, 1))
+                self.assertEqual(self._twin_line()["outcome"], outcome)
+                self._build()
+                self.assertEqual(self._twin_line()["outcome"], "wipe")
+                self.assertEqual(self._build(), (0, 0, 0, 0))
+
+    def test_a_line_the_window_corrects_meanwhile_is_kept(self):
+        """The window reads the live session as the build looks for logs."""
+        corrected = self._twin_line()
         self._as_stored_before()
-        made = []
+        real = fi._copy_hash
 
-        def fails_at_the_second():
-            made.append(1)
-            if len(made) == 2:
-                raise RuntimeError("an engine error on one odd log")
-            return TestBackfill._analyzer()
+        def window_writes(*log):
+            self.index.add(corrected)
+            return real(*log)
 
-        result = fi.backfill(self.splits, self.index, fails_at_the_second)
-        self.assertEqual((result["logs"], result["failed"]), (1, 1))
-        self._build()
-        self.assertEqual(self._twin_line()["outcome"], "wipe")
+        with mock.patch.object(fi, "_copy_hash", window_writes):
+            fi._read_twin_kills_again(self.index, fi.split_logs(self.splits))
+        self.assertEqual(self._twin_line(), corrected)
 
     def test_a_build_stopped_between_a_sessions_splits_reads_them_again(self):
         """The old splitter's cut-short split of the session comes first

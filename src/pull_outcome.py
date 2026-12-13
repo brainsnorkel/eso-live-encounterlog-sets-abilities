@@ -166,7 +166,9 @@ None of the 38 changed, and no other pull of those twins followed one in its
 log. A pull that is no kill, its boss last seen down, takes the name and
 health of the twin still up (judged), as 2 of the ten do. Both twins are the
 pull's bosses whatever their share of the damage: one the group hardly
-touched is up as well.
+touched is up as well. A fight that took a third boss along is not known as
+the pair's, so its verdict asks about its main boss alone; none of the 272
+boss pulls in those logs did.
 """
 
 from collections import Counter
@@ -663,6 +665,16 @@ def continues(previous: dict | None, pull: dict | None) -> bool:
         if start < CONTINUE_MAX_PCT and abs(start - before[1]) <= CONTINUE_DRIFT_PCT:
             return True
     return False
+
+
+def carry_on(previous: dict, pull: dict) -> None:
+    """*pull* carries on *previous* (continues): a twin that died in the
+    earlier part had died in this pull."""
+    pull["continues"] = True
+    if previous.get("twins_died") and "twins_died" in pull:
+        pull["twins_died"] = sorted({*previous["twins_died"], *pull["twins_died"]})
+        pull["boss_died"] = pull["boss_died"] or pull["boss"] in pull["twins_died"]
+        judged(pull)
 
 
 def note_late_death(pull: dict | None, key: str, local: bool) -> None:

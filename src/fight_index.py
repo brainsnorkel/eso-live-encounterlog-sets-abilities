@@ -369,6 +369,14 @@ class FightIndex:
                     if line.get("outcome") == "kill" and "twins" not in line
                     and _encounter(str(line.get("zone_id") or ""), line) is not None]
 
+    def note_sought(self, line: dict, start: str) -> None:
+        """Keep on a doubtful kill's *line* the start of the log it is
+        sought in, unless another line took its place meanwhile: the window
+        may have read the fight again."""
+        with self._lock:
+            if self.lines.get(line["key"]) is line:
+                self.add({**line, "sought_in": start}, flush=False)
+
     def forget(self, names: Iterable[str], copy_marks: Iterable[str | None]) -> None:
         """Note the logs *names*, with their copy marks, as not read yet."""
         with self._lock:
@@ -661,15 +669,15 @@ def _read_twin_kills_again(index: FightIndex, logs) -> None:
     for line in index.doubtful_twin_kills():
         at = bisect_right(starts, session_stamp(int(float(line.get("start_s") or 0) * 1000)))
         if at and starts[at - 1] != line.get("sought_in"):
-            sought.append({**line, "sought_in": starts[at - 1]})
+            sought.append((line, starts[at - 1]))
     if not sought:
         return
-    again = {line["sought_in"] for line in sought}
-    again = [(path, member) for path, member in logs if path.name[:12] in again]
+    found_in = {start for _line, start in sought}
+    again = [(path, member) for path, member in logs if path.name[:12] in found_in]
     index.forget([source_name(*log) for log in again],
                  [_copy_hash(*log, _size(*log)) for log in again])
-    for line in sought:
-        index.add(line, flush=False)
+    for line, start in sought:
+        index.note_sought(line, start)
     index.flush()
 
 
@@ -684,8 +692,10 @@ def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
     read, 'fights': lines added, 'left': logs still to read}. A log that
     fails (a zip member that will not decompress, a file moved away
     mid-read, an engine error) is counted and passed over, not noted done,
-    so the next build tries it again and the rest are read. A log, or a copy passed over, is noted done only once the lines
-    it stands for are on disk. *live_stamp*: the live log's newest session
+    so the next build tries it again and the rest are read; nor are the
+    longer logs of its session, which the next build must read after it. A
+    log, or a copy passed over, is noted done only once the lines it stands
+    for are on disk. *live_stamp*: the live log's newest session
     (split_retention.latest_session_stamp), whose split the splitter may
     still be writing under its final name; it is left to the window, which
     indexes that session as it replays and follows it, and is neither read
@@ -712,6 +722,7 @@ def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
     result = {"logs": 0, "skipped": 0, "failed": 0, "fights": 0, "left": len(todo)}
     # Read or passed over, the lines they stand for not on disk yet
     unwritten: list[tuple[str, str | None]] = []
+    failed = set()  # the starts of the sessions with a log that would not read
 
     def note_written():
         if index.flush():
@@ -746,6 +757,7 @@ def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
                 raise
             except Exception:  # one bad log must not stop the rest
                 result["failed"] += 1
+                failed.add(path.name[:12])
                 result["left"] -= 1
                 offset += size
                 continue
@@ -754,7 +766,8 @@ def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
                     result["fights"] += 1
             if mark is not None:
                 copies.add(mark)
-            unwritten.append((name, mark))
+            if path.name[:12] not in failed:
+                unwritten.append((name, mark))
             note_written()
             result["logs"] += 1
             result["left"] -= 1
