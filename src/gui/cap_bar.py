@@ -26,6 +26,13 @@ over when it landed. The second stretch is hatched. The hatching says how
 much was over, not whose it was: the log does not say which source was the
 one too many, so it covers whatever lies at the end of the bar.
 
+Why the own part is at the end. It is what this player can trade for
+something else, where the debuffs are there for everybody. Over 315 damage
+dealers who were over the cap, in 64 veteran trial boss fights, it was 4,228
+penetration (medians), and the effective figure would have been 1,242 less
+without it. At the start of the bar all of it was drawn solid; at the end,
+714 is. The price: a small own part can be hatched from end to end.
+
 One picture, cut up. Qt's rich text draws neither a line across table cells
 nor a hatch, so the bar is a picture. A picture has one link and one hover,
 and each source needs its own. So it is drawn once and cut into upright
@@ -48,7 +55,8 @@ segment's name is on it where it fits, so colour is never the only cue
 its theme, the floor for the app's bars (tests/unit/test_palette.py).
 
 The page asks for a slice by address, ``capbar:<key>/<n>?v=<token>``, and for
-a legend's square by ``capbar:swatch/<group>?dark=<0|1>&px=<n>``, which
+a legend's square by ``capbar:swatch/<group>?dark=<0|1>&px=<n>`` (the
+hatched one is ``over-<group>``, in the colour the hatching lies on), which
 FightView.loadResource answers from the bars the window gave it
 (FightView.set_cap_bars). Qt keeps a page's pictures by address, so the
 token is made from all that the picture shows.
@@ -243,12 +251,14 @@ class CapBar:
         """A square and its meaning for each group the bar has, each held
         together so that a narrow page breaks the line between two."""
         base = next((segment["name"] for segment in self.segments if segment["group"] == "base"), "Base")
-        labels = {"base": base, "own": "Own", "buff": "Buffs on this player",
-                  "debuff": f"Group on {self._target}", OVER: OVER_TEXT}
+        labels = {"base": base, "buff": "Buffs on this player", "debuff": f"Group on {self._target}",
+                  "own": "Own", OVER: OVER_TEXT}
         groups = {segment["group"] for segment in self.segments} | ({OVER} if self._is_over() else set())
         px = max(6, round(self._base_pt * 1.1))
         small = f"font-size:{self._base_pt * TEXT_SCALE:.2f}pt"
-        items = [f'<img src="{BAR_SCHEME}:{SWATCH}/{group}?dark={int(self.dark)}&amp;px={px}" alt="">'
+        hatched = f"{OVER}-{self.segments[-1]['group']}" if self.segments else OVER
+        items = [f'<img src="{BAR_SCHEME}:{SWATCH}/{hatched if group == OVER else group}'
+                 f'?dark={int(self.dark)}&amp;px={px}" alt="">'
                  f"<span style='color:{_theme(self.dark)['muted']};{small}'>&nbsp;"
                  f"{html.escape(label).replace(' ', '&nbsp;')}</span>"
                  for group, label in labels.items() if group in groups]
@@ -425,14 +435,17 @@ def cap_bars(player_pc: dict | None, fight_pc: dict | None, options: dict | None
 
 
 def swatch(group: str, dark: bool, px: int, dpr: float = 1.0) -> QImage | None:
-    """The legend's square for *group*, or for OVER, *px* logical pixels."""
+    """The legend's square for *group*, hatched for 'over-<group>', *px*
+    logical pixels."""
     colours = COLOURS[bool(dark)]
-    if group not in ("base", "own", "buff", "debuff", OVER) or not 0 < px <= MOST_SWATCH_PX:
+    over = group.startswith(f"{OVER}-")
+    group = group.removeprefix(f"{OVER}-")
+    if group not in ("base", "own", "buff", "debuff") or not 0 < px <= MOST_SWATCH_PX:
         return None
     size = round(px * max(1.0, dpr))
     image = QImage(size, size, QImage.Format_ARGB32_Premultiplied)
-    image.fill(QColor(colours["debuff" if group == OVER else group]))
-    if group == OVER:
+    image.fill(QColor(colours[group]))
+    if over:
         painter = QPainter(image)
         _hatch(painter, QRectF(0, 0, size, size), size / 2.2, size / 6.5)
         painter.end()

@@ -648,7 +648,7 @@ class TestPenCritBars(PlayerWindowTestCase):
         for _ in range(5):
             QTest.keyClick(view, Qt.Key_Tab)
             said.append(view.current_tooltip.split("</b>")[0])
-        self.assertEqual(said, ["<b>Own", "<b>Major Breach", "<b>Base", "<b>Own", "<b>Major Force"])
+        self.assertEqual(said, ["<b>Major Breach", "<b>Own", "<b>Base", "<b>Major Force", "<b>Own"])
 
     def test_the_bars_follow_the_pages_width(self):
         _win, window, view = self._open(self._fight())

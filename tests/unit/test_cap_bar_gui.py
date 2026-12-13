@@ -290,6 +290,11 @@ class TestWords(CapBarTestCase):
             self.assertNotIn("@tank", text)
         self.assertIn("@▒▒▒▒ 79%, @me via Tremorscale 7%", bar.tooltips()["esolog:source/pen/2"])
 
+    def test_the_hatched_square_has_the_colour_the_hatching_lies_on(self):
+        own, *rest = PEN["segments"]
+        self.assertIn("capbar:swatch/over-own?", self._bar(dict(PEN, segments=[*rest, own])).html())
+        self.assertIn("capbar:swatch/over-debuff?", self._bar(dict(PEN, segments=rest)).html())
+
     def test_the_address_changes_with_the_picture(self):
         # Qt keeps an image by its address: another player's, width's,
         # theme's or text size's picture must not be taken for this one
@@ -310,10 +315,11 @@ class TestServed(CapBarTestCase):
         bars = {"pen": bar}
         image = bar_image(QUrl("capbar:pen/2?v=0"), bars, self.font, 2.0)
         self.assertEqual(image.width(), bar.slices[2][1] * 2)
-        for group in ("base", "own", "buff", "debuff", "over"):
+        for group in ("base", "own", "buff", "debuff", "over-own", "over-debuff"):
             swatch = bar_image(QUrl(f"capbar:swatch/{group}?dark=1&px=10"), bars, self.font, 1.5)
             self.assertEqual((swatch.width(), swatch.height()), (15, 15))
         for bad in ("capbar:pen/99", "capbar:pen/x", "capbar:pen", "capbar:crit/0", "capbar:swatch/none?px=10",
+                    "capbar:swatch/over-none?px=10",
                     "capbar:swatch/own?px=0", "capbar:swatch/own?px=x", "capbar:swatch/own?px=9000", "icon:pen/0"):
             self.assertIsNone(bar_image(QUrl(bad), bars, self.font, 1.0), bad)
 

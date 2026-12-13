@@ -619,21 +619,21 @@ class TestCapBar(unittest.TestCase):
         totals = pen_crit.player_totals(self.player, self.group, options)
         return pen_crit.cap_bar(self.player, self.group, totals, stat)
 
-    def test_the_segments_are_own_then_the_buffs_then_the_targets_debuffs(self):
+    def test_the_segments_are_the_buffs_then_the_targets_debuffs_then_own(self):
         bar = self._bar("pen")
         self.assertEqual([(s["name"], s["group"], s["value"]) for s in bar["segments"]],
-                         [("Own", "own", 4000), ("Exploitation", "buff", 2230.5),
-                          ("Major Breach", "debuff", 4461.0)])  # 0.2 of Minor Breach is nothing to draw
-        self.assertEqual(bar["segments"][1]["full"], 2974)
-        self.assertEqual(bar["segments"][1]["uptime_pct"], 35)
-        self.assertEqual(bar["segments"][1]["damage_pct"], 75)
-        self.assertEqual(bar["segments"][2]["casters"], self.group["debuffs"][0]["casters"])
+                         [("Exploitation", "buff", 2230.5), ("Major Breach", "debuff", 4461.0),
+                          ("Own", "own", 4000)])  # 0.2 of Minor Breach is nothing to draw
+        self.assertEqual(bar["segments"][0]["full"], 2974)
+        self.assertEqual(bar["segments"][0]["uptime_pct"], 35)
+        self.assertEqual(bar["segments"][0]["damage_pct"], 75)
+        self.assertEqual(bar["segments"][1]["casters"], self.group["debuffs"][0]["casters"])
         self.assertEqual((bar["cap"], round(bar["average"], 1)), (18200, 10691.5))
         self.assertAlmostEqual(sum(s["value"] for s in bar["segments"]), bar["average"], delta=1)
 
     def test_own_lists_the_front_bars_rows_and_the_assumed_ones(self):
         own = self._bar("pen", {"piercing": True, "force_of_nature": True,
-                                "force_of_nature_per_effect": 660})["segments"][0]
+                                "force_of_nature_per_effect": 660})["segments"][-1]
         # Not the back bar's Sharpened, nor what a condition gives
         self.assertEqual(own["parts"], [("The Lover", 4000), ("Piercing", 700), ("Force of Nature", 1320.0)])
         self.assertEqual(own["value"], 4000 + 700 + 1320)
@@ -641,7 +641,7 @@ class TestCapBar(unittest.TestCase):
     def test_critical_damage_starts_at_every_characters_base(self):
         bar = self._bar("crit")
         self.assertEqual([(s["name"], s["group"], s["value"]) for s in bar["segments"]],
-                         [("Base", "base", 50), ("Own", "own", 10.0), ("Major Force", "buff", 20.0)])
+                         [("Base", "base", 50), ("Major Force", "buff", 20.0), ("Own", "own", 10.0)])
         self.assertEqual((bar["cap"], bar["effective"], bar["average"]), (125, 80, 80))
 
     def test_a_player_with_nothing_of_their_own_has_no_own_segment(self):

@@ -1563,9 +1563,9 @@ def cap_bar(player_pc: dict | None, fight_pc: dict | None, totals: dict | None, 
     weigh by or on an entry built before the sources were kept.
 
     The segments run from zero to the average: every character's base
-    (critical damage alone), the player's own part on the front bar, which
-    the effective figure is computed on, with Force of Nature's average in
-    it, the buffs on the player, then the target's debuffs. Each is {'name',
+    (critical damage alone), the buffs on the player, the target's debuffs,
+    then the player's own part on the front bar, which the effective figure
+    is computed on, with Force of Nature's average in it. Each is {'name',
     'group' ('base', 'own', 'buff' or 'debuff'), 'value'}; a buff's or a
     debuff's has 'full' (what it gives while up), 'uptime_pct',
     'damage_pct', 'via' and 'casters' too, and the own part 'parts', its
@@ -1592,8 +1592,6 @@ def cap_bar(player_pc: dict | None, fight_pc: dict | None, totals: dict | None, 
                              "parts": [("Base", CRIT_BASE), *parts]})
     elif stat == "crit":
         segments.append({"name": "Base", "group": "base", "value": CRIT_BASE})
-    if own > 0:
-        segments.append({"name": "Own", "group": "own", "value": own, "parts": parts})
     for on, kind, rows in (("player", "buff", data.get("buffs")), ("target", "debuff", group.get("debuffs"))):
         by_name = {row["name"]: row for row in rows or []}
         for source in data["sources"]:
@@ -1604,6 +1602,8 @@ def cap_bar(player_pc: dict | None, fight_pc: dict | None, totals: dict | None, 
                              "full": row.get(stat), "uptime_pct": row.get("uptime_pct") or 0,
                              "damage_pct": source["damage_pct"], "via": row.get("via") or "",
                              "casters": row.get("casters") or []})
+    if own > 0:
+        segments.append({"name": "Own", "group": "own", "value": own, "parts": parts})
     return {"segments": segments, "cap": totals["cap" if stat == "pen" else "crit_cap"],
             "effective": totals[stat]["effective"], "average": totals[stat]["average"]}
 
