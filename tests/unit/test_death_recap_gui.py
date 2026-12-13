@@ -894,10 +894,10 @@ def _located(entry):
 
 
 class TestPositionsLinks(DeathRecapGuiTestCase):
-    """Issue #214: each death's heading ends in a link to where everyone
+    """Issue #214: each death's heading ends in a link to replay where everyone
     stood at that moment, for a fight whose lines can be read again."""
 
-    def test_each_heading_ends_in_its_positions_link(self):
+    def test_each_heading_ends_in_its_replay_here_link(self):
         """After the heading's facts, in the pane's link colour: the
         death's moment, the player; none for a fight without a locator or
         whose session is not known."""
@@ -911,7 +911,7 @@ class TestPositionsLinks(DeathRecapGuiTestCase):
             self.assertEqual(len(headings), 2)
             for heading, ms in zip(headings, (54000, 95000)):
                 self.assertIn(f'href="{positions_href("1", ms)}"', heading)
-                self.assertTrue(heading.endswith(f'color:{link_color(dark)}">Positions</a></p>'),
+                self.assertTrue(heading.endswith(f'color:{link_color(dark)}">Replay here</a></p>'),
                                 heading)
         unknown = _located(_entry_with_deaths())
         unknown.locator = unknown.locator._replace(session_epoch_ms=None)
@@ -924,7 +924,8 @@ class TestPositionsLinks(DeathRecapGuiTestCase):
         self.assertEqual(sorted(tips), sorted([positions_href('1', 54000),
                                                positions_href('77', 61000),
                                                positions_href('1', 95000)]))
-        self.assertIn('Positions at 0:54', tips[positions_href('1', 54000)])
+        self.assertIn('Replay here', tips[positions_href('1', 54000)])
+        self.assertIn('Paused at 0:54', tips[positions_href('1', 54000)])
         self.assertTrue(all('@' not in tip for tip in tips.values()))
         self.assertEqual(death_positions_tooltips(_entry_with_deaths()), {})
 
@@ -944,7 +945,8 @@ class TestPositionsLinks(DeathRecapGuiTestCase):
         window.positions_requested.connect(lambda *args: asked.append(args))
         window.open(entry, '1', DEATHS_TAB, dark=False)
         page = window.view(DEATHS_TAB)
-        self.assertIn('Positions at 1:35', page._tooltips[positions_href('1', 95000)])
+        self.assertIn('Replay here', page._tooltips[positions_href('1', 95000)])
+        self.assertIn('Paused at 1:35', page._tooltips[positions_href('1', 95000)])
         page.anchorClicked.emit(QUrl(positions_href('1', 95000)))
         self.assertEqual(asked, [(entry, '1', 95000)])
         self.assertEqual((window.current_tab(), window.unit_id), (DEATHS_TAB, '1'))
@@ -974,7 +976,7 @@ class TestEventsLinks(DeathRecapGuiTestCase):
             self.assertIn(f'href="{events_href(ms, "1")}"', heading)
             self.assertTrue(heading.endswith(f'color:{link_color(False)}">Events</a></p>'),
                             heading)
-            self.assertLess(heading.index(">Positions<"), heading.index(">Events<"))
+            self.assertLess(heading.index(">Replay here<"), heading.index(">Events<"))
         # Without a locator the Events link stands alone; without events, none
         alone = render_death_recap_html(_with_events(_entry_with_deaths()), '1')
         self.assertIn(">Events</a>", alone)

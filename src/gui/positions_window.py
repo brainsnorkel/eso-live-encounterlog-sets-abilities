@@ -324,7 +324,7 @@ from gui.positions_canvas import (
 from gui.text_size import scaled_px
 from pull_outcome import clock, outcome_text
 
-TITLE = "Positions"
+TITLE = "Fight replay"
 READING = "Reading the fight's lines…"
 MISSING = "This fight's lines are no longer on disk"
 FAILED = "This fight's lines could not be read"
