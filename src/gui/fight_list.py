@@ -174,6 +174,9 @@ INSTANCE_DESCRIPTION = f"{key_text('Alt+I')} opens the instance"
 # What a result row's text ends with when the run's score banner was saved,
 # and the hover line over its picture (issue #357)
 BANNER_CUE = " · banner saved"
+# or when there are pictures to choose it from (banner_choices): the link is
+# on the fight pane's result and on the Instance tab, which the row opens
+CHOICE_CUE = " · banner to choose"
 BANNER_HOVER = "Click to open the score banner"
 
 
@@ -204,9 +207,11 @@ def run_description(run) -> str:
 
 def result_row_text(entry) -> str:
     """The result row's text, with a cue when the run's score banner was
-    captured from the screen (issue #167)."""
+    captured from the screen (issue #167), or is still to be chosen."""
     text = result_text(entry.trial_result)
-    return text + BANNER_CUE if getattr(entry, "banner_path", None) else text
+    if getattr(entry, "banner_path", None):
+        return text + BANNER_CUE
+    return text + CHOICE_CUE if getattr(entry, "banner_choices", None) else text
 
 
 def banner_of(entry) -> str:

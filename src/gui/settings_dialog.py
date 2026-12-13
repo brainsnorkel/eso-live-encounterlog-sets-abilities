@@ -475,10 +475,10 @@ class SettingsDialog(QDialog):
                 "Until 45 seconds after the log's END_TRIAL (at least 15) the screen is grabbed "
                 "once a second. Of the grabs on which Windows' text recognition reads the run's "
                 "final score, the one with the whole banner drawn is cropped to it and saved as "
-                "a PNG; nothing is kept otherwise. The game must be on screen, in borderless or "
-                "windowed mode. The fight list shows the picture under the run's result (Display, "
-                "Instance art and score banners). What each grab read is noted in banner.log "
-                "beside the settings.",
+                "a PNG; otherwise up to four pictures are kept for 7 days for you to choose from. "
+                "The game must be on screen, in borderless or windowed mode. The fight list shows "
+                "the picture under the run's result (Display, Instance art and score banners). "
+                "What each grab read is noted in banner.log beside the settings.",
                 self.banner_enabled))
             history.addWidget(banner_group)
 

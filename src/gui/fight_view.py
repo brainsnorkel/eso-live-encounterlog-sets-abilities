@@ -157,7 +157,9 @@ class FightView(QTextBrowser):
     # into the fight (issue #214)
     events_requested = Signal(str, int)
     fight_positions_requested = Signal()
-    banner_requested = Signal(str)  # 'open', 'save' or 'copy': the run's score banner (issue #167)
+    # 'open', 'save' or 'copy': the run's score banner (issue #167); 'choose':
+    # the pictures to choose it from (banner_choices)
+    banner_requested = Signal(str)
     # A split log listed beside a run's result: its place in the list the
     # page was drawn with, and 'open' or 'copy' (issue #194)
     split_requested = Signal(int, str)

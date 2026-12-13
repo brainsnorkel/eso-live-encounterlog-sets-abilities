@@ -45,9 +45,16 @@ whose banner lost nothing but padding to a window before one that lost more,
 then one whose title was read before one without, then the most complete
 (banner_capture.more_complete), and the UI thread saves that part of its PNG
 under the run's name in the banner folder. A burst that runs out with nothing
-verified, or with no game window found, ends with nothing kept, and the
-reasons the thread noted (no duplication, a lost monitor, the score read
-outside the game's window) go into the status-bar line. Every outcome, a
+verified, or with no game window found, or whose recognition dies, saves no
+banner, and the reasons the thread noted (no duplication, a lost monitor, the score read
+outside the game's window) go into the status-bar line. Its best grabs are
+then kept for the user to choose from (banner_choices has the design): each
+grab that did not verify is asked what it read of the run, of the lines read
+wholly in the game's window alone (_Worker._offer, by the stricter rule of
+banner.log, since what a line says is shown beside its picture), and one with
+a sign of the banner is an offer, its picture cut clear of other windows as a
+verified one's is, and no offer at all when a window lies over the line it is
+cropped about. Every outcome, a
 cancelled burst's too, is written to banner.log with the game's window as
 last found and a line per grab (banner_capture.burst_log_text); a recognised
 line's text goes in only when the line was read in the game's window or the
@@ -66,12 +73,14 @@ import tempfile
 import threading
 import time
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QThread, QTimer, Signal, Slot
 from PySide6.QtGui import QColor, QColorSpace, QGuiApplication, QImage, QPainter
 
 import banner_capture as bc
+import banner_choices
 import desktop_duplication as dd
 import game_window as gw
 
@@ -202,6 +211,16 @@ def _grabs(count: int) -> str:
     return f"{count} grab" if count == 1 else f"{count} grabs"
 
 
+def _pictures(count: int) -> str:
+    return f"{count} picture" if count == 1 else f"{count} pictures"
+
+
+def _save_part(path: str, rect: tuple[int, int, int, int], out: Path) -> bool:
+    """The part *rect* (x, y, w, h) of the PNG at *path*, written to *out*."""
+    image = QImage(path)
+    return not image.isNull() and image.copy(*rect).save(str(out), "PNG")
+
+
 def read_area(game: gw.GameWindow) -> tuple[int, int, int, int] | None:
     """The rectangle on the screen that is read of *game*'s window
     (banner_capture.game_region, for a picture of its whole monitor), None
@@ -322,7 +341,9 @@ class _Judged:
     (banner_capture.completeness), what became of a window over the banner
     (banner_capture.COVER_CUT, COVER_LEFT or ''), whether a window took more
     of the banner than the band's padding (*lost*), and whether its title
-    was read in the game's window."""
+    was read in the game's window. *offer* is for a grab that did not verify
+    and shows a sign of the banner: what it read of the run, and the part of
+    its PNG to keep to choose from (_Worker._offer)."""
     found: tuple[int, str] | None
     elsewhere: str
     first: str
@@ -332,6 +353,19 @@ class _Judged:
     cover: str = ""
     lost: bool = False
     titled: bool = False
+    offer: tuple[banner_choices.Reading, tuple[int, int, int, int]] | None = None
+
+
+@dataclass
+class _Offer:
+    """A grab that did not verify, to choose from (banner_choices.pick):
+    its region's PNG, when it was taken, what it read of the run, the part
+    to keep, and its record in _Worker.records."""
+    path: str
+    at_s: float
+    reading: banner_choices.Reading
+    rect: tuple[int, int, int, int]
+    record: int
 
 
 @dataclass
@@ -375,11 +409,14 @@ class _Worker(QThread):
     exhausted = Signal()                      # the time ran out, nothing verified
     fallback_needed = Signal()                # the game's monitor does not duplicate: grab it through Qt
 
-    def __init__(self, target: bc.BannerTarget, temp: Path, seconds: float, parent=None):
+    def __init__(self, target: bc.BannerTarget, temp: Path, seconds: float, parent=None, offering: bool = False):
         super().__init__(parent)
         self._target = target
         self._temp = temp
         self._seconds = seconds
+        self._offering = offering               # whether a grab that does not verify is judged as an offer
+        self._offers: list[_Offer] = []
+        self.offered: list[_Offer] = []         # the best of them, once the burst is over
         self.notes: list[str] = []
         self.records: list[bc.GrabRecord] = []  # every grab read, for banner.log
         self.kept: int | None = None            # the record of the grab kept
@@ -500,6 +537,7 @@ class _Worker(QThread):
                 if self.unsteady:
                     self.note("the run's score or time was read while the windows over the game were changing in"
                               f" {_grabs(self.unsteady)}")
+                self._pick_offered()
                 self.exhausted.emit()
         finally:
             if source is not None:
@@ -507,6 +545,11 @@ class _Worker(QThread):
             if self._session is not None:
                 self._session.close()
                 self._session = None
+
+    def _pick_offered(self) -> None:
+        """The grabs to choose from, before the burst reports that none
+        verified, or that the recognition died."""
+        self.offered = banner_choices.pick(self._offers, gap_s=banner_choices.CHOICE_GAP_S)
 
     def _look(self, at_s: float) -> gw.GameWindow | None:
         """Look for the game's window, every round: it can be minimised and
@@ -595,6 +638,7 @@ class _Worker(QThread):
             lines = self._session.read(str(path))
         except bc.OcrError as exc:
             if not self._stop.is_set():
+                self._pick_offered()
                 self.failed.emit(str(exc))
             self._stop.set()
             return True, None
@@ -609,6 +653,9 @@ class _Worker(QThread):
                     self.unsteady += 1
                 else:
                     self.elsewhere += 1
+            if judged.offer is not None:
+                reading, rect = judged.offer
+                self._offers.append(_Offer(str(path), at_s, reading, rect, len(self.records) - 1))
             self.rejected.emit(str(path))
             return False, None
         return False, _Candidate(str(path), judged, len(self.records) - 1)
@@ -644,7 +691,8 @@ class _Worker(QThread):
              game: gw.GameWindow, stack: gw.Stack) -> _Judged:
         """A steady grab judged by the windows as they lie (*stack*): the
         line that verifies it, whose window each line with a digit was read
-        in, and for a verified grab the part to keep."""
+        in, and for a verified grab the part to keep, for another what it
+        offers."""
         wheres: dict[int, str] = {}  # whose window each line's middle lies in, by its index
         asked: list[str] = []        # the same for the matching lines, in the order asked
 
@@ -676,6 +724,9 @@ class _Worker(QThread):
         judged = _Judged(found, elsewhere, asked[0] if asked else "",
                          [logged(index) if bc.has_digit(line.text) else "" for index, line in enumerate(lines)])
         if found is None:
+            if self._offering:
+                own = [index for index in range(len(lines)) if logged(index) == bc.IN_GAME]
+                judged.offer = self._offer([lines[index] for index in own], area, centre, game, stack)
             return judged
         # The banner: of the lines around the stats line, those read in the
         # game's window; then its band, cut clear of the windows over it (#266)
@@ -714,20 +765,48 @@ class _Worker(QThread):
         judged.rank = bc.completeness([banner[index] for index in kept], kept.index(stats), self._target)
         return judged
 
+    def _offer(self, own: list[bc.OcrLine], area: tuple[int, int, int, int], centre: int, game: gw.GameWindow,
+               stack: gw.Stack) -> tuple[banner_choices.Reading, tuple[int, int, int, int]] | None:
+        """What a grab that did not verify offers to choose from, by the
+        lines read wholly in the game's window (*own*): what it read of the
+        run and the part of its PNG to keep, cut clear of other windows.
+        None when nothing of the banner was read, and when a window lies
+        over the middle of the line the part is made about: such a window
+        is not cut out (banner_capture.clear_part), and nobody has vouched
+        for the picture."""
+        reading = banner_choices.read_banner(own, self._target, centre)
+        if reading is None:
+            return None
+        x, y, w, h = banner_choices.choice_band(own, reading, area[2] - area[0], area[3] - area[1], centre)
+        band = (area[0] + x, area[1] + y, area[0] + x + w, area[1] + y + h)
+        line = own[reading.anchor]
+        point = area[0] + line.x + line.w // 2, area[1] + line.y + line.h // 2
+        covers = covered_parts(stack, band, game)
+        if any(c[0] <= point[0] < c[2] and c[1] <= point[1] < c[3] for c in covers):
+            return None
+        left, top, right, bottom = bc.clear_part(band, covers, point)
+        return reading, (left - area[0], top - area[1], right - left, bottom - top)
+
 
 class BannerBurst(QObject):
     """See the module. finished carries the saved file (a Path) or None, and
     a line for the status bar. *entry* is the fight the banner belongs to,
     set by the window when the fight is delivered (it comes after the
-    result). *log_path* is banner.log's, None for no log."""
+    result). *log_path* is banner.log's, None for no log. *choices_root* is
+    the folder a miss keeps its best grabs under (banner_choices.store),
+    None to keep none; *choices* is what was kept there, set by the time
+    finished is sent."""
 
     finished = Signal(object, str)
 
-    def __init__(self, target: bc.BannerTarget, folder: Path, parent=None, log_path: Path | None = None):
+    def __init__(self, target: bc.BannerTarget, folder: Path, parent=None, log_path: Path | None = None,
+                 choices_root: Path | None = None):
         super().__init__(parent)
         self.target = target
         self.folder = Path(folder)
         self.entry = None
+        self.choices: banner_choices.Choices | None = None
+        self._choices_root = Path(choices_root) if choices_root is not None else None
         self.rejected = 0
         self._log_path = Path(log_path) if log_path is not None else None
         self._logged = False
@@ -748,7 +827,7 @@ class BannerBurst(QObject):
         self._temp = Path(tempfile.mkdtemp(prefix="esolog-banner-"))
         self._acted = time.time()
         self._seconds = bc.burst_seconds(self.target.ended_epoch, self._acted)
-        worker = _Worker(self.target, self._temp, self._seconds, self)
+        worker = _Worker(self.target, self._temp, self._seconds, self, offering=self._choices_root is not None)
         worker.verified.connect(self._on_verified)
         worker.rejected.connect(self._on_rejected)
         worker.failed.connect(self._on_failed)
@@ -846,12 +925,29 @@ class BannerBurst(QObject):
         if worker is not None and worker.seen is None:
             self._finish(None, "Score banner: the game's window was not found on screen; nothing kept")
             return
+        said = self._keep_offered()
+        if self.choices is not None:
+            self._finish(None, f"Score banner: not confirmed in {_grabs(self.rejected)}{said}")
+            return
         self._finish(None, f"Score banner: the score was not seen in the game's window in {self.rejected} grabs;"
-                           " nothing kept")
+                           f" nothing kept{said}")
 
     @Slot(str)
     def _on_failed(self, message: str) -> None:
-        self._finish(None, f"Score banner: {message}")
+        self._finish(None, f"Score banner: {message}{self._keep_offered()}")
+
+    def _keep_offered(self) -> str:
+        """Keep the grabs the thread offered to choose from, as *choices*;
+        what the outcome says of them, '' when it offered none."""
+        offered = self._worker.offered if self._worker is not None else []
+        if not offered:  # always, without a folder for them (_Worker's offering)
+            return ""
+        self.choices = banner_choices.store(self._choices_root, self.target, [
+            (offer.at_s, offer.reading.facts, partial(_save_part, offer.path, offer.rect)) for offer in offered])
+        if self.choices is None:
+            return "; the pictures could not be kept to choose from"
+        return (f"; {_pictures(len(self.choices.pictures))} to choose from under the run's result,"
+                f" for {banner_choices.CHOICE_DAYS} days")
 
     def _finish(self, path: Path | None, message: str) -> None:
         if self._done:
@@ -874,8 +970,10 @@ class BannerBurst(QObject):
         worker = self._worker
         records = list(worker.records) if worker is not None else []
         kept = worker.kept if worker is not None and saved else None
+        times = {picture.at_s for picture in self.choices.pictures} if self.choices is not None else ()
+        offered = [offer.record for offer in (worker.offered if worker is not None else ()) if offer.at_s in times]
         window = worker.window_line() if worker is not None else ""
-        block = bc.burst_log_text(self.target, self._acted, self._seconds, outcome, records, kept, window)
+        block = bc.burst_log_text(self.target, self._acted, self._seconds, outcome, records, kept, window, offered)
         bc.append_burst_log(self._log_path, block)
 
     def _end_worker(self) -> None:
