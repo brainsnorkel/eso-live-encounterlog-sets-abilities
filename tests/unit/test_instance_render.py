@@ -224,6 +224,16 @@ class TestSections(unittest.TestCase):
                          ["esolog:banner/open", "esolog:banner/save", "esolog:banner/copy"])
         self.assertIn("Score banner (save as…) (copy)", _text(page))
 
+    def test_the_link_to_choose_a_banner(self):
+        """After a capture that confirmed none, until one is saved."""
+        night = _night()
+        night[-1].banner_choices = object()
+        page = self._render(night)
+        self.assertEqual(_hrefs(page, "esolog:banner/"), ["esolog:banner/choose"])
+        self.assertIn("Choose a score banner…", _text(page))
+        night[-1].banner_path = "banner.png"
+        self.assertNotIn("esolog:banner/choose", _hrefs(self._render(night), "esolog:banner/"))
+
     def test_a_row_for_each_boss_with_its_pulls(self):
         """Every boss's pulls in a row, one pull included: the pulls, the
         run row's words after its count (or one pull's verdict), the kill's

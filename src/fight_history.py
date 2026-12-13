@@ -14,7 +14,7 @@ class FightHistoryEntry:
                  'trial_result', 'ended_at', 'boss_name', 'buff_timeline',
                  'death_recaps', 'tracked', 'dps_time_s', 'boss_dps_time_s',
                  'damage_series', 'pen_crit', 'player_names', 'misfortunes',
-                 'zone_id', 'difficulty', 'pull', 'time_dead', 'banner_path', 'game_version',
+                 'zone_id', 'difficulty', 'pull', 'time_dead', 'banner_path', 'banner_choices', 'game_version',
                  'session_stamp', 'locator', 'events', 'casts', 'healing', 'group_issues']
 
     def __init__(self):
@@ -80,6 +80,9 @@ class FightHistoryEntry:
         # The run's score banner saved from the screen (banner_capture,
         # issue #167): a Path, set by the GUI when captured or found
         self.banner_path = None
+        # The pictures to choose it from when the capture confirmed none
+        # (banner_choices.Choices), set by the GUI; None for none
+        self.banner_choices = None
         self.boss_name = ""
         # EXPERIMENTAL: {'duration_ms', 'effects': {name: [interval, ...]}}
         # or None when the buff-timeline experiment is off (the default)
