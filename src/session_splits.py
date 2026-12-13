@@ -14,9 +14,10 @@ the fight is sent, and carried onto a fight the game cut in two with its
 other slots. So a fight finds its file by name. A guess from the fights'
 own clock times could pick a neighbouring session, since a session starts
 before its first fight and can run on into the next instance. The zone in
-the file's name is never compared: the splitter names a session after the
-zone of its first fight, and of 633 fights replayed from 34 of Chris's
-splits (2026-11-09), 39 were in another zone than their file's name, all
+the file's name is never compared: a session can hold fights in several
+zones and its file is named for one, the zone with the most of its combat
+(esolog_tail.LogSplitter; up to 0.55.0 its first fight's), and of 633
+fights replayed from 34 of Chris's splits (2026-11-09), 39 were in another zone than their file's name, all
 in two files (Lucent Citadel fights in a ``…-Maw-of-Lorkhaj-vet`` split,
 The Cauldron in a ``…-Volenfell-vet`` one).
 
@@ -75,7 +76,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from split_retention import KEEP_FOLDER, SplitFile, scan_splits, zipped_log_size
+from split_retention import (
+    KEEP_FOLDER,
+    SplitFile,
+    parse_split_name,
+    scan_splits,
+    zipped_log_size,
+)
 
 # The copy number the splitter added to a name already taken (issue #85)
 _COPY = re.compile(r"-(\d+)\.log(?:\.zip)?$")
@@ -139,8 +146,9 @@ def earlier_split(stamp: str, zone: str, vet: bool, split_dir: Path | str | None
     splits in the maintainer's folder, 31 begin inside a trial already in
     progress (the fresh review of PR #210). The session before is the one
     to offer when its file's name says the same instance. The splitter
-    names a file after its session's first fight's zone, so an earlier
-    session that began elsewhere is not offered, nor one hours older."""
+    names a file for the zone with the most of its session's combat, so an
+    earlier session fought mostly elsewhere is not offered, nor one hours
+    older."""
     if not stamp or split_dir is None:
         return None
     try:
@@ -159,6 +167,20 @@ def earlier_split(stamp: str, zone: str, vet: bool, split_dir: Path | str | None
     if best.vet != bool(vet) or _zone_key(best.zone) != _zone_key(zone):
         return None
     return best
+
+
+def split_now(path: Path | str) -> Path | None:
+    """Where the split a page linked as *path* is now: *path*, or the whole
+    file of its session in that folder when the splitter has renamed it
+    since the page was drawn, as another zone took the lead in its combat
+    (esolog_tail.LogSplitter), or split retention has zipped it. None when
+    it is gone, or is no split and not there."""
+    path = Path(path)
+    if path.is_file():
+        return path
+    parsed = parse_split_name(path.name)
+    best = splits_for([parsed[0]], path.parent)[0].best if parsed else None
+    return best.path if best is not None else None
 
 
 def _zone_key(zone) -> str:

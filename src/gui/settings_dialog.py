@@ -218,9 +218,11 @@ COLORBLIND_HELP = ("The graph's player lines in a set of colours chosen to stay 
                    "or dash-dotted in turn, so lines can be told apart by shape as well as colour. "
                    "The positions window's ticked trails take the same colours, every second one "
                    "a double line.")
-INSTANCE_ART_HELP = ("A strip of the game's loading-screen painting for the instance. Trials and "
-                     "arenas have one; anywhere else the header is plain, as it is with this "
-                     "off. It is also off while the system is set to high contrast.")
+INSTANCE_ART_HELP = ("A strip of the game's loading-screen painting on the instance's header and "
+                     "tab: trials and arenas have one, anywhere else is plain. And under a run's "
+                     "result in the list, its score banner when one was captured (History), "
+                     "except while names are hidden. Both are also off while the system is set "
+                     "to high contrast.")
 
 
 class SettingsDialog(QDialog):
@@ -421,8 +423,8 @@ class SettingsDialog(QDialog):
             "Reduce motion: the ring on a taunt skill's icon stays still instead of pulsing")
         self.reduce_motion.setChecked(bool(config.get("display.reduce_motion", False)))
         display_form.addRow(self.reduce_motion)
-        self.instance_art = QCheckBox("Instance art: a trial's or an arena's art on its header "
-                                      "in the fight list and on the Instance tab")
+        self.instance_art = QCheckBox("Instance art and score banners: pictures of a trial or "
+                                      "an arena in the fight list and on the Instance tab")
         self.instance_art.setChecked(bool(config.get("display.instance_art", True)))
         display_form.addRow(self.instance_art)
         display_form.addRow(self._help(INSTANCE_ART_HELP, self.instance_art))
@@ -473,8 +475,10 @@ class SettingsDialog(QDialog):
                 "Until 45 seconds after the log's END_TRIAL (at least 15) the screen is grabbed "
                 "once a second. Of the grabs on which Windows' text recognition reads the run's "
                 "final score, the one with the whole banner drawn is cropped to it and saved as "
-                "a PNG; nothing is kept otherwise. The game must be on screen, in borderless or "
-                "windowed mode. What each grab read is noted in banner.log beside the settings.",
+                "a PNG; otherwise up to four pictures are kept for 7 days for you to choose from. "
+                "The game must be on screen, in borderless or windowed mode. The fight list shows "
+                "the picture under the run's result (Display, Instance art and score banners). "
+                "What each grab read is noted in banner.log beside the settings.",
                 self.banner_enabled))
             history.addWidget(banner_group)
 

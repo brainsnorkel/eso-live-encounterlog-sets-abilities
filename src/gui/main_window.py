@@ -24,6 +24,8 @@ from PySide6.QtWidgets import (
     QTextEdit, QToolButton, QVBoxLayout, QWidget,
 )
 
+import banner_capture
+import banner_choices
 import fight_index
 import fight_reread
 from ability_icons import esohub_ability_url, esohub_script_url, esohub_set_url
@@ -87,7 +89,7 @@ from pen_crit import armour_row
 from pull_outcome import runs
 import recent_activity
 from recycle_bin import TRASH_NAME
-from session_splits import earlier_split, splits_for
+from session_splits import earlier_split, split_now, splits_for
 import review_load
 from session_recap import (
     AS_PLAIN_TEXT,
@@ -563,6 +565,7 @@ class MainWindow(QMainWindow):
         self.history_list.currentRowChanged.connect(self._show_fight)
         # A header, run or result row: the Instance tab on its instance
         self.history_list.instance_requested.connect(self._open_instance_from_list)
+        self.history_list.banner_requested.connect(self._open_banner_from_list)
         # The (i)'s hover text hides names as the rest of the window does
         self.history_list.hide_names = self._hide_names
         splitter.addWidget(self.history_list)
@@ -642,6 +645,8 @@ class MainWindow(QMainWindow):
         # (banner_capture.tidy_burst_log, issue #268)
         import banner_capture
         banner_capture.tidy_burst_log(Path(self.config.path).parent / "banner.log")
+        # The pictures of a missed banner nobody chose from in time
+        banner_choices.expire(self._banner_choices_root())
         fight_layout.addWidget(self.fight_view, 1)
         self.fight_views.add_tab(fight_page, "&Fight")
         # Every death of the fight on one page (gui.fight_deaths_render); a
@@ -833,6 +838,7 @@ class MainWindow(QMainWindow):
         self._retention_daily = QTimer(self)
         self._retention_daily.setInterval(RETENTION_INTERVAL_MS)
         self._retention_daily.timeout.connect(self._start_retention)
+        self._retention_daily.timeout.connect(self._expire_banner_choices)
         self._retention_daily.start()
 
     def _start_retention(self):
@@ -1206,7 +1212,7 @@ class MainWindow(QMainWindow):
                         # after waiting_for_log): its line takes the place
                         self._show_replaying()
             elif self._follow_live:
-                self.history_list.setCurrentRow(row)
+                self.history_list.select_newest()
             if self.history_list.current_entry() is not entry:
                 self._instance_changed(entry)  # a pull joining the instance on screen
 
@@ -1259,7 +1265,8 @@ class MainWindow(QMainWindow):
         windows read the entry without a lock, as the pane and the run rows
         do: safe while each write replaces a value, a slot or a key the
         entry was built with. So the GUI writes nothing into an entry, a
-        pull, a player row or a recap (banner_path aside), and orders with
+        pull, a player row or a recap (banner_path and banner_choices
+        aside), and orders with
         sorted() and new dicts, never .sort() or an added key: CPython
         empties a list while it sorts it, so an engine write built from that
         list meanwhile would lose its items.
@@ -1523,7 +1530,7 @@ class MainWindow(QMainWindow):
         if self._review_fights is not None:
             return  # Back to live goes to the newest
         if self.history_list.current_entry() is None:
-            self.history_list.select_fight(-1)
+            self.history_list.select_newest()
         entry = self.history_list.current_entry()
         # _show_fight's rule, last applied while fights were still coming
         self._follow_live = entry is None or entry is self._fights[-1]
@@ -1612,6 +1619,10 @@ class MainWindow(QMainWindow):
         self.banner.setText(self._review_banner_text())
         self.banner.setVisible(True)
         self.back_to_live_action.setVisible(True)
+        # The live list holds the log's latest session alone: a review is
+        # the way back to an earlier run's banner, or to choosing it
+        for entry in fights:
+            self._attach_banner(entry, live=False)
         self._reload_list(fights)
 
     # ---- updates ----
@@ -1794,7 +1805,7 @@ class MainWindow(QMainWindow):
 
     def _reload_list(self, fights):
         self.history_list.set_fights(fights)
-        self.history_list.select_fight(-1)
+        self.history_list.select_newest()
         self._update_windows_listed()
 
     def _show_fight(self, *_, search_from=None, others=True):
@@ -2551,6 +2562,14 @@ class MainWindow(QMainWindow):
             return
         self._draw_in_place(view, shown, self._search_place(view.textCursor().position()))
 
+    def _open_banner_from_list(self, row):
+        """A click on the score banner under a run's result in the list: the
+        saved PNG, as the Score banner link opens it (issue #357). The
+        result is the block's last fight's, and the fight on screen stays."""
+        target = self.history_list.instance_of(row)
+        if target is not None:
+            self._banner_action(target[0], "open")
+
     def _open_instance_from_list(self, row):
         """A click on a header, run or result row of the list: the Instance
         tab on that row's instance (FightList.instance_of), the fight on
@@ -2679,9 +2698,11 @@ class MainWindow(QMainWindow):
     def _split_action(self, files, place, action):
         """Open the folder of the *place*-th split log of *files* with the
         file selected, or copy its full path, Hide names or not: it is for
-        a file dialog, not a post (issue #194)."""
+        a file dialog, not a post (issue #194). A split renamed since the
+        page was drawn is found under its new name (session_splits.split_now)."""
         path = files[place][1] if 0 <= place < len(files) else None
-        if path is None or not Path(path).is_file():
+        path = split_now(path) if path is not None else None
+        if path is None:
             self.statusBar().showMessage("That log is not there now", 5000)
             return
         if action == "copy":
@@ -3252,6 +3273,12 @@ class MainWindow(QMainWindow):
             log = resolve_log_path(self.config)
         return Path(log).parent / "Banners" if log else None
 
+    def _banner_choices_root(self):
+        """Where the best grabs of a missed banner wait to be chosen from
+        (banner_choices.store): beside banner.log, whatever the banner
+        folder is."""
+        return Path(self.config.path).parent / "banner-choices"
+
     @Slot(object)
     def _on_trial_result(self, result):
         """END_TRIAL, as the engine reads it: start the burst now, with
@@ -3274,17 +3301,21 @@ class MainWindow(QMainWindow):
         from gui.banner_burst import BannerBurst
         self._banner_done.add(target.key)
         # What the burst saw goes to banner.log, beside the settings and crash.log
-        burst = BannerBurst(target, folder, self, log_path=Path(self.config.path).parent / "banner.log")
+        burst = BannerBurst(target, folder, self, log_path=Path(self.config.path).parent / "banner.log",
+                            choices_root=self._banner_choices_root())
         burst.finished.connect(self._on_banner_finished)
         self._banner_burst = burst
         self.statusBar().showMessage("Capturing the score banner…", 4000)
         burst.start()
 
-    def _attach_banner(self, entry):
+    def _attach_banner(self, entry, live=True):
         """A fight carrying a run's result: give it the banner captured
         this session, or the one already saved for the run (the history is
-        rebuilt from the log at every start), or hand it to the burst still
-        running for it, which attaches it when it reports."""
+        rebuilt from the log at every start), or the pictures kept to choose
+        it from (banner_choices), and hand it to the burst still running for
+        it, which attaches what it has when it reports. Not a reviewed fight
+        (*live* False): the burst's is the live one, listed again when the
+        review closes."""
         from banner_capture import BannerTarget, existing_banner
         if getattr(entry, "banner_path", None):
             return
@@ -3297,8 +3328,9 @@ class MainWindow(QMainWindow):
         if path is not None:
             entry.banner_path = path
             return
+        entry.banner_choices = banner_choices.find(self._banner_choices_root(), target)
         burst = self._banner_burst
-        if burst is not None and burst.target.key == target.key:
+        if live and burst is not None and burst.target.key == target.key:
             burst.entry = entry
 
     @Slot(object, str)
@@ -3306,13 +3338,19 @@ class MainWindow(QMainWindow):
         burst = self._banner_burst
         self._banner_burst = None
         self.statusBar().showMessage(message, 8000)
-        if path is None or burst is None:
+        if burst is None:
             return
-        self._banner_files[burst.target.key] = path
+        if path is not None:
+            self._banner_files[burst.target.key] = path
+        elif burst.choices is None:
+            return
         entry = burst.entry
         if entry is None:
-            return  # the fight is still to come: _attach_banner finds the file
-        entry.banner_path = path
+            return  # the fight is still to come: _attach_banner finds the file, or the pictures
+        if path is not None:
+            entry.banner_path = path
+        else:
+            entry.banner_choices = burst.choices
         self._fight_changed(entry)
 
     @Slot(str)
@@ -3323,9 +3361,13 @@ class MainWindow(QMainWindow):
     def _banner_action(self, entry, action):
         """A banner link on *entry*, the fight that carries a run's result:
         open the PNG, save a copy elsewhere, or put the image on the
-        clipboard. The Instance page's links act on its result's fight,
-        which need not be the fight on screen (issue #196)."""
+        clipboard; or choose the banner, when the run has none yet. The
+        Instance page's links act on its result's fight, which need not be
+        the fight on screen (issue #196)."""
         import shutil
+        if action == "choose":
+            self._choose_banner(entry)
+            return
         path = getattr(entry, "banner_path", None) if entry is not None else None
         if not path or not Path(path).is_file():
             self.statusBar().showMessage("The score banner file is gone", 5000)
@@ -3339,7 +3381,7 @@ class MainWindow(QMainWindow):
                     shutil.copyfile(path, target)
                     self.statusBar().showMessage(f"Saved {self._shown_path(target)}", 5000)
                 except OSError as exc:
-                    self.statusBar().showMessage(f"Could not save the banner: {exc}", 8000)
+                    self.statusBar().showMessage(f"Could not save the banner: {banner_capture.reason(exc)}", 8000)
         elif action == "copy":
             from PySide6.QtGui import QImage
             image = QImage(str(path))
@@ -3350,6 +3392,91 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("Score banner copied", 4000)
         else:
             QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+    def _choose_banner(self, entry):
+        """The window to choose a run's banner in, from the pictures of a
+        capture that confirmed none (banner_choices has the design). They
+        are looked up again first: they may be past their days, or deleted
+        by hand, since the link was drawn."""
+        from banner_capture import BannerTarget
+        from gui.banner_choice_dialog import BannerChoiceDialog
+        from trial_result import result_text
+        target = BannerTarget.from_entry(entry) if entry is not None else None
+        if target is None:
+            return
+        found = banner_choices.find(self._banner_choices_root(), target)
+        if found is None:
+            self._banner_settled(target)
+            self.statusBar().showMessage("The pictures to choose from are gone (they are kept for"
+                                         f" {banner_choices.CHOICE_DAYS} days)", 8000)
+            return
+        dialog = BannerChoiceDialog(result_text(entry.trial_result), found, names_hidden=self._hide_names,
+                                    parent=self)
+        dialog.exec()
+        picked, none = dialog.picked, dialog.none_of_these
+        dialog.deleteLater()  # on the UI thread, as _open_settings does
+        if picked is not None:
+            try:
+                path = self._save_choice(picked, target)
+            except OSError as exc:
+                self.statusBar().showMessage(f"Could not save the banner: {banner_capture.reason(exc)}", 8000)
+                return
+            self._banner_files[target.key] = path
+            banner_choices.discard(found)
+            self._banner_settled(target, path)
+            self.statusBar().showMessage(f"Score banner saved: {path.name}", 8000)
+        elif none:
+            gone = banner_choices.discard(found)
+            self._banner_settled(target)
+            self.statusBar().showMessage("The pictures were deleted; this run has no score banner" if gone
+                                         else "Could not delete all of the pictures", 8000)
+
+    def _save_choice(self, picture, target):
+        """*picture* copied into the banner folder as *target*'s banner; its
+        path there. Under another name first: half a file under the
+        banner's own would be taken for the banner from then on. OSError
+        when it cannot be."""
+        import shutil
+        folder = self._banner_folder()
+        if folder is None:
+            raise OSError("no banner folder is known")
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / target.file_name
+        made = path.with_name(f".{path.name}.tmp")
+        try:
+            shutil.copyfile(picture.path, made)
+            made.replace(path)
+        finally:
+            made.unlink(missing_ok=True)
+        return path
+
+    def _banner_settled(self, target, path=None):
+        """*target*'s run has the banner at *path*, or (None) whatever
+        pictures are still kept for it: told to every fight listed for the
+        run, the live one and a reviewed one."""
+        from banner_capture import BannerTarget
+        for entry in [*self._fights, *(self._review_fights or ())]:
+            run = BannerTarget.from_entry(entry)
+            if run is None or run.key != target.key:
+                continue
+            if path is not None:
+                entry.banner_path = path
+                entry.banner_choices = None
+            else:
+                entry.banner_choices = banner_choices.find(self._banner_choices_root(), target)
+            self._fight_changed(entry)
+
+    @Slot()
+    def _expire_banner_choices(self):
+        """Once a day: the pictures past their days deleted, and the links
+        to them taken off the fights listed."""
+        from banner_capture import BannerTarget
+        if not banner_choices.expire(self._banner_choices_root()):
+            return
+        for entry in [*self._fights, *(self._review_fights or ())]:
+            kept = getattr(entry, "banner_choices", None)
+            if kept is not None and not kept.folder.exists():
+                self._banner_settled(BannerTarget.from_entry(entry))
 
     def _open_settings(self):
         dialog = SettingsDialog(self.config, self, history_status=self.history_status(),

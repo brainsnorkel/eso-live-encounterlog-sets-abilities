@@ -3,6 +3,7 @@
 # 53 logs or front parts, 1441 MB. Replayed by themselves they reach
 # 2739 of the 2763 branches (99.13%) and 8086 of the 8112 statements (99.68%)
 # that a replay of the whole collection reaches in src/ outside gui/.
+# Added by hand since: 260921204045-Kyne's-Aegis-vet.log (issue #358), which makes it 54 logs or front parts, 1554 MB.
 # Pick again after a game update. A bug this set did not show: add its log by hand, the reason beginning 'bug:' and naming the bug; a new pick keeps the row.
 # name	bytes to read	hash of the first megabyte	why it is in the set
 260606131342-Night-Market.log	all	41cd9ff1d25f1439	9361 statements and branches that the picks before it do not reach; game version eso.live.11.3
@@ -12,7 +13,7 @@
 260301191700-Hel-Ra-Citadel-vet-31.log	all	58ac00c70be588b4	213 statements and branches that the picks before it do not reach
 260607154922-Infinite-Archive.log	all	fe34ce7281a44a61	38 statements and branches that the picks before it do not reach
 261026201856-Moon-Hunter-Keep.log	all	9c5287d67cc36d85	42 statements and branches that the picks before it do not reach
-261112195844-Grahtwood.log	all	88e503c646fbe778	25 statements and branches that the picks before it do not reach
+261112195844-Northern-Elsweyr.log	all	88e503c646fbe778	25 statements and branches that the picks before it do not reach
 260523154215-Night-Market.log	all	2724d780a4a9695b	72 statements and branches that the picks before it do not reach
 261014191044-Spindleclutch-I.log	all	eedb0898ec714dc2	34 statements and branches that the picks before it do not reach
 261206111303-Elinhir-Private-Arena.log	all	eabff6fb6adc9db9	13 statements and branches that the picks before it do not reach; game version eso.live.12.1
@@ -29,7 +30,7 @@
 261025133705-March-of-Sacrifices.log	all	9e93ff5f7b49c792	2 statements and branches that the picks before it do not reach
 261101150312-Grahtwood.log	all	41ebe7db36f40c27	3 statements and branches that the picks before it do not reach
 260703184525-Rockgrove-vet.log	11034189	72ed6b29cbc9a263	16 statements and branches that the picks before it do not reach
-261101131324-Vateshran-Hollows-vet.log	all	94ac3727ef7e2ce9	20 statements and branches that the picks before it do not reach
+261101131324-Maelstrom-Arena-vet.log	all	94ac3727ef7e2ce9	20 statements and branches that the picks before it do not reach
 260927154507-Sunspire-vet.log	all	555b0fb8d5c5b1d7	4 statements and branches that the picks before it do not reach
 261013185128-Spindleclutch-I.log	all	d370174d415d8f4b	3 statements and branches that the picks before it do not reach
 261206114307-Sanity's-Edge-vet.log	11049493	2cd0e2fd0616e98a	10 statements and branches that the picks before it do not reach
@@ -37,7 +38,7 @@
 260527174830-Night-Market.log	all	b8742da47fb5aafc	2 statements and branches that the picks before it do not reach
 260830161626-Bloodroot-Forge-vet.log	11793675	48f8bf2ffbb14c22	8 statements and branches that the picks before it do not reach
 260828215904-The-Dread-Cellar-vet.log	10620512	75e943315b7b98d3	6 statements and branches that the picks before it do not reach
-260926195252-Dreadsail-Reef-vet.log	11375381	b552c7b665794f17	6 statements and branches that the picks before it do not reach
+260926195252-Kyne's-Aegis-vet.log	11375381	b552c7b665794f17	6 statements and branches that the picks before it do not reach
 260503204301-Night-Market.log	all	79752a9216df0a76	3 statements and branches that the picks before it do not reach
 260809103731-Cloudrest.log	13925111	fe89072b950acb68	7 statements and branches that the picks before it do not reach
 261104193747-Alik'r-Desert.log	12464269	2ebaa6dd2747f800	6 statements and branches that the picks before it do not reach
@@ -58,3 +59,4 @@
 260531072530-Sunspire-vet.log	52391117	eb7cf3ec541e159e	the largest group, 15 players
 260902204127-Dreadsail-Reef-vet.log	all	90322ca3eed996b6	the longest session, 2 h 23 min from its first fight to its last
 261111204251-Sunspire-vet.log	all	328479a3edbcd854	bug: a player at 0 health who leaves while the engine waits on them (issue #221); of the collection only this log showed seeded fault 15 (#341)
+260921204045-Kyne's-Aegis-vet.log	all	8a40bf061e3d5b80	bug: Major Force renewed each second on the whole group lost the start of the fight to a limit on the strip's bars (issue #358); of the logs that show it, the smallest, and Major Berserk runs on after its source's end in it

@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4180](../src/esolog_tail.py#L4180)*
+*[src/esolog_tail.py:4069](../src/esolog_tail.py#L4069)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every item of the uptime line), the timeline strip's built-in rows, and
@@ -34,13 +34,13 @@ source state's health is never the target's.
 
 ### Fights the game cuts in two
 
-*[src/esolog_tail.py:102](../src/esolog_tail.py#L102)*
+*[src/esolog_tail.py:85](../src/esolog_tail.py#L85)*
 
 The game ends and restarts combat in the middle of a fight, most often when the logging player is resurrected: END_COMBAT, then BEGIN_COMBAT a moment later. 48 logs of April to October 2026 held 53 such pairs, 0 to 484 ms apart, 45 of them straight after the player accepted a resurrection. A BEGIN_COMBAT this soon after END_COMBAT continues that fight when an enemy the group hit in the fight's last seconds is still alive; none of the 51 pairs between half a second and three seconds apart was the same pull. Later than that, it continues a boss fight when the group has fought on its enemies since and is still hitting one of them (waiting_hits.FIGHT_ON_MS, issue #162).
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2461](../src/esolog_tail.py#L2461)*
+*[src/esolog_tail.py:2386](../src/esolog_tail.py#L2386)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -52,7 +52,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2492](../src/esolog_tail.py#L2492)*
+*[src/esolog_tail.py:2417](../src/esolog_tail.py#L2417)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -60,7 +60,7 @@ to date when the fight ends (see _publish_fight).
 
 ### A death just after END_COMBAT
 
-*[src/esolog_tail.py:96](../src/esolog_tail.py#L96)*
+*[src/esolog_tail.py:79](../src/esolog_tail.py#L79)*
 
 The blow that kills the last player standing ends combat, and that player's death event is written after END_COMBAT (about 85 ms later in live logs). A player death this soon after END_COMBAT belongs to the fight that just ended.
 
@@ -68,7 +68,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2699](../src/esolog_tail.py#L2699)*
+*[src/esolog_tail.py:2624](../src/esolog_tail.py#L2624)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6545](../src/esolog_tail.py#L6545)*
+*[src/esolog_tail.py:6493](../src/esolog_tail.py#L6493)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -499,7 +499,7 @@ backward BEGIN_LOG search is capped rather than unbounded.
 
 ### infer_player_role
 
-*[src/esolog_tail.py:443](../src/esolog_tail.py#L443)*
+*[src/esolog_tail.py:426](../src/esolog_tail.py#L426)*
 
 Infer player role (T/H/D) from resources, weapon and healing heuristics.
 
@@ -1761,7 +1761,7 @@ the bundled set data's by default (perfected_pairs).
 
 ### table_sets_worn
 
-*[src/pen_crit.py:447](../src/pen_crit.py#L447)*
+*[src/pen_crit.py:485](../src/pen_crit.py#L485)*
 
 [(set id, its table entry, [pieces on the front bar, on the back])]
 for the worn sets the offense table lists, in set id order.
@@ -1779,7 +1779,7 @@ which needs its count in perfected pieces, so it keeps them
 
 ### set_entries
 
-*[src/gui/fight_render.py:1565](../src/gui/fight_render.py#L1565)*
+*[src/gui/fight_render.py:1570](../src/gui/fight_render.py#L1570)*
 
 Design: Perfected and normal pieces on the gear line. The log gives
 a perfected set and its normal version two set ids and two names, but
@@ -2039,7 +2039,7 @@ Chance". The bundled file keeps UESP's text as it came.
 
 ### set_hovers
 
-*[src/gui/fight_render.py:1663](../src/gui/fight_render.py#L1663)*
+*[src/gui/fight_render.py:1668](../src/gui/fight_render.py#L1668)*
 
 Design: A set link's hover. What each set link of one player
 carries, by the set's name as the link shows it (a set worn in both
@@ -2064,7 +2064,7 @@ finding's set link, so all three show the same hover (issue #79).
 
 ### FightView._show_key_tip
 
-*[src/gui/fight_view.py:388](../src/gui/fight_view.py#L388)*
+*[src/gui/fight_view.py:390](../src/gui/fight_view.py#L390)*
 
 Design: Hover text from the keyboard. A link's hover text was the
 mouse's alone: Qt reports a hovered link (highlighted) and nothing
@@ -2379,7 +2379,8 @@ Torug's Pact, read from the caster's weapon), Roar of Alkosh 6,000, Crimson
 Oath's Rive 3,541, Runic Sunder 2,200, Crystal Weapon 1,000, Tremorscale
 2,640; Minor Brittle 10%, Major Brittle 20%, each Elemental Weakness 5%;
 Major Force 20%, Minor Force 10%, Lucent Echoes 11%, Fated Fortune's 7 s
-proc 12%. Combat Metrics adds those to the player's stat at every hit and
+proc 12%; and Exploitation, 2,974 penetration on the player (below).
+Combat Metrics adds those to the player's stat at every hit and
 buckets the damage by the result, then shows the damage-weighted average
 with each hit capped, the maximum, and the share of damage dealt over the
 cap. The log has every hit with its time and target and every effect's
@@ -2520,6 +2521,38 @@ where the one-mob row read 10,317 to 16,800; a clean boss fight's pack
 seconds are few and read lower than the boss (Count Ryelaz 1,053 against
 6,348).
 
+Exploitation (issue #366), the one buff on a player that gives penetration.
+Since game version 12.1 a Dark Magic skill cast by a player with the
+passive gives the whole group 2,974 Offensive Penetration, for 10 s at its
+first rank (buff 62319) and 20 s at its second (62320); both ids, and two
+casters' copies, are one buff here and count once. Two things can be taken for it. The passive has
+the buff's name (31389 and 45181) and stands on the Sorcerer alone whether
+or not a skill was cast, so the rule is by id. And up to 12.0 the same two
+ids were Minor Prophecy, critical chance: in 435 logs of 11.2 to 12.1 the
+log's ABILITY_INFO lines name them Minor Prophecy in every log up to 12.0
+that has them (82) and Exploitation in every one of 12.1 (61), so
+fight_fields asks the game version on the log's first line (BUFF_SINCE).
+The version rather than the name, because the name's line comes when the
+game first meets the ability and the version is known before any fight.
+
+It counts in the player's own figures over the seconds they had it, under
+the same cap as the rest, and not in the Armour row or the group's
+histogram: those are the target's armour, the same for everyone who hits
+it, and this stands on the attackers. One group's members differ in it: in
+202 boss fights of groups of five or more that had it (42 logs) the best
+and the worst covered member were a median 21 points of uptime apart. In
+those fights counting it raised the effective penetration of a player who
+dealt damage by a median of 576 and a mean of 1,086, and by nothing for
+16%, whom the debuffs had already brought to the cap; in 28 boss fights of
+smaller groups (7 logs), with fewer debuffs, by a median of 2,819.
+
+The log writes the buff's end, so its time comes from the log and not from
+its 20 s. A late or missing end line leaves it standing until the buff next
+ends on that player or they leave (effect_rules), and its uptime reads
+high. That is rare: against a count that never lets it outlast its
+duration, 2 of 4,424 readings (a player in a fight, 53 veteran logs) were
+off by more than a point, both high, the larger by 10.
+
 ### scripts/generate_set_offense.py
 
 *[scripts/generate_set_offense.py:1](../scripts/generate_set_offense.py#L1)*
@@ -2592,9 +2625,9 @@ or from a reply already on disk, such as the one the esobuild export keeps:
 The Penetration and Critical damage sections (pen_crit): the player's
 own rows and the assumed Champion Point rows, the fight's debuffs on
 the boss (uptime, value, casters) and the buffs on the player, then the
-totals: own, with every debuff at full uptime, and effective (each
-second of the player's damage capped, as Combat Metrics caps each
-hit), against the cap. The effective line is the conclusion, so it
+totals: own, with every buff and debuff at full uptime, and effective
+(each second of the player's damage capped, as Combat Metrics caps
+each hit), against the cap. The effective line is the conclusion, so it
 sits in a framed row of its own with a 3 px bar at its left edge
 (issue #143): a box rather than an underline, because the app's one
 underline is the hover cue on a clickable name or figure; a table
@@ -3370,9 +3403,78 @@ the boss fights, almost never on the adds alone).
 Dead units: the game does not always write FADED for an effect on a unit
 that dies or is removed. 124 of the 376 fights ended with a span still
 open on a dead or removed mob, and such a span runs into every later fight
-of the zone. The engine tells the tracker when a unit dies or is removed
-(forget_unit) and when the zone changes (zone_changed), which ends those
-spans there.
+of the zone. The engine tells the tracker when a hostile dies or any unit
+is removed (forget_unit) and when the zone changes (zone_changed), which
+ends those spans there. A player's death ends nothing (player_died, below).
+
+Casters (issue #336): one effect on one unit can be up from several
+casters at once, each copy running out on its own, and the log writes a
+GAINED and a FADED for each. In a veteran Sunspire log of October 2026
+(211,513 effect lines), 2,111 GAINED lines came while another caster's
+copy of that effect was on that unit. One span per unit and id, which
+any caster's line moved or ended, let the first copy's FADED end the
+effect while the other copy was still up: a debuff from two casters at
+0-4 s and 2-10 s read 40% of the 10 s where it was up throughout. Each
+caster's copy is a span of its own now, and every measurement takes the
+union (_measure, _unit_shares). The rules are copy_change's, each from
+what the logs show:
+- A FADED ends its caster's copy, which is what 76,663 of the log's
+  77,715 did. 938 came with nothing open. 114 named a caster with no copy
+  while another's stood, as caster 0 does (no caster): over three trial
+  logs (Sunspire, Lucent Citadel, Dreadsail Reef) caster 0's FADED ended
+  a copy of its own 717 times and came with only others' open 389 times,
+  one copy standing in 315 of those. The copies standing then were seldom
+  ended by their own caster soon after (10 within a second; the unit was
+  removed first for 293, and 73 were open at the log's end), so such a
+  FADED ends every copy, as any FADED did before.
+- An UPDATED naming a caster with no copy came 117 times while another
+  caster's copy stood. It is passed over: the effect is up already, and
+  the line is no GAINED of a copy of the caster's own. With no copy
+  standing (18 times) it opens one, as it always did for a missed GAINED.
+- The taunt is the same either way: over five trial logs, 958 GAINED and
+  957 FADED of 38254, never an UPDATED and never two tanks' at once, a
+  swap being a FADED and then a GAINED.
+- A player's death (player_died): over the same five logs, 154 deaths
+  with 8,068 copies standing on the dying players. The caster's FADED
+  ended 5,452 of them within 0.1 s and 1,051 later, 708 after 30 s or
+  more (food, a mythic's buff, which outlast a death); 1,294 ended with
+  the player's removal and 121 never. A death is no place to end them
+  all, and a copy is not sure to end with its FADED either, so the
+  copies standing turn loose: any caster's FADED of the effect on the
+  player ends them, as before.
+- A copy from an UPDATED with no GAINED seen, a seeded one (seed) and one
+  whose caster is not known are loose from the start, and a FADED by any
+  caster ends them too; the caster's GAINED makes a copy firm again.
+- A copy whose FADED the log missed: in a Sunspire log of May 2026 one
+  player's Major Force went out to twelve players at once and its FADED
+  was written for eleven, the twelfth out of the logger's range. That
+  copy stood through the next fight and into the one after, which read
+  100% where one span per unit had read 26%. So a FADED also ends every
+  copy its caster has not applied or refreshed for more than twice
+  (STALE_FACTOR) the longest a copy of the id has lasted so far in the
+  log. Over six trial logs of 2026 (two Sunspire, Lucent Citadel,
+  Dreadsail Reef, Kyne's Aegis, Ossein Cage; 565,039 copies of the
+  tracked ids) that ended 50 copies of the tracked ids, 49 of which had
+  no FADED of their own coming: their caster's next line on the unit was
+  a fresh GAINED (25), the unit was removed (15), a FADED ending every
+  copy came first (8) or an UPDATED came in the same millisecond (1).
+  That is 7,130 s of effect that was not up. The fiftieth had its own
+  FADED half a second later. At once the longest it ended 78, 3 of them
+  wrongly (12 s); twice leaves room for a copy outlasting any of its id
+  seen so far, as early in a log. Over every id, twice ended 356 copies,
+  6 of them wrongly (70 s). It acts only at a FADED, after which one span
+  per unit had nothing up, so no effect reads less for it than with one
+  span per unit. Rules without the learned length failed on the same
+  logs: ending every copy applied before the fading one ended 4,905
+  copies of all ids, and 4,142 of them had their own FADED later, which
+  then named a caster with no copy and ended 2,269 more; ending a copy
+  ten times older than the fading copy's life cut 711 copies of the
+  tracked ids wrongly for 118 rightly, since one id lasts longer from one
+  cast than from another (Saxhleel Champion's Major Force lasts 1 s per
+  15 ultimate spent); and ending a caster's copies applied in the same
+  millisecond together cut 6,116 wrongly (56,304 s) for 74 rightly, since
+  copies from one cast end apart (a death, an aura left, a cleanse).
+A ``dots`` rule keeps its own rules (below).
 
 Seen or expected (issue #13): an item is shown, as a row of the timeline
 strip and in the copied text, when its effect was on a unit in scope
@@ -3502,24 +3604,26 @@ of 1.5 to 2.9 with a peak of 3 in every fight.
 
 ### EffectTracker
 
-*[src/effect_rules.py:704](../src/effect_rules.py#L704)*
+*[src/effect_rules.py:832](../src/effect_rules.py#L832)*
 
 Open and closed spans of each rule's effect on each unit in scope,
-with the stack count and the unit's kind, in raw log milliseconds;
-snapshot() reads a fight's window out of them, as the timeline
-recorder does.
+with the stack count, the unit's kind and the caster, in raw log
+milliseconds; snapshot() reads a fight's window out of them, as the
+timeline recorder does.
 
-Each id of a rule runs its own span on a unit, so overlapping ids do
-not cut each other short, and the measurement merges them. A span is
-closed by FADED, by a stack change (one span ends, the next begins),
-by the unit's death or removal (forget_unit: the game does not always
-write FADED for a corpse's effects) or by a zone change for hostiles
-and pets (zone_changed: unit ids are handed out afresh). Closed spans
-are pruned once the fight they belong to has been published.
+Each id of a rule runs its own span on a unit, and so does each
+caster's copy of it (copy_change), so neither overlapping ids nor
+overlapping casters cut each other short, and the measurement merges
+them. A span is closed by its caster's FADED, by a stack change (one
+span ends, the next begins), by the unit's death or removal
+(forget_unit: the game does not always write FADED for a corpse's
+effects) or by a zone change for hostiles and pets (zone_changed: unit
+ids are handed out afresh). Closed spans are pruned once the fight
+they belong to has been published.
 
 ### EffectTracker.snapshot
 
-*[src/effect_rules.py:900](../src/effect_rules.py#L900)*
+*[src/effect_rules.py:1074](../src/effect_rules.py#L1074)*
 
 One entry per rule for the fight window: name, scope, kind, what
 it was measured on ('units': the scope, or 'mobs' for a hostile
@@ -3540,7 +3644,7 @@ start to its death as forget_unit reported it, or the fight's end.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1236](../src/esolog_tail.py#L1236)*
+*[src/esolog_tail.py:1219](../src/esolog_tail.py#L1219)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group'), and the
@@ -3554,7 +3658,7 @@ it has to have been hit.
 
 ### AppConfig.reload
 
-*[src/app_config.py:144](../src/app_config.py#L144)*
+*[src/app_config.py:145](../src/app_config.py#L145)*
 
 Read the file over DEFAULTS. A rules text saved before the uptime
 line's group buffs and taunt became rules (tracking.version absent,
@@ -3584,13 +3688,13 @@ here, so the next Save leaves it out of the file.
 
 ### Taunts
 
-*[src/esolog_tail.py:122](../src/esolog_tail.py#L122)*
+*[src/esolog_tail.py:105](../src/esolog_tail.py#L105)*
 
 The game puts one Taunt debuff on a taunted enemy whatever skill taunted, and writes a TAUNTED combat event that shares its cast tracking id with that skill's own cast and hits, which is how the skill is known: no list of taunt skills is needed, and a skill logged under another id (Destructive Clench with an ice staff is logged as Frost Clench) is matched to its bar slot by the icon the two share (mark_taunt_slots). The debuff's spans on each enemy give the uptime line's Taunt item through the default rule ``Taunt = 38254 on boss each`` (effect_rules): each boss's taunted share of its time in the fight, averaged over the bosses, the pack's mobs in a fight without a boss. Checked on 1,361 taunts in twelve logs of October 2026.
 
 ### mark_taunt_slots
 
-*[src/esolog_tail.py:587](../src/esolog_tail.py#L587)*
+*[src/esolog_tail.py:570](../src/esolog_tail.py#L570)*
 
 Put 'taunt': True on each bar slot the player taunted with: the slot
 whose ability id a taunt names, or, for a taunt logged under an id no
@@ -3674,7 +3778,7 @@ of the fight's largest, and a line here is all it takes.
 
 ### What counts as damage
 
-*[src/esolog_tail.py:139](../src/esolog_tail.py#L139)*
+*[src/esolog_tail.py:122](../src/esolog_tail.py#L122)*
 
 A hit on an enemy is written with one of several results, and the dps figures sum the hit value of these: DAMAGE and CRITICAL_DAMAGE (direct hits), DOT_TICK and DOT_TICK_CRITICAL (each tick of a damage-over-time effect), BLOCKED_DAMAGE (what got through a blocking enemy) and DAMAGE_SHIELDED (what an enemy's damage shield absorbed). That is the set Combat Metrics (LibCombat) sums for damage done, and matches ESO Logs, which counts absorbed damage as damage done. Not counted: IMMUNE (the log writes a hit value the target never took), REFLECTED, FALL_DAMAGE, and the overflow field (overkill past the target's remaining health; Combat Metrics drops it too). Until 0.9.2 only the two direct-hit results counted: measured on 29 of Chris's split logs (990 dungeon and arena fights, 34 trial fights) the ticks were 26% of all damage dealt, and the top player's dps in a boss fight of a minute or more was understated by a median 35% in dungeons and 52% in trials, up to 79%. Shield absorbs were 2% and blocked hits 0.2%.
 
@@ -3682,7 +3786,7 @@ A hit on an enemy is written with one of several results, and the dps figures su
 
 ### Dps time
 
-*[src/esolog_tail.py:162](../src/esolog_tail.py#L162)*
+*[src/esolog_tail.py:145](../src/esolog_tail.py#L145)*
 
 Every dps figure divides by the span of the hits it sums, first hit to last, floored at one second, and not by the fight time (BEGIN_COMBAT to END_COMBAT), because that is Combat Metrics' definition (LibCombat's dpstime) and the number players compare against. A player's dps is their damage over the span of their own hits, a boss figure the boss damage over the span of the hits on the bosses, the group's over the span of the group's. The fight time is still what the history line and header show; the header adds the group's dps time when it differs. The long form, with what Combat Metrics does about overkill, shields, pets and the breakdown by ability, is damage_stats' module docstring.
 
@@ -3878,7 +3982,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:902](../src/esolog_tail.py#L902)*
+*[src/esolog_tail.py:885](../src/esolog_tail.py#L885)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -3901,7 +4005,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:1051](../src/esolog_tail.py#L1051)*
+*[src/esolog_tail.py:1034](../src/esolog_tail.py#L1034)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -3936,17 +4040,18 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5741](../src/esolog_tail.py#L5741)*
+*[src/esolog_tail.py:5621](../src/esolog_tail.py#L5621)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
 Design: one split per session, continued rather than copied (issue #85).
 A session's split is named at its first BEGIN_COMBAT from the BEGIN_LOG
 stamp and the zone, so a session split again meets its own file at the
-rename. Until 0.18.0 the two were compared by whole-file MD5, which can
-never match there (the temp file holds the lines up to that BEGIN_COMBAT,
-the file on disk the whole session), so the session was written out
-again under the next ``-N``: 513 of the 899 files in the maintainer's
+rename (the file of its stamp that begins with its lines, whatever zone
+it is named for by then, see below). Until 0.18.0 the two were compared
+by whole-file MD5, which can never match there (the temp file holds the
+lines up to that BEGIN_COMBAT, the file on disk the whole session), so
+the session was written out again under the next ``-N``: 513 of the 899 files in the maintainer's
 split folder were byte-identical copies, 512 of them written by the
 pre-GUI tool's ``--read-all-then-tail`` between January and April 2026,
 which re-split the whole log at every start. Now the file on disk is the
@@ -3970,6 +4075,37 @@ is written, the ones the parser rejects included (an END_CAST with a
 cancel reason, an OBJECT unit), so a split is the session's bytes; the
 older splits are a few hundred bytes to 57 KB short of that, which the
 continuation tolerates.
+
+The zone in the name is the one that holds most of the session's
+combat: the hits (COMBAT_EVENT lines) between BEGIN_COMBAT and
+END_COMBAT, a zone's visits added up and its difficulties kept apart,
+the first met on a tie. The name is judged as each fight ends and at the
+session's end, and the file renamed when another zone has taken the
+lead. Up to 0.55.0 the first fight's zone named it for good. Logging
+left on from one place to the next makes one session of them, so an
+Ossein Cage run of 2026-12-13, 98% of its file, sat in
+``...-Alik'r-Desert.log``, after six open-world fights. Of the 436
+splits of 12 January to 13 December 2026, 24 hold combat in more than
+one zone, and 15 of those were named for one with less of it than
+another; by this rule each of the 15 is renamed once, the other 421
+never. The name follows as fights end, not at the session's end
+alone, because the result strip offers the split's path as a trial ends,
+with logging still on. A session of two trials still carries one name,
+the larger's. While a file on disk is being caught up with, its name
+stands: the lines replayed so far are only the session's beginning, and
+would give the first fight's zone its name back. A name already taken,
+or a file another program holds open (Windows refuses the rename), also
+leaves the name as it is, to be tried again as the next fight ends. A
+name the splitter would not have given (the file renamed by hand) is
+never changed.
+
+A file has to be closed to be renamed, so a rename must lose no line.
+What is written so far goes to the disk before the close, and a disk
+that refuses it is reported with the file left open and its name as it
+was. Should the file not open again, the lines to come are held
+(HELD_LINES at most) and written once it does, tried at each flush and
+each fight's end; past that the file ends whole at the rename, and the
+session's next replay adds the rest.
 
 ### scripts/dedupe_splits.py
 
@@ -4026,14 +4162,17 @@ on every completed run in a year of split logs (146 runs, 2026-01 to -10):
   UESP's Leaderboards page says scores are set in veteran mode only.
 - The maximum (VITALITY_MAX) is the game's starting pool, which UESP gives
   as "typically 15, 24 or 36", and the runs fit 15 for a solo arena, 24
-  for a four-player one and 36 for a trial. Measured (issue #183):
+  for a four-player one and for the three Craglorn trials, and 36 for every
+  later trial. The Craglorn 24 is read off the game's own banner
+  (2026-12-13): 22/24, 13/24 and 0/24 in three Hel Ra Citadel runs, 15/24
+  in Aetherian Archive, 0/24 in Sanctum Ophidia. Twelve logged runs of the
+  first two had 23 left at most. Measured for the arenas (issue #183):
   Maelstrom Arena 15 (11 left after the 4 deaths of a solo run, which logs
   every death), Vateshran Hollows 15 (14 left, 1 death), Dragonstar Arena
   24 (a published run's banner reads 24/24; ours kept 14 with 7 of its
   deaths logged). Blackrose Prison's 24 is from a veteran banner Chris
   saw with the Unchained achievement, 24/24: every logged run used it
-  all. Sanctum Ophidia's 36 is the trial rule alone, no run being logged.
-  A run of an id not in the table shows the points alone.
+  all. A run of an id not in the table shows the points alone.
 - success is T in every END_TRIAL: a run that fails or is abandoned writes
   none, so there is never a failed result to show. An earlier veteran
   Vateshran attempt (December 2025) has BEGIN_TRIAL and no END_TRIAL.
@@ -4159,6 +4298,30 @@ the room there is, so the viewport is painted again when its width
 changes, and the rows are laid out again when the art is turned on or off
 or the font changes (refresh_art).
 
+The score banner (issue #357, gui.banner_thumb has the design and which
+banners are not shown): the result row of a run whose banner was captured
+shows it under its words. The row keeps the banner's path (BANNER_ROLE),
+and the delegate makes it taller by the picture and draws the words as the
+style does, in the height a row always had. The picture starts where the
+row's text does and scrolls sideways with it. A click on it opens the saved
+picture (banner_requested), one beside it or on the words the instance.
+BANNER_CUE, which says there is one, is in the row's text, for a screen
+reader, and drawn only when the picture is not.
+
+The result row is under the fight it belongs to, so a list that follows
+the newest fight, scrolled just far enough to show that one, ended above
+the result: 30 px out of view at the end of a live run (measured), the
+banner with it, half a minute later. So the list goes on to the last rows
+under the newest fight (_show_foot) when it selects it (select_newest),
+when End, Page Down or Down reaches it, since the keys stop at a fight and
+never at its result, and when that fight's result or banner comes to a list
+that is at its foot: the fight current, the scroll bar at its end. A reader
+who has gone to another fight, or scrolled up at all, is left where they
+are. Nor do the rows move under a pointer that is over the list, where a
+click may be on its way: the list goes on once the pointer has left it. A
+list at its foot stays there when it is resized, which would otherwise
+leave its end out of view, and the next result after it.
+
 ## Instance art: a trial's or an arena's painting on its header and its tab
 
 ### src/gui/instance_art.py
@@ -4219,7 +4382,8 @@ file has no art, so a trial the game adds, a dungeon, a house or the open
 world shows the header it always had and no strip, with nothing reserved
 for one: only trials and arenas have a file (the maintainer's choice).
 
-Settings → Display → Instance art turns both off (display.instance_art,
+Settings → Display → Instance art and score banners turns both off, with the
+picture of a run's score banner (gui.banner_thumb; display.instance_art,
 on by default: an install with no such setting saved has the art, a new
 one and one updated from a version before it alike), and so does a system
 set to high contrast, where a picture behind a title's row is what the
@@ -4280,6 +4444,70 @@ only read.
 ```
     python scripts/extract_instance_art.py --sheet build/instance-art.png
 ```
+
+### src/gui/banner_thumb.py
+
+*[src/gui/banner_thumb.py:1](../src/gui/banner_thumb.py#L1)*
+
+The score banner in the fight list: a small picture of the banner captured
+for a run, under the run's result.
+
+Design: the score banner at the foot of a run (issue #357). A trial's or an
+arena's block opens with the instance's art on its header (gui.instance_art,
+#249) and ends at its result row; with the run's score banner captured
+(banner_capture, #167) that row shows it, so the block closes as it opened.
+It was drawn in the real window first, over an evening of four runs and the
+ten banners saved by then (2026-12-13), in six ways:
+
+- As wide as the list: three rows at 461 px, but 175 px at 930 px, which
+  left 24 of 34 fights in view.
+- In place of the result's words: the words are what a search of the eye, a
+  screen reader and high contrast go by, and say vitality as left of 36.
+- A strip on the right of the result, as the header has: at the default
+  window's 342 px the words leave no room for it.
+- 44 px high: the title reads, the score line only just.
+- **60 px high, under the words: the score line reads at a pixel ratio of 1
+  and 1.5, the picture is 320 px wide, which the default window's list just
+  holds, and it stays that size in a wide one.** Two rows of the list, once
+  a run. THUMB_LINES is what is left of it without its foot (below).
+- On the Instance tab, which has the art across its top: a second large
+  picture straight under the first, with the bosses pushed down the page.
+  The tab keeps its links to the banner.
+
+The picture is part of the result row, not a row of its own, so the list's
+rows, its keys and what a screen reader hears are what they were. A click on
+the picture opens the saved PNG, as the Score banner link does: someone who
+clicks a small picture wants the large one, and the instance, which a click
+on the words opens, is often on screen already (the UX review of #357).
+
+The foot of the saved picture is cut (KEPT): the crop leaves 0.4 of the
+banner's height under it (banner_capture.PAD_VERTICAL), 22% of the picture,
+where the top half of a line of chat or of an addon's panel showed in three
+of the six banners of the day. 14% off took all of them and no score line.
+
+Not every banner is shown (usable, thumb_size). The row then has its words
+alone, with fight_list.BANNER_CUE after them, and the links of the fight's
+result strip are still there:
+
+- With Hide names on, none: a picture's names cannot be masked, and a
+  banner can hold the frame of a target, group frames or a line of chat.
+- One whose shape is not a banner's (SHAPES): whole ones are 4.7 to 5.3
+  times as wide as high. Those saved before the crop followed the banner
+  (#289, v0.48.0) are 11 to 15 times, group frames and addons' panels
+  beside the banner, and one was of another program on another monitor
+  (#261); the files are found again by name, so they would all be back. One
+  grabbed while it was still being drawn is 2.9 times, half its words gone.
+- One whose file is in the cloud alone (CLOUD_ONLY): the folder is beside
+  the log by default, in Documents, which OneDrive often keeps, and reading
+  such a file waits for its download, on the thread that draws the window.
+  It is asked again before each reading of the picture (fitted), since a
+  file can be sent up while the app runs.
+
+What was found for a file stands until the list is built or laid out anew
+(recheck), not for one drawing: a row that grew between two layouts would be
+drawn over the one under it.
+- With Instance art and score banners off, or the system set to high
+  contrast: one switch for the pictures in the list (instance_art.enabled).
 
 ## Kill or wipe, time dead, and a boss's pulls in a row
 
@@ -4695,7 +4923,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3735](../src/esolog_tail.py#L3735)*
+*[src/esolog_tail.py:3619](../src/esolog_tail.py#L3619)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -4922,7 +5150,7 @@ the engine's rows (damage_kinds) stay one per id.
 
 ### healing_token_parts
 
-*[src/gui/fight_render.py:1098](../src/gui/fight_render.py#L1098)*
+*[src/gui/fight_render.py:1103](../src/gui/fight_render.py#L1103)*
 
 ('4.1k', '46%'), the healing done a second of the fight and the
 share of the group's, for a row that shows the healing token: a player
@@ -5366,7 +5594,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1792](../src/gui/main_window.py#L1792)*
+*[src/gui/main_window.py:1803](../src/gui/main_window.py#L1803)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -5888,22 +6116,58 @@ the analyzer's track_buff_timeline gate remains for tests.
 Interval times are raw log-relative milliseconds; snapshot_fight() clips them
 to a fight's [start, end] window and rebases them to fight-relative ms.
 
+Each caster's copy of an effect on a unit is an interval of its own, as in
+the tracked effects (issue #336): which line opens, refreshes or ends a copy
+is effect_rules.copy_change's, and a unit's death or removal, a zone change
+for hostiles and pets, and a player's death are taken as EffectTracker takes
+them.
+
+Two ids for one cast (issue #358): the game writes a cast of Major Berserk or
+Major Vulnerability under an id of its own and, within 5 ms, under one the
+effect shares whoever gave it (SHARED_IDS). Over 432 logs of 2026:
+- Where nothing else keeps Major Berserk up, the shared copy's FADED comes
+  with the source's 99 times in 100. 332 times it never came, and the bar ran
+  on into later fights. The damage says the buff was over: it is 10% more
+  damage done, and the receivers' next hits were 0.945 of the ones before (110
+  such moments), as at a FADED of both (0.940, 13,970 moments). So a source's
+  FADED ends its caster's shared copy (_end_shared).
+- Not every shared copy: while another source stands, the shared id writes an
+  UPDATED at the fade, and the next hits are as large as before (1.003, 253
+  moments). That UPDATED speaks of the other source, so it opens no copy:
+  the 74 that opened so had nothing to end them.
+- Werewolf form is such a source, Major Berserk for as long as it lasts, and
+  is followed by its own id, 267420. Its shared copy is no guide: it outlasts
+  every other, so another caster's FADED ends it as a stale one, or as one a
+  death turned loose (copy_change), and a form taken while another's copy is
+  up gets no GAINED. 0.54.0 missed 19,609 s of Major Berserk, most of it so.
+- A form taken again as the last one ends is written first, and the old form's
+  FADED up to 68 ms after it. The cast numbers tell them apart, as for two
+  other sources' casts (10 fades in all), so a source's FADED ends only the
+  cast it names.
+- The two are one bar: a bar is the time a caster's effect was on a receiver,
+  under whichever of its ids (_join).
+Of 3,114 fights with Major Berserk, the row's label was over 10 points off the
+sources' own time in 961 as 0.53.0 read it, in 390 as 0.54.0 did, and in none
+this way.
+
 ### EffectTracker.record
 
-*[src/effect_rules.py:777](../src/effect_rules.py#L777)*
+*[src/effect_rules.py:911](../src/effect_rules.py#L911)*
 
 An EFFECT_CHANGED line. *target_kind* is what the engine knows
 the target to be: 'self', 'group', 'pet', 'boss', 'enemy' or None.
 
-*source_id* is the caster, kept on the span so a row of the uptime
-strip can say who applied it ("" when unknown). Another caster
-refreshing the effect ends one span and starts the next, so each
-span is credited to whoever last applied it; the spans abut, and
-every measurement takes their union, so no number changes.
+*source_id* is the caster ("" when unknown). Each caster's copy of
+the effect is a span of its own, kept on the span so a row of the
+uptime strip can say who applied it (issue #19). Copies from two
+casters overlap, and every measurement takes their union. Which
+line opens, refreshes or ends a copy is copy_change's (issue #336).
 
-A ``dots`` rule's spans are kept per caster (each wearer's Touch of
-Z'en is their own debuff), and while one is held every effect a
-caster has on a hostile is followed too (_record_effect).
+A ``dots`` rule's copies keep simpler rules (each wearer's Touch of
+Z'en is their own debuff): any GAINED or UPDATED of the caster's
+opens or refreshes theirs, and only their FADED ends it. While one
+is held, every effect a caster has on a hostile is followed too
+(_record_effect).
 
 ### src/effect_summary.py
 
@@ -6091,9 +6355,10 @@ the fight is sent, and carried onto a fight the game cut in two with its
 other slots. So a fight finds its file by name. A guess from the fights'
 own clock times could pick a neighbouring session, since a session starts
 before its first fight and can run on into the next instance. The zone in
-the file's name is never compared: the splitter names a session after the
-zone of its first fight, and of 633 fights replayed from 34 of Chris's
-splits (2026-11-09), 39 were in another zone than their file's name, all
+the file's name is never compared: a session can hold fights in several
+zones and its file is named for one, the zone with the most of its combat
+(esolog_tail.LogSplitter; up to 0.55.0 its first fight's), and of 633
+fights replayed from 34 of Chris's splits (2026-11-09), 39 were in another zone than their file's name, all
 in two files (Lucent Citadel fights in a ``…-Maw-of-Lorkhaj-vet`` split,
 The Cauldron in a ``…-Volenfell-vet`` one).
 
@@ -6147,7 +6412,7 @@ began; none in that folder did (the latest ended at 23:46).
 
 ### split_lines_html
 
-*[src/gui/fight_render.py:235](../src/gui/fight_render.py#L235)*
+*[src/gui/fight_render.py:240](../src/gui/fight_render.py#L240)*
 
 Design: the split logs beside a run (issue #194). The result strip
 of the fight that completed a run, and the Instance tab under its
@@ -6196,7 +6461,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1410](../src/gui/main_window.py#L1410)*
+*[src/gui/main_window.py:1417](../src/gui/main_window.py#L1417)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -6255,13 +6520,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3377](../src/gui/main_window.py#L3377)*
+*[src/gui/main_window.py:3504](../src/gui/main_window.py#L3504)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1231](../src/gui/main_window.py#L1231)*
+*[src/gui/main_window.py:1237](../src/gui/main_window.py#L1237)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -6285,7 +6550,8 @@ writes on its own thread and then sends fight_updated, and the
 windows read the entry without a lock, as the pane and the run rows
 do: safe while each write replaces a value, a slot or a key the
 entry was built with. So the GUI writes nothing into an entry, a
-pull, a player row or a recap (banner_path aside), and orders with
+pull, a player row or a recap (banner_path and banner_choices
+aside), and orders with
 sorted() and new dicts, never .sort() or an added key: CPython
 empties a list while it sorts it, so an engine write built from that
 list meanwhile would lose its items.
@@ -6306,13 +6572,13 @@ lacks.
 
 ### Steps after the page is laid out
 
-*[src/gui/fight_view.py:196](../src/gui/fight_view.py#L196)*
+*[src/gui/fight_view.py:198](../src/gui/fight_view.py#L198)*
 
 restore_scroll and open_at_anchor put the page where it should be now, and again in a step on the next pass of the event loop. Qt lays a page out in parts, the first in setHtml and the rest on its timer ticks after that step, and until it is done the bar's range is an estimate from the part laid out, short of the page's or past it. A scroll put back stops at the estimate, so a build window redrawn at or near its end landed up to 92 px short of where it was (97 of 940 redraws of real build pages, issue #196). So the place is held for HOLD_MS: each change of the bar's range puts the page there again, until it gets there, and the reader moving the page, with the wheel, a key, the bar, Tab or the in-fight search, ends the hold at once, so the page is never taken back from under them (release_place). The step runs on a single-shot timer the view owns, connected to the view's own method: deleted with the view, the timer never fires at a dead one, and the connection keeps nothing alive. The forms used before, QTimer.singleShot(0, ...) with a bound method (restore_scroll) or with a lambda holding the window (the build window's anchor scroll), raised "Internal C++ object already deleted" when the view was deleted first, and kept the view's Python wrapper, and the lambda the window's too, alive until then; QTimer.singleShot(0, view, method) does not raise but keeps the method, and so the wrapper, alive (all probed on PySide6 6.12.0). A new page drops the step and the hold of the one it replaces. A redraw of the page while the step is to run or the place is held, a second fight update in the same pass say, puts the page where they were to put it, not where its bar is meanwhile (keeping_place).
 
 ### FightView.keeping_place
 
-*[src/gui/fight_view.py:461](../src/gui/fight_view.py#L461)*
+*[src/gui/fight_view.py:463](../src/gui/fight_view.py#L463)*
 
 Redraw the page the reader is looking at inside the with block,
 and put it back where it was: at the bar's position, or, while the
@@ -7178,7 +7444,7 @@ the window.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2737](../src/gui/main_window.py#L2737)*
+*[src/gui/main_window.py:2758](../src/gui/main_window.py#L2758)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -7711,6 +7977,21 @@ plus {{site_url}} and {{beta_line}}. A placeholder left unfilled, a missing
 asset or an unreadable release fails the build: a page with holes must not
 be published.
 
+site/ may hold more pages in folders of their own (site/research/ has the
+project's working papers). Every other .html file under site/ has the same
+placeholders filled, which is how such a page gets its absolute address
+({{site_url}}) for the canonical link and the link preview; every other
+file is copied as it is, at the same path. Such a page brings what it needs
+with it: only the home page's img/ files are fetched from docs/screencaps/,
+and a file of site/img/ with the name of one of them stops the build, since
+one would replace the other. Files and folders whose names start with a dot
+are left out. A page that has to show two opening braces as text writes
+them as ``&#123;&#123;``, which the build leaves alone.
+
+Everything that can refuse a build (a placeholder without a value in any
+page, a missing screenshot, a clash of names in img/) is checked before the
+output folder is touched, so a refused build leaves the last one whole.
+
 The buttons name the latest release, which is the Stable one: every release
 is published as a pre-release, a beta, and only a promotion makes one the
 latest (issue #134). {{beta_line}} is a smaller line under them naming the
@@ -7739,7 +8020,7 @@ fight view steps through to make a taunt mark pulse (issue #12).
 
 ### FightView._pulse_step
 
-*[src/gui/fight_view.py:847](../src/gui/fight_view.py#L847)*
+*[src/gui/fight_view.py:849](../src/gui/fight_view.py#L849)*
 
 Design: Taunt marks pulse. A QTextBrowser page cannot animate, but
 the document asks for an image's resource each time it paints, and
@@ -7878,7 +8159,7 @@ a strip left behind.
 
 ### FightView._show_hover_cue
 
-*[src/gui/fight_view.py:710](../src/gui/fight_view.py#L710)*
+*[src/gui/fight_view.py:712](../src/gui/fight_view.py#L712)*
 
 Design: the hover cue. Underline the hovered player name or dps
 figure in the link color; any other target, or none, clears the cue.
@@ -8010,10 +8291,12 @@ appears, cropped to the banner, as a PNG. Two things together make the capture
 whatever the client language, and the line that holds them must lie where the
 game's window is the one on top (verify_on_screen). The game's own timer text
 (trial_result.duration_text) is the fallback for a score the recognition split
-badly. Nothing is kept when no grab verifies (the game in exclusive
+badly. No banner is saved when no grab verifies (the game in exclusive
 fullscreen, alt-tabbed away, no recognition language installed, the banner
-never shown) or when the game has no window on screen; the app's diagnostic
-line says so.
+never shown, its score hidden or misread) or when the game has no window on
+screen; the app's diagnostic line says so. Grabs that did show something of
+the banner are then kept apart for the user to choose from (Chris,
+2026-12-13; banner_choices has the design).
 
 Whose window (issue #261): the score alone proved too little. ESO Log Tail
 writes the run's score and time on its own result strip (trial_result.
@@ -8127,8 +8410,9 @@ were read and whether the score or the time matched, or was read in another
 window. Of the recognised text only the
 lines holding a digit are kept in full (the stats line, the timer); other
 announcements pass through the region, so the rest is only counted (Chris,
-2026-11-01). No pictures: an unverified grab is never kept. The newest
-BANNER_LOG_BURSTS bursts are kept.
+2026-11-01), and no pictures: those a miss keeps to choose from are in a
+folder of their own (banner_choices), and the log says which grabs they are.
+The newest BANNER_LOG_BURSTS bursts are kept.
 
 Whose text the log keeps (issue #268): the part read is the game's, but a
 window lying over the game there is read with it, a browser or a chat program
@@ -8203,6 +8487,93 @@ and gui.banner_burst.frame_to_image turns it into sRGB: divide by the display's 
 brightness Windows shows SDR white at lands on white, then Qt's colour-space
 conversion from linear to sRGB. Qt's grab (QScreen.grabWindow) is the fallback
 when duplication is refused, as it is in a remote session.
+
+### src/banner_choices.py
+
+*[src/banner_choices.py:1](../src/banner_choices.py#L1)*
+
+The grabs of a missed score banner, kept for the user to choose from.
+
+Design: Choosing a banner. The capture (banner_capture, gui.banner_burst)
+saves a picture as a run's banner only when the run's exact score or time is
+read off it. In three of the ten runs its log held on 2026-12-13 the banner
+was on screen and the score was never read whole: 116058 came out as "11605"
+in three grabs, 104417 as "10441" in two, 73450 as "734!" once. Every grab was
+deleted, so nobody could see what was in the way. Chris's answer, 2026-12-13:
+keep the best candidates, let the user pick one, show why each was not good
+enough, and keep what is not chosen for seven days. The app still never claims
+that a picture it could not confirm is the banner; the user does.
+
+What a grab read is set against what the log says of the run (read_banner):
+the trial's name, the score, the time, the vitality bonus and the revives. A
+sign is what hardly occurs on screen but in the banner, and one is enough for
+the grab to be offered. With its points, by which the offers are ranked:
+
+- the trial's name in capitals on a line across the game's centre line, 4;
+- the score one digit out (a digit missing, extra or wrong), 4, or two digits
+  short and the rest unbroken ("734" of 73450), 3;
+- the time, exactly, 3;
+- the revives, exactly ("22/24"), 2;
+- the vitality bonus, exactly, when it is not 0, 2;
+- "Final Score", "Total Time" or both of "Vitality" and "Bonus", which only an
+  English client shows, 1.
+
+The time, the revives or the bonus one digit out, and one of those two words
+alone (an addon's "Set Bonus"), add a point beside a sign and are none
+themselves. Tried on the text of those ten runs, the signs came while
+the banner was showing and at no other time. Two looser rules did not pass: a
+bonus two digits out took the "100" that stood on screen for a whole burst,
+and the "+15000" of the points message. A score two digits out in any way is
+as loose: a "100" that stands on screen is so of 21050, in every grab, and the
+four pictures were then all of it. A bonus of 0 is shown as read and counts
+for nothing, since a lone 0 is anywhere.
+
+The trial's name is matched by its letters alone (title_share), since the
+recognition reads a title badly: "COMPLÜED: I-14RA CITADEL" holds 9 of the 12
+letters of Hel Ra Citadel in runs of three or more. At 70% the titles of six
+real screenshots pass (the seventh's was not read at all). It must be in
+capitals too, as the game writes it: an addon made for a trial has the trial's
+name on its panel all the run long, and was read in one of the ten runs. The
+titles came out with 12% small letters at most, and every other line that held
+a trial's name, that panel and those of 386 more screenshots, with 75% or more.
+
+pick takes the most points first, of equal ones the later, and none within
+CHOICE_GAP_S of one taken, so the pictures come from different moments: most
+runs show the banner twice, some 3 and 18 s after the end.
+
+A picture is cut about one place, so only what was read there counts: the row
+with the most points, its lines taken together, since the recognition splits a
+row into pieces that each say less than the run's time on an addon's timer.
+The title adds its points to the row it is over (banner_capture.title_lines).
+Read anywhere else it stands against the row, and is taken when the row does
+not show more: it says where the banner is, and an exact time alone does not.
+
+The crop (choice_band) is a confirmed banner's where it can be. But part of
+the row was not read, so the row's extent is not known from its text: the band
+reaches at least HALF_WIDTH row heights to each side of the game's centre line
+(the row ends 502 px from it in pictures whose row is 25 to 27 px high), up by
+TITLE_ABOVE of them when no title was read, and down by ROW_BELOW of the
+title's heights when the title alone was. The row's height is that of the
+shortest line that showed something of the banner: a row read in one piece
+comes out 35 to 39 px high, and a group frame's number on the same row is 15.
+On seven real banners at 3840x2160 the band held the whole banner whether the
+row and title, the left piece, the right piece or the title alone was read,
+1,080 to 1,986 px wide, where a confirmed one's is 1,020 to 1,088.
+
+Only lines read wholly in the game's window are judged (the burst's rule for
+banner.log, issue #268), and the picture is cut clear of every other window.
+
+On disk (store, find, expire) a run's pictures are a folder of their own in
+banner-choices, beside banner.log: not in the banner folder, which can be a
+synced or shared one, since nobody has said yet that these are to be kept. The
+folder is named as the run's banner file would be, so a run is matched to its
+pictures as it is to its banner, after a restart and in a reviewed log. The
+list of its pictures (choices.json) is written last, and a folder without one
+is not offered. Nothing is renamed: Windows refuses that to a folder while a
+virus scanner or a backup has a new picture in it open, and every picture of
+the run was lost with it.
+They can show other players' names, so what is not chosen, and what is past
+CHOICE_DAYS, is deleted outright, not moved to the Recycle Bin.
 
 ### src/game_window.py
 
@@ -8370,9 +8741,16 @@ whose banner lost nothing but padding to a window before one that lost more,
 then one whose title was read before one without, then the most complete
 (banner_capture.more_complete), and the UI thread saves that part of its PNG
 under the run's name in the banner folder. A burst that runs out with nothing
-verified, or with no game window found, ends with nothing kept, and the
-reasons the thread noted (no duplication, a lost monitor, the score read
-outside the game's window) go into the status-bar line. Every outcome, a
+verified, or with no game window found, or whose recognition dies, saves no
+banner, and the reasons the thread noted (no duplication, a lost monitor, the score read
+outside the game's window) go into the status-bar line. Its best grabs are
+then kept for the user to choose from (banner_choices has the design): each
+grab that did not verify is asked what it read of the run, of the lines read
+wholly in the game's window alone (_Worker._offer, by the stricter rule of
+banner.log, since what a line says is shown beside its picture), and one with
+a sign of the banner is an offer, its picture cut clear of other windows as a
+verified one's is, and no offer at all when a window lies over the line it is
+cropped about. Every outcome, a
 cancelled burst's too, is written to banner.log with the game's window as
 last found and a line per grab (banner_capture.burst_log_text); a recognised
 line's text goes in only when the line was read in the game's window or the
@@ -8381,3 +8759,19 @@ app's own, with no other window over any part of its box
 The thread holds frames, images, paths and text, never a widget, so nothing of
 Qt's widgets is touched off the UI thread (the rule of issue #18); the burst
 deletes itself after it reports.
+
+### src/gui/banner_choice_dialog.py
+
+*[src/gui/banner_choice_dialog.py:1](../src/gui/banner_choice_dialog.py#L1)*
+
+The window in which a run's score banner is chosen from the grabs of a
+capture that confirmed none (banner_choices has the design).
+
+Each picture is shown with when it was taken, why it was not confirmed, and
+what it read of the run against what the log says, so that the choice rests on
+the picture and what keeps getting in the way can be seen. The window only
+asks: picked and none_of_these say what was answered, and the main window
+saves and deletes. Closing it any other way leaves the pictures for later.
+
+Decide later is the button that Enter presses when the window opens, so that
+a key meant for the game cannot choose a picture or delete them.

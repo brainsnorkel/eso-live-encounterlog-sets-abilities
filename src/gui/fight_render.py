@@ -178,7 +178,9 @@ UNDER_BARS_SCALE = 0.85
 BUILD_HREF = "esolog:build/"  # + the player's unit id
 DAMAGE_HREF = "esolog:damage/"  # + the player's unit id
 GRAPH_HREF = "esolog:graph/"  # the header's group dps figure: the dps over time graph
-BANNER_HREF = "esolog:banner/"  # + open, save or copy: the run's score banner (issue #167)
+# + open, save or copy: the run's score banner (issue #167); + choose: the
+# pictures to choose it from (banner_choices)
+BANNER_HREF = "esolog:banner/"
 # + <n>/open or <n>/copy: the n-th split log listed beside a run's result,
 # its folder opened at the file or its full path copied (issue #194); the
 # place in the list the page was drawn with, never the path (#191)
@@ -213,11 +215,14 @@ MASTERY_HREF = "esolog:mastery/"
 
 def _banner_links(entry, theme) -> str:
     """The result strip's links to the run's saved score banner (issue
-    #167): open it, save it elsewhere, copy it; nothing when none was
-    captured."""
-    if not getattr(entry, "banner_path", None):
-        return ""
+    #167): open it, save it elsewhere, copy it. Without one, the link to
+    choose it from the pictures a capture could not confirm
+    (banner_choices); nothing when there are none either."""
     link = theme["link"]
+    if not getattr(entry, "banner_path", None):
+        if not getattr(entry, "banner_choices", None):
+            return ""
+        return f" &nbsp;·&nbsp; <a href='{BANNER_HREF}choose' style='color:{link}'>Choose a score banner…</a>"
     return (f" &nbsp;·&nbsp; <a href='{BANNER_HREF}open' style='color:{link}'>Score banner</a>"
             f" <a href='{BANNER_HREF}save' style='color:{link};text-decoration:none'>(save as…)</a>"
             f" <a href='{BANNER_HREF}copy' style='color:{link};text-decoration:none'>(copy)</a>")

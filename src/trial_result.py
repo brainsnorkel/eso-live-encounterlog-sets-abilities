@@ -19,14 +19,17 @@ on every completed run in a year of split logs (146 runs, 2026-01 to -10):
   UESP's Leaderboards page says scores are set in veteran mode only.
 - The maximum (VITALITY_MAX) is the game's starting pool, which UESP gives
   as "typically 15, 24 or 36", and the runs fit 15 for a solo arena, 24
-  for a four-player one and 36 for a trial. Measured (issue #183):
+  for a four-player one and for the three Craglorn trials, and 36 for every
+  later trial. The Craglorn 24 is read off the game's own banner
+  (2026-12-13): 22/24, 13/24 and 0/24 in three Hel Ra Citadel runs, 15/24
+  in Aetherian Archive, 0/24 in Sanctum Ophidia. Twelve logged runs of the
+  first two had 23 left at most. Measured for the arenas (issue #183):
   Maelstrom Arena 15 (11 left after the 4 deaths of a solo run, which logs
   every death), Vateshran Hollows 15 (14 left, 1 death), Dragonstar Arena
   24 (a published run's banner reads 24/24; ours kept 14 with 7 of its
   deaths logged). Blackrose Prison's 24 is from a veteran banner Chris
   saw with the Unchained achievement, 24/24: every logged run used it
-  all. Sanctum Ophidia's 36 is the trial rule alone, no run being logged.
-  A run of an id not in the table shows the points alone.
+  all. A run of an id not in the table shows the points alone.
 - success is T in every END_TRIAL: a run that fails or is abandoned writes
   none, so there is never a failed result to show. An earlier veteran
   Vateshran attempt (December 2025) has BEGIN_TRIAL and no END_TRIAL.
@@ -78,10 +81,14 @@ TRIAL_NAMES = {
 }
 
 # A veteran run's starting vitality, by raid id: 36 in the twelve-player
-# trials, 24 in the four-player arenas, 15 in the solo ones (see above)
+# trials but the three in Craglorn, which have 24, as the four-player arenas
+# do; 15 in the solo arenas (see above)
 _TRIAL_VITALITY = 36
 VITALITY_MAX = {
-    **{trial_id: _TRIAL_VITALITY for trial_id in (1, 2, 3, 5, 7, 8, 9, 12, 13, 15, 16, 17, 18, 19)},
+    **{trial_id: _TRIAL_VITALITY for trial_id in (5, 7, 8, 9, 12, 13, 15, 16, 17, 18, 19)},
+    1: 24,   # Hel Ra Citadel
+    2: 24,   # Aetherian Archive
+    3: 24,   # Sanctum Ophidia
     4: 24,   # Dragonstar Arena
     6: 15,   # Maelstrom Arena
     11: 24,  # Blackrose Prison

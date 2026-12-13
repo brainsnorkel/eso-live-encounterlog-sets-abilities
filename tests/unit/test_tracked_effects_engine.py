@@ -172,6 +172,35 @@ class TestTrackedEffectsInTheEngine(unittest.TestCase):
         fight = analyzer.fight_history.fights[0]
         self.assertEqual((fight.tracked, fight.buff_summary), ([], ""))
 
+    def test_two_casters_copies_on_the_boss_both_count(self):
+        """Issue #336: player 2's Off-Balance outlasts player 1's, so the boss
+        has it from 12 to 26 s, where the first FADED once ended it (20%)."""
+        analyzer = _run(FIGHT_START + [
+            _effect(12000, 'GAINED', OB_A, _player(1), _unit(70)),
+            _effect(14000, 'GAINED', OB_A, _player(2), _unit(70)),
+            _effect(16000, 'FADED', OB_A, _player(1), _unit(70)),
+            _effect(26000, 'FADED', OB_A, _player(2), _unit(70)),
+        ] + FIGHT_END)
+        self.assertEqual(_items(analyzer.fight_history.fights[0])["OB"]["uptime_pct"], 70.0)
+
+    def test_the_effects_on_a_dead_player_and_a_dead_mob(self):
+        """Player 2 dies with two copies of Major Courage on them, and the
+        game writes a FADED for one alone: the other ends with it. A taunt
+        on a mob that dies without a FADED ends on the strip at the death."""
+        analyzer = _run(FIGHT_START + [
+            _hit_unit(11000, 1, 71),
+            _effect(12000, 'GAINED', COURAGE, _player(1), _player(2)),
+            _effect(13000, 'GAINED', COURAGE, _unit(90, 45478), _player(2)),
+            f"15000,COMBAT_EVENT,DIED,GENERIC,0,0,0,900,{ABILITY},{_unit(70)},{_player(2, 0)}",
+            _effect(15000, 'FADED', COURAGE, _unit(90, 45478), _player(2)),
+            _effect(16000, 'GAINED', TAUNT, _player(1), _unit(71, MOB_HEALTH)),
+            _died(20000, 71),
+        ] + FIGHT_END)
+        fight = analyzer.fight_history.fights[0]
+        self.assertEqual(_items(fight)["Everyone"]["uptime_pct"], 15.0)
+        self.assertEqual([(iv["start_ms"], iv["end_ms"])
+                          for iv in fight.buff_timeline["effects"]["Taunt"]], [(6000, 10000)])
+
     def test_the_default_rules_are_the_whole_uptime_line(self):
         # The group buffs and the taunt are rules like the rest. A group of
         # two is small: the group buffs are expected only in a large group

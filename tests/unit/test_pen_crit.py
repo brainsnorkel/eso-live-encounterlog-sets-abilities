@@ -401,6 +401,71 @@ class TestFightFields(unittest.TestCase):
         self.assertEqual(two["buffs"], [])
         self.assertEqual(two["crit_hist"], [[0, 100]])
 
+    def _exploitation(self, ability_id="62320", game_version="eso.live.12.1"):
+        """Player 1 with the buff from 10 s to 20 s of a 20 s fight, hitting
+        a boss under Major Breach inside it and after it; player 2 without."""
+        tracker = pen_crit.new_tracker()
+        tracker.record("GAINED", "61743", "70", 1, 10000, "boss", source_id="2")
+        tracker.record("GAINED", ability_id, "1", 1, 10000, "group", source_id="3")
+        tracker.record("FADED", ability_id, "1", 1, 20000, "group", source_id="3")
+        units = {"1": ("group", None, None), "2": ("group", None, None), "70": ("boss", None, None)}
+        return pen_crit.fight_fields(
+            tracker, 10000, 30000, units, {"70": {15: 200, 25: 100}},
+            {"1": {"70": {15: 100, 25: 100}}, "2": {"70": {15: 100}}}, lambda u: u,
+            lambda u: {}, zone="instanced", set_table=SETS, game_version=game_version)
+
+    def test_a_penetration_buff_counts_for_its_holder_while_it_is_up(self):
+        for ability_id in ("62319", "62320"):  # the passive's two ranks, one value
+            with self.subTest(ability_id):
+                _entry, players = self._exploitation(ability_id)
+                self.assertEqual(players["1"]["pen_hist"], [[5948, 0.0, 100], [5948 + 2974, 0.0, 100]])
+                self.assertEqual(players["1"]["buffs"],
+                                 [{"name": "Exploitation", "pen": 2974, "uptime_pct": 50}])
+                self.assertEqual(players["1"]["crit_hist"], [[0, 200]])
+                self.assertEqual(players["2"]["pen_hist"], [[5948, 0.0, 100]])
+                self.assertEqual(players["2"]["buffs"], [])
+
+    def test_two_casters_exploitation_counts_once(self):
+        tracker = pen_crit.new_tracker()
+        tracker.record("GAINED", "62320", "1", 1, 10000, "group", source_id="3")
+        tracker.record("GAINED", "62320", "1", 1, 12000, "group", source_id="4")
+        tracker.record("GAINED", "62319", "1", 1, 12000, "group", source_id="5")
+        units = {"1": ("group", None, None), "70": ("boss", None, None)}
+        _entry, players = pen_crit.fight_fields(
+            tracker, 10000, 30000, units, {}, {"1": {"70": {15: 100}}}, lambda u: u, lambda u: {},
+            zone="instanced", set_table=SETS, game_version="eso.live.12.1")
+        self.assertEqual(players["1"]["pen_hist"], [[2974, 0.0, 100]])
+        self.assertEqual(players["1"]["buffs"], [{"name": "Exploitation", "pen": 2974, "uptime_pct": 100}])
+
+    def test_a_penetration_buff_is_not_the_targets_armour(self):
+        # It stands on an attacker, and the Armour row and the group's own
+        # figures are the target's armour, the same for everyone who hits it
+        entry, _players = self._exploitation()
+        self.assertEqual(entry["pen_hist"], [[5948, 0.0, 300]])
+        self.assertEqual(entry["debuffs"][0]["name"], "Major Breach")
+        self.assertEqual(len(entry["debuffs"]), 1)
+        self.assertEqual([span[2:] for span in entry["armour"]["spans"]], [[5948, "Major Breach"]])
+        self.assertEqual(entry["armour"]["weighted_pen"], 5948)
+
+    def test_exploitations_buff_ids_were_minor_prophecy_before_12_1(self):
+        for version, counted in (("eso.live.11.2", False), ("eso.live.12.0", False),
+                                 ("eso.live.12.1", True), ("eso.pts.12.2.3", True),
+                                 ("", True)):  # no version: read as today's game
+            with self.subTest(version):
+                _entry, players = self._exploitation(game_version=version)
+                self.assertEqual([b["name"] for b in players["1"]["buffs"]],
+                                 ["Exploitation"] if counted else [])
+                self.assertEqual(players["1"]["pen_hist"][-1][0], 5948 + (2974 if counted else 0))
+
+    def test_exploitations_passive_is_not_its_buff(self):
+        # The passive has the buff's name and stands on the Sorcerer alone,
+        # whether or not a Dark Magic skill was cast
+        for ability_id in ("31389", "45181"):
+            with self.subTest(ability_id):
+                _entry, players = self._exploitation(ability_id)
+                self.assertEqual(players["1"]["buffs"], [])
+                self.assertEqual(players["1"]["pen_hist"], [[5948, 0.0, 200]])
+
     def test_a_targets_permanent_debuffs_count_in_full(self):
         tracker = pen_crit.new_tracker()
         # The log shows one player's Major Breach on the dummy for a while:
@@ -852,6 +917,26 @@ class TestEngine(unittest.TestCase):
         self.assertEqual(players["@dualwield"]["crit_hist"], [[11, 60000]])
         self.assertEqual(players["@brainsnorkel"]["buffs"], [])
 
+    def test_exploitation_is_read_by_the_logs_own_version(self):
+        # On @dualwield as combat starts (PLAYER_INFO) and on @brainsnorkel
+        # from a GAINED line: both ways in wait on the session's version
+        lines = [line.replace("PLAYER_INFO,2,[84732,84733,84731,13975],[1,1,1,1]",
+                              "PLAYER_INFO,2,[84732,84733,84731,13975,62320],[1,1,1,1,1]")
+                 for line in SESSION]
+        self.assertNotEqual(lines, list(SESSION))
+        begin = next(i for i, line in enumerate(lines) if line.endswith("BEGIN_COMBAT"))
+        lines.insert(begin + 1, _effect(9995, "GAINED", 62320, _player_state(3), _player_state(1)))
+        for version, pen, names in (("12.1", 2974, ["Exploitation"]), ("12.0", 0, [])):
+            with self.subTest(version):
+                session = [line.replace("eso.live.12.1", f"eso.live.{version}") for line in lines]
+                self.assertIn(f"eso.live.{version}", "".join(session))
+                entry = fights(session)[0]
+                players = {p["name"]: p["pen_crit"] for p in entry.players}
+                for name, damage in (("@brainsnorkel", 90000), ("@dualwield", 60000)):
+                    self.assertEqual(players[name]["pen_hist"], [[pen, 0.0, damage]])
+                    self.assertEqual([b["name"] for b in players[name]["buffs"]], names)
+                self.assertEqual(players["anon"]["pen_hist"], [[0, 0.0, 30000]])
+
     def test_the_trial_dummy_is_known_by_name(self):
         lines = [line.replace('"Scalecaller Peak",VETERAN', '"Elinhir Private Arena",NONE')
                  .replace('"Test Boss"', f'"{pen_crit.TRIAL_DUMMY_NAME}"') for line in SESSION]
@@ -932,6 +1017,45 @@ class TestRender(unittest.TestCase):
             self.assertNotIn("background-color", "".join(
                 re.findall(r"<td colspan='3' style='(border-style:solid;[^']*)'>", html)))
 
+    def _with_buffs(self, buffs, debuffs=(), **figures):
+        """The Penetration and the Critical damage tables of a player with
+        *buffs*, under *debuffs*; *figures* replace others of theirs."""
+        import copy
+
+        from gui.build_render import render_build_html
+        entry = copy.deepcopy(self.entry)
+        entry.pen_crit = dict(entry.pen_crit, debuffs=list(debuffs))
+        entry.players[0]["pen_crit"] = dict(entry.players[0]["pen_crit"], buffs=list(buffs), **figures)
+        html = render_build_html(entry, entry.players[0]["unit_id"], part="pen_crit")
+        pen, crit = html.split("Critical damage", 1)
+        return pen, crit
+
+    def test_a_penetration_buff_is_listed_and_summed_under_penetration(self):
+        exploitation = {"name": "Exploitation", "pen": 2974, "uptime_pct": 52}
+        force = {"name": "Major Force", "crit": 20, "uptime_pct": 40}
+        breach = {"name": "Major Breach", "pen": 5948, "crit": 0, "uptime_pct": 90, "casters": []}
+        pen, crit = self._with_buffs([force, exploitation], [breach])
+        self.assertIn("Buffs on this player", pen)
+        self.assertIn("Exploitation", pen)
+        self.assertIn("2,974", pen)
+        self.assertIn("52%", pen)
+        self.assertNotIn("Major Force", pen)
+        # Aerie's Cry 1,487 + Major Breach 5,948 + Exploitation 2,974
+        self.assertIn("With every buff and debuff at full uptime 10,409, missing 7,791", pen)
+        self.assertIn("Major Force", crit)
+        self.assertNotIn("Exploitation", crit)
+        self.assertIn("With every buff and debuff at full uptime 70%", crit)
+
+    def test_without_a_buff_of_its_own_neither_table_has_the_group(self):
+        breach = {"name": "Major Breach", "pen": 5948, "crit": 0, "uptime_pct": 90, "casters": []}
+        pen, crit = self._with_buffs([{"name": "Major Force", "crit": 20, "uptime_pct": 40}], [breach])
+        self.assertNotIn("Buffs on this player", pen)
+        self.assertIn("With the group's debuffs at full uptime 7,435", pen)
+        pen, crit = self._with_buffs([{"name": "Exploitation", "pen": 2974, "uptime_pct": 52}])
+        self.assertIn("With every buff and debuff at full uptime 4,461", pen)
+        self.assertNotIn("Buffs on this player", crit)
+        self.assertNotIn("at full uptime", crit)
+
     def test_no_damage_measured_is_not_framed(self):
         import copy
 
@@ -944,6 +1068,22 @@ class TestRender(unittest.TestCase):
         html = render_build_html(entry, "1")
         self.assertIn(NO_DAMAGE_MEASURED, html)
         self.assertNotIn("border-left-width:3px", html)
+
+    def test_no_damage_measured_is_said_whatever_the_group_gave(self):
+        # The fight's effects are listed and there is nothing to weigh them
+        # by, so there is no effective figure: both tables say why
+        from gui.build_render import NO_DAMAGE_MEASURED
+        breach = {"name": "Major Breach", "pen": 5948, "crit": 0, "uptime_pct": 90, "casters": []}
+        brittle = {"name": "Minor Brittle", "pen": 0, "crit": 10, "uptime_pct": 90, "casters": []}
+        exploitation = {"name": "Exploitation", "pen": 2974, "uptime_pct": 52}
+        force = {"name": "Major Force", "crit": 20, "uptime_pct": 40}
+        for buffs, debuffs in (([exploitation, force], []), ([], [breach, brittle])):
+            with self.subTest(buffs=buffs, debuffs=debuffs):
+                for table in self._with_buffs(buffs, debuffs, pen_hist=[], crit_hist=[]):
+                    self.assertIn("at full uptime", table)
+                    self.assertIn(NO_DAMAGE_MEASURED, table)
+        for table in self._with_buffs([exploitation, force], [breach, brittle]):
+            self.assertNotIn(NO_DAMAGE_MEASURED, table)
 
     def test_an_old_entry_without_the_fields_renders(self):
         import copy

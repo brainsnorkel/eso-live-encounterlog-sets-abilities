@@ -2,6 +2,56 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.57.0] - 2026-12-13
+
+### Changed
+- **The ESO buff paper's page and PDF use one typeface** (#335), with larger tables, so the numbers in the text look like the numbers in the tables
+
+### Fixed
+- **Two figures in the ESO buff paper, in its version 0.7** (#335). Touch of Z'en gives 1% for each damage over time effect its wearer has on the boss, up to five, so it is now counted hit by hit: about +3.3% boss DPS in the veteran trial fights that had it, and +1.4% in four-player groups. Burning, Poisoned and Hemorrhaging count among the five. Exploitation is penetration for the group, worth only what the armour debuffs leave of the boss's resistance: about +1.9% in trials, a figure that could be off by nearly half, and no longer among the priorities for four-player groups, where too few fights had it
+- **Exploitation's penetration counts** (#366). Since game version 12.1 a Sorcerer's Dark Magic skill gives the whole group 2,974 Offensive Penetration for 20 seconds, and the app left it out, so a player's `p:` figure read too low in a fight that had it. It now counts for each player over the seconds they had it, and the Pen and crit tab lists it with its uptime, under Penetration. The Armour row is as it was: it shows the target's armour, and Exploitation is on the attackers
+- **The Pen and crit tab says when a player dealt no damage** (#366), which is why it has no effective figure for them. Any buff or debuff in the list used to hide that line
+
+## [0.56.0] - 2026-12-13
+
+### Changed
+- **A split log is named for the zone with most of its combat**, not the zone of its first fight: with logging left on from a few open-world fights into a trial, the file was `...-Alik'r-Desert.log` with the whole Ossein Cage run inside it. It is renamed as a fight ends, once another zone has more of the session's combat. One file still holds one logging session. The split logs you already have keep their names, except the latest session's when the app next reads it, and a name you gave a file yourself is never changed
+
+### Fixed
+- **A line the game was still writing could be read as two**: when the rest of the line arrived during the read, the app took the two halves for two lines, lost that line in its figures and wrote it broken into the split log. Rare: one line in 235 million across 436 split logs
+
+## [0.55.0] - 2026-12-13
+
+### Added
+- **The ESO buff paper's version 0.6** (#335) measures Resonating Glyphic: in the veteran trial fights that had it, the ultimate added about +0.8% to +1.0% boss DPS, near the bottom of the order of what a group should prioritise. Few groups had it, and two people cast most of it. It also holds version 0.5.2's note on why these logs cannot yet say what Xoryn's Masterpiece is worth (#349)
+- **The score banner closes its run in the fight list** (#357): once a trial's or an arena's score banner has been captured (Windows only, off until you turn it on under Settings → History), a small picture of it is shown under the run's result, as the instance's art opens the run at its header. Click it to open the saved picture. It is left out while Hide names is on, since names in a picture cannot be hidden, and with Settings → Display → Instance art and score banners off
+- **Choose the score banner when the app could not confirm one**: when the banner was on screen but its score could not be read whole, the app threw its pictures away and the run had no banner. It now keeps up to four of the best for seven days. **Choose a score banner…** on the run's result shows them, with what was read in each against what the log says, and saves the one you pick
+
+### Fixed
+- **Numbers in the buff paper's text that version 0.5 left behind** (#335): about two dozen counts and factors were still version 0.4's, such as 94 effects followed where it was 107. The paper also gives a wider uncertainty: a tenth to a fifth of the figure for most effects near +2%, where it said up to a tenth, and half or more for Touch of Z'en and Exploitation. The paper's advice has not changed
+- **The buff paper's PDF links to the blind test's files** (#335): the four links led to files on the author's computer, and now lead to the site
+- **A finished run's result is in view** (#357): when the fight list followed the newest fight, it stopped at a run's last fight, with the result line just out of view below it. It now scrolls on to the result, as do End, Page Down and Down on the newest fight
+- **Major Berserk on the timeline strip ends when the buff does** (#358): since 0.54.0 its bar could run on for the rest of the fight, and into later ones, when the log left out one of the two lines that end a cast. A fight could read 100% where nobody had the buff
+- **A werewolf's own Major Berserk is always on the strip** (#358): werewolf form gives it for as long as the form lasts, but the row dropped it once another player's Major Berserk faded, or never showed it if theirs was up as the form began
+- **The strip lists each Major Berserk and Major Vulnerability cast once** (#358): since 0.54.0 hovering the row named the same caster and receiver twice, and the *spans* in its pop-up counted double
+- **The strip's Major Force row keeps the start of a long fight** (#358): where Major Force is renewed every second on the whole group, the row could begin minutes into the fight
+- **Vitality is out of 24 in the three Craglorn trials**: the result of a Hel Ra Citadel, Aetherian Archive or Sanctum Ophidia run said 22/36 where the game's own score banner says 22/24
+- **A reviewed log shows its runs' score banners**: opening a split log for review left out the banners already saved for its runs, so an earlier run's banner could only be opened from its folder
+
+## [0.54.0] - 2026-12-12
+
+### Added
+- **The ESO buff paper's version 0.5 blind pass** (#344): a preregistered test of the measured-effect list, with the newly found candidates measured and reported.
+
+### Changed
+- **The ESO buff paper's version 0.5.1** (#350): its advice on Bright Harbinger now says that it is a Templar Class Mastery, which only a Templar who has kept all three Templar skill lines can take, and when it is worth taking, in trials and in four-player groups. It is no reason to bring a Templar.
+
+### Fixed
+- **An effect two players keep up at once is no longer cut short when the first copy fades** (#336): each caster's copy of a buff or debuff on a unit now counts until its own end. Before, a rule for a status effect such as Burning or Poisoned read 11 to 21% short, one for a Minor buff or debuff 1 to 7%, and the default items less than 1%. A copy whose end the log missed, as when its player was out of the logger's range, no longer reads as up through the fights after.
+- **The timeline strip no longer carries an effect into later fights from a mob that died or a unit that left** (#336), nor from a mob or pet once the zone changes. It now keeps each player's copy of an effect as the tracked effects do, so one player's Major Berserk fading no longer ends the bar for another's that is still up.
+- **The critical-damage cap model**: Above and Beyond holders now use their 155% cap and holder-specific measured critical damage in the value tables.
+- **Three figures in the buff paper's findings**: Bright Harbinger, Calculated Defense and Standard of Might were quoted over every fight, trash included. They now read +1.1%, +0.8% and +0.5% over boss fights, as Appendix A does.
+
 ## [0.53.0] - 2026-12-06
 
 ### Changed

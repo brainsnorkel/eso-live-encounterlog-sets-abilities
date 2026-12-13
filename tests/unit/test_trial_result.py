@@ -46,8 +46,13 @@ class TestFromEndTrial(unittest.TestCase):
         self.assertEqual(result_text(from_end_trial(MAELSTROM, 'Maelstrom Arena', 'VETERAN')),
                          '✓ Maelstrom Arena vet · Vitality 11/15 · 557,196 · 44:10')
 
+    def test_a_craglorn_trial_is_out_of_24(self):
+        # The run of 2026-12-13, whose banner reads 22/24
+        result = from_end_trial(['1', '817000', 'T', '116058', '22000'], 'Hel Ra Citadel', 'VETERAN')
+        self.assertEqual(result_text(result), '✓ Hel Ra Citadel vet · Vitality 22/24 · 116,058 · 13:37')
+
     def test_the_maximum_by_id(self):
-        expected = {4: 24, 6: 15, 11: 24, 14: 15, 3: 36, 12: 36, 19: 36}
+        expected = {1: 24, 2: 24, 3: 24, 4: 24, 5: 36, 6: 15, 11: 24, 14: 15, 12: 36, 19: 36}
         for trial_id, maximum in expected.items():
             fields = [str(trial_id), '1000', 'T', '1', '0']
             self.assertEqual(from_end_trial(fields, None, 'VETERAN')['vitality_max'], maximum, trial_id)

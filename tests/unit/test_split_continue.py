@@ -7,12 +7,14 @@ folder, two instances of the app on one folder, and every line of the
 session reaching the split."""
 
 import hashlib
+import io
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from esolog_tail import (
     ESOLogAnalyzer,
@@ -274,6 +276,61 @@ class TestSessionEndsAtEndLog(unittest.TestCase):
                                      [self._bytes(first), self._bytes(second)])
                 finally:
                     monitor.log_splitter.cleanup()
+
+
+class _Growing(io.RawIOBase):
+    """A log the game appends to while it is read: each read gets the next
+    of *parts*, an empty one being the file's end at that moment."""
+
+    def __init__(self, parts):
+        super().__init__()
+        self.parts = list(parts)
+
+    def readable(self):
+        return True
+
+    def seekable(self):
+        return True
+
+    def seek(self, offset, whence=0):
+        return offset
+
+    def readinto(self, buffer):
+        part = self.parts.pop(0) if self.parts else b''
+        if len(part) > len(buffer):
+            self.parts.insert(0, part[len(buffer):])
+            part = part[:len(buffer)]
+        buffer[:len(part)] = part
+        return len(part)
+
+
+class TestALineTheGameIsStillWriting(unittest.TestCase):
+
+    def test_a_line_finished_during_the_read_is_not_torn(self):
+        """The file ends mid-line at one read of the poll and is longer at
+        the next (the Ossein Cage split of 2026-12-13, its line 1,450,601):
+        both halves came back as lines, the first in the middle of the
+        batch, where only the last was checked for its newline."""
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / 'Encounter.log'
+            lines = ['1,BEGIN_COMBAT', '2,EFFECT_CHANGED,FADED,1,0,61744,47', '3,END_COMBAT']
+            whole = ''.join(line + '\r\n' for line in lines).encode('utf-8')
+            cut = whole.index(b',0,61744')
+            for size in (cut, len(whole)):   # the size the poll was told
+                with self.subTest(size=size):
+                    log.write_bytes(whole[:size])
+                    monitor = LogFileMonitor(ESOLogAnalyzer(), log)
+                    monitor.last_position = 0
+                    seen = []
+                    monitor._process_one_line = lambda line, at=None, seen=seen: seen.append((line, at))
+                    growing = io.BufferedReader(_Growing([whole[:cut], b'', whole[cut:], b'']))
+                    with mock.patch('esolog_tail.open', return_value=growing, create=True):
+                        monitor._process_new_lines()
+                    log.write_bytes(whole)
+                    monitor._process_new_lines()
+                    self.assertEqual([line for line, _at in seen], lines)
+                    self.assertEqual([at for _line, at in seen],
+                                     [whole.index(line.encode('utf-8')) for line in lines])
 
 
 class TestSplitFlushedPerBatch(unittest.TestCase):

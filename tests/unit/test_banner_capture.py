@@ -817,6 +817,15 @@ class BannerLogTests(unittest.TestCase):
         self.assertEqual(self._grab_line(record),
                          ["+3.1 s m f: 2 lines, 1 with digits (1 in other windows, not kept); no match"])
 
+    def test_a_grab_offered_to_choose_from_is_said(self):
+        record = bc.GrabRecord(6.5, "m", "f", [M_STATS], [bc.IN_GAME])
+        target = _maelstrom()
+        lines = bc.burst_log_text(target, target.ended_epoch, 45, "outcome", [record, record],
+                                  offered=(1,)).splitlines()
+        self.assertEqual([line for line in lines if line.startswith("+")],
+                         ["+6.5 s m f: 1 lines, 1 with digits; no match",
+                          "+6.5 s m f: 1 lines, 1 with digits; no match, offered to choose from"])
+
     def test_a_cut_banner_is_said(self):
         matched = "+22.6 s m f: 1 lines, 1 with digits; matched the score"
         cut = bc.GrabRecord(22.6, "m", "f", [M_STATS], [bc.IN_GAME], "score", cover=bc.COVER_CUT)
@@ -1177,7 +1186,7 @@ class BannerInTheGuiTests(unittest.TestCase):
             self.assertNotIn("banner", result_row.text())
             entry.banner_path = Path("C:/x/Sunspire Veteran 253117 2026-11-01 2131.png")
             lst.update_fight(entry)
-            self.assertTrue(lst.item(row + 1).text().endswith("· banner"))
+            self.assertTrue(lst.item(row + 1).text().endswith("· banner saved"))
         finally:
             lst.deleteLater()
 
@@ -1306,6 +1315,316 @@ class BannerInTheGuiTests(unittest.TestCase):
             finally:
                 win.close()
 
+    # ---- a banner chosen from the grabs of a miss (banner_choices) ----
+
+    def _choices(self, folder, entry, now=None):
+        """Two made-up pictures kept for *entry*'s run, beside the config."""
+        import banner_choices
+        facts = (banner_choices.Fact("Score", "253117", "25311", banner_choices.PARTLY),)
+
+        def writes(content):
+            return lambda path: bool(path.write_bytes(content))
+
+        return banner_choices.store(folder / "banner-choices", BannerTarget.from_entry(entry),
+                                    [(6.5, facts, writes(b"first")), (18.4, facts, writes(b"second"))], now=now)
+
+    def _answer(self, pick=None, none=False):
+        """The dialog answered without being shown; what it was opened with."""
+        from gui import banner_choice_dialog
+        opened = []
+
+        def exec_(dialog):
+            opened.append(dialog.choices)
+            dialog.picked = dialog.choices.pictures[pick] if pick is not None else None
+            dialog.none_of_these = none
+            return 0
+
+        patcher = patch.object(banner_choice_dialog.BannerChoiceDialog, "exec", exec_)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return opened
+
+    def _links(self, win):
+        from gui.fight_render import BANNER_HREF
+        html = win.fight_view.toHtml()
+        return [action for action in ("open", "save", "copy", "choose") if f"{BANNER_HREF}{action}" in html]
+
+    def _result_row(self, win):
+        from gui.fight_list import KIND_ROLE
+        from gui.fight_list import RESULT as RESULT_KIND
+        rows = [win.history_list.item(row) for row in range(win.history_list.count())]
+        return next(item.text() for item in rows if item.data(KIND_ROLE) == RESULT_KIND)
+
+    def _with_window(self, body):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            win = self._main_window(folder)
+            try:
+                body(win, folder)
+            finally:
+                win.close()
+
+    def test_a_miss_gives_the_result_its_link(self):
+        from types import SimpleNamespace
+
+        def body(win, folder):
+            entry = self._entry()
+            target = BannerTarget.from_entry(entry)
+            win._banner_burst = SimpleNamespace(target=target, entry=None, choices=None, cancel=lambda: None)
+            win._on_fight_completed(entry)
+            win.history_list.select_fight(0)
+            self.assertEqual(self._links(win), [])
+            win._banner_burst.choices = self._choices(folder, entry)
+            win._on_banner_finished(None, "Score banner: not confirmed")
+            self.assertEqual(self._links(win), ["choose"])
+            self.assertIn("Choose a score banner…", win.fight_view.toPlainText())
+            self.assertTrue(self._result_row(win).endswith(" · banner to choose"))
+            self.assertIsNone(win._banner_burst)
+
+        self._with_window(body)
+
+    def test_a_miss_with_nothing_to_choose_gives_none(self):
+        from types import SimpleNamespace
+
+        def body(win, _folder):
+            entry = self._entry()
+            win._banner_burst = SimpleNamespace(target=BannerTarget.from_entry(entry), entry=None, choices=None,
+                                                cancel=lambda: None)
+            win._on_fight_completed(entry)
+            win.history_list.select_fight(0)
+            win._on_banner_finished(None, "Score banner: the score was not seen")
+            self.assertEqual(self._links(win), [])
+            self.assertNotIn("banner", self._result_row(win))
+
+        self._with_window(body)
+
+    def test_choosing_saves_the_picture_as_the_banner(self):
+        def body(win, folder):
+            entry = self._entry()
+            kept = self._choices(folder, entry)
+            win._on_fight_completed(entry)  # found beside the config, as after a restart
+            win.history_list.select_fight(0)
+            self.assertEqual(self._links(win), ["choose"])
+            opened = self._answer(pick=1)
+            win._show_banner("choose")
+            self.assertEqual(opened, [kept])
+            banner = folder / "Banners" / BannerTarget.from_entry(entry).file_name
+            self.assertEqual(banner.read_bytes(), b"second")
+            self.assertEqual([each.name for each in banner.parent.iterdir()], [banner.name])
+            self.assertFalse(kept.folder.exists())
+            self.assertEqual(entry.banner_path, banner)
+            self.assertIsNone(entry.banner_choices)
+            self.assertEqual(self._links(win), ["open", "save", "copy"])
+            self.assertEqual(win.statusBar().currentMessage(), f"Score banner saved: {banner.name}")
+            self.assertTrue(self._result_row(win).endswith(" · banner saved"))
+
+        self._with_window(body)
+
+    def test_none_of_these_deletes_them(self):
+        def body(win, folder):
+            entry = self._entry()
+            kept = self._choices(folder, entry)
+            win._on_fight_completed(entry)
+            win.history_list.select_fight(0)
+            self._answer(none=True)
+            win._show_banner("choose")
+            self.assertFalse(kept.folder.exists())
+            self.assertFalse((folder / "Banners").exists())
+            self.assertEqual(self._links(win), [])
+            self.assertIn("deleted", win.statusBar().currentMessage())
+
+        self._with_window(body)
+
+    def test_deciding_later_keeps_them(self):
+        def body(win, folder):
+            entry = self._entry()
+            kept = self._choices(folder, entry)
+            win._on_fight_completed(entry)
+            win.history_list.select_fight(0)
+            self._answer()
+            win._show_banner("choose")
+            self.assertEqual(len(list(kept.folder.glob("*.png"))), 2)
+            self.assertEqual(self._links(win), ["choose"])
+
+        self._with_window(body)
+
+    def test_a_banner_folder_that_cannot_be_written_keeps_the_choices(self):
+        def body(win, folder):
+            entry = self._entry()
+            kept = self._choices(folder, entry)
+            win._on_fight_completed(entry)
+            win.history_list.select_fight(0)
+            (folder / "Banners").write_bytes(b"a file where the folder should be")
+            self._answer(pick=0)
+            win._show_banner("choose")
+            said = win.statusBar().currentMessage()
+            self.assertTrue(said.startswith("Could not save the banner: "))
+            self.assertNotIn(folder.name, said)  # the folder names the Windows user
+            self.assertTrue(kept.folder.exists())
+            self.assertIsNone(entry.banner_path)
+            self.assertEqual(self._links(win), ["choose"])
+
+        self._with_window(body)
+
+    def test_a_save_that_fails_is_said_without_a_path(self):
+        """Over the banner's own file, and into a folder that is not there."""
+        from PySide6.QtWidgets import QFileDialog
+
+        def body(win, folder):
+            entry = self._entry()
+            banner = folder / "banner.png"
+            banner.write_bytes(b"png")
+            entry.banner_path = banner
+            for target, said in ((banner, "it is the banner's own file"),
+                                 (folder / "none" / "x.png", "No such file or directory")):
+                with patch.object(QFileDialog, "getSaveFileName", lambda *_args, to=target: (str(to), "")):
+                    win._banner_action(entry, "save")
+                self.assertEqual(win.statusBar().currentMessage(), f"Could not save the banner: {said}")
+
+        self._with_window(body)
+
+    def test_a_copy_that_breaks_off_leaves_no_banner(self):
+        """Half a picture under the banner's name would be taken for the
+        run's banner from then on."""
+        import shutil
+
+        def half(source, target):
+            Path(target).write_bytes(Path(source).read_bytes()[:3])
+            raise OSError("the disk is full")
+
+        def body(win, folder):
+            entry = self._entry()
+            self._choices(folder, entry)
+            win._on_fight_completed(entry)
+            win.history_list.select_fight(0)
+            self._answer(pick=0)
+            with patch.object(shutil, "copyfile", half):
+                win._show_banner("choose")
+            self.assertEqual(win.statusBar().currentMessage(), "Could not save the banner: the disk is full")
+            self.assertEqual(list((folder / "Banners").iterdir()), [])
+            self.assertEqual(self._links(win), ["choose"])
+
+        self._with_window(body)
+
+    def test_pictures_gone_before_the_click(self):
+        import shutil
+
+        def body(win, folder):
+            entry = self._entry()
+            kept = self._choices(folder, entry)
+            win._on_fight_completed(entry)
+            win.history_list.select_fight(0)
+            shutil.rmtree(kept.folder)
+            opened = self._answer(pick=0)
+            win._show_banner("choose")
+            self.assertEqual(opened, [])
+            self.assertEqual(win.statusBar().currentMessage(),
+                             "The pictures to choose from are gone (they are kept for 7 days)")
+            self.assertEqual(self._links(win), [])
+
+        self._with_window(body)
+
+    def test_choosing_in_a_review_gives_the_live_fight_its_banner_too(self):
+        def body(win, folder):
+            live, reviewed = self._entry(), self._entry()
+            self._choices(folder, live)
+            win._on_fight_completed(live)
+            win._on_review_loaded("Sunspire.log", [reviewed])
+            win.history_list.select_fight(0)
+            self.assertIs(win.history_list.current_entry(), reviewed)
+            self.assertEqual(self._links(win), ["choose"])
+            self._answer(pick=0)
+            win._show_banner("choose")
+            self.assertEqual(self._links(win), ["open", "save", "copy"])
+            self.assertEqual(live.banner_path, reviewed.banner_path)
+            self.assertIsNotNone(live.banner_path)
+            self.assertIsNone(live.banner_choices)
+
+        self._with_window(body)
+
+    def test_a_reviewed_log_shows_its_saved_banner(self):
+        """The live list holds the log's latest session alone, so a review
+        is the way back to an earlier run."""
+        def body(win, folder):
+            entry = self._entry()
+            banner = folder / "Banners" / BannerTarget.from_entry(entry).file_name
+            banner.parent.mkdir()
+            banner.write_bytes(b"png")
+            win._on_review_loaded("Sunspire.log", [entry])
+            win.history_list.select_fight(0)
+            self.assertEqual(entry.banner_path, banner)
+            self.assertEqual(self._links(win), ["open", "save", "copy"])
+
+        self._with_window(body)
+
+    def test_a_review_does_not_take_the_fight_from_a_running_burst(self):
+        from types import SimpleNamespace
+
+        def body(win, _folder):
+            live, reviewed = self._entry(), self._entry()
+            win._banner_burst = SimpleNamespace(target=BannerTarget.from_entry(live), entry=None, choices=None,
+                                                cancel=lambda: None)
+            win._on_fight_completed(live)
+            win._on_review_loaded("Sunspire.log", [reviewed])
+            self.assertIs(win._banner_burst.entry, live)
+
+        self._with_window(body)
+
+    def test_pictures_past_their_days_go_with_their_link(self):
+        import banner_choices
+
+        def body(win, folder):
+            entry = self._entry()
+            kept = self._choices(folder, entry)
+            win._on_fight_completed(entry)
+            win.history_list.select_fight(0)
+            win._expire_banner_choices()
+            self.assertEqual(self._links(win), ["choose"])
+            later = time.time() + 8 * 86400
+            with patch.object(banner_choices.time, "time", lambda: later):
+                win._expire_banner_choices()
+            self.assertFalse(kept.folder.exists())
+            self.assertEqual(self._links(win), [])
+
+        self._with_window(body)
+
+    def test_old_pictures_are_deleted_when_the_app_starts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            kept = self._choices(folder, self._entry(), now=time.time() - 8 * 86400)
+            win = self._main_window(folder)
+            try:
+                self.assertFalse(kept.folder.exists())
+            finally:
+                win.close()
+
+    def test_the_burst_is_given_the_folder_for_its_best_grabs(self):
+        from gui import banner_burst
+        made = []
+
+        class Burst:
+            def __init__(self, target, folder, parent=None, log_path=None, choices_root=None):
+                self.target, self.entry = target, None
+                self.finished = self
+                made.append(choices_root)
+
+            def connect(self, slot):
+                pass
+
+            def start(self):
+                pass
+
+            def cancel(self):
+                pass
+
+        def body(win, folder):
+            win.config.set("banner.enabled", True)
+            with patch.object(banner_burst, "BannerBurst", Burst), patch.object(sys, "platform", "win32"):
+                win._on_trial_result({**RESULT, "ended_epoch": time.time()})
+            self.assertEqual(made, [folder / "banner-choices"])
+
+        self._with_window(body)
+
 
 GAME_MONITOR = r"\\.\DISPLAY9"
 APP_MONITOR = r"\\.\DISPLAY8"
@@ -1392,6 +1711,11 @@ DRAWING_IN = [OcrLine("COMPLETED: MAELSTROM A", 50, 20, 50, 12),
 WHOLE = [OcrLine("COMPLETED: MAELSTROM ARENA (VETERAN)", 50, 20, 140, 12),
          OcrLine("Final Score 557196 Total Time 44:10 Vitality Bonus 11000", 30, 40, 150, 10)]
 DRAWING_OUT = [OcrLine("Final Score 557196 Total Time", 30, 40, 70, 10)]
+# The whole banner with the score's last digit unread: nothing verifies
+NEAR = [OcrLine("COMPLETED: MAELSTROM ARENA (VETERAN)", 50, 20, 140, 12),
+        OcrLine("Final Score 55719 Total Time Vitality Bonus 11000", 30, 40, 150, 10)]
+# and less of it: the banner's words alone
+NEAR_WORDS = [OcrLine("Final Score Total Time", 30, 40, 70, 10)]
 # ESO Log Tail's own result strip for the same run, low in the region (y 75 on)
 STRIP = [OcrLine("Maelstrom Arena vet • Vitality 11/15 • 557,196 • 44:10", 20, 75, 200, 10)]
 STRIP_FROM_Y = 70
@@ -1477,6 +1801,8 @@ class BurstDryRunTests(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         self.burst = None
+        self.choices_root = None  # where a miss keeps its best grabs; None: nowhere (banner_choices)
+        self.choices = None       # what the burst kept there
 
     def tearDown(self):
         from PySide6.QtCore import QEvent
@@ -1491,9 +1817,14 @@ class BurstDryRunTests(unittest.TestCase):
     def _run(self, target, script, wait_s=10.0):
         from gui.banner_burst import BannerBurst
         _FakeSession.SCRIPT = script
-        self.burst = BannerBurst(target, self.folder, log_path=self.log)
+        self.burst = BannerBurst(target, self.folder, log_path=self.log, choices_root=self.choices_root)
         seen = []
-        self.burst.finished.connect(lambda path, message: seen.append((path, message)))
+
+        def finished(path, message):
+            self.choices = self.burst.choices
+            seen.append((path, message))
+
+        self.burst.finished.connect(finished)
         self.burst.start()
         temp = self.burst._temp
         deadline = time.monotonic() + wait_s
@@ -1542,6 +1873,165 @@ class BurstDryRunTests(unittest.TestCase):
         self.assertTrue(grabs)
         self.assertTrue(all(line.endswith("no match") for line in grabs))
         self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["config"])
+
+    # ---- a miss's best grabs, kept to choose from (banner_choices) ----
+
+    def _miss(self, script, every_round=(), seconds=0.05):
+        """A burst that confirms nothing, with a folder for its best grabs."""
+        import banner_choices
+        self.choices_root = self.dir / "config" / "banner-choices"
+        _FakeSession.EVERY_ROUND = list(every_round)
+        target = _maelstrom(ended_epoch=time.time() - 100, vitality_max=15)
+        with patch.object(bc, "BURST_MIN_SECONDS", seconds), patch.object(banner_choices, "CHOICE_GAP_S", 0.001):
+            path, message = self._run(target, script)
+        self.assertIsNone(path)
+        self.assertFalse(self.folder.exists())  # nothing in the banner folder until one is chosen
+        return target, message
+
+    def test_a_miss_keeps_the_best_grabs_to_choose_from(self):
+        import banner_choices
+        target, message = self._miss({}, every_round=NEAR, seconds=0.3)
+        count = len(self.choices.pictures)
+        self.assertTrue(1 <= count <= banner_choices.CHOICES_MAX)
+        self.assertRegex(message, r"^Score banner: not confirmed in \d+ grabs?; "
+                                  rf"{count} pictures? to choose from under the run's result, for 7 days$")
+        self.assertEqual(banner_choices.find(self.choices_root, target), self.choices)
+        best = self.choices.pictures[0]
+        self.assertEqual({fact.name: fact.state for fact in best.facts},
+                         {"Title": "read", "Score": "partly", "Time": "unread", "Vitality bonus": "read",
+                          "Revives": "unread"})
+        from PySide6.QtGui import QImage
+        picture = QImage(str(best.path))
+        # 20 row heights of 10 to each side is past the region's 240; y 20..50 padded 12
+        self.assertEqual((picture.width(), picture.height()), (240, 54))
+        grabs = self._log_grabs()
+        self.assertEqual(sum(line.endswith("no match, offered to choose from") for line in grabs), count)
+        self.assertIn(message, self.log.read_text(encoding="utf-8"))
+
+    def test_the_grab_that_read_the_most_comes_first(self):
+        self._miss({0: NEAR_WORDS, 1: NEAR, 2: NEAR_WORDS}, seconds=0.5)
+        self.assertEqual([fact.state for fact in self.choices.pictures[0].facts][:2], ["read", "partly"])
+
+    def test_a_recognition_that_dies_keeps_what_it_had_read(self):
+        """The near misses of the grabs before it are still the only pictures
+        there will be."""
+        read = _FakeSession.read
+
+        def dies(session, path):
+            if int(Path(path).name.split("-")[1]) >= 2:
+                raise bc.OcrError("the text recognition stopped")
+            return read(session, path)
+
+        with patch.object(_FakeSession, "read", dies):
+            target, message = self._miss({0: NEAR, 1: NEAR}, seconds=5)
+        import banner_choices
+        self.assertEqual(message, "Score banner: the text recognition stopped; 2 pictures to choose from under"
+                                  " the run's result, for 7 days")
+        self.assertEqual(banner_choices.find(self.choices_root, target), self.choices)
+        self.assertEqual(sum(line.endswith("offered to choose from") for line in self._log_grabs()), 2)
+
+    def test_a_recognition_that_dies_after_the_banner_keeps_the_banner(self):
+        """Dead while the two follow-up grabs are read: the one confirmed is
+        saved, and nothing is left to choose."""
+        read = _FakeSession.read
+
+        def dies(session, path):
+            if int(Path(path).name.split("-")[1]) >= 2:
+                raise bc.OcrError("the text recognition stopped")
+            return read(session, path)
+
+        self.choices_root = self.dir / "config" / "banner-choices"
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        with patch.object(_FakeSession, "read", dies):
+            path, message = self._run(target, {0: NEAR, 1: WHOLE})
+        self.assertEqual(path, self.folder / target.file_name)
+        self.assertTrue(message.startswith("Score banner saved"), message)
+        self.assertIsNone(self.choices)
+        self.assertFalse(self.choices_root.exists())
+        self.assertTrue(self._log_grabs()[1].endswith("matched the score, kept"))
+
+    def test_a_banner_folder_that_cannot_be_made_is_said_without_its_path(self):
+        """The folder names the Windows user, and the line is in banner.log,
+        which the guide asks people to attach to an issue."""
+        self.folder.write_bytes(b"a file where the folder should be")
+        path, message = self._run(_maelstrom(ended_epoch=time.time() - 1), {0: WHOLE})
+        self.assertIsNone(path)
+        self.assertTrue(message.startswith("Score banner: cannot make the banner folder ("), message)
+        self.assertNotIn(str(self.dir), message)
+        self.assertNotIn(self.dir.name, message)
+
+    def test_one_picture_is_said_as_one(self):
+        _target, message = self._miss({0: NEAR})
+        self.assertIn("; 1 picture to choose from under", message)
+
+    def test_nothing_of_the_banner_offers_nothing(self):
+        _target, message = self._miss({0: [OcrLine("Quest Updated", 60, 20, 100, 10)]})
+        self.assertIsNone(self.choices)
+        self.assertIn("the score was not seen in the game's window", message)
+        self.assertIn("nothing kept", message)
+        self.assertFalse(self.choices_root.exists())
+        self.assertNotIn("offered", self.log.read_text(encoding="utf-8"))
+
+    def test_a_confirmed_banner_offers_nothing(self):
+        self.choices_root = self.dir / "config" / "banner-choices"
+        target = _maelstrom(ended_epoch=time.time() - 1)
+        path, message = self._run(target, {0: NEAR, 1: NEAR, 2: WHOLE})
+        self.assertEqual(path, self.folder / target.file_name)
+        self.assertTrue(message.startswith("Score banner saved"))
+        self.assertIsNone(self.choices)
+        self.assertFalse(self.choices_root.exists())
+
+    def test_another_programs_text_is_never_offered(self):
+        import game_window as gw
+        self.at = lambda x, y: gw.TopWindow(0xB0B, 99999)
+        self._miss({}, every_round=NEAR)
+        self.assertIsNone(self.choices)
+
+    def test_a_line_joined_across_a_windows_edge_is_not_offered(self):
+        """The recognition can join a row's text across the edge of another
+        window: the row's middle is the game's, and some of its words are
+        not (issue #268). The title, clear of the window, still offers the
+        grab, and nothing of the row is told."""
+        import game_window as gw
+        cover = gw.WindowAbove(0xB0B, 99999, (230, 38, 400, 200))  # region x 150 on, under the title
+        self.over = lambda hwnd, area: gw.Stack(self.game.client, (cover,))
+        self.at = lambda x, y: (gw.TopWindow(0xB0B, 99999) if x >= 230 and y >= 38
+                                else gw.TopWindow(self.game.hwnd, self.game.pid))
+        self._miss({}, every_round=NEAR)
+        self.assertEqual([fact.state for fact in self.choices.pictures[0].facts], ["read"] + ["unread"] * 4)
+
+    def test_a_window_over_part_of_the_banner_is_cut_out_of_the_offer(self):
+        self._cover_the_right_end()
+        self._miss({}, every_round=[COVERED[0], OcrLine("Final Score 55719", 30, 40, 100, 10), COVERED[2]])
+        from PySide6.QtGui import QImage
+        picture = QImage(str(self.choices.pictures[0].path))
+        # the window begins at x 170 of the region, where the picture ends
+        self.assertEqual((picture.width(), picture.height()), (170, 54))
+
+    def test_a_window_that_cannot_be_cut_out_means_no_offer(self):
+        """A window see-through at the row's middle and solid beside it: the
+        picture could show it, so it is not kept."""
+        import game_window as gw
+        cover = gw.WindowAbove(0xB0B, 99999, (0, 0, 400, 200))
+        self.over = lambda hwnd, area: gw.Stack(self.game.client, (cover,))
+        theirs, ours = gw.TopWindow(0xB0B, 99999), gw.TopWindow(self.game.hwnd, self.game.pid)
+        self.at = lambda x, y: ours if 8 <= y <= 60 and 100 <= x <= 300 else theirs
+        self._miss({}, every_round=NEAR)
+        self.assertIsNone(self.choices)
+
+    def test_an_unsteady_grab_is_not_offered(self):
+        import game_window as gw
+        self.over = lambda hwnd, area: gw.Stack((10, 10, 410, 210), ())
+        self._miss({}, every_round=NEAR)
+        self.assertIsNone(self.choices)
+
+    def test_pictures_that_cannot_be_kept_are_said(self):
+        self.log.parent.mkdir()
+        (self.dir / "config" / "banner-choices").write_bytes(b"a file where the folder should be")
+        _target, message = self._miss({}, every_round=NEAR)
+        self.assertIsNone(self.choices)
+        self.assertIn("nothing kept; the pictures could not be kept to choose from", message)
+        self.assertNotIn("offered", self.log.read_text(encoding="utf-8"))
 
     def test_no_recognition_is_logged(self):
         target = _maelstrom(ended_epoch=time.time() - 1)
