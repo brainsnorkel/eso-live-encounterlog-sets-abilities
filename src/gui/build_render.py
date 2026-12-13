@@ -117,7 +117,7 @@ PEN_CRIT_NOTE = ("After LunaCairu's PenCrit Calc sheet and the Hyperioxes calcul
                  "skinnycheeks.gg recommends; debuffs valued as Combat Metrics (Solinur) values them; "
                  "passive and set texts from UESP (CC-BY-SA). Assumed rows are Champion Point stars "
                  "the log cannot show, chosen in Settings. Effective figures weigh each second's "
-                 "debuffs by this player's damage that second, as Combat Metrics weighs each hit; a "
+                 "buffs and debuffs by this player's damage that second, as Combat Metrics weighs each hit; a "
                  "two-bar total reads front / back, and the effective figure uses the front bar.")
 # Type: an armor piece's weight, a weapon's or shield's kind
 COLUMNS = (("Slot", 9, "left"), ("Type", 12, "left"), ("Set", 23, "left"),
@@ -723,9 +723,9 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
     """The Penetration and Critical damage sections (pen_crit): the player's
     own rows and the assumed Champion Point rows, the fight's debuffs on
     the boss (uptime, value, casters) and the buffs on the player, then the
-    totals: own, with every debuff at full uptime, and effective (each
-    second of the player's damage capped, as Combat Metrics caps each
-    hit), against the cap. The effective line is the conclusion, so it
+    totals: own, with every buff and debuff at full uptime, and effective
+    (each second of the player's damage capped, as Combat Metrics caps
+    each hit), against the cap. The effective line is the conclusion, so it
     sits in a framed row of its own with a 3 px bar at its left edge
     (issue #143): a box rather than an underline, because the app's one
     underline is the hover cue on a clickable name or figure; a table
@@ -751,6 +751,8 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
     eff_pen, eff_crit = totals["pen"], totals["crit"]
     debuffs = group.get("debuffs") or []
     buffs = data.get("buffs") or []
+    pen_buffs = [b for b in buffs if b.get("pen")]
+    crit_buffs = [b for b in buffs if b.get("crit")]
     on = group.get("on") or ""
     on_text = {"boss": "on the boss", "enemies": "on the enemies"}.get(on, "")
 
@@ -813,6 +815,21 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
         return (f"<tr>{cell(e(str(d['name'])))}{cell(_num(d[stat], pct), 'right')}"
                 f"{cell(who, color=muted, extra=small)}</tr>")
 
+    def buff_rows(own, stat, pct: bool):
+        if not own:
+            return []
+        out = [group_header("Buffs on this player")]
+        for b in own:
+            uptime = f"{int(b.get('uptime_pct') or 0)}%"
+            if b.get("via"):
+                uptime += f" · {e(str(b['via']))}"
+            out.append(f"<tr>{cell(e(str(b['name'])))}{cell(_num(b[stat], pct), 'right')}"
+                       f"{cell(uptime, color=muted, extra=small)}</tr>")
+        return out
+
+    def at_full_uptime(own, stat):
+        return sum(x[stat] for x in own if x.get("uptime_pct"))
+
     # Penetration
     pen_body = [own_cells(row, "pen") for row in rows if row.get("pen") is not None]
     if per_status and eff_pen.get("damage"):
@@ -821,21 +838,23 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
                      f"averaged over this player's damage")
         pen_body.append(f"<tr>{cell('Force of Nature' + assumed_tag)}{cell(_num(per_status * status), 'right')}"
                         f"{cell(fon_note, color=muted, extra=small)}</tr>")
+    pen_body.extend(buff_rows(pen_buffs, "pen", False))
     pen_debuffs = [d for d in debuffs if d.get("pen")]
     if pen_debuffs:
         pen_body.append(group_header(f"Group {on_text}".strip()))
         pen_body.extend(group_row(d, "pen", False) for d in pen_debuffs)
-    full_pen = static_pen[0] + sum(d["pen"] for d in pen_debuffs if d.get("uptime_pct"))
+    full_pen = static_pen[0] + at_full_uptime(pen_buffs, "pen") + at_full_uptime(pen_debuffs, "pen")
     pen_totals = [f"Own {_pair_text(static_pen)}"]
-    if pen_debuffs:
+    if pen_buffs or pen_debuffs:
         gap = full_pen - cap
-        pen_totals.append(f"With the group's debuffs at full uptime {_num(full_pen)}, "
+        with_what = "every buff and debuff" if pen_buffs else "the group's debuffs"
+        pen_totals.append(f"With {with_what} at full uptime {_num(full_pen)}, "
                           + (f"over the cap by {_num(gap)}" if gap >= 0 else f"missing {_num(-gap)}"))
     pen_effective = ""
     if eff_pen.get("damage"):
         pen_effective = (f"<b>Effective {_num(eff_pen['effective'])} of {_num(cap)}</b> over this player's damage, "
                          f"{eff_pen['over_pct']:.0f}% of it dealt over the cap")
-    elif not pen_debuffs:
+    else:
         pen_totals.append(f"<span style='color:{muted}'>{NO_DAMAGE_MEASURED}</span>")
     kind = group.get("kind") or ("instanced" if instanced else "overland")
     if group.get("dummy"):
@@ -855,23 +874,15 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
     # Critical damage
     crit_body = [f"<tr>{cell('Base')}{cell(_num(CRIT_BASE, True), 'right')}{cell('every character', color=muted, extra=small)}</tr>"]
     crit_body.extend(own_cells(row, "crit") for row in rows if row.get("crit") is not None)
-    if buffs:
-        crit_body.append(group_header("Buffs on this player"))
-        for b in buffs:
-            uptime = f"{int(b.get('uptime_pct') or 0)}%"
-            if b.get("via"):
-                uptime += f" · {e(str(b['via']))}"
-            crit_body.append(f"<tr>{cell(e(str(b['name'])))}{cell(_num(b['crit'], True), 'right')}"
-                             f"{cell(uptime, color=muted, extra=small)}</tr>")
+    crit_body.extend(buff_rows(crit_buffs, "crit", True))
     crit_debuffs = [d for d in debuffs if d.get("crit")]
     if crit_debuffs:
         crit_body.append(group_header(f"Group {on_text}".strip()))
         crit_body.extend(group_row(d, "crit", True) for d in crit_debuffs)
     own_crit = [CRIT_BASE + v for v in static_crit]
-    full_crit = own_crit[0] + sum(b["crit"] for b in buffs if b.get("uptime_pct")) \
-        + sum(d["crit"] for d in crit_debuffs if d.get("uptime_pct"))
+    full_crit = own_crit[0] + at_full_uptime(crit_buffs, "crit") + at_full_uptime(crit_debuffs, "crit")
     crit_totals = [f"Own {_pair_text(own_crit, True)}"]
-    if buffs or crit_debuffs:
+    if crit_buffs or crit_debuffs:
         gap = full_crit - crit_cap
         crit_totals.append(f"With every buff and debuff at full uptime {_num(full_crit, True)}, "
                            + (f"over the cap by {_num(gap, True)}" if gap >= 0 else f"missing {_num(-gap, True)}"))
@@ -879,7 +890,7 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
     if eff_crit.get("damage"):
         crit_effective = (f"<b>Effective {_num(eff_crit['effective'], True)} of {_num(crit_cap, True)}</b> "
                           f"over this player's damage, {eff_crit['over_pct']:.0f}% of it dealt over the cap")
-    elif not (buffs or crit_debuffs):
+    else:
         crit_totals.append(f"<span style='color:{muted}'>{NO_DAMAGE_MEASURED}</span>")
     crit_cap_text = f"cap {_num(crit_cap, True)}" + (" with Above and Beyond" if crit_cap != CRIT_CAP else "")
     crit_table = table(CRIT_TITLE, crit_cap_text, 3, crit_body, crit_totals, crit_effective)

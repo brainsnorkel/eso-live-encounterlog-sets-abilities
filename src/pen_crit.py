@@ -49,7 +49,8 @@ Torug's Pact, read from the caster's weapon), Roar of Alkosh 6,000, Crimson
 Oath's Rive 3,541, Runic Sunder 2,200, Crystal Weapon 1,000, Tremorscale
 2,640; Minor Brittle 10%, Major Brittle 20%, each Elemental Weakness 5%;
 Major Force 20%, Minor Force 10%, Lucent Echoes 11%, Fated Fortune's 7 s
-proc 12%. Combat Metrics adds those to the player's stat at every hit and
+proc 12%; and Exploitation, 2,974 penetration on the player (below).
+Combat Metrics adds those to the player's stat at every hit and
 buckets the damage by the result, then shows the damage-weighted average
 with each hit capped, the maximum, and the share of damage dealt over the
 cap. The log has every hit with its time and target and every effect's
@@ -189,12 +190,45 @@ hardest-hit unit in 19 to 25% of them; a trash fight 2,700 to 10,400 left
 where the one-mob row read 10,317 to 16,800; a clean boss fight's pack
 seconds are few and read lower than the boss (Count Ryelaz 1,053 against
 6,348).
+
+Exploitation (issue #366), the one buff on a player that gives penetration.
+Since game version 12.1 a Dark Magic skill cast by a player with the
+passive gives the whole group 2,974 Offensive Penetration, for 10 s at its
+first rank (buff 62319) and 20 s at its second (62320); both ids, and two
+casters' copies, are one buff here and count once. Two things can be taken for it. The passive has
+the buff's name (31389 and 45181) and stands on the Sorcerer alone whether
+or not a skill was cast, so the rule is by id. And up to 12.0 the same two
+ids were Minor Prophecy, critical chance: in 435 logs of 11.2 to 12.1 the
+log's ABILITY_INFO lines name them Minor Prophecy in every log up to 12.0
+that has them (82) and Exploitation in every one of 12.1 (61), so
+fight_fields asks the game version on the log's first line (BUFF_SINCE).
+The version rather than the name, because the name's line comes when the
+game first meets the ability and the version is known before any fight.
+
+It counts in the player's own figures over the seconds they had it, under
+the same cap as the rest, and not in the Armour row or the group's
+histogram: those are the target's armour, the same for everyone who hits
+it, and this stands on the attackers. One group's members differ in it: in
+202 boss fights of groups of five or more that had it (42 logs) the best
+and the worst covered member were a median 21 points of uptime apart. In
+those fights counting it raised the effective penetration of a player who
+dealt damage by a median of 576 and a mean of 1,086, and by nothing for
+16%, whom the debuffs had already brought to the cap; in 28 boss fights of
+smaller groups (7 logs), with fewer debuffs, by a median of 2,819.
+
+The log writes the buff's end, so its time comes from the log and not from
+its 20 s. A late or missing end line leaves it standing until the buff next
+ends on that player or they leave (effect_rules), and its uptime reads
+high. That is rare: against a count that never lets it outlast its
+duration, 2 of 4,424 readings (a player in a fight, 53 veteran logs) were
+off by more than a point, both high, the larger by 10.
 """
 
 import math
 from collections.abc import Callable, Iterable
 from functools import lru_cache
 
+from data_staleness import parse_game_version
 from effect_rules import HOSTILE_KINDS, PLAYER_KINDS, EffectTracker, Rule, group_size_class
 from player_build import (
     ARMOR_SLOTS,
@@ -332,12 +366,18 @@ DEBUFFS: tuple[tuple[str, tuple[str, ...], int, int], ...] = (
     ("Shock Weakness", ("142653",), 0, 5),
     ("Elemental Catalyst", ("181606",), 0, 15),  # the trial dummy's own three weaknesses
 )
-BUFFS: tuple[tuple[str, tuple[str, ...], int], ...] = (
-    ("Major Force", ("61747", "40225", "154830"), 20),
-    ("Minor Force", ("61746", "68632", "188427", "103712", "103521", "103708"), 10),
-    ("Lucent Echoes", ("220015",), 11),
-    ("Fated Fortune", ("194875",), 12),
+BUFFS: tuple[tuple[str, tuple[str, ...], int, int], ...] = (
+    ("Major Force", ("61747", "40225", "154830"), 0, 20),
+    ("Minor Force", ("61746", "68632", "188427", "103712", "103521", "103708"), 0, 10),
+    ("Lucent Echoes", ("220015",), 0, 11),
+    ("Fated Fortune", ("194875",), 0, 12),
+    # The buff on the group, not the passive of the same name (31389 and
+    # 45181), which stands on the Sorcerer alone
+    ("Exploitation", ("62319", "62320"), 2974, 0),
 )
+# The game version a buff's ids first meant that buff in: 62319 and 62320
+# were Minor Prophecy, critical chance, up to 12.0 (issue #366)
+BUFF_SINCE = {"Exploitation": (12, 1)}
 # The eight status effects, for Force of Nature (Combat Metrics' StatusEffectIds)
 STATUS_EFFECTS = {"178118": "Overcharged", "18084": "Burning", "95136": "Chilled",
                   "95134": "Concussion", "178123": "Sundered", "21929": "Poisoned",
@@ -363,15 +403,13 @@ STATUS_PREFIX = "status:"
 
 PEN_DEBUFFS = tuple(name for name, _ids, pen, _crit in DEBUFFS if pen)
 CRIT_DEBUFFS = tuple(name for name, _ids, _pen, crit in DEBUFFS if crit)
-_DEBUFF_VALUE = {name: (pen, crit) for name, _ids, pen, crit in DEBUFFS}
-_BUFF_VALUE = {name: crit for name, _ids, crit in BUFFS}
 
 
 def tracker_rules() -> list[Rule]:
     """The fixed rules the engine's pen/crit tracker runs: every debuff on
     any hostile, every buff on any player, and the status effects."""
     rules = [Rule(name, frozenset(ids), "enemies") for name, ids, _pen, _crit in DEBUFFS]
-    rules.extend(Rule(name, frozenset(ids), "group") for name, ids, _crit in BUFFS)
+    rules.extend(Rule(name, frozenset(ids), "group") for name, ids, _pen, _crit in BUFFS)
     rules.extend(Rule(STATUS_PREFIX + name, frozenset({ability_id}), "enemies")
                  for ability_id, name in STATUS_EFFECTS.items())
     return rules
@@ -769,7 +807,8 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
                  set_table: dict[str, dict] | None = None,
                  kind_of: Callable[[str], str] | None = None,
                  always_on: dict[str, dict[str, str]] | None = None,
-                 permanent_debuffs: dict[str, list[str]] | None = None) -> tuple[dict, dict[str, dict]]:
+                 permanent_debuffs: dict[str, list[str]] | None = None,
+                 game_version: str = "") -> tuple[dict, dict[str, dict]]:
     """The fight's group-provided penetration and critical damage.
 
     *units* is the engine's fight_units(); *group_target_buckets* the group's
@@ -783,7 +822,9 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
     *permanent_debuffs* the debuffs a target keeps on itself for good,
     target unit id -> [debuff names] (the Trial dummy's,
     TRIAL_DUMMY_DEBUFFS), credited at 100% whether or not the session saw
-    them applied. Returns the entry's dict ('on': 'boss' or 'enemies',
+    them applied; *game_version* the log's own ("eso.live.12.1"), for the
+    buffs whose ids were another buff's before (BUFF_SINCE), '' reading as
+    today's game. Returns the entry's dict ('on': 'boss' or 'enemies',
     'kind', 'cap' (the target's armour, target_armour), 'instanced',
     'dummy', 'debuffs' rows with uptime and casters, 'pen_hist'
     [[penetration, status effects, damage], ...], 'crit_hist' [[crit %,
@@ -794,8 +835,9 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
     per run of seconds with the same sum and debuffs, 'window': [[start_ms,
     end_ms], ...] the time the group was hitting the target
     (_armour_window), 'weighted_pen' the debuffs' sum weighed by the damage
-    dealt over those hits, None without a target) and one dict per player ('buffs' rows, their own 'pen_hist' and
-    'crit_hist' with their buffs folded in, 'damage')."""
+    dealt over those hits, None without a target) and one dict per player ('buffs' rows, each with
+    the 'pen' or the 'crit' it gives, their own 'pen_hist' and 'crit_hist'
+    with their buffs folded in, 'damage')."""
     duration = max(0, end_ms - start_ms)
     index_of = {rule.name: i for i, rule in enumerate(tracker.rules)}
     bosses = [u for u, info in units.items() if info[0] == "boss"]
@@ -899,8 +941,8 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
                 status_by_target[target][second] = status_by_target[target].get(second, 0.0) + frac
 
     def histograms(buckets_by_target: dict[str, dict[int, int]],
-                   player_crit: dict[int, float] | None,
-                   permanent_crit: float = 0.0) -> tuple[list[list], list[list], int]:
+                   player_pen: dict[int, float], player_crit: dict[int, float],
+                   permanent_pen: float = 0.0, permanent_crit: float = 0.0) -> tuple[list[list], list[list], int]:
         pen_keys: dict[tuple, int] = {}
         crit_keys: dict[tuple, int] = {}
         total = 0
@@ -909,18 +951,17 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
                 if damage <= 0:
                     continue
                 total += damage
-                g_pen = round(pen_by_target[target].get(second, 0.0) + perm_pen.get(target, 0.0))
+                g_pen = round(pen_by_target[target].get(second, 0.0) + perm_pen.get(target, 0.0)
+                              + permanent_pen + player_pen.get(second, 0.0))
                 status = round(status_by_target[target].get(second, 0.0), 1)
                 g_crit = (crit_by_target[target].get(second, 0.0) + perm_crit.get(target, 0.0)
-                          + permanent_crit)
-                if player_crit:
-                    g_crit += player_crit.get(second, 0.0)
+                          + permanent_crit + player_crit.get(second, 0.0))
                 pen_keys[(g_pen, status)] = pen_keys.get((g_pen, status), 0) + damage
                 key = (round(g_crit),)
                 crit_keys[key] = crit_keys.get(key, 0) + damage
         return _histogram(pen_keys), _histogram(crit_keys), total
 
-    pen_hist, crit_hist, total = histograms(group_target_buckets, None)
+    pen_hist, crit_hist, total = histograms(group_target_buckets, {}, {})
     # The fight's group size, for the Champion Point rows assumed per size
     group_size = group_size_class(sum(1 for info in units.values() if info[0] in PLAYER_KINDS))
     # The timeline row's series: the armour debuffs on the target the group
@@ -954,28 +995,34 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
              "debuffs": debuff_rows, "pen_hist": pen_hist, "crit_hist": crit_hist, "damage": total,
              "armour": armour}
 
+    version = parse_game_version(game_version)
+    buffs = [buff for buff in BUFFS if version is None or version >= BUFF_SINCE.get(buff[0], version)]
     players: dict[str, dict] = {}
     for player_id, buckets in player_target_buckets.items():
         buff_rows = []
+        own_pen: dict[int, float] = {}
         own_crit: dict[int, float] = {}
         permanent = (always_on or {}).get(player_id) or {}
-        permanent_crit = 0.0
-        for name, _ids, crit in BUFFS:
+        permanent_pen = permanent_crit = 0.0
+        for name, _ids, pen, crit in buffs:
+            gives = {stat: value for stat, value in (("pen", pen), ("crit", crit)) if value}
             if name in permanent:
                 # A set gives it at all times: the whole fight, whatever
                 # the log shows of other sources of the same buff
+                permanent_pen += pen
                 permanent_crit += crit
-                buff_rows.append({"name": name, "crit": crit, "uptime_pct": 100,
+                buff_rows.append({"name": name, **gives, "uptime_pct": 100,
                                   "via": f"{permanent[name]} at all times"})
                 continue
             spans = spans_of(name, {player_id})
             if not spans:
                 continue
             for second, frac in _coverage((s[0], s[1]) for s in spans).items():
+                own_pen[second] = own_pen.get(second, 0.0) + pen * frac
                 own_crit[second] = own_crit.get(second, 0.0) + crit * frac
-            buff_rows.append({"name": name, "crit": crit,
+            buff_rows.append({"name": name, **gives,
                               "uptime_pct": _pct(_union_ms((s[0], s[1]) for s in spans), duration)})
-        p_pen, p_crit, p_total = histograms(buckets, own_crit, permanent_crit)
+        p_pen, p_crit, p_total = histograms(buckets, own_pen, own_crit, permanent_pen, permanent_crit)
         players[player_id] = {"buffs": buff_rows, "pen_hist": p_pen, "crit_hist": p_crit, "damage": p_total}
     return entry, players
 
