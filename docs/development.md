@@ -141,7 +141,7 @@ python scripts/replay_compare.py D:\esologs\splits\260902204127-Dreadsail-Reef-v
 
   | Run | `--set quick`: 54 logs or front parts, 1.5 GB | `--set full`: 424 logs, 38 GB, 9,774 fights |
   |---|---|---|
-  | One side to replay (the usual run on a branch: "before" is in the cache) | 87 s and 90 s | 320 s, 322 s and 330 s; 451 s with the game open |
+  | One side to replay (the usual run on a branch: "before" is in the cache) | 87 s and 90 s; 102 s since the log added for issue #358 | 320 s, 322 s and 330 s; 451 s with the game open |
   | Both sides to replay (the first run of a branch cut from a commit not replayed before) | 91 s; 108 s since the log added for issue #358 | 937 s with the game open |
   | Nothing to replay (both sides in the cache) | 2 s | 3 s |
 
