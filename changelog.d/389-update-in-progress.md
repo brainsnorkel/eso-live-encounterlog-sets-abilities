@@ -1,3 +1,0 @@
-### Fixed
-- **A version you skip while it is downloading is no longer installed** (#389): choosing *Don't show this version again* during the download only hid the button, and the app still closed and ran the installer when the file had arrived. The download now stops and nothing is installed. Turning the update check off or changing the channel stops it too, and the progress bar no longer stays on screen afterwards
-- **Two downloads of an update no longer run at once** (#389): saving changed update settings during a download could bring the button back, and a second click wrote to the same file as the first
