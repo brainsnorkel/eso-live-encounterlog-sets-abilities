@@ -562,6 +562,7 @@ class MainWindow(QMainWindow):
         self.history_list.currentRowChanged.connect(self._show_fight)
         # A header, run or result row: the Instance tab on its instance
         self.history_list.instance_requested.connect(self._open_instance_from_list)
+        self.history_list.banner_requested.connect(self._open_banner_from_list)
         # The (i)'s hover text hides names as the rest of the window does
         self.history_list.hide_names = self._hide_names
         splitter.addWidget(self.history_list)
@@ -1198,7 +1199,7 @@ class MainWindow(QMainWindow):
                         # after waiting_for_log): its line takes the place
                         self._show_replaying()
             elif self._follow_live:
-                self.history_list.setCurrentRow(row)
+                self.history_list.select_newest()
             if self.history_list.current_entry() is not entry:
                 self._instance_changed(entry)  # a pull joining the instance on screen
 
@@ -1515,7 +1516,7 @@ class MainWindow(QMainWindow):
         if self._review_fights is not None:
             return  # Back to live goes to the newest
         if self.history_list.current_entry() is None:
-            self.history_list.select_fight(-1)
+            self.history_list.select_newest()
         entry = self.history_list.current_entry()
         # _show_fight's rule, last applied while fights were still coming
         self._follow_live = entry is None or entry is self._fights[-1]
@@ -1786,7 +1787,7 @@ class MainWindow(QMainWindow):
 
     def _reload_list(self, fights):
         self.history_list.set_fights(fights)
-        self.history_list.select_fight(-1)
+        self.history_list.select_newest()
         self._update_windows_listed()
 
     def _show_fight(self, *_, search_from=None, others=True):
@@ -2539,6 +2540,14 @@ class MainWindow(QMainWindow):
             self._instance_dirty = True
             return
         self._draw_in_place(view, shown, self._search_place(view.textCursor().position()))
+
+    def _open_banner_from_list(self, row):
+        """A click on the score banner under a run's result in the list: the
+        saved PNG, as the Score banner link opens it (issue #357). The
+        result is the block's last fight's, and the fight on screen stays."""
+        target = self.history_list.instance_of(row)
+        if target is not None:
+            self._banner_action(target[0], "open")
 
     def _open_instance_from_list(self, row):
         """A click on a header, run or result row of the list: the Instance

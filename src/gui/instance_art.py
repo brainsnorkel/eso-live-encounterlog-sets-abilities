@@ -53,7 +53,8 @@ file has no art, so a trial the game adds, a dungeon, a house or the open
 world shows the header it always had and no strip, with nothing reserved
 for one: only trials and arenas have a file (the maintainer's choice).
 
-Settings → Display → Instance art turns both off (display.instance_art,
+Settings → Display → Instance art and score banners turns both off, with the
+picture of a run's score banner (gui.banner_thumb; display.instance_art,
 on by default: an install with no such setting saved has the art, a new
 one and one updated from a version before it alike), and so does a system
 set to high contrast, where a picture behind a title's row is what the
