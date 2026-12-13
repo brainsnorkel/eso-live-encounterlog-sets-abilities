@@ -1071,8 +1071,9 @@ def _source_average(name: str, on: str, pen: int, crit: int, hits: list[tuple[st
     own weighted average, end where the average does: over the 262 readings
     of a player against a boss in three veteran trial logs the two differed
     by 0.48 penetration and 0.18 critical damage at most, the rounding of
-    the histograms' keys. The capped figure does not split (which source was the one too many is not
-    in the log), so the bar marks the effective figure as one point on it.
+    the histograms' keys. The capped figure does not split (which source
+    was the one too many is not in the log), so the bar marks the effective
+    figure as one point on it.
 
     The share of damage is not the uptime of the row beside it, which is
     time over the whole fight. The two part where a boss cannot be hit for
