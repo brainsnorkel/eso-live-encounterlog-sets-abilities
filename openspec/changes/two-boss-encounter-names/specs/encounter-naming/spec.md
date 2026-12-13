@@ -28,23 +28,23 @@ The system MUST identify a configured encounter when any known member is positiv
 
 ### Requirement: Preserve per-boss combat attribution
 
-The system MUST retain the actual pull boss and that unit's health, death state, and damage as the basis for existing per-boss metrics and verdicts. A combined encounter title MUST NOT imply that unobserved members were killed or that a per-boss health value represents the whole encounter.
+The system MUST retain the actual pull boss and that unit's health, death state, and damage as the basis for existing per-boss metrics. The verdict MUST also ask what each damaged member was last seen at, since a member that goes down gets up again while another lives (issue #382). A combined encounter title MUST NOT imply that unobserved members were killed or that a per-boss health value represents the whole encounter.
 
 #### Scenario: Kill verdict does not redundantly name an encounter member
 - **WHEN** a configured encounter member is the pull boss and the fight title is the combined encounter name
 - **THEN** the kill text does not append that member as a conflicting boss name
 
-#### Scenario: A kill with the other member last seen alive names the one that died
-- **WHEN** a configured encounter's pull reads as a kill and another member with the ordinary boss share of the damage was last seen above the health that reads as a kill
-- **THEN** the fight's, the run's and the recap's kill text name the pull boss, so that the combined title does not claim both members died
+#### Scenario: A member last seen alive over a dead group is no kill
+- **WHEN** a configured encounter's pull has a member last seen above the health that reads as a kill, and half the group or more was dead at the end or no member was last seen down
+- **THEN** the pull does not read as a kill, whatever death line the log holds, and a wipe names a member that was still up beside its health
 
 #### Scenario: Wipe health remains attributable to the measured boss
 - **WHEN** a configured encounter ends in a wipe and the displayed health belongs to one member
 - **THEN** the text identifies that member when needed to disambiguate its health value
 
-#### Scenario: Verdict still follows the observed pull boss
+#### Scenario: An unobserved member does not change the verdict
 - **WHEN** only one configured member's death, health, or damage is observed
-- **THEN** the encounter title does not change the existing per-boss kill/wipe determination
+- **THEN** the verdict is read from that member alone
 
 ### Requirement: Group configured encounter pulls consistently
 

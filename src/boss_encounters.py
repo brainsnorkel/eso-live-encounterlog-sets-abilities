@@ -5,7 +5,10 @@ before the pull's damage-share filter. One member identifies its pair;
 another named boss makes the fight ambiguous and keeps the old title.
 Legacy history rows lack monster ids, so explicit, zone-scoped member names
 identify their encounter without rewriting the stored individual boss.
-This is naming only: no member's damage, health or death is inferred.
+No member's damage, health or death is inferred. The list names the fights,
+and the kill or wipe verdict asks about every member of it (pull_outcome,
+issue #382): a twin gets up again while the other lives, so a pair added
+here must do the same, or its verdicts be checked against its logs.
 
 Why a name of their own: the title was the boss that took more damage,
 which is close to a coin toss. Of the maintainer's fights with both twins
