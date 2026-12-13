@@ -34,7 +34,11 @@ class TestSkippedVersions(GuiTestCase):
         self.answers = threading.Event()   # cleared: an answer is held back
         self.answers.set()
         self.etags = []
-        for patcher in (patch.object(update_check, 'fetch_releases', self._fetch_releases),
+        self.limited_until = None          # set: GitHub refuses until then
+        # No check of the schedule's own in the middle of a test: three
+        # seconds is not long on a busy machine
+        for patcher in (patch('gui.update_poller.FIRST_CHECK_MS', 10 * 60 * 1000),
+                        patch.object(update_check, 'fetch_releases', self._fetch_releases),
                         patch.object(update_check, 'fetch_latest_release', self._fetch_latest)):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -52,6 +56,8 @@ class TestSkippedVersions(GuiTestCase):
         self.etags.append(etag)
         tag = '"' + ' '.join(r['tag_name'] for r in self.releases) + '"'
         self.answers.wait(5)
+        if self.limited_until:
+            return FetchResult(retry_at=self.limited_until, error='rate limited (429)')
         if etag == tag:
             return FetchResult(not_modified=True, etag=etag)
         return FetchResult(etag=tag, **body)
@@ -88,6 +94,11 @@ class TestSkippedVersions(GuiTestCase):
         win.update_poller._tick()
         self.assertTrue(self._pump(lambda: outcomes), 'the check never reported')
         win.update_poller.checked.disconnect(heard)
+
+    def _let_the_check_end(self, win):
+        """One held back, whose result may be dropped without a report."""
+        self.answers.set()
+        self.assertTrue(self._pump(lambda: not win.update_poller._checking))
 
     def _offered(self, win):
         return win._update.version if win._update is not None else None
@@ -147,12 +158,43 @@ class TestSkippedVersions(GuiTestCase):
             self.answers.clear()
             win.update_poller._tick()      # asked before the skip
             self._skip(win, '99.9.9')
-            self.answers.set()
-            self._pump(lambda: False, timeout=0.2)
+            self._let_the_check_end(win)
             self.assertIsNone(self._offered(win), channel)
             self._next_check(win)
             self.assertEqual(self._offered(win), {'beta': '99.9.8', 'stable': None}[channel])
             self.releases = [_release('99.9.9'), _release('99.9.8')]
+
+    def test_a_check_dropped_by_a_skip_still_tells_of_a_rate_limit(self):
+        win = self._window()
+        self.answers.clear()
+        win.update_poller._tick()          # asked before the skip
+        self.limited_until = time.time() + 600
+        self._skip(win, '99.9.9')
+        self._let_the_check_end(win)
+        asked = len(self.etags)
+        win.update_poller._tick()
+        self._pump(lambda: False, timeout=0.1)
+        self.assertEqual(len(self.etags), asked)
+
+    def test_no_check_is_made_straight_after_a_skip(self):
+        """One may be due the next second, and would put another version
+        where the button just was. The next is a whole interval away."""
+        win = self._window()
+        win.update_poller._first.start(30)
+        win.update_poller._timer.start(30)
+        asked = len(self.etags)
+        self._skip(win, '99.9.9')
+        self._pump(lambda: False, timeout=0.3)
+        self.assertEqual(len(self.etags), asked)
+        self.assertIsNone(self._offered(win))
+        self.assertTrue(win.update_poller._timer.isActive())
+        self.assertEqual(win.update_poller._timer.interval(), win.update_poller.interval_ms())
+
+    def test_a_skip_with_the_checks_off_does_not_start_them(self):
+        win = self._window()
+        win.update_poller.stop()
+        win.update_poller.skips_changed()
+        self.assertFalse(win.update_poller._timer.isActive())
 
     def test_settings_saved_with_the_checks_on_forget_every_skip(self):
         win = self._window()

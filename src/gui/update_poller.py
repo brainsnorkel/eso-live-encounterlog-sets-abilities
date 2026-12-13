@@ -55,11 +55,13 @@ start() clears the ETag so its first request is a full one: Settings saved
 with the check on also clears the skipped versions, and a 304 would otherwise
 hide a release that was skipped and is wanted again. A skip needs the same,
 and more (skips_changed(), issue #398). A check under way was asked before
-the skip and can come back with the very version, so its result is dropped;
-and the next check must see the whole list, or a 304 says that nothing has
-changed and the release below the skipped one waits for a restart. The next
-check is the next on the schedule: the button just sent away does not come
-back at once with another version.
+the skip and can come back with the very version, so what it found is
+dropped. It still counts as the one check running until it reports, and a
+rate limit it was told of still holds. The next check must see the whole
+list, or a 304 says that nothing has changed and the release below the
+skipped one waits for a restart. That check comes a whole interval after the
+skip, also when one was due the next second: the button just sent away does
+not come back at once with another version.
 
 Each check reads the channel from the config (``update.channel``, issue
 #134). The two channels ask different endpoints, and the channel changes
@@ -128,6 +130,7 @@ class UpdatePoller(QObject):
         self._offered = None      # the version on offer, or None
         self._offered_channel = None  # the channel that made the offer
         self._checking = False    # a check's thread is running
+        self._outdated = False    # ... and was asked before the last skip
         self._download = None     # the _Download whose thread has not reported, or None
         self._wait_until = 0.0    # no check before this time (rate limit)
         self._generation = 0      # bumped by start() and stop(); late checks are dropped
@@ -181,10 +184,13 @@ class UpdatePoller(QObject):
 
     def skips_changed(self) -> None:
         """A version was skipped: drop what a check under way finds, chosen
-        without that, and have the next one ask for everything."""
-        self._generation += 1
-        self._checking = False
+        without that, and have the next one, a whole interval from now, ask
+        for everything."""
+        self._outdated = True
         self._etag = None
+        if self._running:
+            self._first.stop()
+            self._timer.start(self.interval_ms())
 
     def check_now(self) -> None:
         """A full check at once (no ETag), regardless of a rate-limit wait."""
@@ -199,6 +205,7 @@ class UpdatePoller(QObject):
         if time.time() < self._wait_until:
             return
         self._checking = True
+        self._outdated = False
         args = (self._generation, self.current_version,
                 self.config.get("update.skip_version"), self._etag, self._channel())
         threading.Thread(target=self._run_check, args=args,
@@ -223,6 +230,8 @@ class UpdatePoller(QObject):
         self._checking = False
         if result.retry_at:
             self._wait_until = min(result.retry_at, time.time() + MAX_WAIT_S)
+        if self._outdated:
+            return
         if result.error:
             self._report(f"update check failed: {result.error}")
             return
