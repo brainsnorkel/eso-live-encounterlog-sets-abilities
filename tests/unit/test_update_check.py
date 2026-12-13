@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 import update_check
 from update_check import (
-    FetchResult, changelog_url, check_for_update, compare_url, download_file,
+    FetchResult, add_skipped, changelog_url, check_for_update, compare_url, download_file,
     fetch_latest_release, fetch_releases, format_release_date, is_newer,
     newest_release, normalize_channel, parse_version, release_to_update_info,
 )
@@ -238,6 +238,24 @@ class TestChannels(unittest.TestCase):
                          '0.26.0')
         self.assertEqual(newest_release(releases, 'win32', skip_version='0.26.0').version,
                          '0.27.0')
+
+    def test_every_skipped_version_is_passed_over(self):
+        releases = [_release(f'v0.{minor}.0', prerelease=True) for minor in (29, 28, 27, 26)]
+        self.assertEqual(newest_release(releases, 'win32', skip_version='0.28.0 0.29.0').version,
+                         '0.27.0')
+        self.assertIsNone(newest_release(releases, 'win32',
+                                         skip_version='0.26.0 0.27.0 0.28.0 0.29.0'))
+
+    def test_a_skip_is_added_before_the_earlier_ones(self):
+        """Newest choice first: a version of the app up to 0.59.0, which reads
+        the first version it finds in the setting, keeps to the last skip."""
+        self.assertEqual(add_skipped(None, '0.29.0'), '0.29.0')
+        self.assertEqual(add_skipped('0.29.0', '0.28.0'), '0.28.0 0.29.0')
+        self.assertEqual(parse_version(add_skipped('0.29.0', '0.28.0')), (0, 28, 0))
+        # Skipped twice, it is there once; junk in the setting is dropped
+        self.assertEqual(add_skipped('0.28.0 0.29.0', '0.29.0'), '0.29.0 0.28.0')
+        self.assertEqual(add_skipped('junk', '0.29.0'), '0.29.0')
+        self.assertEqual(add_skipped(7, '0.29.0'), '0.29.0')
 
     def test_the_choices_and_the_channels_agree(self):
         self.assertEqual(update_check.CHANNELS,

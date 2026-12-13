@@ -16,7 +16,7 @@ with the offered one on GitHub, however many releases lie between.
 
 The skip link names the version the notes are of. The checks go on while
 the popup is open and can put a newer release on offer, which the reader
-has seen nothing of; up to 0.58.0 the link skipped whatever was on offer at
+has seen nothing of; up to 0.59.0 the link skipped whatever was on offer at
 the click, and that release was never offered (issue #395).
 """
 

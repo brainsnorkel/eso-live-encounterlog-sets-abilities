@@ -52,8 +52,14 @@ downloaded was installed all the same and the app closed, the bar stayed on
 screen, and a second download could write over the first.
 
 start() clears the ETag so its first request is a full one: Settings saved
-with the check on also clears a skipped version, and a 304 would otherwise
-hide the release that was skipped and is wanted again.
+with the check on also clears the skipped versions, and a 304 would otherwise
+hide a release that was skipped and is wanted again. A skip needs the same,
+and more (skips_changed(), issue #398). A check under way was asked before
+the skip and can come back with the very version, so its result is dropped;
+and the next check must see the whole list, or a 304 says that nothing has
+changed and the release below the skipped one waits for a restart. The next
+check is the next on the schedule: the button just sent away does not come
+back at once with another version.
 
 Each check reads the channel from the config (``update.channel``, issue
 #134). The two channels ask different endpoints, and the channel changes
@@ -172,6 +178,13 @@ class UpdatePoller(QObject):
 
     def is_running(self) -> bool:
         return self._running
+
+    def skips_changed(self) -> None:
+        """A version was skipped: drop what a check under way finds, chosen
+        without that, and have the next one ask for everything."""
+        self._generation += 1
+        self._checking = False
+        self._etag = None
 
     def check_now(self) -> None:
         """A full check at once (no ETag), regardless of a rate-limit wait."""
