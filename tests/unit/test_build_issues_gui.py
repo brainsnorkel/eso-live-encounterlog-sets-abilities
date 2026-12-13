@@ -650,10 +650,7 @@ class TestFightListHover(IssuesGuiTestCase):
         first = next(x for x in range(a.width())
                      if any(a.pixel(x, y) != b.pixel(x, y)
                             for y in range(int(rect.top() * dpr), int(rect.bottom() * dpr))))
-        # Without the mark the separator starts a space further left, which
-        # has ink where there are no fonts: a space is a box there
-        space = with_mark.fontMetrics().horizontalAdvance(' ')
-        self.assertGreaterEqual(first / dpr, rect.left() - space - 1)
+        self.assertGreaterEqual(first / dpr, rect.left() - 1)
         self.assertLessEqual(first / dpr, rect.right() + 1)
 
     def test_hovering_the_mark_shows_the_hovered_fights_players(self):
@@ -676,16 +673,17 @@ class TestFightListHover(IssuesGuiTestCase):
         self.assertTrue(self._hover(lst, QPoint(rect.right() + MARK_SLACK, y)))
         self.assertEqual(self._hover(lst, QPoint(rect.right() + MARK_SLACK + 8, y)), '')
 
-    def test_no_text_elsewhere_on_the_row_or_on_a_clean_fight(self):
-        from PySide6.QtCore import QPoint
+    def test_the_findings_show_on_the_mark_alone(self):
         lst = self._list()
-        flagged = lst.visualItemRect(lst.fight_item(0))
-        self.assertEqual(self._hover(lst, QPoint(flagged.left() + 2, flagged.center().y())), '')
-        clean = lst.row(lst.fight_item(1))
+        flagged, clean = (lst.row(lst.fight_item(i)) for i in (0, 1))
         self.assertIsNone(lst.issues_mark_rect(clean))
-        rect = lst.visualItemRect(lst.item(clean))
-        self.assertEqual(self._hover(lst, rect.center()), '')
-        # A header row neither
+        for row in (flagged, clean):
+            cells = {column: rect for column, _text, rect, _font in lst.cells(row)}
+            self.assertEqual('mark' in cells, row == flagged)
+            for column, rect in cells.items():
+                if column != 'mark':
+                    self.assertNotIn('@', self._hover(lst, rect.center()), column)
+        # A header row has no mark either
         self.assertIsNone(lst.issues_mark_rect(0))
 
     def test_hide_names_masks_the_hover_text(self):

@@ -556,6 +556,12 @@ def group_issues_of(entry) -> list:
     return list(getattr(entry, "group_issues", None) or [])
 
 
+def has_issues(entry) -> bool:
+    """Whether the fight list marks *entry* with its (i): a player's build
+    has a possible issue (build_issues), or the group has (group_issues)."""
+    return bool(group_issues_of(entry) or any(p.get("build_issues") for p in entry.players))
+
+
 def issues_tooltips(entry) -> dict:
     """Hover text per (i): the findings' titles, and that a click gives the
     rules behind them (see build_issues); the group's (i) after the title
@@ -957,6 +963,18 @@ def _fmt_duration(seconds: float) -> str:
     return clock(seconds)
 
 
+def age_text(seconds: float) -> str:
+    """How long ago, in the largest units: '40s', '3m', '2h 5m', '3d'."""
+    seconds = max(0, int(seconds))
+    if seconds < 60:
+        return f"{seconds}s"
+    if seconds < 3600:
+        return f"{seconds // 60}m"
+    if seconds < 86400:
+        return f"{seconds // 3600}h {(seconds % 3600) // 60}m"
+    return f"{seconds // 86400}d"
+
+
 def _fmt_resource(value) -> str:
     try:
         v = float(value)
@@ -1296,46 +1314,36 @@ def _mastery_text(p) -> str:
     return ", ".join(str(name) for name in (p.get("masteries") or []) if name)
 
 
-def summary_line_parts(entry, death_cue: bool = False, issue_cue: bool = False,
-                       zone: bool = True) -> list[tuple[str, str]]:
-    """The fight line's unjoined parts, tagged for visual presentation.
+def summary_line(entry, death_cue: bool = False, issue_cue: bool = False,
+                 zone: bool = True) -> str:
+    """Fight line: boss · outcome · duration · gdps · zone · timestamp.
 
     death_cue: mark a fight in which a player died with DEATH_CUE after the
-    boss or mob name; issue_cue: mark a fight in which a player's build has
-    a possible issue (build_issues), or the group has (group_issues), with
-    ISSUES_LIST_CUE after that. The
+    boss or mob name; issue_cue: mark a fight with a possible issue
+    (has_issues) with ISSUES_LIST_CUE after that. The
     history list asks for both; the clipboard copy, which is read without
     the app's legend, does not. zone=False leaves the zone out, for the
-    history list, whose block header names it (gui.fight_list). The
+    history list, whose block header names it (gui.fight_list, which draws
+    the line as columns: gui.fight_columns). The
     outcome is the pull's verdict ('Kill', 'Wipe 62%'; pull_outcome).
     """
     parts = []
     if entry.boss_name:
-        parts.append(("boss", entry.boss_name))
+        parts.append(entry.boss_name)
     outcome = outcome_text(getattr(entry, "pull", None), entry.boss_name)
     if outcome:
-        parts.append(("outcome", outcome))
-    parts.append(("detail", _fmt_duration(entry.duration_s)))
-    parts.append(("detail", f"{_fmt_dps(entry.group_dps)} gdps"))
+        parts.append(outcome)
+    parts.append(_fmt_duration(entry.duration_s))
+    parts.append(f"{_fmt_dps(entry.group_dps)} gdps")
     if zone:
         vet = " vet" if entry.is_vet else ""
-        parts.append(("detail", f"{entry.zone_name or 'Unknown'}{vet}"))
-    parts.append(("timestamp", str(entry.timestamp)))
+        parts.append(f"{entry.zone_name or 'Unknown'}{vet}")
+    parts.append(str(entry.timestamp))
     if death_cue and entry.deaths:
-        kind, text = parts[0]
-        parts[0] = (kind, f"{text} {DEATH_CUE}")
-    if issue_cue and (group_issues_of(entry)
-                      or any(p.get("build_issues") for p in entry.players)):
-        kind, text = parts[0]
-        parts[0] = (kind, f"{text} {ISSUES_LIST_CUE}")
-    return parts
-
-
-def summary_line(entry, death_cue: bool = False, issue_cue: bool = False,
-                 zone: bool = True) -> str:
-    """Fight line: boss · outcome · duration · gdps · zone · timestamp."""
-    return " · ".join(text for _, text in summary_line_parts(
-        entry, death_cue=death_cue, issue_cue=issue_cue, zone=zone))
+        parts[0] = f"{parts[0]} {DEATH_CUE}"
+    if issue_cue and has_issues(entry):
+        parts[0] = f"{parts[0]} {ISSUES_LIST_CUE}"
+    return " · ".join(parts)
 
 
 def _is_scribed(slot: dict) -> bool:

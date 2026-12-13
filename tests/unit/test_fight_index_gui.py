@@ -97,8 +97,12 @@ class TestPaneAndList(unittest.TestCase):
         self.assertNotIn("@p3", tips[build_href("3")])
 
     def test_the_run_row_names_the_best_kill_with_this_roster(self):
+        from PySide6.QtCore import QEvent
+        from PySide6.QtGui import QHelpEvent
+
         from gui.fight_list import KIND_ROLE, RUN, FightList
         view = FightList()
+        view.resize(300, 300)
         view.history_index = self.index
         view.add_fight(_entry(300.0, outcome="wipe"))
         view.add_fight(_entry(400.0, outcome="wipe"))
@@ -106,6 +110,14 @@ class TestPaneAndList(unittest.TestCase):
                 if view.item(r).data(KIND_ROLE) == RUN]
         self.assertEqual(len(runs), 1)
         self.assertTrue(runs[0].endswith(", best kill with this roster 480.0k"))
+        # The end of a line the list is too narrow for: its hover has it
+        view.show()
+        QApplication.processEvents()
+        row = next(r for r in range(view.count()) if view.item(r).text() == runs[0])
+        pos = view.visualItemRect(view.item(row)).center()
+        view.viewportEvent(QHelpEvent(QEvent.ToolTip, pos, view.viewport().mapToGlobal(pos)))
+        self.assertEqual(view.current_tooltip.splitlines()[0], runs[0])
+        view.close()
         view.deleteLater()
 
 

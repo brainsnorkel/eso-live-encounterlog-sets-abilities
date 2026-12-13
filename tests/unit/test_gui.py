@@ -265,11 +265,11 @@ class TestMainWindowStates(GuiTestCase):
             win.close()
 
     def test_age_text_formats(self):
-        from gui.main_window import _age_text
-        self.assertEqual(_age_text(40), '40s')
-        self.assertEqual(_age_text(3 * 60), '3m')
-        self.assertEqual(_age_text(45 * 60), '45m')
-        self.assertEqual(_age_text(2 * 3600 + 300), '2h 5m')
+        from gui.fight_render import age_text
+        self.assertEqual(age_text(40), '40s')
+        self.assertEqual(age_text(3 * 60), '3m')
+        self.assertEqual(age_text(45 * 60), '45m')
+        self.assertEqual(age_text(2 * 3600 + 300), '2h 5m')
 
     def test_settings_dialog_round_trip(self):
         from gui.settings_dialog import SettingsDialog

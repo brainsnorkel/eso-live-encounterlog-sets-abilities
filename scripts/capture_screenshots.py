@@ -74,20 +74,24 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SIZE = (1400, 880)
 
-# The fights of the fight list's own pictures, made up, block by block: boss,
-# the health a wipe left it at (None for a kill), start, length, group DPS
+# The fights of the fight list's own pictures, made up, block by block: boss
+# or mob, how it ended (KILL, the health a wipe left the boss at, or TRASH),
+# deaths, start, length, group DPS
+KILL, TRASH = "kill", "trash"
 LISTED = (
     ("Sunspire", "1121", (
-        ("Yolnahkriin", None, "2026-10-21 23:31:08", 214.0, 498200.0),
-        ("Lokkestiiz", 41, "2026-10-21 23:42:37", 168.0, 471900.0),
-        ("Lokkestiiz", None, "2026-10-21 23:49:52", 237.0, 512600.0),
-        ("Nahviintaas", 63, "2026-10-22 00:03:27", 141.0, 455300.0),
-        ("Nahviintaas", None, "2026-10-22 00:09:40", 402.0, 489700.0))),
+        ("Yolnahkriin", KILL, 1, "2026-10-21 23:31:08", 214.0, 498200.0),
+        ("Frost Atronach", TRASH, 0, "2026-10-21 23:38:20", 38.0, 611400.0),
+        ("Lokkestiiz", 41, 12, "2026-10-21 23:42:37", 168.0, 471900.0),
+        ("Lokkestiiz", KILL, 0, "2026-10-21 23:49:52", 237.0, 512600.0),
+        ("Flame Atronach", TRASH, 2, "2026-10-21 23:58:03", 52.0, 587900.0),
+        ("Nahviintaas", 63, 14, "2026-10-22 00:03:27", 141.0, 455300.0),
+        ("Nahviintaas", KILL, 3, "2026-10-22 00:09:40", 402.0, 489700.0))),
     ("Cloudrest", "1051", (
-        ("Shade of Galenwe", None, "2026-10-23 20:14:05", 96.0, 533100.0),
-        ("Shade of Relequen", None, "2026-10-23 20:19:31", 102.0, 520800.0),
-        ("Z'Maja", 28, "2026-10-23 20:27:16", 318.0, 476500.0),
-        ("Z'Maja", None, "2026-10-23 20:36:02", 371.0, 494400.0))),
+        ("Shade of Galenwe", KILL, 0, "2026-10-23 20:14:05", 96.0, 533100.0),
+        ("Shade of Relequen", KILL, 1, "2026-10-23 20:19:31", 102.0, 520800.0),
+        ("Z'Maja", 28, 12, "2026-10-23 20:27:16", 318.0, 476500.0),
+        ("Z'Maja", KILL, 2, "2026-10-23 20:36:02", 371.0, 494400.0))),
 )
 
 
@@ -95,15 +99,18 @@ def listed_fights():
     from fight_history import FightHistoryEntry
     fights = []
     for zone, zone_id, pulls in LISTED:
-        for boss, left, stamp, duration, dps in pulls:
+        for boss, ended, deaths, stamp, duration, dps in pulls:
             entry = FightHistoryEntry()
             entry.boss_name, entry.zone_name, entry.zone_id = boss, zone, zone_id
             entry.difficulty, entry.is_vet = "VETERAN", True
             entry.timestamp, entry.duration_s, entry.group_dps = stamp, duration, dps
-            entry.pull = {"outcome": "kill" if left is None else "wipe", "boss": boss,
-                          "bosses": [boss], "health_left": float(left or 0), "zone": zone_id}
-            if left is not None:  # a wipe has the marks of a death and of an issue
-                entry.deaths, entry.players = 12, [{"build_issues": [{"title": "No food"}]}]
+            entry.deaths = deaths
+            if ended != TRASH:
+                entry.pull = {"outcome": "kill" if ended == KILL else "wipe", "boss": boss,
+                              "bosses": [boss], "health_left": 0.0 if ended == KILL else float(ended),
+                              "zone": zone_id}
+            if deaths > 2:
+                entry.players = [{"build_issues": [{"title": "No food"}]}]
             fights.append(entry)
     return fights
 
@@ -151,16 +158,16 @@ def fight_list_pictures(out):
         listing.close()
 
     app.styleHints().setColorScheme(Qt.ColorScheme.Light)
-    picture("fight-list-light.png", 420, 3)
+    picture("fight-list-light.png", 480, 5)
     # The selected fight straight under its block's pinned header
-    picture("fight-list-sticky-light.png", 180, 3, lambda listing, header:
-            scroll_to(listing, listing.row_of(fights[3]), header))
+    picture("fight-list-sticky-light.png", 180, 5, lambda listing, header:
+            scroll_to(listing, listing.row_of(fights[5]), header))
     # The second block's header a third up the first one's
-    picture("fight-list-push-light.png", 180, 5, lambda listing, header:
-            scroll_to(listing, listing.row_of(fights[5]) - 1, header * 2 // 3))
+    picture("fight-list-push-light.png", 180, 7, lambda listing, header:
+            scroll_to(listing, listing.row_of(fights[7]) - 1, header * 2 // 3))
     app.styleHints().setColorScheme(Qt.ColorScheme.Dark)
     settle()
-    picture("fight-list-dark.png", 420, 3)
+    picture("fight-list-dark.png", 480, 5)
 
 
 def main():
