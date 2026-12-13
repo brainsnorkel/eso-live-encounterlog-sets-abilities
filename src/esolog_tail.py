@@ -4129,7 +4129,7 @@ class ESOLogAnalyzer(ListenerMixin):
             if self.track_buff_timeline and extracted is not None:
                 self.buff_timeline_recorder.record(
                     effect_type, ability_id, source_unit_id, target_unit_id,
-                    entry.timestamp, target_kind)
+                    entry.timestamp, target_kind, cast_track_id)
             # The tracked effects, every item of the uptime line: any id,
             # judged by the target's kind
             if self.effect_tracker and extracted is not None:

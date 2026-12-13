@@ -202,10 +202,14 @@ class TestRecorder(unittest.TestCase):
     def test_a_source_fading_ends_the_shared_copy_opened_with_it(self):
         """Issue #358: one cast is written under its own id and the effect's
         shared one, and the shared one's FADED can be missing."""
-        self.rec.record('GAINED', '263306', '1', '2', 10_000)
-        self.rec.record('GAINED', '61745', '1', '2', 10_001)
-        self.rec.record('FADED', '263306', '1', '2', 40_000)
-        self.assertEqual(self._bars('Major Berserk'), [(10_000, 40_000, '@caster', '@receiver')])
+        for source in ('263306', '62195', '36973', '150757', '172866', '188408', '219674'):
+            with self.subTest(source):
+                self.rec.reset()
+                self.rec.record('GAINED', source, '1', '2', 10_000)
+                self.rec.record('GAINED', '61745', '1', '2', 10_001)
+                self.rec.record('FADED', source, '1', '2', 40_000)
+                self.assertEqual(self._bars('Major Berserk'),
+                                 [(10_000, 40_000, '@caster', '@receiver')])
 
     def test_a_source_fading_leaves_a_shared_copy_from_another_moment(self):
         # Something the app knows no id for gave the copy at 5 s; the cast
@@ -217,6 +221,12 @@ class TestRecorder(unittest.TestCase):
         self.rec.record('FADED', '263306', '1', '2', 40_000)
         self.rec.record('FADED', '61745', '1', '2', 50_000)
         self.assertEqual(self._bars('Major Berserk'), [(5_000, 50_000, '@caster', '@receiver')])
+        # Without the UPDATED at 40 s the buff ended there, not its start
+        self.rec.reset()
+        self.rec.record('GAINED', '61745', '1', '2', 5_000)
+        self.rec.record('GAINED', '263306', '1', '2', 10_000)
+        self.rec.record('FADED', '263306', '1', '2', 40_000)
+        self.assertEqual(self._bars('Major Berserk'), [(5_000, 40_000, '@caster', '@receiver')])
 
     def test_a_source_fading_leaves_another_casters_shared_copy(self):
         self.rec.record('GAINED', '61745', '3', '2', 5_000)
@@ -292,6 +302,51 @@ class TestRecorder(unittest.TestCase):
                          [(1_000, 31_000, '@caster', '@receiver'),
                           (10_000, 60_000, '@receiver', '@receiver')])
 
+    def test_a_shared_refresh_as_a_form_stands_opens_nothing(self):
+        """Issue #358: as a cast on a werewolf ends, the shared id writes an
+        UPDATED, before the cast's own FADED or after it. The form is what it
+        speaks of, and that has a copy of its own: one opened for the caster
+        would have nothing to end it."""
+        for order in (('FADED 61745', 'UPDATED 61745', 'FADED 62195'),
+                      ('FADED 61745', 'FADED 62195', 'UPDATED 61745')):
+            with self.subTest(order):
+                self.rec.reset()
+                self.rec.record('GAINED', '267420', '2', '2', 1_000)
+                self.rec.record('GAINED', '62195', '1', '2', 10_000)
+                self.rec.record('GAINED', '61745', '1', '2', 10_000)
+                for line in order:
+                    self.rec.record(*line.split(), '1', '2', 20_000)
+                self.rec.record('FADED', '267420', '2', '2', 30_000)
+                self.assertEqual(self._bars('Major Berserk'),
+                                 [(1_000, 30_000, '@receiver', '@receiver'),
+                                  (10_000, 20_000, '@caster', '@receiver')])
+
+    def test_a_shared_refresh_with_no_source_up_keeps_the_copy(self):
+        """Issue #358: an UPDATED in place of the FADED says that the buff is
+        still up. With no source the app knows of, the shared copy is all
+        there is of it."""
+        self.rec.record('GAINED', '62195', '1', '2', 10_000)
+        self.rec.record('UPDATED', '61745', '1', '2', 10_000)  # up already: no GAINED
+        self.rec.record('UPDATED', '61745', '1', '2', 20_000)
+        self.rec.record('FADED', '62195', '1', '2', 20_000)
+        self.rec.record('FADED', '61745', '1', '2', 45_000)
+        self.assertEqual(self._bars('Major Berserk'), [(10_000, 45_000, '@caster', '@receiver')])
+
+    def test_the_fade_of_an_earlier_cast_leaves_the_one_that_stands(self):
+        """Issue #358: a form taken again as the last one ends is written
+        first, and the old form's FADED after it, under the old cast's
+        number."""
+        self.rec.record('GAINED', '267420', '2', '2', 1_000, cast_id='11')
+        self.rec.record('GAINED', '267420', '2', '2', 20_000, cast_id='12')
+        self.rec.record('FADED', '267420', '2', '2', 20_052, cast_id='11')
+        self.rec.record('FADED', '267420', '2', '2', 50_000, cast_id='12')
+        self.assertEqual(self._bars('Major Berserk'), [(1_000, 50_000, '@receiver', '@receiver')])
+        # A refresh can carry a new number, and the FADED then names that one
+        self.rec.record('GAINED', '150757', '1', '2', 51_000, cast_id='21')
+        self.rec.record('UPDATED', '150757', '1', '2', 53_000, cast_id='22')
+        self.rec.record('FADED', '150757', '1', '2', 55_000, cast_id='22')
+        self.assertEqual(self._bars('Major Berserk')[1:], [(51_000, 55_000, '@caster', '@receiver')])
+
     def test_no_data_returns_none(self):
         self.assertIsNone(self.rec.snapshot_fight(0, 60_000, _names))
         self.assertIsNone(self.rec.snapshot_fight(60_000, 60_000, _names))
@@ -324,7 +379,7 @@ class TestAnalyzerIntegration(unittest.TestCase):
 
     EPOCH = 1755729685851
 
-    def _run_fight(self, track: bool):
+    def _run_fight(self, track: bool, more: tuple = ()):
         from esolog_tail import ESOLogAnalyzer, FightHistory
         analyzer = ESOLogAnalyzer()
         analyzer.track_buff_timeline = track
@@ -342,6 +397,7 @@ class TestAnalyzerIntegration(unittest.TestCase):
             '15000,EFFECT_CHANGED,GAINED,1,111,61747,1,22762/22762,26657/26657,13021/13021,500/500,1000/1000,0,0.2696,0.5942,5.5492,2,20000/20000,30000/30000,12000/12000,500/500,1000/1000,0,0.3,0.5,1.0',
             '20000,EFFECT_CHANGED,GAINED,1,112,106754,1,22762/22762,26657/26657,13021/13021,500/500,1000/1000,0,0.2696,0.5942,5.5492,70,105634/105634,0/0,0/0,0/0,0/0,0,0.4,0.5,0.0',
             '25000,EFFECT_CHANGED,FADED,1,111,61747,1,22762/22762,26657/26657,13021/13021,500/500,1000/1000,0,0.2696,0.5942,5.5492,2,20000/20000,30000/30000,12000/12000,500/500,1000/1000,0,0.3,0.5,1.0',
+            *more,
             '70000,END_COMBAT',
         ]
         for line in lines:
@@ -365,6 +421,17 @@ class TestAnalyzerIntegration(unittest.TestCase):
         vuln = timeline['effects']['Major Vulnerability']
         self.assertEqual(vuln[0]['target'], 'Test Boss')
         self.assertEqual(vuln[0]['end_ms'], 60_000)  # closed at fight end
+
+    def test_the_cast_number_reaches_the_recorder(self):
+        state = '2,20000/20000,30000/30000,12000/12000,500/500,1000/1000,0,0.3,0.5,1.0,*'
+        fights = self._run_fight(True, (
+            f'30000,EFFECT_CHANGED,GAINED,1,201,267420,{state}',
+            f'40000,EFFECT_CHANGED,GAINED,1,202,267420,{state}',
+            f'40052,EFFECT_CHANGED,FADED,1,201,267420,{state}',
+            f'60000,EFFECT_CHANGED,FADED,1,202,267420,{state}'))
+        self.assertEqual(fights[0].buff_timeline['effects']['Major Berserk'],
+                         [{'start_ms': 20_000, 'end_ms': 50_000,
+                           'source': '@templar', 'target': '@templar'}])
 
     def test_disabled_retains_nothing(self):
         """Spec scenario: toggle off."""
