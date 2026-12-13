@@ -65,8 +65,8 @@ A first version also called a pull a wipe when another boss unit with 10%
 of the damage was left standing with half the group dead (twin bosses):
 of the 20 fights that turned into wipes, 15 were never pulled again and
 the group went on to the next boss (the unit left was a helper or
-Archwizard Twelvane at 0%), so the rule was dropped; 3 real twin wipes now
-read as kills, and the next pull of the pair shows the group still at it.
+Archwizard Twelvane at 0%), so the rule was dropped. Only the encounters
+boss_encounters lists ask about both bosses (see Known twins).
 
 Time dead: a player's DIED, KILLING_BLOW or KILLED_BY_SUBZONE (a fall,
 issue #184) opens a span, and so does a death the log wrote no such line
@@ -139,21 +139,36 @@ median time between pulls; its hover adds the first death of each pull,
 the killers over the run and the players who spent longest dead.
 
 Known twins (issue #354, boss_encounters) carry an encounter_id resolved
-from monster ids before the damage-share filter. Their titles and runs
-use the same ordered pair even when only one member made that filter.
-The pull's boss and health remain per-unit; verdict rules are unchanged.
-Non-kill text names the measured unit beside its health under a combined
-title, and so does a run's best.
+from monster ids. Their titles and runs use the same ordered pair even when
+the group damaged only one of them.
+The pull's boss and health remain per-unit: non-kill text names the
+measured unit beside its health under a combined title, and so does a run's
+best.
 
-The verdict asks only about the twin that took more damage, and a twin that
-goes down while the other lives gets up again, its death line standing: of
-47 twin pulls that read as kills in the maintainer's logs, 10 were wipes, a
-twin back at 6 to 30% after both or either had died. The verdict is left as
-it is here, but a kill drops the twin's name only when the other one was not
-last seen over LOW_HEALTH_KILL_PCT (killed_alone): 9 of those 10 keep it,
-'Kill (Zilyesset)', and none of the 37 others does. A twin under BOSS_SHARE
-of the damage has no health in the pull, so its partner's kill is written
-plainly: no real kill was one.
+Their verdict asks about both (issue #382). A twin that goes down while the
+other lives gets up again at 30%, and its death line stands: of 48 twin
+pulls that read as kills in the maintainer's 50 logs of the two trials (one
+log a copy), 10 were wipes. So a pull with a twin last seen over
+LOW_HEALTH_KILL_PCT (twins_up) is no kill (twin_alive), but for the one way
+a real one ended like that: Zilyesset, up again after its death line, was
+last seen at 27.5% and died out of sight, with Count Ryelaz at 0, 1 of 13
+dead and the logging player standing. Any of these rules such a death out:
+
+- half the group or more dead at the end: nine of the ten, each with 12 of
+  12 or 12 of 13 dead and the twins pulled again 29 to 576 s later;
+- neither twin last seen down: the tenth, whose log held no player of the
+  group;
+- the logging player dead at the end, which ends the log's fight whatever
+  the group does next, or a twin up that has no death line at all. No pull
+  of the 48 needed these two, and they turn none of the 38 real kills.
+
+None of the 38 changed, and no other pull of those twins followed one in its
+log. A pull that is no kill, its boss last seen down, takes the name and
+health of the twin still up (judged), as 2 of the ten do. Both twins are the
+pull's bosses whatever their share of the damage: one the group hardly
+touched is up as well. A fight that took a third boss along is not known as
+the pair's, so its verdict asks about its main boss alone; none of the 272
+boss pulls in those logs did.
 """
 
 from collections import Counter
@@ -521,6 +536,27 @@ class TimeDead:
         return {key: ms for key, ms in out.items() if ms > 0}
 
 
+def twins_up(pull: dict) -> list:
+    """The known twins last seen over LOW_HEALTH_KILL_PCT, the one that
+    took more damage first; [] for a pull of any other boss."""
+    if boss_encounters.from_pull(pull) is None:
+        return []
+    return [name for name, (_start, left) in pull["health"].items()
+            if left is not None and left > LOW_HEALTH_KILL_PCT]
+
+
+def twin_alive(pull: dict, half_dead: bool) -> bool:
+    """Whether one of the known twins lived as the pull ended: last seen
+    up, unless it can only have died out of sight (see the module), up again
+    after a death line with the other down, and the logging player and most
+    of the group standing."""
+    up = twins_up(pull)
+    if not up:
+        return False
+    return bool(half_dead or pull.get("local_dead_at_end") or len(up) == len(pull["health"])
+                or set(up) - set(pull["twins_died"]))
+
+
 def verdict(pull: dict) -> str:
     """KILL, WIPE, UNSEEN or LEFT from a pull record's facts (see the
     module)."""
@@ -528,15 +564,28 @@ def verdict(pull: dict) -> str:
     players = max(int(pull.get("players") or 0), 1)
     half = dead >= 1 and dead * 2 >= players
     left = pull.get("health_left")
-    if pull.get("boss_died") or (left is not None and (
+    if (pull.get("boss_died") or (left is not None and (
             (left < NEAR_ZERO_KILL_PCT and dead < players)
-            or (left < LOW_HEALTH_KILL_PCT and not half))):
+            or (left < LOW_HEALTH_KILL_PCT and not half)))) and not twin_alive(pull, half):
         return KILL
     if half:
         return WIPE
     if pull.get("local_dead_at_end"):
         return UNSEEN
     return LEFT
+
+
+def judged(pull: dict) -> dict:
+    """*pull* with its outcome set (verdict). Known twins not killed, the
+    boss last seen down, take the name and the health of the one still up,
+    or a wipe would read 'Wipe, Zilyesset 0.00%'."""
+    pull["outcome"] = verdict(pull)
+    if pull["outcome"] != KILL:
+        up = twins_up(pull)
+        if up and pull["boss"] not in up:
+            pull["boss"] = up[0]
+            pull["health_start"], pull["health_left"] = pull["health"][up[0]]
+    return pull
 
 
 def pull_record(bosses, health: BossHealth, trial_done: bool, players: int,
@@ -547,8 +596,9 @@ def pull_record(bosses, health: BossHealth, trial_done: bool, players: int,
     players damaged. *bosses*: (unit id, name, damage, died) per boss unit
     the players damaged, died meaning a death line in the fight.
     *out_at_end*: those of *dead_at_end* there by their own revive alone
-    (TimeDead.out_at_end). *encounter*: naming identity resolved from the
-    damaged bosses' monster ids, before BOSS_SHARE filters their names."""
+    (TimeDead.out_at_end). *encounter*: the known twins, resolved from the
+    damaged bosses' monster ids: each of them damaged is one of the pull's
+    bosses, whatever its share, since the verdict asks about both."""
     named = [b for b in bosses if b[1] and b[2] > 0]
     if not named:
         return None
@@ -557,7 +607,7 @@ def pull_record(bosses, health: BossHealth, trial_done: bool, players: int,
     main_id, main_name, _damage, main_died = named[0]
     pull_bosses, by_name = [], {}
     for unit_id, name, damage, _died in named:
-        if unit_id != main_id and damage < BOSS_SHARE * total:
+        if unit_id != main_id and damage < BOSS_SHARE * total and encounter is None:
             continue
         if name not in by_name:
             pull_bosses.append(name)
@@ -588,8 +638,12 @@ def pull_record(bosses, health: BossHealth, trial_done: bool, players: int,
         "cut": False,
         "went_on": False,
     }
-    record["outcome"] = verdict(record)
-    return record
+    if encounter is not None:
+        record["twins_died"] = sorted({name for _id, name, _damage, died in named if died})
+    if trial_done:
+        record["outcome"] = KILL
+        return record
+    return judged(record)
 
 
 def continues(previous: dict | None, pull: dict | None) -> bool:
@@ -613,6 +667,16 @@ def continues(previous: dict | None, pull: dict | None) -> bool:
     return False
 
 
+def carry_on(previous: dict, pull: dict) -> None:
+    """*pull* carries on *previous* (continues): a twin that died in the
+    earlier part had died in this pull."""
+    pull["continues"] = True
+    if previous.get("twins_died") and "twins_died" in pull:
+        pull["twins_died"] = sorted({*previous["twins_died"], *pull["twins_died"]})
+        pull["boss_died"] = pull["boss_died"] or pull["boss"] in pull["twins_died"]
+        judged(pull)
+
+
 def note_late_death(pull: dict | None, key: str, local: bool) -> None:
     """A death logged just after END_COMBAT (LATE_DEATH_GRACE_MS): the
     player was dead at the end, which can turn the verdict."""
@@ -625,7 +689,7 @@ def note_late_death(pull: dict | None, key: str, local: bool) -> None:
         pull["out_at_end"] = [k for k in pull["out_at_end"] if k != str(key)]
     if local:
         pull["local_dead_at_end"] = True
-    pull["outcome"] = verdict(pull)
+    judged(pull)
 
 
 def note_trial_end(pull: dict | None) -> None:
@@ -634,7 +698,7 @@ def note_trial_end(pull: dict | None) -> None:
     if not pull:
         return
     pull["boss_died"] = True
-    pull["outcome"] = verdict(pull)
+    pull["outcome"] = KILL
 
 
 def carry_dead(pull: dict | None, keys) -> None:
@@ -643,7 +707,7 @@ def carry_dead(pull: dict | None, keys) -> None:
     if not pull or not keys:
         return
     pull["dead_at_end"] = sorted(set(pull["dead_at_end"]) | {str(key) for key in keys})
-    pull["outcome"] = verdict(pull)
+    judged(pull)
 
 
 def mark_context(entries) -> list:
@@ -711,24 +775,13 @@ def at_clock(ms) -> str:
     return mmss(max(0, int(ms or 0)) // 1000)
 
 
-def killed_alone(pull: dict | None) -> str:
-    """The boss a kill is of, when it is one of known twins and the other
-    was last seen alive (see the module); '' for any other pull."""
-    if not pull or pull.get("outcome") != KILL or boss_encounters.from_pull(pull) is None:
-        return ""
-    boss = pull.get("boss") or ""
-    others = [left for name, (_start, left) in (pull.get("health") or {}).items() if name != boss]
-    return boss if any(left is not None and left > LOW_HEALTH_KILL_PCT for left in others) else ""
-
-
 def outcome_text(pull: dict | None, title: str = "") -> str:
     """'Kill', 'Wipe 62%', 'Left 84%', 'Lost sight 31%, group went on',
     'Cut 63%' for a fight the next one carries on (the pull's 'cut' and
     'went_on', mark_context); '' without a pull. The boss is named when it
     is not the row's *title* (another unit took more damage than it).
-    Known twins omit a redundant member on kills, unless the other was last
-    seen alive, and attribute non-kill health to the member, including
-    callers without a title."""
+    Known twins omit a redundant member on kills and attribute non-kill
+    health to the member, including callers without a title."""
     if not pull:
         return ""
     encounter = boss_encounters.from_pull(pull)
@@ -738,7 +791,7 @@ def outcome_text(pull: dict | None, title: str = "") -> str:
     if outcome == KILL:
         word = WORDS[KILL]
         boss = pull.get("boss") or ""
-        if encounter is not None and title == encounter.name and not killed_alone(pull):
+        if encounter is not None and title == encounter.name:
             return word
         return f"{word} ({boss})" if title and boss and boss != title else word
     cut = bool(pull.get("cut"))
@@ -838,9 +891,8 @@ def run_summary(run) -> str:
 
 def run_outcome_parts(run) -> list:
     """The run's summary after its count of pulls, in parts: 'killed on
-    pull 13' ('Zilyesset killed on pull 13' with its twin last seen alive),
-    or 'best 48%', of known twins 'best Zilyesset 48%', whose health it is
-    (and 'lost sight on pull 2, group went on'),
+    pull 13', or 'best 48%', of known twins 'best Zilyesset 48%', whose
+    health it is (and 'lost sight on pull 2, group went on'),
     the wipes in one band of health, the time between pulls. The Instance
     tab's Result column writes them too (gui.instance_render)."""
     count = len(run)
@@ -848,8 +900,7 @@ def run_outcome_parts(run) -> list:
     finals = [_pull_of(pull[-1]) for pull in run]
     last = finals[-1]
     if last.get("outcome") == KILL:
-        alone = killed_alone(last)
-        parts.append(f"{alone} killed on pull {count}" if alone else f"killed on pull {count}")
+        parts.append(f"killed on pull {count}")
     else:
         seen = [p for p in finals if p.get("health_left") is not None]
         if seen:
