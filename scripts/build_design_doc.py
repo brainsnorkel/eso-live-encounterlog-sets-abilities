@@ -178,6 +178,7 @@ TOPICS = [
     ("Instance art: a trial's or an arena's painting on its header and its tab", [
         "src/gui/instance_art.py",
         "scripts/extract_instance_art.py",
+        "src/gui/banner_thumb.py",
     ]),
     ("Kill or wipe, time dead, and a boss's pulls in a row", [
         "src/pull_outcome.py",

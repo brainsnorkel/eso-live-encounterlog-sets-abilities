@@ -1177,7 +1177,7 @@ class BannerInTheGuiTests(unittest.TestCase):
             self.assertNotIn("banner", result_row.text())
             entry.banner_path = Path("C:/x/Sunspire Veteran 253117 2026-11-01 2131.png")
             lst.update_fight(entry)
-            self.assertTrue(lst.item(row + 1).text().endswith("· banner"))
+            self.assertTrue(lst.item(row + 1).text().endswith("· banner saved"))
         finally:
             lst.deleteLater()
 
