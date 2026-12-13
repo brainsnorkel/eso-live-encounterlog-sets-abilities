@@ -15,8 +15,8 @@ beside it. So the folders are tried in this order (candidates):
 2. the one beside the live log's folder, whether that log was configured or
    found. It holds under Wine and Proton too, with no list of paths. A log
    open for review says nothing: a split can be in any folder;
-3. live\\AddOns under the Documents folder the system reports
-   (platformdirs), for a log kept somewhere else.
+3. live\\AddOns under the Documents folder the system reports (the caller's:
+   gui.player_icons asks Qt), for a log kept somewhere else.
 
 The first that holds the addon is taken, else the first there is, so that
 Settings can say where it looked.

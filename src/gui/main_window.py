@@ -383,7 +383,7 @@ class MainWindow(QMainWindow):
         player_icons.configure(bool(self.config.get("display.player_icons", True)),
                                bool(self.config.get("display.animate_player_icons", True)),
                                str(self.config.get("addons.dir") or ""),
-                               self.config.get("log_path") or self._log_path)
+                               self._known_log(search=False))
 
     def _follow_player_icons(self) -> None:
         """Every page and window with players' icons drawn again when what
@@ -1432,6 +1432,9 @@ class MainWindow(QMainWindow):
         # No log: the pane says where it was looked for and, when the app
         # archived and removed it, that it did (gui.activity_render)
         self._empty_expected = expected or ""
+        # The AddOns folder beside the log to come
+        self._read_player_icons()
+        self._follow_player_icons()
         if self._review_fights is None and self.history_list.current_entry() is None:
             self._show_empty_state("waiting")  # and the bar with it
         else:
@@ -3514,7 +3517,8 @@ class MainWindow(QMainWindow):
         self._read_player_icons()
         self._follow_player_icons()
         dialog = SettingsDialog(self.config, self, history_status=self.history_status(),
-                                on_build_history=self.start_backfill, live_log=self._log_path)
+                                on_build_history=self.start_backfill,
+                                live_log=self._known_log(search=False))
         updates_before = self._update_settings_key()
         engine_before = engine_settings(self.config)
         pen_crit_before = repr(self.config.get("pen_crit") or {})

@@ -36,6 +36,7 @@ and never an error.
 
 from __future__ import annotations
 
+import math
 import re
 from pathlib import Path
 from typing import NamedTuple
@@ -48,6 +49,7 @@ AUTHORS = "m00nyONE and seadotarley"
 URL = "https://github.com/m00nyONE/LibCustomIcons"
 
 MAX_FILE = 16 * 1024 * 1024  # the longest file read; the largest picture has 852 KB
+MAX_FRAME = 256  # px a side of one frame; the largest has 180, and decoding is on the UI thread
 MAX_FPS = 60.0
 
 _KEY = r'^\s*([sa])\["([^"]+)"\]\s*=\s*'
@@ -99,7 +101,12 @@ class IconBook:
         """The icon of *handle*, None when there is none. A player with both
         kinds has the moving one while icons are animated and the still one
         while they are not: they made it for that. A player with a moving
-        one alone has its first frame then (the caller draws that)."""
+        one alone has one frame of it then (the caller picks it).
+
+        *animate* is the settings' answer, not a surface's: while icons are
+        animated, what never moves (the positions window's table, its canvas
+        when paused) shows a frame of the moving one too. The table is the
+        key to the canvas, and 409 players have two different pictures."""
         if not str(handle).startswith("@"):
             return None
         still, moving = self.still.get(handle), self.moving.get(handle)
@@ -123,16 +130,24 @@ def read_book(folder: Path | None) -> IconBook:
 
 
 def stamp(folder: Path | None) -> tuple:
-    """What tells one state of the installed addon from another: its folder
-    and its manifest's time and size, which an update writes."""
+    """What tells one state of the installed addon from another: its folder,
+    and the time and size of its manifest and of each Lua file that lists.
+    Not the manifest's alone: an update writes it before the tables, and
+    icons read in between stayed missing until the app was started again
+    (the review of PR #392)."""
     manifest = manifest_of(folder) if folder is not None else None
     if manifest is None:
         return ()
+    files = [inside(folder, name) for name in _read_manifest(_text(manifest))[1]]
+    return str(folder), *(_time_and_size(path) for path in (manifest, *files))
+
+
+def _time_and_size(path: Path | None) -> tuple:
     try:
-        at = manifest.stat()
+        at = path.stat() if path is not None else None
     except OSError:
-        return ()
-    return str(folder), at.st_mtime_ns, at.st_size
+        at = None  # listed and not there (yet)
+    return (at.st_mtime_ns, at.st_size) if at is not None else ()
 
 
 def _read_manifest(text: str) -> tuple[str, list[str]]:
@@ -178,6 +193,8 @@ def _icon(table: str, path: str, rest: str) -> Icon | None:
     try:
         numbers = [float(n) for n in rest.split(",") if n.strip()]
     except ValueError:
+        return None
+    if not all(map(math.isfinite, numbers)):  # a number of over 308 digits
         return None
     columns, rows, fps = 1, 1, 0.0
     if table == "a":
@@ -236,6 +253,8 @@ class Picture:
         self._columns = icon.columns
         self.frames = icon.frames
         self.width, self.height = width // icon.columns, height // icon.rows
+        if max(self.width, self.height) > MAX_FRAME:
+            raise dds_texture.DdsError("a frame too large to decode while the page waits")
         if (self.width < 1 or self.height < 1 or x < 0 or y < 0
                 or x + width > self._texture.width or y + height > self._texture.height):
             raise dds_texture.DdsError("frames of no size, or past the picture's edge")

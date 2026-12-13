@@ -291,3 +291,37 @@ def test_an_update_of_the_addon_changes_its_stamp(tmp_path):
     assert before and before == book_of.stamp(folder)
     install(tmp_path, {"@a": SQUARE}, version="2026-12-13 b")
     assert book_of.stamp(folder) != before
+
+
+# ------------------------------------------- from the review of PR #392 --
+
+def test_an_update_seen_half_written_is_read_again_when_it_is_whole(tmp_path):
+    folder = install(tmp_path, still={"@a": sheet([RED], 1)})
+    tables = folder / "icons" / "misc.lua"
+    whole = tables.read_bytes()
+    tables.unlink()
+    early = book_of.stamp(folder)
+    assert not book_of.read_book(folder)
+    tables.write_bytes(whole)
+    assert book_of.stamp(folder) != early
+    assert book_of.read_book(folder).icon("@a")
+    assert book_of.stamp(folder) == book_of.stamp(folder)
+
+
+def test_a_frame_too_large_to_decode_in_a_blink_is_no_icon(tmp_path):
+    side = book_of.MAX_FRAME
+    folder = install(tmp_path, still={"@fits": header(side, side, b"DXT1") + bytes(side * side // 2),
+                                      "@huge": header(side + 4, 4, b"DXT1") + bytes((side + 4) * 2)})
+    book = book_of.read_book(folder)
+    assert book_of.read_picture(book, book.icon("@fits")).width == side
+    assert book_of.read_picture(book, book.icon("@huge")) is None
+
+
+def test_a_number_past_any_float_is_a_line_skipped(tmp_path):
+    endless = "9" * 400
+    path = '"LibCustomIcons/icons/misc/s0.dds"'
+    folder = install(tmp_path, still={"@a": sheet([RED], 1)},
+                     lines=[f'a["@b"] = {{{path}, {endless}, 1, 10}}',
+                            f's["@c"] = {{{path}, 0, {endless}, 0, 4, 4, 4}}'])
+    book = book_of.read_book(folder)
+    assert book.icon("@a") and not book.icon("@b") and not book.icon("@c")

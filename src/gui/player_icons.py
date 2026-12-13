@@ -51,6 +51,7 @@ from __future__ import annotations
 import re
 import time
 from collections import OrderedDict
+from functools import lru_cache
 from typing import NamedTuple
 
 from PySide6.QtCore import QRectF, QStandardPaths, Qt
@@ -222,6 +223,12 @@ def _picture(icon: Icon):
 
 
 def _raw(icon: Icon, number: int) -> QImage:
+    """Frame *number* as its file has it, at its own size."""
+    return _decoded(_generation, icon, number)
+
+
+@lru_cache(maxsize=4)  # a first drawing asks for one frame three times
+def _decoded(_generation: int, icon: Icon, number: int) -> QImage:
     width, height, pixels = _picture(icon).frame(number)
     # copy(): the QImage would read the bytes after they are gone
     return QImage(pixels, width, height, 4 * width, QImage.Format_RGBA8888).copy()

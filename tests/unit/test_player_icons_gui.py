@@ -111,6 +111,20 @@ class TestThePicture(Icons, unittest.TestCase):
         self.assertEqual(image.pixelColor(15, 15).name(), "#ff0000")
         self.assertEqual(image.pixelColor(15, 3).alpha(), 0)
 
+    def test_a_still_surface_shows_a_frame_of_the_moving_one(self):
+        """The positions table is the key to the canvas: one picture on both."""
+        icons = self.use(still={"@me": solid(RED)}, moving={"@me": moving(GREEN, BLUE)})
+        face = icons.face("@me", None, 16, False)._replace(moves=False)
+        self.assertEqual(icons.image(face).pixelColor(8, 8).name(), "#00ff00")
+
+    def test_a_first_drawing_decodes_a_frame_once(self):
+        import player_icon_book
+        icons = self.use(still={"@me": plain(8, 8, lambda x, y: RED if x < 4 else CLEAR)})
+        with mock.patch.object(player_icon_book.Picture, "frame", autospec=True,
+                               side_effect=player_icon_book.Picture.frame) as decoded:
+            icons.image(icons.face("@me", None, 16, False))
+        self.assertEqual(decoded.call_count, 1)
+
     def test_a_picture_the_page_would_swallow_has_a_plate(self):
         def ring(colour):
             return plain(8, 8, lambda x, y: colour if 2 <= x < 6 and 2 <= y < 6 else CLEAR)
@@ -485,6 +499,15 @@ class TestTheWindows(Icons, PlayerWindowTestCase):
         self._with(win)
         self.assertEqual(win.fight_view._faces, {})
         win._on_monitoring_started(str(self.addons.parent / "Logs" / "Encounter.log"))
+        self.assertEqual(len(win.fight_view._faces), 1)
+
+    def test_the_folder_beside_a_log_still_to_come_is_found(self):
+        self.use(still={"@me": solid(RED)})
+        win = self._window(_entry())
+        win.config.set("log_path", None)
+        win._log_path = None
+        self._with(win)
+        win._on_waiting_for_log(str(self.addons.parent / "Logs" / "Encounter.log"))
         self.assertEqual(len(win.fight_view._faces), 1)
 
 
