@@ -7,6 +7,7 @@ Runs headless via QT_QPA_PLATFORM=offscreen; skipped if PySide6 is missing.
 import json
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -654,7 +655,7 @@ class TestMainWindowStates(GuiTestCase):
                 with patch.object(win.update_poller, 'download',
                                   return_value=True) as download:
                     win.update_button.click()
-                download.assert_called_once_with(info.installer_url, info.installer_name)
+                download.assert_called_once_with(info)
                 self.assertEqual(win.update_button.text(), 'Downloading 9.9.9…')
                 self.assertFalse(win.update_button.isEnabled())
                 # The installer lands: it is started and the app closes
@@ -684,6 +685,39 @@ class TestMainWindowStates(GuiTestCase):
                     win.update_button.click()
                 self.assertEqual(win.update_button.text(), 'Update to 9.9.9')
                 self.assertIn('try again', win.statusBar().currentMessage())
+        finally:
+            win.close()
+
+    def test_a_damaged_update_is_not_run_and_the_app_stays_open(self):
+        """Issue #387, from the click to the status bar: the file that
+        arrives is not the one GitHub named, so no installer starts, the
+        window stays and the button is there to try again."""
+        from dataclasses import replace
+        from unittest.mock import patch
+        win = self._window()
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                src = Path(td) / 'half.exe'
+                src.write_bytes(b'half an install')
+                info = replace(self._update_info(), installer_url=src.as_uri(),
+                               installer_name='esolog-test-gui-damaged.exe',
+                               installer_size=30, installer_sha256='0' * 64)
+                with patch('gui.main_window.HAS_INSTALLER', True), \
+                     self._no_dialogs(), \
+                     patch('subprocess.Popen') as popen, \
+                     patch.object(win, 'close') as close:
+                    win._on_update_available(info)
+                    win.update_button.click()
+                    self.assertFalse(win.update_button.isEnabled())
+                    deadline = time.time() + 5
+                    while not win.update_button.isEnabled() and time.time() < deadline:
+                        _app.processEvents()
+                        time.sleep(0.01)
+                popen.assert_not_called()
+                close.assert_not_called()
+            self.assertEqual(win.update_button.text(), 'Update to 9.9.9')
+            self.assertTrue(win.update_button.isEnabled())
+            self.assertIn('Update download was damaged', win.statusBar().currentMessage())
         finally:
             win.close()
 
