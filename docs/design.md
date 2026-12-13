@@ -1779,7 +1779,7 @@ which needs its count in perfected pieces, so it keeps them
 
 ### set_entries
 
-*[src/gui/fight_render.py:1579](../src/gui/fight_render.py#L1579)*
+*[src/gui/fight_render.py:1588](../src/gui/fight_render.py#L1588)*
 
 Design: Perfected and normal pieces on the gear line. The log gives
 a perfected set and its normal version two set ids and two names, but
@@ -2039,7 +2039,7 @@ Chance". The bundled file keeps UESP's text as it came.
 
 ### set_hovers
 
-*[src/gui/fight_render.py:1677](../src/gui/fight_render.py#L1677)*
+*[src/gui/fight_render.py:1686](../src/gui/fight_render.py#L1686)*
 
 Design: A set link's hover. What each set link of one player
 carries, by the set's name as the link shows it (a set worn in both
@@ -2064,7 +2064,7 @@ finding's set link, so all three show the same hover (issue #79).
 
 ### FightView._show_key_tip
 
-*[src/gui/fight_view.py:416](../src/gui/fight_view.py#L416)*
+*[src/gui/fight_view.py:450](../src/gui/fight_view.py#L450)*
 
 Design: Hover text from the keyboard. A link's hover text was the
 mouse's alone: Qt reports a hovered link (highlighted) and nothing
@@ -3767,7 +3767,7 @@ it has to have been hit.
 
 ### AppConfig.reload
 
-*[src/app_config.py:145](../src/app_config.py#L145)*
+*[src/app_config.py:155](../src/app_config.py#L155)*
 
 Read the file over DEFAULTS. A rules text saved before the uptime
 line's group buffs and taunt became rules (tracking.version absent,
@@ -4373,24 +4373,25 @@ text colour, so it follows the theme and keeps the text's contrast; it is
 worked out again, with the header's bold font, whenever the palette or the
 font changes (a theme switch, a new text size).
 
-The (i) on a fight row (issue #147): hovering it shows who in that fight
+A fight row's hovers (issues #147 and #375): the (i) shows who in that fight
 has a possible build issue and what (fight_render.fight_issues_tooltip),
 so a session's flagged fights can be read without selecting each one and
-looking for the marks on the pane's rows. The row is plain text, so the
-mark has no anchor of its own: viewportEvent takes the ToolTip event and
-works out where the mark is drawn (issues_mark_rect), the way the style
-lays the row out: the style's text rectangle, the margin every style keeps
-inside it, then the width of the text before the mark. The text rectangle
-matters: Windows 11's style starts it 6 px in, leaving room for its
-selection bar, where Fusion and windowsvista start at the row's edge
-(measured 2026-10-31 on all three and offscreen, the mark's first painted
-column within a pixel of the computed one). The pointer gets MARK_SLACK
-pixels either side, and the tooltip closes once it leaves that band. The
-rest of a row shows no tooltip, as before. The text is built at hover
+looking for the marks on the pane's rows. The time, the dps, and a name or
+a verdict cut short to its slot have a hover too (gui.fight_columns). A row
+is drawn, with no anchors of its own: viewportEvent takes the ToolTip event
+and looks for the slot under the pointer (cells). The slots start where the
+style starts a row's text: the style's text rectangle and the margin every
+style keeps inside it. The text rectangle matters: Windows 11's style starts
+it 6 px in, leaving room for its selection bar, where Fusion and
+windowsvista start at the row's edge (measured 2026-10-31 on all three and
+offscreen). The pointer gets MARK_SLACK pixels either side of a slot, and
+the tooltip closes once it leaves that band. The rest of a row shows no
+tooltip. The (i)'s text is built at hover
 time from the hovered row's own fight, usually not the one on screen,
 with the window's Hide names switch (hide_names), so it follows the switch
-without a rebuild. A screen reader hears the mark as the
-row's description (fight_render.issues_description), which names nobody.
+without a rebuild. A screen reader hears the mark, and the number of deaths,
+as the row's description (fight_columns.fight_description), which names
+nobody.
 
 Kill or wipe (issues #168 and #169, pull_outcome): a boss fight's row
 carries its verdict after the boss ('Wipe 62%'), including what only the
@@ -4464,17 +4465,22 @@ click may be on its way: the list goes on once the pointer has left it. A
 list at its foot stays there when it is resized, which would otherwise
 leave its end out of view, and the next result after it.
 
-A fight row's look (issues #253 and #255): the style draws a row in one
-colour and weight, so the delegate draws a fight's itself (_paint_fight),
-part by part (fight_render.summary_line_parts): the boss's name strongest,
-the outcome bold and a kill or a wipe in a colour of its own beside its
-word, the figures and the time muted. The item's text is still the whole
-line with the full date, for the search, the copy and a screen reader. The
-date is in the block's header, once, and a row draws its time alone, unless
-the block runs past midnight: then every row draws its own date and the
-header gives the first and the last. A row is as wide as what is drawn, not
-as its text, which gave a 330 px list 78 px of sideways scroll where 18 px
-of a row were out of view.
+A fight row's look (issues #253, #255 and #375): the style draws a row as
+one line in one colour and weight, so the delegate draws a fight's itself
+(_paint_fight), in columns that line up down the list (gui.fight_columns has
+the design): a boss's name strongest, the verdict bold and a kill or a wipe
+in a colour of its own beside its word, the time, the length and a trash
+fight muted. The item's text is still the whole line, the name first and
+the full date last, for typing a name's first letters and a screen reader.
+The date is in the block's header, once, with the first and the last for a
+block that runs past midnight; a row draws its time alone, and its hover has
+the date.
+
+A fight row asks for the least width its columns need, and a run or a result
+row for none: the style cuts such a row with "…" and its hover has the whole
+line. So the list scrolls sideways only when it is narrower than the columns
+or than a header. A run row of 70 characters gave a list of any usual width
+a sideways scroll bar before.
 
 The selected fight has a bar at its left edge and an outline in the link
 colour over a light tint, whether or not the list has the focus. Windows
@@ -4494,6 +4500,61 @@ header twice; a click, the hand and the hover line are the header's own
 (_inert_at). Qt, bringing a row into view, does not know the header covers
 the list's top, and the Up key into the block above left the selected fight
 wholly under it, so the list scrolls on by as much (scrollTo).
+
+### src/gui/fight_columns.py
+
+*[src/gui/fight_columns.py:1](../src/gui/fight_columns.py#L1)*
+
+The fight list's columns (issue #375): what a fight row says in each, how
+wide each is, and what its hover adds.
+
+A fight row was one sentence, 'Yandir the Butcher · Wipe 37% · 2:25 ·
+546.8k gdps · 19:07:01', so nothing lined up from row to row and no figure
+could be read down the list. It is now seven slots: the time, the name, the
+verdict, the (i), the deaths, the length and the group dps. The rows stay
+rows of the one list (gui.fight_list) and its delegate draws the slots: a
+table would have brought labels and columns to drag, but also two strips
+pinned at its top, spans for the header, run, result and banner rows, Left
+and Right between cells, and a screen reader that reads cell by cell.
+
+Each slot but the name's is as wide as its widest usual value in the list's
+font (TEMPLATES), so no column moves when a 1.71M comes in, and the name has
+the rest. The digits of Segoe UI are one width in its regular weight and
+not in its semibold, so the figures are regular. Under NAME_FLOOR of room
+for the name the length gives way, for the whole list at once so the rest
+still lines up; it is in the time's hover. In the Windows 11 look at 100%
+text the name has 107 px in the default window's 360 px list, where the
+boss's name is whole in four of five of 2,733 boss fights, and in all of
+them from 432 px. Narrower than the columns without the length, about
+315 px, or at large text, the list scrolls sideways. Qt then makes every
+row as wide as the widest, so the slots are placed from the row's left edge
+and the viewport's width, never from the row's right edge.
+
+What is wider than its slot is written shorter, with the whole in the
+slot's hover: 'Lost sight 31%, group went on' is 168 px where 'Wipe 100%' is
+63, so the slot has the word and the percentage, 'Lost 31%'; 'Wipe 0.04%'
+is 66 px, so a boss's last percent has one decimal there and is never
+written as none; '100:00' is 33 px where '88:88' is 27 and ran into the
+deaths, so a length from 100 minutes is '1h40'. Deaths of three digits take
+the space before them: the most in one of 2,652 indexed boss fights is 93.
+A kill of one twin with the other last seen alive (pull_outcome.
+killed_alone), 'Kill (Zilyesset)' in full, was most likely a wipe, so it is
+'Kill?' and not in a kill's colour: nothing on a plain 'Kill' would say that
+its hover has a doubt. A name that is cut ends in '…' and has a hover then, and
+only then. The time is the hour and the minute, also in a block that runs
+past midnight: its header has the dates and the hover has the fight's, with
+its start and end to the second. The end is the start and the length;
+the entry's ended_at is when the app built it, which in a review is when
+the log was replayed.
+
+Most rows are trash: 77 of 103 in five logs replayed for the issue, 36 of
+42 in an Infinite Archive run. A row without a pull record (pull_outcome,
+which takes a unit the game flags as a boss) is drawn quiet and in regular
+weight, a boss's name semibold in the text's colour. The deaths are in the
+text's colour on both, so that a trash fight that killed people is not
+buried, and an empty slot says that nobody died. A screen reader hears the
+count in the row's description (fight_description); the row's text has the
+skull alone.
 
 ## Instance art: a trial's or an arena's painting on its header and its tab
 
@@ -4681,6 +4742,172 @@ What was found for a file stands until the list is built or laid out anew
 drawn over the one under it.
 - With Instance art and score banners off, or the system set to high
   contrast: one switch for the pictures in the list (instance_art.enabled).
+
+## Players' own icons, from the LibCustomIcons addon
+
+### src/gui/player_icons.py
+
+*[src/gui/player_icons.py:1](../src/gui/player_icons.py#L1)*
+
+The players' custom icons (player_icon_book) as the app draws them: whose
+icon may be shown, and its picture at a size, on a theme, at a moment.
+
+Design: Whose face it is (issue #384). The raid addons put a player's own
+picture over their character's head in the game, and people know their group
+by it. The app shows it where a reader looks for one player among many: the
+fight table, the Instance tab's players, the positions window's canvas and
+table, and the player window's header. Not in sentences, chips, hover texts
+or copies, nor beside abilities, where a face reads as one more ability.
+
+Every surface asks one gate, icon_for, and lays itself out by its answer
+alone. A column, a gap or a timer that came from anything else would tell a
+reader which of the hidden names have an icon, and an icon names its player
+as surely as the name does: there is none for a name Hide names hides, and
+the page of a hidden group is the page of a group without icons. No icon,
+too, for an anonymous player or a companion (they have no handle), with the
+setting off, in the system's high contrast, as for the instance art, or when
+the file cannot be read.
+
+The pictures are whatever their players made: photographs, white line
+drawings, black ones. They are drawn smooth, with their own proportions, with
+no frame, shadow or tint that could read as a status. One made for the
+game's dark world can vanish on a white page, so a picture that is not
+opaque, of which under a tenth of the square stands out from the page
+(CONTRAST) and more would from the other theme's colour, gets a small square
+of that colour behind it. At the 3:1 of a control's outline one icon in eight
+had one, most of them plain to see without and the square louder than the
+picture; at 1.6:1 it is 1.5% on the light page and 3.5% on the dark, the ones
+that do vanish (1,500 of the icons, looked at both ways at 20 px). The muted
+form, grey and at two thirds strength, is a player who has left the fight
+and, on the canvas, one who is dead or lost; it never moves. (At half
+strength a 16 px one could not be found on the dark canvas.)
+
+A moving icon plays by the clock, not by a count of ticks, so one player's
+icon is at the same frame everywhere and a slow machine skips frames instead
+of slowing down. Where icons keep still it is at its resting frame: the first
+of its first ten with a quarter of its pixels to be seen, since some fade in
+from nothing.
+
+A page asks for an icon by an address, picon:<n>, whose number is given out
+once a run to each icon, size, theme and form. A page's own count would not
+do: Qt keeps a picture a page was given (QTextDocument.addResource, which the
+movement uses) when the next page is set, so picon:1 there would be the last
+page's player, after Hide names was switched on too. The number says nothing
+of the player.
+
+### src/player_icon_book.py
+
+*[src/player_icon_book.py:1](../src/player_icon_book.py#L1)*
+
+The players' custom icons of the LibCustomIcons addon, read from the copy
+the user has installed: whose icon is which file, and a file's frames.
+
+Design: Players' own icons. LibCustomIcons, by m00nyONE and seadotarley
+(Artistic License 2.0), is the library the raid addons take a player's
+custom icon from: a table from @handle to a small picture. The pictures are
+the players' own, so the app bundles none, copies none and fetches none. It
+shows what is on the user's disk, and with no addon there are no icons.
+
+The tables are Lua files the addon's manifest lists, and no Lua is run. In
+the version of 2026-11-30 every one of their 5,810 entries is one line in
+one of three shapes, matched as text:
+
+```
+    s["@handle"] = "LibCustomIcons/icons/<folder>/<file>.dds"
+    a["@handle"] = {"LibCustomIcons/icons/<folder>/<file>.dds", 7, 7, 20}
+    s["@handle"] = s["@other"]
+```
+
+s is the still icons, a the moving ones: the sheet's columns and rows of
+frames, read left to right and top to bottom, and the frames a second. A
+later line replaces an earlier one, as it does in the game. The addon's own
+reader (api.lua) also takes an entry cut out of a shared picture, its left,
+right, top and bottom and the picture's width and height after the rest;
+this version has none and a note in it says they are coming, so those are
+read too. A line of any other shape is skipped.
+
+A handle is looked up exactly, as the addon does: 9 of the handles differ
+from another's by case alone. 409 players have both kinds of icon
+(IconBook.icon has the rule). An icon that is the game's own art (9
+entries, /esoui/...) is none here: the app has no such files.
+
+Every file is another person's, so a path must stay inside the addon's
+folder, a file is at most MAX_FILE long, and what cannot be read is no icon
+and never an error.
+
+### src/addon_folder.py
+
+*[src/addon_folder.py:1](../src/addon_folder.py#L1)*
+
+Where the game's addons are: the AddOns folder of the install the log in use
+belongs to, and an addon in it. Read only: nothing here writes to it.
+
+Design: Which AddOns folder is the current one. A machine can hold several.
+The maintainer's had three on 2026-12-14: the real one under
+OneDrive\Documents, one with a single addon left under Documents from
+before Windows moved that folder to OneDrive, and an empty one of the test
+server. The log says which is right, since the game writes Encounter.log to
+<user folder>\live\Logs and loads addons from <user folder>\live\AddOns
+beside it. So the folders are tried in this order (candidates):
+
+1. the one chosen in Settings, and then no other: a choice that holds no
+   addon is said to hold none, never quietly passed over;
+2. the one beside the live log's folder, whether that log was configured or
+   found. It holds under Wine and Proton too, with no list of paths. A log
+   open for review says nothing: a split can be in any folder;
+3. live\AddOns under the Documents folder the system reports (the caller's:
+   gui.player_icons asks Qt), for a log kept somewhere else.
+
+The first that holds the addon is taken, else the first there is, so that
+Settings can say where it looked.
+
+Which folder in it is the addon: the one of the addon's name that has a
+manifest of that name in it, <Name>\<Name>.addon or .txt. The game loads
+no other: since API version 100021 only a manifest named after its folder
+is one. The name is the test and the version is not. That folder on the
+maintainer's machine had four older copies beside it, LibCustomIcons-bak
+and the like, each with a LibCustomIcons.addon inside, and one is stamped
+AddOnVersion 99999999. A copy of a library inside another addon's folder is
+not looked for; none was found there.
+
+### src/dds_texture.py
+
+*[src/dds_texture.py:1](../src/dds_texture.py#L1)*
+
+A reader for the game's .dds textures: the few kinds an addon's icons use.
+
+Design: Reading .dds textures. An addon ships its pictures as DirectDraw
+surfaces, and nothing the app ships can open one: Qt as it is bundled
+(6.12.1) has no dds among its image formats, and Pillow, which the icon
+scripts convert the game's own art with, is a build-time package. Shipping Pillow for this would put a package that closed 41
+advisories in one release (13.0.0, 2026-10-16) between the app and files
+other people wrote, so the app reads them itself: four kinds cover all
+5,668 pictures LibCustomIcons 2026-11-30 refers to (DXT5 88%, DXT1 11%,
+DXT3 and 32-bit uncompressed the rest).
+
+A DXT texture is a grid of 4x4 pixel blocks, each decodable alone, so
+decode() takes a rectangle and reads the blocks under it and no others.
+That is what makes plain Python fast enough. An icon is 64 blocks, under a
+millisecond; an animation is one sheet of up to 222 such frames, 852 KB at
+the largest, which took over a second whole, and is decoded a frame at a
+time as it plays.
+
+The files are other people's, so every size is checked before it is used:
+the header's own sizes, a side of MAX_SIDE at most, and data enough for the
+picture the header promises. Anything else is a DdsError, which the caller
+draws as no picture.
+
+### FightView._icons_step
+
+*[src/gui/fight_view.py:1038](../src/gui/fight_view.py#L1038)*
+
+Design: Players' icons move on a page. As the taunt marks do
+(_pulse_step): each moving icon whose frame is not the one last
+drawn is given to the document again and painted, with no layout.
+The icons are one column, so that strip is all that is painted,
+and nothing is while no frame changed or the window is
+minimised. Three moving icons in a table of twelve cost about 1%
+of a core while the page is on screen (0.3 to 0.9 ms a step).
 
 ## Kill or wipe, time dead, and a boss's pulls in a row
 
@@ -5356,7 +5583,7 @@ the engine's rows (damage_kinds) stay one per id.
 
 ### healing_token_parts
 
-*[src/gui/fight_render.py:1103](../src/gui/fight_render.py#L1103)*
+*[src/gui/fight_render.py:1122](../src/gui/fight_render.py#L1122)*
 
 ('4.1k', '46%'), the healing done a second of the fight and the
 share of the group's, for a row that shows the healing token: a player
@@ -5800,7 +6027,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1810](../src/gui/main_window.py#L1810)*
+*[src/gui/main_window.py:1845](../src/gui/main_window.py#L1845)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -6618,7 +6845,7 @@ began; none in that folder did (the latest ended at 23:46).
 
 ### split_lines_html
 
-*[src/gui/fight_render.py:240](../src/gui/fight_render.py#L240)*
+*[src/gui/fight_render.py:241](../src/gui/fight_render.py#L241)*
 
 Design: the split logs beside a run (issue #194). The result strip
 of the fight that completed a run, and the Instance tab under its
@@ -6667,7 +6894,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1424](../src/gui/main_window.py#L1424)*
+*[src/gui/main_window.py:1453](../src/gui/main_window.py#L1453)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -6726,13 +6953,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3524](../src/gui/main_window.py#L3524)*
+*[src/gui/main_window.py:3567](../src/gui/main_window.py#L3567)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1244](../src/gui/main_window.py#L1244)*
+*[src/gui/main_window.py:1270](../src/gui/main_window.py#L1270)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -6778,13 +7005,13 @@ lacks.
 
 ### Steps after the page is laid out
 
-*[src/gui/fight_view.py:205](../src/gui/fight_view.py#L205)*
+*[src/gui/fight_view.py:215](../src/gui/fight_view.py#L215)*
 
 restore_scroll and open_at_anchor put the page where it should be now, and again in a step on the next pass of the event loop. Qt lays a page out in parts, the first in setHtml and the rest on its timer ticks after that step, and until it is done the bar's range is an estimate from the part laid out, short of the page's or past it. A scroll put back stops at the estimate, so a build window redrawn at or near its end landed up to 92 px short of where it was (97 of 940 redraws of real build pages, issue #196). So the place is held for HOLD_MS: each change of the bar's range puts the page there again, until it gets there, and the reader moving the page, with the wheel, a key, the bar, Tab or the in-fight search, ends the hold at once, so the page is never taken back from under them (release_place). The step runs on a single-shot timer the view owns, connected to the view's own method: deleted with the view, the timer never fires at a dead one, and the connection keeps nothing alive. The forms used before, QTimer.singleShot(0, ...) with a bound method (restore_scroll) or with a lambda holding the window (the build window's anchor scroll), raised "Internal C++ object already deleted" when the view was deleted first, and kept the view's Python wrapper, and the lambda the window's too, alive until then; QTimer.singleShot(0, view, method) does not raise but keeps the method, and so the wrapper, alive (all probed on PySide6 6.12.0). A new page drops the step and the hold of the one it replaces. A redraw of the page while the step is to run or the place is held, a second fight update in the same pass say, puts the page where they were to put it, not where its bar is meanwhile (keeping_place).
 
 ### FightView.keeping_place
 
-*[src/gui/fight_view.py:489](../src/gui/fight_view.py#L489)*
+*[src/gui/fight_view.py:523](../src/gui/fight_view.py#L523)*
 
 Redraw the page the reader is looking at inside the with block,
 and put it back where it was: at the bar's position, or, while the
@@ -7424,6 +7651,17 @@ at 200% with a tighter rule). Badges and labels keep off the players,
 bosses, notes and other badges where the canvas has room (_avoid), and
 cover least where it has none; a boss's name is never hidden.
 
+A player with an icon of their own (gui.player_icons, issue #384) has it
+above their mark, as the raid addons draw it over a character's head: as
+wide as the body, below the mark only where the top of the canvas would cut
+it. The mark itself is untouched, since its number is the key to the table.
+The icon is under everything but the grid and nothing keeps off it, so no
+label or badge moves for it, and a click finds it after every mark. At 20 px
+instead of 16 the faces competed with the marks, and one lying between two
+players read as the wrong one's more easily. A piled player's badge has none:
+a second row made it half as tall again. Icons move only while the fight
+plays, on the frames that play it.
+
 Meaning rides on shape, number, arc length and stroke, never on colour
 alone, and every mark is in neutral ink. The role hexes are the very
 hexes of health 'good', heal, health 'critical', damage and shield
@@ -7650,7 +7888,7 @@ the window.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2768](../src/gui/main_window.py#L2768)*
+*[src/gui/main_window.py:2804](../src/gui/main_window.py#L2804)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -7813,6 +8051,26 @@ read any such tag as a version. Neither channel offers a version lower
 than the one running, so someone who leaves Beta keeps the version they
 have until a Stable release passes it.
 
+A download is checked before anything runs it (issue #387). GitHub's reply
+gives each file's ``size`` and a SHA-256 of it (``digest``; all 290 files of
+the 99 releases up to 0.58.0 have both), so the check costs no request. It
+is needed because a connection lost on the way raises nothing: ``read(n)``
+on the reply returns what came and then an empty chunk, the same as at the
+end of a whole file (tried on Python 3.13.17 and 3.14.10 with a server that
+sent 500,000 of the 1,000,000 bytes it announced). Up to 0.58.0 the app
+started that half file as the installer and closed. The checksum is taken
+from the file on disk once it is closed, not from the chunks as they arrive:
+it is the file that will be run, and reading 52 MB back took 30 ms.
+
+The check finds a file damaged on its way here, not one tampered with at its
+source: the checksum comes from the same release as the file, so whoever can
+replace one can replace the other. Only a signed installer would show that,
+and ours is not signed. So a reply without a checksum still lets the update
+through when its size is right (the maintainer's decision of 2026-12-14).
+Refusing would end one-click updates for every installed copy should GitHub
+ever drop the field, and the checksum was no defence against a tampered
+release to begin with.
+
 ### src/gui/update_poller.py
 
 *[src/gui/update_poller.py:1](../src/gui/update_poller.py#L1)*
@@ -7840,10 +8098,34 @@ The thread calls update_check functions only, creates no Qt object and
 holds no widget, and hands its result back through a signal carrying plain
 data, which Qt queues to this object's thread, the UI thread (see
 engine_worker.py and the 0.6.x settings crash for why a Qt object must
-never be freed off the UI thread). One check or download runs at a time; a
-tick during one is skipped. A result that arrives after stop() is dropped
-(the generation counter), so a closing window never hears from a late
-thread.
+never be freed off the UI thread). One check or download runs at a time, and
+a tick during one is skipped; only while a download that was given up
+(below) is ending do the checks go on beside it. A check's result that
+arrives after stop() is dropped (the generation counter), so a closing
+window never hears from a late thread.
+
+A download takes the whole offer, not an address and a name, so it cannot
+be started without the size and the checksum GitHub gave for the file.
+update_ready is sent only for a file that matched them, since the window
+runs what it names. For any other it sends update_failed, and the app stays
+open on its old version (issue #387; update_check has the reasons).
+
+A download has a record of its own (_Download), apart from the checks'
+generation, and ends in one of two ways: its thread reports, or the user
+takes back what it was for and give_up_download() marks it. Skipping the
+version, turning the checks off and changing the channel take it back; a
+Settings save that only restarts the checks does not. A download given up
+hides its bar at once, stops at its next 256 KB and deletes its file, and
+its report starts nothing. The record stays until that report, and no other
+download starts before it, because both would write the same path. At 1 MB/s
+that is a quarter of a second, at 4 KB/s a minute: the 10-second timeout is
+for each read from the socket, not for the 256 KB. When the app itself
+closes, the process can end before the thread does, and the part file then
+stays in the temp folder, where the next download of that version writes
+over it. Up to 0.58.0 start() and stop() forgot the thread instead, and
+skipping told the poller nothing (issue #389): a version skipped while it
+downloaded was installed all the same and the app closed, the bar stayed on
+screen, and a second download could write over the first.
 
 start() clears the ETag so its first request is a full one: Settings saved
 with the check on also clears a skipped version, and a 304 would otherwise
@@ -8226,16 +8508,22 @@ fight view steps through to make a taunt mark pulse (issue #12).
 
 ### FightView._pulse_step
 
-*[src/gui/fight_view.py:897](../src/gui/fight_view.py#L897)*
+*[src/gui/fight_view.py:944](../src/gui/fight_view.py#L944)*
 
 Design: Taunt marks pulse. A QTextBrowser page cannot animate, but
 the document asks for an image's resource each time it paints, and
 one set with addResource is taken before loadResource is asked. So
-every ringed icon the page has loaded is redrawn at the next phase
+every ringed icon of the page is redrawn at the next phase
 of the glow (IconCache keeps PULSE_STEPS images per ring colour) and
-the viewport repainted: a few small images and a repaint every
-PULSE_INTERVAL_MS, no layout, so the page never moves. The timer
-runs only while the page holds a ringed icon and the view is shown.
+painted: a few small images every PULSE_INTERVAL_MS, no layout, so
+the page never moves. The timer runs only while the page holds a
+ringed icon and the view is shown.
+
+The document keeps an image set with addResource when its page is
+replaced, and so does not ask loadResource for it again. The rings
+are therefore read off each page's HTML (setHtml): noted as they were
+loaded, they stopped pulsing at the first redraw of the page, and a
+live fight is redrawn all the time.
 
 ## Hidden names: the stand-in behind the blur
 
@@ -8367,7 +8655,7 @@ a strip left behind.
 
 ### FightView._show_hover_cue
 
-*[src/gui/fight_view.py:756](../src/gui/fight_view.py#L756)*
+*[src/gui/fight_view.py:790](../src/gui/fight_view.py#L790)*
 
 Design: the hover cue. Underline the hovered player name or dps
 figure in the link color; any other target, or none, clears the cue.
