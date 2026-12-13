@@ -109,6 +109,17 @@ at 200% with a tighter rule). Badges and labels keep off the players,
 bosses, notes and other badges where the canvas has room (_avoid), and
 cover least where it has none; a boss's name is never hidden.
 
+A player with an icon of their own (gui.player_icons, issue #384) has it
+above their mark, as the raid addons draw it over a character's head: as
+wide as the body, below the mark only where the top of the canvas would cut
+it. The mark itself is untouched, since its number is the key to the table.
+The icon is under everything but the grid and nothing keeps off it, so no
+label or badge moves for it, and a click finds it after every mark. At 20 px
+instead of 16 the faces competed with the marks, and one lying between two
+players read as the wrong one's more easily. A piled player's badge has none:
+a second row made it half as tall again. Icons move only while the fight
+plays, on the frames that play it.
+
 Meaning rides on shape, number, arc length and stroke, never on colour
 alone, and every mark is in neutral ink. The role hexes are the very
 hexes of health 'good', heal, health 'critical', damage and shield
@@ -194,6 +205,7 @@ from PySide6.QtWidgets import QSizePolicy, QSlider, QToolTip, QWidget
 
 from fight_locator import BOSS, COMPANION, ENEMY, GROUP, OTHER, PET, PLAYER, SELF
 from fight_reread import on_map
+from gui import player_icons
 from gui import positions_trails as trails
 from gui.death_render import _THEMES as _RECAP_THEMES
 from gui.fight_render import _theme as _pane_theme
@@ -257,6 +269,8 @@ NOSE_GAP_PX = 4.5
 NOSE_LENGTH_PX = 5
 NOSE_HALF_PX = 3.2
 SELECT_GAP_PX = 9      # the selection ring's radius past the body
+ICON_GAP_PX = 11       # the player's icon's nearest edge past the body: clear of that ring
+ICON_RADII = 2         # its side, in the body's radii: as wide as the body
 NUMBER_SCALE = 0.78    # the number's size against the application font
 BOSS_SCALE = 1.55      # a boss's hexagon against a player's body
 ADD_SCALE = 0.52
@@ -1072,6 +1086,7 @@ class PositionsCanvas(QWidget):
         self._keys: dict = {}      # unit key -> track, for the trails' TrailSet
         self._strokes = (None, [])  # (what they were worked out for, trail_strokes)
         self._followed: dict = {}  # unit key -> positions_ticks.Follow: the ticked units (#302)
+        self._moving = False       # whether the players' icons move: while the fight plays
         self._overlay = None       # the view's buttons, in the bottom right corner
         self.setFocusPolicy(Qt.NoFocus)
         # Every paint fills the whole canvas first, so the window, the
@@ -1090,6 +1105,11 @@ class PositionsCanvas(QWidget):
         if names is not None:
             self._names = names
         self.update()
+
+    def set_moving(self, on: bool) -> None:
+        """Whether the players' icons move: while the fight plays, whose
+        frames paint them (see the module)."""
+        self._moving = bool(on)
 
     def set_message(self, text: str) -> None:
         """Words in place of the moment ('Reading the fight's lines…')."""
@@ -1556,7 +1576,37 @@ class PositionsCanvas(QWidget):
         for item in reversed(singles):
             if hits(item, item.point):
                 return item
+        # A player's icon is theirs too, where no mark is
+        for item, _face, box in reversed(self.icon_boxes(singles)):
+            if box.contains(point):
+                return item
         return None
+
+    def icon_boxes(self, singles=None) -> list:
+        """(Placed, player_icons.Face, its square) for each numbered player
+        drawn on their own who has an icon to show (see the module)."""
+        if singles is None:
+            singles = self.layout()[0]
+        r = self.radius()
+        side, gap = ICON_RADII * r, r + scaled_px(ICON_GAP_PX)
+        out = []
+        for item in singles:
+            if item.unit.mark != MARK_PLAYER:
+                continue
+            face = player_icons.face(item.unit.name, self._names, round(side), self.dark(),
+                                     muted=item.unit.look in (DEAD, LOST))
+            if face is None:
+                continue
+            x, y = item.point.x() - side / 2, item.point.y() - gap - side
+            if y < 0:
+                y = item.point.y() + gap
+            out.append((item, face, QRectF(round(x), round(y), side, side)))
+        return out
+
+    def _paint_icons(self, painter, singles) -> None:
+        for _item, face, box in self.icon_boxes(singles):
+            painter.drawImage(box.topLeft(), player_icons.image(
+                face if self._moving else face._replace(moves=False), self.devicePixelRatioF()))
 
     def point_of(self, key: str) -> QPointF | None:
         """Where the unit *key* is drawn (in its pile's badge when piled),
@@ -1683,11 +1733,14 @@ class PositionsCanvas(QWidget):
         at = self.transform()
         if at is not None:
             self._paint_grid(painter, colours, *at)
+        singles, piles = self.layout()
+        # The players' icons under everything but the grid: they are never
+        # what the picture is read by
+        self._paint_icons(painter, singles)
         # Over the grid, under the notes, the labels, the badges and the marks
         self._paint_trails(painter, colours)
         # Under the units: a note may be covered, never a unit
         self._paint_notes(painter, colours)
-        singles, piles = self.layout()
         r = self.radius()
         number = number_font(self.font())
         small = QFont(self.font())

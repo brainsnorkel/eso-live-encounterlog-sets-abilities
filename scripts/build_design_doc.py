@@ -188,6 +188,13 @@ TOPICS = [
         "scripts/extract_instance_art.py",
         "src/gui/banner_thumb.py",
     ]),
+    ("Players' own icons, from the LibCustomIcons addon", [
+        "src/gui/player_icons.py",
+        "src/player_icon_book.py",
+        "src/addon_folder.py",
+        "src/dds_texture.py",
+        "src/gui/fight_view.py:FightView._icons_step",
+    ]),
     ("Kill or wipe, time dead, and a boss's pulls in a row", [
         "src/pull_outcome.py",
     ]),
