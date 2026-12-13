@@ -177,7 +177,7 @@ class TestUpdateInProgress(GuiTestCase):
         quarter when the thread ends."""
         self.server.last_quarter.clear()
         self._start_download()
-        self.win._skip_update()
+        self.win._skip_update('9.9.9')
         self._assert_given_up()
         self.assertFalse(self.server.last_quarter.is_set())
 
@@ -195,7 +195,7 @@ class TestUpdateInProgress(GuiTestCase):
         with patch.object(update_check, 'download_file', download_file):
             self.win.update_button.click()
             self.assertTrue(sent.wait(5))   # no event is handled meanwhile
-            self.win._skip_update()
+            self.win._skip_update('9.9.9')
             self._wait(lambda: False, timeout=0.1)
             self._assert_given_up()
 
@@ -253,7 +253,7 @@ class TestUpdateInProgress(GuiTestCase):
         for thread in self._threads():
             thread.join(5)                 # no event is handled meanwhile
         self.assertTrue(self.file.exists())
-        self.win._skip_update()
+        self.win._skip_update('9.9.9')
         self._assert_given_up()
 
     def test_closing_the_app_keeps_the_installer_it_handed_over(self):
