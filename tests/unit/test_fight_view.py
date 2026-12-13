@@ -1432,6 +1432,130 @@ class TestTauntPulse(FightViewTestCase):
         self.assertFalse(view._pulse.isActive())
         view.close()
 
+    RINGED = '<p><img src="icon:ability_test_001?ring=7b1fa2" width="40" height="40"></p>'
+
+    def _pulsing(self, page=RINGED, steps=3):
+        """A view shown with *page*, its pulse *steps* on."""
+        from gui.fight_view import FightView
+        view = FightView(icons=self._cache())
+        self.addCleanup(view.close)
+        view.resize(300, 200)
+        view.show()
+        view.setHtml(page)
+        view.grab()
+        for _ in range(steps):
+            view._pulse_step()
+        view.grab()
+        return view
+
+    def _ring(self, view, at=0):
+        """The ring's colour as the page is painted: its *at*th icon's."""
+        from PySide6.QtGui import QTextCursor
+        cursor = QTextCursor(view.document())
+        cursor.setPosition(at)
+        box = view.cursorRect(cursor)
+        return view.viewport().grab().toImage().pixelColor(box.left() + 4, box.bottom() - 20).name()
+
+    def test_a_redraw_of_the_page_keeps_the_pulse(self):
+        """Qt keeps a picture given to the document across pages, and so
+        does not ask for it again: the ring stood still from the first
+        redraw on, at the brightness the last step had given it."""
+        view = self._pulsing()
+        for _ in range(2):
+            before = self._ring(view)
+            view.setHtml(self.RINGED)
+            self.assertTrue(view._pulse.isActive())
+            self.assertEqual(self._ring(view), before)  # goes on from there, with no jump
+            view._pulse_step()
+            self.assertNotEqual(self._ring(view), before)
+
+    def test_a_ring_back_after_a_page_without_one_pulses_from_rest(self):
+        view = self._pulsing()
+        view.setHtml("<p>nothing ringed</p>")
+        self.assertFalse(view._pulse.isActive())
+        view.setHtml(self.RINGED)
+        self.assertEqual(self._ring(view), "#7b1fa2")
+        self.assertTrue(view._pulse.isActive())
+
+    def test_a_ring_back_under_reduce_motion_is_at_rest(self):
+        """Stopped while its page was not the one on show, it must not come
+        back as bright as it was left."""
+        from gui.fight_view import set_reduce_motion
+        self.addCleanup(set_reduce_motion, False)
+        view = self._pulsing()
+        view.setHtml("<p>nothing ringed</p>")
+        set_reduce_motion(True)
+        view.setHtml(self.RINGED)
+        self.assertEqual(self._ring(view), "#7b1fa2")
+        self.assertFalse(view._pulse.isActive())
+
+    def test_reduce_motion_off_again_starts_the_pulse_of_the_page_on_show(self):
+        from gui.fight_view import set_reduce_motion
+        self.addCleanup(set_reduce_motion, False)
+        view = self._pulsing()
+        set_reduce_motion(True)
+        self.assertEqual(self._ring(view), "#7b1fa2")
+        set_reduce_motion(False)
+        self.assertTrue(view._pulse.isActive())
+
+    def test_reduce_motion_passes_over_a_view_qt_has_deleted(self):
+        """A closed window's view: its Python object can outlive it."""
+        from shiboken6 import delete
+        from gui.fight_view import FightView, set_reduce_motion
+        self.addCleanup(set_reduce_motion, False)
+        gone = FightView(icons=self._cache())
+        delete(gone)
+        set_reduce_motion(True)
+        set_reduce_motion(False)
+
+    def test_the_pulse_rests_while_the_view_is_hidden_or_empty(self):
+        view = self._pulsing()
+        view.hide()
+        self.assertFalse(view._pulse.isActive())
+        view.show()
+        self.assertTrue(view._pulse.isActive())
+        view.clear()
+        self.assertFalse(view._pulse.isActive())
+
+    def test_an_icon_the_cache_lacks_starts_no_pulse(self):
+        view = self._pulsing(self.RINGED.replace("_001", "_404"), steps=0)
+        self.assertFalse(view._pulse.isActive())
+
+    def test_a_step_paints_the_rings_alone(self):
+        """The pulse runs for as long as the page is on show, so it must not
+        paint the whole of it each time."""
+        from PySide6.QtCore import QEvent, QObject
+        from PySide6.QtWidgets import QApplication
+        ring = self.RINGED[3:-4]
+        view = self._pulsing("<p>" + ring + " between " + ring + "</p><p>"
+                             + "below<br>" * 40 + "</p><p>" + ring + "</p>", steps=0)
+        view.resize(300, 200)
+        QApplication.processEvents()
+        painted = []
+
+        class Watch(QObject):
+            def eventFilter(self, _watched, event):
+                if event.type() == QEvent.Paint:
+                    painted.append(event.region())
+                return False
+
+        watch = Watch()
+        view.viewport().installEventFilter(watch)
+        view._pulse_step()
+        QApplication.processEvents()
+        self.assertEqual(len(painted), 1)
+        rects = list(painted[0])
+        self.assertLess(sum(r.width() * r.height() for r in rects), 300 * 200 // 4)
+        self.assertNotEqual(self._ring(view), "#7b1fa2")
+        # Scrolled away from all three, a step paints nothing
+        view.verticalScrollBar().setValue(view.verticalScrollBar().maximum() // 2)
+        QApplication.processEvents()
+        painted.clear()
+        view._pulse_step()
+        QApplication.processEvents()
+        self.assertEqual(painted, [])
+        view.viewport().removeEventFilter(watch)
+
 
 class TestLinkGlyphs(FightViewTestCase):
     """The glyphs that say the dps figures can be clicked (issue #34)."""
