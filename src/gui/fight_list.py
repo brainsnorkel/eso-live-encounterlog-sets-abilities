@@ -28,24 +28,25 @@ text colour, so it follows the theme and keeps the text's contrast; it is
 worked out again, with the header's bold font, whenever the palette or the
 font changes (a theme switch, a new text size).
 
-The (i) on a fight row (issue #147): hovering it shows who in that fight
+A fight row's hovers (issues #147 and #375): the (i) shows who in that fight
 has a possible build issue and what (fight_render.fight_issues_tooltip),
 so a session's flagged fights can be read without selecting each one and
-looking for the marks on the pane's rows. The row is plain text, so the
-mark has no anchor of its own: viewportEvent takes the ToolTip event and
-works out where the mark is drawn (issues_mark_rect), the way the style
-lays the row out: the style's text rectangle, the margin every style keeps
-inside it, then the width of the text before the mark. The text rectangle
-matters: Windows 11's style starts it 6 px in, leaving room for its
-selection bar, where Fusion and windowsvista start at the row's edge
-(measured 2026-10-31 on all three and offscreen, the mark's first painted
-column within a pixel of the computed one). The pointer gets MARK_SLACK
-pixels either side, and the tooltip closes once it leaves that band. The
-rest of a row shows no tooltip, as before. The text is built at hover
+looking for the marks on the pane's rows. The time, the dps, and a name or
+a verdict cut short to its slot have a hover too (gui.fight_columns). A row
+is drawn, with no anchors of its own: viewportEvent takes the ToolTip event
+and looks for the slot under the pointer (cells). The slots start where the
+style starts a row's text: the style's text rectangle and the margin every
+style keeps inside it. The text rectangle matters: Windows 11's style starts
+it 6 px in, leaving room for its selection bar, where Fusion and
+windowsvista start at the row's edge (measured 2026-10-31 on all three and
+offscreen). The pointer gets MARK_SLACK pixels either side of a slot, and
+the tooltip closes once it leaves that band. The rest of a row shows no
+tooltip. The (i)'s text is built at hover
 time from the hovered row's own fight, usually not the one on screen,
 with the window's Hide names switch (hide_names), so it follows the switch
-without a rebuild. A screen reader hears the mark as the
-row's description (fight_render.issues_description), which names nobody.
+without a rebuild. A screen reader hears the mark, and the number of deaths,
+as the row's description (fight_columns.fight_description), which names
+nobody.
 
 Kill or wipe (issues #168 and #169, pull_outcome): a boss fight's row
 carries its verdict after the boss ('Wipe 62%'), including what only the
@@ -119,17 +120,22 @@ click may be on its way: the list goes on once the pointer has left it. A
 list at its foot stays there when it is resized, which would otherwise
 leave its end out of view, and the next result after it.
 
-A fight row's look (issues #253 and #255): the style draws a row in one
-colour and weight, so the delegate draws a fight's itself (_paint_fight),
-part by part (fight_render.summary_line_parts): the boss's name strongest,
-the outcome bold and a kill or a wipe in a colour of its own beside its
-word, the figures and the time muted. The item's text is still the whole
-line with the full date, for the search, the copy and a screen reader. The
-date is in the block's header, once, and a row draws its time alone, unless
-the block runs past midnight: then every row draws its own date and the
-header gives the first and the last. A row is as wide as what is drawn, not
-as its text, which gave a 330 px list 78 px of sideways scroll where 18 px
-of a row were out of view.
+A fight row's look (issues #253, #255 and #375): the style draws a row as
+one line in one colour and weight, so the delegate draws a fight's itself
+(_paint_fight), in columns that line up down the list (gui.fight_columns has
+the design): a boss's name strongest, the verdict bold and a kill or a wipe
+in a colour of its own beside its word, the time, the length and a trash
+fight muted. The item's text is still the whole line, the name first and
+the full date last, for typing a name's first letters and a screen reader.
+The date is in the block's header, once, with the first and the last for a
+block that runs past midnight; a row draws its time alone, and its hover has
+the date.
+
+A fight row asks for the least width its columns need, and a run or a result
+row for none: the style cuts such a row with "…" and its hover has the whole
+line. So the list scrolls sideways only when it is narrower than the columns
+or than a header. A run row of 70 characters gave a list of any usual width
+a sideways scroll bar before.
 
 The selected fight has a bar at its left edge and an outline in the link
 colour over a light tint, whether or not the list has the focus. Windows
@@ -177,31 +183,39 @@ from PySide6.QtWidgets import (
 from fight_blocks import header_text, starts_block
 from fight_index import fmt_dps, run_best_kill
 from gui import banner_thumb, instance_art
-from gui.fight_render import (
-    ISSUES_LIST_CUE,
-    fight_issues_tooltip,
-    issues_description,
-    muted_color,
-    summary_line,
-    summary_line_parts,
+from gui.fight_columns import (
+    MONTHS,
+    RIGHT_ALIGNED,
+    RIGHT_PAD,
+    cell_font,
+    cells_of,
+    dps_hover,
+    fight_datetime,
+    fight_description,
+    least_width,
+    place,
+    slot_widths,
+    time_hover,
 )
+from gui.fight_render import fight_issues_tooltip, muted_color, summary_line
 from gui.keys import key_text
 from gui.name_mask import NameMask
-from gui.text_size import scaled_px
-from pull_outcome import run_details, run_summary, runs
+from gui.text_size import percent, scaled_px
+from pull_outcome import outcome_text, run_details, run_summary, runs
 from trial_result import result_text
 
 # Item data: the fight's FightHistoryEntry (None on a header or result
 # row), the row's kind, the block's number, on a run row the run
 # (pull_outcome.runs), on a header row its block's zone id, '' for none, on
-# a fight row whether its block has more than one date, and its own, and on
-# a result row the path of the run's saved score banner, '' for none
+# a fight row what it says in each column (fight_columns.Cells), and its
+# date, and on a result row the path of the run's saved score banner, '' for
+# none
 ENTRY_ROLE = Qt.UserRole
 KIND_ROLE = Qt.UserRole + 1
 BLOCK_ROLE = Qt.UserRole + 2
 RUN_ROLE = Qt.UserRole + 3
 ZONE_ROLE = Qt.UserRole + 4
-MULTI_DATE_ROLE = Qt.UserRole + 5
+CELLS_ROLE = Qt.UserRole + 5
 DATE_ROLE = Qt.UserRole + 6
 BANNER_ROLE = Qt.UserRole + 7
 
@@ -211,12 +225,8 @@ HEADER, FIGHT, RESULT, RUN = "header", "fight", "result", "run"
 # text colour
 BAND_MIX = 0.07
 
-# Pixels either side of the (i) that still count as over it
+# Pixels either side of a column that still count as over it
 MARK_SLACK = 3
-
-# A date as a header or a row draws it, '21 Oct', whatever the system's language
-MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun",
-          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 # How far the selected row's background is from its own, towards the
 # theme's highlight colour
@@ -261,11 +271,12 @@ def run_text(run, index=None) -> str:
     return text
 
 
-def run_tooltip(run, hide_names: bool = False) -> str:
-    """A run row's hover text: its summary and the details under it."""
+def run_tooltip(run, hide_names: bool = False, line: str = "") -> str:
+    """A run row's hover text: its line, which the list can have cut short,
+    or without one its summary, and the details under it."""
     entries = [fight for pull in run for fight in pull]
     names = NameMask.for_entries(entries, hide_names)
-    return "\n".join([run_summary(run)] + run_details(run, names, longest_dead=True))
+    return "\n".join([line or run_summary(run)] + run_details(run, names, longest_dead=True))
 
 
 def run_description(run) -> str:
@@ -298,14 +309,6 @@ def band_color(base: QColor, text: QColor) -> QColor:
                   mix(base.blue(), text.blue()))
 
 
-def fight_datetime(value) -> datetime | None:
-    """Parse the fight list's local timestamp, or None for a legacy value."""
-    try:
-        return datetime.strptime(str(value), "%Y-%m-%d %H:%M:%S")  # noqa: DTZ007  local, as the engine writes it
-    except (TypeError, ValueError):
-        return None
-
-
 def _short_date(value: datetime, include_year=False) -> str:
     text = f"{value.day} {MONTHS[value.month - 1]}"
     return f"{text} {value.year}" if include_year else text
@@ -328,7 +331,7 @@ def _block_header_text(entry, dates) -> str:
 
 def text_left(item, view) -> int:
     """Where the style starts the text of a row, *item* its option (see
-    issues_mark_rect). Measured on a row of a fixed size: asked for a row's
+    module). Measured on a row of a fixed size: asked for a row's
     height outside a layout, Qt gives an empty one (sizeHintForRow), for
     which Windows 11's style starts the text 6 px further left, and the
     score banner's height came out as another than the one laid out."""
@@ -342,9 +345,26 @@ def text_left(item, view) -> int:
 
 class HeaderDelegate(QStyledItemDelegate):
     """Draws a header row with its instance's art (issue #249), a fight row
-    (issues #253 and #255) and a run's score banner (issue #357), see the
-    module, and leaves every other row to the style. It keeps no reference
-    to the list: the option names the widget."""
+    (issues #253, #255 and #375) and a run's score banner (issue #357), see
+    the module, and leaves every other row to the style. It keeps no
+    reference to the list: the option names the widget."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._measured = (None, {})  # the columns' widths, and what for
+
+    def _widths(self, font) -> dict:
+        """fight_columns.slot_widths, measured once for a font."""
+        key = (font.key(), percent())
+        if self._measured[0] != key:
+            self._measured = (key, slot_widths(font))
+        return self._measured[1]
+
+    def _least_width(self, option) -> int:
+        """The width a fight row needs, its columns and the room around
+        them."""
+        return (text_left(option, option.widget) - option.rect.left()
+                + least_width(self._widths(option.font)) + scaled_px(RIGHT_PAD))
 
     @staticmethod
     def art_zone(index) -> str:
@@ -357,12 +377,9 @@ class HeaderDelegate(QStyledItemDelegate):
     def sizeHint(self, option, index):
         size = super().sizeHint(option, index)
         if index.data(KIND_ROLE) == FIGHT:
-            item = QStyleOptionViewItem(option)
-            self.initStyleOption(item, index)
-            item.rect = QRect(0, 0, size.width(), size.height())
-            # As wide as what is drawn, with the room before it after it too
-            layout = self.text_layout(item, index)
-            size.setWidth(layout[-1][2].right() + 1 + layout[0][2].left())
+            size.setWidth(self._least_width(option))
+        elif index.data(KIND_ROLE) != HEADER:
+            size.setWidth(1)  # cut short rather than widen the list (see the module)
         if self.art_zone(index):
             item = QStyleOptionViewItem(option)
             self.initStyleOption(item, index)
@@ -370,59 +387,50 @@ class HeaderDelegate(QStyledItemDelegate):
         thumb = self.banner_rect(option, index)
         if thumb is not None:
             size.setHeight(thumb.bottom() + 1 - option.rect.top() + banner_thumb.THUMB_GAP)
-            # The cue is not drawn then, and its width alone gave a list a
-            # sideways scroll bar
-            size.setWidth(size.width() - option.fontMetrics.horizontalAdvance(BANNER_CUE))
         return size
 
-    @staticmethod
-    def _fight_parts(index):
-        """What a fight row draws, as (kind, text): the parts of its text,
-        the time without its date unless the block has more than one."""
-        entry = index.data(ENTRY_ROLE)
-        if entry is None:
-            return [("plain", str(index.data(Qt.DisplayRole) or ""))]
-        multi_date = bool(index.data(MULTI_DATE_ROLE))
-        parts = summary_line_parts(entry, death_cue=True, issue_cue=True, zone=False)
-        if " · ".join(text for _, text in parts) != index.data(Qt.DisplayRole):
-            return [("plain", str(index.data(Qt.DisplayRole) or ""))]
-        shown = []
-        for kind, text in parts:
-            if kind == "timestamp":
-                stamp = fight_datetime(text)
-                if stamp is not None:
-                    time = stamp.strftime("%H:%M:%S")
-                    text = f"{_short_date(stamp)} {time}" if multi_date else time
-            shown.append((kind, text))
-        return shown
-
-    @staticmethod
-    def _part_font(font, kind):
-        part = QFont(font)
-        if kind == "boss":
-            part.setWeight(QFont.DemiBold)
-        elif kind == "outcome":
-            part.setBold(True)
-        return part
-
-    def text_layout(self, option, index):
-        """(kind, text, rect, font) for the visible row, including separators."""
-        x = text_left(option, option.widget)
-        parts = self._fight_parts(index)
+    def text_layout(self, option, index) -> list:
+        """(column, text, rect, font) for each column a fight row has
+        something in, *option* filled in for it (initStyleOption): the text
+        as it is drawn, a name cut to its rectangle. The rest is never cut:
+        Segoe UI's widths have fractions, and a time in a slot a third of a
+        pixel too narrow for it read '19:…'. A figure wider than its slot,
+        such as deaths of three digits, is drawn on into the space before
+        it."""
+        cells = index.data(CELLS_ROLE)
+        if cells is None:
+            return []
+        left = text_left(option, option.widget)
+        # The room in view, not the row's: a row is as wide as the widest
+        room = (max(option.widget.viewport().width(), self._least_width(option))
+                - (left - option.rect.left()) - scaled_px(RIGHT_PAD))
+        slots = place(self._widths(option.font), room)
         layout = []
-        for i, (kind, text) in enumerate(parts):
-            font = self._part_font(option.font, kind)
-            width = QFontMetrics(font).horizontalAdvance(text)
-            layout.append((kind, text, QRect(x, option.rect.top(), width, option.rect.height()), font))
-            x += width
-            if i + 1 < len(parts):
-                separator = " · "
-                sep_width = option.fontMetrics.horizontalAdvance(separator)
-                layout.append(("separator", separator,
-                               QRect(x, option.rect.top(), sep_width, option.rect.height()),
-                               option.font))
-                x += sep_width
+        for column, (x, width) in slots.items():
+            text = getattr(cells, column)
+            if not text:
+                continue
+            font = cell_font(option.font, column, cells.boss)
+            if column == "name":
+                if not cells.result:
+                    width = sum(slots["result"]) - x  # on through the empty slot
+                text = QFontMetrics(font).elidedText(text, Qt.ElideRight, width)
+            layout.append((column, text, QRect(left + x, option.rect.top(), width,
+                                               option.rect.height()), font))
         return layout
+
+    @staticmethod
+    def _cell_color(palette, column, text, boss) -> QColor:
+        """A column's colour (see gui.fight_columns): a kill's and a wipe's
+        own, the deaths and a boss's name and dps the text's, the rest
+        quiet."""
+        dark = palette.color(QPalette.Base).lightness() < 128
+        if column == "result":
+            own = OUTCOME_COLORS[dark].get(text.split()[0])
+            return QColor(own) if own else palette.color(QPalette.Text)
+        if column == "dead" or (boss and column in ("name", "mark", "dps")):
+            return palette.color(QPalette.Text)
+        return QColor(QUIET_COLORS[dark])
 
     @staticmethod
     def ground(option, index):
@@ -443,7 +451,6 @@ class HeaderDelegate(QStyledItemDelegate):
         self.initStyleOption(item, index)
         view = item.widget
         palette = item.palette
-        dark = palette.color(QPalette.Base).lightness() < 128
         selected = bool(item.state & QStyle.State_Selected)
         row = QRect(item.rect)
         ground = self.ground(item, index)
@@ -461,22 +468,18 @@ class HeaderDelegate(QStyledItemDelegate):
             painter.setPen(QPen(palette.color(QPalette.Link), 1))
             painter.drawRect(row.adjusted(0, 0, -1, -1))
         if item.state & QStyle.State_HasFocus:
-            # Just inside the outline: further in, it ran through the text in
-            # Fusion's rows, 16 px high
+            # Just inside the outline, on the marker at the left: further
+            # in, it ran through the text in Fusion's rows, 16 px high with
+            # their text 3 px in, and made '9:30' of '19:30'
             painter.setPen(QPen(palette.color(QPalette.Text), 1, Qt.DotLine))
-            painter.drawRect(row.adjusted(scaled_px(3), 1, -2, -2))
+            painter.drawRect(row.adjusted(1, 1, -2, -2))
 
-        for kind, text, rect, font in self.text_layout(item, index):
-            if kind in ("detail", "timestamp", "separator"):
-                color = QColor(QUIET_COLORS[dark])
-            elif kind == "outcome" and text.startswith(("Kill", "Wipe")):
-                status = "Kill" if text.startswith("Kill") else "Wipe"
-                color = QColor(OUTCOME_COLORS[dark][status])
-            else:
-                color = palette.color(QPalette.Text)
+        for column, text, rect, font in self.text_layout(item, index):
             painter.setFont(font)
-            painter.setPen(color)
-            painter.drawText(rect, Qt.AlignVCenter | Qt.AlignLeft | Qt.TextSingleLine, text)
+            painter.setPen(self._cell_color(palette, column, text, index.data(CELLS_ROLE).boss))
+            align = Qt.AlignRight if column in RIGHT_ALIGNED else Qt.AlignLeft
+            painter.drawText(
+                rect, Qt.AlignVCenter | align | Qt.TextSingleLine | Qt.TextDontClip, text)
         painter.restore()
 
     def banner_rect(self, option, index):
@@ -686,28 +689,25 @@ class FightList(QListWidget):
 
     def _track_date(self, entry, block, item):
         """The date of *entry*, on *item*, in its block's count of them, so
-        a block's header and rows follow without a pass over the block for
-        each fight added."""
+        a block's header follows without a pass over the block for each
+        fight added."""
         stamp = fight_datetime(getattr(entry, "timestamp", None))
         date = stamp.date() if stamp is not None else None
         before = item.data(DATE_ROLE)
+        if date == before:
+            # To Qt a date is another value each time, and it laid the whole
+            # list out again at every update, 146 ms for 915 fights
+            return
         counts = self._block_dates.setdefault(block, {})
-        several = len(counts) > 1
-        if date != before:
-            # Only then: to Qt a date is another value each time, and it laid
-            # the whole list out again at every update, 146 ms for 915 fights
-            item.setData(DATE_ROLE, date)
-            if date is not None:
-                counts[date] = counts.get(date, 0) + 1
-            if before is not None:
-                counts[before] -= 1
-                if not counts[before]:
-                    del counts[before]
-            self._block_headers[block].setText(
-                _block_header_text(self._block_items[block][0].data(ENTRY_ROLE), counts))
-        now = len(counts) > 1
-        for each in self._block_items[block] if now != several else (item,):
-            each.setData(MULTI_DATE_ROLE, now)
+        item.setData(DATE_ROLE, date)
+        if date is not None:
+            counts[date] = counts.get(date, 0) + 1
+        if before is not None:
+            counts[before] -= 1
+            if not counts[before]:
+                del counts[before]
+        self._block_headers[block].setText(
+            _block_header_text(self._block_items[block][0].data(ENTRY_ROLE), counts))
 
     def set_fights(self, fights):
         """Every row anew for *fights*; none is made current."""
@@ -751,7 +751,10 @@ class FightList(QListWidget):
             return None
         block = self.item(row).data(BLOCK_ROLE)
         self.item(row).setText(summary_line(entry, death_cue=True, issue_cue=True, zone=False))
-        self.item(row).setData(Qt.AccessibleDescriptionRole, issues_description(entry))
+        self.item(row).setData(Qt.AccessibleDescriptionRole, fight_description(entry))
+        cells = cells_of(entry)
+        if cells != self.item(row).data(CELLS_ROLE):  # another value to Qt, as a date is
+            self.item(row).setData(CELLS_ROLE, cells)
         self._track_date(entry, block, self.item(row))
         result = getattr(entry, "trial_result", None)
         at_foot = self._at_foot()  # a run's banner can come after the next fight
@@ -784,8 +787,8 @@ class FightList(QListWidget):
         if banner:
             item.setData(BANNER_ROLE, banner)
         if kind == FIGHT:
-            item.setData(Qt.AccessibleDescriptionRole, issues_description(entry))
-            item.setData(MULTI_DATE_ROLE, False)
+            item.setData(Qt.AccessibleDescriptionRole, fight_description(entry))
+            item.setData(CELLS_ROLE, cells_of(entry))
             item.setData(DATE_ROLE, None)
         else:
             item.setFlags(Qt.NoItemFlags)
@@ -1170,38 +1173,71 @@ class FightList(QListWidget):
             self.setCurrentIndex(QModelIndex())
         super().focusInEvent(event)
 
-    # ---- the (i)'s hover text ----
+    # ---- the hover texts ----
 
-    def issues_mark_rect(self, row):
-        """Where *row*'s (i) is drawn, in viewport coordinates; None on a
-        row without one (see the module). A list narrower than its text
-        scrolls sideways rather than cutting rows short, and the item's
-        rectangle carries the scroll."""
-        item = self.item(row) if row is not None and row >= 0 else None
-        if item is None or item.data(KIND_ROLE) != FIGHT:
-            return None
-        text = item.text()
-        at = text.find(ISSUES_LIST_CUE)
-        if at < 0:
-            return None
+    def _option_of(self, item):
+        """*item*'s row as the view draws it, its rectangle in viewport
+        coordinates: the sideways scroll is in it."""
         option = QStyleOptionViewItem()
         self.initViewItemOption(option)
         option.rect = self.visualItemRect(item)
-        index = self.indexFromItem(item)
-        delegate = self.itemDelegate()
-        delegate.initStyleOption(option, index)
-        for _kind, part, rect, font in delegate.text_layout(option, index):
-            if ISSUES_LIST_CUE in part:
-                metrics = QFontMetrics(font)
-                left = rect.left() + metrics.horizontalAdvance(part[:part.index(ISSUES_LIST_CUE)])
-                return QRect(left, option.rect.top(), metrics.horizontalAdvance(ISSUES_LIST_CUE),
-                             option.rect.height())
-        return None
+        self.itemDelegate().initStyleOption(option, self.indexFromItem(item))
+        return option
+
+    def cells(self, row) -> list:
+        """(column, text, rect, font) for what fight row *row* draws, in
+        viewport coordinates (HeaderDelegate.text_layout); [] for another
+        row."""
+        item = self.item(row) if row is not None and row >= 0 else None
+        if item is None or item.data(KIND_ROLE) != FIGHT:
+            return []
+        return self.itemDelegate().text_layout(self._option_of(item), self.indexFromItem(item))
+
+    def issues_mark_rect(self, row):
+        """Where *row*'s (i) is drawn, in viewport coordinates; None on a
+        row without one."""
+        return next((rect for column, _text, rect, _font in self.cells(row)
+                     if column == "mark"), None)
+
+    def _fight_hover(self, row, pos):
+        """(hover text, the band it belongs to) at *pos* on fight row *row*;
+        ('', None) where it has none."""
+        entry = self.entry_at(row)
+        for column, text, rect, _font in self.cells(row):
+            band = rect.adjusted(-MARK_SLACK, 0, MARK_SLACK, 0)
+            if not band.contains(pos):
+                continue
+            if column == "mark":
+                return fight_issues_tooltip(entry, NameMask.for_entry(entry, self.hide_names)), band
+            if column == "time":
+                return time_hover(entry), band
+            if column == "dps":
+                return dps_hover(entry), band
+            whole = {"name": entry.boss_name,
+                     "result": outcome_text(getattr(entry, "pull", None), entry.boss_name)}.get(column, text)
+            return (whole if whole != text else ""), band
+        return "", None
+
+    def _cut_short(self, item) -> bool:
+        """Whether a run or result row's line is not all in view: the style
+        ends it in '…', or the list's edge cuts it where a wide header has
+        made every row as wide as itself."""
+        option = self._option_of(item)
+        text = option.text
+        if self.banner_rect(item) is not None:
+            text = text.removesuffix(BANNER_CUE)
+        style = self.style()
+        margin = style.pixelMetric(QStyle.PM_FocusFrameHMargin, None, self) + 1
+        rect = style.subElementRect(QStyle.SE_ItemViewItemText, option, self).adjusted(
+            margin, 0, -margin, 0)
+        end = rect.left() + option.fontMetrics.horizontalAdvance(text)
+        return rect.left() < 0 or end > min(rect.right() + 1, self.viewport().width())
 
     def viewportEvent(self, event):
-        """The (i)'s hover text over a fight row's mark, a run row's over
-        the row, BANNER_HOVER over a score banner, and INSTANCE_CUE over the
-        rest of a header or result row; nothing anywhere else: the rows
+        """The hover text of the column under the pointer on a fight row
+        (_fight_hover), a run row's over the row, BANNER_HOVER over a score
+        banner, and INSTANCE_CUE over the rest of a header or result row,
+        under the line of one cut short; nothing anywhere else: the rows
         carry no tooltip of their own (see the module)."""
         if event.type() != QEvent.ToolTip:
             return super().viewportEvent(event)
@@ -1212,24 +1248,25 @@ class FightList(QListWidget):
                               self.viewport(), self._pinned_rect)
             return True
         item = self.itemAt(pos)
-        row = self.row(item) if item is not None else -1
-        mark = self.issues_mark_rect(row)
-        band = mark.adjusted(-MARK_SLACK, 0, MARK_SLACK, 0) if mark is not None else None
-        text = ""
-        if band is not None and band.contains(pos):
-            entry = self.entry_at(row)
-            text = fight_issues_tooltip(entry, NameMask.for_entry(entry, self.hide_names))
-        elif item is not None and item.data(KIND_ROLE) == RUN:
-            # A run row: its summary, the first deaths, the killers and
+        text, band = "", None
+        if item is None:
+            pass
+        elif item.data(KIND_ROLE) == FIGHT:
+            text, band = self._fight_hover(self.row(item), pos)
+        elif item.data(KIND_ROLE) == RUN:
+            # A run row: its line, the first deaths, the killers and
             # who spent longest dead (pull_outcome), and what a click opens
             band = self.visualItemRect(item)
-            text = f"{run_tooltip(item.data(RUN_ROLE), self.hide_names)}\n{INSTANCE_CUE}"
+            text = (f"{run_tooltip(item.data(RUN_ROLE), self.hide_names, item.text())}\n"
+                    f"{INSTANCE_CUE}")
         elif self._on_banner(item, pos):
             band = self.banner_rect(item)
             text = BANNER_HOVER
-        elif item is not None and item.data(KIND_ROLE) != FIGHT:
+        else:
             band = self.visualItemRect(item)  # a header or result row
             text = INSTANCE_CUE
+            if item.data(KIND_ROLE) == RESULT and self._cut_short(item):
+                text = f"{item.text()}\n{INSTANCE_CUE}"
             banner = self.banner_rect(item)
             if banner is not None and pos.y() < banner.top():
                 band.setBottom(banner.top() - 1)  # another line over the picture

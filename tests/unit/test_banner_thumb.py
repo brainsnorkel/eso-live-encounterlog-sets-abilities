@@ -366,13 +366,28 @@ class TestTheResultRow(ThumbTestCase):
         self.assertEqual(lst.sizeHintForRow(lst.row(item)), lst.visualItemRect(item).height())
 
     def test_the_cue_that_is_not_drawn_takes_no_room(self):
+        """A list with the room for the words but not for BANNER_CUE after
+        them: nothing is cut with the picture there, and the hover does not
+        repeat the line."""
+        from PySide6.QtCore import QEvent, QPoint
+        from PySide6.QtGui import QHelpEvent
+
+        from gui.fight_list import BANNER_CUE, INSTANCE_CUE
+
+        def hover(pos):
+            lst.viewportEvent(QHelpEvent(QEvent.ToolTip, pos, lst.viewport().mapToGlobal(pos)))
+            return lst.current_tooltip
+
         lst = self._list(self._run(banner=self._png()))
-        index = lst.indexFromItem(self._result_items(lst)[0])
-        with_picture = lst.sizeHintForIndex(index).width()
-        lst.hide_names = True
+        item = self._result_items(lst)[0]
+        words = lst.fontMetrics().horizontalAdvance(item.text().removesuffix(BANNER_CUE))
+        lst.resize(words + 60, 400)
         self._pump()
-        self.assertEqual(lst.sizeHintForIndex(index).width() - with_picture,
-                         lst.fontMetrics().horizontalAdvance(" · banner saved"))
+        line = lst.visualItemRect(item).topLeft() + QPoint(20, 5)
+        self.assertEqual(hover(line), INSTANCE_CUE)
+        lst.hide_names = True  # no picture, and the cue in its place
+        self._pump()
+        self.assertEqual(hover(line), f"{item.text()}\n{INSTANCE_CUE}")
 
     def test_a_resize_that_leaves_its_size_lays_nothing_out(self):
         """A layout at each step of a dragged splitter is slow in a long list."""

@@ -139,64 +139,38 @@ class TestFightList(unittest.TestCase):
                 self.assertNotIn('Sunspire', text)
                 self.assertNotIn('Craglorn', text)
 
-    def test_dates_are_compact_until_a_block_crosses_midnight(self):
-        from gui.fight_list import ENTRY_ROLE
-
+    def test_the_header_dates_its_block(self):
+        """The rows draw their time alone (test_fight_columns_gui); their
+        text has the whole date."""
         one = _entry('Lokkestiiz')
         one.timestamp = '2026-10-11 23:40:00'
         two = _entry('Nahviintaas')
         two.timestamp = '2026-10-12 00:01:00'
         self.list.set_fights([one])
         self.assertEqual(self.list.item(0).text(), 'Sunspire · Veteran · 11 Oct')
-        delegate = self.list.itemDelegate()
-        item = self.list.fight_item(0)
-        parts = delegate._fight_parts(self.list.indexFromItem(item))
-        self.assertIn(('timestamp', '23:40:00'), parts)
-        self.assertEqual(item.data(ENTRY_ROLE), one)
-        self.assertIn('2026-10-11 23:40:00', item.text())
-
+        self.assertIn('2026-10-11 23:40:00', self.list.fight_item(0).text())
         self.list.set_fights([one, two])
         self.assertEqual(self.list.item(0).text(), 'Sunspire · Veteran · 11 Oct–12 Oct')
-        for item, stamp in ((self.list.fight_item(0), '11 Oct 23:40:00'),
-                            (self.list.fight_item(1), '12 Oct 00:01:00')):
-            parts = delegate._fight_parts(self.list.indexFromItem(item))
-            self.assertIn(('timestamp', stamp), parts)
-
         two.timestamp = '2027-01-01 00:01:00'
         self.list.update_fight(two)
         self.assertEqual(self.list.item(0).text(),
                          'Sunspire · Veteran · 11 Oct 2026–1 Jan 2027')
 
-    def _drawn_times(self):
-        """The time each fight row draws, with its date or without."""
-        delegate = self.list.itemDelegate()
-        return [delegate._fight_parts(self.list.indexFromItem(self.list.fight_item(i)))[-1][1]
-                for i in range(self.list.fight_count())]
-
-    def test_every_fight_after_midnight_draws_its_date(self):
-        """Not the first one after it alone: each later fight came to a
-        block that already had two dates, and kept the time without one."""
+    def test_the_headers_dates_follow_each_fight(self):
+        """As they come, live, and as a fight is corrected."""
         fights = []
-        for stamp in ('2026-10-11 23:48:00', '2026-10-11 23:55:00', '2026-10-12 00:02:00',
-                      '2026-10-12 00:08:00', '2026-10-12 00:14:00'):
+        self.list.clear()
+        for stamp, dates in (('2026-10-11 23:48:00', '11 Oct'), ('2026-10-11 23:55:00', '11 Oct'),
+                             ('2026-10-12 00:02:00', '11 Oct–12 Oct'),
+                             ('2026-10-12 00:08:00', '11 Oct–12 Oct')):
             fights.append(_entry('Lokkestiiz'))
             fights[-1].timestamp = stamp
-        dated = ['11 Oct 23:48:00', '11 Oct 23:55:00', '12 Oct 00:02:00', '12 Oct 00:08:00',
-                 '12 Oct 00:14:00']
-        self.list.set_fights(fights)
-        self.assertEqual(self._drawn_times(), dated)
-        # As they come, live
-        self.list.clear()
-        for i, entry in enumerate(fights):
-            self.list.add_fight(entry)
-            self.assertEqual(self._drawn_times(),
-                             dated[:i + 1] if i > 1 else ['23:48:00', '23:55:00'][:i + 1])
-        # A block that has one date again draws the times alone
-        for entry in fights[2:]:
+            self.list.add_fight(fights[-1])
+            self.assertEqual(self.list.item(0).text(), f'Sunspire · Veteran · {dates}')
+        for entry, dates in zip(fights[2:], ('11 Oct–12 Oct', '11 Oct')):
             entry.timestamp = '2026-10-11 23:59:00'
             self.list.update_fight(entry)
-        self.assertEqual(self._drawn_times(), ['23:48:00', '23:55:00'] + ['23:59:00'] * 3)
-        self.assertEqual(self.list.item(0).text(), 'Sunspire · Veteran · 11 Oct')
+            self.assertEqual(self.list.item(0).text(), f'Sunspire · Veteran · {dates}')
 
     def test_an_update_that_changes_nothing_lays_nothing_out(self):
         """The row's date was set anew each time, which to Qt is another
@@ -206,29 +180,6 @@ class TestFightList(unittest.TestCase):
         changed = QSignalSpy(self.list.model().dataChanged)
         self.list.update_fight(self.fights[-1])
         self.assertEqual(changed.count(), 0)
-
-    def test_a_row_is_as_wide_as_what_it_draws(self):
-        """Its text has the whole date, which is not drawn: as wide as the
-        text, the list scrolled sideways to nothing."""
-        from PySide6.QtWidgets import QStyleOptionViewItem
-        entry = _entry('Lokkestiiz')
-        self.list.set_fights([entry])
-        self.list.resize(200, 120)
-        self.list.show()
-        _app.processEvents()
-        item = self.list.fight_item(0)
-        index = self.list.indexFromItem(item)
-        option = QStyleOptionViewItem()
-        self.list.initViewItemOption(option)
-        delegate = self.list.itemDelegate()
-        width = delegate.sizeHint(option, index).width()
-        option.rect = self.list.visualItemRect(item)
-        delegate.initStyleOption(option, index)
-        layout = delegate.text_layout(option, index)
-        drawn = layout[-1][2].right() + 1 - option.rect.left()
-        self.assertGreaterEqual(width, drawn)
-        self.assertLessEqual(width - drawn, layout[0][2].left() - option.rect.left())
-        self.assertGreater(option.fontMetrics.horizontalAdvance(item.text()), width)
 
     def test_the_words_of_a_row_keep_their_contrast(self):
         """Kill, Wipe and the quiet figures, on the list's base and on its
@@ -261,9 +212,7 @@ class TestFightList(unittest.TestCase):
         entry.timestamp = 'unknown time'
         self.list.set_fights([entry])
         self.assertEqual(self.list.item(0).text(), 'Sunspire · Veteran')
-        parts = self.list.itemDelegate()._fight_parts(
-            self.list.indexFromItem(self.list.fight_item(0)))
-        self.assertIn(('timestamp', 'unknown time'), parts)
+        self.assertTrue(self.list.fight_item(0).text().endswith(' · unknown time'))
 
     def _show_scrollable_blocks(self):
         fights = []
@@ -455,8 +404,8 @@ class TestFightList(unittest.TestCase):
         self.assertLess(shades[1], shades[0])
 
     def test_a_fight_without_a_name_keeps_the_hover_of_its_mark(self):
-        """The (i) is on the row's first part, the duration in a fight that
-        has no boss or mob to name."""
+        """The (i) is in its own column, in a fight that has no boss or mob
+        to name too; in the row's text it follows the first part."""
         entry = _entry('')
         entry.players[0]['build_issues'] = [{'title': 'No food', 'name': 'food'}]
         self.list.set_fights([entry])
@@ -475,7 +424,6 @@ class TestFightList(unittest.TestCase):
         from PySide6.QtTest import QTest
 
         from gui.fight_list import INSTANCE_CUE
-        from gui.fight_render import summary_line
 
         fights = self._show_scrollable_blocks()
         self.list.resize(200, 70)  # narrower than a row in any system's font
@@ -484,7 +432,7 @@ class TestFightList(unittest.TestCase):
         self.assertIsNotNone(self.list._pinned_header)
         row = self.list.row_of(fights[4])
         fights[4].players[0]["build_issues"] = [{"name": "Test issue"}]
-        self.list.item(row).setText(summary_line(fights[4], issue_cue=True, zone=False))
+        self.list.update_fight(fights[4])
         horizontal = self.list.horizontalScrollBar()
         self.assertGreater(horizontal.maximum(), 0)
         mark = self.list.issues_mark_rect(row)
