@@ -81,6 +81,19 @@ game's client. So a twin pull also looks for older lines under the names
 its own log gives the pair, and the names newer lines of the pair hold
 (FightIndex.kills): without that, such a client's earlier twin kills were
 all lost to the comparison.
+
+Twin kills stored before issue #382 can be wipes (pull_outcome, Known
+twins), and their lines do not say what the other twin was last seen at. A
+twin pull's line now holds both, ``twins``, and the next backfill reads the
+log of each twin kill without it again, though it is noted done, when the
+fight had deaths enough for a wipe (half the players or more): 14 of the 47
+in the maintainer's index, in 11 logs of 438, 4.5 minutes. The ten wipes
+among them left the comparison, and Count Ryelaz and Zilyesset's 41 veteran
+kills, median 411k, became 31, median 457k. The log of a fight is the last
+one begun before it, by the start in its name. A kill found in none (its log
+is gone) is kept, with an empty ``twins``, so that it is looked for once.
+A client in another language, whose older lines name no twin of the list,
+keeps its older kills as they are.
 """
 
 from __future__ import annotations
@@ -92,12 +105,14 @@ import re
 import threading
 import zipfile
 import zlib
+from bisect import bisect_right
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from statistics import median
 
 import boss_encounters
 from pull_outcome import dps_text, run_encounter
+from split_retention import session_stamp
 
 INDEX_NAME = "fights.jsonl"
 BACKFILL_NAME = "fights-backfill.json"
@@ -199,6 +214,9 @@ def fight_line(entry, app_version: str = "") -> dict | None:
     }
     if "encounter_id" in pull and boss_encounters.in_zone(line["zone_id"]):
         line["encounter_id"] = pull["encounter_id"]
+    if boss_encounters.from_pull(pull) is not None:
+        line["twins"] = {name: round(float(left), 2) if left is not None else None
+                         for name, (_start, left) in (pull.get("health") or {}).items()}
     return line
 
 
@@ -338,6 +356,23 @@ class FightIndex:
             except OSError:
                 pass  # a later run reads the log again; its lines are held already
 
+    def doubtful_twin_kills(self) -> dict[str, float]:
+        """The kills of known twins stored before the verdict asked about
+        both (issue #382) that had deaths enough for a wipe: key -> start
+        (Unix seconds)."""
+        with self._lock:
+            return {key: float(line.get("start_s") or 0) for key, line in self.lines.items()
+                    if _doubtful_twin_kill(line)}
+
+    def settle_twin_kills(self, keys: Iterable[str]) -> None:
+        """The logs that should hold *keys* were read again: those still
+        doubtful were in none (their own log is gone, say), stay as they are
+        and are not looked for again. Written with the next flush."""
+        with self._lock:
+            for key in keys:
+                if _doubtful_twin_kill(self.lines[key]):
+                    self.add({**self.lines[key], "twins": {}}, flush=False)
+
     # ---- queries ----
 
     def kills(self, zone_id: str, difficulty: str, boss: str, before_s: float | None,
@@ -404,6 +439,14 @@ def _encounter(zone_id: str, record: dict) -> boss_encounters.BossEncounter | No
     if "encounter_id" in record:
         return boss_encounters.from_key(zone_id, str(record.get("encounter_id") or ""))
     return boss_encounters.from_names(zone_id, _names(record))
+
+
+def _doubtful_twin_kill(line: dict) -> bool:
+    """FightIndex.doubtful_twin_kills: a wipe has half the players or more
+    dead at the end, so as many deaths in the fight or more."""
+    return (line.get("outcome") == "kill" and "twins" not in line
+            and int(line.get("deaths") or 0) * 2 >= int(line.get("players") or 0)
+            and _encounter(str(line.get("zone_id") or ""), line) is not None)
 
 
 def _boss_key(line: dict) -> tuple:
@@ -604,15 +647,28 @@ def _copy_hash(path: Path, member: str | None, size: int) -> str | None:
     return f"{hashlib.sha1(head).hexdigest()}:{size}"
 
 
+def _logs_to_read_again(index: FightIndex, logs) -> dict[str, list[str]]:
+    """The keys of the index's doubtful twin kills by the start of the log
+    that should hold each, as its name gives it: the last one begun by the
+    fight's own start."""
+    starts = sorted({path.name[:12] for path, _member in logs})
+    found: dict[str, list[str]] = {}
+    for key, start_s in index.doubtful_twin_kills().items():
+        at = bisect_right(starts, session_stamp(int(start_s * 1000)))
+        if at:
+            found.setdefault(starts[at - 1], []).append(key)
+    return found
+
+
 def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
              app_version: str = "",
              progress: Callable[[str, int, int], None] | None = None,
              cancel: threading.Event | None = None,
              live_stamp: str | None = None) -> dict:
-    """Read the split logs the index has not read yet through the engine
-    (see the module): {'logs': read, 'skipped': copies skipped, 'failed':
-    logs that would not read, 'fights': lines added, 'left': logs still
-    to read}. A log that fails (a zip member that will not decompress, a
+    """Read the split logs the index has not read yet, and those of its
+    doubtful twin kills again, through the engine (see the module):
+    {'logs': read, 'skipped': copies skipped, 'failed': logs that would not
+    read, 'fights': lines added, 'left': logs still to read}. A log that fails (a zip member that will not decompress, a
     file moved away mid-read, an engine error) is counted and passed over,
     not noted done, so the next build tries it again and the rest are
     read. A log, or a copy passed over, is noted done only once the lines
@@ -625,8 +681,10 @@ def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
     from log_open import log_size
     done, copies = index.backfill_notes()
     live = f"{live_stamp}-" if live_stamp else None
-    todo = [(path, member) for path, member in split_logs(folder)
-            if source_name(path, member) not in done
+    logs = split_logs(folder)
+    again = _logs_to_read_again(index, logs)
+    todo = [(path, member) for path, member in logs
+            if (source_name(path, member) not in done or path.name[:12] in again)
             and not (live and path.name.startswith(live))]
     sizes = []
     for path, member in todo:
@@ -647,6 +705,9 @@ def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
     result = {"logs": 0, "skipped": 0, "failed": 0, "fights": 0, "left": len(todo)}
     # Read or passed over, the lines they stand for not on disk yet
     unwritten: list[tuple[str, str | None]] = []
+    # The copy marks of the logs this build read, the starts of those and
+    # of the logs that failed
+    read, started, failed = set(), set(), set()
 
     def note_written():
         if index.flush():
@@ -662,7 +723,8 @@ def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
                 raise review_load.ReviewCancelled()
             name = source_name(path, member)
             mark = _copy_hash(path, member, size)
-            if mark is not None and mark in copies:
+            # A log read again has its own mark among the copies
+            if mark is not None and mark in (read if path.name[:12] in again else copies):
                 result["skipped"] += 1
                 unwritten.append((name, None))  # noted with the log it copies
                 offset += size
@@ -681,12 +743,15 @@ def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
                 raise
             except Exception:  # one bad log must not stop the rest
                 result["failed"] += 1
+                failed.add(path.name[:12])
                 result["left"] -= 1
                 offset += size
                 continue
             for entry in fights:
                 if index.add(fight_line(entry, app_version), flush=False):
                     result["fights"] += 1
+            read.add(mark)
+            started.add(path.name[:12])
             if mark is not None:
                 copies.add(mark)
             unwritten.append((name, mark))
@@ -694,6 +759,8 @@ def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
             result["logs"] += 1
             result["left"] -= 1
             offset += size
+        for start in started - failed:
+            index.settle_twin_kills(again.get(start, ()))
     finally:
         note_written()  # a cancel keeps what was read and written
     return result

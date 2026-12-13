@@ -1,0 +1,3 @@
+### Fixed
+- **A wipe on twin bosses no longer reads as a kill** (#382): on Count Ryelaz and Zilyesset and on Vashai and S'kinrai, a twin that goes down while the other lives gets up again, and the app took its first death for the kill. Ten of 48 kills of these twins in the logs checked were wipes. Such a pull now reads `Wipe, Zilyesset 27%`, naming a twin that was still up, and stays in its run of pulls instead of ending it. `Kill (Zilyesset)`, which marked these pulls in 0.58.0, is gone: a kill is a kill
+- **Your earlier kills of these twins can be corrected**: press **Settings → Fight history → Build from split logs** once. It reads again only the logs whose stored twin kill may have been a wipe, if they are still in your split folder

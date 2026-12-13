@@ -13,6 +13,7 @@ from unittest import mock
 import boss_encounters
 import fight_index as fi
 from fight_history import FightHistoryEntry
+from split_retention import session_stamp
 
 ROSTER = [f"@p{i}" for i in range(12)]
 
@@ -545,6 +546,140 @@ class TestBackfill(unittest.TestCase):
 
     def test_the_splitters_temp_file_is_never_read(self):
         self.assertFalse(fi.is_split_name("261101203000-temp.log"))
+
+
+_UP = "86245/287485,0/0,0/0,0/0,0/0,0,0.6,0.4,2.3"  # 30%
+
+
+def _twin_wipe_log(start_ms):
+    """Zilyesset goes down and gets up again, and both players die."""
+    dead = _PLAYER.replace("22762/", "0/", 1)
+    lines = [line for line in _log(start_ms).splitlines()
+             if not line.endswith("END_COMBAT")]
+    lines += [f'17000,COMBAT_EVENT,DAMAGE,PHYSICAL,0,1000,0,3,12437,1,{_PLAYER},70,{_UP}',
+              f'18000,COMBAT_EVENT,DIED,PHYSICAL,0,0,0,4,12437,70,{_UP},1,{dead}',
+              f'18500,COMBAT_EVENT,DIED,PHYSICAL,0,0,0,5,12437,70,{_UP},2,{dead}', '20000,END_COMBAT']
+    return ("\n".join(lines) + "\n").replace('1196,"Kyne\'s Aegis"', '1478,"Lucent Citadel"').replace(
+        '105634,T,0,0,"Lord Falgravn"', '121469,T,0,0,"Zilyesset"')
+
+
+class TestTwinKillsReadAgain(unittest.TestCase):
+    """A twin wipe the app stored as a kill (issue #382): its log is read
+    again by the next build, once."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        self.splits = root / "splits"
+        self.splits.mkdir()
+        self.index = fi.FightIndex(root / fi.INDEX_NAME)
+        self._split(_log(0), 0, "Kyne's-Aegis-vet")
+        self.twins = self._split(_twin_wipe_log(86_400_000), 86_400_000, "Lucent-Citadel-vet")
+        self._build()
+
+    def _split(self, text, start_ms, zone):
+        path = self.splits / f"{session_stamp(EPOCH + start_ms)}-{zone}.log"
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def _build(self):
+        """A build by the app started again: the index as its file has it."""
+        self.index = fi.FightIndex(self.index.path)
+        self.index.load()
+        result = fi.backfill(self.splits, self.index, TestBackfill._analyzer)
+        return result["logs"], result["skipped"], result["failed"], result["fights"]
+
+    def _twin_line(self):
+        return next(line for line in self.index.lines.values() if line["zone_id"] == "1478")
+
+    def _as_stored_before(self, **facts):
+        line = {**self._twin_line(), "outcome": "kill", "health_left": 0.0, "app": "0.57.0"}
+        del line["twins"], line["encounter_id"]
+        self.index.add({**line, **facts})
+
+    def test_the_line_holds_what_the_twins_were_last_seen_at(self):
+        line = self._twin_line()
+        self.assertEqual((line["outcome"], line["twins"]), ("wipe", {"Zilyesset": 30.0}))
+        other = next(line for line in self.index.lines.values() if line["zone_id"] == "1196")
+        self.assertNotIn("twins", other)
+
+    def test_only_its_log_is_read_again_and_once(self):
+        self.assertEqual(self._build(), (0, 0, 0, 0))
+        for facts in ({}, {"encounter_id": "lucent-citadel-twins"}, {"players": 0}):
+            with self.subTest(facts=facts):
+                self._as_stored_before(**facts)
+                self.assertEqual(self._build(), (1, 0, 0, 1))
+                self.assertEqual(self._twin_line()["outcome"], "wipe")
+                self.assertEqual(self._build(), (0, 0, 0, 0))
+
+    def test_a_copy_of_the_log_is_still_passed_over(self):
+        copy = self.twins.with_name(self.twins.name.replace(".log", "-1.log"))
+        copy.write_bytes(self.twins.read_bytes())
+        self.assertEqual(self._build(), (0, 1, 0, 0))
+        self._as_stored_before()
+        self.assertEqual(self._build(), (1, 1, 0, 1))
+
+    def test_a_kill_with_most_of_the_group_never_dead_is_left_alone(self):
+        self._as_stored_before(deaths=2, players=5)
+        self.assertEqual(self._build(), (0, 0, 0, 0))
+        self.assertEqual(self._twin_line()["outcome"], "kill")
+
+    def test_a_fight_its_log_no_longer_holds_is_not_looked_for_again(self):
+        """Its log gone, the one before it is read in its place; the kill is
+        kept as it was."""
+        self._as_stored_before()
+        self.twins.unlink()
+        self.assertEqual(self._build(), (1, 0, 0, 0))
+        self.assertEqual((self._twin_line()["outcome"], self._twin_line()["twins"]), ("kill", {}))
+        self.assertEqual(self._build(), (0, 0, 0, 0))
+
+    def test_a_kill_older_than_every_log_reads_none(self):
+        self._as_stored_before(key="1000.000", start_s=1000.0)
+        self._build()
+        self.assertEqual(self._build(), (0, 0, 0, 0))
+
+    def test_a_build_stopped_between_a_sessions_splits_reads_them_again(self):
+        """The old splitter's cut-short split of the session comes first and
+        does not hold the fight (issue #85)."""
+        import review_load
+        short = self.twins.with_name(self.twins.name.replace("vet", "vet-1"))
+        short.write_text("\n".join(self.twins.read_text(encoding="utf-8").splitlines()[:5]) + "\n",
+                         encoding="utf-8")
+        self._as_stored_before()
+        cancel = threading.Event()
+        made = []
+
+        def stops_at_the_second():
+            made.append(1)
+            if len(made) == 2:
+                cancel.set()
+                raise review_load.ReviewCancelled()
+            return TestBackfill._analyzer()
+
+        with self.assertRaises(review_load.ReviewCancelled):
+            fi.backfill(self.splits, self.index, stops_at_the_second, cancel=cancel)
+        self.assertEqual(self._twin_line()["outcome"], "kill")
+        self._build()
+        self.assertEqual(self._twin_line()["outcome"], "wipe")
+
+    def test_the_live_sessions_split_is_not_taken_as_read(self):
+        self._as_stored_before()
+        result = fi.backfill(self.splits, self.index, TestBackfill._analyzer,
+                             live_stamp=self.twins.name[:12])
+        self.assertEqual(result["logs"], 0)
+        self.assertEqual(self._build(), (1, 0, 0, 1))
+
+    def test_a_log_that_fails_is_tried_again(self):
+        self._as_stored_before()
+
+        def broken():
+            raise RuntimeError("an engine error on one odd log")
+
+        result = fi.backfill(self.splits, self.index, broken)
+        self.assertEqual((result["failed"], self._twin_line()["outcome"]), (1, "kill"))
+        self.assertEqual(self._build(), (1, 0, 0, 1))
+        self.assertEqual(self._twin_line()["outcome"], "wipe")
 
 
 class TestLinesCompared(unittest.TestCase):
