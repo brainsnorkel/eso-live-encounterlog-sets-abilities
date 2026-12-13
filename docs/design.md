@@ -1761,7 +1761,7 @@ the bundled set data's by default (perfected_pairs).
 
 ### table_sets_worn
 
-*[src/pen_crit.py:447](../src/pen_crit.py#L447)*
+*[src/pen_crit.py:485](../src/pen_crit.py#L485)*
 
 [(set id, its table entry, [pieces on the front bar, on the back])]
 for the worn sets the offense table lists, in set id order.
@@ -2379,7 +2379,8 @@ Torug's Pact, read from the caster's weapon), Roar of Alkosh 6,000, Crimson
 Oath's Rive 3,541, Runic Sunder 2,200, Crystal Weapon 1,000, Tremorscale
 2,640; Minor Brittle 10%, Major Brittle 20%, each Elemental Weakness 5%;
 Major Force 20%, Minor Force 10%, Lucent Echoes 11%, Fated Fortune's 7 s
-proc 12%. Combat Metrics adds those to the player's stat at every hit and
+proc 12%; and Exploitation, 2,974 penetration on the player (below).
+Combat Metrics adds those to the player's stat at every hit and
 buckets the damage by the result, then shows the damage-weighted average
 with each hit capped, the maximum, and the share of damage dealt over the
 cap. The log has every hit with its time and target and every effect's
@@ -2520,6 +2521,38 @@ where the one-mob row read 10,317 to 16,800; a clean boss fight's pack
 seconds are few and read lower than the boss (Count Ryelaz 1,053 against
 6,348).
 
+Exploitation (issue #366), the one buff on a player that gives penetration.
+Since game version 12.1 a Dark Magic skill cast by a player with the
+passive gives the whole group 2,974 Offensive Penetration, for 10 s at its
+first rank (buff 62319) and 20 s at its second (62320); both ids, and two
+casters' copies, are one buff here and count once. Two things can be taken for it. The passive has
+the buff's name (31389 and 45181) and stands on the Sorcerer alone whether
+or not a skill was cast, so the rule is by id. And up to 12.0 the same two
+ids were Minor Prophecy, critical chance: in 435 logs of 11.2 to 12.1 the
+log's ABILITY_INFO lines name them Minor Prophecy in every log up to 12.0
+that has them (82) and Exploitation in every one of 12.1 (61), so
+fight_fields asks the game version on the log's first line (BUFF_SINCE).
+The version rather than the name, because the name's line comes when the
+game first meets the ability and the version is known before any fight.
+
+It counts in the player's own figures over the seconds they had it, under
+the same cap as the rest, and not in the Armour row or the group's
+histogram: those are the target's armour, the same for everyone who hits
+it, and this stands on the attackers. One group's members differ in it: in
+202 boss fights of groups of five or more that had it (42 logs) the best
+and the worst covered member were a median 21 points of uptime apart. In
+those fights counting it raised the effective penetration of a player who
+dealt damage by a median of 576 and a mean of 1,086, and by nothing for
+16%, whom the debuffs had already brought to the cap; in 28 boss fights of
+smaller groups (7 logs), with fewer debuffs, by a median of 2,819.
+
+The log writes the buff's end, so its time comes from the log and not from
+its 20 s. A late or missing end line leaves it standing until the buff next
+ends on that player or they leave (effect_rules), and its uptime reads
+high. That is rare: against a count that never lets it outlast its
+duration, 2 of 4,424 readings (a player in a fight, 53 veteran logs) were
+off by more than a point, both high, the larger by 10.
+
 ### scripts/generate_set_offense.py
 
 *[scripts/generate_set_offense.py:1](../scripts/generate_set_offense.py#L1)*
@@ -2592,9 +2625,9 @@ or from a reply already on disk, such as the one the esobuild export keeps:
 The Penetration and Critical damage sections (pen_crit): the player's
 own rows and the assumed Champion Point rows, the fight's debuffs on
 the boss (uptime, value, casters) and the buffs on the player, then the
-totals: own, with every debuff at full uptime, and effective (each
-second of the player's damage capped, as Combat Metrics caps each
-hit), against the cap. The effective line is the conclusion, so it
+totals: own, with every buff and debuff at full uptime, and effective
+(each second of the player's damage capped, as Combat Metrics caps
+each hit), against the cap. The effective line is the conclusion, so it
 sits in a framed row of its own with a 3 px bar at its left edge
 (issue #143): a box rather than an underline, because the app's one
 underline is the hover cue on a clickable name or figure; a table
