@@ -35,8 +35,8 @@ The system MUST retain the actual pull boss and that unit's health, death state,
 - **THEN** the kill text does not append that member as a conflicting boss name
 
 #### Scenario: A kill with the other member last seen alive names the one that died
-- **WHEN** a configured encounter's pull reads as a kill and another member was last seen above the health that reads as a kill
-- **THEN** the kill text names the pull boss, so that the combined title does not claim both members died
+- **WHEN** a configured encounter's pull reads as a kill and another member with the ordinary boss share of the damage was last seen above the health that reads as a kill
+- **THEN** the fight's, the run's and the recap's kill text name the pull boss, so that the combined title does not claim both members died
 
 #### Scenario: Wipe health remains attributable to the measured boss
 - **WHEN** a configured encounter ends in a wipe and the displayed health belongs to one member

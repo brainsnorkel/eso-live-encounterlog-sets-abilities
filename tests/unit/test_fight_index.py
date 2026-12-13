@@ -8,7 +8,9 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
+import boss_encounters
 import fight_index as fi
 from fight_history import FightHistoryEntry
 
@@ -259,7 +261,11 @@ class TestComparison(unittest.TestCase):
         chain.pull["bosses"] = ["Zilyesset", "Graf Ryelaz", "Xoryn"]
         unlisted = _twin_entry(160, "Zilyesset")
         unlisted.pull["encounter_id"] = ""
-        self._add(*older, chain, unlisted)
+        normal = _twin_entry(170, "Zilyesset", difficulty="NORMAL")
+        normal.pull["bosses"] = list(pair)
+        elsewhere = _twin_entry(180, "Zilyesset", "725")
+        elsewhere.pull["bosses"] = list(pair)
+        self._add(*older, chain, unlisted, normal, elsewhere)
         current = _twin_entry(300, "Zilyesset")
         current.pull.update(bosses=list(pair), encounter_id="lucent-citadel-twins")
         starts = [100, 101, 102, 103]
@@ -274,16 +280,41 @@ class TestComparison(unittest.TestCase):
         self.assertEqual([line["start_s"] for line in fi.earlier_kills(self.index, current)],
                          [*starts, 200])
 
-    def test_an_older_line_read_again_is_written_only_when_its_encounter_changes(self):
-        for boss, encounter_id, written in (
-                ("Xoryn", "", False), ("Zilyesset", "lucent-citadel-twins", False),
-                ("Zilyesset", "", True), ("Graf Ryelaz", "lucent-citadel-twins", True)):
-            with self.subTest(boss=boss, encounter_id=encounter_id):
+    def test_an_older_line_read_again_is_written_once_more_only_in_a_listed_zone(self):
+        for zone, boss, encounter_id, written in (
+                ("1478", "Zilyesset", "lucent-citadel-twins", True),
+                ("1478", "Zilyesset", "", True), ("1344", "Lylanar", "", False)):
+            with self.subTest(zone=zone, boss=boss, encounter_id=encounter_id):
                 index = fi.FightIndex(self.index.path.with_name(f"{boss}-{encounter_id}.jsonl"))
-                entry = _twin_entry(100, boss)
+                entry = _twin_entry(100, boss, zone)
                 index.add(fi.fight_line(entry))
                 entry.pull["encounter_id"] = encounter_id
                 self.assertEqual(index.add(fi.fight_line(entry)), written)
+                self.assertFalse(index.add(fi.fight_line(entry)))
+
+    def test_a_pair_listed_later_finds_the_kills_stored_before(self):
+        for start, boss in ((100, "Lylanar"), (200, "Turlassil")):
+            entry = _twin_entry(start, boss, "1344")
+            entry.pull["encounter_id"] = ""
+            self._add(entry)
+        pair = boss_encounters.BossEncounter(
+            "dreadsail-reef-twins", "1344", (("107011", "Lylanar"), ("107180", "Turlassil")))
+        with mock.patch.object(boss_encounters, "ENCOUNTERS", (*boss_encounters.ENCOUNTERS, pair)):
+            self.index.load()
+            current = _twin_entry(300, "Lylanar", "1344")
+            current.pull["encounter_id"] = pair.key
+            self.assertEqual([line["start_s"] for line in fi.earlier_kills(self.index, current)],
+                             [100, 200])
+
+    def test_a_run_that_began_with_a_mixed_pull_keeps_its_best_kill(self):
+        self._add(_twin_entry(100, "Zilyesset", boss_dps=500_000))
+        twin = [_twin_entry(start, outcome="wipe") for start in (600, 800)]
+        for entry in twin:
+            entry.pull.update(encounter_id="lucent-citadel-twins", zone="1478|VETERAN")
+        mixed = _twin_entry(400, outcome="wipe")
+        mixed.pull.update(encounter_id="", zone="1478|VETERAN", bosses=["Count Ryelaz", "Xoryn"])
+        for run in ([[mixed], [twin[0]], [twin[1]]], [[twin[0]], [twin[1]], [mixed]]):
+            self.assertEqual(fi.run_best_kill(self.index, run), 500_000)
 
     def test_a_hand_edited_bosses_field_does_not_stop_the_load(self):
         line = fi.fight_line(_twin_entry(100))

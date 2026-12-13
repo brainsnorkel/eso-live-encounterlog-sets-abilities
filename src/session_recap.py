@@ -175,10 +175,11 @@ def _run_lines(run, names) -> list:
     final = run[-1][-1]
     killed = final.pull.get("outcome") == KILL
     if len(run) == 1:
-        if killed:
-            return [f"{run_name(run)}: kill in 1 pull, {_kill_part(run[-1])}, {_deaths(deaths)}"]
         outcome = outcome_text(final.pull)
-        return [f"{run_name(run)}: 1 pull, {outcome[:1].lower()}{outcome[1:]}, {_deaths(deaths)}"]
+        outcome = f"{outcome[:1].lower()}{outcome[1:]}"
+        if killed:
+            return [f"{run_name(run)}: {outcome} in 1 pull, {_kill_part(run[-1])}, {_deaths(deaths)}"]
+        return [f"{run_name(run)}: 1 pull, {outcome}, {_deaths(deaths)}"]
     line = f"{run_summary(run)}, {_deaths(deaths)}"
     if killed:
         line += f"; the kill {_kill_part(run[-1])}"

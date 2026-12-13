@@ -221,6 +221,10 @@ class TestSections(unittest.TestCase):
         self.assertIn(title, text)
         self.assertIn("pull 1 (wipe, Count Ryelaz 54%)", text)
         self.assertIn("pull 2 (wipe, Zilyesset 54%)", text)
+        kill = fights[1].pull
+        kill.update(outcome="kill", health={"Zilyesset": [100.0, 0.0], "Count Ryelaz": [100.0, 9.6]})
+        self.assertIn("kill (Zilyesset)", _text(self._render(fights[1:])))
+        self.assertIn("Zilyesset killed on pull 2", _text(self._render(fights)))
 
     def test_the_result_and_its_banner_links(self):
         """A completed run's result, as the list's result row writes it, in a

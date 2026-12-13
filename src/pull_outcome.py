@@ -150,8 +150,10 @@ goes down while the other lives gets up again, its death line standing: of
 47 twin pulls that read as kills in the maintainer's logs, 10 were wipes, a
 twin back at 6 to 30% after both or either had died. The verdict is left as
 it is here, but a kill drops the twin's name only when the other one was not
-last seen over LOW_HEALTH_KILL_PCT: 9 of those 10 keep it, 'Kill
-(Zilyesset)', and none of the 37 others does.
+last seen over LOW_HEALTH_KILL_PCT (killed_alone): 9 of those 10 keep it,
+'Kill (Zilyesset)', and none of the 37 others does. A twin under BOSS_SHARE
+of the damage has no health in the pull, so its partner's kill is written
+plainly: no real kill was one.
 """
 
 from collections import Counter
@@ -709,6 +711,16 @@ def at_clock(ms) -> str:
     return mmss(max(0, int(ms or 0)) // 1000)
 
 
+def killed_alone(pull: dict | None) -> str:
+    """The boss a kill is of, when it is one of known twins and the other
+    was last seen alive (see the module); '' for any other pull."""
+    if not pull or pull.get("outcome") != KILL or boss_encounters.from_pull(pull) is None:
+        return ""
+    boss = pull.get("boss") or ""
+    others = [left for name, (_start, left) in (pull.get("health") or {}).items() if name != boss]
+    return boss if any(left is not None and left > LOW_HEALTH_KILL_PCT for left in others) else ""
+
+
 def outcome_text(pull: dict | None, title: str = "") -> str:
     """'Kill', 'Wipe 62%', 'Left 84%', 'Lost sight 31%, group went on',
     'Cut 63%' for a fight the next one carries on (the pull's 'cut' and
@@ -726,9 +738,7 @@ def outcome_text(pull: dict | None, title: str = "") -> str:
     if outcome == KILL:
         word = WORDS[KILL]
         boss = pull.get("boss") or ""
-        if encounter is not None and title == encounter.name and not any(
-                left is not None and left > LOW_HEALTH_KILL_PCT
-                for name, (_start, left) in (pull.get("health") or {}).items() if name != boss):
+        if encounter is not None and title == encounter.name and not killed_alone(pull):
             return word
         return f"{word} ({boss})" if title and boss and boss != title else word
     cut = bool(pull.get("cut"))
@@ -785,7 +795,7 @@ def runs(entries) -> list:
     return out
 
 
-def _run_encounter(run) -> boss_encounters.BossEncounter | None:
+def run_encounter(run) -> boss_encounters.BossEncounter | None:
     """The known encounter half of the run's pulls or more are of."""
     known = Counter(found for pull in run
                     if (found := boss_encounters.from_pull(_pull_of(pull[-1]))) is not None)
@@ -801,7 +811,7 @@ def run_name(run) -> str:
     Otherwise its pulls' top boss and the second most frequent joined to it
     ('Lylanar and Turlassil') only when it was the top in RUN_NAME_SHARE of
     the pulls or more: an add on top once in a long run does not name it."""
-    encounter = _run_encounter(run)
+    encounter = run_encounter(run)
     if encounter is not None:
         return encounter.name
     counts = Counter(_pull_of(pull[-1]).get("boss") for pull in run)
@@ -828,8 +838,9 @@ def run_summary(run) -> str:
 
 def run_outcome_parts(run) -> list:
     """The run's summary after its count of pulls, in parts: 'killed on
-    pull 13', or 'best 48%', of known twins 'best Zilyesset 48%', whose
-    health it is (and 'lost sight on pull 2, group went on'),
+    pull 13' ('Zilyesset killed on pull 13' with its twin last seen alive),
+    or 'best 48%', of known twins 'best Zilyesset 48%', whose health it is
+    (and 'lost sight on pull 2, group went on'),
     the wipes in one band of health, the time between pulls. The Instance
     tab's Result column writes them too (gui.instance_render)."""
     count = len(run)
@@ -837,12 +848,13 @@ def run_outcome_parts(run) -> list:
     finals = [_pull_of(pull[-1]) for pull in run]
     last = finals[-1]
     if last.get("outcome") == KILL:
-        parts.append(f"killed on pull {count}")
+        alone = killed_alone(last)
+        parts.append(f"{alone} killed on pull {count}" if alone else f"killed on pull {count}")
     else:
         seen = [p for p in finals if p.get("health_left") is not None]
         if seen:
             best = min(seen, key=lambda p: p["health_left"])
-            whose = f"{best.get('boss')} " if _run_encounter(run) is not None else ""
+            whose = f"{best.get('boss')} " if run_encounter(run) is not None else ""
             parts.append(f"best {whose}{health_text(best['health_left'])}")
         if last.get("outcome") == UNSEEN and last.get("went_on"):
             parts.append(f"lost sight on pull {count}, {WENT_ON}")

@@ -49,6 +49,11 @@ ENCOUNTERS = (
 )
 
 
+def in_zone(zone_id: str) -> bool:
+    """Whether the list has an encounter of the zone."""
+    return any(encounter.zone_id == zone_id for encounter in ENCOUNTERS)
+
+
 def from_monsters(zone_id: str, monster_ids: Iterable[str]) -> BossEncounter | None:
     """The encounter of all the fight's named, damaged bosses, or None."""
     seen = set(monster_ids)

@@ -67,11 +67,14 @@ matched. The game version is the session's own (BEGIN_LOG), so a patch
 narrows the set by itself.
 
 Known twins (issue #354, boss_encounters) share an in-memory boss key and
-comparison label. New lines also store the engine's encounter_id (empty
-for an unlisted/ambiguous fight); older lines lacking it use zone-scoped
-member-name aliases. A deliberate non-match must not be reclassified by
-the filtered names alone. The individual boss and observed bosses are
-unchanged, and the last line per fight key still counts once.
+comparison label. In a zone of the list, new lines also store the engine's
+encounter_id (empty for another or an ambiguous fight); lines lacking it
+use zone-scoped member-name aliases. Lines of other zones never hold it:
+the engine looked for nothing there. An empty one would keep a fight out
+of an encounter listed later, and every stored boss fight would be written
+once more when its log is read again. A deliberate non-match must not be
+reclassified by the filtered names alone. The individual boss and observed
+bosses are unchanged, and the last line per fight key still counts once.
 
 The aliases are English, and a log names its bosses in the language of the
 game's client. So a twin pull also looks for older lines under the names
@@ -94,7 +97,7 @@ from pathlib import Path
 from statistics import median
 
 import boss_encounters
-from pull_outcome import dps_text
+from pull_outcome import dps_text, run_encounter
 
 INDEX_NAME = "fights.jsonl"
 BACKFILL_NAME = "fights-backfill.json"
@@ -194,7 +197,7 @@ def fight_line(entry, app_version: str = "") -> dict | None:
         "local": local,
         "rows": rows,
     }
-    if "encounter_id" in pull:
+    if "encounter_id" in pull and boss_encounters.in_zone(line["zone_id"]):
         line["encounter_id"] = pull["encounter_id"]
     return line
 
@@ -382,16 +385,11 @@ class FightIndex:
 
 
 def _same(old: dict | None, new: dict) -> bool:
-    """Whether two lines hold the same fight figures (_NOT_COMPARED aside).
-    A line from before encounter_id is the same when its names give the
-    encounter the new one holds: or every boss fight read again would be
-    written once more for that field alone."""
+    """Whether two lines hold the same fight figures (_NOT_COMPARED aside)."""
     if old is None:
         return False
-    keys = (set(old) | set(new)) - _NOT_COMPARED - {"encounter_id"}
-    return (all(old.get(key) == new.get(key) for key in keys)
-            and _encounter(str(old.get("zone_id") or ""), old)
-            == _encounter(str(new.get("zone_id") or ""), new))
+    keys = (set(old) | set(new)) - _NOT_COMPARED
+    return all(old.get(key) == new.get(key) for key in keys)
 
 
 def _names(record: dict) -> set[str]:
@@ -526,10 +524,16 @@ def player_history_text(entry, handle: str, values: list[float], names=None) -> 
 def run_best_kill(index: FightIndex | None, run) -> float | None:
     """For a boss's pulls in a row (pull_outcome.runs): the best earlier
     kill of the boss with ROSTER_MIN or more of the run's named players,
-    before its first pull; None when there is none."""
+    before its first pull; None when there is none. A run named for known
+    twins can begin with a pull that took another boss along: its first
+    pull of the pair is looked up then."""
     if index is None or not run:
         return None
-    first, last = run[0][0], run[-1][-1]
+    last = run[-1][-1]
+    fights = [fight for pull in run for fight in pull]
+    encounter = run_encounter(run)
+    first = next((fight for fight in fights if encounter is not None
+                  and boss_encounters.from_pull(getattr(fight, "pull", None)) == encounter), fights[0])
     roster = _roster(last)
     kills = earlier_kills(index, first)
     figures = [_metric(line) for line in kills

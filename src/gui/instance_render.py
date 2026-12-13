@@ -288,7 +288,7 @@ def _run_result(run, fight_index) -> str:
     history has one."""
     final = getattr(run[-1][-1], "pull", None) or {}
     if len(run) == 1:
-        text = "kill" if final.get("outcome") == KILL else _lower_first(outcome_text(final))
+        text = _lower_first(outcome_text(final))
     else:
         text = ", ".join(run_outcome_parts(run))
     parts = [text] if text else []

@@ -474,8 +474,8 @@ class TestTexts(unittest.TestCase):
     def test_a_twin_kill_names_its_boss_when_the_other_was_last_seen_alive(self):
         title = "Count Ryelaz and Zilyesset"
         facts = {"encounter_id": "lucent-citadel-twins", "zone": "1478|VETERAN"}
-        for other, expected in ((7.2, "Kill (Zilyesset)"), (2.0, "Kill"), (0.0, "Kill"),
-                                (None, "Kill")):
+        for other, expected in ((7.2, "Kill (Zilyesset)"), (2.7, "Kill (Zilyesset)"),
+                                (2.0, "Kill"), (0.0, "Kill"), (None, "Kill")):
             with self.subTest(other=other):
                 pull = _pull(po.KILL, boss="Zilyesset", **facts)
                 # Its own health says nothing: a twin that got up again and
@@ -483,6 +483,11 @@ class TestTexts(unittest.TestCase):
                 pull["health"] = {"Zilyesset": [100.0, 27.5], "Count Ryelaz": [100.0, other]}
                 self.assertEqual(po.outcome_text(pull, title), expected)
                 self.assertEqual(po.outcome_text(pull), expected)
+                wipe = _pull(po.WIPE, 54.0, boss="Count Ryelaz", **facts)
+                run, = po.runs([_Entry(wipe), _Entry({**pull, "start_s": 200.0, "end_s": 300.0})])
+                self.assertEqual(po.run_summary(run).split(", ")[:2], [
+                    f"{title}: 2 pulls", "Zilyesset killed on pull 2" if "(" in expected
+                    else "killed on pull 2"])
 
     def test_a_late_end_trial_is_a_kill(self):
         pull = _pull(dead_at_end=list("abcdef"))
