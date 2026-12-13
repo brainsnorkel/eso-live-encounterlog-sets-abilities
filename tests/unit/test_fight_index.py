@@ -635,17 +635,36 @@ class TestTwinKillsReadAgain(unittest.TestCase):
         self.assertEqual(self._build(), (0, 0, 0, 0))
 
     def test_a_kill_older_than_every_log_reads_none(self):
-        self._as_stored_before(key="1000.000", start_s=1000.0)
-        self._build()
+        month_before = EPOCH / 1000 - 30 * 86_400
+        self._as_stored_before(key=fi.line_key(month_before), start_s=month_before)
         self.assertEqual(self._build(), (0, 0, 0, 0))
+
+    def _cut_short_split(self):
+        short = self.twins.with_name(self.twins.name.replace("vet", "vet-1"))
+        short.write_text("\n".join(self.twins.read_text(encoding="utf-8").splitlines()[:5]) + "\n",
+                         encoding="utf-8")
+
+    def test_a_session_with_a_split_that_fails_is_read_again(self):
+        self._cut_short_split()
+        self._as_stored_before()
+        made = []
+
+        def fails_at_the_second():
+            made.append(1)
+            if len(made) == 2:
+                raise RuntimeError("an engine error on one odd log")
+            return TestBackfill._analyzer()
+
+        result = fi.backfill(self.splits, self.index, fails_at_the_second)
+        self.assertEqual((result["logs"], result["failed"]), (1, 1))
+        self._build()
+        self.assertEqual(self._twin_line()["outcome"], "wipe")
 
     def test_a_build_stopped_between_a_sessions_splits_reads_them_again(self):
         """The old splitter's cut-short split of the session comes first and
         does not hold the fight (issue #85)."""
         import review_load
-        short = self.twins.with_name(self.twins.name.replace("vet", "vet-1"))
-        short.write_text("\n".join(self.twins.read_text(encoding="utf-8").splitlines()[:5]) + "\n",
-                         encoding="utf-8")
+        self._cut_short_split()
         self._as_stored_before()
         cancel = threading.Event()
         made = []
