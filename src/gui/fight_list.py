@@ -190,7 +190,7 @@ from gui.fight_columns import (
     MONTHS,
     RIGHT_ALIGNED,
     RIGHT_PAD,
-    best_pull,
+    bar_scale,
     cell_font,
     cells_of,
     dps_hover,
@@ -404,30 +404,32 @@ class HeaderDelegate(QStyledItemDelegate):
         return {column: QRect(left + x, option.rect.top(), width, option.rect.height())
                 for column, (x, width) in place(self._widths(option.font), room).items()}
 
-    def bar_layout(self, option, index):
+    def bar_layout(self, option, index, slots=None):
         """(the bar's slot, the bar in it) of a fight row, *option* filled in
-        for it; None for a row without one. A pull that did any damage has
-        2 px to see."""
-        share = dps_share(index.data(ENTRY_ROLE), option.widget.best_pull(index.data(BLOCK_ROLE)))
-        slot = self._slots(option).get("bar")
-        if not share or slot is None:
+        for it and *slots* its _slots, if known; None for a row without one.
+        A pull that did any damage has 2 px to see."""
+        cells = index.data(CELLS_ROLE)
+        share = cells and dps_share(cells.pull_dps,
+                                    option.widget.bar_scale(index.data(BLOCK_ROLE)))
+        slot = (slots or self._slots(option)).get("bar") if share else None
+        if slot is None:
             return None
         height = scaled_px(BAR_HEIGHT)
         return slot, QRect(slot.left(), slot.top() + (slot.height() - height) // 2,
                            max(scaled_px(2), round(slot.width() * share)), height)
 
-    def text_layout(self, option, index) -> list:
+    def text_layout(self, option, index, slots=None) -> list:
         """(column, text, rect, font) for each column a fight row has
-        something in, *option* filled in for it (initStyleOption): the text
-        as it is drawn, a name cut to its rectangle. The rest is never cut:
-        Segoe UI's widths have fractions, and a time in a slot a third of a
-        pixel too narrow for it read '19:…'. A figure wider than its slot,
-        such as deaths of three digits, is drawn on into the space before
-        it."""
+        something in, *option* filled in for it (initStyleOption) and *slots*
+        its _slots, if known: the text as it is drawn, a name cut to its
+        rectangle. The rest is never cut: Segoe UI's widths have fractions,
+        and a time in a slot a third of a pixel too narrow for it read
+        '19:…'. A figure wider than its slot, such as deaths of three digits,
+        is drawn on into the space before it."""
         cells = index.data(CELLS_ROLE)
         if cells is None:
             return []
-        slots = self._slots(option)
+        slots = slots or self._slots(option)
         layout = []
         for column, rect in slots.items():
             text = getattr(cells, column, "")  # the bar has none
@@ -496,13 +498,14 @@ class HeaderDelegate(QStyledItemDelegate):
             painter.setPen(QPen(palette.color(QPalette.Text), 1, Qt.DotLine))
             painter.drawRect(row.adjusted(1, 1, -2, -2))
 
-        for column, text, rect, font in self.text_layout(item, index):
+        slots = self._slots(item)
+        for column, text, rect, font in self.text_layout(item, index, slots):
             painter.setFont(font)
             painter.setPen(self._cell_color(palette, column, text, index.data(CELLS_ROLE).boss))
             align = Qt.AlignRight if column in RIGHT_ALIGNED else Qt.AlignLeft
             painter.drawText(
                 rect, Qt.AlignVCenter | align | Qt.TextSingleLine | Qt.TextDontClip, text)
-        bar = self.bar_layout(item, index)
+        bar = self.bar_layout(item, index, slots)
         if bar is not None:
             painter.fillRect(bar[1], QColor(
                 QUIET_COLORS[palette.color(QPalette.Base).lightness() < 128]))
@@ -671,7 +674,7 @@ class FightList(QListWidget):
         self._block_runs: dict[int, list] = {}
         self._block_headers: dict[int, QListWidgetItem] = {}
         self._block_dates: dict[int, dict] = {}
-        self._block_best: dict[int, object] = {}  # the pull its dps bars are against
+        self._block_scales: dict[int, object] = {}  # what its dps bars are against
         self._batch = False  # set_fights: one refresh per block at the end
         # The fight history (fight_index.FightIndex, issue #170) the run
         # rows read their best earlier kill from: plain Python, no Qt, and
@@ -710,7 +713,7 @@ class FightList(QListWidget):
         self._block_runs = {}
         self._block_headers = {}
         self._block_dates = {}
-        self._block_best = {}
+        self._block_scales = {}
         self._pinned_header = None
         self._pinned_rect = QRect()
         self._pinned_pressed = None
@@ -841,13 +844,13 @@ class FightList(QListWidget):
         row again. Most updates change neither, and a repaint at each took
         50 ms on a busy PC."""
         self._refresh_runs(block)
-        self._block_best[block] = best_pull(
+        self._block_scales[block] = bar_scale(
             [item.data(ENTRY_ROLE) for item in self._block_items.get(block) or []])
 
-    def best_pull(self, block):
-        """The pull *block*'s dps bars are measured against
-        (fight_columns.best_pull), or None."""
-        return self._block_best.get(block)
+    def bar_scale(self, block):
+        """What *block*'s dps bars are measured against
+        (fight_columns.Scale), or None."""
+        return self._block_scales.get(block)
 
     def _refresh_runs(self, block):
         """The block's run rows anew, each straight under its run's last
@@ -1268,8 +1271,8 @@ class FightList(QListWidget):
             if column == "time":
                 return time_hover(entry), band
             if column == "dps":
-                best = self.best_pull(self.item(row).data(BLOCK_ROLE)) if bar else None
-                return dps_hover(entry, best), band
+                scale = self.bar_scale(self.item(row).data(BLOCK_ROLE)) if bar else None
+                return dps_hover(entry, scale), band
             whole = {"name": entry.boss_name,
                      "result": outcome_text(getattr(entry, "pull", None), entry.boss_name)}.get(column, text)
             return (whole if whole != text else ""), band

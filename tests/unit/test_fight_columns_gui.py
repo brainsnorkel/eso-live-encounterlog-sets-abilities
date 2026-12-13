@@ -45,7 +45,7 @@ def _pull(outcome, health_left=None, boss="Lord Falgravn", **more):
 
 
 def _fight(name, pull=None, deaths=0, issues=False, stamp="2026-10-11 19:07:01", length=145.4,
-           dps=546800.0, boss_dps=0.0):
+           dps=546800.0, boss_dps=0.0, dps_time=0.0):
     from fight_history import FightHistoryEntry
     entry = FightHistoryEntry()
     entry.boss_name = name
@@ -53,7 +53,7 @@ def _fight(name, pull=None, deaths=0, issues=False, stamp="2026-10-11 19:07:01",
     entry.difficulty, entry.is_vet = "VETERAN", True
     entry.timestamp = stamp
     entry.duration_s = length
-    entry.group_dps, entry.group_boss_dps = dps, boss_dps
+    entry.group_dps, entry.group_boss_dps, entry.dps_time_s = dps, boss_dps, dps_time
     entry.pull = pull
     entry.deaths = deaths
     entry.players = [{"role": "D", "name": "@me", "class_abbr": "NB", "unit_id": "1",
@@ -162,7 +162,12 @@ class TestShortForms(unittest.TestCase):
     def test_a_blocks_best_is_its_best_boss_pull_of_30_seconds(self):
         """Short fights top their block: 74 of 307 blocks in the index had
         their best group dps from one under 20 seconds."""
-        from gui.fight_columns import best_pull
+        from gui.fight_columns import bar_scale
+
+        def best_pull(entries):
+            scale = bar_scale(entries)
+            return scale and scale.entry
+
         trash = _fight("Harpy", length=200, dps=900_000.0)
         short = _fight("Vorenor", _pull("kill"), length=9, dps=800_000.0)
         wipe = _fight("Yandir", _pull("wipe", 37.0), length=30, dps=300_000.0)
@@ -180,20 +185,34 @@ class TestShortForms(unittest.TestCase):
                      [_fight("Yandir", _pull("wipe"), dps=None)]):
             self.assertIsNone(best_pull(none))
 
+    def test_the_30_seconds_are_of_the_time_the_dps_is_over(self):
+        """A long fight with a few seconds of hits is as much of a spike: in
+        20 of the index's 339 blocks one topped every pull with 30 seconds
+        of hits, by 4.36 times at worst."""
+        from gui.fight_columns import bar_scale
+        spike = _fight("Yandir", _pull("kill"), length=41, dps_time=12.0, dps=900_000.0)
+        steady = _fight("Yandir", _pull("wipe"), length=95, dps_time=90.0, dps=300_000.0)
+        self.assertIs(bar_scale([spike, steady]).entry, steady)
+        # An entry without one, of an older version, goes by its length
+        spike.dps_time_s = 0.0
+        self.assertIs(bar_scale([spike, steady]).entry, spike)
+
     def test_a_bars_share_is_linear_from_zero_and_never_over_full(self):
-        from gui.fight_columns import dps_share
-        best = _fight("Yandir", _pull("kill"), dps=400_000.0)
+        from gui.fight_columns import bar_scale, cells_of, dps_share
+        scale = bar_scale([_fight("Yandir", _pull("kill"), dps=400_000.0)])
         for dps, share in ((400_000.0, 1.0), (200_000.0, 0.5), (900_000.0, 1.0), (0.0, 0.0),
                            (None, 0.0)):
-            self.assertEqual(dps_share(_fight("Yandir", _pull("wipe"), dps=dps), best), share)
-        self.assertEqual(dps_share(_fight("Harpy", dps=200_000.0), best), 0.0)
-        self.assertEqual(dps_share(best, None), 0.0)
+            cells = cells_of(_fight("Yandir", _pull("wipe"), dps=dps))
+            self.assertEqual(dps_share(cells.pull_dps, scale), share)
+        self.assertEqual(dps_share(cells_of(_fight("Harpy", dps=200_000.0)).pull_dps, scale), 0.0)
+        self.assertEqual(dps_share(400_000.0, None), 0.0)
 
     def test_the_hover_names_the_pull_the_bar_is_measured_against(self):
-        from gui.fight_columns import dps_hover
+        from gui.fight_columns import bar_scale, dps_hover
         best = _fight("Yandir", _pull("kill"), dps=602_400.0, boss_dps=500_000.0,
                       stamp="2026-10-11 19:01:30")
-        against = "this block's best pull of 30s or longer"
+        scale = bar_scale([best])
+        against = "this block's best pull with 30s or more of dps time"
         named = "Yandir at 19:01, 602.4k"
         for entry, text in (
                 (_fight("Vrol", _pull("wipe", 5.0), dps=546_800.0, boss_dps=412_300.0),
@@ -210,11 +229,12 @@ class TestShortForms(unittest.TestCase):
                  f"Group dps 1.0k, boss dps 0\nBar: 1% of {against}: {named}"),
                 (_fight("Harpy", dps=612_300.0), "Group dps 612.3k"),
                 (_fight("Vrol", _pull("wipe"), dps=0.0), "Group dps 0, boss dps 0")):
-            self.assertEqual(dps_hover(entry, best), text)
+            self.assertEqual(dps_hover(entry, scale), text)
         short = _fight("Tho'at", _pull("kill"), length=14, dps=100_000.0, stamp="Unknown Time")
-        self.assertEqual(dps_hover(short, short).splitlines()[1], "Bar: this block's best pull")
+        scale = bar_scale([short])
+        self.assertEqual(dps_hover(short, scale).splitlines()[1], "Bar: this block's best pull")
         self.assertEqual(
-            dps_hover(_fight("Vrol", _pull("kill"), length=9, dps=50_000.0), short).splitlines()[1],
+            dps_hover(_fight("Vrol", _pull("kill"), length=9, dps=50_000.0), scale).splitlines()[1],
             "Bar: 50% of this block's best pull: Tho'at, 100.0k")
 
     def test_a_screen_reader_hears_the_deaths(self):
@@ -577,7 +597,7 @@ class TestBar(ColumnsCase):
         first, second, third, fourth = self._widths()
         self.assertEqual((first, second), (third, fourth))
         self.list.clear()
-        self.assertIsNone(self.list.best_pull(0))
+        self.assertIsNone(self.list.bar_scale(0))
 
     def test_a_short_pull_never_sets_the_scale_and_is_never_over_full(self):
         fights = self._pulls(400_000.0) + self._pulls(900_000.0, length=9)
@@ -619,6 +639,21 @@ class TestBar(ColumnsCase):
         self.list.update_fight(first)
         self.assertEqual(self._widths()[2], full)
         self.assertEqual(self._widths()[1], full)
+
+    def test_a_bar_is_as_its_figure_is_until_the_fight_is_updated(self):
+        """The engine writes a listed fight's new figures on its own thread,
+        before the list is told: a repaint in between drew the new bar beside
+        the old figure, and the rest against a best that was none."""
+        first, second = fights = self._pulls(200_000.0, 400_000.0)
+        self._show(fights, width=900)
+        before = self._widths()
+        first.group_dps, second.group_dps = 800_000.0, 0.0
+        self.assertEqual(self._cells(0)["dps"][0], "200.0k")
+        self.assertEqual(self._widths(), before)
+        self.list.viewport().grab()
+        self.list.update_fight(first)
+        self.assertEqual(self._cells(0)["dps"][0], "800.0k")
+        self.assertEqual(self._widths()[0], self._bar(0)[0].width())
 
     def test_a_rescaled_bar_is_painted_again(self):
         """The update is another row's. The list asks for no repaint itself
@@ -678,7 +713,7 @@ class TestBar(ColumnsCase):
         fights = [_fight("Harpy", dps=900_000.0), *self._pulls(400_000.0, 100_000.0)]
         self._show(fights, width=900)
         slot, bar = self._bar(2)
-        text = dps_hover(fights[2], fights[1])
+        text = dps_hover(fights[2], self.list.bar_scale(0))
         self.assertIn("25% of this block's best pull", text)
         for x in (self._cells(2)["dps"][1].center().x(), slot.left() - 3, bar.center().x(),
                   slot.right() - 1):
@@ -734,7 +769,7 @@ class TestHovers(ColumnsCase):
             "Sun 11 Oct 2026, 19:07:01 to 19:09:26\nLength 2:25, ended "))
         self.assertEqual(self._hover(cells["dps"][1].center()),
                          dps_hover(self.list.entry_at(self.list.row(self.list.fight_item(2))),
-                                   self.list.best_pull(0)))
+                                   self.list.bar_scale(0)))
         self.assertIn("No food", self._hover(cells["mark"][1].center()))
         for column in ("dead", "length"):
             self.assertEqual(self._hover(cells[column][1].center()), "", column)

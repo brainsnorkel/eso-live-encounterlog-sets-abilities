@@ -58,17 +58,24 @@ from zero, beside the figure and in the rows' one quiet grey, so that a
 kill's and a wipe's colours stay the only ones in a row. A trash fight has
 none: 34 of the 36 in that Infinite Archive run lasted under 15 seconds,
 and without one the bar marks the boss rows too. Short pulls do not set the
-scale (BAR_FLOOR_S), as they top their block: in 74 of 307 blocks of the
+scale (BAR_FLOOR_S), as they top their block: in 77 of 339 blocks of the
 fight index (a day, zone and difficulty each) the best group dps came from
-a pull under 20 seconds. With the floor, 705 of 2,539 bars are under half
-their slot, and 984 without it. A shorter pull over the best has the whole
-slot and no more, and a block with no pull that long takes its best one.
+a pull under 20 seconds. The floor is on the dps time, the group's first hit
+to its last, which the figure is divided by: on the fight's length, a fight
+of 41 seconds with 12 of hits set the scale, and in 20 blocks such a pull
+topped every one with 30 seconds of hits, by 1.4 times or more in 11 of them
+and 4.36 at worst. With the floor, 754 of 2,733 bars are under half their
+slot, and 1,076 without it. A shorter pull over the best has the whole slot
+and no more, and a block with no pull that long takes its best one.
 Other scales fail: against the whole list's best, as a solo block and a
 trial differ about tenfold; against the same boss's, as 1,128 of 1,532
 bosses in an evening had a single pull, whose bar would be full; and on a
 log scale a length is no amount. The best is looked for again among the
 block's own fights at each new or updated one (gui.fight_list), as a fight
-the group fought on gets new figures and a best can fall.
+the group fought on gets new figures and a best can fall. Between the two a
+bar goes by the figures as the rows have them (Cells.pull_dps, Scale.dps):
+the engine writes a fight's new ones on its own thread, before the list is
+told, and a repaint in between drew a new bar beside an old figure.
 """
 
 from dataclasses import dataclass
@@ -113,7 +120,7 @@ NAME_FLOOR = 90
 BAR_PX = 38
 BAR_HEIGHT = 6
 
-# The shortest pull, in seconds, that sets a block's scale
+# The least dps time, in seconds, of a pull that sets a block's scale
 BAR_FLOOR_S = 30
 
 # A date as the list writes it, whatever the system's language
@@ -126,8 +133,8 @@ NO_TIME = "–"
 
 @dataclass(frozen=True)
 class Cells:
-    """What a fight row says in each column, '' in an empty one, and
-    whether it is a boss's."""
+    """What a fight row says in each column, '' in an empty one, whether
+    it is a boss's, and the group dps its bar shows, 0 for no bar."""
 
     time: str
     name: str
@@ -137,6 +144,17 @@ class Cells:
     length: str
     dps: str
     boss: bool
+    pull_dps: float
+
+
+@dataclass(frozen=True)
+class Scale:
+    """What a block's bars are measured against: a pull, its group dps when
+    it was chosen, and whether it is one of BAR_FLOOR_S or longer."""
+
+    entry: object
+    dps: float
+    long: bool
 
 
 def fight_datetime(value) -> datetime | None:
@@ -198,29 +216,31 @@ def cells_of(entry) -> Cells:
         dead=f"{DEATH_CUE}{deaths}" if deaths else "",
         length=short_length(entry.duration_s),
         dps=short_dps(entry.group_dps),
-        boss=bool(pull))
+        boss=bool(pull),
+        pull_dps=float(entry.group_dps or 0) if pull else 0.0)
 
 
 def _sets_scale(entry) -> bool:
-    """Whether a pull is long enough for it, its length as the row has it."""
-    return round(float(entry.duration_s or 0)) >= BAR_FLOOR_S
+    """Whether a pull's dps is over enough time for it, in whole seconds as
+    the app writes them; by its length where an older entry has no dps
+    time."""
+    return round(float(getattr(entry, "dps_time_s", 0) or entry.duration_s or 0)) >= BAR_FLOOR_S
 
 
-def best_pull(entries):
-    """The boss pull of a block's *entries* its bars are measured against:
-    the best group dps of BAR_FLOOR_S or longer, else the best; None without
-    a boss pull that did damage."""
+def bar_scale(entries) -> Scale | None:
+    """What the bars of a block's *entries* are measured against: the boss
+    pull of the best group dps of BAR_FLOOR_S or longer, else of the best;
+    None without a boss pull that did damage."""
     pulls = [entry for entry in entries if getattr(entry, "pull", None) and entry.group_dps]
-    return max([entry for entry in pulls if _sets_scale(entry)] or pulls,
-               key=lambda entry: entry.group_dps, default=None)
+    long = [entry for entry in pulls if _sets_scale(entry)]
+    best = max(long or pulls, key=lambda entry: entry.group_dps, default=None)
+    return Scale(best, float(best.group_dps), bool(long)) if best is not None else None
 
 
-def dps_share(entry, best) -> float:
-    """How much of its slot *entry*'s bar fills, 0 to 1, *best* its block's
-    best_pull; 0 for a fight without a bar."""
-    if best is None or not getattr(entry, "pull", None):
-        return 0.0
-    return min(1.0, float(entry.group_dps or 0) / best.group_dps)
+def dps_share(pull_dps: float, scale: Scale | None) -> float:
+    """How much of its slot the bar of a row with *pull_dps* (Cells) fills, 0
+    to 1, *scale* its block's; 0 for no bar."""
+    return min(1.0, pull_dps / scale.dps) if scale is not None else 0.0
 
 
 def cell_font(font: QFont, column: str, boss: bool) -> QFont:
@@ -288,26 +308,27 @@ def time_hover(entry, now: datetime | None = None) -> str:
             f"{start:%H:%M:%S} to {end:%H:%M:%S}\n{under}")
 
 
-def dps_hover(entry, best=None) -> str:
+def dps_hover(entry, scale: Scale | None = None) -> str:
     """'Group dps 546.8k', with the group's dps on the bosses in a boss's
-    fight and, under it, what its bar is measured against, *best* its
-    block's best_pull; without the bar's line where no bar is drawn."""
+    fight and, under it, what its bar is measured against, *scale* its
+    block's; without the bar's line where no bar is drawn."""
     text = f"Group dps {_whole_dps(entry.group_dps)}"
     if getattr(entry, "pull", None):
         text += f", boss dps {_whole_dps(getattr(entry, 'group_boss_dps', 0))}"
-    if not dps_share(entry, best):
+    if scale is None or not getattr(entry, "pull", None) or not entry.group_dps:
         return text
+    best = scale.entry
     against = "this block's best pull" + (
-        f" of {BAR_FLOOR_S}s or longer" if _sets_scale(best) else "")
+        f" with {BAR_FLOOR_S}s or more of dps time" if scale.long else "")
     if entry is best:
         return f"{text}\nBar: {against}"
-    percent = 100 * entry.group_dps / best.group_dps
+    percent = 100 * entry.group_dps / scale.dps
     # 99.8% is not the whole of it, nor 0.2% none
     share = ("full, above" if percent > 100 else "level with" if percent == 100
              else f"{min(99, max(1, round(percent)))}% of")
     start = fight_datetime(getattr(best, "timestamp", None))
     at = f" at {start:%H:%M}" if start is not None else ""
-    return f"{text}\nBar: {share} {against}: {best.boss_name}{at}, {_whole_dps(best.group_dps)}"
+    return f"{text}\nBar: {share} {against}: {best.boss_name}{at}, {_whole_dps(scale.dps)}"
 
 
 def fight_description(entry) -> str:
