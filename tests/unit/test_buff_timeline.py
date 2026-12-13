@@ -174,14 +174,123 @@ class TestRecorder(unittest.TestCase):
         self.assertIsNone(self.rec.snapshot_fight(0, 60_000, _names))
 
     def test_interval_cap(self):
-        from buff_timeline import MAX_INTERVALS_PER_EFFECT
-        for i in range(MAX_INTERVALS_PER_EFFECT + 50):
-            base = i * 10_000
-            # Alternate source so the gap-merge never applies
-            self.rec.record('GAINED', '61747', str(i % 7), '2', base)
-            self.rec.record('FADED', '61747', str(i % 7), '2', base + 5_000)
-        self.assertLessEqual(len(self.rec._closed['Major Force']),
-                             MAX_INTERVALS_PER_EFFECT)
+        from buff_timeline import MAX_INTERVALS_PER_PAIR
+        for i in range(MAX_INTERVALS_PER_PAIR + 50):
+            self.rec.record('GAINED', '61747', '1', '2', i * 10_000)
+            self.rec.record('FADED', '61747', '1', '2', i * 10_000 + 5_000)
+        self.assertEqual(len(self.rec._closed['Major Force']['1', '2']),
+                         MAX_INTERVALS_PER_PAIR)
+
+    def _bars(self, effect, start=0, end=60_000):
+        snap = self.rec.snapshot_fight(start, end, _names)
+        return [(iv['start_ms'], iv['end_ms'], iv['source'], iv['target'])
+                for iv in (snap or {'effects': {}})['effects'].get(effect, [])]
+
+    def test_flickers_on_a_whole_group_merge_for_each_receiver(self):
+        """Issue #358: Major Force written afresh every second on twelve
+        players is one bar each, from its first second, however long the
+        fight: the bars of the other players in between are no gap."""
+        for second in range(700):
+            for player in range(12):
+                self.rec.record('GAINED', '61747', '1', str(100 + player), second * 1000)
+            for player in range(12):
+                self.rec.record('FADED', '61747', '1', str(100 + player), second * 1000 + 990)
+        bars = self._bars('Major Force', end=700_000)
+        self.assertEqual(len(bars), 12)
+        self.assertEqual({(start, end) for start, end, _, _ in bars}, {(0, 699_990)})
+
+    def test_a_source_fading_ends_the_shared_copy_opened_with_it(self):
+        """Issue #358: one cast is written under its own id and the effect's
+        shared one, and the shared one's FADED can be missing."""
+        self.rec.record('GAINED', '263306', '1', '2', 10_000)
+        self.rec.record('GAINED', '61745', '1', '2', 10_001)
+        self.rec.record('FADED', '263306', '1', '2', 40_000)
+        self.assertEqual(self._bars('Major Berserk'), [(10_000, 40_000, '@caster', '@receiver')])
+
+    def test_a_source_fading_leaves_a_shared_copy_from_another_moment(self):
+        # Something the app knows no id for gave the copy at 5 s; the cast
+        # at 10 s only refreshed it
+        self.rec.record('GAINED', '61745', '1', '2', 5_000)
+        self.rec.record('GAINED', '263306', '1', '2', 10_000)
+        self.rec.record('UPDATED', '61745', '1', '2', 10_000)
+        self.rec.record('UPDATED', '61745', '1', '2', 40_000)
+        self.rec.record('FADED', '263306', '1', '2', 40_000)
+        self.rec.record('FADED', '61745', '1', '2', 50_000)
+        self.assertEqual(self._bars('Major Berserk'), [(5_000, 50_000, '@caster', '@receiver')])
+
+    def test_a_source_fading_leaves_another_casters_shared_copy(self):
+        self.rec.record('GAINED', '61745', '3', '2', 5_000)
+        self.rec.record('GAINED', '263306', '1', '2', 10_000)
+        self.rec.record('GAINED', '61745', '1', '2', 10_000)
+        self.rec.record('FADED', '263306', '1', '2', 40_000)
+        self.rec.record('FADED', '61745', '3', '2', 50_000)
+        self.assertEqual(self._bars('Major Berserk'),
+                         [(5_000, 50_000, 'unit 3', '@receiver'),
+                          (10_000, 40_000, '@caster', '@receiver')])
+
+    def test_one_cast_is_one_bar(self):
+        """Issue #358: the two ids of a cast, and a caster's two overlapping
+        casts, draw one bar, so the hover names the caster once."""
+        for shared, source, effect in (('61745', '263306', 'Major Berserk'),
+                                       ('106754', '122389', 'Major Vulnerability')):
+            with self.subTest(effect):
+                self.rec.reset()
+                self.rec.record('GAINED', source, '1', '2', 10_000)
+                self.rec.record('GAINED', shared, '1', '2', 10_000)
+                self.assertEqual(self._bars(effect, end=30_000),  # still up at the end
+                                 [(10_000, 30_000, '@caster', '@receiver')])
+                self.rec.record('FADED', shared, '1', '2', 40_000)
+                self.rec.record('FADED', source, '1', '2', 40_000)
+                self.assertEqual(self._bars(effect), [(10_000, 40_000, '@caster', '@receiver')])
+        self.rec.reset()
+        self.rec.record('GAINED', '62195', '1', '2', 1_000)
+        self.rec.record('FADED', '62195', '1', '2', 4_000)
+        self.rec.record('GAINED', '263306', '1', '2', 10_000)
+        for start in (12_000, 25_000):  # two short casts inside a long one
+            self.rec.record('GAINED', '62195', '1', '2', start)
+            self.rec.record('FADED', '62195', '1', '2', start + 10_000)
+        self.rec.record('FADED', '263306', '1', '2', 43_000)
+        self.assertEqual(self._bars('Major Berserk'),
+                         [(1_000, 4_000, '@caster', '@receiver'),
+                          (10_000, 43_000, '@caster', '@receiver')])
+
+    def test_a_werewolfs_major_berserk_lasts_as_long_as_the_form(self):
+        """Issue #358: werewolf form gives Major Berserk for as long as it
+        lasts (267420), whatever another caster's copy does meanwhile."""
+        self.rec.record('GAINED', '267420', '2', '2', 1_000)
+        self.rec.record('GAINED', '61745', '2', '2', 1_000)
+        self.rec.record('GAINED', '263306', '1', '2', 10_000)
+        self.rec.record('UPDATED', '61745', '1', '2', 10_000)
+        self.rec.record('UPDATED', '61745', '1', '2', 40_000)
+        self.rec.record('FADED', '263306', '1', '2', 40_000)
+        self.rec.record('FADED', '267420', '2', '2', 55_000)  # no FADED of 61745
+        self.assertEqual(self._bars('Major Berserk'),
+                         [(1_000, 55_000, '@receiver', '@receiver'),
+                          (10_000, 40_000, '@caster', '@receiver')])
+
+    def test_another_casters_fade_does_not_end_a_werewolfs(self):
+        # The form's shared copy has stood far longer than twice the cast's,
+        # which copy_change takes for a copy whose FADED was missed
+        self.rec.record('GAINED', '267420', '2', '2', 0)
+        self.rec.record('GAINED', '61745', '2', '2', 0)
+        self.rec.record('GAINED', '263306', '1', '2', 300_000)
+        self.rec.record('GAINED', '61745', '1', '2', 300_000)
+        self.rec.record('FADED', '61745', '1', '2', 330_000)
+        self.rec.record('FADED', '263306', '1', '2', 330_000)
+        self.assertEqual(self._bars('Major Berserk', end=400_000),
+                         [(0, 400_000, '@receiver', '@receiver'),
+                          (300_000, 330_000, '@caster', '@receiver')])
+
+    def test_a_form_taken_under_another_casters_copy_is_seen(self):
+        self.rec.record('GAINED', '263306', '1', '2', 1_000)
+        self.rec.record('GAINED', '61745', '1', '2', 1_000)
+        self.rec.record('GAINED', '267420', '2', '2', 10_000)
+        self.rec.record('UPDATED', '61745', '2', '2', 10_000)  # up already: no GAINED
+        self.rec.record('UPDATED', '61745', '1', '2', 31_000)
+        self.rec.record('FADED', '263306', '1', '2', 31_000)
+        self.assertEqual(self._bars('Major Berserk'),
+                         [(1_000, 31_000, '@caster', '@receiver'),
+                          (10_000, 60_000, '@receiver', '@receiver')])
 
     def test_no_data_returns_none(self):
         self.assertIsNone(self.rec.snapshot_fight(0, 60_000, _names))
