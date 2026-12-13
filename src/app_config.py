@@ -106,6 +106,16 @@ DEFAULTS = {
         # on the Instance tab (gui.instance_art, issue #249), and a run's score
         # banner under its result in the list (gui.banner_thumb, issue #357)
         "instance_art": True,
+        # The players' own icons from the LibCustomIcons addon, when it is
+        # installed, and whether the moving ones move (gui.player_icons,
+        # issue #384)
+        "player_icons": True,
+        "animate_player_icons": True,
+    },
+    # The game's AddOns folder (addon_folder), None -> found beside the log
+    # or in Documents
+    "addons": {
+        "dir": None,
     },
     "window": {
         "geometry": None,        # base64 QMainWindow.saveGeometry(), set on close
