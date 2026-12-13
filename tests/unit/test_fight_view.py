@@ -1448,6 +1448,15 @@ class TestTauntPulse(FightViewTestCase):
         view.grab()
         return view
 
+    def _box(self, view, at=0):
+        """Where the 40 px icon at *at* in the text is, in the viewport."""
+        from PySide6.QtCore import QRect
+        from PySide6.QtGui import QTextCursor
+        cursor = QTextCursor(view.document())
+        cursor.setPosition(at)
+        line = view.cursorRect(cursor)
+        return QRect(line.left() + 1, line.top(), 39, 40)
+
     def _ring(self, view, at=0):
         """The ring's colour as the page is painted: its *at*th icon's."""
         from PySide6.QtGui import QTextCursor
@@ -1468,6 +1477,25 @@ class TestTauntPulse(FightViewTestCase):
             self.assertEqual(self._ring(view), before)  # goes on from there, with no jump
             view._pulse_step()
             self.assertNotEqual(self._ring(view), before)
+
+    def test_a_ring_the_redraw_moved_is_painted_where_it_is_now(self):
+        view = self._pulsing()
+        before = view._ring_rects()
+        view.setHtml("<p>above<br>above</p><p>before " + self.RINGED[3:])
+        view._pulse_step()
+        (now,) = view._ring_rects()
+        self.assertNotEqual([now], before)
+        self.assertTrue(now.contains(self._box(view, len("above above before "))))
+
+    def test_a_minimised_window_rests(self):
+        view = self._pulsing()
+        phase = view._pulse_phase
+        view.showMinimized()
+        view._pulse_step()
+        self.assertEqual(view._pulse_phase, phase)
+        view.showNormal()
+        view._pulse_step()
+        self.assertNotEqual(view._pulse_phase, phase)
 
     def test_a_ring_back_after_a_page_without_one_pulses_from_rest(self):
         view = self._pulsing()
@@ -1546,6 +1574,11 @@ class TestTauntPulse(FightViewTestCase):
         self.assertEqual(len(painted), 1)
         rects = list(painted[0])
         self.assertLess(sum(r.width() * r.height() for r in rects), 300 * 200 // 4)
+        # All of each ring on screen is in what was painted: a grab would
+        # show it at its new phase whether or not the screen does
+        for at in (0, len(" between ") + 1):
+            self.assertEqual(painted[0].intersected(self._box(view, at)).boundingRect(),
+                             self._box(view, at))
         self.assertNotEqual(self._ring(view), "#7b1fa2")
         # Scrolled away from all three, a step paints nothing
         view.verticalScrollBar().setValue(view.verticalScrollBar().maximum() // 2)
