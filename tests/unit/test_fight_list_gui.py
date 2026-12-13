@@ -232,10 +232,12 @@ class TestFightList(unittest.TestCase):
 
     def test_the_words_of_a_row_keep_their_contrast(self):
         """Kill, Wipe and the quiet figures, on the list's base and on its
-        band, selected or not, in both themes (issue #77's rule)."""
+        band, selected, under the pointer or neither, in both themes (issue
+        #77's rule)."""
         from PySide6.QtGui import QColor
 
         from gui.fight_list import (
+            HOVER_TINT,
             OUTCOME_COLORS,
             QUIET_COLORS,
             SELECTION_TINT,
@@ -246,8 +248,8 @@ class TestFightList(unittest.TestCase):
         for dark, base, text, highlight in ((False, '#ffffff', '#000000', '#0067c0'),
                                             (True, '#2d2d2d', '#ffffff', '#4cc2ff')):
             grounds = [QColor(base), band_color(QColor(base), QColor(text))]
-            grounds += [HeaderDelegate._mix(ground, QColor(highlight), SELECTION_TINT)
-                        for ground in grounds]
+            grounds += [HeaderDelegate._mix(ground, QColor(towards), tint) for ground in grounds
+                        for towards, tint in ((highlight, SELECTION_TINT), (text, HOVER_TINT))]
             words = dict(OUTCOME_COLORS[dark], quiet=QUIET_COLORS[dark])
             for word, color in words.items():
                 for ground in grounds:
@@ -343,6 +345,130 @@ class TestFightList(unittest.TestCase):
         self.assertEqual(self.list._pinned_rect.bottom() + 1,
                          self.list.visualItemRect(self.list._block_headers[1]).top())
 
+    def test_a_small_scroll_paints_the_pinned_header_again(self):
+        """Qt scrolls by moving the pixels it has, the pinned header's with
+        them, and a header pinned before and after was not painted again: it
+        was left a few pixels up or down. A picture of the list (grab)
+        paints it all and shows nothing of this."""
+        from PySide6.QtCore import QEvent, QObject
+        fights = self._show_scrollable_blocks()
+        self._scroll_fight_to_top(fights[1])
+        rect = self.list._pinned_rect
+        painted = []
+
+        class Paints(QObject):
+            def eventFilter(self, _watched, event):
+                if event.type() == QEvent.Paint:
+                    painted.append(event.region().boundingRect())
+                return False
+
+        paints = Paints()
+        self.list.viewport().installEventFilter(paints)
+        self.addCleanup(self.list.viewport().removeEventFilter, paints)
+        bar = self.list.verticalScrollBar()
+        bar.setValue(bar.value() + 3)
+        _app.processEvents()
+        self.assertEqual(self.list._pinned_rect, rect)
+        self.assertTrue(any(region.contains(rect) for region in painted), painted)
+
+    def test_a_press_on_the_pinned_header_opens_that_header_or_nothing(self):
+        """Not the one pinned by the time of the release, and nothing when
+        the list was filled anew between the two."""
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        fights = self._show_scrollable_blocks()
+        opened = []
+        self.list.instance_requested.connect(opened.append)
+        self._scroll_fight_to_top(fights[1])
+        point = self.list._pinned_rect.center()
+        QTest.mousePress(self.list.viewport(), Qt.LeftButton, pos=point)
+        self._scroll_fight_to_top(fights[5])
+        self.assertIs(self.list._pinned_header, self.list._block_headers[1])
+        QTest.mouseRelease(self.list.viewport(), Qt.LeftButton, pos=point)
+        self.assertEqual(opened, [])
+
+        QTest.mousePress(self.list.viewport(), Qt.LeftButton, pos=point)
+        self.list.set_fights(fights)
+        self._scroll_fight_to_top(fights[1])
+        QTest.mouseRelease(self.list.viewport(), Qt.LeftButton, pos=point)
+        self.assertEqual(opened, [])
+
+    def test_a_drag_from_a_fight_ends_over_the_pinned_header(self):
+        """The release of a press on a row is Qt's, wherever it comes: the
+        list was left in the middle of a drag."""
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QAbstractItemView
+        fights = self._show_scrollable_blocks()
+        opened = []
+        self.list.instance_requested.connect(opened.append)
+        self._scroll_fight_to_top(fights[1])
+        row = self.list.visualItemRect(self.list.item(self.list.row_of(fights[3])))
+        QTest.mousePress(self.list.viewport(), Qt.LeftButton, pos=row.center())
+        self.list.setState(QAbstractItemView.DragSelectingState)
+        QTest.mouseRelease(self.list.viewport(), Qt.LeftButton,
+                           pos=self.list._pinned_rect.center())
+        self.assertEqual(self.list.state(), QAbstractItemView.NoState)
+        self.assertEqual(opened, [])
+
+    def test_the_hand_comes_with_the_pinned_header(self):
+        """The header came under a pointer that did not move, after the hand
+        had been set for the rows as they were."""
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QCursor
+        fights = self._show_scrollable_blocks()
+        before = QCursor.pos()
+        self.addCleanup(QCursor.setPos, before)
+        self._scroll_fight_to_top(fights[1])
+        QCursor.setPos(self.list.viewport().mapToGlobal(self.list._pinned_rect.center()))
+        self.list.scrollToTop()
+        self.list.clear()  # nothing under the pointer: the arrow
+        _app.processEvents()
+        self.assertNotEqual(self.list.viewport().cursor().shape(), Qt.PointingHandCursor)
+        self.list.set_fights(fights)
+        self.list._hand_check.stop()
+        self._scroll_fight_to_top(fights[1])
+        for _ in range(3):
+            _app.processEvents()
+        self.assertIsNotNone(self.list._pinned_header)
+        self.assertEqual(self.list.viewport().cursor().shape(), Qt.PointingHandCursor)
+
+    def test_the_fight_under_the_pointer_is_shaded(self):
+        from PySide6.QtGui import QImage, QPainter
+        from PySide6.QtWidgets import QStyle, QStyleOptionViewItem
+        self.list.set_fights([_entry('Lokkestiiz')])
+        self.list.resize(420, 120)
+        self.list.show()
+        _app.processEvents()
+        item = self.list.fight_item(0)
+        shades = []
+        for state in (QStyle.State_None, QStyle.State_MouseOver):
+            option = QStyleOptionViewItem()
+            self.list.initViewItemOption(option)
+            option.rect = self.list.visualItemRect(item)
+            option.state |= state
+            image = QImage(self.list.viewport().size(), QImage.Format_RGB32)
+            painter = QPainter(image)
+            self.list.itemDelegate().paint(painter, option, self.list.indexFromItem(item))
+            painter.end()
+            shades.append(image.pixelColor(1, option.rect.center().y()).lightness())
+        self.assertLess(shades[1], shades[0])
+
+    def test_a_fight_without_a_name_keeps_the_hover_of_its_mark(self):
+        """The (i) is on the row's first part, the duration in a fight that
+        has no boss or mob to name."""
+        entry = _entry('')
+        entry.players[0]['build_issues'] = [{'title': 'No food', 'name': 'food'}]
+        self.list.set_fights([entry])
+        self.list.resize(420, 120)
+        self.list.show()
+        _app.processEvents()
+        row = self.list.row_of(entry)
+        self.assertTrue(self.list.item(row).text().startswith('1:40 ⓘ'))
+        mark = self.list.issues_mark_rect(row)
+        self.assertIsNotNone(mark)
+        self.assertTrue(self.list.visualItemRect(self.list.item(row)).contains(mark))
+
     def test_sticky_header_click_and_tooltip_use_the_instance_action(self):
         from PySide6.QtCore import QEvent, QPoint, Qt
         from PySide6.QtGui import QHelpEvent
@@ -352,6 +478,8 @@ class TestFightList(unittest.TestCase):
         from gui.fight_render import summary_line
 
         fights = self._show_scrollable_blocks()
+        self.list.resize(200, 70)  # narrower than a row in any system's font
+        _app.processEvents()
         self._scroll_fight_to_top(fights[4])
         self.assertIsNotNone(self.list._pinned_header)
         row = self.list.row_of(fights[4])
@@ -697,6 +825,13 @@ class TestWindow(unittest.TestCase):
         heard = QAccessible.queryAccessibleInterface(self.win.banner).text(QAccessible.Text.Name)
         self.assertIn('<Trial & final>.log', heard)
         self.assertTrue(heard.endswith('Back to live'), heard)
+
+        # Several spaces in a name stay several
+        self.win._review_path = 'D:/My  logs/a.log'
+        self.win.banner.setText(self.win._review_banner_text())
+        heard = QAccessible.queryAccessibleInterface(self.win.banner).text(QAccessible.Text.Name)
+        self.assertIn('D:/My  logs/a.log', heard)
+        self.win._review_path = path
 
         self.win._toggle_hide_names(True)
         self.assertIn('&lt;Trial &amp; final&gt;.log', self.win.banner.text())

@@ -38,7 +38,7 @@ Where everyone stood (issue #214). In a fight whose lines the app can read
 again (death_render.positions_known: the engine gave it a locator, with
 its session known) each row's time is a link to the positions window at
 that death's moment, the player who died selected; its hover says
-'Positions at 0:54'. The link carries the moment, never the death's
+'Replay here', paused at 0:54. The link carries the moment, never the death's
 number, which a death the game writes late shifts. It is in the link
 colour, as a time gives no other sign of being a link. It takes no room of
 its own: a column of its own, after Dead for, took the room the 22% shares

@@ -3087,7 +3087,9 @@ class MainWindow(QMainWindow):
 
     def _review_banner_text(self) -> str:
         """The review banner's line and internal return link."""
-        path = html.escape(self._shown_path(self._review_path or ""))
+        # Rich text makes one space of several, and a folder's name can have them
+        path = ("<span style=\"white-space:pre-wrap\">"
+                f"{html.escape(self._shown_path(self._review_path or ''))}</span>")
         return (f"Reviewing {path} — live monitoring continues in the background"
                 " · <a href=\"esolog:back-to-live\" "
                 "style=\"color:#99ebff;text-decoration:underline\">Back to live</a>")

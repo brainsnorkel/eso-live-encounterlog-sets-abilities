@@ -222,6 +222,10 @@ MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun",
 # theme's highlight colour
 SELECTION_TINT = 0.08
 
+# How far the row under the pointer is from its own, towards the text's
+# colour, as Windows 11's style shades it (#2d2d2d to #393939 in its dark theme)
+HOVER_TINT = 0.05
+
 # A kill's and a wipe's word, and the figures and the time, by dark theme or
 # not: each 4.5:1 or more on the list's base and on its band, selected or
 # not. The fight pane's muted grey is too dark for the dark theme's band,
@@ -446,6 +450,8 @@ class HeaderDelegate(QStyledItemDelegate):
 
         painter.save()
         painter.fillRect(row, ground)
+        if item.state & QStyle.State_MouseOver and not selected:
+            painter.fillRect(row, self._mix(ground, palette.color(QPalette.Text), HOVER_TINT))
         if selected:
             fill = self._mix(ground, palette.color(QPalette.Highlight), SELECTION_TINT)
             painter.fillRect(row, fill)
@@ -593,6 +599,8 @@ class FightList(QListWidget):
         self.horizontalScrollBar().valueChanged.connect(self._repaint_art)
         self._pinned_header = None
         self._pinned_rect = QRect()
+        # Whether a button went down on the pinned header, and the header it
+        # was then, for the left button's release
         self._pinned_press_active = False
         self._pinned_pressed = None
         self._pinned_check = QTimer(self)
@@ -674,6 +682,7 @@ class FightList(QListWidget):
         self._block_dates = {}
         self._pinned_header = None
         self._pinned_rect = QRect()
+        self._pinned_pressed = None
 
     def _track_date(self, entry, block, item):
         """The date of *entry*, on *item*, in its block's count of them, so
@@ -1018,20 +1027,16 @@ class FightList(QListWidget):
         row's instance, or its score banner when both were on the picture
         (see the module); neither when one was."""
         pos = event.position().toPoint()
-        if self._pinned_press_active or self._pinned_rect.contains(pos):
+        if self._pinned_press_active:
+            # Qt never heard of the press (mousePressEvent)
             pressed, self._pinned_pressed = self._pinned_pressed, None
             self._pinned_press_active = False
-            self._pressed = None
-            self._opened = bool(
-                pressed is not None and event.button() == Qt.LeftButton
-                and self._pinned_rect.contains(pos)
-            )
+            self._opened = (pressed is not None and event.button() == Qt.LeftButton
+                            and pressed is self._pinned_header and self._pinned_rect.contains(pos))
             event.accept()
             if self._opened:
                 self.instance_requested.emit(self.row(pressed))
             return
-        self._pinned_pressed = None
-        self._pinned_press_active = False
         pressed, self._pressed = self._pressed, None
         super().mouseReleaseEvent(event)
         if (pressed is not None and event.button() == Qt.LeftButton
@@ -1107,7 +1112,17 @@ class FightList(QListWidget):
         self._pinned_header = header
         self._pinned_rect = rect
         if changed:
+            self._check_hand_later()  # it came or went under a pointer that did not move
             self.viewport().update()
+
+    def scrollContentsBy(self, dx, dy):
+        """Qt scrolls by moving the pixels it has, the pinned header's with
+        them, so what the header was on and is on is painted again: not the
+        whole list, which took six times as long as a scroll without it."""
+        super().scrollContentsBy(dx, dy)
+        if self._pinned_rect.isValid():
+            self.viewport().update(0, 0, self.viewport().width(),
+                                   self._pinned_rect.bottom() + 1 + abs(dy))
 
     def scrollTo(self, index, hint=QAbstractItemView.EnsureVisible):
         """Qt's own, and a fight clear of the pinned header with it (see
@@ -1175,8 +1190,8 @@ class FightList(QListWidget):
         index = self.indexFromItem(item)
         delegate = self.itemDelegate()
         delegate.initStyleOption(option, index)
-        for kind, part, rect, font in delegate.text_layout(option, index):
-            if kind == "boss" and ISSUES_LIST_CUE in part:
+        for _kind, part, rect, font in delegate.text_layout(option, index):
+            if ISSUES_LIST_CUE in part:
                 metrics = QFontMetrics(font)
                 left = rect.left() + metrics.horizontalAdvance(part[:part.index(ISSUES_LIST_CUE)])
                 return QRect(left, option.rect.top(), metrics.horizontalAdvance(ISSUES_LIST_CUE),

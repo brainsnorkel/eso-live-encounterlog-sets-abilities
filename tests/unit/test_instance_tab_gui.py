@@ -296,25 +296,32 @@ class TestRowsOpenTheInstance(InstanceTabTestCase):
 
     def test_the_hand_follows_rows_that_move_under_the_pointer(self):
         """The list scrolled under a pointer that did not move: the hand
-        goes with the inert row (the review of PR #208)."""
-        from PySide6.QtCore import Qt
+        goes with the inert row (the review of PR #208). A row well under
+        the top, where the block's header is pinned (issue #254)."""
+        from PySide6.QtCore import QPoint, Qt
         from PySide6.QtGui import QCursor
 
         from gui.fight_list import FightList
         lst = FightList()
         self.addCleanup(lst.deleteLater)
         lst.set_fights(_session())
-        row_height = lst.visualItemRect(lst.item(0)).height()
-        lst.resize(300, 3 * row_height + 2 * lst.frameWidth())
+        header = lst.visualItemRect(lst.item(HEADER)).height()
+        row = lst.visualItemRect(lst.item(KILL)).height()
+        lst.resize(300, header + 4 * row + 2 * lst.frameWidth() + 20)  # a scroll bar's room
         lst.show()
         _app.processEvents()
         bar = lst.verticalScrollBar()
-        self.assertGreater(bar.maximum(), 0)
-        QCursor.setPos(lst.viewport().mapToGlobal(lst.visualItemRect(lst.item(HEADER)).center()))
+        bar.setValue(2 * row)
+        _app.processEvents()
+        self.assertEqual(bar.value(), 2 * row)
+        pointer = QPoint(10, lst.visualItemRect(lst.item(RUN)).center().y())
+        self.assertGreater(pointer.y(), header)
+        QCursor.setPos(lst.viewport().mapToGlobal(pointer))
         lst._recheck_hand()
         self.assertEqual(lst.viewport().cursor().shape(), Qt.PointingHandCursor)
-        bar.setValue(row_height)  # Yandir's row under the pointer now
+        bar.setValue(row)  # the kill's row under the pointer now
         _app.processEvents()
+        self.assertIs(lst.itemAt(pointer), lst.item(KILL))
         self.assertNotEqual(lst.viewport().cursor().shape(), Qt.PointingHandCursor)
 
     def test_the_rows_show_a_click_opens_the_instance(self):
