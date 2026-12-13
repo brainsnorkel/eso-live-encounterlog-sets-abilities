@@ -1,2 +1,0 @@
-### Fixed
-- **A damaged update is no longer installed** (#387): the Update button on Windows now checks the installer's size and SHA-256 checksum against GitHub's before it starts it. Until now, if the connection dropped partway through the download, the app started the incomplete installer and closed. Now nothing is installed, the app stays open, and the status bar says to try again. The check comes with this version, so it protects the updates after this one
