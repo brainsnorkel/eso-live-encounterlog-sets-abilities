@@ -149,7 +149,8 @@ def replay_log(analyzer, path: Path, member: str | None = None,
             if entry is not None:
                 analyzer.line_offset = at
                 analyzer.process_log_entry(entry)
-    analyzer.line_offset = None
-    # A fight the group was still fighting on as the log ended
+    # A fight the group was still fighting on as the log ended, or one still
+    # in combat, which ends at the last line read (its offset still set)
     analyzer.finish()
+    analyzer.line_offset = None
     return shown, list(analyzer.fight_history.fights)

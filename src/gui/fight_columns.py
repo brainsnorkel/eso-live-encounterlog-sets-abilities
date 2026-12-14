@@ -29,7 +29,10 @@ edge.
 
 What is wider than its slot is written shorter, with the whole in the
 slot's hover: 'Lost sight 31%, group went on' is 168 px where 'Wipe 100%' is
-63, so the slot has the word and the percentage, 'Lost 31%'; 'Wipe 0.04%'
+63, so the slot has the word and the percentage, 'Lost 31%'; 'Stopped
+100%' (issue #460) is 75 and 'Stop 100%' 55, at the 9 point Segoe UI that
+gives 'Wipe 100%' 58, so a fight the log stopped in is 'Stop 45%' there and
+'Logging stopped 45%' in the hover and the fight; 'Wipe 0.04%'
 is 66 px, so a boss's last percent has one decimal there and is never
 written as none; '100:00' is 33 px where '88:88' is 27 and ran into the
 deaths, so a length from 100 minutes is '1h40'. Deaths of three digits take
@@ -89,6 +92,7 @@ from gui.fight_render import (
 from gui.text_size import scaled_px
 from pull_outcome import (
     CUT_WORD,
+    STOPPED,
     UNSEEN,
     WORDS,
     clock,
@@ -124,6 +128,9 @@ MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun",
 DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 NO_TIME = "–"
+
+# The verdicts too long for the result's slot
+SHORT_WORDS = {UNSEEN: "Lost", STOPPED: "Stop"}
 
 
 @dataclass(frozen=True)
@@ -162,12 +169,13 @@ def fight_datetime(value) -> datetime | None:
 
 def short_verdict(pull: dict | None) -> str:
     """The word and the percentage of a pull's verdict (pull_outcome.
-    outcome_text), 'Wipe 37%', 'Lost 31%', 'Kill'; '' without a pull."""
+    outcome_text), 'Wipe 37%', 'Lost 31%', 'Stop 45%', 'Kill'; '' without
+    a pull."""
     if not pull:
         return ""
     outcome = pull.get("outcome")
-    word = (CUT_WORD if pull.get("cut") else "Lost" if outcome == UNSEEN
-            else WORDS.get(outcome, ""))
+    word = (CUT_WORD if pull.get("cut")
+            else SHORT_WORDS.get(outcome) or WORDS.get(outcome, ""))
     left = pull.get("health_left")
     if left is None or word == WORDS["kill"]:
         return word

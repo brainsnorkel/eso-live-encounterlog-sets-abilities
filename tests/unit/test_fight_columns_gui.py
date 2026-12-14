@@ -89,6 +89,8 @@ class TestShortForms(unittest.TestCase):
                 (_pull("left", 84.0), "Left 84%"),
                 (_pull("unseen", 31.0, went_on=True), "Lost 31%"),
                 (_pull("unseen", 63.0, cut=True), "Cut 63%"),
+                (_pull("stopped", 100.0), "Stop 100%"),
+                (_pull("stopped", 45.0, cut=True), "Cut 45%"),
                 (_pull("wipe", 34.0, "Zilyesset"), "Wipe 34%")):
             self.assertEqual(short_verdict(pull), text)
 
@@ -737,6 +739,7 @@ class TestHovers(ColumnsCase):
     def test_a_shortened_verdict_gives_the_whole_of_it(self):
         rows = [(_pull("unseen", 31.0, "Yandir", went_on=True), "Lost 31%",
                  "Lost sight 31%, group went on"),
+                (_pull("stopped", 45.0, "Yandir"), "Stop 45%", "Logging stopped 45%"),
                 (_pull("kill", 0.0, "Lord Falgravn"), "Kill", "Kill (Lord Falgravn)"),
                 (_pull("wipe", 34.0, "Zilyesset"), "Wipe 34%", "Wipe, Zilyesset 34%"),
                 (_pull("wipe", 0.04, "Yandir"), "Wipe 0.1%", "Wipe 0.04%"),

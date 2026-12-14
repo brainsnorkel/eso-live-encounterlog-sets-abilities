@@ -58,6 +58,10 @@ shades, and a few seconds-long scripted starts.
   Lost sight only: a wipe or a reset followed by the next boss is a group
   that gave up on that boss, not one that killed it out of sight.
 - **Left**: none of these; the group reset or walked away.
+- **Logging stopped** (STOPPED, issue #460): the log stopped with the fight
+  still in combat, at END_LOG or at the last line of a log cut short, and
+  neither a kill nor a wipe had come by then (see A log that stops
+  mid-fight).
 - **A late verdict**: a death logged just after END_COMBAT
   (LATE_DEATH_GRACE_MS) and an END_TRIAL logged after the fight was sent
   (an arena's, about 4 s later) change the sent pull, and the engine sends
@@ -98,6 +102,30 @@ from the fall. Deaths the log never saw (the others' after the logging
 player released) are missing from the counts, so time dead, read from
 each player's own states, is the fairer measure of who spent the fight
 on the floor.
+
+A log that stops mid-fight (issue #460): a fight with no END_COMBAT is
+listed as it stood at the log's last line (the engine's _close_open_fight).
+Nothing shows how it ended, so Left and Lost sight, which both say the
+logging player's combat ended, are not said of it: it reads Logging stopped.
+The two verdicts a line can still prove stand:
+
+- Wipe, with half the group dead at that line, as for any fight.
+- Kill, by the boss's death line, its 0 health or the run's END_TRIAL. The
+  two kills read from health alone (LOW_HEALTH_KILL_PCT,
+  NEAR_ZERO_KILL_PCT) are not asked: they rest on combat having ended with
+  the boss that low, and here it had not. With the boss dead and another
+  of the pull's bosses still up, the pull is that one's and no kill, since
+  the combat that went on was with it (_boss_still_up).
+
+In the maintainer's 438 split logs 15 fights stop so, 7 of them pulls, each
+in a copy, cut short, of a longer log that holds the fight whole. One reads
+Wipe, Z'Maja at 31% with 7 of 12 dead, and in the longer log all 12 died at
+31%. The other six read Logging stopped, at 40 to 96%, and went on to two
+kills, three wipes and a Left: an ending guessed for them would have been
+wrong for some, whichever it was.
+
+A log that begins again within CONTINUE_GAP_S, the boss where it was, carries
+the pull on as below, and the first fight then reads Cut.
 
 A pull the log cut in two: when the logging player dies the fight ends
 for the log, and when they are revived a new one begins on a boss still
@@ -300,6 +328,7 @@ import boss_encounters
 from anon_names import is_anon, row_identity
 
 KILL, WIPE, LEFT, UNSEEN = "kill", "wipe", "left", "unseen"
+STOPPED = "stopped"
 
 # Another named boss unit with this share of the boss damage is one of
 # the pull's bosses
@@ -347,7 +376,8 @@ TOP = 3
 # this share of the run's pulls
 RUN_NAME_SHARE = 0.25
 
-WORDS = {KILL: "Kill", WIPE: "Wipe", LEFT: "Left", UNSEEN: "Lost sight"}
+WORDS = {KILL: "Kill", WIPE: "Wipe", LEFT: "Left", UNSEEN: "Lost sight",
+         STOPPED: "Logging stopped"}
 CUT_WORD = "Cut"
 WENT_ON = "group went on"
 
@@ -688,19 +718,23 @@ def twin_alive(pull: dict, half_dead: bool) -> bool:
 
 
 def verdict(pull: dict) -> str:
-    """KILL, WIPE, UNSEEN or LEFT from a pull record's facts (see the
-    module)."""
+    """KILL, WIPE, STOPPED, UNSEEN or LEFT from a pull record's facts (see
+    the module)."""
     dead = len(pull.get("dead_at_end") or ())
     players = max(int(pull.get("players") or 0), 1)
     half = dead >= 1 and dead * 2 >= players
     left = pull.get("health_left")
-    if (pull.get("boss_died") or (left is not None and (
+    # With the log stopped in combat, only a death the log says
+    stopped = bool(pull.get("log_stopped"))
+    if (pull.get("boss_died") or (left is not None and not stopped and (
             (left < NEAR_ZERO_KILL_PCT and dead < players)
             or (left < LOW_HEALTH_KILL_PCT and not half)))) and not (
                 twin_alive(pull, half) or pull.get("units_up")):
         return KILL
     if half:
         return WIPE
+    if stopped:
+        return STOPPED
     if pull.get("local_dead_at_end"):
         return UNSEEN
     return LEFT
@@ -776,7 +810,7 @@ def pull_record(bosses, health: BossHealth, trial_done: bool, players: int,
                 dead_at_end, local_dead_at_end: bool, start_s=None, end_s=None,
                 zone: str = "", out_at_end=(),
                 encounter: boss_encounters.BossEncounter | None = None,
-                left=()) -> dict | None:
+                left=(), log_stopped: bool = False) -> dict | None:
     """The fight's pull, or None in a fight without a named boss the
     players damaged. *bosses*: (unit id, name, damage, died) per boss unit
     the players damaged, died meaning a death line in the fight, and per
@@ -786,7 +820,9 @@ def pull_record(bosses, health: BossHealth, trial_done: bool, players: int,
     *out_at_end*: those of *dead_at_end* there by their own revive alone
     (TimeDead.out_at_end). *encounter*: the known twins, resolved from the
     damaged bosses' monster ids: each of them damaged is one of the pull's
-    bosses, whatever its share, since the verdict asks about both."""
+    bosses, whatever its share, since the verdict asks about both.
+    *log_stopped*: the log stopped with the fight still in combat (see the
+    module); only such a pull holds the key."""
     named = [b for b in bosses if b[1] and b[2] > 0]
     if not named:
         return None
@@ -826,13 +862,32 @@ def pull_record(bosses, health: BossHealth, trial_done: bool, players: int,
         "cut": False,
         "went_on": False,
     }
+    if log_stopped:
+        record["log_stopped"] = True
     if encounter is not None:
         record["twins_died"] = sorted({name for _id, name, _damage, died in named if died})
     if trial_done:
         record["outcome"] = KILL
         return record
     _several_units(record, bosses, health, main_id, set(left))
+    if log_stopped:
+        _boss_still_up(record)
     return judged(record)
+
+
+def _boss_still_up(record: dict) -> None:
+    """The log stopped in combat (see the module) with *record*'s boss dead
+    and another of the pull's bosses up, last seen over
+    LOW_HEALTH_KILL_PCT: the fight goes on with that one, so it is the
+    pull's boss, and the pull no kill."""
+    if not record["boss_died"]:
+        return
+    for name, (start, left) in record["health"].items():
+        if name != record["boss"] and left is not None and left > LOW_HEALTH_KILL_PCT:
+            record.update(boss=name, health_start=start, health_left=left, boss_died=False)
+            for key in ("units", "units_up", "units_health"):  # the dead boss's
+                record.pop(key, None)
+            return
 
 
 def continues(previous: dict | None, pull: dict | None) -> bool:
@@ -977,11 +1032,12 @@ def at_clock(ms) -> str:
 
 def outcome_text(pull: dict | None, title: str = "") -> str:
     """'Kill', 'Wipe 62%', 'Left 84%', 'Lost sight 31%, group went on',
-    'Cut 63%' for a fight the next one carries on (the pull's 'cut' and
-    'went_on', mark_context); '' without a pull. The boss is named when it
-    is not the row's *title* (another unit took more damage than it).
-    Known twins omit a redundant member on kills and attribute non-kill
-    health to the member, including callers without a title."""
+    'Logging stopped 45%', 'Cut 63%' for a fight the next one carries on
+    (the pull's 'cut' and 'went_on', mark_context); '' without a pull. The
+    boss is named when it is not the row's *title* (another unit took more
+    damage than it). Known twins omit a redundant member on kills and
+    attribute non-kill health to the member, including callers without a
+    title."""
     if not pull:
         return ""
     encounter = boss_encounters.from_pull(pull)

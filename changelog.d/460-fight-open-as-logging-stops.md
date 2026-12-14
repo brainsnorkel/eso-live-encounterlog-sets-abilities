@@ -1,0 +1,2 @@
+### Fixed
+- **A fight still going when logging stops is now listed** (#460): turning `/encounterlog` off during a fight, or reviewing a log that breaks off in one, used to lose that fight without a word. It is now listed as it stood at the log's last line. For a boss fight the list says `Stop 45%` and the fight itself `Logging stopped 45%`, because the log does not show how it ended, unless the boss had died by then (`Kill`) or half the group or more was dead (`Wipe`).
