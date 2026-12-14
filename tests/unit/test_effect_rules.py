@@ -173,6 +173,49 @@ class TestRuleText(unittest.TestCase):
         defaults = [rule.name for rule in parse_rules(DEFAULT_RULES.replace("# Crux", "Crux"))[0]]
         self.assertEqual(sorted(defaults), sorted(list(examples)[:len(defaults)]))
 
+    def test_major_brittle_follows_the_games_own_id(self):
+        """Issue #421: the default Major Brittle rule and its example follow
+        the id the game writes whoever gives the debuff, one of those
+        pen_crit counts under the name, and no source's own beside it."""
+        import pen_crit
+        ids = {name: set(debuff_ids) for name, debuff_ids, _pen, _crit in pen_crit.DEBUFFS}
+        default = {rule.name: rule for rule in parse_rules(DEFAULT_RULES)[0]}["Major Brittle"]
+        self.assertEqual(default, Rule("Major Brittle", frozenset({"145977"}), "boss", "uptime"))
+        self.assertLessEqual(set(default.ids), ids["Major Brittle"])
+        examples = {line.split("=")[0].strip(): line for _title, _note, line in EXAMPLE_RULES}
+        self.assertEqual(parse_rules(examples["Major Brittle"])[0][0], default)
+
+    def test_upgrade_to_7_gives_major_brittle_the_games_own_id(self):
+        """Issue #421: a saved Major Brittle line that still follows the one
+        id the default had follows the debuff's own instead, and keeps its
+        spacing and the user's own words. So does one that is commented
+        out, which would otherwise come back with the old id. A line with
+        other ids or another name, a note and a current text are left
+        alone."""
+        text = ("Minor Brittle = 145975 on boss\n"
+                "Major Brittle = 263825 on boss\n"
+                "  major brittle=263825 boss expected large\n"
+                "Major Brittle = 263825 167681 on boss\n"
+                "Major Brittle = 145977 on boss\n"
+                "MBrittle = 263825 on boss\n"
+                "# Major Brittle = 263825 on boss\n"
+                "# Major Brittle was 263825 on boss\n")
+        upgraded = ("Minor Brittle = 145975 on boss\n"
+                    "Major Brittle = 145977 on boss\n"
+                    "  major brittle=145977 boss expected large\n"
+                    "Major Brittle = 263825 167681 on boss\n"
+                    "Major Brittle = 145977 on boss\n"
+                    "MBrittle = 263825 on boss\n"
+                    "# Major Brittle = 145977 on boss\n"
+                    "# Major Brittle was 263825 on boss\n")
+        self.assertEqual(upgrade_rules_text(text, 6), upgraded)
+        self.assertEqual(upgrade_rules_text(upgraded, 6), upgraded)
+        self.assertEqual(upgrade_rules_text(text, 7), text)
+        # An older text has this step with the others, and what it ends up
+        # with is the default line
+        self.assertEqual(upgrade_rules_text(text, 5), upgraded + ADDED_IN_6)
+        self.assertIn("\nMajor Brittle = 145977 on boss\n", DEFAULT_RULES)
+
     def test_upgrade_to_6_adds_major_breach_and_catalyst_by_name(self):
         """Issue #243: a saved text is given the defaults added since it
         was written, after the default boss-debuff comment when it has it,
@@ -267,6 +310,24 @@ class TestTracker(unittest.TestCase):
         self.assertEqual((ob["uptime_pct"], ob["text"]), (25.0, "OB:25%"))
         self.assertEqual([(iv["start_ms"], iv["end_ms"]) for iv in ob["intervals"]],
                          [(10000, 20000), (15000, 25000)])
+
+    def test_major_brittle_shows_whoever_gave_it(self):
+        """Issue #421: the game writes the debuff under its own id, 145977,
+        beside the id of what gave it. The default rule followed a Warden's
+        Tundra's Maw (263825) alone, so a fight with Major Brittle from the
+        Nunatak set (167681) had no row. The two lines of one cast are one bar, so
+        the strip's summary counts the cast once."""
+        rules = [rule for rule in parse_rules(DEFAULT_RULES)[0] if rule.name == "Major Brittle"]
+        for source in ("263825", "167681"):
+            with self.subTest(source=source):
+                t = EffectTracker(rules)
+                for change, ms in (("GAINED", 10000), ("FADED", 14000)):
+                    for ability_id in ("145977", source):
+                        t.record(change, ability_id, "70", "1", ms, "boss", source_id="5")
+                [brittle] = t.snapshot(0, 20000)
+                self.assertEqual((brittle["uptime_pct"], brittle["text"]), (20.0, "Major Brittle:20%"))
+                self.assertEqual([(iv["start_ms"], iv["end_ms"]) for iv in brittle["intervals"]],
+                                 [(10000, 14000)])
 
     def test_stacks_are_the_mean_level_while_up_and_the_peak(self):
         t = _tracker("Crux = 184220 on self stacks\n")
