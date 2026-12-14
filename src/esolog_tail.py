@@ -291,11 +291,13 @@ class PlayerInfo:
         self.max_stamina: int = 0
         # Those ultimates' effects up on the player (effect id -> the log
         # time of its last line, and of the last fade under pools.FADED_AT),
-        # whether a reading of this fight was left out under one, and the
-        # pools of their last fight in the zone that read any
+        # and the pools of their last fight in the zone that read any
         self.forms: dict[str, int] = {}
-        self.readings_left_out: bool = False
         self.last_pools: tuple[int, int, int] = pools.NO_POOLS
+        # A PLAYER_INFO came for them in this fight: the game writes one for
+        # every member as combat starts, so a player without one has left
+        # and is on the list still (pools.py, "A player who has left")
+        self.described: bool = False
 
         # Champion Points
         self.champion_points: int = 0
@@ -311,21 +313,22 @@ class PlayerInfo:
 
     def pools(self) -> tuple[int, int, int]:
         """The player's (health, magicka, stamina) for the fight: what its
-        row shows and its role is read from (pools.settle)."""
+        row shows and its role is read from (pools.settle). The last
+        fight's are no reading of a player who was not at this one."""
         return pools.settle((self.max_health, self.max_magicka, self.max_stamina),
-                            self.readings_left_out, self.last_pools)
+                            self.last_pools if self.described else pools.NO_POOLS)
 
     def reset_resources(self):
         """Start a new fight's readings. What the last fight read is kept,
-        for a fight spent wholly in a form (pools.py), through any fight
-        that read nothing; the forms that are up stay up."""
+        for a fight that reads nothing (pools.py), through any number of
+        them; the forms that are up stay up."""
         read = (self.max_health, self.max_magicka, self.max_stamina)
         if any(read):
             self.last_pools = read
         self.max_health = 0
         self.max_magicka = 0
         self.max_stamina = 0
-        self.readings_left_out = False
+        self.described = False
 
     def get_class_name(self) -> str:
         class_mapping = {
@@ -2060,6 +2063,7 @@ class ESOLogAnalyzer(ListenerMixin):
                            if self.current_encounter else None)
             if info_player is not None:
                 player = info_player
+                player.described = True
                 # A line with no bars, or no gear, for a player an earlier
                 # line described is the game not holding them as combat
                 # starts: what the earlier line gave is kept, and until a
@@ -3283,7 +3287,6 @@ class ESOLogAnalyzer(ListenerMixin):
             return
 
         if player.forms and pools.in_form(player.forms, casts.line_time(line)):
-            player.readings_left_out = True
             return
 
         # Parse resource fields: [health_current/health_max, magicka_current/magicka_max, stamina_current/stamina_max]

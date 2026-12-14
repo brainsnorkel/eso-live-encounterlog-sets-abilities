@@ -1,5 +1,6 @@
 """
-A player's pools without the ultimates that swell them (engine side, no Qt).
+A player's pools without the ultimates that swell them, and in a fight whose
+casts show none (engine side, no Qt).
 
 Design: a player's max health, magicka and stamina are the highest values
 their own BEGIN_CAST lines carry in the fight, and the role is read from the
@@ -51,12 +52,12 @@ The rules:
    casts. A real tank's health still leads, since theirs leads without the
    form too. The millisecond of an effect's FADED is in the form, since
    that line's own state is.
-2. A fight whose every reading was left out takes the pools of the player's
-   last fight in the zone that read any (``settle``). With no such fight
-   there are no pools, as for a player who cast nothing (issue #287): the
-   role then comes from the slotted abilities, and nobody is asked whether
-   they are a tank. No row of the 422 logs needed this rule; every
-   player-in-a-combat had a cast outside the form.
+2. A fight with no reading takes the pools of the player's last fight in
+   the zone that read any (``settle``), whether they cast nothing (issue
+   #287, below) or cast only in the form, which no row of the 422 logs did.
+   With no such fight, or for a player who had left before it, there are no
+   pools: the role then comes from the slotted abilities, and nobody is
+   asked whether they are a tank.
 
 Taking the tooltip's figure off the readings made in the form was the other
 way to settle rule 2, and the logs are against it: less 30,000 (and 10,000
@@ -79,6 +80,55 @@ pool. The 86 players-in-a-combat make 73 rows: the app joins the combats of
 a fight the game cut in two (8 fewer), three players of an overland zone
 have no row in any fight (4), and one tank's row is missing for another
 reason (issue #279).
+
+A fight with no cast (issue #287). A tank who blocks through a short pull
+casts nothing the log writes. Until rule 2 covered them, such a row had no
+pools, and its role came from the slotted abilities. Measured over 436 split
+logs of January to December 2026 (9,972 fights and 64,554 players' rows,
+with the 230 fights two splits hold counted once):
+
+- 1,984 rows had no pools. 352 are of players who had left (below). The
+  other 1,632, in fights of a median 10 s, are of players who were there.
+  Against the role the player has in the zone's fights that do show their
+  pools, 195 of these read another: 157 were a tank's, 134 of those read as
+  a damage dealer's.
+- With the last fight's pools 1,434 of the 1,632 have some, and nothing but
+  those rows and what is read from them differs. 171 roles change, 162 of
+  them to the player's usual one. 33 rows lose a heavy armor finding and 10
+  a Minor Slayer one; 23 tanks are told they have no taunt or pull slotted,
+  most of them as in their other fights, and 7 that no tank applied Major
+  Breach, which none did. One fight gains the group finding on three tanks,
+  rightly: the group had the same three in every other fight of the log.
+- Of the 9 that change to another role than the usual, 4 are a healer read
+  as a damage dealer: magicka leads, no restoration staff is known, and
+  there is no healing in the fight to tell them by. Asking the slotted
+  abilities there would put those right and 9 damage dealers wrong.
+- A change of build between two fights shows when the player next casts.
+  2 rows, of one player, stood on the pools of another build.
+
+A player who has left. The log can be late to say so: the UNIT_REMOVED
+comes fights later, or only as the log ends, and until it does the player is
+listed in every fight, with nothing done. What tells them apart is the
+PLAYER_INFO the game writes for every member as combat starts (presence.py):
+64,196 of the 64,554 rows had one at their fight's start. Of the 358 that
+had none, 6 are of players who came later and cast, with pools of their own,
+and 352 have no pools: 30 players in 25 logs, none of them ever described
+again, and 351 of the rows named on no line of their fight. So the last
+fight's pools stand in only where a PLAYER_INFO came in this fight
+(``PlayerInfo.described``), and a player who has left has none, as before.
+Giving them theirs was tried first. In one Dreadsail Reef log a tank left
+and another took their place, and 37 fights said "Three tanks in the group"
+where two were tanking. That players who have left are listed at all is
+another matter, left as it was.
+
+The fight's other lines were the other source: the state on a hit or an
+effect has the same pools. 1,263 of the 1,632 rows have such a line, and
+where a player has both a cast and such a line, the largest pool is the same
+one in 9,249 rows of 9,264. Alone it reaches fewer rows than the last fight
+does (1,263 against 1,430 by the same count) and fewer of the 195 roles (158
+against 164); both together would reach 1,566 and 183. It is not read: every
+state of every player would have to be looked at, on nearly every line of a
+fight, for 19 roles in 10,000 fights.
 
 A form is taken to have ended ``FORM_CAP_MS`` after the last line of its
 effect, whether it faded or not, and at once when the log's clock runs
@@ -149,12 +199,10 @@ def in_form(forms: dict[str, int], now: int) -> bool:
     return bool(forms)
 
 
-def settle(read: tuple[int, int, int], left_out: bool,
-           last: tuple[int, int, int]) -> tuple[int, int, int]:
+def settle(read: tuple[int, int, int], last: tuple[int, int, int]) -> tuple[int, int, int]:
     """The pools (health, magicka, stamina) a fight's row shows and its role
     is read from: *read*, the highest values of the readings made outside a
-    form; when there are none and a reading was *left_out*, *last*, the
-    pools of the player's last fight in the zone (NO_POOLS when none)."""
-    if any(read) or not left_out:
-        return read
-    return last
+    form; when there are none, *last*, the pools of the player's last fight
+    in the zone that read any (NO_POOLS when none, or when the player was
+    not there as the fight began)."""
+    return read if any(read) else last
