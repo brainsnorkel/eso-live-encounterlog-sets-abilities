@@ -3793,6 +3793,30 @@ theirs (upgrade_rules_text). A Catalyst line the user deleted since 0.13.3
 comes back once: a saved text cannot tell a deleted line from one it never
 had, and the next Save stores version 6, after which a deletion sticks.
 
+Major Brittle (issue #421): the game writes it under an id of its own,
+145977, whoever gives it, beside the id of what gave it: 263825, a
+Warden's Tundra's Maw, or 167681, the Nunatak set's. The default rule
+followed 263825 alone until tracking version 7, so a fight whose Major
+Brittle came from the set had no row. The survey for issue #356 (2026-12-14) replayed
+392 logs of 2026, 7,998 fights: 1,372 had Major Brittle under one of the
+three, and 123 of those drew no row, 43 of the 463 veteran trial boss
+fights of 30 s or more among them; 18 more read over 10 points too low.
+The rule follows 145977 alone now, as Minor Brittle's follows 145975:
+- It was up in all 1,372 fights, and the two sources beside it raised the
+  figure by more than a point in one, by 1.1.
+- Its lines are whole. Of its 43,860 GAINED in 436 split logs each named its
+  caster, and all but one came with a source's within 50 ms. Two found the
+  caster's last copy still open, so it does not run on as Major Courage's
+  and Major Force's own ids did (issue #359).
+- A source's id beside it would draw each cast twice: the hover would name
+  it on two lines, and the summary count two spans (as issue #358 found for
+  Major Berserk).
+A saved Major Brittle line that still names 263825 alone is given 145977 in
+its place, whatever else the user wrote on it: the id was the default's
+choice, and a line made ``expected`` would otherwise read a red 0% with the
+debuff up. A commented-out one is changed too, since the saved version
+would keep the step from running once the line is switched on again.
+
 The Trial dummy keeps Major Breach on itself from its spawn (its own
 120010, pen_crit's TRIAL_DUMMY_DEBUFFS), and a session begun later never
 sees it applied, so a group parse there would read a red 0% while the
@@ -3841,7 +3865,7 @@ of 1.5 to 2.9 with a peak of 3 in every fight.
 
 ### EffectTracker
 
-*[src/effect_rules.py:998](../src/effect_rules.py#L998)*
+*[src/effect_rules.py:1044](../src/effect_rules.py#L1044)*
 
 Open and closed spans of each rule's effect on each unit in scope,
 with the stack count, the unit's kind and the caster, in raw log
@@ -3860,7 +3884,7 @@ they belong to has been published.
 
 ### EffectTracker.snapshot
 
-*[src/effect_rules.py:1287](../src/effect_rules.py#L1287)*
+*[src/effect_rules.py:1333](../src/effect_rules.py#L1333)*
 
 One entry per rule for the fight window: name, scope, kind, what
 it was measured on ('units': the scope, or 'mobs' for a hostile
@@ -3895,7 +3919,7 @@ it has to have been hit.
 
 ### AppConfig.reload
 
-*[src/app_config.py:155](../src/app_config.py#L155)*
+*[src/app_config.py:156](../src/app_config.py#L156)*
 
 Read the file over DEFAULTS. A rules text saved before the uptime
 line's group buffs and taunt became rules (tracking.version absent,
@@ -3913,9 +3937,11 @@ one default no longer expected). A text saved before version 5 has
 the default Crux line commented out (issue #80). A text saved
 before version 6 is given the Major Breach (issue #243) and
 Elemental Catalyst (issue #53) defaults it has no rule of, since a
-new default otherwise reaches fresh installs alone. Nothing is written back; the
-version is saved with the next Save, and every step is harmless to
-repeat.
+new default otherwise reaches fresh installs alone. A text saved
+before version 7 has a Major Brittle line that names 263825 alone
+follow the debuff's own id, 145977, instead (issue #421). Nothing
+is written back; the version is saved with the next Save, and every
+step is harmless to repeat.
 
 The timeline strip's old switch (experimental.buff_timeline, until
 issue #25 made the strip the only view of the rules) is dropped
@@ -6924,7 +6950,7 @@ this way.
 
 ### EffectTracker.record
 
-*[src/effect_rules.py:1079](../src/effect_rules.py#L1079)*
+*[src/effect_rules.py:1125](../src/effect_rules.py#L1125)*
 
 An EFFECT_CHANGED line. *target_kind* is what the engine knows
 the target to be: 'self', 'group', 'pet', 'boss', 'enemy' or None.
@@ -8255,6 +8281,149 @@ words, not a busy bar, while it waits: nothing in the app moves by
 itself under Reduce motion. A link to the fight being read asks for
 nothing more, and a link to another fight supersedes the read,
 whose answer the window then drops.
+
+## The walls of the game's maps
+
+### src/map_outlines.py
+
+*[src/map_outlines.py:1](../src/map_outlines.py#L1)*
+
+The walls of the game's maps as lines, for drawing a fight on the ground it
+was fought on (issue #416; the study is #386).
+
+walls(texture) gives the lines of one map by the texture path its
+MAP_CHANGED line names (fight_locator.MapFrame.texture). The points are
+shares of the map, 0 to 1 from its left and top edge, the unit the log's
+places are in, so a line and a player's place need no conversion between
+them. A map the table does not have, a map without walls and a missing
+file all give no lines, and what is drawn is then the fight alone.
+
+The table, data/maps/outlines.json, is made from the game's own map art by
+scripts/extract_map_outlines.py: every map in the client, about 2,480. It
+holds the walls only, no art. It is one JSON file with a line for each map,
+
+```
+    "systres/dsr_boss1_map":[[812,640,3,-2,...],...],
+```
+
+where each list is a wall: whole numbers from 0 to GRID across the map, its
+first point and then the step to each next one. A patch so shows in a diff
+as the maps it changed, and the app reads its one line, in about 4 ms, without
+parsing the other five megabytes.
+
+This module does not import Qt, so self_check can read the table with it.
+
+### scripts/extract_map_outlines.py
+
+*[scripts/extract_map_outlines.py:1](../scripts/extract_map_outlines.py#L1)*
+
+Trace the walls of the game's maps from the installed client, for the lines
+the app draws a fight on: data/maps/outlines.json (src/map_outlines.py reads
+it) and, for this script only, data/client/map_art.json.
+
+```
+    python scripts/extract_map_outlines.py          new and changed maps
+    python scripts/extract_map_outlines.py --all    every map, after a change to the tracer
+```
+
+Design: map outlines (issue #416, from the study in #386). Every map in the
+client is traced, so there is no list of maps to keep. A map is a square of
+tiles, \art\maps\<zone>\<map>_<n>.dds in depot\eso.mnf, and its name is the
+texture path the log's MAP_CHANGED line gives. The client's file table has a
+hash for every tile. map_art.json keeps them, one for a map, beside the kind
+each map was traced as and a hash of the walls that came out, so a run after a
+patch extracts and traces only what is new or changed, and a map whose walls
+in outlines.json are not those map_art.json knows, after one of the two files
+was put back alone, is traced again too. Measured on 2026-12-14: 6 s when
+nothing is new, 90 s for a new trial of eight maps, 11 minutes for --all.
+
+What was measured on the client of December 2026. It lists 2,484 maps. Five
+lie past a gap of over 100,000 rows at the far end of the file table, where
+the extractor cannot reach and crashes when asked to (FAR); two lack some of
+their tiles. The other 2,477 have an outline, 31 of them without a wall.
+
+An outline is never lost. It stays, and the map is named in the report, when
+the map cannot be extracted, makes the tracer fail, comes back without a
+wall, or has left the client. The next run asks for it again, and the script
+exits 1, unless the map has left the client. If a map truly has no walls any
+more, which its picture shows, or is not wanted any more, take its line out
+of outlines.json and run again.
+
+Two lists are kept by hand:
+
+- SORTED, below: the maps the tracer sorts wrongly. Floor plans and painted
+  landscapes need different tracers, and about nine of the 2,477 get the
+  wrong one (map_tracer.kind_of). Look through the sheets of pictures this
+  script writes for a plan traced as a painted map or the other way round,
+  give it a line, and run again: only the maps whose line was added, changed
+  or taken out are traced.
+- map_tracer/sheet_plans.txt: the 117 plans the bare parchment is made from
+  (parchment.py), in a run that has a map to trace. The sorting needs the
+  parchment, so it cannot choose them. They are the plans the study made its
+  parchment from. The outlines are sensitive to it: with 48 of the 117
+  instead, 28 of the 2,477 moved by a tenth of their length or more. So
+  leave the list as it is. Should a patch change or take away some of its
+  maps, --all may redraw a few maps that did not change.
+
+Needs what extract_ability_icons.py needs, whose helpers this script uses,
+and numpy, OpenCV and Pillow at the versions in requirements-maps.txt:
+
+```
+    pip install -r requirements-maps.txt
+```
+
+The same client and the same versions give the same file, byte for byte, so
+the script stops at other versions when there is a map to trace. The tracer is
+loaded only then. The tests run what is in
+this module without it, without a client and without numpy. The game folder
+is only read.
+
+### scripts/map_tracer/__init__.py
+
+*[scripts/map_tracer/__init__.py:1](../scripts/map_tracer/__init__.py#L1)*
+
+The walls of a game map as lines, traced from its picture (issue #416).
+
+```
+    kind, lines = trace(img, sheet)
+```
+
+The client draws its maps in two ways, and each has a tracer of its own:
+floor plans, inked on parchment (plan.py), and landscapes painted from above
+(paint.py). kind_of() tells them apart.
+
+What a line is. On a plan, the edge of the ground one can stand on. On a
+painted map, walls, buildings and shores. Roads, steps and where one floor
+meets another are left out (#386, decision 4).
+
+How good it is (#386). Two AI judges compared methods side by side on maps
+that had been kept away from all tuning. Of 40 plans they called 80 and 82%
+good and would have corrected 20%; of 37 painted maps, 59 and 62% and 41 to
+46%. They would rather have the outline than nothing on 89 to 95% of both.
+They saw the steps, roads and inner edges too, which are no longer drawn.
+
+The sorting rule was checked by eye on the 1,365 of the client's 2,477 maps
+where it was in any doubt: about nine came out on the wrong side.
+extract_map_outlines.SORTED has those known by name.
+
+Needs numpy and OpenCV (requirements-maps.txt), which the app does not ship.
+The same versions give the same lines, byte for byte; others may not.
+
+### scripts/map_tracer/parchment.py
+
+*[scripts/map_tracer/parchment.py:1](../scripts/map_tracer/parchment.py#L1)*
+
+The sheet of parchment the game draws its floor plans on, and how to take it
+off a picture.
+
+Every floor plan of the game lies on the same sheet, with the same stains,
+folds and dark frame, only brighter or redder from one map to the next. The
+sheet is the middle value of many plans (sheet_of), made from the client when
+maps are traced: it is the game's art, so it is not kept in the repository.
+Divided by it a picture loses the stains: bare paper gets one tone wherever it
+is, and what is left was drawn. Should the game ever draw its plans on another
+sheet, level() finds too little bare paper and gives the picture back as it
+is, and sheet_plans.txt wants plans of the new kind.
 
 ## Before the first fight: the archive line and recent activity
 

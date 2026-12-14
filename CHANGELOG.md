@@ -2,6 +2,14 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.61.0] - 2026-12-14
+
+### Added
+- **The outlines of the game's maps come with the app** (#416): the walls of 2,477 maps as lines, traced from the game's own map art, so that a fight can be drawn on the ground it was fought on. Nothing shows them yet: the positions window is next. The download grows by about 1.5 MB
+
+### Fixed
+- **Major Brittle shows on the buff timeline whoever applied it** (#421): the default rule followed a Warden's Tundra's Maw alone, so Major Brittle from the Nunatak set had no row. In the logs checked, that was 43 of the 463 veteran trial boss fights that had it. The rule now follows the id the game writes for the debuff itself, 145977. Rules you have saved are brought up to date when the app starts: a Major Brittle line that names only 263825 gets the new id, and the rest of the line stays as you wrote it
+
 ## [0.60.1] - 2026-12-14
 
 ### Fixed
