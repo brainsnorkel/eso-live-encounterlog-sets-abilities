@@ -63,6 +63,28 @@ so a run row moves down as the run grows and a refresh never walks the
 whole list. The best pull a block's dps bars are measured against is looked
 for again with them.
 
+The cycles of an Infinite Archive run (issue #454; archive_run has what the
+log gives and how a fight's arc, cycle and stage are counted): a run is one
+block of short fights, 69 at the median and 216 at most in the maintainer's
+runs; of the 2,701 fights of his 34 logs 444 are boss pulls and 1,708 of
+the other 2,257 last under 15 s, and no row said how far into the run it
+was. So an inert row, 'Arc 1 · Cycle 3', goes above the
+first fight listed of each cycle: quiet words and a line after them to the
+list's edge (_paint_cycle), a row as the header is, which a key steps over
+and a click opens the instance from. A row for each cycle and not for each
+stage: a stage is about three fights, and its rows would be a quarter of
+the list, where a cycle's are one in eight. The stage is in the fight's
+title on the pane and in the hover of its time. A boss's run row stays
+straight under its last pull, above the next cycle's row, and its pulls
+are a run within one cycle only (pull_outcome.runs), so no run row sums up
+pulls on both sides of a cycle's row. A fight with no place, as in a run
+whose beginning the app did not read, gets no row, and a new run in the
+same block starts at its own 'Arc 1 · Cycle 1'. The rows are made as the
+fights are listed and not gone over again: a fight is sent again with the
+place it was listed with, but for one the game cut in two round a moment
+the engine stopped telling the run's count, whose row then stays above a
+fight that has lost its place.
+
 The instance (issue #196): a click on a header, run or result row opens
 the window's Instance tab on that row's block (instance_requested,
 instance_of), a run row's at that boss. The rows stay inert, so the
@@ -182,6 +204,7 @@ from PySide6.QtWidgets import (
     QToolTip,
 )
 
+from archive_run import cycle_of, cycle_text, place_of
 from fight_blocks import header_text, starts_block
 from fight_index import fmt_dps, run_best_kill
 from gui import banner_thumb, instance_art
@@ -225,7 +248,12 @@ CELLS_ROLE = Qt.UserRole + 5
 DATE_ROLE = Qt.UserRole + 6
 BANNER_ROLE = Qt.UserRole + 7
 
-HEADER, FIGHT, RESULT, RUN = "header", "fight", "result", "run"
+HEADER, FIGHT, RESULT, RUN, CYCLE = "header", "fight", "result", "run", "cycle"
+
+# The room between a cycle row's words and the line drawn after them, and
+# how far that line is from the row's ground, towards the quiet colour
+CYCLE_RULE_GAP = 8
+CYCLE_RULE_MIX = 0.45
 
 # How far a band's background is from the list's base colour, towards its
 # text colour
@@ -351,9 +379,10 @@ def text_left(item, view) -> int:
 
 class HeaderDelegate(QStyledItemDelegate):
     """Draws a header row with its instance's art (issue #249), a fight row
-    (issues #253, #255 and #375) and a run's score banner (issue #357), see
-    the module, and leaves every other row to the style. It keeps no
-    reference to the list: the option names the widget."""
+    (issues #253, #255 and #375), a run's score banner (issue #357) and an
+    Infinite Archive cycle's row (issue #454), see the module, and leaves
+    every other row to the style. It keeps no reference to the list: the
+    option names the widget."""
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -558,9 +587,41 @@ class HeaderDelegate(QStyledItemDelegate):
             # Its file can be read no more: the row goes back to its words
             view.scheduleDelayedItemsLayout()
 
+    def _paint_cycle(self, painter, option, index):
+        """A cycle's row in an Infinite Archive block (see the module): its
+        words where a row's text starts, in the quiet colour, and a line
+        after them to the right edge of the room in view, as a header's art
+        is cut to it."""
+        item = QStyleOptionViewItem(option)
+        self.initStyleOption(item, index)
+        view = item.widget
+        row = QRect(item.rect)
+        if isinstance(view, QAbstractItemView):
+            row.setRight(max(row.right(), view.viewport().width() - 1))
+        ground = self.ground(item, index)
+        quiet = QColor(QUIET_COLORS[item.palette.color(QPalette.Base).lightness() < 128])
+        left = text_left(item, view)
+        words = item.fontMetrics.horizontalAdvance(item.text)
+        painter.save()
+        painter.setClipRect(row, Qt.IntersectClip)
+        painter.fillRect(row, ground)
+        painter.setFont(item.font)
+        painter.setPen(quiet)
+        painter.drawText(QRect(left, row.top(), words + 2, row.height()),
+                         Qt.AlignVCenter | Qt.AlignLeft | Qt.TextSingleLine, item.text)
+        start = left + words + scaled_px(CYCLE_RULE_GAP)
+        end = row.right() - scaled_px(RIGHT_PAD)
+        if end > start:
+            painter.fillRect(QRect(start, row.center().y(), end - start + 1, 1),
+                             self._mix(ground, quiet, CYCLE_RULE_MIX))
+        painter.restore()
+
     def paint(self, painter, option, index):
         if index.data(KIND_ROLE) == FIGHT:
             self._paint_fight(painter, option, index)
+            return
+        if index.data(KIND_ROLE) == CYCLE:
+            self._paint_cycle(painter, option, index)
             return
         if index.data(BANNER_ROLE):
             self._paint_result(painter, option, index)
@@ -755,11 +816,17 @@ class FightList(QListWidget):
 
     def add_fight(self, entry) -> int:
         """Add *entry* under the last fight, with a header when it opens a
-        block and its result row when it completed a run; its row."""
-        if starts_block(self._last_entry, entry):
+        block, a cycle row when it is the first fight listed of its cycle of
+        an Infinite Archive run, and its result row when it completed a run;
+        its row."""
+        opens = starts_block(self._last_entry, entry)
+        if opens:
             self._block += 1
             self._block_headers[self._block] = self._add_row(
                 HEADER, header_text(entry), zone=str(getattr(entry, "zone_id", "") or ""))
+        cycle = cycle_of(entry)
+        if cycle is not None and (opens or cycle != cycle_of(self._last_entry)):
+            self._add_row(CYCLE, cycle_text(place_of(entry)))
         self._last_entry = entry
         item = self._add_row(FIGHT, summary_line(entry, death_cue=True, issue_cue=True,
                                                  zone=False), entry)
@@ -962,7 +1029,7 @@ class FightList(QListWidget):
         return [item.data(ENTRY_ROLE) for item in items]
 
     def instance_of(self, row, shown=None):
-        """What a click on the header, run or result row *row* opens on the
+        """What a click on the header, cycle, run or result row *row* opens on the
         Instance tab (issue #196), as (the fight to select, the run to open
         the page at); the run is None for the page's top, and the whole is
         None for a fight row or no row. The fight on screen, *shown*, stays
@@ -1034,7 +1101,8 @@ class FightList(QListWidget):
     # ---- the instance (issue #196) and the score banner (issue #357) ----
 
     def _inert_at(self, pos):
-        """The header, run or result row at *pos* in the viewport, or None."""
+        """The header, cycle, run or result row at *pos* in the viewport, or
+        None."""
         if self._pinned_rect.contains(pos):
             return self._pinned_header
         item = self.itemAt(pos)

@@ -60,11 +60,13 @@ The list on the left has one line per completed fight, grouped by the instance i
 
 Point at part of a line for what its column has no room for:
 
-- **The time**: the date, when the fight began and ended to the second, its length, and how long ago it ended.
+- **The time**: the date, when the fight began and ended to the second, its length, and how long ago it ended; in an Infinite Archive run, also the fight's arc, cycle and stage.
 - **A name cut short with `…`**: the whole name.
 - **How the pull ended**, where the line has it in short: the whole of it, below.
 - **`ⓘ`**: who has a possible issue, with their class and the title of each finding, without selecting the fight. With **Hide names** on, the other players' names are hidden there too.
 - **The DPS or its bar**: that it is the group's, and for a boss pull the group's boss DPS beside it and the pull its bar is measured against.
+
+An **Infinite Archive** run is one long group of short fights, so a quiet line, `Arc 1 · Cycle 3`, sits above the first fight of each cycle; like the header it cannot be selected, and a click on it opens the instance. The fight's own stage is in the hover of its time and after the zone in its title on the right, `Infinite Archive · Arc 1 · Cycle 3 · Stage 2`. The game does not write the arc, the cycle or the stage to the log: the app counts the stages the log says ended, from the run's first line. A run that was already going when logging began, or when the app first read the log, has no count, and its fights are listed without these lines. So are the fights after a stage that ends on a map the count does not expect, a boss's map where the count has an ordinary stage or the reverse: lines of the run are missing from the log then, and the app shows no place rather than a wrong one. After you leave the Archive and come back, or log in again, the fights are listed without a place until the run's next stage ends, since they could be another run's; game version 12.1 writes which run it is, and the place is back at once. A fight in a side room has the place of the stage that follows it.
 
 The bar sets a boss pull's DPS against the best boss pull under the same header: that one's bar is full, and half its DPS is half the bar. Only a pull with 30 seconds or more of dps time, from the group's first hit to its last, sets that measure, because a few seconds of hits often give a higher DPS than any longer pull has; a shorter pull above the measure has a full bar too. When no pull was that long, the best of them sets it. A new best makes the other bars under its header shorter. Bosses differ in how much the group can hit them, so the bar says most between pulls of one boss.
 

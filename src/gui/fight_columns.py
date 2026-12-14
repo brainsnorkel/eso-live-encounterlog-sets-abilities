@@ -79,6 +79,7 @@ from datetime import datetime, timedelta
 
 from PySide6.QtGui import QFont, QFontMetrics
 
+from archive_run import place_of, place_text
 from gui.fight_render import (
     DEATH_CUE,
     ISSUES_LIST_CUE,
@@ -286,18 +287,21 @@ def place(widths: dict, room: int) -> dict:
 
 def time_hover(entry, now: datetime | None = None) -> str:
     """'Sun 11 Oct 2026, 19:07:01 to 19:09:26', and under it the length and
-    how long ago the fight ended."""
+    how long ago the fight ended; then, for a fight of an Infinite Archive
+    run, 'Arc 1 · Cycle 3 · Stage 2' (archive_run, issue #454): the list
+    has a row for each cycle and none for a stage."""
     length = round(float(entry.duration_s or 0))
     under = f"Length {clock(length)}"
+    where = f"\n{place_text(place_of(entry))}" if place_of(entry) else ""
     start = fight_datetime(getattr(entry, "timestamp", None))
     if start is None:
-        return f"Start not known\n{under}"
+        return f"Start not known\n{under}{where}"
     end = start + timedelta(seconds=length)
     ago = (now or datetime.now()).timestamp() - end.timestamp()  # noqa: DTZ005  local, as the start is
     if ago >= 0:
         under += f", ended {age_text(ago)} ago"
     return (f"{DAYS[start.weekday()]} {start.day} {MONTHS[start.month - 1]} {start.year}, "
-            f"{start:%H:%M:%S} to {end:%H:%M:%S}\n{under}")
+            f"{start:%H:%M:%S} to {end:%H:%M:%S}\n{under}{where}")
 
 
 def dps_hover(entry, scale: Scale | None = None) -> str:

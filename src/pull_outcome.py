@@ -298,6 +298,7 @@ from statistics import median
 
 import boss_encounters
 from anon_names import is_anon, row_identity
+from archive_run import cycle_of
 
 KILL, WIPE, LEFT, UNSEEN = "kill", "wipe", "left", "unseen"
 
@@ -1035,13 +1036,20 @@ def pulls(entries) -> list:
 
 def runs(entries) -> list:
     """Pulls in a row on one encounter: lists of pulls (see pulls), a new
-    run at a pull that shares no boss with the last, and after a kill."""
+    run at a pull that shares no boss with the last, after a kill, and in
+    the Infinite Archive at a pull of another cycle or another run
+    (archive_run.cycle_of, issue #454): a cycle's boss is another encounter
+    than the last cycle's, whatever its name, and a boss whose death the
+    log did not show, a pull that reads 'Lost sight', would else take the
+    next pull of that name into its run, across the list's cycle row."""
     out = []
     for pull in pulls(entries):
         first = _pull_of(pull[0])
         if out:
-            last = _pull_of(out[-1][-1][-1])
-            if last.get("outcome") != KILL and _shares_boss(last, first):
+            before = out[-1][-1][-1]
+            last = _pull_of(before)
+            if (last.get("outcome") != KILL and _shares_boss(last, first)
+                    and cycle_of(before) == cycle_of(pull[0])):
                 out[-1].append(pull)
                 continue
         out.append([pull])
