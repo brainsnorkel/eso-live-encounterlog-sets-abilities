@@ -49,14 +49,20 @@ fight until the group is another (picked_player).
 The length. The summary is there to use empty space, not to make a page
 scroll that did not. So it comes in several lengths, the fullest first
 (summary_pages), and the pane shows the first that fits
-(FightView.set_html_to_fit): five to three lines a list, and last three
-without who hit the player; after a death eight to three lines of the
-recap, and the lists under it when there is room. The shortest is shown
-when none fits. Over 267 solo and duo fights of four real logs the page
-fitted the window's default size in all but one, a duo where both died, 8
-pixels over, and a window of 1357x907 in every one. With larger text the
-page was longer than the pane before the summary; there the lists are under
-each other, since a third of the width left names one word a line.
+(FightView.set_html_to_fit): five to three lines a list, then three to one
+without who hit the player, and last the totals alone on one line; after a
+death eight to two lines of the recap, with the lists under it when there
+is room, and last its heading alone. The shortest is shown when none fits.
+
+Over 267 solo and duo fights of four real logs, in the real window, no page
+got a scroll bar from it at 100% text in windows of 1080x720 (the default),
+1357x907, 900x720 and 1080x650, nor at 110% in the default one. At 125%
+there 95 duo pages did, by 5 to 53 pixels: the two rows leave less than the
+names and the totals need. At 150% 6 did, and 1 at 1357x907. They are kept
+there: a summary that went away with a larger text would look like a fault.
+
+With larger text a third of the pane's width left names one word a line, so
+under SIDE_BY_SIDE_CHARS the lists are under each other.
 
 The short recap. Its last lines alone were not enough: in one real death
 seven of the last eight were heals, most of them of 200 health, and two
@@ -79,9 +85,11 @@ import html
 from collections.abc import Iterator
 
 from damage_kinds import rows_have_kinds, summary_of_rows
+from death_recap import HEALTH_CAUSE
 from gui.death_render import (
     _THEMES,
     NO_DAMAGE_IN_WINDOW,
+    NO_DEATH_LINE,
     _clock,
     _event_row_html,
     _health_html,
@@ -104,9 +112,12 @@ SUMMARY_HREF = "esolog:summary/"
 PLAYER, DAMAGE, TAKEN, HEALING, DEATHS = "player", "damage", "taken", "healing", "deaths"
 TARGETS = (PLAYER, DAMAGE, TAKEN, HEALING, DEATHS)
 # (lines of the recap, lines of each list, whether Damage taken names who hit
-# them), the fullest first. A name often wraps its line to two
-LENGTHS = ((0, 5, True), (0, 4, True), (0, 3, True), (0, 3, False))
-DEATH_LENGTHS = ((8, 5, True), (8, 3, True), (8, 0, False), (6, 0, False), (4, 0, False), (3, 0, False))
+# them), the fullest first. A name often wraps its line to two. No lines at
+# all is the totals on one line, or after a death the recap's heading
+LENGTHS = ((0, 5, True), (0, 4, True), (0, 3, True), (0, 3, False), (0, 2, False), (0, 1, False),
+           (0, 0, False))
+DEATH_LENGTHS = ((8, 5, True), (8, 3, True), (8, 0, False), (6, 0, False), (4, 0, False),
+                 (3, 0, False), (2, 0, False), (0, 0, False))
 # The pane's width, in average characters of its text, from which the lists
 # are side by side: 116 at the default size and 87 there with text at 150%,
 # where a third of it left an ability's name one word a line
@@ -119,10 +130,12 @@ HEALING_TITLE = "Healing done"
 WHOLE_RECAP = "Whole recap"
 NOT_RECORDED = "Not recorded for this fight"
 NO_DONE = "No damage done"
-NO_TAKEN = "Nothing hit them"
+NO_TAKEN = "No damage reached them"
 NO_HEALING = "No healing or shields"
+NO_NAME = "unnamed source"  # unit 0, which the log leaves unnamed
 SHIELD_MARK = "shield"
 DIED_MARK = "died"
+SHOWN_MARK = "shown"
 
 
 def summary_href(target: str, unit_id) -> str:
@@ -206,8 +219,8 @@ def done_rows(p) -> list[dict] | None:
 
 def taken_rows(p) -> list[dict] | None:
     """The damage that reached the player by ability, one row per name,
-    'who' the units that used it, the one that did most first; None when
-    the fight kept no record."""
+    'who' the units that used it, the one that did most first, '' for the
+    one the log does not name; None when the fight kept no record."""
     taken = p.get("taken")
     if not isinstance(taken, dict) or not isinstance(taken.get("sources"), list):
         return None
@@ -219,7 +232,7 @@ def taken_rows(p) -> list[dict] | None:
             kept = merged.setdefault(name, {**_row(name, row.get("icon"), 0), "by": {}})
             kept["amount"] += amount
             unit = str(source.get("name") or "")
-            if unit and amount > 0:
+            if amount > 0:
                 kept["by"][unit] = kept["by"].get(unit, 0) + amount
     rows = _ranked(merged.values())
     for row in rows:
@@ -282,9 +295,10 @@ def _list_html(title: str, figures: str, rows, none: str, color: str, lines: int
     for row in shown:
         note = f" <span style='color:{muted}'>{e(row['note'])}</span>" if row["note"] else ""
         who = row.get("who") or []
-        if who:
+        if any(who):  # nothing to say when the log names no one
             more = f" +{len(who) - 1}" if len(who) > 1 else ""
-            note = f" <span style='color:{muted}'>{names.html(who[0], muted, base_pt)}{more}</span>"
+            by = names.html(who[0], muted, base_pt) if who[0] else NO_NAME
+            note = f" <span style='color:{muted}'>{by}{more}</span>"
         icon = _icon_html(row, icons, ICON_PX)
         parts.append(
             f"<tr><td valign='middle'>{icon}{'&nbsp;' if icon else ''}{e(row['name'])}{note}</td>"
@@ -302,8 +316,9 @@ def _list_html(title: str, figures: str, rows, none: str, color: str, lines: int
 
 def _lists_html(entry, p, lines: int, who: bool, theme, icons, names, base_pt: float,
                 stacked: bool) -> str:
-    """The three lists side by side, or under each other (*stacked*). who:
-    Damage taken's rows name the unit that did most of each."""
+    """The three lists side by side, or under each other (*stacked*), or for
+    no *lines* their headings on one line. who: Damage taken's rows name the
+    unit that did most of each."""
     unit_id = p.get("unit_id")
     healing, figures = healing_rows(entry, p), ""
     if healing is not None:
@@ -317,14 +332,22 @@ def _lists_html(entry, p, lines: int, who: bool, theme, icons, names, base_pt: f
     done, taken = done_rows(p), taken_rows(p)
     if taken and not who:
         taken = [{**row, "who": []} for row in taken]
+    absorbed = int((p.get("taken") or {}).get("absorbed") or 0)
+    none_taken = f"{NO_TAKEN} · shields absorbed {absorbed:,}" if absorbed else NO_TAKEN
+    each = ((DAMAGE, DONE_TITLE, total(done), done, NO_DONE, theme["text"]),
+            (TAKEN, TAKEN_TITLE, total(taken), taken, none_taken, theme["damage"]),
+            (HEALING, HEALING_TITLE, figures, None if healing is None else healing[0], NO_HEALING,
+             theme["heal"]))
+    if not lines:
+        muted = theme["muted"]
+        return (f"<p style='margin:6px 0 0 0;color:{muted}'>" + " · ".join(
+            f"{_link(target, unit_id, title, theme)} "
+            f"{heading or ('not recorded' if rows is None else '0')}"
+            for target, title, heading, rows, _none, _color in each) + "</p>")
     lists = [
         _list_html(_link(target, unit_id, title, theme), heading, rows, none, color, lines,
                    theme, icons, names, base_pt)
-        for target, title, heading, rows, none, color in (
-            (DAMAGE, DONE_TITLE, total(done), done, NO_DONE, theme["text"]),
-            (TAKEN, TAKEN_TITLE, total(taken), taken, NO_TAKEN, theme["damage"]),
-            (HEALING, HEALING_TITLE, figures, None if healing is None else healing[0], NO_HEALING,
-             theme["heal"]))]
+        for target, title, heading, rows, none, color in each]
     if stacked:
         return ("<table cellpadding='0' cellspacing='0' width='99%' style='margin-top:6px'>"
                 + "".join(f"<tr><td style='padding-bottom:6px'>{part}</td></tr>" for part in lists)
@@ -418,6 +441,8 @@ def _recap_html(p, deaths: list[dict], lines: int, theme, icons, names, base_pt:
                f"{_killed_by_html(recap, theme, icons, e, names, base_pt)} "
                f"<span style='color:{muted}'>·</span> {link}</p>")
     parts = [opening]
+    if not lines:
+        return opening
     rows = short_rows(recap.get("events"))
     if not rows:
         parts.append(f"<p style='margin:0;color:{muted}'>No damage or healing was logged in the "
@@ -429,6 +454,8 @@ def _recap_html(p, deaths: list[dict], lines: int, theme, icons, names, base_pt:
                      else _event_row_html(row, theme, icons, e, names, base_pt))
     parts.append("</table>")
     under = _window_parts(recap, theme)
+    if recap.get("cause") == HEALTH_CAUSE:
+        under.insert(0, NO_DEATH_LINE)
     earlier = sum(row.get("count", 1) for row in rows[:-lines])
     if earlier:
         under.append(f"{earlier} earlier {'hit or heal' if earlier == 1 else 'hits and heals'} "
@@ -442,7 +469,8 @@ def _recap_html(p, deaths: list[dict], lines: int, theme, icons, names, base_pt:
 
 def _names_html(entry, picked: dict, deaths, theme, names, base_pt: float) -> str:
     """A duo's two names, each a link to its summary, the one shown in
-    bold; '' for a solo fight."""
+    bold and marked so in words too, for a screen reader; '' for a solo
+    fight."""
     players = summary_players(entry)
     if len(players) < 2:
         return ""
@@ -456,8 +484,9 @@ def _names_html(entry, picked: dict, deaths, theme, names, base_pt: float) -> st
         href = html.escape(summary_href(PLAYER, unit_id), quote=True)
         link = (f"<a href='{href}' style='text-decoration:none;color:{color}'>"
                 f"{f'<b>{name}</b>' if shown else name}</a>")
-        died = f" <span style='color:{theme['muted']}'>{DIED_MARK}</span>" if unit_id in deaths else ""
-        parts.append(link + died)
+        marks = ", ".join(filter(None, (DIED_MARK if unit_id in deaths else "",
+                                        SHOWN_MARK if shown else "")))
+        parts.append(link + (f" <span style='color:{theme['muted']}'>{marks}</span>" if marks else ""))
     between = f" <span style='color:{theme['muted']}'>·</span> "
     return f"<p style='margin:8px 0 0 0'>{between.join(parts)}</p>"
 
@@ -486,7 +515,7 @@ def summary_pages(entry, choice: tuple | None = None, dark: bool = False, icons=
         yield (head
                + (_recap_html(p, deaths, recap_lines, theme, icons, names, base_pt) if deaths else "")
                + (_lists_html(entry, p, list_lines, who, theme, icons, names, base_pt, stacked)
-                  if list_lines else ""))
+                  if list_lines or not deaths else ""))
 
 
 def summary_tooltips(entry, names=None) -> dict[str, str]:

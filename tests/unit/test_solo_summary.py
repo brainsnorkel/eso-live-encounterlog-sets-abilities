@@ -10,6 +10,7 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -18,7 +19,7 @@ from gui import summary_render
 from gui.name_mask import NameMask
 
 try:
-    from PySide6.QtCore import Qt, QUrl
+    from PySide6.QtCore import QSize, Qt, QUrl
     from PySide6.QtGui import QTextDocument
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
@@ -204,6 +205,23 @@ class TestTheLists(unittest.TestCase):
             self.assertIn(words, page)
         self.assertNotIn(summary_render.NOT_RECORDED, page)
 
+    def test_hits_that_only_reached_shields_are_not_called_none(self):
+        shielded = _me(sources=[])
+        shielded['taken']['absorbed'] = 12408
+        text = _text(_pages(_entry(shielded))[0])
+        self.assertIn('No damage reached them · shields absorbed 12,408', text)
+
+    def test_the_source_the_log_does_not_name_is_not_anothers(self):
+        burning = _me(sources=[_source('', ('Burning', 1000), ('Falling', 400)),
+                               _source('Wolf', ('Burning', 10), ('Bite', 90)),
+                               _source('Bear', ('Bite', 5))])
+        self.assertEqual([r['who'] for r in summary_render.taken_rows(burning)],
+                         [['', 'Wolf'], [''], ['Wolf', 'Bear']])
+        text = _text(_pages(_entry(burning))[0])
+        self.assertIn('Burning unnamed source +1', text)
+        self.assertRegex(text, r'Falling\s+400')
+        self.assertIn('Bite Wolf +1', text)
+
     def test_the_headings_and_shares(self):
         text = _text(_pages(_entry(_me(), _partner()))[0])
         self.assertIn('Damage done 1,000', text)
@@ -274,6 +292,30 @@ class TestTheShortRecap(unittest.TestCase):
         self.assertIn('900 damage in the last 3 seconds', shown)
         self.assertIn('200 healed', shown)
 
+    def test_the_sums_have_overkill_and_shields_and_need_the_kinds(self):
+        hit = {**_event(0, 'damage', 'Bite', 500, 0), 'overflow': 300, 'absorbed': 70,
+               'shields': ['Ward']}
+        text = _text(_pages(_entry(_me(), deaths=[_death(events=[hit])]))[0])
+        self.assertIn('500 damage in the last 3 seconds · 300 overkill · 70 absorbed by shields · '
+                      'nothing healed', text)
+        old = {key: value for key, value in hit.items() if key != 'damage_type'}
+        text = _text(_pages(_entry(_me(), deaths=[_death(events=[old])]))[0])
+        self.assertNotIn('in the last 3 seconds', text)
+
+    def test_a_row_of_heals_counts_the_other_abilities(self):
+        events = [_event(-300, 'heal', name, amount, 9000)
+                  for name, amount in (('Vigor', 1), ('Ritual', 9), ('Orb', 5), ('Vigor', 1))]
+        text = _text(_pages(_entry(_me(), deaths=[_death(events=events)]))[0])
+        self.assertIn('Ritual +2', text)
+        self.assertIn('+16', text)
+        self.assertIn('4 heals', text)
+
+    def test_a_death_read_from_health_says_so(self):
+        from gui.death_render import NO_DEATH_LINE
+        self.assertNotIn(NO_DEATH_LINE, _pages(_entry(_me(), deaths=[_death()]))[0])
+        page = _pages(_entry(_me(), deaths=[{**_death(), 'cause': 'health'}]))[0]
+        self.assertIn(NO_DEATH_LINE, page)
+
     def test_several_deaths_show_the_first_and_link_to_all(self):
         text = _text(_pages(_entry(_me(), deaths=[_death(), _death(time_ms=90000)]))[0])
         self.assertIn('Death 1 of 2 1:11 into the fight', text)
@@ -296,13 +338,32 @@ class TestLengthsNamesAndLinks(unittest.TestCase):
         seven = [(f'Skill {n}', 100 - n) for n in range(7)]
         hits = [_event(-800 + n, 'damage', f'Hit {n}', 100, 5000) for n in range(12)]
         alive = _entry(_me(done=seven))
-        self.assertEqual([page.count('>Skill') for page in _pages(alive)], [5, 4, 3, 3])
-        # The last also drops who hit them
-        self.assertEqual([_text(page).count('Wolf') for page in _pages(alive)], [2, 2, 2, 0])
+        self.assertEqual([page.count('>Skill') for page in _pages(alive)],
+                         [5, 4, 3, 3, 2, 1, 0])
+        # From the fourth on it drops who hit them
+        self.assertEqual([_text(page).count('Wolf') for page in _pages(alive)],
+                         [2, 2, 2, 0, 0, 0, 0])
         dead = _pages(_entry(_me(done=seven), deaths=[_death(events=hits)]))
-        self.assertEqual([len(re.findall(r'Hit \d', page)) for page in dead], [8, 8, 8, 6, 4, 3])
+        self.assertEqual([len(re.findall(r'Hit \d', page)) for page in dead], [8, 8, 8, 6, 4, 3, 2, 0])
         self.assertEqual(['Damage done' in page for page in dead],
-                         [True, True, False, False, False, False])
+                         [True, True] + [False] * 6)
+
+    def test_the_shortest_is_one_line_of_totals_or_of_what_killed_them(self):
+        page = _pages(_entry(_me()))[-1]
+        self.assertEqual(_text(page).strip(),
+                         'Damage done 1,000 · Damage taken 800 · Healing done 680 · shields 200')
+        for target in ('damage', 'taken', 'healing'):
+            self.assertIn(f"href='esolog:summary/{target}/1'", page)
+        dead = _text(_pages(_entry(_me(), deaths=[_death()]))[-1]).strip()
+        self.assertEqual(dead, 'Death 1:11 into the fight · Killed by Bite from Wolf · Whole recap')
+        none = _text(_pages(_entry({**_me(done=[]), 'taken': None}))[-1])
+        self.assertIn('Damage done 0 · Damage taken not recorded', none)
+
+    def test_the_name_on_screen_is_marked_in_words(self):
+        entry = _entry(_me(), _partner(), deaths=[_death()])
+        self.assertTrue(_text(_pages(entry)[0]).startswith('@me died, shown · @partner\n'))
+        other = _pages(entry, choice=summary_render.choice_of(entry, '2'))[0]
+        self.assertTrue(_text(other).startswith('@me died · @partner shown\n'))
 
     def test_a_duos_names_are_links_and_a_solo_fight_has_none(self):
         page = _pages(_entry(_me(), _partner()))[0]
@@ -426,7 +487,12 @@ class TestOnTheFightPage(unittest.TestCase):
         self.assertEqual(view.textCursor().charFormat().anchorHref(), href)
 
     def test_the_headings_open_the_players_tabs(self):
-        from gui.player_window import DAMAGE_TAB, DEATHS_TAB, HEALING_DONE_TAB, TAKEN_TAB
+        from gui.player_window import (
+            DAMAGE_TAB,
+            DEATHS_TAB,
+            HEALING_DONE_TAB,
+            TAKEN_TAB,
+        )
         self._show(_entry(_me(), _partner(), deaths=[_death()]))
         for target, tab in (('damage', DAMAGE_TAB), ('taken', TAKEN_TAB),
                             ('healing', HEALING_DONE_TAB), ('deaths', DEATHS_TAB)):
@@ -451,9 +517,75 @@ class TestOnTheFightPage(unittest.TestCase):
 
     def test_the_shortest_is_shown_when_none_fits(self):
         self._show(self._long_duo())
-        self._refit(1080, 320)
-        self.assertFalse(self.win.fight_view.fits())
-        self.assertEqual(self._page().count('Skill '), 3)
+        view = self.win.fight_view
+        # The least window is tall enough for a page in some systems' fonts
+        view.maximumViewportSize = lambda: QSize(700, 40)
+        self.win._redraw_fight_page()
+        self.assertFalse(view.fits())
+        self.assertNotIn('Skill ', self._page())
+        self.assertIn('Damage taken 800', self._page())
+
+    def test_zooming_the_page_cuts_it_again(self):
+        self._show(self._long_duo())
+        self._refit(1080, 900)
+        before = self._page()
+        self.assertEqual(before.count('Skill '), 5)
+        view = self.win.fight_view
+        view.zoomIn(9)  # what Ctrl and the mouse wheel do
+        QTest.qWait(300)
+        zoomed = self._page()
+        self.assertNotEqual(zoomed, before)
+        self.win._redraw_fight_page()
+        self.assertEqual(self._page(), zoomed)
+        view.zoomOut(9)
+        QTest.qWait(300)
+        self.assertEqual(self._page(), before)
+
+    def test_the_window_gives_it_its_names_theme_and_width(self):
+        given = {}
+        pages = summary_render.summary_pages
+
+        def spy(*args, **kwargs):
+            given.update(kwargs)
+            return pages(*args, **kwargs)
+        with mock.patch.object(summary_render, 'summary_pages', spy):
+            self._show(_entry(_me(), _partner()))
+            self.assertEqual(given['dark'], self.win._dark)
+            self.win.fight_view.maximumViewportSize = lambda: QSize(2000, 600)
+            self.win._dark = not self.win._dark
+            self.win._redraw_fight_page()
+            self.assertEqual((given['stacked'], given['dark']), (False, self.win._dark))
+            self.win.fight_view.maximumViewportSize = lambda: QSize(300, 600)
+            self.win._redraw_fight_page()
+            self.assertTrue(given['stacked'])
+
+    def test_hide_names_and_the_hover_text_reach_it(self):
+        self._show(_entry(_me(), _partner()))
+        view, href = self.win.fight_view, 'esolog:summary/player/2'
+        self.assertIn('@partner', view._tooltips[href])
+        self.win.hide_names_action.setChecked(True)
+        _app.processEvents()
+        self.assertIn(href, view.toHtml())
+        self.assertNotIn('partner', self._page())
+        self.assertNotIn('partner', view.accessibleDescription())
+        self.assertNotIn('partner', view._tooltips[href])
+
+    def test_cutting_it_again_keeps_the_scroll_and_the_other_tabs(self):
+        self._show(self._long_duo())
+        self.win.resize(1080, 360)
+        _app.processEvents()
+        QTest.qWait(300)
+        view = self.win.fight_view
+        view.zoomIn(9)  # the page is longer than the pane
+        QTest.qWait(300)
+        bar = view.verticalScrollBar()
+        self.assertGreater(bar.maximum(), 20)
+        bar.setValue(20)
+        self.win._deaths_dirty = self.win._instance_dirty = False
+        self.win._redraw_fight_page()
+        QTest.qWait(50)
+        self.assertEqual(bar.value(), 20)
+        self.assertFalse(self.win._deaths_dirty or self.win._instance_dirty)
 
     def test_a_fight_without_one_is_not_drawn_again_for_the_room(self):
         self._show(_entry(_me(), _partner(), _player('3', '@third')))

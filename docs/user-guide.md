@@ -123,11 +123,11 @@ With **Detail view** on (the default; Ctrl+D toggles it), each row shows the pla
 
 With **Detail view** on, a fight with one or two players has a summary under its page, for one player at a time. Companions do not count as players.
 
-- **A player who did not die** has three lists of their largest abilities over the whole fight: **Damage done**, **Damage taken**, with the enemy that did most of each (`+1` when another enemy used it too), and **Healing done**, with the damage their shields absorbed marked `shield`. A heading gives the total, and the percentages are shares of it; healing and shields share one list, so there they are shares of both together. The figures are those of the full pages, and a heading opens the player's tab of that name.
-- **A player who died** has the end of their [death recap](#deaths) instead: what killed them, and the last hits and heals before it. Heals in a row are one line with their sum. The line under the table adds up the whole recap and counts the lines left out; **Whole recap** opens all of it. After several deaths it is the first, and the link reads `All 2 deaths`. The three lists follow when there is room.
-- **In a duo**, the two names are above the summary: click one to show that player's. It starts on the player who died when only one did, otherwise on you, and stays on the player you choose until you are in another group.
+- **A player who did not die** has three lists of their largest abilities over the whole fight: **Damage done**, **Damage taken**, with whoever did most of each (`+1` when one other source used it too), and **Healing done**, with the damage their shields absorbed marked `shield`. A heading gives the total, and the percentages are shares of it; healing and shields share one list, so there they are shares of both together. The figures are those of the full pages, and a heading opens the player's tab of that name.
+- **A player who died** has the end of their [death recap](#deaths) instead: what killed them, and the last hits and heals before it. Heals in a row are one line with their sum. The line under the table adds up the whole recap and counts the hits and heals left out; **Whole recap** opens all of it, with the player's own casts. After several deaths it is the first, and the link reads `All 2 deaths`. The three lists follow when there is room.
+- **In a duo**, the two names are above the summary: click one to show that player's; the one on screen is marked `shown`. It starts on the player who died when only one did, otherwise on you, and stays on the player you choose until you are in another group.
 
-The summary is cut to the space the window has, so it shows more in a taller window. **Copy fight** leaves it out.
+The summary is cut to the space the window has, so it shows more in a taller window. With little space, or large text, it is one line: the three totals, or what killed the player. **Copy fight** leaves it out.
 
 ### Companions
 

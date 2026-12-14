@@ -194,8 +194,8 @@ class FightView(QTextBrowser):
     # The page is another width than it was (page_width) or its text another
     # size, for a window whose page has pictures drawn to them
     page_fit_changed = Signal()
-    # The page's room changed, its height too: a page cut to fit (fits) may
-    # have another length now
+    # The page's room changed, its height too, or its text's size: a page cut
+    # to fit (fits) may have another length now
     room_changed = Signal()
 
     def __init__(self, parent=None, icons: Optional[IconCache] = None,
@@ -444,6 +444,7 @@ class FightView(QTextBrowser):
         super().changeEvent(event)
         if event.type() == QEvent.FontChange:
             self.page_fit_changed.emit()  # Ctrl and the mouse wheel zoom the view this way
+            self.room_changed.emit()
 
     def _apply_selections(self) -> None:
         self.setExtraSelections(self._search_selections + self._hover_selections)

@@ -2034,7 +2034,8 @@ class MainWindow(QMainWindow):
                 self._draw_page(page, entry)
                 self._apply_search(search_from=search_from)
             return
-        self._mark_pages()
+        if others:
+            self._mark_pages()
         self._apply_search(search_from=search_from)
 
     def _draw_fight_page(self, entry, page, names, text_color):
@@ -2048,17 +2049,22 @@ class MainWindow(QMainWindow):
         # The strip above the pane has this fight's rows already; the pane
         # has the height they leave it once the layout has run
         self.timeline_strip.parentWidget().layout().activate()
-        self._summary_room = room = self.fight_view.maximumViewportSize()
+        self._summary_room = self._summary_room_now()
         font = self.fight_view.font()
-        chars = room.width() / max(1, QFontMetrics(font).averageCharWidth())
+        chars = self.fight_view.maximumViewportSize().width() / max(1, QFontMetrics(font).averageCharWidth())
         self.fight_view.set_html_to_fit(page, list(summary_render.summary_pages(
             entry, self._summary_choice, dark=self._dark, icons=self.fight_view.icons,
             base_pt=font.pointSizeF(), names=names, text_color=text_color,
             stacked=chars < summary_render.SIDE_BY_SIDE_CHARS)))
 
+    def _summary_room_now(self):
+        """What the summary is cut to: the pane's size and its text's, which
+        Ctrl and the mouse wheel change on the pane alone."""
+        return self.fight_view.maximumViewportSize(), self.fight_view.font().pointSizeF()
+
     def _refit_summary(self):
         """The pane's room changed: the summary cut to it again."""
-        if self._summary_room not in (None, self.fight_view.maximumViewportSize()):
+        if self._summary_room not in (None, self._summary_room_now()):
             self._redraw_fight_page()
 
     @Slot(str, str)
