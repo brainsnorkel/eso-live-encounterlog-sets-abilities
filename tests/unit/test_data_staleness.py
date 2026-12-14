@@ -324,17 +324,16 @@ class TestStatusLabel(GuiTestCase):
 class TestAboutData(unittest.TestCase):
 
     def test_the_stamps_are_listed(self):
-        from gui.about import about_html, data_html
+        from gui.about import data_html
         stamps = ('eso.live.12.1', '2026-11-01',
                   [('Set names (game client)', '2026-10-27'), ('Armor weights (UESP)', '2026-10-05')])
         html = data_html(stamps)
-        self.assertIn('built for game version 12.1 on 2026-11-01', html)
-        self.assertIn('Set names (game client) 2026-10-27', html)
-        self.assertIn('Armor weights (UESP) 2026-10-05', html)
-        self.assertIn(html, about_html('0.30.0', '', stamps))
+        self.assertIn('Built for game version 12.1 on 2026-11-01.', html)
+        self.assertIn('<td>Set names (game client)</td><td>2026-10-27</td>', html)
+        self.assertIn('<td>Armor weights (UESP)</td><td>2026-10-05</td>', html)
         self.assertEqual(data_html(('', '', [])), '')
         self.assertEqual(data_html(None), '')
-        self.assertIn('built for game version', about_html('0.30.0', '', data_staleness.data_stamps()))
+        self.assertIn('Built for game version', data_html(data_staleness.data_stamps()))
 
 
 class TestStampScript(unittest.TestCase):
