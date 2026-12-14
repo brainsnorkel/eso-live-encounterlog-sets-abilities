@@ -584,6 +584,13 @@ class TestThePositionsWindow(OutsideTextCase):
         for tip in named:
             self.assertIn(MARK, shown(tip), tip)
 
+    def test_the_small_maps_hover(self):
+        from gui.positions_map import Place, SmallMap
+        small = SmallMap()
+        self.addCleanup(small.deleteLater)
+        small.set_place(Place(walls=(), box=(0.0, 1.0, 0.0, 1.0)), "Arena" + MARK)
+        self.assertIn("Arena" + MARK, shown(small.toolTip()), small.toolTip())
+
 
 class TestSettingsAddonLine(OutsideTextCase):
 
