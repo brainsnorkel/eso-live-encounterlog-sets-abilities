@@ -18,11 +18,13 @@ they lie about the game's centre line, on three real banners' boxes."""
 
 import datetime
 import os
+import random
 import struct
 import sys
 import tempfile
 import time
 import typing
+import unicodedata
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -153,6 +155,11 @@ M_STATS_PART = OcrLine("Final Score 557196 Total Time 44:10 Vita", 760, 202, 640
 M_TITLE = OcrLine("COMPLETED: MAELSTROM ARENA (VETERAN)", 830, 74, 644, 70)
 # the revives count, never read, runs on to 1544, the mirror of 760
 M_STATS = OcrLine("Final Score 557196 Total Time 44:10 Vitality Bonus 11000", 760, 202, 690, 54)
+# The stats line as banner.log writes it, whole and mid-wipe, and the app's own result strip
+# for the run: the numbers as read, every word as one block (issue #390)
+M_STATS_WRITTEN = "▒ ▒ 557196 ▒ ▒ 44:10 ▒ ▒ 11000"
+M_STATS_PART_WRITTEN = "▒ ▒ 557196 ▒ ▒ 44:10 ▒"
+STRIP_WRITTEN = "▒ ▒ ▒ • ▒ 11/15 • 557,196 • 44:10"
 
 
 def _maelstrom(**overrides):
@@ -745,15 +752,16 @@ class BannerLogTests(unittest.TestCase):
     def test_a_bursts_block(self):
         lines = self._block().splitlines()
         self.assertEqual(lines[0], "=== 2026-11-01 14:47:58.5 Maelstrom Arena vet: score 557196, time 44:10"
-                                   " [banner.log 2]")
+                                   " [banner.log 3]")
         self.assertEqual(lines[1], "END_TRIAL written at 14:47:58.5, acted on at 14:48:20.0 (+21.5 s);"
                                    " grabs for 24 s, to +45.0 s")
         self.assertEqual(lines[2], "Score banner saved: x.png")
         self.assertEqual(lines[3], r"+21.6 s \\.\DISPLAY2 bgra8 3840x2160: 1 lines, 0 with digits; no match")
         self.assertEqual(lines[4], r"+22.6 s \\.\DISPLAY2 bgra8 3840x2160: 2 lines, 1 with digits;"
                                    " matched the score, kept")
-        # only the lines holding a digit are kept in full
-        self.assertEqual(lines[5:], ["    Final Score 557196 Total Time 44:10 Vita"])
+        # only the lines holding a digit are kept, and of those the numbers
+        self.assertEqual(lines[5:], [f"    {M_STATS_PART_WRITTEN}"])
+        self.assertNotIn("Final Score", self._block())
         self.assertNotIn("Quest Updated", self._block())
         self.assertNotIn("kept", self._block(kept=None))
 
@@ -790,7 +798,7 @@ class BannerLogTests(unittest.TestCase):
         lines = self._grab_line(record, kept=0)
         self.assertEqual(lines[0], r"+22.6 s \\.\DISPLAY2 bgra8 3840x2160: 5 lines, 3 with digits"
                                    " (1 in other windows, not kept); matched the score, kept")
-        self.assertEqual(lines[1:], [f"    {M_STATS.text}", f"    {strip.text}"])
+        self.assertEqual(lines[1:], [f"    {M_STATS_WRITTEN}", f"    {STRIP_WRITTEN}"])
 
     def test_a_grab_the_windows_changed_under_keeps_no_text(self):
         record = bc.GrabRecord(3.1, r"\\.\DISPLAY2", "bgra8 3840x2160", [M_TITLE, M_STATS, M_STATS_PART],
@@ -816,6 +824,50 @@ class BannerLogTests(unittest.TestCase):
         record = bc.GrabRecord(3.1, "m", "f", [M_TITLE, M_STATS], ["", ""])
         self.assertEqual(self._grab_line(record),
                          ["+3.1 s m f: 2 lines, 1 with digits (1 in other windows, not kept); no match"])
+
+    # ---- what of a kept line is written (issue #390) ----
+
+    def test_a_kept_line_is_written_without_its_words(self):
+        """The numbers as read, with the signs and the spaces between them;
+        every word as one block, however long and whatever joins its
+        parts; a name behind an @ as the @ and a block, its digits gone
+        with it."""
+        for read, written in (
+                (M_STATS.text, M_STATS_WRITTEN),
+                (M_STATS_PART.text, M_STATS_PART_WRITTEN),
+                ("Maelstrom Arena vet • Vitality 11/15 • 557,196 • 44:10", STRIP_WRITTEN),
+                ("12:34 +5% (96.4) 3/3 • 1,204", "12:34 +5% (96.4) 3/3 • 1,204"),  # no word: as read
+                ("Sees-All-Colors 96.4k (12%)", "▒ 96.4▒ (12%)"),
+                ("Dar'jo_the.Swift 7", "▒ 7"),
+                ("Raz’s 7", "▒ 7"),
+                ("Tank,Healer: 2/2 Time:Score 3", "▒,▒: 2/2 ▒:▒ 3"),  # no sign of a name: two words
+                ("@some.one-77, healer 3", "@▒ ▒ 3"),
+                ("(@handle9) 1,204 @x", "(@▒ 1,204 @▒"),
+                ("mail@handle9 3", "▒@▒ 3"),
+                ("@ 5", "@ 5"),  # no name behind it
+                ("Fina1 Sc0re 5S7196", "▒1 ▒0▒ 5▒7196"),  # a misread shows where it is
+                ("Éowyn Ünal 12", "▒ ▒ 12"),
+                ("E\u0301owyn 12", "▒ 12"),  # an accent written apart is the word's
+                ("Привет мир 5", "▒ ▒ 5"),
+                ("名前 5", "▒ 5"),
+                ("", ""),
+        ):
+            with self.subTest(read=read):
+                self.assertEqual(bc.without_words(read), written)
+
+    def test_no_letter_is_written_whatever_was_read(self):
+        """Lines made of every kind of character: no letter and no accent
+        is left of one, and where no @ was read every digit is, in its
+        order."""
+        rng = random.Random(390)
+        alphabet = "abzÉñжд名ー\u0301\u0308  @'’-_.,:;/%()•0123456789٣²\t"
+        for _ in range(2000):
+            read = "".join(rng.choice(alphabet) for _ in range(rng.randrange(30)))
+            written = bc.without_words(read)
+            self.assertEqual([ch for ch in written if unicodedata.category(ch)[0] in "LM"], [], (read, written))
+            if "@" not in read:
+                self.assertEqual([ch for ch in written if ch.isdigit()], [ch for ch in read if ch.isdigit()],
+                                 (read, written))
 
     def test_a_grab_offered_to_choose_from_is_said(self):
         record = bc.GrabRecord(6.5, "m", "f", [M_STATS], [bc.IN_GAME])
@@ -847,6 +899,39 @@ class BannerLogTests(unittest.TestCase):
             self.assertEqual(text.count(bc.BANNER_LOG_HEADER), 1)
             self.assertIn("outcome 0", text)
             self.assertIn("outcome 1", text)
+
+    def test_the_log_says_which_rule_it_was_written_under(self):
+        self.assertEqual(bc.BANNER_LOG_MARK, "[banner.log 3]")
+        self.assertTrue(bc.BANNER_LOG_HEADER.startswith("banner.log 3: "))
+        self.assertIn("▒", bc.BANNER_LOG_HEADER)
+        self.assertEqual(bc.BANNER_LOG_HEADER.count("\n"), 1)
+        self.assertTrue(bc.BANNER_LOG_HEADER.endswith("\n"))
+
+    def test_a_log_that_kept_the_words_is_not_carried_over(self):
+        """The version before wrote a kept line's words with its numbers
+        (rule 2, issue #268): its blocks go when the app starts and at the
+        next capture, as those of the versions before it did (issue #390)."""
+        old = ("banner.log 2: of the text read, only lines that hold a digit and were read in the game's"
+               " window or in ESO Log Tail's own are kept\n"
+               "=== 2026-12-01 21:14:02.0 Sunspire vet: score 253117, time 22:31 [banner.log 2]\n"
+               "Score banner saved: x.png\n"
+               "+3.1 s m f: 2 lines, 2 with digits; matched the score, kept\n"
+               "    Final Score 253117 Total Time 22:31\n"
+               "    Sees-All-Colors 96.4k (12%)\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "banner.log"
+            path.write_text(old, encoding="utf-8")
+            self.assertTrue(bc.tidy_burst_log(path))
+            self.assertFalse(path.exists())
+            path.write_text(old, encoding="utf-8")
+            self.assertTrue(bc.append_burst_log(path, self._block(outcome="the new one")))
+            text = path.read_text(encoding="utf-8")
+            self.assertTrue(text.startswith(bc.BANNER_LOG_HEADER + "=== "))
+            self.assertEqual(text.count("=== "), 1)
+            self.assertIn("the new one", text)
+            self.assertNotIn("Sees-All-Colors", text)
+            self.assertNotIn("Sunspire", text)
+            self.assertNotIn("banner.log 2", text)
 
     def test_a_log_from_before_the_rule_is_started_afresh(self):
         """An earlier version's banner.log may hold the text of other
@@ -919,7 +1004,7 @@ class BannerLogTests(unittest.TestCase):
             self.assertEqual(text.count("=== "), 3)
             self.assertNotIn("outcome 1", text)
             self.assertIn("outcome 2", text)
-            self.assertTrue(text.rstrip().endswith("Vita"))
+            self.assertTrue(text.rstrip().endswith(f"    {M_STATS_PART_WRITTEN}"))
             self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["banner.log"])
 
     def test_an_unwritable_log_is_no_error(self):
@@ -2070,7 +2155,7 @@ class BurstDryRunTests(unittest.TestCase):
         self.assertTrue(grabs[0].endswith("no match"))
         self.assertTrue(grabs[3].endswith("matched the score, kept"))
         text = self.log.read_text(encoding="utf-8")
-        self.assertNotIn(STRIP[0].text, text)
+        self.assertNotIn(STRIP_WRITTEN, text)
         self.assertIn(rf"Game window: eso64.exe on {GAME_MONITOR}, client 400x200 at (0,0); found at +", text)
         from PySide6.QtGui import QImage
         saved = QImage(str(path))
@@ -2362,7 +2447,7 @@ class BurstDryRunTests(unittest.TestCase):
         # and none of that grab's text is in the log (issue #268): it may show the other window
         self.assertIn("2 lines, 1 with digits (1 read while the windows were changing, not kept);", grabs[0])
         text = self.log.read_text(encoding="utf-8")
-        self.assertEqual(text.count(WHOLE[1].text), 1 + bc.FOLLOW_UP_GRABS)
+        self.assertEqual(text.count(f"    {M_STATS_WRITTEN}\n"), 1 + bc.FOLLOW_UP_GRABS)
 
     def test_a_window_that_arrived_between_the_grab_and_the_read_does_not_verify(self):
         import game_window as gw
@@ -2419,7 +2504,8 @@ class BurstDryRunTests(unittest.TestCase):
                       " windows over the game were changing)", grabs[0])
         self.assertTrue(self.asked)  # the points were asked about, and their answers not used
         self.assertTrue(all("matched the score" in line for line in grabs[1:]))
-        self.assertEqual(self.log.read_text(encoding="utf-8").count(WHOLE[1].text), 1 + bc.FOLLOW_UP_GRABS)
+        self.assertEqual(self.log.read_text(encoding="utf-8").count(f"    {M_STATS_WRITTEN}\n"),
+                         1 + bc.FOLLOW_UP_GRABS)
 
     def test_a_grab_waits_until_the_windows_have_lain_still_for_a_while(self):
         """A burst's first grab comes SETTLE_S after its first list, and so
@@ -2948,7 +3034,7 @@ class BurstDryRunTests(unittest.TestCase):
         grabs = self._log_grabs()
         self.assertTrue(grabs[-1].endswith("kept, another window over part of the banner could not be cut out"))
         self.assertTrue(grabs[0].endswith("matched the score, part of the banner under another window"))
-        self.assertEqual(self.log.read_text(encoding="utf-8").count(f"    {WHOLE[1].text}\n"), len(grabs))
+        self.assertEqual(self.log.read_text(encoding="utf-8").count(f"    {M_STATS_WRITTEN}\n"), len(grabs))
 
     def test_a_window_left_in_is_said_before_a_cut_elsewhere(self):
         """Two windows: one solid over the banner's right end, cut off; one
@@ -3185,8 +3271,11 @@ class BurstDryRunTests(unittest.TestCase):
         grabs = self._log_grabs()
         self.assertTrue(all("6 lines, 5 with digits (3 in other windows, not kept); matched the score" in line
                             for line in grabs))
-        self.assertEqual(text.count(f"    {WHOLE[1].text}\n"), len(grabs))
-        self.assertEqual(text.count(f"    {STRIP[0].text}\n"), len(grabs))
+        self.assertEqual(text.count(f"    {M_STATS_WRITTEN}\n"), len(grabs))
+        self.assertEqual(text.count(f"    {STRIP_WRITTEN}\n"), len(grabs))
+        # of the lines kept, the numbers alone: no word of the banner or of the app's own strip (issue #390)
+        self.assertNotIn("Final Score", text)
+        self.assertNotIn("Vitality", text)
         self.assertNotIn("Invoice", text)
         self.assertNotIn("Unread", text)
         self.assertNotIn("Chat 77", text)

@@ -671,8 +671,9 @@ class MainWindow(QMainWindow):
         self._banner_files = {}
         self._log_path = None
         # banner.log may hold what an earlier version wrote, other programs'
-        # text among it: dropped now, whether or not a capture ever follows
-        # (banner_capture.tidy_burst_log, issue #268)
+        # text or players' names among it: dropped now, whether or not a
+        # capture ever follows (banner_capture.tidy_burst_log, issues #268
+        # and #390)
         import banner_capture
         banner_capture.tidy_burst_log(Path(self.config.path).parent / "banner.log")
         # The pictures of a missed banner nobody chose from in time

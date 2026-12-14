@@ -132,7 +132,8 @@ window as found (its program, monitor and client area) or that none was, the
 outcome line, and one line per grab with the monitor, frame, how many lines
 were read and whether the score or the time matched, or was read in another
 window. Of the recognised text only the
-lines holding a digit are kept in full (the stats line, the timer); other
+lines holding a digit are kept (the stats line, the timer), and of those the
+numbers alone (below); other
 announcements pass through the region, so the rest is only counted (Chris,
 2026-11-01), and no pictures: those a miss keeps to choose from are in a
 folder of their own (banner_choices), and the log says which grabs they are.
@@ -159,6 +160,33 @@ block's header ends with BANNER_LOG_MARK and the file starts with
 BANNER_LOG_HEADER, blocks without the mark are dropped when the app starts
 (tidy_burst_log) and at each capture, and a GrabRecord cannot be made without
 saying whose window each line was read in.
+
+What of a kept line is written (issue #390): its numbers, and no word. A line
+with a digit read in the game's window can hold a name (the group's frames,
+the chat, what an addon draws beside its numbers), and so can one read in ESO
+Log Tail's own window, which shows each player's name and account name beside
+their numbers; the user guide asks for banner.log on a public issue, and other
+players' names are not the player's to post. In the maintainer's own log (10
+bursts, 2,564 kept lines, 2026-12-15) 832 lines held a word of two letters or
+more, and 164 names stood behind an @, 99 different ones. The log is there to
+tell why a banner was or was not confirmed, and that is in the numbers: the
+score and the time as read, and a digit read as a letter where it stands. So
+a kept line is written by without_words: every run of letters as one block
+character, the parts of a name joined by an apostrophe, a hyphen, an
+underscore or a full stop with it, and a name behind an @ as the @ and a
+block, its digits gone too. One block stands for a word of any length, so a
+name's length is not written either. Those 2,564 lines written so hold none
+of their 10,452 letters and 8,151 of their 8,437 digits, the other 286 being
+those of the names behind an @; the 1,094 lines that held no letter are as
+they were read; and whether a line holds the run's score, or its time, has
+the same answer before and after for every one of them (20 hold the score, 4
+the time). It takes 3 microseconds a line. What stays of a name is the digits
+of one read without its @, since a digit beside a letter is also what a
+misread score looks like: that log holds 873 such tokens, 404 of them a
+number with its unit. The banner's own words go with the rest: a list of
+words to keep would be one for each language of the client, and the block's
+header names the run. A log written under the rule before holds the words, so
+it is not carried over either: the mark's number went from 2 to 3.
 
 A banner partly under another window (issue #266): the score is asked about
 at one point, the middle of the line that verified, so a window over another
@@ -222,6 +250,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -276,6 +305,7 @@ __all__ = [
     "title_place",
     "verify",
     "verify_on_screen",
+    "without_words",
 ]
 
 # The burst: one grab a second (Chris, 2026-11-01) until END_TRIAL's own
@@ -841,6 +871,26 @@ def has_digit(text: str) -> bool:
     return any(ch.isdigit() for ch in text)
 
 
+# A word in banner.log: one block whatever its length, the character the
+# app's own name mask writes (gui.name_mask.BLOCK)
+_BLOCK = "\u2592"
+_NAME_BEHIND_AT = re.compile(r"@\S+")
+_WORD = re.compile(r"a+(?:['\u2019_.\-]a+)*")  # of a line whose every letter is written a
+
+
+def without_words(text: str) -> str:
+    """A recognised line as banner.log writes it: its numbers as read, with
+    the signs and the spaces between them, and no word (see the module). A
+    name behind an @ is written as the @ and one block, its digits gone
+    with it. Every other run of letters is one block, and so is a run of
+    them joined by an apostrophe, a hyphen, an underscore or a full stop,
+    the signs a name can hold. A letter is any character Unicode files
+    under its letters or under the marks that go on them, so an accent
+    written apart from its letter is the word's."""
+    lettered = "".join("a" if unicodedata.category(ch)[0] in "LM" else ch for ch in text)
+    return _WORD.sub(_BLOCK, _NAME_BEHIND_AT.sub("@" + _BLOCK, lettered))
+
+
 def _clock(epoch: float, with_date: bool = False) -> str:
     """Local time to the tenth of a second."""
     when = _dt.datetime.fromtimestamp(epoch)  # noqa: DTZ006  local, like the file names
@@ -859,7 +909,8 @@ def burst_log_text(target: BannerTarget, acted_epoch: float, seconds: float, out
     the lines with a digit, only those read in the game's window or in ESO
     Log Tail's own are written; those read in another program's window, or
     while the windows over the game were changing, are counted too (issue
-    #268). The header ends with BANNER_LOG_MARK, by which append_burst_log
+    #268). A line is written without its words (without_words; issue
+    #390). The header ends with BANNER_LOG_MARK, by which append_burst_log
     knows the block as this version's. *kept* is the index in *grabs* of
     the grab saved, *offered* those of the grabs kept to choose from
     (banner_choices)."""
@@ -896,21 +947,24 @@ def burst_log_text(target: BannerTarget, acted_epoch: float, seconds: float, out
                         else ", another window over part of the banner could not be cut out")
         out.append(f"{grab.at_s:+.1f} s {grab.source} {grab.frame}: {len(grab.lines)} lines,"
                    f" {len(digits)} with digits{left_out}; {verdict}")
-        out.extend(f"    {grab.lines[j].text}" for j in written)
+        out.extend(f"    {without_words(grab.lines[j].text)}" for j in written)
     return "\n".join(out) + "\n"
 
 
-# What banner.log may hold, by number: 2 is the rule of issue #268. Every
-# block's header line ends with the mark and the file starts with a line
-# saying the rule. A block without the mark was written by a version that
-# kept the digit lines of any window in the part read, and is not carried
-# over (Chris, 2026-12-04); the mark is on each block, not on the file alone,
-# because an earlier version run again (a beta user back on Stable) adds its
-# blocks under the first line and leaves that line where it is. A later
-# change to what the log may hold raises the number
-BANNER_LOG_MARK = "[banner.log 2]"
-BANNER_LOG_HEADER = ("banner.log 2: of the text read, only lines that hold a digit and were read in the game's"
-                     " window or in ESO Log Tail's own are kept\n")
+# What banner.log may hold, by number: 2 was the rule of issue #268, whose
+# window a kept line was read in, and 3 adds that of issue #390, a kept line
+# without its words. Every block's header line ends with the mark and the
+# file starts with a line saying the rule. A block without the mark was
+# written by a version that kept the digit lines of any window in the part
+# read, or a kept line's words, and is not carried over (Chris, 2026-12-04,
+# of the first); the mark is on each block, not on the file alone, because an
+# earlier version run again (a beta user back on Stable) adds its blocks
+# under the first line and leaves that line where it is. A later change to
+# what the log may hold raises the number
+BANNER_LOG_MARK = "[banner.log 3]"
+BANNER_LOG_HEADER = ("banner.log 3: of the text read, only lines that hold a digit and were read in the game's"
+                     " window or in ESO Log Tail's own are kept, and of those the numbers alone: a word is"
+                     f" written {_BLOCK}, a name behind an @ is written @{_BLOCK}\n")
 
 
 def _own_blocks(text: str) -> list[str]:
@@ -962,7 +1016,8 @@ def append_burst_log(path: Path, block: str, keep: int = BANNER_LOG_BURSTS) -> b
 
 def tidy_burst_log(path: Path) -> bool:
     """Drop from the log at *path* the blocks an earlier version wrote,
-    which may hold the text of other programs' windows (issue #268): run
+    which may hold the text of other programs' windows (issue #268) or
+    the words of the lines it kept, names among them (issue #390): run
     when the app starts, so the file is clean whether or not another
     capture ever follows (the capture turned off, no further trial). A log
     with none of this version's blocks is removed. True when the file was
