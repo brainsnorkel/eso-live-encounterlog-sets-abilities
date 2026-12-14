@@ -691,6 +691,8 @@ The app checks GitHub for a newer release a few seconds after it starts and ever
 
 Before the installer starts, the app checks that the whole file arrived: its size and its checksum (SHA-256) must be the ones GitHub gives for that release. If the download fails or the file is damaged, nothing is installed: the app stays open, the button comes back and the status bar says why.
 
+On Windows, an update you cancel, or one that fails part-way (a full disk, say), leaves the version you had: start the app again and it is as it was. If the computer loses power during an update, the app may not start; run the installer again and it repairs it. If the installer says a file is in use, close the app and any program that has a file of its folder open, then choose **Retry**.
+
 ### Automatic log archiving
 
 ESO never truncates `Encounter.log`. With regular raiding it grows by hundreds of MB a night and can reach tens of GB. The app archives it for you.

@@ -37,9 +37,9 @@ CloseApplications=yes
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-; NoteShipped ([Code], at the end) lists each file of the bundle as it is
-; copied: what an update removes afterwards is what is not on that list
-Source: "..\dist\esolog-gui\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; BeforeInstall: NoteShipped
+; An update copies these into an empty place: [Code], at the end, has set
+; the old program aside by then
+Source: "..\dist\esolog-gui\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
@@ -54,112 +54,191 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
+[UninstallDelete]
+; The older version an update could not delete, when a program still ran
+; from it ([Code]: Before and Done); the next update tries again
+Type: filesandordirs; Name: "{app}\update-before"
+Type: filesandordirs; Name: "{app}\update-done*"
+
 ; Uninstall removes installed files and shortcuts only; the user's
 ; config.json (per-user config dir) and archived logs are left in place.
 
 [Code]
-// An update leaves no file of an older version that the new one no longer
-// ships (issue #390). scripts\check_installer_update.py has the reasoning
-// and the measurements, and CI runs it on every built installer.
+// An update is one version or the other, never parts of both (issue #441),
+// and leaves no file of the older version (issue #390).
+// scripts\check_installer_update.py has the reasoning and the measurements,
+// and CI runs it on every built installer.
 //
-// Setup copies its files over the folder's and removes nothing, so the
-// leftovers are removed here: from the program's folder, {app}\_internal,
-// and only
-// - after the copy (ssPostInstall, which Setup does not reach when the
-//   copy fails or is cancelled): an [InstallDelete] entry would empty the
-//   folder first, and an update that then failed or was cancelled would
-//   leave no program;
-// - in an update: a folder the app was not in may hold another program's
-//   files, which a first install leaves alone (from the first update on,
-//   the folder is taken for the app's own);
-// - when every file noted for the folder is found there under the same
-//   name: if the list did not describe the folder, removing by it would
-//   remove the program. A file the user told the wizard to skip is such a
-//   case when it is new; an old copy under the same name counts as found.
+// Setup copies its files over the folder's, one by one. When a copy fails
+// or is cancelled it removes the files it created, but brings back none it
+// replaced. So an update first sets the old program aside, whole:
+// {app}\_internal and the executable are moved into {app}\update-before,
+// and Setup copies into an empty place. Then
+// - the copy is done (ssPostInstall): update-before is renamed to
+//   update-done, and deleted;
+// - it failed or was cancelled (DeinitializeSetup, which comes after
+//   Setup's own roll-back): what is in update-before is moved back;
+// - Setup was ended before either, by a power cut say: the next Setup
+//   moves it back before it starts.
+// So update-before holds a program to go back to whenever it is there, and
+// one rename ends that. The deletes do not decide anything: Windows lets
+// the folder of a running program be renamed, but not its files deleted.
 var
-  Shipped: TStringList;   // every file Setup copies, in upper case
-  WasThere: Boolean;      // the app's executable was in the folder before
-  Met, Removed: Integer;  // files of the folder on the list; files removed
+  SetAside: Boolean;  // this Setup moved the old program away
 
-procedure NoteShipped;
+function Before: String;
 begin
-  if Shipped = nil then
+  Result := AddBackslash(ExpandConstant('{app}')) + 'update-before';
+end;
+
+function InApp(const Name: String): String;
+begin
+  Result := AddBackslash(ExpandConstant('{app}')) + Name;
+end;
+
+// Is there a file or a folder of this name
+function IsThere(const Path: String): Boolean;
+begin
+  Result := FileExists(Path) or DirExists(Path);
+end;
+
+// Renames a file or a folder; for five seconds, since a virus scanner or
+// the search index may have a file of it open for a moment
+function Move(const Source, Target: String): Boolean;
+var
+  Tries: Integer;
+begin
+  Result := RenameFile(Source, Target);
+  Tries := 0;
+  while not Result and (Tries < 10) do
   begin
-    Shipped := TStringList.Create;
-    Shipped.Sorted := True;
+    Sleep(500);
+    Result := RenameFile(Source, Target);
+    Tries := Tries + 1;
   end;
-  Shipped.Add(Uppercase(ExpandConstant(CurrentFilename)));
+  if not Result then
+    Log(Format('Could not move %s to %s', [Source, Target]));
 end;
 
-// The files Setup noted that lie in Folder or below it
-function ShippedIn(const Folder: String): Integer;
-var
-  I: Integer;
-  Start: String;
+// Moves one part of the old program back, over what a copy that did not
+// finish left in its place
+function PutBack(const Name: String): Boolean;
 begin
-  Start := Uppercase(Folder) + '\';
-  Result := 0;
-  for I := 0 to Shipped.Count - 1 do
-    if Copy(Shipped[I], 1, Length(Start)) = Start then
-      Result := Result + 1;
+  Result := True;
+  if not IsThere(Before + '\' + Name) then
+    Exit;
+  // (DelTree leaves a single file where it is)
+  if DirExists(InApp(Name)) then
+    DelTree(InApp(Name), True, True, True)
+  else
+    DeleteFile(InApp(Name));
+  Result := Move(Before + '\' + Name, InApp(Name));
 end;
 
-// Counts the files of Folder that Setup copied (Met) and, with Remove,
-// deletes the others (Removed). A link to another folder is not followed:
-// what it points at is not this folder's
-procedure Leftovers(const Folder: String; Remove: Boolean);
+// The old program, back where it was; True when nothing of it is left in
+// update-before
+function Restore: Boolean;
+begin
+  Result := PutBack('_internal');
+  if Result then
+    Result := PutBack('{#AppExe}');
+  if Result then
+    RemoveDir(Before);
+end;
+
+// Deletes what earlier updates finished with
+procedure DeleteDone;
 var
   Found: TFindRec;
-  Path: String;
-  Before: Integer;
 begin
-  if not FindFirst(Folder + '\*', Found) then
-    Exit;
+  if FindFirst(InApp('update-done*'), Found) then
   try
     repeat
-      Path := Folder + '\' + Found.Name;
-      if (Found.Name = '.') or (Found.Name = '..') then
-        // the folder itself and the one above it
-      else if Found.Attributes and FILE_ATTRIBUTE_REPARSE_POINT <> 0 then
-        // a link: left as it is
-      else if Found.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then
-      begin
-        Before := Removed;
-        Leftovers(Path, Remove);
-        // A folder this emptied goes too; one the bundle ships empty stays
-        if Removed > Before then
-          RemoveDir(Path);
-      end
-      else if Shipped.IndexOf(Uppercase(Path)) >= 0 then
-        Met := Met + 1
-      else if Remove and DeleteFile(Path) then
-        Removed := Removed + 1;
+      if Found.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then
+        DelTree(InApp(Found.Name), True, True, True);
     until not FindNext(Found);
   finally
     FindClose(Found);
   end;
 end;
 
+// The old program is no longer needed: from the rename on, nothing takes it
+// for one to go back to. The number is for an update-done that could not be
+// deleted, because a program still runs from it
+procedure Finish;
+var
+  Number: Integer;
+begin
+  Number := 1;
+  while IsThere(InApp(Format('update-done%d', [Number]))) do
+    Number := Number + 1;
+  // Either way the new program is whole, and stays
+  SetAside := False;
+  Move(Before, InApp(Format('update-done%d', [Number])));
+  DeleteDone;
+end;
+
+// Moves the old program into update-before. False when it could not, and
+// then everything is where it was
+function PutAside: Boolean;
+begin
+  Result := False;
+  if not ForceDirectories(Before) then
+    Exit;
+  if Move(InApp('_internal'), Before + '\_internal') then
+    Result := Move(InApp('{#AppExe}'), Before + '\{#AppExe}');
+  if not Result then
+    Restore;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
-  Folder: String;
+  Ready: Boolean;
 begin
   if CurStep = ssInstall then
-    WasThere := FileExists(ExpandConstant('{app}\{#AppExe}'));
-  if (CurStep = ssPostInstall) and WasThere and (Shipped <> nil) then
   begin
-    Folder := AddBackslash(ExpandConstant('{app}')) + '_internal';
-    Met := 0;
-    Removed := 0;
-    Leftovers(Folder, False);
-    if (Met > 0) and (Met = ShippedIn(Folder)) then
-    begin
-      Leftovers(Folder, True);
-      Log(Format('Removed %d files of an older version from %s', [Removed, Folder]));
-    end
-    else
-      // (no line of a script may start with a square bracket)
-      Log(Format('No leftovers removed: %d of the %d files copied to %s were found there', [
-        Met, ShippedIn(Folder), Folder]));
+    // Here and not later: this is the last step at which Setup can still be
+    // stopped with nothing changed
+    repeat
+      Ready := not DirExists(Before) or Restore;
+      // Only in an update: in a folder the app was not in, _internal may be
+      // another program's
+      if Ready and FileExists(InApp('{#AppExe}')) and DirExists(InApp('_internal')) then
+      begin
+        Ready := PutAside;
+        SetAside := Ready;
+      end;
+      if not Ready then
+        if SuppressibleMsgBox('A file of {#AppName} is in use, so it cannot be updated yet. '
+            + 'Nothing has been changed.' + #13#10#13#10
+            + 'Close {#AppName}, and any program that has a file of its folder open, '
+            + 'and try again:' + #13#10 + ExpandConstant('{app}'),
+            mbError, MB_RETRYCANCEL, IDCANCEL) <> IDRETRY then
+        begin
+          Log('Nothing installed: the old program could not be set aside');
+          Abort;
+        end;
+    until Ready;
+    if SetAside then
+      Log('Set the old program aside in ' + Before);
   end;
+  if CurStep = ssPostInstall then
+  begin
+    if SetAside then
+      Finish
+    else
+      DeleteDone;
+  end;
+end;
+
+procedure DeinitializeSetup;
+begin
+  if not SetAside then
+    Exit;
+  if Restore then
+    Log('The update did not finish: the old program is back')
+  else
+    SuppressibleMsgBox('The update did not finish, and the version you had could not be put '
+      + 'back, because a file is in use. Run this installer again to repair {#AppName}.',
+      mbError, MB_OK, IDOK);
 end;
