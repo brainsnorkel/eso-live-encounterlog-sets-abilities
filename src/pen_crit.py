@@ -143,9 +143,9 @@ fight the row stood full for the time before the boss, the label read
 a debuff, when over the time the group was hitting him it was 2,565 to
 5,978 and 0 to 1%. So the row is measured over the seconds the group
 damaged its target (the hits the engine buckets per target per second,
-_armour_window), a gap of up to ARMOUR_GAP_S seconds between hits bridged
-and a longer one left blank (a dragon in the air), and nothing is drawn
-before the first hit or after the last; the label's average, the lowest
+effect_rules.hit_window), a gap of up to HIT_GAP_S seconds between hits
+bridged and a longer one left blank (a dragon in the air), and nothing is
+drawn before the first hit or after the last; the label's average, the lowest
 point and the no-debuff share are over the drawn time, the click summary
 names the window, and the damage-weighted figure (weighted_pen) sits
 beside it so the row and the build window can be seen to agree. A boss in
@@ -154,11 +154,12 @@ target's name, each second read on the one hit hardest that second
 (_armour_series). Among a pack's equal-damage mobs (each takes its
 health) the row follows the one hit over the longest window, then the
 first hit (_row_target), where the largest unit id, the last spawned, was
-taken before. The boss-scoped uptime rows above it still measure over the
-whole fight (issue #64 lists that choice). The engine's boss_window was no
-window for the row while the Prisms and the Baron carried the game's boss
-flag into the fight's bosses; since issue #67 they are adds (boss_units),
-so the row's target on a Xoryn pull is Xoryn alone either way.
+taken before. The boss rows above it, and the debuffs on the Pen and crit
+tab, are measured the same way since issue #422 (effect_rules), but over the
+hits on every boss of the fight, where this row follows one. The engine's
+boss_window was no window for the row while the Prisms and the Baron carried
+the game's boss flag into the fight's bosses; since issue #67 they are adds
+(boss_units), so the row's target on a Xoryn pull is Xoryn alone either way.
 
 The pack reading (issue #66). Windowed to its target, the row left the
 first seven minutes of a Xoryn pull blank, where the group hit 245 to 279
@@ -171,7 +172,7 @@ crit debuffs, the status effects, the debuff rows and the histograms stay
 the targets'), and _pack_series reads each second on the hostile hit
 hardest that second, ties to a boss among them, then to the unit read the
 second before so a pack of equals does not flicker, then to the lowest
-unit id; a gap of up to ARMOUR_GAP_S seconds carries the last unit's
+unit id; a gap of up to HIT_GAP_S seconds carries the last unit's
 reading, as the boss row bridges its own, except across the boss row's
 own time. In a boss fight the reading
 fills the row outside the boss's window, drawn paler so the two are told
@@ -229,7 +230,17 @@ from collections.abc import Callable, Iterable
 from functools import lru_cache
 
 from data_staleness import parse_game_version
-from effect_rules import HOSTILE_KINDS, PLAYER_KINDS, EffectTracker, Rule, group_size_class
+from effect_rules import (
+    HIT_GAP_S,
+    HOSTILE_KINDS,
+    PLAYER_KINDS,
+    EffectTracker,
+    Rule,
+    boss_hit_window,
+    clip_spans,
+    group_size_class,
+    hit_window,
+)
 from player_build import (
     ARMOR_SLOTS,
     OFF_HAND_OF,
@@ -266,10 +277,6 @@ SOLO_FINAL_BOSS_ARMOUR = 36400
 ENEMY_ARMOUR_CAP = 25000
 ZONE_KINDS = ("solo_dungeon", "instanced", "overland")
 ARMOUR_ROW = "Armour"  # the buff timeline's row name
-# The Armour row is drawn over the seconds the group was hitting its
-# target; a run of this many seconds or fewer without a hit is bridged,
-# a longer one (a dragon in the air) is left blank (issue #64)
-ARMOUR_GAP_S = 5
 CRIT_BASE = 50
 CRIT_CAP = 125
 DIVINES_PER_PIECE = 0.09085  # gold Divines, the spreadsheet's factor
@@ -812,7 +819,8 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
                  always_on: dict[str, dict[str, str]] | None = None,
                  permanent_debuffs: dict[str, list[str]] | None = None,
                  game_version: str = "",
-                 record_of: Callable[[str], str] | None = None) -> tuple[dict, dict[str, dict]]:
+                 record_of: Callable[[str], str] | None = None,
+                 hit_ms: list[list[int]] | None = None) -> tuple[dict, dict[str, dict]]:
     """The fight's group-provided penetration and critical damage.
 
     *units* is the engine's fight_units(); *group_target_buckets* the group's
@@ -836,10 +844,14 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
     looked up by the id they cast from last: the record's own may have gone
     to a monster. What was on an id they came back on is left out if that id
     goes to a monster in the same fight; none did in 438 logs, where 57
-    players came back on a new one in combat. Returns the entry's dict
+    players came back on a new one in combat. *hit_ms* is the time the group
+    was hitting a boss, the entry's boss_hit_window, read from the buckets
+    when it is not given. Returns the entry's dict
     ('on': 'boss' or 'enemies', 'kind', 'cap' (the target's armour,
     target_armour), 'instanced',
-    'dummy', 'debuffs' rows with uptime and casters, 'pen_hist'
+    'dummy', 'debuffs' rows with uptime and casters, each share of the time
+    the group was hitting a boss (effect_rules.boss_hit_window, issue #422)
+    or of the fight in one without a boss, 'pen_hist'
     [[penetration, status effects, damage], ...], 'crit_hist' [[crit %,
     damage], ...], 'damage', and 'armour', the timeline row's series on the
     most-damaged target: {'estimate', 'kind', 'target', 'boss',
@@ -847,7 +859,7 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
     debuffs' sum, 'Major Breach, Crusher'], ...]} fight-relative, one span
     per run of seconds with the same sum and debuffs, 'window': [[start_ms,
     end_ms], ...] the time the group was hitting the target
-    (_armour_window), 'weighted_pen' the debuffs' sum weighed by the damage
+    (hit_window), 'weighted_pen' the debuffs' sum weighed by the damage
     dealt over those hits, None without a target) and one dict per player ('buffs' rows, each with
     the 'pen' or the 'crit' it gives, their own 'pen_hist' and 'crit_hist'
     with their buffs folded in, 'damage', and 'sources', what each buff and
@@ -865,6 +877,18 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
     hostile_set = set(hostiles)
     kind = "instanced" if dummy and zone != "solo_dungeon" else (zone or "overland")
     cap = target_armour(kind, bool(bosses))
+    # What a debuff's uptime is a share of, as the timeline strip's boss rows
+    if hit_ms is None:
+        hit_ms = boss_hit_window(units, group_target_buckets, start_ms, end_ms)
+    counted = [(start_ms + s, start_ms + e) for s, e in hit_ms] or [(start_ms, end_ms)]
+    counted_ms = sum(e - s for s, e in counted)
+
+    def counted_up(spans: Iterable[tuple]) -> int:
+        """How many ms of that time *spans* cover between them."""
+        return _union_ms(clip_spans([(s[0], s[1]) for s in spans], counted))
+
+    def counted_pct(spans: Iterable[tuple]) -> int:
+        return _pct(counted_up(spans), counted_ms)
 
     def target_of(span: tuple) -> str:
         """Whose span it is: a player's record, or an enemy's unit id."""
@@ -921,12 +945,14 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
             perm_crit[target] = perm_crit.get(target, 0.0) + crit
         casters = [{"name": name_of(t), "pct": 100, "via": TRIAL_DUMMY_VIA, "value": pen or None}
                    for t in permanent_on]
-        for caster, own in sorted(by_caster(spans).items(), key=lambda kv: -_union_ms((s[0], s[1]) for s in kv[1])):
+        # In the order of their figures, those with none by the whole fight
+        for caster, own in sorted(by_caster(spans).items(), key=lambda kv: (
+                -counted_up(kv[1]), -_union_ms((s[0], s[1]) for s in kv[1]))):
             source, via, value = cast_from(own, name)
             if name == "Crusher" and value:
                 crusher_value[caster] = value
             casters.append({"name": name_of(source) if source else "unknown",
-                            "pct": _pct(_union_ms((s[0], s[1]) for s in own), duration),
+                            "pct": counted_pct(own),
                             "via": via, "value": value})
         row_value = max(crusher_value.values()) if name == "Crusher" and crusher_value else pen
         if name == "Crusher":
@@ -969,8 +995,7 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
             # A debuff seen on the pack alone has no row: the rows are the
             # targets' (the bosses', in a fight with one)
             debuff_rows.append({"name": name, "pen": row_value if pen else 0, "crit": crit,
-                                "uptime_pct": (100 if permanent_on
-                                               else _pct(_union_ms((s[0], s[1]) for s in spans), duration)),
+                                "uptime_pct": 100 if permanent_on else counted_pct(spans),
                                 "casters": casters})
     for status in STATUS_EFFECTS.values():
         for target in targets:
@@ -1102,14 +1127,15 @@ def _source_average(name: str, on: str, pen: int, crit: int, hits: list[tuple[st
     figure as one point on it.
 
     The share of damage is not the uptime of the row beside it, which is
-    time over the whole fight. The two part where a boss cannot be hit for
-    much of its fight, where the damage comes in bursts, and where a player
-    hits one boss of two: on a 521 s Orphic Shattered Shard pull Major
-    Brittle was up for 11% of the fight and for all of one player's damage,
-    and Count Ryelaz had Major Breach for 90% of a fight in which another
-    player hit only Zilyesset. In those logs the two figures were more than
-    ten points apart in 1,501 of 2,532 rows. The bar is as long as the share
-    makes it, so the tab says both."""
+    time: the whole fight's for a buff on the player, the time the group was
+    hitting a boss for a debuff on it. The two part where the damage comes
+    in bursts, and where a player hits one boss of two: Count Ryelaz had
+    Major Breach for 90% of a fight in which another player hit only
+    Zilyesset. They parted most where a boss could not be hit for much of
+    its fight, until issue #422 took that time out of the uptime: on a 521 s
+    Orphic Shattered Shard pull Major Brittle was up for 11% of the fight and
+    for all of one player's damage. The bar is as long as the share makes
+    it, so the tab says both."""
     total = pen_sum = crit_sum = covered = 0.0
     for target, second, damage in hits:
         total += damage
@@ -1171,26 +1197,6 @@ def _row_target(targets: list[str], group_target_buckets: dict[str, dict[int, in
     return max(targets, key=key)
 
 
-def _armour_window(start_ms: int, end_ms: int, hit_seconds: Iterable[int],
-                   gap_s: int = ARMOUR_GAP_S) -> list[list[int]]:
-    """The time the Armour row is drawn over, as fight-relative [start_ms,
-    end_ms] ranges: the log seconds the group hit the row's units, a gap of
-    at most *gap_s* seconds between hits bridged, a longer gap and the time
-    before the first hit and after the last left out; clipped to the fight
-    as _armour_spans clips its seconds."""
-    ranges: list[list[int]] = []
-    for second in sorted(set(hit_seconds)):
-        s = max(start_ms, second * 1000) - start_ms
-        e = min(end_ms, second * 1000 + 1000) - start_ms
-        if e <= s:
-            continue
-        if ranges and s - ranges[-1][1] <= gap_s * 1000:
-            ranges[-1][1] = e
-        else:
-            ranges.append([s, e])
-    return ranges
-
-
 def _armour_series(start_ms: int, end_ms: int, main: str, units: list[str],
                    group_target_buckets: dict[str, dict[int, int]],
                    pen_by_target: dict[str, dict[int, float]], names_by_target: dict[str, dict[int, set]],
@@ -1200,7 +1206,7 @@ def _armour_series(start_ms: int, end_ms: int, main: str, units: list[str],
     any other unit sharing its row): the spans of _armour_spans, each
     second read on the unit the group hit hardest that second (the last
     one hit, or *main*, in a second without a hit); the window of
-    _armour_window over every hit on them; and the damage-weighted sum of
+    hit_window over every hit on them; and the damage-weighted sum of
     the armour debuffs over those hits, the build window's way of weighing
     (None without damage)."""
     hit: dict[int, tuple[str, int]] = {}
@@ -1232,7 +1238,7 @@ def _armour_series(start_ms: int, end_ms: int, main: str, units: list[str],
             weighted_sum += damage * (pen_by_target[unit].get(second, 0.0) + perm_pen.get(unit, 0.0))
             weighted_damage += damage
     weighted = round(weighted_sum / weighted_damage) if weighted_damage else None
-    return spans, _armour_window(start_ms, end_ms, hit), weighted
+    return spans, hit_window(start_ms, end_ms, hit), weighted
 
 
 def _in_ranges(ms: int, ranges: list[list[int]]) -> bool:
@@ -1262,7 +1268,7 @@ def _pack_series(start_ms: int, end_ms: int, bosses: set[str], hostiles: list[st
                  pen_by_target: dict[str, dict[int, float]], names_by_target: dict[str, dict[int, set]],
                  perm_pen: dict[str, float], permanent_debuffs: dict[str, list[str]],
                  name_of: Callable[[str], str], armour_of: Callable[[str], int],
-                 gap_s: int = ARMOUR_GAP_S) -> dict | None:
+                 gap_s: int = HIT_GAP_S) -> dict | None:
     """The Armour row's pack reading (issue #66): what armour the group's
     damage was going into, second by second, whatever it was hitting.
 
@@ -1276,7 +1282,7 @@ def _pack_series(start_ms: int, end_ms: int, bosses: set[str], hostiles: list[st
     the boss row. Returns {'spans': [[start_ms, end_ms, sum, 'Major Breach,
     Crusher', unit name, the unit's armour (armour_of)], ...]
     fight-relative, one per run of seconds with the same unit, sum and
-    names; 'window': the ranges read (_armour_window); 'units': how many
+    names; 'window': the ranges read (hit_window); 'units': how many
     hostiles were hit in them; 'weighted_pen': the debuffs' sum weighed by
     every hit in them (None without damage)}, or None when no second is
     read."""
@@ -1307,7 +1313,7 @@ def _pack_series(start_ms: int, end_ms: int, bosses: set[str], hostiles: list[st
     # A gap bridged between two pack seconds can cross the boss row's own
     # window (adds hit a second before and after a boss hit): the boss row
     # keeps that time
-    window = _subtract_ranges(_armour_window(start_ms, end_ms, hit, gap_s), row_window)
+    window = _subtract_ranges(hit_window(start_ms, end_ms, hit, gap_s), row_window)
     if not window:
         return None
     permanent_names = {u: [n for n in PEN_DEBUFFS if n in permanent_debuffs.get(u, ())] for u in hostiles}

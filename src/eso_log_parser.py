@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 # Import structured parser for Phase 3 complete replacement
 try:
-    from eso_log_structures import _line_fields
+    from eso_log_structures import _line_fields, plain_line
     from eso_log_structures import (
         ESOLogStructureParser,
         PlayerInfoEntry as StructuredPlayerInfoEntry,
@@ -171,8 +171,11 @@ class ESOLogParser:
         legacy ESOLogEntry objects, while using structured parsing internally
         for all event types.
         """
+        # The line without its angle brackets, here and in the entry made
+        # of it (eso_log_structures.plain_line)
+        line = plain_line(line) if line else line
         # Use structured parser for all parsing
-        structured_result = self.structured_parser.parse_line(line)
+        structured_result = self.structured_parser.parse_plain_line(line)
         if not structured_result:
             return None
             

@@ -59,6 +59,8 @@ are the main window's. The button is on for a player row whose casts the
 fight kept while the fight is in the list. It stores no lambda on a child.
 """
 
+from html import escape
+
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication, QPalette, QPixmap, QShortcut
 from PySide6.QtWidgets import (
@@ -699,7 +701,7 @@ class PlayerWindow(QDialog):
 
     def _deaths_page(self, p, view, base_pt: float, text_color: str, muted: str) -> str:
         entry, unit_id, names = self._entry, self._unit_id, self._names
-        name = _player_name(entry, unit_id, names)
+        name = escape(_player_name(entry, unit_id, names), quote=False)
         if p is not None and p.get("companion"):
             count = int(p.get("deaths") or 0)
             if count:

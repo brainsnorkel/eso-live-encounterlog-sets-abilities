@@ -476,8 +476,11 @@ class TestComingBack(unittest.TestCase):
             _effect(15000, "GAINED", self.BREACH, 5, _boss(9000000)), self.AFTER,
             _effect(25000, "FADED", self.BREACH, 5, _boss(9000000))])
         [breach] = [row for row in fight_wide['debuffs'] if row['name'] == "Major Breach"]
+        # The boss was hit in two seconds, 11 to 12 and 21 to 22 s: half of
+        # the first under the old unit id's debuff, all of the second under
+        # the new one's
         self.assertEqual([(caster['name'], caster['pct']) for caster in breach['casters']],
-                         [('@templar', 55)])
+                         [('@templar', 75)])
 
     def test_a_caster_whose_old_unit_id_went_to_a_monster_keeps_name_and_glyph(self):
         """The record's own id finds the monster by then: the id they cast

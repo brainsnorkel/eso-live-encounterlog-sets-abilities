@@ -84,6 +84,7 @@ from gui.instance_render import (
     player_from_href,
 )
 from gui.name_mask import MASK_SCHEME, mask_image, mask_request
+from gui.plain_text import blank_resource
 
 ICON_SCHEME = "icon"
 _RING_QUERY = "ring"  # icon:<stem>?ring=<rrggbb> asks for the icon ringed in that color
@@ -878,7 +879,11 @@ class FightView(QTextBrowser):
             image = bar_image(name, self._cap_bars, self.font(), self.devicePixelRatioF())
             if image is not None:
                 return image
-        return super().loadResource(resource_type, name)
+        # Not a picture the app draws, or one of its addresses that found
+        # nothing: no file is read for it, and the answer is a blank, not
+        # nothing, which would leave Qt to read the address as a file's
+        # name, 'icon:x' too (gui.plain_text has the measurements)
+        return blank_resource(resource_type)
 
     def set_accessible_lead(self, text: str) -> None:
         """A line a screen reader hears before the page (accessible_text):

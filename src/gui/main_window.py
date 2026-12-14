@@ -77,6 +77,7 @@ from gui.group_healing_render import group_healing_tooltips, render_group_healin
 from gui.instance_render import instance_tooltips, render_instance_html, run_anchor
 from gui.keys import key_text, sequence
 from gui.name_mask import DiscordMask, NameMask
+from gui.plain_text import plain_tip
 from gui.player_window import (
     BUILD_TAB, DAMAGE_TAB, DEATHS_TAB, HEALING_DONE_TAB, PEN_CRIT_TAB, TAKEN_TAB, PlayerWindow,
 )
@@ -756,6 +757,11 @@ class MainWindow(QMainWindow):
         self.warning_label = QLabel("")
         self.warning_label.setVisible(False)
         self.statusBar().addPermanentWidget(self.warning_label)
+        # The status bar says a zone's name and paths: text, whatever it
+        # holds (gui.plain_text)
+        for label in (self.freshness_label, self.zone_label, self.data_label,
+                      self.warning_label):
+            label.setTextFormat(Qt.PlainText)
         # Shared work-progress bar (archiving, review parsing, catch-up). A
         # review runs on its own thread, so its progress can meet a live
         # catch-up's here; the next review update shows it again
@@ -1413,7 +1419,7 @@ class MainWindow(QMainWindow):
         text = "; ".join(self._warnings.values())
         # The label is kept short; the hover has the whole text
         self.warning_label.setText(f"⚠ {text[:90]}…" if len(text) > 90 else f"⚠ {text}")
-        self.warning_label.setToolTip(text)
+        self.warning_label.setToolTip(plain_tip(text))
         self.warning_label.setStyleSheet(state_style("none", self._dark))
         self.warning_label.setVisible(bool(text))
 
@@ -1429,7 +1435,7 @@ class MainWindow(QMainWindow):
         text = status_text(self._data_check)
         tooltip = status_tooltip(self._data_check)
         self.data_label.setText(text)
-        self.data_label.setToolTip(tooltip)
+        self.data_label.setToolTip(plain_tip(tooltip))
         self.data_label.setAccessibleName(text)
         self.data_label.setAccessibleDescription(tooltip)
         self.data_label.setStyleSheet(state_style("stale", self._dark))
@@ -1903,7 +1909,8 @@ class MainWindow(QMainWindow):
             strip_timeline(entry), getattr(entry, 'tracked', None),
             armour_row(getattr(entry, 'pen_crit', None), pen_crit_options), names=names,
             # The sets' own buff ids each player had up (set_text, issue #79)
-            given=given_by_caster(entry.players))
+            given=given_by_caster(entry.players),
+            window=getattr(entry, 'boss_hit_window', None))
         # Ability icons replace names in the detail view; the hover text, the
         # ESO-Hub link and the searchable name of each icon come from the
         # same per-slot data. Death-recap buttons and the build link on each

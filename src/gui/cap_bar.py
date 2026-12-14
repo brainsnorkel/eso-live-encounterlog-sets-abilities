@@ -166,6 +166,8 @@ class CapBar:
         self.width = fitted(width)
         self.base_pt = float(base_pt)
         self._target = {"boss": "the boss", "enemies": "the enemies"}.get(on, "the target")
+        # What a debuff's uptime is a share of (pen_crit.fight_fields, issue #422)
+        self._debuff_time = "the time the group was hitting the boss" if on == "boss" else "the fight"
         self._names = names or NO_MASK
         self._scale = (self.width - RIGHT_PX) / max(self.cap, self.average, 1.0)
         self.slices = self._cut()
@@ -211,9 +213,10 @@ class CapBar:
             # Own is the front bar's figure, counted for every second whichever bar was up
             held = "all fight" if segment["group"] == "base" and not parts else "counted all fight"
             return segment["name"], kind, [f"{value} {held}"] + ([parts] if parts else [])
+        of_what = self._debuff_time if segment["group"] == "debuff" else "the fight"
         lines = [average,
                  (f"{self._number(segment.get('full'))} while it was up: "
-                  f"{int(segment.get('uptime_pct') or 0)}% of the fight, "
+                  f"{int(segment.get('uptime_pct') or 0)}% of {of_what}, "
                   f"{int(segment.get('damage_pct') or 0)}% of this player's damage")]
         if segment.get("via"):
             lines.append(str(segment["via"]))

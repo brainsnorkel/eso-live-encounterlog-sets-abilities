@@ -43,6 +43,26 @@ class TestSummarise(unittest.TestCase):
         self.assertEqual(s["targets"], [{"name": "@me", "uptime_pct": 30, "spans": 2,
                                          "max_stacks": 3, "at_max_pct": 20}])
 
+    def test_over_the_time_that_counts(self):
+        """Issue #422: a boss row's shares are of the time the group was
+        hitting the boss, *window*; the spans are all of them."""
+        window = [[0, 10_000], [40_000, 50_000]]
+        s = summarise([_iv(5, 45, "@a", "Boss"), _iv(0, 8, "@b", "Boss"), _iv(20, 30, "@c", "Add")],
+                      100_000, window=window)
+        self.assertEqual(s["uptime_pct"], 75)  # 0-10 and 40-45 s of the 20 s
+        self.assertEqual(s["sources"], [
+            {"name": "@a", "uptime_pct": 50, "sole_pct": 35, "spans": 1},
+            {"name": "@b", "uptime_pct": 40, "sole_pct": 25, "spans": 1},
+            # Someone who had it up in none of that time is still named
+            {"name": "@c", "uptime_pct": 0, "sole_pct": 0, "spans": 1}])
+        self.assertEqual(s["targets"], [{"name": "Boss", "uptime_pct": 75, "spans": 2},
+                                        {"name": "Add", "uptime_pct": 0, "spans": 1}])
+        # A receiver's peak is the one in that time
+        s = summarise([_iv(0, 5, "@a", "Boss", 2), _iv(5, 10, "@a", "Boss", 3), _iv(10, 30, "@a", "Boss", 5)],
+                      100_000, stacks=True, window=window)
+        self.assertEqual(s["targets"], [{"name": "Boss", "uptime_pct": 50, "spans": 3,
+                                         "max_stacks": 3, "at_max_pct": 25}])
+
     def test_empty_and_zero_length(self):
         s = summarise([_iv(5, 5, "@a", "@b")], 100_000)
         self.assertEqual((s["uptime_pct"], s["sources"], s["targets"]), (0, [], []))
@@ -56,6 +76,8 @@ class TestMatrix(unittest.TestCase):
         self.assertIsNone(matrix([_iv(0, 10, "@a", "@x"), _iv(0, 10, "@a", "@y")], 100_000))
         grid = matrix([_iv(0, 10, "@a", "@x"), _iv(0, 20, "@b", "@y")], 100_000)
         self.assertEqual(grid, {"@a": {"@x": 10}, "@b": {"@y": 20}})
+        grid = matrix([_iv(0, 10, "@a", "@x"), _iv(0, 20, "@b", "@y")], 100_000, window=[[5_000, 25_000]])
+        self.assertEqual(grid, {"@a": {"@x": 25}, "@b": {"@y": 75}})
 
 
 if __name__ == '__main__':
