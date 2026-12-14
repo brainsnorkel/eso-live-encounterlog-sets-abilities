@@ -4434,8 +4434,8 @@ Legacy history rows lack monster ids, so explicit, zone-scoped member names
 identify their encounter without rewriting the stored individual boss.
 No member's damage, health or death is inferred. The list names the fights,
 and the kill or wipe verdict asks about every member of it (pull_outcome,
-issue #382): a twin gets up again while the other lives, so a pair added
-here must do the same, or its verdicts be checked against its logs.
+issue #382). That rule was made for twins that get up again while the other
+lives: check a pair's verdicts against its logs before adding it here.
 
 Why a name of their own: the title was the boss that took more damage,
 which is close to a coin toss. Of the maintainer's fights with both twins
@@ -4451,9 +4451,21 @@ of names had two or more bosses over the 10% line. Equal maximum health
 finds every pair of twins, and trios, arena waves and others with them.
 
 The monster ids are the logs' own: each twin kept one id in every log read,
-50 splits of the two trials, veteran only. With this list the replay of
+50 splits of the two trials, veteran only. With these two pairs the replay of
 435 logs (9,986 fights) titled 98 fights after a pair, all of them fights
 one twin had named before, and changed no other title.
+
+Ossein Cage's Jynorah and Skorkhif came later, from five veteran pulls in
+as many logs of March to December 2026, all kills: three were titled Jynorah
+and two Skorkhif. Neither was seen to get up again: each has one death line,
+2.7 to 10.4 s from its twin's. They are here because the verdict of one
+boss is wrong for them too: with the twin that took more damage dead and
+the group wiped by the other, the pull would read as a kill, as Ossein
+Cage's Shapers of Flesh did. No log has such a wipe, and the five kills stay
+kills, each twin last seen at 0. They are not their trial's last boss.
+A twin of theirs that died out of the log's sight, last seen above 2% with
+no death line, leaves the pull ``Left`` or ``Lost sight`` on purpose: the log
+did not show that kill, and a group that walked away looks the same.
 
 ## What counts as damage
 
@@ -5693,6 +5705,16 @@ pull's bosses whatever their share of the damage: one the group hardly
 touched is up as well. A fight that took a third boss along is not known as
 the pair's, so its verdict asks about its main boss alone; none of the 272
 boss pulls in those logs did.
+
+Ossein Cage's Jynorah and Skorkhif take the same rule, though neither was
+seen to get up again: five pulls in five logs, all kills, with one death line
+each, 2.7 to 10.4 s apart. The way out above needs a death line of the twin
+still up, so it never opens for a pair that dies once: their second twin
+last seen up with no death line is no kill, whoever is standing. None of the
+five ended like that.
+
+A twin the group never damaged is not among the pull's bosses, and the
+verdict of any pair does not ask about it (left open, issue #462).
 
 A boss in several units: the boss above is one unit, and some bosses are
 several of one name. Ossein Cage's Shapers of Flesh are six boss units
