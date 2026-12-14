@@ -540,13 +540,13 @@ class TestTheMoment(PositionsTestCase):
         window = self._window(t=11_500, unit=None)
         # With no unit selected, the description says why no trail is drawn (#246)
         self.assertTrue(window.canvas.accessibleDescription().endswith(
-            "3 players, 0 alive, 3 not in the log yet. No trail: no unit selected."))
+            "3 players, 0 alive, 3 not in the log yet. No trail: no unit selected. Map: Arena."))
         window._go_to(16_000)  # the tank's first state is at 15 s
         self.assertTrue(moment_summary(window.scene(), START, END).endswith(
             "3 players, 1 alive, 2 not in the log yet."))
         window._go_to(DEATH)
         self.assertTrue(window.canvas.accessibleDescription().endswith(
-            "3 players, 2 alive. No trail: no unit selected."))
+            "3 players, 2 alive. No trail: no unit selected. Map: Floor."))
 
     def test_a_selected_bosss_name_is_drawn_once(self):
         """The review's finding 05: every drawn boss's name is beside it
@@ -1207,11 +1207,11 @@ class TestAccessible(PositionsTestCase):
         # Then the trail (#246): the selected damage dealer, 1, has one place on this map
         self.assertEqual(iface.text(QAccessible.Description),
                          "0:06.0 into the fight. Test Boss 95%. 3 players, 2 alive. "
-                         "No trail: 1 has not moved in the last 10 s.")
+                         "No trail: 1 has not moved in the last 10 s. Map: Floor.")
         window._go_to(TANK_DEATH - 500)
         description = window.canvas.accessibleDescription()
         self.assertEqual(description, "0:10.5 into the fight. Test Boss 90%. 3 players, 2 alive. "
-                                      "No trail: 1 has not moved in the last 10 s.")
+                                      "No trail: 1 has not moved in the last 10 s. Map: Floor.")
         self.assertNotIn("@", description)
         from PySide6.QtCore import Qt
         self.assertEqual(window.canvas.focusPolicy(), Qt.NoFocus)

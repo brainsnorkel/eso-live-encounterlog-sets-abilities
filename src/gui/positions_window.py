@@ -82,6 +82,11 @@ and its mark of its own. The canvas's description lists whose trails are
 drawn ('Trails: 1's, Lord Falgravn's and 3's last 10 s'), a player by
 number, never by name.
 
+The walls (#418, positions_walls has the rules). Where the walls of the map
+surround the fight, the canvas draws them under the marks. It is decided
+once for each map of the fight, as the small map below is, and one switch
+turns both off.
+
 The small map (#417, positions_map has the rules). Under the table, in the
 room its players' and bosses' rows leave, the walls of the whole place with
 a rectangle where the canvas looks. The window works out one for each map of
@@ -332,6 +337,7 @@ from gui.positions_canvas import (
     unit_key_of,
 )
 from gui.positions_map import SmallMap, TableSide, place_of
+from gui.positions_walls import Walls, surrounds
 from gui.text_size import scaled_px
 from pull_outcome import clock, outcome_text
 
@@ -364,9 +370,10 @@ TRAIL_ITEMS = ((trails.TRAIL_OFF, "No trail"), (10_000, "Trail: last 10 s"),
                (30_000, "Trail: last 30 s"), (trails.TRAIL_WHOLE, "Trail: whole fight so far"))
 WHOSE_ITEMS = ((trails.WHOSE_SELECTED, "Trail of the selected unit"),
                (trails.WHOSE_EVERY, "Trails of every player"))
-# Show's small map (#417)
+# Show's walls under the marks (#418) and small map (#417)
 OUTLINE_ITEM = "Map outline"
-OUTLINE_TIP = "A small map of the whole place under the table, the fight's spot marked on it"
+OUTLINE_TIP = ("The walls of the room, where they surround the fight, and a small map of the "
+               "whole place under the table")
 SHOW_TIP = "What the canvas draws: which units, and the trail ({})"
 # Ticks (#302): the checkbox's hover, and Show's item that unticks the
 # fight's units
@@ -823,11 +830,19 @@ def view_words(follows: bool, zoom: float, fitted: bool) -> str:
     return ". ".join(parts)
 
 
-def moment_summary(scene, start: int, end: int, trail: str = "", view: str = "") -> str:
+def map_words(name: str, walls: bool) -> str:
+    """The map the moment is on: 'Map: Lucent Citadel, its walls drawn' with
+    *walls* in view; '' with no name."""
+    return f"Map: {name}{', its walls drawn' if walls else ''}" if name else ""
+
+
+def moment_summary(scene, start: int, end: int, trail: str = "", view: str = "",
+                   ground: str = "") -> str:
     """The moment in one line, in numbers, never names: '1:50.0 into the
     fight. Lord Falgravn 80%. 12 players, 11 alive. Lowest: 8 at 42%.'; in
     the lead-in, '12 players, 3 alive, 9 not in the log yet'; then the
-    trail drawn and the view, when given (trail_words, view_words)."""
+    trail drawn, the view and the map, when given (trail_words, view_words,
+    map_words)."""
     parts = [moment_words(scene.t, start, end)]
     for unit in boss_rows(scene.units):
         state = unit.state
@@ -852,7 +867,7 @@ def moment_summary(scene, start: int, end: int, trail: str = "", view: str = "")
             low = min(hurt, key=lambda u: (u.state.health / u.state.health_max, u.number))
             parts.append(f"Lowest: {low.number} at "
                          f"{share_text(low.state.health, low.state.health_max)}")
-    parts += [words for words in (trail, view) if words]
+    parts += [words for words in (trail, view, ground) if words]
     return ". ".join(parts) + "."
 
 
@@ -1220,7 +1235,9 @@ class PositionsWindow(QDialog):
         # (_fill_table, _fit_adds)
         self._fitted_for = None
         self._adds_fitted = 0
-        self._places: dict = {}      # map frame -> positions_map.Place or None (#417)
+        # map frame -> (positions_map.Place or None, positions_walls.Walls or
+        # None) (#417, #418)
+        self._places: dict = {}
 
         layout = QVBoxLayout(self)
         header = QHBoxLayout()
@@ -1252,7 +1269,7 @@ class PositionsWindow(QDialog):
         self.canvas = PositionsCanvas()
         self.canvas.unit_clicked.connect(self._on_canvas_clicked)
         self.canvas.view_changed.connect(self._on_view_changed)
-        self.canvas.resized.connect(self._mark_view)
+        self.canvas.resized.connect(self._on_resized)
         self.elsewhere_label = _WrapLabel()
         self.elsewhere_label.setWordWrap(True)
         self.elsewhere_label.setTextFormat(Qt.PlainText)
@@ -1644,7 +1661,7 @@ class PositionsWindow(QDialog):
         self.show_button.setToolTip(SHOW_TIP.format(words))
         self.show_button.setAccessibleDescription(f"Trail: {words}")
 
-    # ---- the small map (#417, positions_map) ----
+    # ---- the walls (#418) and the small map (#417) ----
 
     def outline(self) -> bool:
         """Whether Show's Map outline is on."""
@@ -1658,25 +1675,33 @@ class PositionsWindow(QDialog):
 
     def _on_outline(self, on: bool) -> None:
         self._fill_map()
+        if not self._playing:
+            self._describe()
         self.outline_changed.emit(bool(on))
 
     def _fill_map(self) -> None:
-        """The small map of the moment's map, worked out once a fight and
-        map; none with Map outline off, when no file is read either."""
+        """The walls and the small map of the moment's map, worked out once
+        a fight and map; none with Map outline off, when no file is read
+        either."""
         scene = self._scene
-        place, before = None, self.small_map.place()
+        place = walls = None
+        before = self.small_map.place()
         if scene is not None and self._states is not None and self.outline():
             frame = scene.frame
             if frame not in self._places:
                 frames = self._states.frames
                 texture = frames[frame].texture if 0 <= frame < len(frames) else ""
-                place = place_of(texture, self._boxes.get(frame), self._follow.usual_side(frame))
-                if place is not None or map_outlines.walls(texture):
-                    self._places[frame] = place
+                fitted, lines = self._boxes.get(frame), map_outlines.walls(texture)
+                place = place_of(texture, fitted, self._follow.usual_side(frame))
+                if surrounds(lines, fitted):
+                    walls = Walls(lines, self._follow.follows(frame))
+                if lines:
+                    self._places[frame] = (place, walls)
                 # else no walls, or the file could not be read just now: asked
                 # again at the next moment, which costs a look-up
             else:
-                place = self._places[frame]
+                place, walls = self._places[frame]
+        self.canvas.set_walls(walls)
         self.small_map.set_place(place, scene.frame_name if scene is not None else "")
         if place is not before:
             self.table_side.arrange()
@@ -1763,6 +1788,13 @@ class PositionsWindow(QDialog):
         still, what a reader reads (while playing, the next describing
         frame says it)."""
         self._fill_view_buttons()
+        self._mark_view()
+        if not self._playing and self._scene is not None:
+            self._describe()
+
+    def _on_resized(self) -> None:
+        """The canvas shows more of the map or less: the small map's
+        rectangle, and whether the reader is told of walls."""
         self._mark_view()
         if not self._playing and self._scene is not None:
             self._describe()
@@ -2016,6 +2048,7 @@ class PositionsWindow(QDialog):
             self._fill_table([])
             self.boss_bars.set_bosses([])
             self.elsewhere_label.setText("")
+            self._fill_map()
             summary = self._message
         else:
             self._scene = self._build_scene()
@@ -2025,8 +2058,8 @@ class PositionsWindow(QDialog):
             rows_changed = self._fill_table(self._table_units())
             self._fill_bosses()
             self.elsewhere_label.setText(self._elsewhere_text())
+            self._fill_map()
             summary = self._summary(start, end)
-        self._fill_map()
         self.canvas.setAccessibleDescription(summary)
         self.table.setAccessibleDescription(summary)
         self._fill_view_buttons()
@@ -2092,7 +2125,12 @@ class PositionsWindow(QDialog):
                               trail_words(self._scene, self._trail_length, self._trail_whose, moved,
                                           [who for who in ticked if who]),
                               view_words(self.follows(), self.canvas.zoom(),
-                                         self.canvas.view_is_fitted()))
+                                         self.canvas.view_is_fitted()),
+                              map_words(self._scene.frame_name, self._walls_in_view()))
+
+    def _walls_in_view(self) -> bool:
+        walls = self.canvas.walls()
+        return walls is not None and walls.in_view(self.canvas.visible_box())
 
     def _describe(self) -> None:
         """What a reader reads of the canvas and the table, again."""
