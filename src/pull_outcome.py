@@ -172,6 +172,16 @@ touched is up as well. A fight that took a third boss along is not known as
 the pair's, so its verdict asks about its main boss alone; none of the 272
 boss pulls in those logs did.
 
+Ossein Cage's Jynorah and Skorkhif take the same rule, though neither was
+seen to get up again: five pulls in five logs, all kills, with one death line
+each, 2.7 to 10.4 s apart. The way out above needs a death line of the twin
+still up, so it never opens for a pair that dies once: their second twin
+last seen up with no death line is no kill, whoever is standing. None of the
+five ended like that.
+
+A twin the group never damaged is not among the pull's bosses, and the
+verdict of any pair does not ask about it (left open, issue #462).
+
 A boss in several units: the boss above is one unit, and some bosses are
 several of one name. Ossein Cage's Shapers of Flesh are six boss units
 killed one after another, Dreadsail Reef's Reef Guardian splits into more
