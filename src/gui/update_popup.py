@@ -20,11 +20,14 @@ has seen nothing of; up to 0.59.0 the link skipped whatever was on offer at
 the click, and that release was never offered (issue #395).
 """
 
+from html import escape
+
 from PySide6.QtCore import QPoint, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFrame, QLabel, QTextBrowser, QVBoxLayout
 
 from gui.build_issues_popup import place_popup
+from gui.plain_text import is_web, notes_document
 from update_check import changelog_url, compare_url, format_release_date
 
 POPUP_WIDTH = 520
@@ -60,7 +63,10 @@ class UpdateNotesPopup(QFrame):
         self.notes.setOpenExternalLinks(True)
         self.notes.setFrameShape(QFrame.NoFrame)
         self.notes.setFixedWidth(POPUP_WIDTH)
-        self.notes.setMarkdown((info.notes or "").strip() or NO_NOTES)
+        # The notes are written outside the app: read with no HTML, no
+        # picture and web links only (gui.plain_text)
+        self.notes.setDocument(notes_document((info.notes or "").strip() or NO_NOTES,
+                                              self.notes))
         # Height to fit the notes, scrolling past the cap
         self.notes.document().setTextWidth(POPUP_WIDTH - 8)
         height = int(self.notes.document().size().height()) + 8
@@ -68,9 +74,9 @@ class UpdateNotesPopup(QFrame):
         layout.addWidget(self.notes)
 
         self.links = QLabel(
-            f"<a href='{info.page_url}'>Release page</a> · "
-            f"<a href='{changelog_url(info.tag)}'>Changelog</a> · "
-            f"<a href='{compare_url(current_version, info.tag)}'>"
+            f"<a href='{escape(info.page_url or '')}'>Release page</a> · "
+            f"<a href='{escape(changelog_url(info.tag))}'>Changelog</a> · "
+            f"<a href='{escape(compare_url(current_version, info.tag))}'>"
             f"Changes since {current_version}</a> · "
             f"<a href='{SKIP_HREF}'>Don't show this version again</a>")
         self.links.setTextFormat(Qt.RichText)
@@ -85,7 +91,8 @@ class UpdateNotesPopup(QFrame):
         if href == SKIP_HREF:
             self.skip_requested.emit(self.info.version)
             self.close()
-        elif href:
+        elif is_web(href):
+            # The release page's address comes with the update's reply
             QDesktopServices.openUrl(QUrl(href))
 
     def show_at(self, pos: QPoint) -> None:

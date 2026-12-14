@@ -285,6 +285,7 @@ from gui import positions_trails as trails
 from gui.fight_render import ROLE_NAMES
 from gui.keys import key_text, on_row_activated, sequence
 from gui.name_mask import NO_MASK, NameMask
+from gui.plain_text import plain_tip
 from gui.positions_canvas import (
     BUTTON_ZOOM,
     DEAD,
@@ -1037,7 +1038,8 @@ class PositionsTable(QAbstractTableModel):
             return self.icon_of(unit) if column == NUMBER_COL else None
         if role == _ALIGNMENT:
             return _RIGHT if column in _NUMERIC else None
-        return cell_text(unit, column, self._names) if column == NAME_COL else None
+        # The hover of a name cut short: the name whole
+        return plain_tip(cell_text(unit, column, self._names)) if column == NAME_COL else None
 
 
 class NameRows(QStyledItemDelegate):

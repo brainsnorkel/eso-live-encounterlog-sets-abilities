@@ -123,6 +123,7 @@ from typing import NamedTuple
 
 import log_open
 import session_splits
+from eso_log_structures import plain_line
 from fight_locator import LEAD_MS, TAIL_MS, FightLocator, FightUnit, MapFrame
 
 # A coordinate further than this outside 0..1 is not on its map: a member
@@ -461,7 +462,7 @@ class _Extractor:
                 if len(parts) >= 13:
                     state(t, parts, 3)
             elif kind == b"MAP_CHANGED":
-                fields = next(csv.reader([line.decode("utf-8", "replace")]))
+                fields = next(csv.reader([plain_line(line.decode("utf-8", "replace"))]))
                 self.frames.append(MapFrame(*(fields[2:5] + ["", "", ""])[:3]))
                 frame = len(self.frames) - 1
             elif kind == b"BEGIN_COMBAT":

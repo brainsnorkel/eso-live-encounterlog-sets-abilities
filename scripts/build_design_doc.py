@@ -308,6 +308,11 @@ TOPICS = [
     ("Hidden names: the stand-in behind the blur", [
         "src/gui/name_mask.py",
     ]),
+    ("Text from outside the app: shown as written", [
+        "src/gui/plain_text.py",
+        "src/eso_log_structures.py:plain_line",
+        "src/gui/plain_text.py:notes_document",
+    ]),
     ("Links in the fight pane: the hover cue, the dps glyphs and what a screen reader hears", [
         "src/gui/fight_view.py",
         "src/gui/fight_view.py:FightView._show_hover_cue",

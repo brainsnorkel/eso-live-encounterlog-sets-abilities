@@ -84,8 +84,12 @@ from gui.instance_render import (
     player_from_href,
 )
 from gui.name_mask import MASK_SCHEME, mask_image, mask_request
+from gui.plain_text import blank_resource
 
 ICON_SCHEME = "icon"
+# The addresses a page's pictures have: every one is drawn by the app
+OWN_SCHEMES = frozenset((ICON_SCHEME, GLYPH_SCHEME, player_icons.SCHEME, MASK_SCHEME,
+                         BAR_SCHEME))
 _RING_QUERY = "ring"  # icon:<stem>?ring=<rrggbb> asks for the icon ringed in that color
 _RINGED = re.compile(rf'{ICON_SCHEME}:[^"?]+\?{_RING_QUERY}=[0-9A-Fa-f]{{6}}')
 PULSE_INTERVAL_MS = 150  # a glow cycle is PULSE_STEPS of these: about a breath
@@ -878,6 +882,10 @@ class FightView(QTextBrowser):
             image = bar_image(name, self._cap_bars, self.font(), self.devicePixelRatioF())
             if image is not None:
                 return image
+        if name.scheme() not in OWN_SCHEMES:
+            # Not an address of the app's: nothing is read for it, and the
+            # answer is a blank, not nothing (gui.plain_text has why)
+            return blank_resource(resource_type)
         return super().loadResource(resource_type, name)
 
     def set_accessible_lead(self, text: str) -> None:
