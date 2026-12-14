@@ -28,7 +28,7 @@ from damage_kinds import (CAST_RESULTS, HEALTH_RESULTS, SHIELDED_RESULT, CastInd
 from data_staleness import DataCheckTracker
 from death_recap import (DEATH_RESULTS, HEALTH_CAUSE, KILLING_HIT_RESULTS, SUBZONE_DEATH,
                          DeathRecapRecorder, HEAL_RESULTS, RECAP_RESULTS)
-from effect_rules import EffectTracker, Rule
+from effect_rules import EffectTracker, Rule, boss_hit_window
 from boss_units import is_fight_boss
 from build_issues import (
     GROUP_BUFF_EFFECT_IDS, GROUP_BUFF_SET_OF_EFFECT, STAR_PROC_IDS, BreachRow, BuildIssueTracker,
@@ -111,9 +111,9 @@ BLIP_MS = 1000
 # matched to its bar slot by the icon the two share (mark_taunt_slots). The
 # debuff's spans on each enemy give the uptime line's Taunt item through the
 # default rule ``Taunt = 38254 on boss each`` (effect_rules): each boss's
-# taunted share of its time in the fight, averaged over the bosses, the
-# pack's mobs in a fight without a boss. Checked on 1,361 taunts in twelve
-# logs of October 2026.
+# time under a taunt out of the time the group was hitting it, the pack's
+# mobs out of their time in a fight without a boss. Checked on 1,361 taunts
+# in twelve logs of October 2026.
 TAUNTED = "TAUNTED"
 CAST_MEMORY = 4096  # casts remembered by tracking id; a taunt follows its cast within ms
 ENGAGED_ENEMY_MS = 10000
@@ -4739,8 +4739,11 @@ class ESOLogAnalyzer(ListenerMixin):
 
         # The buff/debuff timeline (None when none of its effects was up)
         if self.track_buff_timeline and not again:
+            # A taunt on an add is not the boss's, in a fight with one
+            bosses = ({uid for uid, enemy in enc.enemies.items() if enemy.is_hostile and enemy.is_boss}
+                      if any(info[0] == "boss" for info in enc.fight_units().values()) else None)
             entry.buff_timeline = self.buff_timeline_recorder.snapshot_fight(
-                enc.start_time, enc.end_time, self._resolve_timeline_name)
+                enc.start_time, enc.end_time, self._resolve_timeline_name, bosses)
             # Not before the end: this fight's intervals are needed once more
             # if it turns out to carry on (see COMBAT_RESUME_MS)
             self.buff_timeline_recorder.prune_before(enc.start_time)
@@ -5112,17 +5115,24 @@ class ESOLogAnalyzer(ListenerMixin):
         # pen_crit credits it, so the expected Major Breach rule (issue
         # #243) does not read a red 0% at a group parse. A span already
         # open, the spawn's own, is kept (EffectTracker.seed)
+        units = enc.fight_units()
         if self.effect_tracker:
-            units = enc.fight_units()
             for uid in self._trial_dummies(enc, units):
                 self.effect_tracker.seed((pen_crit.TRIAL_DUMMY_BREACH_ID,), uid, enc.start_time,
                                          units[uid][0])
 
         # The uptime line: every item is a rule (effect_rules), measured on
         # the fight's players and the hostiles the group hit, whatever the
-        # group size (a rule can be about the logging player alone)
+        # group size (a rule can be about the logging player alone), a boss
+        # rule over the time the group was hitting a boss (issue #422)
+        hits = enc.damage.target_buckets
+        # One that the group fought on after its end keeps the time it had:
+        # a hit just after it can fall in its last log second, and the Pen
+        # and crit figures alone are taken from this build (waiting_hits)
+        entry.boss_hit_window = (self._last_fight_entry.boss_hit_window if again else
+                                 boss_hit_window(units, hits, enc.start_time, enc.end_time))
         entry.tracked = (self.effect_tracker.snapshot(
-            enc.start_time, enc.end_time, self._resolve_timeline_name, enc.fight_units())
+            enc.start_time, enc.end_time, self._resolve_timeline_name, units, hits)
             if self.effect_tracker else [])
         # The copied line: the items shown, seen or expected (issue #13)
         entry.buff_summary = " ".join(item["text"] for item in entry.tracked
@@ -5472,7 +5482,7 @@ class ESOLogAnalyzer(ListenerMixin):
                 gear_of, zone, self._dummy_seen or bool(permanent),
                 always_on={uid: own["gives"] for uid, own in own_rows.items() if own.get("gives")},
                 permanent_debuffs=permanent, game_version=self.game_version,
-                record_of=enc.record_id)
+                record_of=enc.record_id, hit_ms=entry.boss_hit_window)
         except Exception:  # a figure must never cost the fight entry
             return
         entry.pen_crit = group

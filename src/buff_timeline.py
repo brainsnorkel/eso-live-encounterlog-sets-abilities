@@ -51,10 +51,20 @@ to fade.
 Of 3,114 fights with Major Berserk, the row's label was over 10 points off the
 sources' own time in 961 as 0.53.0 read it, in 390 as 0.54.0 did, and in none
 this way.
+
+The rows on the boss (issue #422): Major Vulnerability and the taunt say 'boss'
+beside their label, but took every unit that had the effect. Of the fights in
+which a boss was hit, an add had the taunt too in 1,733 of 2,286 and Major
+Vulnerability in 1,029 of 1,588. In the veteran trial fights of 30 s or more
+the taunt's row read 95% of the time the group was hitting a boss, where the
+bosses had it for 89% and each of them, as the rule measures it, for 86%;
+Major Vulnerability's read 46% for 43%. So in a fight with a boss the two are
+read on the bosses alone (BOSS_EFFECTS), and a fight in which only adds had
+the effect has no such bars.
 """
 
 from collections import defaultdict
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Container, Dict, List, Optional
 
 from effect_rules import (
     PLAYER_KINDS,
@@ -82,6 +92,10 @@ TRACKED_TIMELINE_EFFECTS: Dict[str, set] = {
     # The debuff a taunt puts on the enemy: one id whatever skill taunted
     "Taunt": {"38254"},
 }
+
+# The effects whose rows are the boss's: in a fight with a boss, what an add
+# had of them is left out (snapshot_fight)
+BOSS_EFFECTS = {"Major Vulnerability", "Taunt"}
 
 # The id the game writes for the effect itself, beside its source's own, for
 # the effects whose sources are drawn too
@@ -270,8 +284,11 @@ class BuffTimelineRecorder:
             spans.pop(0)
 
     def snapshot_fight(self, fight_start_ms: int, fight_end_ms: int,
-                       resolve_name: Callable[[str], str]) -> Optional[dict]:
+                       resolve_name: Callable[[str], str],
+                       bosses: Optional[Container[str]] = None) -> Optional[dict]:
         """Timeline data for one fight window, or None if nothing overlaps.
+        *bosses*: the unit ids of the bosses, for a fight with one, where
+        BOSS_EFFECTS are read on them alone.
 
         Returns {'duration_ms': int, 'effects': {effect: [interval, ...]}}
         where each interval is {'start_ms', 'end_ms' (fight-relative),
@@ -291,6 +308,8 @@ class BuffTimelineRecorder:
                         _join(pairs.setdefault((source_id, key[1]), []), copy[0],
                               max(copy[0], fight_end_ms))
             for (source_id, target_id), spans in pairs.items():
+                if bosses is not None and effect in BOSS_EFFECTS and target_id not in bosses:
+                    continue
                 for start, end in spans:
                     if end <= fight_start_ms or start >= fight_end_ms:
                         continue
