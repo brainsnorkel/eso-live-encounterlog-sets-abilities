@@ -5399,6 +5399,48 @@ Every file is another person's, so a path must stay inside the addon's
 folder, a file is at most MAX_FILE long, and what cannot be read is no icon
 and never an error.
 
+A name is read as text before the disk is asked about it (issue #390). To
+ask the disk where a path really is, with its links followed, is a visit
+of its own: for a name that starts with two slashes it goes to the machine
+the name gives. So a name that by its text alone is no file of the folder
+is refused unasked (``inside``):
+
+- one that starts with a slash: a disk's root, or another machine's share;
+- one with a part that holds a colon: a drive, or a stream of a file;
+- one with a part that ends in a dot or a space. That is ``..``, also
+  where the path would end up inside again, and it is a part Windows
+  shortens before it looks, so that the file asked for would have another
+  name than the one read here;
+- one with a part that names a device of Windows (_DEVICES: CON, NUL,
+  COM1 and the like), whatever follows its first dot. By Microsoft's rules
+  for names such a name is the device in every folder, ``NUL.txt`` as much
+  as ``NUL``. Measured on Windows 11 (build 26300): ``icons/nul`` in the
+  addon's folder is the null device, and ``icons/NUL.dds`` is not there.
+
+The rules are the same on every system, and so stricter than some of
+them. Linux and macOS take a colon, a dot at the end or a device's name
+for part of a file's name, and Windows 11 takes a device's name with an
+ending for one, as measured above, where Windows 10 does not. One addon
+is read on all of them, so a name that any of them would not read as a
+file is no file here. No name of the addon as measured below breaks a
+rule.
+
+Then the disk is asked for what the text cannot show: a link in the
+folder. It is asked for the entry of each part in turn, which it answers
+without following a link, and a part that is a symbolic link or a junction
+is where the name ends: it is no file, wherever the link leads, also to
+another place in the folder. No link is followed, because to follow one is
+to visit the place it leads to. The addon's folder itself is the user's
+own, and may be a link or be reached through one.
+
+Measured on the addon of 2026-11-30 as installed: the rules refuse none of
+the 32 Lua files its manifest lists and none of the 5,668 different
+picture paths its tables name, every answer is the file it was before, and
+none of the 5,803 files and folders in it is a link. A name of three parts
+takes about 0.3 ms, as it did (three runs: 0.29 to 0.35 ms, against 0.24
+to 0.32 ms with the path resolved, in a folder OneDrive keeps). The app
+asks for the 32 files at a start and for one picture per icon it draws.
+
 ### src/addon_folder.py
 
 *[src/addon_folder.py:1](../src/addon_folder.py#L1)*
@@ -6766,7 +6808,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1867](../src/gui/main_window.py#L1867)*
+*[src/gui/main_window.py:1874](../src/gui/main_window.py#L1874)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -7720,7 +7762,7 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3597](../src/gui/main_window.py#L3597)*
+*[src/gui/main_window.py:3607](../src/gui/main_window.py#L3607)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
@@ -8841,7 +8883,7 @@ log, and that the rectangle marks the fight. It takes no focus and no click.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2827](../src/gui/main_window.py#L2827)*
+*[src/gui/main_window.py:2834](../src/gui/main_window.py#L2834)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -9210,7 +9252,9 @@ offer, so there a skip means nothing until the next. The setting holds the
 versions as text, the last skipped first ("0.29.0 0.28.0"), and not as a
 list: up to 0.59.0 it held one version and was read by a search for the
 first, so an older app started on the same settings keeps to the last skip,
-where a list would end each of its checks in an error.
+where a list would end each of its checks in an error. A check says which
+release it passed over (``CheckResult.skipped``), so that About, where the
+user asked, can tell a skipped release from none at all (issue #450).
 
 A download is checked before anything runs it (issue #387). GitHub's reply
 gives each file's ``size`` and a SHA-256 of it (``digest``; all 290 files of
@@ -9309,6 +9353,25 @@ first check on the new channel succeeds: someone who leaves Beta while
 offline or rate limited must not be left one click from the beta they
 opted out of.
 
+state() says all this at any moment, for About (issue #450), and
+state_changed that it is worth asking again. Up to 0.64.1 an update button
+that was not there could mean that nothing was newer, that the checks
+failed (said nowhere), that they were off, or that the version had been
+skipped. What the last good check found and when it was are kept through a
+failure and through stop(), and shown only for the channel they are about.
+An unchanged reply (304) is a good check: it says that the last full one
+still holds.
+
+check_now() is About's button. It works with the automatic checks off,
+since a press asks for one check, and starts no schedule. A check under way
+answers it. When a skip has that check's result dropped, another follows at
+once, whether the press came before the skip or after it: About waits for an
+answer. It sends the ETag, as the schedule does, so pressing it
+again and again costs GitHub's limit nothing while nothing has changed, and
+it keeps to a limit's wait, which a request would only lengthen. (It did
+neither before it had a button.) stop() drops the ETag: it withdraws the
+offer, and an unchanged reply brings none back.
+
 ### src/gui/update_popup.py
 
 *[src/gui/update_popup.py:1](../src/gui/update_popup.py#L1)*
@@ -9332,6 +9395,49 @@ The skip link names the version the notes are of. The checks go on while
 the popup is open and can put a newer release on offer, which the reader
 has seen nothing of; up to 0.59.0 the link skipped whatever was on offer at
 the click, and that release was never offered (issue #395).
+
+### src/gui/about.py
+
+*[src/gui/about.py:1](../src/gui/about.py#L1)*
+
+The About dialog: the version, whether a newer one exists, where to get
+help, and the credits the app owes.
+
+Design (issues #450 and #451, 2026-12-15). Up to 0.64.1 About was one
+message box whose text each feature had added to: 433 words and 12 links,
+with eighteen table dates between the version and the credits. Measured in
+the windows11 style at 100% text it was 500 x 900, which was also its
+smallest size, so OK and Recent changes were off the bottom of a 1366 x 768
+screen and of a 1080p one at 125%; at 150% text it was 1,855 tall. No link
+in it could be reached from the keyboard. It is now a dialog that opens at
+520 x 340 with three tabs, so that a credit or a table more lengthens a page
+that scrolls and not the window:
+
+- **About**: the update line, the links for help, and ZeniMax's notice.
+- **Credits**: CREDITS, a line each. The README's Credits section names the
+  same projects and says more of each; a test compares the links of the two.
+- **Game data**: the bundle's version and the date of each table (#173).
+
+The update line is the poller's state (UpdatePoller.state()) in words, and
+**Check for updates** asks it for a check. The state is drawn again whenever
+it changes, so a check the schedule makes shows too. It says "No newer
+release on the Beta channel" and not "You are up to date", which would be
+wrong for someone who went from Beta to Stable and runs a version newer than
+the newest Stable one.
+
+The button that installs is its own, under the line, and **Check for
+updates** never turns into it. With one button for both, the second click of
+a double-click on Check could land after the answer had come, and on Windows
+that click closes the app for the installer, in the middle of a pull.
+
+While Check is greyed the focus goes to the update line, where a screen
+reader reads it, and comes back with the answer as the button's description;
+left to Qt it would go to the next button along and stay there.
+
+What ends About (an update started, Settings) is done by the window once the
+dialog has closed, from ``after``: the download's progress is in the status
+bar, and no dialog is open when the app closes for the installer. Recent
+changes opens over About and comes back to it.
 
 ## Recent changes: the app's own change history
 

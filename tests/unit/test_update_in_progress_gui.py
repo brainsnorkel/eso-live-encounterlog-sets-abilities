@@ -174,6 +174,19 @@ class TestUpdateInProgress(GuiTestCase):
         self._assert_given_up()
         self.assertFalse(self.win.update_action.isVisible())
 
+    def test_a_version_about_fetched_ends_with_a_skip_too(self):
+        """No toolbar button offers it: it was skipped once already, then
+        updated to from About (issue #450)."""
+        self.config.set('update.skip_version', '9.9.9')
+        self.win._start_update(self.info)
+        self.assertTrue(self._wait(
+            lambda: self._bar() and self.win.progress_bar.value() == 500))
+        self.assertIsNone(self.win._update)
+        self.win._skip_update('9.9.8')     # another version's notes
+        self.assertEqual(self.poller.state().downloading, '9.9.9')
+        self.win._skip_update('9.9.9')
+        self._assert_given_up()
+
     def test_a_download_given_up_does_not_run_to_its_end(self):
         """It stops at the next chunk: the server still holds the last
         quarter when the thread ends."""
