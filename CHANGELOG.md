@@ -2,6 +2,16 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.63.0] - 2026-12-15
+
+### Changed
+- **Debuffs on the boss are measured over the time your group was hitting it** (#422): a boss is often away or cannot be hit for part of a fight, and that time used to count against Major Breach, Alkosh, the taunt and every other row on the boss. On the buff timeline it is now faded and left out of the percentage, so a gap in the full-colour part is one that mattered. Pauses of up to five seconds between hits still count. Click a row for both figures, the new one and the share of the whole fight. The copied fight and the uptimes of the boss's debuffs on the Pen and crit tab use the same time. Most of these figures go up: in veteran trials Major Breach reads 86% on average, where it read 76%, and 92% of the damage to the boss was dealt under it. The timeline's Taunt and Major Vulnerability rows also counted the adds that had them, and in a fight with a boss they no longer do, so these two can go down: in veteran trials the Taunt row reads 86% on average, where it read 89%, and the copied fight now says the same as the row. With several bosses the taunt counts each over the time the group was hitting it, so a boss hit only in passing, such as the Z'Maja who opens Cloudrest's last fight, no longer halves the figure. Group buffs, and fights without a boss, read as before
+- **The fight replay shows the game's own map under the marks** (#438), in flat grey with the walls as lines. Before, it had the walls alone, and those in about one boss fight of three. Now you can see platforms, steps, paths and water, and which side of a wall is the room. The small map under the table has it too. Trials, arenas, group dungeons, the Infinite Archive and the Night Market have a grey map; a side room here and there may lack one. Elsewhere the walls are drawn as before, and with the system's high contrast on there is no grey map. A small room can still be one plain tone, because the game's map has no detail there. **Show** → **Map**, which was **Map outline**, turns it off. The app is about 2 MB larger
+
+### Fixed
+- **A name is always shown as text** (#390): a name that held `<` or `>` could be drawn as formatting in the status bar, the DPS tab and some hover texts. Such a name is now text in every window, with `‹` and `›` where the angle brackets were, and the release notes pop-up shows text and web links only
+- **A player who has left is off the next fight's list** (#430): the game can be several fights late to write that a member left, and until it did the app listed them in every fight with nothing done, so a trial could show 13 players where 12 were there. They also counted as one of the group: two tanks could read as "Three tanks in the group", and four players in a dungeon as a large group, with the trial buffs at 0% on the buff timeline. The app now leaves out a member the game did not describe as the fight began, unless they joined during the fight or took part in it
+
 ## [0.62.0] - 2026-12-14
 
 ### Added
