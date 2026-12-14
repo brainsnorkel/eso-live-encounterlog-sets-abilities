@@ -1,0 +1,2 @@
+### Added
+- **A bar beside each boss pull's DPS in the fight list** (#375): the group's DPS against the best boss pull under the same header, so a strong pull stands out from a weak one without reading the figures. Only pulls with 30 seconds or more of dps time set the full length, and hovering the DPS or the bar names the pull it is measured against. In a list too narrow for everything, such as the one in the app's default window, the bar takes the length's place; the length is in the time's hover
