@@ -767,6 +767,21 @@ class TestTrackedRows(unittest.TestCase):
         self._boss_strip(window=None)
         self.assertEqual(faded, self.strip.grab().toImage().copy(force))
 
+    def test_overlapping_bars_fade_to_one_shade(self):
+        """Two casters' copies at once are one bar, as in full colour: laid
+        over each other at an opacity they would read as a second thing."""
+        rows = []
+        for name, kind, peak in (("Breach", "uptime", 1), ("Stacking", "stacks", 3)):
+            rows.append(dict(self.BREACH, name=name, kind=kind, max_stacks=peak, intervals=[
+                {"start_ms": 0, "end_ms": 40_000, "stacks": peak, "source": "@a", "target": "Boss"},
+                {"start_ms": 30_000, "end_ms": 48_000, "stacks": peak, "source": "@b", "target": "Boss"}]))
+        self._boss_strip(*rows)
+        image = self.strip.grab().toImage()
+        for name in ("Breach", "Stacking"):
+            y = int(self.strip._row_rect(self.strip._rows.index(name)).center().y())
+            shades = {image.pixel(int(self.strip._x_for_ms(ms)), y) for ms in (25_000, 35_000, 45_000)}
+            self.assertEqual(len(shades), 1, name)
+
     def test_hovering_the_faded_time_says_why_it_does_not_count(self):
         self._boss_strip()
         why = "The group was not hitting the boss here, so this time does not count"

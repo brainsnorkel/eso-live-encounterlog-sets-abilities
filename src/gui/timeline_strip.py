@@ -78,7 +78,7 @@ import math
 from html import escape
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPen, QRegion
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QRegion
 from PySide6.QtWidgets import QFrame, QLabel, QToolTip, QVBoxLayout, QWidget
 
 from effect_rules import DOTS_CAP, clip_spans
@@ -277,7 +277,7 @@ def paint_sparse_span(painter, rect: QRectF, color: QColor, grid_left: float) ->
     base.setAlphaF(SPARSE_BASE_ALPHA)
     painter.fillRect(rect, base)
     painter.save()
-    painter.setClipRect(rect, Qt.IntersectClip)
+    painter.setClipRect(rect)
     painter.setPen(QPen(color, 1))
     height = rect.height()
     step = min(SPARSE_HATCH_STEP, height)
@@ -549,8 +549,7 @@ class TimelineStrip(QWidget):
                 painter.setClipRegion(counted)
                 self._paint_bars(painter, rect, effect, info, track_bg)
                 painter.setClipRegion(QRegion(self.rect()) - counted)
-                painter.setOpacity(FADED_OPACITY)
-                self._paint_bars(painter, rect, effect, info, track_bg)
+                self._paint_faded(painter, rect, effect, info, track_bg)
                 painter.restore()
             else:
                 self._paint_bars(painter, rect, effect, info, track_bg)
@@ -590,41 +589,53 @@ class TimelineStrip(QWidget):
         painter.end()
 
     def _paint_bars(self, painter, rect: QRectF, effect: str, info: dict, track_bg: QColor) -> None:
-        """A row's track and, over it, the bars of its intervals."""
-        track_left = self._track_rect().left()
-        # Track background
+        """A row's track and, over it, the bars of its intervals: the union
+        of the spans, cross-hatched, when the buff reached <=2 receivers
+        (paint_sparse_span); otherwise each interval (_bars)."""
         painter.fillRect(rect, track_bg)
-        # Fill segments: the union of the spans, cross-hatched, when the
-        # buff reached <=2 receivers (paint_sparse_span); otherwise each
-        # interval, a stacking rule's bar as high as its count over the
-        # peak
         color = self.row_color(effect)
-        stacks_max = info.get("stacks_max", 0)
         if info.get("sparse"):
+            track_left = self._track_rect().left()
             for start_ms, end_ms in merged_spans(self._intervals(effect)):
                 x0, x1 = self._x_for_ms(start_ms), self._x_for_ms(end_ms)
                 paint_sparse_span(painter,
                                   QRectF(x0, rect.top(), max(1.0, x1 - x0), rect.height()),
                                   color, track_left)
-        else:
-            # The Armour row's pack reading is paler than its boss reading
-            pack_color = self.armour_pack_color() if info.get("armour") else color
-            for interval in self._intervals(effect):
-                x0 = self._x_for_ms(interval["start_ms"])
-                x1 = self._x_for_ms(interval["end_ms"])
-                fill = pack_color if interval.get("pack") else color
-                if stacks_max:
-                    if info.get("zero_level"):
-                        level = max(0, min(stacks_max, int(interval.get("stacks") or 0)))
-                    else:
-                        level = max(1, min(stacks_max, int(interval.get("stacks") or 1)))
-                    height = max(1.0 if level == 0 else 2.0, rect.height() * level / stacks_max)
-                    painter.fillRect(QRectF(x0, rect.bottom() - height,
-                                            max(1.0, x1 - x0), height), fill)
+            return
+        # The Armour row's pack reading is paler than its boss reading
+        pack_color = self.armour_pack_color() if info.get("armour") else color
+        for bar, pack in self._bars(rect, effect, info):
+            painter.fillRect(bar, pack_color if pack else color)
+
+    def _paint_faded(self, painter, rect: QRectF, effect: str, info: dict, track_bg: QColor) -> None:
+        """A boss row as the time that does not count shows it: the track
+        and the bars at FADED_OPACITY, the bars filled in one go, for two
+        that overlap would be darker than either."""
+        painter.setOpacity(FADED_OPACITY)
+        painter.fillRect(rect, track_bg)
+        bars = QPainterPath()
+        bars.setFillRule(Qt.WindingFill)
+        for bar, _pack in self._bars(rect, effect, info):
+            bars.addRect(bar)
+        painter.fillPath(bars, self.row_color(effect))
+
+    def _bars(self, rect: QRectF, effect: str, info: dict):
+        """Each interval of a row as (its bar in *rect*, whether it is the
+        Armour row's pack reading); a stacking rule's bar is as high as its
+        count over the peak."""
+        stacks_max = info.get("stacks_max", 0)
+        for interval in self._intervals(effect):
+            x0 = self._x_for_ms(interval["start_ms"])
+            x1 = self._x_for_ms(interval["end_ms"])
+            height = rect.height()
+            if stacks_max:
+                if info.get("zero_level"):
+                    level = max(0, min(stacks_max, int(interval.get("stacks") or 0)))
                 else:
-                    painter.fillRect(QRectF(x0, rect.top(),
-                                            max(1.0, x1 - x0), rect.height()),
-                                     fill)
+                    level = max(1, min(stacks_max, int(interval.get("stacks") or 1)))
+                height = max(1.0 if level == 0 else 2.0, rect.height() * level / stacks_max)
+            yield (QRectF(x0, rect.bottom() - height, max(1.0, x1 - x0), height),
+                   bool(interval.get("pack")))
 
     # ---- labels ----
 
