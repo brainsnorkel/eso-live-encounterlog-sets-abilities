@@ -8,14 +8,18 @@ from effect_rules import (
     BOSS_DEBUFFS_COMMENT,
     CATALYST_RULE,
     DEFAULT_RULES,
+    DEFAULTS_BEFORE_8,
     EXAMPLE_RULES,
+    MAJOR_BERSERK_RULE,
     MAJOR_BREACH_RULE,
+    MAJOR_VULNERABILITY_RULE,
     UPTIME_LINE_RULES,
     EffectTracker,
     Rule,
     boss_hit_window,
     clip_spans,
     decode_hypertools,
+    extract_effect_fields,
     hit_window,
     hypertools_rules,
     lines_to_add,
@@ -89,38 +93,50 @@ class TestRuleText(unittest.TestCase):
     def test_the_bundled_examples_parse(self):
         rules, errors = parse_rules(DEFAULT_RULES)
         self.assertEqual(errors, [])
-        # The uptime line's own items first, then the maintainer's debuffs
+        # The rows of the timeline from the top (issue #423): the group's
+        # buffs, then the taunt and the boss debuffs, each side in the buff
+        # paper's order of what they add
         self.assertEqual([r.name for r in rules],
-                         ["Major Courage", "Major Force", "Major Slayer", "Powerful Assault",
-                          "Lucent Echoes", "Pearlescent Ward", "Taunt", "Major Breach",
-                          "Off-Balance", "Touch of Z'en", "Morag Tong",
-                          "Minor Brittle", "Major Brittle", "Elemental Catalyst", "Alkosh"])
-        self.assertEqual(rules[0], Rule("Major Courage", frozenset({"109966"}), "group", "uptime",
-                                        frozenset({"large"})))
-        self.assertEqual(rules[6], Rule("Taunt", frozenset({"38254"}), "boss", "each",
-                                        frozenset({"small", "large"})))
-        # Major Breach (issue #243): the one boss debuff expected, in a
-        # group of any size, like the taunt
-        self.assertEqual(rules[7], Rule("Major Breach", rules[7].ids, "boss", "uptime",
-                                        frozenset({"small", "large"})))
-        self.assertEqual(rules[9], Rule("Touch of Z'en", frozenset({"126597"}), "boss", "dots"))
-        # Five group buffs are expected in a large group, Major Breach and
-        # the taunt in any group; Powerful Assault (issue #48) and the rest
-        # nowhere
-        self.assertEqual([sorted(r.expected) for r in rules],
-                         [["large"]] * 3 + [[]] + [["large"]] * 2 + [["large", "small"]] * 2 + [[]] * 7)
-        self.assertEqual(rules[10], Rule("Morag Tong", frozenset({"34384"}), "boss", "uptime"))
+                         ["Major Courage", "Major Slayer", "Lucent Echoes", "Major Force", "Major Berserk",
+                          "Powerful Assault", "Pearlescent Ward",
+                          "Taunt", "Major Breach", "Major Vulnerability", "Alkosh", "Touch of Z'en",
+                          "Major Brittle", "Minor Brittle", "Off-Balance", "Elemental Catalyst", "Morag Tong"])
+        self.assertEqual([r.scope for r in rules], ["group"] * 7 + ["boss"] * 10)
+        by_name = {r.name: r for r in rules}
+
+        def rule(name, scope, kind="uptime", *expected):
+            return Rule(name, by_name[name].ids, scope, kind, frozenset(expected))
+
+        # Five group buffs are expected in a large group, Major Breach
+        # (issue #243) and the taunt in any group; Powerful Assault (issue
+        # #48) and the rest nowhere
+        self.assertEqual(rules, [
+            *(rule(name, "group", "uptime", "large")
+              for name in ("Major Courage", "Major Slayer", "Lucent Echoes", "Major Force")),
+            rule("Major Berserk", "group"), rule("Powerful Assault", "group"),
+            rule("Pearlescent Ward", "group", "uptime", "large"),
+            rule("Taunt", "boss", "each", "small", "large"), rule("Major Breach", "boss", "uptime", "small", "large"),
+            rule("Major Vulnerability", "boss"), rule("Alkosh", "boss"), rule("Touch of Z'en", "boss", "dots"),
+            *(rule(name, "boss") for name in ("Major Brittle", "Minor Brittle", "Off-Balance",
+                                              "Elemental Catalyst", "Morag Tong"))])
+        ids = {name: set(r.ids) for name, r in by_name.items()}
+        self.assertEqual(ids["Major Courage"], {"109966"})
+        self.assertEqual(ids["Taunt"], {"38254"})
+        self.assertEqual(ids["Alkosh"], {"76667"})
         # Elemental Catalyst's three weaknesses, one rule
-        self.assertEqual(rules[13], Rule("Elemental Catalyst", frozenset({"142610", "142652", "142653"}),
-                                         "boss", "uptime"))
-        self.assertEqual(rules[14], Rule("Alkosh", frozenset({"76667"}), "boss", "uptime"))
-        self.assertIn("45902", rules[8].ids)
+        self.assertEqual(ids["Elemental Catalyst"], {"142610", "142652", "142653"})
+        self.assertIn("45902", ids["Off-Balance"])
+        # Issue #423: the game's own id for each, and werewolf form's, which
+        # gives Major Berserk for as long as it lasts
+        self.assertEqual(ids["Major Berserk"], {"61745", "267420"})
+        self.assertEqual(ids["Major Vulnerability"], {"106754"})
         # Crux is a commented-out example (issue #80), and parses once uncommented
         self.assertIn("\n# Crux          = 184220 on self stacks\n", DEFAULT_RULES)
         self.assertEqual(parse_rules(DEFAULT_RULES.replace("# Crux", "Crux"))[0][-1],
                          Rule("Crux", frozenset({"184220"}), "self", "stacks"))
         self.assertTrue(DEFAULT_RULES.startswith("#"))
-        self.assertIn(UPTIME_LINE_RULES, DEFAULT_RULES)
+        # The lines an install from before 0.9.0 is given are the defaults too
+        self.assertLessEqual(set(parse_rules(UPTIME_LINE_RULES)[0]), set(rules))
 
     def test_each_is_a_measurement_of_its_own(self):
         rules, errors = parse_rules("Taunt = 38254 on boss each\n"
@@ -135,18 +151,23 @@ class TestRuleText(unittest.TestCase):
                                       "crux = 1 on self\n"),
                          ["Mine = 1 on boss"])
 
+    def _steps_to_7(self, text, version, expected):
+        """*text* saved at *version* has *expected* made of it by the steps
+        before the one to version 8 (issue #423), which has its own tests."""
+        self.assertEqual(upgrade_rules_text(text, version), upgrade_rules_text(expected, 7))
+
     def test_upgrade_steps_apply_by_the_saved_version(self):
         """Issue #48: a text saved at version 3 only loses Powerful Assault's
         expected words; an older text has every step applied; a current
         text is left alone."""
         text = "Powerful Assault = 61771 on group expected large\nMajor Force = 61747 on group\n"
-        self.assertEqual(upgrade_rules_text(text, 3),
+        self._steps_to_7(text, 3,
                          "Powerful Assault = 61771 on group\nMajor Force = 61747 on group\n" + ADDED_IN_6)
-        self.assertEqual(upgrade_rules_text(text, 0),
+        self._steps_to_7(text, 0,
                          "Powerful Assault = 61771 on group\nMajor Force = 61747 on group expected large\n"
                          + ADDED_IN_6)
-        self.assertEqual(upgrade_rules_text(text, 4), text + ADDED_IN_6)
-        self.assertEqual(upgrade_rules_text(text, 6), text)
+        self._steps_to_7(text, 4, text + ADDED_IN_6)
+        self._steps_to_7(text, 6, text)
 
     def test_upgrade_to_5_comments_out_the_default_crux_line(self):
         """Issue #80: the shipped Crux line, in any spacing, is commented
@@ -156,10 +177,10 @@ class TestRuleText(unittest.TestCase):
                 "Crux = 184220 on group stacks\n"
                 "My Crux = 184220 on self stacks\n"
                 "# Crux = 184220 on self stacks\n")
-        self.assertEqual(upgrade_rules_text(text, 4),
+        self._steps_to_7(text, 4,
                          "# Crux          = 184220 on self stacks\n" + text.split("\n", 1)[1] + ADDED_IN_6)
         self.assertEqual(upgrade_rules_text(text, 0), upgrade_rules_text(text, 4))
-        self.assertEqual(upgrade_rules_text(text, 6), text)
+        self._steps_to_7(text, 6, text)
 
     def test_the_breach_ids_are_pen_crits(self):
         """Issue #243: the default Major Breach rule and the Minor Breach
@@ -211,12 +232,12 @@ class TestRuleText(unittest.TestCase):
                     "MBrittle = 263825 on boss\n"
                     "# Major Brittle = 145977 on boss\n"
                     "# Major Brittle was 263825 on boss\n")
-        self.assertEqual(upgrade_rules_text(text, 6), upgraded)
-        self.assertEqual(upgrade_rules_text(upgraded, 6), upgraded)
-        self.assertEqual(upgrade_rules_text(text, 7), text)
+        self._steps_to_7(text, 6, upgraded)
+        self._steps_to_7(upgraded, 6, upgraded)
+        self.assertEqual(upgrade_rules_text(text, 8), text)
         # An older text has this step with the others, and what it ends up
         # with is the default line
-        self.assertEqual(upgrade_rules_text(text, 5), upgraded + ADDED_IN_6)
+        self._steps_to_7(text, 5, upgraded + ADDED_IN_6)
         self.assertIn("\nMajor Brittle = 145977 on boss\n", DEFAULT_RULES)
 
     def test_upgrade_to_6_adds_major_breach_and_catalyst_by_name(self):
@@ -227,29 +248,93 @@ class TestRuleText(unittest.TestCase):
         old_default = (BOSS_DEBUFFS_COMMENT + "\n"
                        "Off-Balance   = 45902 on boss\n"
                        "Alkosh        = 76667 on boss\n")
-        self.assertEqual(upgrade_rules_text(old_default, 5),
+        self._steps_to_7(old_default, 5,
                          BOSS_DEBUFFS_COMMENT + "\n" + MAJOR_BREACH_RULE + "\n" + CATALYST_RULE + "\n"
                          "Off-Balance   = 45902 on boss\n"
                          "Alkosh        = 76667 on boss\n")
-        self.assertEqual(upgrade_rules_text("Mine = 1 on boss", 5),
+        self._steps_to_7("Mine = 1 on boss", 5,
                          "Mine = 1 on boss\n" + MAJOR_BREACH_RULE + "\n" + CATALYST_RULE)
         own = ("major breach = 61743 on boss\n"
                "# Elemental Catalyst = 142610 on boss\n")
-        self.assertEqual(upgrade_rules_text(own, 5), own)
+        self._steps_to_7(own, 5, own)
         # A line of the name that does not parse is the user's too, and is
         # not given a second one beside it
         mistyped = ("Mine = 1 on boss\n"
                     "Major Breach = 61743 on mobs\n"
                     "#Elemental Catalyst =\n")
-        self.assertEqual(upgrade_rules_text(mistyped, 5), mistyped)
+        self._steps_to_7(mistyped, 5, mistyped)
         self.assertEqual(upgrade_rules_text("# nothing tracked\n", 5), "# nothing tracked\n")
         self.assertEqual(upgrade_rules_text("", 5), "")
         # Safe to repeat, and a current text is left alone
         once = upgrade_rules_text(old_default, 5)
-        self.assertEqual(upgrade_rules_text(once, 5), once)
-        self.assertEqual(upgrade_rules_text(old_default, 6), old_default)
+        self._steps_to_7(once, 5, once)
+        self._steps_to_7(old_default, 6, old_default)
         # The default text has both, so nothing is added to it
         self.assertEqual(upgrade_rules_text(DEFAULT_RULES, 5), DEFAULT_RULES)
+
+    # The rules a fresh install was given from 0.61.0 to 0.64.0
+    SAVED_7 = ("# scope: self | group | pets | boss | enemies. Share these lines as text.\n"
+               "# The group buffs and the taunt; delete what you do not want (Examples has them)\n"
+               + "\n".join(DEFAULTS_BEFORE_8[:7]) + "\n" + BOSS_DEBUFFS_COMMENT + "\n"
+               + "\n".join(DEFAULTS_BEFORE_8[7:-1]) + "\n" + CATALYST_RULE + "\n" + DEFAULTS_BEFORE_8[-1] + "\n"
+               "# Your own Crux, for an Arcanist: take the # off to track it\n"
+               "# Crux          = 184220 on self stacks\n")
+
+    def test_upgrade_to_8_gives_rules_nobody_edited_the_new_defaults(self):
+        """Issue #423: a row's place is its line's, so the default rules an
+        older version saved would keep their old order for good. A text that
+        is still that, and as another version's step left it, is replaced."""
+        self.assertEqual([rule.name for rule in parse_rules(self.SAVED_7)[0]],
+                         ["Major Courage", "Major Force", "Major Slayer", "Powerful Assault", "Lucent Echoes",
+                          "Pearlescent Ward", "Taunt", "Major Breach", "Off-Balance", "Touch of Z'en", "Morag Tong",
+                          "Minor Brittle", "Major Brittle", "Elemental Catalyst", "Alkosh"])
+        self.assertEqual(upgrade_rules_text(self.SAVED_7, 7), DEFAULT_RULES)
+        # As 0.9.0 wrote it, and the steps since: Catalyst beside Major
+        # Breach, a header line of then, and Crux switched off in its place
+        lines = [line for line in self.SAVED_7.splitlines() if "Crux" not in line and line != CATALYST_RULE]
+        lines[0] = "# The uptime line's own items; delete what you do not want (Examples has them)"
+        lines.insert(lines.index(MAJOR_BREACH_RULE) + 1, CATALYST_RULE)
+        lines.insert(-3, "# Crux          = 184220 on self stacks")
+        self.assertEqual(upgrade_rules_text("\n".join(lines) + "\n", 7), DEFAULT_RULES)
+        self.assertEqual(upgrade_rules_text(self.SAVED_7.replace("145977", "263825"), 6), DEFAULT_RULES)
+
+    def test_upgrade_to_8_leaves_an_edited_texts_order_alone(self):
+        """A line added, taken out, moved, changed, switched off or noted is
+        the user's text: it keeps its order and gains the two rows that were
+        built in, Major Berserk after the last group rule and Major
+        Vulnerability after Major Breach."""
+        first, second = DEFAULTS_BEFORE_8[:2]
+        tong = "Morag Tong    = 34384 on boss\n"
+        for what, text in {
+                "added": self.SAVED_7 + "Mine = 1 on boss\n",
+                "taken out": self.SAVED_7.replace(tong, ""),
+                "moved": self.SAVED_7.replace(f"{first}\n{second}", f"{second}\n{first}"),
+                "changed": self.SAVED_7.replace("Taunt            = 38254 on boss each", "Taunt = 38254 on boss"),
+                "switched off": self.SAVED_7.replace(tong, "# " + tong),
+                "noted": "# do not touch\n" + self.SAVED_7,
+                "Catalyst gone": self.SAVED_7.replace(CATALYST_RULE + "\n", "")}.items():
+            with self.subTest(what):
+                self.assertNotEqual(text, self.SAVED_7)
+                expected = text.splitlines()
+                expected.insert(expected.index(MAJOR_BREACH_RULE) + 1, MAJOR_VULNERABILITY_RULE)
+                expected.insert(expected.index("Pearlescent Ward = 172621 on group expected large") + 1,
+                                MAJOR_BERSERK_RULE)
+                once = upgrade_rules_text(text, 7)
+                self.assertEqual(once, "\n".join(expected) + "\n")
+                self.assertEqual(upgrade_rules_text(once, 7), once)  # safe to repeat
+                self.assertEqual(upgrade_rules_text(text, 8), text)
+
+    def test_upgrade_to_8_adds_the_two_by_name(self):
+        """Without the lines they follow, at the end; one of the name, live,
+        switched off or mistyped, stays the user's."""
+        self.assertEqual(upgrade_rules_text("Mine = 1 on boss", 7),
+                         f"Mine = 1 on boss\n{MAJOR_BERSERK_RULE}\n{MAJOR_VULNERABILITY_RULE}")
+        self.assertEqual(upgrade_rules_text("major berserk = 61745 on self\n# Major Vulnerability = 106754 on mobs\n", 7),
+                         "major berserk = 61745 on self\n# Major Vulnerability = 106754 on mobs\n")
+        self.assertEqual(upgrade_rules_text("Major Vulnerability = 1 on mobs\nMine = 1\nOther = 2 on boss\n", 7),
+                         f"Major Vulnerability = 1 on mobs\nMine = 1\n{MAJOR_BERSERK_RULE}\nOther = 2 on boss\n")
+        # No rule at all is nothing tracked on purpose
+        self.assertEqual(upgrade_rules_text("# Mine = 1 on boss\n", 7), "# Mine = 1 on boss\n")
 
 
 # A HyperTools export, as the addon's Transmission.lua writes it: a table of
@@ -297,6 +382,28 @@ def _tracker(text):
     return EffectTracker(rules)
 
 
+class TestExtractEffectFields(unittest.TestCase):
+
+    def test_self_target_star(self):
+        fields = ['GAINED', '1', '4021667', '84734', '1',
+                  '22762/22762', '26657/26657', '13021/13021', '500/500',
+                  '1000/1000', '0', '0.2696', '0.5942', '5.5492', '*']
+        self.assertEqual(extract_effect_fields(fields),
+                         ('GAINED', '84734', '1', '1'))
+
+    def test_explicit_target(self):
+        fields = ['GAINED', '1', '1857418', '28012', '6',
+                  '32417/32417', '0/0', '0/0', '0/0', '0/0', '0',
+                  '0.3851', '0.7801', '2.6373',
+                  '16', '52831/52831', '0/0', '0/0', '0/0', '0/0', '0',
+                  '0.3705', '0.8056', '6.0084']
+        self.assertEqual(extract_effect_fields(fields),
+                         ('GAINED', '28012', '6', '16'))
+
+    def test_short_fields_rejected(self):
+        self.assertIsNone(extract_effect_fields(['GAINED', '1', '2']))
+
+
 class TestTracker(unittest.TestCase):
 
     def test_uptime_is_the_union_over_units_in_scope(self):
@@ -312,7 +419,36 @@ class TestTracker(unittest.TestCase):
         [ob] = t.snapshot(0, 60000)
         self.assertEqual((ob["uptime_pct"], ob["text"]), (25.0, "OB:25%"))
         self.assertEqual([(iv["start_ms"], iv["end_ms"]) for iv in ob["intervals"]],
-                         [(10000, 20000), (15000, 25000)])
+                         [(10000, 25000)])
+
+    def test_one_casters_effect_on_a_unit_is_one_bar(self):
+        """Issue #423: under however many of the rule's ids it is written,
+        so the hover names a cast once and the summary counts it once. A
+        refresh written as a FADED and a GAINED is no gap either, whatever
+        other units had in between."""
+        def bars(rule, *lines):
+            t = _tracker(f"X = {rule}\n")
+            for ms, change, ability_id, unit, caster in lines:
+                t.record(change, ability_id, unit, "1", ms, "enemy" if unit in ("70", "71") else "group", source_id=caster)
+            [item] = t.snapshot(0, 60000)
+            return [(iv["start_ms"], iv["end_ms"], iv["target"], iv["source"]) for iv in item["intervals"]]
+
+        breach = [(ms + late, change, ability_id, "70", "5") for ms, change in ((10000, "GAINED"), (20000, "FADED"))
+                  for late, ability_id in ((0, "62775"), (5, "61743"))]
+        for measure in ("", " each"):
+            self.assertEqual(bars("61743 62775 on enemies" + measure, *breach), [(10000, 20005, "70", "5")])
+        # Another caster's, and another unit's, are bars of their own
+        self.assertEqual(bars("61743 62775 on enemies", *breach, (15000, "GAINED", "61743", "70", "6"),
+                              (15000, "GAINED", "61743", "71", "5")),
+                         [(10000, 20005, "70", "5"), (15000, 60000, "70", "6"), (15000, 60000, "71", "5")])
+        refreshed = [(second * 1000 + at, change, "61747", str(player), "1") for second in range(10)
+                     for at, change in ((0, "GAINED"), (990, "FADED")) for player in range(2, 14)]
+        self.assertEqual({bar[:2] for bar in bars("61747 on group", *refreshed)}, {(0, 9990)})
+        self.assertEqual(len(bars("61747 on group", *refreshed)), 12)
+        # Down for a moment, it is two
+        self.assertEqual(len(bars("61747 on group", *refreshed[:24], (2041, "GAINED", "61747", "2", "1"))), 13)
+        # A stacking rule's bars are as high as their count, and stay apart
+        self.assertEqual(len(bars("61743 62775 on enemies stacks", *breach)), 2)
 
     def test_major_brittle_shows_whoever_gave_it(self):
         """Issue #421: the game writes the debuff under its own id, 145977,

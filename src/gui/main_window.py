@@ -83,7 +83,7 @@ from gui.player_window import (
 )
 from gui.review_runner import ReviewRunner
 from gui.settings_dialog import SettingsDialog
-from gui.timeline_strip import TimelineStrip, given_by_caster, strip_timeline
+from gui.timeline_strip import TimelineStrip, fight_ms, given_by_caster
 from gui.update_poller import UpdatePoller
 from gui.update_popup import UpdateNotesPopup
 from log_open import is_zip, log_members, log_size
@@ -1915,7 +1915,7 @@ class MainWindow(QMainWindow):
         names = self._names_for(entry)
         self.timeline_strip.set_moment_links(events_known(entry))
         self.timeline_strip.set_timeline(
-            strip_timeline(entry), getattr(entry, 'tracked', None),
+            fight_ms(entry), getattr(entry, 'tracked', None),
             armour_row(getattr(entry, 'pen_crit', None), pen_crit_options), names=names,
             # The sets' own buff ids each player had up (set_text, issue #79)
             given=given_by_caster(entry.players),

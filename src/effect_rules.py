@@ -33,8 +33,8 @@ group was hitting it ("The time that counts on a boss", below).
 
 The uptime line's six group buffs (Major Courage, Major Force, Major
 Slayer, Powerful Assault, Lucent Echoes, Pearlescent Ward) and the taunt
-were tracked in code until 0.8.0; they are the first seven of
-DEFAULT_RULES now, so anyone can rename, edit or delete them, and the
+were tracked in code until 0.8.0; they are among DEFAULT_RULES
+now, so anyone can rename, edit or delete them, and the
 example picker holds them for whoever wants one back. As rules they read
 the same, with two differences: a group buff is measured whatever the
 group size (the code needed three players), and one that never appeared
@@ -242,7 +242,7 @@ already ended, the mistake the other way, went from 83 to 82 and stayed at
 more, the row's label falls by over 10 points in 227 for Major Courage, 159
 for Major Force and 4 for Major Slayer, to 0 in 55 of them, and rises in none.
 A rule on Major Berserk's shared id ran on in the same way. Beside the strip,
-which follows that buff's sources too, 554 of 19,000 readings of a player in
+which followed that buff's sources too until issue #423, 554 of 19,000 readings of a player in
 a fight were over 10 points too high, and 2 are now. Such a rule sees
 werewolf form only if it names 267420: without it 360 readings are over 10
 points too low (353 before).
@@ -348,14 +348,59 @@ The rule follows 145977 alone now, as Minor Brittle's follows 145975:
   caster, and all but one came with a source's within 50 ms. Two found the
   caster's last copy still open, so it does not run on as Major Courage's
   and Major Force's own ids did (issue #359).
-- A source's id beside it would draw each cast twice: the hover would name
-  it on two lines, and the summary count two spans (as issue #358 found for
-  Major Berserk).
+- A source's id beside it would have drawn each cast twice, the hover naming
+  it on two lines, until issue #423 made one bar of them (below).
 A saved Major Brittle line that still names 263825 alone is given 145977 in
 its place, whatever else the user wrote on it: the id was the default's
 choice, and a line made ``expected`` would otherwise read a red 0% with the
 debuff up. A commented-out one is changed too, since the saved version
 would keep the step from running once the line is switched on again.
+
+The only source of rows (issue #423): until tracking version 8 the strip drew
+seven effects from a recorder of its own, first on their side and in a fixed
+order: Major Courage, Force, Slayer and Berserk, Powerful Assault, Major
+Vulnerability and the taunt. A rule of the same name had no row, so moving
+it, changing its ids or deleting it did nothing there, and Major Berserk and
+Major Vulnerability, rows without a rule, were missing from the copied text.
+The recorder is gone, and the two are default rules. What had to hold was that
+the rows read as they did. The survey (2026-12-15) ran both side by side over
+392 logs of 2026, 7,501 fights of 10 s or more:
+- Major Courage, Force and Slayer and Powerful Assault never differ by over 10
+  points of the fight. Major Vulnerability is that much lower in 14 of 3,323
+  fights and the taunt in 19 of 6,041, every one without a boss: the debuff
+  landed before the log had said that its target was hostile, and the rule
+  takes no line on such a unit. The copied text has always read so.
+- Major Berserk needs two ids. 61745 is the one the game writes whoever gives
+  the buff, and alone it reads over 10 points too low in 298 of 2,936 fights.
+  Nearly all of that is werewolf form, Major Berserk for as long as it lasts:
+  its copy of 61745 outlasts every other, so another caster's FADED ends it as
+  a stale one, and a form taken while another's copy is up gets no GAINED. The
+  form's own id, 267420, is whole. With the two, no fight is over 10 points
+  too low and two, of one log, are that much too high: another player's cast
+  ended on a werewolf, the shared id was refreshed for the form (issue #358),
+  and the caster's copy of it then outlasted the form with no FADED. The
+  recorder had a rule for that, which two fights do not justify here. The
+  other sources' ids add nothing: each ends its caster's copy of 61745 already
+  (issue #359, above).
+- Major Vulnerability needs only 106754, written beside every source's own:
+  with the sources named too its figures are the same in every fight.
+
+A row's bar is one caster's effect on one unit, under whichever of the rule's
+ids (_bars). The recorder joined its bars and the rules did not, so a cast the
+game writes under two ids, as 48% of Major Breach's gains are, was drawn
+twice, named twice by the hover and counted as two spans by the summary. Gaps
+of up to MERGE_GAP_MS are joined too: some refreshes are written as a FADED
+and a GAINED, and Major Force came in 676,482 spans that make 92,928 bars. It
+is done after the measuring, so no percentage moves. Spans of a stacking rule
+stay as they are, since their bars have a height each.
+
+The default order is that of the buff paper (issues #335 and #356): what an
+effect adds to a trial group's damage as kept up, the taunt above the debuffs
+as nothing works without it, and last what the paper could not measure. The
+order of a saved text is the user's once they have edited it. One nobody
+edited would keep the old order for good, so version 8 replaces it
+(DEFAULTS_BEFORE_8): every default text since 0.9.0 ends as those rules after
+the earlier steps.
 
 The Trial dummy keeps Major Breach on itself from its spawn (its own
 120010, pen_crit's TRIAL_DUMMY_DEBUFFS), and a session begun later never
@@ -415,8 +460,7 @@ class Interval:
     iv.get("stacks"), compared equal to that dict), held in slots (issue
     #110). A trial night's entries hold tens of thousands of these (62,927
     over 38 Sunspire fights), and as dicts they were a quarter of the
-    fight history. *stacks* None is a span without that key (the buff
-    timeline's)."""
+    fight history. *stacks* None is a span without that key."""
     __slots__ = ("start_ms", "end_ms", "stacks", "target", "source")
     __hash__ = None
 
@@ -504,6 +548,12 @@ Pearlescent Ward = 172621 on group expected large
 Taunt            = 38254 on boss each expected small large
 """
 
+# What had a row of its own on the strip and no default rule until tracking
+# version 8 (issue #423), each under the one id that is up whenever the buff
+# is (the module's docstring)
+MAJOR_BERSERK_RULE = "Major Berserk    = 61745 267420 on group"
+MAJOR_VULNERABILITY_RULE = "Major Vulnerability = 106754 on boss"
+
 # The words a saved rules text from before ``expected`` gets on these
 # six, by name (app_config's upgrade to tracking version 3); Powerful
 # Assault gets none since issue #48
@@ -528,50 +578,98 @@ MAJOR_BRITTLE_ID = "145977"
 MAJOR_BRITTLE_ID_BEFORE_7 = "263825"
 BOSS_DEBUFFS_COMMENT = "# Boss debuffs; in a fight without a boss they measure the pack instead"
 
-# The rules a fresh install starts with: the uptime line's own items, then
-# the boss debuffs, Major Breach first (issue #243) and then the
-# maintainer's (2026-10-09; the Off-Balance ids beyond the first six are
-# his list), then Crux as a commented-out example (issue #80: a row only an
-# Arcanist logging the fight ever gets)
+# The rules a fresh install starts with, in the order of their rows on the
+# timeline (issue #423): the group buffs, then the taunt and the boss debuffs
+# (the Off-Balance ids beyond the first six are the maintainer's list), each
+# side in the order of what they add in trials by the buff paper (issues
+# #335, #356), those it could not measure last. Crux is a commented-out
+# example (issue #80: a row only an Arcanist logging the fight ever gets)
 DEFAULT_RULES = (
     "# Tracked effects, one per line: Name = ability ids on <scope> [stacks | each | dots]\n"
     "# scope: self | group | pets | boss | enemies. Share these lines as text.\n"
     "# expected solo | small | large | all: shown in those group sizes even when absent.\n"
     "# A line that starts with $ is a HyperTools tracker export, pasted as is.\n"
-    "# The group buffs and the taunt; delete what you do not want (Examples has them)\n"
-    + UPTIME_LINE_RULES
+    "# Each line is a row of the buff timeline, in this order. Delete what you do not want (Examples has them)\n"
+    "Major Courage    = 109966 on group expected large\n"
+    "Major Slayer     = 93109 on group expected large\n"
+    "Lucent Echoes    = 220015 on group expected large\n"
+    "Major Force      = 61747 on group expected large\n"
+    + MAJOR_BERSERK_RULE + "\n"
+    "Powerful Assault = 61771 on group\n"
+    "Pearlescent Ward = 172621 on group expected large\n"
     + BOSS_DEBUFFS_COMMENT + "\n"
+    "Taunt         = 38254 on boss each expected small large\n"
     + MAJOR_BREACH_RULE + "\n"
-    "Off-Balance   = 45902 62988 39077 34733 20806 130139 130145 130129 125750 62968 25256 34737 23808 137257 45834 137312 131562 on boss\n"
-    "Touch of Z'en = 126597 on boss dots\n"
-    "Morag Tong    = 34384 on boss\n"
-    "Minor Brittle = 145975 on boss\n"
-    "Major Brittle = " + MAJOR_BRITTLE_ID + " on boss\n"
-    + CATALYST_RULE + "\n"
+    + MAJOR_VULNERABILITY_RULE + "\n"
     "Alkosh        = 76667 on boss\n"
+    "Touch of Z'en = 126597 on boss dots\n"
+    "Major Brittle = " + MAJOR_BRITTLE_ID + " on boss\n"
+    "Minor Brittle = 145975 on boss\n"
+    "Off-Balance   = 45902 62988 39077 34733 20806 130139 130145 130129 125750 62968 25256 34737 23808 137257 45834 137312 131562 on boss\n"
+    + CATALYST_RULE + "\n"
+    "Morag Tong    = 34384 on boss\n"
     "# Your own Crux, for an Arcanist: take the # off to track it\n"
     "# Crux          = 184220 on self stacks\n"
 )
 
+# The default rules of the versions before 8 as the steps before that leave
+# them, Elemental Catalyst aside: it was shipped last but one, and the step to
+# version 6 put it after Major Breach. A saved text with these rules in this
+# order and no comment but a shipped one was never edited, and is replaced by
+# DEFAULT_RULES (_with_a_rule_for_every_row). Not to be kept up with the
+# defaults: it is what was saved
+DEFAULTS_BEFORE_8 = (
+    "Major Courage = 109966 on group expected large",
+    "Major Force = 61747 on group expected large",
+    "Major Slayer = 93109 on group expected large",
+    "Powerful Assault = 61771 on group",
+    "Lucent Echoes = 220015 on group expected large",
+    "Pearlescent Ward = 172621 on group expected large",
+    "Taunt            = 38254 on boss each expected small large",
+    "Major Breach  = 61743 117818 62775 40254 48946 62485 36980 53881 62787 120010 on boss expected small large",
+    "Off-Balance   = 45902 62988 39077 34733 20806 130139 130145 130129 125750 62968 25256 34737 23808 137257 45834 137312 131562 on boss",
+    "Touch of Z'en = 126597 on boss dots",
+    "Morag Tong    = 34384 on boss",
+    "Minor Brittle = 145975 on boss",
+    "Major Brittle = 145977 on boss",
+    "Alkosh        = 76667 on boss",
+)
+COMMENTS_BEFORE_8 = frozenset({
+    BOSS_DEBUFFS_COMMENT,
+    "# Tracked effects, one per line: Name = ability ids on <scope> [stacks]",
+    "# Tracked effects, one per line: Name = ability ids on <scope> [stacks | each]",
+    "# Tracked effects, one per line: Name = ability ids on <scope> [stacks | each | dots]",
+    "# scope: self | group | pets | boss | enemies. Share these lines as text.",
+    "# expected solo | small | large | all: shown in those group sizes even when absent.",
+    "# A line that starts with $ is a HyperTools tracker export, pasted as is.",
+    "# The uptime line's own items; delete what you do not want (Examples has them)",
+    "# The group buffs and the taunt; delete what you do not want (Examples has them)",
+    "# Your own Crux, for an Arcanist: take the # off to track it",
+    "# Crux          = 184220 on self stacks",
+})
+
 # The example library Settings offers to paste from: (title, what it tells
-# you, the rule line). The first sixteen are DEFAULT_RULES (Crux commented
-# out there); the other ids were seen in the 2026 logs.
+# you, the rule line). The first eighteen are DEFAULT_RULES, in their order
+# (Crux commented out there); the other ids were seen in the 2026 logs.
 EXAMPLE_RULES = [
     ("Major Courage on the group",
      "Share of the fight Major Courage was on anyone in the group",
      "Major Courage = 109966 on group expected large"),
-    ("Major Force on the group",
-     "Share of the fight Major Force was on anyone in the group",
-     "Major Force = 61747 on group expected large"),
     ("Major Slayer on the group",
      "Share of the fight Major Slayer was on anyone in the group",
      "Major Slayer = 93109 on group expected large"),
-    ("Powerful Assault on the group",
-     "Uptime of the Powerful Assault set's buff on anyone in the group",
-     "Powerful Assault = 61771 on group"),
     ("Lucent Echoes on the group",
      "Uptime of the Lucent Echoes set's buff on anyone in the group",
      "Lucent Echoes = 220015 on group expected large"),
+    ("Major Force on the group",
+     "Share of the fight Major Force was on anyone in the group",
+     "Major Force = 61747 on group expected large"),
+    ("Major Berserk on the group",
+     "Share of the fight Major Berserk was on anyone in the group, werewolf form's own included",
+     " ".join(MAJOR_BERSERK_RULE.split())),
+    ("Powerful Assault on the group",
+     "Uptime of the Powerful Assault set's buff on anyone in the group",
+     "Powerful Assault = 61771 on group"),
     ("Pearlescent Ward on the group",
      "Uptime of the Pearlescent Ward set's buff on anyone in the group",
      "Pearlescent Ward = 172621 on group expected large"),
@@ -583,33 +681,37 @@ EXAMPLE_RULES = [
      ("How much of the time the group was hitting the boss it had Major Breach, from any skill "
       "or set that applies it; in a group of two or more, a 0% row in red when nobody applied it"),
      " ".join(MAJOR_BREACH_RULE.split())),
-    ("Off-Balance on the boss",
-     "How much of the time the group was hitting the boss it was off balance, under any of the "
-     "skills that cause it",
-     "Off-Balance = 45902 62988 39077 34733 20806 130139 130145 130129 125750 62968 25256 34737 23808 137257 45834 137312 131562 on boss"),
+    ("Major Vulnerability on the boss",
+     ("How much of the time the group was hitting the boss it had Major Vulnerability, from any "
+      "skill or set that applies it"),
+     MAJOR_VULNERABILITY_RULE),
+    ("Roar of Alkosh on the boss",
+     "Uptime of the Roar of Alkosh set's debuff",
+     "Alkosh = 76667 on boss"),
     ("Touch of Z'en stacks on the boss",
      "Mean and peak stacks of Z'en's Redress's debuff while it was up: the wearer's "
      "damage-over-time effects on the boss, at most five, counted as Combat Metrics does",
      "Touch of Z'en = 126597 on boss dots"),
-    ("Crux on yourself",
-     "Mean and peak Crux an Arcanist held (the player writing the log)",
-     "Crux = 184220 on self stacks"),
-    ("The Morag Tong on the boss",
-     "Uptime of the Morag Tong set's debuff",
-     "Morag Tong = 34384 on boss"),
-    ("Minor Brittle on the boss",
-     "Uptime of Minor Brittle (critical damage taken up)",
-     "Minor Brittle = 145975 on boss"),
     ("Major Brittle on the boss",
      "Uptime of Major Brittle (critical damage taken up), from any skill or set that applies it",
      "Major Brittle = " + MAJOR_BRITTLE_ID + " on boss"),
+    ("Minor Brittle on the boss",
+     "Uptime of Minor Brittle (critical damage taken up)",
+     "Minor Brittle = 145975 on boss"),
+    ("Off-Balance on the boss",
+     "How much of the time the group was hitting the boss it was off balance, under any of the "
+     "skills that cause it",
+     "Off-Balance = 45902 62988 39077 34733 20806 130139 130145 130129 125750 62968 25256 34737 23808 137257 45834 137312 131562 on boss"),
     ("Elemental Catalyst on the boss",
      ("Uptime of any of the set's three weaknesses, Flame, Frost and Shock "
       "(critical damage taken up 5% each)"),
      "Elemental Catalyst = 142610 142652 142653 on boss"),
-    ("Roar of Alkosh on the boss",
-     "Uptime of the Roar of Alkosh set's debuff",
-     "Alkosh = 76667 on boss"),
+    ("The Morag Tong on the boss",
+     "Uptime of the Morag Tong set's debuff",
+     "Morag Tong = 34384 on boss"),
+    ("Crux on yourself",
+     "Mean and peak Crux an Arcanist held (the player writing the log)",
+     "Crux = 184220 on self stacks"),
     ("Minor Breach on the boss",
      "How much of the time the group was hitting the boss it had Minor Breach, from any skill or "
      "set that applies it",
@@ -617,9 +719,6 @@ EXAMPLE_RULES = [
     ("Off-Balance immunity on the boss",
      "How much of the time the group was hitting the boss it could not be put off balance",
      "OB immunity = 134599 on boss"),
-    ("Major Vulnerability on the boss",
-     "Uptime under the ids the game uses for it",
-     "Major Vulnerability = 106754 122389 167061 176815 on boss"),
     ("Minor Vulnerability on the boss",
      "Uptime under the ids the game uses for it",
      "Minor Vulnerability = 79717 68359 228115 228118 183271 on boss"),
@@ -631,7 +730,7 @@ EXAMPLE_RULES = [
      "Hemorrhaging = 148801 on enemies stacks"),
     ("Major Berserk on yourself",
      "Uptime of your own Major Berserk, from any source",
-     "Major Berserk = 61745 263306 36973 62195 267420 on self"),
+     "My Major Berserk = 61745 267420 on self"),
     ("Minor Berserk on the group",
      "Uptime on any group member",
      "Minor Berserk = 61744 on group"),
@@ -782,7 +881,11 @@ def upgrade_rules_text(text: str, version: int) -> str:
     default's until then, follows the debuff's own id instead
     (MAJOR_BRITTLE_ID, issue #421), its scope, measure and ``expected``
     kept, a commented-out one included; one with any other id is the
-    user's own.
+    user's own. Before version 8 (issue #423): a text nobody edited is
+    replaced by DEFAULT_RULES, for its rows would keep the old order for
+    good; any other keeps its order and is given MAJOR_BERSERK_RULE and
+    MAJOR_VULNERABILITY_RULE, the rows that were built in until then, by the
+    rules version 6's lines are added by (_with_a_rule_for_every_row).
     The line's own spelling, ids and spacing are kept; any other line is
     left exactly as written, so the upgrade is safe to repeat."""
     out = []
@@ -806,6 +909,8 @@ def upgrade_rules_text(text: str, version: int) -> str:
         out.append(raw)
     if version < 6:
         out = _with_defaults_added_in_6(out)
+    if version < 8:
+        out = _with_a_rule_for_every_row(out)
     return "\n".join(out) + ("\n" if (text or "").endswith("\n") else "")
 
 
@@ -819,24 +924,54 @@ def _major_brittle_by_its_own_id(raw: str) -> str:
     return re.sub(rf"\b{MAJOR_BRITTLE_ID_BEFORE_7}\b", MAJOR_BRITTLE_ID, raw)
 
 
-def _with_defaults_added_in_6(lines: List[str]) -> List[str]:
-    """*lines* with the ADDED_IN_6 rules they lack (upgrade_rules_text)."""
+def _names_given(lines: List[str]) -> Optional[set]:
+    """The names the rules of *lines* have, lower-cased, or None when no line
+    is a rule. A rule the user switched off, or wrote in a way that does not
+    parse, is still theirs: it counts by the name before its '='."""
     live = parse_rules("\n".join(lines))[0]
     if not live:
-        return lines
+        return None
     have = {rule.name.lower() for rule in live}
     for raw in lines:
         line = raw.strip().lstrip("#").strip()
         if "=" in line and not line.startswith("$"):
-            # A rule the user switched off, or wrote in a way that does not
-            # parse, is still theirs: by the name before its '='
             have.add(rule_name(line))
-    missing = [line for line in ADDED_IN_6 if rule_name(line) not in have]
+    return have
+
+
+def _with_defaults_added_in_6(lines: List[str]) -> List[str]:
+    """*lines* with the ADDED_IN_6 rules they lack (upgrade_rules_text)."""
+    have = _names_given(lines)
+    missing = [line for line in ADDED_IN_6 if have is not None and rule_name(line) not in have]
     if not missing:
         return lines
     at = next((index + 1 for index, raw in enumerate(lines)
                if raw.strip() == BOSS_DEBUFFS_COMMENT), len(lines))
     return lines[:at] + missing + lines[at:]
+
+
+def _with_a_rule_for_every_row(lines: List[str]) -> List[str]:
+    """*lines* brought to version 8 (upgrade_rules_text): DEFAULT_RULES for a
+    text nobody edited, and otherwise the two rules it may lack, Major
+    Berserk's after the last rule on the group and Major Vulnerability's
+    after Major Breach's, or at the end."""
+    have = _names_given(lines)
+    if have is None:
+        return lines
+    rules = parse_rules("\n".join(lines))[0]
+    catalyst = _parse_line(CATALYST_RULE)[0]
+    if (catalyst in rules and [rule for rule in rules if rule != catalyst]
+            == [_parse_line(line)[0] for line in DEFAULTS_BEFORE_8]
+            and all(raw.strip() in COMMENTS_BEFORE_8 for raw in lines if raw.strip().startswith("#"))):
+        return DEFAULT_RULES.splitlines()
+    out = list(lines)
+    for line, after in ((MAJOR_BERSERK_RULE, lambda rule: rule.scope == "group"),
+                        (MAJOR_VULNERABILITY_RULE, lambda rule: rule.name.lower() == "major breach")):
+        if rule_name(line) not in have:
+            at = [index + 1 for index, raw in enumerate(out)
+                  for rule in parse_rules(raw)[0] if after(rule)] or [len(out)]
+            out.insert(at[-1], line)
+    return out
 
 
 # ---- HyperTools export strings ----
@@ -1044,6 +1179,25 @@ class SharedEnds:
 
 
 # ---- the tracker ----
+
+def extract_effect_fields(fields: List[str]) -> Optional[tuple]:
+    """(effect_type, ability_id, source_id, target_id) from EFFECT_CHANGED
+    entry fields, or None if the shape is unexpected.
+
+    Layout (after line offset + event type): [0] changeType, [3] abilityId,
+    [4] first field of the 10-field source unit state, [14] '*' (self-target)
+    or the first field of the target unit state.
+    """
+    if len(fields) < 5:
+        return None
+    effect_type = fields[0]
+    ability_id = str(fields[3])
+    source_id = str(fields[4])
+    target_id = source_id
+    if len(fields) > 14 and fields[14] != "*":
+        target_id = str(fields[14])
+    return effect_type, ability_id, source_id, target_id
+
 
 # A copy unrefreshed for this many times the longest its id has lasted has
 # run out, its FADED missed (copy_change)
@@ -1484,6 +1638,8 @@ class EffectTracker:
             # fight's group size; an unknown size shows everything
             seen = bool(spans)
             expected = size is not None and size in rule.expected
+            if rule.kind in ("uptime", "each"):
+                spans = _bars(spans)
             out.append({
                 "name": rule.name, "scope": rule.scope, "kind": rule.kind,
                 "seen": seen, "expected": expected,
@@ -1570,6 +1726,23 @@ class EffectTracker:
                     out.append((a, b, level, target, kind, source))
         out.sort()
         return out
+
+
+def _bars(spans) -> List[tuple]:
+    """*spans*, in order of time, as a row draws them (issue #423): the time
+    each caster's effect was on each unit, under whichever of the rule's ids,
+    with a gap of up to MERGE_GAP_MS in it bridged."""
+    bars: Dict[tuple, list] = {}
+    out: List[list] = []
+    for span in spans:
+        on_by = span[3], span[5]
+        bar = bars.get(on_by)
+        if bar is not None and span[0] - bar[1] <= MERGE_GAP_MS:
+            bar[1], bar[2] = max(bar[1], span[1]), max(bar[2], span[2])
+        else:
+            bars[on_by] = bar = list(span)
+            out.append(bar)
+    return [tuple(bar) for bar in out]
 
 
 def _measure(spans) -> Tuple[int, float, int]:

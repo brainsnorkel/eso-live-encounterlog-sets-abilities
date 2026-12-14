@@ -9,10 +9,9 @@ pets, boss, enemies, or mobs for a boss rule measured on the pack of a
 fight without a boss), time tick marks, and hover tooltips naming caster
 and receiver. A label wider than its column is cut with an ellipsis, and
 hovering any label shows it whole. A group buff that only ever reached one or two
-receivers is drawn cross-hatched rather than solid (Major Vulnerability and
-Taunt are exempt: they target the boss, so a single receiver is their
-normal case); paint_sparse_span says why a hatch, and not the dotted line
-it replaced.
+receivers is drawn cross-hatched rather than solid (a rule on the boss, the
+player or a pet is exempt: a single receiver is its normal case);
+paint_sparse_span says why a hatch, and not the dotted line it replaced.
 
 A single click on a row, label or bar, opens a pop-up summing the row up
 over the whole fight: who applied the effect and who had it (issue #19,
@@ -21,7 +20,15 @@ Esc, and deletes itself on close: Qt owns it through its parent, and it
 holds nothing of the strip, so the garbage collector never frees it off
 the UI thread.
 
-Buffs come first and debuffs after, with a divider between (issue #26).
+Buffs come first and debuffs after, with a divider between (issue #26),
+each side in the order of the rules in Settings.
+
+The rules are the only source of rows (issue #423). Until then seven effects
+(the major group buffs, Powerful Assault, Major Vulnerability and the taunt)
+had rows of their own from a recorder beside the rules, first on their side
+in a fixed order, and a rule of the same name had none: deleting it, moving
+it or changing its scope did nothing. What is left of the seven is how they
+look, a colour and a short name each, for whichever rule has the name.
 
 A row a rule expects in this group size whose effect never came (issue
 #13) reads 0% with its label in dark red and bold, so the gap is seen at a
@@ -68,33 +75,27 @@ count, and the click summary gives both figures. The red of a missing row
 goes by the whole fight, so a debuff that was up only while the boss was
 away reads 0% without it.
 
-Deliberately tiny: it must never crowd the fight summary. A fight in which
-none of the built-in effects was up has no recorded timeline; its tracked
-rows are still drawn over the fight's duration (main_window passes it).
-Hidden entirely when nothing was up at all.
+Deliberately tiny: it must never crowd the fight summary. Hidden entirely
+when no rule has a row.
 """
 
 import math
+import re
 from html import escape
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QRegion
 from PySide6.QtWidgets import QFrame, QLabel, QToolTip, QVBoxLayout, QWidget
 
-from buff_timeline import BOSS_EFFECTS
-from effect_rules import DOTS_CAP, clip_spans
+from effect_rules import DOTS_CAP
 from gui.death_render import events_from_href, events_href
 from effect_summary import matrix, summarise
 from set_text import sets_behind
 from gui.name_mask import NO_MASK
 from gui.text_size import scale as text_scale, scaled_px
 
-EFFECT_ORDER = ["Major Slayer", "Major Force", "Major Courage",
-                "Major Berserk", "Powerful Assault", "Major Vulnerability",
-                "Taunt"]
-
-# Each row's colour on a dark pane; on a light one the same hue darkened
-# until the bar stands 3:1 or more against the window (issue #77: the
+# The colours of the effects with one of their own, by the rule's name, on a
+# dark pane; on a light one the same hue darkened until the bar stands 3:1 or more against the window (issue #77: the
 # Material 300 tints measured 1.3 to 2.8 there). row_color picks by theme
 EFFECT_COLORS = {
     "Major Slayer": QColor("#e57373"),
@@ -114,8 +115,8 @@ EFFECT_COLORS_LIGHT = {
     "Major Vulnerability": QColor("#3d958d"),
     "Taunt": QColor("#9575cd"),
 }
-DEFAULT_ROW_COLORS = {False: QColor("#878787"), True: QColor("#9e9e9e")}
 
+# The names the same effects are painted by, so the figure after them fits
 EFFECT_SHORT = {
     "Major Slayer": "M.Slayer",
     "Major Force": "M.Force",
@@ -126,12 +127,8 @@ EFFECT_SHORT = {
     "Taunt": "Taunt",
 }
 
-# Effects whose normal case is a single receiver (never hatched)
-SINGLE_TARGET_EFFECTS = {"Major Vulnerability", "Taunt"}
-
-# The user's tracked effects (effect_rules) get rows after the built-in
-# ones, coloured in turn from this list; a stacking rule's bar is drawn with
-# a height that follows the stack count over the fight's peak
+# Every other rule is coloured in turn from this list; a stacking rule's bar is
+# drawn with a height that follows the stack count over the fight's peak
 TRACKED_COLORS = [QColor("#f06292"), QColor("#4dd0e1"), QColor("#aed581"),
                   QColor("#a1887f"), QColor("#90a4ae"), QColor("#ffb74d")]
 TRACKED_COLORS_LIGHT = [QColor("#ee4880"), QColor("#1c95a5"), QColor("#669331"),
@@ -166,17 +163,15 @@ ROW_GAP = 2
 AXIS_HEIGHT = 14
 LABEL_WIDTH = 120
 # A column between the label and the track naming whose effect the row is:
-# group, self, pets, boss or enemies (effect_rules scopes); the built-in
-# rows are group buffs except the two that sit on the boss
+# group, self, pets, boss or enemies (effect_rules scopes)
 SCOPE_WIDTH = 46
-BUILTIN_SCOPES = dict.fromkeys(BOSS_EFFECTS, "boss")
 MARGIN = 4
 
 # Buffs above, debuffs below (issue #26): a row is a debuff when its scope
 # word is one of these, the effects on hostile units; anything else, a row
-# without a scope word included, is a buff. Each side keeps the order the
-# rows come in, built-in rows first, then the rules in Settings order, and
-# a divider this many pixels high parts the two when both have rows
+# without a scope word included, is a buff. Each side keeps the order of the
+# rules in Settings, and a divider this many pixels high parts the two when
+# both have rows
 DEBUFF_SCOPES = {"boss", "enemies", "mobs"}
 DIVIDER_GAP = 5
 
@@ -224,14 +219,17 @@ def _fmt_tick(ms: int) -> str:
     return f"{total}s"
 
 
-def strip_timeline(entry):
-    """The timeline to draw for a fight entry: its recorded one, or, for a
-    fight in which none of the built-in effects was up (none was recorded),
-    an empty one over the fight's length, so its tracked rows still show."""
-    timeline = getattr(entry, "buff_timeline", None)
-    if timeline:
-        return timeline
-    return {"duration_ms": int((getattr(entry, "duration_s", 0) or 0) * 1000), "effects": {}}
+def fight_ms(entry) -> int:
+    """How long a fight entry is, which is how long its strip is."""
+    return round((getattr(entry, "duration_s", 0) or 0) * 1000)
+
+
+def item_pct(item) -> int:
+    """The percentage of a tracked item as its text has it, so the row and the
+    copied text say the same: the item's own is to the tenth, and rounding it
+    again could be a point off."""
+    said = re.search(r":(\d+)%(?: on \d+ of \d+ mobs)?$", str(item.get("text") or ""))
+    return int(said[1]) if said else round(item.get("uptime_pct", 0))
 
 
 def merged_spans(intervals):
@@ -299,13 +297,13 @@ class TimelineStrip(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._timeline = None
+        self._duration = 0    # the fight's length in ms; 0 with nothing to draw
         # Whether the pop-up links to the moment's events: the fight has
         # them recorded (set_moment_links)
         self._moment_links = False
-        self._rows = []       # ordered effect names present in the timeline
+        self._rows = []       # the rows' names, in order
         self._row_info = {}   # effect -> {'uptime_pct': int, 'sparse': bool}
-        self._tracked = {}    # tracked effect name -> its FightHistoryEntry.tracked item
+        self._tracked = {}    # row name -> its FightHistoryEntry.tracked item
         self._divider = None  # index of the first debuff row below buff rows, or None
         self._window = []     # the time the boss rows count, [[start_ms, end_ms], ...]
         self._names = NO_MASK  # the Hide names mask for the hover and the pop-ups
@@ -318,100 +316,83 @@ class TimelineStrip(QWidget):
 
     # ---- data ----
 
-    def set_timeline(self, timeline, tracked=None, armour=None, names=None,
+    def set_timeline(self, duration_ms, tracked=None, armour=None, names=None,
                      given=None, window=None) -> None:
-        """timeline: {'duration_ms', 'effects': {...}} or None to hide.
-        given: caster -> the set-buff ids they were the source of in the
-        fight (the entry's player 'set_buffs'), for the 'from <set>' beside
-        a caster in a row's summary (set_text.sets_behind).
-        tracked: the fight's tracked effects (FightHistoryEntry.tracked),
-        rows after the built-in ones; a rule that never occurred has none.
+        """duration_ms: the fight's length (fight_ms); None or 0 to hide.
+        tracked: the fight's tracked effects (FightHistoryEntry.tracked), a
+        row for each that is shown, in their order; of two with one name the
+        first has it.
         armour: the Armour row (pen_crit.armour_row), last of all, or None.
         names: the Hide names mask (gui.name_mask) for the casters and
         receivers the hover and the click pop-up name.
+        given: caster -> the set-buff ids they were the source of in the
+        fight (the entry's player 'set_buffs'), for the 'from <set>' beside
+        a caster in a row's summary (set_text.sets_behind).
         window: the time the group was hitting a boss (the entry's
-        boss_hit_window), which a built-in row on the boss is measured over
-        as its rules are; None or [] for a fight without a boss. A built-in
-        boss row with a rule of its name measured for each boss, as the
-        default Taunt is, has that rule's figures, so the row and the copied
-        text say the same."""
+        boss_hit_window), which the rules on the boss are measured over;
+        None or [] for a fight without a boss."""
         self._names = names or NO_MASK
         self._window = [[int(start), int(end)] for start, end in window or ()]
         self._given = {str(caster): list(ids) for caster, ids in (given or {}).items() if ids}
-        valid = bool(timeline and timeline.get("duration_ms", 0) > 0
-                     and (timeline.get("effects") or tracked))
-        self._timeline = timeline if valid else None
+        self._duration = int(duration_ms or 0)
         self._tracked = {}
-        self._rows = ([e for e in EFFECT_ORDER if e in (timeline.get("effects") or {})]
-                      if valid else [])
+        self._rows = []
         self._row_info = {}
-        if valid:
-            duration = timeline["duration_ms"]
-            # The figures of the rules measured for each boss, as their text
-            # has them: the item's own is to the tenth, and rounding it again
-            # could be a point off
-            each = {item["name"]: int(item["text"].rpartition(":")[2].rstrip("%")) for item in tracked or ()
-                    if item.get("kind") == "each" and "fight_pct" in item}
-            for effect in self._rows:
-                intervals = timeline["effects"][effect]
-                receivers = {iv.get("target") for iv in intervals}
-                info = self._row_info[effect] = {
-                    "uptime_pct": uptime_pct(intervals, duration),
-                    "sparse": (effect not in SINGLE_TARGET_EFFECTS
-                               and len(receivers) <= SPARSE_RECEIVER_LIMIT),
-                    "scope": BUILTIN_SCOPES.get(effect, "group"),
-                }
-                if self._window and info["scope"] == "boss":
-                    # As a rule's item has them (effect_rules.snapshot)
-                    info["fight_pct"] = info["uptime_pct"]
-                    info["uptime_pct"] = self._counted_pct(intervals)
-                    if effect in each:
-                        info.update(uptime_pct=each[effect], each=True)
-            for index, item in enumerate(tracked or []):
-                name = item.get("name")
-                # A shown item (seen, or expected in this group size, issue
-                # #13) has a row, an empty one when nothing was up; an item
-                # from before the flag has one when it has intervals
-                shown = item.get("shown")
-                if shown is None:
-                    shown = bool(item.get("intervals"))
-                if not name or not shown or name in self._row_info:
-                    continue
-                self._tracked[name] = item
-                self._rows.append(name)
-                pct = round(item.get("uptime_pct", 0))
-                # Over the whole fight: an effect that was up only while
-                # the group was not hitting the boss is not missing
-                fight_pct = round(item.get("fight_pct", pct))
-                self._row_info[name] = {
-                    "uptime_pct": pct,
-                    # Expected in this group size and never up: the label is
-                    # painted in red, bold
-                    "missing": bool(item.get("expected")) and fight_pct == 0,
-                    "sparse": False,
-                    "label": item.get("text", name),
-                    # What the rule measured this fight: its scope, or the
-                    # pack's mobs for a boss rule in a fight without a boss
-                    "scope": item.get("units") or item.get("scope", ""),
-                    "tracked_index": index,
-                    # A stacking rule's bar is as high as its count over the
-                    # whole fight's peak, where a boss rule's max_stacks is
-                    # that of the time that counts; a dots rule's over Z'en's
-                    # five, where 0 is a level
-                    "stacks_max": (DOTS_CAP if item.get("kind") == "dots"
-                                   else max([item.get("max_stacks") or 0,
-                                             *(int(iv.get("stacks") or 0) for iv in item.get("intervals") or ())])
-                                   if item.get("kind") == "stacks" else 0),
-                    "zero_level": item.get("kind") == "dots",
-                }
-                if self._window and "fight_pct" in item:
-                    self._row_info[name].update(fight_pct=fight_pct, each=name in each,
-                                                uptime_pct=each.get(name, pct))
+        color_place = -1
+        for item in (tracked or ()) if self._duration > 0 else ():
+            name = item.get("name")
+            # Counted over the rules that take a colour from the list, those
+            # without a row in this fight too, so that a rule keeps its
+            # colour from fight to fight
+            color_place += name not in EFFECT_COLORS
+            intervals = item.get("intervals") or ()
+            # A shown item (seen, or expected in this group size, issue
+            # #13) has a row, an empty one when nothing was up; an item
+            # from before the flag has one when it has intervals
+            shown = item.get("shown")
+            if shown is None:
+                shown = bool(intervals)
+            if not name or not shown or name in self._row_info:
+                continue
+            self._tracked[name] = item
+            self._rows.append(name)
+            kind = item.get("kind")
+            # What the rule measured this fight: its scope, or the pack's
+            # mobs for a boss rule in a fight without a boss
+            scope = item.get("units") or item.get("scope", "")
+            pct = item_pct(item)
+            # Over the whole fight: an effect that was up only while the
+            # group was not hitting the boss is not missing
+            fight_pct = round(item.get("fight_pct", pct))
+            receivers = {iv.get("target") for iv in intervals}
+            info = self._row_info[name] = {
+                "uptime_pct": pct,
+                # Expected in this group size and never up: the label is
+                # painted in red, bold
+                "missing": bool(item.get("expected")) and fight_pct == 0,
+                # Hatched: a group buff that reached one or two people
+                "sparse": (scope == "group" and kind not in ("stacks", "dots")
+                           and 0 < len(receivers) <= SPARSE_RECEIVER_LIMIT),
+                "label": item.get("text", name),
+                "scope": scope,
+                "color_place": color_place,
+                # A stacking rule's bar is as high as its count over the
+                # whole fight's peak, where a boss rule's max_stacks is
+                # that of the time that counts; a dots rule's over Z'en's
+                # five, where 0 is a level
+                "stacks_max": (DOTS_CAP if kind == "dots"
+                               else max([item.get("max_stacks") or 0,
+                                         *(int(iv.get("stacks") or 0) for iv in intervals)])
+                               if kind == "stacks" else 0),
+                "zero_level": kind == "dots",
+            }
+            if self._window and "fight_pct" in item:
+                info.update(fight_pct=fight_pct, each=kind == "each")
         buffs = [r for r in self._rows if self._row_info[r].get("scope") not in DEBUFF_SCOPES]
         debuffs = [r for r in self._rows if self._row_info[r].get("scope") in DEBUFF_SCOPES]
         # The Armour row, last of all: the target's armour less the group's
         # debuffs, by height against the estimate (issue #55)
-        if valid and armour and armour.get("intervals") and armour.get("stacks_max"):
+        if self._duration > 0 and armour and armour.get("intervals") and armour.get("stacks_max"):
             name = str(armour.get("name") or "Armour")
             if name not in self._row_info:
                 self._tracked[name] = armour
@@ -444,17 +425,9 @@ class TimelineStrip(QWidget):
             lines.append(f"{line}, expected but not up" if info.get("missing") else line)
         return "\n".join(lines)
 
-    def _counted_pct(self, intervals) -> int:
-        """How much of the time that counts for a boss row *intervals* cover."""
-        covered = clip_spans(merged_spans(intervals), self._window)
-        return min(100, round(100 * sum(end - start for start, end in covered)
-                              / sum(end - start for start, end in self._window)))
-
     def _intervals(self, effect):
-        """The intervals of a row, built-in or tracked."""
-        if effect in self._tracked:
-            return self._tracked[effect]["intervals"]
-        return self._timeline["effects"][effect]
+        """The intervals of a row."""
+        return self._tracked[effect]["intervals"]
 
     # ---- geometry ----
 
@@ -497,22 +470,22 @@ class TimelineStrip(QWidget):
 
     def _x_for_ms(self, ms: int) -> float:
         track = self._track_rect()
-        duration = self._timeline["duration_ms"]
+        duration = self._duration
         return track.left() + track.width() * min(max(ms, 0), duration) / duration
 
     def _ms_for_x(self, x: float):
         track = self._track_rect()
-        if track.width() <= 0 or not self._timeline:
+        if track.width() <= 0 or not self._duration:
             return None
         frac = (x - track.left()) / track.width()
         if frac < 0 or frac > 1:
             return None
-        return int(frac * self._timeline["duration_ms"])
+        return int(frac * self._duration)
 
     # ---- painting ----
 
     def paintEvent(self, event):
-        if not self._timeline or not self._rows:
+        if not self._rows:
             return
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, False)
@@ -529,7 +502,7 @@ class TimelineStrip(QWidget):
         missing_font.setBold(True)
         missing_color = self.missing_color()
 
-        duration = self._timeline["duration_ms"]
+        duration = self._duration
 
         for row, effect in enumerate(self._rows):
             rect = self._row_rect(row)
@@ -666,16 +639,17 @@ class TimelineStrip(QWidget):
     def row_color(self, effect: str) -> QColor:
         """The bar colour of *effect*'s row in the pane's theme, read when
         painting so a theme switch repaints in the other set: the Armour
-        row's own, a tracked rule's by its place in Settings, else the
-        built-in effect's."""
+        row's own, that of an effect known by its name, else the next of the
+        list for each rule in Settings that has none of its own: six in a row
+        differ, where counting every rule gave Major Breach, Off-Balance and
+        Lucent Echoes one green in the default order."""
         info = self._row_info.get(effect, {})
         dark = self._dark()
         if info.get("armour"):
             return self.armour_color()
-        if "tracked_index" in info:
-            colors = TRACKED_COLORS if dark else TRACKED_COLORS_LIGHT
-            return colors[info["tracked_index"] % len(colors)]
-        return (EFFECT_COLORS if dark else EFFECT_COLORS_LIGHT).get(effect, DEFAULT_ROW_COLORS[dark])
+        own = (EFFECT_COLORS if dark else EFFECT_COLORS_LIGHT).get(effect)
+        colors = TRACKED_COLORS if dark else TRACKED_COLORS_LIGHT
+        return own or colors[info.get("color_place", 0) % len(colors)]
 
     def armour_color(self) -> QColor:
         """The Armour row's blue-grey, lighter on a dark pane."""
@@ -699,15 +673,15 @@ class TimelineStrip(QWidget):
         return small
 
     def _full_label(self, effect: str, info: dict) -> str:
-        """A row's whole label: a rule's uptime-line text, or the built-in
-        effect's full name with its uptime."""
-        return info.get("label") or f"{effect} {info.get('uptime_pct', 0)}%"
+        """A row's whole label: its rule's text."""
+        return info.get("label") or effect
 
     def _painted_label(self, effect: str, info: dict, metrics) -> str:
-        """The label as drawn: the built-in effects by their short names,
-        and anything wider than the label column cut with an ellipsis."""
-        label = info.get("label") or (f"{EFFECT_SHORT.get(effect, effect)} "
-                                      f"{info.get('uptime_pct', 0)}%")
+        """The label as drawn: an effect with a short name by that, and
+        anything wider than the label column cut with an ellipsis."""
+        label = self._full_label(effect, info)
+        if effect in EFFECT_SHORT:
+            label = EFFECT_SHORT[effect] + label.removeprefix(effect)
         return metrics.elidedText(label, Qt.ElideRight, int(scaled_px(LABEL_WIDTH) - 2 * MARGIN))
 
     def _label_at(self, pos):
@@ -739,7 +713,7 @@ class TimelineStrip(QWidget):
         if info.get("armour"):
             return self._armour_summary(effect, info)
         intervals = self._intervals(effect)
-        duration = self._timeline["duration_ms"]
+        duration = self._duration
         stacks = bool(info.get("stacks_max"))
         # A boss row: over the time the group was hitting a boss, unless
         # that is the fight
@@ -838,7 +812,7 @@ class TimelineStrip(QWidget):
         armour left on average and at the lowest, how much of that time had
         no armour debuff at all, and the damage-weighted remainder."""
         armour = info["armour"]
-        duration = int(armour.get("fight_ms") or self._timeline["duration_ms"])
+        duration = int(armour.get("fight_ms") or self._duration)
         scope = info.get("scope", "")
         head = (f"<b>{escape(self._full_label(effect, info), quote=False)}</b>"
                 + (f" ({escape(scope)})" if scope else ""))
@@ -916,7 +890,7 @@ class TimelineStrip(QWidget):
             self.moment_requested.emit(moment[1])
 
     def mouseReleaseEvent(self, ev):
-        if ev.button() == Qt.LeftButton and self._timeline:
+        if ev.button() == Qt.LeftButton and self._rows:
             effect = self._row_at(ev.position())
             if effect:
                 # On the track, the moment under the click; on the label, none
@@ -933,8 +907,6 @@ class TimelineStrip(QWidget):
 
     def _intervals_at(self, pos):
         """(effect, ms, [intervals active at pos's time]) or None."""
-        if not self._timeline:
-            return None
         for row, effect in enumerate(self._rows):
             if self._row_rect(row).adjusted(0, -1, 0, 1).contains(pos):
                 ms = self._ms_for_x(pos.x())
@@ -1004,7 +976,7 @@ class TimelineStrip(QWidget):
                             if iv.get("source")
                             else f"on {names.text(iv.get('target', ''))}", quote=False)
                         counted = iv.get("stacks") or (info.get("zero_level") and "stacks" in iv)
-                        stacks = f" &nbsp; ×{iv['stacks']}" if counted and effect in self._tracked else ""
+                        stacks = f" &nbsp; ×{iv['stacks']}" if counted and info.get("stacks_max") else ""
                         lines.append(
                             f"{_fmt_tick(iv['start_ms'])}–{_fmt_tick(iv['end_ms'])}"
                             f" &nbsp; {who}{stacks}")
