@@ -78,30 +78,34 @@ keep the whole fight, since their buffs also keep the group alive and raise
 what it does to the adds, and so does a fight without a boss or without a hit
 on one.
 
-The measure to beat is the share of the group's damage to the boss dealt with
-the debuff up, which is what the debuff was worth. The survey (2026-12-14):
-1,118 veteran trial and 451 veteran four-player boss fights of 30 s or more in
-the split logs of 2026, the mean of each figure and, in brackets, its mean
-distance from that share::
+It was judged by the share of the group's damage to the boss that was dealt
+with the debuff up, which is what the debuff was worth. The survey
+(2026-12-14) took the veteran boss fights of 30 s or more in the split logs of
+2026, 1,067 in trials and 448 of four players, Xoryn left out (the damage had
+been counted on the Prisms too, which are adds here). For the trial fights in
+which at least 5% of that damage was dealt under the debuff, the mean of each
+figure and, in brackets, its mean distance from the share of damage::
 
     Veteran trials   damage   whole fight     time hit
-    Major Breach       92.1   74.2 (20.0)   84.5 (10.2)
-    Alkosh             77.7   43.1 (35.3)   64.3 (14.3)
-    Minor Brittle      64.3   49.2 (19.3)   58.3 (11.2)
-    Off-Balance        31.1   22.6 (11.1)   27.6 (7.5)
-    Taunt              91.4   73.5 (19.1)   88.8 (7.9)
+    Major Breach       92.0   75.7 (18.5)   85.7  (9.0)
+    Alkosh             77.9   43.5 (35.1)   64.5 (14.3)
+    Minor Brittle      64.7   50.3 (18.6)   59.4 (10.5)
+    Major Brittle      71.9   51.7 (23.8)   65.6 (10.4)
+    Off-Balance        31.1   23.1 (10.7)   28.0  (7.0)
+    Taunt              91.7   73.0 (19.2)   85.3  (6.8)
 
-In the four-player fights Major Breach's distance falls from 23.1 to 9.9. The
-time left out is 10% of a trial fight in the median and 15% of a four-player
-one, and the taunt was up for 25% of it on average, against 87% of the rest:
-mostly time in which the boss could not be reached. Major Breach reads
-over 10 points higher in 344 of the trial fights and over 10 lower in 5. The
-length of the pause hardly matters: with none bridged Major Breach is 9.5
-from the damage, and at 1 to 10 s about 10, so it is the Armour row's 5 s.
-Leaving out only the time before the first hit and after the last is not
-enough (15.7). The share of damage itself was not taken for the row: it
-cannot be seen on the strip, where a bar's length is time, and it stands on
-the Pen and crit tab for each player.
+In the four-player fights Major Breach's distance falls from 23.0 to 10.1 and
+the taunt's from 17.2 to 7.8. The time left out is 9% of a trial fight in the
+median and 15% of a four-player one, and 10% or more in about half of either
+(48% and 60%). In the trials the taunt was up for 25% of it on average and for
+88% of the rest: mostly time in which the boss could not be reached. Major
+Breach reads over 10 points higher in 305 of 1,051 trial fights and over 10
+lower in 3. The length of the pause hardly matters: Major Breach's distance is
+8.3 with none bridged and 8.6 to 9.5 at 1 to 10 s, so it is the Armour row's
+5 s. Leaving out only the time before the first hit and after the last is not
+enough (14.2). The share of damage itself was not taken for the row: it cannot
+be seen on the strip, where a bar's length is time, and it stands on the Pen
+and crit tab for each player.
 
 Dead units: the game does not always write FADED for an effect on a unit
 that dies or is removed. 124 of the 376 fights ended with a span still
