@@ -32,6 +32,20 @@ entries, /esoui/...) is none here: the app has no such files.
 Every file is another person's, so a path must stay inside the addon's
 folder, a file is at most MAX_FILE long, and what cannot be read is no icon
 and never an error.
+
+A name is read as text before the disk is asked about it (issue #390). To
+say whether a path is inside the folder, the disk must first say what the
+path really is, with its links followed, and that question is a visit of
+its own: for a name that starts with two slashes it goes to the machine
+the name gives. So a name that leaves the folder by its text alone is
+refused unasked (``inside``): one that starts with a slash (a disk's root,
+or another machine's share), one that holds a colon (a drive, or a stream
+of a file), and one with a ``..`` part, also where the path would end up
+inside again. Only then is the disk asked, for what the text cannot show:
+a link in the folder that leads out of it. Measured on the addon of
+2026-11-30 as installed: the rule refuses none of the 32 Lua files its
+manifest lists and none of its 5,735 picture paths, of which none holds a
+colon or a backslash or starts with a slash.
 """
 
 from __future__ import annotations
@@ -209,9 +223,12 @@ def _icon(table: str, path: str, rest: str) -> Icon | None:
 
 def inside(folder: Path, name: str) -> Path | None:
     """The file *name* names in *folder*; None when it would be outside."""
+    name = name.replace("\\", "/")
+    if name.startswith("/") or ":" in name or ".." in name.split("/"):
+        return None  # outside by its text: the disk is not asked (see the module)
     try:
         root = folder.resolve()
-        path = (root / name.replace("\\", "/")).resolve()
+        path = (root / name).resolve()
         return path if path.is_relative_to(root) else None
     except (OSError, ValueError):
         return None

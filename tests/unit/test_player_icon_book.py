@@ -1,6 +1,7 @@
 """Issue #384: the AddOns folder in use, the LibCustomIcons tables read as
 text, and the .dds reader (addon_folder, player_icon_book, dds_texture)."""
 
+import os
 import struct
 import sys
 from pathlib import Path
@@ -271,6 +272,99 @@ def test_a_manifest_cannot_list_a_file_outside(tmp_path):
     manifest.write_text(manifest.read_text(encoding="utf-8") + "../other.lua\n", encoding="utf-8")
     book = book_of.read_book(folder)
     assert book.icon("@a") and not book.icon("@x")
+
+
+# A name is read as text before the disk is asked about it (issue #390)
+
+BY_ITS_TEXT = [
+    "//elsewhere/share/x.dds",  # another machine's share
+    "\\\\elsewhere\\share\\x.dds",
+    "/x.dds",  # the root of a disk
+    "\\x.dds",
+    "C:/x.dds",  # a drive
+    "C:x.dds",
+    "icons/x.dds:other",  # a stream of a file
+    "../x.dds",
+    "icons/../../x.dds",
+    "icons\\..\\..\\x.dds",
+    "icons/../misc.lua",  # back inside in the end, and refused all the same
+]
+
+
+@pytest.fixture
+def asked(monkeypatch, tmp_path):
+    """The paths outside the addon's folder that the disk was asked to
+    resolve. One outside the test's own folder is not resolved for real:
+    for a share that would be a call to another machine."""
+    seen = []
+    real = Path.resolve
+    folder = tmp_path / "LibCustomIcons"
+
+    def under(path, top) -> bool:
+        path, top = (os.path.normcase(os.path.normpath(str(each))) for each in (path, top))
+        return path == top or path.startswith(top + os.sep)
+
+    def resolve(self, *args, **kwargs):
+        if not (under(self, folder) or under(self, real(folder))):
+            seen.append(str(self))
+            if not (under(self, tmp_path) or under(self, real(tmp_path))):
+                return self
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "resolve", resolve)
+    return seen
+
+
+@pytest.mark.parametrize("name", BY_ITS_TEXT)
+def test_a_name_that_leaves_the_folder_by_its_text_is_refused_unasked(tmp_path, asked, name):
+    folder = install(tmp_path, {"@a": SQUARE})
+    assert book_of.inside(folder, name) is None
+    assert asked == []
+
+
+@pytest.mark.parametrize("name", ["icons/misc/s0.dds", "icons\\misc\\s0.dds", "icons/misc/./s0.dds",
+                                  "icons/a..b/s0.dds", "icons/..hidden/s0.dds", "lang/en.lua"])
+def test_a_name_in_the_folder_is_its_file_there_or_not(tmp_path, asked, name):
+    folder = install(tmp_path, {"@a": SQUARE})
+    assert book_of.inside(folder, name) == (folder / name.replace("\\", "/")).resolve()
+    assert asked == []
+
+
+def test_a_list_or_a_picture_named_outside_is_never_looked_for(tmp_path, asked):
+    """Neither as the tables are read, nor for the stamp that says whether
+    they changed, nor when the picture is wanted."""
+    folder = install(tmp_path, {"@a": SQUARE},
+                     lines=['s["@b"] = "LibCustomIcons///elsewhere/share/x.dds"',
+                            's["@c"] = "LibCustomIcons/C:/x.dds"'])
+    manifest = folder / "LibCustomIcons.addon"
+    manifest.write_text(manifest.read_text(encoding="utf-8")
+                        + "//elsewhere/share/x.lua\n\\\\elsewhere\\share\\y.lua\nC:/z.lua\n", encoding="utf-8")
+    book = book_of.read_book(folder)
+    stamp = book_of.stamp(folder)
+    assert book_of.read_picture(book, book.icon("@b")) is None
+    assert book_of.read_picture(book, book.icon("@c")) is None
+    assert book_of.read_picture(book, book.icon("@a")) is not None
+    assert asked == []
+    # the lists outside count for nothing in the stamp, the ones inside still do
+    assert stamp[-3:] == ((), (), ())
+    assert stamp[-4] != ()
+
+
+def test_a_link_in_the_folder_that_leads_out_is_no_file(tmp_path):
+    """The text of such a name is the folder's own: only the disk knows."""
+    folder = install(tmp_path, {"@a": SQUARE})
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "s.dds").write_bytes(SQUARE)
+    link = folder / "icons" / "out"
+    if sys.platform == "win32":
+        import _winapi
+        _winapi.CreateJunction(str(elsewhere), str(link))
+    else:
+        link.symlink_to(elsewhere, target_is_directory=True)
+    assert (link / "s.dds").read_bytes() == SQUARE
+    assert book_of.inside(folder, "icons/out/s.dds") is None
+    assert book_of.inside(folder, "icons/misc/s0.dds") is not None
 
 
 def test_a_damaged_picture_is_no_icon(tmp_path):
