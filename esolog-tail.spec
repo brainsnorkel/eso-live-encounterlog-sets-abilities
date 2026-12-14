@@ -15,8 +15,9 @@ a = Analysis(
     # armor weights and weapon types (scripts/generate_poison_names.py,
     # scripts/generate_armor_weights.py, scripts/generate_weapon_types.py)
     # food and drink buff ids (scripts/generate_food_buffs.py), the sets'
-    # penetration and crit bonuses (scripts/generate_set_offense.py) and the
-    # trials' and arenas' art (scripts/extract_instance_art.py).
+    # penetration and crit bonuses (scripts/generate_set_offense.py), the
+    # trials' and arenas' art (scripts/extract_instance_art.py) and the walls
+    # of the game's maps (scripts/extract_map_outlines.py).
     # CI has each built bundle read every table (src/self_check.py, issue
     # #237): a table added here needs an entry in its TABLES, which a unit
     # test asks for.
@@ -26,7 +27,7 @@ a = Analysis(
           + [('CHANGELOG.md', '.')]
           + [(d, d) for d in ('data/icons/abilities', 'data/esohub', 'data/items',
                               'data/buffs', 'data/skills', 'data/sets',
-                              'data/art/instances') if os.path.isdir(d)],
+                              'data/art/instances', 'data/maps') if os.path.isdir(d)],
     hiddenimports=[
         'app_config',
         'app_startup',

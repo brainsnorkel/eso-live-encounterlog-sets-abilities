@@ -7,7 +7,7 @@ How the repository is laid out, and how to run, test, build and release ESO Log 
 | Path | What it holds |
 |---|---|
 | `src/` | The app. Engine modules sit at the top level; the Qt frontend is the `gui/` package. |
-| `data/` | Data bundled with the app: ability icons, ESO-Hub link maps, the item, buff, set, skill and client-name tables, `version.json` (the game version the tables match, and each table's date), and the LibSets workbook the gear set data is generated from. |
+| `data/` | Data bundled with the app: ability icons, ESO-Hub link maps, the item, buff, set, skill and client-name tables, the outlines of the game's maps, `version.json` (the game version the tables match, and each table's date), and the LibSets workbook the gear set data is generated from. |
 | `scripts/` | Scripts to build, refresh the game data, build the documentation and release, the replay check of an engine change (see [Replay check](#replay-check)), and local surveys and checks (see [Other scripts](#other-scripts)). None of them ships with the app. |
 | `tests/` | The pytest suite: `unit/`, `integration/`, and `fixtures/` (a golden log and shared test data). |
 | `installer/esolog-gui.iss` | The Inno Setup script for the Windows installer. |
@@ -47,6 +47,7 @@ The engine knows nothing about Qt. It reads log lines, tracks the fight, and rep
 | `eso_sets.py` | Skill line tables and the class passive data (`data/skills/class_passives.json`), for the skill lines and Class Mastery passives shown beside a class. |
 | `gear_set_database.py`, `gear_set_data.py` | Gear set lookups. `gear_set_data.py` is generated; do not edit it. |
 | `ability_icons.py` | Icon file names and ESO-Hub link lookups. |
+| `map_outlines.py` | The walls of one of the game's maps as lines, by the map's texture path, from `data/maps/outlines.json`. Nothing draws them yet. |
 | `log_archiver.py`, `log_freshness.py` | Archiving an oversized log; the "Last entry" indicator. |
 | `update_check.py`, `autostart.py` | The GitHub release check on the Stable or Beta channel; the start-at-login toggle. |
 | `change_history.py`, `gui/changes_dialog.py` | The bundled `CHANGELOG.md` read into its newest releases, each entry as a headline or in full, and the Recent changes window that About opens on them. |
@@ -103,6 +104,7 @@ python -m pytest
   - Nothing else is checked. A test that itself hands a real log to the splitter or to the split clean-up, say, would still read it.
 - Every test begins with no modifier key held (`modifiers_let_go` in `tests/conftest.py`, issue #330). Qt keeps the modifiers named by the last key or mouse event for the whole app, so after `QTest.keyClick(widget, key, Qt.ShiftModifier)` Shift stays held, and the app reads that record (the positions window's step buttons do). The conftest lets go of what a test before, or a class's or module's set-up, left held. A test that needs a modifier held sends its own event.
 - With `pip install pytest` alone, the tests of the scripts that read the LibSets workbook are skipped: they need `openpyxl`, from `requirements-build.txt`, which CI installs with `requirements.txt`.
+- The tests of the map tracer itself (`tests/unit/test_extract_map_outlines.py`) are skipped without numpy and OpenCV, so CI skips them. After a change to `scripts/map_tracer/`, run that file where `requirements-maps.txt` is installed.
 - `tests/integration/test_engine_golden.py` replays `tests/fixtures/golden_fight.log` and compares the fights and split files with `golden_fight_expected.json`. After a change that is meant to alter results, regenerate the expected file with `UPDATE_GOLDENS=1 python -m pytest tests/integration/test_engine_golden.py` and review its diff.
 - CI runs the suite, about 3,600 tests, on Python 3.14 on Windows, Linux and macOS, in one process.
 - The suite takes about a minute in one process. To spread it over several cores, which is optional:
@@ -252,6 +254,16 @@ python scripts\extract_ability_icons.py --check-log "%USERPROFILE%\Documents\Eld
 :: script's INSTANCES table: its zone id, its name and its painting's file
 :: name. --sheet writes one picture of every strip, to check them by eye
 python scripts\extract_instance_art.py --sheet build\instance-art.png
+
+:: The walls of the game's maps as lines, traced from the map art (same needs,
+:: and numpy and OpenCV at pinned versions from a file of their own, which the
+:: app and CI do without). Only new and changed maps are traced: seconds when
+:: there are none, a minute or two for a new zone. After a change to the tracer,
+:: --all does every map in about a quarter of an hour. Look through the pictures it writes to build\map-outlines\ for a floor
+:: plan traced as a painted map or the other way round, give that map a line in
+:: the script's SORTED table and run again
+pip install -r requirements-maps.txt
+python scripts\extract_map_outlines.py
 
 :: ESO-Hub skill, set and scribing link maps, from ESO-Hub's sitemaps (network access)
 python scripts\generate_esohub_links.py

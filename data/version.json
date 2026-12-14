@@ -1,6 +1,6 @@
 {
   "game_version": "eso.live.12.1",
-  "built": "2026-12-06",
+  "built": "2026-12-14",
   "tables": [
     {
       "name": "Set names (game client)",
@@ -36,6 +36,11 @@
       "name": "Trial and arena art (game client)",
       "file": "data/art/instances/manifest.json",
       "generated": "2026-11-20"
+    },
+    {
+      "name": "Map outlines (game client)",
+      "file": "data/maps/outlines.json",
+      "generated": "2026-12-14"
     },
     {
       "name": "Class passives and masteries (UESP)",

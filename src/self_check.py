@@ -52,13 +52,14 @@ import change_history
 import damage_kinds
 import data_staleness
 import eso_sets
+import map_outlines
 import pen_crit
 import player_build
 import set_text
 
 # The modules whose loaders TABLES calls; forget_loaded() empties their caches
 MODULES = (ability_icons, build_issues, change_history, damage_kinds, data_staleness,
-           eso_sets, pen_crit, player_build, set_text)
+           eso_sets, map_outlines, pen_crit, player_build, set_text)
 
 
 def _counted(table, unit: str) -> str:
@@ -95,6 +96,13 @@ def _instance_art() -> str:
     return _counted(pictures, "instances' art")
 
 
+def _map_outlines() -> str:
+    """The walls of the game's maps (issue #416), by one map: Dreadsail
+    Reef's first boss, spelt as the log might."""
+    points = [point for wall in map_outlines.walls("systres/DSR_boss1_map") for point in wall]
+    return _counted(points, "points on the walls of Dreadsail Reef's first boss")
+
+
 def _data_version() -> str:
     """The game version the bundled data was stamped with."""
     version = data_staleness.bundle_version().get("game_version")
@@ -125,6 +133,7 @@ TABLES = (
     ("data/items/weapon_types.json", lambda: _counted(player_build._bundled_weapon_types(),
                                                       "weapons and shields")),
     ("data/buffs/food_drink.json", lambda: _counted(player_build.food_table(), "food and drink buffs")),
+    ("data/maps/outlines.json", _map_outlines),
     ("data/skills/ability_targets.json", _target_kinds),
     ("data/skills/class_passives.json", lambda: _counted(eso_sets.class_passive_table(), "passives")),
     ("data/skills/weapon_skill_lines.json", lambda: _counted(build_issues._bundled_weapon_skills(),
