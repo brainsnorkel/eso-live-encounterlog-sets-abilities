@@ -2,6 +2,15 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.60.1] - 2026-12-14
+
+### Fixed
+- **A tank who casts nothing in a short fight still reads as a tank** (#287): a player's health, magicka and stamina are read from their casts, so a fight with none showed 0 for all three and guessed the role from their bars, most often a tank as a damage dealer. The fight now has the pools of their last fight in the zone. The build findings that follow from the role are right again too, such as heavy armor on a tank read as a damage dealer
+- **Pen and crit: a player who drops out and comes back during a fight keeps their buffs** (#374): the buffs they gained after they came back were left out, so their `p:` and `cd:` read too low for the rest of that fight. A debuff they cast before and after is now listed once, with its uptime from both
+- **A boss that is several enemies of one name is killed only when all of them are**: the six Shapers of Flesh in Ossein Cage, Dreadsail Reef's Reef Guardians and the Infinite Archive's Tho'at Shards are several boss units, and the app judged the pull by the one that took the most damage. A wipe in which that one had died read as `Kill`. It now reads `Wipe 9.0%`, with what was left of all of them together, and stays in its run of pulls. In the 436 logs checked, 30 pulls of these bosses and of Symphony of Blades read as kills and were not
+- **A kill finished on a boss's later form counts**: Symphony of Blades, Velidreth and Cloudrest's shades leave part way down and come back as a new unit, and a kill could read as `Left` when the group had done more damage to the first one. Nine kills in those logs were missed this way. A wipe on such a boss, Z'Maja and Nahviintaas among them, gave the health of the form that had gone, and now gives that of the one still there
+- **Your earlier pulls of these bosses can be corrected**: press **Settings → Fight history → Build from split logs** once. It reads again the logs that hold your earlier pulls of the Shapers of Flesh, the Reef Guardian, the Tho'at Shards, Symphony of Blades, Velidreth and two of Cloudrest's shades, if they are still in your split folder. Another boss of this kind, or any of these with the game in another language, is corrected once the app has met it again, live or in a log the build reads
+
 ## [0.60.0] - 2026-12-14
 
 ### Added
