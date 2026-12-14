@@ -831,8 +831,8 @@ def view_words(follows: bool, zoom: float, fitted: bool) -> str:
 
 
 def map_words(name: str, walls: bool) -> str:
-    """The map the moment is on: 'Map: Lucent Citadel, its walls drawn'; ''
-    with no name."""
+    """The map the moment is on: 'Map: Lucent Citadel, its walls drawn' with
+    *walls* in view; '' with no name."""
     return f"Map: {name}{', its walls drawn' if walls else ''}" if name else ""
 
 
@@ -1269,7 +1269,7 @@ class PositionsWindow(QDialog):
         self.canvas = PositionsCanvas()
         self.canvas.unit_clicked.connect(self._on_canvas_clicked)
         self.canvas.view_changed.connect(self._on_view_changed)
-        self.canvas.resized.connect(self._mark_view)
+        self.canvas.resized.connect(self._on_resized)
         self.elsewhere_label = _WrapLabel()
         self.elsewhere_label.setWordWrap(True)
         self.elsewhere_label.setTextFormat(Qt.PlainText)
@@ -1694,7 +1694,7 @@ class PositionsWindow(QDialog):
                 fitted, lines = self._boxes.get(frame), map_outlines.walls(texture)
                 place = place_of(texture, fitted, self._follow.usual_side(frame))
                 if surrounds(lines, fitted):
-                    walls = Walls(lines)
+                    walls = Walls(lines, self._follow.follows(frame))
                 if lines:
                     self._places[frame] = (place, walls)
                 # else no walls, or the file could not be read just now: asked
@@ -1788,6 +1788,13 @@ class PositionsWindow(QDialog):
         still, what a reader reads (while playing, the next describing
         frame says it)."""
         self._fill_view_buttons()
+        self._mark_view()
+        if not self._playing and self._scene is not None:
+            self._describe()
+
+    def _on_resized(self) -> None:
+        """The canvas shows more of the map or less: the small map's
+        rectangle, and whether the reader is told of walls."""
         self._mark_view()
         if not self._playing and self._scene is not None:
             self._describe()
@@ -2119,7 +2126,11 @@ class PositionsWindow(QDialog):
                                           [who for who in ticked if who]),
                               view_words(self.follows(), self.canvas.zoom(),
                                          self.canvas.view_is_fitted()),
-                              map_words(self._scene.frame_name, self.canvas.walls() is not None))
+                              map_words(self._scene.frame_name, self._walls_in_view()))
+
+    def _walls_in_view(self) -> bool:
+        walls = self.canvas.walls()
+        return walls is not None and walls.in_view(self.canvas.visible_box())
 
     def _describe(self) -> None:
         """What a reader reads of the canvas and the table, again."""

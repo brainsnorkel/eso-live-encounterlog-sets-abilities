@@ -294,6 +294,7 @@ ZOOM_MIN, ZOOM_MAX = 0.5, 32.0
 ZOOM_STEP = 1.25
 BUTTON_ZOOM = 1.5
 DRAG_SLOP_PX = 4
+BADGE_DOT_PX = 2.5     # the dot where the players of a badge that moved aside stand
 # A trail's widths (positions_trails): the selected unit's from its mark's
 # ring width at its newest to this at its oldest, Every player's thinner;
 # a gap's or a jump's dashes and dots never thinner than GAP_LEAST_PX
@@ -1540,6 +1541,8 @@ class PositionsCanvas(QWidget):
         margin = self.margin()
         selected = self._scene.selected
         k = text_scale()
+        # A cosmetic pen is as wide as it says in the screen's own pixels
+        sharp = self.devicePixelRatioF()
         painter.save()
         painter.setClipRect(QRectF(margin, margin, max(1.0, self.width() - 2 * margin),
                                    max(1.0, self.height() - 2 * margin)))
@@ -1547,7 +1550,7 @@ class PositionsCanvas(QWidget):
         painter.setBrush(Qt.NoBrush)
 
         def pen_of(colour, width, style=None):
-            pen = QPen(colour, width)
+            pen = QPen(colour, width * sharp)
             pen.setCosmetic(True)
             pen.setCapStyle(Qt.RoundCap)
             pen.setJoinStyle(Qt.RoundJoin)
@@ -1844,7 +1847,7 @@ class PositionsCanvas(QWidget):
     def _paint_walls(self, painter, colours, at, singles, piles) -> None:
         """The walls (positions_walls), then the surface and the grid again
         where the marks keep them off."""
-        self._walls.paint(painter, colours, self.dark(), at, self.size())
+        self._walls.paint(painter, colours, self.dark(), at, self.size(), self.devicePixelRatioF())
         painter.save()
         painter.setClipPath(self.wall_gaps(singles, piles))
         painter.fillRect(self.rect(), colours["base"])
@@ -1854,7 +1857,8 @@ class PositionsCanvas(QWidget):
     def wall_gaps(self, singles, piles) -> QPainterPath:
         """Where no wall is drawn: positions_walls.GAP_PX round each mark's
         outer edge, as _paint_unit draws it, its ring, shield arc, nose and
-        arrow with it, and round each badge."""
+        arrow with it, round each badge, and round the dot where the players
+        of a badge that moved aside stand."""
         path = room_walls.gap_path()
         gap, r = scaled_px(room_walls.GAP_PX), self.radius()
         selected = self._scene.selected
@@ -1882,9 +1886,9 @@ class PositionsCanvas(QWidget):
                     reach = body + scaled_px(SELECT_GAP_PX) + 1
                 nose = (body + scaled_px(6), scaled_px(8), scaled_px(4.5))
             elif unit.mark == MARK_ADD:
-                reach = r * ADD_SCALE * 1.5
+                reach = r * ADD_SCALE * 1.5 + scaled_px(1.3)   # its outline
             else:
-                reach = r * 0.75
+                reach = r * 0.75 + scaled_px(1)
             if mine and unit.mark not in (MARK_PLAYER, MARK_BOSS):
                 reach = r + 1
             if item.pinned:
@@ -1898,6 +1902,8 @@ class PositionsCanvas(QWidget):
                                    math.hypot(length / 2, half) + gap)
         for pile in piles:
             path.addRect(pile.rect.adjusted(-gap, -gap, gap, gap))
+            if not pile.rect.contains(pile.centre):
+                room_walls.add_gap(path, pile.centre.x(), pile.centre.y(), BADGE_DOT_PX + gap)
         return path
 
     def _paint_unit(self, painter, colours, item: Placed, r: float, number: QFont, small: QFont,
@@ -1938,7 +1944,7 @@ class PositionsCanvas(QWidget):
             painter.drawLine(pile.centre, edge)
             painter.setPen(Qt.NoPen)
             painter.setBrush(colours["muted"])
-            painter.drawEllipse(pile.centre, 2.5, 2.5)
+            painter.drawEllipse(pile.centre, BADGE_DOT_PX, BADGE_DOT_PX)
         bar_h = max(2, scaled_px(3))
         for member, cell in zip(pile.members, pile.cells):
             unit = member.unit

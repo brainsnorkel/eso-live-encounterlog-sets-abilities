@@ -15,6 +15,10 @@ something misleading in about half of 21 new fights' pictures. So:
    the view's width. The view is the square on the fitted box's longer
    side, not the part of the map the canvas shows, which changes with the
    window. With this rule the judges found one misleading picture in the 21.
+   Half the directions is also what one long wall close by the middle takes
+   up: 36 of the 1,122 views with walls have seven or eight directions in a
+   row without one. Seven of those were looked at. They show a fight beside
+   the wall of a wide room, and none misleads.
    Over the 3,143 views of the boss fights of 20 s or more in the
    maintainer's logs the walls are drawn in 36%: 72% in the Night Market,
    41% in the Infinite Archive, 36% in trials, 34% in dungeons and 23% in
@@ -33,13 +37,14 @@ may then have part of a wall in view, or none: in 69 of the logs the view
 followed in 90 of 1,159 views, the walls are drawn in 53 of those, and there
 the rule does not hold for 39% of the seconds. The other way tried, two thirds
 of the fight's own views, drew 21 of the 90. It left out the Assembly General's
-hall, and Xoryn's had walls in one pull and none in the next.
+hall, and Xoryn's had walls in one pull and none in the next. The canvas's
+description says that walls are drawn only when one is in view (in_view).
 
 How they are drawn. Right after the grid, under everything else, in one
-neutral line of LINE_PX: the ink blended into the surface, more of it in the
-dark theme, where the judges asked for stronger lines. The study's line, 1.5
-pixels at 45%, looked the same as a trail in the dark theme. This one is wider
-than most of a trail and fainter than it. It is blended and not see-through,
+neutral line of LINE_PX, on a scaled display too: the ink blended into the
+surface, more of it in the dark theme, where the judges asked for stronger
+lines. The study's line, 1.5 pixels at 45%, looked the same as a trail in the
+dark theme. This one is wider than most of a trail and fainter than it. It is blended and not see-through,
 so two pieces of a wall that meet do not make a darker dot. The gaps are made
 by painting the surface and the grid again over the marks' places. On the
 study's heaviest fights all this adds 1.3 to 1.6 ms to a frame of playback of
@@ -47,9 +52,12 @@ study's heaviest fights all this adds 1.3 to 1.6 ms to a frame of playback of
 
 Zoomed in, the art's coarse steps turn angular. Once the map is drawn over
 ROUNDED_FROM pixels wide, 3 times its art's 768, the corners are cut twice
-(Chaikin) and turns of over SHARP kept as they are. A wall is cut into
-pieces of PIECE points, so that those out of sight are left out, and each
-piece is made into a path once and kept for the fight, rounded or not.
+(Chaikin) and turns of over SHARP kept as they are. Where the view follows the
+group its scale goes up and down past that as the fight plays, and the lines
+would jump by a pixel or two each time, so there they are always rounded. A
+wall is cut into pieces of PIECE points, so that those out of sight are left
+out, and each piece is made into a path once and kept for the fight, rounded or
+not.
 """
 
 from __future__ import annotations
@@ -134,10 +142,12 @@ def _pieces(walls) -> list:
 
 
 class Walls:
-    """The walls of one map, as the canvas draws them."""
+    """The walls of one map, as the canvas draws them; *follows* where the
+    view follows the group."""
 
-    def __init__(self, walls):
+    def __init__(self, walls, follows: bool = False):
         self.walls = walls
+        self.follows = follows
 
     @cached_property
     def plain(self) -> list:
@@ -147,13 +157,21 @@ class Walls:
     def rounded(self) -> list:
         return _pieces([rounded(wall) for wall in self.walls])
 
-    def paint(self, painter: QPainter, colours: dict, dark: bool, at, size) -> None:
+    def in_view(self, box) -> bool:
+        """Whether any of them is in *box*, a part of the map."""
+        return box is not None and any(_crosses(a, b, box)
+                                       for wall in self.walls for a, b in pairwise(wall))
+
+    def paint(self, painter: QPainter, colours: dict, dark: bool, at, size,
+              sharp: float = 1.0) -> None:
         """Drawn on a canvas of this *size* whose transform is *at*: scale,
-        x origin, y origin."""
+        x origin, y origin. *sharp* is the screen's pixels in one of the
+        canvas's."""
         scale, ox, oy = at
         x0, x1 = -ox / scale, (size.width() - ox) / scale
         y0, y1 = -oy / scale, (size.height() - oy) / scale
-        pen = QPen(line_colour(colours, dark), LINE_PX)
+        # A cosmetic pen is as wide as it says in the screen's own pixels
+        pen = QPen(line_colour(colours, dark), LINE_PX * sharp)
         pen.setCosmetic(True)
         pen.setCapStyle(Qt.RoundCap)
         pen.setJoinStyle(Qt.RoundJoin)
@@ -161,10 +179,25 @@ class Walls:
         painter.setTransform(QTransform(scale, 0, 0, scale, ox, oy), True)
         painter.setPen(pen)
         painter.setBrush(Qt.NoBrush)
-        for a0, a1, b0, b1, path in self.rounded if scale > ROUNDED_FROM else self.plain:
+        for a0, a1, b0, b1, path in (self.rounded if self.follows or scale > ROUNDED_FROM
+                                     else self.plain):
             if a1 >= x0 and a0 <= x1 and b1 >= y0 and b0 <= y1:
                 painter.drawPath(path)
         painter.restore()
+
+
+def _crosses(a, b, box) -> bool:
+    """Whether the line from *a* to *b* has a part in *box*."""
+    first, last = 0.0, 1.0
+    for start, end, low, high in ((a[0], b[0], box[0], box[1]), (a[1], b[1], box[2], box[3])):
+        step = end - start
+        if step == 0:
+            if not low <= start <= high:
+                return False
+            continue
+        one, two = sorted(((low - start) / step, (high - start) / step))
+        first, last = max(first, one), min(last, two)
+    return first <= last
 
 
 def line_colour(colours: dict, dark: bool) -> QColor:

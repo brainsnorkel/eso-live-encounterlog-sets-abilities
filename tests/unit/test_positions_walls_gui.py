@@ -60,6 +60,12 @@ class TestWhenTheyAreDrawn(unittest.TestCase):
         self.assertTrue(surrounds((arc(8),), VIEW))
         self.assertFalse(surrounds((arc(7),), VIEW))
 
+    def test_a_long_wall_close_by_counts_as_round_the_fight(self):
+        """It takes up half the directions, which is what the rule asks."""
+        from gui.positions_walls import surrounds
+        for off, drawn in ((0.02, True), (0.035, True), (0.05, False)):
+            self.assertEqual(surrounds((((0.0, 0.5 + off), (1.0, 0.5 + off)),), VIEW), drawn, off)
+
     def test_not_with_a_tangle(self):
         """Rooms over each other: together up to 8 times the view's side."""
         from gui.positions_walls import surrounds
@@ -168,6 +174,75 @@ class TestOnTheCanvas(WallsTestCase):
             off = min(abs(abs(v - 0.5) - 0.14) for v in place) * scale
             self.assertLess(off, 2.1, place)
 
+    def _painted(self, canvas, sharp, paint):
+        """What *paint* draws on the surface, at *sharp* of the screen's
+        pixels to one of the canvas's: how much of *colour* each pixel has,
+        a row each."""
+        from PySide6.QtGui import QImage, QPainter
+        image = QImage(canvas.size() * sharp, QImage.Format_RGB32)
+        image.setDevicePixelRatio(sharp)
+        image.fill(canvas.colours()["base"])
+        painter = QPainter(image)
+        painter.setRenderHint(QPainter.Antialiasing)
+        with mock.patch.object(canvas, "devicePixelRatioF", lambda: float(sharp)):
+            paint(painter)
+        painter.end()
+        return self._rows(image)
+
+    def _ink(self, rows, colour, base):
+        """How many whole pixels of *colour* these rows hold, its soft
+        edges by their share."""
+        down, up = base.green(), colour.green()
+        return sum((((v >> 8) & 255) - down) / (up - down) for row in rows for v in row)
+
+    def test_the_line_in_both_themes_and_on_a_scaled_display(self):
+        """2 px of the canvas wide, in its theme's strength."""
+        from PySide6.QtGui import QColor, QPalette
+
+        from gui.positions_walls import Walls, line_colour
+        canvas = self._window(t=ON_ARENA).canvas
+        x0, x1, _y0, _y1 = canvas.visible_box()
+        wall = Walls((((x0 * 0.6 + x1 * 0.4, 0.0), (x0 * 0.6 + x1 * 0.4, 1.0)),))
+        canvas.set_walls(wall)
+        for dark, window, surface in ((False, "#f3f3f3", "#ffffff"), (True, "#202020", "#2d2d2d")):
+            palette = QPalette()
+            palette.setColor(QPalette.Window, QColor(window))
+            palette.setColor(QPalette.Base, QColor(surface))
+            canvas.setPalette(palette)
+            self.assertEqual(canvas.dark(), dark)
+            colours = canvas.colours()
+            colour = line_colour(colours, dark)
+            for sharp in (1, 2):
+                # The surface alone, without the grid
+                with mock.patch.object(canvas, "_paint_grid", lambda *_args: None):
+                    rows = self._painted(canvas, sharp, lambda painter, colours=colours:
+                                         canvas._paint_walls(painter, colours, canvas.transform(), [], []))
+                self.assertIn(colour.rgb() & 0xffffff, {v & 0xffffff for v in rows[100]})
+                self.assertAlmostEqual(self._ink(rows[100:101], colour, colours["base"]), 2 * sharp,
+                                       delta=0.1)
+
+    def test_a_trail_is_as_wide_on_a_scaled_display(self):
+        """Walls and trails keep to each other: twice as long and twice as
+        wide at two of the screen's pixels to one."""
+        canvas = self._window(t=DEATH + 1500, unit=TANK).canvas
+        colours = canvas.colours()
+        one, two = (self._ink(self._painted(canvas, sharp, lambda painter:
+                                            canvas._paint_trails(painter, colours)),
+                              colours["ink"], colours["base"]) for sharp in (1, 2))
+        self.assertGreater(one, 20)
+        self.assertAlmostEqual(two / one, 4, delta=0.4)
+
+    def test_a_wall_that_leaves_the_view_is_drawn_to_its_edge(self):
+        """Zoomed in on the middle of one wall of the room."""
+        canvas = self._window(t=ON_ARENA, unit=None).canvas
+        canvas.zoom_by(3)
+        scale, ox, _oy = canvas.transform()
+        canvas.pan_by(canvas.width() * 0.2 - (ox + 0.36 * scale), 0)
+        x0, x1, y0, y1 = canvas.visible_box()
+        self.assertTrue(x0 < 0.36 < x1 < 0.64 and 0.36 < y0 < y1 < 0.64)
+        rows = {y for _x, y in self._wall_pixels(canvas)}
+        self.assertGreater(len(rows), canvas.height() * 0.8)
+
     def test_the_line_stands_out_from_the_grid_and_less_than_a_mark(self):
         from PySide6.QtGui import QColor
 
@@ -261,6 +336,28 @@ class TestOnTheCanvas(WallsTestCase):
         self.assertTrue(any(what[3] for what in seen if what != "pile"))          # one pinned
         self.assertGreaterEqual(len({what[:2] for what in seen if what != "pile"}), 6)
 
+    def test_no_wall_touches_the_dot_of_a_box_that_moved_aside(self):
+        """The dot is where its players stand."""
+        from PySide6.QtCore import QRectF
+
+        from gui.positions_canvas import BADGE_DOT_PX, MARK_PLAYER
+        from gui.positions_walls import Walls
+        window = self._window(t=ON_ARENA, unit=None)
+        canvas, scene = window.canvas, window.scene()
+        canvas.set_scene(scene._replace(units=[
+            each._replace(state=each.state._replace(x=0.5, y=0.5)) for each in scene.units
+            if each.mark == MARK_PLAYER]), window._names)
+        centre = canvas.layout()[1][0].centre
+        near = QRectF(centre.x() - 12, centre.y() - 12, 24, 24)
+        canvas.trail_head_boxes = lambda: [near]   # a trail's end, say
+        (pile,) = canvas.layout()[1]
+        self.assertFalse(pile.rect.contains(pile.centre))
+        canvas.set_walls(Walls(lattice(7 / canvas.transform()[0], canvas.visible_box())))
+        walls = self._wall_pixels(canvas)
+        off = min(math.hypot(x + 0.5 - centre.x(), y + 0.5 - centre.y()) for x, y in walls)
+        self.assertGreater(off, BADGE_DOT_PX + 2)
+        self.assertLess(off, BADGE_DOT_PX + 8)
+
     def _alpha(self, image):
         width, bits = image.width(), memoryview(image.constBits()).cast("I")
         each = image.bytesPerLine() // 4
@@ -351,12 +448,43 @@ class TestInTheWindow(WallsTestCase):
                 self.assertFalse(pw.surrounds(self.walls()[ARENA], window.scene().box))
                 self.assertIsNotNone(window.canvas.walls())
         self.assertEqual(asked.call_count, 1)
+        # Rounded at every scale, which goes up and down as the view moves
+        walls = window.canvas.walls()
+        self.assertLess(window.canvas.transform()[0], pw.ROUNDED_FROM * 2)
+        window.canvas.zoom_by(0.1)
+        window.canvas.grab()
+        self.assertIn("rounded", walls.__dict__)
+        self.assertNotIn("plain", walls.__dict__)
 
     def test_map_outline_turns_them_off_with_the_small_map(self):
         window = self._window(t=ON_ARENA)
         window.outline_action.trigger()
         self.assertIsNone(window.canvas.walls())
         self.assertEqual(self._wall_pixels(window.canvas), set())
+
+    def test_a_paused_picture_is_painted_again_at_the_switch(self):
+        from PySide6.QtCore import QEvent, QObject
+        window = self._window(t=ON_ARENA)
+
+        class Paints(QObject):
+            count = 0
+
+            def eventFilter(self, _watched, event):
+                self.count += event.type() == QEvent.Paint
+                return False
+        paints = Paints()
+        window.canvas.installEventFilter(paints)
+        for _ in range(2):
+            _app.processEvents()
+            before = paints.count
+            window.outline_action.trigger()
+            _app.processEvents()
+            self.assertGreater(paints.count, before)
+        window.canvas.removeEventFilter(paints)
+
+    def test_map_outline_turns_them_on_again(self):
+        window = self._window(t=ON_ARENA)
+        window.outline_action.trigger()
         window.outline_action.trigger()
         self.assertIsNotNone(window.canvas.walls())
 
@@ -370,6 +498,30 @@ class TestInTheWindow(WallsTestCase):
         self.assertTrue(told().endswith("Map: Arena."))
         window.outline_action.trigger()
         self.assertTrue(told().endswith("Map: Arena, its walls drawn."))
+
+    def test_the_reader_is_told_of_walls_in_view_alone(self):
+        """Zoomed in between them there are none; dragged to one there is."""
+        window = self._window(t=ON_ARENA)
+        canvas = window.canvas
+        canvas.zoom_by(8)
+        self.assertEqual(self._wall_pixels(canvas), set())
+        self.assertTrue(canvas.accessibleDescription().endswith("Map: Arena."))
+        scale, ox, _oy = canvas.transform()
+        canvas.pan_by(canvas.width() / 2 - (ox + 0.36 * scale), 0)
+        self.assertNotEqual(self._wall_pixels(canvas), set())
+        self.assertTrue(canvas.accessibleDescription().endswith("Map: Arena, its walls drawn."))
+
+    def test_in_view(self):
+        from gui.positions_walls import Walls
+        box = (0.4, 0.6, 0.4, 0.6)
+        for wall, seen in ((((0.0, 0.5), (1.0, 0.5)), True),    # through it, its ends outside
+                           (((0.3, 0.45), (0.45, 0.3)), False),   # past a corner
+                           (((0.35, 0.5), (0.5, 0.35)), True),    # across that corner
+                           (((0.45, 0.45), (0.46, 0.46)), True),  # inside
+                           (((0.7, 0.0), (0.7, 1.0)), False),
+                           (((0.5, 0.5), (0.5, 0.5)), True)):
+            self.assertEqual(Walls((wall,)).in_view(box), seen, wall)
+        self.assertFalse(Walls((((0.0, 0.5), (1.0, 0.5)),)).in_view(None))
 
     def test_a_map_with_no_name_is_not_told(self):
         from gui.positions_window import map_words
