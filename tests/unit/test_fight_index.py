@@ -687,7 +687,7 @@ class TestTwinKillsReadAgain(unittest.TestCase):
             return real(*log)
 
         with mock.patch.object(fi, "_copy_hash", window_writes):
-            fi._read_twin_kills_again(self.index, fi.split_logs(self.splits))
+            fi._read_doubtful_again(self.index, fi.split_logs(self.splits))
         self.assertEqual(self._twin_line(), corrected)
 
     def test_a_build_stopped_between_a_sessions_splits_reads_them_again(self):
@@ -753,6 +753,171 @@ class TestLinesCompared(unittest.TestCase):
         self.index.add(fi.fight_line(_entry(200.0, boss_dps=450_000)))
         found = fi.comparison(self.index, _entry(300.0))
         self.assertEqual(found["all"], [450_000.0])
+
+
+def _shaper_log(start_ms, last_dies=False, zone='1548,"Ossein Cage"', boss="Shaper of Flesh"):
+    """One Shaper of Flesh dies; the second, at 30%, kills both players, or
+    dies too. *zone*, *boss*: another boss in two units."""
+    dead = _PLAYER.replace("22762/", "0/", 1)
+    lines = [line for line in _log(start_ms).splitlines() if not line.endswith("END_COMBAT")]
+    lines.insert(5, '2500,UNIT_ADDED,71,MONSTER,F,0,125661,T,0,0,"Lord Falgravn","",0,50,160,0,HOSTILE,F')
+    lines.append(f'17000,COMBAT_EVENT,DAMAGE,PHYSICAL,0,500,0,3,12437,1,{_PLAYER},71,{_UP}')
+    if last_dies:
+        lines.append(f'18000,COMBAT_EVENT,DIED_XP,PHYSICAL,0,32,0,4,217348,1,{_PLAYER},71,'
+                     '0/287485,0/0,0/0,0/0,0/0,0,0.6,0.4,2.3')
+    else:
+        lines += [f'18000,COMBAT_EVENT,DIED,PHYSICAL,0,0,0,4,12437,71,{_UP},1,{dead}',
+                  f'18500,COMBAT_EVENT,DIED,PHYSICAL,0,0,0,5,12437,71,{_UP},2,{dead}']
+    lines.append('20000,END_COMBAT')
+    return ("\n".join(lines) + "\n").replace('1196,"Kyne\'s Aegis"', zone).replace(
+        '"Lord Falgravn"', f'"{boss}"')
+
+
+class TestUnitPullsReadAgain(unittest.TestCase):
+    """A wipe at a boss in several units that the app stored as a kill, the
+    unit that took the most damage having died: once a line shows the boss
+    so, the logs of its older lines are read again, once: by the build
+    that read that line's log, or by the next one after the window did.
+    The boss here is none of the list's (SEVERAL_UNITS)."""
+
+    DAY = 86_400_000
+    ZONE_ID, ZONE, BOSS, NAME = "1121", '1121,"Sunspire"', "Nahviintaas", "Sunspire-vet"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        self.splits = root / "splits"
+        self.splits.mkdir()
+        self.index = fi.FightIndex(root / fi.INDEX_NAME)
+        self._split(_log(0), 0, "Kyne's-Aegis-vet")
+        self.older = self._units_split(1)
+        self._build()
+
+    _split = TestTwinKillsReadAgain._split
+    _build = TestTwinKillsReadAgain._build
+
+    def _units_split(self, day, last_dies=False):
+        """A split of that day with a pull of the boss in two units."""
+        return self._split(_shaper_log(day * self.DAY, last_dies, self.ZONE, self.BOSS),
+                           day * self.DAY, self.NAME)
+
+    def _line(self, day=1, zone=None):
+        zone = zone or self.ZONE_ID
+        return next(line for line in self.index.lines.values() if line["zone_id"] == zone
+                    and line["start_s"] > (EPOCH + day * self.DAY) / 1000
+                    and line["start_s"] < (EPOCH + (day + 1) * self.DAY) / 1000)
+
+    def _as_stored_before(self, day=1, zone=None, **facts):
+        """The line as format 1 wrote it: a kill, by the unit that died."""
+        line = {**self._line(day, zone), "outcome": "kill", "health_left": 0.0, "v": 1,
+                "app": "0.60.0", **facts}
+        line.pop("units", None)
+        self.index.add(line)
+
+    def test_the_line_says_how_many_units_the_boss_was(self):
+        line = self._line()
+        self.assertEqual((line["outcome"], line["units"], line["health_left"], line["v"]),
+                         ("wipe", 2, 15.0, 2))
+        self.assertNotIn("units", self._line(0, "1196"))
+
+    def test_the_build_that_learns_the_boss_reads_its_older_log_again(self):
+        self._as_stored_before()
+        # No line shows the boss so yet: the index cannot tell
+        self.assertEqual(self._build(), (0, 0, 0, 0))
+        self.assertEqual(self._line()["outcome"], "kill")
+        self._units_split(2, last_dies=True)
+        # The new log shows them in two units, and the same build goes on
+        # to the older log, its progress saying so
+        steps = []
+        self.index = fi.FightIndex(self.index.path)
+        self.index.load()
+        result = fi.backfill(self.splits, self.index, TestBackfill._analyzer,
+                             progress=lambda label, _done, _total: steps.append(label.rpartition(",")[0]))
+        self.assertEqual((result["logs"], result["fights"]), (2, 2))
+        self.assertEqual(list(dict.fromkeys(steps)),
+                         ["Fight history: log 1 of 1", "Fight history: reading again, log 1 of 1"])
+        self.assertEqual((self._line(2)["outcome"], self._line(2)["units"]), ("kill", 2))
+        self.assertEqual((self._line()["outcome"], self._line()["v"]), ("wipe", 2))
+        self.assertEqual(self._build(), (0, 0, 0, 0))
+
+    def test_a_log_that_will_not_read_is_tried_once_in_a_build(self):
+        self._as_stored_before()
+        self._units_split(2, last_dies=True)
+        self._split(_log(3 * self.DAY), 3 * self.DAY, "Kyne's-Aegis-vet")
+        calls = []
+
+        def make():
+            calls.append(1)
+            if len(calls) == 1:  # the newest, read first
+                raise RuntimeError("an engine error on one odd log")
+            return TestBackfill._analyzer()
+
+        self.index = fi.FightIndex(self.index.path)
+        self.index.load()
+        result = fi.backfill(self.splits, self.index, make)
+        # The boss's new log, then its older one: the log that failed
+        # is left to the next build, not tried again by the second pass
+        self.assertEqual((result["failed"], result["logs"], result["fights"], len(calls)),
+                         (1, 2, 2, 3))
+        self.assertEqual(self._line()["outcome"], "wipe")
+        self.assertEqual(self._build(), (1, 0, 0, 1))
+
+    def test_a_kill_read_as_none_is_read_again_too(self):
+        self.older.write_text(_shaper_log(self.DAY, True, self.ZONE, self.BOSS), encoding="utf-8")
+        self._units_split(2)
+        self._build()
+        self._as_stored_before(outcome="left", health_left=30.0)
+        self.assertEqual(self._build(), (1, 0, 0, 1))
+        self.assertEqual(self._line()["outcome"], "kill")
+        self.assertEqual(self._build(), (0, 0, 0, 0))
+
+    def test_the_older_lines_of_other_bosses_are_left(self):
+        self._units_split(2)
+        self._build()
+        self._as_stored_before(0, "1196")
+        self.assertEqual(self._build(), (0, 0, 0, 0))
+        self.assertEqual(self.index.doubtful_unit_pulls(), [])
+
+    def test_a_line_whose_log_is_gone_is_looked_for_once(self):
+        self._units_split(2)
+        self._build()
+        self._as_stored_before()
+        self.older.unlink()
+        # The log before it is read in its place, and the line kept
+        self.assertEqual(self._build(), (1, 0, 0, 0))
+        self.assertEqual(self._line()["outcome"], "kill")
+        self.assertEqual(self._build(), (0, 0, 0, 0))
+
+
+class TestListedBossReadAgain(unittest.TestCase):
+    """A boss of the list (SEVERAL_UNITS) needs no line to show it in
+    several units: the Shapers of Flesh, whose stored kills were wipes in
+    the maintainer's logs."""
+
+    DAY = TestUnitPullsReadAgain.DAY
+    ZONE_ID, ZONE, BOSS, NAME = "1548", '1548,"Ossein Cage"', "Shaper of Flesh", "Ossein-Cage-vet"
+    setUp = TestUnitPullsReadAgain.setUp
+    _split = TestTwinKillsReadAgain._split
+    _build = TestTwinKillsReadAgain._build
+    _units_split = TestUnitPullsReadAgain._units_split
+    _line = TestUnitPullsReadAgain._line
+    _as_stored_before = TestUnitPullsReadAgain._as_stored_before
+
+    def test_its_older_line_is_read_again_by_the_first_build(self):
+        self._as_stored_before()
+        self.assertEqual(self._build(), (1, 0, 0, 1))
+        self.assertEqual((self._line()["outcome"], self._line()["v"]), ("wipe", 2))
+        self.assertEqual(self._build(), (0, 0, 0, 0))
+
+    def test_the_list_names_a_boss_in_its_zone(self):
+        """A boss of that name in another zone is none of the list's."""
+        self._split(_shaper_log(3 * self.DAY, zone='1196,"Kyne\'s Aegis"'), 3 * self.DAY,
+                    "Kyne's-Aegis-vet")
+        self._build()
+        self._as_stored_before(3, "1196")
+        self.assertEqual(self.index.doubtful_unit_pulls(), [])
+        self.assertEqual(self._build(), (0, 0, 0, 0))
 
 
 if __name__ == "__main__":
