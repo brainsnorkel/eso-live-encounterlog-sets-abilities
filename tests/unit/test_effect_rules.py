@@ -188,22 +188,26 @@ class TestRuleText(unittest.TestCase):
     def test_upgrade_to_7_gives_major_brittle_the_games_own_id(self):
         """Issue #421: a saved Major Brittle line that still follows the one
         id the default had follows the debuff's own instead, and keeps its
-        spacing and the user's own words; a line with other ids or another
-        name, a commented-out one and a current text are left alone."""
+        spacing and the user's own words. So does one that is commented
+        out, which would otherwise come back with the old id. A line with
+        other ids or another name, a note and a current text are left
+        alone."""
         text = ("Minor Brittle = 145975 on boss\n"
                 "Major Brittle = 263825 on boss\n"
                 "  major brittle=263825 boss expected large\n"
                 "Major Brittle = 263825 167681 on boss\n"
                 "Major Brittle = 145977 on boss\n"
                 "MBrittle = 263825 on boss\n"
-                "# Major Brittle = 263825 on boss\n")
+                "# Major Brittle = 263825 on boss\n"
+                "# Major Brittle was 263825 on boss\n")
         upgraded = ("Minor Brittle = 145975 on boss\n"
                     "Major Brittle = 145977 on boss\n"
                     "  major brittle=145977 boss expected large\n"
                     "Major Brittle = 263825 167681 on boss\n"
                     "Major Brittle = 145977 on boss\n"
                     "MBrittle = 263825 on boss\n"
-                    "# Major Brittle = 263825 on boss\n")
+                    "# Major Brittle = 145977 on boss\n"
+                    "# Major Brittle was 263825 on boss\n")
         self.assertEqual(upgrade_rules_text(text, 6), upgraded)
         self.assertEqual(upgrade_rules_text(upgraded, 6), upgraded)
         self.assertEqual(upgrade_rules_text(text, 7), text)
@@ -310,8 +314,8 @@ class TestTracker(unittest.TestCase):
     def test_major_brittle_shows_whoever_gave_it(self):
         """Issue #421: the game writes the debuff under its own id, 145977,
         beside the id of what gave it. The default rule followed a Warden's
-        Tundra's Maw (263825) alone, so a fight with Major Brittle from
-        anything else had no row. The two lines of one cast are one bar, so
+        Tundra's Maw (263825) alone, so a fight with Major Brittle from the
+        Nunatak set (167681) had no row. The two lines of one cast are one bar, so
         the strip's summary counts the cast once."""
         rules = [rule for rule in parse_rules(DEFAULT_RULES)[0] if rule.name == "Major Brittle"]
         for source in ("263825", "167681"):

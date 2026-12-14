@@ -277,9 +277,9 @@ had, and the next Save stores version 6, after which a deletion sticks.
 
 Major Brittle (issue #421): the game writes it under an id of its own,
 145977, whoever gives it, beside the id of what gave it: 263825, a
-Warden's Tundra's Maw, or 167681. The default rule followed 263825 alone
-until tracking version 7, so a fight whose Major Brittle came from
-anything else had no row. The survey for issue #356 (2026-12-14) replayed
+Warden's Tundra's Maw, or 167681, the Nunatak set's. The default rule
+followed 263825 alone until tracking version 7, so a fight whose Major
+Brittle came from the set had no row. The survey for issue #356 (2026-12-14) replayed
 392 logs of 2026, 7,998 fights: 1,372 had Major Brittle under one of the
 three, and 123 of those drew no row, 43 of the 463 veteran trial boss
 fights of 30 s or more among them; 18 more read over 10 points too low.
@@ -296,7 +296,8 @@ The rule follows 145977 alone now, as Minor Brittle's follows 145975:
 A saved Major Brittle line that still names 263825 alone is given 145977 in
 its place, whatever else the user wrote on it: the id was the default's
 choice, and a line made ``expected`` would otherwise read a red 0% with the
-debuff up.
+debuff up. A commented-out one is changed too, since the saved version
+would keep the step from running once the line is switched on again.
 
 The Trial dummy keeps Major Breach on itself from its spawn (its own
 120010, pen_crit's TRIAL_DUMMY_DEBUFFS), and a session begun later never
@@ -717,7 +718,8 @@ def upgrade_rules_text(text: str, version: int) -> str:
     Before version 7: a Major Brittle line whose one id is 263825, the
     default's until then, follows the debuff's own id instead
     (MAJOR_BRITTLE_ID, issue #421), its scope, measure and ``expected``
-    kept; one with any other id is the user's own.
+    kept, a commented-out one included; one with any other id is the
+    user's own.
     The line's own spelling, ids and spacing are kept; any other line is
     left exactly as written, so the upgrade is safe to repeat."""
     out = []
@@ -736,12 +738,22 @@ def upgrade_rules_text(text: str, version: int) -> str:
                     raw = re.sub(r"\s+expected\s+large\b", "", raw, count=1, flags=re.IGNORECASE)
                 if version < 5 and rule == Rule("Crux", frozenset({"184220"}), "self", "stacks"):
                     raw = "# " + raw
-                if version < 7 and name == "major brittle" and rule.ids == {MAJOR_BRITTLE_ID_BEFORE_7}:
-                    raw = re.sub(rf"\b{MAJOR_BRITTLE_ID_BEFORE_7}\b", MAJOR_BRITTLE_ID, raw)
+        if version < 7:
+            raw = _major_brittle_by_its_own_id(raw)
         out.append(raw)
     if version < 6:
         out = _with_defaults_added_in_6(out)
     return "\n".join(out) + ("\n" if (text or "").endswith("\n") else "")
+
+
+def _major_brittle_by_its_own_id(raw: str) -> str:
+    """A rules text's line *raw*, switched off with a # or not, with
+    MAJOR_BRITTLE_ID in place of the default's former id where it is a Major
+    Brittle rule on that id alone (upgrade_rules_text)."""
+    rule, _error = _parse_line(raw.strip().lstrip("#").strip())
+    if rule is None or rule.name.lower() != "major brittle" or rule.ids != {MAJOR_BRITTLE_ID_BEFORE_7}:
+        return raw
+    return re.sub(rf"\b{MAJOR_BRITTLE_ID_BEFORE_7}\b", MAJOR_BRITTLE_ID, raw)
 
 
 def _with_defaults_added_in_6(lines: List[str]) -> List[str]:
