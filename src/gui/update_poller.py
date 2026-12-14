@@ -83,8 +83,9 @@ still holds.
 
 check_now() is About's button. It works with the automatic checks off,
 since a press asks for one check, and starts no schedule. A check under way
-answers it, except one from before a skip, whose result is dropped: then
-another follows. It sends the ETag, as the schedule does, so pressing it
+answers it. When a skip has that check's result dropped, another follows at
+once, whether the press came before the skip or after it: About waits for an
+answer. It sends the ETag, as the schedule does, so pressing it
 again and again costs GitHub's limit nothing while nothing has changed, and
 it keeps to a limit's wait, which a request would only lengthen. (It did
 neither before it had a button.) stop() drops the ETag: it withdraws the
@@ -167,8 +168,8 @@ class UpdatePoller(QObject):
         self._offered_channel = None  # the channel that made the offer
         self._checking = False    # a check's thread is running
         self._outdated = False    # ... and was asked before the last skip
-        self._again = False       # ... and the user has asked for one since
-        self._failed = False      # the last check gave no answer
+        self._asked = False       # ... and the user waits for its answer
+        self._failed_channel = None   # where the last check gave no answer, or None
         self._checked_at = None   # when the last good one did
         self._found = None        # the newer release it named, offered or skipped
         self._found_channel = None    # the channel both are about
@@ -195,8 +196,8 @@ class UpdatePoller(QObject):
         """Begin, or begin again: a full check shortly, then one every interval."""
         self._generation += 1
         self._running = True
-        self._checking = False
-        self._failed = False
+        self._checking = self._asked = False
+        self._failed_channel = None
         self._etag = None
         self._wait_until = 0.0
         if self._download is not None and self._download.channel != self._channel():
@@ -219,7 +220,7 @@ class UpdatePoller(QObject):
         ignored when it reports."""
         self._running = False
         self._generation += 1
-        self._checking = False
+        self._checking = self._asked = False
         self._etag = None
         self._first.stop()
         self._timer.stop()
@@ -251,7 +252,7 @@ class UpdatePoller(QObject):
             in update_check.parse_versions(self.config.get("update.skip_version")))
         return UpdateState(
             channel=channel, automatic=self._running, checking=self._checking,
-            failed=self._failed,
+            failed=self._failed_channel == channel,
             limited_until=self._wait_until if time.time() < self._wait_until else None,
             checked_at=self._checked_at if known else None, found=found, skipped=skipped,
             downloading=self._download.info.version if self._downloading() else None,
@@ -260,10 +261,9 @@ class UpdatePoller(QObject):
     def check_now(self) -> None:
         """A check at once, for the user who asked, also with the automatic
         ones off; none while GitHub's limit holds or a download runs."""
-        if self._checking:
-            self._again = self._outdated
-            return
-        self._check()
+        if not self._checking:
+            self._check()
+        self._asked = self._checking
 
     @Slot()
     def _tick(self):
@@ -275,7 +275,7 @@ class UpdatePoller(QObject):
         if self._downloading() or time.time() < self._wait_until:
             return
         self._checking = True
-        self._outdated = self._again = False
+        self._outdated = False
         args = (self._generation, self.current_version,
                 self.config.get("update.skip_version"), self._etag, self._channel())
         threading.Thread(target=self._run_check, args=args,
@@ -302,11 +302,13 @@ class UpdatePoller(QObject):
         if result.retry_at:
             self._wait_until = min(result.retry_at, time.time() + MAX_WAIT_S)
         if self._outdated:
-            if self._again:
+            if self._asked:
                 self._check()
+                self._asked = self._checking
             self.state_changed.emit()
             return
-        self._failed = bool(result.error)
+        self._asked = False
+        self._failed_channel = channel if result.error else None
         if not result.error:
             self._checked_at = time.time()
             if not result.not_modified:

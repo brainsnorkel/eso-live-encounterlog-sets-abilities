@@ -91,6 +91,11 @@ class TestWords(unittest.TestCase):
         self.assertIn('Last checked on 14 December 2026 at 12:00.',
                       self._says(checked_at=NOON - 24 * 3600, failed=True)[1])
 
+    def test_a_limit_past_midnight_names_the_day(self):
+        self.assertEqual(
+            self._says(failed=True, limited_until=NOON + 12.5 * 3600)[0],
+            'GitHub takes no more checks from this address until 16 December 2026 at 00:30.')
+
     def test_the_details_for_a_bug_report(self):
         from gui.about import details_text
         from gui.update_poller import UpdateState
@@ -218,6 +223,30 @@ class TestUpdateLine(_AboutCase):
             dialog.update_button.click()
             self.assertFalse(dialog.isVisible())
             self.assertEqual(dialog.after.version, '9.9.9')
+
+    def test_enter_presses_the_button_it_is_on(self):
+        dialog = self._dialog()
+        dialog.check_button.setFocus()
+        QTest.keyClick(dialog.check_button, Qt.Key_Return)
+        self.assertEqual(self.requests, 1)
+        self.assertTrue(_pump(lambda: not self.poller.state().checking))
+        self._press_check(dialog, CheckResult(info=_info()))
+        dialog.update_button.setFocus()
+        QTest.keyClick(dialog.update_button, Qt.Key_Return)
+        self.assertEqual(dialog.after.version, '9.9.9')
+
+    def test_a_check_does_not_take_the_link_from_the_keyboard(self):
+        """The schedule's check draws the line again while Tab is on its link."""
+        from gui.about import TO_SETTINGS
+        dialog = self._dialog()
+        dialog.tabs.tabBar().setFocus()
+        while self.app.focusWidget() is not dialog.update_line:
+            QTest.keyClick(self.app.focusWidget(), Qt.Key_Tab)
+        self.poller.check_now()
+        self.assertTrue(_pump(lambda: not self.poller.state().checking))
+        self.assertIn('No newer release', dialog.update_line.text())
+        QTest.keyClick(dialog.update_line, Qt.Key_Return)
+        self.assertEqual(dialog.after, TO_SETTINGS)
 
     def test_a_skipped_release_is_offered_and_said_to_be_skipped(self):
         self.config.set('update.skip_version', '9.9.9')

@@ -156,8 +156,8 @@ def update_headline(state, now: float) -> str:
         return "Checking…"
     if state.limited_until:
         # Up to the minute after, when a check is sure to be let through
-        until = _clock(state.limited_until + 59, now)
-        return f"GitHub takes no more checks from this address until {until.removeprefix('at ')}."
+        until = _clock(state.limited_until + 59, now).removeprefix("at ").removeprefix("on ")
+        return f"GitHub takes no more checks from this address until {until}."
     if state.failed:
         return "Could not check with GitHub."
     if state.found is not None:
@@ -205,7 +205,10 @@ class LinkLabel(QLabel):
     there to the dialog, whose default button closes it (PySide6 6.12.1).
     Here that Tab, or Shift+Tab, goes on to the first link, or the last, and
     Enter with no link chosen does nothing: the focus is also here while
-    Check is greyed, when a second Enter must not close About."""
+    Check is greyed, when a second Enter must not close About.
+
+    setText forgets the link Tab had chosen, so redraw() chooses it again:
+    the update line is drawn anew by every check the schedule makes."""
 
     def __init__(self, text: str = "", external: bool = True):
         super().__init__(text)
@@ -213,6 +216,19 @@ class LinkLabel(QLabel):
         self.setWordWrap(True)
         self.setTextInteractionFlags(Qt.TextBrowserInteraction)
         self.setOpenExternalLinks(external)
+
+    def redraw(self, text: str) -> None:
+        """New text for a label of one link, kept chosen if it was."""
+        if text == self.text():
+            return
+        chosen = (self.hasFocus() and self.hasSelectedText()
+                  and f">{self.selectedText()}</a>" in self.text())
+        self.setText(text)
+        if chosen:
+            # From the start of the new text, which Qt takes over only when
+            # asked about it: until then it would go on from the old link
+            self.setSelection(0, 0)
+            self.focusNextPrevChild(True)
 
     def focusInEvent(self, event) -> None:
         super().focusInEvent(event)
@@ -320,7 +336,6 @@ class AboutDialog(QDialog):
         found = QHBoxLayout(self.found_row)
         found.setContentsMargins(0, 0, 0, 0)
         self.update_button = QPushButton()
-        self.update_button.setAutoDefault(False)
         self.update_button.clicked.connect(self._update)
         found.addWidget(self.update_button)
         self.notes_link = LinkLabel(f"<a href='{NOTES_HREF}'>Release notes</a>", external=False)
@@ -375,7 +390,7 @@ class AboutDialog(QDialog):
         """Draw the poller's state."""
         state, now = self._poller.state(), time.time()
         headline = update_headline(state, now)
-        self.update_line.setText(f"<b>{html.escape(headline)}</b><br>{update_detail(state, now)}")
+        self.update_line.redraw(f"<b>{html.escape(headline)}</b><br>{update_detail(state, now)}")
         self.check_button.setAccessibleDescription(headline)
         self._grey_check(bool(state.checking or state.downloading or state.limited_until))
         self._limit.stop()

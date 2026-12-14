@@ -403,7 +403,7 @@ class TestWhatTheLastCheckFound(unittest.TestCase):
         self.poller.start()
         self.gate.clear()
         self.result = CheckResult(info=_info())
-        self.poller.check_now()
+        self.poller._tick()
         self.poller.skips_changed()
         self.gate.set()
         self.assertTrue(_pump(lambda: self.changes and not self.changes[-1].checking),
@@ -421,6 +421,34 @@ class TestWhatTheLastCheckFound(unittest.TestCase):
         self.gate.set()
         self.assertTrue(_pump(lambda: self.poller.state().checked_at is not None))
         self.assertEqual(len(self.requests), 2)
+
+    def test_a_skip_during_a_check_the_user_asked_for_is_followed_by_one(self):
+        """In About, the notes of the release found before are open while the
+        check runs, and Check is greyed: it cannot be pressed again."""
+        self.poller.start()
+        self.gate.clear()
+        self.poller.check_now()
+        self.assertTrue(_pump(lambda: self.requests))
+        self.poller.skips_changed()
+        self.gate.set()
+        self.assertTrue(_pump(lambda: self.poller.state().checked_at is not None))
+        self.assertEqual(len(self.requests), 2)
+        # The schedule's own waits for its next turn, as before
+        self.gate.clear()
+        self.poller._tick()
+        self.assertTrue(_pump(lambda: len(self.requests) == 3))
+        self.poller.skips_changed()
+        self.gate.set()
+        self.assertTrue(_pump(lambda: not self.poller.state().checking))
+        _pump(lambda: False, timeout=0.2)
+        self.assertEqual(len(self.requests), 3)
+
+    def test_a_failure_is_the_channels_it_was_on(self):
+        self._check(CheckResult(error='timed out'))   # the automatic checks off
+        self.assertTrue(self.poller.state().failed)
+        self.config.set('update.channel', 'beta')
+        self.poller.stop()                            # what a Settings save does
+        self.assertFalse(self.poller.state().failed)
 
     def test_what_one_channel_said_is_not_shown_for_the_other(self):
         self.config.set('update.channel', 'beta')

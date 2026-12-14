@@ -1831,8 +1831,10 @@ class MainWindow(QMainWindow):
                         add_skipped(self.config.get("update.skip_version"), version))
         self.config.save()
         self.update_poller.skips_changed()
+        if self.update_poller.state().downloading == version:
+            # Also one that no button offers, started from About (issue #450)
+            self.update_poller.give_up_download()
         if self._update is not None and self._update.version == version:
-            self.update_poller.give_up_download()  # skipped while it downloads
             self._on_update_gone()
 
     # ---- freshness ----
