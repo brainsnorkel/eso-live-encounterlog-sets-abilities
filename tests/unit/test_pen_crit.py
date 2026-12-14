@@ -369,6 +369,16 @@ class TestFightFields(unittest.TestCase):
         self.assertEqual(players["2"]["crit_hist"], [[0, 1000]])
         self.assertEqual(players["3"]["damage"], 0)
 
+    def test_major_force_ends_with_the_buffs_own_id(self):
+        """Issue #359: the FADED of Aggressive Horn's own id (40225) can be
+        missing, and the buff is written under its shared id as well."""
+        tracker = pen_crit.new_tracker()
+        for ability_id in ("40225", "61747"):
+            tracker.record("GAINED", ability_id, "1", 1, 10000, "group", source_id="3")
+        tracker.record("FADED", "61747", "1", 1, 20000, "group", source_id="3")
+        self.assertEqual([span[:2] for span in pen_crit.rule_spans(tracker, "Major Force", 0, 70000)],
+                         [(10000, 20000)])
+
     def test_crusher_is_valued_by_the_casters_glyph(self):
         tracker = pen_crit.new_tracker()
         tracker.record("GAINED", "17906", "70", 1, 10000, "boss", source_id="2")

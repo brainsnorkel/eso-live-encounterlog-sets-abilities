@@ -367,7 +367,10 @@ DEBUFFS: tuple[tuple[str, tuple[str, ...], int, int], ...] = (
     ("Elemental Catalyst", ("181606",), 0, 15),  # the trial dummy's own three weaknesses
 )
 BUFFS: tuple[tuple[str, tuple[str, ...], int, int], ...] = (
-    ("Major Force", ("61747", "40225", "154830"), 0, 20),
+    # Not its sources' ids too (40225, Aggressive Horn's, and 154830): their
+    # FADED goes missing far more often than the buff's own (issue #359,
+    # effect_rules.SOURCE_IDS)
+    ("Major Force", ("61747",), 0, 20),
     ("Minor Force", ("61746", "68632", "188427", "103712", "103521", "103708"), 0, 10),
     ("Lucent Echoes", ("220015",), 0, 11),
     ("Fated Fortune", ("194875",), 0, 12),

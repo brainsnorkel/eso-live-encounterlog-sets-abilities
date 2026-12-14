@@ -2,6 +2,22 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.60.0] - 2026-12-14
+
+### Added
+- **A bar beside each boss pull's DPS in the fight list** (#375): the group's DPS against the best boss pull under the same header, so a strong pull stands out from a weak one without reading the figures. Only pulls with 30 seconds or more of dps time set the full length, and hovering the DPS or the bar names the pull it is measured against. In a list too narrow for everything, such as the one in the app's default window, the bar takes the length's place; the length is in the time's hover
+
+### Fixed
+- **Major Courage, Major Force and Major Slayer no longer run on after they end** (#359): the game sometimes leaves out the line that ends one of these buffs. It then read as up until the next cast, even through later fights, so a fight could show 100% for a buff nobody had. This corrects the timeline strip, the tracked effects and the possible issue "No Major Courage on the group", which a buff that ran on could hide. In 8,449 real fights, Major Courage read more than 10 points too high in 227 and Major Force in 159
+- **Penetration and crit: Major Force no longer reads too high** (#359): Aggressive Horn's Major Force could count for minutes after it ended, which raised a player's average critical damage. Major Force's uptime there was more than 10 points too high in 359 of those fights
+- **Tracked rules on Major Berserk no longer run on either** (#359): the example rule "Major Berserk on yourself" counts werewolf form now as well. A rule you saved from it earlier can read lower for a werewolf than before. Pick the example again in Settings to count the form
+- **A wipe on twin bosses no longer reads as a kill** (#382): on Count Ryelaz and Zilyesset and on Vashai and S'kinrai, a twin that goes down while the other lives gets up again, and the app took its first death for the kill. Ten of 48 kills of these twins in the logs checked were wipes. Such a pull now reads `Wipe, Zilyesset 27%`, naming a twin that was still up, and stays in its run of pulls instead of ending it. `Kill (Zilyesset)`, and `Kill?` in the fight list, which marked these pulls in 0.58.0 and 0.59.0, are gone: a kill is a kill
+- **Your earlier kills of these twins can be corrected**: press **Settings → Fight history → Build from split logs** once. It reads the logs that hold these kills again, if they are still in your split folder
+- **Don't show this version again skips the version whose notes you are reading** (#395): when a newer release was found while the notes were open, the link skipped the newer one, and you were never told about it
+- **An archive's progress bar comes back when an update's download ends beside it** (#395): the two share the bar, and the end of the download hid it for the rest of the archive
+- **A version you skip stays skipped** (#398): on the Beta channel, skipping a second version brought the first one back, and on either channel a check running at the moment you skipped a version could offer it again straight away
+- **Skipping a beta offers the release below it at the next check** (#398), when that is newer than yours and you have not skipped it too. Until now it appeared only after a restart
+
 ## [0.59.0] - 2026-12-14
 
 ### Added

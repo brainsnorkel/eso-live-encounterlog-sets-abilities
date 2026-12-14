@@ -40,6 +40,14 @@ effect shares whoever gave it (SHARED_IDS). Over 432 logs of 2026:
   cast it names.
 - The two are one bar: a bar is the time a caster's effect was on a receiver,
   under whichever of its ids (_join).
+Major Courage, Major Force and Major Slayer have a source's id beside the
+shared one too (issue #359). Their sources are not drawn, since a source's own
+FADED goes missing as well, but a source's FADED ends its caster's bar as it
+does in the tracked effects: effect_rules.SharedEnds, for both.
+A bar of Major Vulnerability can end early in one order no log has shown: the
+shared id's FADED and UPDATED just before the source's FADED, with a source
+the strip does not follow still up. The UPDATED is taken for the source about
+to fade.
 Of 3,114 fights with Major Berserk, the row's label was over 10 points off the
 sources' own time in 961 as 0.53.0 read it, in 390 as 0.54.0 did, and in none
 this way.
@@ -48,7 +56,16 @@ this way.
 from collections import defaultdict
 from typing import Callable, Dict, List, Optional
 
-from effect_rules import PLAYER_KINDS, Interval, copy_change
+from effect_rules import (
+    PLAYER_KINDS,
+    SAME_MOMENT_MS,
+    SHARED_ID,
+    SOURCE_IDS,
+    STALE_FACTOR,
+    Interval,
+    SharedEnds,
+    copy_change,
+)
 
 # Effect name -> ability IDs observed in live logs. A named buff can be
 # applied by several distinct ability IDs (different sources/sets).
@@ -59,19 +76,16 @@ TRACKED_TIMELINE_EFFECTS: Dict[str, set] = {
     # 61745 is the shared id (SHARED_IDS); the others are sources, each named
     # Major Berserk by the game: 263306 a Dragonknight's cast on the group,
     # 267420 werewolf form, and other casts and sets
-    "Major Berserk": {"61745", "263306", "62195", "267420", "36973",
-                      "150757", "172866", "188408", "219674"},
+    "Major Berserk": {"61745"} | SOURCE_IDS["61745"],
     "Powerful Assault": {"61771"},
     "Major Vulnerability": {"106754", "122389", "167061"},
     # The debuff a taunt puts on the enemy: one id whatever skill taunted
     "Taunt": {"38254"},
 }
 
-# The id the game writes for the effect itself, beside its source's own
+# The id the game writes for the effect itself, beside its source's own, for
+# the effects whose sources are drawn too
 SHARED_IDS = {"Major Berserk": "61745", "Major Vulnerability": "106754"}
-
-# The lines of one cast's start, or of its end, come within this
-SAME_MOMENT_MS = 50
 
 # Adjacent intervals for the same (source, target) closer than this are one
 # logical application (UPDATED refreshes can produce FADED/GAINED flickers).
@@ -107,6 +121,8 @@ class BuffTimelineRecorder:
         }
         # (effect, target_id, ability_id) -> {source_id: [start_ms, kind, cast_id, seen_ms, firm]}
         self._open: Dict[tuple, Dict[str, list]] = {}
+        # For a source that is not drawn, the ends it gives (_source_faded)
+        self._shared_ends = SharedEnds()
         # ability id -> the longest a copy of it has lasted (copy_change)
         self._longest: Dict[str, int] = {}
         # effect -> (source_id, target_id) -> [[start_ms, end_ms], ...] (closed)
@@ -115,6 +131,7 @@ class BuffTimelineRecorder:
     def reset(self) -> None:
         """Drop all state (a new BEGIN_LOG restarts the ms timestamp domain)."""
         self._open.clear()
+        self._shared_ends.clear()
         self._longest.clear()
         self._closed.clear()
 
@@ -128,13 +145,20 @@ class BuffTimelineRecorder:
         every line of a cast (0 under a shared id). An UPDATED with no copy
         open means we attached mid-effect (or missed the GAINED): it opens
         one."""
-        effect = self._id_to_effect.get(str(ability_id))
-        if effect is None:
-            return
+        ability_id = str(ability_id)
+        effect = self._id_to_effect.get(ability_id)
         source_id = str(source_id or "")
-        key = (effect, str(target_id), str(ability_id))
-        shared = key[2] == SHARED_IDS.get(effect)
+        if effect is None:
+            if (ability_id in SHARED_ID and not self._shared_ends.of_earlier_cast(
+                    effect_type, ability_id, source_id, str(target_id), cast_id)
+                    and effect_type == "FADED"):
+                self._source_faded(SHARED_ID[ability_id], source_id, str(target_id), timestamp_ms)
+            return
+        key = (effect, str(target_id), ability_id)
+        shared = ability_id == SHARED_IDS.get(effect)
         copies = self._open.get(key, {})
+        if ability_id in SOURCE_IDS:  # a copy its source ended may be back
+            self._shared_ends.goes_on(key, copies, effect_type, source_id, timestamp_ms)
         if (shared and effect_type == "UPDATED" and source_id not in copies
                 and any(start < timestamp_ms - SAME_MOMENT_MS
                         for start in self._sources_since(effect, key[1]))):
@@ -147,7 +171,8 @@ class BuffTimelineRecorder:
         for caster in ending:
             self._append(effect, copies.pop(caster)[0], timestamp_ms, caster, key[1])
             if not shared:
-                self._end_shared(effect, caster, key[1], timestamp_ms)
+                self._end_shared(effect, caster, key[1], timestamp_ms,
+                                 named=caster == source_id)
         if opening == "refresh":
             copy = copies[source_id]
             copy[2:4] = cast_id, timestamp_ms
@@ -161,6 +186,18 @@ class BuffTimelineRecorder:
         else:
             self._open.pop(key, None)
 
+    def _source_faded(self, shared_id: str, source_id: str, target_id: str,
+                      timestamp_ms: int) -> None:
+        """A source the strip does not draw faded: its caster's copy under
+        the effect's shared id ends with it (SharedEnds)."""
+        key = (self._id_to_effect[shared_id], target_id, shared_id)
+        copies = self._open.get(key, {})
+        copy = self._shared_ends.source_faded(key, copies, source_id, timestamp_ms)
+        if copy is not None:
+            self._append(key[0], copy[0], timestamp_ms, source_id, target_id)
+            if not copies:
+                del self._open[key]
+
     def _sources_since(self, effect: str, target_id: str) -> List[int]:
         """When each copy of *effect* open on the unit under a source's own
         id began."""
@@ -169,19 +206,25 @@ class BuffTimelineRecorder:
                 for copy in self._open.get((effect, target_id, ability_id), {}).values()]
 
     def _end_shared(self, effect: str, source_id: str, target_id: str,
-                    timestamp_ms: int) -> None:
-        """A source's copy ended: its caster's copy under the effect's shared
-        id ends too, and the two are one bar (_join). It stays if the shared
-        id was refreshed at this moment and no source is up to account for
-        that. Should its own FADED follow (82 times in 432 logs, all Major
+                    timestamp_ms: int, named: bool) -> None:
+        """A source's copy ended: its caster's copy under the effect's
+        shared id ends too, and the two are one bar (_join). It stays if the
+        shared id was refreshed at this moment, its own start being none,
+        and no source is up to account for that. It also
+        stays if the FADED did not name its caster (*named*) and it is
+        neither loose nor stale itself, as copy_change has it. Should
+        its own FADED follow (82 times in 432 logs, all Major
         Berserk), it names a caster with no copy, which ends every shared
         copy on the unit (copy_change): none was open then, and one opened by
         a source keeps the source's."""
         key = (effect, target_id, SHARED_IDS.get(effect))
         copies = self._open.get(key, {})
         copy = copies.get(source_id)
-        if copy is None or (timestamp_ms - copy[3] <= SAME_MOMENT_MS
+        if copy is None or (timestamp_ms - copy[3] <= SAME_MOMENT_MS < timestamp_ms - copy[0]
                             and not self._sources_since(effect, target_id)):
+            return
+        stale_ms = STALE_FACTOR * self._longest.get(key[2], 0)
+        if not named and copy[4] and not 0 < stale_ms < timestamp_ms - copy[3]:
             return
         self._append(effect, copies.pop(source_id)[0], timestamp_ms, source_id, target_id)
         if not copies:
@@ -193,6 +236,7 @@ class BuffTimelineRecorder:
         for key in [key for key in self._open if key[1] == unit_id]:
             for caster, copy in self._open.pop(key).items():
                 self._append(key[0], copy[0], timestamp_ms, caster, unit_id)
+        self._shared_ends.forget_unit(unit_id)
 
     def zone_changed(self, timestamp_ms: int) -> None:
         """Unit ids are handed out afresh: copies on anything but a player
@@ -204,6 +248,7 @@ class BuffTimelineRecorder:
                 self._append(key[0], copies.pop(caster)[0], timestamp_ms, caster, key[1])
             if not copies:
                 del self._open[key]
+        self._shared_ends.zone_changed(lambda copy: copy[1] in PLAYER_KINDS)
 
     def player_died(self, unit_id: str) -> None:
         """A player died: the copies on them turn loose
@@ -213,6 +258,7 @@ class BuffTimelineRecorder:
             if key[1] == unit_id:
                 for copy in copies.values():
                     copy[-1] = False
+        self._shared_ends.player_died(unit_id)
 
     def _append(self, effect: str, start: int, end: int,
                 source_id: str, target_id: str) -> None:
