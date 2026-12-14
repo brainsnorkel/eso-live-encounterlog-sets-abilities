@@ -53,7 +53,7 @@ beside their label, but took every unit that had the effect. Of the fights in
 which a boss was hit, an add had the taunt too in 1,733 of 2,286 and Major
 Vulnerability in 1,029 of 1,588. In the veteran trial fights of 30 s or more
 the taunt's row read 95% of the time the group was hitting a boss, where the
-bosses had it for 89% and each of them, as the rule measures it, for 85%;
+bosses had it for 89% and each of them, as the rule measures it, for 86%;
 Major Vulnerability's read 46% for 43%. So in a fight with a boss the two are
 read on the bosses alone (BOSS_EFFECTS), and a fight in which only adds had
 the effect has no such bars.

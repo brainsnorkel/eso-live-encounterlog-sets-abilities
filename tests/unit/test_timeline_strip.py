@@ -840,19 +840,22 @@ class TestTrackedRows(unittest.TestCase):
         self.strip.set_timeline(timeline, [self.TAUNT, renamed], window=self.WINDOW)
         for row in ("Taunt", "Held"):
             html = self.strip.summary_html(row)
-            self.assertIn("Each boss over the time the group was hitting it, averaged: 50%", html)
+            self.assertIn("Each boss over the time the group was hitting it, added up: 50%", html)
             self.assertIn("On any boss, as in the tables below: 100% of the 30s the group was hitting one", html)
             self.assertIn("100% of the whole 1m; the faded time does not count", html)
         # The bosses' times together are the whole fight
         self.strip.set_timeline(timeline, [self.TAUNT], window=[[0, 60_000]])
         html = self.strip.summary_html("Taunt")
-        self.assertIn("averaged: 50%", html)
+        self.assertIn("added up: 50%", html)
         self.assertIn("On any boss, as in the tables below: 100% of 1m", html)
-        # One boss: the figure is the same either way, and said once
-        self.strip.set_timeline(timeline, [dict(self.TAUNT, uptime_pct=100.0)], window=self.WINDOW)
-        html = self.strip.summary_html("Taunt")
-        self.assertIn("Up 100% of the 30s the group was hitting the boss", html)
-        self.assertNotIn("averaged", html)
+        # One boss: the figure is the same either way, and said once. The
+        # second in which the boss dies can make a point between them
+        for pct in (100.0, 99.0):
+            self.strip.set_timeline(timeline, [dict(self.TAUNT, uptime_pct=pct)], window=self.WINDOW)
+            html = self.strip.summary_html("Taunt")
+            self.assertIn(f"<b>Taunt {pct:.0f}%</b> (boss)<br>Up {pct:.0f}% of the 30s the group was hitting the boss<br>",
+                          html)
+            self.assertNotIn("added up", html)
 
     def test_an_effect_up_only_while_the_boss_was_away_is_not_missing(self):
         away = dict(self.BREACH, text="Breach:0%", uptime_pct=0.0, fight_pct=8.3,

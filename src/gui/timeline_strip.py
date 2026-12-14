@@ -745,18 +745,23 @@ class TimelineStrip(QWidget):
         scope = info.get("scope", "")
         head = [f"<b>{escape(self._full_label(effect, info))}</b>"
                 + (f" ({escape(scope)})" if scope else "")]
-        if info.get("each") and summary["uptime_pct"] != info["uptime_pct"]:
-            # The row's figure is the mean over the bosses, each over its own
-            # time, which the casters and receivers below are not read over
-            head.append(f"Each boss over the time the group was hitting it, averaged: {info['uptime_pct']}%")
-            head.append(f"On any boss, as in the tables below: {summary['uptime_pct']}% of "
+        up = summary["uptime_pct"]
+        if info.get("each") and abs(up - info["uptime_pct"]) <= 1:
+            # One boss, or as good as one: the second in which it died can
+            # make a point, and the label has said the rule's figure
+            up = info["uptime_pct"]
+        if info.get("each") and up != info["uptime_pct"]:
+            # The row's figure adds up the bosses, each over its own time,
+            # which the casters and receivers below are not read over
+            head.append(f"Each boss over the time the group was hitting it, added up: {info['uptime_pct']}%")
+            head.append(f"On any boss, as in the tables below: {up}% of "
                         + (f"the {_fmt_tick(counted_ms)} the group was hitting one" if window
                            else _fmt_tick(duration)))
         elif window:
-            head.append(f"Up {summary['uptime_pct']}% of the {_fmt_tick(counted_ms)} the group was "
+            head.append(f"Up {up}% of the {_fmt_tick(counted_ms)} the group was "
                         f"hitting the boss" + (", on any unit" if len(summary["targets"]) > 1 else ""))
         else:
-            head.append(f"Up {summary['uptime_pct']}% of {_fmt_tick(duration)} on any unit")
+            head.append(f"Up {up}% of {_fmt_tick(duration)} on any unit")
         if window:
             head.append(f"{uptime_pct(intervals, duration)}% of the whole {_fmt_tick(duration)}; "
                         f"the faded time does not count")

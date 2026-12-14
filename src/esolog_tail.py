@@ -111,8 +111,8 @@ BLIP_MS = 1000
 # matched to its bar slot by the icon the two share (mark_taunt_slots). The
 # debuff's spans on each enemy give the uptime line's Taunt item through the
 # default rule ``Taunt = 38254 on boss each`` (effect_rules): each boss's
-# taunted share of its time in the fight, averaged over the bosses, the
-# pack's mobs in a fight without a boss. Checked on 1,361 taunts in twelve
+# time under a taunt out of the time the group was hitting it, the
+# pack's mobs out of their time in a fight without a boss. Checked on 1,361 taunts in twelve
 # logs of October 2026.
 TAUNTED = "TAUNTED"
 CAST_MEMORY = 4096  # casts remembered by tracking id; a taunt follows its cast within ms

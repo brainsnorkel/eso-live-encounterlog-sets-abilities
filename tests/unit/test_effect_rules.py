@@ -719,12 +719,21 @@ class TestTheTimeTheGroupHitTheBoss(unittest.TestCase):
         self.assertEqual((taunt["uptime_pct"], taunt["fight_pct"]), (50.0, 96.7))
         self.assertEqual((breach["uptime_pct"], breach["fight_pct"]), (25.0, 2.5))
 
-    def test_a_boss_held_but_never_hit_is_measured_over_its_time_there(self):
+    def test_each_boss_weighs_by_the_time_the_group_was_hitting_it(self):
+        """Cloudrest: a Z'Maja who is there for 11 s, is hit once and cannot
+        be taunted was half the figure of the one fought for minutes. A boss
+        nobody hit has no time that counts."""
         t = _tracker("Taunt = 38254 on boss each\n")
-        t.record("GAINED", "38254", "70", "1", 0, "boss")
-        t.record("GAINED", "38254", "71", "1", 45000, "boss")
-        [taunt] = t.snapshot(0, 60000, units={"70": ("boss", None, None)}, hits={"70": self._hits((0, 19))})
-        self.assertEqual(taunt["uptime_pct"], 62.5)  # all of its 20 s, and 15 of 60 s
+        t.record("GAINED", "38254", "71", "1", 11000, "boss")
+        t.record("GAINED", "38254", "72", "1", 45000, "boss")
+        units = {"70": ("boss", None, 11000), "71": ("boss", 11000, None), "72": ("boss", None, None)}
+        hits = {"70": self._hits((2, 2)), "71": self._hits((11, 59))}
+        [taunt] = t.snapshot(0, 60000, units=units, hits=hits)
+        self.assertEqual(taunt["uptime_pct"], 98.0)  # 49 s of the 49 and the 1
+        self.assertEqual(taunt["fight_pct"], 41.7)  # over the fight each counts alike: 0, 100 and 25%
+        # Nobody hit any of them: the whole fight, as ever
+        [taunt] = t.snapshot(0, 60000, units=units)
+        self.assertEqual((taunt["uptime_pct"], "fight_pct" in taunt), (41.7, False))
 
 
 class TestUnitsThatGo(unittest.TestCase):

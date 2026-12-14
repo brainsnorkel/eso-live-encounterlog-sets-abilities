@@ -342,7 +342,8 @@ class TestFightsWithoutABoss(unittest.TestCase):
             _effect(10000, 'GAINED', TAUNT, _player(1), _unit(70)),  # 70 taunted throughout
         ), rules="Taunt = 38254 on boss each\nAny boss = 38254 on boss\n")
         items = _items(analyzer.fight_history.fights[0])
-        self.assertEqual(items["Taunt"]["text"], "Taunt:50%")
+        # The second boss is hit in one second of the fight, the first in 20
+        self.assertEqual((items["Taunt"]["text"], items["Taunt"]["fight_pct"]), ("Taunt:95%", 50.0))
         self.assertEqual(items["Any boss"]["text"], "Any boss:100%")
 
 
