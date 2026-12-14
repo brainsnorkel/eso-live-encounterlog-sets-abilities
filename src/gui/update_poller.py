@@ -73,7 +73,7 @@ offline or rate limited must not be left one click from the beta they
 opted out of.
 
 state() says all this at any moment, for About (issue #450), and
-state_changed that it is worth asking again. Up to 0.64.0 an update button
+state_changed that it is worth asking again. Up to 0.64.1 an update button
 that was not there could mean that nothing was newer, that the checks
 failed (said nowhere), that they were off, or that the version had been
 skipped. What the last good check found and when it was are kept through a

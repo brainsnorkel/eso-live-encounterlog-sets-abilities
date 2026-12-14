@@ -2,7 +2,7 @@
 The About dialog: the version, whether a newer one exists, where to get
 help, and the credits the app owes.
 
-Design (issues #450 and #451, 2026-12-15). Up to 0.64.0 About was one
+Design (issues #450 and #451, 2026-12-15). Up to 0.64.1 About was one
 message box whose text each feature had added to: 433 words and 12 links,
 with eighteen table dates between the version and the credits. Measured in
 the windows11 style at 100% text it was 500 x 900, which was also its
