@@ -2,6 +2,15 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.62.0] - 2026-12-14
+
+### Added
+- **A small map in the Fight replay window** (#417): under the table, the walls of the whole dungeon, trial or arena, with a purple rectangle where the fight is. It changes with the map in a fight that crosses several, gives way when the table needs the room, and is not drawn where the fight fills most of the place. **Show** → **Map outline** turns it off for good
+- **The room's walls in the Fight replay window** (#418): where the walls surround the fight, the picture draws them as thin grey lines under the marks, so you see who stood by which wall. That is about one boss fight in three; the others keep the plain grid. **Show** → **Map outline** turns them off together with the small map
+
+### Fixed
+- **Trails in the Fight replay window keep their width on a scaled display** (#418): with Windows' display scaling at 150% or 200% they were drawn a third or a half thinner than at 100%
+
 ## [0.61.0] - 2026-12-14
 
 ### Added
