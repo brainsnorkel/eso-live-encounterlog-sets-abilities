@@ -5442,7 +5442,8 @@ class ESOLogAnalyzer(ListenerMixin):
                 damage.target_buckets, player_buckets, self._resolve_timeline_name,
                 gear_of, zone, self._dummy_seen or bool(permanent),
                 always_on={uid: own["gives"] for uid, own in own_rows.items() if own.get("gives")},
-                permanent_debuffs=permanent, game_version=self.game_version)
+                permanent_debuffs=permanent, game_version=self.game_version,
+                record_of=enc.record_id)
         except Exception:  # a figure must never cost the fight entry
             return
         entry.pen_crit = group

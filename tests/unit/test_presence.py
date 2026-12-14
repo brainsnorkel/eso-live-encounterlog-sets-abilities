@@ -47,6 +47,11 @@ def _info(ts, unit_id):
     return f"{ts},PLAYER_INFO,{unit_id},[45549],[1],[],[{ABILITY}],[{ABILITY}]"
 
 
+def _effect(ts, change, ability_id, unit_id, target=None):
+    """*ability_id* from a player on themself, or on *target*'s state."""
+    return f"{ts},EFFECT_CHANGED,{change},1,900,{ability_id},{_state(unit_id)},{target or '*'}"
+
+
 def _fight(start, end, units, body):
     return ([f"{start},BEGIN_COMBAT"] + [_info(start + 1, u) for u in units]
             + body + [f"{end},END_COMBAT"])
@@ -158,6 +163,56 @@ class TestComingBack(unittest.TestCase):
             + _fight(40000, 60000, (1, 5), [_hit(41000, 5, 60000)]))
         self.assertEqual([p['unit_id'] for p in fights[1].players], ['5', '1'])
         self.assertEqual(fights[1].players[0]['front_bar'], ['Damage Ability'])
+
+    EXPLOITATION, FORCE, BREACH = 62320, 61747, 61743
+    # Player 2 hits, drops, and is back as unit 5 before they hit again
+    BEFORE, GONE, AFTER = _hit(11000, 2, 50000), [_removed(12000, 2), _added(14000, 5)], _hit(21000, 5, 70000)
+
+    def _pen_crit(self, body, unit_id='2'):
+        fight = _run(_fight(10000, 30000, (1, 2), body))[0]
+        return next(p for p in fight.players if p['unit_id'] == unit_id)['pen_crit'], fight.pen_crit
+
+    def test_a_buff_gained_on_the_new_unit_id_counts_for_the_player(self):
+        """Issue #374: their damage is credited from both unit ids, and was
+        weighed with no buff after the return."""
+        own, _fight_wide = self._pen_crit([
+            self.BEFORE, *self.GONE, _effect(15000, "GAINED", self.EXPLOITATION, 5),
+            _effect(15000, "GAINED", self.FORCE, 5), self.AFTER])
+        self.assertEqual(own['pen_hist'], [[0, 0.0, 50000], [2974, 0.0, 70000]])
+        self.assertEqual(own['crit_hist'], [[0, 50000], [20, 70000]])
+        self.assertEqual([(buff['name'], buff['uptime_pct']) for buff in own['buffs']],
+                         [('Major Force', 75), ('Exploitation', 75)])
+        self.assertEqual([(source['name'], source['damage_pct']) for source in own['sources']],
+                         [('Major Force', 58), ('Exploitation', 58)])
+
+    def test_a_buff_on_both_unit_ids_is_one_row(self):
+        own, _fight_wide = self._pen_crit([
+            _effect(10500, "GAINED", self.EXPLOITATION, 2), self.BEFORE, *self.GONE,
+            _effect(15000, "GAINED", self.EXPLOITATION, 5), self.AFTER])
+        # 10.5 to 12 s, when unit 2 was removed, and 15 to 30 s
+        self.assertEqual([(buff['name'], buff['uptime_pct']) for buff in own['buffs']],
+                         [('Exploitation', 82)])
+        self.assertEqual([hist[0] for hist in own['pen_hist']], [2974])
+
+    def test_a_debuffs_caster_on_both_unit_ids_is_listed_once(self):
+        _own, fight_wide = self._pen_crit([
+            _effect(10500, "GAINED", self.BREACH, 2, _boss(9000000)), self.BEFORE,
+            _effect(11500, "FADED", self.BREACH, 2, _boss(9000000)), *self.GONE,
+            _effect(15000, "GAINED", self.BREACH, 5, _boss(9000000)), self.AFTER,
+            _effect(25000, "FADED", self.BREACH, 5, _boss(9000000))])
+        [breach] = [row for row in fight_wide['debuffs'] if row['name'] == "Major Breach"]
+        self.assertEqual([(caster['name'], caster['pct']) for caster in breach['casters']],
+                         [('@templar', 55)])
+
+    def test_a_monster_on_the_old_unit_id_shares_no_buff(self):
+        """The player's old id handed to a monster, and the id they are back
+        on is their own: each keeps what is on it."""
+        body = [self.BEFORE, *self.GONE,
+                '14500,UNIT_ADDED,2,MONSTER,F,0,8000,F,0,0,"Betty Netch","",0,50,0,0,HOSTILE,F',
+                _effect(15000, "GAINED", self.EXPLOITATION, 5),
+                _effect(15000, "GAINED", self.FORCE, 2), self.AFTER]
+        own, _fight_wide = self._pen_crit(body)
+        self.assertEqual([buff['name'] for buff in own['buffs']], ['Exploitation'])
 
     def test_another_character_is_a_new_row_listed_before_its_build(self):
         fights = _run(

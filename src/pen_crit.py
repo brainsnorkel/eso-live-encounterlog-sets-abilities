@@ -811,7 +811,8 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
                  kind_of: Callable[[str], str] | None = None,
                  always_on: dict[str, dict[str, str]] | None = None,
                  permanent_debuffs: dict[str, list[str]] | None = None,
-                 game_version: str = "") -> tuple[dict, dict[str, dict]]:
+                 game_version: str = "",
+                 record_of: Callable[[str], str] | None = None) -> tuple[dict, dict[str, dict]]:
     """The fight's group-provided penetration and critical damage.
 
     *units* is the engine's fight_units(); *group_target_buckets* the group's
@@ -827,7 +828,11 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
     TRIAL_DUMMY_DEBUFFS), credited at 100% whether or not the session saw
     them applied; *game_version* the log's own ("eso.live.12.1"), for the
     buffs whose ids were another buff's before (BUFF_SINCE), '' reading as
-    today's game. Returns the entry's dict ('on': 'boss' or 'enemies',
+    today's game; *record_of* the unit id a player's figures are kept
+    under, for any they had in the fight (CombatEncounter.record_id): the
+    tracker keeps a buff under the id on its line, and a player who came
+    back on a new one has their damage from both (issue #374).
+    Returns the entry's dict ('on': 'boss' or 'enemies',
     'kind', 'cap' (the target's armour, target_armour), 'instanced',
     'dummy', 'debuffs' rows with uptime and casters, 'pen_hist'
     [[penetration, status effects, damage], ...], 'crit_hist' [[crit %,
@@ -860,8 +865,11 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
         index = index_of.get(name)
         if index is None:
             return []
-        return [span for span in tracker.spans_in(index, start_ms, end_ms)
-                if want_targets is None or span[3] in want_targets]
+        spans = tracker.spans_in(index, start_ms, end_ms)
+        if record_of is not None:
+            spans = [(start, end, stacks, record_of(target), kind, record_of(source))
+                     for start, end, stacks, target, kind, source in spans]
+        return [span for span in spans if want_targets is None or span[3] in want_targets]
 
     # Each armour debuff's weighted value and its names per second on every
     # hostile hit (the Armour row reads any of them), the crit debuffs and
