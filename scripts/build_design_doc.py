@@ -281,6 +281,12 @@ TOPICS = [
         "src/gui/positions_ticks.py",
         "src/gui/main_window.py:MainWindow.show_moment",
     ]),
+    ("The walls of the game's maps", [
+        "src/map_outlines.py",
+        "scripts/extract_map_outlines.py",
+        "scripts/map_tracer/__init__.py",
+        "scripts/map_tracer/parchment.py",
+    ]),
     ("Before the first fight: the archive line and recent activity", [
         "src/recent_activity.py",
         "src/gui/activity_render.py",

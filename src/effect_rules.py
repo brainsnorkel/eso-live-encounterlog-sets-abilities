@@ -275,6 +275,30 @@ theirs (upgrade_rules_text). A Catalyst line the user deleted since 0.13.3
 comes back once: a saved text cannot tell a deleted line from one it never
 had, and the next Save stores version 6, after which a deletion sticks.
 
+Major Brittle (issue #421): the game writes it under an id of its own,
+145977, whoever gives it, beside the id of what gave it: 263825, a
+Warden's Tundra's Maw, or 167681, the Nunatak set's. The default rule
+followed 263825 alone until tracking version 7, so a fight whose Major
+Brittle came from the set had no row. The survey for issue #356 (2026-12-14) replayed
+392 logs of 2026, 7,998 fights: 1,372 had Major Brittle under one of the
+three, and 123 of those drew no row, 43 of the 463 veteran trial boss
+fights of 30 s or more among them; 18 more read over 10 points too low.
+The rule follows 145977 alone now, as Minor Brittle's follows 145975:
+- It was up in all 1,372 fights, and the two sources beside it raised the
+  figure by more than a point in one, by 1.1.
+- Its lines are whole. Of its 43,860 GAINED in 436 split logs each named its
+  caster, and all but one came with a source's within 50 ms. Two found the
+  caster's last copy still open, so it does not run on as Major Courage's
+  and Major Force's own ids did (issue #359).
+- A source's id beside it would draw each cast twice: the hover would name
+  it on two lines, and the summary count two spans (as issue #358 found for
+  Major Berserk).
+A saved Major Brittle line that still names 263825 alone is given 145977 in
+its place, whatever else the user wrote on it: the id was the default's
+choice, and a line made ``expected`` would otherwise read a red 0% with the
+debuff up. A commented-out one is changed too, since the saved version
+would keep the step from running once the line is switched on again.
+
 The Trial dummy keeps Major Breach on itself from its spawn (its own
 120010, pen_crit's TRIAL_DUMMY_DEBUFFS), and a session begun later never
 sees it applied, so a group parse there would read a red 0% while the
@@ -436,6 +460,11 @@ MAJOR_BREACH_RULE = ("Major Breach  = 61743 117818 62775 40254 48946 62485 36980
                      " on boss expected small large")
 CATALYST_RULE = "Elemental Catalyst = 142610 142652 142653 on boss"
 ADDED_IN_6 = (MAJOR_BREACH_RULE, CATALYST_RULE)
+
+# Major Brittle's id, the game's own for the debuff whoever gives it (issue
+# #421), and the one source's id the default rule had before tracking version 7
+MAJOR_BRITTLE_ID = "145977"
+MAJOR_BRITTLE_ID_BEFORE_7 = "263825"
 BOSS_DEBUFFS_COMMENT = "# Boss debuffs; in a fight without a boss they measure the pack instead"
 
 # The rules a fresh install starts with: the uptime line's own items, then
@@ -456,7 +485,7 @@ DEFAULT_RULES = (
     "Touch of Z'en = 126597 on boss dots\n"
     "Morag Tong    = 34384 on boss\n"
     "Minor Brittle = 145975 on boss\n"
-    "Major Brittle = 263825 on boss\n"
+    "Major Brittle = " + MAJOR_BRITTLE_ID + " on boss\n"
     + CATALYST_RULE + "\n"
     "Alkosh        = 76667 on boss\n"
     "# Your own Crux, for an Arcanist: take the # off to track it\n"
@@ -510,8 +539,8 @@ EXAMPLE_RULES = [
      "Uptime of Minor Brittle (critical damage taken up)",
      "Minor Brittle = 145975 on boss"),
     ("Major Brittle on the boss",
-     "Uptime of Major Brittle",
-     "Major Brittle = 263825 on boss"),
+     "Uptime of Major Brittle (critical damage taken up), from any skill or set that applies it",
+     "Major Brittle = " + MAJOR_BRITTLE_ID + " on boss"),
     ("Elemental Catalyst on the boss",
      ("Uptime of any of the set's three weaknesses, Flame, Frost and Shock "
       "(critical damage taken up 5% each)"),
@@ -686,6 +715,11 @@ def upgrade_rules_text(text: str, version: int) -> str:
     included, right after the default
     text's boss-debuff comment when it has that line and at its end
     otherwise; a text with no rule tracks nothing on purpose and gets none.
+    Before version 7: a Major Brittle line whose one id is 263825, the
+    default's until then, follows the debuff's own id instead
+    (MAJOR_BRITTLE_ID, issue #421), its scope, measure and ``expected``
+    kept, a commented-out one included; one with any other id is the
+    user's own.
     The line's own spelling, ids and spacing are kept; any other line is
     left exactly as written, so the upgrade is safe to repeat."""
     out = []
@@ -704,10 +738,22 @@ def upgrade_rules_text(text: str, version: int) -> str:
                     raw = re.sub(r"\s+expected\s+large\b", "", raw, count=1, flags=re.IGNORECASE)
                 if version < 5 and rule == Rule("Crux", frozenset({"184220"}), "self", "stacks"):
                     raw = "# " + raw
+        if version < 7:
+            raw = _major_brittle_by_its_own_id(raw)
         out.append(raw)
     if version < 6:
         out = _with_defaults_added_in_6(out)
     return "\n".join(out) + ("\n" if (text or "").endswith("\n") else "")
+
+
+def _major_brittle_by_its_own_id(raw: str) -> str:
+    """A rules text's line *raw*, switched off with a # or not, with
+    MAJOR_BRITTLE_ID in place of the default's former id where it is a Major
+    Brittle rule on that id alone (upgrade_rules_text)."""
+    rule, _error = _parse_line(raw.strip().lstrip("#").strip())
+    if rule is None or rule.name.lower() != "major brittle" or rule.ids != {MAJOR_BRITTLE_ID_BEFORE_7}:
+        return raw
+    return re.sub(rf"\b{MAJOR_BRITTLE_ID_BEFORE_7}\b", MAJOR_BRITTLE_ID, raw)
 
 
 def _with_defaults_added_in_6(lines: List[str]) -> List[str]:
