@@ -119,7 +119,11 @@ it. The mark itself is untouched, since its number is the key to the table.
 The icon is under everything but the grid and nothing keeps off it, so no
 label or badge moves for it, and a click finds it after every mark. At 20 px
 instead of 16 the faces competed with the marks, and one lying between two
-players read as the wrong one's more easily. A piled player's badge has none:
+players read as the wrong one's more easily. So 16 is the size until the
+reader picks a bigger one in Show (ICON_SIZES, #465), which grows the icon
+alone, away from its mark and kept whole at the canvas's sides. Nine in ten of
+the addon's pictures are 32 px square, so past twice the size at 100% text
+they are drawn larger than they are and look soft. A piled player's badge has none:
 a second row made it half as tall again. Icons move only while the fight
 plays, on the frames that play it.
 
@@ -232,6 +236,10 @@ MARK_PET = "pet"              # a player's pet: a small hollow dot
 MARK_COMPANION = "companion"  # a small 'C'
 MARK_OTHER = "other"          # a unit neither hostile nor a player's: a grey '+'
 MARK_UNKNOWN = "unknown"      # a unit the log never announced: a grey '+'
+# The two sides, of which Show can draw the trails alone (#465); a unit the log
+# never announced, or one neither hostile nor a player's, is of neither
+FRIENDLY_MARKS = frozenset((MARK_PLAYER, MARK_LOOSE, MARK_PET, MARK_COMPANION))
+ENEMY_MARKS = frozenset((MARK_BOSS, MARK_ADD))
 # The marks the Show menu turns on and off, and which start on
 SHOWN_BY_DEFAULT = {MARK_ADD: True, MARK_PET: False, MARK_COMPANION: False,
                     MARK_UNKNOWN: False, MARK_OTHER: False}
@@ -276,6 +284,7 @@ NOSE_HALF_PX = 3.2
 SELECT_GAP_PX = 9      # the selection ring's radius past the body
 ICON_GAP_PX = 11       # the player's icon's nearest edge past the body: clear of that ring
 ICON_RADII = 2         # its side, in the body's radii: as wide as the body
+ICON_SIZES = (100, 150, 200, 300)   # Show's sizes of it (#465), % of that; the first the default
 NUMBER_SCALE = 0.78    # the number's size against the application font
 BOSS_SCALE = 1.55      # a boss's hexagon against a player's body
 ADD_SCALE = 0.52
@@ -1100,6 +1109,7 @@ class PositionsCanvas(QWidget):
         self._shade = None
         self._walls = None         # positions_walls.Walls of the moment's map (#418)
         self._moving = False       # whether the players' icons move: while the fight plays
+        self._icon_size = ICON_SIZES[0]   # the players' icons', one of ICON_SIZES
         self._overlay = None       # the view's buttons, in the bottom right corner
         self.setFocusPolicy(Qt.NoFocus)
         # Every paint fills the whole canvas first, so the window, the
@@ -1124,6 +1134,12 @@ class PositionsCanvas(QWidget):
         frames paint them (see the module)."""
         self._moving = bool(on)
 
+    def set_icon_size(self, size: int) -> None:
+        """The players' icons' size on the picture, one of ICON_SIZES."""
+        if size != self._icon_size:
+            self._icon_size = size
+            self.update()
+
     def set_message(self, text: str) -> None:
         """Words in place of the moment ('Reading the fight's lines…')."""
         self._scene = None
@@ -1133,7 +1149,7 @@ class PositionsCanvas(QWidget):
     def set_trails(self, trail_set, length: int, whose: str, fight_start: int) -> None:
         """The trails to draw (positions_trails): *trail_set* of the fight
         read (None for none), *length* one of TRAIL_LENGTHS, *whose*
-        WHOSE_SELECTED or WHOSE_EVERY, *fight_start* where a whole-fight
+        one of its WHOSE_ values, *fight_start* where a whole-fight
         trail starts (ms since BEGIN_LOG). Drawn at the next paint."""
         if trail_set is not self._trails:
             self._keys = ({} if trail_set is None else
@@ -1465,23 +1481,35 @@ class PositionsCanvas(QWidget):
     def trail_units(self) -> list:
         """The drawn units with a trail at the moment, in drawing order:
         every numbered player under Every player, then the ticked units
-        (#302), then the selected one, on top; [] with trails off or none
+        (#302), then the selected one, on top; with one side alone (#465)
+        every numbered player or every enemy, and of the ticked and the
+        selected only those of that side; [] with trails off or none
         set."""
         scene = self._scene
         length, whose, _start = self._trail
         if scene is None or self._trails is None or length == trails.TRAIL_OFF:
             return []
+        side = {trails.WHOSE_FRIENDLY: FRIENDLY_MARKS, trails.WHOSE_ENEMIES: ENEMY_MARKS}.get(whose)
+        every = {trails.WHOSE_EVERY: (MARK_PLAYER,), trails.WHOSE_FRIENDLY: (MARK_PLAYER,),
+                 trails.WHOSE_ENEMIES: ENEMY_MARKS}.get(whose, ())
         out, ticked, chosen = [], [], None
         for unit in scene.units:
-            if unit.where != DRAWN or unit.state is None:
+            if unit.where != DRAWN or unit.state is None or (side is not None and unit.mark not in side):
                 continue
             if unit.key == scene.selected:
                 chosen = unit
             elif unit.key in self._followed:
                 ticked.append(unit)
-            elif whose == trails.WHOSE_EVERY and unit.mark == MARK_PLAYER:
+            elif unit.mark in every:
                 out.append(unit)
         return out + ticked + ([chosen] if chosen is not None else [])
+
+    def trail_widest(self, unit) -> float:
+        """The width of *unit*'s trail at its mark, at 100% text: thin for
+        one of many (Every player's, an enemy side's adds)."""
+        alone = (unit.mark == MARK_BOSS or unit.key in self._followed
+                 or (self._scene is not None and unit.key == self._scene.selected))
+        return TRAIL_WIDEST_PX if alone else TRAIL_EVERY_WIDEST_PX
 
     def trail_strokes(self) -> list:
         """(unit, positions_trails.Stroke) for each of trail_units with a
@@ -1545,8 +1573,8 @@ class PositionsCanvas(QWidget):
 
     def _paint_trails(self, painter, colours) -> None:
         """The trails (positions_trails): opaque, tapered, clipped to where
-        the marks may stand, Every player's in the muted ink, a ticked
-        unit's in its colour (#302), the selected unit's in ink unless it
+        the marks may stand, Every player's and the enemies' in the muted
+        ink, a ticked unit's in its colour (#302), the selected unit's in ink unless it
         is ticked, on top. A double stroke is the trail drawn again down
         its middle in the canvas's colour, where it is a solid line; a
         gap's dashes and its oldest, thinnest band stay one line (see
@@ -1584,7 +1612,7 @@ class PositionsCanvas(QWidget):
             follow = self._followed.get(unit.key)
             colour = follow.colour if follow is not None else colours["ink" if mine else "muted"]
             double = follow is not None and follow.double
-            widest = (TRAIL_WIDEST_PX if mine or follow is not None else TRAIL_EVERY_WIDEST_PX) * k
+            widest = self.trail_widest(unit) * k
             drawn, lines = [], []
             for (style, band), path in sorted(stroke.paths.items(), key=lambda kv: kv[0][1]):
                 width = trails.width_of(band, widest, TRAIL_THINNEST_PX * k)
@@ -1647,16 +1675,18 @@ class PositionsCanvas(QWidget):
         if singles is None:
             singles = self.layout()[0]
         r = self.radius()
-        side, gap = ICON_RADII * r, r + scaled_px(ICON_GAP_PX)
+        side, gap = round(ICON_RADII * r * self._icon_size / 100), r + scaled_px(ICON_GAP_PX)
         out = []
         for item in singles:
             if item.unit.mark != MARK_PLAYER:
                 continue
-            face = player_icons.face(item.unit.name, self._names, round(side), self.dark(),
+            face = player_icons.face(item.unit.name, self._names, side, self.dark(),
                                      muted=item.unit.look in (DEAD, LOST))
             if face is None:
                 continue
-            x, y = item.point.x() - side / 2, item.point.y() - gap - side
+            # A mark's margin is less than half a big icon
+            x = max(0.0, min(item.point.x() - side / 2, self.width() - side))
+            y = item.point.y() - gap - side
             if y < 0:
                 y = item.point.y() + gap
             out.append((item, face, QRectF(round(x), round(y), side, side)))

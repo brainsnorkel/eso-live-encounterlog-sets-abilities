@@ -19,8 +19,8 @@ other units each one toggle away in Show, no casts yet; #232 added
 playback (below).
 
 Trails and the view (#246, #241). The trail's length (Off, 10 s, 30 s,
-the whole fight so far) and whose (the selected unit, every player) are a
-part of Show, what the canvas draws, each item naming the trail (a menu
+the whole fight so far) and whose (the selected unit, every player, or one
+side alone: #465) are a part of Show, what the canvas draws, each item naming the trail (a menu
 section's heading is not drawn in Windows' styles): a Trail button of its
 own and the view's three buttons took 464 px the controls' row does not have at 200%
 text (it was within 150 px of a 1280 px screen there, in the tests' wide
@@ -94,6 +94,12 @@ the fight, when its states come to that map, and gives it the canvas's view
 at every frame. Show's Map turns it off and on; unlike Show's other
 choices it is saved, by the main window (outline_changed), since a reader
 who wants none wants none the next day either.
+
+The players' icons' size (#465) is Show's other saved choice
+(icon_size_changed), for the same reason: how well a reader sees them is the
+same the next day. It is the picture's alone. It is a menu of its own within
+Show, which is long enough, and is off while no icon is shown: with no
+LibCustomIcons, with Settings' icons off or in high contrast.
 
 What it draws comes from two places. The fight entry gives the numbers,
 the roles and the deaths: a player's number is the place of their row in
@@ -307,6 +313,7 @@ from gui.positions_canvas import (
     EMPTY_ROSTER,
     FIT_KINDS,
     HIDDEN,
+    ICON_SIZES,
     LEFT,
     LOST,
     MARK_ADD,
@@ -370,7 +377,16 @@ SHOW_TIPS = {MARK_ADD: "Hostile units other than the bosses",
 TRAIL_ITEMS = ((trails.TRAIL_OFF, "No trail"), (10_000, "Trail: last 10 s"),
                (30_000, "Trail: last 30 s"), (trails.TRAIL_WHOLE, "Trail: whole fight so far"))
 WHOSE_ITEMS = ((trails.WHOSE_SELECTED, "Trail of the selected unit"),
-               (trails.WHOSE_EVERY, "Trails of every player"))
+               (trails.WHOSE_EVERY, "Trails of every player"),
+               (trails.WHOSE_FRIENDLY, "Friendly trails only"),
+               (trails.WHOSE_ENEMIES, "Enemy trails only"))
+WHOSE_TIPS = {trails.WHOSE_FRIENDLY: "Every player's trail and no enemy's, not a ticked or selected one's either",
+              trails.WHOSE_ENEMIES: "Every boss's and add's trail and no player's, not a ticked or "
+                                    "selected one's either"}
+# The players' own icons' sizes on the picture (#465)
+ICON_MENU = "Player icon size"
+ICON_MENU_TIP = "The size of players' custom icons on the picture"
+ICON_ITEMS = tuple((size, "Normal" if size == 100 else f"{size / 100:g} times") for size in ICON_SIZES)
 # Show's grey map (#438) and walls (#418) under the marks and small map (#417)
 OUTLINE_ITEM = "Map"
 OUTLINE_TIP = ("The map of the place under the marks, in grey with its walls, and a small map of "
@@ -750,7 +766,9 @@ def trail_words(scene, length: int, whose: str, moved: bool = True, ticked=()) -
     drawn, other than the selected one, as who_of gives them. Their trails
     come first, 'Trails: 1's, Lord Falgravn's and 3's last 10 s'; under
     Every player they are the ones 'in colour'; when the selected unit
-    has no trail, the reason follows theirs; and with trails off they
+    has no trail, the reason follows theirs; one side alone (#465) says
+    so, 'Enemy trails only: every enemy's last 10 s, Lord Falgravn's
+    strongest', whatever else is selected; and with trails off they
     still have their names, 'Named on the picture: 1 and Lord Falgravn'."""
     ticked = list(dict.fromkeys(ticked))
     if length == trails.TRAIL_OFF:
@@ -759,7 +777,7 @@ def trail_words(scene, length: int, whose: str, moved: bool = True, ticked=()) -
     ticked = [f"{who}'s" for who in ticked]
     if not ticked:
         return plain
-    if whose == trails.WHOSE_EVERY:
+    if whose != trails.WHOSE_SELECTED:
         return f"{plain}, {listed(ticked)} in colour"
     words = length_words(length)
     if plain.startswith("Trail: "):
@@ -772,25 +790,39 @@ def trail_words(scene, length: int, whose: str, moved: bool = True, ticked=()) -
 NO_SELECTION = "No trail: no unit selected"
 
 
+# One side's trails alone (#465): the words before them, the marks drawn one
+# and all, whose they are, and what is said with none of them on the picture
+_SIDES = {trails.WHOSE_FRIENDLY: ("Friendly trails only", (MARK_PLAYER,), "every player's",
+                                  "no player is on the picture"),
+          trails.WHOSE_ENEMIES: ("Enemy trails only", (MARK_BOSS, MARK_ADD), "every enemy's",
+                                 "no enemy is on the picture")}
+
+
+def _whose(unit) -> str:
+    """The selected unit's trail's owner, never a player's name."""
+    if unit.mark == MARK_PLAYER:
+        return f"{unit.number}'s"
+    return f"{unit.name}'s" if unit.mark == MARK_BOSS and unit.name else "the selected unit's"
+
+
 def _trail_words(scene, length: int, whose: str, moved: bool = True) -> str:
     """trail_words with no unit ticked."""
     if length == trails.TRAIL_OFF:
         return ""
     unit = next((u for u in scene.units if u.key == scene.selected), None) if scene.selected else None
+    if whose in _SIDES:
+        title, marks, every, none = _SIDES[whose]
+        if not any(u.mark in marks and u.where == DRAWN for u in scene.units):
+            return f"{title}: {none}"
+        mine = moved and unit is not None and unit.mark in marks and unit.where == DRAWN
+        return f"{title}: {every} {length_words(length)}" + (f", {_whose(unit)} strongest" if mine else "")
     if unit is not None and unit.where != DRAWN:
         # Selected but not on the picture (another map, gone, not yet, left
         # out by Show): no trail of it is drawn
         if whose == trails.WHOSE_EVERY:
             return f"Trails: every player's {length_words(length)}"
         return "No trail: the selected unit is not drawn"
-    if unit is None:
-        who = None
-    elif unit.mark == MARK_PLAYER:
-        who = f"{unit.number}'s"
-    elif unit.mark == MARK_BOSS and unit.name:
-        who = f"{unit.name}'s"
-    else:
-        who = "the selected unit's"
+    who = _whose(unit) if unit is not None else None
     if whose == trails.WHOSE_EVERY:
         return (f"Trails: every player's {length_words(length)}"
                 + (f", {who} strongest" if who and moved else ""))
@@ -807,10 +839,12 @@ def _trail_words(scene, length: int, whose: str, moved: bool = True) -> str:
 
 def trail_words_short(length: int, whose: str) -> str:
     """Show's trail choice in words, for its hover: 'the selected
-    unit's last 10 s', 'every player's whole fight so far', 'off'."""
+    unit's last 10 s', 'every player's whole fight so far', 'enemies only,
+    last 10 s', 'off'."""
     if length == trails.TRAIL_OFF:
         return "off"
-    who = "every player's" if whose == trails.WHOSE_EVERY else "the selected unit's"
+    who = {trails.WHOSE_EVERY: "every player's", trails.WHOSE_FRIENDLY: "friendly only,",
+           trails.WHOSE_ENEMIES: "enemies only,"}.get(whose, "the selected unit's")
     return f"{who} {length_words(length)}"
 
 
@@ -1191,6 +1225,9 @@ class PositionsWindow(QDialog):
     ticks_changed = Signal(object)
     # Show's Map, at the reader's click: the main window saves it (#417)
     outline_changed = Signal(bool)
+    # Show's Player icon size, at the reader's click, as the settings keep
+    # it (one of ICON_SIZES): the main window saves it (#465)
+    icon_size_changed = Signal(int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1355,6 +1392,19 @@ class PositionsWindow(QDialog):
         self.outline_action.setChecked(True)
         self.outline_action.setToolTip(OUTLINE_TIP)
         self.outline_action.triggered.connect(self._on_outline)
+        self.icon_menu = self.show_menu.addMenu(ICON_MENU)
+        self.icon_menu.menuAction().setToolTip(ICON_MENU_TIP)
+        self._icon_size = ICON_SIZES[0]
+        self._icon_actions, self._icon_sizes = {}, QActionGroup(self)
+        for size, words in ICON_ITEMS:
+            action = self.icon_menu.addAction(words)
+            action.setCheckable(True)
+            action.setChecked(size == self._icon_size)
+            action.setData(size)
+            self._icon_sizes.addAction(action)
+            self._icon_actions[size] = action
+        self._icon_sizes.triggered.connect(self._on_icon_size)
+        self.show_menu.aboutToShow.connect(self._fill_icon_menu)
         # The trail (#246), items of Show: what the canvas draws (each names
         # the trail: TRAIL_ITEMS). Each choice's value in its action's data,
         # read by one bound method per group: no lambda on a child (see the
@@ -1375,6 +1425,8 @@ class PositionsWindow(QDialog):
             action.setCheckable(True)
             action.setChecked(whose == self._trail_whose)
             action.setData(whose)
+            if whose in WHOSE_TIPS:
+                action.setToolTip(WHOSE_TIPS[whose])
             self._owners.addAction(action)
             self._whose_actions[whose] = action
         self._lengths.triggered.connect(self._on_length_picked)
@@ -1639,7 +1691,7 @@ class PositionsWindow(QDialog):
 
     def set_trail(self, length: int | None = None, whose: str | None = None) -> None:
         """The trail drawn: *length* one of positions_trails.TRAIL_LENGTHS,
-        *whose* WHOSE_SELECTED or WHOSE_EVERY; None keeps what is set.
+        *whose* one of its WHOSE_ values; None keeps what is set.
         Playing plays on: no moment moves."""
         if length is not None and length in self._trail_actions:
             self._trail_length = length
@@ -1662,6 +1714,28 @@ class PositionsWindow(QDialog):
         words = trail_words_short(self._trail_length, self._trail_whose)
         self.show_button.setToolTip(SHOW_TIP.format(words))
         self.show_button.setAccessibleDescription(f"Trail: {words}")
+
+    # ---- the players' icons' size (#465) ----
+
+    def icon_size(self) -> int:
+        """The icons' size on the picture, one of ICON_SIZES."""
+        return self._icon_size
+
+    def set_icon_size(self, size) -> None:
+        """The size as the settings have it (the main window's, at the
+        window's making), the normal one for what is none of ICON_SIZES;
+        nothing is told back."""
+        known = type(size) is int and size in ICON_SIZES
+        self._icon_size = size if known else ICON_SIZES[0]
+        self._icon_actions[self._icon_size].setChecked(True)
+        self.canvas.set_icon_size(self._icon_size)
+
+    def _on_icon_size(self, action) -> None:
+        self.set_icon_size(action.data())
+        self.icon_size_changed.emit(self._icon_size)
+
+    def _fill_icon_menu(self) -> None:
+        self.icon_menu.menuAction().setEnabled(player_icons.enabled())
 
     # ---- the grey map (#438), the walls (#418) and the small map (#417) ----
 

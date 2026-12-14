@@ -497,9 +497,10 @@ class TestTheMoment(PositionsTestCase):
         # whose; then the ticks' one item (#302)
         self.assertEqual([a.text() for a in window.show_menu.actions() if not a.isSeparator()],
                          ["Adds", "Pets", "Companions", "Unannounced units", "Other units",
-                          "Map", "No trail", "Trail: last 10 s", "Trail: last 30 s",
+                          "Map", "Player icon size", "No trail", "Trail: last 10 s", "Trail: last 30 s",
                           "Trail: whole fight so far", "Trail of the selected unit",
-                          "Trails of every player", "Untick everyone here"])
+                          "Trails of every player", "Friendly trails only",
+                          "Enemy trails only", "Untick everyone here"])
         for mark in (MARK_PET, MARK_UNKNOWN, MARK_OTHER):
             window.set_shown(mark, True)
         window.set_shown(MARK_ADD, False)
