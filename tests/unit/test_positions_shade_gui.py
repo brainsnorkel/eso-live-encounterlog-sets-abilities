@@ -240,7 +240,16 @@ class TestOnTheCanvas(ShadeTestCase):
             painter = QPainter(image)
             with mock.patch.object(canvas, "trail_strokes", lambda: strokes):
                 canvas._paint_trails(painter, canvas.colours())
+                self.assertFalse(painter.testRenderHint(QPainter.Antialiasing), "as it was")
+                painter.setRenderHint(QPainter.Antialiasing)
+                smooth = QImage(image)
+                again = QPainter(smooth)
+                again.setRenderHint(QPainter.Antialiasing)
+                canvas._paint_trails(again, canvas.colours())
+                again.end()
             painter.end()
+            # The trails themselves are drawn smooth: in more than their own colour
+            self.assertGreater(len({v for row in self._rows(smooth) for v in row}), 8)
             return self._rows(image)
 
         def column(rows, y, x=200):

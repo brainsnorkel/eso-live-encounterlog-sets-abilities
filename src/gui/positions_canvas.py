@@ -303,7 +303,10 @@ BADGE_DOT_PX = 2.5     # the dot where the players of a badge that moved aside s
 TRAIL_WIDEST_PX, TRAIL_THINNEST_PX = RING_WIDTH_PX, 1.0
 TRAIL_EVERY_WIDEST_PX = 1.5
 GAP_LEAST_PX = 1.5
-EDGE_PX = 1.0         # of the bare surface beside a ticked unit's trail on a grey map
+# The bare surface beside a ticked unit's trail on a grey map, each side. It is
+# drawn without antialiasing and with plain joins, which at one pixel of a pale
+# tone does not show: along 1,400 points that takes 1 ms, smooth and round 6
+EDGE_PX = 1.0
 TRAIL_DASHES = {trails.DASHED: [3.0, 2.5], trails.DOTTED: [0.01, 2.4]}  # in pen widths
 # The selected trail's newest end that labels and badges keep off, in radii
 TRAIL_HEAD_RADII = 3.0
@@ -1572,6 +1575,9 @@ class PositionsCanvas(QWidget):
             pen.setJoinStyle(Qt.RoundJoin)
             if style in TRAIL_DASHES:   # as long under an edge as without it
                 pen.setDashPattern([part * width / (width + edge) for part in TRAIL_DASHES[style]])
+            elif edge:
+                pen.setCapStyle(Qt.FlatCap)
+                pen.setJoinStyle(Qt.BevelJoin)
             return pen
         for unit, stroke in strokes:
             mine = unit.key == selected
@@ -1593,9 +1599,12 @@ class PositionsCanvas(QWidget):
                     drawn.append((width, path))
                 lines.append((width, style, path))
             if self._shade is not None and follow is not None:
+                smooth = painter.testRenderHint(QPainter.Antialiasing)
+                painter.setRenderHint(QPainter.Antialiasing, False)
                 for width, style, path in lines:
                     painter.setPen(pen_of(colours["base"], width, style, 2 * EDGE_PX * k))
                     painter.drawPath(path)
+                painter.setRenderHint(QPainter.Antialiasing, smooth)
             for width, style, path in lines:
                 painter.setPen(pen_of(colour, width, style))
                 painter.drawPath(path)
