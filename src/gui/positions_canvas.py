@@ -49,7 +49,9 @@ another frame, or far off its map (fight_reread.on_map), is not drawn: the
 line under the canvas and the table say "not on this map". A drawn unit
 outside the view is pinned to the canvas's edge, with a small arrow
 towards where it stands, and a unit that would be under the view's
-buttons is pinned just above them the same way. There is no map art, scale or height (#148 stays parked).
+buttons is pinned just above them the same way. There is no scale or height.
+The walls of the room are drawn under the marks where they surround the
+fight (#418; positions_walls has the rules); else there is the grid alone.
 
 The reader's view (#241). The wheel zooms at the pointer, a drag on no
 mark pans (a press that moves under DRAG_SLOP_PX is a click), a
@@ -207,6 +209,7 @@ from fight_locator import BOSS, COMPANION, ENEMY, GROUP, OTHER, PET, PLAYER, SEL
 from fight_reread import on_map
 from gui import player_icons
 from gui import positions_trails as trails
+from gui import positions_walls as room_walls
 from gui.death_render import _THEMES as _RECAP_THEMES
 from gui.fight_render import _theme as _pane_theme
 from gui.name_mask import NO_MASK, mask_image, stand_in
@@ -292,6 +295,7 @@ ZOOM_MIN, ZOOM_MAX = 0.5, 32.0
 ZOOM_STEP = 1.25
 BUTTON_ZOOM = 1.5
 DRAG_SLOP_PX = 4
+BADGE_DOT_PX = 2.5     # the dot where the players of a badge that moved aside stand
 # A trail's widths (positions_trails): the selected unit's from its mark's
 # ring width at its newest to this at its oldest, Every player's thinner;
 # a gap's or a jump's dashes and dots never thinner than GAP_LEAST_PX
@@ -1072,6 +1076,7 @@ class PositionsCanvas(QWidget):
 
     unit_clicked = Signal(str)
     view_changed = Signal()
+    resized = Signal()   # the canvas shows another part of the map at the same view
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1087,6 +1092,7 @@ class PositionsCanvas(QWidget):
         self._keys: dict = {}      # unit key -> track, for the trails' TrailSet
         self._strokes = (None, [])  # (what they were worked out for, trail_strokes)
         self._followed: dict = {}  # unit key -> positions_ticks.Follow: the ticked units (#302)
+        self._walls = None         # positions_walls.Walls of the moment's map (#418)
         self._moving = False       # whether the players' icons move: while the fight plays
         self._overlay = None       # the view's buttons, in the bottom right corner
         self.setFocusPolicy(Qt.NoFocus)
@@ -1140,6 +1146,16 @@ class PositionsCanvas(QWidget):
             self._followed = followed
             self.update()
 
+    def set_walls(self, walls) -> None:
+        """The walls drawn under the marks (positions_walls.Walls), None for
+        the grid alone."""
+        if walls is not self._walls:
+            self._walls = walls
+            self.update()
+
+    def walls(self):
+        return self._walls
+
     def followed(self) -> dict:
         return dict(self._followed)
 
@@ -1170,6 +1186,7 @@ class PositionsCanvas(QWidget):
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._place_overlay()
+        self.resized.emit()
 
     # ---- the reader's view (#241) ----
 
@@ -1238,6 +1255,15 @@ class PositionsCanvas(QWidget):
         cx, cy = (x0 + x1) / 2 + self._shift[0], (y0 + y1) / 2 + self._shift[1]
         half_w, half_h = (x1 - x0) / 2 / self._zoom, (y1 - y0) / 2 / self._zoom
         return (cx - half_w, cx + half_w, cy - half_h, cy + half_h)
+
+    def visible_box(self):
+        """The part of the map the whole canvas shows, its margins with it
+        (x0, x1, y0, y1); None without a box."""
+        at = self.transform()
+        if at is None:
+            return None
+        scale, ox, oy = at
+        return (-ox / scale, (self.width() - ox) / scale, -oy / scale, (self.height() - oy) / scale)
 
     def scene(self) -> Scene | None:
         return self._scene
@@ -1516,6 +1542,8 @@ class PositionsCanvas(QWidget):
         margin = self.margin()
         selected = self._scene.selected
         k = text_scale()
+        # A cosmetic pen is as wide as it says in the screen's own pixels
+        sharp = self.devicePixelRatioF()
         painter.save()
         painter.setClipRect(QRectF(margin, margin, max(1.0, self.width() - 2 * margin),
                                    max(1.0, self.height() - 2 * margin)))
@@ -1523,7 +1551,7 @@ class PositionsCanvas(QWidget):
         painter.setBrush(Qt.NoBrush)
 
         def pen_of(colour, width, style=None):
-            pen = QPen(colour, width)
+            pen = QPen(colour, width * sharp)
             pen.setCosmetic(True)
             pen.setCapStyle(Qt.RoundCap)
             pen.setJoinStyle(Qt.RoundJoin)
@@ -1735,8 +1763,10 @@ class PositionsCanvas(QWidget):
         if at is not None:
             self._paint_grid(painter, colours, *at)
         singles, piles = self.layout()
-        # The players' icons under everything but the grid: they are never
-        # what the picture is read by
+        if at is not None and self._walls is not None:
+            self._paint_walls(painter, colours, at, singles, piles)
+        # The players' icons under everything but the grid and the walls:
+        # they are never what the picture is read by
         self._paint_icons(painter, singles)
         # Over the grid, under the notes, the labels, the badges and the marks
         self._paint_trails(painter, colours)
@@ -1815,6 +1845,68 @@ class PositionsCanvas(QWidget):
             painter.fillRect(QRectF(0, oy + y * scale, self.width(), 1), grid)
             y += step
 
+    def _paint_walls(self, painter, colours, at, singles, piles) -> None:
+        """The walls (positions_walls), then the surface and the grid again
+        where the marks keep them off."""
+        self._walls.paint(painter, colours, self.dark(), at, self.size(), self.devicePixelRatioF())
+        painter.save()
+        painter.setClipPath(self.wall_gaps(singles, piles))
+        painter.fillRect(self.rect(), colours["base"])
+        self._paint_grid(painter, colours, *at)
+        painter.restore()
+
+    def wall_gaps(self, singles, piles) -> QPainterPath:
+        """Where no wall is drawn: positions_walls.GAP_PX round each mark's
+        outer edge, as _paint_unit draws it, its ring, shield arc, nose and
+        arrow with it, round each badge, and round the dot where the players
+        of a badge that moved aside stand."""
+        path = room_walls.gap_path()
+        gap, r = scaled_px(room_walls.GAP_PX), self.radius()
+        selected = self._scene.selected
+        for item in singles:
+            unit, x, y = item.unit, item.point.x(), item.point.y()
+            state, mine = unit.state, unit.key == selected
+            whole, dead = unit.look in (ALIVE, STALE), unit.look == DEAD
+            nose = None   # (its start from the mark's middle, its length, its half width)
+            if unit.mark == MARK_PLAYER:
+                # A healer's diamond, or the ends of a dead one's cross
+                reach = r * (1.05 * math.sqrt(2) + 0.09) if dead else r * 1.25 + scaled_px(1)
+                if whole and state.health_max > 0:
+                    reach = r + scaled_px(RING_GAP_PX) + scaled_px(RING_WIDTH_PX) / 2
+                    if state.shield > 0:
+                        reach = r + scaled_px(SHIELD_GAP_PX) + scaled_px(SHIELD_WIDTH_PX) / 2
+                if mine:
+                    reach = r + scaled_px(SELECT_GAP_PX) + 1
+                nose = (r + scaled_px(NOSE_GAP_PX), scaled_px(NOSE_LENGTH_PX), scaled_px(NOSE_HALF_PX))
+            elif unit.mark == MARK_BOSS:
+                body = r * BOSS_SCALE
+                reach = body + (scaled_px(4) + scaled_px(3) / 2 if whole else 1)
+                if dead:
+                    reach = max(reach, body * 0.8 * math.sqrt(2) + r * 0.09 + 1)
+                if mine:
+                    reach = body + scaled_px(SELECT_GAP_PX) + 1
+                nose = (body + scaled_px(6), scaled_px(8), scaled_px(4.5))
+            elif unit.mark == MARK_ADD:
+                reach = r * ADD_SCALE * 1.5 + scaled_px(1.3)   # its outline
+            else:
+                reach = r * 0.75 + scaled_px(1)
+            if mine and unit.mark not in (MARK_PLAYER, MARK_BOSS):
+                reach = r + 1
+            if item.pinned:
+                reach = max(reach, r + scaled_px(2) + scaled_px(6))   # its arrow (_paint_pin)
+            room_walls.add_gap(path, x, y, reach + gap)
+            if nose is not None and whole and not item.pinned:
+                start, length, half = nose
+                fx, fy = facing(state.heading)
+                middle = start + length / 2
+                room_walls.add_gap(path, x + fx * middle, y + fy * middle,
+                                   math.hypot(length / 2, half) + gap)
+        for pile in piles:
+            path.addRect(pile.rect.adjusted(-gap, -gap, gap, gap))
+            if not pile.rect.contains(pile.centre):
+                room_walls.add_gap(path, pile.centre.x(), pile.centre.y(), BADGE_DOT_PX + gap)
+        return path
+
     def _paint_unit(self, painter, colours, item: Placed, r: float, number: QFont, small: QFont,
                     selected: bool) -> None:
         unit, point = item.unit, item.point
@@ -1853,7 +1945,7 @@ class PositionsCanvas(QWidget):
             painter.drawLine(pile.centre, edge)
             painter.setPen(Qt.NoPen)
             painter.setBrush(colours["muted"])
-            painter.drawEllipse(pile.centre, 2.5, 2.5)
+            painter.drawEllipse(pile.centre, BADGE_DOT_PX, BADGE_DOT_PX)
         bar_h = max(2, scaled_px(3))
         for member, cell in zip(pile.members, pile.cells):
             unit = member.unit
@@ -2120,6 +2212,12 @@ class BossBars(QWidget):
         living = [row for row in rows if row[3] is True and row[2] > 0 and row[1] > 0]
         ordered = living + [row for row in rows if row not in living]
         return ordered[:BOSS_ROWS_MAX - 1], len(rows) - (BOSS_ROWS_MAX - 1)
+
+    def to_come(self, lines: int) -> int:
+        """How much higher the bars would be with this many lines, up to
+        BOSS_ROWS_MAX."""
+        now, most = min(len(self._rows), BOSS_ROWS_MAX), min(lines, BOSS_ROWS_MAX)
+        return max(0, round(self._line() * most) - round(self._line() * now))
 
     def accessible_text(self) -> str:
         return ". ".join(f"{name} {boss_health_text(health, maximum, known)}"

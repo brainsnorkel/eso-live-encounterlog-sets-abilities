@@ -198,6 +198,8 @@ def reveal_file(path: Path) -> None:
 # gui.positions_ticks.CONFIG_KEY, spelled out here because that module is
 # imported with the window, at its first use (a test holds the two equal)
 POSITIONS_TICKS_KEY = "positions.ticked"
+# The same of its Map outline (issue #417): gui.positions_map.CONFIG_KEY
+POSITIONS_OUTLINE_KEY = "positions.map_outline"
 
 
 def _decode_state(text) -> "QByteArray | None":
@@ -2878,6 +2880,8 @@ class MainWindow(QMainWindow):
             window.set_ticks(self.config.get(POSITIONS_TICKS_KEY))
             window.set_colorblind(bool(self.config.get("display.colorblind_graph", False)))
             window.ticks_changed.connect(self._save_positions_ticks)
+            window.set_outline(bool(self.config.get(POSITIONS_OUTLINE_KEY, True)))
+            window.outline_changed.connect(self._save_positions_outline)
             window.show_in_list_requested.connect(self._show_in_list)
             window.player_requested.connect(self._open_positions_player)
             self._positions_window = window
@@ -2888,6 +2892,11 @@ class MainWindow(QMainWindow):
         dialog gets no close event when the app quits, and a tick is a
         click, not a burst."""
         self.config.set(POSITIONS_TICKS_KEY, ticked)
+        self.config.save()
+
+    def _save_positions_outline(self, on: bool) -> None:
+        """The positions window's Map outline, saved at its click (#417)."""
+        self.config.set(POSITIONS_OUTLINE_KEY, bool(on))
         self.config.save()
 
     def _positions_read_wanted(self, entry) -> bool:

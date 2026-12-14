@@ -3919,7 +3919,7 @@ it has to have been hit.
 
 ### AppConfig.reload
 
-*[src/app_config.py:156](../src/app_config.py#L156)*
+*[src/app_config.py:158](../src/app_config.py#L158)*
 
 Read the file over DEFAULTS. A rules text saved before the uptime
 line's group buffs and taunt became rules (tracking.version absent,
@@ -6384,7 +6384,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1857](../src/gui/main_window.py#L1857)*
+*[src/gui/main_window.py:1859](../src/gui/main_window.py#L1859)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -7263,7 +7263,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1460](../src/gui/main_window.py#L1460)*
+*[src/gui/main_window.py:1462](../src/gui/main_window.py#L1462)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -7322,13 +7322,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3579](../src/gui/main_window.py#L3579)*
+*[src/gui/main_window.py:3588](../src/gui/main_window.py#L3588)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1270](../src/gui/main_window.py#L1270)*
+*[src/gui/main_window.py:1272](../src/gui/main_window.py#L1272)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -7761,6 +7761,19 @@ and its mark of its own. The canvas's description lists whose trails are
 drawn ('Trails: 1's, Lord Falgravn's and 3's last 10 s'), a player by
 number, never by name.
 
+The walls (#418, positions_walls has the rules). Where the walls of the map
+surround the fight, the canvas draws them under the marks. It is decided
+once for each map of the fight, as the small map below is, and one switch
+turns both off.
+
+The small map (#417, positions_map has the rules). Under the table, in the
+room its players' and bosses' rows leave, the walls of the whole place with
+a rectangle where the canvas looks. The window works out one for each map of
+the fight, when its states come to that map, and gives it the canvas's view
+at every frame. Show's Map outline turns it off and on; unlike Show's other
+choices it is saved, by the main window (outline_changed), since a reader
+who wants none wants none the next day either.
+
 What it draws comes from two places. The fight entry gives the numbers,
 the roles and the deaths: a player's number is the place of their row in
 the fight table (companion rows skipped), worked out afresh each time the
@@ -7960,7 +7973,9 @@ another frame, or far off its map (fight_reread.on_map), is not drawn: the
 line under the canvas and the table say "not on this map". A drawn unit
 outside the view is pinned to the canvas's edge, with a small arrow
 towards where it stands, and a unit that would be under the view's
-buttons is pinned just above them the same way. There is no map art, scale or height (#148 stays parked).
+buttons is pinned just above them the same way. There is no scale or height.
+The walls of the room are drawn under the marks where they surround the
+fight (#418; positions_walls has the rules); else there is the grid alone.
 
 The reader's view (#241). The wheel zooms at the pointer, a drag on no
 mark pans (a press that moves under DRAG_SLOP_PX is a click), a
@@ -8255,9 +8270,136 @@ as they are on the graph; the colour-blind set's are all 3:1 or more.
 It holds no Qt object but the colours it hands out, and no reference to
 the window.
 
+### src/gui/positions_walls.py
+
+*[src/gui/positions_walls.py:1](../src/gui/positions_walls.py#L1)*
+
+The walls of the room under the marks of the positions canvas (issue #418;
+the study is #386): the rule for when they are drawn, and how.
+
+Design: Walls only where they help. The lines are the walls of the game's
+own map (map_outlines), in shares of the map as the log's places are, so a
+mark stands against them where the player stood. They are coarse: a boss's
+room can be 30 pixels wide on the art they were traced from. The study's
+first version drew every line it had, and two judges (AI agents) found
+something misleading in about half of 21 new fights' pictures. So:
+
+1. The walls are drawn only where they surround the fight (surrounds): seen
+   from the middle of the view they lie in at least WAYS_LEAST of WAYS
+   directions, and they are not a tangle, all together at most TANGLE times
+   the view's width. The view is the square on the fitted box's longer
+   side, not the part of the map the canvas shows, which changes with the
+   window. With this rule the judges found one misleading picture in the 21.
+   Half the directions is also what one long wall close by the middle takes
+   up: 36 of the 1,122 views with walls have seven or eight directions in a
+   row without one. Seven of those were looked at. They show a fight beside
+   the wall of a wide room, and none misleads.
+   Over the 3,143 views of the boss fights of 20 s or more in the
+   maintainer's logs the walls are drawn in 36%: 72% in the Night Market,
+   41% in the Infinite Archive, 36% in trials, 34% in dungeons and 23% in
+   arenas. The rest keep the plain grid.
+2. They move no mark, label or badge. Nothing keeps off a wall.
+3. They keep GAP_PX off every mark, from its outer edge, its ring, shield
+   arc and nose with it (PositionsCanvas.wall_gaps). The gap grows with the
+   text size as the marks do. Only the walls are left out there: the grid
+   goes on.
+
+Decided once. The rule is asked of a view, and the view moves: the reader
+zooms, and in a fight that crosses its room it follows the group. Asked at
+every view, walls would blink. So it is asked once for each fight and map, of
+the fitted box of the whole fight, also where the view follows. There a moment
+may then have part of a wall in view, or none: in 69 of the logs the view
+followed in 90 of 1,159 views, the walls are drawn in 53 of those, and there
+the rule does not hold for 39% of the seconds. The other way tried, two thirds
+of the fight's own views, drew 21 of the 90. It left out the Assembly General's
+hall, and Xoryn's had walls in one pull and none in the next. The canvas's
+description says that walls are drawn only when one is in view (in_view).
+
+How they are drawn. Right after the grid, under everything else, in one
+neutral line of LINE_PX, on a scaled display too: the ink blended into the
+surface, more of it in the dark theme, where the judges asked for stronger
+lines. The study's line, 1.5 pixels at 45%, looked the same as a trail in the
+dark theme. This one is wider than most of a trail and fainter than it. It is blended and not see-through,
+so two pieces of a wall that meet do not make a darker dot. The gaps are made
+by painting the surface and the grid again over the marks' places. On the
+study's heaviest fights all this adds 1.3 to 1.6 ms to a frame of playback of
+4 to 9 ms, and 2 to 3.5 ms to a repaint at 1407 x 1123 and device pixel ratio 2.
+
+Zoomed in, the art's coarse steps turn angular. Once the map is drawn over
+ROUNDED_FROM pixels wide, 3 times its art's 768, the corners are cut twice
+(Chaikin) and turns of over SHARP kept as they are. Where the view follows the
+group its scale goes up and down past that as the fight plays, and the lines
+would jump by a pixel or two each time, so there they are always rounded. A
+wall is cut into pieces of PIECE points, so that those out of sight are left
+out, and each piece is made into a path once and kept for the fight, rounded or
+not.
+
+### src/gui/positions_map.py
+
+*[src/gui/positions_map.py:1](../src/gui/positions_map.py#L1)*
+
+The small map under the positions window's table (issue #417; the study is
+#386): the walls of the whole place the fight was in, with a rectangle where
+the picture beside it looks.
+
+Design: Where in the dungeon it was. The canvas shows where everyone stood,
+on a plain grid, and not where in the place that is. The lines are the walls
+of the game's own map of it (map_outlines), by the texture path its
+MAP_CHANGED line names and never by the map's name: every map of Sanity's
+Edge and of Dreadsail Reef has the zone's. They are in shares of the map, as
+the log's places are, so nothing is converted. Only the walls are drawn, in
+one thin neutral line: pieces smaller than CRUMB of the map are left out,
+which at this size read as dirt.
+
+What it shows is decided once for each fight and map (place_of), so that
+nothing of it but the rectangle moves while the fight plays: the place's
+walls and the fitted view together, with a little room round them. Where the
+fitted view is over WORTH of that, there is no small map, which would only
+repeat the picture. In a fight whose view follows the group
+(positions_trails.FollowView) the group's usual view is compared, not the
+whole fight's area: those are the fights it helps most. Of the 3,143 views of the
+2,988 boss fights of 20 s or more in the maintainer's logs (a fight has one
+for each map), 90% have a small map by this rule, with no view taken to
+follow.
+
+The rectangle is the part of the map the canvas shows, its margins with it:
+zooming, panning and the view that follows the group move it. It is never
+smaller than MARK_LEAST_PX, or it could not be found on a large map (the
+study's had 10 px and one judge asked for 12), and is cut at the picture's
+edge, where it stays when the reader drags past it. Its violet is no mark's
+colour on the canvas: 5.7:1 on the light surface and 6.5:1 on the dark one.
+With seven units ticked, the seventh's trail and name there have a violet near
+it (CIEDE2000 6.4 in the light theme, 11.2 in the dark). Those are lines on the
+canvas, and this is a filled rectangle on another picture.
+
+Where it goes (TableSide). Under the table, not in a corner of the canvas:
+on 8 of the study's 38 fights no corner stayed free of marks. It takes the
+room the players' and bosses' rows leave, up to MOST_PX, and there is none
+when that is under LEAST_PX: it goes before it makes those rows scroll. An
+add has a row only while it is selected or ticked, and a ticked add's comes
+and goes as the fight plays, so the room is worked out from the other rows,
+with SPARE_ROWS kept for the first such add and the height of the sideways
+scroll bar always: what does not fit scrolls, and the small map stays where
+it is. The boss bars above take a line for each boss unit there at the moment,
+so the room of the lines this fight may still bring is kept too (keep): when a
+second Reef Guardian comes, the table gives way and not the small map. The
+two are placed by hand and not by a layout, because a layout
+would add the small map's height to the window's least height.
+
+Playback repaints the canvas 30 times a second, and usually only the
+rectangle moves, if anything. So the lines are drawn once, into an image
+kept for the size, the screen and the colours, and the widget is repainted
+only when the rectangle has moved by MOVED_PX. A frame then takes 0.04 ms
+more, and 0.2 ms when it paints (1.6 ms at 791 x 320 px and device pixel
+ratio 2), measured on Xoryn, whose view moves. The first moment on a map
+reads its walls: 1 ms at the median, 2.4 at most over 190 maps.
+
+To a screen reader it has a name and a description: the map's name from the
+log, and that the rectangle marks the fight. It takes no focus and no click.
+
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2816](../src/gui/main_window.py#L2816)*
+*[src/gui/main_window.py:2818](../src/gui/main_window.py#L2818)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
