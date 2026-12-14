@@ -304,6 +304,7 @@ TOPICS = [
         "src/update_check.py",
         "src/gui/update_poller.py",
         "src/gui/update_popup.py",
+        "src/gui/about.py",
     ]),
     ("Recent changes: the app's own change history", [
         "src/change_history.py",

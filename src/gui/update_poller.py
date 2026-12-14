@@ -71,11 +71,30 @@ offer the previous channel made at once, rather than when (or if) the
 first check on the new channel succeeds: someone who leaves Beta while
 offline or rate limited must not be left one click from the beta they
 opted out of.
+
+state() says all this at any moment, for About (issue #450), and
+state_changed that it is worth asking again. Up to 0.64.0 an update button
+that was not there could mean that nothing was newer, that the checks
+failed (said nowhere), that they were off, or that the version had been
+skipped. What the last good check found and when it was are kept through a
+failure and through stop(), and shown only for the channel they are about.
+An unchanged reply (304) is a good check: it says that the last full one
+still holds.
+
+check_now() is About's button. It works with the automatic checks off,
+since a press asks for one check, and starts no schedule. A check under way
+answers it, except one from before a skip, whose result is dropped: then
+another follows. It sends the ETag, as the schedule does, so pressing it
+again and again costs GitHub's limit nothing while nothing has changed, and
+it keeps to a limit's wait, which a request would only lengthen. (It did
+neither before it had a button.) stop() drops the ETag: it withdraws the
+offer, and an unchanged reply brings none back.
 """
 
 import tempfile
 import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
@@ -87,11 +106,27 @@ DEFAULT_INTERVAL_MIN = 15
 MAX_WAIT_S = 3600
 
 
+@dataclass(frozen=True)
+class UpdateState:
+    """What the app knows about updates at one moment."""
+    channel: str                        # the one checks are made on
+    automatic: bool                     # the schedule is running
+    checking: bool = False
+    failed: bool = False                # the last check gave no answer
+    limited_until: float | None = None  # GitHub takes no request before this (epoch s)
+    checked_at: float | None = None     # the last check that got an answer (epoch s)
+    found: object = None                # the update_check.UpdateInfo it named, or None
+    skipped: bool = False               # ... which the user asked not to be shown
+    downloading: str | None = None      # the version being downloaded
+    busy: bool = False                  # download() would refuse
+
+
 class _Download:
     """One download, from the click until its thread has reported."""
 
-    def __init__(self, info):
+    def __init__(self, info, channel):
         self.info = info
+        self.channel = channel  # leaving it ends the download
         self.path = Path(tempfile.gettempdir()) / info.installer_name
         self.label = f"Downloading {info.installer_name}"
         self.given_up = threading.Event()   # set on the UI thread, read on both
@@ -111,6 +146,7 @@ class UpdatePoller(QObject):
     update_ready = Signal(str)          # downloaded and checked installer path
     update_failed = Signal(str)         # reason, for the status bar
     checked = Signal(str)               # the outcome of each check, for diagnostics
+    state_changed = Signal()            # state() has something new to say
 
     # Thread -> UI thread hand-offs: queued, the payload plain data
     _checked = Signal(object)
@@ -131,6 +167,11 @@ class UpdatePoller(QObject):
         self._offered_channel = None  # the channel that made the offer
         self._checking = False    # a check's thread is running
         self._outdated = False    # ... and was asked before the last skip
+        self._again = False       # ... and the user has asked for one since
+        self._failed = False      # the last check gave no answer
+        self._checked_at = None   # when the last good one did
+        self._found = None        # the newer release it named, offered or skipped
+        self._found_channel = None    # the channel both are about
         self._download = None     # the _Download whose thread has not reported, or None
         self._wait_until = 0.0    # no check before this time (rate limit)
         self._generation = 0      # bumped by start() and stop(); late checks are dropped
@@ -155,15 +196,20 @@ class UpdatePoller(QObject):
         self._generation += 1
         self._running = True
         self._checking = False
+        self._failed = False
         self._etag = None
         self._wait_until = 0.0
+        if self._download is not None and self._download.channel != self._channel():
+            # Also one that was never on offer: started from About, with the
+            # checks off or of a version skipped
+            self.give_up_download()
         if (self._offered is not None
                 and self._offered_channel != self._channel()):
             self._offered = None
-            self.give_up_download()
             self.update_gone.emit()
         self._timer.start(self.interval_ms())
         self._first.start(FIRST_CHECK_MS)
+        self.state_changed.emit()
 
     def _channel(self) -> str:
         return update_check.normalize_channel(self.config.get("update.channel"))
@@ -174,10 +220,12 @@ class UpdatePoller(QObject):
         self._running = False
         self._generation += 1
         self._checking = False
+        self._etag = None
         self._first.stop()
         self._timer.stop()
         self._offered = None
         self.give_up_download()
+        self.state_changed.emit()
 
     def is_running(self) -> bool:
         return self._running
@@ -191,25 +239,48 @@ class UpdatePoller(QObject):
         if self._running:
             self._first.stop()
             self._timer.start(self.interval_ms())
+        self.state_changed.emit()
+
+    def state(self) -> UpdateState:
+        """What is known now (see the module's docstring)."""
+        channel = self._channel()
+        known = self._found_channel == channel
+        found = self._found if known else None
+        skipped = found is not None and (
+            update_check.parse_version(found.version)
+            in update_check.parse_versions(self.config.get("update.skip_version")))
+        return UpdateState(
+            channel=channel, automatic=self._running, checking=self._checking,
+            failed=self._failed,
+            limited_until=self._wait_until if time.time() < self._wait_until else None,
+            checked_at=self._checked_at if known else None, found=found, skipped=skipped,
+            downloading=self._download.info.version if self._downloading() else None,
+            busy=self._checking or self._download is not None)
 
     def check_now(self) -> None:
-        """A full check at once (no ETag), regardless of a rate-limit wait."""
-        self._etag = None
-        self._wait_until = 0.0
-        self._tick()
+        """A check at once, for the user who asked, also with the automatic
+        ones off; none while GitHub's limit holds or a download runs."""
+        if self._checking:
+            self._again = self._outdated
+            return
+        self._check()
 
     @Slot()
     def _tick(self):
-        if not self._running or self._checking or self._downloading():
-            return
-        if time.time() < self._wait_until:
+        if self._running and not self._checking:
+            self._check()
+
+    def _check(self) -> None:
+        """Start a check, unless a download or a rate limit forbids it."""
+        if self._downloading() or time.time() < self._wait_until:
             return
         self._checking = True
-        self._outdated = False
+        self._outdated = self._again = False
         args = (self._generation, self.current_version,
                 self.config.get("update.skip_version"), self._etag, self._channel())
         threading.Thread(target=self._run_check, args=args,
                          name="esolog-update-check", daemon=True).start()
+        self.state_changed.emit()
 
     def _run_check(self, generation, version, skip, etag, channel):
         # The worker thread: update_check only, plain data out
@@ -231,7 +302,21 @@ class UpdatePoller(QObject):
         if result.retry_at:
             self._wait_until = min(result.retry_at, time.time() + MAX_WAIT_S)
         if self._outdated:
+            if self._again:
+                self._check()
+            self.state_changed.emit()
             return
+        self._failed = bool(result.error)
+        if not result.error:
+            self._checked_at = time.time()
+            if not result.not_modified:
+                self._found = result.info or result.skipped
+                self._found_channel = channel
+        self._announce(channel, result)
+        self.state_changed.emit()
+
+    def _announce(self, channel, result) -> None:
+        """The outcome of a check to the toolbar's button and the log."""
         if result.error:
             self._report(f"update check failed: {result.error}")
             return
@@ -269,10 +354,11 @@ class UpdatePoller(QObject):
         running."""
         if self._checking or self._download is not None:
             return False
-        self._download = job = _Download(info)
+        self._download = job = _Download(info, self._channel())
         self.download_progress.emit(job.label, 0, 0)
         threading.Thread(target=self._run_download, args=(job,),
                          name="esolog-update-download", daemon=True).start()
+        self.state_changed.emit()
         return True
 
     def give_up_download(self) -> None:
@@ -283,6 +369,7 @@ class UpdatePoller(QObject):
         if self._downloading():
             self._download.given_up.set()
             self.download_progress.emit(self._download.label, 1, 1)  # hides the bar
+            self.state_changed.emit()
 
     def _run_download(self, job):
         def progress(done, total):
@@ -319,6 +406,7 @@ class UpdatePoller(QObject):
         # First: update_ready closes the window, which calls stop(), and
         # the file is the installer's from then on
         self._download = None
+        self.state_changed.emit()
         if job.given_up.is_set():
             # Given up after the last chunk: the whole file is still there
             try:
