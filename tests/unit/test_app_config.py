@@ -137,10 +137,26 @@ class TestTrackingRulesUpgrade(unittest.TestCase):
         config.save()
         again = AppConfig(path=self.path)
         self.assertEqual(again.get("tracking.rules"), upgraded)
-        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["tracking"]["version"], 6)
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["tracking"]["version"],
+                         TRACKING_VERSION)
         again.set("tracking.rules", upgraded.replace(MAJOR_BREACH_RULE + "\n", ""))
         again.save()
         self.assertNotIn("Major Breach", AppConfig(path=self.path).get("tracking.rules"))
+
+    def test_a_version_6_text_follows_major_brittles_own_id(self):
+        """Issue #421: the default line as it was shipped up to version 6
+        follows the id the game writes for the debuff itself instead; the
+        next Save keeps that, and a line put back after it stays so."""
+        shipped = "Major Brittle = 263825 on boss\n"
+        upgraded = "Major Brittle = 145977 on boss\n"
+        config = self._stored({"tracking": {"rules": "Mine = 1 on boss\n" + shipped, "version": 6}})
+        self.assertEqual(config.get("tracking.rules"), "Mine = 1 on boss\n" + upgraded)
+        config.save()
+        again = AppConfig(path=self.path)
+        self.assertEqual(again.get("tracking.rules"), "Mine = 1 on boss\n" + upgraded)
+        again.set("tracking.rules", shipped)
+        again.save()
+        self.assertEqual(AppConfig(path=self.path).get("tracking.rules"), shipped)
 
     def test_a_current_config_is_left_alone(self):
         config = self._stored({"tracking": {"rules": "Mine = 1 on boss\n", "version": TRACKING_VERSION}})
