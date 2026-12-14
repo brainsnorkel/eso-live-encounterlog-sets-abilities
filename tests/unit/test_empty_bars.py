@@ -174,13 +174,8 @@ class TestNoBarsAfterALineWithBars(unittest.TestCase):
         fights = _run(DESCRIBED + _fight(
             40000, 60000, [_info(40001, 1), _no_bars(40001, 2)], [_hit(41000, 1, 100000)]))
         self.assertEqual([p['name'] for p in fights[1].players], ['@brainsnorkel'])
-        # nor are they one of the group there (issue #430)
-        self.assertEqual([fight.pull['players'] for fight in fights], [2, 1])
-
-    def test_a_member_who_fights_is_one_of_the_group(self):
-        fights = _run(DESCRIBED + _fight(
-            40000, 60000, [_info(40001, 1), _no_bars(40001, 2)],
-            [_hit(41000, 1, 100000), _hit(41000, 2, 60000)]))
+        # but one of the group: the game wrote a line for them, as it does
+        # not for a member who has left (issue #430)
         self.assertEqual([fight.pull['players'] for fight in fights], [2, 2])
 
     def test_a_heal_on_another_player_is_acting(self):

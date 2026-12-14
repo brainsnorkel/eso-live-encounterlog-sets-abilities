@@ -163,11 +163,8 @@ never for 1.
 So a player was at a fight (PlayerInfo.was_there, set by
 ESOLogAnalyzer._players_there) when one of these holds:
 
-- a PLAYER_INFO came for them in it, with bars when an earlier one had
-  them: without, the game is not holding them, as above;
-- they were added while it went on, for the first time or back. Not after
-  its END_COMBAT: a fight the group fights on after is built once more
-  (waiting_hits), and one who comes back in those seconds was not at it;
+- a PLAYER_INFO came for them in it, with bars or without;
+- they were added while it went on, for the first time or back;
 - they took part in it, as for a member with no bars. In the logs 6 rows
   with no line at their fight's start are of players who came later and
   cast;
@@ -175,7 +172,18 @@ ESOLogAnalyzer._players_there) when one of these holds:
 
 Each BEGIN_COMBAT asks anew (CombatEncounter.start_fight_roster), that after
 a combat which never ended included, whose encounter goes on with whom its
-own lines described.
+own lines described. The answer is settled as the fight is first built. A
+fight the group fights on after its END_COMBAT is built once more
+(waiting_hits), and a member who comes back in those seconds, or whatever
+they do there, would turn one of two dead, a wipe, into one of three. For
+the same reason a death logged just after the end (LATE_DEATH_GRACE_MS) of
+one who is not counted is the fight's, and none of the pull's dead.
+
+A member with no bars who does nothing has no row (the section above), and
+is one of the group all the same. Leaving them out of its size was tried: 14
+of the 9,972 fights had one player fewer, none another verdict, and members
+who lie dead since the last part of a pull, whom the game is as likely not
+to hold, would have been lost to the count that makes it a wipe.
 
 Anyone else is left out of the fight: no row, no companion's row, and no
 part in the group's size, by which the build rules, the group's notes, the
@@ -183,24 +191,21 @@ uptime line's expected items and kill or wipe (pull_outcome) go. They stay
 on the roster, so a member the game was only late to hold has their row and
 their build back at the next line that describes them. A fight the game cut
 in two keeps who was there as it began, since its second BEGIN_COMBAT is not
-a new fight's, but for one its second line gives no bars for and who did
-nothing in either part.
+a new fight's.
 
 The group's size was wrong more often than the rows show. A member who was
 added to the zone and never described has no row (rule 4), and was counted
 all the same: 934 times in 11,116 combats, 51 players, none of them on any
 line of the combat.
 
-Replayed over the 436 logs against the code before, 444 of the 9,972 fights
+Replayed over the 436 logs against the code before, 431 of the 9,972 fights
 differ. The 352 rows are gone, with the row of one companion, and no row is
 new. None of them had damage, healing, a cast or a death; 123 had a finding
 on the build, and 230 of the fights listed more than twelve players. No
 fight changes between kill, wipe and left. What else moves is what counts
 the group:
 
-- The players a pull is judged on (pull_outcome) are fewer in 245 fights, in
-  14 of them by a member the game gave no bars for and the fight shows
-  nothing of, who had no row before either.
+- The players a pull is judged on (pull_outcome) are fewer in 231 fights.
 - 13 fights no longer say "Three tanks in the group", 21 name one player
   fewer on the note of the second set's star, and one loses that note.
 - 15 fights in four-player dungeons read as a large group's, for a fifth

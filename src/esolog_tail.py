@@ -296,11 +296,11 @@ class PlayerInfo:
         self.forms: dict[str, int] = {}
         self.last_pools: tuple[int, int, int] = pools.NO_POOLS
         # Whether they were at this fight: a PLAYER_INFO came for them in it,
-        # which the game writes for every member as combat starts, and did
-        # not withhold their bars, or they came while it went on or took part
-        # (_players_there). A player with none of these has left, though no
-        # line has said so yet (presence.py, "A member the log has not let
-        # go of"). Asked anew at each BEGIN_COMBAT (start_fight_roster)
+        # which the game writes for every member as combat starts, or they
+        # came while it went on or took part (_players_there). A player with
+        # none of these has left, though no line has said so yet (presence.py,
+        # "A member the log has not let go of"). Asked anew at each
+        # BEGIN_COMBAT (start_fight_roster)
         self.was_there: bool = False
 
         # Champion Points
@@ -688,6 +688,9 @@ class CombatEncounter:
         # Whether a PLAYER_INFO came for anyone in this fight: only then does
         # its lack say that a player has left (_players_there)
         self.described: bool = False
+        # Whether who was at the fight is settled: as it is first built, and
+        # for the fight built once more (_players_there)
+        self.there_settled: bool = False
         self.enemies: Dict[str, EnemyInfo] = {}  # Track enemy units
         self.abilities_used: Dict[str, Set[str]] = defaultdict(set)
         self.total_damage: int = 0  # Track total damage dealt
@@ -2084,6 +2087,7 @@ class ESOLogAnalyzer(ListenerMixin):
                            if self.current_encounter else None)
             if info_player is not None:
                 player = info_player
+                player.was_there = True
                 self.current_encounter.described = True
                 # A line with no bars, or no gear, for a player an earlier
                 # line described is the game not holding them as combat
@@ -2093,7 +2097,6 @@ class ESOLogAnalyzer(ListenerMixin):
                 # bars for", issue #279)
                 player.bars_withheld = not line_replaces(equipped_ability_names,
                                                          player.equipped_abilities)
-                player.was_there = not player.bars_withheld
                 if not player.bars_withheld:
                     player.set_equipped_abilities(equipped_ability_names)
                     player.set_front_back_bar_abilities(front_bar_abilities, back_bar_abilities,
@@ -2459,6 +2462,13 @@ class ESOLogAnalyzer(ListenerMixin):
         # A combat event between the two lines moved the start
         # (see _handle_combat_event)
         enc.start_time = self._last_fight_start
+        # Who was at it is asked again as it ends: those the first part had
+        # stay, unless it had everyone for want of a PLAYER_INFO, since the
+        # second part may have them (_players_there)
+        enc.there_settled = False
+        if not enc.described:
+            for player in enc.players.values():
+                player.was_there = False
         self._resumed_fight_entry = self._last_fight_entry
         # The opener stands; what came between the two lines is dropped
         self.opener.resume()
@@ -4065,7 +4075,9 @@ class ESOLogAnalyzer(ListenerMixin):
             late_entry.death_recaps = recaps
             # Dead as the fight ended, which can turn its verdict; and still
             # dead should the fight carry on (pull_outcome)
-            pull_outcome.note_late_death(late_entry.pull, player.unit_id, bool(player.is_local))
+            # (not of one the pull does not count, _players_there)
+            if player.was_there:
+                pull_outcome.note_late_death(late_entry.pull, player.unit_id, bool(player.is_local))
             dead = self.current_encounter.time_dead
             ended = self.current_encounter.combat_ended_at
             if ended is not None and died_ms < ended:
@@ -4703,27 +4715,29 @@ class ESOLogAnalyzer(ListenerMixin):
                     or enc.player_healing.get(player.unit_id)
                     or (taken is not None and taken.total)
                     or self.casts.cast_records(player.unit_id, enc.start_time, enc.end_time)
-                    or any(dead is player and died_ms <= enc.end_time
-                           for _recap, dead, died_ms, _times in self._recap_deaths)
+                    or any(dead is player for _recap, dead, *_when in self._recap_deaths)
                     or any(record.owner_unit_id == player.unit_id and enc.companion_fought(key)
                            for key, record in enc.companions.items()))
 
     def _players_there(self, enc: CombatEncounter) -> list[PlayerInfo]:
         """The players of *enc* who were at its fight, noting it on each
-        (PlayerInfo.was_there): those a PLAYER_INFO came for in it, with the
-        bars it has for them, those who came or came back while it went on,
-        and those who took part in it. A member who is none of these has
-        left, or the game is not holding them, and is on the encounter's
-        list until a line removes them (presence.py, "A member the log has
-        not let go of"). In a fight with no PLAYER_INFO for anyone, the lack
-        of one says nothing, and everyone on the list was there."""
-        for player in enc.players.values():
-            if not player.was_there:
-                player.was_there = (
-                    not enc.described
-                    or any(came is not None and enc.start_time <= came <= enc.end_time
-                           for came in (player.joined_at, player.returned_at))
-                    or self._took_part_in(enc, player))
+        (PlayerInfo.was_there): those a PLAYER_INFO came for in it, those who
+        came or came back while it went on, and those who took part in it. A
+        member who is none of these has left, and is on the encounter's list
+        until a line removes them (presence.py, "A member the log has not
+        let go of"). In a fight with no PLAYER_INFO for anyone, the lack of
+        one says nothing, and everyone on the list was there. Settled as the
+        fight is first built: what the log writes after its end, while the
+        group fights on, puts nobody in it (waiting_hits)."""
+        if not enc.there_settled:
+            enc.there_settled = True
+            for player in enc.players.values():
+                if not player.was_there:
+                    player.was_there = (
+                        not enc.described
+                        or any(came is not None and enc.start_time <= came <= enc.end_time
+                               for came in (player.joined_at, player.returned_at))
+                        or self._took_part_in(enc, player))
         return [player for player in enc.players.values() if player.was_there]
 
     def _build_fight_entry(self, zone_name: str = None, again: bool = False):
