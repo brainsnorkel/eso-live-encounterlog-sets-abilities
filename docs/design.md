@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4070](../src/esolog_tail.py#L4070)*
+*[src/esolog_tail.py:4075](../src/esolog_tail.py#L4075)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every item of the uptime line), the timeline strip's built-in rows, and
@@ -40,7 +40,7 @@ The game ends and restarts combat in the middle of a fight, most often when the 
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2387](../src/esolog_tail.py#L2387)*
+*[src/esolog_tail.py:2393](../src/esolog_tail.py#L2393)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -52,7 +52,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2418](../src/esolog_tail.py#L2418)*
+*[src/esolog_tail.py:2424](../src/esolog_tail.py#L2424)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -68,7 +68,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2625](../src/esolog_tail.py#L2625)*
+*[src/esolog_tail.py:2631](../src/esolog_tail.py#L2631)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -215,7 +215,8 @@ before the pull is dead from its start), the bosses' health (one the group
 killed in the moments before the line is a kill, and a pull starts at the
 health the zone first showed), and the players' pools, which that line
 does not reset, since a role is read from them and a short first fight may
-show a player on no cast (every later line does reset them, issue #287).
+show a player on no cast (a later line starts them anew, and a fight with
+no cast then has the last fight's, pools.py, issue #287).
 Two more things are asked of the time before that line. A taunt there is
 on no fight's row, and still marks its player a taunter for the session as
 it lands, as when that fight was built from the zone's encounter, so the
@@ -456,7 +457,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6500](../src/esolog_tail.py#L6500)*
+*[src/esolog_tail.py:6530](../src/esolog_tail.py#L6530)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -499,7 +500,7 @@ backward BEGIN_LOG search is capped rather than unbounded.
 
 ### infer_player_role
 
-*[src/esolog_tail.py:427](../src/esolog_tail.py#L427)*
+*[src/esolog_tail.py:432](../src/esolog_tail.py#L432)*
 
 Infer player role (T/H/D) from resources, weapon and healing heuristics.
 
@@ -652,7 +653,8 @@ hand the table lacks.
 
 *[src/pools.py:1](../src/pools.py#L1)*
 
-A player's pools without the ultimates that swell them (engine side, no Qt).
+A player's pools without the ultimates that swell them, and in a fight whose
+casts show none (engine side, no Qt).
 
 Design: a player's max health, magicka and stamina are the highest values
 their own BEGIN_CAST lines carry in the fight, and the role is read from the
@@ -704,12 +706,13 @@ The rules:
    casts. A real tank's health still leads, since theirs leads without the
    form too. The millisecond of an effect's FADED is in the form, since
    that line's own state is.
-2. A fight whose every reading was left out takes the pools of the player's
-   last fight in the zone that read any (``settle``). With no such fight
-   there are no pools, as for a player who cast nothing (issue #287): the
-   role then comes from the slotted abilities, and nobody is asked whether
-   they are a tank. No row of the 422 logs needed this rule; every
-   player-in-a-combat had a cast outside the form.
+2. A fight with no reading takes the pools of the player's last fight in
+   the zone that read any (``settle``), the casts made since it ended
+   included, whether they cast nothing (issue #287, below) or cast only in
+   the form, which no row of the 422 logs did.
+   With no such fight, or for a player who had left before it, there are no
+   pools: the role then comes from the slotted abilities, and nobody is
+   asked whether they are a tank.
 
 Taking the tooltip's figure off the readings made in the form was the other
 way to settle rule 2, and the logs are against it: less 30,000 (and 10,000
@@ -732,6 +735,68 @@ pool. The 86 players-in-a-combat make 73 rows: the app joins the combats of
 a fight the game cut in two (8 fewer), three players of an overland zone
 have no row in any fight (4), and one tank's row is missing for another
 reason (issue #279).
+
+A fight with no cast (issue #287). A tank who blocks through a short pull
+casts nothing the log writes. Until rule 2 covered them, such a row had no
+pools, and its role came from the slotted abilities. Measured over 436 split
+logs of January to December 2026 (9,972 fights and 64,554 players' rows,
+with the 230 fights two splits hold counted once):
+
+- 1,984 rows had no pools. 352 are of players who had left (below). The
+  other 1,632, in fights of a median 10 s, are of players who were there.
+  Against the role the player has in the zone's fights that do show their
+  pools, 195 of these read another: 157 were a tank's, 134 of those read as
+  a damage dealer's.
+- With the last fight's pools 1,434 of the 1,632 have some, and nothing but
+  those rows and what is read from them differs. 171 roles change, 162 of
+  them to the player's usual one. 33 rows lose a heavy armor finding and 10
+  a Minor Slayer one; 23 tanks are told they have no taunt or pull slotted,
+  most of them as in their other fights, and 7 that no tank applied Major
+  Breach, which none did. One fight gains the group finding on three tanks,
+  rightly: the group had the same three in every other fight of the log.
+- Of the 9 that change to another role than the usual, 4 are a healer read
+  as a damage dealer: magicka leads, no restoration staff is known, and
+  there is no healing in the fight to tell them by. Asking the slotted
+  abilities there would put those right and 9 damage dealers wrong.
+- A change of build between two fights shows when the player next casts.
+  3 rows, of two players, stood on the pools of another build, and the
+  slotted abilities had 2 of them right. They are no rule for the others:
+  14 rows have six or more skills on the bars that the fight their pools
+  come from did not have, and 12 of those read the player's usual role.
+- The casts between the two fights count with the last fight's, the higher
+  reading of each pool. Of 50,906 times a player cast between two fights
+  that both read pools, that named the later fight's largest pool 50,260
+  times, the last fight alone 50,193 and the casts since alone 50,153; those
+  lack the buffs of a fight. Where the largest pool changed, and was no
+  narrow one before or after (66 times), the casts since were right 34 times
+  and the two together 30.
+
+A player who has left. The log can be late to say so: the UNIT_REMOVED comes
+fights later, or only as the log ends, and until it does the player is
+listed in every fight, with nothing done. What tells them apart is the
+PLAYER_INFO the game writes for every member as combat starts (presence.py):
+64,196 of the 64,554 rows had one at their fight's start. Of the 358 that
+had none, 6 are of players who came later and cast, with pools of their own,
+and 352 have no pools: 30 players in 25 logs, none of them ever described
+again, and 351 of the rows named on no line of their fight. So the last
+fight's pools stand in only where a PLAYER_INFO came in this fight, or the
+player took part in it, having come back after it started
+(``PlayerInfo.was_there``; no row of the logs needs the second). A player
+who has left has none, as before. Giving them theirs was tried first. In one
+Dreadsail Reef log a tank left and another took their place, and 37 fights
+said "Three tanks in the group" where two were tanking. That players who
+have left are listed at all is another matter, left as it was. One who
+leaves by a UNIT_REMOVED, misses a fight and comes back starts with none:
+their record went with them. No row of the logs is of such a player.
+
+The fight's other lines were the other source: the state on a hit or an
+effect has the same pools. 1,263 of the 1,632 rows have such a line, and
+where a player has both a cast and such a line, the largest pool is the same
+one in 9,249 rows of 9,264. Alone it reaches fewer rows than the last fight
+does (1,263 against 1,430 by the same count) and fewer of the 195 roles (158
+against 164); both together would reach 1,566 and 183. It is not read: every
+state of every player would have to be looked at, on nearly every line of a
+fight, for 19 roles in 10,000 fights.
 
 A form is taken to have ended ``FORM_CAP_MS`` after the last line of its
 effect, whether it faded or not, and at once when the log's clock runs
@@ -1429,9 +1494,14 @@ The rules (Chris, 2026-10-27):
    and it leaves the list with its owner.
 
 What is per unit id and not merged in the fight a member comes back to:
-the timeline strip, the uptime spans and the pen/crit buffs on them, which
-the trackers keep by the unit id the log names. From the next pull they
-are keyed as for anyone else.
+the timeline strip and the uptime spans, which the trackers keep by the
+unit id the log names. From the next pull they are keyed as for anyone
+else. The pen/crit buffs were kept so too until issue #374, and the damage
+after the return was weighed without them: pen_crit.fight_fields reads
+them, and a debuff's casters, by the record. Over 10,202 fights of 436
+logs (2026-12-14) that changed one player's figures in one fight: Minor
+Force for 19% of it, where they had read no buff. The other players back
+on a new id had no row in their fight, or the same figures as before.
 
 A member the game gives no bars for (issue #279)
 
@@ -2714,7 +2784,7 @@ token is made from all that the picture shows.
 
 ### _source_average
 
-*[src/pen_crit.py:1058](../src/pen_crit.py#L1058)*
+*[src/pen_crit.py:1081](../src/pen_crit.py#L1081)*
 
 What one buff or debuff gave a player on average over their damage
 (issue #367): {'name', 'on', 'pen', 'crit', 'damage_pct'}, the last the
@@ -3811,7 +3881,7 @@ start to its death as forget_unit reported it, or the fight's end.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1220](../src/esolog_tail.py#L1220)*
+*[src/esolog_tail.py:1225](../src/esolog_tail.py#L1225)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group'), and the
@@ -3861,7 +3931,7 @@ The game puts one Taunt debuff on a taunted enemy whatever skill taunted, and wr
 
 ### mark_taunt_slots
 
-*[src/esolog_tail.py:571](../src/esolog_tail.py#L571)*
+*[src/esolog_tail.py:576](../src/esolog_tail.py#L576)*
 
 Put 'taunt': True on each bar slot the player taunted with: the slot
 whose ability id a taunt names, or, for a taunt logged under an id no
@@ -4185,7 +4255,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:886](../src/esolog_tail.py#L886)*
+*[src/esolog_tail.py:891](../src/esolog_tail.py#L891)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -4208,7 +4278,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:1035](../src/esolog_tail.py#L1035)*
+*[src/esolog_tail.py:1040](../src/esolog_tail.py#L1040)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -4243,7 +4313,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5628](../src/esolog_tail.py#L5628)*
+*[src/esolog_tail.py:5658](../src/esolog_tail.py#L5658)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -5030,6 +5100,8 @@ shades, and a few seconds-long scripted starts.
   top unit alone, 50 wipes looked like a group moving on to another boss,
   grouped by shared bosses 25, every one of them a real wipe (arena and
   Infinite Archive runs that ended, gauntlet resets, nights that gave up).
+  A boss that is several units of one name is asked about in each of them
+  (see A boss in several units).
 - **Kill**: the boss's death line (DIED, or DIED_XP, which in 13 fights
   carried the only 0 health a health-only rule would have missed), a line
   showing it at 0 health, the run's END_TRIAL inside the fight, or its
@@ -5171,6 +5243,125 @@ pull's bosses whatever their share of the damage: one the group hardly
 touched is up as well. A fight that took a third boss along is not known as
 the pair's, so its verdict asks about its main boss alone; none of the 272
 boss pulls in those logs did.
+
+A boss in several units: the boss above is one unit, and some bosses are
+several of one name. Ossein Cage's Shapers of Flesh are six boss units
+killed one after another, Dreadsail Reef's Reef Guardian splits into more
+of itself, and the Infinite Archive's Tho'at Shards are three. Symphony of
+Blades, Velidreth, Nahviintaas, Z'Maja and Cloudrest's shades leave part
+way down and come back as a new unit that carries the fight on. Read by
+the unit that took the most damage, a wipe in which that unit had died
+was a kill (the maintainer's report of 2026-12-13: two wipes on the
+Shapers read as kills, three of the six dead and then five, all twelve
+players dead each time), a kill finished on a later unit read as left,
+and a wipe gave the health of a unit long gone.
+
+So the boss, as the fight ends, is every boss unit of the main unit's name
+that a line of the fight carried with its health, and that had a death
+line in the fight or had not left it (_several_units). A unit left when it
+was removed with no death line and a next form took its place: another
+unit of its name, added no longer than FORM_OVERLAP_MS before that
+removal, that went on LEFT_GAP_MS or more after it, one still there
+counting to the fight's end (units_left). Of the 2,720 boss pulls in the
+logs named below, 167 had the boss in two or more such units, and 135 of
+those units were removed with no death line by the fight's end:
+
+- 118 had a next form. It was added after the removal for Nahviintaas
+  (62, up to 100 s after), Z'Maja (16), Velidreth (8), Cloudrest's shades
+  (5), Hiath the Battlemaster (4), Pyroturge Encratis (2), The Fallen
+  Foreman (2) and the Desert Lion (1), and 0.6 to 5.3 s before it for
+  Symphony of Blades (15), whose two forms stand side by side that long.
+  The other 3 are Reef Guardians at 0 health, which count the same either
+  way.
+- 17 had none, and stay the boss: its last form, gone 14 to 123 s before
+  the fight ended (Z'Maja 4, Nahviintaas 3, Velidreth 2); 3 Reef Guardians
+  a reset took away in the fight's last 5 s, two of them in one pull and
+  1 ms apart; and 5 corpses, a unit brought to 0 whose death the log wrote
+  no line for (Reef Guardian 4, Shaper of Flesh 1).
+
+A first version asked only that another unit of the name went on after
+the removal, and took one still there as going on for ever. With a corpse
+lying there, every standing unit a reset removed before END_COMBAT had
+left, and the wipe read as a kill (the review of pull request #415). No
+pull of the logs has that: the two rules differ in the units counted in 5
+of them, the corpses, and in no verdict. The rule does not ask that the
+next form begin where the last one stopped: Symphony of Blades' second
+form begins 15 to 50 points above the first's last reading, and one of The
+Fallen Foreman's 38 above. So a lone boss that a reset removes and brings
+back as a new unit before END_COMBAT, a line carrying the new one, would
+read at the new unit's health, a wipe still. No pull of the logs has that
+either: a next form first seen over 99% after a unit removed under 95% is
+5 units in 4 pulls, all kills (three Reef Guardian corpses and The Fallen
+Foreman).
+
+A unit counts once a line of the fight carried it, damaged by the players
+or not. Of the 585 units in those 167 pulls, 41 took no damage from them
+(Shaper of Flesh 27, Nahviintaas 6, Z'Maja 3, Reef Guardian 3, Tho'at
+Shard 2). Asking that such a unit be hostile and on a line with a player
+or a pet would drop four of them, each one of the boss's, in four wipes:
+two Tho'at Shards that read as not hostile as the fight was built, a Reef
+Guardian the group had not reached, and Nahviintaas's returning form,
+which only other units had hit (the second review of pull request #415).
+So a boss-flagged unit of the name that stands near and never fights, a
+line carrying it, would hold a kill back as Left. No pull of the logs has
+one: every kill that turned was checked against what the group did next.
+
+A unit added after the fight is the next pull's: a wipe's bosses come back
+as new units moments after END_COMBAT, and a line can carry one before a
+fight the group fought on is built again (waiting_hits). A removal after
+END_COMBAT is read like one before it, as a death line is: the group
+fighting on can see a form leave and kill the next, where the next was
+there by END_COMBAT. A next form added after it is a unit added after the
+fight, and the group's hits on it wait for the next fight, so such a kill
+stays Lost sight, as it read before.
+
+Where those units are more than the main unit, or another one:
+
+- the boss died when each of them has a death line or was last seen at 0;
+- its health is what is left of them together over their maximum together,
+  a unit with a death line counting 0;
+- one with no death line last seen over LOW_HEALTH_KILL_PCT ('units_up')
+  is no kill, whatever the health together: five Shapers dead and the
+  sixth at 9% are 1.5% together, under the low health a kill may end at.
+
+A kill by the run's END_TRIAL stands. A boss that is one unit throughout
+reads as before, and its pull holds none of the keys named here. The
+start of the health stays the main unit's. So a fight that carries such a
+pull on (``continues``) begins at one unit's own health, not at what was
+left of them together: one unit dead and the other at 60% is 30% together,
+and the fight after the cut begins on that unit at 58%. The pull keeps the
+last health of each unit with no death line ('units_health'), and the next
+fight carries it on when it begins within CONTINUE_DRIFT_PCT of any of
+them that was under CONTINUE_MAX_PCT. A unit left untouched is not asked:
+after a wipe with one standing at 100%, a new pull whose first reading is
+96% would carry the wipe on (the second review of pull request #415). No
+fight of the logs below is joined by this that was not before.
+
+Replayed before and after over the 436 split logs of January to December
+2026 (10,202 fights, re-splits of a session among them), 139 pulls
+changed and no other field of any fight but one time dead, by 68 ms. 39
+changed verdict:
+
+- 30 kills were none: Shaper of Flesh 13, Reef Guardian 13 (one of them
+  in two logs of one session), Tho'at Shard 2 and Symphony of Blades 2. 28
+  were followed by the same boss again, each with all or all but one or
+  two of the group dead; one was its log's last pull, twelve of twelve
+  dead; and one is a kill the game cut in two, the second fight beginning
+  0.1 s after the first, which now reads Left and then Kill. The last
+  Shaper, untouched in the first fight, begins the second at 100%, so
+  ``continues`` does not join the two.
+- 9 kills were not seen: Symphony of Blades 5 (4 read as left, one as a
+  wipe with 3 of 4 dead), Velidreth 1 and 3 of two of Cloudrest's shades
+  (Shade of Belanaril 2, Shade of Falarielle 1), the later unit dying with
+  a death line each time. None was pulled again in its log, and the shades
+  were each followed by another boss.
+
+63 pulls that were no kill, before or after, changed health to that of
+the units there at the end: Reef Guardian 23, Nahviintaas 17, Z'Maja 13,
+Velidreth 5, Symphony of Blades 3, Hiath the Battlemaster 1 and Tho'at
+Shard 1. Two fights now continue the pull before them, whose health they
+begin at (and one player carried dead into such a fight is the 68 ms).
+35 pulls gained the new keys alone.
 
 ## The session recap: the fight list as text for Discord
 
@@ -5370,6 +5561,30 @@ deaths could have spared 27 of the logs, but not every false kill has many
 (pull_outcome's other tests). A client in another language, whose older
 lines name no twin of the list, keeps its older kills as they are.
 
+A boss in several units (pull_outcome) was read by the unit that took the
+most damage until format 2, so its stored kills can be wipes and its
+stored wipes kills. A line now says ``units`` where the pull was read from
+more than that unit, or from another: the boss as the fight ended. A
+backfill takes every format 1 line of such a boss and reads its log again
+as it does a doubtful twin kill's, once. It takes the lines that are no
+kill as well, though only kills are read back (kills): one of them can be
+a kill that was not seen. The index cannot tell such a boss from its older
+lines, so it starts from the seven whose verdict the change turned in the
+maintainer's 436 logs (SEVERAL_UNITS, by their English names) and learns
+any other from the first pull the app reads of it after the update: the
+session replayed at the next start, or a log a build reads, and that build
+then goes on to the logs of the boss's older lines in a pass of their own
+(backfill). Until then that boss's older lines stay as they are.
+
+The list is there because learning alone left most of them. On a copy of
+the maintainer's index (2,652 lines, all of format 1), with the session of
+2026-12-13 replayed as the window does and one build over the logs of four
+of the zones (9 logs read in 320 s, the last of them in a second pass),
+the 18 stored kills of the Shapers of Flesh became 5 kills, 12 wipes and
+one left, and a kill of Velidreth stored as left was found. The 33 stored
+kills of the Reef Guardian and the lines of Symphony of Blades stayed as
+they were: no log still to read showed either boss in several units.
+
 ## Death recaps
 
 ### src/death_recap.py
@@ -5472,7 +5687,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3620](../src/esolog_tail.py#L3620)*
+*[src/esolog_tail.py:3625](../src/esolog_tail.py#L3625)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
