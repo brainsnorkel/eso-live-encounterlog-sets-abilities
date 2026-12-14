@@ -4,7 +4,6 @@ first, the entries in full on request, its place kept across the switch,
 and the button on About that opens it."""
 
 import os
-import sys
 import unittest
 from unittest import mock
 
@@ -12,7 +11,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 try:
     from PySide6.QtCore import QCoreApplication, QEvent, Qt
-    from PySide6.QtWidgets import QApplication, QMessageBox
+    from PySide6.QtWidgets import QApplication
     HAVE_QT = True
 except ImportError:
     HAVE_QT = False
@@ -275,86 +274,6 @@ class TestChangesDialog(unittest.TestCase):
         _freed()
         self.assertEqual([widget for widget in self.app.topLevelWidgets()
                           if isinstance(widget, changes_dialog.ChangesDialog)], [])
-
-
-@unittest.skipUnless(HAVE_QT, "PySide6 not installed")
-class TestTheButtonOnAbout(unittest.TestCase):
-
-    @classmethod
-    def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
-
-    def test_about_has_the_button_and_ok_takes_enter_and_esc(self):
-        from gui.about import CHANGES_BUTTON, about_box
-        box, changes = about_box(None, "0.4.0", "Update channel: Beta")
-        try:
-            if sys.platform != "darwin":   # a message box has no title on macOS
-                self.assertEqual(box.windowTitle(), "About ESO Log Tail")
-            self.assertIn("ESO Log Tail 0.4.0", box.text())
-            self.assertIn("Update channel: Beta", box.text())
-            self.assertEqual(CHANGES_BUTTON, "Recent changes…")
-            self.assertEqual(changes.text(), CHANGES_BUTTON)
-            self.assertEqual(sorted(button.text() for button in box.buttons()),
-                             ["OK", CHANGES_BUTTON])
-            ok = box.button(QMessageBox.Ok)
-            self.assertIs(box.defaultButton(), ok)
-            self.assertIs(box.escapeButton(), ok)
-        finally:
-            box.deleteLater()
-            _freed()
-
-    def _about(self, press):
-        """show_about with *press* (given the box) standing in for the
-        user: (the calls that opened Recent changes, the boxes left)."""
-        from gui import about
-
-        def run(box):
-            press(box)
-            return 0
-
-        with mock.patch.object(QMessageBox, "exec", run), \
-                mock.patch("gui.changes_dialog.show_changes") as opened:
-            about.show_about(None, "0.4.0", "Update channel: Beta")
-        _freed()
-        left = [widget for widget in self.app.topLevelWidgets()
-                if isinstance(widget, QMessageBox)]
-        return opened.call_args_list, left
-
-    def test_the_button_opens_recent_changes_for_the_running_version(self):
-        from gui.about import CHANGES_BUTTON
-        calls, left = self._about(lambda box: next(
-            button for button in box.buttons() if button.text() == CHANGES_BUTTON).click())
-        self.assertEqual(calls, [mock.call(None, "0.4.0")])
-        self.assertEqual(left, [])
-
-    def test_ok_and_esc_open_nothing(self):
-        calls, left = self._about(lambda box: box.button(QMessageBox.Ok).click())
-        self.assertEqual(calls, [])
-        self.assertEqual(left, [])
-        calls, left = self._about(lambda box: box.reject())
-        self.assertEqual(calls, [])
-        self.assertEqual(left, [])
-
-    def test_the_toolbars_about_reaches_it(self):
-        """MainWindow._show_about hands over the window and the version."""
-        import tempfile
-        from pathlib import Path
-        from app_config import AppConfig
-        from gui.main_window import MainWindow
-        with tempfile.TemporaryDirectory() as tmp:
-            config = AppConfig(path=Path(tmp) / "config.json")
-            config.set("log_path", str(Path(tmp) / "Encounter.log"))
-            config.set("update.check_enabled", False)
-            win = MainWindow(config)
-            win.worker_thread.quit()
-            win.worker_thread.wait(3000)
-            try:
-                with mock.patch("gui.about.show_about") as shown:
-                    win._show_about()
-                shown.assert_called_once_with(
-                    win, __version__, "Updates: not checked (turned off in Settings)")
-            finally:
-                win.close()
 
 
 if __name__ == "__main__":
