@@ -1,47 +1,140 @@
 #!/usr/bin/env python3
 """gui.window_place, offscreen: the fight replay and the player window come
 up on a screen that is there, whatever became of the monitor they were
-last on, and stay where they are wherever the reader can reach them."""
+last on, and stay where they are wherever the reader can see them.
 
+The several-monitor cases run in a process of their own: Qt's offscreen
+platform takes its screens from a file, read once as the app starts."""
+
+import json
 import os
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from tests.unit.test_gui import HAVE_QT
 from tests.unit.test_player_window_gui import PlayerWindowTestCase, _damage_entry
 
+SRC = Path(__file__).resolve().parents[2] / "src"
+
+# The main screen, one to its left and higher, and one above it
+SCREENS = [("main", 0, 0, 1920, 1080), ("left", -2560, -200, 2560, 1440),
+           ("upper", 0, -1080, 1920, 1080)]
+
+# Each case: the main window's place, the dialog's before, its size
+CASES = {
+    "kept on the left": ((100, 100), (-2000, -100), (900, 600)),
+    "kept on the upper": ((100, 100), (100, -900), (900, 600)),
+    "kept across two": ((100, 100), (-450, 10), (900, 600)),
+    "lost, main window left": ((-2400, 0), (9000, 0), (900, 600)),
+    "lost, main window upper": ((100, -1000), (9000, 0), (900, 600)),
+    "lost and too big": ((-2400, 0), (9000, 0), (5000, 4000)),
+}
+
+CHILD = """
+import json, sys
+from PySide6.QtWidgets import QApplication, QDialog, QMainWindow
+from gui.window_place import bring_into_reach
+app = QApplication([])
+main = QMainWindow()
+main.resize(300, 200)
+found = {}
+for name, (at, place, size) in json.loads(sys.argv[1]).items():
+    main.move(*at)
+    main.show()
+    app.processEvents()
+    dialog = QDialog(main)
+    dialog.resize(*size)
+    dialog.move(*place)
+    dialog.show()
+    app.processEvents()  # the frame's size is known from here on
+    bring_into_reach(dialog)
+    app.processEvents()
+    found[name] = dialog.frameGeometry().getRect()
+    dialog.hide()
+print(json.dumps(found))
+"""
+
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
-class TestReachable(unittest.TestCase):
-    """Whether a frame's title bar can be taken hold of on any screen."""
+class TestInReach(unittest.TestCase):
+    """Whether a window can be seen and taken hold of on any screen."""
 
-    def _reachable(self, x, y, width=900, height=800, screens=((0, 0, 1800, 1081),)):
+    def _in_reach(self, x, y, width=900, height=800, screens=((0, 0, 1800, 1081),)):
         from PySide6.QtCore import QRect
 
-        from gui.window_place import reachable
-        return reachable(QRect(x, y, width, height), [QRect(*area) for area in screens])
+        from gui.window_place import in_reach
+        return in_reach(QRect(x, y, width, height), [QRect(*area) for area in screens])
 
     def test_the_place_seen_on_the_day(self):
         """The fight replay on a monitor that a remote session lacks."""
-        self.assertFalse(self._reachable(3926, 414, 1826, 816))
-        self.assertTrue(self._reachable(3926, 414, 1826, 816,
-                                        screens=((0, 0, 2560, 1400), (2560, 0, 3840, 2100))))
+        self.assertFalse(self._in_reach(3926, 414, 1826, 816))
+        self.assertTrue(self._in_reach(3926, 414, 1826, 816,
+                                       screens=((0, 0, 2560, 1400), (2560, 0, 3840, 2100))))
 
     def test_partly_off_is_the_readers_choice(self):
-        self.assertTrue(self._reachable(1600, 100))
-        self.assertTrue(self._reachable(-700, 100))
-        self.assertTrue(self._reachable(100, 900))
+        self.assertTrue(self._in_reach(1300, 100))
+        self.assertTrue(self._in_reach(-400, 100))
+        self.assertTrue(self._in_reach(100, 600))
 
-    def test_a_sliver_or_a_lost_title_bar_is_not_reachable(self):
-        self.assertFalse(self._reachable(1790, 100))
-        self.assertFalse(self._reachable(-890, 100))
-        self.assertFalse(self._reachable(100, -400))
-        self.assertFalse(self._reachable(100, 1200))
+    def test_a_corner_left_by_a_smaller_screen_is_not_in_reach(self):
+        """2560 x 1440 become 1800 x 1130: 100 px of title bar are left."""
+        self.assertFalse(self._in_reach(1700, 1000, 1826, 816))
+        self.assertFalse(self._in_reach(1400, 100))
+        self.assertFalse(self._in_reach(-500, 100))
+        self.assertFalse(self._in_reach(100, 800))
+
+    def test_a_lost_title_bar_is_not_in_reach(self):
+        self.assertFalse(self._in_reach(100, -100))
+
+    def test_two_screens_parts_count_together(self):
+        screens = ((0, 0, 1800, 1081), (-1800, 0, 1800, 1081))
+        self.assertTrue(self._in_reach(-450, 500, screens=screens))
+        self.assertTrue(self._in_reach(-1700, 100, screens=screens))
 
     def test_no_screen_at_all(self):
-        self.assertFalse(self._reachable(0, 0, screens=()))
+        self.assertFalse(self._in_reach(0, 0, screens=()))
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 not installed")
+class TestSeveralScreens(unittest.TestCase):
+
+    def test_kept_on_any_screen_and_lost_to_the_main_windows(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "screens.json").write_text(json.dumps({"screens": [
+                {"name": name, "x": x, "y": y, "width": width, "height": height,
+                 "logicalDpi": 96, "logicalBaseDpi": 96, "dpr": 1}
+                for name, x, y, width, height in SCREENS]}), encoding="utf-8")
+            # A bare file name: a Windows path's colon ends the option
+            run = subprocess.run(
+                [sys.executable, "-c", CHILD, json.dumps(CASES)], cwd=folder, check=False,
+                env=dict(os.environ, QT_QPA_PLATFORM="offscreen:configfile=screens.json",
+                         PYTHONPATH=str(SRC)),
+                capture_output=True, text=True, timeout=60)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        found = json.loads(run.stdout.strip().splitlines()[-1])
+        areas = {name: (x, y, width, height) for name, x, y, width, height in SCREENS}
+        for name, (_at, place, size) in CASES.items():
+            with self.subTest(name):
+                x, y, width, height = found[name]
+                if name.startswith("kept"):
+                    # The place asked for, less the frame's few pixels
+                    self.assertLess(abs(x - place[0]) + abs(y - place[1]), 60)
+                    self.assertGreaterEqual(width, size[0])
+                    continue
+                left, top, wide, high = areas["upper" if "upper" in name else "left"]
+                self.assertGreaterEqual(x, left)
+                self.assertGreaterEqual(y, top)
+                # This platform shifts a window moved while shown by its 2 px
+                # frame, on the event loop's next turn
+                self.assertLessEqual(x + width, left + wide + 2)
+                self.assertLessEqual(y + height, top + high + 2)
 
 
 class TestOpenedAfterAMonitorWent(PlayerWindowTestCase):
@@ -80,6 +173,11 @@ class TestOpenedAfterAMonitorWent(PlayerWindowTestCase):
         window.move(9000, 400)
         reopen()
         self._on_screen(window)
+        # Minimised: a link puts it back up
+        window.showMinimized()
+        reopen()
+        self.assertFalse(window.isMinimized())
+        self._on_screen(window)
 
     def _check_kept(self, window, reopen):
         reopen()
@@ -98,6 +196,29 @@ class TestOpenedAfterAMonitorWent(PlayerWindowTestCase):
     def test_a_place_in_reach_is_kept(self):
         self._check_kept(*self._fight_replay())
         self._check_kept(*self._player())
+
+    def test_a_lost_maximised_window_keeps_its_own_size(self):
+        from PySide6.QtWidgets import QApplication, QDialog, QWidget
+
+        from gui.window_place import bring_into_reach
+        parent = QWidget()
+        self.windows.append(parent)
+        parent.show()
+        dialog = QDialog(parent)
+        dialog.setGeometry(50, 50, 500, 300)
+        dialog.show()
+        own = dialog.size()
+        dialog.showMaximized()
+        QApplication.processEvents()  # geometry() is the maximised one from here
+        self.assertNotEqual(dialog.size(), own)
+        self.assertTrue(dialog.isMaximized())
+        # A move would end the maximised state on this platform
+        with mock.patch("gui.window_place.in_reach", return_value=False):
+            bring_into_reach(dialog)
+        QApplication.processEvents()
+        self.assertFalse(dialog.isMaximized())
+        self.assertEqual(dialog.size(), own)
+        self._on_screen(dialog)
 
 
 if __name__ == "__main__":
