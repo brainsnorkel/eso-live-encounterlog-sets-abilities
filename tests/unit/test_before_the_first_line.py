@@ -210,12 +210,15 @@ class TestWhatTheZoneSawIsKept(unittest.TestCase):
         self.assertEqual((third["h"], third["m"], third["s"]), (20000, 26657, 13021))
 
     def test_a_later_fight_reads_the_pools_from_its_own_casts(self):
-        """As it did: the pools are read anew from each later fight's casts."""
+        """The pools are read anew from each later fight's casts, lower ones
+        too, and a fight with none has the last ones read (issue #287)."""
+        lower = cast(305000, 3).replace("/20000,", "/18000,")
         fights = Engine(BASE + INFOS).feed([
             cast(4000, 3), *PULL,
             *fight(204000, 210000, hit(205000, 1, 10000, boss(880000))),
-            *fight(304000, 310000, cast(305000, 3), hit(305500, 1, 10000, boss(870000)))]).fights
-        self.assertEqual([_row(f, "3")["h"] for f in fights], [20000, 0, 20000])
+            *fight(304000, 310000, lower, hit(305500, 1, 10000, boss(870000))),
+            *fight(404000, 410000, hit(405000, 1, 10000, boss(860000)))]).fights
+        self.assertEqual([_row(f, "3")["h"] for f in fights], [20000, 20000, 18000, 18000])
 
     def test_a_boss_killed_in_the_moments_before_the_line_is_a_kill(self):
         """The group kills the boss as the logging player's client enters

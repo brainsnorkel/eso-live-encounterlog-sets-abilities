@@ -96,7 +96,8 @@ before the pull is dead from its start), the bosses' health (one the group
 killed in the moments before the line is a kill, and a pull starts at the
 health the zone first showed), and the players' pools, which that line
 does not reset, since a role is read from them and a short first fight may
-show a player on no cast (every later line does reset them, issue #287).
+show a player on no cast (a later line starts them anew, and a fight with
+no cast then has the last fight's, pools.py, issue #287).
 Two more things are asked of the time before that line. A taunt there is
 on no fight's row, and still marks its player a taunter for the session as
 it lands, as when that fight was built from the zone's encounter, so the

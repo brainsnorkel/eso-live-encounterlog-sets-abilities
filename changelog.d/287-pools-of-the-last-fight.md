@@ -1,0 +1,2 @@
+### Fixed
+- **A tank who casts nothing in a short fight still reads as a tank** (#287): a player's health, magicka and stamina are read from their casts, so a fight with none showed 0 for all three and guessed the role from their bars, most often a tank as a damage dealer. The fight now has the pools of their last fight in the zone. The build findings that follow from the role are right again too, such as heavy armor on a tank read as a damage dealer

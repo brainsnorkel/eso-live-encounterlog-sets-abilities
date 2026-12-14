@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""A player's pools without the ultimates that swell them (pools.py).
+"""A player's pools: without the ultimates that swell them, and in a fight
+whose casts show none (pools.py).
 
 The lines have the shape of the real ones: a Pummeling Goliath is the
 skill's own effect (118664, GAINED then UPDATED) and a 1.2 s transform
@@ -237,23 +238,18 @@ class TestSettle(unittest.TestCase):
 
     LAST = (22000, 14000, 32000)
 
-    def test_the_readings_outside_the_form_are_the_pools(self):
+    def test_the_fights_own_readings_are_the_pools(self):
         read = (23000, 14500, 33000)
-        self.assertEqual(pools.settle(read, False, self.LAST), read)
-        self.assertEqual(pools.settle(read, True, self.LAST), read)
+        self.assertEqual(pools.settle(read, self.LAST), read)
 
     def test_one_pool_read_is_a_reading(self):
         """A state with 0/0 magicka and stamina is still the fight's own."""
-        self.assertEqual(pools.settle((23000, 0, 0), True, self.LAST), (23000, 0, 0))
-        self.assertEqual(pools.settle((0, 0, 33000), True, self.LAST), (0, 0, 33000))
+        self.assertEqual(pools.settle((23000, 0, 0), self.LAST), (23000, 0, 0))
+        self.assertEqual(pools.settle((0, 0, 33000), self.LAST), (0, 0, 33000))
 
-    def test_all_of_them_left_out_takes_the_last_fights(self):
-        self.assertEqual(pools.settle(pools.NO_POOLS, True, self.LAST), self.LAST)
-        self.assertEqual(pools.settle(pools.NO_POOLS, True, pools.NO_POOLS), (0, 0, 0))
-
-    def test_no_cast_at_all_takes_nothing(self):
-        """Issue #287 as it stands: a player who cast nothing has no pools."""
-        self.assertEqual(pools.settle(pools.NO_POOLS, False, self.LAST), (0, 0, 0))
+    def test_with_none_the_last_fights_stand_in(self):
+        self.assertEqual(pools.settle(pools.NO_POOLS, self.LAST), self.LAST)
+        self.assertEqual(pools.settle(pools.NO_POOLS, pools.NO_POOLS), (0, 0, 0))
 
 
 class TestThePlayer(unittest.TestCase):
@@ -264,37 +260,39 @@ class TestThePlayer(unittest.TestCase):
         return player
 
     def test_the_pools_are_the_readings(self):
-        player = self._player()
-        self.assertEqual(player.pools(), (HEALTH, MAGICKA, STAMINA))
-        player.readings_left_out = True
-        self.assertEqual(player.pools(), (HEALTH, MAGICKA, STAMINA))
+        self.assertEqual(self._player().pools(), (HEALTH, MAGICKA, STAMINA))
 
-    def test_a_new_fight_keeps_the_last_ones_for_a_fight_spent_in_the_form(self):
+    def test_a_new_fight_has_the_last_ones_until_it_reads_its_own(self):
+        """Issue #287. The fight's own count alone, however much lower."""
         player = self._player()
         player.reset_resources()
-        self.assertEqual(player.pools(), (0, 0, 0))
-        player.readings_left_out = True
-        self.assertEqual(player.pools(), (HEALTH, MAGICKA, STAMINA))
         self.assertEqual((player.max_health, player.max_magicka, player.max_stamina), (0, 0, 0))
-
-    def test_a_new_fight_starts_with_nothing_left_out(self):
-        player = self._player()
-        player.reset_resources()
-        player.readings_left_out = True
-        player.reset_resources()
-        self.assertFalse(player.readings_left_out)
-        self.assertEqual(player.pools(), (0, 0, 0))
+        player.was_there = True
+        self.assertEqual(player.pools(), (HEALTH, MAGICKA, STAMINA))
+        player.update_resources(health=20000, magicka=13000, stamina=30000)
+        self.assertEqual(player.pools(), (20000, 13000, 30000))
 
     def test_the_last_pools_outlive_a_fight_that_stood_on_them(self):
-        """Two fights running spent in the form: the second takes what the
-        first took, and a fight with no reading does not wipe them."""
+        """Two fights running with no reading: the second takes what the
+        first took."""
         player = self._player()
         player.reset_resources()
-        player.readings_left_out = True
         player.reset_resources()
         player.reset_resources()
-        player.readings_left_out = True
+        player.was_there = True
         self.assertEqual(player.pools(), (HEALTH, MAGICKA, STAMINA))
+
+    def test_a_fight_that_does_not_describe_them_has_only_its_own(self):
+        """The game describes every member as combat starts, so one it does
+        not describe was not there as it did: each fight asks anew, and
+        what they cast, having come later, is read as any other's."""
+        player = self._player()
+        player.was_there = True
+        player.reset_resources()
+        self.assertFalse(player.was_there)
+        self.assertEqual(player.pools(), (0, 0, 0))
+        player.update_resources(health=20000, magicka=13000, stamina=30000)
+        self.assertEqual(player.pools(), (20000, 13000, 30000))
 
     def test_the_form_outlives_the_fight(self):
         player = self._player()
@@ -303,10 +301,11 @@ class TestThePlayer(unittest.TestCase):
         self.assertTrue(pools.in_form(player.forms, 12000))
 
     def test_the_role_is_read_from_the_settled_pools(self):
+        player = PlayerInfo('2', 'Bones', '@necro')
+        self.assertEqual(infer_player_role(player, skill_line_role='tank'), 'T')
         player = self._player()
         player.reset_resources()
-        self.assertEqual(infer_player_role(player, skill_line_role='tank'), 'T')
-        player.readings_left_out = True
+        player.was_there = True
         self.assertEqual(infer_player_role(player, skill_line_role='tank'), 'D')
 
 
@@ -418,16 +417,77 @@ class TestEngine(unittest.TestCase):
         read = names + _fight(10000, 25000, [_cast(11000, 2, health=40000)], bars)
         self.assertEqual(_necro(read), ('T', 40000, MAGICKA, STAMINA, True))
 
-    def test_a_fight_with_no_cast_takes_nothing_from_the_last(self):
-        """Issue #287 as it stands: the last fight's pools stand in only
-        for readings left out, and a fight after one that stood on them
-        starts clean."""
+    def test_a_tank_who_casts_nothing_is_still_a_tank(self):
+        """Issue #287: a short fight blocked through. The role came from the
+        slotted skills, which say nothing here, and the row had no pools."""
+        tank = {'health': 45000, 'magicka': 20000, 'stamina': 26000}
+        lines = (_fight(10000, 30000, [_cast(11000, 2, **tank)]) + _fight(40000, 55000, [])
+                 + _fight(70000, 90000, []))
+        for fight in range(3):
+            self.assertEqual(_necro(lines, fight), ('T', 45000, 20000, 26000, True), fight)
+        role, *rest = _necro(_fight(40000, 55000, []))
+        self.assertNotEqual(role, 'T')
+        self.assertEqual(rest, [0, 0, 0, False])
+
+    def test_a_tank_who_left_is_not_given_their_pools(self):
+        """A player can leave with no line that says so, and stays on the
+        list. The game describes every member as combat starts, so one it
+        does not describe is gone: with their last pools they would read as
+        a tank beside the one who took their place."""
+        tank = {'health': 45000, 'magicka': 20000, 'stamina': 26000}
+        there = _fight(10000, 30000, [_cast(11000, 2, **tank)])
+        gone = [line for line in _fight(40000, 55000, [])
+                if not line.startswith(('40001,PLAYER_INFO,2,', '40700,'))]
+        self.assertEqual(len(gone), len(_fight(40000, 55000, [])) - 2)
+        role, *rest = _necro(there + gone, fight=1)
+        self.assertNotEqual(role, 'T')
+        self.assertEqual(rest, [0, 0, 0, False])
+        # described again, they are back with the pools they had
+        self.assertEqual(_necro(there + gone + _fight(70000, 90000, []), fight=2),
+                         ('T', 45000, 20000, 26000, True))
+
+    def test_a_player_back_after_combat_started_has_their_pools(self):
+        """No line describes them before the next pull, but the fight shows
+        them in it: by a hit alone, by a cast made in the form, which is no
+        reading (the review of pull request 419), and on a new unit id. The
+        cast has an id of its own, as in the log: one seen twice is one."""
+        tank = {'health': 45000, 'magicka': 20000, 'stamina': 26000}
+        there = _fight(10000, 30000, [_cast(11000, 2, **tank)])
+        late = [line for line in _fight(40000, 55000, [])
+                if not line.startswith(('40001,PLAYER_INFO,2,', '40700,'))]
+        for body in ([_hit(48000, 2)],
+                     _goliath(47000, 2)
+                     + [_cast(48000, 2, health=SWOLLEN).replace('4021667', '4021700')],
+                     ['47000,UNIT_ADDED,9,PLAYER,F,2,0,F,5,7,"Bones","@necro",1002,50,1962,0,PLAYER_ALLY,T',
+                      _hit(48000, 9)]):
+            self.assertEqual(_necro(there + late + body, fight=1)[:4], ('T', 45000, 20000, 26000), body)
+
+    def test_a_cast_shows_a_change_of_build_at_once(self):
+        """The last fight's pools stand in only while the fight has none of
+        its own: they are not a floor under them."""
+        tank = {'health': 45000, 'magicka': 20000, 'stamina': 26000}
+        lines = _fight(10000, 30000, [_cast(11000, 2, **tank)]) + _fight(40000, 55000, [_cast(41000, 2)])
+        self.assertEqual(_necro(lines, fight=1), ('D', HEALTH, MAGICKA, STAMINA, False))
+
+    def test_a_fight_with_no_cast_never_takes_a_forms_pools(self):
+        """After a fight spent in the form: the pools it stood on, not the
+        ones its casts carried."""
         lines = (_fight(10000, 30000, [_cast(11000, 2)]) + _goliath(39000, 2)
                  + _fight(40000, 55000, [_cast(41000, 2, health=SWOLLEN)])
                  + _fight(70000, 90000, []))
         self.assertEqual(_necro(lines, fight=1), ('D', HEALTH, MAGICKA, STAMINA, False))
-        self.assertEqual(_necro(lines, fight=2)[1:], (0, 0, 0, False))
-        self.assertEqual(_necro(lines, fight=2), _necro(_fight(70000, 90000, [])))
+        self.assertEqual(_necro(lines, fight=2), ('D', HEALTH, MAGICKA, STAMINA, False))
+
+    def test_another_zone_starts_with_none(self):
+        """The zone's first fight with no cast: nothing in this visit says."""
+        tank = {'health': 45000, 'magicka': 20000, 'stamina': 26000}
+        lines = (_fight(10000, 30000, [_cast(11000, 2, **tank)])
+                 + ['35000,ZONE_CHANGED,1301,"Coral Aerie",VETERAN']
+                 + [line.replace('2000,', '36000,', 1).replace('2500,', '36500,', 1)
+                    for line in START if ',UNIT_ADDED,' in line]
+                 + _fight(40000, 55000, []))
+        self.assertEqual(_necro(lines, fight=1), _necro(_fight(40000, 55000, [])))
+        self.assertEqual(_necro(lines, fight=1)[1:], (0, 0, 0, False))
 
     def test_the_form_is_the_casters_alone(self):
         """The other player's casts are read while the necromancer is in
