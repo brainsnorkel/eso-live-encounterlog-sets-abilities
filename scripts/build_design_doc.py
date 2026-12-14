@@ -279,6 +279,7 @@ TOPICS = [
         "src/gui/positions_canvas.py",
         "src/gui/positions_trails.py",
         "src/gui/positions_ticks.py",
+        "src/gui/positions_walls.py",
         "src/gui/positions_map.py",
         "src/gui/main_window.py:MainWindow.show_moment",
     ]),
