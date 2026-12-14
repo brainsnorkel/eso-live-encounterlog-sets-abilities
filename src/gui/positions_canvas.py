@@ -78,7 +78,8 @@ they keep off the marks and the notes.
 
 Ticked units (#302, positions_ticks). The window hands the canvas the
 units the reader follows, each with a colour and a stroke (set_followed).
-Such a unit has its trail whoever is selected, in its colour, over Every
+Such a unit has its trail whoever is selected (unless Show draws the other
+side's trails alone, #465), in its colour, over Every
 player's grey and under the selected unit's; its name beside its mark, as
 the selected unit has, with a bar of the trail's colour down the label's
 left edge (the name stays in the ink: six of the eight hues are under
@@ -123,7 +124,14 @@ players read as the wrong one's more easily. So 16 is the size until the
 reader picks a bigger one in Show (ICON_SIZES, #465), which grows the icon
 alone, away from its mark and kept whole at the canvas's sides. Nine in ten of
 the addon's pictures are 32 px square, so past twice the size at 100% text
-they are drawn larger than they are and look soft. A piled player's badge has none:
+they are drawn larger than they are and look soft. A big icon that moves is
+therefore kept at ICON_KEPT_PX and stretched as it is painted: a frame at 3
+times the size, 200% text and a pixel ratio of 2 is 147 KB, and twelve icons'
+frames did not fit player_icons' cache and were drawn anew all the time (four
+random twelves of the addon's moving icons, the icons' share of a frame: 99th
+percentile 129 to 193 ms, and 1.2 to 5.1 ms kept small). At 3
+times the size an icon is nine times the area, so a press on one is a drag's
+until it is let go, and only then a click on its player. A piled player's badge has none:
 a second row made it half as tall again. Icons move only while the fight
 plays, on the frames that play it.
 
@@ -284,6 +292,7 @@ NOSE_HALF_PX = 3.2
 SELECT_GAP_PX = 9      # the selection ring's radius past the body
 ICON_GAP_PX = 11       # the player's icon's nearest edge past the body: clear of that ring
 ICON_RADII = 2         # its side, in the body's radii: as wide as the body
+ICON_KEPT_PX = 64      # a moving icon's frames are kept no wider, in the screen's own pixels
 ICON_SIZES = (100, 150, 200, 300)   # Show's sizes of it (#465), % of that; the first the default
 NUMBER_SCALE = 0.78    # the number's size against the application font
 BOSS_SCALE = 1.55      # a boss's hexagon against a player's body
@@ -1100,6 +1109,7 @@ class PositionsCanvas(QWidget):
         self._zoom = 1.0
         self._shift = (0.0, 0.0)   # the view's centre less the box's, map units
         self._press = None         # (where pressed, where last moved) on no mark: a drag may follow
+        self._icon_pressed = None  # the key of the unit whose icon was pressed, selected if none does
         self._dragged = False
         self._trails = None        # positions_trails.TrailSet
         self._trail = (trails.TRAIL_OFF, trails.WHOSE_SELECTED, 0)  # (length, whose, fight start)
@@ -1161,7 +1171,8 @@ class PositionsCanvas(QWidget):
     def set_followed(self, followed: dict) -> None:
         """The ticked units (#302): selection key -> how each is drawn (a
         colour and whether its trail is the double stroke, as
-        positions_ticks.Follow). Each has its trail, its name beside its
+        positions_ticks.Follow). Each has its trail, where Show draws its
+        side's (trail_units), its name beside its
         mark and a mark of its own (see the module)."""
         followed = dict(followed or {})
         if followed != self._followed:
@@ -1642,9 +1653,14 @@ class PositionsCanvas(QWidget):
         painter.restore()
 
     def unit_at(self, pos) -> Placed | None:
-        """The drawn unit a click at *pos* finds, as it is drawn: the
-        selected unit (on top of all), a member of a pile (at its place in
-        the badge), else the topmost unit whose mark holds the point."""
+        """The drawn unit a click at *pos* finds (_found_at)."""
+        return self._found_at(pos)[0]
+
+    def _found_at(self, pos) -> tuple[Placed | None, bool]:
+        """(the drawn unit a click at *pos* finds, whether by its icon
+        alone), as it is drawn: the selected unit (on top of all), a member
+        of a pile (at its place in the badge), the topmost unit whose mark
+        holds the point, else the player whose icon does."""
         point = QPointF(pos)
         singles, piles = self.layout()
         selected = self._scene.selected if self._scene is not None else None
@@ -1653,21 +1669,21 @@ class PositionsCanvas(QWidget):
             return math.hypot(at.x() - point.x(), at.y() - point.y()) <= item.hit
         for item in singles:
             if item.unit.key == selected and hits(item, item.point):
-                return item
+                return item, False
         for pile in reversed(piles):
             for member, cell in zip(pile.members, pile.cells):
                 if hits(member, cell):
-                    return member._replace(point=cell)
+                    return member._replace(point=cell), False
             if pile.rect.contains(point):
-                return None
+                return None, False
         for item in reversed(singles):
             if hits(item, item.point):
-                return item
+                return item, False
         # A player's icon is theirs too, where no mark is
         for item, _face, box in reversed(self.icon_boxes(singles)):
             if box.contains(point):
-                return item
-        return None
+                return item, True
+        return None, False
 
     def icon_boxes(self, singles=None) -> list:
         """(Placed, player_icons.Face, its square) for each numbered player
@@ -1693,9 +1709,16 @@ class PositionsCanvas(QWidget):
         return out
 
     def _paint_icons(self, painter, singles) -> None:
+        ratio = self.devicePixelRatioF()
+        kept = max(1, round(ICON_KEPT_PX / ratio))
+        painter.save()
+        painter.setRenderHint(QPainter.SmoothPixmapTransform)
         for _item, face, box in self.icon_boxes(singles):
-            painter.drawImage(box.topLeft(), player_icons.image(
-                face if self._moving else face._replace(moves=False), self.devicePixelRatioF()))
+            if face.icon.moves and face.side > kept:   # paused too: it must not change its look
+                face = face._replace(side=kept)
+            painter.drawImage(box, player_icons.image(
+                face if self._moving else face._replace(moves=False), ratio))
+        painter.restore()
 
     def point_of(self, key: str) -> QPointF | None:
         """Where the unit *key* is drawn (in its pile's badge when piled),
@@ -1714,13 +1737,15 @@ class PositionsCanvas(QWidget):
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.LeftButton:
-            item = self.unit_at(event.position())
-            if item is not None:
+            item, by_icon = self._found_at(event.position())
+            if item is not None and not by_icon:
                 self.unit_clicked.emit(item.unit.key)
                 event.accept()
                 return
             if self.transform() is not None:
-                # On no mark: a drag that may follow pans the view
+                # On no mark: a drag that may follow pans the view; with
+                # none, an icon pressed selects its player at the release
+                self._icon_pressed = item.unit.key if item is not None else None
                 self._press = (QPointF(event.position()), QPointF(event.position()))
                 self._dragged = False
                 event.accept()
@@ -1748,20 +1773,25 @@ class PositionsCanvas(QWidget):
 
     def mouseReleaseEvent(self, event) -> None:
         if event.button() == Qt.LeftButton and (self._press is not None or self._dragged):
-            self._press = None
+            clicked = self._icon_pressed if self._press is not None and not self._dragged else None
+            self._press = self._icon_pressed = None
             if self._dragged:
                 self._dragged = False
                 self.unsetCursor()
             event.accept()
+            if clicked is not None:
+                self.unit_clicked.emit(clicked)
             return
         super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event) -> None:
         """A double-click on no mark fits the view again."""
-        if event.button() == Qt.LeftButton and self.unit_at(event.position()) is None:
-            self.reset_view()
-            event.accept()
-            return
+        if event.button() == Qt.LeftButton:
+            item, by_icon = self._found_at(event.position())
+            if item is None or by_icon:
+                self.reset_view()
+                event.accept()
+                return
         super().mouseDoubleClickEvent(event)
 
     def wheelEvent(self, event) -> None:

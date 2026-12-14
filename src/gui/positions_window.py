@@ -39,7 +39,8 @@ says why there is none when no unit is selected.
 
 Ticks (#302, positions_ticks has the rules). The first cell of a row is a
 checkbox: a ticked unit has its trail in a colour of its own, at Show's
-length, and its name beside its mark, whoever is selected, held still or
+length (unless Show draws the other side's trails alone, #465), and its
+name beside its mark, whoever is selected, held still or
 played. The checkbox is in the number's cell, before the unit's picture,
 and no column of its own: the table has no width to give at 200% text.
 Ticked, the picture in that cell takes the trail's colour, so the table is
@@ -311,7 +312,9 @@ from gui.positions_canvas import (
     DEAD,
     DRAWN,
     EMPTY_ROSTER,
+    ENEMY_MARKS,
     FIT_KINDS,
+    FRIENDLY_MARKS,
     HIDDEN,
     ICON_SIZES,
     LEFT,
@@ -386,6 +389,7 @@ WHOSE_TIPS = {trails.WHOSE_FRIENDLY: "Every player's trail and no enemy's, not a
 # The players' own icons' sizes on the picture (#465)
 ICON_MENU = "Player icon size"
 ICON_MENU_TIP = "The size of players' custom icons on the picture"
+ICON_MENU_OFF_TIP = "No player icons are shown: see Settings, Display, Player icons"
 ICON_ITEMS = tuple((size, "Normal" if size == 100 else f"{size / 100:g} times") for size in ICON_SIZES)
 # Show's grey map (#438) and walls (#418) under the marks and small map (#417)
 OUTLINE_ITEM = "Map"
@@ -773,7 +777,7 @@ def trail_words(scene, length: int, whose: str, moved: bool = True, ticked=()) -
     ticked = list(dict.fromkeys(ticked))
     if length == trails.TRAIL_OFF:
         return f"Named on the picture: {listed(ticked)}" if ticked else ""
-    plain = _trail_words(scene, length, whose, moved)
+    plain = _trail_words(scene, length, whose, moved, bool(ticked))
     ticked = [f"{who}'s" for who in ticked]
     if not ticked:
         return plain
@@ -790,12 +794,13 @@ def trail_words(scene, length: int, whose: str, moved: bool = True, ticked=()) -
 NO_SELECTION = "No trail: no unit selected"
 
 
-# One side's trails alone (#465): the words before them, the marks drawn one
-# and all, whose they are, and what is said with none of them on the picture
-_SIDES = {trails.WHOSE_FRIENDLY: ("Friendly trails only", (MARK_PLAYER,), "every player's",
-                                  "no player is on the picture"),
-          trails.WHOSE_ENEMIES: ("Enemy trails only", (MARK_BOSS, MARK_ADD), "every enemy's",
-                                 "no enemy is on the picture")}
+# One side's trails alone (#465): the words before them, the side's marks (a
+# selected or ticked unit of one has a trail), those of them drawn one and all,
+# whose they are, and what is said with no trail to draw
+_SIDES = {trails.WHOSE_FRIENDLY: ("Friendly trails only", FRIENDLY_MARKS, (MARK_PLAYER,),
+                                  "every player's", "no player is on the picture"),
+          trails.WHOSE_ENEMIES: ("Enemy trails only", ENEMY_MARKS, ENEMY_MARKS,
+                                 "every enemy's", "no enemy is on the picture")}
 
 
 def _whose(unit) -> str:
@@ -805,16 +810,16 @@ def _whose(unit) -> str:
     return f"{unit.name}'s" if unit.mark == MARK_BOSS and unit.name else "the selected unit's"
 
 
-def _trail_words(scene, length: int, whose: str, moved: bool = True) -> str:
-    """trail_words with no unit ticked."""
+def _trail_words(scene, length: int, whose: str, moved: bool = True, others: bool = False) -> str:
+    """trail_words less the ticked units, of which there are *others*."""
     if length == trails.TRAIL_OFF:
         return ""
     unit = next((u for u in scene.units if u.key == scene.selected), None) if scene.selected else None
     if whose in _SIDES:
-        title, marks, every, none = _SIDES[whose]
-        if not any(u.mark in marks and u.where == DRAWN for u in scene.units):
+        title, side, marks, every, none = _SIDES[whose]
+        mine = moved and unit is not None and unit.mark in side and unit.where == DRAWN
+        if not (mine or others or any(u.mark in marks and u.where == DRAWN for u in scene.units)):
             return f"{title}: {none}"
-        mine = moved and unit is not None and unit.mark in marks and unit.where == DRAWN
         return f"{title}: {every} {length_words(length)}" + (f", {_whose(unit)} strongest" if mine else "")
     if unit is not None and unit.where != DRAWN:
         # Selected but not on the picture (another map, gone, not yet, left
@@ -1735,7 +1740,9 @@ class PositionsWindow(QDialog):
         self.icon_size_changed.emit(self._icon_size)
 
     def _fill_icon_menu(self) -> None:
-        self.icon_menu.menuAction().setEnabled(player_icons.enabled())
+        on = player_icons.enabled()
+        self.icon_menu.menuAction().setEnabled(on)
+        self.icon_menu.menuAction().setToolTip(ICON_MENU_TIP if on else ICON_MENU_OFF_TIP)
 
     # ---- the grey map (#438), the walls (#418) and the small map (#417) ----
 

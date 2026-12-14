@@ -465,6 +465,61 @@ class TestThePositions(Icons, PositionsTestCase):
             moved if u.key == boss.key else u for u in scene.units)))
         self.assertEqual(canvas.unit_at(box.center()).unit.key, boss.key)
 
+    def test_a_drag_from_an_icon_pans_and_a_click_on_it_selects(self):
+        """Nine times the area at 3 times the size: a press on it is the
+        picture's until it is let go where it was pressed."""
+        from PySide6.QtCore import QPointF, Qt
+
+        from tests.unit.test_positions_view_gui import mouse
+        self.use(still={"@healer": solid(GREEN)})
+        window = self._window(t=DEATH - 500, unit=HEALER)
+        window.set_icon_size(300)
+        canvas, told = window.canvas, []
+        canvas.unit_clicked.connect(told.append)
+        at = self._boxes(window)[HEALER][1].center()
+        mouse(canvas, "press", at)
+        self.assertEqual(told, [])
+        mouse(canvas, "move", at + QPointF(-40, 0))
+        mouse(canvas, "release", at + QPointF(-40, 0), buttons=Qt.NoButton)
+        self.assertGreater(canvas.shift()[0], 0)
+        self.assertEqual(told, [])
+        at = self._boxes(window)[HEALER][1].center()
+        mouse(canvas, "press", at)
+        mouse(canvas, "release", at, buttons=Qt.NoButton)
+        self.assertEqual(told, [HEALER])
+        mouse(canvas, "double", at)
+        self.assertTrue(canvas.view_is_fitted())
+        # A mark is picked at the press, as before
+        mouse(canvas, "press", canvas.point_of(HEALER))
+        self.assertEqual(told, [HEALER, HEALER])
+
+    def test_a_big_moving_icons_frames_are_kept_small(self):
+        """The review of #470: at 3 times, 200% text and a pixel ratio of 2 a
+        frame took 147 KB, so twelve icons' did not fit the cache."""
+        from PySide6.QtGui import QImage, QPainter
+
+        from gui import positions_canvas as pc
+        icons = self.use(moving={"@healer": moving(RED, RED)}, still={"@tester": solid(BLUE)})
+        window = self._window(t=DEATH - 500, unit=HEALER)
+        window.set_icon_size(300)
+        canvas = window.canvas
+        with (mock.patch.object(icons, "image", wraps=icons.image) as asked,
+              mock.patch.object(canvas, "devicePixelRatioF", return_value=2.0)):
+            image = QImage(canvas.size(), QImage.Format_RGB32)
+            image.fill(0xffffff)
+            painter = QPainter(image)
+            canvas._paint_icons(painter, canvas.layout()[0])
+            painter.end()
+        edges = {call.args[0].icon.moves: call.args[0].side * 2 for call in asked.call_args_list}
+        self.assertEqual(edges[True], pc.ICON_KEPT_PX)
+        # As big on the picture as its square all the same
+        box = self._boxes(window)[HEALER][1]
+        self.assertEqual(box.width(), 48)
+        for point in (box.topLeft(), box.center(), box.bottomRight()):
+            x = min(max(round(point.x()), round(box.left()) + 3), round(box.right()) - 4)
+            y = min(max(round(point.y()), round(box.top()) + 3), round(box.bottom()) - 4)
+            self.assertEqual(image.pixelColor(x, y).name(), "#ff0000")
+
     def test_a_bigger_icon_at_the_edge_is_whole(self):
         """A player pinned at the side has the mark's margin, less than half
         an icon three times as wide."""
@@ -501,6 +556,15 @@ class TestThePositions(Icons, PositionsTestCase):
         self.use(still={"@healer": solid(GREEN)})
         window.show_menu.aboutToShow.emit()
         self.assertTrue(window.icon_menu.menuAction().isEnabled())
+
+    def test_the_size_says_why_it_is_off(self):
+        window = self._window(t=DEATH - 500, unit=None)
+        item = window.icon_menu.menuAction()
+        window.show_menu.aboutToShow.emit()
+        self.assertIn("Settings", item.toolTip())
+        self.use(still={"@healer": solid(GREEN)})
+        window.show_menu.aboutToShow.emit()
+        self.assertNotIn("Settings", item.toolTip())
 
     def test_no_wall_runs_over_an_icon(self):
         """The room's walls (#418) are under the icons."""

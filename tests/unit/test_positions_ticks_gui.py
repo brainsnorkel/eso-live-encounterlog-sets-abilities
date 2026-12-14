@@ -339,6 +339,28 @@ class TestTheWords(unittest.TestCase):
         self.assertEqual(words(friendly, None, (boss,), moved=False),
                          "Friendly trails only: no player is on the picture")
 
+    def test_a_friend_with_no_number_is_in_one_sides_words(self):
+        """The review of #470: a pet, or a player with no row, has a trail
+        under Friendly trails only when it is selected or ticked."""
+        from gui import positions_canvas as pc
+        from gui import positions_trails as tr
+        from gui.positions_window import UNNUMBERED, trail_words
+        three = _unit("3", pc.MARK_PLAYER, "@three", 3)
+        pet, stranger = _unit("8", pc.MARK_PET, "Pet"), _unit("5", pc.MARK_LOOSE, "Stranger")
+
+        def words(selected, units, **kw):
+            return trail_words(pc.Scene(0, 0, "Map", None, units, (), selected), 10_000,
+                               tr.WHOSE_FRIENDLY, **kw)
+        every = "Friendly trails only: every player's last 10 s"
+        self.assertEqual(words("8", (three, pet)), f"{every}, the selected unit's strongest")
+        self.assertEqual(words("8", (three, pet), moved=False), every)
+        self.assertEqual(words("8", (pet,)), f"{every}, the selected unit's strongest")
+        self.assertEqual(words(None, (stranger,), moved=False, ticked=[UNNUMBERED]),
+                         f"{every}, {UNNUMBERED}'s in colour")
+        # Drawn, but with no trail: neither selected nor ticked
+        self.assertEqual(words(None, (stranger, pet), moved=False),
+                         "Friendly trails only: no player is on the picture")
+
     def test_a_unit_in_the_descriptions_words_is_never_a_players_name(self):
         from gui import positions_canvas as pc
         from gui.positions_window import listed, who_of
