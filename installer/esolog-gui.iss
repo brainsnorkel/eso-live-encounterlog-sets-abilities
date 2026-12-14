@@ -36,6 +36,15 @@ CloseApplications=yes
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+[InstallDelete]
+; The program's folder is removed before the files are copied, so an update
+; leaves no file of an older version that the new one no longer ships. The
+; folder holds the bundle's files and nothing else: the app writes nothing
+; there, and the executable and anything else beside it are left alone.
+; scripts\check_installer_update.py has the measurements, and CI runs it on
+; every built installer
+Type: filesandordirs; Name: "{app}\_internal"
+
 [Files]
 Source: "..\dist\esolog-gui\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion

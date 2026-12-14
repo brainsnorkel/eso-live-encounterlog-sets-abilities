@@ -83,6 +83,14 @@ jobs:
     - name: Compile installer (Inno Setup)
       run: iscc /DAppVersion=${{ steps.version.outputs.VERSION }} installer\esolog-gui.iss
 
+    # The installer is run twice into a scratch folder, with files planted
+    # between as an older version's leftovers: the second install must leave
+    # the bundle's files and no other, and the updated app must pass its own
+    # check (scripts/check_installer_update.py, issue #390)
+    - name: Check an update leaves only the new version's files
+      timeout-minutes: 10
+      run: python scripts/check_installer_update.py dist\esolog-tail-windows-setup-${{ steps.version.outputs.VERSION }}.exe dist\esolog-gui
+
     - name: Create portable zip
       run: |
         Copy-Item README.md dist\esolog-gui\

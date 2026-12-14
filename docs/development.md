@@ -32,7 +32,7 @@ The engine knows nothing about Qt. It reads log lines, tracks the fight, and rep
 | Module | Role |
 |---|---|
 | `esolog_gui.py` | Entry point: crash log, config, main window. |
-| `self_check.py` | The built app's check of its own data: each bundled table read through the app's loaders, for CI (`ESOLOG_TAIL_SELF_CHECK=1`). |
+| `self_check.py` | The built app's check of its own data: each bundled table read through the app's loaders, and the picture formats its Qt reads, for CI (`ESOLOG_TAIL_SELF_CHECK=1`). |
 | `esolog_tail.py` | The engine. `ESOLogAnalyzer` turns log entries into fights, `LogSplitter` writes the per-encounter split files, `LogFileMonitor` tails the log. |
 | `eso_log_parser.py`, `eso_log_structures.py` | Parsing of log lines into typed entries. |
 | `engine_events.py` | `AnalyzerListener`: the contract between the engine and a frontend. |
@@ -69,6 +69,7 @@ The engine knows nothing about Qt. It reads log lines, tracks the fight, and rep
 | `gui/player_window.py`, `gui/build_render.py`, `gui/damage_render.py`, `gui/healing_render.py`, `gui/taken_render.py`, `gui/death_render.py`, `gui/cap_bar.py`, `gui/build_issues_popup.py` | A player's window, a tab for each of their pages, and the HTML for a build, a player's damage, their healing done, their damage taken and a death recap, tested the same way; the bars against the cap on the Pen and crit tab; the ⓘ popup of a player's possible build issues. |
 | `gui/positions_window.py`, `gui/positions_canvas.py`, `gui/positions_trails.py`, `gui/positions_ticks.py`, `gui/positions_walls.py`, `gui/positions_map.py` | The positions window: a fight from above at one moment, held still or played back, beside a table of the same units; the trails, the ticked units that keep a trail in a colour of their own, the walls of the room under the marks, and the small map under the table. |
 | `gui/timeline_strip.py`, `gui/icon_cache.py`, `gui/instance_art.py`, `gui/glyphs.py`, `gui/name_mask.py`, `gui/text_size.py`, `gui/banner_burst.py`, `gui/banner_choice_dialog.py` | The buff timeline strip, the icon cache, the trials' and arenas' art on the fight list's headers and the Instance tab, the small glyphs after the clickable figures, Hide names, the app-wide text size, the GUI side of the banner capture, and the window to choose a banner in. |
+| `gui/picture_readers.py` | Which of Qt's picture readers a build keeps (ICO and JPEG beside Qt's own PNG) and the formats it may read. The spec and `self_check.py` read it; no window does. |
 
 ## Running from source
 
@@ -202,6 +203,10 @@ powershell Compress-Archive -Path dist\esolog-gui\* -DestinationPath dist\esolog
 `dist\esolog-gui\esolog-gui.exe` should open the main window. The installer is per-user (no administrator rights), registers in Apps & Features, and upgrades in place because its `AppId` never changes. Uninstalling leaves the user's config and archived logs. Nothing is code-signed, so SmartScreen shows "unknown publisher".
 
 Started with `ESOLOG_TAIL_SELF_CHECK=1` in its environment, the built app opens no window: it reads each table it bundles through its own loaders, prints a line per table, and exits with 0 when every one loaded or 1 when one did not (`src/self_check.py`, issue #237). A loader that cannot find its table reads it as empty and says nothing, so this is the only sign of a table the build lost. CI runs it on every build. In Git Bash: `ESOLOG_TAIL_SELF_CHECK=1 dist/esolog-gui/esolog-gui.exe`.
+
+The same check ends with the picture formats the build's Qt reads, and fails on any but those of the two readers a build keeps (`src/gui/picture_readers.py`, issue #390). PyInstaller collects every picture reader of the Qt on the machine that builds, so the spec drops the ones the app does not use: a build on a machine with the whole PySide6 would otherwise hold a PDF reader that CI's build does not. An app that starts to read another format needs its reader added to `READERS` and its formats to `FORMATS` there.
+
+The installer removes the app's `_internal` folder before it copies the new one (`[InstallDelete]` in `installer\esolog-gui.iss`), so an update leaves no file of an older version. `scripts/check_installer_update.py <installer> dist\esolog-gui` proves it on a built installer: it installs twice into a scratch folder with files planted between, and compares the result with the bundle. CI runs it on every build. It refuses to run on a machine where the app is installed, because the installer keeps one install per account and the check would move yours.
 
 A module that PyInstaller cannot find by following imports must be listed under `hiddenimports` in `esolog-tail.spec`, and a new data folder under `datas`, with an entry for each of its tables in `TABLES` in `src/self_check.py` (a unit test asks for one).
 

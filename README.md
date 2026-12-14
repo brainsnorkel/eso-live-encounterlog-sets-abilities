@@ -40,7 +40,7 @@ The **[home page](https://xop.co/eso-live-encounterlog-sets-abilities/)** is the
 
 ### Option 2: Portable zip
 
-Download `esolog-tail-windows-portable-<version>.zip`, extract it anywhere, and run `esolog-gui.exe`.
+Download `esolog-tail-windows-portable-<version>.zip`, extract it anywhere, and run `esolog-gui.exe`. For a newer version, extract into a new folder or delete the old one first: extracting over the old folder leaves the old version's files beside the new ones.
 
 ### Option 3: Linux tarball (experimental)
 

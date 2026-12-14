@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""The picture readers a build holds (gui.picture_readers, issue #390): which of
+Qt's plugins the spec leaves out, that the readers it keeps read exactly the
+formats the build's own check allows, and that the app's own pictures are
+among them."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from gui import picture_readers
+
+REPO = Path(__file__).resolve().parents[2]
+
+try:
+    import PySide6  # noqa: F401
+    HAVE_QT = True
+except ImportError:  # pragma: no cover - the suite needs Qt elsewhere too
+    HAVE_QT = False
+
+# Asked of Qt in a process of its own: the folders Qt looks for plugins in
+# are the process's, and this one's hold every reader
+ASK = """
+import json, sys
+from PySide6.QtCore import QCoreApplication
+from PySide6.QtGui import QImage
+QCoreApplication.setLibraryPaths([sys.argv[1]])
+from gui import picture_readers
+print(json.dumps({"formats": picture_readers.formats_read(),
+                  "read": [not QImage(path).isNull() for path in sys.argv[2:]]}))
+"""
+
+
+class TestWhichPluginsABuildLeavesOut(unittest.TestCase):
+
+    def test_a_reader_the_app_does_not_use_is_left_out(self):
+        for name in ("PySide6/plugins/imageformats/qgif.dll",
+                     "PySide6\\plugins\\imageformats\\qsvg.dll",
+                     "PySide6/plugins/imageformats/qpdf.dll",
+                     "PySide6/plugins/imageformats/qwebp.dll",
+                     "PySide6/Qt/plugins/imageformats/libqtiff.so",
+                     "PySide6/Qt/plugins/imageformats/libqicns.dylib",
+                     "PySide6/Qt/plugins/imageformats/libqmacheif.dylib",
+                     "PySide6/Qt/plugins/imageformats/libqjpegxl.so"):
+            self.assertTrue(picture_readers.left_out(name), name)
+
+    def test_the_readers_the_app_uses_are_kept(self):
+        self.assertEqual(picture_readers.READERS, ("qico", "qjpeg"))
+        for name in ("PySide6/plugins/imageformats/qico.dll",
+                     "PySide6\\plugins\\imageformats\\qjpeg.dll",
+                     "PySide6/Qt/plugins/imageformats/libqico.so",
+                     "PySide6/Qt/plugins/imageformats/libqjpeg.so",
+                     "PySide6/Qt/plugins/imageformats/libqjpeg.dylib"):
+            self.assertFalse(picture_readers.left_out(name), name)
+
+    def test_the_icon_reader_for_svg_is_left_out(self):
+        """It draws an icon from an SVG file, the reader's other way in."""
+        for name in ("PySide6/plugins/iconengines/qsvgicon.dll",
+                     "PySide6/Qt/plugins/iconengines/libqsvgicon.so"):
+            self.assertTrue(picture_readers.left_out(name), name)
+
+    def test_nothing_else_is_left_out(self):
+        for name in ("PySide6/plugins/platforms/qwindows.dll",
+                     "PySide6/plugins/styles/qmodernwindowsstyle.dll",
+                     "PySide6/Qt/plugins/platforms/libqxcb.so",
+                     "PySide6/Qt/plugins/iconengines/libqother.so",
+                     "PySide6/Qt6Gui.dll",
+                     "PySide6/Qt6Svg.dll",
+                     "data/icons/abilities/imageformats.png",
+                     "imageformats",
+                     "qgif.dll"):
+            self.assertFalse(picture_readers.left_out(name), name)
+
+    def test_the_spec_leaves_them_out_of_the_bundle(self):
+        spec = (REPO / "esolog-tail.spec").read_text(encoding="utf-8")
+        self.assertIn("from gui.picture_readers import left_out", spec)
+        self.assertRegex(spec, r"a\.binaries = \[entry for entry in a\.binaries "
+                               r"if not left_out\(entry\[0\]\)\]")
+        # Before the bundle is collected
+        self.assertLess(spec.index("a.binaries = [entry"), spec.index("COLLECT("))
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 not installed")
+class TestWhatTheKeptReadersRead(unittest.TestCase):
+
+    def _ask(self, *pictures):
+        """What Qt reads with only the readers a build keeps: its formats,
+        and whether it read each of *pictures*."""
+        from PySide6.QtCore import QLibraryInfo
+        plugins = Path(QLibraryInfo.path(QLibraryInfo.LibraryPath.PluginsPath))
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        kept = Path(tmp.name) / "imageformats"
+        kept.mkdir()
+        names = []
+        for plugin in sorted((plugins / "imageformats").iterdir()):
+            if not picture_readers.left_out(f"PySide6/plugins/imageformats/{plugin.name}"):
+                shutil.copyfile(plugin, kept / plugin.name)
+                names.append(plugin.name)
+        self.assertEqual(len(names), len(picture_readers.READERS), names)
+        env = dict(os.environ, PYTHONPATH=str(REPO / "src"), QT_QPA_PLATFORM="offscreen")
+        done = subprocess.run([sys.executable, "-c", ASK, tmp.name, *map(str, pictures)],
+                              capture_output=True, text=True, env=env, timeout=120, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout.strip().splitlines()[-1])
+
+    def test_they_read_the_formats_a_build_is_checked_for(self):
+        self.assertEqual(self._ask()["formats"], sorted(picture_readers.FORMATS))
+
+    def test_they_read_the_apps_own_pictures(self):
+        """An ability's icon (PNG), an instance's art (JPEG) and the window
+        icon's kind of file (ICO, made here: icon.ico is not tracked)."""
+        from PySide6.QtGui import QImage
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        icon = Path(tmp.name) / "icon.ico"
+        self.assertTrue(QImage(16, 16, QImage.Format.Format_ARGB32).save(str(icon), "ICO"))
+        png = next((REPO / "data" / "icons" / "abilities").glob("*.png"))
+        jpg = next((REPO / "data" / "art" / "instances").glob("*.jpg"))
+        self.assertEqual(self._ask(png, jpg, icon)["read"], [True, True, True])
+
+    def test_every_picture_the_app_bundles_is_of_a_kept_format(self):
+        spec = (REPO / "esolog-tail.spec").read_text(encoding="utf-8")
+        folders = re.search(r"for d in (\([^)]*\))", spec).group(1)
+        kinds = set()
+        for folder in re.findall(r"'(data/[^']+)'", folders):
+            kinds |= {path.suffix.lstrip(".").lower() for path in (REPO / folder).rglob("*")
+                      if path.is_file() and path.suffix != ".json"}
+        self.assertEqual(kinds, {"png", "jpg"})
+        self.assertLessEqual(kinds | {"ico"}, set(picture_readers.FORMATS))
+
+
+if __name__ == "__main__":
+    unittest.main()
