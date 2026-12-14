@@ -340,6 +340,7 @@ from gui.positions_canvas import (
 from gui.positions_map import SmallMap, TableSide, place_of
 from gui.positions_walls import Walls, drawn
 from gui.text_size import scaled_px
+from gui.window_place import bring_into_reach
 from pull_outcome import clock, outcome_text
 
 TITLE = "Fight replay"
@@ -1521,6 +1522,7 @@ class PositionsWindow(QDialog):
         self.set_listed(listed)
         self._draw()
         self.show()
+        bring_into_reach(self)
         self.raise_()
         self.activateWindow()
         self._first_split()
