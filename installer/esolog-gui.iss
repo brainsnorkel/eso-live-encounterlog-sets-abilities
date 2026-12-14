@@ -65,14 +65,17 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 // Setup copies its files over the folder's and removes nothing, so the
 // leftovers are removed here: from the program's folder, {app}\_internal,
 // and only
-// - after the copy (ssPostInstall, which Setup reaches when every file is
-//   in place): an [InstallDelete] entry would empty the folder first, and
-//   an update that then failed or was cancelled would leave no program;
+// - after the copy (ssPostInstall, which Setup does not reach when the
+//   copy fails or is cancelled): an [InstallDelete] entry would empty the
+//   folder first, and an update that then failed or was cancelled would
+//   leave no program;
 // - in an update: a folder the app was not in may hold another program's
-//   files, which a first install leaves alone;
+//   files, which a first install leaves alone (from the first update on,
+//   the folder is taken for the app's own);
 // - when every file noted for the folder is found there under the same
 //   name: if the list did not describe the folder, removing by it would
-//   remove the program.
+//   remove the program. A file the user told the wizard to skip is such a
+//   case when it is new; an old copy under the same name counts as found.
 var
   Shipped: TStringList;   // every file Setup copies, in upper case
   WasThere: Boolean;      // the app's executable was in the folder before

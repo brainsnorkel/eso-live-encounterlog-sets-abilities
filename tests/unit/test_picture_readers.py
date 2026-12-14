@@ -27,10 +27,13 @@ except ImportError:  # pragma: no cover - the suite needs Qt elsewhere too
 # Asked of Qt in a process of its own: the folders Qt looks for plugins in
 # are the process's, and this one's hold every reader
 ASK = """
-import json, sys
+import json, os, sys
 from PySide6.QtCore import QCoreApplication
 from PySide6.QtGui import QImage
 QCoreApplication.setLibraryPaths([sys.argv[1]])
+# The app's own folder, which Qt adds to its places once the app has its
+# application object: the check is asked before that
+sys.executable = os.path.join(sys.argv[1], "app", "esolog-gui.exe")
 from gui import picture_readers
 print(json.dumps({"formats": picture_readers.formats_read(),
                   "left_in": picture_readers.plugins_left_in(),
@@ -90,11 +93,12 @@ class TestWhichPluginsABuildLeavesOut(unittest.TestCase):
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
 class TestWhatTheKeptReadersRead(unittest.TestCase):
 
-    def _ask(self, *pictures, also=()):
+    def _ask(self, *pictures, also=(), beside=()):
         """What Qt reads with only the readers a build keeps: its formats,
         the plugins it finds that a build leaves out, and whether it read
         each of *pictures*. *also*: plugins put back, each as kind/name
-        without the system's prefix and ending."""
+        without the system's prefix and ending. *beside*: plugins put in
+        the folder of the executable instead."""
         from PySide6.QtCore import QLibraryInfo
         plugins = Path(QLibraryInfo.path(QLibraryInfo.LibraryPath.PluginsPath))
         tmp = tempfile.TemporaryDirectory()
@@ -113,6 +117,13 @@ class TestWhatTheKeptReadersRead(unittest.TestCase):
                     shutil.copyfile(plugin, Path(tmp.name) / kind / plugin.name)
                     names.append(plugin.name)
         self.assertEqual(len(names), len(picture_readers.READERS) + len(also), names)
+        for name in beside:
+            kind, stem = name.split("/")
+            found = [plugin for plugin in (plugins / kind).iterdir()
+                     if plugin.name.split(".")[0].removeprefix("lib") == stem]
+            self.assertEqual(len(found), 1, name)
+            (Path(tmp.name) / "app" / kind).mkdir(parents=True)
+            shutil.copyfile(found[0], Path(tmp.name) / "app" / kind / found[0].name)
         env = dict(os.environ, PYTHONPATH=str(REPO / "src"), QT_QPA_PLATFORM="offscreen")
         done = subprocess.run([sys.executable, "-c", ASK, tmp.name, *map(str, pictures)],
                               capture_output=True, text=True, env=env, timeout=120, check=False)
@@ -131,6 +142,16 @@ class TestWhatTheKeptReadersRead(unittest.TestCase):
         self.assertEqual([name.split(".")[0].replace("/lib", "/") for name in answer["left_in"]],
                          ["iconengines/qsvgicon", "imageformats/qgif"])
         self.assertEqual(sorted(set(answer["formats"]) - set(picture_readers.FORMATS)), ["gif"])
+
+    def test_a_plugin_beside_the_executable_is_found_too(self):
+        """The running app loads plugins from its own folder as well. Qt
+        adds that place with the application object, which the build's
+        check does not make: so its formats do not show such a reader, and
+        the folder is listed by name."""
+        answer = self._ask(beside=("imageformats/qgif",))
+        self.assertEqual([name.split(".")[0].replace("/lib", "/") for name in answer["left_in"]],
+                         ["imageformats/qgif"])
+        self.assertEqual(answer["formats"], sorted(picture_readers.FORMATS))
 
     def test_they_read_the_apps_own_pictures(self):
         """An ability's icon (PNG), an instance's art (JPEG) and the window

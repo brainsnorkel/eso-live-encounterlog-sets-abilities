@@ -53,9 +53,9 @@ is asked first, and not the plugin folder: its answer is what the build
 can in fact read, wherever a plugin came from. It answers without an
 application object, so no window or display is needed. One plugin a build
 leaves out adds no format, the reader of icons from SVG files, so the
-folders Qt loads plugins from are listed as well
-(gui.picture_readers.plugins_left_in) and a file found there that a build
-leaves out fails the check by its name. This module still does not import
+folders Qt loads plugins from, the executable's own among them, are listed
+as well (gui.picture_readers.plugins_left_in) and a file found there that
+a build leaves out fails the check by its name. This module still does not import
 Qt: both questions are gui.picture_readers', which imports Qt when asked,
 and importing that module imports nothing of Qt. Run from source the line
 says it was not checked: a developer's Qt holds every reader.

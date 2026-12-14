@@ -146,6 +146,13 @@ class TestTheInstallersScript(unittest.TestCase):
                       "if (Met > 0) and (Met = ShippedIn(Folder)) then "
                       "begin Leftovers(Folder, True);", code)
         self.assertEqual(code.count("Leftovers(Folder, True)"), 1)
+        # The files noted for the folder are counted by the start of their names
+        self.assertIn("function ShippedIn(const Folder: String): Integer; "
+                      "var I: Integer; Start: String; "
+                      "begin Start := Uppercase(Folder) + '\\'; Result := 0; "
+                      "for I := 0 to Shipped.Count - 1 do "
+                      "if Copy(Shipped[I], 1, Length(Start)) = Start then Result := Result + 1; "
+                      "end;", code)
         # A file goes only when the installer did not ship it
         self.assertIn("else if Shipped.IndexOf(Uppercase(Path)) >= 0 then Met := Met + 1 "
                       "else if Remove and DeleteFile(Path) then Removed := Removed + 1;", code)
@@ -485,9 +492,10 @@ class TestMain(unittest.TestCase):
     where the app is installed it would move that install, and its
     uninstall takes the app's autostart value with it."""
 
-    def _main(self, where=None, autostart=None, problems=()):
+    def _main(self, where=None, autostart=None, problems=(), late=None):
         """(status, what was printed, the mocks) of a run on a machine
-        with the app installed at *where* and this autostart value."""
+        with the app installed at *where* and this autostart value.
+        *late*: the check is ended by this wait running out."""
         out = io.StringIO()
         seen = {}
 
@@ -495,6 +503,8 @@ class TestMain(unittest.TestCase):
             seen["work"] = work
             seen["there"] = work.is_dir()
             (work / "install-2.log").write_text("line one\nSetup's last line\n", encoding="utf-8")
+            if late:
+                raise late
             return list(problems)
         with mock.patch.object(update, "installed_where", return_value=where) as asked, \
                 mock.patch.object(update, "_registry", return_value=autostart) as read, \
@@ -541,6 +551,15 @@ class TestMain(unittest.TestCase):
         _status, said, _mocks = self._main()
         self.assertNotIn("Setup's last line", said)
         self.assertIn("ok     ", said)
+
+    def test_a_setup_that_does_not_end_is_a_failure_with_its_logs(self):
+        late = subprocess.TimeoutExpired([r"dist\setup.exe", "/VERYSILENT"], update.INSTALL_SECONDS)
+        status, said, mocks = self._main(late=late)
+        self.assertEqual(status, 1, said)
+        self.assertIn(f"FAILED setup.exe did not end within {update.INSTALL_SECONDS} seconds", said)
+        self.assertIn("Setup's last line", said)
+        mocks["uninstall"].assert_called_once_with(mocks["work"] / "app")
+        self.assertFalse(mocks["work"].exists())
 
     def test_the_install_is_looked_up_under_the_installers_key(self):
         asked = []

@@ -32,20 +32,24 @@ pictures are in the user's own folders). Three limits:
   copied. Setup cannot bring back what that removes: an update that then
   fails or is cancelled rolls back the files it created, which is every
   one, and leaves an executable with no program (the review of this change
-  found it; measured below). The leftovers now go at the step Setup
-  reaches only when the copy succeeded.
+  found it; measured below). The leftovers now go at the step after the
+  copy, which Setup does not reach when the copy fails or is cancelled.
 - Only in an update. A first install into a folder that holds something
   else (the wizard warns, and lets the user go on) removes nothing: the
   leftovers are looked for only where the app's executable already was.
 - Only when the installer can account for what it sees. It counts the
   files of the folder that it copied, and removes the others only if that
   count is every file it noted for the folder. If the two ever disagreed
-  (a path spelt another way, a folder that is a link), it would be
-  deleting by a list that does not describe the folder, so it removes
-  nothing. A link to another folder is not followed.
+  (a new file the user told the wizard to skip, a path spelt another way,
+  a folder that is a link), it would be deleting by a list that does not
+  describe the folder, so it removes nothing. A link to another folder is
+  not followed.
 
 A file beside the executable is not looked at. Two things stay: a leftover
-marked read-only, and a folder an older version left empty.
+marked read-only, and a folder an older version left empty. And the folder
+is another program's only until the first update: from then on the
+installer takes ``_internal`` for the app's own, and removes from it what
+it did not copy.
 
 This check is what keeps it true. It runs the built installer three
 times into a new folder:
@@ -71,6 +75,14 @@ does not fail. The leftovers are put there after the update that fails,
 not before it: that update removes nothing, and the app's own check fails
 while an old picture reader is in its folder, as it should.
 
+The update that fails is of a version over itself, so it shows two things
+only: nothing is removed, and no file is lost. What a failed update from
+one version to the next leaves is not this change's (issue #441), and is
+not checked here: Setup has by then replaced the executable and every file
+before the one it failed on, and brings none of them back, so the new
+executable is left with part of the old program folder (measured in the
+second review of this change, on two versions of a four-file bundle).
+
 The file held open is the changelog: every bundle has it, and it is no
 program or library, so Setup's Restart Manager, which closes whatever
 holds those, does not look at the check's own process. The installs are
@@ -88,7 +100,9 @@ may have written with no install on record. So it looks both up first and
 refuses to run where it finds either. Afterwards it uninstalls and removes
 its folder; when it fails it prints the end of Setup's own logs first. Its
 waits for Setup and for the app add up to less than the CI step's, so a
-Setup that hangs is stopped here, where the uninstall still runs.
+Setup that hangs fails the check here, with its logs and the uninstall,
+and not the job. The process Setup starts for its own work is not stopped
+by that: on CI it ends with the machine.
 
 Measured on 2026-12-14 with Inno Setup 6 on installers compiled from
 copies of three versions of the script under another AppId, against a
@@ -366,7 +380,10 @@ def main(argv=None) -> int:
         return 2
     work = Path(tempfile.mkdtemp(prefix="esolog-installer-check-"))
     try:
-        problems = check(setup, bundle, work)
+        try:
+            problems = check(setup, bundle, work)
+        except subprocess.TimeoutExpired as late:
+            problems = [f"{Path(late.cmd[0]).name} did not end within {late.timeout:.0f} seconds"]
         if problems:
             print(_log_ends(work))
     finally:

@@ -46,8 +46,13 @@ fails on a format more or a format less, so a reader that reaches a build
 some other way, or one lost with a later PyInstaller, stops the build. The
 formats cannot show the SVG icon reader, which adds none: with it put back
 Qt's answer is the same twelve names (measured on the built app). So the
-check also lists the two plugin folders Qt loads from (``plugins_left_in``)
-and fails on any file ``left_out`` names. On Windows a second thing kept
+check also lists the two plugin folders of each place Qt loads from
+(``plugins_left_in``) and fails on any file ``left_out`` names. One such
+place is the executable's own folder, which Qt adds when the app makes its
+application object: the check makes none, so a reader put there would not
+show in the formats either (measured: with ``qgif.dll`` in an
+``imageformats`` folder beside the executable the formats were the twelve),
+and the folder is listed by its name. On Windows a second thing kept
 old readers: the installer copied a new version over the old one and
 removed nothing (scripts/check_installer_update.py).
 
@@ -58,6 +63,7 @@ as the gui package itself does not, and asks Qt inside the two functions
 that need it.
 """
 
+import sys
 from pathlib import Path
 
 # The plugins of Qt's imageformats folder a build keeps, by their names
@@ -102,12 +108,14 @@ def formats_read() -> list[str]:
 
 
 def plugins_left_in() -> list[str]:
-    """The plugins a build leaves out that this process's Qt would still
-    find, each as folder/file: the files ``left_out`` names in the two
-    plugin folders of every place Qt loads plugins from."""
+    """The plugins a build leaves out that the app's Qt would still find,
+    each as folder/file: the files ``left_out`` names in the two plugin
+    folders of every place Qt loads plugins from. Those are the places Qt
+    names now and the executable's own folder, which Qt adds only once the
+    app has its application object."""
     from PySide6.QtCore import QCoreApplication
     found = set()
-    for place in QCoreApplication.libraryPaths():
+    for place in (*QCoreApplication.libraryPaths(), Path(sys.executable).parent):
         for kind in ("iconengines", "imageformats"):
             folder = Path(place) / kind
             if folder.is_dir():
