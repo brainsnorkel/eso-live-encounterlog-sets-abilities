@@ -112,7 +112,7 @@ class TestTrails(ViewTestCase):
         self.assertEqual([u.key for u in window.canvas.trail_units()], [HEALER])
         # The walk solid, the quiet step dashed, the throw dotted
         self.assertEqual(self._styles(window, HEALER), {tr.SOLID, tr.DASHED, tr.DOTTED})
-        self.assertTrue(window.canvas.accessibleDescription().endswith("Trail: 3's last 10 s."))
+        self.assertTrue(window.canvas.accessibleDescription().endswith("Trail: 3's last 10 s. Map: Arena."))
         self.assertIn("the selected unit's last 10 s", window.show_button.toolTip())
 
     def test_the_trail_ends_at_the_mark(self):
@@ -184,7 +184,7 @@ class TestTrails(ViewTestCase):
     def test_no_unit_selected_no_trail_and_the_reader_is_told(self):
         window = self._window(t=AFTER, unit=None)
         self.assertEqual(window.canvas.trail_strokes(), [])
-        self.assertTrue(window.canvas.accessibleDescription().endswith("No trail: no unit selected."))
+        self.assertTrue(window.canvas.accessibleDescription().endswith("No trail: no unit selected. Map: Arena."))
 
     def test_the_reader_is_told_when_the_selected_unit_is_not_drawn(self):
         """The review's finding 4: the leaver, selected, left in the
@@ -196,7 +196,7 @@ class TestTrails(ViewTestCase):
         self.assertEqual(self._unit(window, LEAVER).where, LEFT)
         self.assertEqual(window.canvas.trail_strokes(), [])
         self.assertTrue(window.canvas.accessibleDescription().endswith(
-            "No trail: the selected unit is not drawn."))
+            "No trail: the selected unit is not drawn. Map: Arena."))
 
     def test_a_unit_that_stood_still_has_no_line_and_the_reader_is_told(self):
         """The review's finding: a selected unit that has not moved over
@@ -204,18 +204,18 @@ class TestTrails(ViewTestCase):
         from tests.unit.test_positions_window_gui import END
         window = self._window(t=END, unit=HEALER)               # stood since the throw, 8 s
         window._go_to(END + 900)                                # in the tail: still 10 s < span
-        self.assertTrue(window.canvas.accessibleDescription().endswith("Trail: 3's last 10 s."))
+        self.assertTrue(window.canvas.accessibleDescription().endswith("Trail: 3's last 10 s. Map: Arena."))
         from gui import positions_trails as tr
         window.set_trail(length=10_000)
         window._selected = DPS                                  # dead since 26 s, in frame 1
         window._go_to(END + 900)
         self.assertEqual([s.paths for _u, s in window.canvas.trail_strokes()], [{}])
         self.assertTrue(window.canvas.accessibleDescription().endswith(
-            "No trail: 1 has not moved in the last 10 s."))
+            "No trail: 1 has not moved in the last 10 s. Map: Floor."))
         # Over the whole fight 1 moved, but on the other map: none on this one
         window.set_trail(length=tr.TRAIL_WHOLE)
         self.assertTrue(window.canvas.accessibleDescription().endswith(
-            "No trail: 1 has not moved on this map."))
+            "No trail: 1 has not moved on this map. Map: Floor."))
 
     def test_the_show_menu_picks_it(self):
         from gui import positions_trails as tr

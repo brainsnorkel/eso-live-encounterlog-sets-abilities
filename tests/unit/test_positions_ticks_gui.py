@@ -1381,7 +1381,7 @@ class TestPlayingAndTelling(TicksTestCase):
         window.toggle_tick()
         window._on_canvas_clicked(DPS)
         self.assertTrue(window.canvas.accessibleDescription().endswith(
-            "Trail: Reef Guard's last 10 s. No trail: 1 has not moved in the last 10 s."))
+            "Trail: Reef Guard's last 10 s. No trail: 1 has not moved in the last 10 s. Map: Arena."))
 
     def test_untick_everyone_here_leaves_the_ticks_of_other_fights(self):
         from gui.positions_window import CLEAR_TICKS

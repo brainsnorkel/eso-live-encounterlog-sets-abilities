@@ -23,6 +23,7 @@ from tests.unit.test_gui import HAVE_QT, _ensure_app
 from tests.unit.test_hide_names_gui import _entry
 from tests.unit.test_instance_render import _listed, _night
 from tests.unit.test_player_window_gui import PlayerWindowTestCase
+from tests.unit.test_positions_walls_gui import lattice
 from tests.unit.test_positions_window_gui import (
     DEATH,
     DPS,
@@ -407,6 +408,20 @@ class TestThePositions(Icons, PositionsTestCase):
             self.assertEqual(window.canvas.unit_at(box.center()).unit.key, key)
             self.assertEqual(window.canvas.unit_at(item.point).unit.key, key)
         self.assertNotEqual(self._canvas_image(window), picture)
+
+    def test_no_wall_runs_over_an_icon(self):
+        """The room's walls (#418) are under the icons."""
+        from gui.positions_walls import Walls
+        self.use(still={"@tester": solid(RED), "@healer": solid(GREEN)})
+        canvas = self._window(t=DEATH - 500, unit=None).canvas
+        boxes = [box.toRect() for _item, _face, box in canvas.icon_boxes()]
+        self.assertTrue(boxes)
+        bare = canvas.grab().toImage()
+        canvas.set_walls(Walls(lattice(5 / canvas.transform()[0], canvas.visible_box())))
+        walled = canvas.grab().toImage()
+        self.assertNotEqual(walled, bare)
+        for box in boxes:
+            self.assertEqual(walled.copy(box), bare.copy(box))
 
     def test_the_dead_are_muted_and_icons_rest_while_paused(self):
         icons = self.use(moving={"@dps": moving(RED, GREEN), "@tester": moving(RED, GREEN)})

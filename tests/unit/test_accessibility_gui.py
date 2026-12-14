@@ -279,7 +279,7 @@ class TestPositionsWindow(AccessibilityTestCase):
         text = _described(window.canvas)
         # Then the trail (#246), by number: the selected damage dealer, 1, has one place on this map
         self.assertEqual(text, "0:06.0 into the fight. Test Boss 95%. 3 players, 2 alive. "
-                               "No trail: 1 has not moved in the last 10 s.")
+                               "No trail: 1 has not moved in the last 10 s. Map: Floor.")
         self.assertNotIn("@", text)
 
     def test_the_table_is_a_table_and_a_hidden_name_reads_as_hidden(self):
