@@ -425,6 +425,29 @@ class TestCheckForUpdate(unittest.TestCase):
         self.assertIsNone(self._check(fetched, '0.3.0', skip_version='9.9.9')[0].info)
         self.assertIsNotNone(self._check(fetched, '0.3.0', skip_version='9.9.8')[0].info)
 
+    def test_a_skipped_release_is_told_apart_from_none(self):
+        """About says that it exists (issue #450); the toolbar's button, which
+        goes by ``info``, does not come back for it."""
+        fetched = FetchResult(release=_release('v9.9.9'))
+        result, _ = self._check(fetched, '0.3.0', skip_version='9.9.9')
+        self.assertIsNone(result.info)
+        self.assertEqual(result.skipped.version, '9.9.9')
+        self.assertIsNone(self._check(fetched, '0.3.0')[0].skipped)
+        # One already running, or older, is no news, skipped or not
+        self.assertIsNone(self._check(fetched, '9.9.9', skip_version='9.9.9')[0].skipped)
+        betas = FetchResult(releases=[_release('v0.28.0', prerelease=True),
+                                      _release('v0.27.0', prerelease=True)])
+        result, _ = self._check_beta(betas, '0.26.0', '0.27.0 0.28.0')
+        self.assertIsNone(result.info)
+        self.assertEqual(result.skipped.version, '0.28.0')
+        # With a release below it on offer, that one is the answer
+        result, _ = self._check_beta(betas, '0.26.0', '0.28.0')
+        self.assertEqual(result.info.version, '0.27.0')
+        self.assertIsNone(result.skipped)
+        result, _ = self._check_beta(betas, '0.27.0', '0.28.0')
+        self.assertIsNone(result.info)
+        self.assertEqual(result.skipped.version, '0.28.0')
+
     def test_failures_are_reported_not_raised(self):
         result, _ = self._check(FetchResult(error='timed out'), '0.3.0')
         self.assertIsNone(result.info)
