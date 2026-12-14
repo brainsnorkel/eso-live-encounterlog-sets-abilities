@@ -332,6 +332,69 @@ class TestRecorder(unittest.TestCase):
         self.rec.record('FADED', '61745', '1', '2', 45_000)
         self.assertEqual(self._bars('Major Berserk'), [(10_000, 45_000, '@caster', '@receiver')])
 
+    def test_a_cast_that_fades_as_it_starts_ends_its_shared_copy(self):
+        """Issue #359: the shared copy's own start is no refresh of it."""
+        self.rec.record('GAINED', '62195', '1', '2', 10_000)
+        self.rec.record('GAINED', '61745', '1', '2', 10_001)
+        self.rec.record('FADED', '62195', '1', '2', 10_040)
+        self.assertEqual(self._bars('Major Berserk'), [(10_000, 10_040, '@caster', '@receiver')])
+
+    def test_a_cast_that_fades_as_it_starts_leaves_an_older_shared_copy(self):
+        """There the shared id's line at the cast's start is a refresh: the
+        copy was up before it, and something else holds it."""
+        for shared, source, effect in (('106754', '122389', 'Major Vulnerability'),
+                                       ('61745', '263306', 'Major Berserk')):
+            with self.subTest(effect):
+                self.rec.reset()
+                self.rec.record('GAINED', shared, '1', '2', 5_000)
+                self.rec.record('GAINED', source, '1', '2', 10_000)
+                self.rec.record('UPDATED', shared, '1', '2', 10_000)
+                self.rec.record('FADED', source, '1', '2', 10_040)
+                self.rec.record('FADED', shared, '1', '2', 20_000)
+                self.assertEqual(self._bars(effect), [(5_000, 20_000, '@caster', '@receiver')])
+
+    def test_a_fade_ends_no_other_casters_shared_copy(self):
+        """Issue #359: a FADED takes another caster's copy under the source's
+        id for stale. Their shared copy is the shared id's to end."""
+        self.rec.record('GAINED', '263306', '3', '2', 1_000)
+        self.rec.record('FADED', '263306', '3', '2', 2_000)  # so far it lasts 1 s
+        self.rec.record('GAINED', '263306', '3', '2', 8_000)
+        self.rec.record('GAINED', '61745', '3', '2', 8_000)
+        self.rec.record('GAINED', '263306', '1', '2', 16_000)
+        self.rec.record('GAINED', '61745', '1', '2', 16_000)
+        self.rec.record('FADED', '263306', '1', '2', 17_000)
+        self.rec.record('FADED', '61745', '3', '2', 38_000)
+        self.assertEqual(self._bars('Major Berserk')[1:],
+                         [(8_000, 38_000, 'unit 3', '@receiver'),
+                          (16_000, 17_000, '@caster', '@receiver')])
+
+    def test_a_loose_copy_of_another_casters_ends_under_both_ids(self):
+        """Caster 3's two copies stood through the player's death and never
+        fade: the FADED that ends the one ends the other, with nothing else
+        to end it."""
+        self.rec.record('GAINED', '263306', '3', '2', 5_000)
+        self.rec.record('GAINED', '61745', '3', '2', 5_000)
+        self.rec.player_died('2')
+        self.rec.record('GAINED', '263306', '1', '2', 10_000)
+        self.rec.record('GAINED', '61745', '1', '2', 10_000)
+        self.rec.record('FADED', '263306', '1', '2', 16_000)
+        self.assertEqual(self._bars('Major Berserk'),
+                         [(5_000, 16_000, 'unit 3', '@receiver'),
+                          (10_000, 16_000, '@caster', '@receiver')])
+
+    def test_a_stale_copy_of_another_casters_ends_under_both_ids(self):
+        for ability_id in ('263306', '61745'):  # it lasts 6 s
+            self.rec.record('GAINED', ability_id, '1', '2', 1_000)
+        for ability_id in ('61745', '263306'):
+            self.rec.record('FADED', ability_id, '1', '2', 7_000)
+        for caster, at in (('3', 10_000), ('1', 24_000)):
+            self.rec.record('GAINED', '263306', caster, '2', at)
+            self.rec.record('GAINED', '61745', caster, '2', at)
+        self.rec.record('FADED', '263306', '1', '2', 30_000)
+        self.assertEqual(self._bars('Major Berserk')[1:],
+                         [(10_000, 30_000, 'unit 3', '@receiver'),
+                          (24_000, 30_000, '@caster', '@receiver')])
+
     def test_the_fade_of_an_earlier_cast_leaves_the_one_that_stands(self):
         """Issue #358: a form taken again as the last one ends is written
         first, and the old form's FADED after it, under the old cast's

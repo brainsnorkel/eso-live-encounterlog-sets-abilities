@@ -4137,14 +4137,14 @@ class ESOLogAnalyzer(ListenerMixin):
                 self.effect_tracker.record(
                     effect_type, ability_id, target_unit_id, stack_count,
                     entry.timestamp, target_kind,
-                    source_id=source_unit_id)
+                    source_id=source_unit_id, cast_id=cast_track_id)
             # The penetration and crit effects, for the build window's
             # sections (pen_crit); a trial dummy's own debuffs mark a parse
             if extracted is not None:
                 self.pen_crit_tracker.record(
                     effect_type, ability_id, target_unit_id, stack_count,
                     entry.timestamp, target_kind,
-                    source_id=source_unit_id)
+                    source_id=source_unit_id, cast_id=cast_track_id)
                 if ability_id in pen_crit.DUMMY_IDS:
                     self._dummy_seen = True
             # Who put the effect on a player: a damage shield's absorb
