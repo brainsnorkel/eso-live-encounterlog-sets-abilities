@@ -16,10 +16,17 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from tests.unit.test_gui import HAVE_QT, _ensure_app
 from tests.unit.test_positions_window_gui import (
     ADD,
+    DEATH,
     DPS,
     MAP_AT,
     START,
     PositionsTestCase,
+    effect,
+    foe,
+    merged,
+    monster,
+    session,
+    split_and_states,
 )
 
 _app = None
@@ -31,8 +38,8 @@ def square(low, high):
     return ((low, low), (high, low), (high, high), (low, high), (low, low))
 
 
-# The arena's walls all round, a crumb in them, and a room on the Floor
-WALLS = {ARENA: (square(0.02, 0.98), square(0.10, 0.12)), FLOOR: (square(0.0, 1.0),)}
+# The arena's walls all round and a crumb in them; the Floor's and a room
+WALLS = {ARENA: (square(0.02, 0.98), square(0.10, 0.12)), FLOOR: (square(0.0, 1.0), square(0.6, 0.9))}
 
 
 def maps(walls=None):
@@ -69,6 +76,11 @@ class TestWhatItShows(unittest.TestCase):
         self.assertIsNone(self._place(walls={}))
         self.assertIsNone(self._place(walls={ARENA: (square(0.10, 0.12),)}))  # crumbs alone
         self.assertIsNone(self._place(fitted=None))
+
+    def test_a_crumb_is_smaller_than_a_twentieth_of_the_map(self):
+        room = square(0.10, 0.16)
+        place = self._place(walls={ARENA: (square(0.02, 0.98), room, square(0.5, 0.54))})
+        self.assertEqual(place.walls, (square(0.02, 0.98), room))
 
     def test_nothing_where_the_view_is_most_of_the_place(self):
         """Half the place with the room round it, 1.08 x 0.96 here."""
@@ -110,6 +122,18 @@ class SmallMapTestCase(PositionsTestCase):
 
     def walls(self):
         return None
+
+    def _play(self, window, frames, each):
+        """Play this many frames, 33 ms each, *each* called after every
+        one."""
+        window._wall_ms = lambda: 0.0
+        window.play()
+        for frame in range(1, frames):
+            window._wall_ms = lambda at=frame * 33.0: at
+            window._tick()
+            _app.processEvents()
+            each()
+        window.pause()
 
     def _places(self, window):
         """The table's and the small map's places; None when it is hidden."""
@@ -205,6 +229,23 @@ class TestInTheWindow(SmallMapTestCase):
         self.assertEqual(self._places(window), where)
         self.assertGreater(window.table.verticalScrollBar().maximum(), 0)
 
+    def test_the_least_and_the_most_height(self):
+        """In a high window it has no more than its most; made lower, it
+        shrinks to its least and goes, and until then every row of the
+        table is seen, with room for the sideways scroll bar."""
+        window = self._window(t=ON_ARENA, size=(1120, 1400))
+        side, small, table = window.table_side, window.small_map, window.table
+        self.assertEqual(small.height(), 320)
+        rows = window.model.rowCount() * table.verticalHeader().defaultSectionSize()
+        across = table.horizontalScrollBar()
+        while not small.isHidden():
+            least = small.height()
+            body = side.height() - least - 6 - 2 * table.frameWidth()
+            self.assertGreaterEqual(body, table.horizontalHeader().sizeHint().height() + rows
+                                    + across.sizeHint().height())
+            side.resize(side.width(), side.height() - 1)
+        self.assertEqual(least, 110)
+
     def test_no_room_under_the_rows(self):
         """The rows come first: in a low window and at 200% text there is
         none, the table has the whole height, and the small map adds
@@ -295,15 +336,122 @@ class TestInTheWindow(SmallMapTestCase):
         first = window.small_map.place()
         self.assertEqual(first.walls, (square(0.02, 0.98),))
         window._go_to(ON_FLOOR)
-        self.assertEqual(window.small_map.place().walls, (square(0.0, 1.0),))
+        self.assertEqual(window.small_map.place().walls, WALLS[FLOOR])
         window._go_to(ON_ARENA)
         self.assertIs(window.small_map.place(), first)  # worked out once
+
+    def test_playing_over_a_map_change_draws_the_new_maps_walls(self):
+        """At every frame, also those between two descriptions: the walls
+        of the map the canvas draws, with the rectangle where it looks."""
+        from gui.positions_map import SmallMap
+        window = self._window(t=DEATH - 400)
+        small, seen = window.small_map, []
+        small.grab()
+
+        def check():
+            frame = window.scene().frame
+            seen.append(frame)
+            self.assertEqual(small.place().walls, WALLS[FLOOR] if frame else WALLS[ARENA][:1])
+            scale, ox, _oy = small.transform()
+            x0, _x1, _y0, _y1 = window.canvas.visible_box()
+            self.assertAlmostEqual(small.mark().left(), ox + x0 * scale, places=3)
+        self._play(window, 30, check)
+        self.assertEqual(set(seen), {0, 1})
+        fresh = SmallMap()
+        self.addCleanup(fresh.deleteLater)
+        fresh.resize(small.size())
+        fresh.setPalette(small.palette())
+        fresh.set_place(small.place())
+        fresh.set_view(window.canvas.visible_box())
+        self.assertEqual(small.grab().toImage(), fresh.grab().toImage())
+
+    def test_the_rectangle_moves_with_a_view_that_follows(self):
+        """At every frame of playback, not once a second."""
+        window = self._window(t=ON_ARENA)
+
+        class Follow:
+            def follows(self, frame):
+                return True
+
+            def box_at(self, frame, t):
+                x = 0.3 + (t - ON_ARENA) / 1e5
+                return (x, x + 0.1, 0.4, 0.5)
+
+            def usual_side(self, frame):
+                return 0.1
+        window._follow = Follow()
+        lefts = []
+        self._play(window, 15, lambda: lefts.append(window.small_map.mark().left()))
+        self.assertEqual(len(set(lefts)), len(lefts))
+        self.assertEqual(lefts, sorted(lefts))
+
+    def test_the_window_compares_the_groups_usual_view(self):
+        """The whole fight's box is most of the arena: the group's usual
+        view decides."""
+        from gui.positions_trails import FollowView
+        for usual, shown in ((None, False), (0.2, True), (0.9, False)):
+            with self.subTest(usual=usual),                     mock.patch("gui.positions_window.fit_boxes",
+                               lambda states: {0: (0.05, 0.95, 0.05, 0.95)}),                     mock.patch.object(FollowView, "usual_side", lambda view, frame, side=usual: side):
+                self.assertEqual(self._places(self._window(t=ON_ARENA))[1] is not None, shown)
+
+    def test_a_file_held_for_a_moment_is_asked_again(self):
+        """map_outlines gives no walls when it cannot read its file."""
+        import map_outlines
+        with mock.patch.object(map_outlines, "walls", lambda texture: ()):
+            window = self._window(t=ON_ARENA)
+            self.assertIsNone(self._places(window)[1])
+        window._step(100)
+        self.assertIsNotNone(self._places(window)[1])
 
     def test_hidden_the_window_shows_none(self):
         window = self._window(t=ON_ARENA)
         window.hide()
         self.assertIsNone(window.small_map.place())
         self.assertEqual(window._places, {})
+
+
+SECOND, SECOND_AT, SECOND_GONE_AT = "75", START + 2000, START + 3500
+
+
+def boss_copies():
+    """The session with a second Test Boss for a second and a half, as Reef
+    Guardian's copies: a line more in the boss bars while it is there."""
+    return merged(session(), [
+        monster(1200, SECOND, "Test Boss", is_boss="T", monster_id="105634"),
+        effect(SECOND_AT, foe(SECOND, "900000/1000000", "0.5200", "0.4000")),
+        f"{SECOND_GONE_AT},UNIT_REMOVED,{SECOND}",
+    ])
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 not installed")
+class TestBossCopies(SmallMapTestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.log, cls.path, cls.fights, cls.states = split_and_states(cls.root, boss_copies(),
+                                                                     "copies.log")
+        cls.entry = cls.fights[0]
+
+    def test_a_line_more_in_the_boss_bars_does_not_move_it(self):
+        """Not its place, its size or whether it is there, at any height of
+        the window: the table gives way."""
+        from PySide6.QtCore import QPoint
+        shown = set()
+        for height in range(440, 720, 12):
+            window = self._window(t=SECOND_AT - 300, size=(1120, height))
+            small, places, lines = window.small_map, set(), set()
+
+            def look(window=window, small=small, places=places, lines=lines):
+                lines.add(len(window.boss_bars.rows()))
+                top = small.mapTo(window, QPoint(0, 0)).y()
+                places.add(None if small.isHidden() else (top, small.height()))
+            self._play(window, 70, look)
+            self.assertEqual(lines, {1, 2})
+            self.assertEqual(len(places), 1, (window.height(), places))
+            shown |= {place is not None for place in places}
+            window.close()
+        self.assertEqual(shown, {True, False})   # both sides of its least height
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")

@@ -2132,6 +2132,12 @@ class BossBars(QWidget):
         ordered = living + [row for row in rows if row not in living]
         return ordered[:BOSS_ROWS_MAX - 1], len(rows) - (BOSS_ROWS_MAX - 1)
 
+    def to_come(self, lines: int) -> int:
+        """How much higher the bars would be with this many lines, up to
+        BOSS_ROWS_MAX."""
+        now, most = min(len(self._rows), BOSS_ROWS_MAX), min(lines, BOSS_ROWS_MAX)
+        return max(0, round(self._line() * most) - round(self._line() * now))
+
     def accessible_text(self) -> str:
         return ". ".join(f"{name} {boss_health_text(health, maximum, known)}"
                          for name, health, maximum, known in self._rows)

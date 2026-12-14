@@ -285,6 +285,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+import map_outlines
 from anon_names import is_anon
 from fight_locator import LEAD_MS, SELF, TAIL_MS
 from gui import player_icons, text_size
@@ -1669,9 +1670,13 @@ class PositionsWindow(QDialog):
             if frame not in self._places:
                 frames = self._states.frames
                 texture = frames[frame].texture if 0 <= frame < len(frames) else ""
-                self._places[frame] = place_of(texture, self._boxes.get(frame),
-                                               self._follow.usual_side(frame))
-            place = self._places[frame]
+                place = place_of(texture, self._boxes.get(frame), self._follow.usual_side(frame))
+                if place is not None or map_outlines.walls(texture):
+                    self._places[frame] = place
+                # else no walls, or the file could not be read just now: asked
+                # again at the next moment, which costs a look-up
+            else:
+                place = self._places[frame]
         self.small_map.set_place(place, scene.frame_name if scene is not None else "")
         if place is not before:
             self.table_side.arrange()
@@ -1994,8 +1999,7 @@ class PositionsWindow(QDialog):
                 self._follow_ticked()
                 self.canvas.set_scene(self._scene, self._names)
                 self._fill_map()
-                self.boss_bars.set_bosses([boss_bar(unit) for unit in boss_rows(self._scene.units)],
-                                          describe=False)
+                self._fill_bosses(describe=False)
             if span is not None:
                 self.scrub.move_to(self._t)
             return
@@ -2019,7 +2023,7 @@ class PositionsWindow(QDialog):
             self._follow_ticked()
             self.canvas.set_scene(self._scene, self._names)
             rows_changed = self._fill_table(self._table_units())
-            self.boss_bars.set_bosses([boss_bar(unit) for unit in boss_rows(self._scene.units)])
+            self._fill_bosses()
             self.elsewhere_label.setText(self._elsewhere_text())
             summary = self._summary(start, end)
         self._fill_map()
@@ -2112,6 +2116,13 @@ class PositionsWindow(QDialog):
         if matches:
             present = [track for track in matches if track.at(self._t) >= 0]
             self._selected = unit_key_of((present or matches)[-1])
+
+    def _fill_bosses(self, describe: bool = True) -> None:
+        """The boss bars, and the room of the lines the fight may still
+        add to them, kept free beside the canvas (positions_map)."""
+        units = self._scene.units
+        self.boss_bars.set_bosses([boss_bar(unit) for unit in boss_rows(units)], describe=describe)
+        self.table_side.keep(self.boss_bars.to_come(sum(unit.mark == MARK_BOSS for unit in units)))
 
     def _fill_table(self, units) -> bool:
         """The table's rows; whether they are other units than before."""

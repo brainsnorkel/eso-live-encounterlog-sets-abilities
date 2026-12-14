@@ -29,6 +29,9 @@ smaller than MARK_LEAST_PX, or it could not be found on a large map (the
 study's had 10 px and one judge asked for 12), and is cut at the picture's
 edge, where it stays when the reader drags past it. Its violet is no mark's
 colour on the canvas: 5.7:1 on the light surface and 6.5:1 on the dark one.
+With seven units ticked, the seventh's trail and name there have a violet near
+it (CIEDE2000 6.4 in the light theme, 11.2 in the dark). Those are lines on the
+canvas, and this is a filled rectangle on another picture.
 
 Where it goes (TableSide). Under the table, not in a corner of the canvas:
 on 8 of the study's 38 fights no corner stayed free of marks. It takes the
@@ -38,7 +41,10 @@ add has a row only while it is selected or ticked, and a ticked add's comes
 and goes as the fight plays, so the room is worked out from the other rows,
 with SPARE_ROWS kept for the first such add and the height of the sideways
 scroll bar always: what does not fit scrolls, and the small map stays where
-it is. The two are placed by hand and not by a layout, because a layout
+it is. The boss bars above take a line for each boss unit there at the moment,
+so the room of the lines this fight may still bring is kept too (keep): when a
+second Reef Guardian comes, the table gives way and not the small map. The
+two are placed by hand and not by a layout, because a layout
 would add the small map's height to the window's least height.
 
 Playback repaints the canvas 30 times a second, and usually only the
@@ -255,6 +261,7 @@ class TableSide(QWidget):
         super().__init__(parent)
         self.table, self.small_map = table, small_map
         self._rows = 0
+        self._kept = 0
         table.setParent(self)
         small_map.setParent(self)
         self.setSizePolicy(table.sizePolicy())
@@ -264,12 +271,20 @@ class TableSide(QWidget):
         self._rows = rows
         self.arrange()
 
+    def keep(self, room: int) -> None:
+        """How much lower the two may get while the fight plays, which the
+        small map's height leaves free (see the module)."""
+        if room != self._kept:
+            self._kept = room
+            self.arrange()
+
     def map_height(self) -> int:
         """The small map's height here, 0 for none."""
         table = self.table
         rows = (self._rows + SPARE_ROWS) * table.verticalHeader().defaultSectionSize()
         left = (self.height() - table.horizontalHeader().sizeHint().height() - rows
-                - 2 * table.frameWidth() - table.horizontalScrollBar().sizeHint().height() - GAP_PX)
+                - 2 * table.frameWidth() - table.horizontalScrollBar().sizeHint().height() - GAP_PX
+                - self._kept)
         height = min(left, MOST_PX, self.width())
         return height if height >= LEAST_PX else 0
 
