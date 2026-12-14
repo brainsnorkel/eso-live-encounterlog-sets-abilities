@@ -137,11 +137,14 @@ class TestPullFromTheEngine(unittest.TestCase):
                 self.assertEqual(fight.boss_name, "Count Ryelaz and Zilyesset")
 
     def test_one_of_ossein_cages_twins_dead_is_no_kill(self):
-        """Jynorah takes the more damage and dies, and the group with it."""
+        """Jynorah takes the more damage and dies, and the group with it; or
+        Skorkhif, last seen at 20% with no death line, may have died out of
+        sight or been left: the log did not show a kill."""
         twins = [_enemy(70, "125497", "Jynorah"), _enemy(71, "125521", "Skorkhif")]
         lines = ['10000,BEGIN_COMBAT', _hit(11000, 1, BOSS_MAX // 2, 2000),
                  _hit(11500, 1, BOSS_MAX // 5, 1000, boss=71), _boss_died(12000)]
         for end, outcome, boss in (([_died(13000, 2, 0), _died(14000, 3, 0)], "wipe", "Skorkhif"),
+                                   ([], "left", "Skorkhif"),
                                    ([_boss_died(14000, boss=71)], "kill", "Jynorah")):
             with self.subTest(outcome=outcome):
                 fight = self._run(lines + end + ['20000,END_COMBAT'], "1548", "Ossein Cage", twins)[0]

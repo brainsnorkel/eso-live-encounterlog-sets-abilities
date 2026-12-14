@@ -7,8 +7,8 @@ Legacy history rows lack monster ids, so explicit, zone-scoped member names
 identify their encounter without rewriting the stored individual boss.
 No member's damage, health or death is inferred. The list names the fights,
 and the kill or wipe verdict asks about every member of it (pull_outcome,
-issue #382): a twin gets up again while the other lives, so a pair added
-here must do the same, or its verdicts be checked against its logs.
+issue #382). That rule was made for twins that get up again while the other
+lives: check a pair's verdicts against its logs before adding it here.
 
 Why a name of their own: the title was the boss that took more damage,
 which is close to a coin toss. Of the maintainer's fights with both twins
@@ -24,7 +24,7 @@ of names had two or more bosses over the 10% line. Equal maximum health
 finds every pair of twins, and trios, arena waves and others with them.
 
 The monster ids are the logs' own: each twin kept one id in every log read,
-50 splits of the two trials, veteran only. With this list the replay of
+50 splits of the two trials, veteran only. With these two pairs the replay of
 435 logs (9,986 fights) titled 98 fights after a pair, all of them fights
 one twin had named before, and changed no other title.
 
@@ -36,6 +36,9 @@ boss is wrong for them too: with the twin that took more damage dead and
 the group wiped by the other, the pull would read as a kill, as Ossein
 Cage's Shapers of Flesh did. No log has such a wipe, and the five kills stay
 kills, each twin last seen at 0. They are not their trial's last boss.
+A twin of theirs that died out of the log's sight, last seen above 2% with
+no death line, leaves the pull ``Left`` or ``Lost sight`` on purpose: the log
+did not show that kill, and a group that walked away looks the same.
 """
 
 from collections.abc import Iterable
