@@ -85,6 +85,7 @@ from gui.instance_render import (
 )
 from gui.name_mask import MASK_SCHEME, mask_image, mask_request
 from gui.plain_text import blank_resource
+from gui.summary_render import summary_from_href
 
 ICON_SCHEME = "icon"
 _RING_QUERY = "ring"  # icon:<stem>?ring=<rrggbb> asks for the icon ringed in that color
@@ -170,6 +171,9 @@ class FightView(QTextBrowser):
     # into the fight (issue #214)
     events_requested = Signal(str, int)
     fight_positions_requested = Signal()
+    # A link of the summary under a solo or duo fight (gui.summary_render):
+    # what to open, and the player's unit id
+    summary_requested = Signal(str, str)
     # 'open', 'save' or 'copy': the run's score banner (issue #167); 'choose':
     # the pictures to choose it from (banner_choices)
     banner_requested = Signal(str)
@@ -190,6 +194,9 @@ class FightView(QTextBrowser):
     # The page is another width than it was (page_width) or its text another
     # size, for a window whose page has pictures drawn to them
     page_fit_changed = Signal()
+    # The page's room changed, its height too: a page cut to fit (fits) may
+    # have another length now
+    room_changed = Signal()
 
     def __init__(self, parent=None, icons: Optional[IconCache] = None,
                  open_external: Optional[Callable[[QUrl], bool]] = None):
@@ -389,6 +396,49 @@ class FightView(QTextBrowser):
             self.viewport().update()
         if event.size().width() != event.oldSize().width():
             self.page_fit_changed.emit()
+        if event.size() != event.oldSize():
+            self.room_changed.emit()
+
+    def fits(self) -> bool:
+        """Whether the whole page shows without a scroll bar."""
+        return self._page_height() <= self.maximumViewportSize().height()
+
+    def _page_height(self) -> float:
+        """The page's height at the width it has without a scroll bar: with
+        the last page's bar still there the text is narrower, and the
+        answer would depend on the fight shown before."""
+        document = self.document()
+        width = document.textWidth()
+        document.setTextWidth(self.maximumViewportSize().width())
+        height = document.size().height()
+        document.setTextWidth(width)
+        return height
+
+    def set_html_to_fit(self, page: str, endings: list[str]) -> None:
+        """Show *page* followed by the first of *endings* with which it
+        fits the pane, the last when none does.
+
+        Each ending is measured alone first, in a document of its own:
+        putting all six of a page's endings on the pane took 290 ms, the
+        page laid out three times for each. The one chosen is then checked
+        with the page, as the margin where the two meet can differ. A page
+        with art (set_art) is not for here: the art is for one setHtml."""
+        self.setHtml(page)
+        if not endings:
+            return
+        own = self.document()
+        left = self.maximumViewportSize().height() - self._page_height()
+        alone = QTextDocument()
+        alone.setDefaultFont(own.defaultFont())
+        alone.setDocumentMargin(0)
+        alone.setTextWidth(self.maximumViewportSize().width() - 2 * own.documentMargin())
+        for ending in endings[:-1]:
+            alone.setHtml(ending)
+            if alone.size().height() <= left:
+                self.setHtml(page + ending)
+                if self.fits():
+                    return
+        self.setHtml(page + endings[-1])
 
     def changeEvent(self, event) -> None:
         super().changeEvent(event)
@@ -1103,6 +1153,10 @@ class FightView(QTextBrowser):
             return
         if url.toString() in (INSTANCE_COPY_HREF, INSTANCE_COPY_PLAIN_HREF):
             self.instance_copy_requested.emit(url.toString() == INSTANCE_COPY_PLAIN_HREF)
+            return
+        asked = summary_from_href(url.toString())
+        if asked is not None:
+            self.summary_requested.emit(*asked)
             return
         unit_id = build_unit_from_href(url.toString())
         if unit_id is None:

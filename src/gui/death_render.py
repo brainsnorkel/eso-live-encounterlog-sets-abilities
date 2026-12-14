@@ -715,12 +715,12 @@ def _result_html(row: dict, theme: dict, e) -> str:
     return " · ".join(parts)
 
 
-def _icon_html(row: dict, icons) -> str:
-    """The ability's icon, or '' when it is not bundled."""
+def _icon_html(row: dict, icons, px: int = ICON_PX) -> str:
+    """The ability's icon, *px* wide, or '' when it is not bundled."""
     stem = str(row.get("icon") or "")
     if icons is None or not icons.has(stem):
         return ""
-    return (f'<img src="icon:{stem}" width="{scaled_px(ICON_PX)}" height="{scaled_px(ICON_PX)}" '
+    return (f'<img src="icon:{stem}" width="{scaled_px(px)}" height="{scaled_px(px)}" '
             f'alt="" style="vertical-align:middle">')
 
 
@@ -740,12 +740,6 @@ def _death_html(recap: dict, index: int, total: int, theme: dict, icons, e,
         # Counted from the player's health reaching 0 (issue #221): the
         # killer is the last hit they took, which a reader should know
         facts.append(NO_DEATH_LINE)
-    # The killer, normally an enemy; a player in a PvP log, hidden like
-    # any other player's name
-    killer = names.html(str(recap.get("killer") or ""), theme["text"], base_pt)
-    icon = _icon_html(recap, icons)
-    ability = e(str(recap.get("ability", "")))
-    killed_by = f"{icon}&nbsp;{ability}" if icon else ability
     # Where everyone stood as the player died, after the facts: the window
     # at that moment, the player selected (issue #214). In the link colour,
     # where the facts are muted, since a plain word gives no other sign of
@@ -765,9 +759,7 @@ def _death_html(recap: dict, index: int, total: int, theme: dict, icons, e,
         f"<p style='margin:14px 0 2px 0'><a name='{death_anchor(index)}'></a>"
         f"<b>Death {index} of {total}</b>"
         f" <span style='color:{muted}'>· {' · '.join(facts)}</span>{link}</p>",
-        f"<p style='margin:0 0 4px 0'>Killed by <b>{killed_by}</b>"
-        + (f" <span style='color:{muted}'>from</span> {killer}" if killer else "")
-        + "</p>",
+        f"<p style='margin:0 0 4px 0'>{_killed_by_html(recap, theme, icons, e, names, base_pt)}</p>",
     ]
     rows = recap.get("events") or []
     cast_rows = recap.get("casts") or []
@@ -777,20 +769,7 @@ def _death_html(recap: dict, index: int, total: int, theme: dict, icons, e,
         parts.append(no_events)
         return "".join(parts)
 
-    head = (f"style='color:{muted};border-bottom-style:solid;"
-            f"border-bottom-width:1px;border-bottom-color:{theme['rule']}'")
-    # Fixed column shares, so every death's table lines up with the others;
-    # Result takes what is left. The icon has a column of its own: inline, it
-    # would drag its row's text off the line the other cells sit on. Not
-    # 100% wide: Qt rounds percentage columns up to a pixel past the pane,
-    # which is enough to summon a horizontal scrollbar
-    parts.append(
-        "<table cellpadding='3' cellspacing='0' width='99%'>"
-        f"<tr><td width='7%' align='right' {head}>Time</td>"
-        f"<td width='14%' align='right' {head}>Health</td>"
-        f"<td colspan='2' {head}>Ability</td><td width='17%' {head}>Source</td>"
-        f"<td width='8%' align='right' {head}>Amount</td>"
-        f"<td {head}>Result</td></tr>")
+    parts.append(_recap_table_open(theme))
     # The player's own casts among the hits, by time (issue #214); a cast
     # before a hit of the same millisecond, as the hit may be its answer
     timeline = sorted([(c.get("offset_ms", 0), 0, i, c) for i, c in enumerate(cast_rows)]
@@ -800,25 +779,62 @@ def _death_html(recap: dict, index: int, total: int, theme: dict, icons, e,
         if not is_event:
             parts.append(_cast_row_html(row, theme, icons, e))
             continue
-        # The blow (or blows) that left the player on zero health stands out
-        final = row.get("kind") == "damage" and not row.get("health")
-        tr = f"<tr bgcolor='{theme['final_bg']}'>" if final else "<tr>"
-        bold = "font-weight:bold;" if final else ""
-        # The source, a player's handle for a heal, through the Hide names
-        # mask (gui.name_mask); an enemy's name passes as it is
-        source = str(row.get("source") or "")
-        parts.append(_table_row_html(tr, _icon_html(row, icons), (
-            (f"color:{muted};", _offset_text(row.get("offset_ms", 0))),
-            ("", _health_html(row, theme)),
-            (bold, e(str(row.get("ability", "")))),
-            (bold, names.html(source, theme["text"], base_pt, bool(final)) if source else "–"),
-            (bold, _amount_html(row, theme)),
-            ("", _result_html(row, theme, e)),
-        )))
+        parts.append(_event_row_html(row, theme, icons, e, names, base_pt))
     parts.append("</table>")
     # The window's summary, under the table it sums (issue #95)
     parts.append(_death_kinds_html(recap, rows, theme, e, base_pt) if rows else no_events)
     return "".join(parts)
+
+
+def _killed_by_html(recap: dict, theme: dict, icons, e, names, base_pt: float) -> str:
+    """'Killed by <ability> from <killer>', the ability's icon before it."""
+    # The killer, normally an enemy; a player in a PvP log, hidden like
+    # any other player's name
+    killer = names.html(str(recap.get("killer") or ""), theme["text"], base_pt)
+    icon = _icon_html(recap, icons)
+    ability = e(str(recap.get("ability", "")))
+    killed_by = f"{icon}&nbsp;{ability}" if icon else ability
+    return (f"Killed by <b>{killed_by}</b>"
+            + (f" <span style='color:{theme['muted']}'>from</span> {killer}" if killer else ""))
+
+
+def _recap_table_open(theme: dict) -> str:
+    """The start of a recap's table, with its column titles. The short recap
+    under the Fight page (gui.summary_render, issue #453) has the same table
+    and the same rows (_event_row_html)."""
+    head = (f"style='color:{theme['muted']};border-bottom-style:solid;"
+            f"border-bottom-width:1px;border-bottom-color:{theme['rule']}'")
+    # Fixed column shares, so every death's table lines up with the others;
+    # Result takes what is left. The icon has a column of its own: inline, it
+    # would drag its row's text off the line the other cells sit on. Not
+    # 100% wide: Qt rounds percentage columns up to a pixel past the pane,
+    # which is enough to summon a horizontal scrollbar
+    return (
+        "<table cellpadding='3' cellspacing='0' width='99%'>"
+        f"<tr><td width='7%' align='right' {head}>Time</td>"
+        f"<td width='14%' align='right' {head}>Health</td>"
+        f"<td colspan='2' {head}>Ability</td><td width='17%' {head}>Source</td>"
+        f"<td width='8%' align='right' {head}>Amount</td>"
+        f"<td {head}>Result</td></tr>")
+
+
+def _event_row_html(row: dict, theme: dict, icons, e, names, base_pt: float) -> str:
+    """One hit or heal of a recap's window as a row of its table."""
+    # The blow (or blows) that left the player on zero health stands out
+    final = row.get("kind") == "damage" and not row.get("health")
+    tr = f"<tr bgcolor='{theme['final_bg']}'>" if final else "<tr>"
+    bold = "font-weight:bold;" if final else ""
+    # The source, a player's handle for a heal, through the Hide names
+    # mask (gui.name_mask); an enemy's name passes as it is
+    source = str(row.get("source") or "")
+    return _table_row_html(tr, _icon_html(row, icons), (
+        (f"color:{theme['muted']};", _offset_text(row.get("offset_ms", 0))),
+        ("", _health_html(row, theme)),
+        (bold, e(str(row.get("ability", "")))),
+        (bold, names.html(source, theme["text"], base_pt, bool(final)) if source else "–"),
+        (bold, _amount_html(row, theme)),
+        ("", _result_html(row, theme, e)),
+    ))
 
 
 def _cast_row_html(cast: dict, theme: dict, icons, e) -> str:

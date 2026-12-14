@@ -1365,12 +1365,13 @@ class TestSearchFindsAbilityIcons(FightViewTestCase):
             self.assertEqual(selections[0].cursor.selectedText(), '￼')
             self.assertIn('1 match', win.search_count.text())
 
-            # Text and icon matches combine ("Unknown Thing" text + Biting Jabs icon)
+            # Text and icon matches combine ("Unknown Thing" text + Biting Jabs
+            # icon, and the solo summary's "Healing done" heading, issue #453)
             win.search_field.setText('ing')
             matches = win._search_matches()
-            self.assertEqual(len(matches), 2)
-            self.assertEqual([m.selectedText() for m in matches], ['￼', 'ing'])
-            self.assertIn('2 matches', win.search_count.text())
+            self.assertEqual(len(matches), 3)
+            self.assertEqual([m.selectedText() for m in matches], ['￼', 'ing', 'ing'])
+            self.assertIn('3 matches', win.search_count.text())
             first = win.fight_view.textCursor().position()
             win._goto_next_match()
             self.assertGreater(win.fight_view.textCursor().position(), first)
