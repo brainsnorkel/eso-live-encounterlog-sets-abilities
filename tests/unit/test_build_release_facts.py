@@ -84,6 +84,15 @@ jobs:  # all of them
             - run: echo
               env:
                   permissions: not-the-jobs-own-either
+    fourth:
+        permissions:   # what it needs
+            contents: write
+        steps:
+            - run: echo
+    fifth:
+        permissions: "read-all"  # quoted
+        steps:
+            - run: echo
 permissions: write-all
 '''
 
@@ -140,7 +149,8 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(facts.workflow_jobs(WORKFLOW), ['build', 'release', 'docs'])
 
     def test_comments_after_keys_a_deeper_indent_and_quoted_references(self):
-        self.assertEqual(facts.workflow_jobs(ODD_WORKFLOW), ['first', 'second', 'third'])
+        self.assertEqual(facts.workflow_jobs(ODD_WORKFLOW),
+                         ['first', 'second', 'third', 'fourth', 'fifth'])
         self.assertEqual(facts.workflow_uses(ODD_WORKFLOW), [
             ('first', 'x/y', SHA, True), ('first', 'x/z', 'v1', False)])
 
@@ -152,6 +162,16 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn('third', rights)
         # The key after the jobs is the workflow's, not the last job's
         self.assertEqual(rights[''], {'*': 'write-all'})
+
+    def test_a_comment_after_the_permissions_key_does_not_hide_the_rights_below_it(self):
+        rights = facts.workflow_permissions(ODD_WORKFLOW)
+        # Read as the value, the comment would stand where "contents: write" is
+        self.assertEqual(rights['fourth'], {'contents': 'write'})
+        self.assertEqual(rights['fifth'], {'*': 'read-all'})  # quoted in the file
+        text = ('permissions: # the default\n  contents: read\njobs:\n  a:\n'
+                '    permissions: { contents: write } # for the release\n    steps:\n    - run: echo\n')
+        self.assertEqual(facts.workflow_permissions(text),
+                         {'': {'contents': 'read'}, 'a': {'contents': 'write'}})
 
     def test_packages_installed_with_no_version(self):
         # -r files carry their own floors, and "wheel>=0.45" has one
@@ -326,8 +346,8 @@ class LookBackTests(unittest.TestCase):
 
     def test_tags_built_twice_run_again_or_started_by_hand(self):
         def run(tag, when, sha, conclusion, event='push', attempt=1):
-            return {'head_branch': tag, 'created_at': f'2026-10-{when}T00:00:00Z', 'head_sha': sha * 40,
-                    'conclusion': conclusion, 'event': event, 'run_attempt': attempt}
+            return {'id': int(when), 'head_branch': tag, 'created_at': f'2026-10-{when}T00:00:00Z',
+                    'head_sha': sha * 40, 'conclusion': conclusion, 'event': event, 'run_attempt': attempt}
 
         runs = [
             run('v0.59.0', '20', 'a', 'success'),
@@ -336,18 +356,48 @@ class LookBackTests(unittest.TestCase):
             run('v0.53.0', '18', 'd', 'success'),
             run('v0.53.0', '19', 'd', 'success', event='workflow_dispatch', attempt=2),
             run('v0.60.0', '21', 'e', 'failure', attempt=3),
+            run('v0.61.0', '26', 'g', 'success', attempt=2),  # a success, run again to a success
             run('v1.0.0-rc1', '22', 'f', 'success'),         # not a release tag
             run('v1.0.0-rc1', '23', 'f', 'success'),
             run('v2-rewrite', '24', 'f', 'success', event='workflow_dispatch'),   # a branch
             run(None, '25', 'f', 'success', event='workflow_dispatch'),
         ]
-        self.assertEqual(sorted(facts.tag_builds(runs)), ['v0.11.0', 'v0.53.0', 'v0.59.0', 'v0.60.0'])
-        self.assertEqual(sorted(facts.repeated_tag_runs(runs)), [
-            ('v0.11.0', 1, ['pushed 2026-10-14, commit bbbbbbb, failure, attempt 2',
-                            'pushed 2026-10-15, commit ccccccc, success']),
-            ('v0.53.0', 2, ['pushed 2026-10-18, commit ddddddd, success',
-                            'started by hand 2026-10-19, commit ddddddd, success, attempt 2']),
-            ('v0.60.0', 0, ['pushed 2026-10-21, commit eeeeeee, failure, attempt 3'])])
+        self.assertEqual(sorted(facts.tag_builds(runs)),
+                         ['v0.11.0', 'v0.53.0', 'v0.59.0', 'v0.60.0', 'v0.61.0'])
+        # The outcome of each attempt before a run's last, by the run's id.
+        # v0.60.0's second attempt is missing: it could not be read
+        earlier = {14: ['failure'], 19: ['cancelled'], 21: ['success'], 26: ['success']}
+        # (tag, attempts, how many succeeded, earlier attempts not read, a line per build)
+        self.assertEqual(sorted(facts.repeated_tag_runs(runs, earlier)), [
+            ('v0.11.0', 3, 1, 0, ['pushed 2026-10-14, commit bbbbbbb, failure, attempt 2; attempt 1: failure',
+                                  'pushed 2026-10-15, commit ccccccc, success']),
+            ('v0.53.0', 3, 2, 0, ['pushed 2026-10-18, commit ddddddd, success',
+                                  ('started by hand 2026-10-19, commit ddddddd, success, attempt 2; '
+                                   'attempt 1: cancelled')]),
+            ('v0.60.0', 3, 1, 1, [('pushed 2026-10-21, commit eeeeeee, failure, attempt 3; '
+                                   'attempt 1: success; attempt 2: not read')]),
+            # The list of runs shows this one once, as a success: its first attempt makes two
+            ('v0.61.0', 2, 2, 0, [('pushed 2026-10-26, commit ggggggg, success, attempt 2; '
+                                   'attempt 1: success')])])
+
+    def test_an_earlier_attempt_nobody_read_is_not_read_and_not_a_failure(self):
+        runs = [{'id': 26, 'head_branch': 'v0.61.0', 'created_at': '2026-10-26T00:00:00Z',
+                 'head_sha': 'g' * 40, 'conclusion': 'success', 'event': 'push', 'run_attempt': 2}]
+        self.assertEqual(facts.repeated_tag_runs(runs), [
+            ('v0.61.0', 2, 1, 1, [('pushed 2026-10-26, commit ggggggg, success, attempt 2; '
+                                   'attempt 1: not read')])])
+
+    def test_the_attempts_before_a_runs_last_are_read_one_by_one(self):
+        asked = []
+
+        def gh_json(path):
+            asked.append(path.split('/actions/')[1])
+            return {'conclusion': 'success'} if path.endswith('/runs/7/attempts/1') else None
+
+        runs = [{'id': 7, 'run_attempt': 3}, {'id': 8, 'run_attempt': 1}, {'id': 9}]
+        with _stubbed(gh_json=gh_json):
+            self.assertEqual(facts.earlier_attempts(runs), {7: ['success', None]})
+        self.assertEqual(asked, ['runs/7/attempts/1', 'runs/7/attempts/2'])
 
     def test_the_name_an_action_has_in_the_advisory_database(self):
         self.assertEqual(facts.advisory_package('actions/checkout'), 'actions/checkout')
@@ -557,6 +607,45 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(lines[-1], '  4 package versions; the youngest was pyinstaller-hooks-contrib '
                          '2026.11 at 2.0 days; 2 were under 7 days old: '
                          'pyinstaller-hooks-contrib 2026.11 (2.0), platformdirs 4.14.10 (5.0)')
+
+    def test_the_ages_of_a_build_that_was_run_again_are_counted_to_its_last_attempt(self):
+        day = '2026-12-{:02d}T23:30:00Z'
+
+        def gh(*args):
+            if args[:2] == ('run', 'list'):
+                # createdAt is the first attempt's time; the log is the last attempt's
+                return json.dumps([{'databaseId': 1, 'createdAt': day.format(3), 'startedAt': day.format(13),
+                                    'conclusion': 'success', 'attempt': 2}])
+            return LOG
+
+        uploads = {'pip-26.3.1-py3-none-any.whl': day.format(5)}
+        with _stubbed(gh=gh, pypi_upload_times=lambda name, version: uploads if name == 'pip' else None):
+            lines = _printed(facts.report_tag, 'v0.59.0')
+        self.assertEqual(lines[2], f'run 1, started {day.format(13)}, success, attempt 2: '
+                         "the log and the ages below are that attempt's")
+        # From the first attempt's time it would read as uploaded two days after the build
+        self.assertIn('    pip 26.3.1: 8.0 days old at the build', lines)
+
+    def test_a_success_run_again_to_a_second_success_stands_out(self):
+        def run(number, tag):
+            return {'id': number, 'head_branch': tag, 'event': 'push', 'run_attempt': 2,
+                    'conclusion': 'success', 'created_at': '2026-12-11T00:00:00Z', 'head_sha': 'a' * 40}
+
+        def gh_json(path):
+            if path.endswith('/runs/7/attempts/1'):
+                return {'conclusion': 'success'}
+            if 'event=push' in path:
+                return {'workflow_runs': [run(7, 'v0.2.0'), run(8, 'v0.3.0')]}
+            if 'event=workflow_dispatch' in path:
+                return {'workflow_runs': []}
+            return None  # the first attempt of run 8 cannot be read
+
+        with _stubbed(gh_json=gh_json):
+            lines = _printed(facts._look_back_runs)
+        self.assertIn("  v0.2.0: 1 builds in 2 attempts, 2 succeeded: ITS RELEASE'S FILES WERE REPLACED", lines)
+        self.assertIn('    pushed 2026-12-11, commit aaaaaaa, success, attempt 2; attempt 1: success', lines)
+        self.assertIn('  v0.3.0: 1 builds in 2 attempts, 1 succeeded; 1 earlier attempts not read, '
+                      'any of which may have succeeded', lines)
 
     def test_a_package_whose_age_could_not_be_read(self):
         def gh(*args):

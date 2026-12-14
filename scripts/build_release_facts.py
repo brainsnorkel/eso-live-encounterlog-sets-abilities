@@ -54,7 +54,9 @@ defaults to true) and sets the pre-release flag from the workflow's input,
 which is always true. So a re-run of a tag's build, or a run started by hand
 on a tag, would replace a published release's files with a build from that
 day's packages and take a Stable release back to beta. That is read from
-the action's source and was not tried. On 2026-12-14, of 93 builds of a tag
+the action's source and was not tried. GitHub's list of runs gives a run
+that was run again once, with its last attempt's outcome, so each earlier
+attempt is read on its own and counted. On 2026-12-14, of 93 builds of a tag
 none had succeeded twice, and of the 294 files of 101 releases the latest
 arrived 246 seconds after its release was published: hence ten minutes as
 the line between a file of the release and a file that came later. A
@@ -78,9 +80,10 @@ which is right for every name pip prints, since a version never holds one.
 
 The workflow files are read line by line, not with a YAML parser, which the
 standard library lacks. A job is a key at the indent of the first key under
-``jobs:``; a comment after a key, a quoted ``uses:`` and a
-``permissions: { ... }`` on one line are read. Anchors, and a key spread
-over lines in some other way, are not.
+``jobs:``; a comment after a key, a quoted ``uses:``, a quoted
+``permissions:`` value and a ``permissions: { ... }`` on one line are read.
+Anchors, a quoted job name, and a key spread over lines in some other way,
+are not.
 
 Needs git. The settings, ``--tag`` and the releases need the GitHub CLI,
 logged in; without it those groups say so and the rest is printed.
@@ -191,7 +194,9 @@ def workflow_uses(text: str) -> list:
 def _permissions(lines: list):
     """The ``permissions`` of one job's lines (or of the workflow's own),
     or None when it sets none. Only a key at the level of the job's own
-    keys counts, so a step's input of that name is not read as one."""
+    keys counts, so a step's input of that name is not read as one. A
+    comment after the key is dropped before the value is read: taken as the
+    value, it would hide the rights listed on the lines below it."""
     level = next((_indent(line) for line in lines
                   if line.strip() and not line.strip().startswith("#")), None)
     block, inside = {}, False
@@ -203,7 +208,7 @@ def _permissions(lines: list):
             match = re.match(r"permissions:\s*(.*)$", bare) if _indent(line) == level else None
             if not match:
                 continue
-            inline = match.group(1).split(" #")[0].strip()
+            inline = re.sub(r"(^|\s)#.*$", "", match.group(1)).strip()
             if inline.startswith("{"):
                 for part in inline.strip("{} ").split(","):
                     scope, colon, value = part.partition(":")
@@ -211,7 +216,7 @@ def _permissions(lines: list):
                         block[scope.strip()] = value.strip().strip("'\"")
                 return block
             if inline:
-                return {"*": inline}
+                return {"*": inline.strip("'\"")}
             inside = True
             continue
         if _indent(line) <= level:
@@ -466,26 +471,41 @@ def tag_builds(runs: list) -> dict:
     return builds
 
 
-def repeated_tag_runs(runs: list) -> list:
-    """(tag, how many of its builds succeeded, one line per build) for each
-    release tag that was built more than once, run again or started by
-    hand. Two successes are the case that replaces a release's files. The
-    commit of each build tells a tag that was moved from one pushed twice."""
+def repeated_tag_runs(runs: list, earlier: dict | None = None) -> list:
+    """(tag, attempts, how many of them succeeded, earlier attempts that
+    could not be read, one line per build) for each release tag that was
+    built more than once, run again or started by hand. Two successes are
+    the case that replaces a release's files. The commit of each build tells
+    a tag that was moved from one pushed twice.
+
+    GitHub's list of runs gives a run that was run again once, with the
+    outcome of its last attempt. A success run again to a second success
+    would so read as one build that succeeded, which is the very case this
+    looks for. ``earlier`` therefore holds the outcome of each attempt
+    before the last (:func:`earlier_attempts`), and each one counts. An
+    attempt it does not hold is counted as not read, never as a failure."""
     found = []
     for tag, builds in tag_builds(runs).items():
         by_hand = any(run.get("event") == "workflow_dispatch" for run in builds)
         again = any((run.get("run_attempt") or 1) > 1 for run in builds)
         if len(builds) < 2 and not by_hand and not again:
             continue
-        notes = []
+        notes, attempts, successes, unread = [], 0, 0, 0
         for run in builds:
-            attempt = run.get("run_attempt") or 1
+            last = run.get("run_attempt") or 1
+            before = list((earlier or {}).get(run.get("id")) or [])
+            before += [None] * (last - 1 - len(before))
+            attempts += last
+            successes += (run.get("conclusion") == "success") + before.count("success")
+            unread += before.count(None)
             notes.append(
                 ("started by hand" if run.get("event") == "workflow_dispatch" else "pushed")
                 + f" {(run.get('created_at') or '')[:10]}, commit {(run.get('head_sha') or '?')[:7]}, "
                 + f"{run.get('conclusion') or 'not finished'}"
-                + (f", attempt {attempt}" if attempt > 1 else ""))
-        found.append((tag, sum(run.get("conclusion") == "success" for run in builds), notes))
+                + (f", attempt {last}" if last > 1 else "")
+                + "".join(f"; attempt {number}: {outcome or NOT_READ}"
+                          for number, outcome in enumerate(before, 1)))
+        found.append((tag, attempts, successes, unread, notes))
     return found
 
 
@@ -580,6 +600,21 @@ def pypi_upload_times(name: str, version: str):
     times = {f.get("filename"): f.get("upload_time_iso_8601") for f in files
              if f.get("filename") and f.get("upload_time_iso_8601")}
     return times or None
+
+
+def earlier_attempts(runs: list) -> dict:
+    """``{run id: [outcome of attempt 1, of attempt 2, ...]}`` up to the
+    attempt before the last, for each run that was run again. None stands
+    for an attempt that could not be read. One call per earlier attempt:
+    on 2026-12-14 one run of a release tag had been run again, once."""
+    found = {}
+    for run in runs:
+        last = run.get("run_attempt") or 1
+        if last > 1:
+            found[run.get("id")] = [
+                (gh_json(f"repos/{REPO}/actions/runs/{run.get('id')}/attempts/{number}") or {})
+                .get("conclusion") for number in range(1, last)]
+    return found
 
 
 def _git(*args):
@@ -689,7 +724,8 @@ def report_settings(out) -> None:
 def report_tag(tag: str, out) -> None:
     out(f"\n== What the build of {tag} installed ==")
     runs = gh("run", "list", "--repo", REPO, "--workflow", RELEASE_WORKFLOW, "--event", "push",
-              "--branch", tag, "--limit", "1", "--json", "databaseId,createdAt,conclusion")
+              "--branch", tag, "--limit", "1",
+              "--json", "databaseId,createdAt,startedAt,conclusion,attempt")
     try:
         runs = json.loads(runs) if runs else None
     except ValueError:
@@ -698,7 +734,13 @@ def report_tag(tag: str, out) -> None:
         out(f"{NOT_READ}: no run of the release workflow for that tag, or no GitHub CLI")
         return
     run = runs[0]
-    out(f"run {run['databaseId']}, started {run['createdAt']}, {run['conclusion']}")
+    # The log is the last attempt's, and so is ``startedAt``. ``createdAt``
+    # is the first attempt's: against it, a package uploaded between two
+    # attempts would read as younger than it was, or as not yet uploaded.
+    built_at = run.get("startedAt") or run["createdAt"]
+    attempt = run.get("attempt") or 1
+    out(f"run {run['databaseId']}, started {built_at}, {run['conclusion']}"
+        + (f", attempt {attempt}: the log and the ages below are that attempt's" if attempt > 1 else ""))
     log = gh("run", "view", str(run["databaseId"]), "--repo", REPO, "--log")
     if not log:
         out(f"its log: {NOT_READ} (GitHub deletes a log after 90 days; or the run has not "
@@ -717,7 +759,7 @@ def report_tag(tag: str, out) -> None:
             filename = installed_file(name, version, downloads.get(job, []))
             if (name, version, filename) not in ages:
                 times = pypi_upload_times(name, version)
-                ages[(name, version, filename)] = file_age(times, filename, run["createdAt"]) if times else None
+                ages[(name, version, filename)] = file_age(times, filename, built_at) if times else None
             age = ages[(name, version, filename)]
             out(f"    {name} {version}: " + (
                 f"age {NOT_READ}" if age is None else f"{age[0]:.1f} days old at the build"
@@ -774,13 +816,18 @@ def _look_back_runs(out) -> None:
         out(f"builds of release tags: {NOT_READ}")
         return
     builds = tag_builds(runs)
-    repeated = repeated_tag_runs(runs)
+    repeated = repeated_tag_runs(
+        runs, earlier_attempts([run for tagged in builds.values() for run in tagged]))
     out(f"{sum(len(b) for b in builds.values())} builds of {len(builds)} release tags, among "
         f"{len(runs)} runs of the release workflow{'' if whole else _NOT_ALL}; tags built more "
         "than once, run again or started by hand: " + ("" if repeated else "none"))
-    for tag, successes, notes in repeated:
-        out(f"  {tag}: {len(notes)} builds, {successes} succeeded"
-            + (": ITS RELEASE'S FILES WERE REPLACED" if successes > 1 else ""))
+    for tag, attempts, successes, unread, notes in repeated:
+        out(f"  {tag}: {len(notes)} builds"
+            + (f" in {attempts} attempts" if attempts > len(notes) else "")
+            + f", {successes} succeeded"
+            + (": ITS RELEASE'S FILES WERE REPLACED" if successes > 1 else "")
+            + (f"; {unread} earlier attempts {NOT_READ}, any of which may have succeeded"
+               if unread else ""))
         for note in notes:
             out(f"    {note}")
 
