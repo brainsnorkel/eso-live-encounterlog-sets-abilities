@@ -119,8 +119,9 @@ PEN_CRIT_NOTE = ("After LunaCairu's PenCrit Calc sheet and the Hyperioxes calcul
                  "the log cannot show, chosen in Settings. Effective figures weigh each second's "
                  "buffs and debuffs by this player's damage that second, as Combat Metrics weighs each hit; a "
                  "two-bar total reads front / back, and the effective figure uses the front bar. "
-                 "An uptime is of the whole fight; the share of damage beside it is how much of this "
-                 "player's damage landed while the effect was up.")
+                 "A buff's uptime is of the whole fight, a debuff's of the time the group was hitting "
+                 "the boss (of the whole fight when there was none); the share of damage beside it is "
+                 "how much of this player's damage landed while the effect was up.")
 # Type: an armor piece's weight, a weapon's or shield's kind
 COLUMNS = (("Slot", 9, "left"), ("Type", 12, "left"), ("Set", 23, "left"),
            ("Pcs", 5, "center"), ("Quality", 13, "left"), ("Trait", 11, "left"),
@@ -748,9 +749,10 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
 
     *bars* has each section's bar against the cap (gui.cap_bar.cap_bars,
     issue #367), drawn under the section's head. Each buff and debuff says
-    both how long it was up, over the whole fight, and how much of this
-    player's damage landed under it, since the bar is as long as the second
-    makes it and the two can be far apart (pen_crit._source_average)."""
+    both how long it was up (a buff over the whole fight, a debuff on the
+    boss over the time the group was hitting it, issue #422) and how much of
+    this player's damage landed under it, since the bar is as long as the
+    second makes it and the two can be far apart (pen_crit._source_average)."""
     data = p.get("pen_crit") or {}
     group = getattr(entry, "pen_crit", None) or {}
     if not data and not group:

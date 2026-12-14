@@ -57,6 +57,17 @@ pack's beside it. A unit whose armour is not the row's estimate (a solo
 dungeon's trash under its boss's 27,300) is drawn on the row's scale and
 the hover says so.
 
+A row on the boss counts the time the group was hitting a boss alone
+(issue #422, effect_rules; set_timeline's *window*), and draws the rest of
+the fight faded, the track and the bars both. The bars stay because they say
+where the debuff was, and a row whose figure leaves time out has to show
+which: changing the figure alone left long gaps beside a 96%, and leaving
+the time blank, as the Armour row does where it has nothing to read, looked
+like a debuff that had dropped. Hovering the faded time says why it does not
+count, and the click summary gives both figures. The red of a missing row
+goes by the whole fight, so a debuff that was up only while the boss was
+away reads 0% without it.
+
 Deliberately tiny: it must never crowd the fight summary. A fight in which
 none of the built-in effects was up has no recorded timeline; its tracked
 rows are still drawn over the fight's duration (main_window passes it).
@@ -67,10 +78,10 @@ import math
 from html import escape
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QPainter, QPen, QRegion
 from PySide6.QtWidgets import QFrame, QLabel, QToolTip, QVBoxLayout, QWidget
 
-from effect_rules import DOTS_CAP
+from effect_rules import DOTS_CAP, clip_spans
 from gui.death_render import events_from_href, events_href
 from effect_summary import matrix, summarise
 from set_text import sets_behind
@@ -131,6 +142,11 @@ MISSING_COLORS = {False: QColor("#b71c1c"), True: QColor("#ef5350")}
 # its pack reading (issue #66) is the same colour at this opacity
 ARMOUR_COLORS = {False: QColor("#546e7a"), True: QColor("#b0bec5")}
 ARMOUR_PACK_ALPHA = 0.5
+
+# A boss row in the time the group was not hitting a boss, which its figures
+# leave out (issue #422): the track and the bars at this opacity
+FADED_OPACITY = 0.3
+NOT_COUNTED = "The group was not hitting the boss here, so this time does not count"
 
 # A group buff reaching at most this many distinct receivers is drawn
 # cross-hatched (paint_sparse_span)
@@ -261,7 +277,7 @@ def paint_sparse_span(painter, rect: QRectF, color: QColor, grid_left: float) ->
     base.setAlphaF(SPARSE_BASE_ALPHA)
     painter.fillRect(rect, base)
     painter.save()
-    painter.setClipRect(rect)
+    painter.setClipRect(rect, Qt.IntersectClip)
     painter.setPen(QPen(color, 1))
     height = rect.height()
     step = min(SPARSE_HATCH_STEP, height)
@@ -290,6 +306,7 @@ class TimelineStrip(QWidget):
         self._row_info = {}   # effect -> {'uptime_pct': int, 'sparse': bool}
         self._tracked = {}    # tracked effect name -> its FightHistoryEntry.tracked item
         self._divider = None  # index of the first debuff row below buff rows, or None
+        self._window = []     # the time the boss rows count, [[start_ms, end_ms], ...]
         self._names = NO_MASK  # the Hide names mask for the hover and the pop-ups
         self._given = {}       # caster -> the set-buff ids they gave (set_timeline)
         self.setVisible(False)
@@ -301,7 +318,7 @@ class TimelineStrip(QWidget):
     # ---- data ----
 
     def set_timeline(self, timeline, tracked=None, armour=None, names=None,
-                     given=None) -> None:
+                     given=None, window=None) -> None:
         """timeline: {'duration_ms', 'effects': {...}} or None to hide.
         given: caster -> the set-buff ids they were the source of in the
         fight (the entry's player 'set_buffs'), for the 'from <set>' beside
@@ -310,8 +327,12 @@ class TimelineStrip(QWidget):
         rows after the built-in ones; a rule that never occurred has none.
         armour: the Armour row (pen_crit.armour_row), last of all, or None.
         names: the Hide names mask (gui.name_mask) for the casters and
-        receivers the hover and the click pop-up name."""
+        receivers the hover and the click pop-up name.
+        window: the time the group was hitting a boss (the entry's
+        boss_hit_window), which a built-in row on the boss is measured over
+        as its rules are; None or [] for a fight without a boss."""
         self._names = names or NO_MASK
+        self._window = [[int(start), int(end)] for start, end in window or ()]
         self._given = {str(caster): list(ids) for caster, ids in (given or {}).items() if ids}
         valid = bool(timeline and timeline.get("duration_ms", 0) > 0
                      and (timeline.get("effects") or tracked))
@@ -325,12 +346,16 @@ class TimelineStrip(QWidget):
             for effect in self._rows:
                 intervals = timeline["effects"][effect]
                 receivers = {iv.get("target") for iv in intervals}
-                self._row_info[effect] = {
+                info = self._row_info[effect] = {
                     "uptime_pct": uptime_pct(intervals, duration),
                     "sparse": (effect not in SINGLE_TARGET_EFFECTS
                                and len(receivers) <= SPARSE_RECEIVER_LIMIT),
                     "scope": BUILTIN_SCOPES.get(effect, "group"),
                 }
+                if self._window and info["scope"] == "boss":
+                    # As a rule's item has them (effect_rules.snapshot)
+                    info["fight_pct"] = info["uptime_pct"]
+                    info["uptime_pct"] = self._counted_pct(intervals)
             for index, item in enumerate(tracked or []):
                 name = item.get("name")
                 # A shown item (seen, or expected in this group size, issue
@@ -344,11 +369,14 @@ class TimelineStrip(QWidget):
                 self._tracked[name] = item
                 self._rows.append(name)
                 pct = round(item.get("uptime_pct", 0))
+                # Over the whole fight: an effect that was up only while
+                # the group was not hitting the boss is not missing
+                fight_pct = round(item.get("fight_pct", pct))
                 self._row_info[name] = {
                     "uptime_pct": pct,
                     # Expected in this group size and never up: the label is
                     # painted in red, bold
-                    "missing": bool(item.get("expected")) and pct == 0,
+                    "missing": bool(item.get("expected")) and fight_pct == 0,
                     "sparse": False,
                     "label": item.get("text", name),
                     # What the rule measured this fight: its scope, or the
@@ -362,6 +390,8 @@ class TimelineStrip(QWidget):
                                    else 0),
                     "zero_level": item.get("kind") == "dots",
                 }
+                if self._window and "fight_pct" in item:
+                    self._row_info[name]["fight_pct"] = fight_pct
         buffs = [r for r in self._rows if self._row_info[r].get("scope") not in DEBUFF_SCOPES]
         debuffs = [r for r in self._rows if self._row_info[r].get("scope") in DEBUFF_SCOPES]
         # The Armour row, last of all: the target's armour less the group's
@@ -398,6 +428,12 @@ class TimelineStrip(QWidget):
                             if part)
             lines.append(f"{line}, expected but not up" if info.get("missing") else line)
         return "\n".join(lines)
+
+    def _counted_pct(self, intervals) -> int:
+        """How much of the time that counts for a boss row *intervals* cover."""
+        covered = clip_spans(merged_spans(intervals), self._window)
+        return min(100, round(100 * sum(end - start for start, end in covered)
+                              / sum(end - start for start, end in self._window)))
 
     def _intervals(self, effect):
         """The intervals of a row, built-in or tracked."""
@@ -479,7 +515,6 @@ class TimelineStrip(QWidget):
         missing_color = self.missing_color()
 
         duration = self._timeline["duration_ms"]
-        track_left = self._track_rect().left()
 
         for row, effect in enumerate(self._rows):
             rect = self._row_rect(row)
@@ -504,41 +539,24 @@ class TimelineStrip(QWidget):
             painter.drawText(QRectF(scaled_px(LABEL_WIDTH) + 2, rect.top() - 1,
                                     scaled_px(SCOPE_WIDTH) - 4, rect.height() + 2),
                              Qt.AlignLeft | Qt.AlignVCenter, info.get("scope", ""))
-            # Track background
-            painter.fillRect(rect, track_bg)
-            # Fill segments: the union of the spans, cross-hatched, when the
-            # buff reached <=2 receivers (paint_sparse_span); otherwise each
-            # interval, a stacking rule's bar as high as its count over the
-            # peak
-            color = self.row_color(effect)
-            stacks_max = info.get("stacks_max", 0)
-            if info.get("sparse"):
-                for start_ms, end_ms in merged_spans(self._intervals(effect)):
-                    x0, x1 = self._x_for_ms(start_ms), self._x_for_ms(end_ms)
-                    paint_sparse_span(painter,
-                                      QRectF(x0, rect.top(), max(1.0, x1 - x0), rect.height()),
-                                      color, track_left)
+            # The time that does not count for a boss row is drawn faded
+            if "fight_pct" in info:
+                counted = QRegion()
+                for start_ms, end_ms in self._window:
+                    x0, x1 = round(self._x_for_ms(start_ms)), round(self._x_for_ms(end_ms))
+                    counted += QRegion(x0, 0, max(1, x1 - x0), self.height())
+                painter.save()
+                painter.setClipRegion(counted)
+                self._paint_bars(painter, rect, effect, info, track_bg)
+                painter.setClipRegion(QRegion(self.rect()) - counted)
+                painter.setOpacity(FADED_OPACITY)
+                self._paint_bars(painter, rect, effect, info, track_bg)
+                painter.restore()
             else:
-                # The Armour row's pack reading is paler than its boss reading
-                pack_color = self.armour_pack_color() if info.get("armour") else color
-                for interval in self._intervals(effect):
-                    x0 = self._x_for_ms(interval["start_ms"])
-                    x1 = self._x_for_ms(interval["end_ms"])
-                    fill = pack_color if interval.get("pack") else color
-                    if stacks_max:
-                        if info.get("zero_level"):
-                            level = max(0, min(stacks_max, int(interval.get("stacks") or 0)))
-                        else:
-                            level = max(1, min(stacks_max, int(interval.get("stacks") or 1)))
-                        height = max(1.0 if level == 0 else 2.0, rect.height() * level / stacks_max)
-                        painter.fillRect(QRectF(x0, rect.bottom() - height,
-                                                max(1.0, x1 - x0), height), fill)
-                    else:
-                        painter.fillRect(QRectF(x0, rect.top(),
-                                                max(1.0, x1 - x0), rect.height()),
-                                         fill)
+                self._paint_bars(painter, rect, effect, info, track_bg)
             # The game's cap on an enemy's armour, when the estimate is
             # above it: a dashed line across the Armour row at that level
+            stacks_max = info.get("stacks_max", 0)
             game_cap = (info.get("armour") or {}).get("game_cap")
             if game_cap and stacks_max and game_cap < stacks_max:
                 y = rect.bottom() - rect.height() * game_cap / stacks_max
@@ -570,6 +588,43 @@ class TimelineStrip(QWidget):
             ms += step
 
         painter.end()
+
+    def _paint_bars(self, painter, rect: QRectF, effect: str, info: dict, track_bg: QColor) -> None:
+        """A row's track and, over it, the bars of its intervals."""
+        track_left = self._track_rect().left()
+        # Track background
+        painter.fillRect(rect, track_bg)
+        # Fill segments: the union of the spans, cross-hatched, when the
+        # buff reached <=2 receivers (paint_sparse_span); otherwise each
+        # interval, a stacking rule's bar as high as its count over the
+        # peak
+        color = self.row_color(effect)
+        stacks_max = info.get("stacks_max", 0)
+        if info.get("sparse"):
+            for start_ms, end_ms in merged_spans(self._intervals(effect)):
+                x0, x1 = self._x_for_ms(start_ms), self._x_for_ms(end_ms)
+                paint_sparse_span(painter,
+                                  QRectF(x0, rect.top(), max(1.0, x1 - x0), rect.height()),
+                                  color, track_left)
+        else:
+            # The Armour row's pack reading is paler than its boss reading
+            pack_color = self.armour_pack_color() if info.get("armour") else color
+            for interval in self._intervals(effect):
+                x0 = self._x_for_ms(interval["start_ms"])
+                x1 = self._x_for_ms(interval["end_ms"])
+                fill = pack_color if interval.get("pack") else color
+                if stacks_max:
+                    if info.get("zero_level"):
+                        level = max(0, min(stacks_max, int(interval.get("stacks") or 0)))
+                    else:
+                        level = max(1, min(stacks_max, int(interval.get("stacks") or 1)))
+                    height = max(1.0 if level == 0 else 2.0, rect.height() * level / stacks_max)
+                    painter.fillRect(QRectF(x0, rect.bottom() - height,
+                                            max(1.0, x1 - x0), height), fill)
+                else:
+                    painter.fillRect(QRectF(x0, rect.top(),
+                                            max(1.0, x1 - x0), rect.height()),
+                                     fill)
 
     # ---- labels ----
 
@@ -660,11 +715,23 @@ class TimelineStrip(QWidget):
         intervals = self._intervals(effect)
         duration = self._timeline["duration_ms"]
         stacks = bool(info.get("stacks_max"))
-        summary = summarise(intervals, duration, stacks=stacks)
+        # A boss row: over the time the group was hitting a boss, unless
+        # that is the fight but for less than a second
+        window = self._window if "fight_pct" in info else None
+        counted_ms = sum(end - start for start, end in window or ())
+        if duration - counted_ms < 1000:
+            window = None
+        summary = summarise(intervals, duration, stacks=stacks, window=window)
         scope = info.get("scope", "")
         head = [f"<b>{escape(self._full_label(effect, info))}</b>"
-                + (f" ({escape(scope)})" if scope else ""),
-                f"Up {summary['uptime_pct']}% of {_fmt_tick(duration)} on any unit"]
+                + (f" ({escape(scope)})" if scope else "")]
+        if window:
+            head.append(f"Up {summary['uptime_pct']}% of the {_fmt_tick(counted_ms)} the group was "
+                        f"hitting the boss" + (", on any unit" if len(summary["targets"]) > 1 else ""))
+            head.append(f"{uptime_pct(intervals, duration)}% of the whole {_fmt_tick(duration)}; "
+                        f"the faded time does not count")
+        else:
+            head.append(f"Up {summary['uptime_pct']}% of {_fmt_tick(duration)} on any unit")
         if info.get("sparse"):
             receivers = len(summary["targets"])
             head.append(f"<i>Hatched: reached only {receivers} "
@@ -710,7 +777,7 @@ class TimelineStrip(QWidget):
         else:
             sections.append(table("On", ["uptime", "spans"], summary["targets"],
                                   lambda l: [f"{l['uptime_pct']}%", l["spans"]]))
-        grid = matrix(intervals, duration)
+        grid = matrix(intervals, duration, window=window)
         if (grid and len(grid) <= MATRIX_MAX_SOURCES
                 and len(summary["targets"]) <= MATRIX_MAX_TARGETS):
             sources = [line["name"] for line in summary["sources"]]
@@ -821,6 +888,10 @@ class TimelineStrip(QWidget):
 
     # ---- hover attribution ----
 
+    def _faded(self, info: dict, ms: int) -> bool:
+        """Whether *ms* is time that a boss row of *info* does not count."""
+        return "fight_pct" in info and not any(start <= ms < end for start, end in self._window)
+
     def _intervals_at(self, pos):
         """(effect, ms, [intervals active at pos's time]) or None."""
         if not self._timeline:
@@ -897,7 +968,14 @@ class TimelineStrip(QWidget):
                         lines.append(
                             f"{_fmt_tick(iv['start_ms'])}–{_fmt_tick(iv['end_ms'])}"
                             f" &nbsp; {who}{stacks}")
+                    if self._faded(info, ms):
+                        lines.append(f"<i>{NOT_COUNTED}</i>")
                     QToolTip.showText(ev.globalPos(), "<br>".join(lines) + CLICK_HINT, self)
+                    return True
+                if self._faded(info, ms):
+                    text = (f"<b>{effect}</b> ({info.get('scope', '')}) @ {_fmt_tick(ms)}"
+                            f"<br><i>{NOT_COUNTED}</i>")
+                    QToolTip.showText(ev.globalPos(), text + CLICK_HINT, self)
                     return True
                 if info.get("armour"):
                     # A blank stretch of the Armour row: the group was not

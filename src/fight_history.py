@@ -15,7 +15,8 @@ class FightHistoryEntry:
                  'death_recaps', 'tracked', 'dps_time_s', 'boss_dps_time_s',
                  'damage_series', 'pen_crit', 'player_names', 'misfortunes',
                  'zone_id', 'difficulty', 'pull', 'time_dead', 'banner_path', 'banner_choices', 'game_version',
-                 'session_stamp', 'locator', 'events', 'casts', 'healing', 'group_issues']
+                 'session_stamp', 'locator', 'events', 'casts', 'healing', 'group_issues',
+                 'boss_hit_window']
 
     def __init__(self):
         self.timestamp = ""
@@ -100,9 +101,14 @@ class FightHistoryEntry:
         # is one), one dict per rule in rule order: name, scope, kind, units
         # (what it measured: the scope, or 'mobs' in a fight without a boss),
         # uptime_pct, avg_stacks, max_stacks, mobs_reached, mobs, text (the
-        # uptime line's item) and intervals (see
+        # uptime line's item), intervals and, for a rule measured over
+        # boss_hit_window, fight_pct, its uptime over the whole fight (see
         # effect_rules.EffectTracker.snapshot); [] when there are no rules
         self.tracked = []
+        # The time the group was hitting a boss, [[start_ms, end_ms], ...]
+        # into the fight (effect_rules.boss_hit_window, issue #422): what the
+        # boss rows' figures are shares of. [] in a fight without a boss
+        self.boss_hit_window = []
         # The group-provided penetration and critical damage of the fight
         # (pen_crit.fight_fields): the cap, the debuffs on the bosses with
         # uptime and casters, and the damage-weighted histograms; each

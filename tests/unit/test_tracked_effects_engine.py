@@ -70,6 +70,15 @@ FIGHT_START = [
 ]
 FIGHT_END = [_hit(29000, 1, 100000, 900000), '30000,END_COMBAT']  # a 20 s fight
 
+
+def _boss_fight(*lines, away=()):
+    """The 20 s fight with *lines* in it, the boss hit every 3 s from its
+    first second to its last, but in the seconds *away* names: a boss rule
+    is measured over the time the group was hitting the boss (issue #422)."""
+    hits = [_hit(ts, 1, 1000, 900000) for ts in range(10002, 29000, 3000) if ts // 1000 not in away]
+    return FIGHT_START + sorted([*lines, *hits], key=lambda line: int(line.split(',')[0])) + FIGHT_END
+
+
 RULES = """\
 OB = 45902 62988 on boss
 Crux = 184220 on self stacks
@@ -99,14 +108,14 @@ def _items(fight):
 class TestTrackedEffectsInTheEngine(unittest.TestCase):
 
     def test_off_balance_on_the_boss_is_the_union_of_its_ids(self):
-        analyzer = _run(FIGHT_START + [
+        analyzer = _run(_boss_fight(
             _effect(12000, 'GAINED', OB_A, _player(1), _unit(70)),
             _effect(14000, 'GAINED', OB_B, _player(2), _unit(70)),
             _effect(16000, 'FADED', OB_A, _player(1), _unit(70)),
             _effect(18000, 'FADED', OB_B, _player(2), _unit(70)),
             # The same on a mob does not count for a boss rule
             _effect(20000, 'GAINED', OB_A, _player(1), _unit(71, 50000)),
-        ] + FIGHT_END)
+        ))
         fight = analyzer.fight_history.fights[0]
         self.assertEqual(_items(fight)["OB"]["uptime_pct"], 30.0)
         self.assertIn("OB:30%", fight.buff_summary)
@@ -140,10 +149,35 @@ class TestTrackedEffectsInTheEngine(unittest.TestCase):
     def test_an_effect_from_before_the_pull_counts_from_the_start(self):
         analyzer = _run([
             _effect(5000, 'GAINED', OB_A, _player(1), _unit(70)),
-        ] + FIGHT_START + [
+        ] + _boss_fight(
             _effect(15000, 'FADED', OB_A, _player(1), _unit(70)),
-        ] + FIGHT_END)
+        ))
         self.assertEqual(_items(analyzer.fight_history.fights[0])["OB"]["uptime_pct"], 25.0)
+
+    def test_a_boss_rule_is_over_the_time_the_group_was_hitting_the_boss(self):
+        """Issue #422: the boss goes away at 17 s and is back at 28 s, its
+        Off-Balance up from 12 to 22 s."""
+        analyzer = _run(_boss_fight(
+            _effect(12000, 'GAINED', OB_A, _player(1), _unit(70)),
+            _effect(10000, 'GAINED', COURAGE, _player(1), _player(2)),
+            _effect(22000, 'FADED', OB_A, _player(1), _unit(70)),
+            _effect(22000, 'FADED', COURAGE, _player(1), _player(2)),
+            # An add is hit while it is away, which is no hit on the boss
+            _hit_unit(20000, 1, 71),
+            away=range(17, 28)))
+        fight = analyzer.fight_history.fights[0]
+        # Hits at 10, 13 and 16 s and again at 28 and 29 s: 7 s and 2 s
+        self.assertEqual(fight.boss_hit_window, [[0, 7000], [18000, 20000]])
+        items = _items(fight)
+        self.assertEqual((items["OB"]["uptime_pct"], items["OB"]["fight_pct"]), (55.6, 50.0))  # 5 of 9 s
+        self.assertEqual([(iv["start_ms"], iv["end_ms"]) for iv in items["OB"]["intervals"]], [(2000, 12000)])
+        self.assertEqual(items["Everyone"]["uptime_pct"], 60.0)
+        # The copied text has the same figure
+        self.assertEqual(fight.buff_summary, "OB:56% Everyone:60%")
+
+    def test_a_fight_without_a_boss_has_no_such_time(self):
+        analyzer = _run(FIGHT_START + [_hit_unit(11000, 1, 71), '30000,END_COMBAT'])
+        self.assertEqual(analyzer.fight_history.fights[0].boss_hit_window, [])
 
     def test_an_item_is_shown_when_seen_or_expected(self):
         """Issue #13: nothing seen and nothing expected gives no line; an
@@ -175,12 +209,12 @@ class TestTrackedEffectsInTheEngine(unittest.TestCase):
     def test_two_casters_copies_on_the_boss_both_count(self):
         """Issue #336: player 2's Off-Balance outlasts player 1's, so the boss
         has it from 12 to 26 s, where the first FADED once ended it (20%)."""
-        analyzer = _run(FIGHT_START + [
+        analyzer = _run(_boss_fight(
             _effect(12000, 'GAINED', OB_A, _player(1), _unit(70)),
             _effect(14000, 'GAINED', OB_A, _player(2), _unit(70)),
             _effect(16000, 'FADED', OB_A, _player(1), _unit(70)),
             _effect(26000, 'FADED', OB_A, _player(2), _unit(70)),
-        ] + FIGHT_END)
+        ))
         self.assertEqual(_items(analyzer.fight_history.fights[0])["OB"]["uptime_pct"], 70.0)
 
     def test_the_effects_on_a_dead_player_and_a_dead_mob(self):
@@ -207,12 +241,12 @@ class TestTrackedEffectsInTheEngine(unittest.TestCase):
         # and the debuffs but Major Breach nowhere, so the line has what was
         # seen, the taunt and Major Breach (issue #243) being expected here
         # anyway, Major Breach at 0% as nobody applied it
-        analyzer = _run(FIGHT_START + [
+        analyzer = _run(_boss_fight(
             _effect(10000, 'GAINED', COURAGE, _player(1), _player(2)),
             _effect(20000, 'FADED', COURAGE, _player(1), _player(2)),
             _effect(10000, 'GAINED', TAUNT, _player(1), _unit(70)),
             _effect(22000, 'FADED', TAUNT, _player(1), _unit(70)),
-        ] + FIGHT_END, rules=DEFAULT_RULES)
+        ), rules=DEFAULT_RULES)
         self.assertEqual(analyzer.fight_history.fights[0].buff_summary,
                          "Major Courage:50% Taunt:60% Major Breach:0%")
 
@@ -286,11 +320,11 @@ class TestFightsWithoutABoss(unittest.TestCase):
         self.assertEqual((_items(second)["OB"]["text"], _items(second)["OB"]["mobs"]), ("OB:0%", 1))
 
     def test_each_averages_the_bosses(self):
-        analyzer = _run(FIGHT_START + [
+        analyzer = _run(_boss_fight(
             _mob(10500, 72, "Second Boss", boss="T", health=BOSS_HEALTH),
             _hit_unit(11000, 2, 72, BOSS_HEALTH),
             _effect(10000, 'GAINED', TAUNT, _player(1), _unit(70)),  # 70 taunted throughout
-        ] + FIGHT_END, rules="Taunt = 38254 on boss each\nAny boss = 38254 on boss\n")
+        ), rules="Taunt = 38254 on boss each\nAny boss = 38254 on boss\n")
         items = _items(analyzer.fight_history.fights[0])
         self.assertEqual(items["Taunt"]["text"], "Taunt:50%")
         self.assertEqual(items["Any boss"]["text"], "Any boss:100%")

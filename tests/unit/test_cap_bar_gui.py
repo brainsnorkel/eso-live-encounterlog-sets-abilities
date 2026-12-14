@@ -50,10 +50,10 @@ class CapBarTestCase(unittest.TestCase):
         self.font = QFont()
         self.font.setPointSizeF(9.0)
 
-    def _bar(self, figures=None, key="pen", width=700, dark=False, names=None, base_pt=9.0):
+    def _bar(self, figures=None, key="pen", width=700, dark=False, names=None, base_pt=9.0, on="boss"):
         from gui.cap_bar import CapBar
         return CapBar(key, copy.deepcopy(figures or (PEN if key == "pen" else CRIT)), width, dark,
-                      base_pt, on="boss", names=names)
+                      base_pt, on=on, names=names)
 
     def _whole(self, bar, dpr=1.0, font=None):
         """The picture as the page shows it: the slices side by side."""
@@ -276,6 +276,12 @@ class TestWords(CapBarTestCase):
         self.assertEqual(tips["esolog:source/pen/2"].split("<br>")[-1],
                          "From @tank 79%, @me via Tremorscale 7%")
         self.assertIn("debuff on the boss", tips["esolog:source/pen/2"])
+        # A debuff on the boss: over the time the group was hitting it (issue
+        # #422); on a pack, over the fight as a buff is
+        self.assertIn("5,948 while it was up: 88% of the time the group was hitting the boss, ",
+                      tips["esolog:source/pen/2"])
+        self.assertIn("5,948 while it was up: 88% of the fight, ",
+                      self._bar(on="enemies").tooltips()["esolog:source/pen/2"])
         self.assertEqual(tips["esolog:source/pen/0"],
                          "<b>Own</b> · the front bar's build<br>6,426 counted all fight<br>"
                          "The Lover 4,239, Tzogvin's Warband 4 pieces 1,487, Piercing (assumed) 700")

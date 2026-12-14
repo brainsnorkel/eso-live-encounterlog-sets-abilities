@@ -348,7 +348,7 @@ of 1.5 to 2.9 with a peak of 3 in every fight.
 
 import re
 from dataclasses import dataclass
-from typing import Callable, Dict, FrozenSet, List, Optional, Tuple
+from typing import Callable, Dict, FrozenSet, Iterable, List, Optional, Tuple
 
 
 class Interval:
@@ -417,6 +417,9 @@ KINDS = ("uptime", "stacks", "each", "dots")
 # four, five or more; ``all`` is the three
 SIZES = ("solo", "small", "large")
 DOTS_CAP = 5  # Touch of Z'en's bonus stops at five damage-over-time effects
+# Seconds between two hits of the group on a boss that still count as hitting
+# it (hit_window)
+HIT_GAP_S = 5
 
 # Unit kinds the engine reports for an effect's target, per scope. A boss
 # rule keeps its spans on the other hostiles too: they are what it measures
@@ -515,15 +518,16 @@ EXAMPLE_RULES = [
      "Uptime of the Pearlescent Ward set's buff on anyone in the group",
      "Pearlescent Ward = 172621 on group expected large"),
     ("Taunt on the boss",
-     "How long each boss had a taunt on it, averaged over the bosses, a boss "
-     "killed early measured to its death; the pack's mobs when there is no boss",
+     "How much of the time the group was hitting each boss it had a taunt on it, "
+     "averaged over the bosses; the pack's mobs when there is no boss",
      "Taunt = 38254 on boss each expected small large"),
     ("Major Breach on the boss",
-     ("Share of the fight Major Breach was on the boss, from any skill or set that applies "
-      "it; in a group of two or more, a 0% row in red when nobody applied it"),
+     ("How much of the time the group was hitting the boss it had Major Breach, from any skill "
+      "or set that applies it; in a group of two or more, a 0% row in red when nobody applied it"),
      " ".join(MAJOR_BREACH_RULE.split())),
     ("Off-Balance on the boss",
-     "Share of the fight the boss was off balance, under any of the skills that cause it",
+     "How much of the time the group was hitting the boss it was off balance, under any of the "
+     "skills that cause it",
      "Off-Balance = 45902 62988 39077 34733 20806 130139 130145 130129 125750 62968 25256 34737 23808 137257 45834 137312 131562 on boss"),
     ("Touch of Z'en stacks on the boss",
      "Mean and peak stacks of Z'en's Redress's debuff while it was up: the wearer's "
@@ -549,10 +553,11 @@ EXAMPLE_RULES = [
      "Uptime of the Roar of Alkosh set's debuff",
      "Alkosh = 76667 on boss"),
     ("Minor Breach on the boss",
-     "Share of the fight Minor Breach was on the boss, from any skill or set that applies it",
+     "How much of the time the group was hitting the boss it had Minor Breach, from any skill or "
+     "set that applies it",
      "Minor Breach = 61742 190180 148803 185910 230694 146908 120019 on boss"),
     ("Off-Balance immunity on the boss",
-     "How much of the fight the boss could not be put off balance",
+     "How much of the time the group was hitting the boss it could not be put off balance",
      "OB immunity = 134599 on boss"),
     ("Major Vulnerability on the boss",
      "Uptime under the ids the game uses for it",
@@ -1332,7 +1337,8 @@ class EffectTracker:
 
     def snapshot(self, fight_start_ms: int, fight_end_ms: int,
                  name_of: Optional[Callable[[str], str]] = None,
-                 units: Optional[Dict[str, tuple]] = None) -> List[dict]:
+                 units: Optional[Dict[str, tuple]] = None,
+                 hits: Optional[Dict[str, Dict[int, int]]] = None) -> List[dict]:
         """One entry per rule for the fight window: name, scope, kind, what
         it was measured on ('units': the scope, or 'mobs' for a hostile
         rule in a fight without a boss), the uptime percentage, the mean
@@ -1349,6 +1355,15 @@ class EffectTracker:
         over. Without it (the tracker alone) the spans tell: a span on a
         boss means a boss fight, and a unit is measured from the fight's
         start to its death as forget_unit reported it, or the fight's end.
+
+        *hits* is the group's damage per log second on each unit, which the
+        engine keeps beside them: in a fight with a boss, a ``boss`` rule's
+        figures are over the time the group was hitting a boss alone
+        (boss_hit_window, issue #422), an ``each`` rule's over the time it
+        was hitting each, and 'fight_pct' is the uptime over the whole
+        fight. An item without that key was measured over the fight: any
+        other rule, and any in a fight in which no boss was hit. 'seen' and
+        the intervals are the whole fight's either way.
         """
         out: List[dict] = []
         if fight_end_ms <= fight_start_ms:
@@ -1367,6 +1382,11 @@ class EffectTracker:
             pack = set()
             size = None
         pack |= {uid for uid, kind in hostiles_seen if kind == "enemy"}
+        # The time that counts for a boss rule, in log ms; none without hits
+        hits = hits or {}
+        counted = [(fight_start_ms + s, fight_start_ms + e)
+                   for s, e in boss_hit_window(units or {}, hits, fight_start_ms, fight_end_ms)]
+        counted_ms = sum(e - s for s, e in counted)
         for index, rule in enumerate(self.rules):
             spans = windows[index]
             measured = rule.scope
@@ -1380,12 +1400,17 @@ class EffectTracker:
             if rule.kind == "dots":
                 spans = self._dot_counts(rule, spans, fight_end_ms)
             up_ms, mean_stacks, peak = _measure(spans)
-            if rule.kind == "each":
-                shares = _unit_shares(spans, self._unit_windows(
-                    rule.scope, measured, spans, units, fight_start_ms, fight_end_ms))
-                uptime_pct = 100.0 * sum(shares) / len(shares) if shares else 0.0
-            else:
-                uptime_pct = 100.0 * up_ms / duration
+            alive = (self._unit_windows(rule.scope, measured, spans, units, fight_start_ms, fight_end_ms)
+                     if rule.kind == "each" else {})
+            uptime_pct = (_mean_share(spans, {uid: [window] for uid, window in alive.items()})
+                          if rule.kind == "each" else 100.0 * up_ms / duration)
+            fight_pct = None
+            if measured == "boss" and counted:
+                fight_pct = uptime_pct
+                up_ms, mean_stacks, peak = _measure(clip_spans(spans, counted))
+                uptime_pct = (_mean_share(spans, {uid: _hit_ranges(window, hits.get(uid))
+                                                  for uid, window in alive.items()})
+                              if rule.kind == "each" else 100.0 * up_ms / counted_ms)
             if rule.kind in ("stacks", "dots"):
                 text = f"{rule.name}:{mean_stacks:.1f}/{peak}" if up_ms else f"{rule.name}:0"
             else:
@@ -1413,6 +1438,8 @@ class EffectTracker:
                                        (name_of(source) if name_of else source) if source else "")
                               for s, e, stacks, target, _kind, source in spans],
             })
+            if fight_pct is not None:
+                out[-1]["fight_pct"] = round(fight_pct, 1)
         return out
 
     def _unit_windows(self, scope: str, measured: str, spans, units,
@@ -1533,12 +1560,59 @@ def _union_ms(pairs) -> int:
     return total
 
 
-def _unit_shares(spans, windows: Dict[str, Tuple[int, int]]) -> List[float]:
-    """For an ``each`` rule: each unit's share of its own window the effect
-    was on it."""
+def _mean_share(spans, windows: Dict[str, list]) -> float:
+    """For an ``each`` rule: the mean over the units of the percentage of
+    its own time, the (start, end) ranges it has in *windows*, that the
+    effect was on it."""
     shares = []
-    for unit_id, (start, end) in windows.items():
-        own = [(max(s, start), min(e, end)) for s, e, _n, target, _k, _src in spans
-               if target == unit_id and e > start and s < end]
-        shares.append(_union_ms(own) / (end - start))
-    return shares
+    for unit_id, ranges in windows.items():
+        own = [(s, e) for s, e, _n, target, _k, _src in spans if target == unit_id]
+        shares.append(_union_ms(clip_spans(own, ranges)) / sum(end - start for start, end in ranges))
+    return 100.0 * sum(shares) / len(shares) if shares else 0.0
+
+
+def _hit_ranges(window: Tuple[int, int], hits: Optional[Dict[int, int]]) -> list:
+    """The part of a boss's time in the fight, *window* in log ms, that
+    the group was hitting it (hit_window), or all of it when nobody did."""
+    start, end = window
+    seconds = [second for second, damage in (hits or {}).items() if damage > 0]
+    return [(start + s, start + e) for s, e in hit_window(start, end, seconds)] or [window]
+
+
+def hit_window(start_ms: int, end_ms: int, hit_seconds: Iterable[int],
+               gap_s: int = HIT_GAP_S) -> List[List[int]]:
+    """The time the group was hitting something, as ranges [start_ms,
+    end_ms] counted from *start_ms*: the log seconds with a hit, a gap of at
+    most *gap_s* seconds between two bridged, a longer one and the time
+    before the first hit and after the last left out; clipped to *start_ms*
+    and *end_ms*. A boss rule's uptime and the Armour row (pen_crit) are
+    measured over it."""
+    ranges: List[List[int]] = []
+    for second in sorted(set(hit_seconds)):
+        s = max(start_ms, second * 1000) - start_ms
+        e = min(end_ms, second * 1000 + 1000) - start_ms
+        if e <= s:
+            continue
+        if ranges and s - ranges[-1][1] <= gap_s * 1000:
+            ranges[-1][1] = e
+        else:
+            ranges.append([s, e])
+    return ranges
+
+
+def boss_hit_window(units: Dict[str, tuple], hits: Dict[str, Dict[int, int]],
+                    start_ms: int, end_ms: int) -> List[List[int]]:
+    """The time the group was hitting any boss of the fight (hit_window):
+    *units* the engine's fight units, unit id -> (kind, ...), and *hits* the
+    group's damage per log second on each. [] in a fight without a boss, or
+    in which none was hit."""
+    return hit_window(start_ms, end_ms, (
+        second for unit_id, info in units.items() if info[0] == "boss"
+        for second, damage in (hits.get(unit_id) or {}).items() if damage > 0))
+
+
+def clip_spans(spans, window) -> List[tuple]:
+    """The parts of *spans*, (start, end, ...) each, that lie in the ranges
+    of *window*, with whatever else a span carries."""
+    return [(max(span[0], start), min(span[1], end), *span[2:]) for span in spans
+            for start, end in window if span[1] > start and span[0] < end]

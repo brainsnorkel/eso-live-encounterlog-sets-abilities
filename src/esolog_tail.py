@@ -28,7 +28,7 @@ from damage_kinds import (CAST_RESULTS, HEALTH_RESULTS, SHIELDED_RESULT, CastInd
 from data_staleness import DataCheckTracker
 from death_recap import (DEATH_RESULTS, HEALTH_CAUSE, KILLING_HIT_RESULTS, SUBZONE_DEATH,
                          DeathRecapRecorder, HEAL_RESULTS, RECAP_RESULTS)
-from effect_rules import EffectTracker, Rule
+from effect_rules import EffectTracker, Rule, boss_hit_window
 from boss_units import is_fight_boss
 from build_issues import (
     GROUP_BUFF_EFFECT_IDS, GROUP_BUFF_SET_OF_EFFECT, STAR_PROC_IDS, BreachRow, BuildIssueTracker,
@@ -5112,17 +5112,20 @@ class ESOLogAnalyzer(ListenerMixin):
         # pen_crit credits it, so the expected Major Breach rule (issue
         # #243) does not read a red 0% at a group parse. A span already
         # open, the spawn's own, is kept (EffectTracker.seed)
+        units = enc.fight_units()
         if self.effect_tracker:
-            units = enc.fight_units()
             for uid in self._trial_dummies(enc, units):
                 self.effect_tracker.seed((pen_crit.TRIAL_DUMMY_BREACH_ID,), uid, enc.start_time,
                                          units[uid][0])
 
         # The uptime line: every item is a rule (effect_rules), measured on
         # the fight's players and the hostiles the group hit, whatever the
-        # group size (a rule can be about the logging player alone)
+        # group size (a rule can be about the logging player alone), a boss
+        # rule over the time the group was hitting a boss (issue #422)
+        hits = enc.damage.target_buckets
+        entry.boss_hit_window = boss_hit_window(units, hits, enc.start_time, enc.end_time)
         entry.tracked = (self.effect_tracker.snapshot(
-            enc.start_time, enc.end_time, self._resolve_timeline_name, enc.fight_units())
+            enc.start_time, enc.end_time, self._resolve_timeline_name, units, hits)
             if self.effect_tracker else [])
         # The copied line: the items shown, seen or expected (issue #13)
         entry.buff_summary = " ".join(item["text"] for item in entry.tracked

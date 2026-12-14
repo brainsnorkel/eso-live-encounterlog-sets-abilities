@@ -148,11 +148,13 @@ class TestXorynsGauntlet(unittest.TestCase):
 
     def test_boss_rules_and_penetration_measure_xoryn_alone(self):
         items = {item["name"]: item for item in self.fight.tracked}
-        # The taunt's ``each``: Xoryn from 41 s to the end (11 s of the 12 s
-        # he was there), the taunted Prism not counted
+        # The taunt's ``each``: Xoryn from 41 s to the end, all the time he
+        # was hit (issue #422) and 11 s of the 12 s he was there, the taunted
+        # Prism not counted
         self.assertEqual(items["Taunt"]["units"], "boss")
         self.assertEqual({iv["target"] for iv in items["Taunt"]["intervals"]}, {"Xoryn"})
-        self.assertAlmostEqual(items["Taunt"]["uptime_pct"], 100.0 * 11 / 12, places=0)
+        self.assertAlmostEqual(items["Taunt"]["uptime_pct"], 100.0)
+        self.assertAlmostEqual(items["Taunt"]["fight_pct"], 100.0 * 11 / 12, places=0)
         self.assertEqual({iv["target"] for iv in items["Breach"]["intervals"]}, {"Xoryn"})
         pen = self.fight.pen_crit
         self.assertEqual((pen["on"], pen["targets"]), ("boss", 1))
@@ -204,8 +206,10 @@ class TestYandirsAdders(unittest.TestCase):
         self.assertAlmostEqual(by_unit["1"]["boss_pct"], 100.0)
         self.assertAlmostEqual(by_unit["2"]["boss_pct"], 0.0)
         items = {item["name"]: item for item in fight.tracked}
-        # ``each`` over Yandir alone: taunted from 10.5 s to the end of 10 s
-        self.assertAlmostEqual(items["Taunt"]["uptime_pct"], 95.0)
+        # ``each`` over Yandir alone: taunted from 10.5 s to the end of 10 s,
+        # the 3 s he was hit in (issue #422) among them
+        self.assertAlmostEqual(items["Taunt"]["uptime_pct"], 100.0)
+        self.assertAlmostEqual(items["Taunt"]["fight_pct"], 95.0)
         self.assertEqual({iv["target"] for iv in items["Taunt"]["intervals"]}, {"Yandir the Butcher"})
 
 
