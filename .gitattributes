@@ -4,3 +4,9 @@
 *.pdf binary
 
 site/research/group-buff-values/blind-pass/** text eol=lf
+
+# The outlines of the game's maps and the hashes of their tiles: the command
+# that makes them writes the same bytes on every run, and the app looks for
+# the line that starts with a map's name
+data/maps/outlines.json text eol=lf
+data/client/map_art.json text eol=lf
