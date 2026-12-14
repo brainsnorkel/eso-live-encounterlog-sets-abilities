@@ -120,16 +120,75 @@ class TestSharedIds(unittest.TestCase):
 
     def test_a_late_refresh_says_the_buff_never_ended(self):
         """Ink-Scribe's Verve fades while the buff goes on, 79 times in 438
-        logs: the shared id's next line is an UPDATED, up to 6 s later."""
+        logs, none with another caster's copy up: the shared id's next line
+        is an UPDATED, up to 6 s later."""
         self.assertEqual(self._read(FORCE, [
-            (9_000, "GAINED", FORCE, "3"),
             (10_000, "GAINED", "263418", "1", "71"),
             (10_000, "GAINED", FORCE, "1"),
             (12_000, "FADED", "263418", "1", "71"),
             (14_000, "UPDATED", FORCE, "1"),
             (20_000, "FADED", FORCE, "1"),
-            (30_000, "FADED", FORCE, "3"),
-        ]), [(9_000, 30_000, "3"), (10_000, 20_000, "1")])
+        ]), [(10_000, 20_000, "1")])
+
+    # Caster 3's cast ends under its source's id alone, and the next one is
+    # written UPDATED under the shared id, since caster 1's copy is up then
+    RECAST = ((1_000, "GAINED", "source", "3", "71"), (1_000, "GAINED", "shared", "3"),
+              (10_000, "GAINED", "source", "1", "72"), (10_000, "GAINED", "shared", "1"),
+              (14_000, "FADED", "source", "3", "71"), (14_000, "UPDATED", "shared", "1"),
+              (16_000, "FADED", "shared", "1"), (16_000, "FADED", "source", "1", "72"),
+              (60_000, "GAINED", "source", "1", "73"), (60_000, "GAINED", "shared", "1"),
+              (70_000, "GAINED", "source", "3", "74"), (70_000, "UPDATED", "shared", "3"),
+              (80_000, "FADED", "source", "3", "74"), (80_000, "FADED", "shared", "3"),
+              (90_000, "FADED", "source", "1", "73"), (90_000, "FADED", "shared", "1"))
+
+    def test_a_new_cast_beside_another_casters_copy_fills_no_gap(self):
+        """A refresh long after the end, with another caster's copy up, can
+        be a new cast: the copy is up from that line on, and its own FADED
+        ends it alone."""
+        ids = {"source": "66902", "shared": COURAGE}
+        self.assertEqual(self._read(COURAGE, [(at, change, ids[which], *rest)
+                                              for at, change, which, *rest in self.RECAST]),
+                         [(1_000, 14_000, "3"), (10_000, 16_000, "1"),
+                          (60_000, 90_000, "1"), (70_000, 80_000, "3")])
+
+    def test_major_berserk_reads_as_the_strip_has_it(self):
+        """The strip draws Major Berserk's sources too, so it keeps its copies
+        in another way. The time the buff was up is the same for a rule on
+        the shared id alone and for one that names the sources beside it."""
+        strip = BuffTimelineRecorder()
+        rules = parse_rules(f"A = {BERSERK} on self\nB = {BERSERK} 263306 267420 on self")[0]
+        tracked = EffectTracker(rules)
+        for at, change, which, caster, *cast in self.RECAST:
+            ability_id = BERSERK if which == "shared" else "267420" if caster == "1" else "263306"
+            cast = cast[0] if cast else "0"
+            strip.record(change, ability_id, caster, "2", at, "self", cast)
+            tracked.record(change, ability_id, "2", 1, at, "self", source_id=caster, cast_id=cast)
+
+        def up(spans):
+            times = []
+            for start, end in sorted(spans):
+                if times and start <= times[-1][1]:
+                    times[-1][1] = max(times[-1][1], end)
+                else:
+                    times.append([start, end])
+            return times
+        expected = [[1_000, 16_000], [60_000, 90_000]]
+        bars = strip.snapshot_fight(0, 100_000, str)["effects"]["Major Berserk"]
+        self.assertEqual(up((bar["start_ms"], bar["end_ms"]) for bar in bars), expected)
+        for index, rule in enumerate(rules):
+            with self.subTest(rule.name):
+                self.assertEqual(up(span[:2] for span in tracked.spans_in(index, 0, 100_000)), expected)
+
+    def test_a_unit_the_engine_does_not_know_yet_changes_nothing(self):
+        """The tracker passes over every line on a target of no kind, so a
+        source's FADED there ends nothing: the shared id's answer to it
+        would not be read."""
+        tracked = EffectTracker(parse_rules(f"X = {COURAGE} on group")[0])
+        for at, change, ability_id, kind in ((10_000, "GAINED", COURAGE, "group"),
+                                             (30_000, "FADED", "66902", None),
+                                             (30_000, "UPDATED", COURAGE, None)):
+            tracked.record(change, ability_id, "2", 1, at, kind, source_id="1")
+        self.assertEqual([span[:2] for span in tracked.spans_in(0, 0, 50_000)], [(10_000, 50_000)])
 
     def test_a_second_source_of_the_casters_holds_the_copy(self):
         self.assertEqual(self._read(COURAGE, [

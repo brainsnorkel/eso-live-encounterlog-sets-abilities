@@ -152,7 +152,10 @@ of 2026 show, on players, the Trial dummy's own ids left out:
   of 632,000 of Major Force's came on a copy that stood. So the source's
   FADED ends its caster's shared copy, until the shared id says otherwise:
   an UPDATED or a FADED of that caster's puts the copy back, up to 8 s later
-  in those 93 (SharedEnds).
+  in those 93, though once 100 s later, out of combat (SharedEnds). 10
+  UPDATEDs of Major Berserk's shared id were no such word. Another caster's
+  copy was up, and the game writes a new cast so then: each came with its
+  source's GAINED. None of Major Force's 79 had another's copy beside it.
 - The source fades and the shared id is refreshed within 50 ms, 1,921
   times. Its next line was a GAINED 10 times: something else holds the
   buff, and the copy stays.
@@ -180,6 +183,11 @@ already ended, the mistake the other way, went from 83 to 82 and stayed at
 66. Major Slayer had this fault 3 times in all. Of 8,449 fights of 10 s or
 more, the row's label falls by over 10 points in 227 for Major Courage, 159
 for Major Force and 4 for Major Slayer, to 0 in 55 of them, and rises in none.
+A rule on Major Berserk's shared id ran on in the same way. Beside the strip,
+which follows that buff's sources too, 554 of 19,000 readings of a player in
+a fight were over 10 points too high, and 2 are now. Such a rule sees
+werewolf form only if it names 267420: without it 360 readings are over 10
+points too low (353 before).
 
 A FADED of the shared id that names another cast than the copy's is still an
 end. Major Slayer's alone does that, 8,581 times, and all of them are the
@@ -850,8 +858,10 @@ class SharedEnds:
 
     Such an end stands until the shared id next speaks for that caster. A
     GAINED says that the buff was down. An UPDATED or a FADED says that it
-    was up all along, however late: the copy is put back, and the line does
-    to it, and to other casters' copies, what it always does."""
+    was up all along: the copy is put back, and the line does to it, and to
+    other casters' copies, what it always does. But a new cast is written
+    UPDATED too while another caster's copy is up, so a late one there says
+    no more than that the buff is up from that line on."""
 
     def __init__(self):
         # unit -> {(key of the copies, caster): (end ms, the copy that ended)}
@@ -890,17 +900,20 @@ class SharedEnds:
         return copies.pop(caster)
 
     def goes_on(self, key: tuple, copies: Dict[str, list], effect_type: str,
-                caster: str) -> bool:
+                caster: str, timestamp_ms: int) -> bool:
         """A line of the shared id, before it is read: whether it says that
         the copy source_faded ended was still up. That copy is then back in
-        *copies*, open from where it ended."""
+        *copies*, open from where it ended, or from this line if it may be
+        another cast's."""
         given = self._given.get(key[1], {}).pop((key, caster), None)
         if given is None or effect_type == "GAINED":
             return False
         end_ms, copy = given
-        copy[0] = end_ms
+        recast = (copies and effect_type == "UPDATED"
+                  and timestamp_ms - end_ms > SAME_MOMENT_MS)
+        copy[0] = timestamp_ms if recast else end_ms
         copies[caster] = copy
-        return True
+        return not recast
 
     def player_died(self, unit_id: str) -> None:
         """A copy put back after a death is loose, as one that stood through
@@ -1089,7 +1102,7 @@ class EffectTracker:
         source_id = str(source_id or "")
         if self._counts_dots and source_id and target_kind in HOSTILE_KINDS:
             self._record_effect(effect_type, ability_id, source_id, target_id, timestamp_ms)
-        if ability_id in SHARED_ID:
+        if ability_id in SHARED_ID and target_kind is not None:
             if self._shared_ends.of_earlier_cast(effect_type, ability_id, source_id, target_id,
                                                  cast_id):
                 return
@@ -1109,7 +1122,8 @@ class EffectTracker:
                 continue
             key = (index, target_id, ability_id)
             copies = self._open.get(key, {})
-            if shared and self._shared_ends.goes_on(key, copies, effect_type, source_id):
+            if shared and self._shared_ends.goes_on(key, copies, effect_type, source_id,
+                                                    timestamp_ms):
                 self._reopen(index, copies[source_id], target_id, source_id)
             if effect_type == "FADED" and not copies:
                 continue

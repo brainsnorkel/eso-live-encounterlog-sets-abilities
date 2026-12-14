@@ -158,7 +158,7 @@ class BuffTimelineRecorder:
         shared = ability_id == SHARED_IDS.get(effect)
         copies = self._open.get(key, {})
         if ability_id in SOURCE_IDS:  # a copy its source ended may be back
-            self._shared_ends.goes_on(key, copies, effect_type, source_id)
+            self._shared_ends.goes_on(key, copies, effect_type, source_id, timestamp_ms)
         if (shared and effect_type == "UPDATED" and source_id not in copies
                 and any(start < timestamp_ms - SAME_MOMENT_MS
                         for start in self._sources_since(effect, key[1]))):
@@ -169,10 +169,9 @@ class BuffTimelineRecorder:
         ending, opening = copy_change(copies, effect_type, source_id, timestamp_ms,
                                       self._longest, key[2])
         for caster in ending:
-            began = copies.pop(caster)[0]
-            self._append(effect, began, timestamp_ms, caster, key[1])
+            self._append(effect, copies.pop(caster)[0], timestamp_ms, caster, key[1])
             if not shared:
-                self._end_shared(effect, caster, key[1], timestamp_ms, began,
+                self._end_shared(effect, caster, key[1], timestamp_ms,
                                  named=caster == source_id)
         if opening == "refresh":
             copy = copies[source_id]
@@ -207,11 +206,11 @@ class BuffTimelineRecorder:
                 for copy in self._open.get((effect, target_id, ability_id), {}).values()]
 
     def _end_shared(self, effect: str, source_id: str, target_id: str,
-                    timestamp_ms: int, began: int, named: bool) -> None:
-        """A source's copy, up since *began*, ended: its caster's copy under
-        the effect's shared id ends too, and the two are one bar (_join). It
-        stays if the shared id was refreshed at this moment, and not by the
-        cast's own start, and no source is up to account for that. It also
+                    timestamp_ms: int, named: bool) -> None:
+        """A source's copy ended: its caster's copy under the effect's
+        shared id ends too, and the two are one bar (_join). It stays if the
+        shared id was refreshed at this moment, its own start being none,
+        and no source is up to account for that. It also
         stays if the FADED did not name its caster (*named*) and it is
         neither loose nor stale itself, as copy_change has it. Should
         its own FADED follow (82 times in 432 logs, all Major
@@ -221,7 +220,7 @@ class BuffTimelineRecorder:
         key = (effect, target_id, SHARED_IDS.get(effect))
         copies = self._open.get(key, {})
         copy = copies.get(source_id)
-        if copy is None or (timestamp_ms - copy[3] <= SAME_MOMENT_MS < timestamp_ms - began
+        if copy is None or (timestamp_ms - copy[3] <= SAME_MOMENT_MS < timestamp_ms - copy[0]
                             and not self._sources_since(effect, target_id)):
             return
         stale_ms = STALE_FACTOR * self._longest.get(key[2], 0)

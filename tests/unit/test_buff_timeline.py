@@ -339,6 +339,20 @@ class TestRecorder(unittest.TestCase):
         self.rec.record('FADED', '62195', '1', '2', 10_040)
         self.assertEqual(self._bars('Major Berserk'), [(10_000, 10_040, '@caster', '@receiver')])
 
+    def test_a_cast_that_fades_as_it_starts_leaves_an_older_shared_copy(self):
+        """There the shared id's line at the cast's start is a refresh: the
+        copy was up before it, and something else holds it."""
+        for shared, source, effect in (('106754', '122389', 'Major Vulnerability'),
+                                       ('61745', '263306', 'Major Berserk')):
+            with self.subTest(effect):
+                self.rec.reset()
+                self.rec.record('GAINED', shared, '1', '2', 5_000)
+                self.rec.record('GAINED', source, '1', '2', 10_000)
+                self.rec.record('UPDATED', shared, '1', '2', 10_000)
+                self.rec.record('FADED', source, '1', '2', 10_040)
+                self.rec.record('FADED', shared, '1', '2', 20_000)
+                self.assertEqual(self._bars(effect), [(5_000, 20_000, '@caster', '@receiver')])
+
     def test_a_fade_ends_no_other_casters_shared_copy(self):
         """Issue #359: a FADED takes another caster's copy under the source's
         id for stale. Their shared copy is the shared id's to end."""
