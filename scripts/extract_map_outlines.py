@@ -25,8 +25,10 @@ their tiles. The other 2,477 have an outline, 31 of them without a wall.
 
 An outline is never lost. It stays, and the map is named in the report, when
 the map cannot be extracted, makes the tracer fail, comes back without a
-wall, or has left the client. The next run asks for it again. If a map truly
-has no walls any more, take its line out of outlines.json and run again.
+wall, or has left the client. The next run asks for it again, and the script
+exits 1, unless the map has left the client. If a map truly has no walls any
+more, which its picture shows, or is not wanted any more, take its line out
+of outlines.json and run again.
 
 Two lists are kept by hand:
 
@@ -45,18 +47,20 @@ Two lists are kept by hand:
   maps, --all may redraw a few maps that did not change.
 
 Needs what extract_ability_icons.py needs, whose helpers this script uses,
-and numpy and OpenCV at the versions in requirements-maps.txt:
+and numpy, OpenCV and Pillow at the versions in requirements-maps.txt:
 
-    pip install -r requirements-build.txt -r requirements-maps.txt
+    pip install -r requirements-maps.txt
 
-The same client and the same versions give the same file, byte for byte. The
-tracer is loaded only when there is a map to trace. The tests run what is in
+The same client and the same versions give the same file, byte for byte, so
+the script stops at other versions when there is a map to trace. The tracer is
+loaded only then. The tests run what is in
 this module without it, without a client and without numpy. The game folder
 is only read.
 """
 
 import argparse
 import hashlib
+import importlib.metadata
 import itertools
 import json
 import math
@@ -82,6 +86,7 @@ from map_outlines import GRID
 OUTLINES = ROOT / "data" / "maps" / "outlines.json"
 ART = ROOT / "data" / "client" / "map_art.json"
 PICTURES = ROOT / "build" / "map-outlines"
+PINS = ROOT / "requirements-maps.txt"
 
 # Maps the tracer sorts wrongly: the map's key, and the kind it is ("plan"
 # for a floor plan on parchment, "painted" for a landscape)
@@ -132,6 +137,11 @@ class Report(NamedTuple):
     emptied: list
     gone: list
 
+    def stale(self, lines) -> list:
+        """The maps whose outline may be out of date: they could not be
+        extracted, or traced, and have one."""
+        return [key for key in (*self.lost, *(key for key, _why in self.failed), *self.emptied) if key in lines]
+
 
 def mark(tiles: str, kind: str, walls: list, by_table: bool) -> list:
     """What map_art.json keeps of a map: the hash of its tiles, the kind it
@@ -155,7 +165,8 @@ def refresh(client, lines, art, trace, everything=False, table=None, show=None) 
 
     trace(keys) yields (key, kind, walls or None, why not, picture) for the
     maps it could extract. show(key, kind, picture, walls before, walls now)
-    is called for each outline that is new or different."""
+    is called for each outline that is new or different, and for a map that
+    came back without a wall: somebody has to judge whether it has none."""
     table = SORTED if table is None else table
     todo = sorted(client) if everything else due(client, lines, art, table)
     report = Report(todo, [], [], [], [], [], sorted(set(lines) - set(client)))
@@ -167,6 +178,8 @@ def refresh(client, lines, art, trace, everything=False, table=None, show=None) 
             report.failed.append((key, why))
         elif before and not walls:      # more likely the tracer's fault than the game's
             report.emptied.append(key)
+            if show:
+                show(key, kind, picture, before, walls)
         else:
             if walls == before:
                 report.same.append(key)
@@ -180,6 +193,8 @@ def refresh(client, lines, art, trace, everything=False, table=None, show=None) 
     for key in (*report.lost, *(key for key, _why in report.failed), *report.emptied):
         if key in art:      # ask again at the next run, also when the tiles are the same (--all)
             art[key] = ["", *art[key][1:]]
+    for key in set(art) - set(lines):       # its line was taken out by hand
+        del art[key]
     return report
 
 
@@ -192,7 +207,8 @@ def tell(report: Report, client: dict, lines: dict, incomplete=(), table=None) -
     log(f"{len(client):,} maps in the client, {len(report.due):,} to trace: "
         f"{len(report.changed):,} outlines new or different, {len(report.same):,} the same")
     for what, keys in (
-            ("could not be extracted", [f"{k} ({kept(k)})" for k in report.lost]),
+            ("could not be extracted and kept their old outline", [k for k in report.lost if k in lines]),
+            ("could not be extracted and have none", [k for k in report.lost if k not in lines]),
             ("lack some of their tiles", [f"{k} ({kept(k)})" for k in incomplete]),
             ("made the tracer fail", [f"{k} ({kept(k)}): {why}" for k, why in report.failed]),
             ("came back without a wall and kept their old outline", report.emptied),
@@ -206,6 +222,22 @@ def tell(report: Report, client: dict, lines: dict, incomplete=(), table=None) -
 
 
 # --------------------------------------------------------------- the client --
+
+def check_versions() -> None:
+    """Stop unless the tracer's packages are the pinned ones: another version
+    may draw a line a little differently, and nobody would notice until a
+    later --all changed the map back."""
+    odd = []
+    for name, pinned in re.findall(r"^([\w-]+)==(\S+)", PINS.read_text(encoding="utf-8"), re.MULTILINE):
+        try:
+            found = importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            found = "not installed"
+        if found != pinned:
+            odd.append(f"{name} {pinned} ({found})")
+    if odd:
+        sys.exit(f"the tracer wants {', '.join(odd)}: pip install -r {PINS.name}")
+
 
 class Client:
     """The maps of the installed game: prints is {key: hash of its tiles},
@@ -274,6 +306,7 @@ class Client:
         keys = self.in_reach(keys)
         if not keys:        # then the parchment is not needed either
             return
+        check_versions()
         start = time.time()
         files = self.extract(set(keys) | set(SHEET_PLANS))
         jobs = [(key, table.get(key), files[key], GRID) for key in keys if key in files]
@@ -308,7 +341,8 @@ class Pictures:
         from map_tracer import job
         if self.sheets is None:
             self.sheets = job.Sheets(self.folder, GRID)
-        self.sheets.add(f"{key}  ({kind}, {'new' if before is None else 'changed'})", picture, before, now)
+        what = "new" if before is None else "changed" if now or not before else "NO WALLS FOUND, the old outline is kept"
+        self.sheets.add(f"{key}  ({kind}, {what})", picture, before, now)
 
     def close(self):
         if self.sheets:
@@ -340,7 +374,7 @@ def main(argv=None) -> int:
     pictures.close()
     tell(report, client.prints, lines, client.incomplete)
     log(f"{time.time() - start:.0f} s in all")
-    return 1 if report.failed or report.emptied else 0
+    return 1 if report.failed or report.stale(lines) else 0
 
 
 if __name__ == "__main__":

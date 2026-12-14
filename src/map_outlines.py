@@ -54,20 +54,21 @@ def points(wall) -> tuple:
 def walls(texture: str) -> tuple:
     """The walls of the map with this texture path, each a tuple of two or
     more (x, y) in shares of the map; a closed wall ends where it began. ()
-    when there are none to draw."""
+    when there are none to draw. A file that cannot be read gives () too, but
+    is asked again the next time: another program may have held it."""
     key = map_key(texture)
-    return _walls(key) if key else ()
+    try:
+        return _walls(key) if key else ()
+    except (OSError, ValueError, TypeError):
+        return ()
 
 
 @lru_cache(maxsize=32)
 def _walls(key: str) -> tuple:
     name = json.dumps(key).encode() + b":"
-    try:
-        with open(outlines_file(), "rb") as handle:
-            for line in handle:
-                if line.startswith(name + b"["):
-                    table = json.loads(line[len(name):].rstrip().rstrip(b","))
-                    return tuple(points(wall) for wall in table)
-    except (OSError, ValueError, TypeError):
-        pass
+    with open(outlines_file(), "rb") as handle:
+        for line in handle:
+            if line.startswith(name + b"["):
+                table = json.loads(line[len(name):].rstrip().rstrip(b","))
+                return tuple(points(wall) for wall in table)
     return ()

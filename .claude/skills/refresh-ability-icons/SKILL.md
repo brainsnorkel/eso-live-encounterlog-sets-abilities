@@ -55,7 +55,7 @@ The encounter log names each ability's icon (`ABILITY_INFO ... "/esoui/art/icons
    - Open the sheet and look at the new strip. When its subject is cut off, give the line a fourth value, the focus, from 0 (the painting's top) to 1 (its bottom), and run again with `--only <zone id>`.
    - Until its line exists the app draws that instance's header plain, so nothing breaks in the meantime. The unit test `test_every_trial_and_arena_the_app_names_has_a_line` fails when `trial_result.TRIAL_NAMES` gains a raid the table lacks.
 
-6. Refresh the outlines of the game's maps, also before the stamp. It needs numpy and OpenCV at pinned versions, from a requirements file of their own:
+6. Refresh the outlines of the game's maps, also before the stamp. It needs numpy, OpenCV and Pillow at pinned versions, from a requirements file of their own, and stops at other versions:
 
    ```cmd
    pip install -r requirements-maps.txt
@@ -64,7 +64,7 @@ The encounter log names each ability's icon (`ABILITY_INFO ... "/esoui/art/icons
 
    - It traces only the maps whose tiles are new or changed, so it takes seconds when there are none, and a minute or two for a new zone. It rewrites `data/maps/outlines.json`, which the app bundles, and `data/client/map_art.json`, the tiles' hashes, which it does not.
    - Look through the pictures it names, `build\map-outlines\<date and time>\changes-*.jpg`: each map's art, its outline before and its outline now, with the kind it was traced as. Look for a floor plan on parchment traced as `painted`, a landscape traced as `plan`, and an outline with nothing in it. For either of the first two, give the map a line in the script's `SORTED` table with the kind it is and run again: only that map is traced. Leave other flaws as they are; no outline is corrected by hand.
-   - Read its report. Five maps "could not be extracted" on every run (the extractor cannot reach them) and two "lack some of their tiles". A map that failed or came back without a wall keeps its old outline, is asked again at the next run, and makes the script exit 1.
+   - Read its report. On every run five maps "could not be extracted and have none" (the extractor cannot reach them) and two "lack some of their tiles". A map that "kept its old outline" because it could not be extracted, failed or came back without a wall is asked again at the next run, and makes the script exit 1. One that came back without a wall is in the pictures, marked NO WALLS FOUND: if its art truly has none, take its line out of `data/maps/outlines.json` and run again.
 
 7. Stamp the bundle, so `data/version.json` carries the new manifests' and the outlines' dates and the game version the icons came from (the unit tests fail until it does; any later run of an extraction script that changed something needs the stamp again):
 

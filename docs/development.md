@@ -256,8 +256,8 @@ python scripts\extract_ability_icons.py --check-log "%USERPROFILE%\Documents\Eld
 python scripts\extract_instance_art.py --sheet build\instance-art.png
 
 :: The walls of the game's maps as lines, traced from the map art (same needs,
-:: and numpy and OpenCV at pinned versions from a file of their own, which the
-:: app and CI do without). Only new and changed maps are traced: seconds when
+:: and numpy, OpenCV and Pillow at pinned versions from a file of their own,
+:: which the app and CI do without). Only new and changed maps are traced: seconds when
 :: there are none, a minute or two for a new zone. After a change to the tracer,
 :: --all does every map in about a quarter of an hour. Look through the pictures it writes to build\map-outlines\ for a floor
 :: plan traced as a painted map or the other way round, give that map a line in

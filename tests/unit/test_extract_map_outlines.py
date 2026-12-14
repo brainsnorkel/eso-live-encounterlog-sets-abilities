@@ -21,6 +21,7 @@ import extract_map_outlines as outlines
 try:
     import cv2  # noqa: F401
     import numpy as np
+    import PIL  # noqa: F401
     HAVE_TRACER = True
 except ImportError:
     HAVE_TRACER = False
@@ -104,19 +105,37 @@ class TestRefresh(unittest.TestCase):
                 self.assertIn("a/two", report.changed)
                 self.assertNotIn("a/one", report.changed + report.same)
                 self.assertEqual(self.lines["a/one"], OLD)
+                self.assertEqual(report.stale(self.lines), ["a/one"])
                 self.assertIn(line, told(report, self.client, self.lines, table={}))
                 self.assertEqual(self._refresh().due, ["a/one"], "asked again at the next run")
                 self.assertEqual(self.lines["a/one"], NEW)
                 self.assertEqual(self._refresh().due, [])
 
     def test_a_map_that_cannot_be_extracted_keeps_its_outline(self):
-        self._kept("lost", "lost", "1 could not be extracted:\n  a/one (kept its old outline)\n")
+        self._kept("lost", "lost", "1 could not be extracted and kept their old outline:\n  a/one\n")
 
     def test_a_map_that_makes_the_tracer_fail_keeps_its_outline(self):
         self._kept(None, "failed", "1 made the tracer fail:\n  a/one (kept its old outline): ValueError: odd\n")
 
     def test_a_map_that_comes_back_without_walls_keeps_its_outline(self):
         self._kept([], "emptied", "1 came back without a wall and kept their old outline:\n  a/one\n")
+
+    def test_a_map_that_comes_back_without_walls_is_shown(self):
+        self._refresh({"a/one": []}, everything=True)
+        self.assertIn(("a/one", "plan", "art", OLD, []), self.shown)
+
+    def test_a_new_map_out_of_reach_is_no_failure(self):
+        """Five maps are, at every run."""
+        self.client["c/four"] = "h4"
+        report = self._refresh({"c/four": "lost"})
+        self.assertEqual((report.lost, report.stale(self.lines)), (["c/four"], []))
+        self.assertIn("1 could not be extracted and have none:\n  c/four\n",
+                      told(report, self.client, self.lines, table={}))
+
+    def test_a_line_taken_out_by_hand_takes_the_mark_along(self):
+        del self.client["b/three"], self.lines["b/three"]
+        self._refresh()
+        self.assertEqual(sorted(self.art), ["a/one", "a/two"])
 
     def test_a_map_that_left_the_client_keeps_its_outline(self):
         del self.client["b/three"]
@@ -225,7 +244,8 @@ class TestMain(unittest.TestCase):
             def trace(self, keys):
                 asked.extend(keys)
                 for key in keys:
-                    yield key, "plan", test.walls[key], "", None
+                    if test.walls[key] != "lost":
+                        yield key, "plan", test.walls[key], "", None
         with (mock.patch.multiple(outlines, OUTLINES=self.tmp / "outlines.json", ART=self.tmp / "art.json",
                                   PICTURES=self.tmp, Client=Client, SORTED={}),
               mock.patch.object(outlines.Pictures, "show"),
@@ -256,7 +276,7 @@ class TestMain(unittest.TestCase):
         self.assertEqual(self._run("--all"), (0, "2026-01-01", self.walls, ["a/one", "a/two"]))
 
     def test_a_failure_is_the_exit_code_and_is_asked_again(self):
-        for walls in (None, []):
+        for walls in (None, [], "lost"):
             with self.subTest(walls=walls):
                 self.walls["a/two"] = walls
                 code, date, maps, _asked = self._run("--all")
@@ -348,10 +368,26 @@ class TestClient(unittest.TestCase):
         with (self._extracting(missing), mock.patch.object(outlines, "SHEET_PLANS", plans),
               mock.patch.dict(sys.modules, {"map_tracer": package, "map_tracer.job": job}),
               mock.patch.object(outlines, "ProcessPoolExecutor", return_value=pool),
+              mock.patch.object(outlines, "check_versions"),
               contextlib.redirect_stdout(io.StringIO())):
             jobs = list(client.trace(["z/a", "z/b"], table={"z/b": "painted"}))
         (sheet,), _ = job.sheet_from.call_args
         return [(key, kind, [f.stem for f in files]) for key, kind, files, _grid in jobs], [f[0].stem for f in sheet]
+
+    def test_other_versions_than_the_pinned_stop_the_run(self):
+        pins = dict(line.split("==") for line in outlines.PINS.read_text(encoding="utf-8").split() if "==" in line)
+        self.assertEqual(sorted(pins), ["Pillow", "numpy", "opencv-python-headless"])
+        with mock.patch.object(outlines.importlib.metadata, "version", side_effect=pins.get):
+            outlines.check_versions()
+        missing = outlines.importlib.metadata.PackageNotFoundError
+        for found in (missing, lambda name: pins[name] if name != "numpy" else "1.0"):
+            with mock.patch.object(outlines.importlib.metadata, "version", side_effect=found):
+                with self.assertRaisesRegex(SystemExit, "numpy"):
+                    outlines.check_versions()
+                client = self._client(["\\art\\maps\\z\\a_0.dds"])
+                with self._extracting(), self.assertRaises(SystemExit):
+                    list(client.trace(["z/a"]))
+                self.assertEqual(self.ranges, [], "stopped before anything was extracted")
 
     def test_the_kind_sorted_gives_is_the_tracers(self):
         self.assertEqual(self._traced(["z/c", "z/d"]),
@@ -363,7 +399,7 @@ class TestClient(unittest.TestCase):
             self._traced(["z/c", "z/d"], missing={2, 3})
 
 
-@unittest.skipUnless(HAVE_TRACER, "numpy and OpenCV (requirements-maps.txt) are not installed")
+@unittest.skipUnless(HAVE_TRACER, "numpy, OpenCV and Pillow (requirements-maps.txt) are not installed")
 class TestJob(unittest.TestCase):
 
     def _packed(self, *line, size=768):
@@ -381,6 +417,14 @@ class TestJob(unittest.TestCase):
             with self.subTest(bend=bend):
                 (wall,) = self._packed((100, 100), (300, 100 + bend), (500, 100))
                 self.assertEqual(len(wall), kept)
+
+    def test_a_closed_wall_that_encloses_nothing_is_left_out(self):
+        from map_tracer import job
+        for ring in ([(100, 100), (103, 103), (100, 100)],
+                     [(100, 100), (100.1, 101), (100.1, 100), (100, 100)]):
+            with self.subTest(ring=ring):
+                self.assertEqual(job.packed([np.array(ring, float)], 768, 2047), [])
+        self.assertEqual(len(self._packed((100, 100), (103, 103))), 1, "an open line of two points stays")
 
     def test_a_small_ring_is_not_thinned_away(self):
         (wall,) = self._packed((100, 100), (100.9, 100), (100.9, 100.9), (100, 100))

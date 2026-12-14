@@ -55,7 +55,9 @@ def packed(lines, size, grid):
     """The tracer's lines (points in pixels of a map *size* wide) as the
     table writes them: whole numbers from 0 to *grid*, the first point and
     then the steps. A smoothed line can poke just over the map's edge and is
-    cut there; one that leaves the map is the tracer's fault, and an error."""
+    cut there; one that leaves the map is the tracer's fault, and an error. A
+    closed wall of fewer than three corners, a pillar of a pixel or two, has
+    no inside left and would be drawn as a speck: it is left out."""
     table = []
     for line in lines:
         share = np.asarray(line, float) / size
@@ -65,7 +67,8 @@ def packed(lines, size, grid):
         moved = np.ones(len(at), bool)
         moved[1:] = np.any(np.diff(at, axis=0) != 0, axis=1)
         at = at[moved]
-        if len(at) > 1:
+        closed = len(share) > 2 and np.allclose(share[0], share[-1])
+        if len(at) >= (4 if closed else 2):
             table.append(np.concatenate([at[:1], np.diff(at, axis=0)]).ravel().tolist())
     return table
 

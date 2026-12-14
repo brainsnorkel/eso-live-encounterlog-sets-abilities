@@ -1,6 +1,7 @@
-# What scripts/extract_map_outlines.py traces the game's maps with, beside
-# requirements-build.txt. Only the machine with the game needs them: the app
-# does not ship them and CI does not install them. Pinned, since another
-# version may draw a line a little differently and then every map changes
+# What scripts/extract_map_outlines.py traces the game's maps with. Only the
+# machine with the game needs them: the app does not ship them and CI does not
+# install them. Pinned, since another version may decode a tile or draw a line
+# a little differently; the script stops at other versions
 numpy==2.5.5
 opencv-python-headless==5.1.0.95
+Pillow==13.0.0

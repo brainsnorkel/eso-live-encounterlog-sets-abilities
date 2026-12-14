@@ -70,6 +70,12 @@ class TestReader(unittest.TestCase):
         self._bundle('{\n"maps":{\n"a/b":[[0,0,2047,0]],\n"a/c":[[0,0,\n')
         self.assertEqual(map_outlines.walls("a/b"), (((0, 0), (1, 0)),))
 
+    def test_a_file_held_for_a_moment_is_read_the_next_time(self):
+        self._bundle('{\n"maps":{\n"a/b":[[0,0,2047,0]]\n}}\n')
+        with mock.patch("builtins.open", side_effect=PermissionError):
+            self.assertEqual(map_outlines.walls("a/b"), ())
+        self.assertEqual(map_outlines.walls("a/b"), (((0, 0), (1, 0)),))
+
     def test_a_missing_or_broken_file(self):
         self._bundle()
         self.assertEqual(map_outlines.walls(DREADSAIL), ())
