@@ -56,9 +56,8 @@ The rules:
    the zone that read any (``settle``), the casts made since it ended
    included, whether they cast nothing (issue #287, below) or cast only in
    the form, which no row of the 422 logs did.
-   With no such fight, or for a player who had left before it, there are no
-   pools: the role then comes from the slotted abilities, and nobody is
-   asked whether they are a tank.
+   With no such fight there are no pools: the role then comes from the
+   slotted abilities, and nobody is asked whether they are a tank.
 
 Taking the tooltip's figure off the readings made in the form was the other
 way to settle rule 2, and the logs are against it: less 30,000 (and 10,000
@@ -88,11 +87,11 @@ pools, and its role came from the slotted abilities. Measured over 436 split
 logs of January to December 2026 (9,972 fights and 64,554 players' rows,
 with the 230 fights two splits hold counted once):
 
-- 1,984 rows had no pools. 352 are of players who had left (below). The
-  other 1,632, in fights of a median 10 s, are of players who were there.
-  Against the role the player has in the zone's fights that do show their
-  pools, 195 of these read another: 157 were a tank's, 134 of those read as
-  a damage dealer's.
+- 1,984 rows had no pools. 352 are of players who had left, and have no
+  row since issue #430 (below). The other 1,632, in fights of a median 10 s,
+  are of players who were there. Against the role the player has in the
+  zone's fights that do show their pools, 195 of these read another: 157
+  were a tank's, 134 of those read as a damage dealer's.
 - With the last fight's pools 1,434 of the 1,632 have some, and nothing but
   those rows and what is read from them differs. 171 roles change, 162 of
   them to the player's usual one. 33 rows lose a heavy armor finding and 10
@@ -117,23 +116,15 @@ with the 230 fights two splits hold counted once):
   narrow one before or after (66 times), the casts since were right 34 times
   and the two together 30.
 
-A player who has left. The log can be late to say so: the UNIT_REMOVED comes
-fights later, or only as the log ends, and until it does the player is
-listed in every fight, with nothing done. What tells them apart is the
-PLAYER_INFO the game writes for every member as combat starts (presence.py):
-64,196 of the 64,554 rows had one at their fight's start. Of the 358 that
-had none, 6 are of players who came later and cast, with pools of their own,
-and 352 have no pools: 30 players in 25 logs, none of them ever described
-again, and 351 of the rows named on no line of their fight. So the last
-fight's pools stand in only where a PLAYER_INFO came in this fight, or the
-player took part in it, having come back after it started
-(``PlayerInfo.was_there``; no row of the logs needs the second). A player
-who has left has none, as before. Giving them theirs was tried first. In one
-Dreadsail Reef log a tank left and another took their place, and 37 fights
-said "Three tanks in the group" where two were tanking. That players who
-have left are listed at all is another matter, left as it was. One who
-leaves by a UNIT_REMOVED, misses a fight and comes back starts with none:
-their record went with them. No row of the logs is of such a player.
+A player who has left. The log can be late to say so, and until it does the
+player is on the roster with nothing done: 352 of the 64,554 rows. They have
+no row since issue #430 (presence.py, "A member the log has not let go of"),
+so every row can take its last fight's pools. Giving them theirs while they
+were still listed was tried first. In one Dreadsail Reef log a tank left and
+another took their place, and 37 fights said "Three tanks in the group"
+where two were tanking. One who leaves by a UNIT_REMOVED, misses a fight and
+comes back starts with none: their record went with them. No row of the logs
+is of such a player.
 
 The fight's other lines were the other source: the state on a hit or an
 effect has the same pools. 1,263 of the 1,632 rows have such a line, and
@@ -217,6 +208,5 @@ def settle(read: tuple[int, int, int], last: tuple[int, int, int]) -> tuple[int,
     """The pools (health, magicka, stamina) a fight's row shows and its role
     is read from: *read*, the highest values of the readings made outside a
     form; when there are none, *last*, the pools of the player's last fight
-    in the zone that read any (NO_POOLS when none, or when the player was
-    not there as the fight began)."""
+    in the zone that read any (NO_POOLS when none)."""
     return read if any(read) else last

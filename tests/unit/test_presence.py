@@ -8,7 +8,11 @@ Offline a placeholder with the handle and character id intact.
 """
 
 import unittest
+from unittest import mock
 
+import esolog_tail
+from build_issues import GROUP_BUFF_SETS
+from effect_rules import EffectTracker, parse_rules
 from engine_events import RecordingListener
 from esolog_tail import ESOLogAnalyzer, FightHistory
 from gui.fight_render import render_html, render_plain_text
@@ -71,8 +75,11 @@ BASE = [
 ]
 
 
-def _run(lines):
+def _run(lines, rules=""):
+    """The fights of *lines*; *rules*: the uptime line's, none otherwise."""
     analyzer = ESOLogAnalyzer()
+    if rules:
+        analyzer.effect_tracker = EffectTracker(parse_rules(rules)[0])
     analyzer.fight_history = FightHistory()
     analyzer.add_listener(RecordingListener())
     for line in BASE + lines:
@@ -136,6 +143,149 @@ class TestLeaving(unittest.TestCase):
                _added(34000, 5)]
             + _fight(40000, 60000, (1, 5), [_hit(41000, 5, 60000)]))
         self.assertEqual([p['unit_id'] for p in fights[1].players], ['5', '1'])
+
+
+class TestNotLetGoOf(unittest.TestCase):
+    """A member who left with no UNIT_REMOVED yet (issue #430): the game
+    writes no PLAYER_INFO for them as the next combat starts."""
+
+    FIRST = _fight(10000, 30000, (1, 2, 3), [_hit(11000, 1, 100000), _hit(11000, 2, 50000),
+                                             _hit(11000, 3, 40000)])
+    THIRD = _added(2100, 3, name="Third", handle="@third", character="1003", session=3)
+
+    def _next(self, body, units=(1, 3), rules=""):
+        fights = _run([self.THIRD] + self.FIRST + _fight(40000, 60000, units, body), rules)
+        return fights[1], sorted(p['name'] for p in fights[1].players)
+
+    def test_they_are_off_the_next_fights_list(self):
+        fights = _run([self.THIRD] + self.FIRST
+                      + _fight(40000, 60000, (1, 3), [_hit(41000, 1, 100000)])
+                      + [_removed(61000, 2)]
+                      + _fight(70000, 90000, (1, 3), [_hit(71000, 1, 100000)]))
+        self.assertEqual([sorted(p['name'] for p in fight.players) for fight in fights],
+                         [['@brainsnorkel', '@templar', '@third'], ['@brainsnorkel', '@third'],
+                          ['@brainsnorkel', '@third']])
+
+    def test_a_member_the_game_describes_is_listed_with_nothing_done(self):
+        _, names = self._next([_hit(41000, 1, 100000)], units=(1, 2, 3))
+        self.assertEqual(names, ['@brainsnorkel', '@templar', '@third'])
+
+    def test_one_who_took_part_is_listed(self):
+        """Back after combat started, with no line for them before the next:
+        they hit, were hit, or only came back, on a new unit id."""
+        taken = (f"45000,COMBAT_EVENT,DAMAGE,PHYSICAL,1,5000,0,900,{ABILITY},"
+                 f"{_boss(9000000)},{_state(2)}")
+        for body in ([_hit(45000, 2, 70000)], [taken], [_added(45000, 5)]):
+            with self.subTest(body=body):
+                _, names = self._next([_hit(41000, 1, 100000)] + body)
+                self.assertEqual(names, ['@brainsnorkel', '@templar', '@third'])
+
+    def test_they_are_listed_again_once_described(self):
+        fights = _run([self.THIRD] + self.FIRST
+                      + _fight(40000, 60000, (1, 3), [_hit(41000, 1, 100000)])
+                      + _fight(70000, 90000, (1, 2, 3), [_hit(71000, 1, 100000)]))
+        self.assertIn('@templar', [p['name'] for p in fights[2].players])
+        self.assertEqual(next(p for p in fights[2].players if p['name'] == '@templar')['front_bar'],
+                         ['Damage Ability'])
+
+    def test_a_fight_the_game_cut_in_two_keeps_who_was_at_its_start(self):
+        """They were at the fight: its second BEGIN_COMBAT, half a second
+        after the first END_COMBAT, does not describe them."""
+        fights = _run([self.THIRD] + self.FIRST
+                      + _fight(40000, 50000, (1, 2, 3), [_hit(41000, 1, 100000)])
+                      + _fight(50500, 60000, (1, 3), [_hit(51000, 1, 100000)]))
+        self.assertEqual(len(fights), 2)
+        self.assertIn('@templar', [p['name'] for p in fights[1].players])
+
+    def test_the_groups_size_does_not_count_them(self):
+        """Half the group down is a wipe (pull_outcome): one of two here,
+        where one of three is a fight left."""
+        died = f"55000,COMBAT_EVENT,DIED,PHYSICAL,1,0,0,900,{ABILITY},{_boss(9000000)},{_state(3)}"
+        fight, _names = self._next([_hit(41000, 1, 100000), died])
+        self.assertEqual((fight.pull['players'], fight.pull['outcome']), (2, 'wipe'))
+        fight, _names = self._next([_hit(41000, 1, 100000), died], units=(1, 2, 3))
+        self.assertEqual((fight.pull['players'], fight.pull['outcome']), (3, 'left'))
+
+    def test_nor_a_member_the_game_never_described(self):
+        """Added to the zone, and gone before the first pull: no row, and
+        they were counted in the group of every fight."""
+        fights = _run([self.THIRD] + _fight(10000, 30000, (1, 2), [_hit(11000, 1, 100000)]))
+        self.assertEqual(fights[0].pull['players'], 2)
+
+    def test_a_fight_that_describes_nobody_says_nothing_of_who_left(self):
+        fights = _run([self.THIRD] + self.FIRST
+                      + _fight(40000, 60000, (), [_hit(41000, 1, 100000)]))
+        self.assertEqual((len(fights[1].players), fights[1].pull['players']), (3, 3))
+
+    def test_one_who_joined_during_the_fight_counts(self):
+        """No line describes them before the next pull, and they have no row
+        until then."""
+        fourth = _added(45000, 4, name="Fourth", handle="@fourth", character="1004", session=4)
+        fight, names = self._next([_hit(41000, 1, 100000), fourth])
+        self.assertEqual((fight.pull['players'], names), (3, ['@brainsnorkel', '@third']))
+
+    def test_one_who_died_and_left_is_not_carried_dead_into_the_next_part(self):
+        died = f"29000,COMBAT_EVENT,DIED,PHYSICAL,1,0,0,900,{ABILITY},{_boss(9000000)},{_state(2)}"
+        first = self.FIRST[:-1] + [died, self.FIRST[-1]]
+        for units, dead in (((1, 2, 3), ['2']), ((1, 3), [])):
+            with self.subTest(units=units):
+                fight = _run([self.THIRD] + first
+                             + _fight(40000, 60000, units, [_hit(41000, 1, 100000)]))[1]
+                self.assertEqual((fight.pull['continues'], fight.pull['dead_at_end']), (True, dead))
+
+    def test_the_build_rules_do_not_count_them(self):
+        """The group's size goes to the rules of a small or a large one, and
+        its members to the share of them a second set of a kind reached."""
+        sizes, breach, reached = [], [], []
+        structural, tanks = esolog_tail.structural_findings, esolog_tail.tank_breach_findings
+
+        def build(*args, **facts):
+            sizes.append((facts['players'], facts['group']))
+            return structural(*args, **facts)
+
+        def no_breach(rows, duration, players, **facts):
+            breach.append(players)
+            return tanks(rows, duration, players, **facts)
+
+        def shares(_wearers, _credited, present):
+            reached.append(sorted(present))
+            return {}
+        with mock.patch.multiple(esolog_tail, structural_findings=build, tank_breach_findings=no_breach,
+                                 group_buff_shares=shares,
+                                 group_buff_sets_worn=lambda _gear: GROUP_BUFF_SETS[:1]):
+            self._next([_hit(41000, 1, 100000)])
+        self.assertEqual(sizes, [(3, 3)] * 3 + [(2, 2)] * 2)
+        self.assertEqual(breach, [3, 2])
+        self.assertEqual(reached, [['1', '2', '3'], ['1', '3']])
+
+    def test_the_uptime_line_does_not_count_them(self):
+        """A five with one gone is a group of four: what only a large group
+        is expected to have is no row at 0%, and the stars assumed go by the
+        small one (pen_crit)."""
+        added = [_added(2100 + unit, unit, name=f"Member {unit}", handle=f"@member{unit}",
+                        character=f"100{unit}", session=unit) for unit in (3, 4, 5)]
+        first = _fight(10000, 30000, (1, 2, 3, 4, 5), [_hit(11000, 1, 100000)])
+        for units, size, shown in (((1, 2, 3, 4, 5), "large", True), ((1, 3, 4, 5), "small", False)):
+            with self.subTest(size=size):
+                fight = _run(added + first + _fight(40000, 60000, units, [_hit(41000, 1, 100000)]),
+                             "Courage = 109966 on group expected large")[1]
+                self.assertEqual((fight.pen_crit["group_size"], fight.tracked[0]["shown"]), (size, shown))
+
+    def test_an_average_over_the_members_leaves_them_out(self):
+        body = [_effect(40002, "GAINED", 109966, 1), _effect(40002, "GAINED", 109966, 1, _state(3)),
+                _hit(41000, 1, 100000)]
+        for units, uptime in (((1, 2, 3), 66.7), ((1, 3), 100.0)):
+            with self.subTest(units=units):
+                fight, _ = self._next(body, units, "Courage = 109966 on group each")
+                self.assertAlmostEqual(fight.tracked[0]["uptime_pct"], uptime, delta=0.1)
+
+    def test_their_companion_goes_with_them(self):
+        companion = ('3000,UNIT_ADDED,23,MONSTER,F,0,91440,F,0,0,"Isobel","",0,50,160,2,'
+                     'COMPANION,F')
+        fights = _run([self.THIRD, companion] + self.FIRST
+                      + _fight(40000, 60000, (1, 3), [_hit(41000, 1, 100000)]))
+        self.assertNotIn('@templar', [p['name'] for p in fights[1].players])
+        self.assertFalse([p for p in fights[1].players if p.get('companion')])
 
 
 class TestComingBack(unittest.TestCase):

@@ -1879,14 +1879,18 @@ class TestEngine(unittest.TestCase):
                          ['Increase Max Health & Magicka ran out 30s into the fight'])
 
     def test_a_damage_dealer_in_a_veteran_trial_group_without_minor_slayer(self):
-        # Three more players make the group large; @nirn's sets (270, 781,
-        # 726) give no Minor Slayer, @alkosh wears five of Roar of Alkosh
+        # Three more players make the group large, each with the line the
+        # game writes for every member as combat starts (no bars, so they
+        # have no row); @nirn's sets (270, 781, 726) give no Minor Slayer,
+        # @alkosh wears five of Roar of Alkosh
         more = [f'2000,UNIT_ADDED,{uid},PLAYER,F,{uid},0,F,3,4,"P{uid}","@p{uid}",100{uid},50,3224,0,PLAYER_ALLY,T'
                 for uid in (3, 4, 5)]
 
         def session(zone):
             lines = _session(_fight(10000, 30000), zone=zone)
             lines[4:4] = more
+            start = lines.index('10000,BEGIN_COMBAT') + 1
+            lines[start:start] = [f'10001,PLAYER_INFO,{uid},{FED},[],[],[]' for uid in (3, 4, 5)]
             return lines
 
         players = self._players(_fights(session('"Sunspire",VETERAN'))[0])

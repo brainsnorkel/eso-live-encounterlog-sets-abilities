@@ -36,7 +36,8 @@ The rules (Chris, 2026-10-27):
    keeps their row, greyed, with the share of the fight they were there for
    (present_share); from the next BEGIN_COMBAT they are off the list. A
    MONSTER added on their unit id marks them gone too, and that id is no
-   longer theirs.
+   longer theirs. The line can come late: "A member the log has not let go
+   of", below.
 3. The same character back in the zone is the same row: the new unit id is
    an alias of the record, so the damage before and after the drop goes to
    one row and its dps time spans both, the gap included (as Combat Metrics
@@ -142,6 +143,70 @@ line gave no bars, so until their next line such a member is listed like
 anyone; that, the row of one whose first hit comes after END_COMBAT while
 the group fights on, and the rates of one the game picks up part-way
 through a fight are issue #311.
+
+A member the log has not let go of (issue #430)
+
+The UNIT_REMOVED of rule 2 can come fights later, or only as the log ends,
+and until it did the player was listed in every fight, with nothing done.
+What says so in time is the PLAYER_INFO of the section above: a member who
+has left has no line at all as the next combat starts, not even one with
+empty bars. Over 436 split logs of January to December 2026 (9,972 fights,
+those two splits hold counted once), 352 of 64,554 players' rows were of 30
+such players, in 295 fights of 25 logs. No line ever described one of them
+again, and 351 of the rows are named on no line of their fight. The
+UNIT_REMOVED came fights later for 25 of them, at the log's end for 4 and
+never for 1.
+
+So a player was at a fight (PlayerInfo.was_there, set by
+ESOLogAnalyzer._players_there) when one of these holds:
+
+- a PLAYER_INFO came for them in it;
+- they were added after it started, on their first unit id or a new one;
+- they took part in it, as for a member with no bars. In the logs 6 rows
+  with no line at their fight's start are of players who came later and
+  cast;
+- no PLAYER_INFO came for anyone, so that its lack says nothing.
+
+Anyone else is left out of the fight: no row, no companion's row, and no
+part in the group's size, by which the build rules, the group's notes, the
+uptime line's expected items and kill or wipe (pull_outcome) go. They stay
+on the roster, so a member the game was only late to hold has their row and
+their build back at the next line that describes them. A fight the game cut
+in two keeps who was there as it began, since its second BEGIN_COMBAT is not
+a new fight's.
+
+The group's size was wrong more often than the rows show. A member who was
+added to the zone and never described has no row (rule 4), and was counted
+all the same: 934 times in 11,116 combats, 51 players, none of them on any
+line of the combat.
+
+Replayed over the 436 logs against the code before, 431 of the 9,972 fights
+differ. The 352 rows are gone, with the row of one companion, and no row is
+new. None of them had damage, healing, a cast or a death; 123 had a finding
+on the build, and 230 of the fights listed more than twelve players. No
+fight changes between kill, wipe and left. What else moves is what counts
+the group:
+
+- 13 fights no longer say "Three tanks in the group", 21 name one player
+  fewer on the note of the second set's star, and one loses that note.
+- 15 fights in four-player dungeons read as a large group's, for a fifth
+  who was not there: they had the trial buffs expected, at 0% where nobody
+  brings them, and not the star assumed for a small group. 3 solo fights
+  read as a small group's and 2 overland ones of a small group as a large
+  one's.
+- 5 rows of a player who reads as a tank are told that they have no taunt,
+  where they were asked whether they are a tank: that question goes by
+  their damage against an equal share of the group's, which is a larger one
+  with nobody absent in the count.
+- One fight, begun after a trial group of twelve broke up to four, loses the
+  note that nobody brings Major Courage.
+
+Taking them off the roster at once was the other way. It would lose the
+build of a member the game was only late to describe, and gains nothing: the
+next fight asks again. (None of the 30 came back.) What still reads the
+whole roster does so on purpose: the names the Hide names mask covers (which
+the fight history counts a roster by), and the unit table of a fight's
+positions.
 """
 
 

@@ -267,7 +267,6 @@ class TestThePlayer(unittest.TestCase):
         player = self._player()
         player.reset_resources()
         self.assertEqual((player.max_health, player.max_magicka, player.max_stamina), (0, 0, 0))
-        player.was_there = True
         self.assertEqual(player.pools(), (HEALTH, MAGICKA, STAMINA))
         player.update_resources(health=20000, magicka=13000, stamina=30000)
         self.assertEqual(player.pools(), (20000, 13000, 30000))
@@ -279,20 +278,7 @@ class TestThePlayer(unittest.TestCase):
         player.reset_resources()
         player.reset_resources()
         player.reset_resources()
-        player.was_there = True
         self.assertEqual(player.pools(), (HEALTH, MAGICKA, STAMINA))
-
-    def test_a_fight_that_does_not_describe_them_has_only_its_own(self):
-        """The game describes every member as combat starts, so one it does
-        not describe was not there as it did: each fight asks anew, and
-        what they cast, having come later, is read as any other's."""
-        player = self._player()
-        player.was_there = True
-        player.reset_resources()
-        self.assertFalse(player.was_there)
-        self.assertEqual(player.pools(), (0, 0, 0))
-        player.update_resources(health=20000, magicka=13000, stamina=30000)
-        self.assertEqual(player.pools(), (20000, 13000, 30000))
 
     def test_the_form_outlives_the_fight(self):
         player = self._player()
@@ -305,7 +291,6 @@ class TestThePlayer(unittest.TestCase):
         self.assertEqual(infer_player_role(player, skill_line_role='tank'), 'T')
         player = self._player()
         player.reset_resources()
-        player.was_there = True
         self.assertEqual(infer_player_role(player, skill_line_role='tank'), 'D')
 
 
@@ -429,20 +414,17 @@ class TestEngine(unittest.TestCase):
         self.assertNotEqual(role, 'T')
         self.assertEqual(rest, [0, 0, 0, False])
 
-    def test_a_tank_who_left_is_not_given_their_pools(self):
-        """A player can leave with no line that says so, and stays on the
-        list. The game describes every member as combat starts, so one it
-        does not describe is gone: with their last pools they would read as
-        a tank beside the one who took their place."""
+    def test_a_tank_who_left_is_no_second_tank(self):
+        """A player can leave with no line that says so. With their last
+        pools they would read as a tank beside the one who took their
+        place: the next fight has no row for them (presence.py, issue
+        #430), and they have the pools they had when they are back."""
         tank = {'health': 45000, 'magicka': 20000, 'stamina': 26000}
         there = _fight(10000, 30000, [_cast(11000, 2, **tank)])
         gone = [line for line in _fight(40000, 55000, [])
                 if not line.startswith(('40001,PLAYER_INFO,2,', '40700,'))]
         self.assertEqual(len(gone), len(_fight(40000, 55000, [])) - 2)
-        role, *rest = _necro(there + gone, fight=1)
-        self.assertNotEqual(role, 'T')
-        self.assertEqual(rest, [0, 0, 0, False])
-        # described again, they are back with the pools they had
+        self.assertEqual([p['name'] for p in _run(there + gone)[1].players], ['@blade'])
         self.assertEqual(_necro(there + gone + _fight(70000, 90000, []), fight=2),
                          ('T', 45000, 20000, 26000, True))
 
