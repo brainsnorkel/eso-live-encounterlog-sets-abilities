@@ -3,13 +3,14 @@ The small map under the positions window's table (issue #417; the study is
 #386): the walls of the whole place the fight was in, with a rectangle where
 the picture beside it looks.
 
-Design: Where in the dungeon it was. The canvas shows where everyone stood,
-on a plain grid, and not where in the place that is. The lines are the walls
+Design: Where in the dungeon it was. The canvas shows where everyone stood in
+the room, and not where in the place that is. The lines are the walls
 of the game's own map of it (map_outlines), by the texture path its
 MAP_CHANGED line names and never by the map's name: every map of Sanity's
 Edge and of Dreadsail Reef has the zone's. They are in shares of the map, as
-the log's places are, so nothing is converted. Only the walls are drawn, in
-one thin neutral line: pieces smaller than CRUMB of the map are left out,
+the log's places are, so nothing is converted. The walls are drawn in
+one thin neutral line, on the map's grey picture where it has one
+(positions_shade, #438). Pieces smaller than CRUMB of the map are left out,
 which at this size read as dirt.
 
 What it shows is decided once for each fight and map (place_of), so that

@@ -403,6 +403,8 @@ class MainWindow(QMainWindow):
     def _on_contrast_changed(self, *_):
         self._follow_instance_art()
         self._follow_player_icons()
+        if self._positions_window is not None:
+            self._positions_window.refresh_map()
 
     def _follow_instance_art(self):
         """The fight list's headers and the Instance page drawn again when

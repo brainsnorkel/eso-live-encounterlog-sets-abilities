@@ -35,14 +35,17 @@ of outlines.json and run again.
 
 Which maps have a grey picture (map_tracer/shade.py, issue #438). Walls cost
 next to nothing, so every map has them. The pictures are 6 KB each, so only
-the maps where groups fight have one, 344 of them and 2 MB in all: the 318
-such maps that the maintainer's logs had been on, and 26 those logs had not,
-of Frostvault, The Cauldron and the side rooms of others. Those 26 were found
-by their names, so a room with an odd name may still lack one. The folder
-itself is the list. A map that is there is made again when its tiles change,
-and every map that is new in the client gets one: a patch adds a few dozen
-maps, most of them of its new dungeons or its new trial. To drop one, delete
-its file.
+the maps where groups fight have one, 346 of them and 2 MB in all: the 318
+such maps that the maintainer's logs had been on, and 28 those logs had not,
+of Frostvault, The Cauldron and the side rooms of others. Those 28 were found
+by reading all the names, so a room with an odd name may still lack one. Left
+out on purpose are three whose picture in the client is its makers' working
+copy: u40_tomehold_bundle6b of the Infinite Archive, in green and pink, and
+coralcovemainmap001 and coralcovesecretmap001, with notes written on them;
+Coral Aerie has maps of its own. The folder itself is the list. A map that is
+there is made again when its tiles change, and every map that is new in the
+client gets one: a patch adds a few dozen maps, most of them of its new
+dungeons or its new trial. To drop one, delete its file.
 
 Two lists are kept by hand:
 
@@ -233,10 +236,10 @@ def refresh(client, lines, art, trace, shades, everything=False, table=None, sho
             lines[key] = walls
             art[key] = mark(client[key], kind, walls, key in table)
     report.lost.extend(key for key in todo if key not in asked)
-    for key in (*report.lost, *(key for key, _why in report.failed), *report.emptied):
-        if key in art:      # ask again at the next run, also when the tiles are the same (--all)
-            art[key] = ["", *art[key][1:]]
-    for key in set(art) - set(lines):       # its line was taken out by hand
+    again = {*report.lost, *(key for key, _why in report.failed), *report.emptied}
+    for key in again & set(art):    # ask again at the next run, also when the tiles are the same (--all)
+        art[key] = ["", *art[key][1:]]
+    for key in set(art) - set(lines) - again:       # its line was taken out by hand
         del art[key]
     return report
 

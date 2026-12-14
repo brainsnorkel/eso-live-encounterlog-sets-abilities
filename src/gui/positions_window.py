@@ -1681,6 +1681,11 @@ class PositionsWindow(QDialog):
             self._describe()
         self.outline_changed.emit(bool(on))
 
+    def refresh_map(self) -> None:
+        """The map looked for again: the system's contrast has changed."""
+        self._places = {}
+        self._fill_map()
+
     def _fill_map(self) -> None:
         """The grey map, the walls and the small map of the moment's map, worked
         out once a fight and map; none with Map off, when no file is read
@@ -1694,7 +1699,8 @@ class PositionsWindow(QDialog):
                 frames = self._states.frames
                 texture = frames[frame].texture if 0 <= frame < len(frames) else ""
                 fitted, lines = self._boxes.get(frame), map_outlines.walls(texture)
-                shade = positions_shade.read(map_outlines.shade_file(texture))
+                if positions_shade.enabled():
+                    shade = positions_shade.read(map_outlines.shade_file(texture))
                 place = place_of(texture, fitted, self._follow.usual_side(frame), shade)
                 if drawn(lines, fitted, shade is not None):
                     walls = Walls(lines, self._follow.follows(frame))

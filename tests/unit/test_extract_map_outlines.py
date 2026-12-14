@@ -219,6 +219,15 @@ class TestRefresh(unittest.TestCase):
         self.assertEqual(self._refresh().shaded, [])
         self.assertEqual(self.shades, {})
 
+    def test_nor_one_that_could_not_be_traced_after_its_line_was_taken_out(self):
+        for walls in (None, "lost"):
+            with self.subTest(walls=walls):
+                self.setUp()
+                del self.lines["a/two"]
+                self._refresh({"a/two": walls})
+                self.assertEqual((self._refresh().changed, self.shades), (["a/two"], {"a/one": b"grey"}))
+                self.assertEqual(self._refresh().due, [])
+
     def test_the_same_picture_is_not_news(self):
         self.client["a/one"] = "h1b"
         report = self._refresh({"a/one": OLD})
@@ -649,6 +658,37 @@ class TestShade(unittest.TestCase):
             self.assertLess(abs(at["paper"] - SHADE_PAPER), 4, paper)
             self.assertLess(at["dark"], 90, paper)
             self.assertGreater(at["light"], 230, paper)
+
+    def _plan(self, *fields):
+        """A floor plan's grey picture: *fields* of other lightness on a
+        parchment that is darker to the right, as the game's is stained."""
+        from map_tracer import parchment, shade
+        n = parchment.N
+        sheet = np.tile(np.linspace(0.9, 0.6, n)[:, None] * np.array([0.62, 0.8, 0.9]), (n, 1, 1)).astype(np.float32)
+        img = sheet.copy()
+        for x0, x1, y0, y1, times in fields:
+            img[y0:y1, x0:x1] *= times
+        return shade.opened(shade.shade((img * 255).clip(0, 255).astype(np.uint8), sheet, True)).astype(int)
+
+    def test_a_floor_plan_has_light_floors_dark_rock_and_even_paper(self):
+        from map_tracer import parchment, shade
+        n, size = parchment.N, shade.SIZE
+        grey = self._plan((n // 4, 3 * n // 4, n // 4, 3 * n // 4, 0.72), (3 * n // 8, 5 * n // 8, 3 * n // 8, 5 * n // 8, 1.12 / 0.72))
+        paper = grey[size // 10, [size // 10, size // 2, 9 * size // 10]]
+        self.assertLess(np.abs(paper - SHADE_PAPER).max(), 12, "stains and all")
+        self.assertLess(grey[size // 2, 5 * size // 16], SHADE_PAPER - 60)
+        self.assertGreater(grey[size // 2, size // 2], SHADE_PAPER + 20)
+
+    def test_a_thin_ring_is_kept_and_grain_is_not(self):
+        """The steps and rings a player knows a room by; not the art's noise."""
+        paper = (120, 150, 170)
+        ring = self._grey(paper, (200, 560, 300, 304, [v - 22 for v in paper]))
+        self.assertLess(ring[174:179, 224].min(), SHADE_PAPER - 12)
+        from map_tracer import shade
+        img = self._map(paper).astype(int)
+        img[200:560, 200:560] += np.random.default_rng(1).integers(-16, 17, (360, 360, 1))
+        flat = shade.opened(shade.shade(img.astype(np.uint8), None, False)).astype(int)
+        self.assertLess(np.abs(flat - SHADE_PAPER).max(), 6)
 
     def test_a_stain_is_paper(self):
         grey = self._grey((120, 150, 170), (200, 560, 200, 560, (124, 154, 174)))

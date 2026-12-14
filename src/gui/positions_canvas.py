@@ -50,8 +50,9 @@ line under the canvas and the table say "not on this map". A drawn unit
 outside the view is pinned to the canvas's edge, with a small arrow
 towards where it stands, and a unit that would be under the view's
 buttons is pinned just above them the same way. There is no scale or height.
-The walls of the room are drawn under the marks where they surround the
-fight (#418; positions_walls has the rules); else there is the grid alone.
+Under everything lies the game's map of the place in flat grey, where it has
+one (#438, positions_shade), and on that the walls of the room (#418;
+positions_walls has the rules for when).
 
 The reader's view (#241). The wheel zooms at the pointer, a drag on no
 mark pans (a press that moves under DRAG_SLOP_PX is a click), a
@@ -302,6 +303,7 @@ BADGE_DOT_PX = 2.5     # the dot where the players of a badge that moved aside s
 TRAIL_WIDEST_PX, TRAIL_THINNEST_PX = RING_WIDTH_PX, 1.0
 TRAIL_EVERY_WIDEST_PX = 1.5
 GAP_LEAST_PX = 1.5
+EDGE_PX = 1.0         # of the bare surface beside a ticked unit's trail on a grey map
 TRAIL_DASHES = {trails.DASHED: [3.0, 2.5], trails.DOTTED: [0.01, 2.4]}  # in pen widths
 # The selected trail's newest end that labels and badges keep off, in radii
 TRAIL_HEAD_RADII = 3.0
@@ -1545,7 +1547,9 @@ class PositionsCanvas(QWidget):
         is ticked, on top. A double stroke is the trail drawn again down
         its middle in the canvas's colour, where it is a solid line; a
         gap's dashes and its oldest, thinnest band stay one line (see
-        DOUBLE_LEAST_PX)."""
+        DOUBLE_LEAST_PX). On a grey map a ticked unit's trail lies on an
+        edge of the bare surface (EDGE_PX), the ground its colours were
+        chosen for."""
         strokes = self.trail_strokes()
         if not strokes:
             return
@@ -1561,13 +1565,13 @@ class PositionsCanvas(QWidget):
         painter.setTransform(QTransform(scale, 0, 0, scale, ox, oy), True)
         painter.setBrush(Qt.NoBrush)
 
-        def pen_of(colour, width, style=None):
-            pen = QPen(colour, width * sharp)
+        def pen_of(colour, width, style=None, edge=0.0):
+            pen = QPen(colour, (width + edge) * sharp)
             pen.setCosmetic(True)
             pen.setCapStyle(Qt.RoundCap)
             pen.setJoinStyle(Qt.RoundJoin)
-            if style in TRAIL_DASHES:
-                pen.setDashPattern(TRAIL_DASHES[style])
+            if style in TRAIL_DASHES:   # as long under an edge as without it
+                pen.setDashPattern([part * width / (width + edge) for part in TRAIL_DASHES[style]])
             return pen
         for unit, stroke in strokes:
             mine = unit.key == selected
@@ -1575,7 +1579,7 @@ class PositionsCanvas(QWidget):
             colour = follow.colour if follow is not None else colours["ink" if mine else "muted"]
             double = follow is not None and follow.double
             widest = (TRAIL_WIDEST_PX if mine or follow is not None else TRAIL_EVERY_WIDEST_PX) * k
-            drawn = []
+            drawn, lines = [], []
             for (style, band), path in sorted(stroke.paths.items(), key=lambda kv: kv[0][1]):
                 width = trails.width_of(band, widest, TRAIL_THINNEST_PX * k)
                 if style != trails.SOLID:
@@ -1587,6 +1591,12 @@ class PositionsCanvas(QWidget):
                 if double and band > 0 and style == trails.SOLID:
                     width = max(width, DOUBLE_LEAST_PX * k)
                     drawn.append((width, path))
+                lines.append((width, style, path))
+            if self._shade is not None and follow is not None:
+                for width, style, path in lines:
+                    painter.setPen(pen_of(colours["base"], width, style, 2 * EDGE_PX * k))
+                    painter.drawPath(path)
+            for width, style, path in lines:
                 painter.setPen(pen_of(colour, width, style))
                 painter.drawPath(path)
             for width, path in drawn:

@@ -18,10 +18,15 @@ lies between two ends (ENDS), shares of the theme's ink in its surface, with
 bare paper near the surface itself. The ends are where the canvas's muted text
 still has 4.5:1 on them and every mark and ring 3:1. In the light theme the
 darkest tone is #e0e0e0, in the dark theme the lightest is #363636. The colours
-of ticked trails are the DPS graph's: some of those were under 3:1 on the bare
-surface already, and on the darkest tone they lose up to a quarter of it. A
-ticked unit also has its name on the canvas. The canvas outside the map has the
-paper's tone, so the map has no frame.
+of ticked trails, the DPS graph's, have less to spare: the colour-blind set is
+just over 3:1 on the bare surface, and on the paper of the light theme it would
+be at 2.7. So on a grey map those trails lie on a thin edge of the bare surface
+(positions_canvas.EDGE_PX) and stand against what they were chosen for. The
+canvas outside the map has the paper's tone, so the map has no frame.
+
+Where the system asks for high contrast there is no grey map, as there is no
+other picture of the app's (instance_art.high_contrast). The walls are then
+drawn by the bare grid's rule.
 
 The last few pictures read are kept, each coloured once for a theme, and only
 the part in view is stretched. Reading one takes 1.3 ms and colouring it 0.5 ms.
@@ -36,6 +41,7 @@ from functools import lru_cache
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QPainter
 
+from gui import instance_art
 from map_outlines import SHADE_PAPER
 
 # (the darkest tone, bare paper, the lightest), each the share of the ink in
@@ -92,6 +98,11 @@ class Shade:
         painter.drawImage(seen, image, QRectF((seen.x() - ox) * wide, (seen.y() - oy) * high,
                                               seen.width() * wide, seen.height() * high))
         painter.restore()
+
+
+def enabled() -> bool:
+    """Whether a grey map is drawn at all: not in high contrast."""
+    return not instance_art.high_contrast()
 
 
 def read(path) -> Shade | None:

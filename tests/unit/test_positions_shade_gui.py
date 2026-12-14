@@ -189,6 +189,81 @@ class TestOnTheCanvas(ShadeTestCase):
         for grey in FIELDS.values():
             self.assertIn(tones(canvas.colours(), False)[grey].rgb() & 0xffffff, found, grey)
 
+    def test_enlarged_it_is_soft(self):
+        """Between two fields, at a pixel of the picture for many of the
+        canvas's, there are tones in between and no step."""
+        from PySide6.QtGui import QImage, QPainter
+
+        from gui.positions_shade import tones
+        canvas = self._window(t=ON_ARENA).canvas
+        image = QImage(canvas.size(), QImage.Format_RGB32)
+        painter = QPainter(image)
+        scale = 40 * SIDE
+        canvas.shade().paint(painter, canvas.colours(), False, (scale, 200 - scale / 2, 100 - 0.6 * scale), canvas.size())
+        painter.end()
+        low, high = (tones(canvas.colours(), False)[FIELDS[name]].green() for name in ("sw", "se"))
+        across = [v >> 8 & 255 for v in self._rows(image)[100][150:250]]
+        self.assertEqual((across[0], across[-1]), (low, high))
+        self.assertGreater(len(set(across)), 4)
+
+    def test_a_ticked_trail_lies_on_the_bare_surface(self):
+        """An edge of it on both sides of the trail, whose colours were
+        chosen on it, and not between its dashes. No other trail has one,
+        and none has without the grey map."""
+        from types import SimpleNamespace
+
+        from PySide6.QtCore import QPointF
+        from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath
+
+        from gui import positions_canvas
+        from gui import positions_trails as trails
+        from gui.positions_ticks import Follow
+        canvas = self._window(t=ON_ARENA, unit=None).canvas
+        hue, shade = QColor("#eb6834"), canvas.shade()
+        scale, ox, oy = canvas.transform()
+
+        def line(y):
+            y += 0.3        # no pixel's middle is on an end of the pen's width
+            path = QPainterPath(QPointF((100 - ox) / scale, (y - oy) / scale))
+            path.lineTo(QPointF((300 - ox) / scale, (y - oy) / scale))
+            return path
+        band = trails.TAPER_BANDS - 1
+        strokes = [(SimpleNamespace(key=key), SimpleNamespace(paths={
+            (trails.SOLID, band): line(y), (trails.DASHED, band): line(y + 40)})) for key, y in (("a", 100), ("b", 200))]
+
+        def painted(dark, base, with_shade):
+            in_theme(canvas, "#1e1e1e" if dark else "#f3f3f3", base)
+            canvas.set_shade(with_shade)
+            canvas.set_followed({"a": Follow(hue, False, 0)})
+            image = QImage(canvas.size(), QImage.Format_RGB32)
+            image.fill(0xff00ff)
+            painter = QPainter(image)
+            with mock.patch.object(canvas, "trail_strokes", lambda: strokes):
+                canvas._paint_trails(painter, canvas.colours())
+            painter.end()
+            return self._rows(image)
+
+        def column(rows, y, x=200):
+            return [rows[k][x] & 0xffffff for k in range(y - 12, y + 13)]
+        for dark, _window, base in THEMES:
+            surface, rgb = QColor(base).rgb() & 0xffffff, hue.rgb() & 0xffffff
+            rows, bare = painted(dark, base, shade), painted(dark, base, None)
+            seen = column(rows, 100)
+            first, last = seen.index(rgb), len(seen) - 1 - seen[::-1].index(rgb)
+            self.assertEqual((seen[first - 1], seen[last + 1]), (surface, surface), base)
+            self.assertEqual(seen.count(surface), 2 * positions_canvas.EDGE_PX, base)
+            self.assertNotIn(surface, column(bare, 100), base)
+            dashes = [[k for k in range(100, 300) if each[140][k] & 0xffffff == rgb] for each in (rows, bare)]
+            self.assertEqual(*dashes)
+            along = [v & 0xffffff for v in rows[140][120:280]]
+            # Between two dashes: the edge of one, the ground, the edge of the next
+            runs = [v for k, v in enumerate(along) if v != along[k - 1]]
+            period = runs.index(rgb, runs.index(rgb) + 1) - runs.index(rgb)
+            self.assertEqual(period, 4, base)
+            self.assertEqual(runs[:9], (runs[:4] * 3)[:9], base)
+            for y in (200, 240):
+                self.assertEqual(column(rows, y), column(bare, y), base)
+
     def test_the_grid_goes_on_over_it(self):
         canvas = self._window(t=ON_ARENA).canvas
         with_grid = self._rows(canvas.grab().toImage())
@@ -291,6 +366,21 @@ class TestInTheWindow(ShadeTestCase):
         self.assertNotEqual(window.canvas.grab().toImage(), with_it)
         window.outline_action.trigger()
         self.assertEqual(window.canvas.grab().toImage(), with_it)
+
+    def test_none_in_high_contrast(self):
+        """As the app's other pictures; the walls then follow the bare
+        grid's rule, and both change when the system's setting does."""
+        from gui import instance_art
+        window = self._window(t=ON_ARENA)
+        shade = window.canvas.shade()
+        with mock.patch.object(instance_art, "high_contrast", return_value=True):
+            window.refresh_map()
+            self.assertIsNone(window.canvas.shade())
+            self.assertIsNone(window.small_map.place().shade)
+            self.assertIsNone(window.canvas.walls())
+        window.refresh_map()
+        self.assertIs(window.canvas.shade(), shade)
+        self.assertIsNotNone(window.canvas.walls())
 
     def test_off_no_picture_is_looked_for(self):
         from gui.positions_window import PositionsWindow

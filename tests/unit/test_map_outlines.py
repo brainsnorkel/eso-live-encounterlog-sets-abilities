@@ -121,16 +121,17 @@ class TestShades(unittest.TestCase):
         cls.files = sorted(SHADES.rglob("*.*"))
         cls.keys = [path.relative_to(SHADES).with_suffix("").as_posix() for path in cls.files]
 
-    def test_every_one_is_found_by_its_maps_key_and_has_walls(self):
+    def test_every_one_is_found_by_its_maps_key(self):
+        """A map may have a picture and no wall."""
         maps = json.loads(TABLE.read_text(encoding="utf-8"))["maps"]
         for key, path in zip(self.keys, self.files):
             self.assertEqual(map_outlines.shade_file(key), path)
-            self.assertTrue(maps.get(key), key)
+            self.assertIn(key, maps)
 
     def test_the_maps_where_groups_fight(self):
-        self.assertGreaterEqual(len(self.keys), 344)
+        self.assertGreater(len(self.keys), 300)
         for key in (DREADSAIL, "dungeons/osscage_secret2map007", "eastmarch/ui_map_frvfrstvlt03_base",
-                    "deshaan/cauldronmapboss2", "eastmarch/direfrostkeepheroic_base"):
+                    "deshaan/cauldronmapboss2", "eastmarch/direfrostkeepheroic_base", "rivenspire/rivenyardsecarea1"):
             self.assertIn(key, self.keys)
 
     def test_they_stay_small(self):

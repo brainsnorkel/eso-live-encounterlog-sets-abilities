@@ -1095,6 +1095,16 @@ class TestATheme(WiringTestCase):
 
     REAL = True
 
+    def test_the_systems_contrast_setting_has_the_map_looked_for_again(self):
+        """High contrast has no grey map (#438), in an open window too."""
+        entry = self._fight()
+        win = self._window(entry)
+        win._on_contrast_changed()      # no positions window yet
+        win.show_moment(entry, entry.locator.start_ms + 5000, "2")
+        with mock.patch.object(win._positions_window, "refresh_map") as again:
+            win._on_contrast_changed()
+        again.assert_called_once_with()
+
     def test_a_theme_switch_draws_the_tables_pictures_in_the_new_ink(self):
         """The review's finding 14: the main window refreshes its windows
         in the middle of Qt's palette change, before the positions window's

@@ -34,20 +34,21 @@ Decided once. The rule is asked of a view, and the view moves: the reader
 zooms, and in a fight that crosses its room it follows the group. Asked at
 every view, walls would blink. So it is asked once for each fight and map, of
 the fitted box of the whole fight, also where the view follows. There a moment
-may then have part of a wall in view, or none: in 69 of the logs the view
-followed in 90 of 1,159 views, the walls are drawn in 53 of those, and there
-the rule does not hold for 39% of the seconds. The other way tried, two thirds
-of the fight's own views, drew 21 of the 90. It left out the Assembly General's
-hall, and Xoryn's had walls in one pull and none in the next. The canvas's
+may then have part of a wall in view, or none. These figures are the first
+rule's, from before the grey maps: in 69 of the logs the view followed in 90 of
+1,159 views, the walls were drawn in 53 of those, and there the rule did not
+hold for 39% of the seconds. The other way tried, two thirds of the fight's own
+views, drew 21 of the 90. It left out the Assembly General's hall, and Xoryn's
+had walls in one pull and none in the next. The canvas's
 description says that walls are drawn only when one is in view (in_view).
 
-How they are drawn. Right after the grid, under everything else, in one
+How they are drawn. Right after the grid, under all the marks, in one
 neutral line of LINE_PX, on a scaled display too: the ink blended into the
 surface, more of it in the dark theme, where the judges asked for stronger
 lines. The study's line, 1.5 pixels at 45%, looked the same as a trail in the
 dark theme. This one is wider than most of a trail and fainter than it. It is blended and not see-through,
 so two pieces of a wall that meet do not make a darker dot. The gaps are made
-by painting the surface and the grid again over the marks' places. On the
+by painting the ground and the grid again over the marks' places. On the
 study's heaviest fights all this adds 1.3 to 1.6 ms to a frame of playback of
 4 to 9 ms, and 2 to 3.5 ms to a repaint at 1407 x 1123 and device pixel ratio 2.
 

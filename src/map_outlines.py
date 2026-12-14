@@ -24,7 +24,7 @@ parsing the other five megabytes.
 shade_file(texture) names the grey picture of a map, made by the same script
 (scripts/map_tracer/shade.py): a file of 6 KB for each map where groups fight.
 Those are the trials, arenas, the Infinite Archive, the Night Market and the
-group dungeons, 344 maps and 2 MB. All 2,480 would be 12 MB, nearly all of it
+group dungeons, 346 maps and 2 MB. All 2,480 would be 12 MB, nearly all of it
 overland maps and delves, where the maintainer's logs hold ten boss fights of
 3,143. Its greys run from 0 to 255, with bare paper at SHADE_PAPER.
 
