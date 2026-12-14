@@ -28,6 +28,8 @@ the fight ends is measured to its death. The difference is not academic:
 in 95 boss fights of twelve 2026 logs, the taunt's union to the fight's
 end differed from its per-boss mean in 39, reading lower by up to 83
 points where a boss died early and the fight ran on against its adds.
+In a fight with a boss, a ``boss`` rule takes all three over the time the
+group was hitting it ("The time that counts on a boss", below).
 
 The uptime line's six group buffs (Major Courage, Major Force, Major
 Slayer, Powerful Assault, Lucent Echoes, Pearlescent Ward) and the taunt
@@ -61,6 +63,46 @@ any a tracked effect was applied to). In those fights Off-Balance reached up to
 rule reads the boss alone (its effect was on the adds too in about half
 the boss fights, almost never on the adds alone).
 
+The time that counts on a boss (issue #422): a boss is away, shielded or out
+of reach for part of many fights, and over the whole fight that time counted
+against every debuff on it. So a ``boss`` rule is measured over the time the
+group was hitting a boss (boss_hit_window): the log seconds with the group's
+damage on any boss of the fight, pauses of up to HIT_GAP_S bridged, the time
+before the first hit and after the last left out. An ``each`` rule takes each
+boss's share of the time that boss was hit (_hit_ranges), and a boss nobody
+hit its time in the fight. It is the window the Armour row had already
+(pen_crit), so the two agree. The item says the share of the whole fight
+beside it (``fight_pct``), and its intervals and ``seen`` are still the whole
+fight's: the strip fades what does not count and hides nothing. Group rules
+keep the whole fight, since their buffs also keep the group alive and raise
+what it does to the adds, and so does a fight without a boss or without a hit
+on one.
+
+The measure to beat is the share of the group's damage to the boss dealt with
+the debuff up, which is what the debuff was worth. The survey (2026-12-14):
+1,118 veteran trial and 451 veteran four-player boss fights of 30 s or more in
+the split logs of 2026, the mean of each figure and, in brackets, its mean
+distance from that share::
+
+    Veteran trials   damage   whole fight     time hit
+    Major Breach       92.1   74.2 (20.0)   84.5 (10.2)
+    Alkosh             77.7   43.1 (35.3)   64.3 (14.3)
+    Minor Brittle      64.3   49.2 (19.3)   58.3 (11.2)
+    Off-Balance        31.1   22.6 (11.1)   27.6 (7.5)
+    Taunt              91.4   73.5 (19.1)   88.8 (7.9)
+
+In the four-player fights Major Breach's distance falls from 23.1 to 9.9. The
+time left out is 10% of a trial fight in the median and 15% of a four-player
+one, and the taunt was up for 25% of it on average, against 87% of the rest:
+mostly time in which the boss could not be reached. Major Breach reads
+over 10 points higher in 344 of the trial fights and over 10 lower in 5. The
+length of the pause hardly matters: with none bridged Major Breach is 9.5
+from the damage, and at 1 to 10 s about 10, so it is the Armour row's 5 s.
+Leaving out only the time before the first hit and after the last is not
+enough (15.7). The share of damage itself was not taken for the row: it
+cannot be seen on the strip, where a bar's length is time, and it stands on
+the Pen and crit tab for each player.
+
 Dead units: the game does not always write FADED for an effect on a unit
 that dies or is removed. 124 of the 376 fights ended with a span still
 open on a dead or removed mob, and such a span runs into every later fight
@@ -77,7 +119,7 @@ any caster's line moved or ended, let the first copy's FADED end the
 effect while the other copy was still up: a debuff from two casters at
 0-4 s and 2-10 s read 40% of the 10 s where it was up throughout. Each
 caster's copy is a span of its own now, and every measurement takes the
-union (_measure, _unit_shares). The rules are copy_change's, each from
+union (_measure, _mean_share). The rules are copy_change's, each from
 what the logs show:
 - A FADED ends its caster's copy, which is what 76,663 of the log's
   77,715 did. 938 came with nothing open. 114 named a caster with no copy
