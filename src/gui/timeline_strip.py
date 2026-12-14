@@ -999,9 +999,10 @@ class TimelineStrip(QWidget):
                              f" &nbsp;·&nbsp; uptime {info.get('uptime_pct', 0)}%"]
                     names = self._names
                     for iv in hits:
-                        who = (f"{names.text(iv['source'])} → {names.text(iv['target'])}"
-                               if iv.get("source")
-                               else f"on {names.text(iv.get('target', ''))}")
+                        who = escape(
+                            f"{names.text(iv['source'])} → {names.text(iv['target'])}"
+                            if iv.get("source")
+                            else f"on {names.text(iv.get('target', ''))}", quote=False)
                         counted = iv.get("stacks") or (info.get("zero_level") and "stacks" in iv)
                         stacks = f" &nbsp; ×{iv['stacks']}" if counted and effect in self._tracked else ""
                         lines.append(

@@ -676,6 +676,8 @@ class SettingsDialog(QDialog):
         self.addons_dir = _PathRow(self.config.get("addons.dir") or "", directory=True,
                                    name="Game's AddOns folder", blank="auto-detect")
         self.addons_status = self._help("")
+        # It says the version an addon's manifest gives and a folder's path
+        self.addons_status.setTextFormat(Qt.PlainText)
         form.addRow(self.player_icons)
         form.addRow(self.animate_icons)
         form.addRow("AddOns folder (blank = auto-detect):", self.addons_dir)
