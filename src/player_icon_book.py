@@ -34,24 +34,49 @@ folder, a file is at most MAX_FILE long, and what cannot be read is no icon
 and never an error.
 
 A name is read as text before the disk is asked about it (issue #390). To
-say whether a path is inside the folder, the disk must first say what the
-path really is, with its links followed, and that question is a visit of
-its own: for a name that starts with two slashes it goes to the machine
-the name gives. So a name that leaves the folder by its text alone is
-refused unasked (``inside``): one that starts with a slash (a disk's root,
-or another machine's share), one that holds a colon (a drive, or a stream
-of a file), and one with a ``..`` part, also where the path would end up
-inside again. Only then is the disk asked, for what the text cannot show:
-a link in the folder that leads out of it. Measured on the addon of
-2026-11-30 as installed: the rule refuses none of the 32 Lua files its
-manifest lists and none of its 5,735 picture paths, of which none holds a
-colon or a backslash or starts with a slash.
+ask the disk where a path really is, with its links followed, is a visit
+of its own: for a name that starts with two slashes it goes to the machine
+the name gives. So a name that by its text alone is no file of the folder
+is refused unasked (``inside``):
+
+- one that starts with a slash: a disk's root, or another machine's share;
+- one with a part that holds a colon: a drive, or a stream of a file;
+- one with a part that ends in a dot or a space. That is ``..``, also
+  where the path would end up inside again, and it is a part Windows
+  shortens before it looks, so that the file asked for would have another
+  name than the one read here;
+- one with a part that names a device of Windows (_DEVICES: CON, NUL,
+  COM1 and the like), whatever follows its first dot. By Microsoft's rules
+  for names such a name is the device in every folder, ``NUL.txt`` as much
+  as ``NUL``. Measured on Windows 11 (build 26300): ``icons/nul`` in the
+  addon's folder is the null device, and ``icons/NUL.dds`` is not there.
+
+The rules are the same on every system. The addon's files are made on
+Windows and for it, so a name of its own breaks none of them.
+
+Then the disk is asked for what the text cannot show: a link in the
+folder. It is asked for the entry of each part in turn, which it answers
+without following a link, and a part that is a symbolic link or a junction
+is where the name ends: it is no file, wherever the link leads, also to
+another place in the folder. No link is followed, because to follow one is
+to visit the place it leads to. The addon's folder itself is the user's
+own, and may be a link or be reached through one.
+
+Measured on the addon of 2026-11-30 as installed: the rules refuse none of
+the 32 Lua files its manifest lists and none of the 5,668 different
+picture paths its tables name, every answer is the file it was before, and
+none of the 5,803 entries in the folder is a link. A name of three parts
+takes about 0.3 ms, as it did (three runs: 0.29 to 0.35 ms, against 0.24
+to 0.32 ms with the path resolved, in a folder OneDrive keeps). The app
+asks for the 32 files at a start and for one picture per icon it draws.
 """
 
 from __future__ import annotations
 
 import math
+import os
 import re
+import stat
 from pathlib import Path
 from typing import NamedTuple
 
@@ -221,17 +246,52 @@ def _icon(table: str, path: str, rest: str) -> Icon | None:
     return Icon(path, columns, rows, fps, tuple(numbers))
 
 
+# The names Windows keeps for its devices, in every folder (Microsoft's
+# "Naming Files, Paths, and Namespaces"); ¹, ² and ³ count as digits there
+_DEVICES = frozenset(("CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+                      *(port + n for port in ("COM", "LPT") for n in "0123456789¹²³")))
+
+# Set in the tag of a Windows reparse point that stands for another place:
+# a symbolic link, a junction (measured: a junction's tag is 0xA0000003).
+# A file a sync client has yet to fetch is a reparse point of another kind,
+# without this bit by Windows' headers (IO_REPARSE_TAG_CLOUD, 0x9000001A),
+# and stays a file here. Not measured: the installed addon holds none
+_NAME_SURROGATE = 0x20000000
+
+
 def inside(folder: Path, name: str) -> Path | None:
-    """The file *name* names in *folder*; None when it would be outside."""
+    """The file *name* names in *folder*; None when its text, or a link in
+    the folder, says it is no file of the folder (see the module)."""
     name = name.replace("\\", "/")
-    if name.startswith("/") or ":" in name or ".." in name.split("/"):
-        return None  # outside by its text: the disk is not asked (see the module)
+    parts = [part for part in name.split("/") if part not in ("", ".")]
+    if name.startswith("/") or any(map(_no_name_of_a_file, parts)):
+        return None  # by its text: the disk is not asked
     try:
-        root = folder.resolve()
-        path = (root / name).resolve()
-        return path if path.is_relative_to(root) else None
+        path = folder
+        for part in parts:
+            path = path / part
+            if _is_link(path):
+                return None  # not followed: where it leads is not asked
+        return path
     except (OSError, ValueError):
         return None
+
+
+def _no_name_of_a_file(part: str) -> bool:
+    """Whether a part of a name is, by its text, other than the name of a
+    file or a folder in the addon's folder (see the module)."""
+    return (part.endswith((".", " ")) or ":" in part
+            or part.partition(".")[0].rstrip(" ").upper() in _DEVICES)
+
+
+def _is_link(path: Path) -> bool:
+    """Whether the entry at *path* is a link to another place. The entry
+    itself is asked for, which the disk answers without following it."""
+    try:
+        entry = os.lstat(path)
+    except FileNotFoundError:
+        return False  # nothing there, so nothing to follow
+    return stat.S_ISLNK(entry.st_mode) or bool(getattr(entry, "st_reparse_tag", 0) & _NAME_SURROGATE)
 
 
 def _text(path: Path) -> str:
