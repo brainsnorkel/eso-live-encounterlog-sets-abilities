@@ -4434,8 +4434,8 @@ Legacy history rows lack monster ids, so explicit, zone-scoped member names
 identify their encounter without rewriting the stored individual boss.
 No member's damage, health or death is inferred. The list names the fights,
 and the kill or wipe verdict asks about every member of it (pull_outcome,
-issue #382): a twin gets up again while the other lives, so a pair added
-here must do the same, or its verdicts be checked against its logs.
+issue #382). That rule was made for twins that get up again while the other
+lives: check a pair's verdicts against its logs before adding it here.
 
 Why a name of their own: the title was the boss that took more damage,
 which is close to a coin toss. Of the maintainer's fights with both twins
@@ -4451,9 +4451,21 @@ of names had two or more bosses over the 10% line. Equal maximum health
 finds every pair of twins, and trios, arena waves and others with them.
 
 The monster ids are the logs' own: each twin kept one id in every log read,
-50 splits of the two trials, veteran only. With this list the replay of
+50 splits of the two trials, veteran only. With these two pairs the replay of
 435 logs (9,986 fights) titled 98 fights after a pair, all of them fights
 one twin had named before, and changed no other title.
+
+Ossein Cage's Jynorah and Skorkhif came later, from five veteran pulls in
+as many logs of March to December 2026, all kills: three were titled Jynorah
+and two Skorkhif. Neither was seen to get up again: each has one death line,
+2.7 to 10.4 s from its twin's. They are here because the verdict of one
+boss is wrong for them too: with the twin that took more damage dead and
+the group wiped by the other, the pull would read as a kill, as Ossein
+Cage's Shapers of Flesh did. No log has such a wipe, and the five kills stay
+kills, each twin last seen at 0. They are not their trial's last boss.
+A twin of theirs that died out of the log's sight, last seen above 2% with
+no death line, leaves the pull ``Left`` or ``Lost sight`` on purpose: the log
+did not show that kill, and a group that walked away looks the same.
 
 ## What counts as damage
 
@@ -4915,9 +4927,8 @@ font changes (a theme switch, a new text size).
 A fight row's hovers (issues #147 and #375): the (i) shows who in that fight
 has a possible build issue and what (fight_render.fight_issues_tooltip),
 so a session's flagged fights can be read without selecting each one and
-looking for the marks on the pane's rows. The time, the dps and its bar, and
-a name or a verdict cut short to its slot have a hover too
-(gui.fight_columns). A row
+looking for the marks on the pane's rows. The time, the dps, and a name or
+a verdict cut short to its slot have a hover too (gui.fight_columns). A row
 is drawn, with no anchors of its own: viewportEvent takes the ToolTip event
 and looks for the slot under the pointer (cells). The slots start where the
 style starts a row's text: the style's text rectangle and the margin every
@@ -4944,8 +4955,7 @@ adds the first death of each pull, the killers and the players longest
 dead, names through the Hide names switch. Each new or updated fight
 redoes its block's run rows (_refresh_runs) from the block's own rows,
 so a run row moves down as the run grows and a refresh never walks the
-whole list. The best pull a block's dps bars are measured against is looked
-for again with them.
+whole list.
 
 The instance (issue #196): a click on a header, run or result row opens
 the window's Instance tab on that row's block (instance_requested,
@@ -5010,12 +5020,12 @@ A fight row's look (issues #253, #255 and #375): the style draws a row as
 one line in one colour and weight, so the delegate draws a fight's itself
 (_paint_fight), in columns that line up down the list (gui.fight_columns has
 the design): a boss's name strongest, the verdict bold and a kill or a wipe
-in a colour of its own beside its word, the time, the length, a trash fight
-and a boss pull's dps bar muted. The item's text is still the whole line, the
-name first and the full date last, for typing a name's first letters and a
-screen reader. The date is in the block's header, once, with the first and
-the last for a block that runs past midnight; a row draws its time alone, and
-its hover has the date.
+in a colour of its own beside its word, the time, the length and a trash
+fight muted. The item's text is still the whole line, the name first and
+the full date last, for typing a name's first letters and a screen reader.
+The date is in the block's header, once, with the first and the last for a
+block that runs past midnight; a row draws its time alone, and its hover has
+the date.
 
 A fight row asks for the least width its columns need, and a run or a result
 row for none: the style cuts such a row with "…" and its hover has the whole
@@ -5051,9 +5061,9 @@ wide each is, and what its hover adds.
 
 A fight row was one sentence, 'Yandir the Butcher · Wipe 37% · 2:25 ·
 546.8k gdps · 19:07:01', so nothing lined up from row to row and no figure
-could be read down the list. It is now eight slots: the time, the name, the
-verdict, the (i), the deaths, the length, the group dps and, on a boss
-pull, a bar of it. The rows stay rows of the one list (gui.fight_list) and its delegate draws the slots: a
+could be read down the list. It is now seven slots: the time, the name, the
+verdict, the (i), the deaths, the length and the group dps. The rows stay
+rows of the one list (gui.fight_list) and its delegate draws the slots: a
 table would have brought labels and columns to drag, but also two strips
 pinned at its top, spans for the header, run, result and banner rows, Left
 and Right between cells, and a screen reader that reads cell by cell.
@@ -5062,17 +5072,14 @@ Each slot but the name's is as wide as its widest usual value in the list's
 font (TEMPLATES), so no column moves when a 1.71M comes in, and the name has
 the rest. The digits of Segoe UI are one width in its regular weight and
 not in its semibold, so the figures are regular. Under NAME_FLOOR of room
-for the name the length gives way, then the bar (GIVES_WAY), each for the
-whole list at once so the rest still lines up; the length is in the time's
-hover. In the Windows 11 look at 100% text a list has every column from
-387 px and the bar from 354. The default window's list is 360 px: the bar
-has the length's place there and the name 96 px, where the boss's name is
-whole in two of three of 2,733 boss fights (four of five with the length
-and no bar). All of them are whole from 457 px. Narrower than the columns
-without either, about 315 px, or at large text, the list scrolls sideways.
-Qt then makes every row as wide as the widest, so the slots are placed from
-the row's left edge and the viewport's width, never from the row's right
-edge.
+for the name the length gives way, for the whole list at once so the rest
+still lines up; it is in the time's hover. In the Windows 11 look at 100%
+text a list has every column from 343 px. The name has 107 px in the default
+window's 360 px list, where the boss's name is whole in four of five of
+2,733 boss fights, and in all of them from 413 px. Narrower than the columns
+without the length, 310 px, or at large text, the list scrolls sideways. Qt
+then makes every row as wide as the widest, so the slots are placed from the
+row's left edge and the viewport's width, never from the row's right edge.
 
 What is wider than its slot is written shorter, with the whole in the
 slot's hover: 'Lost sight 31%, group went on' is 168 px where 'Wipe 100%' is
@@ -5096,29 +5103,9 @@ buried, and an empty slot says that nobody died. A screen reader hears the
 count in the row's description (fight_description); the row's text has the
 skull alone.
 
-The bar is a boss pull's group dps against its block's best pull's, linear
-from zero, beside the figure and in the rows' one quiet grey, so that a
-kill's and a wipe's colours stay the only ones in a row. A trash fight has
-none: 34 of the 36 in that Infinite Archive run lasted under 15 seconds,
-and without one the bar marks the boss rows too. Short pulls do not set the
-scale (BAR_FLOOR_S), as they top their block: in 77 of 339 blocks of the
-fight index (a day, zone and difficulty each) the best group dps came from
-a pull under 20 seconds. The floor is on the dps time, the group's first hit
-to its last, which the figure is divided by: on the fight's length, a fight
-of 41 seconds with 12 of hits set the scale, and in 20 blocks such a pull
-topped every one with 30 seconds of hits, by 1.4 times or more in 11 of them
-and 4.36 at worst. With the floor, 754 of 2,733 bars are under half their
-slot, and 1,076 without it. A shorter pull over the best has the whole slot
-and no more, and a block with no pull that long takes its best one.
-Other scales fail: against the whole list's best, as a solo block and a
-trial differ about tenfold; against the same boss's, as 1,128 of 1,532
-bosses in an evening had a single pull, whose bar would be full; and on a
-log scale a length is no amount. The best is looked for again among the
-block's own fights at each new or updated one (gui.fight_list), as a fight
-the group fought on gets new figures and a best can fall. Between the two a
-bar goes by the figures as the rows have them (Cells.pull_dps, Scale.dps):
-the engine writes a fight's new ones on its own thread, before the list is
-told, and a repaint in between drew a new bar beside an old figure.
+From 0.60.0 until issue #459 a boss pull had a bar right of its dps, against
+its block's best pull. It was not worth its 44 px, which cost the default
+window the length; #375 and #401 have its measurements.
 
 ## Instance art: a trial's or an arena's painting on its header and its tab
 
@@ -5693,6 +5680,16 @@ pull's bosses whatever their share of the damage: one the group hardly
 touched is up as well. A fight that took a third boss along is not known as
 the pair's, so its verdict asks about its main boss alone; none of the 272
 boss pulls in those logs did.
+
+Ossein Cage's Jynorah and Skorkhif take the same rule, though neither was
+seen to get up again: five pulls in five logs, all kills, with one death line
+each, 2.7 to 10.4 s apart. The way out above needs a death line of the twin
+still up, so it never opens for a pair that dies once: their second twin
+last seen up with no death line is no kill, whoever is standing. None of the
+five ended like that.
+
+A twin the group never damaged is not among the pull's bosses, and the
+verdict of any pair does not ask about it (left open, issue #462).
 
 A boss in several units: the boss above is one unit, and some bosses are
 several of one name. Ossein Cage's Shapers of Flesh are six boss units

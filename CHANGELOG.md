@@ -2,6 +2,14 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.66.0] - 2026-12-15
+
+### Removed
+- **The bar beside a boss pull's DPS in the fight list** (#459): it took more room than it was worth. The DPS is the last column again, boss names have more room, and the length of each fight is back in the list of the app's default window
+
+### Fixed
+- **Ossein Cage's Jynorah and Skorkhif are one fight** (#354, #382): it is titled `Jynorah and Skorkhif` every time, not after the twin that took more damage. Once the group has hit both, it is a kill only when both are down: a wipe with one of them dead could have read as `Kill`. Your earlier kills saved under either name count together, and **Build from split logs** (Settings, Fight history) corrects any wipe saved as a kill
+
 ## [0.65.0] - 2026-12-15
 
 ### Added
