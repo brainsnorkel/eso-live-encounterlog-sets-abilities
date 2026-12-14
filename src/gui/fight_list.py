@@ -205,6 +205,7 @@ from gui.fight_columns import (
 from gui.fight_render import fight_issues_tooltip, muted_color, summary_line
 from gui.keys import key_text
 from gui.name_mask import NameMask
+from gui.plain_text import plain_tip
 from gui.text_size import percent, scaled_px
 from pull_outcome import outcome_text, run_details, run_summary, runs
 from trial_result import result_text
@@ -1275,7 +1276,7 @@ class FightList(QListWidget):
                 return dps_hover(entry, scale), band
             whole = {"name": entry.boss_name,
                      "result": outcome_text(getattr(entry, "pull", None), entry.boss_name)}.get(column, text)
-            return (whole if whole != text else ""), band
+            return (plain_tip(whole) if whole != text else ""), band
         return "", None
 
     def _cut_short(self, item) -> bool:
@@ -1317,8 +1318,9 @@ class FightList(QListWidget):
             # A run row: its line, the first deaths, the killers and
             # who spent longest dead (pull_outcome), and what a click opens
             band = self.visualItemRect(item)
-            text = (f"{run_tooltip(item.data(RUN_ROLE), self.hide_names, item.text())}\n"
-                    f"{INSTANCE_CUE}")
+            text = plain_tip(
+                f"{run_tooltip(item.data(RUN_ROLE), self.hide_names, item.text())}\n"
+                f"{INSTANCE_CUE}")
         elif self._on_banner(item, pos):
             band = self.banner_rect(item)
             text = BANNER_HOVER
@@ -1326,7 +1328,7 @@ class FightList(QListWidget):
             band = self.visualItemRect(item)  # a header or result row
             text = INSTANCE_CUE
             if item.data(KIND_ROLE) == RESULT and self._cut_short(item):
-                text = f"{item.text()}\n{INSTANCE_CUE}"
+                text = plain_tip(f"{item.text()}\n{INSTANCE_CUE}")
             banner = self.banner_rect(item)
             if banner is not None and pos.y() < banner.top():
                 band.setBottom(banner.top() - 1)  # another line over the picture

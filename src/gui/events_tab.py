@@ -162,6 +162,7 @@ from gui.fight_render import link_color
 from gui.icon_cache import IconCache
 from gui.keys import key_text, on_row_activated, sequence
 from gui.name_mask import NO_MASK
+from gui.plain_text import plain_tip
 from gui.text_size import scaled_px
 
 PAGE_NAME = "Events"
@@ -418,7 +419,7 @@ class EventsModel(QAbstractTableModel):
         text = shown.tips.get(column) or (shown.cells[column] if column else "")
         if shown.row.death is not None:
             text = f"{text}\n{RECAP_TIP}" if text else RECAP_TIP
-        return text or None
+        return plain_tip(text) or None
 
 
 class _FlowLayout(QLayout):

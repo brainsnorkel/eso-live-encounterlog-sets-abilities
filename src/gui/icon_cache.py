@@ -11,6 +11,7 @@ per icon.
 """
 
 import math
+import re
 from pathlib import Path
 from typing import Dict, Optional, Tuple
 
@@ -57,6 +58,13 @@ def ringed(image: QImage, color: QColor, phase: float = 0.0) -> QImage:
     return framed
 
 
+# An icon's name: a file of the icons' folder, so nothing that could lead
+# out of it. A page asks for 'icon:<stem>' (gui.fight_view), and a stem
+# with a folder or a drive in it would be joined to a path elsewhere; the
+# 2,023 pictures shipped are named in these characters alone.
+_STEM = re.compile(r"[A-Za-z0-9_.-]+")
+
+
 class IconCache:
 
     def __init__(self, root: Optional[Path] = None):
@@ -72,7 +80,7 @@ class IconCache:
         """The icon for *stem*, None when there is none; with *ring*, a color
         name QColor accepts ('#9575cd'), the icon ringed in that color, at
         *phase* of the glow cycle (quantised to PULSE_STEPS images)."""
-        if not stem:
+        if not stem or not _STEM.fullmatch(stem):
             return None
         if stem not in self._images:
             path = self.root / f"{stem}.png"

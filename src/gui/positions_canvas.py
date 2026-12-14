@@ -213,6 +213,7 @@ from gui import positions_walls as room_walls
 from gui.death_render import _THEMES as _RECAP_THEMES
 from gui.fight_render import _theme as _pane_theme
 from gui.name_mask import NO_MASK, mask_image, stand_in
+from gui.plain_text import plain_tip
 from gui.text_size import scale as text_scale
 from gui.text_size import scaled_px
 
@@ -1735,7 +1736,7 @@ class PositionsCanvas(QWidget):
             parts.append("dead")
         elif unit.look in (STALE, LOST) and unit.age is not None:
             parts.append(age_words(unit))
-        return " · ".join(parts)
+        return plain_tip(" · ".join(parts))
 
     def changeEvent(self, event) -> None:
         if event.type() in (QEvent.FontChange, QEvent.ApplicationFontChange):
