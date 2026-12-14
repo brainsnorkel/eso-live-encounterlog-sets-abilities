@@ -28,9 +28,9 @@ def _boss(health, unit_id=70):
     return f"{unit_id},{health}/{BOSS_HEALTH},0/0,0/0,0/0,0/0,0,0.6,0.4,2.3"
 
 
-def _hit(ts, unit_id, damage, boss_health_after=9000000):
+def _hit(ts, unit_id, damage, boss_health_after=9000000, target=70):
     return (f"{ts},COMBAT_EVENT,DAMAGE,PHYSICAL,1,{damage},0,900,{ABILITY},"
-            f"{_state(unit_id)},{_boss(boss_health_after)}")
+            f"{_state(unit_id)},{_boss(boss_health_after, target)}")
 
 
 def _added(ts, unit_id, name="Templar Friend", handle="@templar", character="1002",
@@ -43,12 +43,21 @@ def _removed(ts, unit_id):
     return f"{ts},UNIT_REMOVED,{unit_id}"
 
 
-def _info(ts, unit_id):
-    return f"{ts},PLAYER_INFO,{unit_id},[45549],[1],[],[{ABILITY}],[{ABILITY}]"
+def _monster(ts, unit_id, name="Betty Netch"):
+    return f'{ts},UNIT_ADDED,{unit_id},MONSTER,F,0,8000,F,0,0,"{name}","",0,50,0,0,HOSTILE,F'
 
 
-def _fight(start, end, units, body):
-    return ([f"{start},BEGIN_COMBAT"] + [_info(start + 1, u) for u in units]
+def _info(ts, unit_id, gear="[]"):
+    return f"{ts},PLAYER_INFO,{unit_id},[45549],[1],{gear},[{ABILITY}],[{ABILITY}]"
+
+
+def _effect(ts, change, ability_id, unit_id, target=None):
+    """*ability_id* from a player on themself, or on *target*'s state."""
+    return f"{ts},EFFECT_CHANGED,{change},1,900,{ability_id},{_state(unit_id)},{target or '*'}"
+
+
+def _fight(start, end, units, body, gear="[]"):
+    return ([f"{start},BEGIN_COMBAT"] + [_info(start + 1, u, gear) for u in units]
             + body + [f"{end},END_COMBAT"])
 
 
@@ -113,7 +122,7 @@ class TestLeaving(unittest.TestCase):
     def test_a_monster_on_a_departed_players_unit_id_is_not_them(self):
         fights = _run(_fight(10000, 30000, (1, 2), [
             _hit(11000, 2, 50000), _removed(15000, 2),
-            '16000,UNIT_ADDED,2,MONSTER,F,0,8000,F,0,0,"Betty Netch","",0,50,0,0,HOSTILE,F',
+            _monster(16000, 2),
             _hit(17000, 2, 70000)]))
         templar = next(p for p in fights[0].players if p['name'] == '@templar')
         self.assertEqual(templar['dps'], 50000.0)
@@ -158,6 +167,70 @@ class TestComingBack(unittest.TestCase):
             + _fight(40000, 60000, (1, 5), [_hit(41000, 5, 60000)]))
         self.assertEqual([p['unit_id'] for p in fights[1].players], ['5', '1'])
         self.assertEqual(fights[1].players[0]['front_bar'], ['Damage Ability'])
+
+    EXPLOITATION, FORCE, BREACH, CRUSHER = 62320, 61747, 61743, 17906
+    INFUSED_CRUSHER = "[[MAIN_HAND,1,T,16,WEAPON_INFUSED,LEGENDARY,0,REDUCE_ARMOR,T,16,LEGENDARY]]"
+    # Player 2 hits, drops, and is back as unit 5 before they hit again
+    BEFORE, GONE, AFTER = _hit(11000, 2, 50000), [_removed(12000, 2), _added(14000, 5)], _hit(21000, 5, 70000)
+
+    def _pen_crit(self, body, unit_id='2', gear="[]"):
+        fight = _run(_fight(10000, 30000, (1, 2), body, gear))[0]
+        return next(p for p in fight.players if p['unit_id'] == unit_id)['pen_crit'], fight.pen_crit
+
+    def test_a_buff_gained_on_the_new_unit_id_counts_for_the_player(self):
+        """Issue #374: their damage is credited from both unit ids, and was
+        weighed with no buff after the return."""
+        own, _fight_wide = self._pen_crit([
+            self.BEFORE, *self.GONE, _effect(15000, "GAINED", self.EXPLOITATION, 5),
+            _effect(15000, "GAINED", self.FORCE, 5), self.AFTER])
+        self.assertEqual(own['pen_hist'], [[0, 0.0, 50000], [2974, 0.0, 70000]])
+        self.assertEqual(own['crit_hist'], [[0, 50000], [20, 70000]])
+        self.assertEqual([(buff['name'], buff['uptime_pct']) for buff in own['buffs']],
+                         [('Major Force', 75), ('Exploitation', 75)])
+        self.assertEqual([(source['name'], source['damage_pct']) for source in own['sources']],
+                         [('Major Force', 58), ('Exploitation', 58)])
+
+    def test_a_buff_on_both_unit_ids_is_one_row(self):
+        own, _fight_wide = self._pen_crit([
+            _effect(10500, "GAINED", self.EXPLOITATION, 2), self.BEFORE, *self.GONE,
+            _effect(15000, "GAINED", self.EXPLOITATION, 5), self.AFTER])
+        # 10.5 to 12 s, when unit 2 was removed, and 15 to 30 s
+        self.assertEqual([(buff['name'], buff['uptime_pct']) for buff in own['buffs']],
+                         [('Exploitation', 82)])
+        self.assertEqual([hist[0] for hist in own['pen_hist']], [2974])
+
+    def test_a_debuffs_caster_on_both_unit_ids_is_listed_once(self):
+        _own, fight_wide = self._pen_crit([
+            _effect(10500, "GAINED", self.BREACH, 2, _boss(9000000)), self.BEFORE,
+            _effect(11500, "FADED", self.BREACH, 2, _boss(9000000)), *self.GONE,
+            _effect(15000, "GAINED", self.BREACH, 5, _boss(9000000)), self.AFTER,
+            _effect(25000, "FADED", self.BREACH, 5, _boss(9000000))])
+        [breach] = [row for row in fight_wide['debuffs'] if row['name'] == "Major Breach"]
+        self.assertEqual([(caster['name'], caster['pct']) for caster in breach['casters']],
+                         [('@templar', 55)])
+
+    def test_a_caster_whose_old_unit_id_went_to_a_monster_keeps_name_and_glyph(self):
+        """The record's own id finds the monster by then: the id they cast
+        from is the one to look up (review of #407)."""
+        _own, fight_wide = self._pen_crit([
+            _effect(10500, "GAINED", self.CRUSHER, 2, _boss(9000000)), self.BEFORE,
+            _effect(11500, "FADED", self.CRUSHER, 2, _boss(9000000)), *self.GONE, _monster(14500, 2),
+            _effect(15000, "GAINED", self.CRUSHER, 5, _boss(9000000)), self.AFTER],
+            gear=self.INFUSED_CRUSHER)
+        [crusher] = fight_wide['debuffs']
+        self.assertEqual([(caster['name'], caster['via'], caster['value']) for caster in crusher['casters']],
+                         [('@templar', 'Infused weapon (front bar)', 2108)])
+
+    def test_an_enemys_debuff_stays_when_a_player_comes_back_on_its_unit_id(self):
+        """Only a player's spans go to the record (review of #407)."""
+        own, fight_wide = self._pen_crit([
+            _monster(10100, 40), _effect(10200, "GAINED", self.BREACH, 1, _boss(9000000, 40)),
+            _hit(11000, 2, 50000, target=40),
+            _removed(12500, 40), _removed(12600, 2), _added(14000, 40),
+            _effect(15000, "GAINED", self.EXPLOITATION, 40)])
+        self.assertEqual([row['name'] for row in fight_wide['debuffs']], ['Major Breach'])
+        self.assertEqual(own['pen_hist'], [[5948, 0.0, 50000]])
+        self.assertEqual([buff['name'] for buff in own['buffs']], ['Exploitation'])
 
     def test_another_character_is_a_new_row_listed_before_its_build(self):
         fights = _run(
