@@ -3,13 +3,14 @@ The small map under the positions window's table (issue #417; the study is
 #386): the walls of the whole place the fight was in, with a rectangle where
 the picture beside it looks.
 
-Design: Where in the dungeon it was. The canvas shows where everyone stood,
-on a plain grid, and not where in the place that is. The lines are the walls
+Design: Where in the dungeon it was. The canvas shows where everyone stood in
+the room, and not where in the place that is. The lines are the walls
 of the game's own map of it (map_outlines), by the texture path its
 MAP_CHANGED line names and never by the map's name: every map of Sanity's
 Edge and of Dreadsail Reef has the zone's. They are in shares of the map, as
-the log's places are, so nothing is converted. Only the walls are drawn, in
-one thin neutral line: pieces smaller than CRUMB of the map are left out,
+the log's places are, so nothing is converted. The walls are drawn in
+one thin neutral line, on the map's grey picture where it has one
+(positions_shade, #438). Pieces smaller than CRUMB of the map are left out,
 which at this size read as dirt.
 
 What it shows is decided once for each fight and map (place_of), so that
@@ -71,7 +72,7 @@ import map_outlines
 from gui.plain_text import plain_tip
 from gui.positions_canvas import colors, is_dark
 
-# The settings' key of Show's Map outline
+# The settings' key of Show's Map, named Map outline in 0.62.0
 CONFIG_KEY = "positions.map_outline"
 
 CRUMB = 0.05         # of the map: a piece smaller than this is left out
@@ -92,10 +93,12 @@ NAME = "Small map"
 
 
 class Place(NamedTuple):
-    """What the small map shows: the *walls* drawn, and the *box* (x0, x1,
-    y0, y1) of the map they and the fitted view lie in."""
+    """What the small map shows: the *walls* drawn, the *box* (x0, x1, y0,
+    y1) of the map they and the fitted view lie in, and the grey map under
+    them (positions_shade.Shade or None)."""
     walls: tuple
     box: tuple
+    shade: object = None
 
 
 def longer_side(box) -> float:
@@ -107,11 +110,12 @@ def _size_of(wall) -> float:
     return max(max(xs) - min(xs), max(ys) - min(ys))
 
 
-def place_of(texture: str, fitted, usual: float | None = None) -> Place | None:
+def place_of(texture: str, fitted, usual: float | None = None, shade=None) -> Place | None:
     """The small map of the map with this *texture* for a fight whose
     *fitted* view is that box, or None when there is nothing to show: no
     walls, or a view of over WORTH of the place. *usual*: the side of the
-    group's usual view, where the view follows it."""
+    group's usual view, where the view follows it. *shade*: the map's grey
+    picture."""
     if fitted is None:
         return None
     walls = tuple(wall for wall in map_outlines.walls(texture) if _size_of(wall) > CRUMB)
@@ -124,7 +128,7 @@ def place_of(texture: str, fitted, usual: float | None = None) -> Place | None:
     room = ROOM * max(x1 - x0, y1 - y0)
     box = (x0 - room, x1 + room, y0 - room, y1 + room)
     view = longer_side(fitted) if usual is None else usual
-    return None if view > WORTH * longer_side(box) else Place(walls, box)
+    return None if view > WORTH * longer_side(box) else Place(walls, box, shade)
 
 
 def describe(name: str) -> str:
@@ -217,13 +221,15 @@ class SmallMap(QWidget):
                            QImage.Format_RGB32)
             image.setDevicePixelRatio(ratio)
             image.fill(colours["base"])
-            scale, ox, oy = self.transform()
+            at = scale, ox, oy = self.transform()
             ink = QColor(colours["ink"])
             ink.setAlphaF(LINE_ALPHA)
             pen = QPen(ink, LINE_PX)
             pen.setJoinStyle(Qt.RoundJoin)
             painter = QPainter(image)
             painter.setRenderHint(QPainter.Antialiasing)
+            if self._place.shade is not None:
+                self._place.shade.paint(painter, colours, is_dark(self), at, self.size())
             painter.setPen(pen)
             for wall in self._place.walls:
                 painter.drawPolyline(QPolygonF([QPointF(ox + x * scale, oy + y * scale)

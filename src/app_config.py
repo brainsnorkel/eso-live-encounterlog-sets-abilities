@@ -125,7 +125,7 @@ DEFAULTS = {
     # The positions window's ticked units (gui.positions_ticks, issue #302):
     # the names of the players and of the bosses and adds the reader
     # follows, each in the order ticked, saved at every tick. And whether its
-    # Show menu's Map outline is on (gui.positions_map, issue #417)
+    # Show menu's Map is on (gui.positions_map, issue #417)
     "positions": {
         "ticked": {"players": [], "enemies": []},
         "map_outline": True,

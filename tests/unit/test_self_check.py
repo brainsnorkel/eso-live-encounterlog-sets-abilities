@@ -26,16 +26,19 @@ TARGETS = "data/skills/ability_targets.json"
 def _bundle(root: Path, leave_out=()) -> Path:
     """The data of a bundle under *root*, laid out as PyInstaller lays it
     out: a copy of each table the check reads but those in *leave_out*, and
-    one picture for each folder of them (an icon, an instance's art)."""
+    one picture for each folder of them (an icon, an instance's art, a map
+    in grey)."""
     for path, _probe in self_check.TABLES:
         if path in leave_out:
             continue
         source, target = REPO / path, root / path
         if source.is_dir():
             target.mkdir(parents=True)
-            picture = next(file for file in sorted(source.iterdir())
-                           if file.suffix in (".png", ".jpg"))
-            shutil.copyfile(picture, target / picture.name)
+            picture = next(file for file in sorted(source.rglob("*.*"))
+                           if file.suffix in (".png", ".jpg", ".webp"))
+            copy = target / picture.relative_to(source)
+            copy.parent.mkdir(exist_ok=True)
+            shutil.copyfile(picture, copy)
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
@@ -125,6 +128,23 @@ class TestSelfCheck(unittest.TestCase):
         self.assertEqual(status, 1, report)
         self.assertIn(f"FAILED {art}: not found, or empty", report)
 
+    def test_the_grey_maps_are_found_where_the_app_reads_them(self):
+        """Issue #438: each looked at, one that is no WebP named, a bundle
+        without the folder failed."""
+        grey = "data/maps/shades"
+        self.assertRegex(self._run()[1], rf"(?m)^ok     {grey}: 3\d\d maps in grey$")
+        _bundle(self.tmp)
+        status, report = self._run(self.tmp)
+        self.assertEqual(status, 0, report)
+        self.assertIn(f"ok     {grey}: 1 maps in grey", report)
+        (self.tmp / grey / "zone").mkdir()
+        (self.tmp / grey / "zone" / "odd.webp").write_bytes(b"<html>not a picture</html>")
+        status, report = self._run(self.tmp)
+        self.assertEqual(status, 1, report)
+        self.assertIn(f"FAILED {grey}: ValueError: odd.webp is not a WebP picture", report)
+        shutil.rmtree(self.tmp / grey)
+        self.assertIn(f"FAILED {grey}: not found, or empty", self._run(self.tmp)[1])
+
     def test_the_changelog_is_found_where_the_app_reads_it(self):
         """Issue #290: the Recent changes window's file, beside data/; a
         bundle without it, or with one that names no release, fails."""
@@ -155,7 +175,8 @@ class TestSelfCheck(unittest.TestCase):
     def test_every_table_the_spec_bundles_is_checked(self):
         """A table added to the spec's datas needs an entry in TABLES. The
         icons and the instances' art (issue #249) are each checked as their
-        folder: the app reads no file there but the pictures."""
+        folder: the app reads no file there but the pictures. So are the
+        maps in grey (#438), a folder inside the maps'."""
         spec = (REPO / "esolog-tail.spec").read_text(encoding="utf-8")
         folders = ast.literal_eval(re.search(r"for d in (\([^)]*\))", spec).group(1))
         pictures = {"data/icons/abilities", "data/art/instances"}
@@ -168,6 +189,8 @@ class TestSelfCheck(unittest.TestCase):
             if folder not in pictures:
                 bundled |= {path.relative_to(REPO).as_posix()
                             for path in (REPO / folder).glob("*.json")}
+        bundled.add("data/maps/shades")
+        self.assertIn("data/maps", folders)
         self.assertIn("data/version.json", bundled)
         self.assertEqual(sorted(bundled), sorted(path for path, _probe in self_check.TABLES))
 

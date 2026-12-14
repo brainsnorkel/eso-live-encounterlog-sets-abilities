@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""The walls of the game's maps (map_outlines, issue #416): the reader, and
-the table it reads."""
+"""The walls of the game's maps (map_outlines, issue #416) and their grey
+pictures (#438): the reader, and the files it reads."""
 
 import json
 import re
@@ -14,6 +14,7 @@ import map_outlines
 
 REPO = Path(__file__).resolve().parents[2]
 TABLE = REPO / "data" / "maps" / "outlines.json"
+SHADES = REPO / "data" / "maps" / "shades"
 DREADSAIL = "systres/dsr_boss1_map"
 
 
@@ -82,6 +83,61 @@ class TestReader(unittest.TestCase):
         self._bundle(f'{{\n"maps":{{\n"{DREADSAIL}":[[1,2,\n')
         map_outlines._walls.cache_clear()
         self.assertEqual(map_outlines.walls(DREADSAIL), ())
+
+
+class TestShadeFile(unittest.TestCase):
+    """The grey picture of a map (#438)."""
+
+    def test_by_the_texture_path_as_the_log_writes_it(self):
+        path = map_outlines.shade_file("Systres/DSR_Boss1_Map")
+        self.assertEqual(path, SHADES / "systres" / "dsr_boss1_map.webp")
+        self.assertEqual(path.read_bytes()[:4], b"RIFF")
+
+    def test_none_for_a_map_without_one(self):
+        for texture in ("", None, "no/such_map", "systres", "tamriel/tamriel"):
+            with self.subTest(texture=texture):
+                self.assertIsNone(map_outlines.shade_file(texture))
+
+    def test_a_log_names_no_file_outside_the_folder(self):
+        """Each of these would be a file that is there, taken as a path."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "data" / "maps"
+            for name in ("shades/a/b.webp", "shades/top.webp", "other/b.webp", "shades/a/deep/b.webp"):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_bytes(b"x")
+            with mock.patch.object(sys, "_MEIPASS", tmp, create=True):
+                self.assertIsNotNone(map_outlines.shade_file("A/B"))
+                for texture in ("../other/b", "a/../../other/b", "a/deep/b", "top", "/top", "./top", "../shades/top",
+                                "..\\other\\b", f"{root.as_posix()}/other/b".lower(), "a/b\0", "a/b:stream"):
+                    with self.subTest(texture=texture):
+                        self.assertIsNone(map_outlines.shade_file(texture))
+
+
+class TestShades(unittest.TestCase):
+    """The folder of grey pictures, as the script wrote it."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.files = sorted(SHADES.rglob("*.*"))
+        cls.keys = [path.relative_to(SHADES).with_suffix("").as_posix() for path in cls.files]
+
+    def test_every_one_is_found_by_its_maps_key(self):
+        """A map may have a picture and no wall."""
+        maps = json.loads(TABLE.read_text(encoding="utf-8"))["maps"]
+        for key, path in zip(self.keys, self.files):
+            self.assertEqual(map_outlines.shade_file(key), path)
+            self.assertIn(key, maps)
+
+    def test_the_maps_where_groups_fight(self):
+        self.assertGreater(len(self.keys), 300)
+        for key in (DREADSAIL, "dungeons/osscage_secret2map007", "eastmarch/ui_map_frvfrstvlt03_base",
+                    "deshaan/cauldronmapboss2", "eastmarch/direfrostkeepheroic_base", "rivenspire/rivenyardsecarea1"):
+            self.assertIn(key, self.keys)
+
+    def test_they_stay_small(self):
+        sizes = [path.stat().st_size for path in self.files]
+        self.assertLess(max(sizes), 20_000)
+        self.assertLess(sum(sizes) / len(sizes), 8_000)
 
 
 class TestTable(unittest.TestCase):

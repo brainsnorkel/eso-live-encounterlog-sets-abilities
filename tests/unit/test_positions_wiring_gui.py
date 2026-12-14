@@ -162,7 +162,7 @@ def _recording(base):
             self.marked = 0
             self.ticks_given = []       # the settings' ticked units, each time (#302)
             self.colorblind_given = []
-            self.outlines_given = []    # Show's Map outline from the settings (#417)
+            self.outlines_given = []    # Show's Map from the settings (#417)
 
         def set_ticks(self, stored):
             self.ticks_given.append(stored)
@@ -757,7 +757,7 @@ class WiringTests:
                          positions_ticks.Ticks.from_config(None).to_config())
 
     def test_map_outline_is_the_settings_and_each_change_is_saved_at_once(self):
-        """Show's Map outline (#417): on in a new install, in the file at
+        """Show's Map (#417): on in a new install, in the file at
         the click that turns it off, and off at the next start."""
         from app_config import DEFAULTS
         from gui import positions_map
@@ -1094,6 +1094,16 @@ class TestATheme(WiringTestCase):
     switch."""
 
     REAL = True
+
+    def test_the_systems_contrast_setting_has_the_map_looked_for_again(self):
+        """High contrast has no grey map (#438), in an open window too."""
+        entry = self._fight()
+        win = self._window(entry)
+        win._on_contrast_changed()      # no positions window yet
+        win.show_moment(entry, entry.locator.start_ms + 5000, "2")
+        with mock.patch.object(win._positions_window, "refresh_map") as again:
+            win._on_contrast_changed()
+        again.assert_called_once_with()
 
     def test_a_theme_switch_draws_the_tables_pictures_in_the_new_ink(self):
         """The review's finding 14: the main window refreshes its windows
