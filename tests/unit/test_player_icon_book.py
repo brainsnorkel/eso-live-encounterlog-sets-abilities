@@ -1,8 +1,10 @@
 """Issue #384: the AddOns folder in use, the LibCustomIcons tables read as
 text, and the .dds reader (addon_folder, player_icon_book, dds_texture)."""
 
+import os
 import struct
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -271,6 +273,325 @@ def test_a_manifest_cannot_list_a_file_outside(tmp_path):
     manifest.write_text(manifest.read_text(encoding="utf-8") + "../other.lua\n", encoding="utf-8")
     book = book_of.read_book(folder)
     assert book.icon("@a") and not book.icon("@x")
+
+
+# A name is read as text before the disk is asked about it (issue #390)
+
+BY_ITS_TEXT = [
+    "//elsewhere/share/x.dds",  # another machine's share
+    "\\\\elsewhere\\share\\x.dds",
+    "/x.dds",  # the root of a disk
+    "\\x.dds",
+    "C:/x.dds",  # a drive
+    "C:x.dds",
+    "icons/x.dds:other",  # a stream of a file
+    "../x.dds",
+    "icons/../../x.dds",
+    "icons\\..\\..\\x.dds",
+    "icons/../misc.lua",  # back inside in the end, and refused all the same
+    ".. /x.dds",  # a part Windows would shorten: it would ask for another name
+    "icons/.../x.dds",
+    "icons/misc./s0.dds",
+    "icons/misc/s0.dds.",
+    "icons/misc/s0.dds ",
+    "icons/nul",  # a device of Windows: in any folder, with any ending
+    "icons/NUL.dds",
+    "icons/nul .dds",
+    "con.lua",
+    "icons/misc/aux.dds",
+    "icons/prn/s0.dds",
+    "icons/COM1.dds",
+    "icons/lpt9.tar.dds",
+    "icons/com\u00b2.dds",
+    "icons/conin$",
+]
+
+IN_THE_FOLDER = [
+    "icons/misc/s0.dds",
+    "icons\\misc\\s0.dds",
+    "icons/misc/./s0.dds",
+    "icons//misc/s0.dds",
+    "icons/a..b/s0.dds",
+    "icons/..hidden/s0.dds",
+    "icons/.hidden",
+    "lang/en.lua",
+    "icons/console.dds",  # no device, though it starts as one
+    "icons/null/s0.dds",
+    "icons/com10.dds",
+    "icons/com.dds",
+    "icons/misc/auxiliary.dds",
+]
+
+_DEVICE_STEMS = {"con", "prn", "aux", "nul", "conin$", "conout$",
+                 *(port + n for port in ("com", "lpt") for n in "0123456789\u00b9\u00b2\u00b3")}
+
+
+def _under(path, top) -> bool:
+    path, top = (os.path.normcase(os.path.normpath(os.fspath(each))) for each in (path, top))
+    return path == top or path.startswith(top.rstrip(os.sep) + os.sep)
+
+
+class Asked:
+    """What the module asked the disk while it worked: each question as
+    (how, the path), and of their paths the ones outside the addon's
+    folder."""
+
+    def __init__(self):
+        self.questions, self.outside, self.depth = [], [], 0
+
+
+@pytest.fixture
+def asked(monkeypatch, tmp_path):
+    """Every question the module puts to the disk, by any of the ways that
+    it or pathlib has of asking, while one of its own functions runs. A
+    question about another machine's share or about a device is noted and
+    not put for real: it is answered with 'not there'."""
+    import builtins
+    import io
+
+    record = Asked()
+    folder = tmp_path / "LibCustomIcons"
+    real_folder = Path(os.path.realpath(folder))
+
+    def note(how, path) -> bool:
+        """Note the question; whether it must not be put for real."""
+        text = os.fspath(path)
+        record.questions.append((how, text))
+        if not any(_under(text, top) or _under(top, text) for top in (folder, real_folder)):
+            record.outside.append(text)
+        parts = text.replace("\\", "/").split("/")
+        return (text.replace("\\", "/").startswith("//")
+                or any(part.partition(".")[0].rstrip(" ").lower() in _DEVICE_STEMS for part in parts))
+
+    def watch(owner, name, how):
+        real = getattr(owner, name)
+
+        def asking(*args, **kwargs):
+            path = args[0] if args else None
+            if record.depth and isinstance(path, (str, os.PathLike)) and note(how, path):
+                raise FileNotFoundError(os.fspath(path))
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(owner, name, asking)
+
+    def working(name):
+        real = getattr(book_of, name)
+
+        def at_work(*args, **kwargs):
+            record.depth += 1
+            try:
+                return real(*args, **kwargs)
+            finally:
+                record.depth -= 1
+
+        monkeypatch.setattr(book_of, name, at_work)
+
+    # is_junction and isjunction came with Python 3.12
+    for name in ("resolve", "stat", "lstat", "exists", "is_file", "is_dir", "is_symlink",
+                 "is_junction", "is_mount", "read_bytes", "read_text", "open", "iterdir"):
+        if hasattr(Path, name):
+            watch(Path, name, f"Path.{name}")
+    for name in ("stat", "lstat", "access", "open", "readlink", "scandir", "listdir"):
+        watch(os, name, f"os.{name}")
+    for name in ("realpath", "exists", "lexists", "isfile", "isdir", "islink", "isjunction", "ismount"):
+        if hasattr(os.path, name):
+            watch(os.path, name, f"os.path.{name}")
+    watch(builtins, "open", "open")
+    watch(io, "open", "open")
+    for name in ("inside", "read_book", "stamp", "read_picture"):
+        working(name)
+    return record
+
+
+@pytest.mark.parametrize("name", BY_ITS_TEXT)
+def test_a_name_that_is_no_file_of_the_folder_by_its_text_is_refused_unasked(tmp_path, asked, name):
+    folder = install(tmp_path, {"@a": SQUARE})
+    assert book_of.inside(folder, name) is None
+    assert asked.questions == []
+
+
+@pytest.mark.parametrize("name", IN_THE_FOLDER)
+def test_a_name_in_the_folder_is_its_file_there_or_not(tmp_path, asked, name):
+    folder = install(tmp_path, {"@a": SQUARE})
+    assert book_of.inside(folder, name) == (folder / name.replace("\\", "/")).resolve()
+    assert asked.outside == []
+
+
+def test_the_recorder_hears_a_question_however_it_is_put(tmp_path, asked):
+    """The tests here lean on it (the review of PR #444): a question about
+    a path outside the folder is heard whichever function puts it, and only
+    while the module is at work."""
+    install(tmp_path, {"@a": SQUARE})
+    outside = tmp_path / "x.dds"
+    outside.write_bytes(b"")
+    ways = {"os.path.realpath": os.path.realpath, "os.path.exists": os.path.exists,
+            "os.path.isfile": os.path.isfile, "os.path.ismount": os.path.ismount,
+            "os.stat": os.stat, "os.lstat": os.lstat,
+            "os.access": lambda path: os.access(path, os.R_OK),
+            "os.open": lambda path: os.close(os.open(path, os.O_RDONLY)),
+            "Path.exists": lambda path: Path(path).exists(),
+            "Path.stat": lambda path: Path(path).stat(),
+            "Path.resolve": lambda path: Path(path).resolve(),
+            "Path.read_bytes": lambda path: Path(path).read_bytes(),
+            "open": lambda path: open(path, "rb").close()}
+    for how, ask in ways.items():
+        asked.questions.clear()
+        asked.outside.clear()
+        asked.depth += 1  # as while the module is at work
+        try:
+            ask(str(outside))
+        finally:
+            asked.depth -= 1
+        assert how in [heard for heard, _path in asked.questions], how
+        assert str(outside) in asked.outside, how
+    asked.questions.clear()
+    os.stat(outside)
+    assert asked.questions == []
+
+
+def test_a_share_or_a_device_is_noted_and_not_asked_for_real(tmp_path, asked):
+    asked.depth += 1
+    try:
+        for path in ("//elsewhere/share/x.dds", "\\\\elsewhere\\share\\x.dds",
+                     str(tmp_path / "LibCustomIcons" / "icons" / "com1.dds")):
+            with pytest.raises(FileNotFoundError):
+                os.stat(path)
+            with pytest.raises(FileNotFoundError):
+                Path(path).resolve()
+    finally:
+        asked.depth -= 1
+    assert len(asked.questions) == 6
+
+
+def test_a_list_or_a_picture_named_outside_is_never_looked_for(tmp_path, asked):
+    """Neither as the tables are read, nor for the stamp that says whether
+    they changed, nor when the picture is wanted."""
+    folder = install(tmp_path, {"@a": SQUARE},
+                     lines=['s["@b"] = "LibCustomIcons///elsewhere/share/x.dds"',
+                            's["@c"] = "LibCustomIcons/C:/x.dds"',
+                            's["@d"] = "LibCustomIcons/icons/nul"',
+                            's["@e"] = "LibCustomIcons/icons/misc/com1.dds"'])
+    manifest = folder / "LibCustomIcons.addon"
+    manifest.write_text(manifest.read_text(encoding="utf-8")
+                        + "//elsewhere/share/x.lua\n\\\\elsewhere\\share\\y.lua\nC:/z.lua\ncon.lua\n",
+                        encoding="utf-8")
+    book = book_of.read_book(folder)
+    stamp = book_of.stamp(folder)
+    for handle in ("@b", "@c", "@d", "@e"):
+        assert book_of.read_picture(book, book.icon(handle)) is None, handle
+    assert book_of.read_picture(book, book.icon("@a")) is not None
+    assert asked.outside == []
+    assert not [path for _how, path in asked.questions
+                if Path(path).name.lower() in ("nul", "com1.dds", "con.lua")]
+    # the lists outside count for nothing in the stamp, the ones inside still do
+    assert stamp[-4:] == ((), (), (), ())
+    assert stamp[-5] != ()
+
+
+def _link(link: Path, target: Path, kind: str) -> None:
+    """Make *link* lead to the folder *target*; skip the test where this
+    user may not make a symbolic link (Windows without the privilege)."""
+    if kind == "junction":
+        import _winapi
+        _winapi.CreateJunction(str(target), str(link))
+        return
+    try:
+        link.symlink_to(target, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"no symbolic link can be made here: {exc}")
+
+
+@pytest.mark.parametrize("kind", ["junction", "symbolic link"] if sys.platform == "win32" else ["symbolic link"])
+def test_a_link_in_the_folder_is_no_file_and_is_not_followed(tmp_path, asked, kind):
+    """The text of such a name is the folder's own: only the disk knows.
+    It is asked for the link's own entry, and for nothing through it: to
+    follow a link is to visit the place it leads to. So a link is no file
+    wherever it leads, also to another place of the folder."""
+    folder = install(tmp_path, {"@a": SQUARE})
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "s.dds").write_bytes(SQUARE)
+    out, around = folder / "icons" / "out", folder / "icons" / "around"
+    _link(out, elsewhere, kind)
+    _link(around, folder / "icons" / "misc", kind)
+    assert (out / "s.dds").read_bytes() == SQUARE
+    assert (around / "s0.dds").read_bytes() == SQUARE
+    for name in ("icons/out/s.dds", "icons/out", "icons/around/s0.dds", "icons\\out\\s.dds"):
+        assert book_of.inside(folder, name) is None, name
+    assert book_of.inside(folder, "icons/misc/s0.dds") is not None
+    assert asked.outside == []
+    root = Path(os.path.realpath(folder))
+    links = [top / "icons" / name for top in (folder, root) for name in ("out", "around")]
+    of_the_links = {(how.rpartition(".")[2], os.path.relpath(path, root).replace(os.sep, "/"))
+                    for how, path in asked.questions if any(_under(path, link) for link in links)}
+    assert of_the_links == {("lstat", "icons/out"), ("lstat", "icons/around")}
+
+
+@pytest.mark.parametrize(("tag", "link"), [(0xA0000003, True), (0xA000000C, True),
+                                           (0x9000001A, False), (0x9000601A, False), (0, False)])
+def test_only_a_reparse_point_that_stands_for_another_place_is_a_link(tmp_path, monkeypatch, tag, link):
+    """Windows marks more than links as reparse points: a file that a sync
+    client (OneDrive) has yet to fetch is one, and stays a file. No such
+    file can be made here, so the disk's answer is made up: the tag of a
+    junction, of a symbolic link, and two of the sync client's."""
+    folder = install(tmp_path, {"@a": SQUARE})
+    real = os.lstat
+
+    def lstat(path, *args, **kwargs):
+        entry = real(path, *args, **kwargs)
+        if Path(path).name != "s0.dds":
+            return entry
+        return types.SimpleNamespace(st_mode=entry.st_mode, st_reparse_tag=tag)
+
+    monkeypatch.setattr(os, "lstat", lstat)
+    assert (book_of.inside(folder, "icons/misc/s0.dds") is None) == link
+
+
+def test_a_part_the_disk_will_not_show_is_no_file(tmp_path, monkeypatch):
+    """Whether it is a link cannot be known then, so the name ends there."""
+    folder = install(tmp_path, {"@a": SQUARE})
+    real = os.lstat
+
+    def lstat(path, *args, **kwargs):
+        if Path(path).name == "misc":
+            raise PermissionError(13, "Access is denied", str(path))
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "lstat", lstat)
+    assert book_of.inside(folder, "icons/misc/s0.dds") is None
+    assert book_of.inside(folder, "icons/other/s0.dds") == folder / "icons" / "other" / "s0.dds"
+
+
+@pytest.mark.parametrize("kind", ["junction", "symbolic link"] if sys.platform == "win32" else ["symbolic link"])
+def test_the_addons_own_folder_may_be_a_link(tmp_path, kind):
+    """A player may keep the addon, or the whole AddOns folder, in another
+    place and link it. The folder is the user's own: only what is in it is
+    asked about, and the files come back by the path the user gave."""
+    kept = tmp_path / "kept"
+    kept.mkdir()
+    addon = install(kept, {"@a": SQUARE})
+    (tmp_path / "AddOns").mkdir()
+    linked_addon = tmp_path / "AddOns" / "LibCustomIcons"
+    _link(linked_addon, addon, kind)
+    _link(tmp_path / "Linked", kept, kind)
+    for folder in (linked_addon, tmp_path / "Linked" / "LibCustomIcons"):
+        assert book_of.inside(folder, "icons/misc/s0.dds") == folder / "icons" / "misc" / "s0.dds"
+        book = book_of.read_book(folder)
+        assert book.icon("@a") is not None
+        assert book_of.read_picture(book, book.icon("@a")) is not None
+        assert book_of.stamp(folder)[-1] != ()
+
+
+def test_a_picture_behind_a_link_is_no_icon(tmp_path, asked):
+    folder = install(tmp_path, {"@a": SQUARE}, lines=['s["@b"] = "LibCustomIcons/icons/out/s.dds"'])
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "s.dds").write_bytes(SQUARE)
+    _link(folder / "icons" / "out", elsewhere, "junction" if sys.platform == "win32" else "symbolic link")
+    book = book_of.read_book(folder)
+    assert book_of.read_picture(book, book.icon("@b")) is None
+    assert book_of.read_picture(book, book.icon("@a")) is not None
+    assert asked.outside == []
 
 
 def test_a_damaged_picture_is_no_icon(tmp_path):
