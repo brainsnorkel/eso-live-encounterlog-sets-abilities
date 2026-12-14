@@ -485,6 +485,9 @@ class TestTheView(ViewTestCase):
 
             def box_at(self, frame, t):
                 return (0.4, 0.5, 0.5, 0.6) if frame == 0 else None
+
+            def usual_side(self, frame):
+                return 0.1 if frame == 0 else None
         window._follow = Follow()
         window._step(100)
         self.assertEqual(window.scene().box, (0.4, 0.5, 0.5, 0.6))

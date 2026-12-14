@@ -493,11 +493,11 @@ class TestTheMoment(PositionsTestCase):
                  and u.key != "82@1200"}
         self.assertEqual(where, {MARK_ADD: DRAWN, MARK_PET: HIDDEN, MARK_UNKNOWN: HIDDEN,
                                  MARK_OTHER: HIDDEN})
-        # The units, then the trail's section (#246): its lengths, then
+        # The units, the small map (#417), then the trail's section (#246): its lengths, then
         # whose; then the ticks' one item (#302)
         self.assertEqual([a.text() for a in window.show_menu.actions() if not a.isSeparator()],
                          ["Adds", "Pets", "Companions", "Unannounced units", "Other units",
-                          "No trail", "Trail: last 10 s", "Trail: last 30 s",
+                          "Map outline", "No trail", "Trail: last 10 s", "Trail: last 30 s",
                           "Trail: whole fight so far", "Trail of the selected unit",
                           "Trails of every player", "Untick everyone here"])
         for mark in (MARK_PET, MARK_UNKNOWN, MARK_OTHER):
