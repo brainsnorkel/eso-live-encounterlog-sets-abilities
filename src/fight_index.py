@@ -96,6 +96,30 @@ Zilyesset's 41 veteran kills, median 411k, became 31, median 457k. A line's
 deaths could have spared 27 of the logs, but not every false kill has many
 (pull_outcome's other tests). A client in another language, whose older
 lines name no twin of the list, keeps its older kills as they are.
+
+A boss in several units (pull_outcome) was read by the unit that took the
+most damage until format 2, so its stored kills can be wipes and its
+stored wipes kills. A line now says ``units`` where the pull was read from
+more than that unit, or from another: the boss as the fight ended. A
+backfill takes every format 1 line of such a boss and reads its log again
+as it does a doubtful twin kill's, once. It takes the lines that are no
+kill as well, though only kills are read back (kills): one of them can be
+a kill that was not seen. The index cannot tell such a boss from its older
+lines, so it starts from the seven whose verdict the change turned in the
+maintainer's 436 logs (SEVERAL_UNITS, by their English names) and learns
+any other from the first pull the app reads of it after the update: the
+session replayed at the next start, or a log a build reads, and that build
+then goes on to the logs of the boss's older lines in a pass of their own
+(backfill). Until then that boss's older lines stay as they are.
+
+The list is there because learning alone left most of them. On a copy of
+the maintainer's index (2,652 lines, all of format 1), with the session of
+2026-12-13 replayed as the window does and one build over the logs of four
+of the zones (9 logs read in 320 s, the last of them in a second pass),
+the 18 stored kills of the Shapers of Flesh became 5 kills, 12 wipes and
+one left, and a kill of Velidreth stored as left was found. The 33 stored
+kills of the Reef Guardian and the lines of Symphony of Blades stayed as
+they were: no log still to read showed either boss in several units.
 """
 
 from __future__ import annotations
@@ -118,7 +142,24 @@ from split_retention import session_stamp
 
 INDEX_NAME = "fights.jsonl"
 BACKFILL_NAME = "fights-backfill.json"
-FORMAT = 1
+# 2: a pull asks about every unit of its boss, and its line holds 'units'
+# where that is more than the most damaged one, or another (pull_outcome, A
+# boss in several units)
+FORMAT = 2
+# The bosses in several units whose verdict format 2 turned in one pull or
+# more of the maintainer's logs (pull_outcome, A boss in several units), as
+# (zone id, name): their format 1 lines are doubtful from the start. Any
+# other boss, and these in a client in another language, is learned from a
+# line with 'units' (see the module)
+SEVERAL_UNITS = frozenset({
+    ("1548", "Shaper of Flesh"),
+    ("1344", "Reef Guardian"),
+    ("1436", "Tho'at Shard"),
+    ("1081", "Symphony of Blades"),
+    ("848", "Velidreth"),
+    ("1051", "Shade of Belanaril"),
+    ("1051", "Shade of Falarielle"),
+})
 # Named players shared with tonight's fight for "this roster"
 ROSTER_MIN = 8
 # Kills a narrower set needs before it is said
@@ -219,6 +260,8 @@ def fight_line(entry, app_version: str = "") -> dict | None:
     if boss_encounters.from_pull(pull) is not None:
         line["twins"] = {name: round(float(left), 2) if left is not None else None
                          for name, (_start, left) in (pull.get("health") or {}).items()}
+    if pull.get("units"):
+        line["units"] = int(pull["units"])
     return line
 
 
@@ -369,6 +412,17 @@ class FightIndex:
                     if line.get("outcome") == "kill" and "twins" not in line
                     and _encounter(str(line.get("zone_id") or ""), line) is not None]
 
+    def doubtful_unit_pulls(self) -> list[dict]:
+        """The lines stored before a pull asked about every unit of its
+        boss (format 1), kill or not, of the bosses known in several units
+        (SEVERAL_UNITS) and of those some line shows so, or in another
+        unit than the most damaged ('units')."""
+        with self._lock:
+            several = SEVERAL_UNITS | {_zone_boss(line) for line in self.lines.values()
+                                       if line.get("units")}
+            return [line for line in self.lines.values()
+                    if line.get("v") == 1 and _zone_boss(line) in several]
+
     def note_sought(self, line: dict, start: str) -> None:
         """Keep on a doubtful kill's *line* the start of the log it is
         sought in, unless another line took its place meanwhile: the window
@@ -449,6 +503,11 @@ def _encounter(zone_id: str, record: dict) -> boss_encounters.BossEncounter | No
     if "encounter_id" in record:
         return boss_encounters.from_key(zone_id, str(record.get("encounter_id") or ""))
     return boss_encounters.from_names(zone_id, _names(record))
+
+
+def _zone_boss(line: dict) -> tuple:
+    """A line's boss in its zone, at any difficulty."""
+    return str(line.get("zone_id") or ""), str(line.get("boss") or "")
 
 
 def _boss_key(line: dict) -> tuple:
@@ -657,21 +716,24 @@ def _size(path: Path, member: str | None) -> int:
         return 0
 
 
-def _read_twin_kills_again(index: FightIndex, logs) -> None:
-    """Note the logs that should hold the index's doubtful twin kills as
-    not read yet, so that this build, or a later one should it stop, reads
-    them as it does any new log. A fight's log is the last one begun by its
-    start. The kill keeps that log's start as ``sought_in`` until the log's
-    own line replaces it: one it does not hold (the kill's own log is gone,
-    say) is not sought there again."""
+def _read_doubtful_again(index: FightIndex, logs) -> bool:
+    """Note the logs that should hold the index's doubtful lines (twin
+    kills, and the older lines of a boss in several units) as not read
+    yet, so that this build, or a later one should it stop, reads them as
+    it does any new log; whether any was noted so. A fight's log is the
+    last one begun by its start. The line keeps that log's start as
+    ``sought_in`` until the log's own line replaces it: one it does not
+    hold (the fight's own log is gone, say) is not sought there again."""
     starts = sorted({path.name[:12] for path, _member in logs})
     sought = []
-    for line in index.doubtful_twin_kills():
+    doubtful = {line["key"]: line
+                for line in index.doubtful_twin_kills() + index.doubtful_unit_pulls()}
+    for line in doubtful.values():
         at = bisect_right(starts, session_stamp(int(float(line.get("start_s") or 0) * 1000)))
         if at and starts[at - 1] != line.get("sought_in"):
             sought.append((line, starts[at - 1]))
     if not sought:
-        return
+        return False
     found_in = {start for _line, start in sought}
     again = [(path, member) for path, member in logs if path.name[:12] in found_in]
     index.forget([source_name(*log) for log in again],
@@ -679,6 +741,7 @@ def _read_twin_kills_again(index: FightIndex, logs) -> None:
     for line, start in sought:
         index.note_sought(line, start)
     index.flush()
+    return True
 
 
 def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
@@ -687,7 +750,7 @@ def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
              cancel: threading.Event | None = None,
              live_stamp: str | None = None) -> dict:
     """Read the split logs the index has not read yet, and once more those
-    of its doubtful twin kills, through the engine (see the module):
+    of its doubtful lines, through the engine (see the module):
     {'logs': read, 'skipped': copies skipped, 'failed': logs that would not
     read, 'fights': lines added, 'left': logs still to read}. A log that
     fails (a zip member that will not decompress, a file moved away
@@ -699,15 +762,37 @@ def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
     (split_retention.latest_session_stamp), whose split the splitter may
     still be writing under its final name; it is left to the window, which
     indexes that session as it replays and follows it, and is neither read
-    nor noted. Raises review_load.ReviewCancelled on *cancel*."""
+    nor noted. A log read here can be the first to show a boss in several
+    units (see the module): the logs of that boss's older lines are then
+    read again in this same build, after the others, and so on until a
+    pass shows no further boss so. A line is sought in its log once, so
+    the passes end. Raises review_load.ReviewCancelled on *cancel*."""
+    logs = split_logs(folder)
+    _read_doubtful_again(index, logs)
+    failed: set[str] = set()  # the starts of the sessions with a log that would not read
+    result = _read_logs(logs, index, make_analyzer, app_version, progress, cancel,
+                        live_stamp, failed)
+    while _read_doubtful_again(index, logs):
+        more = _read_logs(logs, index, make_analyzer, app_version, progress, cancel,
+                          live_stamp, failed)
+        result = {key: more[key] if key == "left" else result[key] + more[key]
+                  for key in result}
+    return result
+
+
+def _read_logs(logs, index: FightIndex, make_analyzer: Callable[[], object],
+               app_version: str, progress, cancel, live_stamp, failed: set) -> dict:
+    """One pass of a backfill over *logs*: those not noted done, the live
+    session's and those of the sessions in *failed* apart, which an earlier
+    pass of this build tried; backfill's result for the pass. *failed*
+    takes the start of each session with a log that would not read."""
     import review_load
     live = f"{live_stamp}-" if live_stamp else None
-    logs = split_logs(folder)
-    _read_twin_kills_again(index, logs)
     done, copies = index.backfill_notes()
     todo = [(path, member) for path, member in logs
             if source_name(path, member) not in done
-            and not (live and path.name.startswith(live))]
+            and not (live and path.name.startswith(live))
+            and path.name[:12] not in failed]
     sizes = [_size(path, member) for path, member in todo]
     # Newest session first, and one session's logs shortest first: the old
     # splitter's re-splits of a session cut short (issue #85) share its
@@ -722,7 +807,6 @@ def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
     result = {"logs": 0, "skipped": 0, "failed": 0, "fights": 0, "left": len(todo)}
     # Read or passed over, the lines they stand for not on disk yet
     unwritten: list[tuple[str, str | None]] = []
-    failed = set()  # the starts of the sessions with a log that would not read
 
     def note_written():
         if index.flush():

@@ -5174,14 +5174,32 @@ class ESOLogAnalyzer(ListenerMixin):
     def _pull_record(self, enc: 'CombatEncounter', entry: FightHistoryEntry) -> Optional[dict]:
         """The fight's pull (pull_outcome.pull_record): its boss units with
         the players' damage on them, the group still present as it ended,
-        who was dead then, and whether it carries on the last pull."""
-        bosses = [(unit_id, enemy.name, enc.enemy_damage.get(unit_id, 0),
-                   enemy.died_at is not None and enemy.died_at >= enc.start_time)
-                  for unit_id, enemy in enc.enemies.items()
-                  if enemy.is_boss and enc.enemy_damage.get(unit_id, 0) > 0]
+        who was dead then, and whether it carries on the last pull. A boss
+        unit the players did not damage is given too when a line of the
+        fight carried it, with when each such unit ended: a boss can be
+        several units of one name (pull_outcome, A boss in several
+        units)."""
+        bosses, seen, late = [], [], set()
+        for unit_id, enemy in enc.enemies.items():
+            if not enemy.is_boss:
+                continue
+            damage = enc.enemy_damage.get(unit_id, 0)
+            # A unit added after the fight is the next pull's: a wipe's
+            # bosses come back as new units, moments after END_COMBAT
+            if enemy.added_at is not None and enemy.added_at > enc.end_time:
+                late.add(unit_id)
+            carried = unit_id in enc.boss_health.last and unit_id not in late
+            if damage <= 0 and not carried:
+                continue
+            died = enemy.died_at is not None and enemy.died_at >= enc.start_time
+            bosses.append((unit_id, enemy.name, damage, died))
+            if carried:
+                removed = enemy.removed_at
+                seen.append((unit_id, enemy.name, died, enemy.died_at if died else (
+                    removed if removed is not None and removed <= enc.end_time else None)))
         encounter = boss_encounters.from_monsters(
             entry.zone_id, (enc.enemies[unit_id].monster_id
-                            for unit_id, name, _damage, _died in bosses if name))
+                            for unit_id, name, damage, _died in bosses if name and damage > 0))
         present = [p for p in enc.players.values()
                    if (p.grouped or p.is_local)
                    and (p.left_at is None or p.left_at > enc.end_time)]
@@ -5195,7 +5213,8 @@ class ESOLogAnalyzer(ListenerMixin):
             local_dead_at_end=local is not None and local.unit_id in at_end,
             start_s=self.get_absolute_timestamp(enc.start_time),
             end_s=self.get_absolute_timestamp(enc.end_time),
-            zone=f"{self.current_zone_id}|{entry.difficulty}", encounter=encounter)
+            zone=f"{self.current_zone_id}|{entry.difficulty}", encounter=encounter,
+            left=pull_outcome.units_left(seen) | late)
         if pull_outcome.continues(self._last_pull, pull):
             pull_outcome.carry_on(self._last_pull, pull)
         return pull
