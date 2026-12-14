@@ -31,15 +31,11 @@ is 66 px, so a boss's last percent has one decimal there and is never
 written as none; '100:00' is 33 px where '88:88' is 27 and ran into the
 deaths, so a length from 100 minutes is '1h40'. Deaths of three digits take
 the space before them: the most in one of 2,652 indexed boss fights is 93.
-A kill of one twin with the other last seen alive (pull_outcome.
-killed_alone), 'Kill (Zilyesset)' in full, was most likely a wipe, so it is
-'Kill?' and not in a kill's colour: nothing on a plain 'Kill' would say that
-its hover has a doubt. A name that is cut ends in '…' and has a hover then, and
-only then. The time is the hour and the minute, also in a block that runs
-past midnight: its header has the dates and the hover has the fight's, with
-its start and end to the second. The end is the start and the length;
-the entry's ended_at is when the app built it, which in a review is when
-the log was replayed.
+A name that is cut ends in '…' and has a hover then, and only then. The time
+is the hour and the minute, also in a block that runs past midnight: its
+header has the dates and the hover has the fight's, with its start and end to
+the second. The end is the start and the length; the entry's ended_at is when
+the app built it, which in a review is when the log was replayed.
 
 Most rows are trash: 77 of 103 in five logs replayed for the issue, 36 of
 42 in an Infinite Archive run. A row without a pull record (pull_outcome,
@@ -71,7 +67,6 @@ from pull_outcome import (
     clock,
     dps_text,
     health_text,
-    killed_alone,
 )
 
 COLUMNS = ("time", "name", "result", "mark", "dead", "length", "dps")
@@ -121,12 +116,9 @@ def fight_datetime(value) -> datetime | None:
 
 def short_verdict(pull: dict | None) -> str:
     """The word and the percentage of a pull's verdict (pull_outcome.
-    outcome_text), 'Wipe 37%', 'Lost 31%', 'Kill', 'Kill?' for one twin's
-    alone; '' without a pull."""
+    outcome_text), 'Wipe 37%', 'Lost 31%', 'Kill'; '' without a pull."""
     if not pull:
         return ""
-    if killed_alone(pull):
-        return f"{WORDS['kill']}?"
     outcome = pull.get("outcome")
     word = (CUT_WORD if pull.get("cut") else "Lost" if outcome == UNSEEN
             else WORDS.get(outcome, ""))

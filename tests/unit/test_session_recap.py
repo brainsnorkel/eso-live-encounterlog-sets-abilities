@@ -158,8 +158,6 @@ class TestRecap(unittest.TestCase):
             fights.append(_fight(title, f"2026-10-31 21:0{i}:00", 100, pull,
                                  zone="Lucent Citadel", zone_id="1478"))
         self.assertIn(f"{title}: kill in 1 pull", sr.recap_text(fights[:1]))
-        fights[0].pull["health"] = {"Count Ryelaz": [100.0, 0.0], "Zilyesset": [100.0, 9.6]}
-        self.assertIn(f"{title}: kill (Count Ryelaz) in 1 pull", sr.recap_text(fights[:1]))
         self.assertIn(f"{title}: 1 pull, wipe, Zilyesset 54%", sr.recap_text(fights[1:2]))
         self.assertIn(f"{title}: 2 pulls, best Count Ryelaz 40%", sr.recap_text(fights[1:]))
 

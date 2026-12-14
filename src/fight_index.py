@@ -81,6 +81,21 @@ game's client. So a twin pull also looks for older lines under the names
 its own log gives the pair, and the names newer lines of the pair hold
 (FightIndex.kills): without that, such a client's earlier twin kills were
 all lost to the comparison.
+
+Twin kills stored before issue #382 can be wipes (pull_outcome, Known
+twins), and their lines do not say what the other twin was last seen at. A
+twin pull's line now holds both, ``twins``, and the next backfill notes the
+log of each twin kill without it as not read yet, so that it, or a later one
+should it stop, reads it like any new log, other fights and all. A kill's
+log is the last one begun by its start, by the start in the log's name,
+which the line keeps as ``sought_in`` until the log's own line replaces it:
+a kill whose log is gone stays as it is, and is not sought in the same log
+twice. In the maintainer's index that was 47 kills in 38 logs of 438, 15
+minutes, and all 47 were found: ten are no kills now, and Count Ryelaz and
+Zilyesset's 41 veteran kills, median 411k, became 31, median 457k. A line's
+deaths could have spared 27 of the logs, but not every false kill has many
+(pull_outcome's other tests). A client in another language, whose older
+lines name no twin of the list, keeps its older kills as they are.
 """
 
 from __future__ import annotations
@@ -92,12 +107,14 @@ import re
 import threading
 import zipfile
 import zlib
+from bisect import bisect_right
 from collections.abc import Callable, Iterable
 from pathlib import Path
 from statistics import median
 
 import boss_encounters
 from pull_outcome import dps_text, run_encounter
+from split_retention import session_stamp
 
 INDEX_NAME = "fights.jsonl"
 BACKFILL_NAME = "fights-backfill.json"
@@ -199,6 +216,9 @@ def fight_line(entry, app_version: str = "") -> dict | None:
     }
     if "encounter_id" in pull and boss_encounters.in_zone(line["zone_id"]):
         line["encounter_id"] = pull["encounter_id"]
+    if boss_encounters.from_pull(pull) is not None:
+        line["twins"] = {name: round(float(left), 2) if left is not None else None
+                         for name, (_start, left) in (pull.get("health") or {}).items()}
     return line
 
 
@@ -329,14 +349,39 @@ class FightIndex:
             done.add(str(name))
             if copy_mark:
                 copies.add(str(copy_mark))
-            self._done = (done, copies)
-            try:
-                tmp = self.backfill_path.with_suffix(".json.tmp")
-                tmp.write_text(json.dumps({"done": sorted(done), "copies": sorted(copies)},
-                                          ensure_ascii=False), encoding="utf-8")
-                os.replace(tmp, self.backfill_path)
-            except OSError:
-                pass  # a later run reads the log again; its lines are held already
+            self._write_notes(done, copies)
+
+    def _write_notes(self, done: set[str], copies: set[str]) -> None:
+        self._done = (done, copies)
+        try:
+            tmp = self.backfill_path.with_suffix(".json.tmp")
+            tmp.write_text(json.dumps({"done": sorted(done), "copies": sorted(copies)},
+                                      ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, self.backfill_path)
+        except OSError:
+            pass  # a later run reads the log again; its lines are held already
+
+    def doubtful_twin_kills(self) -> list[dict]:
+        """The lines of known twins' kills stored before the verdict asked
+        about both (issue #382): those without the twins' health."""
+        with self._lock:
+            return [line for line in self.lines.values()
+                    if line.get("outcome") == "kill" and "twins" not in line
+                    and _encounter(str(line.get("zone_id") or ""), line) is not None]
+
+    def note_sought(self, line: dict, start: str) -> None:
+        """Keep on a doubtful kill's *line* the start of the log it is
+        sought in, unless another line took its place meanwhile: the window
+        may have read the fight again."""
+        with self._lock:
+            if self.lines.get(line["key"]) is line:
+                self.add({**line, "sought_in": start}, flush=False)
+
+    def forget(self, names: Iterable[str], copy_marks: Iterable[str | None]) -> None:
+        """Note the logs *names*, with their copy marks, as not read yet."""
+        with self._lock:
+            done, copies = self.backfill_notes()
+            self._write_notes(done.difference(names), copies.difference(copy_marks))
 
     # ---- queries ----
 
@@ -604,36 +649,66 @@ def _copy_hash(path: Path, member: str | None, size: int) -> str | None:
     return f"{hashlib.sha1(head).hexdigest()}:{size}"
 
 
+def _size(path: Path, member: str | None) -> int:
+    from log_open import log_size
+    try:
+        return log_size(path, member)
+    except (OSError, ValueError, zipfile.BadZipFile):
+        return 0
+
+
+def _read_twin_kills_again(index: FightIndex, logs) -> None:
+    """Note the logs that should hold the index's doubtful twin kills as
+    not read yet, so that this build, or a later one should it stop, reads
+    them as it does any new log. A fight's log is the last one begun by its
+    start. The kill keeps that log's start as ``sought_in`` until the log's
+    own line replaces it: one it does not hold (the kill's own log is gone,
+    say) is not sought there again."""
+    starts = sorted({path.name[:12] for path, _member in logs})
+    sought = []
+    for line in index.doubtful_twin_kills():
+        at = bisect_right(starts, session_stamp(int(float(line.get("start_s") or 0) * 1000)))
+        if at and starts[at - 1] != line.get("sought_in"):
+            sought.append((line, starts[at - 1]))
+    if not sought:
+        return
+    found_in = {start for _line, start in sought}
+    again = [(path, member) for path, member in logs if path.name[:12] in found_in]
+    index.forget([source_name(*log) for log in again],
+                 [_copy_hash(*log, _size(*log)) for log in again])
+    for line, start in sought:
+        index.note_sought(line, start)
+    index.flush()
+
+
 def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
              app_version: str = "",
              progress: Callable[[str, int, int], None] | None = None,
              cancel: threading.Event | None = None,
              live_stamp: str | None = None) -> dict:
-    """Read the split logs the index has not read yet through the engine
-    (see the module): {'logs': read, 'skipped': copies skipped, 'failed':
-    logs that would not read, 'fights': lines added, 'left': logs still
-    to read}. A log that fails (a zip member that will not decompress, a
-    file moved away mid-read, an engine error) is counted and passed over,
-    not noted done, so the next build tries it again and the rest are
-    read. A log, or a copy passed over, is noted done only once the lines
-    it stands for are on disk. *live_stamp*: the live log's newest session
+    """Read the split logs the index has not read yet, and once more those
+    of its doubtful twin kills, through the engine (see the module):
+    {'logs': read, 'skipped': copies skipped, 'failed': logs that would not
+    read, 'fights': lines added, 'left': logs still to read}. A log that
+    fails (a zip member that will not decompress, a file moved away
+    mid-read, an engine error) is counted and passed over, not noted done,
+    so the next build tries it again and the rest are read; nor are the
+    longer logs of its session, which the next build must read after it. A
+    log, or a copy passed over, is noted done only once the lines it stands
+    for are on disk. *live_stamp*: the live log's newest session
     (split_retention.latest_session_stamp), whose split the splitter may
     still be writing under its final name; it is left to the window, which
     indexes that session as it replays and follows it, and is neither read
     nor noted. Raises review_load.ReviewCancelled on *cancel*."""
     import review_load
-    from log_open import log_size
-    done, copies = index.backfill_notes()
     live = f"{live_stamp}-" if live_stamp else None
-    todo = [(path, member) for path, member in split_logs(folder)
+    logs = split_logs(folder)
+    _read_twin_kills_again(index, logs)
+    done, copies = index.backfill_notes()
+    todo = [(path, member) for path, member in logs
             if source_name(path, member) not in done
             and not (live and path.name.startswith(live))]
-    sizes = []
-    for path, member in todo:
-        try:
-            sizes.append(log_size(path, member))
-        except (OSError, ValueError, zipfile.BadZipFile):
-            sizes.append(0)
+    sizes = [_size(path, member) for path, member in todo]
     # Newest session first, and one session's logs shortest first: the old
     # splitter's re-splits of a session cut short (issue #85) share its
     # start and hold its fights up to their end, and where two hold one
@@ -647,6 +722,7 @@ def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
     result = {"logs": 0, "skipped": 0, "failed": 0, "fights": 0, "left": len(todo)}
     # Read or passed over, the lines they stand for not on disk yet
     unwritten: list[tuple[str, str | None]] = []
+    failed = set()  # the starts of the sessions with a log that would not read
 
     def note_written():
         if index.flush():
@@ -681,6 +757,7 @@ def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
                 raise
             except Exception:  # one bad log must not stop the rest
                 result["failed"] += 1
+                failed.add(path.name[:12])
                 result["left"] -= 1
                 offset += size
                 continue
@@ -689,7 +766,8 @@ def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
                     result["fights"] += 1
             if mark is not None:
                 copies.add(mark)
-            unwritten.append((name, mark))
+            if path.name[:12] not in failed:
+                unwritten.append((name, mark))
             note_written()
             result["logs"] += 1
             result["left"] -= 1

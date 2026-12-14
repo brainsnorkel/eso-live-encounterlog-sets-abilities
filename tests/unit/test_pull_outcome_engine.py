@@ -40,9 +40,9 @@ def _healed(ts, player):
             f"1,{_PLAYER},{player},{_PLAYER}")
 
 
-def _boss_died(ts):
+def _boss_died(ts, boss=70):
     return (f"{ts},COMBAT_EVENT,DIED_XP,PHYSICAL,0,32,0,985855,217348,"
-            f"1,{_PLAYER},70,{_boss(0)}")
+            f"1,{_PLAYER},{boss},{_boss(0)}")
 
 
 def _enemy(unit_id, monster_id, name):
@@ -93,6 +93,53 @@ class TestPullFromTheEngine(unittest.TestCase):
                         self.assertEqual(fight.pull["outcome"], "left")
                         self.assertAlmostEqual(fight.pull["health_left"], 50.0, places=1)
 
+    def test_a_twin_up_again_as_the_group_dies_is_a_wipe(self):
+        """A twin that goes down while the other lives gets up again at 30%,
+        and no line takes its death back (issue #382)."""
+        twins = [_enemy(70, "121469", "Zilyesset"), _enemy(71, "121166", "Count Ryelaz")]
+        down = ['10000,BEGIN_COMBAT', _hit(11000, 1, BOSS_MAX // 2, 2000),
+                _hit(11500, 1, BOSS_MAX // 5, 1000, boss=71), _boss_died(12000)]
+        up_again = _hit(15000, 1, BOSS_MAX * 3 // 10)
+        deaths = [_died(16000, 2, BOSS_MAX * 3 // 10), _died(17000, 3, BOSS_MAX * 3 // 10)]
+        end = ['20000,END_COMBAT']
+        partner_dies = _boss_died(18000, boss=71)
+        for lines, outcome, boss, left in (
+                ([up_again, *deaths], "wipe", "Zilyesset", 30.0),
+                # The group dead before it was up again: its twin is named
+                ([_died(13000, 2, 0), _died(14000, 3, 0)], "wipe", "Count Ryelaz", 20.0),
+                ([up_again], "left", "Zilyesset", 30.0),
+                # One twin down and the other never: the group standing,
+                # and the writer dead
+                ([], "left", "Count Ryelaz", 20.0),
+                ([_died(13000, 1, 0)], "unseen", "Count Ryelaz", 20.0),
+                ([up_again, *deaths, partner_dies, _boss_died(18500)], "kill", "Zilyesset", 0.0),
+                # Its second death not seen, the group standing
+                ([up_again, partner_dies], "kill", "Zilyesset", 30.0)):
+            with self.subTest(outcome=outcome, boss=boss, left=left):
+                fight = self._run(down + lines + end, "1478", "Lucent Citadel", twins)[0]
+                self.assertEqual((fight.pull["outcome"], fight.pull["boss"]), (outcome, boss))
+                self.assertAlmostEqual(fight.pull["health_left"], left, places=1)
+                self.assertEqual(fight.boss_name, "Count Ryelaz and Zilyesset")
+
+    def test_a_twin_that_died_before_the_cut_had_died_in_the_pull(self):
+        """The log cuts the pull in two as the writer dies, and only the
+        first part holds the twin's death line."""
+        twins = [_enemy(70, "121469", "Zilyesset"), _enemy(71, "121166", "Count Ryelaz")]
+        for other_hit in (500, 5000):  # whichever took more in the second part
+            for other_dies, outcome in ((True, "kill"), (False, "left")):
+                with self.subTest(other_hit=other_hit, other_dies=other_dies):
+                    fights = self._run([
+                        '10000,BEGIN_COMBAT', _hit(11000, 1, BOSS_MAX // 2, 2000), _boss_died(12000),
+                        _hit(13000, 1, BOSS_MAX * 3 // 10), _hit(13500, 1, BOSS_MAX // 5, 1000, boss=71),
+                        _died(14000, 1, BOSS_MAX * 3 // 10), '20000,END_COMBAT', _healed(25000, 1),
+                        '30000,BEGIN_COMBAT', _hit(31000, 1, BOSS_MAX * 3 // 10),
+                        _hit(32000, 1, BOSS_MAX // 5, other_hit, boss=71),
+                        *([_boss_died(33000, boss=71)] if other_dies else []),
+                        '40000,END_COMBAT'], "1478", "Lucent Citadel", twins)
+                    self.assertEqual([f.pull["outcome"] for f in fights], ["unseen", outcome])
+                    self.assertEqual([f.pull["continues"] for f in fights], [False, True])
+                    self.assertIn("Zilyesset", fights[1].pull["twins_died"])
+
     def test_one_twin_identifies_the_pair_without_inventing_partner_health(self):
         for member, partner in ((("121166", "Count Ryelaz"), ("121469", "Zilyesset")),
                                 (("121469", "Zilyesset"), ("121166", "Count Ryelaz"))):
@@ -106,14 +153,19 @@ class TestPullFromTheEngine(unittest.TestCase):
                     lines += [_died(13000, 2), _died(14000, 3), '20000,END_COMBAT']
                     fight = self._run(lines, "1478", "Lucent Citadel", bosses)[0]
                     self.assertEqual(fight.boss_name, "Count Ryelaz and Zilyesset")
-                    self.assertEqual(fight.pull["bosses"], [member[1]])
-                    self.assertEqual(set(fight.pull["health"]), {member[1]})
+                    # The partner only when it was hit, however little (#382)
+                    seen = [member[1], partner[1]] if partner_hit else [member[1]]
+                    self.assertEqual(fight.pull["bosses"], seen)
+                    self.assertEqual(list(fight.pull["health"]), seen)
                     self.assertEqual(fight.pull["outcome"], "wipe")
                     # The same log without a recognized ID has identical combat facts.
                     plain = self._run(lines, "1478", "Lucent Citadel",
                                       [line.replace(member[0], "999999") for line in bosses])[0]
-                    self.assertEqual({k: v for k, v in fight.pull.items() if k != "encounter_id"},
-                                     {k: v for k, v in plain.pull.items() if k != "encounter_id"})
+                    own = ("encounter_id", "bosses", "health", "twins_died")
+                    self.assertEqual({k: v for k, v in fight.pull.items() if k not in own},
+                                     {k: v for k, v in plain.pull.items() if k not in own})
+                    self.assertEqual(plain.pull["bosses"], [member[1]])
+                    self.assertEqual(set(plain.pull["health"]), {member[1]})
                     self.assertEqual(plain.pull["encounter_id"], "")
                     for field in ("group_dps", "group_boss_dps", "duration_s", "time_dead"):
                         self.assertEqual(getattr(fight, field), getattr(plain, field))

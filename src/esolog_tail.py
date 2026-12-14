@@ -5196,8 +5196,8 @@ class ESOLogAnalyzer(ListenerMixin):
             start_s=self.get_absolute_timestamp(enc.start_time),
             end_s=self.get_absolute_timestamp(enc.end_time),
             zone=f"{self.current_zone_id}|{entry.difficulty}", encounter=encounter)
-        if pull is not None:
-            pull["continues"] = pull_outcome.continues(self._last_pull, pull)
+        if pull_outcome.continues(self._last_pull, pull):
+            pull_outcome.carry_on(self._last_pull, pull)
         return pull
 
 
