@@ -605,8 +605,8 @@ class TestAbout(unittest.TestCase):
 
     @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
     def test_the_addons_authors_are_credited(self):
-        from gui.about import about_html
-        page = about_html("1.0")
+        from gui.about import credits_html
+        page = credits_html()
         self.assertIn("by m00nyONE and seadotarley", page)
         self.assertIn("href='https://github.com/m00nyONE/LibCustomIcons'", page)
         readme = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding="utf-8")

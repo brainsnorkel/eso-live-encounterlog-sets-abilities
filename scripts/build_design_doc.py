@@ -236,6 +236,7 @@ TOPICS = [
     ("The fight's tabs: Fight, Deaths, Events, DPS graph, Healing and Instance", [
         "src/gui/fight_tabs.py",
         "src/gui/main_window.py:MainWindow._show_fight",
+        "src/gui/summary_render.py",
         "src/gui/fight_deaths_render.py",
         "src/gui/instance_render.py",
     ]),
@@ -304,6 +305,7 @@ TOPICS = [
         "src/update_check.py",
         "src/gui/update_poller.py",
         "src/gui/update_popup.py",
+        "src/gui/about.py",
     ]),
     ("Recent changes: the app's own change history", [
         "src/change_history.py",

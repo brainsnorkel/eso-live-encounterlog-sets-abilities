@@ -102,7 +102,7 @@ from session_recap import (
     recap_text,
 )
 import split_retention
-from update_check import CHANNEL_CHOICES, add_skipped, format_release_date, normalize_channel
+from update_check import add_skipped, format_release_date, normalize_channel
 from version import __version__
 
 # The fight pane's least height, in pixels (see _build_ui, #206)
@@ -1787,9 +1787,13 @@ class MainWindow(QMainWindow):
         """The button: on Windows the download, and the installer as soon
         once downloaded (one click, the maintainer's choice of 2026-10-26);
         elsewhere the release page."""
-        info = self._update
-        if info is None:
-            return
+        if self._update is not None:
+            self._start_update(self._update)
+
+    def _start_update(self, info):
+        """Download and install *info*, or open its page: from the button, or
+        from About (issue #450), whose release may be one no button offers
+        (skipped, or found with the checks off)."""
         if not HAS_INSTALLER:
             QDesktopServices.openUrl(QUrl(info.page_url))
             return
@@ -1798,8 +1802,9 @@ class MainWindow(QMainWindow):
                 "Still finishing the last update check or download; "
                 "try again in a moment", 5000)
             return
-        self.update_button.setText(f"Downloading {info.version}…")
-        self.update_button.setEnabled(False)
+        if self._update is not None and self._update.version == info.version:
+            self.update_button.setText(f"Downloading {info.version}…")
+            self.update_button.setEnabled(False)
 
     @Slot(str)
     def _on_update_ready(self, installer_path):
@@ -1841,8 +1846,10 @@ class MainWindow(QMainWindow):
                         add_skipped(self.config.get("update.skip_version"), version))
         self.config.save()
         self.update_poller.skips_changed()
+        if self.update_poller.state().downloading == version:
+            # Also one that no button offers, started from About (issue #450)
+            self.update_poller.give_up_download()
         if self._update is not None and self._update.version == version:
-            self.update_poller.give_up_download()  # skipped while it downloads
             self._on_update_gone()
 
     # ---- freshness ----
@@ -3379,16 +3386,15 @@ class MainWindow(QMainWindow):
             self.request_archive.emit()
 
     def _show_about(self):
-        """Version, project link, and credits (ESO-Hub links, ZeniMax icons)."""
-        from gui.about import show_about
-        channel = self._update_channel()
-        if channel is None:
-            updates = "Updates: not checked (turned off in Settings)"
-        else:
-            name, offers = {key: (name, offers)
-                            for key, name, offers in CHANNEL_CHOICES}[channel]
-            updates = f"Update channel: {name} ({offers})"
-        show_about(self, __version__, updates)
+        """The version and whether a newer one exists, help and credits, and
+        then what the user chose there (gui/about.py)."""
+        from gui.about import TO_SETTINGS, show_about
+        after = show_about(self, __version__, self.update_poller, HAS_INSTALLER,
+                           self._dark, self._skip_update)
+        if after == TO_SETTINGS:
+            self._open_settings(open_page="General")
+        elif after is not None:
+            self._start_update(after)
 
     # ---- the trial score banner (banner_capture, issue #167) ----
 
@@ -3612,14 +3618,18 @@ class MainWindow(QMainWindow):
             if kept is not None and not kept.folder.exists():
                 self._banner_settled(BannerTarget.from_entry(entry))
 
-    def _open_settings(self):
+    def _open_settings(self, _checked=False, open_page=None):
+        """Settings, on *open_page* (About's link to the update channel) or
+        the page it was last left on. The toolbar's action sends whether it
+        is checked first."""
         # An addon installed or updated since: the pages follow it here,
         # whether or not a setting is saved
         self._read_player_icons()
         self._follow_player_icons()
         dialog = SettingsDialog(self.config, self, history_status=self.history_status(),
                                 on_build_history=self.start_backfill,
-                                live_log=self._known_log(search=False))
+                                live_log=self._known_log(search=False),
+                                open_page=open_page)
         updates_before = self._update_settings_key()
         engine_before = engine_settings(self.config)
         pen_crit_before = repr(self.config.get("pen_crit") or {})
