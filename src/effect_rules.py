@@ -107,6 +107,14 @@ enough (14.2). The share of damage itself was not taken for the row: it cannot
 be seen on the strip, where a bar's length is time, and it stands on the Pen
 and crit tab for each player.
 
+A boss hit only briefly keeps its short time, and does not fall back on the
+fight. Of 2,718 fights in which a boss was hit, 42 had 5 s or less of it, 39 of
+them fights of under 22 s in which the boss came late or was soon gone. Over
+the whole fight Major Breach would read lower in 24 of the 42 and higher in
+none, the taunt lower in 8 and higher in 2, by 3 points. In the fights with
+several bosses, none of the 23 hit for 5 s or less had the taunt for less of
+that time than of its whole time there.
+
 Dead units: the game does not always write FADED for an effect on a unit
 that dies or is removed. 124 of the 376 fights ended with a span still
 open on a dead or removed mob, and such a span runs into every later fight

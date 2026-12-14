@@ -4739,8 +4739,11 @@ class ESOLogAnalyzer(ListenerMixin):
 
         # The buff/debuff timeline (None when none of its effects was up)
         if self.track_buff_timeline and not again:
+            # A taunt on an add is not the boss's, in a fight with one
+            bosses = ({uid for uid, enemy in enc.enemies.items() if enemy.is_hostile and enemy.is_boss}
+                      if any(info[0] == "boss" for info in enc.fight_units().values()) else None)
             entry.buff_timeline = self.buff_timeline_recorder.snapshot_fight(
-                enc.start_time, enc.end_time, self._resolve_timeline_name)
+                enc.start_time, enc.end_time, self._resolve_timeline_name, bosses)
             # Not before the end: this fight's intervals are needed once more
             # if it turns out to carry on (see COMBAT_RESUME_MS)
             self.buff_timeline_recorder.prune_before(enc.start_time)

@@ -537,6 +537,21 @@ class TestFightFields(unittest.TestCase):
         self.assertEqual([(c["name"], c["pct"]) for c in breach["casters"]], [("1", 80), ("2", 0)])
         self.assertEqual(players["1"]["buffs"][0]["uptime_pct"], 50)
 
+    def test_the_casters_stand_in_the_order_of_their_figures(self):
+        """The most of the time that counts first, not of the whole fight;
+        two who gave none of it by the whole fight."""
+        tracker = pen_crit.new_tracker()
+        for caster, start, end in (("1", 20000, 58000), ("2", 10000, 19000), ("3", 30000, 35000), ("4", 30000, 45000)):
+            tracker.record("GAINED", "61743", "70", 1, start, "boss", source_id=caster)
+            tracker.record("FADED", "61743", "70", 1, end, "boss", source_id=caster)
+        units = {"1": ("self", None, None), "70": ("boss", None, None)}
+        buckets = {"70": dict.fromkeys(range(10, 21), 100)}
+        entry, _players = pen_crit.fight_fields(
+            tracker, 10000, 60000, units, buckets, {"1": buckets}, lambda u: u, lambda u: {},
+            zone="instanced", set_table=SETS)
+        self.assertEqual([(c["name"], c["pct"]) for c in entry["debuffs"][0]["casters"]],
+                         [("2", 82), ("1", 9), ("4", 0), ("3", 0)])
+
     def test_a_trash_fight_measures_every_hostile_hit(self):
         tracker = pen_crit.new_tracker()
         tracker.record("GAINED", "61742", "80", 1, 10000, "enemy", source_id="1")

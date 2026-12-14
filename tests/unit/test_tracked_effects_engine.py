@@ -175,6 +175,20 @@ class TestTrackedEffectsInTheEngine(unittest.TestCase):
         # The copied text has the same figure
         self.assertEqual(fight.buff_summary, "OB:56% Everyone:60%")
 
+    def test_the_strips_taunt_row_is_the_bosses_alone(self):
+        """Issue #422: the built-in row says 'boss', so a taunt on an add
+        counts only in a fight without one."""
+        taunts = [_effect(12000, 'GAINED', TAUNT, _player(1), _unit(70)),
+                  _effect(14000, 'FADED', TAUNT, _player(1), _unit(70)),
+                  _hit_unit(15000, 1, 71),
+                  _effect(16000, 'GAINED', TAUNT, _player(1), _unit(71, 50000))]
+        fight = _run(_boss_fight(*taunts)).fight_history.fights[0]
+        self.assertEqual([(iv["start_ms"], iv["end_ms"]) for iv in fight.buff_timeline["effects"]["Taunt"]],
+                         [(2000, 4000)])
+        fight = _run(FIGHT_START + taunts[2:] + ['30000,END_COMBAT']).fight_history.fights[0]
+        self.assertEqual([(iv["start_ms"], iv["end_ms"]) for iv in fight.buff_timeline["effects"]["Taunt"]],
+                         [(6000, 20000)])
+
     def test_a_fight_without_a_boss_has_no_such_time(self):
         analyzer = _run(FIGHT_START + [_hit_unit(11000, 1, 71), '30000,END_COMBAT'])
         self.assertEqual(analyzer.fight_history.fights[0].boss_hit_window, [])
@@ -220,7 +234,8 @@ class TestTrackedEffectsInTheEngine(unittest.TestCase):
     def test_the_effects_on_a_dead_player_and_a_dead_mob(self):
         """Player 2 dies with two copies of Major Courage on them, and the
         game writes a FADED for one alone: the other ends with it. A taunt
-        on a mob that dies without a FADED ends on the strip at the death."""
+        on a mob that dies without a FADED ends on the strip at the death (in a
+        fight without a boss, where the strip draws a mob's)."""
         analyzer = _run(FIGHT_START + [
             _hit_unit(11000, 1, 71),
             _effect(12000, 'GAINED', COURAGE, _player(1), _player(2)),
@@ -229,7 +244,8 @@ class TestTrackedEffectsInTheEngine(unittest.TestCase):
             _effect(15000, 'FADED', COURAGE, _unit(90, 45478), _player(2)),
             _effect(16000, 'GAINED', TAUNT, _player(1), _unit(71, MOB_HEALTH)),
             _died(20000, 71),
-        ] + FIGHT_END)
+            '30000,END_COMBAT',
+        ])
         fight = analyzer.fight_history.fights[0]
         self.assertEqual(_items(fight)["Everyone"]["uptime_pct"], 15.0)
         self.assertEqual([(iv["start_ms"], iv["end_ms"])

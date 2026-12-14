@@ -81,6 +81,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QRegion
 from PySide6.QtWidgets import QFrame, QLabel, QToolTip, QVBoxLayout, QWidget
 
+from buff_timeline import BOSS_EFFECTS
 from effect_rules import DOTS_CAP, clip_spans
 from gui.death_render import events_from_href, events_href
 from effect_summary import matrix, summarise
@@ -168,7 +169,7 @@ LABEL_WIDTH = 120
 # group, self, pets, boss or enemies (effect_rules scopes); the built-in
 # rows are group buffs except the two that sit on the boss
 SCOPE_WIDTH = 46
-BUILTIN_SCOPES = {"Major Vulnerability": "boss", "Taunt": "boss"}
+BUILTIN_SCOPES = dict.fromkeys(BOSS_EFFECTS, "boss")
 MARGIN = 4
 
 # Buffs above, debuffs below (issue #26): a row is a debuff when its scope
@@ -330,7 +331,10 @@ class TimelineStrip(QWidget):
         receivers the hover and the click pop-up name.
         window: the time the group was hitting a boss (the entry's
         boss_hit_window), which a built-in row on the boss is measured over
-        as its rules are; None or [] for a fight without a boss."""
+        as its rules are; None or [] for a fight without a boss. A built-in
+        boss row with a rule of its name measured for each boss, as the
+        default Taunt is, has that rule's figures, so the row and the copied
+        text say the same."""
         self._names = names or NO_MASK
         self._window = [[int(start), int(end)] for start, end in window or ()]
         self._given = {str(caster): list(ids) for caster, ids in (given or {}).items() if ids}
@@ -343,6 +347,8 @@ class TimelineStrip(QWidget):
         self._row_info = {}
         if valid:
             duration = timeline["duration_ms"]
+            each = {item.get("name"): item for item in tracked or ()
+                    if item.get("kind") == "each" and "fight_pct" in item}
             for effect in self._rows:
                 intervals = timeline["effects"][effect]
                 receivers = {iv.get("target") for iv in intervals}
@@ -356,6 +362,9 @@ class TimelineStrip(QWidget):
                     # As a rule's item has them (effect_rules.snapshot)
                     info["fight_pct"] = info["uptime_pct"]
                     info["uptime_pct"] = self._counted_pct(intervals)
+                    if effect in each:
+                        info.update(uptime_pct=round(each[effect]["uptime_pct"]),
+                                    fight_pct=round(each[effect]["fight_pct"]), each=True)
             for index, item in enumerate(tracked or []):
                 name = item.get("name")
                 # A shown item (seen, or expected in this group size, issue
@@ -391,7 +400,7 @@ class TimelineStrip(QWidget):
                     "zero_level": item.get("kind") == "dots",
                 }
                 if self._window and "fight_pct" in item:
-                    self._row_info[name]["fight_pct"] = fight_pct
+                    self._row_info[name].update(fight_pct=fight_pct, each=name in each)
         buffs = [r for r in self._rows if self._row_info[r].get("scope") not in DEBUFF_SCOPES]
         debuffs = [r for r in self._rows if self._row_info[r].get("scope") in DEBUFF_SCOPES]
         # The Armour row, last of all: the target's armour less the group's
@@ -727,22 +736,30 @@ class TimelineStrip(QWidget):
         duration = self._timeline["duration_ms"]
         stacks = bool(info.get("stacks_max"))
         # A boss row: over the time the group was hitting a boss, unless
-        # that is the fight but for less than a second
+        # that is the fight
         window = self._window if "fight_pct" in info else None
         counted_ms = sum(end - start for start, end in window or ())
-        if duration - counted_ms < 1000:
+        if counted_ms >= duration:
             window = None
         summary = summarise(intervals, duration, stacks=stacks, window=window)
         scope = info.get("scope", "")
         head = [f"<b>{escape(self._full_label(effect, info))}</b>"
                 + (f" ({escape(scope)})" if scope else "")]
-        if window:
+        if info.get("each") and summary["uptime_pct"] != info["uptime_pct"]:
+            # The row's figure is the mean over the bosses, each over its own
+            # time, which the casters and receivers below are not read over
+            head.append(f"Each boss over the time the group was hitting it, averaged: {info['uptime_pct']}%")
+            head.append(f"On any boss, as in the tables below: {summary['uptime_pct']}% of "
+                        + (f"the {_fmt_tick(counted_ms)} the group was hitting one" if window
+                           else _fmt_tick(duration)))
+        elif window:
             head.append(f"Up {summary['uptime_pct']}% of the {_fmt_tick(counted_ms)} the group was "
                         f"hitting the boss" + (", on any unit" if len(summary["targets"]) > 1 else ""))
-            head.append(f"{uptime_pct(intervals, duration)}% of the whole {_fmt_tick(duration)}; "
-                        f"the faded time does not count")
         else:
             head.append(f"Up {summary['uptime_pct']}% of {_fmt_tick(duration)} on any unit")
+        if window:
+            head.append(f"{uptime_pct(intervals, duration)}% of the whole {_fmt_tick(duration)}; "
+                        f"the faded time does not count")
         if info.get("sparse"):
             receivers = len(summary["targets"])
             head.append(f"<i>Hatched: reached only {receivers} "

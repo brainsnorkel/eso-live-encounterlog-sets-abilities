@@ -804,8 +804,55 @@ class TestTrackedRows(unittest.TestCase):
         self.assertIn("<td>@dd</td><td align=right>&nbsp;0%</td>", html)
         self.assertIn("Up 33% of 1m on any unit", self.strip.summary_html("Major Force"))
         # A boss hit from the pull to the end: the two are one
-        self._boss_strip(dict(self.BREACH, fight_pct=83.3), window=[[0, 59_900]])
+        self._boss_strip(dict(self.BREACH, fight_pct=83.3), window=[[0, 60_000]])
         self.assertIn("Up 58% of 1m on any unit", self.strip.summary_html("Breach"))
+        # However little is left out, the row's label leaves it out too
+        self._boss_strip(window=[[900, 60_000]])
+        html = self.strip.summary_html("Breach")
+        self.assertIn("the group was hitting the boss", html)
+        self.assertIn("58% of the whole 1m; the faded time does not count", html)
+
+    # The boss rule measured for each boss: one held all the time it was hit,
+    # the other never
+    TAUNT = {"name": "Taunt", "kind": "each", "scope": "boss", "units": "boss", "text": "Taunt:50%",
+             "uptime_pct": 50.0, "fight_pct": 48.0, "max_stacks": 1, "seen": True, "expected": True,
+             "shown": True, "intervals": [
+                 {"start_ms": 0, "end_ms": 60_000, "stacks": 1, "source": "@tank", "target": "Boss"}]}
+
+    def test_the_built_in_taunt_row_has_the_rules_figure_for_each_boss(self):
+        """Issue #422: the row and the copied text say the same."""
+        timeline = _sample_timeline()
+        timeline["effects"]["Taunt"] = self.TAUNT["intervals"]
+        self.strip.set_timeline(timeline, [self.TAUNT], window=self.WINDOW)
+        info = self.strip._row_info["Taunt"]
+        self.assertEqual((info["uptime_pct"], info["fight_pct"]), (50, 48))
+        self.assertEqual(self.strip._rows.count("Taunt"), 1)
+        # A rule over any boss, none, or a fight from before: the row's own
+        for tracked in ([dict(self.TAUNT, kind="uptime")], [], None,
+                        [{k: v for k, v in self.TAUNT.items() if k != "fight_pct"}]):
+            self.strip.set_timeline(timeline, tracked, window=self.WINDOW)
+            self.assertEqual(self.strip._row_info["Taunt"]["uptime_pct"], 100)
+
+    def test_the_summary_of_a_row_measured_for_each_boss_says_what_its_figure_is(self):
+        timeline = _sample_timeline()
+        timeline["effects"]["Taunt"] = self.TAUNT["intervals"]
+        renamed = dict(self.TAUNT, name="Held", text="Held:50%")
+        self.strip.set_timeline(timeline, [self.TAUNT, renamed], window=self.WINDOW)
+        for row in ("Taunt", "Held"):
+            html = self.strip.summary_html(row)
+            self.assertIn("Each boss over the time the group was hitting it, averaged: 50%", html)
+            self.assertIn("On any boss, as in the tables below: 100% of the 30s the group was hitting one", html)
+            self.assertIn("100% of the whole 1m; the faded time does not count", html)
+        # The bosses' times together are the whole fight
+        self.strip.set_timeline(timeline, [self.TAUNT], window=[[0, 60_000]])
+        html = self.strip.summary_html("Taunt")
+        self.assertIn("averaged: 50%", html)
+        self.assertIn("On any boss, as in the tables below: 100% of 1m", html)
+        # One boss: the figure is the same either way, and said once
+        self.strip.set_timeline(timeline, [dict(self.TAUNT, uptime_pct=100.0)], window=self.WINDOW)
+        html = self.strip.summary_html("Taunt")
+        self.assertIn("Up 100% of the 30s the group was hitting the boss", html)
+        self.assertNotIn("averaged", html)
 
     def test_an_effect_up_only_while_the_boss_was_away_is_not_missing(self):
         away = dict(self.BREACH, text="Breach:0%", uptime_pct=0.0, fight_pct=8.3,

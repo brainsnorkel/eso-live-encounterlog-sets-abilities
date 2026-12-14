@@ -708,6 +708,17 @@ class TestTheTimeTheGroupHitTheBoss(unittest.TestCase):
         # 15 of the 45 s to its death, and 20 of the 30 s since it came
         self.assertEqual((taunt["text"], taunt["uptime_pct"], taunt["fight_pct"]), ("Taunt:88%", 87.5, 50.0))
 
+    def test_a_boss_hit_only_briefly_is_measured_over_that_time(self):
+        """However short: a boss is mostly hit for two seconds because it
+        was there for two, and the module's docstring has the count."""
+        t = _tracker("Taunt = 38254 on boss each\nBreach = 61743 on boss\n")
+        t.record("GAINED", "38254", "70", "1", 2000, "boss")
+        t.record("GAINED", "61743", "70", "1", 0, "boss")
+        t.record("FADED", "61743", "70", "1", 1500, "boss")
+        [taunt, breach] = t.snapshot(0, 60000, units={"70": ("boss", None, None)}, hits={"70": self._hits((1, 2))})
+        self.assertEqual((taunt["uptime_pct"], taunt["fight_pct"]), (50.0, 96.7))
+        self.assertEqual((breach["uptime_pct"], breach["fight_pct"]), (25.0, 2.5))
+
     def test_a_boss_held_but_never_hit_is_measured_over_its_time_there(self):
         t = _tracker("Taunt = 38254 on boss each\n")
         t.record("GAINED", "38254", "70", "1", 0, "boss")

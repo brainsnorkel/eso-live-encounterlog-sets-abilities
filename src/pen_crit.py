@@ -879,9 +879,12 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
                for s, e in boss_hit_window(units, group_target_buckets, start_ms, end_ms)] or [(start_ms, end_ms)]
     counted_ms = sum(e - s for s, e in counted)
 
+    def counted_up(spans: Iterable[tuple]) -> int:
+        """How many ms of that time *spans* cover between them."""
+        return _union_ms(clip_spans([(s[0], s[1]) for s in spans], counted))
+
     def counted_pct(spans: Iterable[tuple]) -> int:
-        """How much of that time *spans* cover between them."""
-        return _pct(_union_ms(clip_spans([(s[0], s[1]) for s in spans], counted)), counted_ms)
+        return _pct(counted_up(spans), counted_ms)
 
     def target_of(span: tuple) -> str:
         """Whose span it is: a player's record, or an enemy's unit id."""
@@ -938,7 +941,9 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
             perm_crit[target] = perm_crit.get(target, 0.0) + crit
         casters = [{"name": name_of(t), "pct": 100, "via": TRIAL_DUMMY_VIA, "value": pen or None}
                    for t in permanent_on]
-        for caster, own in sorted(by_caster(spans).items(), key=lambda kv: -_union_ms((s[0], s[1]) for s in kv[1])):
+        # In the order of their figures, those with none by the whole fight
+        for caster, own in sorted(by_caster(spans).items(), key=lambda kv: (
+                -counted_up(kv[1]), -_union_ms((s[0], s[1]) for s in kv[1]))):
             source, via, value = cast_from(own, name)
             if name == "Crusher" and value:
                 crusher_value[caster] = value
