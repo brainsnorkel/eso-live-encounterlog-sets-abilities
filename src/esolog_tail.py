@@ -2674,7 +2674,9 @@ class ESOLogAnalyzer(ListenerMixin):
         A fight is open from its BEGIN_COMBAT until it is finalized. Combat
         events and casts between fights set in_combat too, so that flag
         alone would list a fight that ended a second time, or the group
-        buffing up before a pull."""
+        buffing up before a pull. For the same reason a fight already under
+        way as logging began, with no BEGIN_COMBAT, is not listed here: it
+        is at its END_COMBAT, and lost if the log stops before that."""
         enc = self.current_encounter
         if not self._fighting or enc is None or enc.finalized or enc.located is None:
             return

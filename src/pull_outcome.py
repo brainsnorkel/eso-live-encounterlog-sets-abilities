@@ -107,15 +107,22 @@ A log that stops mid-fight (issue #460): a fight with no END_COMBAT is
 listed as it stood at the log's last line (the engine's _close_open_fight).
 Nothing shows how it ended, so Left and Lost sight, which both say the
 logging player's combat ended, are not said of it: it reads Logging stopped.
-The two verdicts a line can still prove stand:
+Two verdicts stand:
 
-- Wipe, with half the group dead at that line, as for any fight.
+- Wipe, with half the group dead at that line, as for any fight. Here it is
+  a likelihood and no proof, since a group can get up from it and win: in
+  56 split logs (the review of pull request #467) 22 of 185 kills had half
+  the group dead for 1 s or more, and of all the time spent so, a sixth
+  was in kills and the rest in wipes.
 - Kill, by the boss's death line, its 0 health or the run's END_TRIAL. The
-  two kills read from health alone (LOW_HEALTH_KILL_PCT,
-  NEAR_ZERO_KILL_PCT) are not asked: they rest on combat having ended with
-  the boss that low, and here it had not. With the boss dead and another
-  of the pull's bosses still up, the pull is that one's and no kill, since
-  the combat that went on was with it (_boss_still_up).
+  kills read without one, from health alone (LOW_HEALTH_KILL_PCT,
+  NEAR_ZERO_KILL_PCT) or of a known twin that died out of sight
+  (twin_alive), are not asked: they rest on combat having ended, and here
+  it had not. Four real twin pulls cut with one twin dead and Zilyesset up
+  again at 20 to 30% read as kills under that last one; all four were
+  wipes. With the boss dead and another of the pull's bosses still up, at
+  whatever health, the pull is that one's and no kill, since the combat
+  that went on was with it (_boss_still_up).
 
 In the maintainer's 438 split logs 15 fights stop so, 7 of them pulls, each
 in a copy, cut short, of a longer log that holds the fight whole. One reads
@@ -697,23 +704,26 @@ class TimeDead:
 
 
 def twins_up(pull: dict) -> list:
-    """The known twins last seen over LOW_HEALTH_KILL_PCT, the one that
-    took more damage first; [] for a pull of any other boss."""
+    """The known twins last seen over LOW_HEALTH_KILL_PCT, or with any
+    health where the log stopped in combat, the one that took more damage
+    first; [] for a pull of any other boss."""
     if boss_encounters.from_pull(pull) is None:
         return []
+    floor = 0 if pull.get("log_stopped") else LOW_HEALTH_KILL_PCT
     return [name for name, (_start, left) in pull["health"].items()
-            if left is not None and left > LOW_HEALTH_KILL_PCT]
+            if left is not None and left > floor]
 
 
 def twin_alive(pull: dict, half_dead: bool) -> bool:
     """Whether one of the known twins lived as the pull ended: last seen
     up, unless it can only have died out of sight (see the module), up again
     after a death line with the other down, and the logging player and most
-    of the group standing."""
+    of the group standing. With the log stopped in combat none died so."""
     up = twins_up(pull)
     if not up:
         return False
-    return bool(half_dead or pull.get("local_dead_at_end") or len(up) == len(pull["health"])
+    return bool(half_dead or pull.get("log_stopped") or pull.get("local_dead_at_end")
+                or len(up) == len(pull["health"])
                 or set(up) - set(pull["twins_died"]))
 
 
@@ -871,20 +881,26 @@ def pull_record(bosses, health: BossHealth, trial_done: bool, players: int,
         return record
     _several_units(record, bosses, health, main_id, set(left))
     if log_stopped:
-        _boss_still_up(record)
+        _boss_still_up(record, bosses, health, set(left))
     return judged(record)
 
 
-def _boss_still_up(record: dict) -> None:
+def _boss_still_up(record: dict, bosses, health: BossHealth, left: set) -> None:
     """The log stopped in combat (see the module) with *record*'s boss dead
-    and another of the pull's bosses up, last seen over
-    LOW_HEALTH_KILL_PCT: the fight goes on with that one, so it is the
-    pull's boss, and the pull no kill."""
+    and a unit of another of the pull's bosses up, with no death line and
+    any health at its last line: the fight goes on with that unit, the
+    most damaged such one, so it is the pull's boss, and the pull no kill.
+    A known twin up again after its death line is twin_alive's."""
     if not record["boss_died"]:
         return
-    for name, (start, left) in record["health"].items():
-        if name != record["boss"] and left is not None and left > LOW_HEALTH_KILL_PCT:
-            record.update(boss=name, health_start=start, health_left=left, boss_died=False)
+    for unit_id, name, _damage, died in sorted(bosses, key=lambda b: -b[2]):
+        state = health.last_of(unit_id)
+        if (name != record["boss"] and name in record["health"] and not died
+                and unit_id not in left and state is not None and state[0] > 0):
+            reading = [pct(health.first_of(unit_id)), pct(state)]
+            record["health"][name] = reading
+            record.update(boss=name, health_start=reading[0], health_left=reading[1],
+                          boss_died=False)
             for key in ("units", "units_up", "units_health"):  # the dead boss's
                 record.pop(key, None)
             return

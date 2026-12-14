@@ -106,6 +106,16 @@ class TestEndLog(unittest.TestCase):
         self.assertEqual(fight_events(engine), ['fight_completed', 'fight_updated'])
 
 
+    def test_logging_turned_off_and_on_within_a_fight(self):
+        """The new session opens mid-fight, with no BEGIN_COMBAT: its part
+        carries the pull on, and the first reads Cut."""
+        second = [f'5,BEGIN_LOG,{EPOCH + 60000},15,"NA Megaserver","en","eso.live.12.1"', *BASE[1:]]
+        engine = Engine().feed([*OPEN_BOSS, END_LOG, *second,
+                                hit(5000, 2, 10000, boss(660000)),
+                                hit(8000, 2, 260000, boss(400000)), '9000,END_COMBAT'])
+        self.assertEqual([outcome(entry) for entry in engine.fights], ['Cut 67%', 'Left 40%'])
+
+
 class TestNotListed(unittest.TestCase):
     """What is no fight still going stays off the list."""
 

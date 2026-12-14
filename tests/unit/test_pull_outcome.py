@@ -152,6 +152,43 @@ class TestLogStopped(unittest.TestCase):
         self.assertEqual((ended["outcome"], ended["boss"]), (po.KILL, "Lylanar"))
         self.assertNotIn("log_stopped", ended)
 
+    def test_a_second_boss_all_but_dead_is_still_up(self):
+        pull = self._two_bosses(15, log_stopped=True)
+        self.assertEqual(po.outcome_text(pull, "Lylanar"), "Logging stopped, Turlassil 1.5%")
+
+    def test_a_second_boss_in_several_units_is_up_with_one_of_them(self):
+        health = po.BossHealth()
+        for unit_id, last in (("1", 0), ("2", 0), ("3", 500), ("4", 700)):
+            health.note(unit_id, "1000/1000")
+            health.note(unit_id, f"{last}/1000")
+        bosses = [("1", "Lylanar", 900, True), ("2", "Turlassil", 600, True),
+                  ("3", "Turlassil", 300, False), ("4", "Turlassil", 0, False)]
+        pull = po.pull_record(bosses, health, False, 12, [], False, log_stopped=True)
+        self.assertEqual((pull["outcome"], pull["boss"], pull["health_left"]),
+                         (po.STOPPED, "Turlassil", 50.0))
+        # Those that left the fight are not up
+        pull = po.pull_record(bosses, health, False, 12, [], False, log_stopped=True,
+                              left={"3", "4"})
+        self.assertEqual(pull["outcome"], po.KILL)
+
+    def test_a_twin_up_again_is_no_kill_whichever_took_more(self):
+        """Its death line stands, and combat was still on: no twin died
+        out of sight. Over combat that ended, one had (TestTwins)."""
+        for main, other, left in ((28.0, 0.0, 28), (0.0, 28.0, 28), (1.5, 0.0, 1.5)):
+            with self.subTest(main=main, other=other):
+                pull = po.judged(_twins(main, other, 1, 13, log_stopped=True))
+                up = "Zilyesset" if main else "Count Ryelaz"
+                self.assertEqual((pull["outcome"], pull["boss"], pull["health_left"]),
+                                 (po.STOPPED, up, left))
+        self.assertEqual(po.judged(_twins(0.0, 0.0, 1, 13, log_stopped=True))["outcome"], po.KILL)
+
+    def test_a_twin_up_again_across_a_cut_pull_is_no_kill(self):
+        first = po.judged(_twins(40.0, 0.0, 1, 13, local_dead_at_end=True))
+        second = po.judged(_twins(28.0, 0.0, 1, 13, died=False, twins_died=[], log_stopped=True))
+        po.carry_on(first, second)
+        self.assertTrue(second["boss_died"])
+        self.assertEqual(po.outcome_text(second), "Logging stopped, Zilyesset 28%")
+
     def test_the_runs_end_in_it_is_a_kill(self):
         health = po.BossHealth()
         health.note("1", "400/1000")
