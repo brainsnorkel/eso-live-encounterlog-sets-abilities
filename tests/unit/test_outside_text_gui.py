@@ -94,19 +94,20 @@ def unguarded():
     """The parser's own guard switched off, so that a window is tested on
     what it does with a name that holds markup."""
     import eso_log_parser
+    import eso_log_structures
     import fight_reread
-    stack = mock.patch.object(eso_log_parser, "plain_line", lambda line: line)
-    reread = mock.patch.object(fight_reread, "plain_line", lambda line: line)
+    patches = [mock.patch.object(module, "plain_line", lambda line: line)
+               for module in (eso_log_parser, eso_log_structures, fight_reread)]
 
-    class Both:
+    class Off:
         def __enter__(self):
-            stack.start()
-            reread.start()
+            for patch in patches:
+                patch.start()
 
         def __exit__(self, *exc):
-            reread.stop()
-            stack.stop()
-    return Both()
+            for patch in reversed(patches):
+                patch.stop()
+    return Off()
 
 
 def red_picture(folder: Path) -> Path:
@@ -190,6 +191,20 @@ class TestPlainTip(OutsideTextCase):
                      "<qt>x", "x<br>y"):
             self.assertTrue(QtGui.Qt.mightBeRichText(text), text)
             self.assertEqual(shown(plain_tip(text)), text)
+
+
+    def test_a_long_text_drawn_letter_for_letter_still_wraps(self):
+        """As a plain hover does: one line 5,000 pixels wide is no hover."""
+        from PySide6.QtGui import QTextDocument
+
+        from gui.plain_text import plain_tip
+        text = "<u>u</u> " + "a word and another " * 30
+        document = QTextDocument()
+        document.setHtml(plain_tip(text))
+        document.setTextWidth(400)
+        document.size()  # lays it out
+        self.assertGreater(document.firstBlock().layout().lineCount(), 3)
+        self.assertEqual(document.toPlainText(), text)
 
 
 class TestTheMainWindow(OutsideTextCase):
@@ -316,14 +331,25 @@ class TestTheMainWindow(OutsideTextCase):
 
 
 class TestAWalkOfTheWindows(OutsideTextCase):
-    """Every label, hover and page the windows hold after each step of a
-    walk through them: a place added later that shows a name is met here
-    without a test of its own."""
+    """Every label, hover and page that the main window, the player
+    window, Settings and the release notes hold after each step of a walk
+    through them, and what a pointer resting on a grid of points over them
+    is told: a place added later to one of them that shows a name is met
+    here without a test of its own. The Positions window is not opened
+    here: its table and markers have their tests above."""
 
     def setUp(self):
+        from PySide6.QtWidgets import QToolTip
         super().setUp()
         self.seen = 0
+        self.pointed = 0
         self.read_as_markup = []
+        self.told = []  # the hovers asked for on the spot, in place of being shown
+        patch = mock.patch.object(
+            QToolTip, "showText",
+            staticmethod(lambda _pos, text, *_rest: self.told.append(text)))
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def _note(self, text, where, fmt=None):
         if not isinstance(text, str) or IN_MARK not in text:
@@ -332,12 +358,51 @@ class TestAWalkOfTheWindows(OutsideTextCase):
         if MARK not in shown(text, fmt):
             self.read_as_markup.append((self.step, where))
 
+    def _take(self, where):
+        while self.told:
+            self._note(self.told.pop(), where)
+
+    def _point(self, step):
+        """A pointer resting at each point of a grid over every widget of
+        the app's own that is shown, and moved along the DPS graph, which
+        answers a move."""
+        from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+        from PySide6.QtGui import QHelpEvent, QMouseEvent
+        from PySide6.QtWidgets import QAbstractScrollArea, QTextEdit
+        self.step = step + ", pointed at"
+        for widget in _app.allWidgets():
+            if not widget.isVisible() or not type(widget).__module__.startswith("gui."):
+                continue
+            if isinstance(widget, QTextEdit):
+                continue  # a page's link hovers are read where they are kept (_scan)
+            where = f"{type(widget.window()).__name__}/{type(widget).__name__} pointer"
+            targets = [widget]
+            if isinstance(widget, QAbstractScrollArea):
+                targets.append(widget.viewport())
+            for target in targets:
+                for y in range(3, min(target.height(), 1200), 9):
+                    for x in range(4, min(target.width(), 1600), 24):
+                        point = QPoint(x, y)
+                        _app.sendEvent(target, QHelpEvent(QEvent.ToolTip, point,
+                                                          target.mapToGlobal(point)))
+                        self.pointed += 1
+                        self._take(where)
+            if hasattr(widget, "tooltip_html"):
+                for x in range(2, widget.width(), 12):
+                    point = QPointF(x, widget.height() / 2)
+                    _app.sendEvent(widget, QMouseEvent(
+                        QEvent.MouseMove, point, QPointF(widget.mapToGlobal(point.toPoint())),
+                        Qt.NoButton, Qt.NoButton, Qt.NoModifier))
+                    self.pointed += 1
+                    self._take(where)
+
     def _scan(self, step):
         from PySide6.QtCore import QModelIndex, Qt
         from PySide6.QtWidgets import QAbstractItemView, QLabel, QTextEdit
         self.step = step
         for _ in range(3):
             _app.processEvents()
+        self._take("shown at the step")
         for widget in _app.allWidgets():
             where = f"{type(widget.window()).__name__}/{type(widget).__name__}"
             self._note(widget.toolTip(), where + " hover")
@@ -378,11 +443,13 @@ class TestAWalkOfTheWindows(OutsideTextCase):
         win._on_fight_completed(entry)
         win.history_list.select_fight(0)
         self._scan("the fight")
+        self._point("the fight")
         for tab in range(win.fight_tabs.count()):
             win.fight_tabs.setCurrentIndex(tab)
             self._scan(f"fight tab {tab}")
         win.graph_action.trigger()
         self._scan("the dps tab")
+        self._point("the dps tab")
         for link in ("esolog:build/1", "esolog:build/2", "esolog:build/3", "esolog:deaths/1",
                      "esolog:deaths/77"):
             win.fight_view.anchorClicked.emit(QUrl(link))
@@ -398,8 +465,46 @@ class TestAWalkOfTheWindows(OutsideTextCase):
         self._scan("a review")
         win._exit_review()
         self._scan("the review left")
+        self._settings(win)
+        self._release_notes(win)
         self.assertEqual(sorted(set(self.read_as_markup)), [])
-        self.assertGreater(self.seen, 1000)  # 2,530 when this was written
+        self.assertGreater(self.seen, 1000)  # 2,726 when this was written
+        self.assertGreater(self.pointed, 10000)  # 27,764 points
+
+    def _settings(self, win):
+        from gui.settings_dialog import SettingsDialog
+        addons = self.root / "AddOns"
+        folder = addons / "LibCustomIcons"
+        folder.mkdir(parents=True)
+        (folder / "LibCustomIcons.txt").write_text(
+            f"## Title: LibCustomIcons\n## Version: 1{MARK}\nt.lua\n", encoding="utf-8")
+        (folder / "t.lua").write_text('s["@a"] = "LibCustomIcons/x.dds"\n', encoding="utf-8")
+        win.config.set("addons.dir", str(addons))
+        dialog = SettingsDialog(win.config, win)
+        self.addCleanup(dialog.deleteLater)
+        self.addCleanup(dialog.close)
+        dialog.show()
+        before = self.seen
+        self._scan("settings")
+        self.assertGreater(self.seen, before)
+        dialog.close()
+
+    def _release_notes(self, win):
+        from gui.update_popup import UpdateNotesPopup
+        from update_check import UpdateInfo
+        win._on_update_available(UpdateInfo(
+            version="999.0.0", tag="v999.0.0", installer_url="",
+            installer_name="esolog-tail-windows-setup-999.0.0.exe",
+            notes=f"## What's Changed\n* a change{MARK} by someone\n",
+            page_url="https://example.org/", published="2026-12-14T00:00:00Z"))
+        win._show_update_notes()
+        popups = [w for w in _app.topLevelWidgets() if isinstance(w, UpdateNotesPopup)]
+        self.assertTrue(popups)
+        before = self.seen
+        self._scan("the release notes")
+        self.assertGreater(self.seen, before)
+        for popup in popups:
+            popup.close()
 
 
 class TestTheEventsTable(OutsideTextCase):
@@ -412,8 +517,10 @@ class TestTheEventsTable(OutsideTextCase):
         from tests.unit import test_fight_events as events
         lines = [line.replace('"Lokkestiiz"', f'"Lokkestiiz{MARK}"')
                      .replace('"@second"', f'"@second{MARK}"')
+                     .replace('"Storm Fury"', f'"Storm Fury{MARK}"')
                  for line in events.BASE + events.FIGHT]
-        self.assertTrue(any(MARK in line for line in lines))
+        for name in ("Lokkestiiz", "@second", "Storm Fury"):
+            self.assertTrue(any(name + MARK in line for line in lines), name)
         with unguarded(), mock.patch.object(events, "BASE", []):
             entry = events._run(lines).fight_history.fights[0]
         page = EventsPage()
@@ -427,8 +534,8 @@ class TestTheEventsTable(OutsideTextCase):
         tips = [model.index(row, column).data(Qt.ToolTipRole)
                 for row in range(model.rowCount()) for column in range(model.columnCount())]
         named = [tip for tip in tips if isinstance(tip, str) and IN_MARK in tip]
-        self.assertTrue(any("Lokkestiiz" in tip for tip in named), tips)
-        self.assertTrue(any("@second" in tip for tip in named), tips)
+        for name in ("Lokkestiiz", "@second", "Storm Fury"):
+            self.assertTrue(any(name in tip for tip in named), (name, tips))
         for tip in named:
             self.assertIn(MARK, shown(tip), tip)
 
@@ -586,6 +693,18 @@ class TestTheReleaseNotes(OutsideTextCase):
             self.assertEqual(shown(tip), MARK)
         self.assertIn("a picture words", popup.notes.toPlainText())
 
+    def test_a_comment_in_the_notes_is_not_drawn(self):
+        """GitHub heads the notes it generates from a .github/release.yml
+        with one."""
+        popup = self._popup(
+            "<!-- Release notes generated using configuration in .github/release.yml "
+            "at main -->\n\n## What's Changed\n* a change <!-- two\nlines --> by someone\n")
+        text = popup.notes.toPlainText()
+        self.assertNotIn("Release notes generated", text)
+        self.assertNotIn("lines", text)
+        self.assertTrue(text.startswith("What's Changed"), text)
+        self.assertIn("a change", text)
+
     def test_no_file_is_read_for_markup_in_the_notes(self):
         picture, sheet = red_picture(self.root), red_sheet(self.root)
         for notes in (f"<style>@import url('{address(sheet)}');</style><p>a paragraph</p>\n",
@@ -654,6 +773,36 @@ class TestAPagesPictures(OutsideTextCase):
         self.assertIsInstance(served, QImage)
         self.assertGreater(served.width(), 10)
 
+    def test_an_address_of_the_apps_that_finds_nothing_is_answered_with_a_blank(self):
+        """Left to Qt, 'icon:zz' is a file's name too."""
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QImage, QTextDocument
+        view = self._view("<p>a page</p>")
+        for address in ("icon:no-such-stem", "mask:zzz", "picon:999999", "capbar:x/1",
+                        "glyph:nope"):
+            served = view.loadResource(QTextDocument.ImageResource, QUrl(address))
+            self.assertIsInstance(served, QImage, address)
+            self.assertEqual((served.width(), served.height()), (1, 1), address)
+
+    def test_an_icon_is_a_picture_of_the_icons_folder_only(self):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QTextDocument
+
+        from gui.fight_view import FightView
+        from gui.icon_cache import IconCache
+        icons = self.root / "icons"
+        icons.mkdir()
+        red_picture(icons)
+        outside = red_picture(self.root).with_suffix("")
+        self.assertIsNotNone(IconCache(icons).image("red"))
+        for stem in (str(outside), outside.as_posix(), "../red", "..\\red", "icons/../../red",
+                     f"//127.0.0.1/{outside.as_posix().replace(':', '$')}"):
+            self.assertIsNone(IconCache(icons).image(stem), stem)
+            view = FightView(icons=IconCache(icons))
+            self.addCleanup(view.deleteLater)
+            served = view.loadResource(QTextDocument.ImageResource, QUrl(f"icon:{stem}"))
+            self.assertEqual((served.width(), served.height()), (1, 1), stem)
+
     def test_what_is_refused_is_answered_with_a_blank(self):
         """Not with nothing: Qt reads the file itself when the view
         answers nothing (gui.plain_text)."""
@@ -670,6 +819,66 @@ class TestAPagesPictures(OutsideTextCase):
             self.assertEqual(served.pixelColor(0, 0).alpha(), 0, address)
             sheet = view.loadResource(QTextDocument.StyleSheetResource, QUrl(address))
             self.assertEqual(sheet, "", address)
+
+
+SCALED = """
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QApplication
+app = QApplication([])
+from gui.fight_view import FightView
+
+asked = []
+
+
+class Watched(FightView):
+    def loadResource(self, resource_type, name):
+        asked.append(name.fileName())
+        return super().loadResource(resource_type, name)
+
+
+view = Watched()
+view.resize(300, 200)
+view.setHtml("<p>before <img src='%s'> after</p>" % sys.argv[2])
+view.show()
+for _ in range(5):
+    app.processEvents()
+image = view.grab().toImage()
+red = 0
+for y in range(0, image.height(), 2):
+    for x in range(0, image.width(), 2):
+        color = QColor(image.pixel(x, y))
+        red += color.red() > 200 and color.green() < 60 and color.blue() < 60
+print(json.dumps({"ratio": view.devicePixelRatioF(), "asked": asked, "red": red}))
+"""
+
+
+class TestAScaledScreen(OutsideTextCase):
+
+    def test_qt_looks_beside_the_address_first_and_the_page_still_reads_nothing(self):
+        """On a screen scaled to 200% Qt looks on disk for a picture named
+        ...@2x beside the address before it asks the view: here only that
+        one exists, and the view is asked for it by name. The view cannot
+        stop that look (gui.plain_text), but it reads nothing: no pixel of
+        the picture is drawn. A process has one scale, so this one runs in
+        a process of its own."""
+        import json
+        import subprocess
+        picture = red_picture(self.root)
+        picture.rename(self.root / "only@2x.png")
+        env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_SCALE_FACTOR="2")
+        run = subprocess.run(
+            [sys.executable, "-c", SCALED, str(Path(__file__).resolve().parents[2] / "src"),
+             address(self.root / "only.png")],
+            env=env, capture_output=True, text=True, timeout=120, check=False)
+        self.assertEqual(run.returncode, 0, run.stderr[-2000:])
+        said = json.loads(run.stdout.strip().splitlines()[-1])
+        if said["ratio"] != 2.0:
+            self.skipTest(f"this platform's offscreen screen is not scaled: {said['ratio']}")
+        self.assertIn("only@2x.png", said["asked"])
+        self.assertEqual(said["red"], 0)
 
 
 if __name__ == "__main__":

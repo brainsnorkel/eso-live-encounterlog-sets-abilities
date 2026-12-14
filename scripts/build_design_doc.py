@@ -314,7 +314,7 @@ TOPICS = [
     ("Hidden names: the stand-in behind the blur", [
         "src/gui/name_mask.py",
     ]),
-    ("Text from outside the app: shown as written", [
+    ("Text from outside the app: never read as markup", [
         "src/gui/plain_text.py",
         "src/eso_log_structures.py:plain_line",
         "src/gui/plain_text.py:notes_document",

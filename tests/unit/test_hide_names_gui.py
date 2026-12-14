@@ -218,8 +218,10 @@ class TestTheViewServesTheImages(HideNamesTestCase):
         self.assertEqual(image.width(), ceil(QFontMetricsF(font).horizontalAdvance("abcdef")))
         for bad in ("mask:abc?color=zzzzzz&pt=9&b=1", "mask:ABC?color=202124&pt=9&b=1",
                     "mask:abc?pt=9&b=1", "mask:abc?color=202124&pt=200&b=0"):
+            # No stand-in: the blank every address gets that finds nothing
+            # (gui.plain_text)
             served = view.loadResource(QTextDocument.ImageResource, QUrl(bad))
-            self.assertFalse(isinstance(served, QImage) and not served.isNull(), bad)
+            self.assertEqual((served.width(), served.height()), (1, 1), bad)
         html = render_html(_entry(), detailed=False, names=_mask())
         view.resize(520, 160)
         view.show()

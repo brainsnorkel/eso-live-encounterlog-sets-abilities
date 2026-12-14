@@ -1,4 +1,4 @@
-"""Design: Text from outside is shown as written. A name in an encounter
+"""Design: Text from outside is never read as markup. A name in an encounter
 log, an addon's version and a release's notes are written outside the app,
 and whoever wrote them chose every letter. Qt decides for itself what a
 text is: a label or a hover given a text that holds a tag reads it as rich
@@ -16,20 +16,25 @@ Three guards, each of which holds without the others:
   escapes each name it puts in (html.escape). A hover that is a text alone
   goes through plain_tip.
 - The pages. A page of the app's (gui.fight_view.FightView) is served the
-  app's own pictures and no other: blank_resource answers every other
-  address. The release notes are read by notes_document.
+  pictures the app draws and nothing else: blank_resource answers every
+  other address, and an address of the app's that finds nothing. An
+  icon's name is a file of the icons' folder and cannot lead out of it
+  (gui.icon_cache). The release notes are read by notes_document.
 
 What was measured (Qt 6.12.1; tests/unit/test_outside_text_gui.py keeps
-each of them but the second):
+the first five):
 
 - An answer of nothing does not refuse an address. When a view's
   loadResource returns nothing for a picture, Qt reads the file itself
   from the address as it was written, a plain path included. So
   blank_resource answers with a picture, one clear pixel, and with an
   empty text for anything else.
+- That holds for an address of the app's own. 'icon:x' is a file's name
+  to Qt as well, and with no such icon to serve it was read from disk
+  (the review of pull request #433). So the view hands nothing on to Qt.
 - The third guard is the weakest. On a screen scaled to 200% Qt looks
-  beside the address for a picture named ...@2x before it asks the view
-  (asked for x.png where only x@2x.png was, the view was asked for both).
+  beside the address for a picture named ...@2x before it asks the view:
+  with only x@2x.png on disk, the view was asked for that one by name.
   The view can stop the read, not that look. A page must therefore not
   hold such an address at all: the first two guards are the ones that
   count, and this one is for the place that forgot.
@@ -48,6 +53,7 @@ is made plain. The tests ask each place for a name that holds markup and
 read what Qt would draw.
 """
 
+import re
 from html import escape
 
 from PySide6 import QtGui
@@ -60,6 +66,9 @@ WEB_SCHEMES = ("http", "https")
 NOTES_FEATURES = QTextDocument.MarkdownDialectGitHub | QTextDocument.MarkdownNoHTML
 # What stands for a picture of the notes that has no words of its own
 NO_WORDS = "[picture]"
+# A comment in the notes: not drawn, as before. GitHub heads the notes it
+# generates from a .github/release.yml with one
+_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 
 
 def plain_tip(text: str) -> str:
@@ -67,10 +76,11 @@ def plain_tip(text: str) -> str:
     text format to set: Qt reads it as markup when it looks like markup. So
     a text that does not is returned as it is, and keeps the look of a
     plain hover; one that does is written escaped, its line breaks and
-    spaces kept."""
+    spaces kept and a long line wrapped, as a plain hover's is (with
+    white-space:pre a line of 60 words was one line 5,072 pixels wide)."""
     if not text or not QtGui.Qt.mightBeRichText(text):
         return text
-    return f"<p style='white-space:pre'>{escape(text, quote=False)}</p>"
+    return f"<p style='white-space:pre-wrap'>{escape(text, quote=False)}</p>"
 
 
 def is_web(address) -> bool:
@@ -101,15 +111,16 @@ class _Sealed(QTextDocument):
 def notes_document(markdown: str, parent=None) -> QTextDocument:
     """A release's notes as a document for a text browser: headings, lists,
     bold and web links as Markdown gives them, and nothing that reads a
-    file. HTML in the notes is text (NOTES_FEATURES); a picture is written
-    as its words, or NO_WORDS; a link that is not a web address is left as
-    its text; a link's title, its hover, goes through plain_tip.
+    file. HTML in the notes is text (NOTES_FEATURES), but a comment, which
+    is left out; a picture is written as its words, or NO_WORDS; a link
+    that is not a web address is left as its text; a link's title, its
+    hover, goes through plain_tip.
 
     The pictures are taken out before the document has a view, so nothing
     is ever asked for them. GitHub's own notes hold none: they are a list
     of pull request titles."""
     document = _Sealed(parent)
-    document.setMarkdown(markdown, NOTES_FEATURES)
+    document.setMarkdown(_COMMENT.sub("", markdown), NOTES_FEATURES)
     spans = []
     block = document.begin()
     while block.isValid():

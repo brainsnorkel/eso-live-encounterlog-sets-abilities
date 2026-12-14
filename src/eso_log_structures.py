@@ -37,9 +37,12 @@ def plain_line(line: str) -> str:
     that looks like it (U+2039, U+203A); the line itself when it holds
     none.
 
-    Every line read from a log passes here before it is split (parse_line,
-    ESOLogParser.parse_line, fight_reread for a map's name), so no name,
-    handle, ability, zone or map name in the engine holds an angle bracket.
+    Every line whose text the engine keeps passes here before it is split
+    (parse_line, ESOLogParser.parse_line; in fight_reread the map's line,
+    the one text it keeps), so no name, handle, ability, zone or map name
+    in the engine holds an angle bracket. What reads a line for a time or
+    an id alone reads it as it is, and so does the splitter, which writes
+    the line it read.
     That is the first guard against a name being read as markup;
     gui.plain_text has the others and the reason. The game writes none: 0
     of 183,968 text fields of 60 logs hold one (2026-12-14), so a log the

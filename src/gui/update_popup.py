@@ -75,8 +75,8 @@ class UpdateNotesPopup(QFrame):
 
         self.links = QLabel(
             f"<a href='{escape(info.page_url or '')}'>Release page</a> · "
-            f"<a href='{escape(changelog_url(info.tag))}'>Changelog</a> · "
-            f"<a href='{escape(compare_url(current_version, info.tag))}'>"
+            f"<a href='{changelog_url(info.tag)}'>Changelog</a> · "
+            f"<a href='{compare_url(current_version, info.tag)}'>"
             f"Changes since {current_version}</a> · "
             f"<a href='{SKIP_HREF}'>Don't show this version again</a>")
         self.links.setTextFormat(Qt.RichText)
