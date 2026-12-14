@@ -2389,7 +2389,8 @@ table through the app's loaders in every build CI makes.
 The bundle's check of its own data (issue #237). With
 ``ESOLOG_TAIL_SELF_CHECK=1`` in its environment the app reads every table it
 bundles, prints a line for each and exits: 0 when every one loaded, 1
-naming those that did not. CI runs it on every build.
+naming those that did not. A build also says which picture formats its Qt
+reads, and fails on any but its own. CI runs it on every build.
 
 Why it is needed. The app reads its tables (the ability icons, the ESO-Hub
 links, the item, food, skill and set tables, the data's game version) from
@@ -2429,6 +2430,236 @@ and in the smoke-macos job on the downloaded app on each macOS
 the checkout, so a path relative to the working directory, which would
 find the checkout's data/, cannot pass. The module does not import Qt, so
 the tests drive it with sys._MEIPASS pointed at a scratch folder.
+
+The picture formats (issue #390). After the tables, a build asks its Qt
+which picture formats it reads and prints them in one more line. They must
+be gui.picture_readers.FORMATS, what Qt reads with the three readers a build
+keeps (that module says why): a format more is a reader the build should
+not hold, a format less a reader it lost, and either fails the check. Qt
+is asked first, and not the plugin folder: its answer is what the build
+can in fact read, wherever a plugin came from. It answers without an
+application object, so no window or display is needed. One plugin a build
+leaves out adds no format, the reader of icons from SVG files, so the
+folders Qt loads plugins from, the executable's own among them, are listed
+as well (gui.picture_readers.plugins_left_in) and a file found there that
+a build leaves out fails the check by its name. This module still does not import
+Qt: both questions are gui.picture_readers', which imports Qt when asked,
+and importing that module imports nothing of Qt. Run from source the line
+says it was not checked: a developer's Qt holds every reader.
+
+## What a build holds: its picture readers, and what an update leaves
+
+### src/gui/picture_readers.py
+
+*[src/gui/picture_readers.py:1](../src/gui/picture_readers.py#L1)*
+
+Design: A build holds the picture readers the app uses, and no other.
+
+Qt reads a picture through a reader. PNG, BMP and five older formats are
+part of Qt itself; every other format is a plugin in the build's
+``imageformats`` folder, and Qt loads whichever plugins it finds there, for
+any picture it is given. The app reads four formats: PNG (the ability
+icons, the banners it captures), JPEG (the trials' and arenas' art), WebP
+(the game's maps in grey, issue #438) and ICO (the windows' icon). So a
+build needs three plugins: ``qico``, ``qjpeg`` and ``qwebp``.
+
+What a build held before (issue #390). PyInstaller copies every plugin of
+the Qt on the machine that builds, and the ``excludes`` of the spec
+(esolog-tail.spec) do not stop it: they name Python modules, and a plugin
+is not one. Measured on 2026-12-14 with PySide6 6.12.1 and PyInstaller
+6.22.3, on Windows:
+
+- the release build, which CI makes with PySide6-Essentials, held nine
+  readers: GIF, ICNS, ICO, JPEG, SVG, TGA, TIFF, WBMP and WebP, and with
+  them the icon reader that draws an icon from an SVG file;
+- a build on a machine with the whole PySide6 held a tenth, PDF, and with
+  it Qt's PDF library (4.6 MB), although the spec excludes
+  ``PySide6.QtPdf``.
+
+So what a build could read was decided by the machine that made it, and
+was six or seven readers more than the app has a use for. A reader is
+code that parses a file; one the app never uses can only ever be given a
+file the app did not mean to read.
+
+The rule. ``left_out`` names the plugins a build leaves out: every plugin
+of ``imageformats`` but READERS, and the SVG icon reader, by any of the
+three systems' spellings of the file. The spec drops them from what
+PyInstaller collected. Nothing else is dropped. The libraries the left-out
+readers were built on stay where PyInstaller put them, as weight no part
+of the build loads: Qt's SVG library (0.6 MB) and, on a machine with the
+whole PySide6, its PDF library. A library is loaded only by a plugin or a
+module that names it. On Windows no file of the changed bundle names
+either (measured, by the names each file of the bundle imports); which
+files name them on Linux and macOS was not measured.
+
+The check. FORMATS is what Qt answers when it holds READERS alone: the
+seven formats of its own and the plugins' six names (``cur`` and ``ico``;
+``jfif``, ``jpeg`` and ``jpg``; ``webp``). A test builds that folder from the
+developer's Qt and asks. The built app asks its own Qt the same question
+(self_check.picture_formats, on every bundle CI makes, on each system) and
+fails on a format more or a format less, so a reader that reaches a build
+some other way, or one lost with a later PyInstaller, stops the build. The
+formats cannot show the SVG icon reader, which adds none: with it put back
+Qt's answer is the same thirteen names (measured on the built app). So the
+check also lists the two plugin folders of each place Qt loads from
+(``plugins_left_in``) and fails on any file ``left_out`` names. One such
+place is the executable's own folder, which Qt adds when the app makes its
+application object: the check makes none, so a reader put there would not
+show in the formats either (measured: with ``qgif.dll`` in an
+``imageformats`` folder beside the executable the formats were the thirteen),
+and the folder is listed by its name. On Windows a second thing kept
+old readers: the installer copied a new version over the old one and
+removed nothing (scripts/check_installer_update.py).
+
+The module is with the windows' code because it is about Qt, and no
+window imports it. The spec imports it while it builds and self_check
+before anything of Qt is loaded, so it imports nothing of Qt at the top,
+as the gui package itself does not, and asks Qt inside the two functions
+that need it.
+
+### picture_formats
+
+*[src/self_check.py:205](../src/self_check.py#L205)*
+
+(passed, what was found): whether this build's Qt reads the picture
+formats of a build's own readers and no other, and holds no plugin a
+build leaves out (see the module). Passed and not asked when run from
+source.
+
+### scripts/check_installer_update.py
+
+*[scripts/check_installer_update.py:1](../scripts/check_installer_update.py#L1)*
+
+Install the built Windows installer over itself, and fail when an update
+leaves a file the new version does not ship, or when an update that fails
+leaves no program (issue #390).
+
+usage: check_installer_update.py dist/esolog-tail-windows-setup-<version>.exe dist/esolog-gui
+
+Design: An update leaves only the files the new version ships.
+
+An installer made by Inno Setup copies its files into the app's folder and
+removes none that is already there, so a file a later version stops
+shipping stays for good. Every update of the app is such a copy over the
+version before it. Measured on 2026-12-14 on the maintainer's machine,
+which has had the app since October and was updated that day: 20 of the
+program folder's 2,280 files (40.5 MB) were written by October's installs
+and are not in the version installed. They are the DLLs of two older
+Pythons and of OpenSSL, eight Qt libraries and one Qt module the build has
+stopped shipping, six plugins of the Qt of that time and one data table.
+A leftover is not dead weight only: Qt loads the plugins it finds in its
+folders whichever version put them there, so an old plugin stays part of
+the app and never gets that Qt's later fixes.
+
+What the installer does (installer/esolog-gui.iss, its [Code]). It notes
+each file of the bundle as it copies it, and once the copy is done it
+removes from the program's folder, ``{app}\_internal``, every file it did
+not copy. PyInstaller puts every file of the program but the executable in
+that folder and the app writes nothing there (its settings, logs and
+pictures are in the user's own folders). Three limits:
+
+- After the copy, never before it. The first form of this change was an
+  ``[InstallDelete]`` entry, which empties the folder before the files are
+  copied. Setup cannot bring back what that removes: an update that then
+  fails or is cancelled rolls back the files it created, which is every
+  one, and leaves an executable with no program (the review of this change
+  found it; measured below). The leftovers now go at the step after the
+  copy, which Setup does not reach when the copy fails or is cancelled.
+- Only in an update. A first install into a folder that holds something
+  else (the wizard warns, and lets the user go on) removes nothing: the
+  leftovers are looked for only where the app's executable already was.
+- Only when the installer can account for what it sees. It counts the
+  files of the folder that it copied, and removes the others only if that
+  count is every file it noted for the folder. If the two ever disagreed
+  (a new file the user told the wizard to skip, a path spelt another way,
+  a folder that is a link), it would be deleting by a list that does not
+  describe the folder, so it removes nothing. A link to another folder is
+  not followed.
+
+A file beside the executable is not looked at. Two things stay: a leftover
+marked read-only, and a folder an older version left empty. And the folder
+is another program's only until the first update: from then on the
+installer takes ``_internal`` for the app's own, and removes from it what
+it did not copy.
+
+This check is what keeps it true. It runs the built installer three
+times into a new folder:
+
+1. A first install, into a folder that already holds another program's
+   file (FOREIGN). The folder must then be the bundle's files
+   (dist/esolog-gui), path for path, and that file.
+2. An update that fails: the installer runs with a file of the program
+   held open (HELD), so that Setup cannot replace it and gives up. No file
+   of the bundle may be missing afterwards, and the app must pass its own
+   check (src/self_check.py), which reads every table and asks Qt which
+   picture formats it reads.
+3. An update over leftovers. Three files are put where an older version
+   might have left them (PLANTED: one beside the program's DLLs, one among
+   Qt's picture readers, one in a folder of its own) and one beside the
+   executable (KEPT). After the update the program folder must hold
+   exactly the bundle's files, the file beside the executable must still
+   be there, and the app must pass its own check.
+
+A first install that differs from the bundle stops the check: the
+comparisons after it would then say nothing. So does a second install that
+does not fail. The leftovers are put there after the update that fails,
+not before it: that update removes nothing, and the app's own check fails
+while an old picture reader is in its folder, as it should.
+
+The update that fails is of a version over itself, so it shows two things
+only: nothing is removed, and no file is lost. What a failed update from
+one version to the next leaves is not this change's (issue #441), and is
+not checked here: Setup has by then replaced the executable and every file
+before the one it failed on, and brings none of them back, so the new
+executable is left with part of the old program folder (measured in the
+second review of this change, on two versions of a four-file bundle).
+
+The file held open is the changelog: every bundle has it, and it is no
+program or library, so Setup's Restart Manager, which closes whatever
+holds those, does not look at the check's own process. The installs are
+silent and with ``/NOCLOSEAPPLICATIONS`` for the same reason. So the
+wizard's pages and the closing of a running app are not what is tested
+here: the app closes itself before it starts a downloaded installer
+(gui.main_window, _on_update_ready).
+
+CI runs it on the installer of every build, where no version of the app is
+installed. The install is a real one under the app's own AppId, and Setup
+keeps one install per AppId for an account: on a machine that has the app,
+the check would move that install into its scratch folder. Its uninstall
+also removes the app's "start when I sign in" value, which a portable copy
+may have written with no install on record. So it looks both up first and
+refuses to run where it finds either. Afterwards it uninstalls and removes
+its folder; when it fails it prints the end of Setup's own logs first. Its
+waits for Setup and for the app add up to less than the CI step's, so a
+Setup that hangs fails the check here, with its logs and the uninstall,
+and not the job. The process Setup starts for its own work is not stopped
+by that: on CI it ends with the machine.
+
+Measured on 2026-12-14 with Inno Setup 6 on installers compiled from
+copies of three versions of the script under another AppId, against a
+bundle of 2,216 files in the program folder:
+
+- the script before this change: the three planted files are still there
+  after the update, and the check says so;
+- the ``[InstallDelete]`` entry: the first install removes the other
+  program's file, which is where the check stops; the update that fails
+  (Setup's status 5, after 5 seconds) leaves 1 of the 2,216 files, the one
+  held open;
+- this script: the first install keeps the other program's file; the
+  update that fails leaves all 2,216 files and an app that passes its own
+  check, and over leftovers it removes none; the update removes the three
+  planted files and leaves the bundle's 2,216, path for path, the file
+  beside the executable and an app that passes its own check. The check
+  takes 18 seconds.
+
+And with a bundle of five files, for what the folder can be: an update
+removes the leftovers and the folders it emptied whether the folder is
+named with a slash at its end, with forward slashes, in another case, by
+its short name or through ``..``; a file whose name differs from the
+shipped one only in case is kept; a link in the program folder to another
+folder is left as it is, and so is what it points at; a script whose list
+of copied files matched the folder in 4 of 5 names, or in none, removed
+nothing.
 
 ## Solo dungeons: the run's Misfortunes
 
