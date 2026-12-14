@@ -48,7 +48,9 @@ offer, so there a skip means nothing until the next. The setting holds the
 versions as text, the last skipped first ("0.29.0 0.28.0"), and not as a
 list: up to 0.59.0 it held one version and was read by a search for the
 first, so an older app started on the same settings keeps to the last skip,
-where a list would end each of its checks in an error.
+where a list would end each of its checks in an error. A check says which
+release it passed over (``CheckResult.skipped``), so that About, where the
+user asked, can tell a skipped release from none at all (issue #450).
 
 A download is checked before anything runs it (issue #387). GitHub's reply
 gives each file's ``size`` and a SHA-256 of it (``digest``; all 290 files of
@@ -145,6 +147,7 @@ class FetchResult:
 class CheckResult:
     """A fetch read against the running version."""
     info: Optional[UpdateInfo] = None  # a newer, unskipped release with this platform's asset
+    skipped: Optional[UpdateInfo] = None  # no info, but for this newer one the user skipped
     etag: Optional[str] = None
     not_modified: bool = False
     retry_at: Optional[float] = None
@@ -353,28 +356,28 @@ def check_for_update(current_version: str,
                      channel: str = DEFAULT_CHANNEL) -> CheckResult:
     """The channel's newest release read against *current_version*:
     ``info`` is set when a newer, unskipped release with this platform's
-    asset exists; ``not_modified`` when GitHub confirmed the reply *etag*
+    asset exists, and ``skipped`` when the only newer ones were skipped (the
+    newest of them); ``not_modified`` when GitHub confirmed the reply *etag*
     stood for; ``retry_at`` and ``error`` as the fetch reported them. The
     *etag* must come from a check on the same channel (two endpoints)."""
     if normalize_channel(channel) == "beta":
         fetched = fetch_releases(etag)
-        if fetched.releases is None:
-            info, replied = None, False
-        else:
-            info, replied = newest_release(fetched.releases, skip_version=skip_version), True
+        replied = fetched.releases is not None
+        newest = newest_release(fetched.releases)
+        info = newest_release(fetched.releases, skip_version=skip_version)
     else:
         fetched = fetch_latest_release(etag)
         replied = fetched.release is not None
-        info = release_to_update_info(fetched.release) if replied else None
+        newest = info = release_to_update_info(fetched.release) if replied else None
     result = CheckResult(etag=fetched.etag, not_modified=fetched.not_modified,
                          retry_at=fetched.retry_at, error=fetched.error)
     if not replied:
         return result
-    if info is None or not is_newer(info.version, current_version):
-        return result
-    if parse_version(info.version) in parse_versions(skip_version):
-        return result
-    result.info = info
+    if (info is not None and is_newer(info.version, current_version)
+            and parse_version(info.version) not in parse_versions(skip_version)):
+        result.info = info
+    elif newest is not None and is_newer(newest.version, current_version):
+        result.skipped = newest   # newer, and only a skip keeps it from being offered
     return result
 
 
