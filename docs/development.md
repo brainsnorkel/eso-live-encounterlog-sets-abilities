@@ -366,6 +366,7 @@ Local tools, run by hand; each one's docstring has its usage.
 | `scripts/survey_fight_opener.py`, `scripts/survey_masteries.py` | Replay a folder of logs through the engine and count who opens fights (issue #159), and which Class Masteries the fight pane shows (issue #149, for `generate_class_passives.MASTERIES_TAKEN`). |
 | `scripts/simulate_eso_logging.py` | Copies a log into another file a few lines at a time, as the game writes it, to try the tailing without playing. |
 | `scripts/changelog_check.py` | The *Changelog* check `.github/workflows/changelog.yml` runs on each pull request (see [Releasing](#releasing)). |
+| `scripts/build_release_facts.py` | Prints what stands between a dependency and a release, read the same way each time: the actions each workflow job uses and whether each is pinned to a commit, the repository's rulesets and security settings, and a look back for what nobody asked for: a release file that arrived after its release was published, a tag built twice, a tag off `main`, an advisory for an action in use, recent commits that touch the build, and a download link on the home page that leaves this repository. With `--tag vX.Y.Z` it also prints what that tag's build installed and how old each package was on the day (issue #390; see [docs/security.md](security.md)). It changes nothing. Run it with the monthly dependency check and before a release. |
 
 ## Releasing
 
