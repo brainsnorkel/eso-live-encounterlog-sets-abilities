@@ -486,6 +486,13 @@ class TestContinues(unittest.TestCase):
             with self.subTest(start=start):
                 self.assertEqual(po.continues(both, part(
                     [(100000, False, "100000/1000000", start)], 205.0, 260.0)), carries)
+        # A unit left untouched is not where a fight carries on: a new
+        # pull's first reading can be within the drift of its full health
+        untouched = part([(300000, True, "0/1000000", "1000000/1000000"),
+                          (0, False, "1000000/1000000"), (0, False, "980000/1000000")], 100.0, 200.0)
+        self.assertEqual(untouched["units_health"], [98.0, 100.0])
+        self.assertFalse(po.continues(untouched, part(
+            [(100000, False, "500000/1000000", "960000/1000000")], 230.0, 260.0)))
         # Another boss of the pull is asked about by its own health
         first["health"]["Another Boss"] = [100.0, 40.0]
         for start, carries in (("420000/1000000", True), ("600000/1000000", False)):

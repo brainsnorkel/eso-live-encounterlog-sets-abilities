@@ -222,11 +222,26 @@ either: a next form first seen over 99% after a unit removed under 95% is
 5 units in 4 pulls, all kills (three Reef Guardian corpses and The Fallen
 Foreman).
 
+A unit counts once a line of the fight carried it, damaged by the players
+or not. Of the 585 units in those 167 pulls, 41 took no damage from them
+(Shaper of Flesh 27, Nahviintaas 6, Z'Maja 3, Reef Guardian 3, Tho'at
+Shard 2). Asking that such a unit be hostile and on a line with a player
+or a pet would drop four of them, each one of the boss's, in four wipes:
+two Tho'at Shards that read as not hostile as the fight was built, a Reef
+Guardian the group had not reached, and Nahviintaas's returning form,
+which only other units had hit (the second review of pull request #415).
+So a boss-flagged unit of the name that stands near and never fights, a
+line carrying it, would hold a kill back as Left. No pull of the logs has
+one: every kill that turned was checked against what the group did next.
+
 A unit added after the fight is the next pull's: a wipe's bosses come back
 as new units moments after END_COMBAT, and a line can carry one before a
 fight the group fought on is built again (waiting_hits). A removal after
 END_COMBAT is read like one before it, as a death line is: the group
-fighting on can see a form leave and kill the next.
+fighting on can see a form leave and kill the next, where the next was
+there by END_COMBAT. A next form added after it is a unit added after the
+fight, and the group's hits on it wait for the next fight, so such a kill
+stays Lost sight, as it read before.
 
 Where those units are more than the main unit, or another one:
 
@@ -245,7 +260,10 @@ left of them together: one unit dead and the other at 60% is 30% together,
 and the fight after the cut begins on that unit at 58%. The pull keeps the
 last health of each unit with no death line ('units_health'), and the next
 fight carries it on when it begins within CONTINUE_DRIFT_PCT of any of
-them. No fight of the logs below is joined by this that was not before.
+them that was under CONTINUE_MAX_PCT. A unit left untouched is not asked:
+after a wipe with one standing at 100%, a new pull whose first reading is
+96% would carry the wipe on (the second review of pull request #415). No
+fight of the logs below is joined by this that was not before.
 
 Replayed before and after over the 436 split logs of January to December
 2026 (10,202 fights, re-splits of a session among them), 139 pulls
@@ -834,10 +852,12 @@ def continues(previous: dict | None, pull: dict | None) -> bool:
         if before is None or start is None or before[1] is None:
             continue
         # A boss in several units was left at the health of each one
-        # standing, and this fight begins on one of them
+        # standing, and this fight begins on one of them: one part way
+        # down, since a new pull's first reading can be within the drift
+        # of a unit left untouched
         lefts = [before[1]]
         if name == previous.get("boss") and previous.get("units_health"):
-            lefts = previous["units_health"]
+            lefts = [left for left in previous["units_health"] if left < CONTINUE_MAX_PCT]
         if start < CONTINUE_MAX_PCT and any(abs(start - left) <= CONTINUE_DRIFT_PCT
                                             for left in lefts):
             return True
