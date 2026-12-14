@@ -267,7 +267,7 @@ class TestThePlayer(unittest.TestCase):
         player = self._player()
         player.reset_resources()
         self.assertEqual((player.max_health, player.max_magicka, player.max_stamina), (0, 0, 0))
-        player.described = True
+        player.was_there = True
         self.assertEqual(player.pools(), (HEALTH, MAGICKA, STAMINA))
         player.update_resources(health=20000, magicka=13000, stamina=30000)
         self.assertEqual(player.pools(), (20000, 13000, 30000))
@@ -279,7 +279,7 @@ class TestThePlayer(unittest.TestCase):
         player.reset_resources()
         player.reset_resources()
         player.reset_resources()
-        player.described = True
+        player.was_there = True
         self.assertEqual(player.pools(), (HEALTH, MAGICKA, STAMINA))
 
     def test_a_fight_that_does_not_describe_them_has_only_its_own(self):
@@ -287,9 +287,9 @@ class TestThePlayer(unittest.TestCase):
         not describe was not there as it did: each fight asks anew, and
         what they cast, having come later, is read as any other's."""
         player = self._player()
-        player.described = True
+        player.was_there = True
         player.reset_resources()
-        self.assertFalse(player.described)
+        self.assertFalse(player.was_there)
         self.assertEqual(player.pools(), (0, 0, 0))
         player.update_resources(health=20000, magicka=13000, stamina=30000)
         self.assertEqual(player.pools(), (20000, 13000, 30000))
@@ -305,7 +305,7 @@ class TestThePlayer(unittest.TestCase):
         self.assertEqual(infer_player_role(player, skill_line_role='tank'), 'T')
         player = self._player()
         player.reset_resources()
-        player.described = True
+        player.was_there = True
         self.assertEqual(infer_player_role(player, skill_line_role='tank'), 'D')
 
 
@@ -445,6 +445,22 @@ class TestEngine(unittest.TestCase):
         # described again, they are back with the pools they had
         self.assertEqual(_necro(there + gone + _fight(70000, 90000, []), fight=2),
                          ('T', 45000, 20000, 26000, True))
+
+    def test_a_player_back_after_combat_started_has_their_pools(self):
+        """No line describes them before the next pull, but the fight shows
+        them in it: by a hit alone, by a cast made in the form, which is no
+        reading (the review of pull request 419), and on a new unit id. The
+        cast has an id of its own, as in the log: one seen twice is one."""
+        tank = {'health': 45000, 'magicka': 20000, 'stamina': 26000}
+        there = _fight(10000, 30000, [_cast(11000, 2, **tank)])
+        late = [line for line in _fight(40000, 55000, [])
+                if not line.startswith(('40001,PLAYER_INFO,2,', '40700,'))]
+        for body in ([_hit(48000, 2)],
+                     _goliath(47000, 2)
+                     + [_cast(48000, 2, health=SWOLLEN).replace('4021667', '4021700')],
+                     ['47000,UNIT_ADDED,9,PLAYER,F,2,0,F,5,7,"Bones","@necro",1002,50,1962,0,PLAYER_ALLY,T',
+                      _hit(48000, 9)]):
+            self.assertEqual(_necro(there + late + body, fight=1)[:4], ('T', 45000, 20000, 26000), body)
 
     def test_a_cast_shows_a_change_of_build_at_once(self):
         """The last fight's pools stand in only while the fight has none of

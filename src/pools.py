@@ -53,8 +53,9 @@ The rules:
    form too. The millisecond of an effect's FADED is in the form, since
    that line's own state is.
 2. A fight with no reading takes the pools of the player's last fight in
-   the zone that read any (``settle``), whether they cast nothing (issue
-   #287, below) or cast only in the form, which no row of the 422 logs did.
+   the zone that read any (``settle``), the casts made since it ended
+   included, whether they cast nothing (issue #287, below) or cast only in
+   the form, which no row of the 422 logs did.
    With no such fight, or for a player who had left before it, there are no
    pools: the role then comes from the slotted abilities, and nobody is
    asked whether they are a tank.
@@ -104,22 +105,35 @@ with the 230 fights two splits hold counted once):
   there is no healing in the fight to tell them by. Asking the slotted
   abilities there would put those right and 9 damage dealers wrong.
 - A change of build between two fights shows when the player next casts.
-  2 rows, of one player, stood on the pools of another build.
+  3 rows, of two players, stood on the pools of another build, and the
+  slotted abilities had 2 of them right. They are no rule for the others:
+  14 rows have six or more skills on the bars that the fight their pools
+  come from did not have, and 12 of those read the player's usual role.
+- The casts between the two fights count with the last fight's, the higher
+  reading of each pool. Of 50,906 times a player cast between two fights
+  that both read pools, that named the later fight's largest pool 50,260
+  times, the last fight alone 50,193 and the casts since alone 50,153; those
+  lack the buffs of a fight. Where the largest pool changed, and was no
+  narrow one before or after (66 times), the casts since were right 34 times
+  and the two together 30.
 
-A player who has left. The log can be late to say so: the UNIT_REMOVED
-comes fights later, or only as the log ends, and until it does the player is
+A player who has left. The log can be late to say so: the UNIT_REMOVED comes
+fights later, or only as the log ends, and until it does the player is
 listed in every fight, with nothing done. What tells them apart is the
 PLAYER_INFO the game writes for every member as combat starts (presence.py):
 64,196 of the 64,554 rows had one at their fight's start. Of the 358 that
 had none, 6 are of players who came later and cast, with pools of their own,
 and 352 have no pools: 30 players in 25 logs, none of them ever described
 again, and 351 of the rows named on no line of their fight. So the last
-fight's pools stand in only where a PLAYER_INFO came in this fight
-(``PlayerInfo.described``), and a player who has left has none, as before.
-Giving them theirs was tried first. In one Dreadsail Reef log a tank left
-and another took their place, and 37 fights said "Three tanks in the group"
-where two were tanking. That players who have left are listed at all is
-another matter, left as it was.
+fight's pools stand in only where a PLAYER_INFO came in this fight, or the
+player took part in it, having come back after it started
+(``PlayerInfo.was_there``; no row of the logs needs the second). A player
+who has left has none, as before. Giving them theirs was tried first. In one
+Dreadsail Reef log a tank left and another took their place, and 37 fights
+said "Three tanks in the group" where two were tanking. That players who
+have left are listed at all is another matter, left as it was. One who
+leaves by a UNIT_REMOVED, misses a fight and comes back starts with none:
+their record went with them. No row of the logs is of such a player.
 
 The fight's other lines were the other source: the state on a hit or an
 effect has the same pools. 1,263 of the 1,632 rows have such a line, and

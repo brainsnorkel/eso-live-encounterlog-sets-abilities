@@ -294,10 +294,12 @@ class PlayerInfo:
         # and the pools of their last fight in the zone that read any
         self.forms: dict[str, int] = {}
         self.last_pools: tuple[int, int, int] = pools.NO_POOLS
-        # A PLAYER_INFO came for them in this fight: the game writes one for
-        # every member as combat starts, so a player without one has left
-        # and is on the list still (pools.py, "A player who has left")
-        self.described: bool = False
+        # Whether they were at this fight: a PLAYER_INFO came for them in it,
+        # which the game writes for every member as combat starts, or they
+        # took part, back after it started (_build_fight_entry). A player
+        # with neither has left and is on the list still (pools.py, "A
+        # player who has left")
+        self.was_there: bool = False
 
         # Champion Points
         self.champion_points: int = 0
@@ -316,19 +318,19 @@ class PlayerInfo:
         row shows and its role is read from (pools.settle). The last
         fight's are no reading of a player who was not at this one."""
         return pools.settle((self.max_health, self.max_magicka, self.max_stamina),
-                            self.last_pools if self.described else pools.NO_POOLS)
+                            self.last_pools if self.was_there else pools.NO_POOLS)
 
     def reset_resources(self):
-        """Start a new fight's readings. What the last fight read is kept,
-        for a fight that reads nothing (pools.py), through any number of
-        them; the forms that are up stay up."""
+        """Start a new fight's readings. What the last fight read, and the
+        casts since, is kept for a fight that reads nothing (pools.py),
+        through any number of them; the forms that are up stay up."""
         read = (self.max_health, self.max_magicka, self.max_stamina)
         if any(read):
             self.last_pools = read
         self.max_health = 0
         self.max_magicka = 0
         self.max_stamina = 0
-        self.described = False
+        self.was_there = False
 
     def get_class_name(self) -> str:
         class_mapping = {
@@ -2063,7 +2065,7 @@ class ESOLogAnalyzer(ListenerMixin):
                            if self.current_encounter else None)
             if info_player is not None:
                 player = info_player
-                player.described = True
+                player.was_there = True
                 # A line with no bars, or no gear, for a player an earlier
                 # line described is the game not holding them as combat
                 # starts: what the earlier line gave is kept, and until a
@@ -4825,6 +4827,8 @@ class ESOLogAnalyzer(ListenerMixin):
             # pool needs to read as one (build_issues.tank_sign): a taunt
             # of theirs this session or in this fight counts as a tool
             player_key = self._scribing_player_key(player.unit_id)
+            if not player.was_there:
+                player.was_there = self._took_part_in(enc, player)
             role = infer_player_role(player, player_damage=player_damage,
                                      player_healing=player_healing,
                                      skill_line_role=skill_line_role,
