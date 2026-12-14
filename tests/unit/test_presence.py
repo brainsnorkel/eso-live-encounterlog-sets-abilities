@@ -233,6 +233,67 @@ class TestNotLetGoOf(unittest.TestCase):
                              + _fight(40000, 60000, units, [_hit(41000, 1, 100000)]))[1]
                 self.assertEqual((fight.pull['continues'], fight.pull['dead_at_end']), (True, dead))
 
+    def test_one_back_only_after_the_end_was_not_at_the_fight(self):
+        """The group fights on after END_COMBAT, so the fight is built once
+        more: a member who came back in those seconds was not at it, and
+        one of two down stays a wipe."""
+        died = f"55000,COMBAT_EVENT,DIED,PHYSICAL,1,0,0,900,{ABILITY},{_boss(9000000)},{_state(3)}"
+        for back, players in ((60500, 2), (59500, 3)):
+            with self.subTest(back=back):
+                last = _fight(40000, 60000, (1, 3), [_hit(41000, 1, 100000), died])
+                lines = sorted(last + [_added(back, 5), _hit(61000, 1, 50000)],
+                               key=lambda line: int(line.split(",")[0]))
+                fight = _run([self.THIRD] + self.FIRST + lines
+                             + _fight(90000, 99000, (1, 3), [_hit(91000, 1, 100000)]))[1]
+                self.assertEqual(fight.players[0]["damage"]["total"], 150000)
+                self.assertEqual(fight.pull["players"], players)
+
+    def test_one_who_died_with_no_hit_on_them_is_listed(self):
+        """A fall, or a blow that kills outright, has no damage line: the
+        fight counts the death and shows its recap, and so has their row."""
+        died = f"55000,COMBAT_EVENT,DIED,PHYSICAL,1,0,0,900,{ABILITY},{_boss(9000000)},{_state(2)}"
+        fight, names = self._next([_hit(41000, 1, 100000), died])
+        self.assertEqual((fight.deaths, names), (1, ['@brainsnorkel', '@templar', '@third']))
+        self.assertEqual((fight.pull['players'], fight.pull['dead_at_end']), (3, ['2']))
+
+    def test_a_death_after_the_end_is_no_part_of_the_fight(self):
+        """Nor of the fight built once more for the group fighting on."""
+        died = f"62500,COMBAT_EVENT,DIED,PHYSICAL,1,0,0,900,{ABILITY},{_boss(9000000)},{_state(2)}"
+        fight = _run([self.THIRD] + self.FIRST
+                     + _fight(40000, 60000, (1, 3), [_hit(41000, 1, 100000)])
+                     + [_hit(61000, 1, 50000), _hit(62000, 1, 50000), died, _hit(63000, 1, 50000)]
+                     + _fight(90000, 99000, (1, 3), [_hit(91000, 1, 100000)]))[1]
+        self.assertEqual(fight.players[0]["damage"]["total"], 250000)
+        self.assertEqual((fight.deaths, fight.pull["players"]), (0, 2))
+
+    def test_one_whose_companion_fought_is_listed_with_it(self):
+        """It hit, it healed, or it died; and nobody for the companion of
+        another."""
+        line = ('3000,UNIT_ADDED,23,MONSTER,F,0,91440,F,0,0,"Isobel","",0,50,160,{owner},'
+                'COMPANION,F')
+        healed = (f"42000,COMBAT_EVENT,HEAL,MAGIC,1,5000,0,901,{ABILITY},{_state(23)},{_state(1)}")
+        died = f"42000,COMBAT_EVENT,DIED,PHYSICAL,1,0,0,900,{ABILITY},{_boss(9000000)},{_state(23)}"
+        for body in (_hit(42000, 23, 70000), healed, died):
+            for owner, listed in ((2, True), (3, False)):
+                with self.subTest(body=body, owner=owner):
+                    fight = _run([self.THIRD, line.format(owner=owner)] + self.FIRST
+                                 + _fight(40000, 60000, (1, 3), [_hit(41000, 1, 100000), body]))[1]
+                    self.assertEqual('@templar' in [p['name'] for p in fight.players], listed)
+                    self.assertEqual([p['owner_unit_id'] for p in fight.players if p.get('companion')],
+                                     [str(owner)])
+
+    def test_a_combat_that_never_ended_does_not_vouch_for_them(self):
+        """With no END_COMBAT the encounter in hand goes on, and the line
+        that described them was its first combat's."""
+        unended = _fight(35000, 39000, (1, 2, 3), [])[:-1]
+        fight = _run([self.THIRD] + self.FIRST + unended
+                     + _fight(40000, 60000, (1, 3), [_hit(41000, 1, 100000)]))[1]
+        self.assertEqual((sorted(p['name'] for p in fight.players), fight.pull['players']),
+                         (['@brainsnorkel', '@third'], 2))
+        nobody = _run([self.THIRD] + self.FIRST + unended
+                      + _fight(40000, 60000, (), [_hit(41000, 1, 100000)]))[1]
+        self.assertEqual((len(nobody.players), nobody.pull['players']), (3, 3))
+
     def test_the_build_rules_do_not_count_them(self):
         """The group's size goes to the rules of a small or a large one, and
         its members to the share of them a second set of a kind reached."""

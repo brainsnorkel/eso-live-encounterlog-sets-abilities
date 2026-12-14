@@ -111,7 +111,10 @@ second BEGIN_COMBAT came empty. Three rules:
   other 124 combats the member neither cast nor hit. One of them was hit
   there, and died; in 92 no line names them at all: the game was not
   holding them because they were not there. What an ally does to a member,
-  a heal or a buff, does not put them in the fight.
+  a heal or a buff, does not put them in the fight. A death does, with no
+  damage before it (a fall, a blow that kills outright), and so does a
+  companion of theirs that fought, whose row is under its owner's: no
+  fight of the logs turns on either (issue #430).
 
 Replayed over the 423 split logs (9,729 fights), the rules give 22 rows in
 22 fights: 20 of a member who cast, hit or healed (79.9 million damage and
@@ -160,12 +163,19 @@ never for 1.
 So a player was at a fight (PlayerInfo.was_there, set by
 ESOLogAnalyzer._players_there) when one of these holds:
 
-- a PLAYER_INFO came for them in it;
-- they were added after it started, on their first unit id or a new one;
+- a PLAYER_INFO came for them in it, with bars when an earlier one had
+  them: without, the game is not holding them, as above;
+- they were added while it went on, for the first time or back. Not after
+  its END_COMBAT: a fight the group fights on after is built once more
+  (waiting_hits), and one who comes back in those seconds was not at it;
 - they took part in it, as for a member with no bars. In the logs 6 rows
   with no line at their fight's start are of players who came later and
   cast;
 - no PLAYER_INFO came for anyone, so that its lack says nothing.
+
+Each BEGIN_COMBAT asks anew (CombatEncounter.start_fight_roster), that after
+a combat which never ended included, whose encounter goes on with whom its
+own lines described.
 
 Anyone else is left out of the fight: no row, no companion's row, and no
 part in the group's size, by which the build rules, the group's notes, the
@@ -173,20 +183,24 @@ uptime line's expected items and kill or wipe (pull_outcome) go. They stay
 on the roster, so a member the game was only late to hold has their row and
 their build back at the next line that describes them. A fight the game cut
 in two keeps who was there as it began, since its second BEGIN_COMBAT is not
-a new fight's.
+a new fight's, but for one its second line gives no bars for and who did
+nothing in either part.
 
 The group's size was wrong more often than the rows show. A member who was
 added to the zone and never described has no row (rule 4), and was counted
 all the same: 934 times in 11,116 combats, 51 players, none of them on any
 line of the combat.
 
-Replayed over the 436 logs against the code before, 431 of the 9,972 fights
+Replayed over the 436 logs against the code before, 444 of the 9,972 fights
 differ. The 352 rows are gone, with the row of one companion, and no row is
 new. None of them had damage, healing, a cast or a death; 123 had a finding
 on the build, and 230 of the fights listed more than twelve players. No
 fight changes between kill, wipe and left. What else moves is what counts
 the group:
 
+- The players a pull is judged on (pull_outcome) are fewer in 245 fights, in
+  14 of them by a member the game gave no bars for and the fight shows
+  nothing of, who had no row before either.
 - 13 fights no longer say "Three tanks in the group", 21 name one player
   fewer on the note of the second set's star, and one loses that note.
 - 15 fights in four-player dungeons read as a large group's, for a fifth
@@ -204,9 +218,11 @@ the group:
 Taking them off the roster at once was the other way. It would lose the
 build of a member the game was only late to describe, and gains nothing: the
 next fight asks again. (None of the 30 came back.) What still reads the
-whole roster does so on purpose: the names the Hide names mask covers (which
-the fight history counts a roster by), and the unit table of a fight's
-positions.
+whole roster does so on purpose, or shows nothing of a player with no row:
+the names the Hide names mask covers (which the fight history counts a
+roster by), the unit table of a fight's positions, the group whose heals and
+shields the Healing tab adds up (healing_sources.summary: one who was not
+there has none), and the time dead, read only for a row or a recap.
 """
 
 

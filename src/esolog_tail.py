@@ -270,8 +270,9 @@ class PlayerInfo:
         self.anon_book: anon_names.AnonLetters | None = None
         # The unit ids the player came back on in this fight (rule 3), the
         # latest of their unit ids, and whether a monster was given the
-        # record's own unit id (rule 2)
+        # record's own unit id (rule 2); and the log time they last came back
         self.alias_ids: set[str] = set()
+        self.returned_at: int | None = None
         self.latest_unit_id: str = unit_id
         self.id_released: bool = False
         # Back on another character of the same account: listed before its
@@ -295,10 +296,11 @@ class PlayerInfo:
         self.forms: dict[str, int] = {}
         self.last_pools: tuple[int, int, int] = pools.NO_POOLS
         # Whether they were at this fight: a PLAYER_INFO came for them in it,
-        # which the game writes for every member as combat starts, or they
-        # came after it started or took part (_players_there). A player with
-        # none of these has left, though no line has said so yet (presence.py,
-        # "A member the log has not let go of")
+        # which the game writes for every member as combat starts, and did
+        # not withhold their bars, or they came while it went on or took part
+        # (_players_there). A player with none of these has left, though no
+        # line has said so yet (presence.py, "A member the log has not let
+        # go of"). Asked anew at each BEGIN_COMBAT (start_fight_roster)
         self.was_there: bool = False
 
         # Champion Points
@@ -329,7 +331,6 @@ class PlayerInfo:
         self.max_health = 0
         self.max_magicka = 0
         self.max_stamina = 0
-        self.was_there = False
 
     def get_class_name(self) -> str:
         class_mapping = {
@@ -809,9 +810,10 @@ class CombatEncounter:
                 return player
         return None
 
-    def alias_player(self, player: PlayerInfo, unit_id: str) -> None:
+    def alias_player(self, player: PlayerInfo, unit_id: str, timestamp_ms: int) -> None:
         """The same character back on a new unit id (presence.py, rule 3):
         the id resolves to the record, which is no longer gone."""
+        player.returned_at = timestamp_ms
         if unit_id != player.unit_id:
             player.alias_ids.add(unit_id)
             self.player_aliases[unit_id] = player.unit_id
@@ -846,7 +848,13 @@ class CombatEncounter:
         are keyed as for anyone else. The time dead follows both: it is
         kept for the players on the list alone, and moves with a record to
         its new key (pull_outcome.TimeDead.keep and rekey, issue #267), so
-        the fight's line tells it the dead it carries (begin) before this."""
+        the fight's line tells it the dead it carries (begin) before this.
+        Who is at the fight is asked anew (PlayerInfo.was_there): a combat
+        that never ended leaves its encounter, with whom its lines
+        described, in hand."""
+        self.described = False
+        for player in self.players.values():
+            player.was_there = False
         for key, player in list(self.players.items()):
             if player.left_at is not None:
                 del self.players[key]
@@ -961,6 +969,12 @@ class CombatEncounter:
                 unit = self.enemies.get(unit_id)
                 if unit is not None and unit.is_companion and unit.monster_id == record.monster_id:
                     unit.name = name
+
+    def companion_fought(self, key: str) -> bool:
+        """Whether the companion kept under *key* dealt damage, healed or
+        died in this fight."""
+        return bool(key in self.damage.players or self.player_healing.get(key)
+                    or self.companion_deaths.get(key))
 
     def companion_key(self, unit_id: str) -> str | None:
         """The row key of the companion *unit_id* while it has an owner."""
@@ -1673,7 +1687,7 @@ class ESOLogAnalyzer(ListenerMixin):
                     # (presence.py, rule 3)
                     returning = enc.player_by_character(long_unit_id)
                     if returning is not None:
-                        enc.alias_player(returning, unit_id)
+                        enc.alias_player(returning, unit_id, entry.timestamp)
                         added_player = returning
                     else:
                         # Another character of a handle seen in this zone:
@@ -2070,7 +2084,6 @@ class ESOLogAnalyzer(ListenerMixin):
                            if self.current_encounter else None)
             if info_player is not None:
                 player = info_player
-                player.was_there = True
                 self.current_encounter.described = True
                 # A line with no bars, or no gear, for a player an earlier
                 # line described is the game not holding them as combat
@@ -2080,6 +2093,7 @@ class ESOLogAnalyzer(ListenerMixin):
                 # bars for", issue #279)
                 player.bars_withheld = not line_replaces(equipped_ability_names,
                                                          player.equipped_abilities)
+                player.was_there = not player.bars_withheld
                 if not player.bars_withheld:
                     player.set_equipped_abilities(equipped_ability_names)
                     player.set_front_back_bar_abilities(front_bar_abilities, back_bar_abilities,
@@ -4680,28 +4694,35 @@ class ESOLogAnalyzer(ListenerMixin):
 
     def _took_part_in(self, enc: CombatEncounter, player: PlayerInfo) -> bool:
         """Whether the fight shows the player in it: damage, theirs or
-        their pets', a heal on another player, a cast, or damage they took
-        (presence.py, "A member the game gives no bars for")."""
+        their pets', a heal on another player, a cast, damage they took,
+        their death, which a fall or a blow that kills outright gives with
+        no damage, or a companion of theirs that fought (presence.py, "A
+        member the game gives no bars for")."""
         taken = enc.taken.get(player.unit_id)
         return bool(enc.player_damage.get(player.unit_id)
                     or enc.player_healing.get(player.unit_id)
                     or (taken is not None and taken.total)
-                    or self.casts.cast_records(player.unit_id, enc.start_time, enc.end_time))
+                    or self.casts.cast_records(player.unit_id, enc.start_time, enc.end_time)
+                    or any(dead is player and died_ms <= enc.end_time
+                           for _recap, dead, died_ms, _times in self._recap_deaths)
+                    or any(record.owner_unit_id == player.unit_id and enc.companion_fought(key)
+                           for key, record in enc.companions.items()))
 
     def _players_there(self, enc: CombatEncounter) -> list[PlayerInfo]:
         """The players of *enc* who were at its fight, noting it on each
-        (PlayerInfo.was_there): those a PLAYER_INFO came for in it, those who
-        came or came back after it started, and those who took part in it. A
-        member who is none of these has left, and is on the encounter's list
-        until a line removes them (presence.py, "A member the log has not
-        let go of"). In a fight with no PLAYER_INFO for anyone, the lack of
-        one says nothing, and everyone on the list was there."""
+        (PlayerInfo.was_there): those a PLAYER_INFO came for in it, with the
+        bars it has for them, those who came or came back while it went on,
+        and those who took part in it. A member who is none of these has
+        left, or the game is not holding them, and is on the encounter's
+        list until a line removes them (presence.py, "A member the log has
+        not let go of"). In a fight with no PLAYER_INFO for anyone, the lack
+        of one says nothing, and everyone on the list was there."""
         for player in enc.players.values():
             if not player.was_there:
                 player.was_there = (
-                    not enc.described or bool(player.alias_ids)
-                    or (player.joined_at is not None
-                        and enc.start_time <= player.joined_at <= enc.end_time)
+                    not enc.described
+                    or any(came is not None and enc.start_time <= came <= enc.end_time
+                           for came in (player.joined_at, player.returned_at))
                     or self._took_part_in(enc, player))
         return [player for player in enc.players.values() if player.was_there]
 
@@ -5394,9 +5415,7 @@ class ESOLogAnalyzer(ListenerMixin):
         rows: dict[str, list[dict]] = {}
         total = enc.total_damage
         for key, record in enc.companions.items():
-            active = (key in damage.players or enc.player_healing.get(key)
-                      or enc.companion_deaths.get(key))
-            if not active and not self._companion_out(enc, record):
+            if not enc.companion_fought(key) and not self._companion_out(enc, record):
                 continue
             dealt = enc.player_damage.get(key, 0)
             boss = enc.player_boss_damage.get(key, 0)
