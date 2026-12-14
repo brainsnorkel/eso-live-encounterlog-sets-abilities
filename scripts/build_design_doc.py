@@ -119,6 +119,11 @@ TOPICS = [
         "src/ability_icons.py:bundle_root",
         "src/self_check.py",
     ]),
+    ("What a build holds: its picture readers, and what an update leaves", [
+        "src/gui/picture_readers.py",
+        "src/self_check.py:picture_formats",
+        "scripts/check_installer_update.py",
+    ]),
     ("Solo dungeons: the run's Misfortunes", [
         "src/misfortunes.py",
     ]),
