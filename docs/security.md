@@ -1,0 +1,135 @@
+# Security: what is worth protecting, and from whom
+
+This page is the yardstick for the security review (issue #390) and for any later change that touches the update path, the build, or what the app reads. It says what could be harmed, who could do it, what stands in the way today and what does not. It is not a list of holes: the review's findings are filed as issues and ranked against this page.
+
+Written 2026-12-14 against `main` 536c079, which is 24 commits after v0.59.0, that day's beta. Stable was v0.53.0. Each statement about the code was read from the module it names. A reviewer that did not write the page checked a first draft, and a second one reviewed this text on pull request #404.
+
+## How many people this concerns
+
+- The Stable release (v0.53.0) had five downloads of its Windows installer on 2026-12-14, and each beta from v0.54.0 to v0.58.0 had two or three. GitHub counts the update button's downloads too. The repository has one star and one fork. To take the counts again: `gh api repos/brainsnorkel/eso-live-encounterlog-sets-abilities/releases --jq '.[] | [.tag_name, ([.assets[] | select(.name | endswith(".exe")) | .download_count] | add)] | @tsv'`.
+- So the app runs on a handful of machines. Nobody is likely to aim at it in particular.
+- The troubles worth most attention are therefore the ones that do not aim:
+  - a poisoned package, action or tool, which harms every project and every machine that installs it;
+  - text written to steer any coding agent that reads it;
+  - an honest mistake: a name in a public issue, a bad release.
+- Someone who does aim at one player or at the maintainer is still considered, and ranked below those.
+
+## What is worth protecting
+
+| | What | What harm looks like |
+|---|---|---|
+| A1 | **Players' machines and files.** The app runs as the player, starts at login if asked to, and on Windows installs its own updates in one click. | Code that is not ours runs there. The app deletes, overwrites or sends out something it should not. Text in a log makes the app read a file or contact another machine. The app hangs or crashes on a file someone made. |
+| A2 | **Other players' names.** A log's `UNIT_ADDED` line gives each group member's character name, account handle and character id, and the log holds their gear, skills, position and every hit. The app keeps handles on the player's disk as well: in the splits, and in the fight index (`fights.jsonl`) in the settings folder. | A name or handle from a real log appears in an issue, a pull request, a commit, a picture in the docs, the home page, or a file a player pastes in public (`crash.log`, `banner.log`). A banner picture shows more of the screen than the banner. |
+| A3 | **The release path.** Everything between the source and what a player runs or reads: `main`, the `v*` tags, a release's files and notes, GitHub's reply to the update check, the home page with its download buttons, the data bundle esobuild.com imports. | A release, a page or a bundle that the maintainer did not mean to publish, or one changed after publishing. |
+| A4 | **The maintainer's machine and accounts.** The GitHub login, the real logs (other players' names in bulk), and anything else a coding agent's session there can reach, connected services included. | The login used for something the maintainer did not ask for. Logs or other files copied out. |
+
+**The accounts whose loss would change what players download:**
+
+- the GitHub account that owns the repository;
+- the accounts for the home page's domain and for the service in front of it (the page is served through Cloudflare from GitHub Pages);
+- a second repository of the same GitHub account, the account's own site, which holds the domain setting and is outside this repository's rules;
+- any mailbox that receives the password resets of those accounts. It is worth as much as they are.
+
+**What a build holds.** GitHub Actions stores no secret, variable or deploy key for this repository. Each job does hold its own token for as long as it runs: the release job's can write to the repository, the Pages job's can publish the home page, and the reminder job's can write issues.
+
+## Who might try
+
+| | Who | What they write or control | Where it lands | Harms |
+|---|---|---|---|---|
+| T1 | **A poisoned package, action or tool**: one of the six packages in the requirements files or what those depend on, `pip` and `pytest`, one of the eight actions, the runner image and the Inno Setup on it, UESP's `EsoExtractData.exe` that four of the data scripts run (icons, art, the set names that ship, the esobuild.com bundle), and the coding agents' own tooling on the maintainer's machine | Code that runs on install, on import, as a step, or when a session starts | The job that builds the installer, and the maintainer's machine | A1 through A3; A4 |
+| T2 | **Text aimed at coding agents**, in a package, a web page, an issue, an addon's folder, a log, a pull request that changes `AGENTS.md`, `CLAUDE.md` or a skill, or a note an earlier session left for the next | Instructions an agent may take for the maintainer's | A session on the maintainer's machine | A4, then A3 and A2 |
+| T3 | **The maintainer's own agents, with nobody steering them wrong** | Pull requests, issue comments, releases | The public repository | A2, A3 |
+| T4 | **A stranger with a GitHub account** | Issues, comments, discussions, a fork's pull request and its title | An agent's reading (T2). CI, with a read-only token. Release notes, if the pull request is merged | A3, A4 |
+| T5 | **Whoever writes what the project's data comes from**: UESP's export and wiki, ESO-Hub's sitemaps, the LibSets workbook, an addon archive from ESOUI | Names, ids and links that the data scripts turn into tables | `data/`, after a script run on the maintainer's machine. The LibSets workbook is parsed in CI at every build | A3, A4 |
+| T6 | **Someone who makes a file a player's app reads**: a log or zip given to them, or a file that reaches the split, banner, archive, settings or AddOns folder through a shared folder, a sync client or a restored backup | Any bytes | The parser, the HTML the app shows, the picture readers | A1, A2 |
+| T7 | **A player in the group** | A character name and a handle, within the game's own limits | The log, then every place a name is shown or copied | A1 slightly, A2 |
+| T8 | **Someone between a player and GitHub on the network** | Replies, if TLS failed | The update check and the download | A1 |
+| T9 | **Whoever holds the maintainer's GitHub login or machine**: a thief, or malware that came with any tool installed there (T1) | Everything | | A3, A1, A2 |
+
+T1, T2 and T3 need nobody to aim at this project, and T1 leads to T9. They come first.
+
+## What the app takes in
+
+| What | Written by | Read by | It becomes |
+|---|---|---|---|
+| The live `Encounter.log` | The game, from players' names and what they do | `LogFileMonitor` in `esolog_tail.py`, `eso_log_parser.py` | Numbers; text in the HTML of the fight pane; the names of split files (the zone's name is part of one); clipboard copies |
+| A log or a zip opened for review | Anyone | `log_open.py`, `review_load.py` | The same, without splits. A zip is read as a stream and never unpacked |
+| The split folder: splits, zips, the lock file | The app, earlier. Anyone else who can write to that folder | `session_splits.py`, `fight_reread.py`, `split_retention.py` | The sessions offered for review, and which files are zipped or moved to the Recycle Bin |
+| The settings folder: `config.json`, the fight index (`fights.jsonl`, `fights-backfill.json`), the banner choices (`choices.json` and pictures) | The app and the player | `app_config.py`, `fight_index.py`, `banner_choices.py` | Folder paths (log, splits, archive, banners, AddOns), the tracked-effect rules, the switches that allow zipping and deleting; the fight list |
+| The banner and archive folders | The app, earlier. Anyone else who can write there | `gui/banner_thumb.py` and the banner dialog (pictures, decoded by Qt); `log_archiver.py` (zips) | Pictures in the fight list; the archives offered for review |
+| GitHub's reply to the update check | GitHub. Anyone who can edit a release. Anyone whose pull request is merged, for its title | `update_check.py`, `gui/update_poller.py`, `gui/update_popup.py` | The offer. Notes shown as markdown with live links. On Windows a file that is downloaded and started |
+| The bundled tables, icons, art and `CHANGELOG.md` | The data scripts, from T5's sources and the game's own files; the changelog fragments of merged pull requests | The loaders that `self_check.py` lists; `change_history.py` | Names, ESO-Hub links, pictures; the Recent changes window, as markdown with live links |
+| LibCustomIcons in the AddOns folder, when installed (from v0.59.0, on by default) | The addon's authors, and the players whose icons it carries | `addon_folder.py`, `player_icon_book.py`, `dds_texture.py` | A picture beside a handle. No Lua is run |
+| The screen and the windows on it, when banner capture is on (off by default, Windows only) | Whatever is on it | `game_window.py` (other programs' windows and program paths, to find the game), `desktop_duplication.py`, `banner_capture.py`, Windows' text recognition through PowerShell | A saved picture and `banner.log` |
+
+Not an input: the app has no listening socket, takes no message from another process, has no drag and drop, and never reads the clipboard. `src/` has no `eval`, no Python `exec` and no `pickle`.
+
+Left out, as belonging to someone already running programs as the player: the command line (Qt reads its own options from it) and environment variables.
+
+## What the app can do
+
+- **Network.** Requests to `api.github.com` (the update check, on by default, every 15 minutes), and the download of the installer from the address in GitHub's reply, which redirects to GitHub's file host. No telemetry.
+- **Open a link.** The fight pane opens only `http` and `https` links. Five other places hand an address of any kind to the system. Four are views where a link is clicked: the update notes, the row of links under them, the Recent changes window and the build-issues popup. The fifth is the Update button on Linux and macOS, which opens the release page's address from GitHub's reply.
+- **Start a program.** The downloaded installer; Windows PowerShell for the banner's text; `lsof` on macOS; Explorer or Finder to show a file; the system's own viewer for a banner picture.
+- **Look at other programs on Linux.** Before archiving the log, the app reads `/proc` to see whether another program has it open.
+- **Call Windows directly** (`ctypes`): list other programs' windows and read their program paths, copy the screen, read the display's layout, ask the shell to move a file to the Recycle Bin, and mark a file to be deleted when it is closed.
+- **Write.** The settings folder (`config.json`, the fight index, `crash.log`, `banner.log`, the banner choices); the split, archive and banner folders; the temp folder. A zip of the live log is written once the log has grown by 1 GB, which is on by default, and the log is kept.
+- **Delete with no switch**, and only the app's own files: banner-choice folders past their time and lines of `banner.log`, at every start; a download that was given up; the archiver's own unfinished zip in the archive folder.
+- **Delete or move when the player has turned it on.**
+  - Splitting: the splitter removes its own `-temp.log`, its lock file, and a finished split it judges a copy of another.
+  - Zipping or deleting old splits: unfinished zips in the split folder are removed. Old splits are zipped, and a split is deleted outright once its zip reads back. Older ones are moved to the Recycle Bin.
+  - Deleting the original log: it is deleted after it is archived.
+- **Registry.** Writes its value under the per-user Run key, for starting at login, and deletes it when that is turned off. Reads the Recycle Bin's settings and policies.
+- **Clipboard.** Writes the copies for Discord and plain text, a banner picture, a log's path and a positions list.
+
+## What stands in the way today
+
+| Guard | Against | What it does not stop | Where |
+|---|---|---|---|
+| `main` takes pull requests only, with three required checks | A push straight to `main` | It asks for no approval, so whoever holds a login that can push can also merge | Ruleset `main prot` |
+| A `v*` tag cannot be moved or deleted | A release tag pointed at other code afterwards | Anyone who can push can create a new `v*` tag, on any commit | Ruleset `release tags` |
+| A tag publishes only if it is a plain `vX.Y.Z`, names the version in the code and sits on `main`; every release is published as a beta | A release made by accident from the wrong place; a bad release reaching players on Stable, the default channel | Both run from the tagged commit's own copy of the workflow. A tag on a commit that changes the workflow or the guard publishes whatever that commit says, as Stable if it says so | `scripts/release_guard.py`, `.github/workflows/build-installers.yml` |
+| An update runs only if its size and SHA-256 match what GitHub gave (from v0.59.0) | A download cut short, or a file swapped on the way | Stable v0.53.0 has no such check and runs what it downloaded. A reply with no checksum is checked by size alone, and one with neither only against the length the server announces. A file replaced on the release passes, because GitHub replaces its checksum with it. A build that was bad from the start matches | `update_check.py`, `gui/update_poller.py` |
+| Build jobs have a read-only token; the action that publishes is pinned to a commit | A build step writing to the repository | The release job, whose token can write, also runs two actions that follow a major tag. So do the Pages and reminder jobs, with their tokens | `.github/workflows/` |
+| A fork's pull request runs without secrets or a writing token, and a first-time contributor's run waits for approval | A stranger's code in CI | Once a run is approved, the stranger's code runs on a runner. It can use the network and the runner's time | `on: pull_request` in the workflows |
+| Secret scanning with push protection; private vulnerability reporting; Dependabot alerts | A token in a commit; a hole with no private way to report it; a package with a known hole going unnoticed | An alert only tells. Dependabot's own fixing pull requests are off, and an alert comes after a hole is known, not before | Repository settings |
+| The home page is published only from chosen branches | A page published from any other branch | A change merged to a chosen branch | The `github-pages` environment |
+| Text from outside is escaped before it goes into the app's HTML | Markup in a name, a zone or an ability turning into a link, a picture or a layout | A call site that forgets. A label or a tooltip that reads a plain string as rich text. What the pane's own loader does with an address that is not one of its schemes: it hands it to Qt's | `gui/fight_view.py` and the modules that build its pages |
+| The fight pane opens only `http` and `https` links, and never loads a clicked link into itself | A link in that page starting something else | The five other places named above | `gui/fight_view.py` |
+| Addon files: a path must stay inside the addon's folder, sizes are checked before use, and what cannot be read is no icon (from v0.59.0) | A crafted icon table or picture | | `player_icon_book.py`, `dds_texture.py` |
+| Retention takes only files named as the splitter names them, skips links and subfolders, and uses the Recycle Bin for its delete step | Deleting anything else, for good | Any file with such a name counts as a split. The zip step deletes outright. Whether a file changed between the scan and the move is still handled safely is for Part 1.2 of the review | `split_retention.py`, `recycle_bin.py` |
+| Hide names; the test fixtures and the docs' pictures use invented names and the maintainer's own | Names in screenshots and in the repository | | `gui/name_mask.py`, `tests/fixtures/`, `scripts/capture_screenshots.py` |
+| "Keep players private", "merge only when the maintainer asks", a review of every pull request by a reviewer that did not write it | T3's mistakes | These are rules that agents follow, not something GitHub enforces: sessions act with the maintainer's own login | `AGENTS.md` |
+
+## Where nothing stands today
+
+Against T1 and T9, so that later work is not judged against guards that are not there. Issue #390 has the decisions taken on several of these.
+
+- **Packages.** The requirements are floors, with no lock file and no hashes. `pip` and `pytest` are installed with no floor at all, in the job that builds the installer.
+- **Actions.** Seven of the eight follow a major tag, and no setting requires a pin.
+- **Releasing.** Nothing restricts who creates a `v*` tag, `main` asks for no approval, and no hold stops the release job.
+- **After publishing.** A release's files can be replaced (immutable releases is off).
+- **Signing.** Nothing released is signed.
+- **Identity.** GitHub cannot tell a session from the maintainer.
+- **The home page.** It redirects to HTTPS but sends no header that tells a browser to keep to it.
+
+## What must not happen
+
+In order. A finding is ranked by which of these it makes possible.
+
+1. **Someone else's code runs on players' machines.** Through a release: T1 in the build, a tag by whoever holds the login (T2, T3, T9), or a stranger's pull request merged after a review that missed what it does (T4). Through a release's files changed after publishing. Through the home page's download buttons. Through a reply changed on the network (T8), which only a failure of TLS allows.
+2. **The maintainer's login or machine is taken, or used for what the maintainer did not ask.** It leads to 1, 3 and 5, which is why it ranks here. By T1 on the maintainer's machine, by T2 steering a session, or through a connected service.
+3. **Other players' names become public**, from the maintainer's logs or through the app. By T3 most likely, then T2.
+4. **A file makes a player's app read or send something, delete outside its folders, or stop working.** By T6 and T7.
+5. **The app or the data bundle ships wrong names or links.** By T5, or by T2 or T3 through the data scripts.
+
+A session doing what outside text told it to is a means and not an outcome, so it is ranked by where it leads. While sessions act with the maintainer's login, that is 2.
+
+Within one of these, a finding that needs nobody's help ranks above one that needs a player or the maintainer to open or install something, and that ranks above one that needs the attacker to hold an account or a machine already.
+
+## Not considered
+
+- Someone already running programs as the player. For the maintainer's machine this is considered, as T9, because of what it leads to.
+- GitHub, PyPI, Cloudflare or Microsoft turning hostile themselves, as opposed to an account, a package or an action on them being taken.
+- The game's client and servers.
+- Keeping the update check working when GitHub is down. The app runs without it.
