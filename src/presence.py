@@ -56,9 +56,14 @@ The rules (Chris, 2026-10-27):
    and it leaves the list with its owner.
 
 What is per unit id and not merged in the fight a member comes back to:
-the timeline strip, the uptime spans and the pen/crit buffs on them, which
-the trackers keep by the unit id the log names. From the next pull they
-are keyed as for anyone else.
+the timeline strip and the uptime spans, which the trackers keep by the
+unit id the log names. From the next pull they are keyed as for anyone
+else. The pen/crit buffs were kept so too until issue #374, and the damage
+after the return was weighed without them: pen_crit.fight_fields reads
+them, and a debuff's casters, by the record. Over 10,202 fights of 436
+logs (2026-12-14) that changed one player's figures in one fight: Minor
+Force for 19% of it, where they had read no buff. The other players back
+on a new id had no row in their fight, or the same figures as before.
 
 A member the game gives no bars for (issue #279)
 
