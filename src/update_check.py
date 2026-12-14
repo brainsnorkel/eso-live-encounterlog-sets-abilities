@@ -40,6 +40,16 @@ read any such tag as a version. Neither channel offers a version lower
 than the one running, so someone who leaves Beta keeps the version they
 have until a Stable release passes it.
 
+A version the user skips is never offered again, however many they skip.
+Beta then offers the release below it, when that is newer than the running
+one and not skipped too: a bad beta skipped does not hide a good one (the
+maintainer's decision of 2026-12-14, issue #398). Stable has one release to
+offer, so there a skip means nothing until the next. The setting holds the
+versions as text, the last skipped first ("0.29.0 0.28.0"), and not as a
+list: up to 0.59.0 it held one version and was read by a search for the
+first, so an older app started on the same settings keeps to the last skip,
+where a list would end each of its checks in an error.
+
 A download is checked before anything runs it (issue #387). GitHub's reply
 gives each file's ``size`` and a SHA-256 of it (``digest``; all 290 files of
 the 99 releases up to 0.58.0 have both), so the check costs no request. It
@@ -148,6 +158,18 @@ def parse_version(text: str) -> Optional[tuple]:
     return tuple(int(g) for g in match.groups())
 
 
+def parse_versions(text) -> set:
+    """Every version named in *text*, as parse_version gives one."""
+    return {tuple(int(g) for g in found) for found in _VERSION_RE.findall(str(text or ""))}
+
+
+def add_skipped(skipped, version: str) -> str:
+    """The setting ``update.skip_version`` (*skipped*) with *version* added
+    in front of the versions it holds already (see the module's docstring)."""
+    earlier = (".".join(found) for found in _VERSION_RE.findall(str(skipped or "")))
+    return " ".join([version, *(v for v in earlier if v != version)])
+
+
 def is_newer(candidate: str, current: str) -> bool:
     cand = parse_version(candidate)
     cur = parse_version(current)
@@ -221,13 +243,13 @@ def newest_release(releases, platform: Optional[str] = None,
                    skip_version: Optional[str] = None) -> Optional[UpdateInfo]:
     """The highest version in *releases* (the releases endpoint's list) that
     carries *platform*'s asset, prerelease or not; never a draft, and never
-    *skip_version*, so skipping a bad beta still offers the release below
-    it when that one is newer than the running version."""
-    skipped = parse_version(skip_version) if skip_version else None
+    a version named in *skip_version*, so skipping a bad beta still offers
+    the release below it when that one is newer than the running version."""
+    skipped = parse_versions(skip_version)
     best = None
     for release in releases or []:
         info = release_to_update_info(release, platform, allow_prerelease=True)
-        if info is None or parse_version(info.version) == skipped:
+        if info is None or parse_version(info.version) in skipped:
             continue
         if best is None or parse_version(info.version) > parse_version(best.version):
             best = info
@@ -350,7 +372,7 @@ def check_for_update(current_version: str,
         return result
     if info is None or not is_newer(info.version, current_version):
         return result
-    if skip_version and parse_version(skip_version) == parse_version(info.version):
+    if parse_version(info.version) in parse_versions(skip_version):
         return result
     result.info = info
     return result
