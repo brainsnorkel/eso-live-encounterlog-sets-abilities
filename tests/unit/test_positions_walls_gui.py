@@ -27,7 +27,7 @@ from tests.unit.test_positions_window_gui import ADD, BOSS, DEATH, DPS, HEALER, 
 
 _app = None
 VIEW = (0.4, 0.6, 0.4, 0.6)
-# A view that no wall of these tests surrounds
+# A view with no wall of these tests round it
 AWAY = (0.8, 1.0, 0.8, 1.0)
 
 
@@ -50,46 +50,56 @@ def arc(ways, of=16, reach=0.08):
 class TestWhenTheyAreDrawn(unittest.TestCase):
 
     def test_they_surround_the_fight(self):
-        from gui.positions_walls import surrounds
-        self.assertTrue(surrounds((square(0.42, 0.58),), VIEW))
+        from gui.positions_walls import drawn
+        self.assertTrue(drawn((square(0.42, 0.58),), VIEW))
 
     def test_not_with_walls_on_one_side_only(self):
         """Eight of the sixteen directions are enough, seven are not."""
-        from gui.positions_walls import surrounds
-        self.assertFalse(surrounds((((0.42, 0.42), (0.42, 0.58)),), VIEW))
-        self.assertTrue(surrounds((arc(8),), VIEW))
-        self.assertFalse(surrounds((arc(7),), VIEW))
+        from gui.positions_walls import drawn
+        self.assertFalse(drawn((((0.42, 0.42), (0.42, 0.58)),), VIEW))
+        self.assertTrue(drawn((arc(8),), VIEW))
+        self.assertFalse(drawn((arc(7),), VIEW))
 
     def test_a_long_wall_close_by_counts_as_round_the_fight(self):
         """It takes up half the directions, which is what the rule asks."""
-        from gui.positions_walls import surrounds
-        for off, drawn in ((0.02, True), (0.035, True), (0.05, False)):
-            self.assertEqual(surrounds((((0.0, 0.5 + off), (1.0, 0.5 + off)),), VIEW), drawn, off)
+        from gui.positions_walls import drawn
+        for off, yes in ((0.02, True), (0.035, True), (0.05, False)):
+            self.assertEqual(drawn((((0.0, 0.5 + off), (1.0, 0.5 + off)),), VIEW), yes, off)
 
     def test_not_with_a_tangle(self):
         """Rooms over each other: together up to 8 times the view's side."""
-        from gui.positions_walls import surrounds
+        from gui.positions_walls import drawn
         room = square(0.41, 0.59)                        # 3.6 of the view's side
-        self.assertTrue(surrounds((room,) * 2, VIEW))    # 7.2
-        self.assertFalse(surrounds((room,) * 3, VIEW))   # 10.8
+        self.assertTrue(drawn((room,) * 2, VIEW))    # 7.2
+        self.assertFalse(drawn((room,) * 3, VIEW))   # 10.8
 
     def test_only_what_is_in_view_counts(self):
-        from gui.positions_walls import surrounds
-        self.assertFalse(surrounds((square(0.1, 0.9),), VIEW))
+        from gui.positions_walls import drawn
+        self.assertFalse(drawn((square(0.1, 0.9),), VIEW))
         # Nor does a tangle elsewhere spoil it
-        self.assertTrue(surrounds((square(0.42, 0.58), *(square(0.1, 0.3),) * 9), VIEW))
+        self.assertTrue(drawn((square(0.42, 0.58), *(square(0.1, 0.3),) * 9), VIEW))
 
     def test_the_view_is_the_square_on_the_longer_side(self):
         """A fight along a corridor has the corridor's walls beside it."""
-        from gui.positions_walls import surrounds
+        from gui.positions_walls import drawn
         corridor = (((0.3, 0.45), (0.7, 0.45)), ((0.3, 0.55), (0.7, 0.55)))
-        self.assertTrue(surrounds(corridor, (0.4, 0.6, 0.49, 0.51)))
+        self.assertTrue(drawn(corridor, (0.4, 0.6, 0.49, 0.51)))
 
     def test_nothing_to_go_by(self):
-        from gui.positions_walls import surrounds
-        self.assertFalse(surrounds((), VIEW))
-        self.assertFalse(surrounds((square(0.42, 0.58),), (0.5, 0.5, 0.5, 0.5)))
-        self.assertFalse(surrounds((square(0.42, 0.58),), None))
+        from gui.positions_walls import drawn
+        self.assertFalse(drawn((), VIEW))
+        self.assertFalse(drawn((square(0.42, 0.58),), (0.5, 0.5, 0.5, 0.5)))
+        self.assertFalse(drawn((square(0.42, 0.58),), None))
+        self.assertFalse(drawn((), VIEW, True))
+
+    def test_on_a_grey_map_only_a_tangle_is_left_out(self):
+        """The ground says which side of a wall is the room (#438): one wall
+        is enough there, or one the view comes to later."""
+        from gui.positions_walls import drawn
+        one, room = ((0.42, 0.42), (0.42, 0.58)), square(0.41, 0.59)
+        for walls, bare, grey in (((one,), False, True), ((square(0.1, 0.9),), False, True),
+                                  ((room,) * 2, True, True), ((room,) * 3, False, False)):
+            self.assertEqual((drawn(walls, VIEW), drawn(walls, VIEW, True)), (bare, grey), walls)
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
@@ -374,7 +384,7 @@ class TestOnTheCanvas(WallsTestCase):
 
     def test_everything_else_stands_where_it_did(self):
         """Marks, badges, labels and notes: their places are the same with
-        Map outline off, and the pixels differ along the walls alone."""
+        Show's Map off, and the pixels differ along the walls alone."""
         for t, unit in ((ON_ARENA, DPS), (ON_ARENA, f"{BOSS}@1200"), (DEATH + 500, TANK)):
             window = self._window(t=t, unit=unit)
             canvas, drawn, words = window.canvas, [], []
@@ -442,10 +452,10 @@ class TestInTheWindow(WallsTestCase):
             def usual_side(self, frame):
                 return 0.2
         window._follow, window._places = Follow(), {}
-        with mock.patch("gui.positions_window.surrounds", wraps=pw.surrounds) as asked:
+        with mock.patch("gui.positions_window.drawn", wraps=pw.drawn) as asked:
             for _ in range(5):
                 window._step(100)
-                self.assertFalse(pw.surrounds(self.walls()[ARENA], window.scene().box))
+                self.assertFalse(pw.drawn(self.walls()[ARENA], window.scene().box))
                 self.assertIsNotNone(window.canvas.walls())
         self.assertEqual(asked.call_count, 1)
         # Rounded at every scale, which goes up and down as the view moves
@@ -456,7 +466,7 @@ class TestInTheWindow(WallsTestCase):
         self.assertIn("rounded", walls.__dict__)
         self.assertNotIn("plain", walls.__dict__)
 
-    def test_map_outline_turns_them_off_with_the_small_map(self):
+    def test_show_s_map_turns_them_off_with_the_small_map(self):
         window = self._window(t=ON_ARENA)
         window.outline_action.trigger()
         self.assertIsNone(window.canvas.walls())
@@ -482,7 +492,7 @@ class TestInTheWindow(WallsTestCase):
             self.assertGreater(paints.count, before)
         window.canvas.removeEventFilter(paints)
 
-    def test_map_outline_turns_them_on_again(self):
+    def test_show_s_map_turns_them_on_again(self):
         window = self._window(t=ON_ARENA)
         window.outline_action.trigger()
         window.outline_action.trigger()

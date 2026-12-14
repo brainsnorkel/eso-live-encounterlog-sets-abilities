@@ -18,6 +18,8 @@ sys.path.insert(0, str(REPO / "scripts"))
 
 import extract_map_outlines as outlines
 
+from map_outlines import SHADE_PAPER
+
 try:
     import cv2  # noqa: F401
     import numpy as np
@@ -35,9 +37,22 @@ def told(*args, **more):
     return out.getvalue()
 
 
+class Shelf(dict):
+    """Grey pictures kept in memory, as extract_map_outlines.Shades keeps them."""
+
+    def keys(self):
+        return sorted(super().keys())
+
+    def write(self, key, data):
+        new = self.get(key) != data
+        self[key] = data
+        return new
+
+
 class TestRefresh(unittest.TestCase):
 
     def setUp(self):
+        self.shades, self.shaded = Shelf({"a/one": b"grey"}), []
         self.client = {"a/one": "h1", "a/two": "h2", "b/three": "h3"}
         self.lines = {key: OLD for key in self.client}
         self.art = {key: outlines.mark(tiles, "plan", OLD, False) for key, tiles in self.client.items()}
@@ -46,17 +61,22 @@ class TestRefresh(unittest.TestCase):
 
     def _refresh(self, results=None, table=None, **more):
         """Refresh with a tracer that gives NEW for every map but those in
-        *results*: {key: walls}, None for a failure, 'lost' for no result."""
+        *results*: {key: walls}, None for a failure, 'lost' for no result.
+        The maps that want a grey picture get self.grey."""
         table = table or {}
 
-        def trace(keys):
+        def trace(keys, shaded):
+            self.shaded.append(sorted(shaded))
             for key in keys:
                 self.asked.append(key)
                 walls = (results or {}).get(key, NEW)
                 if walls != "lost":
-                    yield key, table.get(key, "plan"), walls, "" if walls is not None else "ValueError: odd", "art"
-        return outlines.refresh(self.client, self.lines, self.art, trace, table=table,
+                    yield (key, table.get(key, "plan"), walls, "" if walls is not None else "ValueError: odd",
+                           "art", self.grey if key in shaded and walls is not None else None)
+        return outlines.refresh(self.client, self.lines, self.art, trace, self.shades, table=table,
                                 show=lambda *seen: self.shown.append(seen), **more)
+
+    grey = b"grey"
 
     def test_nothing_changed_traces_nothing(self):
         report = self._refresh()
@@ -71,7 +91,8 @@ class TestRefresh(unittest.TestCase):
         self.assertEqual(self.art["a/two"][:2], ["h2b", "plan"])
         self.assertEqual(self.art["c/four"][:2], ["h4", "plan"])
         self.assertEqual(self._refresh().due, [])
-        self.assertEqual(self.shown, [("a/two", "plan", "art", OLD, NEW), ("c/four", "plan", "art", None, NEW)])
+        self.assertEqual(self.shown, [("a/two", "plan", "art", OLD, NEW, None),
+                                      ("c/four", "plan", "art", None, NEW, b"grey")])
 
     def test_changed_art_with_the_same_walls(self):
         """The map is not asked again, and no outline has changed, so the
@@ -122,7 +143,7 @@ class TestRefresh(unittest.TestCase):
 
     def test_a_map_that_comes_back_without_walls_is_shown(self):
         self._refresh({"a/one": []}, everything=True)
-        self.assertIn(("a/one", "plan", "art", OLD, []), self.shown)
+        self.assertIn(("a/one", "plan", "art", OLD, [], b"grey"), self.shown)
 
     def test_a_new_map_out_of_reach_is_no_failure(self):
         """Five maps are, at every run."""
@@ -169,6 +190,69 @@ class TestRefresh(unittest.TestCase):
         self.lines["a/two"] = OLD       # git checkout data/maps/outlines.json
         self.assertEqual(self._refresh().due, ["a/two"])
 
+    # the grey pictures
+
+    def test_a_picture_is_made_for_a_map_that_has_one_and_for_a_new_map(self):
+        """a/two has none and gets none, changed or not."""
+        self.client |= {"a/one": "h1b", "a/two": "h2b", "c/four": "h4"}
+        self.grey = b"other"
+        report = self._refresh()
+        self.assertEqual((self.asked, self.shaded), (["a/one", "a/two", "c/four"], [["a/one", "c/four"]]))
+        self.assertEqual(report.shaded, ["a/one", "c/four"])
+        self.assertEqual(self.shades, {"a/one": b"other", "c/four": b"other"})
+
+    def test_a_deleted_picture_stays_away(self):
+        del self.shades["a/one"]
+        self.assertEqual(self._refresh(everything=True).shaded, [])
+        self.assertEqual(self.shades, {})
+
+    def test_a_map_out_of_reach_until_now_is_new(self):
+        self.client["c/four"] = "h4"
+        self._refresh({"c/four": "lost"})
+        self.assertEqual(self._refresh().shaded, ["c/four"])
+
+    def test_a_first_table_gives_no_map_a_picture(self):
+        """Nor does a line taken out by hand: neither map is new in the client."""
+        del self.lines["a/two"]
+        self.assertEqual(self._refresh().shaded, [])
+        self.lines, self.art, self.shades = {}, {}, Shelf()
+        self.assertEqual(self._refresh().shaded, [])
+        self.assertEqual(self.shades, {})
+
+    def test_nor_one_that_could_not_be_traced_after_its_line_was_taken_out(self):
+        for walls in (None, "lost"):
+            with self.subTest(walls=walls):
+                self.setUp()
+                del self.lines["a/two"]
+                self._refresh({"a/two": walls})
+                self.assertEqual((self._refresh().changed, self.shades), (["a/two"], {"a/one": b"grey"}))
+                self.assertEqual(self._refresh().due, [])
+
+    def test_the_same_picture_is_not_news(self):
+        self.client["a/one"] = "h1b"
+        report = self._refresh({"a/one": OLD})
+        self.assertEqual((report.changed, report.same, report.shaded, self.shown), ([], ["a/one"], [], []))
+        self.assertIn("0 grey pictures new or different", told(report, self.client, self.lines, table={}))
+
+    def test_another_picture_with_the_same_walls_is_shown(self):
+        self.client["a/one"], self.grey = "h1b", b"other"
+        report = self._refresh({"a/one": OLD})
+        self.assertEqual((report.changed, report.shaded), ([], ["a/one"]))
+        self.assertEqual(self.shown, [("a/one", "plan", "art", OLD, OLD, b"other")])
+        self.assertIn("1 grey pictures new or different", told(report, self.client, self.lines, table={}))
+
+    def test_maps_asked_for_by_name_get_one(self):
+        report = self._refresh({"b/three": OLD}, also=["b/three"])
+        self.assertEqual((report.due, report.same, report.shaded), (["b/three"], ["b/three"], ["b/three"]))
+        self.assertEqual(self._refresh().due, [])
+
+    def test_a_map_that_could_not_be_traced_keeps_its_picture(self):
+        self.client["a/one"], self.grey = "h1b", b"other"
+        for walls in (None, [], "lost"):
+            with self.subTest(walls=walls):
+                self.assertEqual(self._refresh({"a/one": walls}).shaded, [])
+                self.assertEqual(self.shades, {"a/one": b"grey"})
+
     # the table of maps sorted wrongly
 
     def test_a_line_added_changed_or_removed_traces_that_map_again(self):
@@ -194,6 +278,19 @@ class TestFiles(unittest.TestCase):
             self.assertEqual(outlines.read(path), ({"a/one": OLD, "b/two": []}, "2026-12-14"))
 
             self.assertEqual([file.name for file in path.parent.iterdir()], ["outlines.json"])
+
+    def test_the_folder_of_grey_pictures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            shades = outlines.Shades(Path(tmp) / "shades")
+            self.assertEqual(shades.keys(), [])
+            self.assertTrue(shades.write("b/two", b"one"))
+            self.assertTrue(shades.write("a/one.v2", b"one"))
+            self.assertFalse(shades.write("b/two", b"one"))
+            self.assertTrue(shades.write("b/two", b"other"))
+            self.assertEqual(shades.keys(), ["a/one.v2", "b/two"])
+            files = sorted(p.relative_to(tmp).as_posix() for p in Path(tmp).rglob("*.*"))
+            self.assertEqual(files, ["shades/a/one.v2.webp", "shades/b/two.webp"])
+            self.assertEqual((Path(tmp) / "shades/b/two.webp").read_bytes(), b"other")
 
     def test_the_two_files_belong_together(self):
         """One was not put back, or merged, without the other."""
@@ -241,13 +338,14 @@ class TestMain(unittest.TestCase):
             def __init__(self, *_args):
                 self.prints, self.incomplete = test.tiles, []
 
-            def trace(self, keys):
+            def trace(self, keys, shaded):
                 asked.extend(keys)
                 for key in keys:
                     if test.walls[key] != "lost":
-                        yield key, "plan", test.walls[key], "", None
+                        yield (key, "plan", test.walls[key], "", None,
+                               f"grey {key}".encode() if key in shaded else None)
         with (mock.patch.multiple(outlines, OUTLINES=self.tmp / "outlines.json", ART=self.tmp / "art.json",
-                                  PICTURES=self.tmp, Client=Client, SORTED={}),
+                                  SHADES=self.tmp / "shades", PICTURES=self.tmp, Client=Client, SORTED={}),
               mock.patch.object(outlines.Pictures, "show"),
               mock.patch.multiple(outlines.icons, find_extractor=mock.Mock(), find_eso_dir=mock.MagicMock()),
               contextlib.redirect_stdout(io.StringIO())):
@@ -283,6 +381,29 @@ class TestMain(unittest.TestCase):
                 self.assertEqual((code, date, maps["a/two"]), (1, "2026-01-01", OLD))
                 self.walls["a/two"] = OLD
                 self.assertEqual(self._run()[3], ["a/two"])
+
+    def _shades(self):
+        return {p.relative_to(self.tmp / "shades").as_posix(): p.read_bytes()
+                for p in (self.tmp / "shades").rglob("*.*")}
+
+    def test_shade_makes_the_named_maps_a_picture(self):
+        """In any spelling, and the folder's only, with no name after it."""
+        code, date, maps, asked = self._run("--shade", "A/Two")
+        self.assertEqual((code, maps, asked, self._shades()), (0, self.walls, ["a/two"], {"a/two.webp": b"grey a/two"}))
+        self.assertGreater(date, "2026-01-01")
+        outlines.write(self.tmp / "outlines.json", self.walls, "2026-01-01")
+        self.assertEqual(self._run("--shade"), (0, "2026-01-01", self.walls, ["a/two"]), "the same picture again")
+        (self.tmp / "shades/a/two.webp").write_bytes(b"from an older shade.py")
+        self.assertEqual(self._run()[3], [])
+        self.assertGreater(self._run("--shade")[1], "2026-01-01")
+        self.assertEqual(self._shades(), {"a/two.webp": b"grey a/two"})
+
+    def test_shade_with_a_name_that_is_no_map_stops(self):
+        before = (self.tmp / "outlines.json").read_bytes()
+        with self.assertRaisesRegex(SystemExit, "a/typo"):
+            self._run("--shade", "a/one", "a/typo")
+        self.assertEqual((self.tmp / "outlines.json").read_bytes(), before)
+        self.assertFalse((self.tmp / "shades").exists())
 
 
 class TestClient(unittest.TestCase):
@@ -370,9 +491,10 @@ class TestClient(unittest.TestCase):
               mock.patch.object(outlines, "ProcessPoolExecutor", return_value=pool),
               mock.patch.object(outlines, "check_versions"),
               contextlib.redirect_stdout(io.StringIO())):
-            jobs = list(client.trace(["z/a", "z/b"], table={"z/b": "painted"}))
+            jobs = list(client.trace(["z/a", "z/b"], {"z/a"}, table={"z/b": "painted"}))
         (sheet,), _ = job.sheet_from.call_args
-        return [(key, kind, [f.stem for f in files]) for key, kind, files, _grid in jobs], [f[0].stem for f in sheet]
+        return ([(key, kind, [f.stem for f in files], shaded) for key, kind, files, _grid, shaded in jobs],
+                [f[0].stem for f in sheet])
 
     def test_other_versions_than_the_pinned_stop_the_run(self):
         pins = dict(line.split("==") for line in outlines.PINS.read_text(encoding="utf-8").split() if "==" in line)
@@ -391,7 +513,7 @@ class TestClient(unittest.TestCase):
 
     def test_the_kind_sorted_gives_is_the_tracers(self):
         self.assertEqual(self._traced(["z/c", "z/d"]),
-                         ([("z/a", None, ["0"]), ("z/b", "painted", ["1"])], ["2", "3"]))
+                         ([("z/a", None, ["0"], True), ("z/b", "painted", ["1"], False)], ["2", "3"]))
 
     def test_plans_missing_from_the_parchment(self):
         self.assertEqual(self._traced(["z/c", "z/d"], missing={3})[1], ["2"])
@@ -456,10 +578,23 @@ class TestJob(unittest.TestCase):
         self.addCleanup(setattr, job, "_trace", None)
         with mock.patch.dict(sys.modules, {"brokentracer": broken}):
             job.start(None, "brokentracer")
-        key, _kind, walls, why, thumb = job.outline(("a/one", None, self._tiles("red"), 2047))
-        self.assertEqual((key, walls, why), ("a/one", None, "ZeroDivisionError: odd"))
+        key, _kind, walls, why, thumb, grey = job.outline(("a/one", None, self._tiles("red"), 2047, True))
+        self.assertEqual((key, walls, why, grey), ("a/one", None, "ZeroDivisionError: odd", None))
         self.assertIsNotNone(thumb)
-        self.assertIsNone(job.outline(("a/one", None, [Path(__file__)], 2047))[2], "a tile that is no picture")
+        self.assertIsNone(job.outline(("a/one", None, [Path(__file__)], 2047, False))[2], "a tile that is no picture")
+
+    def test_a_grey_picture_is_made_when_it_is_wanted(self):
+        """By the kind the map was traced as."""
+        from map_tracer import job
+        self.addCleanup(setattr, job, "_trace", None)
+        tracer = types.ModuleType("evenwalls")
+        tracer.trace = lambda _img, _sheet, kind: (kind or "plan", [])
+        with mock.patch.dict(sys.modules, {"evenwalls": tracer}):
+            job.start("the parchment", "evenwalls")
+        with mock.patch.object(job.shade, "shade", side_effect=lambda _img, sheet, plan: (sheet, plan)):
+            made = [job.outline(("a/one", kind, self._tiles("red"), 2047, wanted))[5]
+                    for kind, wanted in ((None, True), ("painted", True), ("plan", False))]
+        self.assertEqual(made, [("the parchment", True), ("the parchment", False), None])
 
     def test_the_kind_chooses_the_tracer(self):
         import map_tracer
@@ -479,6 +614,15 @@ class TestJob(unittest.TestCase):
             self.assertEqual([p.name for p in sheets.pages], ["changes-001.jpg", "changes-002.jpg"])
             self.assertTrue(all(p.stat().st_size for p in sheets.pages))
 
+    def test_a_sheet_shows_the_walls_on_their_grey_picture(self):
+        from map_tracer import job, shade
+        grey = np.full((shade.SIZE, shade.SIZE), 120, np.uint8)
+        out = io.BytesIO()
+        job.Image.fromarray(grey).save(out, "WEBP", quality=80)
+        bare, on_grey = job.drawing(NEW, 2047), job.drawing(NEW, 2047, out.getvalue())
+        self.assertEqual(bare[-5, -5].tolist(), [255] * 3)
+        self.assertLess(abs(int(on_grey[-5, -5, 0]) - 120), 4)
+
     def test_a_line_just_over_the_edge_is_cut_there(self):
         (wall,) = self._packed((-2, 100), (770, 100))
         self.assertEqual(wall, [0, 267, 2047, 0])
@@ -487,6 +631,79 @@ class TestJob(unittest.TestCase):
         for bad in (-20, 800, float("nan")):
             with self.assertRaises(ValueError):
                 self._packed((bad, 100), (300, 100))
+
+
+@unittest.skipUnless(HAVE_TRACER, "numpy, OpenCV and Pillow (requirements-maps.txt) are not installed")
+class TestShade(unittest.TestCase):
+    """map_tracer/shade.py, on painted maps made here: 768 px of one brown,
+    with a darker and a lighter field."""
+
+    def _map(self, paper, *fields):
+        img = np.full((768, 768, 3), paper, np.uint8)
+        for x0, x1, y0, y1, colour in fields:
+            img[y0:y1, x0:x1] = colour
+        return img
+
+    def _grey(self, *args):
+        from map_tracer import shade
+        return shade.opened(shade.shade(self._map(*args), None, False)).astype(int)
+
+    def test_paper_has_one_tone_and_fields_keep_their_side_of_it(self):
+        from map_tracer import shade
+        for paper in ((120, 150, 170), (60, 80, 90)):
+            grey = self._grey(paper, (200, 350, 200, 560, [v - 45 for v in paper]),
+                              (420, 560, 200, 560, [v + 45 for v in paper]))
+            self.assertEqual(grey.shape, (shade.SIZE, shade.SIZE))
+            at = {name: grey[220, x] for name, x in (("paper", 60), ("dark", 160), ("light", 286))}
+            self.assertLess(abs(at["paper"] - SHADE_PAPER), 4, paper)
+            self.assertLess(at["dark"], 90, paper)
+            self.assertGreater(at["light"], 230, paper)
+
+    def _plan(self, *fields):
+        """A floor plan's grey picture: *fields* of other lightness on a
+        parchment that is darker to the right, as the game's is stained."""
+        from map_tracer import parchment, shade
+        n = parchment.N
+        sheet = np.tile(np.linspace(0.9, 0.6, n)[:, None] * np.array([0.62, 0.8, 0.9]), (n, 1, 1)).astype(np.float32)
+        img = sheet.copy()
+        for x0, x1, y0, y1, times in fields:
+            img[y0:y1, x0:x1] *= times
+        return shade.opened(shade.shade((img * 255).clip(0, 255).astype(np.uint8), sheet, True)).astype(int)
+
+    def test_a_floor_plan_has_light_floors_dark_rock_and_even_paper(self):
+        from map_tracer import parchment, shade
+        n, size = parchment.N, shade.SIZE
+        grey = self._plan((n // 4, 3 * n // 4, n // 4, 3 * n // 4, 0.72), (3 * n // 8, 5 * n // 8, 3 * n // 8, 5 * n // 8, 1.12 / 0.72))
+        paper = grey[size // 10, [size // 10, size // 2, 9 * size // 10]]
+        self.assertLess(np.abs(paper - SHADE_PAPER).max(), 12, "stains and all")
+        self.assertLess(grey[size // 2, 5 * size // 16], SHADE_PAPER - 60)
+        self.assertGreater(grey[size // 2, size // 2], SHADE_PAPER + 20)
+
+    def test_a_thin_ring_is_kept_and_grain_is_not(self):
+        """The steps and rings a player knows a room by; not the art's noise."""
+        paper = (120, 150, 170)
+        ring = self._grey(paper, (200, 560, 300, 304, [v - 22 for v in paper]))
+        self.assertLess(ring[174:179, 224].min(), SHADE_PAPER - 12)
+        from map_tracer import shade
+        img = self._map(paper).astype(int)
+        img[200:560, 200:560] += np.random.default_rng(1).integers(-16, 17, (360, 360, 1))
+        flat = shade.opened(shade.shade(img.astype(np.uint8), None, False)).astype(int)
+        self.assertLess(np.abs(flat - SHADE_PAPER).max(), 6)
+
+    def test_a_stain_is_paper(self):
+        grey = self._grey((120, 150, 170), (200, 560, 200, 560, (124, 154, 174)))
+        self.assertLess(np.abs(grey - SHADE_PAPER).max(), 5)
+
+    def test_the_rim_is_paper(self):
+        grey = self._grey((120, 150, 170), (0, 768, 300, 400, (60, 80, 90)))
+        self.assertLess(abs(grey[204, 0] - SHADE_PAPER), 12)
+        self.assertLess(grey[204, 224], 100)
+
+    def test_the_same_map_gives_the_same_file(self):
+        from map_tracer import shade
+        img = self._map((120, 150, 170), (200, 350, 200, 560, (60, 80, 90)))
+        self.assertEqual(shade.shade(img, None, False), shade.shade(img, None, False))
+        self.assertLess(len(shade.shade(img, None, False)), 8_000)
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4075](../src/esolog_tail.py#L4075)*
+*[src/esolog_tail.py:4107](../src/esolog_tail.py#L4107)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every item of the uptime line), the timeline strip's built-in rows, and
@@ -40,7 +40,7 @@ The game ends and restarts combat in the middle of a fight, most often when the 
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2393](../src/esolog_tail.py#L2393)*
+*[src/esolog_tail.py:2416](../src/esolog_tail.py#L2416)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -52,7 +52,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2424](../src/esolog_tail.py#L2424)*
+*[src/esolog_tail.py:2447](../src/esolog_tail.py#L2447)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -68,7 +68,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2631](../src/esolog_tail.py#L2631)*
+*[src/esolog_tail.py:2661](../src/esolog_tail.py#L2661)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -457,7 +457,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6530](../src/esolog_tail.py#L6530)*
+*[src/esolog_tail.py:6599](../src/esolog_tail.py#L6599)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -710,9 +710,8 @@ The rules:
    the zone that read any (``settle``), the casts made since it ended
    included, whether they cast nothing (issue #287, below) or cast only in
    the form, which no row of the 422 logs did.
-   With no such fight, or for a player who had left before it, there are no
-   pools: the role then comes from the slotted abilities, and nobody is
-   asked whether they are a tank.
+   With no such fight there are no pools: the role then comes from the
+   slotted abilities, and nobody is asked whether they are a tank.
 
 Taking the tooltip's figure off the readings made in the form was the other
 way to settle rule 2, and the logs are against it: less 30,000 (and 10,000
@@ -742,11 +741,11 @@ pools, and its role came from the slotted abilities. Measured over 436 split
 logs of January to December 2026 (9,972 fights and 64,554 players' rows,
 with the 230 fights two splits hold counted once):
 
-- 1,984 rows had no pools. 352 are of players who had left (below). The
-  other 1,632, in fights of a median 10 s, are of players who were there.
-  Against the role the player has in the zone's fights that do show their
-  pools, 195 of these read another: 157 were a tank's, 134 of those read as
-  a damage dealer's.
+- 1,984 rows had no pools. 352 are of players who had left, and have no
+  row since issue #430 (below). The other 1,632, in fights of a median 10 s,
+  are of players who were there. Against the role the player has in the
+  zone's fights that do show their pools, 195 of these read another: 157
+  were a tank's, 134 of those read as a damage dealer's.
 - With the last fight's pools 1,434 of the 1,632 have some, and nothing but
   those rows and what is read from them differs. 171 roles change, 162 of
   them to the player's usual one. 33 rows lose a heavy armor finding and 10
@@ -771,23 +770,15 @@ with the 230 fights two splits hold counted once):
   narrow one before or after (66 times), the casts since were right 34 times
   and the two together 30.
 
-A player who has left. The log can be late to say so: the UNIT_REMOVED comes
-fights later, or only as the log ends, and until it does the player is
-listed in every fight, with nothing done. What tells them apart is the
-PLAYER_INFO the game writes for every member as combat starts (presence.py):
-64,196 of the 64,554 rows had one at their fight's start. Of the 358 that
-had none, 6 are of players who came later and cast, with pools of their own,
-and 352 have no pools: 30 players in 25 logs, none of them ever described
-again, and 351 of the rows named on no line of their fight. So the last
-fight's pools stand in only where a PLAYER_INFO came in this fight, or the
-player took part in it, having come back after it started
-(``PlayerInfo.was_there``; no row of the logs needs the second). A player
-who has left has none, as before. Giving them theirs was tried first. In one
-Dreadsail Reef log a tank left and another took their place, and 37 fights
-said "Three tanks in the group" where two were tanking. That players who
-have left are listed at all is another matter, left as it was. One who
-leaves by a UNIT_REMOVED, misses a fight and comes back starts with none:
-their record went with them. No row of the logs is of such a player.
+A player who has left. The log can be late to say so, and until it does the
+player is on the roster with nothing done: 352 of the 64,554 rows. They have
+no row since issue #430 (presence.py, "A member the log has not let go of"),
+so every row can take its last fight's pools. Giving them theirs while they
+were still listed was tried first. In one Dreadsail Reef log a tank left and
+another took their place, and 37 fights said "Three tanks in the group"
+where two were tanking. One who leaves by a UNIT_REMOVED, misses a fight and
+comes back starts with none: their record went with them. No row of the logs
+is of such a player.
 
 The fight's other lines were the other source: the state on a hit or an
 effect has the same pools. 1,263 of the 1,632 rows have such a line, and
@@ -1474,7 +1465,8 @@ The rules (Chris, 2026-10-27):
    keeps their row, greyed, with the share of the fight they were there for
    (present_share); from the next BEGIN_COMBAT they are off the list. A
    MONSTER added on their unit id marks them gone too, and that id is no
-   longer theirs.
+   longer theirs. The line can come late: "A member the log has not let go
+   of", below.
 3. The same character back in the zone is the same row: the new unit id is
    an alias of the record, so the damage before and after the drop goes to
    one row and its dps time spans both, the gap included (as Combat Metrics
@@ -1548,7 +1540,10 @@ second BEGIN_COMBAT came empty. Three rules:
   other 124 combats the member neither cast nor hit. One of them was hit
   there, and died; in 92 no line names them at all: the game was not
   holding them because they were not there. What an ally does to a member,
-  a heal or a buff, does not put them in the fight.
+  a heal or a buff, does not put them in the fight. A death does, with no
+  damage before it (a fall, a blow that kills outright), and so does a
+  companion of theirs that fought, whose row is under its owner's: no
+  fight of the logs turns on either (issue #430).
 
 Replayed over the 423 split logs (9,729 fights), the rules give 22 rows in
 22 fights: 20 of a member who cast, hit or healed (79.9 million damage and
@@ -1580,6 +1575,88 @@ line gave no bars, so until their next line such a member is listed like
 anyone; that, the row of one whose first hit comes after END_COMBAT while
 the group fights on, and the rates of one the game picks up part-way
 through a fight are issue #311.
+
+A member the log has not let go of (issue #430)
+
+The UNIT_REMOVED of rule 2 can come fights later, or only as the log ends,
+and until it did the player was listed in every fight, with nothing done.
+What says so in time is the PLAYER_INFO of the section above: a member who
+has left has no line at all as the next combat starts, not even one with
+empty bars. Over 436 split logs of January to December 2026 (9,972 fights,
+those two splits hold counted once), 352 of 64,554 players' rows were of 30
+such players, in 295 fights of 25 logs. No line ever described one of them
+again, and 351 of the rows are named on no line of their fight. The
+UNIT_REMOVED came fights later for 25 of them, at the log's end for 4 and
+never for 1.
+
+So a player was at a fight (PlayerInfo.was_there, set by
+ESOLogAnalyzer._players_there) when one of these holds:
+
+- a PLAYER_INFO came for them in it, with bars or without;
+- they were added while it went on, for the first time or back;
+- they took part in it, as for a member with no bars. In the logs 6 rows
+  with no line at their fight's start are of players who came later and
+  cast;
+- no PLAYER_INFO came for anyone, so that its lack says nothing.
+
+Each BEGIN_COMBAT asks anew (CombatEncounter.start_fight_roster), that after
+a combat which never ended included, whose encounter goes on with whom its
+own lines described. The answer is settled as the fight is first built. A
+fight the group fights on after its END_COMBAT is built once more
+(waiting_hits), and a member who comes back in those seconds, or whatever
+they do there, would turn one of two dead, a wipe, into one of three. For
+the same reason a death logged just after the end (LATE_DEATH_GRACE_MS) of
+one who is not counted is the fight's, and none of the pull's dead.
+
+A member with no bars who does nothing has no row (the section above), and
+is one of the group all the same. Leaving them out of its size was tried: 14
+of the 9,972 fights had one player fewer, none another verdict, and members
+who lie dead since the last part of a pull, whom the game is as likely not
+to hold, would have been lost to the count that makes it a wipe.
+
+Anyone else is left out of the fight: no row, no companion's row, and no
+part in the group's size, by which the build rules, the group's notes, the
+uptime line's expected items and kill or wipe (pull_outcome) go. They stay
+on the roster, so a member the game was only late to hold has their row and
+their build back at the next line that describes them. A fight the game cut
+in two keeps who was there as it began, since its second BEGIN_COMBAT is not
+a new fight's.
+
+The group's size was wrong more often than the rows show. A member who was
+added to the zone and never described has no row (rule 4), and was counted
+all the same: 934 times in 11,116 combats, 51 players, none of them on any
+line of the combat.
+
+Replayed over the 436 logs against the code before, 431 of the 9,972 fights
+differ. The 352 rows are gone, with the row of one companion, and no row is
+new. None of them had damage, healing, a cast or a death; 123 had a finding
+on the build, and 230 of the fights listed more than twelve players. No
+fight changes between kill, wipe and left. What else moves is what counts
+the group:
+
+- The players a pull is judged on (pull_outcome) are fewer in 231 fights.
+- 13 fights no longer say "Three tanks in the group", 21 name one player
+  fewer on the note of the second set's star, and one loses that note.
+- 15 fights in four-player dungeons read as a large group's, for a fifth
+  who was not there: they had the trial buffs expected, at 0% where nobody
+  brings them, and not the star assumed for a small group. 3 solo fights
+  read as a small group's and 2 overland ones of a small group as a large
+  one's.
+- 5 rows of a player who reads as a tank are told that they have no taunt,
+  where they were asked whether they are a tank: that question goes by
+  their damage against an equal share of the group's, which is a larger one
+  with nobody absent in the count.
+- One fight, begun after a trial group of twelve broke up to four, loses the
+  note that nobody brings Major Courage.
+
+Taking them off the roster at once was the other way. It would lose the
+build of a member the game was only late to describe, and gains nothing: the
+next fight asks again. (None of the 30 came back.) What still reads the
+whole roster does so on purpose, or shows nothing of a player with no row:
+the names the Hide names mask covers (which the fight history counts a
+roster by), the unit table of a fight's positions, the group whose heals and
+shields the Healing tab adds up (healing_sources.summary: one who was not
+there has none), and the time dead, read only for a row or a recap.
 
 ## Anonymous members told apart by a letter
 
@@ -1831,7 +1908,7 @@ the bundled set data's by default (perfected_pairs).
 
 ### table_sets_worn
 
-*[src/pen_crit.py:488](../src/pen_crit.py#L488)*
+*[src/pen_crit.py:495](../src/pen_crit.py#L495)*
 
 [(set id, its table entry, [pieces on the front bar, on the back])]
 for the worn sets the offense table lists, in set id order.
@@ -2134,7 +2211,7 @@ finding's set link, so all three show the same hover (issue #79).
 
 ### FightView._show_key_tip
 
-*[src/gui/fight_view.py:450](../src/gui/fight_view.py#L450)*
+*[src/gui/fight_view.py:451](../src/gui/fight_view.py#L451)*
 
 Design: Hover text from the keyboard. A link's hover text was the
 mouse's alone: Qt reports a hovered link (highlighted) and nothing
@@ -2312,7 +2389,8 @@ table through the app's loaders in every build CI makes.
 The bundle's check of its own data (issue #237). With
 ``ESOLOG_TAIL_SELF_CHECK=1`` in its environment the app reads every table it
 bundles, prints a line for each and exits: 0 when every one loaded, 1
-naming those that did not. CI runs it on every build.
+naming those that did not. A build also says which picture formats its Qt
+reads, and fails on any but its own. CI runs it on every build.
 
 Why it is needed. The app reads its tables (the ability icons, the ESO-Hub
 links, the item, food, skill and set tables, the data's game version) from
@@ -2352,6 +2430,236 @@ and in the smoke-macos job on the downloaded app on each macOS
 the checkout, so a path relative to the working directory, which would
 find the checkout's data/, cannot pass. The module does not import Qt, so
 the tests drive it with sys._MEIPASS pointed at a scratch folder.
+
+The picture formats (issue #390). After the tables, a build asks its Qt
+which picture formats it reads and prints them in one more line. They must
+be gui.picture_readers.FORMATS, what Qt reads with the three readers a build
+keeps (that module says why): a format more is a reader the build should
+not hold, a format less a reader it lost, and either fails the check. Qt
+is asked first, and not the plugin folder: its answer is what the build
+can in fact read, wherever a plugin came from. It answers without an
+application object, so no window or display is needed. One plugin a build
+leaves out adds no format, the reader of icons from SVG files, so the
+folders Qt loads plugins from, the executable's own among them, are listed
+as well (gui.picture_readers.plugins_left_in) and a file found there that
+a build leaves out fails the check by its name. This module still does not import
+Qt: both questions are gui.picture_readers', which imports Qt when asked,
+and importing that module imports nothing of Qt. Run from source the line
+says it was not checked: a developer's Qt holds every reader.
+
+## What a build holds: its picture readers, and what an update leaves
+
+### src/gui/picture_readers.py
+
+*[src/gui/picture_readers.py:1](../src/gui/picture_readers.py#L1)*
+
+Design: A build holds the picture readers the app uses, and no other.
+
+Qt reads a picture through a reader. PNG, BMP and five older formats are
+part of Qt itself; every other format is a plugin in the build's
+``imageformats`` folder, and Qt loads whichever plugins it finds there, for
+any picture it is given. The app reads four formats: PNG (the ability
+icons, the banners it captures), JPEG (the trials' and arenas' art), WebP
+(the game's maps in grey, issue #438) and ICO (the windows' icon). So a
+build needs three plugins: ``qico``, ``qjpeg`` and ``qwebp``.
+
+What a build held before (issue #390). PyInstaller copies every plugin of
+the Qt on the machine that builds, and the ``excludes`` of the spec
+(esolog-tail.spec) do not stop it: they name Python modules, and a plugin
+is not one. Measured on 2026-12-14 with PySide6 6.12.1 and PyInstaller
+6.22.3, on Windows:
+
+- the release build, which CI makes with PySide6-Essentials, held nine
+  readers: GIF, ICNS, ICO, JPEG, SVG, TGA, TIFF, WBMP and WebP, and with
+  them the icon reader that draws an icon from an SVG file;
+- a build on a machine with the whole PySide6 held a tenth, PDF, and with
+  it Qt's PDF library (4.6 MB), although the spec excludes
+  ``PySide6.QtPdf``.
+
+So what a build could read was decided by the machine that made it, and
+was six or seven readers more than the app has a use for. A reader is
+code that parses a file; one the app never uses can only ever be given a
+file the app did not mean to read.
+
+The rule. ``left_out`` names the plugins a build leaves out: every plugin
+of ``imageformats`` but READERS, and the SVG icon reader, by any of the
+three systems' spellings of the file. The spec drops them from what
+PyInstaller collected. Nothing else is dropped. The libraries the left-out
+readers were built on stay where PyInstaller put them, as weight no part
+of the build loads: Qt's SVG library (0.6 MB) and, on a machine with the
+whole PySide6, its PDF library. A library is loaded only by a plugin or a
+module that names it. On Windows no file of the changed bundle names
+either (measured, by the names each file of the bundle imports); which
+files name them on Linux and macOS was not measured.
+
+The check. FORMATS is what Qt answers when it holds READERS alone: the
+seven formats of its own and the plugins' six names (``cur`` and ``ico``;
+``jfif``, ``jpeg`` and ``jpg``; ``webp``). A test builds that folder from the
+developer's Qt and asks. The built app asks its own Qt the same question
+(self_check.picture_formats, on every bundle CI makes, on each system) and
+fails on a format more or a format less, so a reader that reaches a build
+some other way, or one lost with a later PyInstaller, stops the build. The
+formats cannot show the SVG icon reader, which adds none: with it put back
+Qt's answer is the same thirteen names (measured on the built app). So the
+check also lists the two plugin folders of each place Qt loads from
+(``plugins_left_in``) and fails on any file ``left_out`` names. One such
+place is the executable's own folder, which Qt adds when the app makes its
+application object: the check makes none, so a reader put there would not
+show in the formats either (measured: with ``qgif.dll`` in an
+``imageformats`` folder beside the executable the formats were the thirteen),
+and the folder is listed by its name. On Windows a second thing kept
+old readers: the installer copied a new version over the old one and
+removed nothing (scripts/check_installer_update.py).
+
+The module is with the windows' code because it is about Qt, and no
+window imports it. The spec imports it while it builds and self_check
+before anything of Qt is loaded, so it imports nothing of Qt at the top,
+as the gui package itself does not, and asks Qt inside the two functions
+that need it.
+
+### picture_formats
+
+*[src/self_check.py:205](../src/self_check.py#L205)*
+
+(passed, what was found): whether this build's Qt reads the picture
+formats of a build's own readers and no other, and holds no plugin a
+build leaves out (see the module). Passed and not asked when run from
+source.
+
+### scripts/check_installer_update.py
+
+*[scripts/check_installer_update.py:1](../scripts/check_installer_update.py#L1)*
+
+Install the built Windows installer over itself, and fail when an update
+leaves a file the new version does not ship, or when an update that fails
+leaves no program (issue #390).
+
+usage: check_installer_update.py dist/esolog-tail-windows-setup-<version>.exe dist/esolog-gui
+
+Design: An update leaves only the files the new version ships.
+
+An installer made by Inno Setup copies its files into the app's folder and
+removes none that is already there, so a file a later version stops
+shipping stays for good. Every update of the app is such a copy over the
+version before it. Measured on 2026-12-14 on the maintainer's machine,
+which has had the app since October and was updated that day: 20 of the
+program folder's 2,280 files (40.5 MB) were written by October's installs
+and are not in the version installed. They are the DLLs of two older
+Pythons and of OpenSSL, eight Qt libraries and one Qt module the build has
+stopped shipping, six plugins of the Qt of that time and one data table.
+A leftover is not dead weight only: Qt loads the plugins it finds in its
+folders whichever version put them there, so an old plugin stays part of
+the app and never gets that Qt's later fixes.
+
+What the installer does (installer/esolog-gui.iss, its [Code]). It notes
+each file of the bundle as it copies it, and once the copy is done it
+removes from the program's folder, ``{app}\_internal``, every file it did
+not copy. PyInstaller puts every file of the program but the executable in
+that folder and the app writes nothing there (its settings, logs and
+pictures are in the user's own folders). Three limits:
+
+- After the copy, never before it. The first form of this change was an
+  ``[InstallDelete]`` entry, which empties the folder before the files are
+  copied. Setup cannot bring back what that removes: an update that then
+  fails or is cancelled rolls back the files it created, which is every
+  one, and leaves an executable with no program (the review of this change
+  found it; measured below). The leftovers now go at the step after the
+  copy, which Setup does not reach when the copy fails or is cancelled.
+- Only in an update. A first install into a folder that holds something
+  else (the wizard warns, and lets the user go on) removes nothing: the
+  leftovers are looked for only where the app's executable already was.
+- Only when the installer can account for what it sees. It counts the
+  files of the folder that it copied, and removes the others only if that
+  count is every file it noted for the folder. If the two ever disagreed
+  (a new file the user told the wizard to skip, a path spelt another way,
+  a folder that is a link), it would be deleting by a list that does not
+  describe the folder, so it removes nothing. A link to another folder is
+  not followed.
+
+A file beside the executable is not looked at. Two things stay: a leftover
+marked read-only, and a folder an older version left empty. And the folder
+is another program's only until the first update: from then on the
+installer takes ``_internal`` for the app's own, and removes from it what
+it did not copy.
+
+This check is what keeps it true. It runs the built installer three
+times into a new folder:
+
+1. A first install, into a folder that already holds another program's
+   file (FOREIGN). The folder must then be the bundle's files
+   (dist/esolog-gui), path for path, and that file.
+2. An update that fails: the installer runs with a file of the program
+   held open (HELD), so that Setup cannot replace it and gives up. No file
+   of the bundle may be missing afterwards, and the app must pass its own
+   check (src/self_check.py), which reads every table and asks Qt which
+   picture formats it reads.
+3. An update over leftovers. Three files are put where an older version
+   might have left them (PLANTED: one beside the program's DLLs, one among
+   Qt's picture readers, one in a folder of its own) and one beside the
+   executable (KEPT). After the update the program folder must hold
+   exactly the bundle's files, the file beside the executable must still
+   be there, and the app must pass its own check.
+
+A first install that differs from the bundle stops the check: the
+comparisons after it would then say nothing. So does a second install that
+does not fail. The leftovers are put there after the update that fails,
+not before it: that update removes nothing, and the app's own check fails
+while an old picture reader is in its folder, as it should.
+
+The update that fails is of a version over itself, so it shows two things
+only: nothing is removed, and no file is lost. What a failed update from
+one version to the next leaves is not this change's (issue #441), and is
+not checked here: Setup has by then replaced the executable and every file
+before the one it failed on, and brings none of them back, so the new
+executable is left with part of the old program folder (measured in the
+second review of this change, on two versions of a four-file bundle).
+
+The file held open is the changelog: every bundle has it, and it is no
+program or library, so Setup's Restart Manager, which closes whatever
+holds those, does not look at the check's own process. The installs are
+silent and with ``/NOCLOSEAPPLICATIONS`` for the same reason. So the
+wizard's pages and the closing of a running app are not what is tested
+here: the app closes itself before it starts a downloaded installer
+(gui.main_window, _on_update_ready).
+
+CI runs it on the installer of every build, where no version of the app is
+installed. The install is a real one under the app's own AppId, and Setup
+keeps one install per AppId for an account: on a machine that has the app,
+the check would move that install into its scratch folder. Its uninstall
+also removes the app's "start when I sign in" value, which a portable copy
+may have written with no install on record. So it looks both up first and
+refuses to run where it finds either. Afterwards it uninstalls and removes
+its folder; when it fails it prints the end of Setup's own logs first. Its
+waits for Setup and for the app add up to less than the CI step's, so a
+Setup that hangs fails the check here, with its logs and the uninstall,
+and not the job. The process Setup starts for its own work is not stopped
+by that: on CI it ends with the machine.
+
+Measured on 2026-12-14 with Inno Setup 6 on installers compiled from
+copies of three versions of the script under another AppId, against a
+bundle of 2,216 files in the program folder:
+
+- the script before this change: the three planted files are still there
+  after the update, and the check says so;
+- the ``[InstallDelete]`` entry: the first install removes the other
+  program's file, which is where the check stops; the update that fails
+  (Setup's status 5, after 5 seconds) leaves 1 of the 2,216 files, the one
+  held open;
+- this script: the first install keeps the other program's file; the
+  update that fails leaves all 2,216 files and an app that passes its own
+  check, and over leftovers it removes none; the update removes the three
+  planted files and leaves the bundle's 2,216, path for path, the file
+  beside the executable and an app that passes its own check. The check
+  takes 18 seconds.
+
+And with a bundle of five files, for what the folder can be: an update
+removes the leftovers and the folders it emptied whether the folder is
+named with a slash at its end, with forward slashes, in another case, by
+its short name or through ``..``; a file whose name differs from the
+shipped one only in case is kept; a link in the program folder to another
+folder is left as it is, and so is what it points at; a script whose list
+of copied files matched the folder in 4 of 5 names, or in none, removed
+nothing.
 
 ## Solo dungeons: the run's Misfortunes
 
@@ -2543,9 +2851,9 @@ fight the row stood full for the time before the boss, the label read
 a debuff, when over the time the group was hitting him it was 2,565 to
 5,978 and 0 to 1%. So the row is measured over the seconds the group
 damaged its target (the hits the engine buckets per target per second,
-_armour_window), a gap of up to ARMOUR_GAP_S seconds between hits bridged
-and a longer one left blank (a dragon in the air), and nothing is drawn
-before the first hit or after the last; the label's average, the lowest
+effect_rules.hit_window), a gap of up to HIT_GAP_S seconds between hits
+bridged and a longer one left blank (a dragon in the air), and nothing is
+drawn before the first hit or after the last; the label's average, the lowest
 point and the no-debuff share are over the drawn time, the click summary
 names the window, and the damage-weighted figure (weighted_pen) sits
 beside it so the row and the build window can be seen to agree. A boss in
@@ -2554,11 +2862,12 @@ target's name, each second read on the one hit hardest that second
 (_armour_series). Among a pack's equal-damage mobs (each takes its
 health) the row follows the one hit over the longest window, then the
 first hit (_row_target), where the largest unit id, the last spawned, was
-taken before. The boss-scoped uptime rows above it still measure over the
-whole fight (issue #64 lists that choice). The engine's boss_window was no
-window for the row while the Prisms and the Baron carried the game's boss
-flag into the fight's bosses; since issue #67 they are adds (boss_units),
-so the row's target on a Xoryn pull is Xoryn alone either way.
+taken before. The boss rows above it, and the debuffs on the Pen and crit
+tab, are measured the same way since issue #422 (effect_rules), but over the
+hits on every boss of the fight, where this row follows one. The engine's
+boss_window was no window for the row while the Prisms and the Baron carried
+the game's boss flag into the fight's bosses; since issue #67 they are adds
+(boss_units), so the row's target on a Xoryn pull is Xoryn alone either way.
 
 The pack reading (issue #66). Windowed to its target, the row left the
 first seven minutes of a Xoryn pull blank, where the group hit 245 to 279
@@ -2571,7 +2880,7 @@ crit debuffs, the status effects, the debuff rows and the histograms stay
 the targets'), and _pack_series reads each second on the hostile hit
 hardest that second, ties to a boss among them, then to the unit read the
 second before so a pack of equals does not flicker, then to the lowest
-unit id; a gap of up to ARMOUR_GAP_S seconds carries the last unit's
+unit id; a gap of up to HIT_GAP_S seconds carries the last unit's
 reading, as the boss row bridges its own, except across the boss row's
 own time. In a boss fight the reading
 fills the row outside the boss's window, drawn paler so the two are told
@@ -2690,7 +2999,7 @@ or from a reply already on disk, such as the one the esobuild export keeps:
 
 ### _pen_crit_html
 
-*[src/gui/build_render.py:732](../src/gui/build_render.py#L732)*
+*[src/gui/build_render.py:733](../src/gui/build_render.py#L733)*
 
 The Penetration and Critical damage sections (pen_crit): the player's
 own rows and the assumed Champion Point rows, the fight's debuffs on
@@ -2710,9 +3019,10 @@ an absence would draw the eye to nothing.
 
 *bars* has each section's bar against the cap (gui.cap_bar.cap_bars,
 issue #367), drawn under the section's head. Each buff and debuff says
-both how long it was up, over the whole fight, and how much of this
-player's damage landed under it, since the bar is as long as the second
-makes it and the two can be far apart (pen_crit._source_average).
+both how long it was up (a buff over the whole fight, a debuff on the
+boss over the time the group was hitting it, issue #422) and how much of
+this player's damage landed under it, since the bar is as long as the
+second makes it and the two can be far apart (pen_crit._source_average).
 
 ## The bars against the cap on the Pen and crit tab
 
@@ -2784,7 +3094,7 @@ token is made from all that the picture shows.
 
 ### _source_average
 
-*[src/pen_crit.py:1081](../src/pen_crit.py#L1081)*
+*[src/pen_crit.py:1106](../src/pen_crit.py#L1106)*
 
 What one buff or debuff gave a player on average over their damage
 (issue #367): {'name', 'on', 'pen', 'crit', 'damage_pct'}, the last the
@@ -2808,20 +3118,21 @@ was the one too many is not in the log), so the bar marks the effective
 figure as one point on it.
 
 The share of damage is not the uptime of the row beside it, which is
-time over the whole fight. The two part where a boss cannot be hit for
-much of its fight, where the damage comes in bursts, and where a player
-hits one boss of two: on a 521 s Orphic Shattered Shard pull Major
-Brittle was up for 11% of the fight and for all of one player's damage,
-and Count Ryelaz had Major Breach for 90% of a fight in which another
-player hit only Zilyesset. In those logs the two figures were more than
-ten points apart in 1,501 of 2,532 rows. The bar is as long as the share
-makes it, so the tab says both.
+time: the whole fight's for a buff on the player, the time the group was
+hitting a boss for a debuff on it. The two part where the damage comes
+in bursts, and where a player hits one boss of two: Count Ryelaz had
+Major Breach for 90% of a fight in which another player hit only
+Zilyesset. They parted most where a boss could not be hit for much of
+its fight, until issue #422 took that time out of the uptime: on a 521 s
+Orphic Shattered Shard pull Major Brittle was up for 11% of the fight and
+for all of one player's damage. The bar is as long as the share makes
+it, so the tab says both.
 
 ## Section headings: the one element Qt rich text draws a rule on
 
 ### _heading_html
 
-*[src/gui/build_render.py:556](../src/gui/build_render.py#L556)*
+*[src/gui/build_render.py:557](../src/gui/build_render.py#L557)*
 
 A section heading with its rule, as a one-cell table head: Qt rich
 text draws borders on table cells and never on a <p>, so the Damage
@@ -3546,6 +3857,8 @@ the fight ends is measured to its death. The difference is not academic:
 in 95 boss fights of twelve 2026 logs, the taunt's union to the fight's
 end differed from its per-boss mean in 39, reading lower by up to 83
 points where a boss died early and the fight ran on against its adds.
+In a fight with a boss, a ``boss`` rule takes all three over the time the
+group was hitting it ("The time that counts on a boss", below).
 
 The uptime line's six group buffs (Major Courage, Major Force, Major
 Slayer, Powerful Assault, Lucent Echoes, Pearlescent Ward) and the taunt
@@ -3579,6 +3892,64 @@ any a tracked effect was applied to). In those fights Off-Balance reached up to
 rule reads the boss alone (its effect was on the adds too in about half
 the boss fights, almost never on the adds alone).
 
+The time that counts on a boss (issue #422): a boss is away, shielded or out
+of reach for part of many fights, and over the whole fight that time counted
+against every debuff on it. So a ``boss`` rule is measured over the time the
+group was hitting a boss (boss_hit_window): the log seconds with the group's
+damage on any boss of the fight, pauses of up to HIT_GAP_S bridged, the time
+before the first hit and after the last left out. An ``each`` rule takes each
+boss over the time that boss was hit (_hit_ranges) and adds the bosses up, so
+each weighs by that time and one nobody hit not at all. It is the window the
+Armour row had already (pen_crit), so the two agree. The item says the share of
+the whole fight beside it (``fight_pct``), and its intervals and ``seen`` are
+still the whole fight's: the strip fades what does not count and hides nothing.
+Group rules keep the whole fight, since their buffs also keep the group alive
+and raise what it does to the adds, and so does a fight without a boss or
+without a hit on one.
+
+It was judged by the share of the group's damage to the boss that was dealt
+with the debuff up, which is what the debuff was worth. The survey
+(2026-12-14) took the veteran boss fights of 30 s or more in the split logs of
+2026, 1,067 in trials and 448 of four players, Xoryn left out (the damage had
+been counted on the Prisms too, which are adds here). For the trial fights in
+which at least 5% of that damage was dealt under the debuff, the mean of each
+figure and, in brackets, its mean distance from the share of damage::
+
+```
+    Veteran trials   damage   whole fight     time hit
+    Major Breach       92.0   75.7 (18.5)   85.7  (9.0)
+    Alkosh             77.9   43.5 (35.1)   64.5 (14.3)
+    Minor Brittle      64.7   50.3 (18.6)   59.4 (10.5)
+    Major Brittle      71.9   51.7 (23.8)   65.6 (10.4)
+    Off-Balance        31.1   23.1 (10.7)   28.0  (7.0)
+    Taunt              91.7   73.0 (19.2)   86.4  (6.0)
+```
+
+In the four-player fights Major Breach's distance falls from 23.0 to 10.1 and
+the taunt's from 17.2 to 7.4. The time left out is 9% of a trial fight in the
+median and 15% of a four-player one, and 10% or more in about half of either
+(48% and 60%). In the trials the taunt was up for 25% of it on average and for
+88% of the rest: mostly time in which the boss could not be reached. Major
+Breach reads over 10 points higher in 305 of 1,051 trial fights and over 10
+lower in 3. The length of the pause hardly matters: Major Breach's distance is
+8.3 with none bridged and 8.6 to 9.5 at 1 to 10 s, so it is the Armour row's
+5 s. Leaving out only the time before the first hit and after the last is not
+enough (14.2). The share of damage itself was not taken for the row: it cannot
+be seen on the strip, where a bar's length is time, and it stands on the Pen
+and crit tab for each player.
+
+The bosses of an ``each`` rule weighed alike until then. But Cloudrest puts up
+a Z'Maja for the first 11 s who is hit for about one and cannot be taunted,
+and her zero made the taunt read 48% where the tank held the Z'Maja of the
+fight for 97%. Weighed alike, the taunt's row in the table is 85.3 (6.8), and
+over the 48 fights of a minute or more with Z'Maja it reads 67%, not 89%.
+
+A boss hit only briefly keeps its short time, and does not fall back on the
+fight. Of 2,718 fights in which a boss was hit, 42 had 5 s or less of it, 39 of
+them fights of under 22 s in which the boss came late or was soon gone. Over
+the whole fight Major Breach would read lower in 24 of the 42 and higher in
+none, the taunt lower in 8 and higher in 2, by 3 points.
+
 Dead units: the game does not always write FADED for an effect on a unit
 that dies or is removed. 124 of the 376 fights ended with a span still
 open on a dead or removed mob, and such a span runs into every later fight
@@ -3595,7 +3966,7 @@ any caster's line moved or ended, let the first copy's FADED end the
 effect while the other copy was still up: a debuff from two casters at
 0-4 s and 2-10 s read 40% of the 10 s where it was up throughout. Each
 caster's copy is a span of its own now, and every measurement takes the
-union (_measure, _unit_shares). The rules are copy_change's, each from
+union (_measure, _mean_share). The rules are copy_change's, each from
 what the logs show:
 - A FADED ends its caster's copy, which is what 76,663 of the log's
   77,715 did. 938 came with nothing open. 114 named a caster with no copy
@@ -3717,7 +4088,7 @@ Seen or expected (issue #13): an item is shown, as a row of the timeline
 strip and in the copied text, when its effect was on a unit in scope
 during the fight, or when its rule is ``expected`` in the fight's group
 size: ``solo`` (one player), ``small`` (two to four) or ``large`` (five or
-more), counted from the players the engine lists for the fight;
+more), counted from the players who were at the fight (presence.py);
 ``expected`` alone, or ``all``, is every size. An expected rule whose
 effect never came reads 0% on an empty row, so a missing Major Courage in
 a trial stands out; a rule that is neither seen nor expected is left off.
@@ -3865,7 +4236,7 @@ of 1.5 to 2.9 with a peak of 3 in every fight.
 
 ### EffectTracker
 
-*[src/effect_rules.py:1044](../src/effect_rules.py#L1044)*
+*[src/effect_rules.py:1107](../src/effect_rules.py#L1107)*
 
 Open and closed spans of each rule's effect on each unit in scope,
 with the stack count, the unit's kind and the caster, in raw log
@@ -3884,7 +4255,7 @@ they belong to has been published.
 
 ### EffectTracker.snapshot
 
-*[src/effect_rules.py:1333](../src/effect_rules.py#L1333)*
+*[src/effect_rules.py:1396](../src/effect_rules.py#L1396)*
 
 One entry per rule for the fight window: name, scope, kind, what
 it was measured on ('units': the scope, or 'mobs' for a hostile
@@ -3903,12 +4274,23 @@ over. Without it (the tracker alone) the spans tell: a span on a
 boss means a boss fight, and a unit is measured from the fight's
 start to its death as forget_unit reported it, or the fight's end.
 
+*hits* is the group's damage per log second on each unit, which the
+engine keeps beside them: in a fight with a boss, a ``boss`` rule's
+figures are over the time the group was hitting a boss alone
+(boss_hit_window, issue #422), an ``each`` rule's over the time it
+was hitting each, and 'fight_pct' is the uptime over the whole
+fight. An item without that key was measured over the fight: any
+other rule, and any in a fight in which no boss was hit. 'seen' and
+the intervals are the whole fight's either way.
+
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1225](../src/esolog_tail.py#L1225)*
+*[src/esolog_tail.py:1244](../src/esolog_tail.py#L1244)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
-since_ms, gone_ms): the players ('self' or 'group'), and the
+since_ms, gone_ms): the players ('self' or 'group') who were at the
+fight (PlayerInfo.was_there, once ESOLogAnalyzer._players_there has
+noted it: their number is the group's size), and the
 hostiles the group hit in this fight ('boss' or 'enemy', by the
 game's flag less boss_units' exceptions) with the log time each
 was added and the time it died
@@ -3953,7 +4335,7 @@ here, so the next Save leaves it out of the file.
 
 *[src/esolog_tail.py:106](../src/esolog_tail.py#L106)*
 
-The game puts one Taunt debuff on a taunted enemy whatever skill taunted, and writes a TAUNTED combat event that shares its cast tracking id with that skill's own cast and hits, which is how the skill is known: no list of taunt skills is needed, and a skill logged under another id (Destructive Clench with an ice staff is logged as Frost Clench) is matched to its bar slot by the icon the two share (mark_taunt_slots). The debuff's spans on each enemy give the uptime line's Taunt item through the default rule ``Taunt = 38254 on boss each`` (effect_rules): each boss's taunted share of its time in the fight, averaged over the bosses, the pack's mobs in a fight without a boss. Checked on 1,361 taunts in twelve logs of October 2026.
+The game puts one Taunt debuff on a taunted enemy whatever skill taunted, and writes a TAUNTED combat event that shares its cast tracking id with that skill's own cast and hits, which is how the skill is known: no list of taunt skills is needed, and a skill logged under another id (Destructive Clench with an ice staff is logged as Frost Clench) is matched to its bar slot by the icon the two share (mark_taunt_slots). The debuff's spans on each enemy give the uptime line's Taunt item through the default rule ``Taunt = 38254 on boss each`` (effect_rules): each boss's time under a taunt out of the time the group was hitting it, the pack's mobs out of their time in a fight without a boss. Checked on 1,361 taunts in twelve logs of October 2026.
 
 ### mark_taunt_slots
 
@@ -4281,7 +4663,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:891](../src/esolog_tail.py#L891)*
+*[src/esolog_tail.py:904](../src/esolog_tail.py#L904)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -4304,7 +4686,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:1040](../src/esolog_tail.py#L1040)*
+*[src/esolog_tail.py:1059](../src/esolog_tail.py#L1059)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -4339,7 +4721,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5658](../src/esolog_tail.py#L5658)*
+*[src/esolog_tail.py:5727](../src/esolog_tail.py#L5727)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -5081,7 +5463,7 @@ draws as no picture.
 
 ### FightView._icons_step
 
-*[src/gui/fight_view.py:1038](../src/gui/fight_view.py#L1038)*
+*[src/gui/fight_view.py:1043](../src/gui/fight_view.py#L1043)*
 
 Design: Players' icons move on a page. As the taunt marks do
 (_pulse_step): each moving icon whose frame is not the one last
@@ -5713,7 +6095,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3625](../src/esolog_tail.py#L3625)*
+*[src/esolog_tail.py:3655](../src/esolog_tail.py#L3655)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -6384,7 +6766,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1859](../src/gui/main_window.py#L1859)*
+*[src/gui/main_window.py:1867](../src/gui/main_window.py#L1867)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -6948,9 +7330,19 @@ Of 3,114 fights with Major Berserk, the row's label was over 10 points off the
 sources' own time in 961 as 0.53.0 read it, in 390 as 0.54.0 did, and in none
 this way.
 
+The rows on the boss (issue #422): Major Vulnerability and the taunt say 'boss'
+beside their label, but took every unit that had the effect. Of the fights in
+which a boss was hit, an add had the taunt too in 1,733 of 2,286 and Major
+Vulnerability in 1,029 of 1,588. In the veteran trial fights of 30 s or more
+the taunt's row read 95% of the time the group was hitting a boss, where the
+bosses had it for 89% and each of them, as the rule measures it, for 86%;
+Major Vulnerability's read 46% for 43%. So in a fight with a boss the two are
+read on the bosses alone (BOSS_EFFECTS), and a fight in which only adds had
+the effect has no such bars.
+
 ### EffectTracker.record
 
-*[src/effect_rules.py:1125](../src/effect_rules.py#L1125)*
+*[src/effect_rules.py:1188](../src/effect_rules.py#L1188)*
 
 An EFFECT_CHANGED line. *target_kind* is what the engine knows
 the target to be: 'self', 'group', 'pet', 'boss', 'enemy' or None.
@@ -6995,12 +7387,18 @@ and the casters' lines each union back to the headline:
 - *spans* counts intervals, not casts: the recorders merge a recast that
   follows a fade within moments into the span before it.
 
+A boss row's figures are shares of the time the group was hitting a boss,
+not of the fight (issue #422, effect_rules), and so are those of its
+pop-up: summarise() and matrix() take that time as *window*. The spans are
+counted over the fight still, and a caster or a receiver who had the effect
+in none of the window is listed at 0%, so nobody who cast it goes missing.
+
 An interval without a caster (an old saved fight, or a proc the log writes
 without a unit) is counted under UNKNOWN_SOURCE rather than dropped.
 
 ### paint_sparse_span
 
-*[src/gui/timeline_strip.py:240](../src/gui/timeline_strip.py#L240)*
+*[src/gui/timeline_strip.py:257](../src/gui/timeline_strip.py#L257)*
 
 Paint one span of a group buff that reached only one or two receivers
 (issue #45): the effect's colour at SPARSE_BASE_ALPHA over the row's
@@ -7263,7 +7661,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1462](../src/gui/main_window.py#L1462)*
+*[src/gui/main_window.py:1470](../src/gui/main_window.py#L1470)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -7322,13 +7720,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3588](../src/gui/main_window.py#L3588)*
+*[src/gui/main_window.py:3597](../src/gui/main_window.py#L3597)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1272](../src/gui/main_window.py#L1272)*
+*[src/gui/main_window.py:1280](../src/gui/main_window.py#L1280)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -7374,13 +7772,13 @@ lacks.
 
 ### Steps after the page is laid out
 
-*[src/gui/fight_view.py:215](../src/gui/fight_view.py#L215)*
+*[src/gui/fight_view.py:216](../src/gui/fight_view.py#L216)*
 
 restore_scroll and open_at_anchor put the page where it should be now, and again in a step on the next pass of the event loop. Qt lays a page out in parts, the first in setHtml and the rest on its timer ticks after that step, and until it is done the bar's range is an estimate from the part laid out, short of the page's or past it. A scroll put back stops at the estimate, so a build window redrawn at or near its end landed up to 92 px short of where it was (97 of 940 redraws of real build pages, issue #196). So the place is held for HOLD_MS: each change of the bar's range puts the page there again, until it gets there, and the reader moving the page, with the wheel, a key, the bar, Tab or the in-fight search, ends the hold at once, so the page is never taken back from under them (release_place). The step runs on a single-shot timer the view owns, connected to the view's own method: deleted with the view, the timer never fires at a dead one, and the connection keeps nothing alive. The forms used before, QTimer.singleShot(0, ...) with a bound method (restore_scroll) or with a lambda holding the window (the build window's anchor scroll), raised "Internal C++ object already deleted" when the view was deleted first, and kept the view's Python wrapper, and the lambda the window's too, alive until then; QTimer.singleShot(0, view, method) does not raise but keeps the method, and so the wrapper, alive (all probed on PySide6 6.12.0). A new page drops the step and the hold of the one it replaces. A redraw of the page while the step is to run or the place is held, a second fight update in the same pass say, puts the page where they were to put it, not where its bar is meanwhile (keeping_place).
 
 ### FightView.keeping_place
 
-*[src/gui/fight_view.py:523](../src/gui/fight_view.py#L523)*
+*[src/gui/fight_view.py:524](../src/gui/fight_view.py#L524)*
 
 Redraw the page the reader is looking at inside the with block,
 and put it back where it was: at the bar's position, or, while the
@@ -7761,16 +8159,16 @@ and its mark of its own. The canvas's description lists whose trails are
 drawn ('Trails: 1's, Lord Falgravn's and 3's last 10 s'), a player by
 number, never by name.
 
-The walls (#418, positions_walls has the rules). Where the walls of the map
-surround the fight, the canvas draws them under the marks. It is decided
-once for each map of the fight, as the small map below is, and one switch
-turns both off.
+The map under the marks. The canvas draws the game's map of the place in
+flat grey (#438, positions_shade has the reasons) and its walls as lines on it
+(#418, positions_walls has the rules). Both are settled once for each map of
+the fight, as the small map below is, and one switch turns all three off.
 
 The small map (#417, positions_map has the rules). Under the table, in the
 room its players' and bosses' rows leave, the walls of the whole place with
 a rectangle where the canvas looks. The window works out one for each map of
 the fight, when its states come to that map, and gives it the canvas's view
-at every frame. Show's Map outline turns it off and on; unlike Show's other
+at every frame. Show's Map turns it off and on; unlike Show's other
 choices it is saved, by the main window (outline_changed), since a reader
 who wants none wants none the next day either.
 
@@ -7974,8 +8372,9 @@ line under the canvas and the table say "not on this map". A drawn unit
 outside the view is pinned to the canvas's edge, with a small arrow
 towards where it stands, and a unit that would be under the view's
 buttons is pinned just above them the same way. There is no scale or height.
-The walls of the room are drawn under the marks where they surround the
-fight (#418; positions_walls has the rules); else there is the grid alone.
+Under everything lies the game's map of the place in flat grey, where it has
+one (#438, positions_shade), and on that the walls of the room (#418;
+positions_walls has the rules for when).
 
 The reader's view (#241). The wheel zooms at the pointer, a drag on no
 mark pans (a press that moves under DRAG_SLOP_PX is a click), a
@@ -8265,10 +8664,50 @@ its mark, where its trail ends, with a bar of the trail's colour, and its
 row's picture in the table has it. That matters for the default set: as
 lines on the canvas three of its hues are under 3:1 in the light theme
 (amber 2.2, pink 2.7, teal 2.8 on white) and one in the dark (green 2.8),
-as they are on the graph; the colour-blind set's are all 3:1 or more.
+as they are on the graph; the colour-blind set's are all 3:1 or more. A
+trail keeps that on a grey map, where it lies on an edge of the bare
+surface (positions_canvas.EDGE_PX).
 
 It holds no Qt object but the colours it hands out, and no reference to
 the window.
+
+### src/gui/positions_shade.py
+
+*[src/gui/positions_shade.py:1](../src/gui/positions_shade.py#L1)*
+
+The ground under the marks of the positions canvas, and under the small map's
+walls: the game's map of the place in flat grey (issue #438).
+
+Design: The room, barely there. The walls (positions_walls) say where the room
+ends, and nothing of what is in it. Under them goes the game's own picture of
+the map with its colours, its paper and its fine grain taken away
+(scripts/map_tracer/shade.py): platforms, steps, paths, water, and the rock
+round a floor, which says on which side of a wall the room is.
+
+It is drawn in every fight on a map that has one, whatever the walls' rule
+says, and stretched over the map's own square, so a place in the log is the
+same place on it. A view closer than the picture's detail shows soft patches,
+or one tone: a boss's room can be 30 pixels wide in the game's own map.
+
+It must not be read for a mark, so it is grey and has little room. Every tone
+lies between two ends (ENDS), shares of the theme's ink in its surface, with
+bare paper near the surface itself. The ends are where the canvas's muted text
+still has 4.5:1 on them and every mark and ring 3:1. In the light theme the
+darkest tone is #e0e0e0, in the dark theme the lightest is #363636. The colours
+of ticked trails, the DPS graph's, have less to spare: the colour-blind set is
+just over 3:1 on the bare surface, and on the paper of the light theme it would
+be at 2.7. So on a grey map those trails lie on a thin edge of the bare surface
+(positions_canvas.EDGE_PX) and stand against what they were chosen for. The
+canvas outside the map has the paper's tone, so the map has no frame.
+
+Where the system asks for high contrast there is no grey map, as there is no
+other picture of the app's (instance_art.high_contrast). The walls are then
+drawn by the bare grid's rule.
+
+The last few pictures read are kept, each coloured once for a theme, and only
+the part in view is stretched. Reading one takes 1.3 ms and colouring it 0.5 ms.
+A repaint of the canvas takes 0.3 ms longer with it, and 3 ms at 1407 x 1123 and
+device pixel ratio 2.
 
 ### src/gui/positions_walls.py
 
@@ -8284,20 +8723,21 @@ room can be 30 pixels wide on the art they were traced from. The study's
 first version drew every line it had, and two judges (AI agents) found
 something misleading in about half of 21 new fights' pictures. So:
 
-1. The walls are drawn only where they surround the fight (surrounds): seen
-   from the middle of the view they lie in at least WAYS_LEAST of WAYS
-   directions, and they are not a tangle, all together at most TANGLE times
-   the view's width. The view is the square on the fitted box's longer
+1. On the bare grid the walls are drawn only where they surround the fight
+   (drawn): seen from the middle of the view they lie in at least WAYS_LEAST
+   of WAYS directions, and they are not a tangle, all together at most TANGLE
+   times the view's width. The view is the square on the fitted box's longer
    side, not the part of the map the canvas shows, which changes with the
    window. With this rule the judges found one misleading picture in the 21.
    Half the directions is also what one long wall close by the middle takes
    up: 36 of the 1,122 views with walls have seven or eight directions in a
    row without one. Seven of those were looked at. They show a fight beside
    the wall of a wide room, and none misleads.
-   Over the 3,143 views of the boss fights of 20 s or more in the
-   maintainer's logs the walls are drawn in 36%: 72% in the Night Market,
-   41% in the Infinite Archive, 36% in trials, 34% in dungeons and 23% in
-   arenas. The rest keep the plain grid.
+   On a grey map (positions_shade, #438) only a tangle is left out. What
+   misled was a line with nothing to say which side of it is the room, and
+   there the ground says it. Of the 3,143 views of the boss fights of 20 s or
+   more in the maintainer's logs 3,133 are on one. Walls are in view and
+   drawn in 63% of them, where the first rule alone drew them in 36%.
 2. They move no mark, label or badge. Nothing keeps off a wall.
 3. They keep GAP_PX off every mark, from its outer edge, its ring, shield
    arc and nose with it (PositionsCanvas.wall_gaps). The gap grows with the
@@ -8308,20 +8748,21 @@ Decided once. The rule is asked of a view, and the view moves: the reader
 zooms, and in a fight that crosses its room it follows the group. Asked at
 every view, walls would blink. So it is asked once for each fight and map, of
 the fitted box of the whole fight, also where the view follows. There a moment
-may then have part of a wall in view, or none: in 69 of the logs the view
-followed in 90 of 1,159 views, the walls are drawn in 53 of those, and there
-the rule does not hold for 39% of the seconds. The other way tried, two thirds
-of the fight's own views, drew 21 of the 90. It left out the Assembly General's
-hall, and Xoryn's had walls in one pull and none in the next. The canvas's
+may then have part of a wall in view, or none. These figures are the first
+rule's, from before the grey maps: in 69 of the logs the view followed in 90 of
+1,159 views, the walls were drawn in 53 of those, and there the rule did not
+hold for 39% of the seconds. The other way tried, two thirds of the fight's own
+views, drew 21 of the 90. It left out the Assembly General's hall, and Xoryn's
+had walls in one pull and none in the next. The canvas's
 description says that walls are drawn only when one is in view (in_view).
 
-How they are drawn. Right after the grid, under everything else, in one
+How they are drawn. Right after the grid, under all the marks, in one
 neutral line of LINE_PX, on a scaled display too: the ink blended into the
 surface, more of it in the dark theme, where the judges asked for stronger
 lines. The study's line, 1.5 pixels at 45%, looked the same as a trail in the
 dark theme. This one is wider than most of a trail and fainter than it. It is blended and not see-through,
 so two pieces of a wall that meet do not make a darker dot. The gaps are made
-by painting the surface and the grid again over the marks' places. On the
+by painting the ground and the grid again over the marks' places. On the
 study's heaviest fights all this adds 1.3 to 1.6 ms to a frame of playback of
 4 to 9 ms, and 2 to 3.5 ms to a repaint at 1407 x 1123 and device pixel ratio 2.
 
@@ -8342,13 +8783,14 @@ The small map under the positions window's table (issue #417; the study is
 #386): the walls of the whole place the fight was in, with a rectangle where
 the picture beside it looks.
 
-Design: Where in the dungeon it was. The canvas shows where everyone stood,
-on a plain grid, and not where in the place that is. The lines are the walls
+Design: Where in the dungeon it was. The canvas shows where everyone stood in
+the room, and not where in the place that is. The lines are the walls
 of the game's own map of it (map_outlines), by the texture path its
 MAP_CHANGED line names and never by the map's name: every map of Sanity's
 Edge and of Dreadsail Reef has the zone's. They are in shares of the map, as
-the log's places are, so nothing is converted. Only the walls are drawn, in
-one thin neutral line: pieces smaller than CRUMB of the map are left out,
+the log's places are, so nothing is converted. The walls are drawn in
+one thin neutral line, on the map's grey picture where it has one
+(positions_shade, #438). Pieces smaller than CRUMB of the map are left out,
 which at this size read as dirt.
 
 What it shows is decided once for each fight and map (place_of), so that
@@ -8399,7 +8841,7 @@ log, and that the rectangle marks the fight. It takes no focus and no click.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2818](../src/gui/main_window.py#L2818)*
+*[src/gui/main_window.py:2827](../src/gui/main_window.py#L2827)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -8430,8 +8872,9 @@ whose answer the window then drops.
 
 *[src/map_outlines.py:1](../src/map_outlines.py#L1)*
 
-The walls of the game's maps as lines, for drawing a fight on the ground it
-was fought on (issue #416; the study is #386).
+The walls of the game's maps as lines (issue #416; the study is #386) and the
+ground between them in flat grey (#438), for drawing a fight on the ground it
+was fought on.
 
 walls(texture) gives the lines of one map by the texture path its
 MAP_CHANGED line names (fight_locator.MapFrame.texture). The points are
@@ -8453,6 +8896,13 @@ first point and then the step to each next one. A patch so shows in a diff
 as the maps it changed, and the app reads its one line, in about 4 ms, without
 parsing the other five megabytes.
 
+shade_file(texture) names the grey picture of a map, made by the same script
+(scripts/map_tracer/shade.py): a file of 6 KB for each map where groups fight.
+Those are the trials, arenas, the Infinite Archive, the Night Market and the
+group dungeons, 346 maps and 2 MB. All 2,480 would be 12 MB, nearly all of it
+overland maps and delves, where the maintainer's logs hold ten boss fights of
+3,143. Its greys run from 0 to 255, with bare paper at SHADE_PAPER.
+
 This module does not import Qt, so self_check can read the table with it.
 
 ### scripts/extract_map_outlines.py
@@ -8460,12 +8910,15 @@ This module does not import Qt, so self_check can read the table with it.
 *[scripts/extract_map_outlines.py:1](../scripts/extract_map_outlines.py#L1)*
 
 Trace the walls of the game's maps from the installed client, for the lines
-the app draws a fight on: data/maps/outlines.json (src/map_outlines.py reads
-it) and, for this script only, data/client/map_art.json.
+the app draws a fight on, and make the flat grey pictures it lays under them:
+data/maps/outlines.json and data/maps/shades/ (src/map_outlines.py reads both)
+and, for this script only, data/client/map_art.json.
 
 ```
     python scripts/extract_map_outlines.py          new and changed maps
     python scripts/extract_map_outlines.py --all    every map, after a change to the tracer
+    python scripts/extract_map_outlines.py --shade  every grey picture again, after a change to shade.py
+    python scripts/extract_map_outlines.py --shade dungeons/some_map    a grey picture for a map without one
 ```
 
 Design: map outlines (issue #416, from the study in #386). Every map in the
@@ -8490,6 +8943,20 @@ wall, or has left the client. The next run asks for it again, and the script
 exits 1, unless the map has left the client. If a map truly has no walls any
 more, which its picture shows, or is not wanted any more, take its line out
 of outlines.json and run again.
+
+Which maps have a grey picture (map_tracer/shade.py, issue #438). Walls cost
+next to nothing, so every map has them. The pictures are 6 KB each, so only
+the maps where groups fight have one, 346 of them and 2 MB in all: the 318
+such maps that the maintainer's logs had been on, and 28 those logs had not,
+of Frostvault, The Cauldron and the side rooms of others. Those 28 were found
+by reading all the names, so a room with an odd name may still lack one. Left
+out on purpose are three whose picture in the client is its makers' working
+copy: u40_tomehold_bundle6b of the Infinite Archive, in green and pink, and
+coralcovemainmap001 and coralcovesecretmap001, with notes written on them;
+Coral Aerie has maps of its own. The folder itself is the list. A map that is
+there is made again when its tiles change, and every map that is new in the
+client gets one: a patch adds a few dozen maps, most of them of its new
+dungeons or its new trial. To drop one, delete its file.
 
 Two lists are kept by hand:
 
@@ -8566,6 +9033,36 @@ Divided by it a picture loses the stains: bare paper gets one tone wherever it
 is, and what is left was drawn. Should the game ever draw its plans on another
 sheet, level() finds too little bare paper and gives the picture back as it
 is, and sheet_plans.txt wants plans of the new kind.
+
+### scripts/map_tracer/shade.py
+
+*[scripts/map_tracer/shade.py:1](../scripts/map_tracer/shade.py#L1)*
+
+A map's picture as a flat grey one, which the app lays under the walls.
+
+Design: flat grey maps (issue #438). The walls alone left out what a player
+knows a room by: its platforms, steps, paths and water, and the rock round
+it. So the maps where groups fight also have a picture, the game's own with
+its colour, its paper and its fine detail taken away:
+
+1. The paper gets one tone, PAPER, whatever its stains. On a floor plan the
+   parchment is divided out (parchment.level) and the rock's hatching rubbed
+   off (plan_ground.rub_out). A painted map's paper is the middle tone of its
+   rim. What is within EVEN of the paper is paper.
+2. The ground is smoothed within its edges (a bilateral filter), and what is
+   darker or lighter than the paper is brought into the room left on that
+   side of it: rock is dark grey, a floor is light.
+3. What the smoothing took of the size of a step or a ring, 1 to 7 pixels of
+   the art, is added back (DETAIL). Without it the stage of Opulent Ordeal
+   had no ring and Exarchanic Yaseyla's room no steps. Grain finer than that
+   stays out.
+4. The rim fades into the paper, so that a view past the map's edge shows no
+   frame.
+
+It is kept at SIZE and as WebP at QUALITY, 6 KB a map. A boss's room can be 30
+pixels wide in the art itself, so a larger picture shows little more there.
+The app gives the greys their colours (gui/positions_shade.py), so one file
+serves both themes.
 
 ## Before the first fight: the archive line and recent activity
 
@@ -9174,7 +9671,7 @@ Standard library only, so the Pages job installs nothing.
 
 ### ringed
 
-*[src/gui/icon_cache.py:26](../src/gui/icon_cache.py#L26)*
+*[src/gui/icon_cache.py:27](../src/gui/icon_cache.py#L27)*
 
 A copy of *image* with a ring of *color* just inside its edge: about
 an eighth of the icon wide (8 px on the bundled 64 px icons), a dark
@@ -9185,7 +9682,7 @@ fight view steps through to make a taunt mark pulse (issue #12).
 
 ### FightView._pulse_step
 
-*[src/gui/fight_view.py:944](../src/gui/fight_view.py#L944)*
+*[src/gui/fight_view.py:949](../src/gui/fight_view.py#L949)*
 
 Design: Taunt marks pulse. A QTextBrowser page cannot animate, but
 the document asks for an image's resource each time it paints, and
@@ -9278,6 +9775,103 @@ for the run by its parameters, as the link glyphs are (see gui.glyphs).
 The word is lower-case letters and underscores for spaces, so the URL
 needs no escaping and a malformed one is refused.
 
+## Text from outside the app: never read as markup
+
+### src/gui/plain_text.py
+
+*[src/gui/plain_text.py:1](../src/gui/plain_text.py#L1)*
+
+Design: Text from outside is never read as markup. A name in an encounter
+log, an addon's version and a release's notes are written outside the app,
+and whoever wrote them chose every letter. Qt decides for itself what a
+text is: a label or a hover given a text that holds a tag reads it as rich
+text (Qt.mightBeRichText looks at the text, not at who wrote it), and rich
+text can name a picture or a style sheet, which Qt then reads from the
+address it gives. So a text from outside is never given to Qt as markup.
+Three guards, each of which holds without the others:
+
+- The parser. eso_log_structures.plain_line reads the angle brackets of a
+  log's line as the quotation marks that look like them, so no name of a
+  log holds a tag when the engine has it.
+- Each place that shows such a text. A label that only ever shows text is
+  set to Qt.PlainText: the status bar's, the DPS tab's header, Settings'
+  line about the addon. A page or a hover that the app builds as markup
+  escapes each name it puts in (html.escape). A hover that is a text alone
+  goes through plain_tip.
+- The pages. A page of the app's (gui.fight_view.FightView) is served the
+  pictures the app draws and nothing else: blank_resource answers every
+  other address, and an address of the app's that finds nothing. An
+  icon's name is a file of the icons' folder and cannot lead out of it
+  (gui.icon_cache). The release notes are read by notes_document.
+
+What was measured (Qt 6.12.1; tests/unit/test_outside_text_gui.py keeps
+the first five):
+
+- An answer of nothing does not refuse an address. When a view's
+  loadResource returns nothing for a picture, Qt reads the file itself
+  from the address as it was written, a plain path included. So
+  blank_resource answers with a picture, one clear pixel, and with an
+  empty text for anything else.
+- That holds for an address of the app's own. 'icon:x' is a file's name
+  to Qt as well, and with no such icon to serve it was read from disk
+  (the review of pull request #433). So the view hands nothing on to Qt.
+- The third guard is the weakest. On a screen scaled to 200% Qt looks
+  beside the address for a picture named ...@2x before it asks the view:
+  with only x@2x.png on disk, the view was asked for that one by name.
+  The view can stop the read, not that look. A page must therefore not
+  hold such an address at all: the first two guards are the ones that
+  count, and this one is for the place that forgot.
+- Qt reads a style sheet named by a <link> or by an @import, and a
+  background picture, as it reads an <img>, and reads them while it parses
+  the text, before anything is drawn. A document that belongs to no view
+  reads them from disk without asking anyone, so notes_document's own
+  document answers for itself (_Sealed).
+- A Markdown link's title becomes its hover, and that hover is read as a
+  label's text is.
+- The game writes no angle bracket: 0 of 183,968 text fields of 60 logs
+  (eso_log_structures.plain_line).
+
+A new place that shows a name is built as markup with the name escaped, or
+is made plain. The tests ask each place for a name that holds markup and
+read what Qt would draw.
+
+### plain_line
+
+*[src/eso_log_structures.py:35](../src/eso_log_structures.py#L35)*
+
+*line* with each angle bracket written as the single quotation mark
+that looks like it (U+2039, U+203A); the line itself when it holds
+none.
+
+Every line whose text the engine keeps passes here before it is split
+(parse_line, ESOLogParser.parse_line; in fight_reread the map's line,
+the one text it keeps), so no name, handle, ability, zone or map name
+in the engine holds an angle bracket. What reads a line for a time or
+an id alone reads it as it is, and so does the splitter, which writes
+the line it read.
+That is the first guard against a name being read as markup;
+gui.plain_text has the others and the reason. The game writes none: 0
+of 183,968 text fields of 60 logs hold one (2026-12-14), so a log the
+game wrote is read as before. An ampersand is left alone, as 114
+ability names hold one, and without a tag an entity is only text. The
+two tests cost 0.05 microseconds on a combat line of 193 characters,
+against 4.9 for parsing it.
+
+### notes_document
+
+*[src/gui/plain_text.py:111](../src/gui/plain_text.py#L111)*
+
+A release's notes as a document for a text browser: headings, lists,
+bold and web links as Markdown gives them, and nothing that reads a
+file. HTML in the notes is text (NOTES_FEATURES), but a comment, which
+is left out; a picture is written as its words, or NO_WORDS; a link
+that is not a web address is left as its text; a link's title, its
+hover, goes through plain_tip.
+
+The pictures are taken out before the document has a view, so nothing
+is ever asked for them. GitHub's own notes hold none: they are a list
+of pull request titles.
+
 ## Links in the fight pane: the hover cue, the dps glyphs and what a screen reader hears
 
 ### src/gui/fight_view.py
@@ -9332,7 +9926,7 @@ a strip left behind.
 
 ### FightView._show_hover_cue
 
-*[src/gui/fight_view.py:790](../src/gui/fight_view.py#L790)*
+*[src/gui/fight_view.py:791](../src/gui/fight_view.py#L791)*
 
 Design: the hover cue. Underline the hovered player name or dps
 figure in the link color; any other target, or none, clears the cue.

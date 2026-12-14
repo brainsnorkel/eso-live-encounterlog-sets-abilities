@@ -9,20 +9,21 @@ room can be 30 pixels wide on the art they were traced from. The study's
 first version drew every line it had, and two judges (AI agents) found
 something misleading in about half of 21 new fights' pictures. So:
 
-1. The walls are drawn only where they surround the fight (surrounds): seen
-   from the middle of the view they lie in at least WAYS_LEAST of WAYS
-   directions, and they are not a tangle, all together at most TANGLE times
-   the view's width. The view is the square on the fitted box's longer
+1. On the bare grid the walls are drawn only where they surround the fight
+   (drawn): seen from the middle of the view they lie in at least WAYS_LEAST
+   of WAYS directions, and they are not a tangle, all together at most TANGLE
+   times the view's width. The view is the square on the fitted box's longer
    side, not the part of the map the canvas shows, which changes with the
    window. With this rule the judges found one misleading picture in the 21.
    Half the directions is also what one long wall close by the middle takes
    up: 36 of the 1,122 views with walls have seven or eight directions in a
    row without one. Seven of those were looked at. They show a fight beside
    the wall of a wide room, and none misleads.
-   Over the 3,143 views of the boss fights of 20 s or more in the
-   maintainer's logs the walls are drawn in 36%: 72% in the Night Market,
-   41% in the Infinite Archive, 36% in trials, 34% in dungeons and 23% in
-   arenas. The rest keep the plain grid.
+   On a grey map (positions_shade, #438) only a tangle is left out. What
+   misled was a line with nothing to say which side of it is the room, and
+   there the ground says it. Of the 3,143 views of the boss fights of 20 s or
+   more in the maintainer's logs 3,133 are on one. Walls are in view and
+   drawn in 63% of them, where the first rule alone drew them in 36%.
 2. They move no mark, label or badge. Nothing keeps off a wall.
 3. They keep GAP_PX off every mark, from its outer edge, its ring, shield
    arc and nose with it (PositionsCanvas.wall_gaps). The gap grows with the
@@ -33,20 +34,21 @@ Decided once. The rule is asked of a view, and the view moves: the reader
 zooms, and in a fight that crosses its room it follows the group. Asked at
 every view, walls would blink. So it is asked once for each fight and map, of
 the fitted box of the whole fight, also where the view follows. There a moment
-may then have part of a wall in view, or none: in 69 of the logs the view
-followed in 90 of 1,159 views, the walls are drawn in 53 of those, and there
-the rule does not hold for 39% of the seconds. The other way tried, two thirds
-of the fight's own views, drew 21 of the 90. It left out the Assembly General's
-hall, and Xoryn's had walls in one pull and none in the next. The canvas's
+may then have part of a wall in view, or none. These figures are the first
+rule's, from before the grey maps: in 69 of the logs the view followed in 90 of
+1,159 views, the walls were drawn in 53 of those, and there the rule did not
+hold for 39% of the seconds. The other way tried, two thirds of the fight's own
+views, drew 21 of the 90. It left out the Assembly General's hall, and Xoryn's
+had walls in one pull and none in the next. The canvas's
 description says that walls are drawn only when one is in view (in_view).
 
-How they are drawn. Right after the grid, under everything else, in one
+How they are drawn. Right after the grid, under all the marks, in one
 neutral line of LINE_PX, on a scaled display too: the ink blended into the
 surface, more of it in the dark theme, where the judges asked for stronger
 lines. The study's line, 1.5 pixels at 45%, looked the same as a trail in the
 dark theme. This one is wider than most of a trail and fainter than it. It is blended and not see-through,
 so two pieces of a wall that meet do not make a darker dot. The gaps are made
-by painting the surface and the grid again over the marks' places. On the
+by painting the ground and the grid again over the marks' places. On the
 study's heaviest fights all this adds 1.3 to 1.6 ms to a frame of playback of
 4 to 9 ms, and 2 to 3.5 ms to a repaint at 1407 x 1123 and device pixel ratio 2.
 
@@ -80,10 +82,10 @@ SHARP = math.radians(50)
 PIECE = 48
 
 
-def surrounds(walls, box) -> bool:
-    """Whether *walls* lie round the middle of *box* and are no tangle
-    (rule 1 of the module); not with no box."""
-    if box is None:
+def drawn(walls, box, shaded: bool = False) -> bool:
+    """Whether *walls* are drawn for a fight whose fitted box is *box* (rule 1
+    of the module), on a grey map or not; not with no box."""
+    if box is None or not walls:
         return False
     side = max(box[1] - box[0], box[3] - box[2])
     if side <= 0:
@@ -107,7 +109,7 @@ def surrounds(walls, box) -> bool:
                     ways.add(int(math.atan2(y - cy, x - cx) / math.tau * WAYS % WAYS))
         if length > most:
             return False
-    return len(ways) >= WAYS_LEAST
+    return shaded or len(ways) >= WAYS_LEAST
 
 
 def rounded(wall):

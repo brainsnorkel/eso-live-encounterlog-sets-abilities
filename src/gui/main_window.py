@@ -198,7 +198,7 @@ def reveal_file(path: Path) -> None:
 # gui.positions_ticks.CONFIG_KEY, spelled out here because that module is
 # imported with the window, at its first use (a test holds the two equal)
 POSITIONS_TICKS_KEY = "positions.ticked"
-# The same of its Map outline (issue #417): gui.positions_map.CONFIG_KEY
+# The same of its Map (issue #417): gui.positions_map.CONFIG_KEY
 POSITIONS_OUTLINE_KEY = "positions.map_outline"
 
 
@@ -403,6 +403,8 @@ class MainWindow(QMainWindow):
     def _on_contrast_changed(self, *_):
         self._follow_instance_art()
         self._follow_player_icons()
+        if self._positions_window is not None:
+            self._positions_window.refresh_map()
 
     def _follow_instance_art(self):
         """The fight list's headers and the Instance page drawn again when
@@ -2896,7 +2898,7 @@ class MainWindow(QMainWindow):
         self.config.save()
 
     def _save_positions_outline(self, on: bool) -> None:
-        """The positions window's Map outline, saved at its click (#417)."""
+        """The positions window's Map, saved at its click (#417)."""
         self.config.set(POSITIONS_OUTLINE_KEY, bool(on))
         self.config.save()
 

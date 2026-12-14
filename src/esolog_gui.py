@@ -75,7 +75,8 @@ def _set_window_icon(app) -> None:
 
 def _self_check() -> int:
     """The bundle's check of its own data (self_check, issue #237): its
-    status, 0 when every bundled table loaded. An error is printed and
+    status, 0 when every bundled table loaded and the build reads the
+    picture formats of its own readers. An error is printed and
     returned as 1, never raised: a windowed build shows an unhandled
     exception in a dialog, which nobody in CI is there to close."""
     try:

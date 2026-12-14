@@ -4,6 +4,11 @@
 import os
 import sys
 
+# The app's own modules, for what the spec reads of them: the picture
+# readers a build leaves out, and the version on macOS
+sys.path.insert(0, os.path.join(SPECPATH, 'src'))
+from gui.picture_readers import left_out
+
 _icon = ['icon.ico'] if os.path.exists('icon.ico') else []
 
 a = Analysis(
@@ -17,7 +22,7 @@ a = Analysis(
     # food and drink buff ids (scripts/generate_food_buffs.py), the sets'
     # penetration and crit bonuses (scripts/generate_set_offense.py), the
     # trials' and arenas' art (scripts/extract_instance_art.py) and the walls
-    # of the game's maps (scripts/extract_map_outlines.py).
+    # and grey pictures of the game's maps (scripts/extract_map_outlines.py).
     # CI has each built bundle read every table (src/self_check.py, issue
     # #237): a table added here needs an entry in its TABLES, which a unit
     # test asks for.
@@ -91,6 +96,13 @@ a = Analysis(
 if not os.path.exists('data/version.json'):
     raise SystemExit('data/version.json is missing: run scripts/stamp_data_version.py')
 a.datas += [('data/version.json', 'data/version.json', 'DATA')]
+# The picture readers the app does not use (src/gui/picture_readers.py, issue
+# #390). PyInstaller collects every reader of the Qt on this machine, and
+# the excludes above do not stop it: they name modules, not plugins. The
+# built app asks its Qt what it reads and lists the plugin folders Qt
+# loads from (src/self_check.py), so a reader that gets past this line
+# fails the build
+a.binaries = [entry for entry in a.binaries if not left_out(entry[0])]
 pyz = PYZ(a.pure)
 
 exe = EXE(
@@ -128,7 +140,6 @@ coll = COLLECT(
 # identity is named: PyInstaller gives the bundle an ad-hoc signature, and a
 # release is signed afterwards, in a job of its own.
 if sys.platform == 'darwin':
-    sys.path.insert(0, os.path.join(SPECPATH, 'src'))
     from version import __version__ as _version
 
     # macOS shows this when it asks the user whether the app may read a

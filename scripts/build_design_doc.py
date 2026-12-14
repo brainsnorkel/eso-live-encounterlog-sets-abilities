@@ -119,6 +119,11 @@ TOPICS = [
         "src/ability_icons.py:bundle_root",
         "src/self_check.py",
     ]),
+    ("What a build holds: its picture readers, and what an update leaves", [
+        "src/gui/picture_readers.py",
+        "src/self_check.py:picture_formats",
+        "scripts/check_installer_update.py",
+    ]),
     ("Solo dungeons: the run's Misfortunes", [
         "src/misfortunes.py",
     ]),
@@ -279,6 +284,7 @@ TOPICS = [
         "src/gui/positions_canvas.py",
         "src/gui/positions_trails.py",
         "src/gui/positions_ticks.py",
+        "src/gui/positions_shade.py",
         "src/gui/positions_walls.py",
         "src/gui/positions_map.py",
         "src/gui/main_window.py:MainWindow.show_moment",
@@ -288,6 +294,7 @@ TOPICS = [
         "scripts/extract_map_outlines.py",
         "scripts/map_tracer/__init__.py",
         "scripts/map_tracer/parchment.py",
+        "scripts/map_tracer/shade.py",
     ]),
     ("Before the first fight: the archive line and recent activity", [
         "src/recent_activity.py",

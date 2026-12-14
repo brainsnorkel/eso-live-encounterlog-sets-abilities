@@ -2,7 +2,8 @@
 The bundle's check of its own data (issue #237). With
 ``ESOLOG_TAIL_SELF_CHECK=1`` in its environment the app reads every table it
 bundles, prints a line for each and exits: 0 when every one loaded, 1
-naming those that did not. CI runs it on every build.
+naming those that did not. A build also says which picture formats its Qt
+reads, and fails on any but its own. CI runs it on every build.
 
 Why it is needed. The app reads its tables (the ability icons, the ESO-Hub
 links, the item, food, skill and set tables, the data's game version) from
@@ -42,6 +43,22 @@ and in the smoke-macos job on the downloaded app on each macOS
 the checkout, so a path relative to the working directory, which would
 find the checkout's data/, cannot pass. The module does not import Qt, so
 the tests drive it with sys._MEIPASS pointed at a scratch folder.
+
+The picture formats (issue #390). After the tables, a build asks its Qt
+which picture formats it reads and prints them in one more line. They must
+be gui.picture_readers.FORMATS, what Qt reads with the three readers a build
+keeps (that module says why): a format more is a reader the build should
+not hold, a format less a reader it lost, and either fails the check. Qt
+is asked first, and not the plugin folder: its answer is what the build
+can in fact read, wherever a plugin came from. It answers without an
+application object, so no window or display is needed. One plugin a build
+leaves out adds no format, the reader of icons from SVG files, so the
+folders Qt loads plugins from, the executable's own among them, are listed
+as well (gui.picture_readers.plugins_left_in) and a file found there that
+a build leaves out fails the check by its name. This module still does not import
+Qt: both questions are gui.picture_readers', which imports Qt when asked,
+and importing that module imports nothing of Qt. Run from source the line
+says it was not checked: a developer's Qt holds every reader.
 """
 
 import sys
@@ -56,6 +73,7 @@ import map_outlines
 import pen_crit
 import player_build
 import set_text
+from gui import picture_readers
 
 # The modules whose loaders TABLES calls; forget_loaded() empties their caches
 MODULES = (ability_icons, build_issues, change_history, damage_kinds, data_staleness,
@@ -103,6 +121,18 @@ def _map_outlines() -> str:
     return _counted(points, "points on the walls of Dreadsail Reef's first boss")
 
 
+def _map_shades() -> str:
+    """The grey pictures of the game's maps (issue #438), each looked at for
+    a WebP's first bytes, as the instances' art is for a JPEG's."""
+    pictures = sorted(map_outlines.shades_dir().glob("*/*.webp"))
+    for picture in pictures:
+        with open(picture, "rb") as handle:
+            head = handle.read(12)
+        if head[:4] != b"RIFF" or head[8:] != b"WEBP":
+            raise ValueError(f"{picture.name} is not a WebP picture")
+    return _counted(pictures, "maps in grey")
+
+
 def _data_version() -> str:
     """The game version the bundled data was stamped with."""
     version = data_staleness.bundle_version().get("game_version")
@@ -134,6 +164,7 @@ TABLES = (
                                                       "weapons and shields")),
     ("data/buffs/food_drink.json", lambda: _counted(player_build.food_table(), "food and drink buffs")),
     ("data/maps/outlines.json", _map_outlines),
+    ("data/maps/shades", _map_shades),
     ("data/skills/ability_targets.json", _target_kinds),
     ("data/skills/class_passives.json", lambda: _counted(eso_sets.class_passive_table(), "passives")),
     ("data/skills/weapon_skill_lines.json", lambda: _counted(build_issues._bundled_weapon_skills(),
@@ -171,9 +202,34 @@ def check() -> list[tuple[str, bool, str]]:
     return results
 
 
+def picture_formats() -> tuple[bool, str]:
+    """(passed, what was found): whether this build's Qt reads the picture
+    formats of a build's own readers and no other, and holds no plugin a
+    build leaves out (see the module). Passed and not asked when run from
+    source."""
+    if not getattr(sys, "frozen", False):
+        return True, "not checked, run from source"
+    try:
+        found = set(picture_readers.formats_read())
+        left_in = picture_readers.plugins_left_in()
+    except Exception as exc:  # noqa: BLE001 - a Qt that cannot be asked is reported
+        return False, f"{type(exc).__name__}: {exc}"
+    more = sorted(found - set(picture_readers.FORMATS))
+    fewer = sorted(set(picture_readers.FORMATS) - found)
+    faults = []
+    if more:
+        faults.append(f"reads {', '.join(more)}, which no reader of the build should")
+    if fewer:
+        faults.append(f"cannot read {', '.join(fewer)}")
+    if left_in:
+        faults.append(f"holds {', '.join(left_in)}, which a build leaves out")
+    return (False, "; ".join(faults)) if faults else (True, ", ".join(sorted(found)))
+
+
 def run(out=None) -> int:
-    """Check every table and print the report to *out* (stdout by default);
-    0 when every table loaded, else 1."""
+    """Check every table and the picture formats, and print the report to
+    *out* (stdout by default); 0 when every table loaded and the formats
+    are the build's own, else 1."""
     results = check()
     build = "a frozen build" if getattr(sys, "frozen", False) else "run from source"
     print(f"Bundled data in {ability_icons.bundle_root()} ({build})", file=out)
@@ -183,6 +239,8 @@ def run(out=None) -> int:
     if failed:
         print(f"{len(failed)} of {len(results)} bundled tables did not load: "
               + ", ".join(failed), file=out)
-        return 1
-    print(f"All {len(results)} bundled tables loaded", file=out)
-    return 0
+    else:
+        print(f"All {len(results)} bundled tables loaded", file=out)
+    passed, found = picture_formats()
+    print(f"{'ok' if passed else 'FAILED':<7}picture formats: {found}", file=out)
+    return 1 if failed or not passed else 0

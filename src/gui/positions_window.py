@@ -82,16 +82,16 @@ and its mark of its own. The canvas's description lists whose trails are
 drawn ('Trails: 1's, Lord Falgravn's and 3's last 10 s'), a player by
 number, never by name.
 
-The walls (#418, positions_walls has the rules). Where the walls of the map
-surround the fight, the canvas draws them under the marks. It is decided
-once for each map of the fight, as the small map below is, and one switch
-turns both off.
+The map under the marks. The canvas draws the game's map of the place in
+flat grey (#438, positions_shade has the reasons) and its walls as lines on it
+(#418, positions_walls has the rules). Both are settled once for each map of
+the fight, as the small map below is, and one switch turns all three off.
 
 The small map (#417, positions_map has the rules). Under the table, in the
 room its players' and bosses' rows leave, the walls of the whole place with
 a rectangle where the canvas looks. The window works out one for each map of
 the fight, when its states come to that map, and gives it the canvas's view
-at every frame. Show's Map outline turns it off and on; unlike Show's other
+at every frame. Show's Map turns it off and on; unlike Show's other
 choices it is saved, by the main window (outline_changed), since a reader
 who wants none wants none the next day either.
 
@@ -293,7 +293,7 @@ from PySide6.QtWidgets import (
 import map_outlines
 from anon_names import is_anon
 from fight_locator import LEAD_MS, SELF, TAIL_MS
-from gui import player_icons, text_size
+from gui import player_icons, positions_shade, text_size
 from gui import positions_ticks as ticks
 from gui import positions_trails as trails
 from gui.fight_render import ROLE_NAMES
@@ -338,7 +338,7 @@ from gui.positions_canvas import (
     unit_key_of,
 )
 from gui.positions_map import SmallMap, TableSide, place_of
-from gui.positions_walls import Walls, surrounds
+from gui.positions_walls import Walls, drawn
 from gui.text_size import scaled_px
 from pull_outcome import clock, outcome_text
 
@@ -371,10 +371,10 @@ TRAIL_ITEMS = ((trails.TRAIL_OFF, "No trail"), (10_000, "Trail: last 10 s"),
                (30_000, "Trail: last 30 s"), (trails.TRAIL_WHOLE, "Trail: whole fight so far"))
 WHOSE_ITEMS = ((trails.WHOSE_SELECTED, "Trail of the selected unit"),
                (trails.WHOSE_EVERY, "Trails of every player"))
-# Show's walls under the marks (#418) and small map (#417)
-OUTLINE_ITEM = "Map outline"
-OUTLINE_TIP = ("The walls of the room, where they surround the fight, and a small map of the "
-               "whole place under the table")
+# Show's grey map (#438) and walls (#418) under the marks and small map (#417)
+OUTLINE_ITEM = "Map"
+OUTLINE_TIP = ("The map of the place under the marks, in grey with its walls, and a small map of "
+               "all of it under the table")
 SHOW_TIP = "What the canvas draws: which units, and the trail ({})"
 # Ticks (#302): the checkbox's hover, and Show's item that unticks the
 # fight's units
@@ -1189,7 +1189,7 @@ class PositionsWindow(QDialog):
     # The ticks as the settings keep them (positions_ticks.Ticks.to_config),
     # at each change of the reader's: the main window saves them (#302)
     ticks_changed = Signal(object)
-    # Show's Map outline, at the reader's click: the main window saves it (#417)
+    # Show's Map, at the reader's click: the main window saves it (#417)
     outline_changed = Signal(bool)
 
     def __init__(self, parent=None):
@@ -1663,14 +1663,14 @@ class PositionsWindow(QDialog):
         self.show_button.setToolTip(SHOW_TIP.format(words))
         self.show_button.setAccessibleDescription(f"Trail: {words}")
 
-    # ---- the walls (#418) and the small map (#417) ----
+    # ---- the grey map (#438), the walls (#418) and the small map (#417) ----
 
     def outline(self) -> bool:
-        """Whether Show's Map outline is on."""
+        """Whether Show's Map is on."""
         return self.outline_action.isChecked()
 
     def set_outline(self, on: bool) -> None:
-        """Map outline as the settings have it (the main window's, at the
+        """Map as the settings have it (the main window's, at the
         window's making); nothing is told back."""
         self.outline_action.setChecked(bool(on))
         self._fill_map()
@@ -1681,12 +1681,17 @@ class PositionsWindow(QDialog):
             self._describe()
         self.outline_changed.emit(bool(on))
 
+    def refresh_map(self) -> None:
+        """The map looked for again: the system's contrast has changed."""
+        self._places = {}
+        self._fill_map()
+
     def _fill_map(self) -> None:
-        """The walls and the small map of the moment's map, worked out once
-        a fight and map; none with Map outline off, when no file is read
+        """The grey map, the walls and the small map of the moment's map, worked
+        out once a fight and map; none with Map off, when no file is read
         either."""
         scene = self._scene
-        place = walls = None
+        place = walls = shade = None
         before = self.small_map.place()
         if scene is not None and self._states is not None and self.outline():
             frame = scene.frame
@@ -1694,15 +1699,18 @@ class PositionsWindow(QDialog):
                 frames = self._states.frames
                 texture = frames[frame].texture if 0 <= frame < len(frames) else ""
                 fitted, lines = self._boxes.get(frame), map_outlines.walls(texture)
-                place = place_of(texture, fitted, self._follow.usual_side(frame))
-                if surrounds(lines, fitted):
+                if positions_shade.enabled():
+                    shade = positions_shade.read(map_outlines.shade_file(texture))
+                place = place_of(texture, fitted, self._follow.usual_side(frame), shade)
+                if drawn(lines, fitted, shade is not None):
                     walls = Walls(lines, self._follow.follows(frame))
                 if lines:
-                    self._places[frame] = (place, walls)
+                    self._places[frame] = (place, walls, shade)
                 # else no walls, or the file could not be read just now: asked
                 # again at the next moment, which costs a look-up
             else:
-                place, walls = self._places[frame]
+                place, walls, shade = self._places[frame]
+        self.canvas.set_shade(shade)
         self.canvas.set_walls(walls)
         self.small_map.set_place(place, scene.frame_name if scene is not None else "")
         if place is not before:

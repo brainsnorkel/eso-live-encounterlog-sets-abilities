@@ -18,6 +18,7 @@ from unittest import mock
 
 import esolog_gui
 import self_check
+from gui import picture_readers
 
 REPO = Path(__file__).resolve().parents[2]
 TARGETS = "data/skills/ability_targets.json"
@@ -26,16 +27,19 @@ TARGETS = "data/skills/ability_targets.json"
 def _bundle(root: Path, leave_out=()) -> Path:
     """The data of a bundle under *root*, laid out as PyInstaller lays it
     out: a copy of each table the check reads but those in *leave_out*, and
-    one picture for each folder of them (an icon, an instance's art)."""
+    one picture for each folder of them (an icon, an instance's art, a map
+    in grey)."""
     for path, _probe in self_check.TABLES:
         if path in leave_out:
             continue
         source, target = REPO / path, root / path
         if source.is_dir():
             target.mkdir(parents=True)
-            picture = next(file for file in sorted(source.iterdir())
-                           if file.suffix in (".png", ".jpg"))
-            shutil.copyfile(picture, target / picture.name)
+            picture = next(file for file in sorted(source.rglob("*.*"))
+                           if file.suffix in (".png", ".jpg", ".webp"))
+            copy = target / picture.relative_to(source)
+            copy.parent.mkdir(exist_ok=True)
+            shutil.copyfile(picture, copy)
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
@@ -66,13 +70,14 @@ class TestSelfCheck(unittest.TestCase):
         status, report = self._run()
         self.assertEqual(status, 0, report)
         lines = report.splitlines()
-        self.assertEqual(len(lines), len(self_check.TABLES) + 2)
+        self.assertEqual(len(lines), len(self_check.TABLES) + 3)
         self.assertIn("(run from source)", lines[0])
         for path, _probe in self_check.TABLES:
             self.assertRegex(report, rf"(?m)^ok     {re.escape(path)}: \S")
         self.assertIn(f"ok     {TARGETS}: ", report)
         self.assertIn("Impulse (28800) area", report)
-        self.assertEqual(lines[-1], f"All {len(self_check.TABLES)} bundled tables loaded")
+        self.assertEqual(lines[-2], f"All {len(self_check.TABLES)} bundled tables loaded")
+        self.assertEqual(lines[-1], "ok     picture formats: not checked, run from source")
 
     def test_a_bundle_with_every_table_passes(self):
         status, report = self._run(_bundle(self.tmp))
@@ -85,7 +90,7 @@ class TestSelfCheck(unittest.TestCase):
         self.assertEqual(status, 1, report)
         self.assertIn(f"FAILED {TARGETS}: not found, or empty", report)
         self.assertEqual(report.count("FAILED "), 1, report)
-        self.assertEqual(report.splitlines()[-1],
+        self.assertEqual(report.splitlines()[-2],
                          f"1 of {len(self_check.TABLES)} bundled tables did not load: {TARGETS}")
 
     def test_an_empty_bundle_fails_every_table(self):
@@ -125,6 +130,23 @@ class TestSelfCheck(unittest.TestCase):
         self.assertEqual(status, 1, report)
         self.assertIn(f"FAILED {art}: not found, or empty", report)
 
+    def test_the_grey_maps_are_found_where_the_app_reads_them(self):
+        """Issue #438: each looked at, one that is no WebP named, a bundle
+        without the folder failed."""
+        grey = "data/maps/shades"
+        self.assertRegex(self._run()[1], rf"(?m)^ok     {grey}: 3\d\d maps in grey$")
+        _bundle(self.tmp)
+        status, report = self._run(self.tmp)
+        self.assertEqual(status, 0, report)
+        self.assertIn(f"ok     {grey}: 1 maps in grey", report)
+        (self.tmp / grey / "zone").mkdir()
+        (self.tmp / grey / "zone" / "odd.webp").write_bytes(b"<html>not a picture</html>")
+        status, report = self._run(self.tmp)
+        self.assertEqual(status, 1, report)
+        self.assertIn(f"FAILED {grey}: ValueError: odd.webp is not a WebP picture", report)
+        shutil.rmtree(self.tmp / grey)
+        self.assertIn(f"FAILED {grey}: not found, or empty", self._run(self.tmp)[1])
+
     def test_the_changelog_is_found_where_the_app_reads_it(self):
         """Issue #290: the Recent changes window's file, beside data/; a
         bundle without it, or with one that names no release, fails."""
@@ -155,7 +177,8 @@ class TestSelfCheck(unittest.TestCase):
     def test_every_table_the_spec_bundles_is_checked(self):
         """A table added to the spec's datas needs an entry in TABLES. The
         icons and the instances' art (issue #249) are each checked as their
-        folder: the app reads no file there but the pictures."""
+        folder: the app reads no file there but the pictures. So are the
+        maps in grey (#438), a folder inside the maps'."""
         spec = (REPO / "esolog-tail.spec").read_text(encoding="utf-8")
         folders = ast.literal_eval(re.search(r"for d in (\([^)]*\))", spec).group(1))
         pictures = {"data/icons/abilities", "data/art/instances"}
@@ -168,8 +191,93 @@ class TestSelfCheck(unittest.TestCase):
             if folder not in pictures:
                 bundled |= {path.relative_to(REPO).as_posix()
                             for path in (REPO / folder).glob("*.json")}
+        bundled.add("data/maps/shades")
+        self.assertIn("data/maps", folders)
         self.assertIn("data/version.json", bundled)
         self.assertEqual(sorted(bundled), sorted(path for path, _probe in self_check.TABLES))
+
+
+class TestPictureFormats(unittest.TestCase):
+    """A build reads the picture formats of its own readers and no other
+    (issue #390): asked of the build's Qt, after the tables."""
+
+    def setUp(self):
+        self.addCleanup(self_check.forget_loaded)
+
+    def _run(self, formats, frozen=True, left_in=()):
+        """(status, the report's last line, the question put to Qt) of a
+        check in a build whose Qt reads *formats* (a callable is called)
+        and finds the plugins *left_in* that a build leaves out."""
+        asked = mock.Mock(side_effect=formats if callable(formats) else lambda: list(formats))
+        self.found = mock.Mock(return_value=list(left_in))
+        out = io.StringIO()
+        with mock.patch.object(sys, "frozen", frozen, create=True), \
+                mock.patch.object(sys, "_MEIPASS", str(REPO), create=True), \
+                mock.patch.object(picture_readers, "formats_read", asked), \
+                mock.patch.object(picture_readers, "plugins_left_in", self.found):
+            status = self_check.run(out)
+        lines = out.getvalue().splitlines()
+        self.assertEqual(lines[-2], f"All {len(self_check.TABLES)} bundled tables loaded", lines)
+        return status, lines[-1], asked
+
+    def test_a_build_with_its_own_readers_passes(self):
+        status, line, asked = self._run(reversed(picture_readers.FORMATS))
+        self.assertEqual(status, 0, line)
+        self.assertEqual(line, "ok     picture formats: bmp, cur, ico, jfif, jpeg, jpg, pbm, pgm, "
+                               "png, ppm, webp, xbm, xpm")
+        asked.assert_called_once_with()
+
+    def test_a_build_with_another_reader_fails_naming_its_formats(self):
+        status, line, _asked = self._run([*picture_readers.FORMATS, "svgz", "gif", "svg"])
+        self.assertEqual(status, 1, line)
+        self.assertEqual(line, "FAILED picture formats: reads gif, svg, svgz, "
+                               "which no reader of the build should")
+
+    def test_a_build_without_a_reader_fails_naming_its_formats(self):
+        left = [name for name in picture_readers.FORMATS if name not in ("jpeg", "jpg", "jfif")]
+        status, line, _asked = self._run(left)
+        self.assertEqual(status, 1, line)
+        self.assertEqual(line, "FAILED picture formats: cannot read jfif, jpeg, jpg")
+
+    def test_a_build_with_the_svg_icon_reader_fails_naming_the_file(self):
+        """It adds no picture format, so the formats alone would pass."""
+        status, line, _asked = self._run(picture_readers.FORMATS,
+                                         left_in=["iconengines/qsvgicon.dll"])
+        self.assertEqual(status, 1, line)
+        self.assertEqual(line, "FAILED picture formats: holds iconengines/qsvgicon.dll, "
+                               "which a build leaves out")
+        self.found.assert_called_once_with()
+
+    def test_both_faults_are_named(self):
+        status, line, _asked = self._run(["png", "tga"])
+        self.assertEqual(status, 1, line)
+        self.assertTrue(line.startswith("FAILED picture formats: reads tga, which no reader of "
+                                        "the build should; cannot read bmp, cur, "), line)
+
+    def test_a_qt_that_cannot_be_asked_is_reported_not_raised(self):
+        def broken():
+            raise ImportError("no QtGui")
+        status, line, _asked = self._run(broken)
+        self.assertEqual(status, 1, line)
+        self.assertEqual(line, "FAILED picture formats: ImportError: no QtGui")
+
+    def test_from_source_qt_is_not_asked(self):
+        """The developer's Qt holds every reader, and the suite's own."""
+        status, line, asked = self._run(["png", "gif"], frozen=False)
+        self.assertEqual(status, 0, line)
+        self.assertEqual(line, "ok     picture formats: not checked, run from source")
+        asked.assert_not_called()
+        self.found.assert_not_called()
+
+    def test_the_tables_still_decide_with_the_formats_right(self):
+        out = io.StringIO()
+        with mock.patch.object(sys, "frozen", True, create=True), \
+                mock.patch.object(sys, "_MEIPASS", str(REPO / "no-such-bundle"), create=True), \
+                mock.patch.object(picture_readers, "formats_read",
+                                  return_value=list(picture_readers.FORMATS)), \
+                mock.patch.object(picture_readers, "plugins_left_in", return_value=[]):
+            self.assertEqual(self_check.run(out), 1)
+        self.assertIn("ok     picture formats: bmp, ", out.getvalue().splitlines()[-1])
 
 
 class TestTheGuiEntry(unittest.TestCase):
