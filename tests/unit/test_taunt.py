@@ -10,8 +10,10 @@ lines bracket. Destructive Clench with an ice staff is cast and hits as
 Frost Clench, a different id with the same icon as the slotted skill.
 
 The uptime is the default Taunt rule (effect_rules, ``on boss each``): each
-boss's taunted share of its time in the fight, a boss killed early measured
-to its death, averaged over the bosses; the pack's mobs when there is none.
+boss's taunted share of the time the group was hitting it, averaged over the
+bosses; the pack's mobs over their time in the fight when there is none. The
+fights here hit the boss every few seconds (``_hit_until``), so that time is
+the boss's whole time in the fight; test_effect_rules covers the rest.
 """
 
 import unittest
@@ -92,6 +94,13 @@ def _base(boss_flag='T'):
     ]
 
 
+def _hit_until(end_ms, lines):
+    """``lines`` with a hit on the boss every 3 s from the pull to ``end_ms``:
+    the group was hitting it all that time."""
+    hits = [_hit(ts, 3) for ts in [*range(10002, end_ms, 3000), end_ms - 1]]
+    return sorted(lines + hits, key=lambda line: int(line.split(',', 1)[0]))
+
+
 # A 50 s fight: the tank taunts with Inner Rage at 11 s (the taunt fades at
 # 26 s), with Frost Clench at 30 s, and again with Inner Rage at 35 s while
 # that taunt is up (the debuff is UPDATED, not restarted); it fades at 45 s.
@@ -135,21 +144,22 @@ def _player_of(fight, name):
 class TestTauntUptime(unittest.TestCase):
 
     def test_share_of_the_fight_the_boss_was_taunted(self):
-        _analyzer, fights = _fights(FIGHT)
+        _analyzer, fights = _fights(_hit_until(60000, FIGHT))
         self.assertEqual(len(fights), 1)
         self.assertEqual(fights[0].buff_summary, 'Taunt:60%')
 
     def test_a_taunt_still_up_when_the_fight_ends_counts_to_the_end(self):
         lines = [line for line in FIGHT if not line.startswith('45000,EFFECT_CHANGED,FADED')]
-        _analyzer, fights = _fights(lines)
+        _analyzer, fights = _fights(_hit_until(60000, lines))
         # 11-26 s and 30 s to the end at 60 s
         self.assertEqual(fights[0].buff_summary, 'Taunt:90%')
 
     def test_a_boss_killed_before_the_fight_ends_is_measured_to_its_death(self):
-        lines = FIGHT[:-2] + [
+        lines = _hit_until(50000, FIGHT[:-2]) + [
             _hit(50000, 2, boss_health_after=0),
             _event(50001, 'DIED_XP', 0, _player(2), _boss(0)),
-            _hit(55000, 2),  # the deckhand still up: the fight goes on
+            # the deckhand still up: the fight goes on
+            _event(55000, 'DAMAGE', 1000, _player(2), _boss(unit_id=71)),
             '60000,END_COMBAT',
         ]
         _analyzer, fights = _fights(lines)
@@ -172,8 +182,10 @@ class TestTauntUptime(unittest.TestCase):
                  _hit(20000, 1), '30000,END_COMBAT']
         _analyzer, fights = _fights(quiet, base=duo)
         self.assertEqual(fights[0].buff_summary, 'Taunt:0%')
-        taunting = ['10000,BEGIN_COMBAT', *_builds(10001, 1, 2), _hit(11000, 2),
-                    *_taunt(15000, 1, INNER_RAGE, 901), '30000,END_COMBAT']
+        taunting = ['10000,BEGIN_COMBAT', *_builds(10001, 1, 2),
+                    *(_hit(ts, 2) for ts in range(10002, 15000, 3000)),
+                    *_taunt(15000, 1, INNER_RAGE, 901),
+                    *(_hit(ts, 2) for ts in range(17000, 30000, 4000)), '30000,END_COMBAT']
         _analyzer, fights = _fights(taunting, base=duo)
         self.assertEqual(fights[0].buff_summary, 'Taunt:75%')
 
@@ -181,9 +193,10 @@ class TestTauntUptime(unittest.TestCase):
         # The boss dies in the first fight; the second, against the deckhand
         # only, carries the boss's unit over but did not fight it, so it is
         # a fight without a boss: the pack is the deckhand, never taunted
-        first = FIGHT[:-2] + [_hit(50000, 2, boss_health_after=0),
-                              _event(50001, 'DIED_XP', 0, _player(2), _boss(0)),
-                              '50100,END_COMBAT']
+        first = _hit_until(50000, FIGHT[:-2]) + [
+            _hit(50000, 2, boss_health_after=0),
+            _event(50001, 'DIED_XP', 0, _player(2), _boss(0)),
+            '50100,END_COMBAT']
         deckhand = _boss(unit_id=71)
         second = ['70000,BEGIN_COMBAT', *_builds(70001, 1, 2, 3),
                   _event(71000, 'DAMAGE', 1000, _player(2), deckhand),
@@ -197,7 +210,7 @@ class TestTauntUptime(unittest.TestCase):
 class TestWhoTauntedWithWhat(unittest.TestCase):
 
     def setUp(self):
-        self.analyzer, fights = _fights(FIGHT)
+        self.analyzer, fights = _fights(_hit_until(60000, FIGHT))
         self.fight = fights[0]
         self.tank = _player_of(self.fight, '@brainsnorkel')
 
