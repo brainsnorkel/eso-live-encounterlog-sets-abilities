@@ -7,7 +7,7 @@ How the repository is laid out, and how to run, test, build and release ESO Log 
 | Path | What it holds |
 |---|---|
 | `src/` | The app. Engine modules sit at the top level; the Qt frontend is the `gui/` package. |
-| `data/` | Data bundled with the app: ability icons, ESO-Hub link maps, the item, buff, set, skill and client-name tables, the outlines of the game's maps, `version.json` (the game version the tables match, and each table's date), and the LibSets workbook the gear set data is generated from. |
+| `data/` | Data bundled with the app: ability icons, ESO-Hub link maps, the item, buff, set, skill and client-name tables, the outlines of the game's maps and some of them in flat grey, `version.json` (the game version the tables match, and each table's date), and the LibSets workbook the gear set data is generated from. |
 | `scripts/` | Scripts to build, refresh the game data, build the documentation and release, the replay check of an engine change (see [Replay check](#replay-check)), and local surveys and checks (see [Other scripts](#other-scripts)). None of them ships with the app. |
 | `tests/` | The pytest suite: `unit/`, `integration/`, and `fixtures/` (a golden log and shared test data). |
 | `installer/esolog-gui.iss` | The Inno Setup script for the Windows installer. |
@@ -47,7 +47,7 @@ The engine knows nothing about Qt. It reads log lines, tracks the fight, and rep
 | `eso_sets.py` | Skill line tables and the class passive data (`data/skills/class_passives.json`), for the skill lines and Class Mastery passives shown beside a class. |
 | `gear_set_database.py`, `gear_set_data.py` | Gear set lookups. `gear_set_data.py` is generated; do not edit it. |
 | `ability_icons.py` | Icon file names and ESO-Hub link lookups. |
-| `map_outlines.py` | The walls of one of the game's maps as lines, by the map's texture path, from `data/maps/outlines.json`, for the small map of the positions window. |
+| `map_outlines.py` | The walls of one of the game's maps as lines, by the map's texture path, from `data/maps/outlines.json`, and the file of its flat grey picture, from `data/maps/shades/`, for the positions window. |
 | `log_archiver.py`, `log_freshness.py` | Archiving an oversized log; the "Last entry" indicator. |
 | `update_check.py`, `autostart.py` | The GitHub release check on the Stable or Beta channel; the start-at-login toggle. |
 | `change_history.py`, `gui/changes_dialog.py` | The bundled `CHANGELOG.md` read into its newest releases, each entry as a headline or in full, and the Recent changes window that About opens on them. |
@@ -67,7 +67,7 @@ The engine knows nothing about Qt. It reads log lines, tracks the fight, and rep
 | `gui/main_window.py`, `gui/fight_list.py`, `gui/fight_columns.py`, `gui/fight_tabs.py`, `gui/fight_view.py`, `gui/events_tab.py`, `gui/dps_graph.py`, `gui/settings_dialog.py`, `gui/examples_dialog.py`, `gui/about.py` | The main window: the fight list in instance blocks, its rows in columns, the fight's tabs (Fight, Deaths, Events, DPS graph, Healing, Instance) with the search in their corner, the page view the Fight, Deaths, Healing and Instance tabs share, and its dialogs, the example tracked-effect rules picker among them. |
 | `gui/fight_render.py`, `gui/fight_deaths_render.py`, `gui/group_healing_render.py`, `gui/instance_render.py`, `gui/activity_render.py` | HTML and plain text for the main window's Fight, Deaths, Healing and Instance tabs, and for the pane before the first fight. They take fight data and return strings, so they are tested without a window. |
 | `gui/player_window.py`, `gui/build_render.py`, `gui/damage_render.py`, `gui/healing_render.py`, `gui/taken_render.py`, `gui/death_render.py`, `gui/cap_bar.py`, `gui/build_issues_popup.py` | A player's window, a tab for each of their pages, and the HTML for a build, a player's damage, their healing done, their damage taken and a death recap, tested the same way; the bars against the cap on the Pen and crit tab; the ⓘ popup of a player's possible build issues. |
-| `gui/positions_window.py`, `gui/positions_canvas.py`, `gui/positions_trails.py`, `gui/positions_ticks.py`, `gui/positions_walls.py`, `gui/positions_map.py` | The positions window: a fight from above at one moment, held still or played back, beside a table of the same units; the trails, the ticked units that keep a trail in a colour of their own, the walls of the room under the marks, and the small map under the table. |
+| `gui/positions_window.py`, `gui/positions_canvas.py`, `gui/positions_trails.py`, `gui/positions_ticks.py`, `gui/positions_shade.py`, `gui/positions_walls.py`, `gui/positions_map.py` | The positions window: a fight from above at one moment, held still or played back, beside a table of the same units; the trails, the ticked units that keep a trail in a colour of their own, the walls of the room under the marks, and the small map under the table. |
 | `gui/timeline_strip.py`, `gui/icon_cache.py`, `gui/instance_art.py`, `gui/glyphs.py`, `gui/name_mask.py`, `gui/text_size.py`, `gui/banner_burst.py`, `gui/banner_choice_dialog.py` | The buff timeline strip, the icon cache, the trials' and arenas' art on the fight list's headers and the Instance tab, the small glyphs after the clickable figures, Hide names, the app-wide text size, the GUI side of the banner capture, and the window to choose a banner in. |
 
 ## Running from source
@@ -255,13 +255,16 @@ python scripts\extract_ability_icons.py --check-log "%USERPROFILE%\Documents\Eld
 :: name. --sheet writes one picture of every strip, to check them by eye
 python scripts\extract_instance_art.py --sheet build\instance-art.png
 
-:: The walls of the game's maps as lines, traced from the map art (same needs,
+:: The walls of the game's maps as lines, traced from the map art, and flat
+:: grey pictures of the maps where groups fight (same needs,
 :: and numpy, OpenCV and Pillow at pinned versions from a file of their own,
 :: which the app and CI do without). Only new and changed maps are traced: seconds when
 :: there are none, a minute or two for a new zone. After a change to the tracer,
 :: --all does every map in about a quarter of an hour. Look through the pictures it writes to build\map-outlines\ for a floor
 :: plan traced as a painted map or the other way round, give that map a line in
-:: the script's SORTED table and run again
+:: the script's SORTED table and run again. A map that is new in the client
+:: gets a grey picture; --shade <map> gives one to another map, --shade alone
+:: makes them all again after a change to scripts\map_tracer\shade.py
 pip install -r requirements-maps.txt
 python scripts\extract_map_outlines.py
 

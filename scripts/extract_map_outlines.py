@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """
 Trace the walls of the game's maps from the installed client, for the lines
-the app draws a fight on: data/maps/outlines.json (src/map_outlines.py reads
-it) and, for this script only, data/client/map_art.json.
+the app draws a fight on, and make the flat grey pictures it lays under them:
+data/maps/outlines.json and data/maps/shades/ (src/map_outlines.py reads both)
+and, for this script only, data/client/map_art.json.
 
     python scripts/extract_map_outlines.py          new and changed maps
     python scripts/extract_map_outlines.py --all    every map, after a change to the tracer
+    python scripts/extract_map_outlines.py --shade  every grey picture again, after a change to shade.py
+    python scripts/extract_map_outlines.py --shade dungeons/some_map    a grey picture for a map without one
 
 Design: map outlines (issue #416, from the study in #386). Every map in the
 client is traced, so there is no list of maps to keep. A map is a square of
@@ -29,6 +32,17 @@ wall, or has left the client. The next run asks for it again, and the script
 exits 1, unless the map has left the client. If a map truly has no walls any
 more, which its picture shows, or is not wanted any more, take its line out
 of outlines.json and run again.
+
+Which maps have a grey picture (map_tracer/shade.py, issue #438). Walls cost
+next to nothing, so every map has them. The pictures are 6 KB each, so only
+the maps where groups fight have one, 344 of them and 2 MB in all: the 318
+such maps that the maintainer's logs had been on, and 26 those logs had not,
+of Frostvault, The Cauldron and the side rooms of others. Those 26 were found
+by their names, so a room with an odd name may still lack one. The folder
+itself is the list. A map that is there is made again when its tiles change,
+and every map that is new in the client gets one: a patch adds a few dozen
+maps, most of them of its new dungeons or its new trial. To drop one, delete
+its file.
 
 Two lists are kept by hand:
 
@@ -85,6 +99,7 @@ from map_outlines import GRID
 
 OUTLINES = ROOT / "data" / "maps" / "outlines.json"
 ART = ROOT / "data" / "client" / "map_art.json"
+SHADES = ROOT / "data" / "maps" / "shades"
 PICTURES = ROOT / "build" / "map-outlines"
 PINS = ROOT / "requirements-maps.txt"
 
@@ -125,6 +140,27 @@ def write(path: Path, maps: dict, date: str = "") -> None:
     os.replace(half, path)
 
 
+class Shades:
+    """The grey pictures, a file for each map that has one."""
+
+    def __init__(self, folder: Path):
+        self.folder = folder
+
+    def keys(self) -> list:
+        return sorted(p.relative_to(self.folder).with_suffix("").as_posix() for p in self.folder.glob("*/*.webp"))
+
+    def write(self, key: str, data: bytes) -> bool:
+        """Whether the picture is new or different."""
+        path = self.folder / f"{key}.webp"
+        if path.is_file() and path.read_bytes() == data:
+            return False
+        path.parent.mkdir(parents=True, exist_ok=True)
+        half = path.with_suffix(".tmp")
+        half.write_bytes(data)
+        os.replace(half, path)
+        return True
+
+
 # -------------------------------------------------------------- what changed --
 
 class Report(NamedTuple):
@@ -136,6 +172,7 @@ class Report(NamedTuple):
     failed: list
     emptied: list
     gone: list
+    shaded: list
 
     def stale(self, lines) -> list:
         """The maps whose outline may be out of date: they could not be
@@ -159,19 +196,26 @@ def due(client: dict, lines: dict, art: dict, table: dict) -> list:
     return sorted(key for key in client if not settled(key))
 
 
-def refresh(client, lines, art, trace, everything=False, table=None, show=None) -> Report:
-    """Bring *lines* (key: walls) and *art* (key: mark) up to date with
-    *client* (key: hash of the tiles).
+def refresh(client, lines, art, trace, shades, everything=False, table=None, show=None, also=()) -> Report:
+    """Bring *lines* (key: walls), *art* (key: mark) and *shades* (Shades) up
+    to date with *client* (key: hash of the tiles). *also*: maps to do whatever
+    their marks say, and to give a grey picture.
 
-    trace(keys) yields (key, kind, walls or None, why not, picture) for the
-    maps it could extract. show(key, kind, picture, walls before, walls now)
-    is called for each outline that is new or different, and for a map that
-    came back without a wall: somebody has to judge whether it has none."""
+    trace(keys, shaded) yields (key, kind, walls or None, why not, picture, grey
+    picture or None) for the maps it could extract, *shaded* the keys that want
+    a grey one. show(key, kind, picture, walls before, walls now, grey picture)
+    is called for each map whose outline or grey picture is new or different,
+    and for a map that came back without a wall: somebody has to judge whether
+    it has none."""
     table = SORTED if table is None else table
-    todo = sorted(client) if everything else due(client, lines, art, table)
-    report = Report(todo, [], [], [], [], [], sorted(set(lines) - set(client)))
+    todo = sorted(client) if everything else sorted({*due(client, lines, art, table), *also})
+    report = Report(todo, [], [], [], [], [], sorted(set(lines) - set(client)), [])
+    # a line taken out by hand leaves its mark in art, so that map is not new;
+    # nor is any map when there is no table yet
+    new = {key for key in todo if lines and key not in lines and key not in art}
+    shaded = {*shades.keys(), *also, *new} & set(todo)
     asked = set()
-    for key, kind, walls, why, picture in trace(todo) if todo else ():
+    for key, kind, walls, why, picture, grey in trace(todo, shaded) if todo else ():
         asked.add(key)
         before = lines.get(key)
         if walls is None:
@@ -179,14 +223,13 @@ def refresh(client, lines, art, trace, everything=False, table=None, show=None) 
         elif before and not walls:      # more likely the tracer's fault than the game's
             report.emptied.append(key)
             if show:
-                show(key, kind, picture, before, walls)
+                show(key, kind, picture, before, walls, grey)
         else:
-            if walls == before:
-                report.same.append(key)
-            else:
-                report.changed.append(key)
-                if show:
-                    show(key, kind, picture, before, walls)
+            (report.same if walls == before else report.changed).append(key)
+            if grey is not None and shades.write(key, grey):
+                report.shaded.append(key)
+            if show and (walls != before or key in report.shaded[-1:]):
+                show(key, kind, picture, before, walls, grey)
             lines[key] = walls
             art[key] = mark(client[key], kind, walls, key in table)
     report.lost.extend(key for key in todo if key not in asked)
@@ -205,7 +248,8 @@ def tell(report: Report, client: dict, lines: dict, incomplete=(), table=None) -
     def kept(key):
         return "kept its old outline" if key in lines else "has none"
     log(f"{len(client):,} maps in the client, {len(report.due):,} to trace: "
-        f"{len(report.changed):,} outlines new or different, {len(report.same):,} the same")
+        f"{len(report.changed):,} outlines new or different, {len(report.same):,} the same, "
+        f"{len(report.shaded):,} grey pictures new or different")
     for what, keys in (
             ("could not be extracted and kept their old outline", [k for k in report.lost if k in lines]),
             ("could not be extracted and have none", [k for k in report.lost if k not in lines]),
@@ -300,7 +344,7 @@ class Client:
         files = {key: [made.get(self.rows[place][0]) for place in self.tiles[key]] for key in keys}
         return {key: tiles for key, tiles in files.items() if None not in tiles}
 
-    def trace(self, keys, tracer="map_tracer", table=None, workers=None):
+    def trace(self, keys, shaded=(), tracer="map_tracer", table=None, workers=None):
         """The results refresh() wants, map by map."""
         table = SORTED if table is None else table
         keys = self.in_reach(keys)
@@ -309,7 +353,7 @@ class Client:
         check_versions()
         start = time.time()
         files = self.extract(set(keys) | set(SHEET_PLANS))
-        jobs = [(key, table.get(key), files[key], GRID) for key in keys if key in files]
+        jobs = [(key, table.get(key), files[key], GRID, key in shaded) for key in keys if key in files]
         log(f"extracted {len(files):,} maps in {time.time() - start:.0f} s")
         if not jobs:
             return
@@ -337,12 +381,13 @@ class Pictures:
     def __init__(self, folder: Path):
         self.folder, self.sheets = folder, None
 
-    def show(self, key, kind, picture, before, now):
+    def show(self, key, kind, picture, before, now, grey=None):
         from map_tracer import job
         if self.sheets is None:
             self.sheets = job.Sheets(self.folder, GRID)
-        what = "new" if before is None else "changed" if now or not before else "NO WALLS FOUND, the old outline is kept"
-        self.sheets.add(f"{key}  ({kind}, {what})", picture, before, now)
+        what = ("new" if before is None else "NO WALLS FOUND, the old outline is kept" if before and not now
+                else "same walls" if now == before else "changed")
+        self.sheets.add(f"{key}  ({kind}, {what})", picture, before, now, grey)
 
     def close(self):
         if self.sheets:
@@ -353,23 +398,32 @@ class Pictures:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--all", action="store_true", help="trace every map, after a change to the tracer")
+    parser.add_argument("--shade", nargs="*", metavar="MAP",
+                        help="make the grey pictures of these maps, or with no name every one again")
     parser.add_argument("--eso-dir", default="", help="ESO install folder (contains depot\\eso.mnf)")
     parser.add_argument("--extractor", default="", help="path to EsoExtractData.exe")
     args = parser.parse_args(argv)
     start = time.time()
     exe, mnf = icons.find_extractor(args.extractor), icons.find_eso_dir(args.eso_dir) / "depot" / "eso.mnf"
     (lines, date), (art, _) = read(OUTLINES), read(ART)
+    shades = Shades(SHADES)
     temp = Path(tempfile.mkdtemp(prefix="eso-maps-"))
     try:
         client = Client(exe, mnf, temp)
         if not client.prints:
             sys.exit("no maps in the file table; is this the live eso.mnf?")
+        also = shades.keys() if args.shade == [] else [key.lower() for key in args.shade or ()]
+        odd = [key for key in args.shade or () if key.lower() not in client.prints]
+        if odd:
+            sys.exit(f"not a whole map in the client: {', '.join(odd)}")
         pictures = Pictures(PICTURES / datetime.now().astimezone().strftime("%Y-%m-%d-%H%M%S"))
-        report = refresh(client.prints, lines, art, client.trace, args.all, show=pictures.show)
+        report = refresh(client.prints, lines, art, client.trace, shades, args.all, show=pictures.show,
+                         also=[key for key in also if key in client.prints])
     finally:
         shutil.rmtree(temp, ignore_errors=True)
     # the date is the outlines', not the run's: stamp_data_version.py copies it
-    write(OUTLINES, lines, datetime.now().astimezone().strftime("%Y-%m-%d") if report.changed else date)
+    write(OUTLINES, lines, datetime.now().astimezone().strftime("%Y-%m-%d")
+          if report.changed or report.shaded else date)
     write(ART, art)
     pictures.close()
     tell(report, client.prints, lines, client.incomplete)

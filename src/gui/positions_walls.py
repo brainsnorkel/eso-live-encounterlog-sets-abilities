@@ -9,20 +9,21 @@ room can be 30 pixels wide on the art they were traced from. The study's
 first version drew every line it had, and two judges (AI agents) found
 something misleading in about half of 21 new fights' pictures. So:
 
-1. The walls are drawn only where they surround the fight (surrounds): seen
-   from the middle of the view they lie in at least WAYS_LEAST of WAYS
-   directions, and they are not a tangle, all together at most TANGLE times
-   the view's width. The view is the square on the fitted box's longer
+1. On the bare grid the walls are drawn only where they surround the fight
+   (drawn): seen from the middle of the view they lie in at least WAYS_LEAST
+   of WAYS directions, and they are not a tangle, all together at most TANGLE
+   times the view's width. The view is the square on the fitted box's longer
    side, not the part of the map the canvas shows, which changes with the
    window. With this rule the judges found one misleading picture in the 21.
    Half the directions is also what one long wall close by the middle takes
    up: 36 of the 1,122 views with walls have seven or eight directions in a
    row without one. Seven of those were looked at. They show a fight beside
    the wall of a wide room, and none misleads.
-   Over the 3,143 views of the boss fights of 20 s or more in the
-   maintainer's logs the walls are drawn in 36%: 72% in the Night Market,
-   41% in the Infinite Archive, 36% in trials, 34% in dungeons and 23% in
-   arenas. The rest keep the plain grid.
+   On a grey map (positions_shade, #438) only a tangle is left out. What
+   misled was a line with nothing to say which side of it is the room, and
+   there the ground says it. Of the 3,143 views of the boss fights of 20 s or
+   more in the maintainer's logs 3,133 are on one. Walls are in view and
+   drawn in 63% of them, where the first rule alone drew them in 36%.
 2. They move no mark, label or badge. Nothing keeps off a wall.
 3. They keep GAP_PX off every mark, from its outer edge, its ring, shield
    arc and nose with it (PositionsCanvas.wall_gaps). The gap grows with the
@@ -80,10 +81,10 @@ SHARP = math.radians(50)
 PIECE = 48
 
 
-def surrounds(walls, box) -> bool:
-    """Whether *walls* lie round the middle of *box* and are no tangle
-    (rule 1 of the module); not with no box."""
-    if box is None:
+def drawn(walls, box, shaded: bool = False) -> bool:
+    """Whether *walls* are drawn for a fight whose fitted box is *box* (rule 1
+    of the module), on a grey map or not; not with no box."""
+    if box is None or not walls:
         return False
     side = max(box[1] - box[0], box[3] - box[2])
     if side <= 0:
@@ -107,7 +108,7 @@ def surrounds(walls, box) -> bool:
                     ways.add(int(math.atan2(y - cy, x - cx) / math.tau * WAYS % WAYS))
         if length > most:
             return False
-    return len(ways) >= WAYS_LEAST
+    return shaded or len(ways) >= WAYS_LEAST
 
 
 def rounded(wall):

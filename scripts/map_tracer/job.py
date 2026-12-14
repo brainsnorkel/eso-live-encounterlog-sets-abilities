@@ -12,7 +12,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from map_tracer import parchment
+from map_tracer import parchment, shade
 
 THUMB = 320         # px, one picture on a sheet
 COLUMNS, ROWS = 3, 8
@@ -82,23 +82,27 @@ def start(sheet, tracer):
 
 
 def outline(job):
-    """(key, kind, lines, why, thumb) of one map, from (key, the kind it must
-    be traced as or None, its tiles, the table's grid). When the tracer
-    fails, lines is None and why says how: one odd map must not cost the run."""
-    key, kind, files, grid = job
+    """(key, kind, lines, why, thumb, grey picture) of one map, from (key, the
+    kind it must be traced as or None, its tiles, the table's grid, whether it
+    gets a grey picture). When the tracer fails, lines is None and why says
+    how: one odd map must not cost the run."""
+    key, kind, files, grid, shaded = job
     thumb = None
     try:
         img = stitched(files)
         thumb = cv2.resize(img, (THUMB, THUMB), interpolation=cv2.INTER_AREA)
         kind, lines = _trace(img, _sheet, kind)
-        return key, kind, packed(lines, img.shape[0], grid), "", thumb
+        grey = shade.shade(img, _sheet, kind == "plan") if shaded else None
+        return key, kind, packed(lines, img.shape[0], grid), "", thumb, grey
     except Exception as err:  # noqa: BLE001 - named in the report, and the old outline stays
-        return key, kind, None, f"{type(err).__name__}: {err}", thumb
+        return key, kind, None, f"{type(err).__name__}: {err}", thumb, None
 
 
-def drawing(table, grid):
-    """The walls of one map, as the table has them, on white."""
+def drawing(table, grid, grey=None):
+    """The walls of one map, as the table has them, on its grey picture or on white."""
     img = np.full((THUMB, THUMB, 3), 255, np.uint8)
+    if grey is not None:
+        img[:] = cv2.resize(shade.opened(grey), (THUMB, THUMB), interpolation=cv2.INTER_AREA)[..., None]
     for wall in table or ():
         at = np.cumsum(np.asarray(wall).reshape(-1, 2), axis=0) / grid * THUMB
         cv2.polylines(img, [np.rint(at * 8).astype(np.int32).reshape(-1, 1, 2)], False,
@@ -108,14 +112,14 @@ def drawing(table, grid):
 
 class Sheets:
     """Pictures of the maps that changed: the art, the outline before and the
-    outline now, COLUMNS x ROWS maps to a page."""
+    outline now with its grey picture, COLUMNS x ROWS maps to a page."""
 
     def __init__(self, folder, grid):
         self.folder, self.grid, self.pages, self.rows = Path(folder), grid, [], []
         self.folder.mkdir(parents=True, exist_ok=True)
 
-    def add(self, text, thumb, before, now):
-        row = np.concatenate([thumb, drawing(before, self.grid), drawing(now, self.grid)], axis=1)
+    def add(self, text, thumb, before, now, grey=None):
+        row = np.concatenate([thumb, drawing(before, self.grid), drawing(now, self.grid, grey)], axis=1)
         row[:, -2:] = row[-1:] = 0
         cv2.putText(row, text, (5, 14), 0, 0.42, (0, 0, 200), 1, cv2.LINE_AA)
         self.rows.append(row)

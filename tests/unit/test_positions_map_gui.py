@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The small map under the positions window's table (issue #417), offscreen:
 what it shows and when there is none (gui.positions_map.place_of), its
-rectangle, the room it takes, and Show's Map outline.
+rectangle, the room it takes, and Show's Map.
 
 The fight is test_positions_window_gui's: the group stands in the middle of
 its first map (test/arena001) until MAP_AT, then on the Floor
@@ -472,7 +472,7 @@ class TestAMapWithoutAnOutline(SmallMapTestCase):
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
-class TestMapOutline(SmallMapTestCase):
+class TestShowsMap(SmallMapTestCase):
     """Show's switch."""
 
     def test_on_at_first_and_told_at_the_readers_click_alone(self):

@@ -162,7 +162,7 @@ def _recording(base):
             self.marked = 0
             self.ticks_given = []       # the settings' ticked units, each time (#302)
             self.colorblind_given = []
-            self.outlines_given = []    # Show's Map outline from the settings (#417)
+            self.outlines_given = []    # Show's Map from the settings (#417)
 
         def set_ticks(self, stored):
             self.ticks_given.append(stored)
@@ -757,7 +757,7 @@ class WiringTests:
                          positions_ticks.Ticks.from_config(None).to_config())
 
     def test_map_outline_is_the_settings_and_each_change_is_saved_at_once(self):
-        """Show's Map outline (#417): on in a new install, in the file at
+        """Show's Map (#417): on in a new install, in the file at
         the click that turns it off, and off at the next start."""
         from app_config import DEFAULTS
         from gui import positions_map

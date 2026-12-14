@@ -1091,6 +1091,7 @@ class PositionsCanvas(QWidget):
         self._keys: dict = {}      # unit key -> track, for the trails' TrailSet
         self._strokes = (None, [])  # (what they were worked out for, trail_strokes)
         self._followed: dict = {}  # unit key -> positions_ticks.Follow: the ticked units (#302)
+        self._shade = None
         self._walls = None         # positions_walls.Walls of the moment's map (#418)
         self._moving = False       # whether the players' icons move: while the fight plays
         self._overlay = None       # the view's buttons, in the bottom right corner
@@ -1144,6 +1145,16 @@ class PositionsCanvas(QWidget):
         if followed != self._followed:
             self._followed = followed
             self.update()
+
+    def set_shade(self, shade) -> None:
+        """The grey map drawn under everything (positions_shade.Shade), None
+        for the bare surface."""
+        if shade is not self._shade:
+            self._shade = shade
+            self.update()
+
+    def shade(self):
+        return self._shade
 
     def set_walls(self, walls) -> None:
         """The walls drawn under the marks (positions_walls.Walls), None for
@@ -1760,7 +1771,7 @@ class PositionsCanvas(QWidget):
             return
         at = self.transform()
         if at is not None:
-            self._paint_grid(painter, colours, *at)
+            self._paint_ground(painter, colours, at)
         singles, piles = self.layout()
         if at is not None and self._walls is not None:
             self._paint_walls(painter, colours, at, singles, piles)
@@ -1830,6 +1841,14 @@ class PositionsCanvas(QWidget):
         room, flags = self.message_layout()
         painter.drawText(room, flags, self._message)
 
+    def _paint_ground(self, painter, colours, at) -> None:
+        """The surface, the grey map on it (positions_shade) and the grid."""
+        if self._shade is not None:
+            self._shade.paint(painter, colours, self.dark(), at, self.size())
+        else:
+            painter.fillRect(self.rect(), colours["base"])
+        self._paint_grid(painter, colours, *at)
+
     def _paint_grid(self, painter, colours, scale, ox, oy) -> None:
         if scale <= 0:
             return
@@ -1845,13 +1864,12 @@ class PositionsCanvas(QWidget):
             y += step
 
     def _paint_walls(self, painter, colours, at, singles, piles) -> None:
-        """The walls (positions_walls), then the surface and the grid again
-        where the marks keep them off."""
+        """The walls (positions_walls), then the ground again where the marks
+        keep them off."""
         self._walls.paint(painter, colours, self.dark(), at, self.size(), self.devicePixelRatioF())
         painter.save()
         painter.setClipPath(self.wall_gaps(singles, piles))
-        painter.fillRect(self.rect(), colours["base"])
-        self._paint_grid(painter, colours, *at)
+        self._paint_ground(painter, colours, at)
         painter.restore()
 
     def wall_gaps(self, singles, piles) -> QPainterPath:
