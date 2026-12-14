@@ -101,7 +101,7 @@ from session_recap import (
     recap_text,
 )
 import split_retention
-from update_check import CHANNEL_CHOICES, format_release_date, normalize_channel
+from update_check import CHANNEL_CHOICES, add_skipped, format_release_date, normalize_channel
 from version import __version__
 
 # The fight pane's least height, in pixels (see _build_ui, #206)
@@ -1681,7 +1681,7 @@ class MainWindow(QMainWindow):
 
     def _update_settings_key(self):
         """What the update checks depend on: on or off, the channel, and the
-        skipped version (a save with checks on clears it)."""
+        skipped versions (a save with checks on clears them)."""
         return (bool(self.config.get("update.check_enabled", True)),
                 normalize_channel(self.config.get("update.channel")),
                 self.config.get("update.skip_version"))
@@ -1812,8 +1812,10 @@ class MainWindow(QMainWindow):
         """The notes' skip link: never offer *version* again. The offer goes,
         and its download, unless a check has put another release in its
         place since the notes were opened (issue #395)."""
-        self.config.set("update.skip_version", version)
+        self.config.set("update.skip_version",
+                        add_skipped(self.config.get("update.skip_version"), version))
         self.config.save()
+        self.update_poller.skips_changed()
         if self._update is not None and self._update.version == version:
             self.update_poller.give_up_download()  # skipped while it downloads
             self._on_update_gone()

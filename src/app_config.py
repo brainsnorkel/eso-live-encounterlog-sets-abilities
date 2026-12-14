@@ -55,7 +55,7 @@ DEFAULTS = {
     },
     "update": {
         "check_enabled": True,   # check GitHub releases at startup
-        "skip_version": None,    # release the user chose to skip
+        "skip_version": None,    # releases the user chose to skip (update_check.add_skipped)
         "channel": "stable",     # "stable" or "beta" (issue #134; update_check.CHANNELS)
     },
     # The build window's Penetration and Critical damage sections (pen_crit):
