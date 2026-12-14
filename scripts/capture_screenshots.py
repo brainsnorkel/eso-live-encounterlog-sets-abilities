@@ -77,7 +77,7 @@ SIZE = (1400, 880)
 # The fights of the fight list's own pictures, made up, block by block: boss
 # or mob, how it ended (KILL, the health a wipe left the boss at, or TRASH),
 # deaths, start, length, group DPS (a block's best pull some 2.5 times its
-# weakest, as in real ones, for the bars)
+# weakest, as in real ones)
 KILL, TRASH = "kill", "trash"
 LISTED = (
     ("Sunspire", "1121", (
