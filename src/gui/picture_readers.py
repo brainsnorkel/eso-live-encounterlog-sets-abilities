@@ -17,8 +17,9 @@ is not one. Measured on 2026-12-14 with PySide6 6.12.1 and PyInstaller
 - the release build, which CI makes with PySide6-Essentials, held nine
   readers: GIF, ICNS, ICO, JPEG, SVG, TGA, TIFF, WBMP and WebP, and with
   them the icon reader that draws an icon from an SVG file;
-- a build on a machine with the whole PySide6 held a tenth, PDF, with Qt's
-  PDF library (4.6 MB), although the spec excludes ``PySide6.QtPdf``.
+- a build on a machine with the whole PySide6 held a tenth, PDF, and with
+  it Qt's PDF library (4.6 MB), although the spec excludes
+  ``PySide6.QtPdf``.
 
 So what a build could read was decided by the machine that made it, and
 was seven or eight readers more than the app has a use for. A reader is
@@ -29,29 +30,35 @@ The rule. ``left_out`` names the plugins a build leaves out: every plugin
 of ``imageformats`` but READERS, and the SVG icon reader, by any of the
 three systems' spellings of the file. The spec drops them from what
 PyInstaller collected. Nothing else is dropped. The libraries the left-out
-readers were built on stay where PyInstaller put them (Qt's SVG library,
-0.6 MB): a library is loaded only by a plugin or a module that names it,
-on Windows only the two SVG plugins name it (measured, by the names in
-each file of the bundle), and which plugins name it on Linux and macOS was
-not measured.
+readers were built on stay where PyInstaller put them, as weight no part
+of the build loads: Qt's SVG library (0.6 MB) and, on a machine with the
+whole PySide6, its PDF library. A library is loaded only by a plugin or a
+module that names it. On Windows no file of the changed bundle names
+either (measured, by the names each file of the bundle imports); which
+files name them on Linux and macOS was not measured.
 
 The check. FORMATS is what Qt answers when it holds READERS alone: the
 seven formats of its own and the plugins' five names (``cur`` and ``ico``;
 ``jfif``, ``jpeg`` and ``jpg``). A test builds that folder from the
 developer's Qt and asks. The built app asks its own Qt the same question
 (self_check.picture_formats, on every bundle CI makes, on each system) and
-fails on a format more or a format less, so a plugin that reaches a build
-some other way, or a reader lost with a later PyInstaller, stops the
-build. On Windows a second thing kept old readers: the installer copied a
-new version over the old one and removed nothing
-(scripts/check_installer_update.py).
+fails on a format more or a format less, so a reader that reaches a build
+some other way, or one lost with a later PyInstaller, stops the build. The
+formats cannot show the SVG icon reader, which adds none: with it put back
+Qt's answer is the same twelve names (measured on the built app). So the
+check also lists the two plugin folders Qt loads from (``plugins_left_in``)
+and fails on any file ``left_out`` names. On Windows a second thing kept
+old readers: the installer copied a new version over the old one and
+removed nothing (scripts/check_installer_update.py).
 
 The module is with the windows' code because it is about Qt, and no
 window imports it. The spec imports it while it builds and self_check
-before anything of Qt is loaded, so it imports nothing at the top, as the
-gui package itself does not, and asks Qt inside the one function that
-needs it.
+before anything of Qt is loaded, so it imports nothing of Qt at the top,
+as the gui package itself does not, and asks Qt inside the two functions
+that need it.
 """
+
+from pathlib import Path
 
 # The plugins of Qt's imageformats folder a build keeps, by their names
 # without the system's prefix and ending: qico.dll, libqjpeg.so
@@ -92,3 +99,18 @@ def formats_read() -> list[str]:
     """The picture formats this process's Qt reads, as Qt names them."""
     from PySide6.QtGui import QImageReader
     return sorted(bytes(name).decode("ascii") for name in QImageReader.supportedImageFormats())
+
+
+def plugins_left_in() -> list[str]:
+    """The plugins a build leaves out that this process's Qt would still
+    find, each as folder/file: the files ``left_out`` names in the two
+    plugin folders of every place Qt loads plugins from."""
+    from PySide6.QtCore import QCoreApplication
+    found = set()
+    for place in QCoreApplication.libraryPaths():
+        for kind in ("iconengines", "imageformats"):
+            folder = Path(place) / kind
+            if folder.is_dir():
+                found.update(f"{kind}/{path.name}" for path in folder.iterdir()
+                             if left_out(f"plugins/{kind}/{path.name}"))
+    return sorted(found)

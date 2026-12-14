@@ -181,14 +181,17 @@ class TestPictureFormats(unittest.TestCase):
     def setUp(self):
         self.addCleanup(self_check.forget_loaded)
 
-    def _run(self, formats, frozen=True):
+    def _run(self, formats, frozen=True, left_in=()):
         """(status, the report's last line, the question put to Qt) of a
-        check in a build whose Qt reads *formats*; a callable is called."""
+        check in a build whose Qt reads *formats* (a callable is called)
+        and finds the plugins *left_in* that a build leaves out."""
         asked = mock.Mock(side_effect=formats if callable(formats) else lambda: list(formats))
+        self.found = mock.Mock(return_value=list(left_in))
         out = io.StringIO()
         with mock.patch.object(sys, "frozen", frozen, create=True), \
                 mock.patch.object(sys, "_MEIPASS", str(REPO), create=True), \
-                mock.patch.object(picture_readers, "formats_read", asked):
+                mock.patch.object(picture_readers, "formats_read", asked), \
+                mock.patch.object(picture_readers, "plugins_left_in", self.found):
             status = self_check.run(out)
         lines = out.getvalue().splitlines()
         self.assertEqual(lines[-2], f"All {len(self_check.TABLES)} bundled tables loaded", lines)
@@ -213,6 +216,15 @@ class TestPictureFormats(unittest.TestCase):
         self.assertEqual(status, 1, line)
         self.assertEqual(line, "FAILED picture formats: cannot read jfif, jpeg, jpg")
 
+    def test_a_build_with_the_svg_icon_reader_fails_naming_the_file(self):
+        """It adds no picture format, so the formats alone would pass."""
+        status, line, _asked = self._run(picture_readers.FORMATS,
+                                         left_in=["iconengines/qsvgicon.dll"])
+        self.assertEqual(status, 1, line)
+        self.assertEqual(line, "FAILED picture formats: holds iconengines/qsvgicon.dll, "
+                               "which a build leaves out")
+        self.found.assert_called_once_with()
+
     def test_both_faults_are_named(self):
         status, line, _asked = self._run(["png", "tga"])
         self.assertEqual(status, 1, line)
@@ -232,13 +244,15 @@ class TestPictureFormats(unittest.TestCase):
         self.assertEqual(status, 0, line)
         self.assertEqual(line, "ok     picture formats: not checked, run from source")
         asked.assert_not_called()
+        self.found.assert_not_called()
 
     def test_the_tables_still_decide_with_the_formats_right(self):
         out = io.StringIO()
         with mock.patch.object(sys, "frozen", True, create=True), \
                 mock.patch.object(sys, "_MEIPASS", str(REPO / "no-such-bundle"), create=True), \
                 mock.patch.object(picture_readers, "formats_read",
-                                  return_value=list(picture_readers.FORMATS)):
+                                  return_value=list(picture_readers.FORMATS)), \
+                mock.patch.object(picture_readers, "plugins_left_in", return_value=[]):
             self.assertEqual(self_check.run(out), 1)
         self.assertIn("ok     picture formats: bmp, ", out.getvalue().splitlines()[-1])
 

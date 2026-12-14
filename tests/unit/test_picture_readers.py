@@ -33,6 +33,7 @@ from PySide6.QtGui import QImage
 QCoreApplication.setLibraryPaths([sys.argv[1]])
 from gui import picture_readers
 print(json.dumps({"formats": picture_readers.formats_read(),
+                  "left_in": picture_readers.plugins_left_in(),
                   "read": [not QImage(path).isNull() for path in sys.argv[2:]]}))
 """
 
@@ -89,21 +90,29 @@ class TestWhichPluginsABuildLeavesOut(unittest.TestCase):
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
 class TestWhatTheKeptReadersRead(unittest.TestCase):
 
-    def _ask(self, *pictures):
+    def _ask(self, *pictures, also=()):
         """What Qt reads with only the readers a build keeps: its formats,
-        and whether it read each of *pictures*."""
+        the plugins it finds that a build leaves out, and whether it read
+        each of *pictures*. *also*: plugins put back, each as kind/name
+        without the system's prefix and ending."""
         from PySide6.QtCore import QLibraryInfo
         plugins = Path(QLibraryInfo.path(QLibraryInfo.LibraryPath.PluginsPath))
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        kept = Path(tmp.name) / "imageformats"
-        kept.mkdir()
         names = []
-        for plugin in sorted((plugins / "imageformats").iterdir()):
-            if not picture_readers.left_out(f"PySide6/plugins/imageformats/{plugin.name}"):
-                shutil.copyfile(plugin, kept / plugin.name)
-                names.append(plugin.name)
-        self.assertEqual(len(names), len(picture_readers.READERS), names)
+        for kind in ("imageformats", "iconengines"):
+            # A build has no iconengines folder: the one plugin PyInstaller
+            # collects for it is left out
+            if kind == "imageformats" or any(name.startswith(kind) for name in also):
+                (Path(tmp.name) / kind).mkdir()
+            for plugin in sorted((plugins / kind).iterdir()):
+                stem = plugin.name.split(".")[0].removeprefix("lib")
+                if f"{kind}/{stem}" in also or (
+                        kind == "imageformats"
+                        and not picture_readers.left_out(f"PySide6/plugins/{kind}/{plugin.name}")):
+                    shutil.copyfile(plugin, Path(tmp.name) / kind / plugin.name)
+                    names.append(plugin.name)
+        self.assertEqual(len(names), len(picture_readers.READERS) + len(also), names)
         env = dict(os.environ, PYTHONPATH=str(REPO / "src"), QT_QPA_PLATFORM="offscreen")
         done = subprocess.run([sys.executable, "-c", ASK, tmp.name, *map(str, pictures)],
                               capture_output=True, text=True, env=env, timeout=120, check=False)
@@ -111,7 +120,17 @@ class TestWhatTheKeptReadersRead(unittest.TestCase):
         return json.loads(done.stdout.strip().splitlines()[-1])
 
     def test_they_read_the_formats_a_build_is_checked_for(self):
-        self.assertEqual(self._ask()["formats"], sorted(picture_readers.FORMATS))
+        answer = self._ask()
+        self.assertEqual(answer["formats"], sorted(picture_readers.FORMATS))
+        self.assertEqual(answer["left_in"], [])
+
+    def test_a_plugin_put_back_is_found_by_its_file(self):
+        """The SVG icon reader adds no format, so Qt's list of formats
+        cannot show it; the plugin folders can."""
+        answer = self._ask(also=("iconengines/qsvgicon", "imageformats/qgif"))
+        self.assertEqual([name.split(".")[0].replace("/lib", "/") for name in answer["left_in"]],
+                         ["iconengines/qsvgicon", "imageformats/qgif"])
+        self.assertEqual(sorted(set(answer["formats"]) - set(picture_readers.FORMATS)), ["gif"])
 
     def test_they_read_the_apps_own_pictures(self):
         """An ability's icon (PNG), an instance's art (JPEG) and the window

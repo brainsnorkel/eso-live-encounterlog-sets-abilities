@@ -99,8 +99,9 @@ a.datas += [('data/version.json', 'data/version.json', 'DATA')]
 # The picture readers the app does not use (src/gui/picture_readers.py, issue
 # #390). PyInstaller collects every reader of the Qt on this machine, and
 # the excludes above do not stop it: they name modules, not plugins. The
-# built app asks its Qt what it reads (src/self_check.py), so a reader
-# that gets past this line fails the build
+# built app asks its Qt what it reads and lists the plugin folders Qt
+# loads from (src/self_check.py), so a reader that gets past this line
+# fails the build
 a.binaries = [entry for entry in a.binaries if not left_out(entry[0])]
 pyz = PYZ(a.pure)
 

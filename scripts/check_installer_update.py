@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Install the built Windows installer twice, and fail when the second
-install leaves a file the new version does not ship (issue #390).
+"""Install the built Windows installer over itself, and fail when an update
+leaves a file the new version does not ship, or when an update that fails
+leaves no program (issue #390).
 
 usage: check_installer_update.py dist/esolog-tail-windows-setup-<version>.exe dist/esolog-gui
 
@@ -12,52 +13,111 @@ shipping stays for good. Every update of the app is such a copy over the
 version before it. Measured on 2026-12-14 on the maintainer's machine,
 which has had the app since October and was updated that day: 20 of the
 program folder's 2,280 files (40.5 MB) were written by October's installs
-and are not in the version installed. Among them the DLLs of two older
-Pythons and of OpenSSL, eight Qt libraries the build has stopped shipping
-and six plugins of the Qt of that time. A leftover is not dead weight
-only: Qt loads the plugins it finds in its folders whichever version put
-them there, so an old plugin stays part of the app and never gets that
-Qt's later fixes.
+and are not in the version installed. They are the DLLs of two older
+Pythons and of OpenSSL, eight Qt libraries and one Qt module the build has
+stopped shipping, six plugins of the Qt of that time and one data table.
+A leftover is not dead weight only: Qt loads the plugins it finds in its
+folders whichever version put them there, so an old plugin stays part of
+the app and never gets that Qt's later fixes.
 
-The fix is one entry in the installer's script (installer/esolog-gui.iss):
-``[InstallDelete]`` removes ``{app}\\_internal`` before the files are
-copied. PyInstaller puts every file of the program but the executable in
-that folder, the script copies nothing else into it, and the app writes
-nothing there (its settings, logs and pictures are in the user's own
-folders), so the folder holds the installer's files and no one else's.
-The executable beside it is replaced by name, and a file a player put
-beside it stays. The delete runs as the first step of the install, after
-Setup has closed the running app.
+What the installer does (installer/esolog-gui.iss, its [Code]). It notes
+each file of the bundle as it copies it, and once the copy is done it
+removes from the program's folder, ``{app}\\_internal``, every file it did
+not copy. PyInstaller puts every file of the program but the executable in
+that folder and the app writes nothing there (its settings, logs and
+pictures are in the user's own folders). Three limits:
 
-This check is what keeps it true. It installs the built installer into a
-new folder, puts three files where an older version might have left them
-(PLANTED: one beside the program's DLLs, one among Qt's picture readers,
-one in a folder of its own) and one beside the executable (KEPT), installs
-again over it as an update does, and then:
+- After the copy, never before it. The first form of this change was an
+  ``[InstallDelete]`` entry, which empties the folder before the files are
+  copied. Setup cannot bring back what that removes: an update that then
+  fails or is cancelled rolls back the files it created, which is every
+  one, and leaves an executable with no program (the review of this change
+  found it; measured below). The leftovers now go at the step Setup
+  reaches only when the copy succeeded.
+- Only in an update. A first install into a folder that holds something
+  else (the wizard warns, and lets the user go on) removes nothing: the
+  leftovers are looked for only where the app's executable already was.
+- Only when the installer can account for what it sees. It counts the
+  files of the folder that it copied, and removes the others only if that
+  count is every file it noted for the folder. If the two ever disagreed
+  (a path spelt another way, a folder that is a link), it would be
+  deleting by a list that does not describe the folder, so it removes
+  nothing. A link to another folder is not followed.
 
-- the program folder must hold exactly the bundle's files (dist/esolog-gui),
-  by path: no file more, and none missing;
-- the file beside the executable must still be there;
-- the installed app must pass its own check (src/self_check.py), which
-  reads every table and asks Qt which picture formats it reads.
+A file beside the executable is not looked at. Two things stay: a leftover
+marked read-only, and a folder an older version left empty.
 
-A first install that already differs from the bundle stops the check: the
-comparison after the update would then say nothing about the update.
+This check is what keeps it true. It runs the built installer three
+times into a new folder:
+
+1. A first install, into a folder that already holds another program's
+   file (FOREIGN). The folder must then be the bundle's files
+   (dist/esolog-gui), path for path, and that file.
+2. An update that fails: the installer runs with a file of the program
+   held open (HELD), so that Setup cannot replace it and gives up. No file
+   of the bundle may be missing afterwards, and the app must pass its own
+   check (src/self_check.py), which reads every table and asks Qt which
+   picture formats it reads.
+3. An update over leftovers. Three files are put where an older version
+   might have left them (PLANTED: one beside the program's DLLs, one among
+   Qt's picture readers, one in a folder of its own) and one beside the
+   executable (KEPT). After the update the program folder must hold
+   exactly the bundle's files, the file beside the executable must still
+   be there, and the app must pass its own check.
+
+A first install that differs from the bundle stops the check: the
+comparisons after it would then say nothing. So does a second install that
+does not fail. The leftovers are put there after the update that fails,
+not before it: that update removes nothing, and the app's own check fails
+while an old picture reader is in its folder, as it should.
+
+The file held open is the changelog: every bundle has it, and it is no
+program or library, so Setup's Restart Manager, which closes whatever
+holds those, does not look at the check's own process. The installs are
+silent and with ``/NOCLOSEAPPLICATIONS`` for the same reason. So the
+wizard's pages and the closing of a running app are not what is tested
+here: the app closes itself before it starts a downloaded installer
+(gui.main_window, _on_update_ready).
 
 CI runs it on the installer of every build, where no version of the app is
 installed. The install is a real one under the app's own AppId, and Setup
 keeps one install per AppId for an account: on a machine that has the app,
-the check would move that install into its scratch folder. So it looks the
-AppId up first and refuses to run where the app is installed. Afterwards
-it uninstalls and removes its folder.
+the check would move that install into its scratch folder. Its uninstall
+also removes the app's "start when I sign in" value, which a portable copy
+may have written with no install on record. So it looks both up first and
+refuses to run where it finds either. Afterwards it uninstalls and removes
+its folder; when it fails it prints the end of Setup's own logs first. Its
+waits for Setup and for the app add up to less than the CI step's, so a
+Setup that hangs is stopped here, where the uninstall still runs.
 
-Measured on 2026-12-14 with Inno Setup 6 on an installer compiled from a
-copy of the script under another AppId: without the entry the three
-planted files were still there after the second install; with it the
-program folder was the bundle's 2,216 files, path for path, and the file
-beside the executable was kept. Each pair of installs took 17 seconds.
+Measured on 2026-12-14 with Inno Setup 6 on installers compiled from
+copies of three versions of the script under another AppId, against a
+bundle of 2,216 files in the program folder:
+
+- the script before this change: the three planted files are still there
+  after the update, and the check says so;
+- the ``[InstallDelete]`` entry: the first install removes the other
+  program's file, which is where the check stops; the update that fails
+  (Setup's status 5, after 5 seconds) leaves 1 of the 2,216 files, the one
+  held open;
+- this script: the first install keeps the other program's file; the
+  update that fails leaves all 2,216 files and an app that passes its own
+  check, and over leftovers it removes none; the update removes the three
+  planted files and leaves the bundle's 2,216, path for path, the file
+  beside the executable and an app that passes its own check. The check
+  takes 18 seconds.
+
+And with a bundle of five files, for what the folder can be: an update
+removes the leftovers and the folders it emptied whether the folder is
+named with a slash at its end, with forward slashes, in another case, by
+its short name or through ``..``; a file whose name differs from the
+shipped one only in case is kept; a link in the program folder to another
+folder is left as it is, and so is what it points at; a script whose list
+of copied files matched the folder in 4 of 5 names, or in none, removed
+nothing.
 """
 
+import contextlib
 import os
 import re
 import shutil
@@ -73,6 +133,9 @@ SCRIPT = REPO / "installer" / "esolog-gui.iss"
 PROGRAM_FOLDER = "_internal"
 APP_EXE = "esolog-gui.exe"
 
+# In the folder before the first install: another program's, which a first
+# install has no business removing
+FOREIGN = "_internal/another-programs-file.txt"
 # Put into the first install as an older version's leftovers
 PLANTED = (
     "_internal/left-by-an-older-version.dll",
@@ -81,9 +144,23 @@ PLANTED = (
 )
 # Put beside the executable: not the installer's file, so not its to remove
 KEPT = "a-file-of-the-players.txt"
+# Held open to make an update fail: in every bundle, and no program or
+# library, which Setup's Restart Manager would close the holder of
+HELD = "_internal/CHANGELOG.md"
 
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{}_is1"
+# The app's "start when I sign in" value (src/autostart.py), which the
+# installer's script removes on uninstall
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+RUN_VALUE = "ESO Log Tail"
 SELF_CHECK_VARIABLE = "ESOLOG_TAIL_SELF_CHECK"
+
+# The longest each program is waited for. Three installs, two checks of
+# the app and the uninstall must fit in the CI step's time (a test adds
+# them up): all of them took 18 s when measured
+INSTALL_SECONDS = 120
+SELF_CHECK_SECONDS = 60
+UNINSTALL_SECONDS = 60
 
 
 def app_id(script_text: str) -> str:
@@ -137,49 +214,112 @@ def _counted(count: int, rest: str) -> str:
     return f"{count} files {rest.replace(' is ', ' are ')}"
 
 
-def run_installer(setup: Path, target: Path, log: Path) -> None:
-    """Install into *target* with no window, and wait for it."""
-    subprocess.run([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
-                    f"/DIR={target}", f"/LOG={log}"], check=True, timeout=900)
+def run_installer(setup: Path, target: Path, log: Path) -> int:
+    """Install into *target* with no window, wait for it, and return
+    Setup's status: 0 when it installed."""
+    done = subprocess.run([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
+                           "/NOCLOSEAPPLICATIONS", f"/DIR={target}", f"/LOG={log}"],
+                          check=False, timeout=INSTALL_SECONDS)
+    return done.returncode
 
 
 def run_self_check(exe: Path) -> tuple[int, str]:
     """(status, report) of the installed app's own check, started outside
-    the checkout as CI starts the bundle's."""
-    done = subprocess.run([str(exe)], env={**os.environ, SELF_CHECK_VARIABLE: "1"},
-                          cwd=exe.parent.parent, capture_output=True, text=True, timeout=300,
-                          check=False)
+    the checkout as CI starts the bundle's. An app that does not end is
+    stopped and has failed, with status -1: a program that cannot start
+    waits on a message box."""
+    try:
+        done = subprocess.run([str(exe)], env={**os.environ, SELF_CHECK_VARIABLE: "1"},
+                              cwd=exe.parent.parent, capture_output=True, text=True,
+                              timeout=SELF_CHECK_SECONDS, check=False)
+    except subprocess.TimeoutExpired:
+        return -1, f"no answer: stopped after {SELF_CHECK_SECONDS} seconds"
     return done.returncode, (done.stdout + done.stderr).strip()
 
 
 def uninstall(target: Path) -> None:
     """Take the install out again, if the installer got far enough to
-    leave its uninstaller."""
+    leave its uninstaller. The uninstall's record is gone when its process
+    returns (measured: 1.2 s)."""
     uninstaller = target / "unins000.exe"
     if uninstaller.is_file():
         subprocess.run([str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
-                       check=False, timeout=300)
+                       check=False, timeout=UNINSTALL_SECONDS)
 
 
-def check(setup: Path, bundle: Path, work: Path,
-          install=run_installer, self_check=run_self_check) -> list[str]:
-    """Install *setup* into a folder of *work*, plant the leftovers, install
-    again, and return what is wrong, each as a line; none when the update
-    left the bundle's files and nothing else (see the module)."""
+@contextlib.contextmanager
+def held_open(path: Path):
+    """*path* open with nothing shared, so that no other program can open,
+    replace or delete it: a file in use."""
+    import ctypes
+    from ctypes import wintypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateFileW.restype = wintypes.HANDLE
+    kernel32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                                     wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD,
+                                     wintypes.HANDLE]
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    generic_read, share_nothing, open_existing = 0x80000000, 0, 3
+    handle = kernel32.CreateFileW(str(path), generic_read, share_nothing, None, open_existing,
+                                  0, None)
+    if handle == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        yield
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def check(setup: Path, bundle: Path, work: Path, install=run_installer,
+          self_check=run_self_check, held=held_open) -> list[str]:
+    """Run the three installs of *setup* into a folder of *work* (see the
+    module) and return what is wrong, each as a line; none when a first
+    install, an update that fails and an update each left what they
+    should."""
     target = work / "app"
-    work.mkdir(parents=True, exist_ok=True)
-    install(setup, target, work / "install-1.log")
+    exe = target / APP_EXE
+
+    # 1. A first install, into a folder with another program's file
+    foreign = target / FOREIGN
+    foreign.parent.mkdir(parents=True, exist_ok=True)
+    foreign.write_text("another program's\n", encoding="utf-8")
+    status = install(setup, target, work / "install-1.log")
+    if status != 0:
+        return [f"the first install ended with status {status}"]
     extra, missing = differences(target, bundle)
-    if extra or missing or not (target / APP_EXE).is_file():
-        return ["the first install is not the bundle, so the update was not tried: "
-                + ", ".join([*extra, *missing] or [APP_EXE])]
+    if missing or not exe.is_file() or extra not in ([FOREIGN], []):
+        wrong = [*missing, *(name for name in extra if name != FOREIGN)]
+        return ["the first install is not the bundle, so no update was tried: "
+                + ", ".join(wrong or [APP_EXE])]
+    if not extra:
+        return [(f"the first install removed {FOREIGN}, a file that was in the folder before "
+                 "the app was")]
+    foreign.unlink()
+
+    # 2. An update that fails
+    with held(target / HELD):
+        status = install(setup, target, work / "install-2.log")
+    if status == 0:
+        return [(f"the install did not fail with {HELD} held open, so an update that fails "
+                 "was not tried")]
+    _extra, missing = differences(target, bundle)
+    if missing or not exe.is_file():
+        return ["an update that failed left the program without "
+                f"{_counted(len(missing), 'of the bundle')}: " + ", ".join(missing or [APP_EXE])]
+    status, report = self_check(exe)
+    if status != 0:
+        return [("after an update that failed the app fails its own check with status "
+                 f"{status}:\n{report}")]
+
+    # 3. An update, over an older version's leftovers
     for name in PLANTED:
         planted = target / name
         planted.parent.mkdir(parents=True, exist_ok=True)
         planted.write_text("left by an older version\n", encoding="utf-8")
     (target / KEPT).write_text("not the installer's\n", encoding="utf-8")
-
-    install(setup, target, work / "install-2.log")
+    status = install(setup, target, work / "install-3.log")
+    if status != 0:
+        return [f"the update ended with status {status}"]
     problems = []
     extra, missing = differences(target, bundle)
     if extra:
@@ -192,10 +332,19 @@ def check(setup: Path, bundle: Path, work: Path,
         problems.append(f"the update removed {KEPT}, a file beside the program that is not "
                         "the installer's")
     if not problems:
-        status, report = self_check(target / APP_EXE)
+        status, report = self_check(exe)
         if status != 0:
-            problems.append(f"the updated app failed its own check with status {status}:\n{report}")
+            problems.append(f"the updated app fails its own check with status {status}:\n{report}")
     return problems
+
+
+def _log_ends(work: Path, lines: int = 40) -> str:
+    """The last lines of each of Setup's logs in *work*."""
+    ends = []
+    for log in sorted(work.glob("install-*.log")):
+        text = log.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+        ends.append(f"--- the end of {log.name}\n" + "\n".join(text[-lines:]))
+    return "\n".join(ends)
 
 
 def main(argv=None) -> int:
@@ -210,9 +359,16 @@ def main(argv=None) -> int:
               "under the same AppId and would move that install into its scratch folder, so "
               "it does not run here. CI runs it; see the top of this script.", file=sys.stderr)
         return 2
+    if _registry("HKCU", RUN_KEY, RUN_VALUE):
+        print("ESO Log Tail starts when you sign in on this machine. This check ends with an "
+              "uninstall, which removes that setting, so it does not run here. CI runs it; "
+              "see the top of this script.", file=sys.stderr)
+        return 2
     work = Path(tempfile.mkdtemp(prefix="esolog-installer-check-"))
     try:
         problems = check(setup, bundle, work)
+        if problems:
+            print(_log_ends(work))
     finally:
         uninstall(work / "app")
         shutil.rmtree(work, ignore_errors=True)
@@ -222,7 +378,7 @@ def main(argv=None) -> int:
         return 1
     print(f"ok     an update leaves the {len(_files(bundle / PROGRAM_FOLDER)):,} files of the "
           f"bundle's {PROGRAM_FOLDER} folder and no other, keeps a file beside the program, "
-          "and the updated app passes its own check")
+          "and the app passes its own check after it and after an update that fails")
     return 0
 
 

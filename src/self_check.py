@@ -49,13 +49,16 @@ which picture formats it reads and prints them in one more line. They must
 be gui.picture_readers.FORMATS, what Qt reads with the two readers a build
 keeps (that module says why): a format more is a reader the build should
 not hold, a format less a reader it lost, and either fails the check. Qt
-is asked, the plugin folder is not listed: Qt's answer is what the build
+is asked first, and not the plugin folder: its answer is what the build
 can in fact read, wherever a plugin came from. It answers without an
-application object, so no window or display is needed. This module still
-does not import Qt: the question is gui.picture_readers.formats_read's,
-which imports it when asked, and importing that module imports nothing
-else. Run from source the line says it was not checked: a developer's Qt
-holds every reader.
+application object, so no window or display is needed. One plugin a build
+leaves out adds no format, the reader of icons from SVG files, so the
+folders Qt loads plugins from are listed as well
+(gui.picture_readers.plugins_left_in) and a file found there that a build
+leaves out fails the check by its name. This module still does not import
+Qt: both questions are gui.picture_readers', which imports Qt when asked,
+and importing that module imports nothing of Qt. Run from source the line
+says it was not checked: a developer's Qt holds every reader.
 """
 
 import sys
@@ -188,12 +191,14 @@ def check() -> list[tuple[str, bool, str]]:
 
 def picture_formats() -> tuple[bool, str]:
     """(passed, what was found): whether this build's Qt reads the picture
-    formats of a build's own readers and no other (see the module). Passed
-    and not asked when run from source."""
+    formats of a build's own readers and no other, and holds no plugin a
+    build leaves out (see the module). Passed and not asked when run from
+    source."""
     if not getattr(sys, "frozen", False):
         return True, "not checked, run from source"
     try:
         found = set(picture_readers.formats_read())
+        left_in = picture_readers.plugins_left_in()
     except Exception as exc:  # noqa: BLE001 - a Qt that cannot be asked is reported
         return False, f"{type(exc).__name__}: {exc}"
     more = sorted(found - set(picture_readers.FORMATS))
@@ -203,6 +208,8 @@ def picture_formats() -> tuple[bool, str]:
         faults.append(f"reads {', '.join(more)}, which no reader of the build should")
     if fewer:
         faults.append(f"cannot read {', '.join(fewer)}")
+    if left_in:
+        faults.append(f"holds {', '.join(left_in)}, which a build leaves out")
     return (False, "; ".join(faults)) if faults else (True, ", ".join(sorted(found)))
 
 
