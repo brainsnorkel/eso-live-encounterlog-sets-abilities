@@ -831,9 +831,14 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
     today's game; *record_of* the unit id a player's figures are kept
     under, for any they had in the fight (CombatEncounter.record_id): the
     tracker keeps a buff under the id on its line, and a player who came
-    back on a new one has their damage from both (issue #374).
-    Returns the entry's dict ('on': 'boss' or 'enemies',
-    'kind', 'cap' (the target's armour, target_armour), 'instanced',
+    back on a new one has their damage from both (issue #374). Only a
+    player's spans are resolved by it, and a caster's name and gear are
+    looked up by the id they cast from last: the record's own may have gone
+    to a monster. What was on an id they came back on is left out if that id
+    goes to a monster in the same fight; none did in 438 logs, where 57
+    players came back on a new one in combat. Returns the entry's dict
+    ('on': 'boss' or 'enemies', 'kind', 'cap' (the target's armour,
+    target_armour), 'instanced',
     'dummy', 'debuffs' rows with uptime and casters, 'pen_hist'
     [[penetration, status effects, damage], ...], 'crit_hist' [[crit %,
     damage], ...], 'damage', and 'armour', the timeline row's series on the
@@ -861,15 +866,30 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
     kind = "instanced" if dummy and zone != "solo_dungeon" else (zone or "overland")
     cap = target_armour(kind, bool(bosses))
 
+    def target_of(span: tuple) -> str:
+        """Whose span it is: a player's record, or an enemy's unit id."""
+        return record_of(span[3]) if record_of is not None and span[4] in PLAYER_KINDS else span[3]
+
+    def by_caster(spans: list[tuple]) -> dict[str, list[tuple]]:
+        """*spans* by who cast them, a player's from all their unit ids together."""
+        casters: dict[str, list[tuple]] = {}
+        for span in spans:
+            source = str(span[5] or "")
+            casters.setdefault(record_of(source) if record_of is not None and source else source, []).append(span)
+        return casters
+
+    def cast_from(own: list[tuple], name: str) -> tuple[str, str, int | None]:
+        """The unit id one caster's spans *own* of the debuff *name* came from
+        last, what it is from in their gear, and its value (caster_source)."""
+        source = str(max(own, key=lambda span: span[0])[5] or "")
+        return source, *caster_source(gear_of(source) if source else {}, name, set_table, kind_of)
+
     def spans_of(name: str, want_targets: set | None) -> list[tuple]:
         index = index_of.get(name)
         if index is None:
             return []
-        spans = tracker.spans_in(index, start_ms, end_ms)
-        if record_of is not None:
-            spans = [(start, end, stacks, record_of(target), kind, record_of(source))
-                     for start, end, stacks, target, kind, source in spans]
-        return [span for span in spans if want_targets is None or span[3] in want_targets]
+        return [span for span in tracker.spans_in(index, start_ms, end_ms)
+                if want_targets is None or target_of(span) in want_targets]
 
     # Each armour debuff's weighted value and its names per second on every
     # hostile hit (the Armour row reads any of them), the crit debuffs and
@@ -899,25 +919,23 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
         for target in permanent_on:
             perm_pen[target] = perm_pen.get(target, 0.0) + pen
             perm_crit[target] = perm_crit.get(target, 0.0) + crit
-        by_source: dict[str, list] = {}
-        for span in spans:
-            by_source.setdefault(str(span[5] or ""), []).append(span)
         casters = [{"name": name_of(t), "pct": 100, "via": TRIAL_DUMMY_VIA, "value": pen or None}
                    for t in permanent_on]
-        for source, own in sorted(by_source.items(), key=lambda kv: -_union_ms((s[0], s[1]) for s in kv[1])):
-            via, value = caster_source(gear_of(source) if source else {}, name, set_table, kind_of)
+        for caster, own in sorted(by_caster(spans).items(), key=lambda kv: -_union_ms((s[0], s[1]) for s in kv[1])):
+            source, via, value = cast_from(own, name)
             if name == "Crusher" and value:
-                crusher_value[source] = value
+                crusher_value[caster] = value
             casters.append({"name": name_of(source) if source else "unknown",
                             "pct": _pct(_union_ms((s[0], s[1]) for s in own), duration),
                             "via": via, "value": value})
         row_value = max(crusher_value.values()) if name == "Crusher" and crusher_value else pen
         if name == "Crusher":
             # A caster who only ever hit the pack still has a glyph value
-            for source in {str(s[5] or "") for s in all_spans} - set(crusher_value):
-                _via, value = caster_source(gear_of(source) if source else {}, name, set_table, kind_of)
-                if value:
-                    crusher_value[source] = value
+            for caster, own in by_caster(all_spans).items():
+                if caster not in crusher_value:
+                    _source, _via, value = cast_from(own, name)
+                    if value:
+                        crusher_value[caster] = value
         by_unit: dict[str, list] = {}
         for span in all_spans:
             by_unit.setdefault(span[3], []).append(span)
@@ -925,12 +943,9 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
             if name == "Crusher" and crusher_value:
                 # One caster's glyph at a time: the strongest covering the second
                 weighted: dict[int, float] = {}
-                own_by_source: dict[str, list] = {}
-                for span in own:
-                    own_by_source.setdefault(str(span[5] or ""), []).append(span)
-                for source, source_spans in own_by_source.items():
-                    value = crusher_value.get(source, pen)
-                    for second, frac in _coverage((s[0], s[1]) for s in source_spans).items():
+                for caster, caster_spans in by_caster(own).items():
+                    value = crusher_value.get(caster, pen)
+                    for second, frac in _coverage((s[0], s[1]) for s in caster_spans).items():
                         weighted[second] = max(weighted.get(second, 0.0), value * frac)
                         if frac >= 0.5:
                             names_by_target[target].setdefault(second, set()).add(name)
