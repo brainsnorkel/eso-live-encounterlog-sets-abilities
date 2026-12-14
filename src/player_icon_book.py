@@ -51,8 +51,13 @@ is refused unasked (``inside``):
   as ``NUL``. Measured on Windows 11 (build 26300): ``icons/nul`` in the
   addon's folder is the null device, and ``icons/NUL.dds`` is not there.
 
-The rules are the same on every system. The addon's files are made on
-Windows and for it, so a name of its own breaks none of them.
+The rules are the same on every system, and so stricter than some of
+them. Linux and macOS take a colon, a dot at the end or a device's name
+for part of a file's name, and Windows 11 takes a device's name with an
+ending for one, as measured above, where Windows 10 does not. One addon
+is read on all of them, so a name that any of them would not read as a
+file is no file here. No name of the addon as measured below breaks a
+rule.
 
 Then the disk is asked for what the text cannot show: a link in the
 folder. It is asked for the entry of each part in turn, which it answers
@@ -65,7 +70,7 @@ own, and may be a link or be reached through one.
 Measured on the addon of 2026-11-30 as installed: the rules refuse none of
 the 32 Lua files its manifest lists and none of the 5,668 different
 picture paths its tables name, every answer is the file it was before, and
-none of the 5,803 entries in the folder is a link. A name of three parts
+none of the 5,803 files and folders in it is a link. A name of three parts
 takes about 0.3 ms, as it did (three runs: 0.29 to 0.35 ms, against 0.24
 to 0.32 ms with the path resolved, in a folder OneDrive keeps). The app
 asks for the 32 files at a start and for one picture per icon it draws.

@@ -386,13 +386,16 @@ def asked(monkeypatch, tmp_path):
 
         monkeypatch.setattr(book_of, name, at_work)
 
+    # is_junction and isjunction came with Python 3.12
     for name in ("resolve", "stat", "lstat", "exists", "is_file", "is_dir", "is_symlink",
-                 "read_bytes", "read_text", "open", "iterdir"):
-        watch(Path, name, f"Path.{name}")
-    for name in ("stat", "lstat", "readlink", "scandir", "listdir"):
+                 "is_junction", "is_mount", "read_bytes", "read_text", "open", "iterdir"):
+        if hasattr(Path, name):
+            watch(Path, name, f"Path.{name}")
+    for name in ("stat", "lstat", "access", "open", "readlink", "scandir", "listdir"):
         watch(os, name, f"os.{name}")
-    for name in ("realpath", "exists", "lexists", "isfile", "isdir", "islink"):
-        watch(os.path, name, f"os.path.{name}")
+    for name in ("realpath", "exists", "lexists", "isfile", "isdir", "islink", "isjunction", "ismount"):
+        if hasattr(os.path, name):
+            watch(os.path, name, f"os.path.{name}")
     watch(builtins, "open", "open")
     watch(io, "open", "open")
     for name in ("inside", "read_book", "stamp", "read_picture"):
@@ -422,7 +425,10 @@ def test_the_recorder_hears_a_question_however_it_is_put(tmp_path, asked):
     outside = tmp_path / "x.dds"
     outside.write_bytes(b"")
     ways = {"os.path.realpath": os.path.realpath, "os.path.exists": os.path.exists,
-            "os.path.isfile": os.path.isfile, "os.stat": os.stat, "os.lstat": os.lstat,
+            "os.path.isfile": os.path.isfile, "os.path.ismount": os.path.ismount,
+            "os.stat": os.stat, "os.lstat": os.lstat,
+            "os.access": lambda path: os.access(path, os.R_OK),
+            "os.open": lambda path: os.close(os.open(path, os.O_RDONLY)),
             "Path.exists": lambda path: Path(path).exists(),
             "Path.stat": lambda path: Path(path).stat(),
             "Path.resolve": lambda path: Path(path).resolve(),
@@ -554,6 +560,26 @@ def test_a_part_the_disk_will_not_show_is_no_file(tmp_path, monkeypatch):
     monkeypatch.setattr(os, "lstat", lstat)
     assert book_of.inside(folder, "icons/misc/s0.dds") is None
     assert book_of.inside(folder, "icons/other/s0.dds") == folder / "icons" / "other" / "s0.dds"
+
+
+@pytest.mark.parametrize("kind", ["junction", "symbolic link"] if sys.platform == "win32" else ["symbolic link"])
+def test_the_addons_own_folder_may_be_a_link(tmp_path, kind):
+    """A player may keep the addon, or the whole AddOns folder, in another
+    place and link it. The folder is the user's own: only what is in it is
+    asked about, and the files come back by the path the user gave."""
+    kept = tmp_path / "kept"
+    kept.mkdir()
+    addon = install(kept, {"@a": SQUARE})
+    (tmp_path / "AddOns").mkdir()
+    linked_addon = tmp_path / "AddOns" / "LibCustomIcons"
+    _link(linked_addon, addon, kind)
+    _link(tmp_path / "Linked", kept, kind)
+    for folder in (linked_addon, tmp_path / "Linked" / "LibCustomIcons"):
+        assert book_of.inside(folder, "icons/misc/s0.dds") == folder / "icons" / "misc" / "s0.dds"
+        book = book_of.read_book(folder)
+        assert book.icon("@a") is not None
+        assert book_of.read_picture(book, book.icon("@a")) is not None
+        assert book_of.stamp(folder)[-1] != ()
 
 
 def test_a_picture_behind_a_link_is_no_icon(tmp_path, asked):
