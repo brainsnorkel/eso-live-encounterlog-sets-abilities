@@ -474,6 +474,16 @@ class TestNothingBesideTheDps(ColumnsCase):
         for i, row in enumerate(rows):
             self.assertEqual(before.copy(row), after.copy(row), i)
 
+    def test_a_dps_stays_as_listed_until_the_fight_is_updated(self):
+        """The engine writes a listed fight's new figures on its own thread,
+        before the list is told."""
+        fights = self._fights()
+        self._show(fights, width=900)
+        fights[1].group_dps = 800_000.0
+        self.assertEqual(self._cells(1)["dps"][0], "400.0k")
+        self.list.update_fight(fights[1])
+        self.assertEqual(self._cells(1)["dps"][0], "800.0k")
+
     def test_an_update_that_changes_nothing_paints_nothing(self):
         """A repaint at each took 50 ms on a busy PC."""
         from gui.fight_list import FightList
