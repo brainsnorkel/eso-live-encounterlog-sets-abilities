@@ -393,6 +393,22 @@ class TestFightFields(unittest.TestCase):
         self.assertEqual(row["casters"][0]["via"], "Infused Inferno Staff (back bar)")
         self.assertEqual(entry["pen_hist"], [[2108, 0.0, 100]])
 
+    def test_a_weaker_crusher_glyph_is_the_rows_and_the_packs_value(self):
+        """Each caster's own glyph, for one who only ever hit the pack too."""
+        tracker = pen_crit.new_tracker()
+        tracker.record("GAINED", "17906", "40", 1, 10000, "enemy", source_id="1")
+        tracker.record("GAINED", "17906", "70", 1, 15000, "boss", source_id="2")
+        units = {"1": ("group", None, None), "2": ("group", None, None),
+                 "40": ("enemy", None, None), "70": ("boss", None, None)}
+        weapon = {"MAIN_HAND": _item("MAIN_HAND", "205", "WEAPON_PRECISE", "0", "REDUCE_ARMOR")}
+        entry, _players = pen_crit.fight_fields(
+            tracker, 9990, 20000, units, {"40": {11: 100}, "70": {16: 100}}, {}, lambda u: u,
+            lambda u: weapon, zone="instanced", set_table=SETS, kind_of=lambda i: KINDS.get(i, ""))
+        [row] = entry["debuffs"]
+        self.assertEqual((row["pen"], [caster["name"] for caster in row["casters"]]), (1622, ["2"]))
+        self.assertEqual(entry["pen_hist"], [[1622, 0.0, 100]])
+        self.assertEqual({span[2] for span in entry["armour"]["pack"]["spans"]}, {1622})
+
     def test_a_buff_a_set_gives_at_all_times_counts_for_the_whole_fight(self):
         tracker = pen_crit.new_tracker()
         tracker.record("GAINED", "61746", "1", 1, 15000, "group", source_id="1")  # a Barbed Trap's
