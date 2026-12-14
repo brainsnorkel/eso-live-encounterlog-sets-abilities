@@ -82,6 +82,19 @@ and its mark of its own. The canvas's description lists whose trails are
 drawn ('Trails: 1's, Lord Falgravn's and 3's last 10 s'), a player by
 number, never by name.
 
+The walls (#418, positions_walls has the rules). Where the walls of the map
+surround the fight, the canvas draws them under the marks. It is decided
+once for each map of the fight, as the small map below is, and one switch
+turns both off.
+
+The small map (#417, positions_map has the rules). Under the table, in the
+room its players' and bosses' rows leave, the walls of the whole place with
+a rectangle where the canvas looks. The window works out one for each map of
+the fight, when its states come to that map, and gives it the canvas's view
+at every frame. Show's Map outline turns it off and on; unlike Show's other
+choices it is saved, by the main window (outline_changed), since a reader
+who wants none wants none the next day either.
+
 What it draws comes from two places. The fight entry gives the numbers,
 the roles and the deaths: a player's number is the place of their row in
 the fight table (companion rows skipped), worked out afresh each time the
@@ -277,6 +290,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+import map_outlines
 from anon_names import is_anon
 from fight_locator import LEAD_MS, SELF, TAIL_MS
 from gui import player_icons, text_size
@@ -322,6 +336,8 @@ from gui.positions_canvas import (
     share_text,
     unit_key_of,
 )
+from gui.positions_map import SmallMap, TableSide, place_of
+from gui.positions_walls import Walls, surrounds
 from gui.text_size import scaled_px
 from pull_outcome import clock, outcome_text
 
@@ -354,6 +370,10 @@ TRAIL_ITEMS = ((trails.TRAIL_OFF, "No trail"), (10_000, "Trail: last 10 s"),
                (30_000, "Trail: last 30 s"), (trails.TRAIL_WHOLE, "Trail: whole fight so far"))
 WHOSE_ITEMS = ((trails.WHOSE_SELECTED, "Trail of the selected unit"),
                (trails.WHOSE_EVERY, "Trails of every player"))
+# Show's walls under the marks (#418) and small map (#417)
+OUTLINE_ITEM = "Map outline"
+OUTLINE_TIP = ("The walls of the room, where they surround the fight, and a small map of the "
+               "whole place under the table")
 SHOW_TIP = "What the canvas draws: which units, and the trail ({})"
 # Ticks (#302): the checkbox's hover, and Show's item that unticks the
 # fight's units
@@ -810,11 +830,19 @@ def view_words(follows: bool, zoom: float, fitted: bool) -> str:
     return ". ".join(parts)
 
 
-def moment_summary(scene, start: int, end: int, trail: str = "", view: str = "") -> str:
+def map_words(name: str, walls: bool) -> str:
+    """The map the moment is on: 'Map: Lucent Citadel, its walls drawn' with
+    *walls* in view; '' with no name."""
+    return f"Map: {name}{', its walls drawn' if walls else ''}" if name else ""
+
+
+def moment_summary(scene, start: int, end: int, trail: str = "", view: str = "",
+                   ground: str = "") -> str:
     """The moment in one line, in numbers, never names: '1:50.0 into the
     fight. Lord Falgravn 80%. 12 players, 11 alive. Lowest: 8 at 42%.'; in
     the lead-in, '12 players, 3 alive, 9 not in the log yet'; then the
-    trail drawn and the view, when given (trail_words, view_words)."""
+    trail drawn, the view and the map, when given (trail_words, view_words,
+    map_words)."""
     parts = [moment_words(scene.t, start, end)]
     for unit in boss_rows(scene.units):
         state = unit.state
@@ -839,7 +867,7 @@ def moment_summary(scene, start: int, end: int, trail: str = "", view: str = "")
             low = min(hurt, key=lambda u: (u.state.health / u.state.health_max, u.number))
             parts.append(f"Lowest: {low.number} at "
                          f"{share_text(low.state.health, low.state.health_max)}")
-    parts += [words for words in (trail, view) if words]
+    parts += [words for words in (trail, view, ground) if words]
     return ". ".join(parts) + "."
 
 
@@ -1159,6 +1187,8 @@ class PositionsWindow(QDialog):
     # The ticks as the settings keep them (positions_ticks.Ticks.to_config),
     # at each change of the reader's: the main window saves them (#302)
     ticks_changed = Signal(object)
+    # Show's Map outline, at the reader's click: the main window saves it (#417)
+    outline_changed = Signal(bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1205,6 +1235,9 @@ class PositionsWindow(QDialog):
         # (_fill_table, _fit_adds)
         self._fitted_for = None
         self._adds_fitted = 0
+        # map frame -> (positions_map.Place or None, positions_walls.Walls or
+        # None) (#417, #418)
+        self._places: dict = {}
 
         layout = QVBoxLayout(self)
         header = QHBoxLayout()
@@ -1236,6 +1269,7 @@ class PositionsWindow(QDialog):
         self.canvas = PositionsCanvas()
         self.canvas.unit_clicked.connect(self._on_canvas_clicked)
         self.canvas.view_changed.connect(self._on_view_changed)
+        self.canvas.resized.connect(self._on_resized)
         self.elsewhere_label = _WrapLabel()
         self.elsewhere_label.setWordWrap(True)
         self.elsewhere_label.setTextFormat(Qt.PlainText)
@@ -1267,7 +1301,9 @@ class PositionsWindow(QDialog):
         self.model.tick_requested.connect(self.set_ticked)
         on_row_activated(self.table, self._on_activated)
         self.splitter.addWidget(left)
-        self.splitter.addWidget(self.table)
+        self.small_map = SmallMap()
+        self.table_side = TableSide(self.table, self.small_map)
+        self.splitter.addWidget(self.table_side)
         self.splitter.setStretchFactor(0, 3)
         self.splitter.setStretchFactor(1, 2)
         layout.addWidget(self.splitter, 1)
@@ -1311,6 +1347,12 @@ class PositionsWindow(QDialog):
             action.setToolTip(SHOW_TIPS[mark])
             action.toggled.connect(self._on_shown)
             self._show_actions[mark] = action
+        self.show_menu.addSeparator()
+        self.outline_action = self.show_menu.addAction(OUTLINE_ITEM)
+        self.outline_action.setCheckable(True)
+        self.outline_action.setChecked(True)
+        self.outline_action.setToolTip(OUTLINE_TIP)
+        self.outline_action.triggered.connect(self._on_outline)
         # The trail (#246), items of Show: what the canvas draws (each names
         # the trail: TRAIL_ITEMS). Each choice's value in its action's data,
         # read by one bound method per group: no lambda on a child (see the
@@ -1619,6 +1661,56 @@ class PositionsWindow(QDialog):
         self.show_button.setToolTip(SHOW_TIP.format(words))
         self.show_button.setAccessibleDescription(f"Trail: {words}")
 
+    # ---- the walls (#418) and the small map (#417) ----
+
+    def outline(self) -> bool:
+        """Whether Show's Map outline is on."""
+        return self.outline_action.isChecked()
+
+    def set_outline(self, on: bool) -> None:
+        """Map outline as the settings have it (the main window's, at the
+        window's making); nothing is told back."""
+        self.outline_action.setChecked(bool(on))
+        self._fill_map()
+
+    def _on_outline(self, on: bool) -> None:
+        self._fill_map()
+        if not self._playing:
+            self._describe()
+        self.outline_changed.emit(bool(on))
+
+    def _fill_map(self) -> None:
+        """The walls and the small map of the moment's map, worked out once
+        a fight and map; none with Map outline off, when no file is read
+        either."""
+        scene = self._scene
+        place = walls = None
+        before = self.small_map.place()
+        if scene is not None and self._states is not None and self.outline():
+            frame = scene.frame
+            if frame not in self._places:
+                frames = self._states.frames
+                texture = frames[frame].texture if 0 <= frame < len(frames) else ""
+                fitted, lines = self._boxes.get(frame), map_outlines.walls(texture)
+                place = place_of(texture, fitted, self._follow.usual_side(frame))
+                if surrounds(lines, fitted):
+                    walls = Walls(lines, self._follow.follows(frame))
+                if lines:
+                    self._places[frame] = (place, walls)
+                # else no walls, or the file could not be read just now: asked
+                # again at the next moment, which costs a look-up
+            else:
+                place, walls = self._places[frame]
+        self.canvas.set_walls(walls)
+        self.small_map.set_place(place, scene.frame_name if scene is not None else "")
+        if place is not before:
+            self.table_side.arrange()
+        self._mark_view()
+
+    def _mark_view(self) -> None:
+        """The small map's rectangle where the canvas looks."""
+        self.small_map.set_view(self.canvas.visible_box())
+
     # ---- ticks (#302, see the module) ----
 
     def set_ticks(self, stored) -> None:
@@ -1696,6 +1788,14 @@ class PositionsWindow(QDialog):
         still, what a reader reads (while playing, the next describing
         frame says it)."""
         self._fill_view_buttons()
+        self._mark_view()
+        if not self._playing and self._scene is not None:
+            self._describe()
+
+    def _on_resized(self) -> None:
+        """The canvas shows more of the map or less: the small map's
+        rectangle, and whether the reader is told of walls."""
+        self._mark_view()
         if not self._playing and self._scene is not None:
             self._describe()
 
@@ -1848,6 +1948,7 @@ class PositionsWindow(QDialog):
         self._maps = map_change_times(states)
         self._trails = trails.TrailSet(states)
         self._follow = trails.FollowView(states, self._boxes, box_of, FIT_KINDS)
+        self._places = {}
         self._view_frame = None
         self.canvas.reset_view()  # another fight's view
         self._message = ""
@@ -1859,6 +1960,7 @@ class PositionsWindow(QDialog):
         self._maps = ()
         self._trails = None
         self._follow = None
+        self._places = {}
         self._view_frame = None
         self.canvas.set_trails(None, self._trail_length, self._trail_whose, 0)
         self._followed = {}
@@ -1928,8 +2030,8 @@ class PositionsWindow(QDialog):
                 self._keep_view()
                 self._follow_ticked()
                 self.canvas.set_scene(self._scene, self._names)
-                self.boss_bars.set_bosses([boss_bar(unit) for unit in boss_rows(self._scene.units)],
-                                          describe=False)
+                self._fill_map()
+                self._fill_bosses(describe=False)
             if span is not None:
                 self.scrub.move_to(self._t)
             return
@@ -1946,6 +2048,7 @@ class PositionsWindow(QDialog):
             self._fill_table([])
             self.boss_bars.set_bosses([])
             self.elsewhere_label.setText("")
+            self._fill_map()
             summary = self._message
         else:
             self._scene = self._build_scene()
@@ -1953,8 +2056,9 @@ class PositionsWindow(QDialog):
             self._follow_ticked()
             self.canvas.set_scene(self._scene, self._names)
             rows_changed = self._fill_table(self._table_units())
-            self.boss_bars.set_bosses([boss_bar(unit) for unit in boss_rows(self._scene.units)])
+            self._fill_bosses()
             self.elsewhere_label.setText(self._elsewhere_text())
+            self._fill_map()
             summary = self._summary(start, end)
         self.canvas.setAccessibleDescription(summary)
         self.table.setAccessibleDescription(summary)
@@ -2021,7 +2125,12 @@ class PositionsWindow(QDialog):
                               trail_words(self._scene, self._trail_length, self._trail_whose, moved,
                                           [who for who in ticked if who]),
                               view_words(self.follows(), self.canvas.zoom(),
-                                         self.canvas.view_is_fitted()))
+                                         self.canvas.view_is_fitted()),
+                              map_words(self._scene.frame_name, self._walls_in_view()))
+
+    def _walls_in_view(self) -> bool:
+        walls = self.canvas.walls()
+        return walls is not None and walls.in_view(self.canvas.visible_box())
 
     def _describe(self) -> None:
         """What a reader reads of the canvas and the table, again."""
@@ -2045,6 +2154,13 @@ class PositionsWindow(QDialog):
         if matches:
             present = [track for track in matches if track.at(self._t) >= 0]
             self._selected = unit_key_of((present or matches)[-1])
+
+    def _fill_bosses(self, describe: bool = True) -> None:
+        """The boss bars, and the room of the lines the fight may still
+        add to them, kept free beside the canvas (positions_map)."""
+        units = self._scene.units
+        self.boss_bars.set_bosses([boss_bar(unit) for unit in boss_rows(units)], describe=describe)
+        self.table_side.keep(self.boss_bars.to_come(sum(unit.mark == MARK_BOSS for unit in units)))
 
     def _fill_table(self, units) -> bool:
         """The table's rows; whether they are other units than before."""
@@ -2081,6 +2197,7 @@ class PositionsWindow(QDialog):
             self._fit_table()
         elif rows:
             self._fit_adds()
+        self.table_side.set_rows(len(fixed))
         return rows
 
     def _fit_adds(self) -> None:
@@ -2408,6 +2525,7 @@ class PositionsWindow(QDialog):
             side = max(10, scaled_px(12))
             self.table.setIconSize(QSize(side, side))
             self._fit_table()
+            self.table_side.arrange()
             self._fit_play_button()
             self._fit_clock()
             if self._entry is not None and self.isVisible():
@@ -2438,6 +2556,7 @@ class PositionsWindow(QDialog):
         self._drop_states("")
         self._scene = None
         self.canvas.set_message("")
+        self._fill_map()
         self.model.set_units([])
         self.boss_bars.set_bosses([])
 

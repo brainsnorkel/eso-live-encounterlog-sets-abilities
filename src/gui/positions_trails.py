@@ -493,6 +493,12 @@ class FollowView:
     def follows(self, frame: int) -> bool:
         return frame in self._boxes
 
+    def usual_side(self, frame: int) -> float | None:
+        """The longer side of the view's usual (median) box in *frame*;
+        None where the view holds still."""
+        sides = sorted(max(box[1] - box[0], box[3] - box[2]) for box in self._boxes.get(frame, ()))
+        return sides[len(sides) // 2] if sides else None
+
     def box_at(self, frame: int, t: int):
         """The box of the moment *t* in *frame*, between the eased boxes
         of the seconds either side; None where the view holds still."""
