@@ -1911,7 +1911,8 @@ class MainWindow(QMainWindow):
             strip_timeline(entry), getattr(entry, 'tracked', None),
             armour_row(getattr(entry, 'pen_crit', None), pen_crit_options), names=names,
             # The sets' own buff ids each player had up (set_text, issue #79)
-            given=given_by_caster(entry.players))
+            given=given_by_caster(entry.players),
+            window=getattr(entry, 'boss_hit_window', None))
         # Ability icons replace names in the detail view; the hover text, the
         # ESO-Hub link and the searchable name of each icon come from the
         # same per-slot data. Death-recap buttons and the build link on each

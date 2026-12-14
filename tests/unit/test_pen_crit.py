@@ -360,8 +360,9 @@ class TestFightFields(unittest.TestCase):
         breach = entry["debuffs"][0]
         self.assertEqual(breach["name"], "Major Breach")
         self.assertEqual(breach["pen"], 5948)
-        self.assertEqual(breach["uptime_pct"], 50)
-        self.assertEqual(breach["casters"], [{"name": "@two", "pct": 50, "via": "", "value": None}])
+        # Up in two of the three seconds the boss was hit, half the fight (issue #422)
+        self.assertEqual(breach["uptime_pct"], 67)
+        self.assertEqual(breach["casters"], [{"name": "@two", "pct": 67, "via": "", "value": None}])
         one = players["1"]
         self.assertEqual(one["pen_hist"], [[0, 1.0, 500], [5948, 1.0, 1000]])
         self.assertEqual(one["crit_hist"], [[20, 1500]])
@@ -514,6 +515,43 @@ class TestFightFields(unittest.TestCase):
         self.assertEqual(entry["crit_hist"], [[25, 200]])  # Minor Brittle 10 + Elemental Catalyst 15
         self.assertEqual(entry["cap"], 18200)
 
+    def test_a_boss_debuffs_uptime_is_over_the_time_the_group_hit_the_boss(self):
+        """Issue #422: as the timeline strip measures the same debuff; a
+        buff on a player stays a share of the fight."""
+        tracker = pen_crit.new_tracker()
+        tracker.record("GAINED", "61743", "70", 1, 10000, "boss", source_id="1")
+        tracker.record("FADED", "61743", "70", 1, 18000, "boss", source_id="1")
+        tracker.record("GAINED", "61743", "70", 1, 40000, "boss", source_id="2")
+        tracker.record("FADED", "61743", "70", 1, 44000, "boss", source_id="2")
+        tracker.record("GAINED", "61747", "1", 1, 10000, "self", source_id="1")  # Major Force
+        tracker.record("FADED", "61747", "1", 1, 30000, "self", source_id="1")
+        units = {"1": ("self", None, None), "2": ("group", None, None),
+                 "70": ("boss", None, None), "80": ("enemy", None, None)}
+        # The boss is hit from 10 to 20 s, the add after that
+        buckets = {"70": dict.fromkeys(range(10, 20), 100), "80": dict.fromkeys(range(20, 50), 100)}
+        entry, players = pen_crit.fight_fields(
+            tracker, 10000, 50000, units, buckets, {"1": buckets}, lambda u: u, lambda u: {},
+            zone="instanced", set_table=SETS)
+        [breach] = entry["debuffs"]
+        self.assertEqual(breach["uptime_pct"], 80)  # 8 of 10 s; 12 of the fight's 40
+        self.assertEqual([(c["name"], c["pct"]) for c in breach["casters"]], [("1", 80), ("2", 0)])
+        self.assertEqual(players["1"]["buffs"][0]["uptime_pct"], 50)
+
+    def test_the_casters_stand_in_the_order_of_their_figures(self):
+        """The most of the time that counts first, not of the whole fight;
+        two who gave none of it by the whole fight."""
+        tracker = pen_crit.new_tracker()
+        for caster, start, end in (("1", 20000, 58000), ("2", 10000, 19000), ("3", 30000, 35000), ("4", 30000, 45000)):
+            tracker.record("GAINED", "61743", "70", 1, start, "boss", source_id=caster)
+            tracker.record("FADED", "61743", "70", 1, end, "boss", source_id=caster)
+        units = {"1": ("self", None, None), "70": ("boss", None, None)}
+        buckets = {"70": dict.fromkeys(range(10, 21), 100)}
+        entry, _players = pen_crit.fight_fields(
+            tracker, 10000, 60000, units, buckets, {"1": buckets}, lambda u: u, lambda u: {},
+            zone="instanced", set_table=SETS)
+        self.assertEqual([(c["name"], c["pct"]) for c in entry["debuffs"][0]["casters"]],
+                         [("2", 82), ("1", 9), ("4", 0), ("3", 0)])
+
     def test_a_trash_fight_measures_every_hostile_hit(self):
         tracker = pen_crit.new_tracker()
         tracker.record("GAINED", "61742", "80", 1, 10000, "enemy", source_id="1")
@@ -524,6 +562,8 @@ class TestFightFields(unittest.TestCase):
         self.assertEqual(entry["on"], "enemies")
         self.assertEqual(entry["cap"], 9100)
         self.assertEqual(entry["pen_hist"], [[0, 0.0, 300], [2974, 0.0, 100]])
+        # Hit in one second, and up for all but 10 ms of the fight
+        self.assertEqual(entry["debuffs"][0]["uptime_pct"], 100)
 
 
 class TestSources(unittest.TestCase):
@@ -781,7 +821,7 @@ class TestZones(unittest.TestCase):
 
     def test_the_series_window_is_the_time_the_group_hit_the_target(self):
         """Issue #64: a boss reached late (Xoryn after the gauntlet) is drawn
-        from the first hit on it; a gap of more than ARMOUR_GAP_S seconds
+        from the first hit on it; a gap of more than HIT_GAP_S seconds
         between hits (a dragon in the air) is left blank, a shorter one
         bridged."""
         tracker = pen_crit.new_tracker()
@@ -868,7 +908,7 @@ class TestPackReading(unittest.TestCase):
         self.assertEqual((armour["target"], armour["boss"], armour["window"]), ("Xoryn", True, [[10000, 12000]]))
         # The debuff rows and the histograms are still the boss's
         self.assertEqual([row["name"] for row in entry["debuffs"]], ["Major Breach"])
-        self.assertEqual(entry["debuffs"][0]["uptime_pct"], 50)
+        self.assertEqual(entry["debuffs"][0]["uptime_pct"], 100)  # over Xoryn's own two seconds
         self.assertEqual(entry["damage"], 2000)
         pack = armour["pack"]
         # Seconds 11 to 13 read on the unit hit hardest: the Prism at 11 and
@@ -1256,6 +1296,15 @@ class TestRender(unittest.TestCase):
         self.assertIn("Major Force", crit)
         self.assertNotIn("Exploitation", crit)
         self.assertIn("With every buff and debuff at full uptime 70%", crit)
+
+    def test_a_debuff_up_only_while_the_boss_was_away_is_in_the_sum_too(self):
+        """Issue #422: its row reads 0% of the time that counts, and the sum
+        adds every debuff seen."""
+        breach = {"name": "Major Breach", "pen": 5948, "crit": 0, "uptime_pct": 0, "casters": []}
+        brittle = {"name": "Minor Brittle", "pen": 0, "crit": 10, "uptime_pct": 0, "casters": []}
+        pen, crit = self._with_buffs([{"name": "Major Force", "crit": 20, "uptime_pct": 0}], [breach, brittle])
+        self.assertIn("With the group's debuffs at full uptime 7,435", pen)
+        self.assertIn("With every buff and debuff at full uptime 60%", crit)
 
     def test_without_a_buff_of_its_own_neither_table_has_the_group(self):
         breach = {"name": "Major Breach", "pen": 5948, "crit": 0, "uptime_pct": 90, "casters": []}

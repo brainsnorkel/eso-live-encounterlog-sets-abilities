@@ -13,7 +13,10 @@ from effect_rules import (
     UPTIME_LINE_RULES,
     EffectTracker,
     Rule,
+    boss_hit_window,
+    clip_spans,
     decode_hypertools,
+    hit_window,
     hypertools_rules,
     lines_to_add,
     parse_rules,
@@ -613,6 +616,124 @@ class TestEach(unittest.TestCase):
         [c] = t.snapshot(0, 60000, units={"1": ("self", None, None), "2": ("group", None, None),
                                           "3": ("group", None, None)})
         self.assertEqual((c["text"], c["uptime_pct"]), ("Courage:50%", 50.0))
+
+
+class TestTheTimeTheGroupHitTheBoss(unittest.TestCase):
+    """Issue #422: a boss rule in a fight with a boss is measured over the
+    time the group was hitting a boss."""
+
+    @staticmethod
+    def _hits(*ranges):
+        """A hit in every second of the (first, last) second *ranges*."""
+        return {second: 100 for first, last in ranges for second in range(first, last + 1)}
+
+    def test_the_window_is_the_seconds_hit_with_short_gaps_bridged(self):
+        # From the end of one hit second to the start of the next: 4 s and
+        # 5 s are bridged, 6 s is not
+        self.assertEqual(hit_window(10_000, 60_000, [17, 12]), [[2_000, 8_000]])
+        self.assertEqual(hit_window(10_000, 60_000, [12, 18]), [[2_000, 9_000]])
+        self.assertEqual(hit_window(10_000, 60_000, [12, 19]), [[2_000, 3_000], [9_000, 10_000]])
+        # Clipped to the fight, hits from before and after it left out
+        self.assertEqual(hit_window(10_500, 20_400, [3, 10, 20, 31]), [[0, 500], [9_500, 9_900]])
+        self.assertEqual(hit_window(10_000, 60_000, []), [])
+
+    def test_the_fights_window_is_over_every_boss_and_no_add(self):
+        units = {"1": ("self", None, None), "70": ("boss", None, None), "71": ("boss", None, None),
+                 "80": ("enemy", None, None)}
+        hits = {"70": {10: 5}, "71": {20: 5, 30: 0}, "80": {40: 5}}
+        self.assertEqual(boss_hit_window(units, hits, 0, 60_000), [[10_000, 11_000], [20_000, 21_000]])
+        self.assertEqual(boss_hit_window({"80": ("enemy", None, None)}, hits, 0, 60_000), [])
+        self.assertEqual(boss_hit_window(units, {}, 0, 60_000), [])
+
+    def test_clipping_keeps_what_a_span_carries(self):
+        self.assertEqual(clip_spans([(0, 30, 2, "70"), (40, 45, 1, "71")], [[10, 20], [25, 42]]),
+                         [(10, 20, 2, "70"), (25, 30, 2, "70"), (40, 42, 1, "71")])
+        self.assertEqual(clip_spans([(0, 10)], [[10, 20]]), [])
+
+    def test_a_boss_rule_counts_that_time_alone(self):
+        t = _tracker("Breach = 61743 on boss\nOn the group = 61743 on group\nAll = 61743 on enemies\n")
+        for unit, kind in (("70", "boss"), ("1", "self")):
+            t.record("GAINED", "61743", unit, "1", 0, kind)
+            t.record("FADED", "61743", unit, "1", 24000, kind)
+        units = {"1": ("self", None, None), "70": ("boss", None, None)}
+        # Hit for 0-20 s and 40-50 s of a minute; up for 24 s of it, 20 in the window
+        breach, group, every = t.snapshot(0, 60000, units=units, hits={"70": self._hits((0, 19), (40, 49))})
+        self.assertEqual((breach["text"], breach["uptime_pct"], breach["fight_pct"]), ("Breach:67%", 66.7, 40.0))
+        # The bars are the whole fight's still
+        self.assertEqual([(iv.start_ms, iv.end_ms) for iv in breach["intervals"]], [(0, 24000)])
+        # A rule on anything else is measured over the fight, and says no more
+        self.assertEqual((group["uptime_pct"], every["uptime_pct"]), (40.0, 40.0))
+        self.assertNotIn("fight_pct", group)
+        self.assertNotIn("fight_pct", every)
+
+    def test_without_a_boss_or_a_hit_on_one_it_is_the_whole_fight(self):
+        t = _tracker("Breach = 61743 on boss\n")
+        t.record("GAINED", "61743", "80", "1", 0, "enemy")
+        t.record("FADED", "61743", "80", "1", 30000, "enemy")
+        [pack] = t.snapshot(0, 60000, units={"80": ("enemy", None, None)}, hits={"80": self._hits((0, 9))})
+        self.assertEqual((pack["uptime_pct"], "fight_pct" in pack), (50.0, False))
+        t.record("GAINED", "61743", "70", "1", 0, "boss")
+        t.record("FADED", "61743", "70", "1", 15000, "boss")
+        for hits in (None, {}, {"70": {}}, {"70": self._hits((90, 99))}):
+            [boss] = t.snapshot(0, 60000, units={"70": ("boss", None, None)}, hits=hits)
+            self.assertEqual((boss["uptime_pct"], "fight_pct" in boss), (25.0, False), hits)
+
+    def test_an_effect_up_only_while_nobody_hit_the_boss_was_still_seen(self):
+        t = _tracker("Breach = 61743 on boss expected large\n")
+        t.record("GAINED", "61743", "70", "1", 30000, "boss")
+        t.record("FADED", "61743", "70", "1", 36000, "boss")
+        [breach] = t.snapshot(0, 60000, units={"70": ("boss", None, None)}, hits={"70": self._hits((0, 9))})
+        self.assertEqual((breach["text"], breach["fight_pct"]), ("Breach:0%", 10.0))
+        self.assertTrue(breach["seen"] and breach["shown"])
+
+    def test_stacks_are_averaged_over_that_time_too(self):
+        t = _tracker("Z'en = 126597 on boss stacks\n")
+        t.record("GAINED", "126597", "70", "2", 0, "boss")
+        t.record("UPDATED", "126597", "70", "4", 10000, "boss")
+        t.record("UPDATED", "126597", "70", "5", 20000, "boss")
+        t.record("FADED", "126597", "70", "0", 50000, "boss")
+        [zen] = t.snapshot(0, 60000, units={"70": ("boss", None, None)}, hits={"70": self._hits((0, 19))})
+        # 2 for 10 s and 4 for 10 s; the 5 came while nobody hit the boss
+        self.assertEqual((zen["text"], zen["uptime_pct"], zen["fight_pct"]), ("Z'en:3.0/4", 100.0, 83.3))
+
+    def test_each_boss_is_measured_over_its_own_hits(self):
+        t = _tracker("Taunt = 38254 on boss each\n")
+        t.record("GAINED", "38254", "70", "1", 0, "boss")
+        t.record("FADED", "38254", "70", "1", 15000, "boss")
+        t.record("GAINED", "38254", "71", "1", 40000, "boss")
+        units = {"70": ("boss", None, 45000), "71": ("boss", 30000, None)}
+        hits = {"70": self._hits((0, 19)), "71": self._hits((40, 59))}
+        [taunt] = t.snapshot(0, 60000, units=units, hits=hits)
+        # 70: 15 of the 20 s it was hit; 71: all 20. Over the fight, as before:
+        # 15 of the 45 s to its death, and 20 of the 30 s since it came
+        self.assertEqual((taunt["text"], taunt["uptime_pct"], taunt["fight_pct"]), ("Taunt:88%", 87.5, 50.0))
+
+    def test_a_boss_hit_only_briefly_is_measured_over_that_time(self):
+        """However short: a boss is mostly hit for two seconds because it
+        was there for two, and the module's docstring has the count."""
+        t = _tracker("Taunt = 38254 on boss each\nBreach = 61743 on boss\n")
+        t.record("GAINED", "38254", "70", "1", 2000, "boss")
+        t.record("GAINED", "61743", "70", "1", 0, "boss")
+        t.record("FADED", "61743", "70", "1", 1500, "boss")
+        [taunt, breach] = t.snapshot(0, 60000, units={"70": ("boss", None, None)}, hits={"70": self._hits((1, 2))})
+        self.assertEqual((taunt["uptime_pct"], taunt["fight_pct"]), (50.0, 96.7))
+        self.assertEqual((breach["uptime_pct"], breach["fight_pct"]), (25.0, 2.5))
+
+    def test_each_boss_weighs_by_the_time_the_group_was_hitting_it(self):
+        """Cloudrest: a Z'Maja who is there for 11 s, is hit once and cannot
+        be taunted was half the figure of the one fought for minutes. A boss
+        nobody hit has no time that counts."""
+        t = _tracker("Taunt = 38254 on boss each\n")
+        t.record("GAINED", "38254", "71", "1", 11000, "boss")
+        t.record("GAINED", "38254", "72", "1", 45000, "boss")
+        units = {"70": ("boss", None, 11000), "71": ("boss", 11000, None), "72": ("boss", None, None)}
+        hits = {"70": self._hits((2, 2)), "71": self._hits((11, 59))}
+        [taunt] = t.snapshot(0, 60000, units=units, hits=hits)
+        self.assertEqual(taunt["uptime_pct"], 98.0)  # 49 s of the 49 and the 1
+        self.assertEqual(taunt["fight_pct"], 41.7)  # over the fight each counts alike: 0, 100 and 25%
+        # Nobody hit any of them: the whole fight, as ever
+        [taunt] = t.snapshot(0, 60000, units=units)
+        self.assertEqual((taunt["uptime_pct"], "fight_pct" in taunt), (41.7, False))
 
 
 class TestUnitsThatGo(unittest.TestCase):

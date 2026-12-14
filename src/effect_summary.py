@@ -19,11 +19,19 @@ and the casters' lines each union back to the headline:
 - *spans* counts intervals, not casts: the recorders merge a recast that
   follows a fade within moments into the span before it.
 
+A boss row's figures are shares of the time the group was hitting a boss,
+not of the fight (issue #422, effect_rules), and so are those of its
+pop-up: summarise() and matrix() take that time as *window*. The spans are
+counted over the fight still, and a caster or a receiver who had the effect
+in none of the window is listed at 0%, so nobody who cast it goes missing.
+
 An interval without a caster (an old saved fight, or a proc the log writes
 without a unit) is counted under UNKNOWN_SOURCE rather than dropped.
 """
 
 from typing import Dict, List, Optional
+
+from effect_rules import clip_spans
 
 UNKNOWN_SOURCE = "unknown source"
 
@@ -62,14 +70,23 @@ def source_of(interval: dict) -> str:
     return UNKNOWN_SOURCE if source is None or str(source) in _UNNAMED else str(source)
 
 
-def summarise(intervals: List[dict], duration_ms: int,
-              stacks: bool = False) -> Dict[str, object]:
+def _measured(duration_ms: int, window) -> tuple:
+    """The [start_ms, end_ms] ranges the shares are of and their length:
+    *window*, or the whole fight without one."""
+    window = [list(span) for span in window or ()] or [[0, duration_ms]]
+    return window, sum(end - start for start, end in window)
+
+
+def summarise(intervals: List[dict], duration_ms: int, stacks: bool = False,
+              window=None) -> Dict[str, object]:
     """{'uptime_pct', 'sources': [...], 'targets': [...]} for one row.
 
     sources: {'name', 'uptime_pct', 'sole_pct', 'spans'}, longest first.
     targets: {'name', 'uptime_pct', 'spans'}, longest first, and for a
     stacking rule (*stacks*) 'max_stacks' and 'at_max_pct', the share of
-    the fight the unit spent at its own peak."""
+    the fight the unit spent at its own peak. Each share is of the ranges
+    of *window* instead when it is given."""
+    window, duration_ms = _measured(duration_ms, window)
     spans = [iv for iv in intervals if iv.get("end_ms", 0) > iv.get("start_ms", 0)]
     by_source: Dict[str, list] = {}
     by_target: Dict[str, list] = {}
@@ -78,7 +95,7 @@ def summarise(intervals: List[dict], duration_ms: int,
         by_target.setdefault(str(iv.get("target") or "?"), []).append(iv)
 
     def pairs(ivs):
-        return [(iv["start_ms"], iv["end_ms"]) for iv in ivs]
+        return clip_spans([(iv["start_ms"], iv["end_ms"]) for iv in ivs], window)
 
     sources = []
     for name, own in by_source.items():
@@ -94,7 +111,7 @@ def summarise(intervals: List[dict], duration_ms: int,
                 "uptime_pct": _pct(_union_ms(pairs(own)), duration_ms),
                 "spans": len(own)}
         if stacks:
-            peak = max(int(iv.get("stacks") or 1) for iv in own)
+            peak = max(int(iv.get("stacks") or 1) for iv in [i for i in own if pairs([i])] or own)
             line["max_stacks"] = peak
             line["at_max_pct"] = _pct(_union_ms(pairs(
                 [iv for iv in own if int(iv.get("stacks") or 1) == peak])), duration_ms)
@@ -109,9 +126,11 @@ def summarise(intervals: List[dict], duration_ms: int,
             "targets": sorted(targets, key=order)}
 
 
-def matrix(intervals: List[dict], duration_ms: int) -> Optional[Dict[str, Dict[str, int]]]:
+def matrix(intervals: List[dict], duration_ms: int, window=None) -> Optional[Dict[str, Dict[str, int]]]:
     """caster -> receiver -> uptime % of the effect from that caster on that
-    receiver, when there is more than one of each; None otherwise."""
+    receiver (of *window*'s ranges when it is given), when there is more
+    than one of each; None otherwise."""
+    window, duration_ms = _measured(duration_ms, window)
     cells: Dict[str, Dict[str, list]] = {}
     for iv in intervals:
         if iv.get("end_ms", 0) > iv.get("start_ms", 0):
@@ -120,6 +139,6 @@ def matrix(intervals: List[dict], duration_ms: int) -> Optional[Dict[str, Dict[s
     receivers = {target for row in cells.values() for target in row}
     if len(cells) < 2 or len(receivers) < 2:
         return None
-    return {source: {target: _pct(_union_ms(pairs), duration_ms)
+    return {source: {target: _pct(_union_ms(clip_spans(pairs, window)), duration_ms)
                      for target, pairs in row.items()}
             for source, row in cells.items()}

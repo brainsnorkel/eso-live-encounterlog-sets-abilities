@@ -710,6 +710,182 @@ class TestTrackedRows(unittest.TestCase):
         self.assertTrue(has_red(rows.index("Lucent Echoes")))
         self.assertFalse(has_red(rows.index("Major Courage")))
 
+    # A minute's fight with the boss away from 20 to 50 s (issue #422)
+    WINDOW = [[0, 20_000], [50_000, 60_000]]
+    BREACH = {"name": "Breach", "kind": "uptime", "scope": "boss", "units": "boss", "text": "Breach:83%",
+              "uptime_pct": 83.3, "fight_pct": 58.3, "max_stacks": 1, "seen": True, "expected": True,
+              "shown": True, "intervals": [
+                  {"start_ms": 0, "end_ms": 25_000, "stacks": 1, "source": "@tank", "target": "Boss"},
+                  {"start_ms": 40_000, "end_ms": 45_000, "stacks": 1, "source": "@dd", "target": "Boss"},
+                  {"start_ms": 55_000, "end_ms": 60_000, "stacks": 1, "source": "@tank", "target": "Boss"}]}
+
+    def _boss_strip(self, *tracked, window=WINDOW):
+        self.strip.set_timeline(_sample_timeline(), list(tracked) or [self.BREACH], window=window)
+        self.strip.show()
+
+    def _hover(self, effect, ms):
+        from PySide6.QtCore import QEvent, QPoint
+        from PySide6.QtGui import QHelpEvent
+        from PySide6.QtWidgets import QToolTip
+        QToolTip.hideText()
+        rect = self.strip._row_rect(self.strip._rows.index(effect))
+        pos = QPoint(int(self.strip._x_for_ms(ms)), int(rect.center().y()))
+        self.assertTrue(self.strip.event(QHelpEvent(QEvent.ToolTip, pos, self.strip.mapToGlobal(pos))))
+        return QToolTip.text()
+
+    def test_the_built_in_boss_rows_count_the_time_the_boss_was_hit_too(self):
+        """Issue #422: Major Vulnerability, up from 5 s to the end, is up
+        for 25 of the 30 s; a group buff's row stays a share of the fight."""
+        self._boss_strip()
+        info = self.strip._row_info
+        self.assertEqual((info["Major Vulnerability"]["uptime_pct"], info["Major Force"]["uptime_pct"]), (83, 33))
+        self.strip.set_timeline(_sample_timeline(), [], window=[])  # no boss in the fight
+        self.assertEqual(self.strip._row_info["Major Vulnerability"]["uptime_pct"], 92)
+        self.strip.set_timeline(_sample_timeline(), [])
+        self.assertEqual(self.strip._row_info["Major Vulnerability"]["uptime_pct"], 92)
+
+    def test_the_time_that_does_not_count_is_faded_on_the_boss_rows_alone(self):
+        self._boss_strip()
+        image = self.strip.grab().toImage()
+
+        def pixel(effect, ms):
+            rect = self.strip._row_rect(self.strip._rows.index(effect))
+            return image.pixelColor(int(self.strip._x_for_ms(ms)), int(rect.center().y()))
+
+        for effect in ("Breach", "Major Vulnerability"):
+            color = self.strip.row_color(effect)
+            self.assertEqual(pixel(effect, 15_000), color, effect)
+            self.assertEqual(pixel(effect, 57_000), color, effect)
+            # The bar is there while the boss was away, in a paler shade
+            self.assertNotEqual(pixel(effect, 23_000), color, effect)
+            self.assertNotEqual(pixel(effect, 23_000), pixel("Breach", 35_000), effect)
+        # Where nothing was up, the empty track fades too, but not a group row's
+        self.assertNotEqual(pixel("Breach", 35_000), pixel("Breach", 52_000))
+        self.assertEqual(pixel("Major Force", 35_000), pixel("Major Force", 52_000))
+        force = self.strip._row_rect(0).toRect()
+        faded = image.copy(force)
+        self._boss_strip(window=None)
+        self.assertEqual(faded, self.strip.grab().toImage().copy(force))
+
+    def test_overlapping_bars_fade_to_one_shade(self):
+        """Two casters' copies at once are one bar, as in full colour: laid
+        over each other at an opacity they would read as a second thing."""
+        rows = []
+        for name, kind, peak in (("Breach", "uptime", 1), ("Stacking", "stacks", 3)):
+            rows.append(dict(self.BREACH, name=name, kind=kind, max_stacks=peak, intervals=[
+                {"start_ms": 0, "end_ms": 40_000, "stacks": peak, "source": "@a", "target": "Boss"},
+                {"start_ms": 30_000, "end_ms": 48_000, "stacks": peak, "source": "@b", "target": "Boss"}]))
+        self._boss_strip(*rows)
+        image = self.strip.grab().toImage()
+        for name in ("Breach", "Stacking"):
+            y = int(self.strip._row_rect(self.strip._rows.index(name)).center().y())
+            shades = {image.pixel(int(self.strip._x_for_ms(ms)), y) for ms in (25_000, 35_000, 45_000)}
+            self.assertEqual(len(shades), 1, name)
+
+    def test_hovering_the_faded_time_says_why_it_does_not_count(self):
+        self._boss_strip()
+        why = "The group was not hitting the boss here, so this time does not count"
+        up, nothing_up = self._hover("Breach", 23_000), self._hover("Breach", 35_000)
+        self.assertIn("@tank → Boss", up)
+        self.assertIn(why, up)
+        self.assertIn("<b>Breach</b> (boss) @ 3", nothing_up)
+        self.assertIn(why, nothing_up)
+        self.assertNotIn(why, self._hover("Breach", 10_000))
+        self.assertNotIn(why, self._hover("Major Force", 25_000))
+        self.assertNotIn(why, self._hover("Breach", 52_000))  # counted, and not up
+        # The track's right edge is the fight's last moment
+        self.assertEqual([self.strip._faded(self.strip._row_info["Breach"], ms) for ms in (60_000, 50_000, 49_999)],
+                         [False, False, True])
+
+    def test_a_boss_rows_summary_gives_both_figures(self):
+        self._boss_strip()
+        html = self.strip.summary_html("Breach")
+        self.assertIn("Up 83% of the 30s the group was hitting the boss", html)
+        self.assertIn("58% of the whole 1m; the faded time does not count", html)
+        # The casters' shares are of the same time, and everyone who cast it is there
+        self.assertIn("<td>@tank</td><td align=right>&nbsp;83%</td>", html)
+        self.assertIn("<td>@dd</td><td align=right>&nbsp;0%</td>", html)
+        self.assertIn("Up 33% of 1m on any unit", self.strip.summary_html("Major Force"))
+        # A boss hit from the pull to the end: the two are one
+        self._boss_strip(dict(self.BREACH, fight_pct=83.3), window=[[0, 60_000]])
+        self.assertIn("Up 58% of 1m on any unit", self.strip.summary_html("Breach"))
+        # However little is left out, the row's label leaves it out too
+        self._boss_strip(window=[[900, 60_000]])
+        html = self.strip.summary_html("Breach")
+        self.assertIn("the group was hitting the boss", html)
+        self.assertIn("58% of the whole 1m; the faded time does not count", html)
+
+    def test_a_stacking_bar_is_as_high_as_its_count_over_the_whole_fights_peak(self):
+        """The item's own peak is that of the time that counts (issue #422):
+        5 stacks while the boss was away stand higher than the 3 before."""
+        from PySide6.QtCore import QRectF
+        stacks = dict(self.BREACH, name="Stacking", kind="stacks", text="Stacking:3.0/3", max_stacks=3, intervals=[
+            {"start_ms": 0, "end_ms": 20_000, "stacks": 3, "source": "@a", "target": "Boss"},
+            {"start_ms": 20_000, "end_ms": 45_000, "stacks": 5, "source": "@a", "target": "Boss"}])
+        away = dict(stacks, name="Away", text="Away:0", max_stacks=0, intervals=stacks["intervals"][1:])
+        self._boss_strip(stacks, away)
+        rect, info = QRectF(0, 0, 100, 10), self.strip._row_info
+        self.assertEqual([bar.height() for bar, _pack in self.strip._bars(rect, "Stacking", info["Stacking"])], [6, 10])
+        self.assertEqual([bar.height() for bar, _pack in self.strip._bars(rect, "Away", info["Away"])], [10])
+        # Its summary still has the columns of a stacking rule
+        self.assertIn("at peak", self.strip.summary_html("Away"))
+
+    # The boss rule measured for each boss: one held all the time it was hit,
+    # the other never
+    TAUNT = {"name": "Taunt", "kind": "each", "scope": "boss", "units": "boss", "text": "Taunt:50%",
+             "uptime_pct": 50.0, "fight_pct": 48.0, "max_stacks": 1, "seen": True, "expected": True,
+             "shown": True, "intervals": [
+                 {"start_ms": 0, "end_ms": 60_000, "stacks": 1, "source": "@tank", "target": "Boss"}]}
+
+    def test_the_built_in_taunt_row_has_the_rules_figure_for_each_boss(self):
+        """Issue #422: the row and the copied text say the same."""
+        timeline = _sample_timeline()
+        timeline["effects"]["Taunt"] = self.TAUNT["intervals"]
+        self.strip.set_timeline(timeline, [self.TAUNT], window=self.WINDOW)
+        self.assertEqual(self.strip._row_info["Taunt"]["uptime_pct"], 50)
+        self.assertEqual(self.strip._rows.count("Taunt"), 1)
+        # 87.46 is stored to the tenth, and the text was made before that
+        self.strip.set_timeline(timeline, [dict(self.TAUNT, text="Taunt:87%", uptime_pct=87.5)], window=self.WINDOW)
+        self.assertEqual(self.strip._row_info["Taunt"]["uptime_pct"], 87)
+        # A rule over any boss, none, or a fight from before: the row's own
+        for tracked in ([dict(self.TAUNT, kind="uptime")], [], None,
+                        [{k: v for k, v in self.TAUNT.items() if k != "fight_pct"}]):
+            self.strip.set_timeline(timeline, tracked, window=self.WINDOW)
+            self.assertEqual(self.strip._row_info["Taunt"]["uptime_pct"], 100)
+
+    def test_the_summary_of_a_row_measured_for_each_boss_says_what_its_figure_is(self):
+        timeline = _sample_timeline()
+        timeline["effects"]["Taunt"] = self.TAUNT["intervals"]
+        renamed = dict(self.TAUNT, name="Held", text="Held:50%")
+        self.strip.set_timeline(timeline, [self.TAUNT, renamed], window=self.WINDOW)
+        for row in ("Taunt", "Held"):
+            html = self.strip.summary_html(row)
+            self.assertIn("Each boss over the time the group was hitting it, added up: 50%", html)
+            self.assertIn("On any boss, as in the tables below: 100% of the 30s the group was hitting one", html)
+            self.assertIn("100% of the whole 1m; the faded time does not count", html)
+        # The bosses' times together are the whole fight
+        self.strip.set_timeline(timeline, [self.TAUNT], window=[[0, 60_000]])
+        html = self.strip.summary_html("Taunt")
+        self.assertIn("added up: 50%", html)
+        self.assertIn("On any boss, as in the tables below: 100% of 1m", html)
+        # One boss: the figure is the same either way, and said once. The
+        # second in which the boss dies can make a point between them
+        for pct in (100.0, 99.0):
+            self.strip.set_timeline(timeline, [dict(self.TAUNT, text=f"Taunt:{pct:.0f}%", uptime_pct=pct)],
+                                    window=self.WINDOW)
+            html = self.strip.summary_html("Taunt")
+            self.assertIn(f"<b>Taunt {pct:.0f}%</b> (boss)<br>Up {pct:.0f}% of the 30s the group was hitting the boss<br>",
+                          html)
+            self.assertNotIn("added up", html)
+
+    def test_an_effect_up_only_while_the_boss_was_away_is_not_missing(self):
+        away = dict(self.BREACH, text="Breach:0%", uptime_pct=0.0, fight_pct=8.3,
+                    intervals=self.BREACH["intervals"][1:2])
+        self._boss_strip(away)
+        self.assertFalse(self.strip._row_info["Breach"]["missing"])
+        self._boss_strip(dict(away, fight_pct=0.2))
+        self.assertTrue(self.strip._row_info["Breach"]["missing"])
+
     def test_missing_color_follows_the_palette(self):
         """Dark red on a light pane, a lighter red on a dark one."""
         from PySide6.QtGui import QColor
