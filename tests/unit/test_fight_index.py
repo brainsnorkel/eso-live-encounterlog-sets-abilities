@@ -181,7 +181,8 @@ class TestComparison(unittest.TestCase):
     def test_legacy_twin_history_merges_once_without_rewriting_the_file(self):
         for offset, zone, members, title in (
                 (0, "1478", ("Count Ryelaz", "Zilyesset"), "Count Ryelaz and Zilyesset"),
-                (1000, "725", ("Vashai", "S'Kinrai"), "Vashai and S'kinrai")):
+                (1000, "725", ("Vashai", "S'Kinrai"), "Vashai and S'kinrai"),
+                (2000, "1548", ("Jynorah", "Skorkhif"), "Jynorah and Skorkhif")):
             with self.subTest(zone=zone):
                 first = _twin_entry(offset + 100, members[0], zone, boss_dps=400_000)
                 second = _twin_entry(offset + 200, members[1], zone, boss_dps=500_000)
