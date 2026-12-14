@@ -1667,8 +1667,10 @@ class TestLinkGlyphs(FightViewTestCase):
         for bad in ('glyph:graph?color=blue&px=13', 'glyph:graph?px=13',
                     'glyph:graph?color=1a73e8&px=x', 'glyph:graph?color=1a73e8',
                     'glyph:sparkle?color=1a73e8&px=13'):
+            # No glyph: the blank every address gets that finds nothing
+            # (gui.plain_text)
             served = view.loadResource(QTextDocument.ImageResource, QUrl(bad))
-            self.assertFalse(isinstance(served, QImage) and not served.isNull(), bad)
+            self.assertEqual((served.width(), served.height()), (1, 1), bad)
         entry = _entry_with_bars()
         entry.group_dps = 1000.0
         view.resize(520, 120)

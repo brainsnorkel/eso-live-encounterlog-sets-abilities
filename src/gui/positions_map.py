@@ -68,6 +68,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPalette, QPen, QPolygonF
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 import map_outlines
+from gui.plain_text import plain_tip
 from gui.positions_canvas import colors, is_dark
 
 # The settings' key of Show's Map, named Map outline in 0.62.0
@@ -168,7 +169,7 @@ class SmallMap(QWidget):
         words = describe(name) if place is not None else ""
         if words != self.accessibleDescription():
             self.setAccessibleDescription(words)
-            self.setToolTip(words)
+            self.setToolTip(plain_tip(words))
         if place is not self._place:
             self._place = place
             self.update()

@@ -72,6 +72,7 @@ is in the chart's description for a screen reader, after its lines.
 
 import math
 from contextlib import contextmanager
+from html import escape
 from typing import Dict, List, Optional, Tuple
 
 from PySide6.QtCore import QEvent, QItemSelectionModel, QPointF, QRectF, QSize, Qt, Signal
@@ -87,6 +88,7 @@ from damage_stats import running_dps, smoothed_dps
 from event_rows import clock
 from gui.fight_render import _fmt_dps, _fmt_duration, _join
 from gui.name_mask import NO_MASK
+from gui.plain_text import plain_tip
 from gui.text_size import scaled_px
 from gui.timeline_strip import _fmt_tick, _tick_step_ms
 
@@ -491,7 +493,7 @@ class DpsGraph(QWidget):
                 continue
             color = (curve.color or QColor(text)).name()
             rows.append(f"<span style='color:{color}'>&#9644;</span> "
-                        f"<b>{_fmt_dps(value)}</b> {curve.name}")
+                        f"<b>{_fmt_dps(value)}</b> {escape(curve.name, quote=False)}")
         if not rows:
             return ""
         return f"<b>{_fmt_tick(second * 1000)}</b><br>" + "<br>".join(rows)
@@ -629,6 +631,7 @@ class DpsGraphPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 4, 0, 0)
         self.header = QLabel("")
+        self.header.setTextFormat(Qt.PlainText)  # a boss's and a zone's name (gui.plain_text)
         self.header.setWordWrap(True)
         layout.addWidget(self.header)
         middle = QHBoxLayout()
@@ -779,7 +782,7 @@ class DpsGraphPanel(QWidget):
                                    self._legend_label(name, p.get("boss_dps"), p.get("dps"),
                                                       boss_fight))
             # Elided in a narrow legend, whole in the hover
-            item.setToolTip(item.text())
+            item.setToolTip(plain_tip(item.text()))
             item.setData(Qt.UserRole, unit_id)
             item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
             default = rank < MAX_HUES
