@@ -13,6 +13,7 @@ logs, a third of a Hel Ra Citadel boss fight's damage in one).
 
 import unittest
 
+from effect_rules import EffectTracker, parse_rules
 from esolog_tail import EnemyInfo
 from tests.unit.test_hits_before_line import (
     BOSS_HITS,
@@ -233,6 +234,27 @@ class TestWhatStays(unittest.TestCase):
         for slot in ('duration_s', 'timestamp', 'tracked', 'buff_summary', 'opener',
                      'player_names', 'time_dead'):
             self.assertEqual(getattr(entry, slot), getattr(baseline, slot), slot)
+
+    def test_the_boss_debuffs_keep_the_time_the_fight_had(self):
+        """A hit half a second after END_COMBAT falls in the fight's last log
+        second. It is no hit of the fight's time, or the Pen and crit tab
+        alone would read Major Breach over more of it (issue #422)."""
+        breach = [f"{ts},EFFECT_CHANGED,{change},1,700,61743,{_player(2)},{boss()}"
+                  for ts, change in ((28500, 'GAINED'), (39500, 'FADED'))]
+        lines = [*TRASH_FIGHT, *fight(28000, 41400, BOSS_HITS[0], breach[0], BOSS_HITS[1], breach[1])]
+        lines = sorted(lines, key=lambda line: int(line.split(',', 1)[0]))
+        later = [hit(41900, 2, 40000, boss(630000)), regen(50000)]
+        fights = []
+        for feed in (lines, lines + later):
+            engine = Engine()
+            engine.analyzer.effect_tracker = EffectTracker(parse_rules('Major Breach = 61743 on boss')[0])
+            fights.append(engine.feed(feed).fights[1])
+        plain, entry = fights
+        self.assertEqual(group_damage(entry), group_damage(plain) + 40000)
+        for fought in fights:
+            [tracked], [debuff] = fought.tracked, fought.pen_crit['debuffs']
+            self.assertEqual((tracked['uptime_pct'], debuff['uptime_pct']), (100.0, 100))
+            self.assertEqual(fought.boss_hit_window, [[1000, 2000], [10000, 11000]])
 
     def test_the_build_again_changes_nothing_else(self):
         """Built again at the next fight's line, the fight leaves the

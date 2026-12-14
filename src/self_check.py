@@ -121,6 +121,18 @@ def _map_outlines() -> str:
     return _counted(points, "points on the walls of Dreadsail Reef's first boss")
 
 
+def _map_shades() -> str:
+    """The grey pictures of the game's maps (issue #438), each looked at for
+    a WebP's first bytes, as the instances' art is for a JPEG's."""
+    pictures = sorted(map_outlines.shades_dir().glob("*/*.webp"))
+    for picture in pictures:
+        with open(picture, "rb") as handle:
+            head = handle.read(12)
+        if head[:4] != b"RIFF" or head[8:] != b"WEBP":
+            raise ValueError(f"{picture.name} is not a WebP picture")
+    return _counted(pictures, "maps in grey")
+
+
 def _data_version() -> str:
     """The game version the bundled data was stamped with."""
     version = data_staleness.bundle_version().get("game_version")
@@ -152,6 +164,7 @@ TABLES = (
                                                       "weapons and shields")),
     ("data/buffs/food_drink.json", lambda: _counted(player_build.food_table(), "food and drink buffs")),
     ("data/maps/outlines.json", _map_outlines),
+    ("data/maps/shades", _map_shades),
     ("data/skills/ability_targets.json", _target_kinds),
     ("data/skills/class_passives.json", lambda: _counted(eso_sets.class_passive_table(), "passives")),
     ("data/skills/weapon_skill_lines.json", lambda: _counted(build_issues._bundled_weapon_skills(),

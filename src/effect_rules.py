@@ -28,6 +28,8 @@ the fight ends is measured to its death. The difference is not academic:
 in 95 boss fights of twelve 2026 logs, the taunt's union to the fight's
 end differed from its per-boss mean in 39, reading lower by up to 83
 points where a boss died early and the fight ran on against its adds.
+In a fight with a boss, a ``boss`` rule takes all three over the time the
+group was hitting it ("The time that counts on a boss", below).
 
 The uptime line's six group buffs (Major Courage, Major Force, Major
 Slayer, Powerful Assault, Lucent Echoes, Pearlescent Ward) and the taunt
@@ -61,6 +63,62 @@ any a tracked effect was applied to). In those fights Off-Balance reached up to
 rule reads the boss alone (its effect was on the adds too in about half
 the boss fights, almost never on the adds alone).
 
+The time that counts on a boss (issue #422): a boss is away, shielded or out
+of reach for part of many fights, and over the whole fight that time counted
+against every debuff on it. So a ``boss`` rule is measured over the time the
+group was hitting a boss (boss_hit_window): the log seconds with the group's
+damage on any boss of the fight, pauses of up to HIT_GAP_S bridged, the time
+before the first hit and after the last left out. An ``each`` rule takes each
+boss over the time that boss was hit (_hit_ranges) and adds the bosses up, so
+each weighs by that time and one nobody hit not at all. It is the window the
+Armour row had already (pen_crit), so the two agree. The item says the share of
+the whole fight beside it (``fight_pct``), and its intervals and ``seen`` are
+still the whole fight's: the strip fades what does not count and hides nothing.
+Group rules keep the whole fight, since their buffs also keep the group alive
+and raise what it does to the adds, and so does a fight without a boss or
+without a hit on one.
+
+It was judged by the share of the group's damage to the boss that was dealt
+with the debuff up, which is what the debuff was worth. The survey
+(2026-12-14) took the veteran boss fights of 30 s or more in the split logs of
+2026, 1,067 in trials and 448 of four players, Xoryn left out (the damage had
+been counted on the Prisms too, which are adds here). For the trial fights in
+which at least 5% of that damage was dealt under the debuff, the mean of each
+figure and, in brackets, its mean distance from the share of damage::
+
+    Veteran trials   damage   whole fight     time hit
+    Major Breach       92.0   75.7 (18.5)   85.7  (9.0)
+    Alkosh             77.9   43.5 (35.1)   64.5 (14.3)
+    Minor Brittle      64.7   50.3 (18.6)   59.4 (10.5)
+    Major Brittle      71.9   51.7 (23.8)   65.6 (10.4)
+    Off-Balance        31.1   23.1 (10.7)   28.0  (7.0)
+    Taunt              91.7   73.0 (19.2)   86.4  (6.0)
+
+In the four-player fights Major Breach's distance falls from 23.0 to 10.1 and
+the taunt's from 17.2 to 7.4. The time left out is 9% of a trial fight in the
+median and 15% of a four-player one, and 10% or more in about half of either
+(48% and 60%). In the trials the taunt was up for 25% of it on average and for
+88% of the rest: mostly time in which the boss could not be reached. Major
+Breach reads over 10 points higher in 305 of 1,051 trial fights and over 10
+lower in 3. The length of the pause hardly matters: Major Breach's distance is
+8.3 with none bridged and 8.6 to 9.5 at 1 to 10 s, so it is the Armour row's
+5 s. Leaving out only the time before the first hit and after the last is not
+enough (14.2). The share of damage itself was not taken for the row: it cannot
+be seen on the strip, where a bar's length is time, and it stands on the Pen
+and crit tab for each player.
+
+The bosses of an ``each`` rule weighed alike until then. But Cloudrest puts up
+a Z'Maja for the first 11 s who is hit for about one and cannot be taunted,
+and her zero made the taunt read 48% where the tank held the Z'Maja of the
+fight for 97%. Weighed alike, the taunt's row in the table is 85.3 (6.8), and
+over the 48 fights of a minute or more with Z'Maja it reads 67%, not 89%.
+
+A boss hit only briefly keeps its short time, and does not fall back on the
+fight. Of 2,718 fights in which a boss was hit, 42 had 5 s or less of it, 39 of
+them fights of under 22 s in which the boss came late or was soon gone. Over
+the whole fight Major Breach would read lower in 24 of the 42 and higher in
+none, the taunt lower in 8 and higher in 2, by 3 points.
+
 Dead units: the game does not always write FADED for an effect on a unit
 that dies or is removed. 124 of the 376 fights ended with a span still
 open on a dead or removed mob, and such a span runs into every later fight
@@ -77,7 +135,7 @@ any caster's line moved or ended, let the first copy's FADED end the
 effect while the other copy was still up: a debuff from two casters at
 0-4 s and 2-10 s read 40% of the 10 s where it was up throughout. Each
 caster's copy is a span of its own now, and every measurement takes the
-union (_measure, _unit_shares). The rules are copy_change's, each from
+union (_measure, _mean_share). The rules are copy_change's, each from
 what the logs show:
 - A FADED ends its caster's copy, which is what 76,663 of the log's
   77,715 did. 938 came with nothing open. 114 named a caster with no copy
@@ -199,7 +257,7 @@ Seen or expected (issue #13): an item is shown, as a row of the timeline
 strip and in the copied text, when its effect was on a unit in scope
 during the fight, or when its rule is ``expected`` in the fight's group
 size: ``solo`` (one player), ``small`` (two to four) or ``large`` (five or
-more), counted from the players the engine lists for the fight;
+more), counted from the players who were at the fight (presence.py);
 ``expected`` alone, or ``all``, is every size. An expected rule whose
 effect never came reads 0% on an empty row, so a missing Major Courage in
 a trial stands out; a rule that is neither seen nor expected is left off.
@@ -348,7 +406,7 @@ of 1.5 to 2.9 with a peak of 3 in every fight.
 
 import re
 from dataclasses import dataclass
-from typing import Callable, Dict, FrozenSet, List, Optional, Tuple
+from typing import Callable, Dict, FrozenSet, Iterable, List, Optional, Tuple
 
 
 class Interval:
@@ -417,6 +475,9 @@ KINDS = ("uptime", "stacks", "each", "dots")
 # four, five or more; ``all`` is the three
 SIZES = ("solo", "small", "large")
 DOTS_CAP = 5  # Touch of Z'en's bonus stops at five damage-over-time effects
+# Seconds between two hits of the group on a boss that still count as hitting
+# it (hit_window)
+HIT_GAP_S = 5
 
 # Unit kinds the engine reports for an effect's target, per scope. A boss
 # rule keeps its spans on the other hostiles too: they are what it measures
@@ -515,15 +576,16 @@ EXAMPLE_RULES = [
      "Uptime of the Pearlescent Ward set's buff on anyone in the group",
      "Pearlescent Ward = 172621 on group expected large"),
     ("Taunt on the boss",
-     "How long each boss had a taunt on it, averaged over the bosses, a boss "
-     "killed early measured to its death; the pack's mobs when there is no boss",
+     "How much of the time the group was hitting each boss it had a taunt on it, "
+     "the longer-hit bosses counting for more; the pack's mobs when there is no boss",
      "Taunt = 38254 on boss each expected small large"),
     ("Major Breach on the boss",
-     ("Share of the fight Major Breach was on the boss, from any skill or set that applies "
-      "it; in a group of two or more, a 0% row in red when nobody applied it"),
+     ("How much of the time the group was hitting the boss it had Major Breach, from any skill "
+      "or set that applies it; in a group of two or more, a 0% row in red when nobody applied it"),
      " ".join(MAJOR_BREACH_RULE.split())),
     ("Off-Balance on the boss",
-     "Share of the fight the boss was off balance, under any of the skills that cause it",
+     "How much of the time the group was hitting the boss it was off balance, under any of the "
+     "skills that cause it",
      "Off-Balance = 45902 62988 39077 34733 20806 130139 130145 130129 125750 62968 25256 34737 23808 137257 45834 137312 131562 on boss"),
     ("Touch of Z'en stacks on the boss",
      "Mean and peak stacks of Z'en's Redress's debuff while it was up: the wearer's "
@@ -549,10 +611,11 @@ EXAMPLE_RULES = [
      "Uptime of the Roar of Alkosh set's debuff",
      "Alkosh = 76667 on boss"),
     ("Minor Breach on the boss",
-     "Share of the fight Minor Breach was on the boss, from any skill or set that applies it",
+     "How much of the time the group was hitting the boss it had Minor Breach, from any skill or "
+     "set that applies it",
      "Minor Breach = 61742 190180 148803 185910 230694 146908 120019 on boss"),
     ("Off-Balance immunity on the boss",
-     "How much of the fight the boss could not be put off balance",
+     "How much of the time the group was hitting the boss it could not be put off balance",
      "OB immunity = 134599 on boss"),
     ("Major Vulnerability on the boss",
      "Uptime under the ids the game uses for it",
@@ -1332,7 +1395,8 @@ class EffectTracker:
 
     def snapshot(self, fight_start_ms: int, fight_end_ms: int,
                  name_of: Optional[Callable[[str], str]] = None,
-                 units: Optional[Dict[str, tuple]] = None) -> List[dict]:
+                 units: Optional[Dict[str, tuple]] = None,
+                 hits: Optional[Dict[str, Dict[int, int]]] = None) -> List[dict]:
         """One entry per rule for the fight window: name, scope, kind, what
         it was measured on ('units': the scope, or 'mobs' for a hostile
         rule in a fight without a boss), the uptime percentage, the mean
@@ -1349,6 +1413,15 @@ class EffectTracker:
         over. Without it (the tracker alone) the spans tell: a span on a
         boss means a boss fight, and a unit is measured from the fight's
         start to its death as forget_unit reported it, or the fight's end.
+
+        *hits* is the group's damage per log second on each unit, which the
+        engine keeps beside them: in a fight with a boss, a ``boss`` rule's
+        figures are over the time the group was hitting a boss alone
+        (boss_hit_window, issue #422), an ``each`` rule's over the time it
+        was hitting each, and 'fight_pct' is the uptime over the whole
+        fight. An item without that key was measured over the fight: any
+        other rule, and any in a fight in which no boss was hit. 'seen' and
+        the intervals are the whole fight's either way.
         """
         out: List[dict] = []
         if fight_end_ms <= fight_start_ms:
@@ -1367,6 +1440,11 @@ class EffectTracker:
             pack = set()
             size = None
         pack |= {uid for uid, kind in hostiles_seen if kind == "enemy"}
+        # The time that counts for a boss rule, in log ms; none without hits
+        hits = hits or {}
+        counted = [(fight_start_ms + s, fight_start_ms + e)
+                   for s, e in boss_hit_window(units or {}, hits, fight_start_ms, fight_end_ms)]
+        counted_ms = sum(e - s for s, e in counted)
         for index, rule in enumerate(self.rules):
             spans = windows[index]
             measured = rule.scope
@@ -1380,12 +1458,17 @@ class EffectTracker:
             if rule.kind == "dots":
                 spans = self._dot_counts(rule, spans, fight_end_ms)
             up_ms, mean_stacks, peak = _measure(spans)
-            if rule.kind == "each":
-                shares = _unit_shares(spans, self._unit_windows(
-                    rule.scope, measured, spans, units, fight_start_ms, fight_end_ms))
-                uptime_pct = 100.0 * sum(shares) / len(shares) if shares else 0.0
-            else:
-                uptime_pct = 100.0 * up_ms / duration
+            alive = (self._unit_windows(rule.scope, measured, spans, units, fight_start_ms, fight_end_ms)
+                     if rule.kind == "each" else {})
+            uptime_pct = (_mean_share(spans, {uid: [window] for uid, window in alive.items()})
+                          if rule.kind == "each" else 100.0 * up_ms / duration)
+            fight_pct = None
+            if measured == "boss" and counted:
+                fight_pct = uptime_pct
+                up_ms, mean_stacks, peak = _measure(clip_spans(spans, counted))
+                uptime_pct = (_counted_share(spans, {uid: _hit_ranges(window, hits.get(uid))
+                                                     for uid, window in alive.items()})
+                              if rule.kind == "each" else 100.0 * up_ms / counted_ms)
             if rule.kind in ("stacks", "dots"):
                 text = f"{rule.name}:{mean_stacks:.1f}/{peak}" if up_ms else f"{rule.name}:0"
             else:
@@ -1413,6 +1496,8 @@ class EffectTracker:
                                        (name_of(source) if name_of else source) if source else "")
                               for s, e, stacks, target, _kind, source in spans],
             })
+            if fight_pct is not None:
+                out[-1]["fight_pct"] = round(fight_pct, 1)
         return out
 
     def _unit_windows(self, scope: str, measured: str, spans, units,
@@ -1533,12 +1618,70 @@ def _union_ms(pairs) -> int:
     return total
 
 
-def _unit_shares(spans, windows: Dict[str, Tuple[int, int]]) -> List[float]:
-    """For an ``each`` rule: each unit's share of its own window the effect
-    was on it."""
-    shares = []
-    for unit_id, (start, end) in windows.items():
-        own = [(max(s, start), min(e, end)) for s, e, _n, target, _k, _src in spans
-               if target == unit_id and e > start and s < end]
-        shares.append(_union_ms(own) / (end - start))
-    return shares
+def _unit_times(spans, windows: Dict[str, list]) -> List[Tuple[int, int]]:
+    """For an ``each`` rule: per unit, how many ms the effect was on it in
+    the (start, end) ranges it has in *windows*, and how long those are."""
+    return [(_union_ms(clip_spans([(s, e) for s, e, _n, target, _k, _src in spans if target == unit_id], ranges)),
+             sum(end - start for start, end in ranges)) for unit_id, ranges in windows.items()]
+
+
+def _mean_share(spans, windows: Dict[str, list]) -> float:
+    """The mean over the units of the percentage of its own time that the
+    effect was on it, every unit alike."""
+    shares = [up_ms / total_ms for up_ms, total_ms in _unit_times(spans, windows)]
+    return 100.0 * sum(shares) / len(shares) if shares else 0.0
+
+
+def _counted_share(spans, windows: Dict[str, list]) -> float:
+    """The units' times added up, so each weighs by how long its own is:
+    the bosses', over the time the group was hitting each."""
+    times = _unit_times(spans, windows)
+    total_ms = sum(total for _up, total in times)
+    return 100.0 * sum(up for up, _total in times) / total_ms if total_ms else 0.0
+
+
+def _hit_ranges(window: Tuple[int, int], hits: Optional[Dict[int, int]]) -> list:
+    """The part of a boss's time in the fight, *window* in log ms, that
+    the group was hitting it (hit_window)."""
+    start, end = window
+    seconds = [second for second, damage in (hits or {}).items() if damage > 0]
+    return [(start + s, start + e) for s, e in hit_window(start, end, seconds)]
+
+
+def hit_window(start_ms: int, end_ms: int, hit_seconds: Iterable[int],
+               gap_s: int = HIT_GAP_S) -> List[List[int]]:
+    """The time the group was hitting something, as ranges [start_ms,
+    end_ms] counted from *start_ms*: the log seconds with a hit, a gap of at
+    most *gap_s* seconds between two bridged, a longer one and the time
+    before the first hit and after the last left out; clipped to *start_ms*
+    and *end_ms*. A boss rule's uptime and the Armour row (pen_crit) are
+    measured over it."""
+    ranges: List[List[int]] = []
+    for second in sorted(set(hit_seconds)):
+        s = max(start_ms, second * 1000) - start_ms
+        e = min(end_ms, second * 1000 + 1000) - start_ms
+        if e <= s:
+            continue
+        if ranges and s - ranges[-1][1] <= gap_s * 1000:
+            ranges[-1][1] = e
+        else:
+            ranges.append([s, e])
+    return ranges
+
+
+def boss_hit_window(units: Dict[str, tuple], hits: Dict[str, Dict[int, int]],
+                    start_ms: int, end_ms: int) -> List[List[int]]:
+    """The time the group was hitting any boss of the fight (hit_window):
+    *units* the engine's fight units, unit id -> (kind, ...), and *hits* the
+    group's damage per log second on each. [] in a fight without a boss, or
+    in which none was hit."""
+    return hit_window(start_ms, end_ms, (
+        second for unit_id, info in units.items() if info[0] == "boss"
+        for second, damage in (hits.get(unit_id) or {}).items() if damage > 0))
+
+
+def clip_spans(spans, window) -> List[tuple]:
+    """The parts of *spans*, (start, end, ...) each, that lie in the ranges
+    of *window*, with whatever else a span carries."""
+    return [(max(span[0], start), min(span[1], end), *span[2:]) for span in spans
+            for start, end in window if span[1] > start and span[0] < end]

@@ -50,7 +50,9 @@ its mark, where its trail ends, with a bar of the trail's colour, and its
 row's picture in the table has it. That matters for the default set: as
 lines on the canvas three of its hues are under 3:1 in the light theme
 (amber 2.2, pink 2.7, teal 2.8 on white) and one in the dark (green 2.8),
-as they are on the graph; the colour-blind set's are all 3:1 or more.
+as they are on the graph; the colour-blind set's are all 3:1 or more. A
+trail keeps that on a grey map, where it lies on an edge of the bare
+surface (positions_canvas.EDGE_PX).
 
 It holds no Qt object but the colours it hands out, and no reference to
 the window.

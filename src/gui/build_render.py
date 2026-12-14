@@ -119,8 +119,9 @@ PEN_CRIT_NOTE = ("After LunaCairu's PenCrit Calc sheet and the Hyperioxes calcul
                  "the log cannot show, chosen in Settings. Effective figures weigh each second's "
                  "buffs and debuffs by this player's damage that second, as Combat Metrics weighs each hit; a "
                  "two-bar total reads front / back, and the effective figure uses the front bar. "
-                 "An uptime is of the whole fight; the share of damage beside it is how much of this "
-                 "player's damage landed while the effect was up.")
+                 "A buff's uptime is of the whole fight, a debuff's of the time the group was hitting "
+                 "the boss (of the whole fight when there was none); the share of damage beside it is "
+                 "how much of this player's damage landed while the effect was up.")
 # Type: an armor piece's weight, a weapon's or shield's kind
 COLUMNS = (("Slot", 9, "left"), ("Type", 12, "left"), ("Set", 23, "left"),
            ("Pcs", 5, "center"), ("Quality", 13, "left"), ("Trait", 11, "left"),
@@ -748,9 +749,10 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
 
     *bars* has each section's bar against the cap (gui.cap_bar.cap_bars,
     issue #367), drawn under the section's head. Each buff and debuff says
-    both how long it was up, over the whole fight, and how much of this
-    player's damage landed under it, since the bar is as long as the second
-    makes it and the two can be far apart (pen_crit._source_average)."""
+    both how long it was up (a buff over the whole fight, a debuff on the
+    boss over the time the group was hitting it, issue #422) and how much of
+    this player's damage landed under it, since the bar is as long as the
+    second makes it and the two can be far apart (pen_crit._source_average)."""
     data = p.get("pen_crit") or {}
     group = getattr(entry, "pen_crit", None) or {}
     if not data and not group:
@@ -861,6 +863,11 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
     def at_full_uptime(own, stat):
         return sum(x[stat] for x in own if x.get("uptime_pct"))
 
+    def debuffs_at_full_uptime(own, stat):
+        # Every one seen on the target, one that was up only while the group
+        # was not hitting the boss, and so reads 0%, included (issue #422)
+        return sum(x[stat] for x in own)
+
     # Penetration
     pen_body = [own_cells(row, "pen") for row in rows if row.get("pen") is not None]
     if per_status and eff_pen.get("damage"):
@@ -874,7 +881,7 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
     if pen_debuffs:
         pen_body.append(group_header(f"Group {on_text}".strip()))
         pen_body.extend(group_row(d, "pen", False) for d in pen_debuffs)
-    full_pen = static_pen[0] + at_full_uptime(pen_buffs, "pen") + at_full_uptime(pen_debuffs, "pen")
+    full_pen = static_pen[0] + at_full_uptime(pen_buffs, "pen") + debuffs_at_full_uptime(pen_debuffs, "pen")
     pen_totals = [f"Own {_pair_text(static_pen)}"]
     if pen_buffs or pen_debuffs:
         gap = full_pen - cap
@@ -911,7 +918,7 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
         crit_body.append(group_header(f"Group {on_text}".strip()))
         crit_body.extend(group_row(d, "crit", True) for d in crit_debuffs)
     own_crit = [CRIT_BASE + v for v in static_crit]
-    full_crit = own_crit[0] + at_full_uptime(crit_buffs, "crit") + at_full_uptime(crit_debuffs, "crit")
+    full_crit = own_crit[0] + at_full_uptime(crit_buffs, "crit") + debuffs_at_full_uptime(crit_debuffs, "crit")
     crit_totals = [f"Base and own {_pair_text(own_crit, True)}"]  # the bar's Own is without the base
     if crit_buffs or crit_debuffs:
         gap = full_crit - crit_cap

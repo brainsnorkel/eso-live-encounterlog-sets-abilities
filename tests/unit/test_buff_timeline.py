@@ -29,6 +29,23 @@ class TestRecorder(unittest.TestCase):
                                   'source': '@caster', 'target': '@receiver'}])
         self.assertEqual(snap['duration_ms'], 60_000)
 
+    def test_the_rows_on_the_boss_leave_the_adds_out(self):
+        """Issue #422: in a fight with a boss, a taunt or Major Vulnerability
+        on an add is not on the row that says 'boss'; a buff is untouched."""
+        for ability in ('38254', '106754'):  # Taunt, Major Vulnerability
+            self.rec.record('GAINED', ability, '1', '70', 10_000, 'boss')
+            self.rec.record('FADED', ability, '1', '70', 20_000, 'boss')
+            self.rec.record('GAINED', ability, '1', '80', 15_000, 'enemy')
+        self.rec.record('GAINED', '61747', '1', '2', 10_000, 'group')  # Major Force
+        every = self.rec.snapshot_fight(0, 60_000, _names)['effects']
+        bosses = self.rec.snapshot_fight(0, 60_000, _names, bosses={'70', '71'})['effects']
+        for effect in ('Taunt', 'Major Vulnerability'):
+            self.assertEqual([r['target'] for r in every[effect]], ['Test Boss', 'unit 80'])
+            self.assertEqual([r['target'] for r in bosses[effect]], ['Test Boss'])
+        self.assertEqual(bosses['Major Force'], every['Major Force'])
+        # On the adds alone: no row, and nothing at all to draw without the buff
+        self.assertNotIn('Taunt', self.rec.snapshot_fight(0, 60_000, _names, bosses={'71'})['effects'])
+
     def test_active_at_fight_end_is_closed(self):
         """Spec scenario: buff active at fight end."""
         self.rec.record('GAINED', '109966', '1', '2', 30_000)  # Major Courage
