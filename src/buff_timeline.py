@@ -48,6 +48,10 @@ A bar of Major Vulnerability can end early in one order no log has shown: the
 shared id's FADED and UPDATED just before the source's FADED, with a source
 the strip does not follow still up. The UPDATED is taken for the source about
 to fade.
+Of 3,114 fights with Major Berserk, the row's label was over 10 points off the
+sources' own time in 961 as 0.53.0 read it, in 390 as 0.54.0 did, and in none
+this way.
+
 The rows on the boss (issue #422): Major Vulnerability and the taunt say 'boss'
 beside their label, but took every unit that had the effect. Of the fights in
 which a boss was hit, an add had the taunt too in 1,733 of 2,286 and Major
@@ -57,10 +61,6 @@ bosses had it for 89% and each of them, as the rule measures it, for 86%;
 Major Vulnerability's read 46% for 43%. So in a fight with a boss the two are
 read on the bosses alone (BOSS_EFFECTS), and a fight in which only adds had
 the effect has no such bars.
-
-Of 3,114 fights with Major Berserk, the row's label was over 10 points off the
-sources' own time in 961 as 0.53.0 read it, in 390 as 0.54.0 did, and in none
-this way.
 """
 
 from collections import defaultdict

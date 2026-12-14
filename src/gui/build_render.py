@@ -863,6 +863,11 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
     def at_full_uptime(own, stat):
         return sum(x[stat] for x in own if x.get("uptime_pct"))
 
+    def debuffs_at_full_uptime(own, stat):
+        # Every one seen on the target, one that was up only while the group
+        # was not hitting the boss, and so reads 0%, included (issue #422)
+        return sum(x[stat] for x in own)
+
     # Penetration
     pen_body = [own_cells(row, "pen") for row in rows if row.get("pen") is not None]
     if per_status and eff_pen.get("damage"):
@@ -876,7 +881,7 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
     if pen_debuffs:
         pen_body.append(group_header(f"Group {on_text}".strip()))
         pen_body.extend(group_row(d, "pen", False) for d in pen_debuffs)
-    full_pen = static_pen[0] + at_full_uptime(pen_buffs, "pen") + at_full_uptime(pen_debuffs, "pen")
+    full_pen = static_pen[0] + at_full_uptime(pen_buffs, "pen") + debuffs_at_full_uptime(pen_debuffs, "pen")
     pen_totals = [f"Own {_pair_text(static_pen)}"]
     if pen_buffs or pen_debuffs:
         gap = full_pen - cap
@@ -913,7 +918,7 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
         crit_body.append(group_header(f"Group {on_text}".strip()))
         crit_body.extend(group_row(d, "crit", True) for d in crit_debuffs)
     own_crit = [CRIT_BASE + v for v in static_crit]
-    full_crit = own_crit[0] + at_full_uptime(crit_buffs, "crit") + at_full_uptime(crit_debuffs, "crit")
+    full_crit = own_crit[0] + at_full_uptime(crit_buffs, "crit") + debuffs_at_full_uptime(crit_debuffs, "crit")
     crit_totals = [f"Base and own {_pair_text(own_crit, True)}"]  # the bar's Own is without the base
     if crit_buffs or crit_debuffs:
         gap = full_crit - crit_cap

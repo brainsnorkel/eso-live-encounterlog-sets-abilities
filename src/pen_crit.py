@@ -819,7 +819,8 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
                  always_on: dict[str, dict[str, str]] | None = None,
                  permanent_debuffs: dict[str, list[str]] | None = None,
                  game_version: str = "",
-                 record_of: Callable[[str], str] | None = None) -> tuple[dict, dict[str, dict]]:
+                 record_of: Callable[[str], str] | None = None,
+                 hit_ms: list[list[int]] | None = None) -> tuple[dict, dict[str, dict]]:
     """The fight's group-provided penetration and critical damage.
 
     *units* is the engine's fight_units(); *group_target_buckets* the group's
@@ -843,7 +844,9 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
     looked up by the id they cast from last: the record's own may have gone
     to a monster. What was on an id they came back on is left out if that id
     goes to a monster in the same fight; none did in 438 logs, where 57
-    players came back on a new one in combat. Returns the entry's dict
+    players came back on a new one in combat. *hit_ms* is the time the group
+    was hitting a boss, the entry's boss_hit_window, read from the buckets
+    when it is not given. Returns the entry's dict
     ('on': 'boss' or 'enemies', 'kind', 'cap' (the target's armour,
     target_armour), 'instanced',
     'dummy', 'debuffs' rows with uptime and casters, each share of the time
@@ -875,8 +878,9 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
     kind = "instanced" if dummy and zone != "solo_dungeon" else (zone or "overland")
     cap = target_armour(kind, bool(bosses))
     # What a debuff's uptime is a share of, as the timeline strip's boss rows
-    counted = [(start_ms + s, start_ms + e)
-               for s, e in boss_hit_window(units, group_target_buckets, start_ms, end_ms)] or [(start_ms, end_ms)]
+    if hit_ms is None:
+        hit_ms = boss_hit_window(units, group_target_buckets, start_ms, end_ms)
+    counted = [(start_ms + s, start_ms + e) for s, e in hit_ms] or [(start_ms, end_ms)]
     counted_ms = sum(e - s for s, e in counted)
 
     def counted_up(spans: Iterable[tuple]) -> int:

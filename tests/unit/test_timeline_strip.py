@@ -793,6 +793,9 @@ class TestTrackedRows(unittest.TestCase):
         self.assertNotIn(why, self._hover("Breach", 10_000))
         self.assertNotIn(why, self._hover("Major Force", 25_000))
         self.assertNotIn(why, self._hover("Breach", 52_000))  # counted, and not up
+        # The track's right edge is the fight's last moment
+        self.assertEqual([self.strip._faded(self.strip._row_info["Breach"], ms) for ms in (60_000, 50_000, 49_999)],
+                         [False, False, True])
 
     def test_a_boss_rows_summary_gives_both_figures(self):
         self._boss_strip()
@@ -812,6 +815,21 @@ class TestTrackedRows(unittest.TestCase):
         self.assertIn("the group was hitting the boss", html)
         self.assertIn("58% of the whole 1m; the faded time does not count", html)
 
+    def test_a_stacking_bar_is_as_high_as_its_count_over_the_whole_fights_peak(self):
+        """The item's own peak is that of the time that counts (issue #422):
+        5 stacks while the boss was away stand higher than the 3 before."""
+        from PySide6.QtCore import QRectF
+        stacks = dict(self.BREACH, name="Stacking", kind="stacks", text="Stacking:3.0/3", max_stacks=3, intervals=[
+            {"start_ms": 0, "end_ms": 20_000, "stacks": 3, "source": "@a", "target": "Boss"},
+            {"start_ms": 20_000, "end_ms": 45_000, "stacks": 5, "source": "@a", "target": "Boss"}])
+        away = dict(stacks, name="Away", text="Away:0", max_stacks=0, intervals=stacks["intervals"][1:])
+        self._boss_strip(stacks, away)
+        rect, info = QRectF(0, 0, 100, 10), self.strip._row_info
+        self.assertEqual([bar.height() for bar, _pack in self.strip._bars(rect, "Stacking", info["Stacking"])], [6, 10])
+        self.assertEqual([bar.height() for bar, _pack in self.strip._bars(rect, "Away", info["Away"])], [10])
+        # Its summary still has the columns of a stacking rule
+        self.assertIn("at peak", self.strip.summary_html("Away"))
+
     # The boss rule measured for each boss: one held all the time it was hit,
     # the other never
     TAUNT = {"name": "Taunt", "kind": "each", "scope": "boss", "units": "boss", "text": "Taunt:50%",
@@ -824,9 +842,11 @@ class TestTrackedRows(unittest.TestCase):
         timeline = _sample_timeline()
         timeline["effects"]["Taunt"] = self.TAUNT["intervals"]
         self.strip.set_timeline(timeline, [self.TAUNT], window=self.WINDOW)
-        info = self.strip._row_info["Taunt"]
-        self.assertEqual((info["uptime_pct"], info["fight_pct"]), (50, 48))
+        self.assertEqual(self.strip._row_info["Taunt"]["uptime_pct"], 50)
         self.assertEqual(self.strip._rows.count("Taunt"), 1)
+        # 87.46 is stored to the tenth, and the text was made before that
+        self.strip.set_timeline(timeline, [dict(self.TAUNT, text="Taunt:87%", uptime_pct=87.5)], window=self.WINDOW)
+        self.assertEqual(self.strip._row_info["Taunt"]["uptime_pct"], 87)
         # A rule over any boss, none, or a fight from before: the row's own
         for tracked in ([dict(self.TAUNT, kind="uptime")], [], None,
                         [{k: v for k, v in self.TAUNT.items() if k != "fight_pct"}]):
@@ -851,7 +871,8 @@ class TestTrackedRows(unittest.TestCase):
         # One boss: the figure is the same either way, and said once. The
         # second in which the boss dies can make a point between them
         for pct in (100.0, 99.0):
-            self.strip.set_timeline(timeline, [dict(self.TAUNT, uptime_pct=pct)], window=self.WINDOW)
+            self.strip.set_timeline(timeline, [dict(self.TAUNT, text=f"Taunt:{pct:.0f}%", uptime_pct=pct)],
+                                    window=self.WINDOW)
             html = self.strip.summary_html("Taunt")
             self.assertIn(f"<b>Taunt {pct:.0f}%</b> (boss)<br>Up {pct:.0f}% of the 30s the group was hitting the boss<br>",
                           html)

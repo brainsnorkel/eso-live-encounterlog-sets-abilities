@@ -1297,6 +1297,15 @@ class TestRender(unittest.TestCase):
         self.assertNotIn("Exploitation", crit)
         self.assertIn("With every buff and debuff at full uptime 70%", crit)
 
+    def test_a_debuff_up_only_while_the_boss_was_away_is_in_the_sum_too(self):
+        """Issue #422: its row reads 0% of the time that counts, and the sum
+        adds every debuff seen."""
+        breach = {"name": "Major Breach", "pen": 5948, "crit": 0, "uptime_pct": 0, "casters": []}
+        brittle = {"name": "Minor Brittle", "pen": 0, "crit": 10, "uptime_pct": 0, "casters": []}
+        pen, crit = self._with_buffs([{"name": "Major Force", "crit": 20, "uptime_pct": 0}], [breach, brittle])
+        self.assertIn("With the group's debuffs at full uptime 7,435", pen)
+        self.assertIn("With every buff and debuff at full uptime 60%", crit)
+
     def test_without_a_buff_of_its_own_neither_table_has_the_group(self):
         breach = {"name": "Major Breach", "pen": 5948, "crit": 0, "uptime_pct": 90, "casters": []}
         pen, crit = self._with_buffs([{"name": "Major Force", "crit": 20, "uptime_pct": 40}], [breach])

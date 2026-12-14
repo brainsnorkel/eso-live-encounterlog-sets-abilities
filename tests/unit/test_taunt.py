@@ -10,8 +10,8 @@ lines bracket. Destructive Clench with an ice staff is cast and hits as
 Frost Clench, a different id with the same icon as the slotted skill.
 
 The uptime is the default Taunt rule (effect_rules, ``on boss each``): each
-boss's taunted share of the time the group was hitting it, averaged over the
-bosses; the pack's mobs over their time in the fight when there is none. The
+boss's time under a taunt out of the time the group was hitting it, the bosses
+added up; the mean of the pack's mobs over their time in the fight without one. The
 fights here hit the boss every few seconds (``_hit_until``), so that time is
 the boss's whole time in the fight; test_effect_rules covers the rest.
 """

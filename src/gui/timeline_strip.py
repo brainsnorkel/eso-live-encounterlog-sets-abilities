@@ -347,7 +347,10 @@ class TimelineStrip(QWidget):
         self._row_info = {}
         if valid:
             duration = timeline["duration_ms"]
-            each = {item.get("name"): item for item in tracked or ()
+            # The figures of the rules measured for each boss, as their text
+            # has them: the item's own is to the tenth, and rounding it again
+            # could be a point off
+            each = {item["name"]: int(item["text"].rpartition(":")[2].rstrip("%")) for item in tracked or ()
                     if item.get("kind") == "each" and "fight_pct" in item}
             for effect in self._rows:
                 intervals = timeline["effects"][effect]
@@ -363,8 +366,7 @@ class TimelineStrip(QWidget):
                     info["fight_pct"] = info["uptime_pct"]
                     info["uptime_pct"] = self._counted_pct(intervals)
                     if effect in each:
-                        info.update(uptime_pct=round(each[effect]["uptime_pct"]),
-                                    fight_pct=round(each[effect]["fight_pct"]), each=True)
+                        info.update(uptime_pct=each[effect], each=True)
             for index, item in enumerate(tracked or []):
                 name = item.get("name")
                 # A shown item (seen, or expected in this group size, issue
@@ -393,14 +395,18 @@ class TimelineStrip(QWidget):
                     "scope": item.get("units") or item.get("scope", ""),
                     "tracked_index": index,
                     # A stacking rule's bar is as high as its count over the
-                    # peak; a dots rule's over Z'en's five, where 0 is a level
+                    # whole fight's peak, where a boss rule's max_stacks is
+                    # that of the time that counts; a dots rule's over Z'en's
+                    # five, where 0 is a level
                     "stacks_max": (DOTS_CAP if item.get("kind") == "dots"
-                                   else (item.get("max_stacks") or 0) if item.get("kind") == "stacks"
-                                   else 0),
+                                   else max([item.get("max_stacks") or 0,
+                                             *(int(iv.get("stacks") or 0) for iv in item.get("intervals") or ())])
+                                   if item.get("kind") == "stacks" else 0),
                     "zero_level": item.get("kind") == "dots",
                 }
                 if self._window and "fight_pct" in item:
-                    self._row_info[name].update(fight_pct=fight_pct, each=name in each)
+                    self._row_info[name].update(fight_pct=fight_pct, each=name in each,
+                                                uptime_pct=each.get(name, pct))
         buffs = [r for r in self._rows if self._row_info[r].get("scope") not in DEBUFF_SCOPES]
         debuffs = [r for r in self._rows if self._row_info[r].get("scope") in DEBUFF_SCOPES]
         # The Armour row, last of all: the target's armour less the group's
@@ -923,7 +929,7 @@ class TimelineStrip(QWidget):
 
     def _faded(self, info: dict, ms: int) -> bool:
         """Whether *ms* is time that a boss row of *info* does not count."""
-        return "fight_pct" in info and not any(start <= ms < end for start, end in self._window)
+        return "fight_pct" in info and not any(start <= ms <= end for start, end in self._window)
 
     def _intervals_at(self, pos):
         """(effect, ms, [intervals active at pos's time]) or None."""

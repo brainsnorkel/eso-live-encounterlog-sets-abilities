@@ -111,9 +111,9 @@ BLIP_MS = 1000
 # matched to its bar slot by the icon the two share (mark_taunt_slots). The
 # debuff's spans on each enemy give the uptime line's Taunt item through the
 # default rule ``Taunt = 38254 on boss each`` (effect_rules): each boss's
-# time under a taunt out of the time the group was hitting it, the
-# pack's mobs out of their time in a fight without a boss. Checked on 1,361 taunts in twelve
-# logs of October 2026.
+# time under a taunt out of the time the group was hitting it, the pack's
+# mobs out of their time in a fight without a boss. Checked on 1,361 taunts
+# in twelve logs of October 2026.
 TAUNTED = "TAUNTED"
 CAST_MEMORY = 4096  # casts remembered by tracking id; a taunt follows its cast within ms
 ENGAGED_ENEMY_MS = 10000
@@ -5126,7 +5126,11 @@ class ESOLogAnalyzer(ListenerMixin):
         # group size (a rule can be about the logging player alone), a boss
         # rule over the time the group was hitting a boss (issue #422)
         hits = enc.damage.target_buckets
-        entry.boss_hit_window = boss_hit_window(units, hits, enc.start_time, enc.end_time)
+        # One that the group fought on after its end keeps the time it had:
+        # a hit just after it can fall in its last log second, and the Pen
+        # and crit figures alone are taken from this build (waiting_hits)
+        entry.boss_hit_window = (self._last_fight_entry.boss_hit_window if again else
+                                 boss_hit_window(units, hits, enc.start_time, enc.end_time))
         entry.tracked = (self.effect_tracker.snapshot(
             enc.start_time, enc.end_time, self._resolve_timeline_name, units, hits)
             if self.effect_tracker else [])
@@ -5478,7 +5482,7 @@ class ESOLogAnalyzer(ListenerMixin):
                 gear_of, zone, self._dummy_seen or bool(permanent),
                 always_on={uid: own["gives"] for uid, own in own_rows.items() if own.get("gives")},
                 permanent_debuffs=permanent, game_version=self.game_version,
-                record_of=enc.record_id)
+                record_of=enc.record_id, hit_ms=entry.boss_hit_window)
         except Exception:  # a figure must never cost the fight entry
             return
         entry.pen_crit = group

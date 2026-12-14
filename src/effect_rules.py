@@ -70,13 +70,13 @@ group was hitting a boss (boss_hit_window): the log seconds with the group's
 damage on any boss of the fight, pauses of up to HIT_GAP_S bridged, the time
 before the first hit and after the last left out. An ``each`` rule takes each
 boss over the time that boss was hit (_hit_ranges) and adds the bosses up, so
-each weighs by that time and one nobody hit not at all. It is the window the Armour row had already
-(pen_crit), so the two agree. The item says the share of the whole fight
-beside it (``fight_pct``), and its intervals and ``seen`` are still the whole
-fight's: the strip fades what does not count and hides nothing. Group rules
-keep the whole fight, since their buffs also keep the group alive and raise
-what it does to the adds, and so does a fight without a boss or without a hit
-on one.
+each weighs by that time and one nobody hit not at all. It is the window the
+Armour row had already (pen_crit), so the two agree. The item says the share of
+the whole fight beside it (``fight_pct``), and its intervals and ``seen`` are
+still the whole fight's: the strip fades what does not count and hides nothing.
+Group rules keep the whole fight, since their buffs also keep the group alive
+and raise what it does to the adds, and so does a fight without a boss or
+without a hit on one.
 
 It was judged by the share of the group's damage to the boss that was dealt
 with the debuff up, which is what the debuff was worth. The survey
