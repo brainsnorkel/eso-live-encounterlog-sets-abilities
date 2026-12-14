@@ -257,7 +257,7 @@ Seen or expected (issue #13): an item is shown, as a row of the timeline
 strip and in the copied text, when its effect was on a unit in scope
 during the fight, or when its rule is ``expected`` in the fight's group
 size: ``solo`` (one player), ``small`` (two to four) or ``large`` (five or
-more), counted from the players the engine lists for the fight;
+more), counted from the players who were at the fight (presence.py);
 ``expected`` alone, or ``all``, is every size. An expected rule whose
 effect never came reads 0% on an empty row, so a missing Major Courage in
 a trial stands out; a rule that is neither seen nor expected is left off.
