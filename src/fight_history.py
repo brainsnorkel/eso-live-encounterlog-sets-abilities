@@ -120,14 +120,15 @@ class FightHistoryEntry:
         # None outside a solo dungeon and on an entry built without them
         self.misfortunes = None
         # Kill or wipe (pull_outcome.pull_record): boss, bosses, outcome
-        # ('kill', 'wipe', 'left' or 'unseen'), health_start and
+        # ('kill', 'wipe', 'left', 'unseen' or 'stopped'), health_start and
         # health_left (the boss's %, None when no line carried it),
         # health ({boss: [start, left]}), boss_died, players, dead_at_end
         # (record ids), out_at_end (those of them up again by their own
         # revive, issue #223), local_dead_at_end, start_s and end_s (Unix
         # seconds, None without the log's start), zone and continues (it
-        # carries on the last pull). None in a fight without a named boss
-        # the players damaged. New pulls carry encounter_id: a known pair's
+        # carries on the last pull); log_stopped, True and there only when
+        # the log stopped with the fight still in combat (issue #460). None
+        # in a fight without a named boss the players damaged. New pulls carry encounter_id: a known pair's
         # key, or "" for no match (boss_encounters). Legacy pulls omit it;
         # twins_died are those of the pair with a death line in the fight;
         # boss and health still name the individual unit
