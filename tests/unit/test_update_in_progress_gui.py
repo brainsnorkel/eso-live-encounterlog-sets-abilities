@@ -82,6 +82,8 @@ class TestUpdateInProgress(GuiTestCase):
         self.file = self.temp / NAME
         self.checks = 0
         for patcher in (patch('gui.main_window.HAS_INSTALLER', True),
+                        # No check of the schedule's own in the middle of a test
+                        patch('gui.update_poller.FIRST_CHECK_MS', 10 * 60 * 1000),
                         patch.object(tempfile, 'gettempdir', return_value=str(self.temp)),
                         patch.object(update_check, 'check_for_update', self._check)):
             patcher.start()

@@ -981,7 +981,7 @@ class SettingsDialog(QDialog):
         cap = self.pen_cap.currentData()
         self.config.set("pen_crit.cap", cap if cap == "auto" else int(cap))
         if self.update_check.isChecked():
-            # Re-enabling checks also clears any skipped version
+            # A save with the checks on also clears the skipped versions
             self.config.set("update.skip_version", None)
         # Start-at-login lives in the registry, not the config file
         if (self._autostart_available
