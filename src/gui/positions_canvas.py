@@ -49,7 +49,8 @@ another frame, or far off its map (fight_reread.on_map), is not drawn: the
 line under the canvas and the table say "not on this map". A drawn unit
 outside the view is pinned to the canvas's edge, with a small arrow
 towards where it stands, and a unit that would be under the view's
-buttons is pinned just above them the same way. There is no map art, scale or height (#148 stays parked).
+buttons is pinned just above them the same way. There is no map, scale or
+height on the canvas: the small map is under the table (positions_map).
 
 The reader's view (#241). The wheel zooms at the pointer, a drag on no
 mark pans (a press that moves under DRAG_SLOP_PX is a click), a
@@ -1071,6 +1072,7 @@ class PositionsCanvas(QWidget):
 
     unit_clicked = Signal(str)
     view_changed = Signal()
+    resized = Signal()   # the canvas shows another part of the map at the same view
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1169,6 +1171,7 @@ class PositionsCanvas(QWidget):
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._place_overlay()
+        self.resized.emit()
 
     # ---- the reader's view (#241) ----
 
@@ -1237,6 +1240,15 @@ class PositionsCanvas(QWidget):
         cx, cy = (x0 + x1) / 2 + self._shift[0], (y0 + y1) / 2 + self._shift[1]
         half_w, half_h = (x1 - x0) / 2 / self._zoom, (y1 - y0) / 2 / self._zoom
         return (cx - half_w, cx + half_w, cy - half_h, cy + half_h)
+
+    def visible_box(self):
+        """The part of the map the whole canvas shows, its margins with it
+        (x0, x1, y0, y1); None without a box."""
+        at = self.transform()
+        if at is None:
+            return None
+        scale, ox, oy = at
+        return (-ox / scale, (self.width() - ox) / scale, -oy / scale, (self.height() - oy) / scale)
 
     def scene(self) -> Scene | None:
         return self._scene
@@ -2119,6 +2131,12 @@ class BossBars(QWidget):
         living = [row for row in rows if row[3] is True and row[2] > 0 and row[1] > 0]
         ordered = living + [row for row in rows if row not in living]
         return ordered[:BOSS_ROWS_MAX - 1], len(rows) - (BOSS_ROWS_MAX - 1)
+
+    def to_come(self, lines: int) -> int:
+        """How much higher the bars would be with this many lines, up to
+        BOSS_ROWS_MAX."""
+        now, most = min(len(self._rows), BOSS_ROWS_MAX), min(lines, BOSS_ROWS_MAX)
+        return max(0, round(self._line() * most) - round(self._line() * now))
 
     def accessible_text(self) -> str:
         return ". ".join(f"{name} {boss_health_text(health, maximum, known)}"
