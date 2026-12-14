@@ -177,7 +177,7 @@ several of one name. Ossein Cage's Shapers of Flesh are six boss units
 killed one after another, Dreadsail Reef's Reef Guardian splits into more
 of itself, and the Infinite Archive's Tho'at Shards are three. Symphony of
 Blades, Velidreth, Nahviintaas, Z'Maja and Cloudrest's shades leave part
-way down and come back as a new unit that carries the health on. Read by
+way down and come back as a new unit that carries the fight on. Read by
 the unit that took the most damage, a wipe in which that unit had died
 was a kill (the maintainer's report of 2026-12-13: two wipes on the
 Shapers read as kills, three of the six dead and then five, all twelve
@@ -187,11 +187,47 @@ and a wipe gave the health of a unit long gone.
 So the boss, as the fight ends, is every boss unit of the main unit's name
 that a line of the fight carried with its health, and that had a death
 line in the fight or had not left it (_several_units). A unit left when it
-was removed with no death line and another unit of its name went on
-LEFT_GAP_MS or more after it (units_left): the form that flew off, not
-the units a reset takes away, which go within milliseconds of each other
-and up to 5 s before END_COMBAT. A unit added after the fight is the next
-pull's: a wipe's bosses come back as new units moments after END_COMBAT.
+was removed with no death line and a next form took its place: another
+unit of its name, added no longer than FORM_OVERLAP_MS before that
+removal, that went on LEFT_GAP_MS or more after it, one still there
+counting to the fight's end (units_left). Of the 2,720 boss pulls in the
+logs named below, 167 had the boss in two or more such units, and 135 of
+those units were removed with no death line by the fight's end:
+
+- 118 had a next form. It was added after the removal for Nahviintaas
+  (62, up to 100 s after), Z'Maja (16), Velidreth (8), Cloudrest's shades
+  (5), Hiath the Battlemaster (4), Pyroturge Encratis (2), The Fallen
+  Foreman (2) and the Desert Lion (1), and 0.6 to 5.3 s before it for
+  Symphony of Blades (15), whose two forms stand side by side that long.
+  The other 3 are Reef Guardians at 0 health, which count the same either
+  way.
+- 17 had none, and stay the boss: its last form, gone 14 to 123 s before
+  the fight ended (Z'Maja 4, Nahviintaas 3, Velidreth 2); 3 Reef Guardians
+  a reset took away in the fight's last 5 s, two of them in one pull and
+  1 ms apart; and 5 corpses, a unit brought to 0 whose death the log wrote
+  no line for (Reef Guardian 4, Shaper of Flesh 1).
+
+A first version asked only that another unit of the name went on after
+the removal, and took one still there as going on for ever. With a corpse
+lying there, every standing unit a reset removed before END_COMBAT had
+left, and the wipe read as a kill (the review of pull request #415). No
+pull of the logs has that: the two rules differ in the units counted in 5
+of them, the corpses, and in no verdict. The rule does not ask that the
+next form begin where the last one stopped: Symphony of Blades' second
+form begins 15 to 50 points above the first's last reading, and one of The
+Fallen Foreman's 38 above. So a lone boss that a reset removes and brings
+back as a new unit before END_COMBAT, a line carrying the new one, would
+read at the new unit's health, a wipe still. No pull of the logs has that
+either: a next form first seen over 99% after a unit removed under 95% is
+5 units in 4 pulls, all kills (three Reef Guardian corpses and The Fallen
+Foreman).
+
+A unit added after the fight is the next pull's: a wipe's bosses come back
+as new units moments after END_COMBAT, and a line can carry one before a
+fight the group fought on is built again (waiting_hits). A removal after
+END_COMBAT is read like one before it, as a death line is: the group
+fighting on can see a form leave and kill the next.
+
 Where those units are more than the main unit, or another one:
 
 - the boss died when each of them has a death line or was last seen at 0;
@@ -202,8 +238,14 @@ Where those units are more than the main unit, or another one:
   sixth at 9% are 1.5% together, under the low health a kill may end at.
 
 A kill by the run's END_TRIAL stands. A boss that is one unit throughout
-reads as before, and its pull holds neither 'units' nor 'units_up'. The
-start of the health stays the main unit's.
+reads as before, and its pull holds none of the keys named here. The
+start of the health stays the main unit's. So a fight that carries such a
+pull on (``continues``) begins at one unit's own health, not at what was
+left of them together: one unit dead and the other at 60% is 30% together,
+and the fight after the cut begins on that unit at 58%. The pull keeps the
+last health of each unit with no death line ('units_health'), and the next
+fight carries it on when it begins within CONTINUE_DRIFT_PCT of any of
+them. No fight of the logs below is joined by this that was not before.
 
 Replayed before and after over the 436 split logs of January to December
 2026 (10,202 fights, re-splits of a session among them), 139 pulls
@@ -219,19 +261,19 @@ changed verdict:
   Shaper, untouched in the first fight, begins the second at 100%, so
   ``continues`` does not join the two.
 - 9 kills were not seen: Symphony of Blades 5 (4 read as left, one as a
-  wipe with 3 of 4 dead), Velidreth 1 and three of Cloudrest's shades,
-  the later unit dying with a death line each time. None was pulled again
-  in its log, and the shades were each followed by another boss.
+  wipe with 3 of 4 dead), Velidreth 1 and 3 of two of Cloudrest's shades
+  (Shade of Belanaril 2, Shade of Falarielle 1), the later unit dying with
+  a death line each time. None was pulled again in its log, and the shades
+  were each followed by another boss.
 
 63 pulls that were no kill, before or after, changed health to that of
 the units there at the end: Reef Guardian 23, Nahviintaas 17, Z'Maja 13,
 Velidreth 5, Symphony of Blades 3, Hiath the Battlemaster 1 and Tho'at
 Shard 1. Two fights now continue the pull before them, whose health they
 begin at (and one player carried dead into such a fight is the 68 ms).
-35 pulls gained the two keys alone.
+35 pulls gained the new keys alone.
 """
 
-import math
 from collections import Counter
 from itertools import pairwise
 from statistics import median
@@ -251,9 +293,14 @@ LOW_HEALTH_KILL_PCT = 2.0
 # dead, so long as one stood (see the module: a phase boss that leaves all
 # but dead)
 NEAR_ZERO_KILL_PCT = 0.01
-# A boss unit removed with no death line left the fight when another unit of
-# its name went on this long after it (see the module, A boss in several
-# units). The units a reset takes away go together, a few milliseconds apart
+# A boss unit removed with no death line left the fight when a next form
+# took its place: another unit of its name, added no longer than
+# FORM_OVERLAP_MS before it was removed, that went on LEFT_GAP_MS or more
+# after it (see the module, A boss in several units). Symphony of Blades'
+# second form is added 0.6 to 5.3 s before the first is removed, every other
+# boss's next form after it; the standing units a reset takes away go
+# together, 1 ms apart
+FORM_OVERLAP_MS = 8000
 LEFT_GAP_MS = 1000
 # A state with health this soon after a death is the dying line's own
 REVIVE_MIN_MS = 1000
@@ -654,20 +701,29 @@ def judged(pull: dict) -> dict:
     return pull
 
 
-def units_left(units) -> set:
-    """The ids of the boss units that left the fight before it ended (see
-    the module, A boss in several units). *units*: (unit id, name, died,
-    ended) per boss unit a line of the fight carried, *ended* the time of
-    its death line in the fight, else that of its UNIT_REMOVED by the
-    fight's end, else None for one still there. A unit left when it was
-    removed with no death line and another unit of its name went on
-    LEFT_GAP_MS or more after it."""
-    last = {}
-    for _unit_id, name, _died, ended in units:
-        ended = math.inf if ended is None else ended
-        last[name] = max(last.get(name, ended), ended)
-    return {unit_id for unit_id, name, died, ended in units
-            if not died and ended is not None and last[name] - ended >= LEFT_GAP_MS}
+def units_left(units, end) -> set:
+    """The ids of the boss units that left the fight (see the module, A
+    boss in several units). *units*: (unit id, name, died, added, ended)
+    per boss unit a line of the fight carried: *added* the time of its
+    UNIT_ADDED, None when the log gave none, and *ended* the time of its
+    death line, else that of its UNIT_REMOVED, else None for one still
+    there, which is taken to have gone on to *end*, the fight's end. A
+    unit left when it was removed with no death line and a next form took
+    its place: another unit of its name, added no longer than
+    FORM_OVERLAP_MS before that removal, that went on LEFT_GAP_MS or more
+    after it."""
+    left = set()
+    for unit_id, name, died, _added, ended in units:
+        if died or ended is None:
+            continue
+        for other_id, other_name, _died, added, other_ended in units:
+            if other_id == unit_id or other_name != name or added is None:
+                continue
+            went_on = (end if other_ended is None else other_ended) - ended
+            if added >= ended - FORM_OVERLAP_MS and went_on >= LEFT_GAP_MS:
+                left.add(unit_id)
+                break
+    return left
 
 
 def _several_units(record: dict, bosses, health: BossHealth, main_id, left) -> None:
@@ -676,7 +732,10 @@ def _several_units(record: dict, bosses, health: BossHealth, main_id, left) -> N
     and those that had not left. When they are more than the unit that
     took the most damage, or another one, the boss died when each of them
     did, its health is what is left of them together, and 'units_up'
-    counts those standing, which verdict takes as no kill."""
+    counts those standing, which verdict takes as no kill. 'units_health'
+    is the last health of each one with no death line, in percent of its
+    own: where the next fight can begin, should it carry this one on
+    (continues), since it begins on one unit and not on them together."""
     units = []
     for unit_id, name, _damage, died in bosses:
         state = health.last_of(unit_id)
@@ -687,6 +746,7 @@ def _several_units(record: dict, bosses, health: BossHealth, main_id, left) -> N
     record["units"] = len(units)
     record["units_up"] = sum(1 for _id, died, state in units
                              if not died and pct(state) > LOW_HEALTH_KILL_PCT)
+    record["units_health"] = sorted(pct(state) for _id, died, state in units if not died)
     record["boss_died"] = all(died or state[0] == 0 for _id, died, state in units)
     # A unit with a death line is at 0, whatever its last line carried
     health_left = (100.0 * sum(0 if died else state[0] for _id, died, state in units)
@@ -773,7 +833,13 @@ def continues(previous: dict | None, pull: dict | None) -> bool:
         before = (previous.get("health") or {}).get(name)
         if before is None or start is None or before[1] is None:
             continue
-        if start < CONTINUE_MAX_PCT and abs(start - before[1]) <= CONTINUE_DRIFT_PCT:
+        # A boss in several units was left at the health of each one
+        # standing, and this fight begins on one of them
+        lefts = [before[1]]
+        if name == previous.get("boss") and previous.get("units_health"):
+            lefts = previous["units_health"]
+        if start < CONTINUE_MAX_PCT and any(abs(start - left) <= CONTINUE_DRIFT_PCT
+                                            for left in lefts):
             return True
     return False
 

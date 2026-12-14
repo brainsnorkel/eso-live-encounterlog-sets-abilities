@@ -339,22 +339,54 @@ class TestSeveralUnits(unittest.TestCase):
         self.assertNotIn("units", pull)
 
     def test_which_units_left(self):
-        # (unit id, name, died, ended): a death line's time, a removal's, or
-        # None for a unit there as the fight ended
-        symphony = [("70", "Symphony of Blades", False, 90000), ("71", "Symphony of Blades", True, 130000)]
-        self.assertEqual(po.units_left(symphony), {"70"})
-        self.assertEqual(po.units_left([symphony[0], ("71", "Symphony of Blades", False, None)]), {"70"})
-        # A reset takes the units away together, moments before END_COMBAT:
-        # nothing went on after them
-        reset = [("70", "Reef Guardian", True, 60000), ("71", "Reef Guardian", False, 100000),
-                 ("72", "Reef Guardian", False, 100001)]
-        self.assertEqual(po.units_left(reset), set())
-        # A unit of another name going on is not the boss going on
-        self.assertEqual(po.units_left([symphony[0], ("71", "Another Boss", True, 130000)]), set())
-        self.assertEqual(po.units_left([("70", "Lokkestiiz", False, 90000)]), set())
-        # Under LEFT_GAP_MS apart is together
-        near = [("70", "A", False, 90000), ("71", "A", True, 90000 + po.LEFT_GAP_MS - 1)]
-        self.assertEqual(po.units_left(near), set())
+        # (unit id, name, died, added, ended): ended is a death line's time,
+        # a removal's, or None for a unit there as the fight ended
+        name, end = "Symphony of Blades", 171000
+        # 2026-07-01 21:15, from the fight's start: the second form added
+        # 3.1 s before the first is removed, and dead 58.7 s after it
+        first = ("70", name, False, -25400, 106700)
+        self.assertEqual(po.units_left([first, ("71", name, True, 103600, 165400)], end), {"70"})
+        # The next form still there as the fight ends, or added after
+        self.assertEqual(po.units_left([first, ("71", name, False, 103600, None)], end), {"70"})
+        self.assertEqual(po.units_left([first, ("71", name, False, 120000, None)], end), {"70"})
+        for label, units in (
+                # A reset takes the standing units away together, moments
+                # before END_COMBAT, across it, or one of them seconds early
+                ("together", [("70", name, True, 2500, 60000), ("71", name, False, 2500, 170998),
+                              ("72", name, False, 2500, 170999)]),
+                ("across the end", [("70", name, False, 2500, 170999), ("71", name, False, 2500, None)]),
+                ("seconds early", [("70", name, False, 2500, 166000), ("71", name, False, 2500, None)]),
+                # A unit brought to 0 with no death line stays as a corpse:
+                # no next form of the one the reset removes
+                ("a corpse", [("70", name, True, 2500, 60000), ("71", name, False, 2500, None),
+                              ("72", name, False, 2500, 170995)]),
+                ("another name", [first, ("71", "Another Boss", True, 103600, 165400)]),
+                # One with a death line died, whatever followed it
+                ("a death line", [("70", name, True, -25400, 106700), ("71", name, True, 103600, 165400)]),
+                ("alone", [first]),
+                # There longer than FORM_OVERLAP_MS before the removal: a
+                # unit beside it, not its next form
+                ("beside it", [first, ("71", name, True, 106700 - po.FORM_OVERLAP_MS - 1, 165400)]),
+                ("no UNIT_ADDED", [first, ("71", name, True, None, 165400)]),
+                # Under LEFT_GAP_MS after it is together
+                ("together, the next dead", [first, ("71", name, True, 103600, 106700 + po.LEFT_GAP_MS - 1)]),
+                ("at the end", [("70", name, False, -25400, end - po.LEFT_GAP_MS + 1),
+                                ("71", name, False, 168000, None)])):
+            with self.subTest(label):
+                self.assertEqual(po.units_left(units, end), set())
+        # The bounds themselves
+        self.assertEqual(po.units_left(
+            [first, ("71", name, True, 106700 - po.FORM_OVERLAP_MS, 106700 + po.LEFT_GAP_MS)], end), {"70"})
+        # Each form in turn left (Nahviintaas, a new unit at each landing)
+        landings = [("70", "N", False, 0, 30000), ("71", "N", False, 45000, 80000), ("72", "N", False, 95000, None)]
+        self.assertEqual(po.units_left(landings, end), {"70", "71"})
+
+    def test_each_standing_units_own_health_is_kept(self):
+        pull = _units(self.DEAD, (81155, False, f"6625271/{SHAPER}"), self.FULL,
+                      (SHAPER, False, f"0/{SHAPER}"), dead=12)
+        self.assertEqual([round(health, 1) for health in pull["units_health"]], [0.0, 98.8, 100.0])
+        self.assertEqual(_units(*[self.DEAD] * 2)["units_health"], [])
+        self.assertNotIn("units_health", _units(self.DEAD))
 
 
 class TestPullRecord(unittest.TestCase):
@@ -427,6 +459,44 @@ class TestContinues(unittest.TestCase):
         after["zone"] = before["zone"]
         self.assertFalse(po.continues(_pull(po.KILL, end_s=100.0), after))
         self.assertTrue(po.continues(before, after))
+
+    def test_a_boss_in_several_units_carries_on_from_one_of_them(self):
+        """A pull cut in two with one unit dead and one at 60%: the health
+        left is 30% of the two together, and the second fight begins on the
+        unit standing, at 58% of its own."""
+        def part(units, start_s, end_s):
+            return _units(*units, name="Reef Guardian", dead=3, local_dead_at_end=True,
+                          start_s=start_s, end_s=end_s, zone="1344|VETERAN")
+        standing = (400000, False, "600000/1000000", "1000000/1000000")
+        first = part([standing, (300000, True, "0/1000000", "1000000/1000000")], 100.0, 200.0)
+        self.assertEqual((first["outcome"], first["health_left"], first["units_health"]),
+                         (po.UNSEEN, 30.0, [60.0]))
+        second = part([(100000, False, "500000/1000000", "580000/1000000")], 205.0, 260.0)
+        self.assertEqual(second["health_start"], 58.0)
+        self.assertTrue(po.continues(first, second))
+        # Not from the health of them together, nor far from any of them
+        for start in ("300000/1000000", "500000/1000000", "700000/1000000"):
+            with self.subTest(start=start):
+                self.assertFalse(po.continues(first, part(
+                    [(100000, False, "200000/1000000", start)], 205.0, 260.0)))
+        # Two standing: from either
+        both = part([standing, (300000, False, "200000/1000000", "1000000/1000000")], 100.0, 200.0)
+        self.assertEqual(both["units_health"], [20.0, 60.0])
+        for start, carries in (("580000/1000000", True), ("220000/1000000", True), ("400000/1000000", False)):
+            with self.subTest(start=start):
+                self.assertEqual(po.continues(both, part(
+                    [(100000, False, "100000/1000000", start)], 205.0, 260.0)), carries)
+        # Another boss of the pull is asked about by its own health
+        first["health"]["Another Boss"] = [100.0, 40.0]
+        for start, carries in (("420000/1000000", True), ("600000/1000000", False)):
+            with self.subTest(start=start):
+                health = po.BossHealth()
+                health.note("80", start)
+                health.note("80", "300000/1000000")
+                other = po.pull_record([("80", "Another Boss", 500, False)], health, False, players=12,
+                                       dead_at_end=[], local_dead_at_end=False,
+                                       start_s=205.0, end_s=260.0, zone="1344|VETERAN")
+                self.assertEqual(po.continues(first, other), carries)
 
 
 class TestTimeDead(unittest.TestCase):

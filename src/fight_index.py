@@ -148,9 +148,11 @@ BACKFILL_NAME = "fights-backfill.json"
 FORMAT = 2
 # The bosses in several units whose verdict format 2 turned in one pull or
 # more of the maintainer's logs (pull_outcome, A boss in several units), as
-# (zone id, name): their format 1 lines are doubtful from the start. Any
-# other boss, and these in a client in another language, is learned from a
-# line with 'units' (see the module)
+# (zone id, name): their format 1 lines are doubtful from the start. Two of
+# Cloudrest's shades are among them, with three pulls between them; the
+# third shade's pulls kept their verdicts. Any other boss, and these in a
+# client in another language, is learned from a line with 'units' (see the
+# module)
 SEVERAL_UNITS = frozenset({
     ("1548", "Shaper of Flesh"),
     ("1344", "Reef Guardian"),
@@ -766,7 +768,8 @@ def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
     units (see the module): the logs of that boss's older lines are then
     read again in this same build, after the others, and so on until a
     pass shows no further boss so. A line is sought in its log once, so
-    the passes end. Raises review_load.ReviewCancelled on *cancel*."""
+    the passes end, and each further pass says "reading again" as its
+    progress starts over. Raises review_load.ReviewCancelled on *cancel*."""
     logs = split_logs(folder)
     _read_doubtful_again(index, logs)
     failed: set[str] = set()  # the starts of the sessions with a log that would not read
@@ -774,18 +777,21 @@ def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
                         live_stamp, failed)
     while _read_doubtful_again(index, logs):
         more = _read_logs(logs, index, make_analyzer, app_version, progress, cancel,
-                          live_stamp, failed)
+                          live_stamp, failed, again=True)
         result = {key: more[key] if key == "left" else result[key] + more[key]
                   for key in result}
     return result
 
 
 def _read_logs(logs, index: FightIndex, make_analyzer: Callable[[], object],
-               app_version: str, progress, cancel, live_stamp, failed: set) -> dict:
+               app_version: str, progress, cancel, live_stamp, failed: set,
+               again: bool = False) -> dict:
     """One pass of a backfill over *logs*: those not noted done, the live
     session's and those of the sessions in *failed* apart, which an earlier
     pass of this build tried; backfill's result for the pass. *failed*
-    takes the start of each session with a log that would not read."""
+    takes the start of each session with a log that would not read.
+    *again*: a further pass of the build, whose progress, counted from its
+    own first log, says so."""
     import review_load
     live = f"{live_stamp}-" if live_stamp else None
     done, copies = index.backfill_notes()
@@ -828,7 +834,8 @@ def _read_logs(logs, index: FightIndex, make_analyzer: Callable[[], object],
                 offset += size
                 result["left"] -= 1
                 continue
-            label = f"Fight history: log {number} of {len(todo)}, {path.name}"
+            label = (f"Fight history: {'reading again, ' if again else ''}"
+                     f"log {number} of {len(todo)}, {path.name}")
 
             def step(_label, done_bytes, _total, base=offset, label=label):
                 if progress:

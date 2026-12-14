@@ -5176,9 +5176,13 @@ class ESOLogAnalyzer(ListenerMixin):
         the players' damage on them, the group still present as it ended,
         who was dead then, and whether it carries on the last pull. A boss
         unit the players did not damage is given too when a line of the
-        fight carried it, with when each such unit ended: a boss can be
-        several units of one name (pull_outcome, A boss in several
-        units)."""
+        fight carried it, with when each such unit was added and when it
+        ended, by its death line or its UNIT_REMOVED: a boss can be several
+        units of one name, and one of them can leave for the next
+        (pull_outcome, A boss in several units). A fight the group fought
+        on is built again with what the log wrote since its END_COMBAT
+        (waiting_hits): a unit added since is not its own, and a death or
+        a removal since is."""
         bosses, seen, late = [], [], set()
         for unit_id, enemy in enc.enemies.items():
             if not enemy.is_boss:
@@ -5194,9 +5198,8 @@ class ESOLogAnalyzer(ListenerMixin):
             died = enemy.died_at is not None and enemy.died_at >= enc.start_time
             bosses.append((unit_id, enemy.name, damage, died))
             if carried:
-                removed = enemy.removed_at
-                seen.append((unit_id, enemy.name, died, enemy.died_at if died else (
-                    removed if removed is not None and removed <= enc.end_time else None)))
+                seen.append((unit_id, enemy.name, died, enemy.added_at,
+                             enemy.died_at if died else enemy.removed_at))
         encounter = boss_encounters.from_monsters(
             entry.zone_id, (enc.enemies[unit_id].monster_id
                             for unit_id, name, damage, _died in bosses if name and damage > 0))
@@ -5214,7 +5217,7 @@ class ESOLogAnalyzer(ListenerMixin):
             start_s=self.get_absolute_timestamp(enc.start_time),
             end_s=self.get_absolute_timestamp(enc.end_time),
             zone=f"{self.current_zone_id}|{entry.difficulty}", encounter=encounter,
-            left=pull_outcome.units_left(seen) | late)
+            left=pull_outcome.units_left(seen, enc.end_time) | late)
         if pull_outcome.continues(self._last_pull, pull):
             pull_outcome.carry_on(self._last_pull, pull)
         return pull

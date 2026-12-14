@@ -828,8 +828,15 @@ class TestUnitPullsReadAgain(unittest.TestCase):
         self.assertEqual(self._line()["outcome"], "kill")
         self._units_split(2, last_dies=True)
         # The new log shows them in two units, and the same build goes on
-        # to the older log
-        self.assertEqual(self._build(), (2, 0, 0, 2))
+        # to the older log, its progress saying so
+        steps = []
+        self.index = fi.FightIndex(self.index.path)
+        self.index.load()
+        result = fi.backfill(self.splits, self.index, TestBackfill._analyzer,
+                             progress=lambda label, _done, _total: steps.append(label.rpartition(",")[0]))
+        self.assertEqual((result["logs"], result["fights"]), (2, 2))
+        self.assertEqual(list(dict.fromkeys(steps)),
+                         ["Fight history: log 1 of 1", "Fight history: reading again, log 1 of 1"])
         self.assertEqual((self._line(2)["outcome"], self._line(2)["units"]), ("kill", 2))
         self.assertEqual((self._line()["outcome"], self._line()["v"]), ("wipe", 2))
         self.assertEqual(self._build(), (0, 0, 0, 0))

@@ -47,14 +47,21 @@ def _healed(ts, player):
             f"1,{_PLAYER},{player},{_PLAYER}")
 
 
-def _boss_died(ts, boss=70):
+def _boss_died(ts, boss=70, by=1):
     return (f"{ts},COMBAT_EVENT,DIED_XP,PHYSICAL,0,32,0,985855,217348,"
-            f"1,{_PLAYER},{boss},{_boss(0)}")
+            f"{by},{_PLAYER},{boss},{_boss(0)}")
 
 
-def _enemy(unit_id, monster_id, name):
-    return (f'2500,UNIT_ADDED,{unit_id},MONSTER,F,0,{monster_id},T,0,0,'
+def _enemy(unit_id, monster_id, name, at=2500):
+    return (f'{at},UNIT_ADDED,{unit_id},MONSTER,F,0,{monster_id},T,0,0,'
             f'"{name}","",0,50,160,0,HOSTILE,F')
+
+
+def _later(ts):
+    """A line with nothing in it for the fight: the log goes on, and a
+    fight the group fought on after its END_COMBAT is built again
+    (waiting_hits)."""
+    return f"{ts},HEALTH_REGEN,50,2,{_PLAYER}"
 
 
 class TestPullFromTheEngine(unittest.TestCase):
@@ -247,8 +254,8 @@ class TestPullFromTheEngine(unittest.TestCase):
                 self.assertAlmostEqual(pull["health_start"], 10.0, places=1)
 
     def test_units_a_reset_takes_away_before_the_end_were_standing(self):
-        """UNIT_REMOVED can come moments before END_COMBAT: nothing of the
-        boss went on after those units, so they did not leave."""
+        """UNIT_REMOVED can come moments before END_COMBAT: no next form
+        took the place of those units, so they did not leave."""
         shapers = [_enemy(70, 125662, "Shaper of Flesh"), _enemy(71, 125661, "Shaper of Flesh")]
         pull = self._run([
             '10000,BEGIN_COMBAT', _hit(11000, 1, BOSS_MAX // 2, 5000), _boss_died(12000),
@@ -257,6 +264,111 @@ class TestPullFromTheEngine(unittest.TestCase):
             '20000,END_COMBAT'], "1548", "Ossein Cage", shapers)[0].pull
         self.assertEqual((pull["outcome"], pull["units_up"]), ("wipe", 1))
         self.assertAlmostEqual(pull["health_left"], 25.0, places=1)
+        # Two standing: taken away together, one on each side of END_COMBAT,
+        # or one of them seconds before the other
+        shapers.append(_enemy(72, 125663, "Shaper of Flesh"))
+        lines = ['10000,BEGIN_COMBAT', _hit(11000, 1, BOSS_MAX // 2, 5000), _boss_died(12000),
+                 _hit(13000, 1, BOSS_MAX // 2, 1000, boss=71), _hit(13200, 1, BOSS_MAX // 2, 900, boss=72),
+                 _died(14000, 2, BOSS_MAX // 2, boss=71), _died(15000, 3, BOSS_MAX // 2, boss=72)]
+        for reset in (['19998,UNIT_REMOVED,71', '19999,UNIT_REMOVED,72', '20000,END_COMBAT'],
+                      ['19999,UNIT_REMOVED,71', '20000,END_COMBAT', '20001,UNIT_REMOVED,72'],
+                      ['15500,UNIT_REMOVED,71', '20000,END_COMBAT']):
+            with self.subTest(reset=reset):
+                pull = self._run(lines + reset, "1548", "Ossein Cage", shapers)[0].pull
+                self.assertEqual((pull["outcome"], pull["units"], pull["units_up"]), ("wipe", 3, 2))
+                self.assertAlmostEqual(pull["health_left"], 100 / 3, places=1)
+        # A unit added in the fight's last seconds and still there as it
+        # ends is no next form of one taken away under LEFT_GAP_MS before
+        pull = self._run(lines + [
+            _enemy(73, 125663, "Shaper of Flesh", at=16000), _struck(16500, 1, 73),
+            '19500,UNIT_REMOVED,71', '20000,END_COMBAT'], "1548", "Ossein Cage", shapers)[0].pull
+        self.assertEqual((pull["outcome"], pull["units"], pull["units_up"]), ("wipe", 4, 3))
+        self.assertAlmostEqual(pull["health_left"], 50.0, places=1)
+
+    def test_a_corpse_with_no_death_line_is_no_next_form(self):
+        """A unit brought to 0 whose death the log wrote no line for stays
+        as a corpse. The unit standing over the dead group, removed by the
+        reset before END_COMBAT, did not leave for it: no kill."""
+        shapers = [_enemy(unit_id, monster_id, "Shaper of Flesh")
+                   for unit_id, monster_id in ((70, 125662), (71, 125661), (72, 125663))]
+        lines = ['10000,BEGIN_COMBAT', _hit(11000, 1, BOSS_MAX // 2, 5000), _boss_died(12000),
+                 _hit(13000, 1, 0, 3000, boss=71), _hit(13200, 1, BOSS_MAX // 2, 900, boss=72),
+                 _died(14000, 2, BOSS_MAX // 2, boss=72), _died(15000, 3, BOSS_MAX // 2, boss=72),
+                 _died(15500, 1, BOSS_MAX // 2, boss=72)]
+        for reset in ([], ['19995,UNIT_REMOVED,72'], ['17000,UNIT_REMOVED,72']):
+            with self.subTest(reset=reset):
+                pull = self._run(lines + reset + ['20000,END_COMBAT'], "1548", "Ossein Cage", shapers)[0].pull
+                self.assertEqual((pull["outcome"], pull["boss_died"]), ("wipe", False))
+                self.assertEqual((pull["units"], pull["units_up"]), (3, 1))
+                self.assertAlmostEqual(pull["health_left"], 50 / 3, places=1)
+        # Two units: the most damaged standing at half and removed 2 s
+        # before the end, the other at 0 with no death line
+        pull = self._run([
+            '10000,BEGIN_COMBAT', _hit(11000, 1, BOSS_MAX // 2, 5000), _hit(13000, 1, 0, 3000, boss=71),
+            _died(14000, 2), _died(15000, 3), _died(15500, 1), '18000,UNIT_REMOVED,70',
+            '20000,END_COMBAT'], "1548", "Ossein Cage", shapers[:2])[0].pull
+        self.assertEqual((pull["outcome"], pull["boss_died"]), ("wipe", False))
+        self.assertEqual((pull["units"], pull["units_up"]), (2, 1))
+        self.assertAlmostEqual(pull["health_left"], 25.0, places=1)
+
+    def test_a_pull_cut_in_two_carries_on_from_the_unit_standing(self):
+        """One unit dead and the other at 60% of its own is 30% of the two
+        together, and the fight after the cut begins on that unit at 58%."""
+        shapers = [_enemy(70, 125662, "Shaper of Flesh"), _enemy(71, 125661, "Shaper of Flesh")]
+        fights = self._run([
+            '10000,BEGIN_COMBAT', _hit(11000, 1, int(BOSS_MAX * 0.60), 5000),
+            _hit(11500, 1, BOSS_MAX // 2, 1000, boss=71), _boss_died(12000, boss=71),
+            _died(13000, 1, int(BOSS_MAX * 0.60)), '20000,END_COMBAT', _healed(25000, 1),
+            '30000,BEGIN_COMBAT', _hit(31000, 1, int(BOSS_MAX * 0.58)),
+            _hit(40000, 1, int(BOSS_MAX * 0.40)), '50000,END_COMBAT'], "1548", "Ossein Cage", shapers)
+        first, second = (fight.pull for fight in fights)
+        self.assertEqual((first["outcome"], first["units"], first["units_up"]), ("unseen", 2, 1))
+        self.assertAlmostEqual(first["health_left"], 30.0, places=1)
+        self.assertTrue(first["cut"])
+        self.assertTrue(second["continues"])
+        self.assertAlmostEqual(second["health_start"], 58.0, places=1)
+
+    def test_units_added_after_the_end_are_the_next_pulls(self):
+        """The logging player dead, the group fights on and wipes, and the
+        units come back as new ones, which a line carries before the fight
+        is built again (waiting_hits): they are not this pull's."""
+        shapers = [_enemy(70, 125662, "Shaper of Flesh"), _enemy(71, 125661, "Shaper of Flesh")]
+        lines = ['10000,BEGIN_COMBAT', _hit(11000, 1, BOSS_MAX // 2, 5000), _boss_died(12000),
+                 _hit(13000, 1, BOSS_MAX // 2, 1000, boss=71), _died(14000, 1, BOSS_MAX // 2, boss=71),
+                 '20000,END_COMBAT']
+        first = self._run(lines, "1548", "Ossein Cage", shapers)[0].pull
+        self.assertEqual((first["outcome"], first["units"], first["units_up"]), ("unseen", 2, 1))
+        self.assertAlmostEqual(first["health_left"], 25.0, places=1)
+        again = self._run(lines + [
+            _hit(20500, 2, BOSS_MAX // 4, 1000, boss=71),
+            '22000,UNIT_REMOVED,70', '22001,UNIT_REMOVED,71',
+            _enemy(72, 125662, "Shaper of Flesh", at=22500), _enemy(73, 125661, "Shaper of Flesh", at=22500),
+            _struck(23000, 2, 72), _later(30000)], "1548", "Ossein Cage", shapers)[0].pull
+        self.assertEqual((again["outcome"], again["units"], again["units_up"]), ("unseen", 2, 1))
+        # As the group left it: the second unit at a quarter
+        self.assertAlmostEqual(again["health_left"], 12.5, places=1)
+
+    def test_a_form_that_leaves_as_the_group_fights_on(self):
+        """The logging player dies as Symphony of Blades changes form, the
+        second unit there and the first not yet removed: END_COMBAT comes
+        between the two, and the group kills the second."""
+        lines = ['10000,BEGIN_COMBAT', _hit(11000, 1, BOSS_MAX // 2, 9000),
+                 _enemy(71, 87202, "Symphony of Blades", at=17000),
+                 _hit(18000, 2, BOSS_MAX // 4, 4000, boss=71), _died(19000, 1, BOSS_MAX // 4, boss=71),
+                 '20000,END_COMBAT']
+        symphony = [_enemy(70, 85251, "Symphony of Blades")]
+        first = self._run(lines, "1081", "Depths of Malatar", symphony)[0].pull
+        # Both there as the log's fight ended
+        self.assertEqual((first["outcome"], first["units"], first["units_up"]), ("unseen", 2, 2))
+        fought_on = [_hit(20500, 2, BOSS_MAX // 8, 1000, boss=71), '21000,UNIT_REMOVED,70',
+                     _hit(22500, 3, 0, 1000, boss=71), _boss_died(22600, boss=71, by=3), _later(30000)]
+        killed = self._run(lines + fought_on, "1081", "Depths of Malatar", symphony)[0].pull
+        self.assertEqual((killed["outcome"], killed["boss_died"], killed["health_left"]), ("kill", True, 0.0))
+        self.assertEqual(killed["units"], 1)
+        # The first not removed: nothing says it left
+        fought_on.remove('21000,UNIT_REMOVED,70')
+        standing = self._run(lines + fought_on, "1081", "Depths of Malatar", symphony)[0].pull
+        self.assertEqual((standing["outcome"], standing["units"], standing["units_up"]), ("unseen", 2, 1))
 
     def test_the_boss_dying_is_a_kill(self):
         fights = self._run([
