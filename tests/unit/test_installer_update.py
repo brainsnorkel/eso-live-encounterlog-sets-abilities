@@ -553,7 +553,9 @@ class TestMain(unittest.TestCase):
         self.assertIn("ok     ", said)
 
     def test_a_setup_that_does_not_end_is_a_failure_with_its_logs(self):
-        late = subprocess.TimeoutExpired([r"dist\setup.exe", "/VERYSILENT"], update.INSTALL_SECONDS)
+        # The path as this system writes one: the tests run on all three
+        setup = str(Path("dist") / "setup.exe")
+        late = subprocess.TimeoutExpired([setup, "/VERYSILENT"], update.INSTALL_SECONDS)
         status, said, mocks = self._main(late=late)
         self.assertEqual(status, 1, said)
         self.assertIn(f"FAILED setup.exe did not end within {update.INSTALL_SECONDS} seconds", said)
