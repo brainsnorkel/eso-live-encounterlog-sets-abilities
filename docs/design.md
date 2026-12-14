@@ -1761,7 +1761,7 @@ the bundled set data's by default (perfected_pairs).
 
 ### table_sets_worn
 
-*[src/pen_crit.py:485](../src/pen_crit.py#L485)*
+*[src/pen_crit.py:488](../src/pen_crit.py#L488)*
 
 [(set id, its table entry, [pieces on the front bar, on the back])]
 for the worn sets the offense table lists, in set id order.
@@ -2714,7 +2714,7 @@ token is made from all that the picture shows.
 
 ### _source_average
 
-*[src/pen_crit.py:1055](../src/pen_crit.py#L1055)*
+*[src/pen_crit.py:1058](../src/pen_crit.py#L1058)*
 
 What one buff or debuff gave a player on average over their damage
 (issue #367): {'name', 'on', 'pen', 'crit', 'damage_pct'}, the last the
@@ -3585,6 +3585,64 @@ what the logs show:
   copies from one cast end apart (a death, an aura left, a cleanse).
 A ``dots`` rule keeps its own rules (below).
 
+Two ids for one buff (issue #359): Major Courage, Major Force and Major
+Slayer are each followed by the one id the game writes whoever gives the
+buff, and the game writes a second line beside it under the source's own id
+(SOURCE_IDS: Spell Power Cure's 66902, Aggressive Horn's 40225). Either of
+the two FADED lines can be missing, and a copy without one read as up until
+its caster's next cast, for minutes and through later fights. What 438 logs
+of 2026 show, on players, the Trial dummy's own ids left out:
+- The source fades and the shared id writes nothing within 50 ms, 5,424
+  times. The shared id's next line was a GAINED 5,149 times, nothing more
+  came 182 times, and it spoke of a copy still up 93 times (all but one
+  beside Ink-Scribe's Verve, 263418). A GAINED says that the buff was down:
+  without such a fade before it, 290 of 203,000 of Major Courage's and 616
+  of 632,000 of Major Force's came on a copy that stood. So the source's
+  FADED ends its caster's shared copy, until the shared id says otherwise:
+  an UPDATED or a FADED of that caster's puts the copy back, up to 8 s later
+  in those 93, though once 100 s later, out of combat (SharedEnds). 10
+  UPDATEDs of Major Berserk's shared id were no such word. Another caster's
+  copy was up, and the game writes a new cast so then: each came with its
+  source's GAINED. None of Major Force's 79 had another's copy beside it.
+- The source fades and the shared id is refreshed within 50 ms, 1,921
+  times. Its next line was a GAINED 10 times: something else holds the
+  buff, and the copy stays.
+- The receivers' hits agree where they can tell. Major Force is critical
+  damage, so their critical hits were set against their plain ones, 4 s on
+  either side: 0.934 of before where both ids fade (3,451 moments), 0.909
+  where the source fades alone (65; 95% 0.874 to 0.943), 1.009 where the
+  shared id is refreshed (9). Major Courage moves hits by 2%, too little to
+  tell its 378 moments from no change.
+- The shared FADED came just after the source's some 6,600 times, 3 of them
+  with another caster's copy up, and a refresh only after it 7,800 times, 54
+  of them so. Read as the line of a caster with no copy, such a FADED would
+  end the other's too, and the UPDATED open none.
+- A cast taken again is written first, and the last one's FADED more than
+  50 ms after it 58 times. The shared copy was up in 4 of them and stood on,
+  so a source's FADED that names an earlier cast ends nothing.
+- A source's own id is no measure of the time the buff was up: 40225 stood
+  for up to 35 minutes where it lasts 14 s at most. On 34,785 readings of a
+  player in a fight the sources of Major Force were up for 118,000 s with
+  the shared id down, and 800 s of that was within the time they last.
+  pen_crit followed 40225 and 154830 beside 61747 until then.
+Of the copies whose caster's next GAINED found them still standing, 4,194 of
+Major Courage's are 90 now and 1,320 of Major Force's 63. A FADED for a copy
+already ended, the mistake the other way, went from 83 to 82 and stayed at
+66. Major Slayer had this fault 3 times in all. Of 8,449 fights of 10 s or
+more, the row's label falls by over 10 points in 227 for Major Courage, 159
+for Major Force and 4 for Major Slayer, to 0 in 55 of them, and rises in none.
+A rule on Major Berserk's shared id ran on in the same way. Beside the strip,
+which follows that buff's sources too, 554 of 19,000 readings of a player in
+a fight were over 10 points too high, and 2 are now. Such a rule sees
+werewolf form only if it names 267420: without it 360 readings are over 10
+points too low (353 before).
+
+A FADED of the shared id that names another cast than the copy's is still an
+end. Major Slayer's alone does that, 8,581 times, and all of them are the
+Trial dummy's (caster 0), which writes its new cast before the old one's
+FADED. Passing those over kept the dummy's buff up through the trial that
+followed, in 17 fights of two logs.
+
 Seen or expected (issue #13): an item is shown, as a row of the timeline
 strip and in the copied text, when its effect was on a unit in scope
 during the fight, or when its rule is ``expected`` in the fight's group
@@ -3713,7 +3771,7 @@ of 1.5 to 2.9 with a peak of 3 in every fight.
 
 ### EffectTracker
 
-*[src/effect_rules.py:832](../src/effect_rules.py#L832)*
+*[src/effect_rules.py:998](../src/effect_rules.py#L998)*
 
 Open and closed spans of each rule's effect on each unit in scope,
 with the stack count, the unit's kind and the caster, in raw log
@@ -3732,7 +3790,7 @@ they belong to has been published.
 
 ### EffectTracker.snapshot
 
-*[src/effect_rules.py:1074](../src/effect_rules.py#L1074)*
+*[src/effect_rules.py:1287](../src/effect_rules.py#L1287)*
 
 One entry per rule for the fight window: name, scope, kind, what
 it was measured on ('units': the scope, or 'mobs' for a hostile
@@ -3896,7 +3954,10 @@ before the pull's damage-share filter. One member identifies its pair;
 another named boss makes the fight ambiguous and keeps the old title.
 Legacy history rows lack monster ids, so explicit, zone-scoped member names
 identify their encounter without rewriting the stored individual boss.
-This is naming only: no member's damage, health or death is inferred.
+No member's damage, health or death is inferred. The list names the fights,
+and the kill or wipe verdict asks about every member of it (pull_outcome,
+issue #382): a twin gets up again while the other lives, so a pair added
+here must do the same, or its verdicts be checked against its logs.
 
 Why a name of their own: the title was the boss that took more damage,
 which is close to a coin toss. Of the maintainer's fights with both twins
@@ -4376,8 +4437,9 @@ font changes (a theme switch, a new text size).
 A fight row's hovers (issues #147 and #375): the (i) shows who in that fight
 has a possible build issue and what (fight_render.fight_issues_tooltip),
 so a session's flagged fights can be read without selecting each one and
-looking for the marks on the pane's rows. The time, the dps, and a name or
-a verdict cut short to its slot have a hover too (gui.fight_columns). A row
+looking for the marks on the pane's rows. The time, the dps and its bar, and
+a name or a verdict cut short to its slot have a hover too
+(gui.fight_columns). A row
 is drawn, with no anchors of its own: viewportEvent takes the ToolTip event
 and looks for the slot under the pointer (cells). The slots start where the
 style starts a row's text: the style's text rectangle and the margin every
@@ -4404,7 +4466,8 @@ adds the first death of each pull, the killers and the players longest
 dead, names through the Hide names switch. Each new or updated fight
 redoes its block's run rows (_refresh_runs) from the block's own rows,
 so a run row moves down as the run grows and a refresh never walks the
-whole list.
+whole list. The best pull a block's dps bars are measured against is looked
+for again with them.
 
 The instance (issue #196): a click on a header, run or result row opens
 the window's Instance tab on that row's block (instance_requested,
@@ -4469,12 +4532,12 @@ A fight row's look (issues #253, #255 and #375): the style draws a row as
 one line in one colour and weight, so the delegate draws a fight's itself
 (_paint_fight), in columns that line up down the list (gui.fight_columns has
 the design): a boss's name strongest, the verdict bold and a kill or a wipe
-in a colour of its own beside its word, the time, the length and a trash
-fight muted. The item's text is still the whole line, the name first and
-the full date last, for typing a name's first letters and a screen reader.
-The date is in the block's header, once, with the first and the last for a
-block that runs past midnight; a row draws its time alone, and its hover has
-the date.
+in a colour of its own beside its word, the time, the length, a trash fight
+and a boss pull's dps bar muted. The item's text is still the whole line, the
+name first and the full date last, for typing a name's first letters and a
+screen reader. The date is in the block's header, once, with the first and
+the last for a block that runs past midnight; a row draws its time alone, and
+its hover has the date.
 
 A fight row asks for the least width its columns need, and a run or a result
 row for none: the style cuts such a row with "…" and its hover has the whole
@@ -4510,9 +4573,9 @@ wide each is, and what its hover adds.
 
 A fight row was one sentence, 'Yandir the Butcher · Wipe 37% · 2:25 ·
 546.8k gdps · 19:07:01', so nothing lined up from row to row and no figure
-could be read down the list. It is now seven slots: the time, the name, the
-verdict, the (i), the deaths, the length and the group dps. The rows stay
-rows of the one list (gui.fight_list) and its delegate draws the slots: a
+could be read down the list. It is now eight slots: the time, the name, the
+verdict, the (i), the deaths, the length, the group dps and, on a boss
+pull, a bar of it. The rows stay rows of the one list (gui.fight_list) and its delegate draws the slots: a
 table would have brought labels and columns to drag, but also two strips
 pinned at its top, spans for the header, run, result and banner rows, Left
 and Right between cells, and a screen reader that reads cell by cell.
@@ -4521,14 +4584,17 @@ Each slot but the name's is as wide as its widest usual value in the list's
 font (TEMPLATES), so no column moves when a 1.71M comes in, and the name has
 the rest. The digits of Segoe UI are one width in its regular weight and
 not in its semibold, so the figures are regular. Under NAME_FLOOR of room
-for the name the length gives way, for the whole list at once so the rest
-still lines up; it is in the time's hover. In the Windows 11 look at 100%
-text the name has 107 px in the default window's 360 px list, where the
-boss's name is whole in four of five of 2,733 boss fights, and in all of
-them from 432 px. Narrower than the columns without the length, about
-315 px, or at large text, the list scrolls sideways. Qt then makes every
-row as wide as the widest, so the slots are placed from the row's left edge
-and the viewport's width, never from the row's right edge.
+for the name the length gives way, then the bar (GIVES_WAY), each for the
+whole list at once so the rest still lines up; the length is in the time's
+hover. In the Windows 11 look at 100% text a list has every column from
+387 px and the bar from 354. The default window's list is 360 px: the bar
+has the length's place there and the name 96 px, where the boss's name is
+whole in two of three of 2,733 boss fights (four of five with the length
+and no bar). All of them are whole from 457 px. Narrower than the columns
+without either, about 315 px, or at large text, the list scrolls sideways.
+Qt then makes every row as wide as the widest, so the slots are placed from
+the row's left edge and the viewport's width, never from the row's right
+edge.
 
 What is wider than its slot is written shorter, with the whole in the
 slot's hover: 'Lost sight 31%, group went on' is 168 px where 'Wipe 100%' is
@@ -4537,15 +4603,11 @@ is 66 px, so a boss's last percent has one decimal there and is never
 written as none; '100:00' is 33 px where '88:88' is 27 and ran into the
 deaths, so a length from 100 minutes is '1h40'. Deaths of three digits take
 the space before them: the most in one of 2,652 indexed boss fights is 93.
-A kill of one twin with the other last seen alive (pull_outcome.
-killed_alone), 'Kill (Zilyesset)' in full, was most likely a wipe, so it is
-'Kill?' and not in a kill's colour: nothing on a plain 'Kill' would say that
-its hover has a doubt. A name that is cut ends in '…' and has a hover then, and
-only then. The time is the hour and the minute, also in a block that runs
-past midnight: its header has the dates and the hover has the fight's, with
-its start and end to the second. The end is the start and the length;
-the entry's ended_at is when the app built it, which in a review is when
-the log was replayed.
+A name that is cut ends in '…' and has a hover then, and only then. The time
+is the hour and the minute, also in a block that runs past midnight: its
+header has the dates and the hover has the fight's, with its start and end to
+the second. The end is the start and the length; the entry's ended_at is when
+the app built it, which in a review is when the log was replayed.
 
 Most rows are trash: 77 of 103 in five logs replayed for the issue, 36 of
 42 in an Infinite Archive run. A row without a pull record (pull_outcome,
@@ -4555,6 +4617,30 @@ text's colour on both, so that a trash fight that killed people is not
 buried, and an empty slot says that nobody died. A screen reader hears the
 count in the row's description (fight_description); the row's text has the
 skull alone.
+
+The bar is a boss pull's group dps against its block's best pull's, linear
+from zero, beside the figure and in the rows' one quiet grey, so that a
+kill's and a wipe's colours stay the only ones in a row. A trash fight has
+none: 34 of the 36 in that Infinite Archive run lasted under 15 seconds,
+and without one the bar marks the boss rows too. Short pulls do not set the
+scale (BAR_FLOOR_S), as they top their block: in 77 of 339 blocks of the
+fight index (a day, zone and difficulty each) the best group dps came from
+a pull under 20 seconds. The floor is on the dps time, the group's first hit
+to its last, which the figure is divided by: on the fight's length, a fight
+of 41 seconds with 12 of hits set the scale, and in 20 blocks such a pull
+topped every one with 30 seconds of hits, by 1.4 times or more in 11 of them
+and 4.36 at worst. With the floor, 754 of 2,733 bars are under half their
+slot, and 1,076 without it. A shorter pull over the best has the whole slot
+and no more, and a block with no pull that long takes its best one.
+Other scales fail: against the whole list's best, as a solo block and a
+trial differ about tenfold; against the same boss's, as 1,128 of 1,532
+bosses in an evening had a single pull, whose bar would be full; and on a
+log scale a length is no amount. The best is looked for again among the
+block's own fights at each new or updated one (gui.fight_list), as a fight
+the group fought on gets new figures and a best can fall. Between the two a
+bar goes by the figures as the rows have them (Cells.pull_dps, Scale.dps):
+the engine writes a fight's new ones on its own thread, before the list is
+told, and a repaint in between drew a new bar beside an old figure.
 
 ## Instance art: a trial's or an arena's painting on its header and its tab
 
@@ -4981,8 +5067,8 @@ A first version also called a pull a wipe when another boss unit with 10%
 of the damage was left standing with half the group dead (twin bosses):
 of the 20 fights that turned into wipes, 15 were never pulled again and
 the group went on to the next boss (the unit left was a helper or
-Archwizard Twelvane at 0%), so the rule was dropped; 3 real twin wipes now
-read as kills, and the next pull of the pair shows the group still at it.
+Archwizard Twelvane at 0%), so the rule was dropped. Only the encounters
+boss_encounters lists ask about both bosses (see Known twins).
 
 Time dead: a player's DIED, KILLING_BLOW or KILLED_BY_SUBZONE (a fall,
 issue #184) opens a span, and so does a death the log wrote no such line
@@ -5055,21 +5141,36 @@ median time between pulls; its hover adds the first death of each pull,
 the killers over the run and the players who spent longest dead.
 
 Known twins (issue #354, boss_encounters) carry an encounter_id resolved
-from monster ids before the damage-share filter. Their titles and runs
-use the same ordered pair even when only one member made that filter.
-The pull's boss and health remain per-unit; verdict rules are unchanged.
-Non-kill text names the measured unit beside its health under a combined
-title, and so does a run's best.
+from monster ids. Their titles and runs use the same ordered pair even when
+the group damaged only one of them.
+The pull's boss and health remain per-unit: non-kill text names the
+measured unit beside its health under a combined title, and so does a run's
+best.
 
-The verdict asks only about the twin that took more damage, and a twin that
-goes down while the other lives gets up again, its death line standing: of
-47 twin pulls that read as kills in the maintainer's logs, 10 were wipes, a
-twin back at 6 to 30% after both or either had died. The verdict is left as
-it is here, but a kill drops the twin's name only when the other one was not
-last seen over LOW_HEALTH_KILL_PCT (killed_alone): 9 of those 10 keep it,
-'Kill (Zilyesset)', and none of the 37 others does. A twin under BOSS_SHARE
-of the damage has no health in the pull, so its partner's kill is written
-plainly: no real kill was one.
+Their verdict asks about both (issue #382). A twin that goes down while the
+other lives gets up again at 30%, and its death line stands: of 48 twin
+pulls that read as kills in the maintainer's 50 logs of the two trials (one
+log a copy), 10 were wipes. So a pull with a twin last seen over
+LOW_HEALTH_KILL_PCT (twins_up) is no kill (twin_alive), but for the one way
+a real one ended like that: Zilyesset, up again after its death line, was
+last seen at 27.5% and died out of sight, with Count Ryelaz at 0, 1 of 13
+dead and the logging player standing. Any of these rules such a death out:
+
+- half the group or more dead at the end: nine of the ten, each with 12 of
+  12 or 12 of 13 dead and the twins pulled again 29 to 576 s later;
+- neither twin last seen down: the tenth, whose log held no player of the
+  group;
+- the logging player dead at the end, which ends the log's fight whatever
+  the group does next, or a twin up that has no death line at all. No pull
+  of the 48 needed these two, and they turn none of the 38 real kills.
+
+None of the 38 changed, and no other pull of those twins followed one in its
+log. A pull that is no kill, its boss last seen down, takes the name and
+health of the twin still up (judged), as 2 of the ten do. Both twins are the
+pull's bosses whatever their share of the damage: one the group hardly
+touched is up as well. A fight that took a third boss along is not known as
+the pair's, so its verdict asks about its main boss alone; none of the 272
+boss pulls in those logs did.
 
 ## The session recap: the fight list as text for Discord
 
@@ -5253,6 +5354,21 @@ game's client. So a twin pull also looks for older lines under the names
 its own log gives the pair, and the names newer lines of the pair hold
 (FightIndex.kills): without that, such a client's earlier twin kills were
 all lost to the comparison.
+
+Twin kills stored before issue #382 can be wipes (pull_outcome, Known
+twins), and their lines do not say what the other twin was last seen at. A
+twin pull's line now holds both, ``twins``, and the next backfill notes the
+log of each twin kill without it as not read yet, so that it, or a later one
+should it stop, reads it like any new log, other fights and all. A kill's
+log is the last one begun by its start, by the start in the log's name,
+which the line keeps as ``sought_in`` until the log's own line replaces it:
+a kill whose log is gone stays as it is, and is not sought in the same log
+twice. In the maintainer's index that was 47 kills in 38 logs of 438, 15
+minutes, and all 47 were found: ten are no kills now, and Count Ryelaz and
+Zilyesset's 41 veteran kills, median 411k, became 31, median 457k. A line's
+deaths could have spared 27 of the logs, but not every false kill has many
+(pull_outcome's other tests). A client in another language, whose older
+lines name no twin of the list, keeps its older kills as they are.
 
 ## Death recaps
 
@@ -6027,7 +6143,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1845](../src/gui/main_window.py#L1845)*
+*[src/gui/main_window.py:1857](../src/gui/main_window.py#L1857)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -6579,13 +6695,21 @@ effect shares whoever gave it (SHARED_IDS). Over 432 logs of 2026:
   cast it names.
 - The two are one bar: a bar is the time a caster's effect was on a receiver,
   under whichever of its ids (_join).
+Major Courage, Major Force and Major Slayer have a source's id beside the
+shared one too (issue #359). Their sources are not drawn, since a source's own
+FADED goes missing as well, but a source's FADED ends its caster's bar as it
+does in the tracked effects: effect_rules.SharedEnds, for both.
+A bar of Major Vulnerability can end early in one order no log has shown: the
+shared id's FADED and UPDATED just before the source's FADED, with a source
+the strip does not follow still up. The UPDATED is taken for the source about
+to fade.
 Of 3,114 fights with Major Berserk, the row's label was over 10 points off the
 sources' own time in 961 as 0.53.0 read it, in 390 as 0.54.0 did, and in none
 this way.
 
 ### EffectTracker.record
 
-*[src/effect_rules.py:911](../src/effect_rules.py#L911)*
+*[src/effect_rules.py:1079](../src/effect_rules.py#L1079)*
 
 An EFFECT_CHANGED line. *target_kind* is what the engine knows
 the target to be: 'self', 'group', 'pet', 'boss', 'enemy' or None.
@@ -6595,6 +6719,10 @@ the effect is a span of its own, kept on the span so a row of the
 uptime strip can say who applied it (issue #19). Copies from two
 casters overlap, and every measurement takes their union. Which
 line opens, refreshes or ends a copy is copy_change's (issue #336).
+A rule on a buff's shared id follows its sources' FADED lines too,
+whether or not it names them, but for the FADED of a cast before the
+present one: *cast_id* is the line's castTrackId (SharedEnds, issue
+#359).
 
 A ``dots`` rule's copies keep simpler rules (each wearer's Touch of
 Z'en is their own debuff): any GAINED or UPDATED of the caster's
@@ -6894,7 +7022,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1453](../src/gui/main_window.py#L1453)*
+*[src/gui/main_window.py:1460](../src/gui/main_window.py#L1460)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -6953,7 +7081,7 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3567](../src/gui/main_window.py#L3567)*
+*[src/gui/main_window.py:3579](../src/gui/main_window.py#L3579)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
@@ -7888,7 +8016,7 @@ the window.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2804](../src/gui/main_window.py#L2804)*
+*[src/gui/main_window.py:2816](../src/gui/main_window.py#L2816)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -8051,6 +8179,16 @@ read any such tag as a version. Neither channel offers a version lower
 than the one running, so someone who leaves Beta keeps the version they
 have until a Stable release passes it.
 
+A version the user skips is never offered again, however many they skip.
+Beta then offers the release below it, when that is newer than the running
+one and not skipped too: a bad beta skipped does not hide a good one (the
+maintainer's decision of 2026-12-14, issue #398). Stable has one release to
+offer, so there a skip means nothing until the next. The setting holds the
+versions as text, the last skipped first ("0.29.0 0.28.0"), and not as a
+list: up to 0.59.0 it held one version and was read by a search for the
+first, so an older app started on the same settings keeps to the last skip,
+where a list would end each of its checks in an error.
+
 A download is checked before anything runs it (issue #387). GitHub's reply
 gives each file's ``size`` and a SHA-256 of it (``digest``; all 290 files of
 the 99 releases up to 0.58.0 have both), so the check costs no request. It
@@ -8128,8 +8266,16 @@ downloaded was installed all the same and the app closed, the bar stayed on
 screen, and a second download could write over the first.
 
 start() clears the ETag so its first request is a full one: Settings saved
-with the check on also clears a skipped version, and a 304 would otherwise
-hide the release that was skipped and is wanted again.
+with the check on also clears the skipped versions, and a 304 would otherwise
+hide a release that was skipped and is wanted again. A skip needs the same,
+and more (skips_changed(), issue #398). A check under way was asked before
+the skip and can come back with the very version, so what it found is
+dropped. It still counts as the one check running until it reports, and a
+rate limit it was told of still holds. The next check must see the whole
+list, or a 304 says that nothing has changed and the release below the
+skipped one waits for a restart. That check comes a whole interval after the
+skip, also when one was due the next second: the button just sent away does
+not come back at once with another version.
 
 Each check reads the channel from the config (``update.channel``, issue
 #134). The two channels ask different endpoints, and the channel changes
@@ -8158,6 +8304,11 @@ The notes are the offered release's own, so someone several releases
 behind (a Stable user, issue #134, skips every beta in between) would see
 only the last step; the "Changes since" link compares the running version
 with the offered one on GitHub, however many releases lie between.
+
+The skip link names the version the notes are of. The checks go on while
+the popup is open and can put a newer release on offer, which the reader
+has seen nothing of; up to 0.59.0 the link skipped whatever was on offer at
+the click, and that release was never offered (issue #395).
 
 ## Recent changes: the app's own change history
 
