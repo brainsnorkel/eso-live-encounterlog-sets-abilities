@@ -46,7 +46,7 @@ the tests drive it with sys._MEIPASS pointed at a scratch folder.
 
 The picture formats (issue #390). After the tables, a build asks its Qt
 which picture formats it reads and prints them in one more line. They must
-be gui.picture_readers.FORMATS, what Qt reads with the two readers a build
+be gui.picture_readers.FORMATS, what Qt reads with the three readers a build
 keeps (that module says why): a format more is a reader the build should
 not hold, a format less a reader it lost, and either fails the check. Qt
 is asked first, and not the plugin folder: its answer is what the build

@@ -47,7 +47,7 @@ class TestWhichPluginsABuildLeavesOut(unittest.TestCase):
         for name in ("PySide6/plugins/imageformats/qgif.dll",
                      "PySide6\\plugins\\imageformats\\qsvg.dll",
                      "PySide6/plugins/imageformats/qpdf.dll",
-                     "PySide6/plugins/imageformats/qwebp.dll",
+                     "PySide6/plugins/imageformats/qtga.dll",
                      "PySide6/Qt/plugins/imageformats/libqtiff.so",
                      "PySide6/Qt/plugins/imageformats/libqicns.dylib",
                      "PySide6/Qt/plugins/imageformats/libqmacheif.dylib",
@@ -55,12 +55,15 @@ class TestWhichPluginsABuildLeavesOut(unittest.TestCase):
             self.assertTrue(picture_readers.left_out(name), name)
 
     def test_the_readers_the_app_uses_are_kept(self):
-        self.assertEqual(picture_readers.READERS, ("qico", "qjpeg"))
+        self.assertEqual(picture_readers.READERS, ("qico", "qjpeg", "qwebp"))
         for name in ("PySide6/plugins/imageformats/qico.dll",
                      "PySide6\\plugins\\imageformats\\qjpeg.dll",
+                     "PySide6/plugins/imageformats/qwebp.dll",
                      "PySide6/Qt/plugins/imageformats/libqico.so",
                      "PySide6/Qt/plugins/imageformats/libqjpeg.so",
-                     "PySide6/Qt/plugins/imageformats/libqjpeg.dylib"):
+                     "PySide6/Qt/plugins/imageformats/libqwebp.so",
+                     "PySide6/Qt/plugins/imageformats/libqjpeg.dylib",
+                     "PySide6/Qt/plugins/imageformats/libqwebp.dylib"):
             self.assertFalse(picture_readers.left_out(name), name)
 
     def test_the_icon_reader_for_svg_is_left_out(self):
@@ -154,8 +157,9 @@ class TestWhatTheKeptReadersRead(unittest.TestCase):
         self.assertEqual(answer["formats"], sorted(picture_readers.FORMATS))
 
     def test_they_read_the_apps_own_pictures(self):
-        """An ability's icon (PNG), an instance's art (JPEG) and the window
-        icon's kind of file (ICO, made here: icon.ico is not tracked)."""
+        """An ability's icon (PNG), an instance's art (JPEG), a map in grey
+        (WebP) and the window icon's kind of file (ICO, made here: icon.ico
+        is not tracked)."""
         from PySide6.QtGui import QImage
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -163,7 +167,8 @@ class TestWhatTheKeptReadersRead(unittest.TestCase):
         self.assertTrue(QImage(16, 16, QImage.Format.Format_ARGB32).save(str(icon), "ICO"))
         png = next((REPO / "data" / "icons" / "abilities").glob("*.png"))
         jpg = next((REPO / "data" / "art" / "instances").glob("*.jpg"))
-        self.assertEqual(self._ask(png, jpg, icon)["read"], [True, True, True])
+        webp = next((REPO / "data" / "maps" / "shades").glob("*/*.webp"))
+        self.assertEqual(self._ask(png, jpg, webp, icon)["read"], [True, True, True, True])
 
     def test_every_picture_the_app_bundles_is_of_a_kept_format(self):
         spec = (REPO / "esolog-tail.spec").read_text(encoding="utf-8")
@@ -172,7 +177,7 @@ class TestWhatTheKeptReadersRead(unittest.TestCase):
         for folder in re.findall(r"'(data/[^']+)'", folders):
             kinds |= {path.suffix.lstrip(".").lower() for path in (REPO / folder).rglob("*")
                       if path.is_file() and path.suffix != ".json"}
-        self.assertEqual(kinds, {"png", "jpg"})
+        self.assertEqual(kinds, {"png", "jpg", "webp"})
         self.assertLessEqual(kinds | {"ico"}, set(picture_readers.FORMATS))
 
 

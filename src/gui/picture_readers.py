@@ -4,9 +4,10 @@ Design: A build holds the picture readers the app uses, and no other.
 Qt reads a picture through a reader. PNG, BMP and five older formats are
 part of Qt itself; every other format is a plugin in the build's
 ``imageformats`` folder, and Qt loads whichever plugins it finds there, for
-any picture it is given. The app reads three formats: PNG (the ability
-icons, the banners it captures), JPEG (the trials' and arenas' art) and ICO
-(the windows' icon). So a build needs two plugins, ``qico`` and ``qjpeg``.
+any picture it is given. The app reads four formats: PNG (the ability
+icons, the banners it captures), JPEG (the trials' and arenas' art), WebP
+(the game's maps in grey, issue #438) and ICO (the windows' icon). So a
+build needs three plugins: ``qico``, ``qjpeg`` and ``qwebp``.
 
 What a build held before (issue #390). PyInstaller copies every plugin of
 the Qt on the machine that builds, and the ``excludes`` of the spec
@@ -22,7 +23,7 @@ is not one. Measured on 2026-12-14 with PySide6 6.12.1 and PyInstaller
   ``PySide6.QtPdf``.
 
 So what a build could read was decided by the machine that made it, and
-was seven or eight readers more than the app has a use for. A reader is
+was six or seven readers more than the app has a use for. A reader is
 code that parses a file; one the app never uses can only ever be given a
 file the app did not mean to read.
 
@@ -38,20 +39,20 @@ either (measured, by the names each file of the bundle imports); which
 files name them on Linux and macOS was not measured.
 
 The check. FORMATS is what Qt answers when it holds READERS alone: the
-seven formats of its own and the plugins' five names (``cur`` and ``ico``;
-``jfif``, ``jpeg`` and ``jpg``). A test builds that folder from the
+seven formats of its own and the plugins' six names (``cur`` and ``ico``;
+``jfif``, ``jpeg`` and ``jpg``; ``webp``). A test builds that folder from the
 developer's Qt and asks. The built app asks its own Qt the same question
 (self_check.picture_formats, on every bundle CI makes, on each system) and
 fails on a format more or a format less, so a reader that reaches a build
 some other way, or one lost with a later PyInstaller, stops the build. The
 formats cannot show the SVG icon reader, which adds none: with it put back
-Qt's answer is the same twelve names (measured on the built app). So the
+Qt's answer is the same thirteen names (measured on the built app). So the
 check also lists the two plugin folders of each place Qt loads from
 (``plugins_left_in``) and fails on any file ``left_out`` names. One such
 place is the executable's own folder, which Qt adds when the app makes its
 application object: the check makes none, so a reader put there would not
 show in the formats either (measured: with ``qgif.dll`` in an
-``imageformats`` folder beside the executable the formats were the twelve),
+``imageformats`` folder beside the executable the formats were the thirteen),
 and the folder is listed by its name. On Windows a second thing kept
 old readers: the installer copied a new version over the old one and
 removed nothing (scripts/check_installer_update.py).
@@ -68,10 +69,11 @@ from pathlib import Path
 
 # The plugins of Qt's imageformats folder a build keeps, by their names
 # without the system's prefix and ending: qico.dll, libqjpeg.so
-READERS = ("qico", "qjpeg")
+READERS = ("qico", "qjpeg", "qwebp")
 
-# What Qt reads with those two: its own seven formats and the plugins' five
-FORMATS = ("bmp", "cur", "ico", "jfif", "jpeg", "jpg", "pbm", "pgm", "png", "ppm", "xbm", "xpm")
+# What Qt reads with those three: its own seven formats and the plugins' six
+FORMATS = ("bmp", "cur", "ico", "jfif", "jpeg", "jpg", "pbm", "pgm", "png", "ppm", "webp",
+           "xbm", "xpm")
 
 # The icon reader built on the SVG reader: an icon from an SVG file
 _SVG_ICONS = "qsvgicon"

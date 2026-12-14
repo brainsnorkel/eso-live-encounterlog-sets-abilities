@@ -224,7 +224,7 @@ class TestPictureFormats(unittest.TestCase):
         status, line, asked = self._run(reversed(picture_readers.FORMATS))
         self.assertEqual(status, 0, line)
         self.assertEqual(line, "ok     picture formats: bmp, cur, ico, jfif, jpeg, jpg, pbm, pgm, "
-                               "png, ppm, xbm, xpm")
+                               "png, ppm, webp, xbm, xpm")
         asked.assert_called_once_with()
 
     def test_a_build_with_another_reader_fails_naming_its_formats(self):
