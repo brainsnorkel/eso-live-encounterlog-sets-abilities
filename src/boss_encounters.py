@@ -27,6 +27,15 @@ The monster ids are the logs' own: each twin kept one id in every log read,
 50 splits of the two trials, veteran only. With this list the replay of
 435 logs (9,986 fights) titled 98 fights after a pair, all of them fights
 one twin had named before, and changed no other title.
+
+Ossein Cage's Jynorah and Skorkhif came later, from five veteran pulls in
+as many logs of March to December 2026, all kills: three were titled Jynorah
+and two Skorkhif. Neither was seen to get up again: each has one death line,
+2.7 to 10.4 s from its twin's. They are here because the verdict of one
+boss is wrong for them too: with the twin that took more damage dead and
+the group wiped by the other, the pull would read as a kill, as Ossein
+Cage's Shapers of Flesh did. No log has such a wipe, and the five kills stay
+kills, each twin last seen at 0. They are not their trial's last boss.
 """
 
 from collections.abc import Iterable
@@ -49,6 +58,8 @@ ENCOUNTERS = (
                   (("121166", "Count Ryelaz"), ("121469", "Zilyesset"))),
     BossEncounter("maw-of-lorkhaj-twins", "725",
                   (("60374", "Vashai"), ("60375", "S'kinrai"))),
+    BossEncounter("ossein-cage-twins", "1548",
+                  (("125497", "Jynorah"), ("125521", "Skorkhif"))),
 )
 
 
