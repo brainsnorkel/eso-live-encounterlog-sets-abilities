@@ -396,6 +396,11 @@ class TestThePositions(Icons, PositionsTestCase):
         before, picture = [(p.unit.key, p.point) for p in bare.canvas.placed()], self._canvas_image(bare)
         self.use(still={"@tester": solid(RED), "@healer": solid(GREEN)})
         window = self._window(t=DEATH - 500, unit=None)
+        # The same canvas: a face before each name may widen the table's
+        # first share (its rows' width, #446), and with it move every mark
+        window.splitter.setSizes(bare.splitter.sizes())
+        _ensure_app().processEvents()
+        self.assertEqual(window.canvas.size(), bare.canvas.size())
         self.assertEqual([(p.unit.key, p.point) for p in window.canvas.placed()], before)
         boxes = {item.unit.key: (item, box) for item, _face, box in window.canvas.icon_boxes()}
         self.assertTrue(boxes)

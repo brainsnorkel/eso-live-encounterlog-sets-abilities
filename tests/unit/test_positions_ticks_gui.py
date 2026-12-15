@@ -819,7 +819,10 @@ class TestWhatIsDrawn(TicksTestCase):
         window.set_trail(length=tr.TRAIL_OFF)
         bar_only = _near(window.canvas.grab().toImage(), hue)
         self.assertGreater(bar_only, 20)
-        self.assertGreater(with_trail, bar_only + 20)
+        # The trail's own share follows the canvas's scale, and so the
+        # platform's font (the table's first share is its rows' width,
+        # #446): 13 to 31 pixels at table widths of 300 to 700 px
+        self.assertGreater(with_trail, bar_only + 8)
 
     def test_selected_as_well_it_keeps_its_colour(self):
         from gui.dps_graph import series_color
@@ -1024,13 +1027,19 @@ class TestWhatIsDrawn(TicksTestCase):
         window.set_ticked(GUARD_KEY, True)
         plain = window.ticked()
         self.assertEqual([plain[key].double for key in (HEALER, GUARD_KEY)], [False, False])
+        guard = series_color(1, False, True)
+        before = _near(window.canvas.grab().toImage(), guard)
         window.set_colorblind(True)
         safe = window.ticked()
         self.assertEqual([(safe[key].colour, safe[key].double) for key in (HEALER, GUARD_KEY)],
                          [(series_color(0, False, True), False), (series_color(1, False, True), True)])
         self.assertEqual(window.canvas.followed(), safe)
         self.assertEqual(window.model.ticked()[GUARD_KEY], series_color(1, False, True).name())
-        self.assertGreater(_near(window.canvas.grab().toImage(), series_color(1, False, True)), 20)
+        # The guard's trail is drawn in it. How much of it is in the colour
+        # itself follows the canvas's scale, and so the platform's font (the
+        # table's first share is its rows' width, #446): 13 to 38 pixels at
+        # table widths of 300 to 700 px, none before the switch
+        self.assertGreater(_near(window.canvas.grab().toImage(), guard), before + 8)
         window.set_colorblind(True)                  # no change, nothing drawn again
         self.assertEqual(window.ticked(), safe)
 
