@@ -129,9 +129,12 @@ therefore kept at ICON_KEPT_PX and stretched as it is painted: a frame at 3
 times the size, 200% text and a pixel ratio of 2 is 147 KB, and twelve icons'
 frames did not fit player_icons' cache and were drawn anew all the time (four
 random twelves of the addon's moving icons, the icons' share of a frame: 99th
-percentile 129 to 193 ms, and 1.2 to 5.1 ms kept small). At 3
-times the size an icon is nine times the area, so a press on one is a drag's
-until it is let go, and only then a click on its player. A piled player's badge has none:
+percentile 129 to 193 ms, and 1.2 to 5.1 ms kept small). 4 times came after
+the reader had tried 2 times in the game: a still icon there, at 200% text
+and a pixel ratio of 2, is 256 px square, 262 KB, so a group's twelve fit the
+cache, and a moving one is kept as at 3 times. At 3 times the size an icon is
+nine times the area, and 16 times at 4, so a press on one is a drag's until
+it is let go, and only then a click on its player. A piled player's badge has none:
 a second row made it half as tall again. Icons move only while the fight
 plays, on the frames that play it.
 
@@ -293,7 +296,7 @@ SELECT_GAP_PX = 9      # the selection ring's radius past the body
 ICON_GAP_PX = 11       # the player's icon's nearest edge past the body: clear of that ring
 ICON_RADII = 2         # its side, in the body's radii: as wide as the body
 ICON_KEPT_PX = 64      # a moving icon's frames are kept no wider, in the screen's own pixels
-ICON_SIZES = (100, 150, 200, 300)   # Show's sizes of it (#465), % of that; the first the default
+ICON_SIZES = (100, 150, 200, 300, 400)   # Show's sizes of it (#465), % of that; the first the default
 NUMBER_SCALE = 0.78    # the number's size against the application font
 BOSS_SCALE = 1.55      # a boss's hexagon against a player's body
 ADD_SCALE = 0.52
