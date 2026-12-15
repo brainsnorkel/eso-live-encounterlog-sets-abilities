@@ -231,8 +231,17 @@ Negatrix at 35 to 78% and 11 or 12 of 12 dead, and the rule makes them
 wipes (issue #462). Hel Ra Citadel's Yokedas are left off the list: the
 group splits between them, and a kill would read as Left (boss_encounters).
 
-A twin the group never damaged is not among the pull's bosses, and the
-verdict of any pair does not ask about it (left open, issue #462).
+A twin the group never damaged is among the pull's bosses when a line of
+the fight carried it with health (issue #462): the verdict asks about it
+as about the other, and one that took no damage is up. Before, a pull
+whose one twin was hit and died while the other, never hit, killed the
+group read as a kill. Such a twin has no death line, so the way out above
+never opens for it. In the 436 logs of the maintainer's full replay set,
+22 Dreadsail Reef wipes in 9 logs gained the twin the group never touched,
+at 100%, and no verdict changed: no log holds a pull the rule turns from a
+kill. Kills stored in the fight history are not read again for it, since
+Build from split logs would read every stored kill of the pairs once more
+to find none.
 
 A boss in several units: the boss above is one unit, and some bosses are
 several of one name. Ossein Cage's Shapers of Flesh are six boss units
@@ -848,19 +857,23 @@ def pull_record(bosses, health: BossHealth, trial_done: bool, players: int,
                 dead_at_end, local_dead_at_end: bool, start_s=None, end_s=None,
                 zone: str = "", out_at_end=(),
                 encounter: boss_encounters.BossEncounter | None = None,
-                left=(), log_stopped: bool = False) -> dict | None:
+                left=(), log_stopped: bool = False, twins=()) -> dict | None:
     """The fight's pull, or None in a fight without a named boss the
     players damaged. *bosses*: (unit id, name, damage, died) per boss unit
     the players damaged, died meaning a death line in the fight, and per
     boss unit they did not damage that a line of the fight carried, which
-    counts only as another unit of the boss (_several_units). *left*: the
+    counts only as another unit of the boss (_several_units) or as a
+    twin (*twins*). *left*: the
     ids of those that left the fight before it ended (units_left).
     *out_at_end*: those of *dead_at_end* there by their own revive alone
     (TimeDead.out_at_end). *encounter*: the known twins, resolved from the
     damaged bosses' monster ids: each of them damaged is one of the pull's
     bosses, whatever its share, since the verdict asks about both.
-    *log_stopped*: the log stopped with the fight still in combat (see the
-    module); only such a pull holds the key."""
+    *twins*: the ids of the units of *bosses* that are *encounter*'s
+    members: one a line carried that the players did not damage is one
+    of the pull's bosses too (Known twins, a twin never hit), unless it
+    left the fight. *log_stopped*: the log stopped with the fight still
+    in combat (see the module); only such a pull holds the key."""
     named = [b for b in bosses if b[1] and b[2] > 0]
     if not named:
         return None
@@ -868,7 +881,9 @@ def pull_record(bosses, health: BossHealth, trial_done: bool, players: int,
     total = sum(b[2] for b in bosses if b[2] > 0)
     main_id, main_name, _damage, main_died = named[0]
     pull_bosses, by_name = [], {}
-    for unit_id, name, damage, _died in named:
+    unhit = [b for b in bosses if encounter is not None and b[1] and b[2] <= 0
+             and b[0] in set(twins) and b[0] not in set(left)]
+    for unit_id, name, damage, _died in named + unhit:
         if unit_id != main_id and damage < BOSS_SHARE * total and encounter is None:
             continue
         if name not in by_name:
@@ -1109,6 +1124,24 @@ def outcome_text(pull: dict | None, title: str = "") -> str:
         text = f"{word} {health}".rstrip()
     if pull.get("went_on") and not cut:
         text += f", {WENT_ON}"
+    return text
+
+
+def fight_outcome_text(entry, title: str | None = None) -> str:
+    """outcome_text of a fight *entry*'s pull, the row's *title* its
+    boss_name unless given. A fight with no pull that the log stopped in
+    says 'Logging stopped' (issue #474): trash, or a boss nobody had hit.
+    It has no verdict, as no fight without a pull has, and no health.
+
+    Of the 15 fights still in combat as the maintainer's 438 split logs
+    stop (issue #460), 8 have no pull, the three at END_LOG among them: two
+    Opulent Ordeal add waves, 736 s and 256 s, and 23 s in the Night
+    Market. They read like fights that ended."""
+    if title is None:
+        title = getattr(entry, "boss_name", "") or ""
+    text = outcome_text(getattr(entry, "pull", None), title)
+    if not text and getattr(entry, "log_stopped", False):
+        return WORDS[STOPPED]
     return text
 
 

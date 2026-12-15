@@ -15,7 +15,7 @@ import pull_outcome
 from esolog_tail import ESOLogAnalyzer, FightHistory
 from review_load import replay_log
 from tests.unit.test_fighting_on import fight_events, heal, player_died, regen
-from tests.unit.test_fight_locator import digest
+from tests.unit.test_fight_locator import digest, line_at
 from tests.unit.test_hits_before_line import (
     BASE,
     BOSS_HITS,
@@ -26,6 +26,7 @@ from tests.unit.test_hits_before_line import (
     _player,
     boss,
     boss_fight,
+    builds,
     died_xp,
     fight,
     group_damage,
@@ -110,10 +111,10 @@ class TestEndLog(unittest.TestCase):
 
 
     def test_logging_turned_off_and_on_within_a_fight(self):
-        """The new session opens mid-fight, with no BEGIN_COMBAT: its part
-        carries the pull on, and the first reads Cut."""
-        second = [f'5,BEGIN_LOG,{EPOCH + 60000},15,"NA Megaserver","en","eso.live.12.1"', *BASE[1:]]
-        engine = Engine().feed([*OPEN_BOSS, END_LOG, *second,
+        """The new session opens mid-fight, with its BEGIN_COMBAT among
+        its first lines (#475): its part carries the pull on, and the first
+        reads Cut."""
+        engine = Engine().feed([*OPEN_BOSS, END_LOG, *begun_in_a_fight(EPOCH + 60000),
                                 hit(5000, 2, 10000, boss(660000)),
                                 hit(8000, 2, 260000, boss(400000)), '9000,END_COMBAT'])
         self.assertEqual([outcome(entry) for entry in engine.fights], ['Cut 67%', 'Left 40%'])
@@ -194,6 +195,50 @@ class TestACrash(unittest.TestCase):
         self.assertLess(base + locator.end_offset, fights[1].locator.session_offset)
 
 
+def begun_in_a_fight(epoch):
+    """The first lines of a session begun in a fight (issue #475), as in
+    the 9 sessions of the maintainer's logs that are: the roster's
+    UNIT_ADDED lines, BEGIN_COMBAT, the builds and the map, within a few
+    milliseconds of BEGIN_LOG."""
+    roster = [f"5,{line.split(',', 1)[1]}" for line in BASE[1:]]
+    return [f'5,BEGIN_LOG,{epoch},15,"NA Megaserver","en","eso.live.12.1"', *roster[:8],
+            '6,BEGIN_COMBAT', *builds(6, 1, 2, 3), *roster[8:],
+            '30,MAP_CHANGED,1500,"Dreadsail Reef","dreadsail/reef"']
+
+
+# The boss is already hurt
+BEGUN_IN_A_FIGHT = [*begun_in_a_fight(EPOCH),
+                    hit(600, 2, 100000, boss(500000)), hit(6000, 3, 100000, boss(400000))]
+
+
+class TestASessionBegunInAFight(unittest.TestCase):
+
+    def test_logging_stopped_in_it(self):
+        engine = Engine(base=BEGUN_IN_A_FIGHT).feed(['6500,END_LOG'])
+        (entry,) = engine.fights
+        self.assertEqual((outcome(entry), entry.duration_s, group_damage(entry)),
+                         ('Logging stopped 40%', 6.494, 200000))
+
+    def test_a_replay_of_a_log_cut_short_in_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'Encounter.log'
+            path.write_bytes(('\n'.join(BEGUN_IN_A_FIGHT) + '\n').encode())
+            analyzer = ESOLogAnalyzer()
+            analyzer.fight_history = FightHistory()
+            _shown, fights = replay_log(analyzer, path)
+            data = path.read_bytes()
+        (entry,) = fights
+        self.assertEqual(outcome(entry), 'Logging stopped 40%')
+        located = entry.locator
+        self.assertEqual((located.session_offset, located.session_epoch_ms), (0, EPOCH))
+        self.assertEqual(line_at(data, located.begin_offset), b'6,BEGIN_COMBAT')
+        self.assertTrue(line_at(data, located.end_offset).startswith(b'6000,COMBAT_EVENT'))
+
+    def test_it_ended(self):
+        engine = Engine(base=BEGUN_IN_A_FIGHT).feed(['6500,END_COMBAT'])
+        self.assertEqual([outcome(entry) for entry in engine.fights], ['Left 40%'])
+
+
 class TestNotListed(unittest.TestCase):
     """What is no fight still going stays off the list."""
 
@@ -263,6 +308,57 @@ class TestTheLogsLastLine(unittest.TestCase):
         fights, _data = replayed([*boss_fight(), hit(42000, 2, 1000, trash(1000))])
         self.assertEqual(len(fights), 2)
         self.assertNotIn('log_stopped', fights[1].pull)
+
+
+# Trash (71) the group is still fighting as the log stops: no pull
+OPEN_TRASH = fight(28000, 41000, hit(29000, 2, 50000, trash(950000)),
+                   hit(38000, 3, 50000, trash(900000)))[:-1]
+
+
+class TestAFightWithNoPull(unittest.TestCase):
+    """A fight with no pull still says the log stopped in it (issue #474)."""
+
+    def stopped(self, entry):
+        return (entry.pull, entry.log_stopped, pull_outcome.fight_outcome_text(entry))
+
+    def test_at_end_log(self):
+        (entry,) = Engine().feed([*OPEN_TRASH, END_LOG]).fights
+        self.assertEqual(self.stopped(entry), (None, True, 'Logging stopped'))
+
+    def test_a_boss_nobody_had_hit(self):
+        """The issue's own shape: the boss on the field, hitting the group,
+        and none of its damage taken; the group on the trash."""
+        struck = (f"30000,COMBAT_EVENT,DAMAGE,PHYSICAL,1,5000,0,30000,{STRIKE},"
+                  f"{boss()},{_player(2, 15000)}")
+        engine = Engine().feed([*OPEN_TRASH[:-1], struck, OPEN_TRASH[-1], END_LOG])
+        (entry,) = engine.fights
+        self.assertEqual(self.stopped(entry), (None, True, 'Logging stopped'))
+
+    def test_a_fight_that_ended_says_nothing(self):
+        (entry,) = Engine().feed([*TRASH_FIGHT, END_LOG]).fights
+        self.assertEqual(self.stopped(entry), (None, False, ''))
+
+    def test_at_a_replays_last_line_and_at_a_crash(self):
+        fights, _data = replayed([*OPEN_TRASH, regen(40000)])
+        self.assertEqual(self.stopped(fights[0]), (None, True, 'Logging stopped'))
+        (entry,) = Engine().feed([*OPEN_TRASH, regen(40000), NEXT_SESSION[0]]).fights
+        self.assertEqual(self.stopped(entry), (None, True, 'Logging stopped'))
+
+    def test_a_pull_says_it_its_own_way(self):
+        (entry,) = Engine().feed([*OPEN_BOSS, END_LOG]).fights
+        self.assertTrue(entry.log_stopped)
+        self.assertEqual(pull_outcome.fight_outcome_text(entry), 'Logging stopped 67%')
+        (ended,) = Engine().feed(boss_fight()[len(TRASH_FIGHT):]).fights
+        self.assertFalse(ended.log_stopped)
+
+    def test_a_fight_the_game_cut_in_two(self):
+        """The entry brought up to date says it of its second part."""
+        engine = Engine().feed([*OPEN_TRASH, '38500,END_COMBAT'])
+        (entry,) = engine.fights
+        self.assertFalse(entry.log_stopped)
+        engine.feed(['38600,BEGIN_COMBAT', hit(39000, 2, 50000, trash(850000)), END_LOG])
+        self.assertEqual(engine.fights, [entry])
+        self.assertEqual(self.stopped(entry), (None, True, 'Logging stopped'))
 
 
 if __name__ == '__main__':

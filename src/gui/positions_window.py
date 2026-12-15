@@ -159,6 +159,49 @@ changed, 936 calls a step and 12 ms of it (profiled over Lord Falgravn's
 331 seconds); a step now costs 0.5 to 1.6 ms (positions_canvas has the
 measures).
 
+The table's columns (#446): #, Name, Health, State, DPS or HPS, Taken,
+Most from and Role. The shield, the ultimate, magicka and stamina were a
+third of its width and answered none of the questions brought to a replay:
+what did this player die from, what is their dps now, what is hitting
+them. A dead player's State is 'Dead:' and the cause the fight counts
+(positions_canvas.build_scene finds it), the time and the killer in the
+hover, the killer through Hide names as the canvas's notes have it. Their
+DPS is empty. A living player's is their damage over the last 5 whole
+seconds (positions_canvas.recent_dps), the DPS graph's own seconds; a
+healer's is their hps instead, the healing that landed over the same
+seconds (gui.positions_hits), and the cell says which. Taken is the damage
+that hit them in the last 5 s, what shields absorbed counted in, and Most
+from the ability that did most of it, with its icon and share, every
+ability in the hover (gui.positions_hits has the window and the rules). A
+dead player's Taken and Most from stay at their death, greyed: the death
+recap's seconds, so the row and the recap agree. Most from is as wide as
+FROM_MOST, a longer ability cut short. The role has a picture beside its
+word (positions_canvas.role_icon). It comes last: the number's picture
+shows the role's shape already, so the role is the column to give way.
+Above COMPACT_ABOVE the health is a share and the role its picture alone,
+its word in the hover and for a screen reader; Ctrl+C copies the words.
+The State column is as wide as the fight's longest cause, up to
+STATE_MOST (measured there).
+
+Under the table, the panel (gui.positions_panel): the selected player's
+hits and heals in the same window, newest first, with the small map
+beside it where there is room (positions_map.TableSide).
+
+The size. The eight columns need 852 px at 100% text in the installed
+look (Segoe UI 9), on a veteran Saint Olms the Just wipe at its first
+death; the six before them took 529. So the window opens at DEFAULT_SIZE,
+1360 x 820 (nine tenths of a smaller screen at most), and the table's
+first share is up to TABLE_SHARE, 0.6, of the width: there every column
+but the Role shows whole, the panel's columns whole beside a 237 px small
+map. A window kept at 1120 x 760 from before, or a 1280 x 648 one, shows
+all to Taken. At 150% the table needs 1,252 px and shows to the DPS or
+HPS at the default size; at 200%, 1,503 px, and the number, name and
+health show whole, the State in part. What does not show scrolls, and the
+panel says the selected player's Taken and cause of death at every size.
+The splitter's first share is made once the first rows are fitted
+(_first_split): made at the open, before the states came, it was 55 px
+short at 100% and the DPS was out of sight.
+
 Keys. A window shortcut on a bare key takes it from a focused table (all
 21 keys probed), so the window binds modified keys only: Ctrl+Left and
 Ctrl+Right step a second, with Shift a tenth; Ctrl+PgUp and Ctrl+PgDn go
@@ -197,7 +240,8 @@ or at a new speed, plus the wall time since times the speed, so a slow
 frame shows a later moment and never slows the fight. Frames come from a
 precise QTimer every FRAME_MS, about 30 a second (the measures below),
 running only while playing. It pauses by itself at the fight's end
-(END_COMBAT, not the tail after it, and never at a death); Play there, or
+(END_COMBAT, not the tail after it, and never at a death), unless Play on
+into the next fight goes on (below); Play there, or
 in the tail, starts again from the fight's start. A step, a scrub or a
 death pauses at the moment it goes to, as does a link: the reader asked
 for that moment, held still. Selecting a unit, a speed and Show play on,
@@ -243,9 +287,79 @@ frame 4.7 ms (p99 9.2). At 60 frames a second the UI thread would be half
 busy at 200% with its p99 frame near the 16.7 ms interval; at 30 it is a
 quarter busy with room, and a frame late only skips.
 
+Other fights (#452). At the end of Play's row, after the scrub bar, a
+pager, ◀ Fights ▶, as a player has its previous and next track: ◀ and ▶
+open the fight before and after this one in the fight list, and Fights
+picks any fight in it. The arrows are named 'Previous fight' and 'Next
+fight' for a screen reader, and their hovers say the fight before or
+after this one in the fight list. Worded, '◀ Fight' and
+'Fight ▶' beside Show in list took the room of the fight's line, which
+wrapped to four lines at 200% text (in the tests' wide font: the three
+buttons 670 px, the line left 242); as arrows there, the line still took
+a second line with four bosses, and the window's least height went from
+633 px to 689, past a 1280x720 screen's 648. Play's row has a bar that
+gives way, and costs no height. Alt+Left, Alt+Right and Alt+F do the same from the keyboard
+(Ctrl and the arrows, PgUp and PgDn are this window's moments, deaths and
+rows already; Alt+Down would take the speed picker's own). The window
+knows nothing of the list: it asks the main window (fight_step_requested,
+fight_picked), which opens the fight through show_moment where Replay
+fight opens it, at its first death with that player selected, else as it
+began, paused, as any link does. The steps go through every fight of the
+list, trash too, on into the next instance, and pass over a fight whose
+lines cannot be looked for (death_render.positions_known); the main window
+says when there is one before and after (set_steps), at each open and as
+the list changes, and the buttons are off at the ends, as the death
+buttons are. The picker's fights are asked for as it opens
+(fight_choices_wanted, answered at once by set_fight_choices), so it is
+never stale, and let go once it closes, so it keeps no fight in memory
+that the list has let go: the fight's own instance at its top, its fight
+checked, and the others each a submenu, in the list's order, one with no
+replay greyed. Each fight has its line as the list words it, its death
+and issue marks too. A menu, not a drop-down: a 915-fight review is 915
+rows in a drop-down and fifty-odd instances in a menu. A level with more
+items than half a screen's height holds is split into submenus of that
+many ('Fights 1 to 12', 'Instances 13 to 24'; _menu_most): Windows'
+styles do not scroll a menu, and Qt lays a tall one out in columns past
+the screen's edge. What carries over is what
+carries over at any link: the speed, Show, the trail and the ticks; the
+selected unit is the new fight's first death's. The fight list keeps its
+own selection, as for any link; Show in list brings it along.
+
+Play on into the next fight (#452, step 3), a switch at the top of Fights,
+kept for the app run. Playing, at the fight's end, the window asks for the
+next fight (carry_on_requested) instead of pausing there, and the main
+window opens it at its start with the unit the reader had selected; the
+open, made while _carrying is set, plays once the fight's states are in
+(_play_when_ready), and raises nothing and takes no focus: the reader may
+be in another window while it plays. While it waits, Play reads Pause,
+and Pause, Space, a step or a link end the wait, as do a read that finds
+nothing; with no fight after it, or the switch off, it pauses at the end
+as before. The time between fights is skipped, the next one starting at
+its BEGIN_COMBAT: the lead-in, the run to the next pull, is no fight.
+READ_AHEAD_MS of fight time before the end, the window asks for the next
+fight's lines to be read ahead (read_ahead_wanted): the main window reads
+them on the runner's thread and holds them for that fight's open, one
+fight's states at most, so playback goes on with no 'Reading…' between
+fights. A read ahead never cancels a read the window waits for (the runner
+runs one read at a time), and one still running when the fight opens
+becomes the read waited for.
+
+The instance strip (#452, step 4; gui.instance_strip has the design), a
+thin row under the scrub bar: the fights of the window's fight's instance,
+back to back, each as long as its share of their time, the fight shown
+and the moment marked. A click opens that point of that fight, paused, the
+unit selected kept (instance_moment_requested); in the window's own fight,
+the moment alone. With Play on into the next fight, playback runs along
+it. The main window gives it its fights (set_instance) when it says the
+steps, and none while the window's fight is not listed; the window lets
+them go when hidden. The whole instance as one scrub bar would have held
+every fight's states at once, a trial's thirty at up to 2.2 MB each; the
+strip and the read ahead hold two at most.
+
 It holds no reference to the main window and stores no lambda on a child;
 its timers are its own: the single-shot 0 ms redraw, which draws a burst
-of updates to the fight once, and playback's frames.
+of updates to the fight once, playback's frames, and the picker's
+clearing once it has closed.
 """
 
 from __future__ import annotations
@@ -266,6 +380,7 @@ from PySide6.QtCore import (
     Signal,
 )
 from PySide6.QtGui import (
+    QAction,
     QActionGroup,
     QFontMetrics,
     QGuiApplication,
@@ -303,7 +418,10 @@ from fight_locator import LEAD_MS, SELF, TAIL_MS
 from gui import player_icons, positions_shade, text_size
 from gui import positions_ticks as ticks
 from gui import positions_trails as trails
+from gui.fight_columns import short_dps
 from gui.fight_render import ROLE_NAMES
+from gui.icon_cache import IconCache
+from gui.instance_strip import InstanceStrip, StripFight
 from gui.keys import key_text, on_row_activated, sequence
 from gui.name_mask import NO_MASK, NameMask
 from gui.plain_text import plain_tip
@@ -343,15 +461,18 @@ from gui.positions_canvas import (
     is_dark,
     map_change_times,
     marker_icon,
+    role_icon,
     roster_of,
     share_text,
     unit_key_of,
 )
+from gui.positions_hits import SHIELDS, FightHits, totals_of
 from gui.positions_map import SmallMap, TableSide, place_of
+from gui.positions_panel import NO_PLAYER, HitsPanel, heading_words, healed_words
 from gui.positions_walls import Walls, drawn
 from gui.text_size import scaled_px
 from gui.window_place import bring_into_reach
-from pull_outcome import clock, outcome_text
+from pull_outcome import clock, fight_outcome_text
 
 TITLE = "Fight replay"
 READING = "Reading the fight's lines…"
@@ -363,8 +484,37 @@ REPLAYED_NOTE = ("From before Settings replayed the session: this fight is not i
 SHOW_IN_LIST_LABEL = "Show in list"
 SHOW_IN_LIST_TIP = "Select this fight in the fight list"
 NOT_LISTED_TIP = "This fight is not in the list now"
+# Other fights (#452, see the module)
+PREVIOUS_FIGHT_KEYS = "Alt+Left"
+NEXT_FIGHT_KEYS = "Alt+Right"
+FIGHTS_KEYS = "Alt+F"
+# A pager, ◀ Fights ▶: worded buttons, '◀ Fight' and 'Fight ▶', wrapped
+# the fight's line to four lines at 200% text (see the module)
+PREVIOUS_FIGHT_LABEL = "◀"
+NEXT_FIGHT_LABEL = "▶"
+FIGHTS_LABEL = "Fights"
+PREVIOUS_FIGHT_TIP = f"The fight before this one in the fight list ({key_text(PREVIOUS_FIGHT_KEYS)})"
+NEXT_FIGHT_TIP = f"The fight after this one in the fight list ({key_text(NEXT_FIGHT_KEYS)})"
+FIGHTS_TIP = f"Replay another fight of the fight list ({key_text(FIGHTS_KEYS)})"
+NO_REPLAY = "no replay"           # after a fight whose lines cannot be looked for
+OTHER_INSTANCES = "Other instances"
+NO_FIGHTS = "No fights in the list"
+# Play on into the next fight (#452, step 3; see the module)
+CARRY_ON_ITEM = "Play on into the next fight"
+CARRY_ON_TIP = ("At the end of a fight, open the next one in the fight list at its start "
+                "and play on")
+# How long before the end of a fight played on into the next one that
+# fight's lines are asked for, in the fight's own time: 3 s of wall time
+# at 5x, where a read takes 0.6 s at most (from a zip)
+READ_AHEAD_MS = 15_000
+# A level of the picker past this many items is split into submenus
+# (_menu_most), named so
+MENU_LEAST = 8
+FIGHTS_SPAN = "Fights {first} to {last}"
+INSTANCES_SPAN = "Instances {first} to {last}"
+THIS_FIGHT = "this fight"
 HIDDEN_NAME = "hidden name"  # what a reader hears for a name Hide names hides
-DEFAULT_SIZE = (1120, 760)
+DEFAULT_SIZE = (1360, 820)  # see the module (#446)
 # The Show menu: the marks it turns on and off, in its order, with their
 # words
 SHOW_ITEMS = ((MARK_ADD, "Adds"), (MARK_PET, "Pets"), (MARK_COMPANION, "Companions"),
@@ -414,37 +564,42 @@ PAUSE_TIP = "Pause (Space)"
 SPEED_TIP = f"Playback speed ({key_text('Ctrl+,')} slower, {key_text('Ctrl+.')} faster)"
 CLOCK_TEMPLATE = "-00:00.0"  # the clock's widest text (fight_clock)
 
-# The table's columns
-# The table's columns: who, their health and their state first, where a
-# narrow table still shows them (the number's picture shows the role's
-# shape; the Role column says it in words)
-COLUMNS = ("#", "Name", "Health", "State", "Role", "Shield", "Ult", "Magicka", "Stamina")
-(NUMBER_COL, NAME_COL, HEALTH_COL, STATE_COL, ROLE_COL, SHIELD_COL, ULT_COL, MAGICKA_COL,
- STAMINA_COL) = range(len(COLUMNS))
-POOL_COLUMNS = (MAGICKA_COL, STAMINA_COL)
-# Above this share of the system font the table goes compact: no magicka
-# and stamina columns, the health as a share alone. Measured offscreen
-# with Segoe UI 9 (build/positions214/window/probe_table_widths_out.txt):
-# all nine columns take 573 px at 100% text and 877 at 150%; compact at
-# 200%, seven take 891, the number, name, health and state 623 of the 687
-# the table first gets in a 1280x648 window (a 1280x720 screen less a
-# taskbar and a title bar), the canvas keeping 565x348
-POOLS_UP_TO = 1.5
+# The table's columns: who, their health, their state and their dps
+# first, where a narrow table still shows them; the role last, since the
+# number's picture shows its shape (#446: the shield, the ultimate, magicka
+# and stamina went, the dps came; see the module)
+COLUMNS = ("#", "Name", "Health", "State", "DPS or HPS", "Taken", "Most from", "Role")
+(NUMBER_COL, NAME_COL, HEALTH_COL, STATE_COL, DPS_COL, TAKEN_COL, FROM_COL,
+ ROLE_COL) = range(len(COLUMNS))
+# Above this share of the system font the table goes compact: the health as
+# a share alone, the role as its picture alone. See the module
+COMPACT_ABOVE = 1.5
+# The State column is as wide as the fight's longest cause of death, and
+# never wider than this text, beyond which a cause is cut short, whole in
+# the hover (#446). Over 2,682 player deaths in 40 split logs picked at
+# random, 99.9% were to an ability of 24 characters or fewer, as this one
+# is; the two longer were Lesser Incandescent Destruction
+STATE_MOST = "Dead: Incandescent Destruction"
+# Most from is as wide as this, its share and an ability of 24 characters,
+# as long as 99.9% of the causes of death above; a longer one is cut short,
+# whole in the hover (#446)
+FROM_MOST = "100% Incandescent Destruction"
 # The table's first share of the window, at most
-TABLE_SHARE = 0.55
+TABLE_SHARE = 0.6
 # The widest text each column is sized for, so stepping the moment never
 # moves the columns
 TEMPLATES = {NUMBER_COL: "99", ROLE_COL: "Healer", HEALTH_COL: "100% 99,999",
-             SHIELD_COL: "99,999", MAGICKA_COL: "99,999", STAMINA_COL: "99,999", ULT_COL: "500",
-             STATE_COL: "dead, not on this map"}
+             DPS_COL: "888.8k hps", STATE_COL: "dead, not on this map", TAKEN_COL: "888.8k",
+             FROM_COL: FROM_MOST}
 COMPACT_HEALTH = "100%"  # the health column's widest text, compact
-_NUMERIC = (NUMBER_COL, HEALTH_COL, SHIELD_COL, MAGICKA_COL, STAMINA_COL, ULT_COL)
+_NUMERIC = (NUMBER_COL, HEALTH_COL, DPS_COL, TAKEN_COL)
 # The roles the model answers, as plain ints: a table asks for several of
 # each cell at every paint, and comparing PySide6's enums cost 10 us a
 # call (profiled: 3.1 of 4.3 s over a fight's 331 steps)
-_DISPLAY, _ACCESSIBLE, _DECORATION, _ALIGNMENT, _TOOLTIP, _CHECK = (
+_DISPLAY, _ACCESSIBLE, _DECORATION, _ALIGNMENT, _TOOLTIP, _CHECK, _FOREGROUND = (
     int(role.value) for role in (Qt.DisplayRole, Qt.AccessibleTextRole, Qt.DecorationRole,
-                                 Qt.TextAlignmentRole, Qt.ToolTipRole, Qt.CheckStateRole))
+                                 Qt.TextAlignmentRole, Qt.ToolTipRole, Qt.CheckStateRole,
+                                 Qt.ForegroundRole))
 _RIGHT = int((Qt.AlignRight | Qt.AlignVCenter).value)
 _CHECKED = int(Qt.Checked.value)
 _TABLE_MARKS = (MARK_PLAYER, MARK_LOOSE, MARK_BOSS)
@@ -540,7 +695,7 @@ def header_line(entry, t: int | None = None) -> str:
         zone += " VET"
     length = clock(getattr(entry, "duration_s", 0))
     moment = f"{fight_clock(t)} of {length}" if t is not None else length
-    parts = (boss, zone, outcome_text(getattr(entry, "pull", None), boss), moment,
+    parts = (boss, zone, fight_outcome_text(entry, boss), moment,
              str(getattr(entry, "timestamp", "") or ""))
     return " · ".join(part for part in parts if part)
 
@@ -606,13 +761,17 @@ def health_text(state, compact: bool = False) -> str:
 
 
 def state_text(unit) -> str:
-    """The State cell: 'alive', 'dead', 'last seen 12 s ago'
+    """The State cell: 'alive', 'dead', 'Dead: Meteor Strike' for a player
+    whose death the fight counts (#446), 'last seen 12 s ago'
     (positions_canvas.age_words), 'not on this map' ('dead, not on this
-    map'), 'left' or 'not in the log yet'."""
+    map'), 'left' or 'not in the log yet'. A cause of death wins over
+    'not on this map', which the line under the canvas says too."""
     if unit.where == NOT_YET or unit.state is None:
         return "not in the log yet"
     if unit.where == LEFT:
         return "left"
+    if unit.look == DEAD and unit.death is not None and unit.death[1]:
+        return f"{DEAD_WORD}{unit.death[1]}"
     if unit.where in (OTHER_MAP, OFF_MAP):
         return "dead, not on this map" if unit.look == DEAD else "not on this map"
     if unit.look == DEAD:
@@ -620,6 +779,97 @@ def state_text(unit) -> str:
     if unit.look in (STALE, LOST):
         return age_words(unit)
     return "alive"
+
+
+DEAD_WORD = "Dead: "
+# The roles the Role column has a picture of (positions_canvas.role_icon)
+ROLE_PICTURES = ("T", "H", "D")
+
+
+def death_tip(unit, names=NO_MASK) -> str | None:
+    """The State cell's hover for a player whose death the fight counts
+    (#446): 'Died at 1:50.6 to Grievous Pulse (Lord Falgravn)', the killer
+    through the Hide names mask, as the notes on the canvas have it, and
+    'Not on this map.' after it when it is not drawn; None for anyone
+    else."""
+    if unit.look != DEAD or unit.death is None or unit.where in (NOT_YET, LEFT) \
+            or unit.state is None:
+        return None
+    into, ability, killer = unit.death
+    killer = names.text(killer)
+    what = f"{ability} ({killer})" if ability and killer else ability or killer
+    words = f"Died at {fight_clock(into)} to {what}" if what else f"Died at {fight_clock(into)}"
+    if unit.where in (OTHER_MAP, OFF_MAP):
+        words += ". Not on this map."
+    return words
+
+
+def dps_text(unit) -> str:
+    """The DPS or HPS cell (#446): a healer's healing done at the moment
+    (gui.positions_hits.FightHits.recent_hps), '4.1k hps', anyone else's
+    dps (positions_canvas.recent_dps), '12.3k dps', as the fight list has
+    a dps; nothing for a dead player, one who has left or is not in the
+    log yet, before the fight's first second, or for a unit with no row."""
+    healer = unit.role == "H"
+    rate = unit.hps if healer else unit.dps
+    if (unit.mark != MARK_PLAYER or rate is None or unit.look == DEAD
+            or unit.where in (LEFT, NOT_YET) or unit.state is None):
+        return ""
+    return f"{short_dps(rate)} {'hps' if healer else 'dps'}"
+
+
+# The table's rows of players, numbered or not, that have hits and heals
+_HIT_MARKS = (MARK_PLAYER, MARK_LOOSE)
+
+
+def _figures(unit):
+    """A player row's Totals for Taken and Most from, None where those
+    cells are empty: no row, not in the log yet, or left."""
+    if unit.mark not in _HIT_MARKS or unit.taken is None or unit.where in (LEFT, NOT_YET) \
+            or unit.state is None:
+        return None
+    return unit.taken
+
+
+def taken_text(unit) -> str:
+    """The Taken cell (#446): the damage that hit the player in the window
+    (gui.positions_hits), what shields absorbed counted in, '23.4k';
+    nothing when nothing hit them."""
+    totals = _figures(unit)
+    return short_dps(totals.taken) if totals is not None and totals.taken else ""
+
+
+def from_text(unit) -> str:
+    """The Most from cell (#446): the ability that did the most of it and
+    its share, '62% Lava Whip'."""
+    totals = _figures(unit)
+    most = totals.most() if totals is not None else None
+    if most is None:
+        return ""
+    return f"{share_text(most.whole, totals.taken)} {most.ability}"
+
+
+def from_tip(unit) -> str | None:
+    """The hover of Taken and Most from (#446): each ability that hit the
+    player in the window, the most first, with its hits, its sum and
+    share and what shields absorbed of it, and the healing they received."""
+    totals = _figures(unit)
+    if totals is None:
+        return None
+    seconds = f"{totals.length_ms / 1000:g} s"
+    lines = [f"Taken in the {seconds} before their death" if unit.held
+             else f"Taken in the last {seconds}"]
+    if not totals.sources:
+        lines[0] += ": nothing"
+    for source in totals.sources:
+        times = f" ×{source.hits}" if source.hits > 1 and source.ability != SHIELDS else ""
+        line = (f"{source.ability}{times}: {short_dps(source.whole)}"
+                f" ({share_text(source.whole, totals.taken)})")
+        if source.absorbed and source.ability != SHIELDS:
+            line += f", {short_dps(source.absorbed)} absorbed"
+        lines.append(line)
+    lines.append(healed_words(totals))
+    return "\n".join(lines)
 
 
 def cell_text(unit, column: int, names=NO_MASK, compact: bool = False) -> str:
@@ -631,30 +881,29 @@ def cell_text(unit, column: int, names=NO_MASK, compact: bool = False) -> str:
     if column == ROLE_COL:
         if unit.mark in (MARK_BOSS, MARK_ADD):
             return "Boss" if unit.mark == MARK_BOSS else "Add"
-        return ROLE_NAMES.get(unit.role, "")
+        word = ROLE_NAMES.get(unit.role, "")
+        # Compact, a role with a picture (role_icon) is the picture alone;
+        # the reader and the copy have the word (#446)
+        return "" if compact and word and unit.role in ROLE_PICTURES else word
     if column == NAME_COL:
         return unit.name if unit.mark in (MARK_BOSS, MARK_ADD) else names.text(unit.name)
     if column == HEALTH_COL:
         return health_text(state, compact)
     if column == STATE_COL:
         return state_text(unit)
-    if state is None:
-        return ""
-    if column == SHIELD_COL:
-        return f"{state.shield:,}" if state.shield > 0 else ""
-    if column == MAGICKA_COL:
-        return f"{state.magicka:,}" if state.magicka_max > 0 else ""
-    if column == STAMINA_COL:
-        return f"{state.stamina:,}" if state.stamina_max > 0 else ""
-    if column == ULT_COL:
-        return str(state.ultimate) if unit.mark not in (MARK_BOSS, MARK_ADD) else ""
+    if column == DPS_COL:
+        return dps_text(unit)
+    if column == TAKEN_COL:
+        return taken_text(unit)
+    if column == FROM_COL:
+        return from_text(unit)
     return ""
 
 
 def compact() -> bool:
     """Whether the table is compact at the text size in force
-    (POOLS_UP_TO)."""
-    return text_size.scale() > POOLS_UP_TO
+    (COMPACT_ABOVE)."""
+    return text_size.scale() > COMPACT_ABOVE
 
 
 def boss_rows(units) -> list:
@@ -935,12 +1184,15 @@ class PositionsTable(QAbstractTableModel):
         self._ticked: dict = {}
         self._face_side = 0     # the players' icons' side, 0 with none to show
         self._face_icons: dict = {}
+        self._muted = None      # the ink of a dead player's figures (#446)
+        self._abilities = IconCache()  # Most from's icons (#446)
         # The pictures, kept here and not in the module, so no pixmap
         # outlives the application
         self._icons: dict = {}
 
     def set_units(self, units, names=None, dark: bool = False, icon_side: int = 12,
-                  dpr: float = 1.0, selected_ink: str | None = None, ticked=None) -> bool:
+                  dpr: float = 1.0, selected_ink: str | None = None, ticked=None,
+                  muted=None) -> bool:
         """Show *units* (UnitAt); in place when the rows are the same units.
         When some of them stay, in the order they had, only the rows that
         left go and only the ones that came come (#302: the adds' rows
@@ -952,9 +1204,11 @@ class PositionsTable(QAbstractTableModel):
         the same, or the same ones in another order, anew.
         *selected_ink*: the colour a selected row's picture is drawn in;
         *ticked*: the ticked units, selection key -> the name of the
-        colour its trail has. Whether the rows changed."""
+        colour its trail has; *muted*: the colour a dead player's figures
+        are greyed in (#446). Whether the rows changed."""
         units = list(units)
         names = names or NO_MASK
+        self._muted = muted
         if (dark, (icon_side, dpr), selected_ink) != (self._dark, self._icon, self._ink):
             self._icons.clear()
         old, new = [u.key for u in self._units], [u.key for u in units]
@@ -1016,6 +1270,50 @@ class PositionsTable(QAbstractTableModel):
 
     def face_side(self) -> int:
         return self._face_side
+
+    def role_of(self, unit) -> QIcon | None:
+        """A player row's role picture for the Role column (#446,
+        positions_canvas.role_icon), in the ink, and in the selected ink on
+        a selected row as the unit's picture is; None for any other row."""
+        if unit.mark != MARK_PLAYER:
+            return None
+        side, dpr = self._icon
+        key = ("role", unit.role)
+        icon = self._icons.get(key)
+        if icon is None:
+            normal = role_icon(unit.role, side, self._dark, dpr)
+            if normal is None:
+                return None
+            icon = QIcon()
+            pixmap = QPixmap.fromImage(normal)
+            icon.addPixmap(pixmap, QIcon.Normal)
+            icon.addPixmap(pixmap if self._ink is None else QPixmap.fromImage(
+                role_icon(unit.role, side, self._dark, dpr, self._ink)), QIcon.Selected)
+            self._icons[key] = icon
+        return icon
+
+    def ability_of(self, unit) -> QIcon | None:
+        """Most from's icon (#446): its ability's, a line high, None with
+        none."""
+        totals = _figures(unit)
+        most = totals.most() if totals is not None else None
+        if most is None or not most.icon:
+            return None
+        side, dpr = self._icon
+        key = ("ability", most.icon)
+        if key not in self._icons:
+            image = self._abilities.image(most.icon)
+            if image is None:
+                self._icons[key] = None
+            else:
+                pixmap = QPixmap.fromImage(image.scaled(
+                    QSize(round(side * dpr), round(side * dpr)), Qt.KeepAspectRatio,
+                    Qt.SmoothTransformation))
+                pixmap.setDevicePixelRatio(dpr)
+                icon = QIcon(pixmap)
+                icon.addPixmap(pixmap, QIcon.Selected)
+                self._icons[key] = icon
+        return self._icons[key]
 
     def face_of(self, unit) -> QIcon:
         """A player's own icon, still: the rows are read, and the canvas
@@ -1082,7 +1380,8 @@ class PositionsTable(QAbstractTableModel):
 
     def data(self, index, role=_DISPLAY):
         role = int(role.value) if hasattr(role, "value") else int(role)
-        if role not in (_DISPLAY, _ACCESSIBLE, _DECORATION, _ALIGNMENT, _TOOLTIP, _CHECK):
+        if role not in (_DISPLAY, _ACCESSIBLE, _DECORATION, _ALIGNMENT, _TOOLTIP, _CHECK,
+                        _FOREGROUND):
             return None
         row, column = index.row(), index.column()
         if not 0 <= row < len(self._units):
@@ -1094,20 +1393,40 @@ class PositionsTable(QAbstractTableModel):
             return Qt.Checked if unit.key in self._ticked else Qt.Unchecked
         if role == _TOOLTIP and column == NUMBER_COL:
             return TICK_TIP if ticks.identity(unit) is not None else None
+        if role == _FOREGROUND:
+            # A dead player's figures, kept at their death, greyed (#446)
+            return (self._muted if unit.held and self._muted is not None
+                    and column in (TAKEN_COL, FROM_COL) else None)
+        if role == _TOOLTIP and column in (TAKEN_COL, FROM_COL):
+            return plain_tip(from_tip(unit) or "") or None
+        if role == _TOOLTIP and column == STATE_COL:
+            # The cause of death whole, its time and its killer (#446); a
+            # cell cut short, whole
+            tip = death_tip(unit, self._names)
+            return plain_tip(tip if tip is not None else cell_text(unit, column, self._names))
         if role == _DISPLAY:
             return cell_text(unit, column, self._names, compact())
         if role == _ACCESSIBLE:
             if column == NAME_COL and unit.mark != MARK_BOSS and self._names.hides(unit.name):
                 return HIDDEN_NAME
+            if column == ROLE_COL:
+                return cell_text(unit, column, self._names) or None
             return None
         if role == _DECORATION:
             if column == NAME_COL and self._face_side:
                 return self.face_of(unit)
+            if column == ROLE_COL:
+                return self.role_of(unit)
+            if column == FROM_COL:
+                return self.ability_of(unit)
             return self.icon_of(unit) if column == NUMBER_COL else None
         if role == _ALIGNMENT:
             return _RIGHT if column in _NUMERIC else None
-        # The hover of a name cut short: the name whole
-        return plain_tip(cell_text(unit, column, self._names)) if column == NAME_COL else None
+        # The hover of a name cut short: the name whole; of a role shown
+        # as its picture alone, its word
+        if column in (NAME_COL, ROLE_COL):
+            return plain_tip(cell_text(unit, column, self._names)) or None
+        return None
 
 
 class NameRows(QStyledItemDelegate):
@@ -1234,6 +1553,23 @@ class PositionsWindow(QDialog):
     # Show's Player icon size, at the reader's click, as the settings keep
     # it (one of ICON_SIZES): the main window saves it (#465)
     icon_size_changed = Signal(int)
+    # Other fights (#452, see the module): a step to the fight before (-1)
+    # or after (1) the window's in the fight list; the picker opening,
+    # which the main window answers at once with set_fight_choices; and
+    # the fight picked in it
+    fight_step_requested = Signal(int)
+    fight_choices_wanted = Signal()
+    fight_picked = Signal(object)
+    # Play on into the next fight (#452, step 3): the fight after the
+    # window's, opened at its start, played on; and its lines read ahead,
+    # before the end of the fight playing
+    carry_on_requested = Signal()
+    read_ahead_wanted = Signal()
+    # A click on the instance strip (#452, step 4): that fight, so many ms
+    # after its start
+    instance_moment_requested = Signal(object, int)
+    # Hidden by the reader (not minimised): nothing read ahead is wanted
+    hidden = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1241,6 +1577,7 @@ class PositionsWindow(QDialog):
         self._entry = None
         self._wanted = None        # the locator whose states the window shows or waits for
         self._states = None        # its FightStates, while shown
+        self._hits = None          # their FightHits (#446)
         self._boxes: dict = {}
         self._maps: tuple = ()
         self._message = ""
@@ -1295,6 +1632,44 @@ class PositionsWindow(QDialog):
         self.show_in_list.setAutoRaise(True)
         self.show_in_list.setFocusPolicy(Qt.StrongFocus)
         self.show_in_list.clicked.connect(self._on_show_in_list)
+        # Other fights (#452): off until the main window says there are
+        # some (set_steps)
+        self.previous_fight = self._button(PREVIOUS_FIGHT_LABEL, "Previous fight",
+                                           PREVIOUS_FIGHT_TIP, self._previous_fight)
+        self.next_fight = self._button(NEXT_FIGHT_LABEL, "Next fight", NEXT_FIGHT_TIP,
+                                       self._next_fight)
+        self.fights_button = QToolButton()
+        self.fights_button.setText(FIGHTS_LABEL)
+        self.fights_button.setAccessibleName("Fights")
+        self.fights_button.setToolTip(FIGHTS_TIP)
+        self.fights_button.setPopupMode(QToolButton.InstantPopup)
+        self.fights_button.setFocusPolicy(Qt.TabFocus)
+        self.fights_menu = QMenu(self)
+        self.fights_menu.setAccessibleName("Fights")
+        self.fights_menu.aboutToShow.connect(self.fight_choices_wanted)
+        self.fights_menu.aboutToHide.connect(self._forget_choices_later)
+        self.fights_menu.triggered.connect(self._on_fight_picked)
+        self.fights_button.setMenu(self.fights_menu)
+        self._choices: list = []       # the picker's fights, while it is open
+        self._choice_menus: list = []  # its instances' submenus
+        # Play on into the next fight (#452, step 3): the switch, kept for
+        # the app run; whether an open is the carry-on's (open), whether to
+        # play once the opened fight's states come, and the locator whose
+        # next fight was last asked to be read ahead
+        self.carry_on_action = QAction(CARRY_ON_ITEM, self)
+        self.carry_on_action.setCheckable(True)
+        self.carry_on_action.setToolTip(CARRY_ON_TIP)
+        self.fights_menu.setToolTipsVisible(True)
+        self._carrying = False
+        self._play_when_ready = False
+        self._ahead_asked = None
+        # The instance strip's fights (#452, step 4), while the window's
+        # fight is listed
+        self._instance: list = []
+        for button in (self.previous_fight, self.fights_button, self.next_fight):
+            button.setAutoRaise(True)
+        self.previous_fight.setEnabled(False)
+        self.next_fight.setEnabled(False)
         header.addWidget(self.fight_label, 1)
         header.addWidget(self.show_in_list, 0, Qt.AlignTop)
         layout.addLayout(header)
@@ -1347,7 +1722,9 @@ class PositionsWindow(QDialog):
         on_row_activated(self.table, self._on_activated)
         self.splitter.addWidget(left)
         self.small_map = SmallMap()
-        self.table_side = TableSide(self.table, self.small_map)
+        # The selected player's hits and heals, under the table (#446)
+        self.panel = HitsPanel(icons=self.model._abilities)
+        self.table_side = TableSide(self.table, self.small_map, self.panel)
         self.splitter.addWidget(self.table_side)
         self.splitter.setStretchFactor(0, 3)
         self.splitter.setStretchFactor(1, 2)
@@ -1484,7 +1861,19 @@ class PositionsWindow(QDialog):
         playback = QHBoxLayout()
         playback.addWidget(self.play_button, 0, Qt.AlignTop)
         playback.addWidget(self.speed_box, 0, Qt.AlignTop)
-        playback.addWidget(self.scrub, 1)
+        # The instance strip (#452, step 4) under the bar, with no spacing:
+        # the window's least height has 15 px to spare at 200% text
+        self.instance_strip = InstanceStrip()
+        self.instance_strip.picked.connect(self._on_instance_picked)
+        bar = QVBoxLayout()
+        bar.setSpacing(0)
+        bar.addWidget(self.scrub)
+        bar.addWidget(self.instance_strip)
+        playback.addLayout(bar, 1)
+        # The fights' pager (#452) at the row's end, as a player's previous
+        # and next track: the bar gives way, where the header's line wrapped
+        for button in (self.previous_fight, self.fights_button, self.next_fight):
+            playback.addWidget(button, 0, Qt.AlignTop)
         layout.addLayout(playback)
 
         # Modified keys only (see the module); never Ctrl+H nor the text
@@ -1496,7 +1885,10 @@ class PositionsWindow(QDialog):
                            ("Ctrl+PgUp", self._previous_death), ("Ctrl+PgDown", self._next_death),
                            ("Ctrl+Up", self._previous_unit), ("Ctrl+Down", self._next_unit),
                            ("Ctrl+,", self.slower), ("Ctrl+.", self.faster),
-                           ("Ctrl+T", self.toggle_tick)):
+                           ("Ctrl+T", self.toggle_tick),
+                           (PREVIOUS_FIGHT_KEYS, self._previous_fight),
+                           (NEXT_FIGHT_KEYS, self._next_fight),
+                           (FIGHTS_KEYS, self.fights_button.showMenu)):
             QShortcut(sequence(keys), self, slot)
         QShortcut(QKeySequence(QKeySequence.Copy), self, self._copy_moment)
 
@@ -1511,11 +1903,18 @@ class PositionsWindow(QDialog):
         self._play_timer.setTimerType(Qt.PreciseTimer)
         self._play_timer.setInterval(FRAME_MS)
         self._play_timer.timeout.connect(self._tick)
+        # The picker's fights let go once it has closed, on the event loop's
+        # next turn: a menu hides before it triggers the action picked
+        self._forget_choices = QTimer(self)
+        self._forget_choices.setSingleShot(True)
+        self._forget_choices.setInterval(0)
+        self._forget_choices.timeout.connect(self._clear_choices)
 
         QWidget.setTabOrder(self.scrub, self.table)
         order = (self.table, self.play_button, self.speed_box, self.previous_death, self.back,
                  self.forward, self.next_death, self.zoom_out_button, self.zoom_in_button,
-                 self.fit_button, self.show_button, self.show_in_list)
+                 self.fit_button, self.show_button, self.previous_fight, self.fights_button,
+                 self.next_fight, self.show_in_list)
         for first, second in pairwise(order):
             QWidget.setTabOrder(first, second)
         self._fit_table()
@@ -1563,6 +1962,10 @@ class PositionsWindow(QDialog):
         is reading them until reread_done brings them. A link while
         playing pauses: the window shows the link's moment, held still."""
         self._stop_playing()
+        # Played on into from the fight before (#452): played once its
+        # states are in (set below: dropping the states stops playback, and
+        # the wait with it), and the window left where the reader has it
+        carried = self._carrying
         self._dark = bool(dark)
         self._given = names or NO_MASK
         self._entry = entry
@@ -1577,7 +1980,12 @@ class PositionsWindow(QDialog):
         self._selected = str(unit_key) if unit_key else None
         self.replayed_label.setVisible(False)
         self.set_listed(listed)
+        self._play_when_ready = carried
         self._draw()
+        if carried and self.isVisible():
+            # No raise, no focus: the reader may be in another window
+            self._play_if_ready()
+            return
         was_up = self.isVisible()
         self.show()
         bring_into_reach(self, was_up)
@@ -1585,6 +1993,7 @@ class PositionsWindow(QDialog):
         self.activateWindow()
         self._first_split()
         self.table.setFocus()
+        self._play_if_ready()
 
     def reread_done(self, event) -> None:
         """A read the main window ran (fight_reread.RereadEvent): taken
@@ -1600,6 +2009,8 @@ class PositionsWindow(QDialog):
         if event.kind == "cancelled":
             return
         self._wanted = locator
+        # New states stop playback (_take_states), and with it the wait
+        play = self._play_when_ready
         if event.kind == "loaded" and event.states is not None:
             self._take_states(event.states)
         elif event.kind == "missing":
@@ -1608,6 +2019,8 @@ class PositionsWindow(QDialog):
             self._drop_states(_with_reason(FAILED, event.error))
         self._bind()
         self._draw()
+        self._play_when_ready = play and self._states is not None
+        self._play_if_ready()
 
     def refresh(self, dark: bool, names=None) -> None:
         """Draw again for a theme switch, a flip of Hide names (*names*,
@@ -1663,6 +2076,183 @@ class PositionsWindow(QDialog):
         list."""
         self.show_in_list.setEnabled(bool(listed))
         self.show_in_list.setToolTip(SHOW_IN_LIST_TIP if listed else NOT_LISTED_TIP)
+
+    def set_steps(self, previous: bool, following: bool) -> None:
+        """Whether the fight list has a fight to replay before and after
+        the window's (#452): the main window says, at each open and as the
+        list changes. Off at an end, as the death buttons are."""
+        self.previous_fight.setEnabled(bool(previous))
+        self.next_fight.setEnabled(bool(following))
+
+    def set_fight_choices(self, groups) -> None:
+        """The picker's fights, as it opens (#452, see the module):
+        *groups*, the fight list's instances in its order, each (its
+        header's words, [(the fight, its line, whether it can be
+        replayed), ...])."""
+        self._clear_choices()
+        menu = self.fights_menu
+        # The switch first, the window's own: clear() leaves it be
+        menu.addAction(self.carry_on_action)
+        menu.addSeparator()
+        most = self._menu_most()
+        here = next((group for group in groups
+                     if any(fight is self._entry for fight, _line, _known in group[1])), None)
+        if here is not None:
+            self._add_heading(menu, here[0])
+            self._add_choices(menu, here[1], most)
+        others = [group for group in groups if group is not here]
+        if others and here is not None:
+            menu.addSeparator()
+            self._add_heading(menu, OTHER_INSTANCES)
+        spans = _spans(len(others), most)
+        for span in spans:
+            target = menu
+            if len(spans) > 1:
+                target = self._submenu(menu, INSTANCES_SPAN.format(first=span.start + 1,
+                                                                   last=span.stop))
+            for index in span:
+                title, fights = others[index]
+                self._add_choices(self._submenu(target, title), fights, most)
+        if not groups:
+            self._add_heading(menu, NO_FIGHTS)
+
+    def _menu_most(self) -> int:
+        """How many fights, or instances, one level of the picker lists
+        before it splits them into submenus of that many: half the items
+        that fit nine tenths of the screen, less the headings, and never
+        fewer than MENU_LEAST. Windows' styles do not scroll a menu taller
+        than the screen: Qt lays it out in more columns, which run past the
+        screen's edge with an instance of hundreds of fights, an overland
+        session or an Infinite Archive run, at a large text size. An item's
+        height is measured on a menu of the app's style and font."""
+        probe = QMenu()
+        probe.addAction("Fight")
+        one = probe.sizeHint().height()
+        probe.addAction("Fight")
+        row = max(1, probe.sizeHint().height() - one)
+        probe.deleteLater()
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        height = screen.availableGeometry().height() if screen is not None else 720
+        return max(MENU_LEAST, (int(height * 0.9) // row - 3) // 2)
+
+    def fight_choices(self) -> list:
+        """The picker's fights while it is filled, in its order, for the
+        tests."""
+        return list(self._choices)
+
+    @staticmethod
+    def _add_heading(menu, words: str) -> None:
+        # An item turned off: a menu section's heading is not drawn in
+        # Windows' styles (see the module's Trails)
+        menu.addAction(_menu_text(words)).setEnabled(False)
+
+    def _submenu(self, menu, words: str):
+        sub = menu.addMenu(_menu_text(words))
+        self._choice_menus.append(sub)
+        return sub
+
+    def _add_choices(self, menu, fights, most: int) -> None:
+        """*fights* into *menu*; past *most* of them, in submenus of that
+        many, the one holding the window's fight saying so."""
+        spans = _spans(len(fights), most)
+        for span in spans:
+            target = menu
+            if len(spans) > 1:
+                words = FIGHTS_SPAN.format(first=span.start + 1, last=span.stop)
+                if any(fights[index][0] is self._entry for index in span):
+                    words = f"{words} · {THIS_FIGHT}"
+                target = self._submenu(menu, words)
+            for index in span:
+                self._add_choice(target, *fights[index])
+
+    def _add_choice(self, menu, fight, line: str, known: bool) -> None:
+        action = menu.addAction(_menu_text(line if known else f"{line} · {NO_REPLAY}"))
+        action.setEnabled(bool(known))
+        if fight is self._entry:
+            action.setCheckable(True)
+            action.setChecked(True)
+        action.setData(len(self._choices))
+        self._choices.append(fight)
+
+    def _forget_choices_later(self) -> None:
+        self._forget_choices.start()
+
+    def _clear_choices(self) -> None:
+        self._forget_choices.stop()
+        self.fights_menu.clear()
+        for sub in self._choice_menus:
+            sub.deleteLater()
+        self._choice_menus = []
+        self._choices = []
+
+    def _on_fight_picked(self, action) -> None:
+        index = action.data()
+        if not isinstance(index, int) or not 0 <= index < len(self._choices):
+            return
+        fight = self._choices[index]
+        if fight is not self._entry:
+            self.fight_picked.emit(fight)
+
+    def set_instance(self, fights) -> None:
+        """The instance strip's fights (#452, step 4): the fights of the
+        window's fight's instance in the list's order, each (the fight, its
+        line, its length in ms, whether it has a replay, whether it is a
+        boss fight); [] when the window's fight is not listed. The main
+        window says, as it says the steps."""
+        self._instance = [fight for fight, *_rest in fights]
+        current = next((index for index, fight in enumerate(self._instance)
+                        if fight is self._entry), -1)
+        self.instance_strip.set_fights(
+            [StripFight(str(line), int(duration), bool(known), bool(boss))
+             for _fight, line, duration, known, boss in fights], current)
+        self._fill_strip(self._span())
+
+    def _fill_strip(self, span) -> None:
+        """The moment's place in the fight on the instance strip: 0 in the
+        lead-in, 1 in the tail."""
+        if span is None or span[2] <= span[1]:
+            self.instance_strip.set_moment(None)
+        else:
+            self.instance_strip.set_moment((self._t - span[1]) / (span[2] - span[1]))
+
+    def _on_instance_picked(self, index: int, share: float) -> None:
+        """A click on the instance strip: that point of that fight, paused,
+        as a click on the scrub bar is; in the window's own fight, the
+        moment alone."""
+        if not 0 <= index < len(self._instance):
+            return
+        fight = self._instance[index]
+        locator = getattr(fight, "locator", None)
+        if locator is None:
+            return
+        offset = round(share * max(0, locator.end_ms - locator.start_ms))
+        if fight is self._entry:
+            self._go_to(locator.start_ms + offset)
+        else:
+            self.instance_moment_requested.emit(fight, offset)
+
+    def _carry_on(self) -> None:
+        """At the end of a fight played with Play on into the next fight
+        (#452): the next fight asked for, which the main window opens at
+        its start (open, with _carrying set, plays it once its states are
+        in); paused at the end when none came."""
+        entry = self._entry
+        self._stop_playing()
+        self._carrying = True
+        try:
+            self.carry_on_requested.emit()
+        finally:
+            self._carrying = False
+        if self._entry is entry:
+            self._draw()
+
+    def _previous_fight(self) -> None:
+        if self.previous_fight.isEnabled():
+            self.fight_step_requested.emit(-1)
+
+    def _next_fight(self) -> None:
+        if self.next_fight.isEnabled():
+            self.fight_step_requested.emit(1)
 
     # ---- what it holds, for the tests and the main window ----
 
@@ -1920,6 +2510,9 @@ class PositionsWindow(QDialog):
             return
         if self._t >= span[2]:
             self._t = span[1]
+        # The next fight's read ahead asked for again as this play nears
+        # the end: a link or a list change drops the one held (MainWindow)
+        self._ahead_asked = None
         self._playing = True
         now = self._wall_ms()
         self._play_from = (self._t, now)
@@ -1929,16 +2522,32 @@ class PositionsWindow(QDialog):
 
     def pause(self) -> None:
         """Hold the moment shown: every mark back at its last logged place,
-        and the table, the descriptions and the bar complete."""
+        and the table, the descriptions and the bar complete. While the
+        window waits to play a fight played on into (#452), the wait ends:
+        a minimised window, which pauses, plays nothing unseen."""
         if not self._playing:
+            if self._play_when_ready:
+                self._play_when_ready = False
+                self._fill_play_button()
             return
         self._stop_playing()
         self._draw()
 
     def toggle_play(self) -> None:
+        """Play or pause; while the window waits for the states of a fight
+        played on into (#452), a pause, which ends the wait."""
         if self._playing:
             self.pause()
+        elif self._play_when_ready:
+            self._play_when_ready = False
+            self._fill_play_button()
         else:
+            self.play()
+
+    def _play_if_ready(self) -> None:
+        """Play the fight played on into once its states are in (#452)."""
+        if self._play_when_ready and self._states is not None:
+            self._play_when_ready = False
             self.play()
 
     def set_speed(self, speed: int) -> None:
@@ -1972,8 +2581,10 @@ class PositionsWindow(QDialog):
         return t0 + round((now - wall0) * self._speed)
 
     def _stop_playing(self) -> None:
-        """Playback off, the timer stopped; nothing redrawn."""
+        """Playback off, the timer stopped, and no wait to play a fight
+        played on into (#452); nothing redrawn."""
         self._play_timer.stop()
+        self._play_when_ready = False
         if self._playing:
             self._playing = False
             self._fill_play_button()
@@ -1990,9 +2601,18 @@ class PositionsWindow(QDialog):
             return False
         now = self._wall_ms()
         t = self._moment_at(now)
+        carry_on = self.carry_on_action.isChecked() and self.next_fight.isEnabled()
+        if (carry_on and t >= span[2] - READ_AHEAD_MS
+                and self._ahead_asked is not self._states.locator):
+            # Once a fight: the next fight's lines read while this one ends
+            self._ahead_asked = self._states.locator
+            self.read_ahead_wanted.emit()
         if t >= span[2]:
             self._t = span[2]
-            self.pause()
+            if carry_on:
+                self._carry_on()
+            else:
+                self.pause()
             return True
         self._t = t
         describe = now - self._described_at >= DESCRIBE_MS
@@ -2002,7 +2622,9 @@ class PositionsWindow(QDialog):
         return describe
 
     def _fill_play_button(self) -> None:
-        playing = self._playing
+        # Pause while the window waits to play a fight played on into
+        # (#452): it ends the wait
+        playing = self._playing or self._play_when_ready
         button = self.play_button
         name = "Pause" if playing else "Play"
         if button.accessibleName() != name:
@@ -2038,6 +2660,7 @@ class PositionsWindow(QDialog):
         self._stop_playing()  # new states are a new reading: paused
         self._scene = None  # the old reading's: the view's reset below describes nothing
         self._states = states
+        self._hits = FightHits(states, self._entry) if states.hits is not None else None
         self._boxes = fit_boxes(states)
         self._maps = map_change_times(states)
         self._trails = trails.TrailSet(states)
@@ -2050,6 +2673,7 @@ class PositionsWindow(QDialog):
     def _drop_states(self, message: str) -> None:
         self._stop_playing()
         self._states = None
+        self._hits = None
         self._boxes = {}
         self._maps = ()
         self._trails = None
@@ -2070,6 +2694,8 @@ class PositionsWindow(QDialog):
             locator = self._states.locator
         self._names = window_mask(self._given, locator)
         self._ticks.session = self._session()
+        if self._hits is not None and entry is not None:
+            self._hits.bind(entry)
 
     def _session(self) -> str:
         """The stamp of the logging session of the fight shown, by which an
@@ -2128,6 +2754,7 @@ class PositionsWindow(QDialog):
                 self._fill_bosses(describe=False)
             if span is not None:
                 self.scrub.move_to(self._t)
+            self._fill_strip(span)
             return
         self.fight_label.setText(header_line(entry, self._t - start if span is not None else None))
         title = str(getattr(entry, "boss_name", "") or getattr(entry, "zone_name", "") or "")
@@ -2140,6 +2767,7 @@ class PositionsWindow(QDialog):
             self.canvas.set_followed({})
             self.canvas.set_message(self._message)
             self._fill_table([])
+            self.panel.show_nothing(self._message or NO_PLAYER)
             self.boss_bars.set_bosses([])
             self.elsewhere_label.setText("")
             self._fill_map()
@@ -2150,6 +2778,7 @@ class PositionsWindow(QDialog):
             self._follow_ticked()
             self.canvas.set_scene(self._scene, self._names)
             rows_changed = self._fill_table(self._table_units())
+            self._fill_panel(start)
             self._fill_bosses()
             self.elsewhere_label.setText(self._elsewhere_text())
             self._fill_map()
@@ -2170,6 +2799,7 @@ class PositionsWindow(QDialog):
                 for bar, value in scrolled:
                     bar.setValue(value)
         self._fill_scrub(span)
+        self._fill_strip(span)
         self._fill_buttons()
         self._fill_play_button()
 
@@ -2189,10 +2819,61 @@ class PositionsWindow(QDialog):
 
     def _table_units(self) -> list:
         """The table's rows: the players and the bosses, then the adds
-        with one (add_rows)."""
+        with one (add_rows); a player's with their figures (_with_figures)."""
         units = self._scene.units
-        return ([unit for unit in units if unit.mark in _TABLE_MARKS]
+        return ([self._with_figures(unit) for unit in units if unit.mark in _TABLE_MARKS]
                 + add_rows(units, self._ticks.enemy_names(), self._selected))
+
+    def _died_at(self, unit) -> int | None:
+        """The moment (ms since BEGIN_LOG) of a dead player's death the
+        fight counts, at or before the moment: their figures stay there
+        (#446). None for a living player, and for one whose health came to
+        0 before the death is counted (DEATH_AHEAD_MS): their window would
+        hold hits after the moment."""
+        if unit.look != DEAD or unit.death is None or self._states is None:
+            return None
+        died = self._states.locator.start_ms + unit.death[0]
+        return died if died <= self._t else None
+
+    def _with_figures(self, unit):
+        """A player row with their hps, a healer's, and the Totals of the
+        hits and heals on them in the window (#446, gui.positions_hits)."""
+        hits = self._hits
+        if hits is None or unit.mark not in _HIT_MARKS:
+            return unit
+        died = self._died_at(unit)
+        window = hits.window(unit.unit_key, self._t, died)
+        start = self._states.locator.start_ms
+        hps = hits.recent_hps(unit.unit_key, self._t - start) if unit.role == "H" else None
+        return unit._replace(hps=hps, taken=totals_of(window) if window is not None else None,
+                             held=died is not None)
+
+    def _fill_panel(self, start: int) -> None:
+        """The panel: the selected player's hits and heals (#446)."""
+        unit = next((unit for unit in self.model.units() if unit.key == self._selected), None)
+        hits = self._hits
+        if unit is None or unit.mark not in _HIT_MARKS or hits is None:
+            words = NO_PLAYER if hits is not None or self._states is None else \
+                "This fight's hits were not read."
+            self.panel.show_nothing(words)
+            return
+        died = self._died_at(unit)
+        window = hits.window(unit.unit_key, self._t, died)
+        if window is None:
+            self.panel.show_nothing(NO_PLAYER)
+            return
+        name = self._names.text(unit.name)
+        who = f"{unit.number}  {name}" if unit.number is not None else name
+        killed = ""
+        if died is not None:
+            _into, ability, killer = unit.death
+            killer = self._names.text(killer)
+            what = f"{ability} ({killer})" if ability and killer else ability or killer
+            killed = f"Killed by {what}" if what else ""
+        self.panel.show_window(
+            heading_words(who, window.length_ms,
+                          fight_clock(died - start) if died is not None else None),
+            killed, window, self._names, unit.key)
 
     def _keep_view(self) -> None:
         """The reader's view is kept from moment to moment, and fitted
@@ -2272,7 +2953,8 @@ class PositionsWindow(QDialog):
         syncing, self._syncing = self._syncing, True
         try:
             rows = self.model.set_units(units, self._names, is_dark(self.table), side,
-                                        self.devicePixelRatioF(), self._selected_ink(), ticked)
+                                        self.devicePixelRatioF(), self._selected_ink(), ticked,
+                                        self.table.palette().color(QPalette.PlaceholderText))
         finally:
             self._syncing = syncing
         # Every column is fitted again for other players and bosses, as it
@@ -2282,13 +2964,18 @@ class PositionsWindow(QDialog):
         # reader had dragged, so it only widens the name's column, once a
         # name (_fit_adds)
         fixed = tuple(unit.key for unit in units if unit.mark != MARK_ADD)
+        # The State column is as wide as the fight's causes of death
+        # (_state_width): another fight of the same units fits it again
+        # (the review of #482)
+        causes = tuple(sorted({death[3] for death in self._roster.deaths}))
         faces = self.model.set_faces(QFontMetrics(self.table.font()).height())
         icons = self.table.iconSize() != QSize(side, side) or faces
         if icons:
             self.table.setIconSize(QSize(side, side))
-        if icons or fixed != self._fitted_for:
-            self._fitted_for = fixed
+        if icons or (fixed, causes) != self._fitted_for:
+            self._fitted_for = (fixed, causes)
             self._fit_table()
+            self._first_split()
         elif rows:
             self._fit_adds()
         self.table_side.set_rows(len(fixed))
@@ -2385,12 +3072,18 @@ class PositionsWindow(QDialog):
 
     def _first_split(self) -> None:
         """The splitter's first share: the table as wide as its columns,
-        up to TABLE_SHARE of the window; the reader's share kept after."""
-        if self._split_done:
+        up to TABLE_SHARE of the window; the reader's share kept after.
+        Made once the table has its first rows, fitted (#446): made at the
+        open, before the fight's states came, it was the width of the
+        headers and the templates, 55 px short at 100% text, which put the
+        DPS column out of sight (see the module)."""
+        if self._split_done or not self.model.rowCount() or not self.isVisible():
             return
         self._split_done = True
         self.layout().activate()
-        total = max(1, self.splitter.width())
+        # The panes' room: the splitter's width less its handle, which the
+        # table was short by when it counted
+        total = max(1, sum(self.splitter.sizes()) or self.splitter.width())
         table = min(self._table_width(), int(total * TABLE_SHARE))
         self.splitter.setSizes([total - table, table])
 
@@ -2402,11 +3095,11 @@ class PositionsWindow(QDialog):
 
     def _fit_table(self) -> None:
         """Every column as wide as its widest text at the text size in
-        force, the moment's or its template's (TEMPLATES); magicka and
-        stamina left out above POOLS_UP_TO."""
+        force, the moment's or its template's (TEMPLATES); the health as a
+        share above COMPACT_ABOVE; the State column as wide as the fight's
+        longest cause of death, up to STATE_MOST, and Most from as wide as
+        FROM_MOST, whatever the moment's (#446)."""
         small = compact()
-        for column in POOL_COLUMNS:
-            self.table.setColumnHidden(column, small)
         self.table.resizeColumnsToContents()
         # The rows as high as their text and picture need (a QTableView
         # keeps 30 px rows at every text size: see the module)
@@ -2424,13 +3117,26 @@ class PositionsWindow(QDialog):
         for column, template in TEMPLATES.items():
             if column == HEALTH_COL and small:
                 template = COMPACT_HEALTH
+            if column == ROLE_COL and small:
+                template = ""
             least = metrics.horizontalAdvance(template) + pad
-            if column == NUMBER_COL:
+            if column in (NUMBER_COL, ROLE_COL, FROM_COL):
                 least += self.table.iconSize().width() + scaled_px(4)
-            if self.table.columnWidth(column) < least:
+            if self.table.columnWidth(column) < least or column == FROM_COL:
                 self.table.setColumnWidth(column, least)
+        self.table.setColumnWidth(STATE_COL, self._state_width(metrics, pad))
         self._fit_number(metrics, row)
         self._adds_fitted = self.table.columnWidth(NAME_COL)
+
+    def _state_width(self, metrics, pad: int) -> int:
+        """The State column's width (#446): its template's or the fight's
+        longest cause of death's, whichever is wider, and never wider than
+        STATE_MOST, so that stepping the moment never moves the columns
+        and one long name does not take the canvas's room."""
+        texts = [TEMPLATES[STATE_COL]] + [f"{DEAD_WORD}{death[3]}"
+                                          for death in self._roster.deaths if death[3]]
+        widest = max(metrics.horizontalAdvance(text) for text in texts)
+        return min(widest, metrics.horizontalAdvance(STATE_MOST)) + pad
 
     def _fit_number(self, metrics, height: int) -> None:
         """The number column wide enough for its widest number beside the
@@ -2594,6 +3300,9 @@ class PositionsWindow(QDialog):
         for unit in self.model.units():
             lines.append("\t".join(cell_text(unit, column, self._names)
                                    for column in range(len(COLUMNS))))
+        panel = self.panel.text()
+        if panel:
+            lines += ["", panel]
         return "\n".join(lines)
 
     def _copy_moment(self) -> None:
@@ -2645,6 +3354,7 @@ class PositionsWindow(QDialog):
         if event.spontaneous():
             self.pause()
             return
+        self.hidden.emit()  # the main window lets a read ahead go (#452)
         self._redraw.stop()
         self._wanted = None
         self._drop_states("")
@@ -2652,7 +3362,21 @@ class PositionsWindow(QDialog):
         self.canvas.set_message("")
         self._fill_map()
         self.model.set_units([])
+        self.panel.show_nothing()
         self.boss_bars.set_bosses([])
+        self._clear_choices()
+        self.set_instance([])
+
+
+def _spans(count: int, most: int) -> list:
+    """*count* items in runs of at most *most*, in order, as ranges; one run
+    when they fit."""
+    return [range(start, min(count, start + most)) for start in range(0, count, max(1, most))]
+
+
+def _menu_text(words: str) -> str:
+    """*words* as a menu item's text: an '&' is a letter, not a key."""
+    return words.replace("&", "&&")
 
 
 def _with_reason(lead: str, error: str) -> str:

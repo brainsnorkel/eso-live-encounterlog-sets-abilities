@@ -2,6 +2,45 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.71.0] - 2026-12-15
+
+### Added
+- **What is hitting each player, in the Fight replay window** (#446): the table has **Taken**, the damage that hit each player in the last 5 seconds with what shields absorbed, and **Most from**, the ability that did most of it, with its icon and share, every ability in the hover. A healer's DPS is their HPS instead. Under the table, a panel follows the selected player: every hit and heal on them in those seconds, newest first, with who used it, what a shield absorbed and their health after it. For a dead player it is the seconds before their death, the same rows as their death recap, and their figures in the table stay there, greyed
+- **Move between fights in the Fight replay window** (#452): `◀` and `▶` at the end of the bar's row open the fight before or after in the fight list (Alt+Left and Alt+Right), and **Fights** between them picks any listed fight, this instance's first (Alt+F). A fight opens where **Replay fight** opens it, and the speed, Show, the trail and the ticks stay as they were
+- **Replay a whole instance in the Fight replay window** (#452): with **Fights** → **Play on into the next fight** ticked, each fight plays on into the next one at its start, the next fight's lines read ahead so there is no wait. A thin strip under the bar shows the instance's fights back to back, the fight shown and the moment marked; click it to go to any point of any fight
+
+### Changed
+- **The Fight replay window opens larger**, 1360 by 820, so the new columns show, and the small map stands beside the panel where there is room for both (#446). A window you have sized before keeps its size
+
+### Fixed
+- **A trash fight logging stopped in says so** (#474): a fight still going when logging stops, with no boss in it or a boss nobody had hit yet, used to look like a fight that ended. It now shows `Stop` in the fight list, and `Logging stopped` in its hover, on the fight, in its copy and in the player and Fight replay windows, as a boss fight does.
+
+## [0.70.0] - 2026-12-15
+
+### Changed
+- **A buff on everyone in a solo or duo fight is no longer cross-hatched on the buff timeline** (#499): a group buff is hatched only when it reached two or fewer of the fight's players and not all of them. Companions do not count, either as people it reached or as members of the group. Clicking a hatched row now says how many of the fight's players it reached. Fights listed before this version, and fights with several players the log does not name, keep the old rule: hatched when the buff reached one or two people
+
+## [0.69.0] - 2026-12-15
+
+### Added
+- **An Infinite Archive run shows its arcs and cycles in the fight list** (#454): a quiet line, `Arc 1 · Cycle 3`, sits above the first fight of each cycle, so a run of a hundred short fights can be read by where it was. The fight's stage is in the hover of its time and after the zone in its title, `Infinite Archive · Arc 1 · Cycle 3 · Stage 2`, and in **Copy fight**. The log has no line for these: the app counts the stages the log says ended, from the run's first line. A run that was already going when logging began has no count and is listed as before. The count stops, under a line reading `Arc and cycle not known`, where it no longer agrees with the bosses' maps, when you leave the Archive, and when logging starts again in the middle of a run
+- **Fight replay: player icons at 4 times their size** (#465): **Show** → **Player icon size** has **4 times** after **3 times**
+
+### Changed
+- **The tracked-effect rules are now the only source of the buff timeline's rows** (#423): seven effects used to have rows of their own, and the rule of that name did not count for the timeline. Now the rows come in the order of your rules, buffs above debuffs, and what you move, rename, change or delete in **Settings → Tracked effects** shows on the timeline. If you deleted the rule of one of those seven, such as Major Force, its row is now gone too; **Examples…** has the rule if you want it back
+- **Major Berserk and Major Vulnerability are tracked-effect rules** (#423): they had a row but no rule. Your saved rules get both lines once, and both are now in the copied fight's line of effects as well
+- **A new default order for the rules** (#423): the buffs and debuffs that add the most damage in trials come first, the taunt above the debuffs. Saved rules you never edited take the new order; rules you did edit keep yours
+- **A buff that reached only one or two of the group is cross-hatched for every `group` rule** (#423), not only for the effects that had rows of their own
+- **The Fight replay table says what killed a player and their DPS at that moment** (#446): a dead player's State names what killed them, `Dead: Grievous Pulse`, with the time and the killer in its hover; a new DPS column gives each player's damage per second over the last 5 seconds, the DPS graph's own seconds; and the role has a picture beside its word: a shield, a cross or a sword. Shield, Ult, Magicka and Stamina are gone from the table, so at 100% text the whole table fits the window's default size. Above 150% text the role shows as its picture alone, where the table used to leave out magicka and stamina
+- **A boss in the Infinite Archive is a new encounter in each cycle** (#454): a boss met again in a later cycle or in the next run no longer joins the earlier pulls' line in the fight list, on the Instance tab and in **Copy session**, and no longer takes *group went on* off an earlier fight in which the group lost sight of that boss
+- **Dreadsail Reef's Lylanar and Turlassil are one fight** (#462): it is titled `Lylanar and Turlassil` every time, not after the twin that took more damage, and it is a kill only when both are down. Your earlier kills saved under either name count together. The next **Build from split logs** (Settings, Fight history) reads the logs of your earlier kills of the pair once more, to check each of them
+
+### Fixed
+- **One cast is one bar on the buff timeline** (#423): Major Breach was often drawn twice for the same cast, since the game writes it under two ids, so hovering named its caster twice and the summary counted two spans. The percentages do not change
+- **Halls of Fabrication's Hunter-Killers are one fight** (#462): it is titled `Hunter-Killers Negatrix and Positrox`, whichever took more damage, and it is a kill only when both are down. A wipe with Positrox dead and Negatrix still up read as `Kill`, as 3 of 7 veteran kills in the logs checked did. Your earlier kills saved under either name count together, and **Build from split logs** (Settings, Fight history) corrects a wipe saved as a kill, as long as its log is still in your split folder
+- **A twin nobody hit no longer lets a wipe read as a kill** (#462): on the twin encounters, a pull whose one twin was killed while the other, never hit, wiped the group read as `Kill`. A twin the log shows standing now counts, hit or not. Fights already in your history keep the verdict they were saved with
+- **Fight replay: a big player icon is no longer cut off at the foot of a low picture** (#465): with large text, an icon at 3 times could lose a few pixels at the bottom; it now stays whole, over its player's mark where there is no room beside it
+
 ## [0.68.1] - 2026-12-15
 
 ### Fixed

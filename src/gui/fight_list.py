@@ -235,7 +235,7 @@ from gui.keys import key_text
 from gui.name_mask import NameMask
 from gui.plain_text import plain_tip
 from gui.text_size import percent, scaled_px
-from pull_outcome import outcome_text, run_details, run_summary, runs
+from pull_outcome import fight_outcome_text, run_details, run_summary, runs
 from trial_result import result_text
 
 # Item data: the fight's FightHistoryEntry (None on a header or result
@@ -983,6 +983,17 @@ class FightList(QListWidget):
     def fight_count(self) -> int:
         return len(self._fight_rows())
 
+    def fight_entries(self) -> list:
+        """The listed fights, in the list's order."""
+        return [self.item(row).data(ENTRY_ROLE) for row in self._fight_rows()]
+
+    def fight_groups(self) -> list:
+        """The listed fights by block, in the list's order: (the words of
+        the block's header, [its fights]) each, as the positions window's
+        picker lists them (#452)."""
+        return [(self._block_headers[block].text(), [item.data(ENTRY_ROLE) for item in items])
+                for block, items in self._block_items.items() if items]
+
     def fight_item(self, index):
         """The row item of the *index*-th fight (0 first), or None."""
         rows = self._fight_rows()
@@ -1346,7 +1357,7 @@ class FightList(QListWidget):
             if column == "dps":
                 return dps_hover(entry), band
             whole = {"name": entry.boss_name,
-                     "result": outcome_text(getattr(entry, "pull", None), entry.boss_name)}.get(column, text)
+                     "result": fight_outcome_text(entry)}.get(column, text)
             return (plain_tip(whole) if whole != text else ""), band
         return "", None
 

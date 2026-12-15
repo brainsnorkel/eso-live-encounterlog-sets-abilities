@@ -353,7 +353,7 @@ class TestTheMoment(PositionsTestCase):
         self.assertNotIn(LEAVER, drawn)
         from gui.positions_window import STATE_COL, cell_text
         states = {u.key: cell_text(u, STATE_COL) for u in window.model.units()}
-        self.assertEqual(states[DPS], "dead")
+        self.assertEqual(states[DPS], "Dead: Grievous Pulse")
         self.assertEqual(states[TANK], "alive")
         self.assertEqual(states[HEALER], "not on this map")
         self.assertEqual(states[LEAVER], "left")
@@ -881,15 +881,17 @@ class TestSelecting(PositionsTestCase):
     def test_the_tab_order_and_esc(self):
         """Tab goes from the scrub bar to the table to Play and the speed
         (#232), then the buttons (a button that is off is passed: at the
-        first death there is no death before); Esc hides the window."""
+        first death there is no death before), then the fights' (#452),
+        here with none before; Esc hides the window."""
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest
         window = self._window()
+        window.set_steps(False, True)
         self._active(window)
         self.assertFalse(window.previous_death.isEnabled())
         window.scrub.setFocus()
         seen = [window.focusWidget()]
-        for _ in range(11):
+        for _ in range(13):
             QTest.keyClick(window.focusWidget(), Qt.Key_Tab)
             seen.append(window.focusWidget())
         # The view's buttons in the canvas's corner (#241) before Show,
@@ -897,7 +899,8 @@ class TestSelecting(PositionsTestCase):
         self.assertEqual(seen, [window.scrub, window.table, window.play_button, window.speed_box,
                                 window.back, window.forward, window.next_death,
                                 window.zoom_out_button, window.zoom_in_button, window.fit_button,
-                                window.show_button, window.show_in_list])
+                                window.show_button, window.fights_button, window.next_fight,
+                                window.show_in_list])
         QTest.keyClick(window.table, Qt.Key_Escape)
         self.assertFalse(window.isVisible())
 
@@ -926,7 +929,454 @@ class TestSelecting(PositionsTestCase):
         self.assertEqual(window.findChildren(QPushButton), [])
 
 
+# ------------------------------------------- what the table answers (#446) --
+
+class TestWhatTheTableAnswers(PositionsTestCase):
+    """#446: the columns, the cause of death, the dps at the moment and
+    the role's picture."""
+
+    def _cell(self, window, key, column, role=None):
+        from PySide6.QtCore import Qt
+        model = window.model
+        return model.data(model.index(model.row_of(key), column), role or Qt.DisplayRole)
+
+    def test_the_columns(self):
+        from gui.positions_window import COLUMNS
+        window = self._window()
+        self.assertEqual(COLUMNS, ("#", "Name", "Health", "State", "DPS or HPS", "Taken",
+                                   "Most from", "Role"))
+        self.assertIn("#\tName\tHealth\tState\tDPS or HPS\tTaken\tMost from\tRole",
+                      window.moment_text())
+        for gone in ("Shield", "Ult", "Magicka", "Stamina"):
+            self.assertNotIn(gone, window.moment_text())
+
+    def test_a_dead_players_cause_of_death(self):
+        from PySide6.QtCore import Qt
+
+        from gui.positions_window import DPS_COL, STATE_COL
+        window = self._window(t=DEATH + 500)
+        self.assertEqual(self._cell(window, DPS, STATE_COL), "Dead: Grievous Pulse")
+        self.assertEqual(self._cell(window, DPS, STATE_COL, Qt.ToolTipRole),
+                         "Died at 0:06.0 to Grievous Pulse (Test Boss)")
+        self.assertEqual(self._cell(window, DPS, DPS_COL), "")
+        self.assertIn("Dead: Grievous Pulse", window.moment_text())
+        # The living have no hover of a death
+        self.assertEqual(self._cell(window, TANK, STATE_COL, Qt.ToolTipRole),
+                         self._cell(window, TANK, STATE_COL))
+
+    def test_a_death_whose_health_came_first(self):
+        """Health 0 up to DEATH_AHEAD_MS before the death the fight counts
+        is that death already; further ahead it is no death yet."""
+        from gui.positions_canvas import DEAD, DEATH_AHEAD_MS, build_scene, roster_of
+        roster = roster_of(self.entry)
+
+        def later(ms):
+            return roster._replace(deaths=tuple(
+                (at + ms, *rest) if rest[0] == DPS else (at, *rest)
+                for at, *rest in roster.deaths))
+
+        def dps_at(r, t):
+            return next(u for u in build_scene(self.states, r, t).units if u.key == DPS)
+        unit = dps_at(later(200), DEATH)
+        self.assertEqual(unit.look, DEAD)
+        self.assertEqual(unit.death, (DEATH + 200 - START, "Grievous Pulse", "Test Boss"))
+        unit = dps_at(later(DEATH_AHEAD_MS + 1), DEATH)
+        self.assertEqual(unit.look, DEAD)
+        self.assertIsNone(unit.death)
+
+    def test_a_killer_follows_hide_names(self):
+        from gui.name_mask import NameMask
+        from gui.positions_window import death_tip, state_text
+        window = self._window(t=DEATH + 500)
+        unit = next(u for u in window.scene().units if u.key == DPS)
+        friendly = unit._replace(death=(6000, "Pierce", "@healer"))
+        hidden = NameMask.for_entry(self.entry, True)
+        self.assertTrue(hidden.hides("@healer"))
+        tip = death_tip(friendly, hidden)
+        self.assertTrue(tip.startswith("Died at 0:06.0 to Pierce ("), tip)
+        self.assertNotIn("@healer", tip)
+        self.assertIn("@healer", death_tip(friendly))
+        self.assertEqual(state_text(friendly), "Dead: Pierce")
+
+    def test_a_death_not_on_this_map(self):
+        from gui.positions_canvas import OTHER_MAP
+        from gui.positions_window import death_tip, state_text
+        window = self._window(t=DEATH + 500)
+        unit = next(u for u in window.scene().units if u.key == DPS)._replace(where=OTHER_MAP)
+        self.assertEqual(state_text(unit), "Dead: Grievous Pulse")
+        self.assertTrue(death_tip(unit).endswith("Not on this map."))
+        self.assertEqual(state_text(unit._replace(death=None)), "dead, not on this map")
+
+    def test_the_dps_at_the_moment(self):
+        """At 2.5 s into the fight: the damage dealer's two 5,000 hits
+        and the tank's one in the first second, over the two whole
+        seconds there have been; the healer's one heal of 3,000 in the
+        first second, as hps; the boss has no dps."""
+        from gui.positions_window import DPS_COL
+        window = self._window(t=START + 2500)
+        self.assertEqual(self._cell(window, DPS, DPS_COL), "5.0k dps")
+        self.assertEqual(self._cell(window, TANK, DPS_COL), "2.5k dps")
+        self.assertEqual(self._cell(window, HEALER, DPS_COL), "1.5k hps")
+        boss_row = next(r for r in range(window.model.rowCount())
+                        if window.model.unit_at(r).key.startswith(BOSS))
+        self.assertEqual(window.model.data(window.model.index(boss_row, DPS_COL)), "")
+        # Before the fight's first whole second, none
+        window._go_to(START + 900)
+        self.assertEqual(self._cell(window, DPS, DPS_COL), "")
+        window._go_to(START - 3000)
+        self.assertEqual(self._cell(window, DPS, DPS_COL), "")
+
+    def test_the_dps_is_the_graphs_five_seconds(self):
+        """recent_dps over a fight of uneven seconds is the DPS graph's 5 s
+        average of the same five log seconds (smoothed_dps), whose point
+        sits at their middle; younger than 5 s, the seconds there have
+        been. The log's seconds start 0.3 s into each of the fight's."""
+        from damage_stats import smoothed_dps
+        from gui.positions_canvas import RATE_WINDOW_S, recent_dps, seconds_of
+        series = [[0.3, 1200], [1.3, 0], [2.3, 5000], [4.3, 700], [5.3, 9100], [6.3, 300],
+                  [9.3, 4000], [11.3, 2500]]
+        duration = 12.6
+        seconds = seconds_of(series)
+        graph = dict(smoothed_dps(series, RATE_WINDOW_S, duration))
+        for end in range(RATE_WINDOW_S + 1, 14):
+            # From 0.3 s past a whole second, the log second that began
+            # 1.3 s before is over and counts
+            for into in (end * 1000 + 300, end * 1000 + 999):
+                self.assertAlmostEqual(recent_dps(seconds, into),
+                                       graph[end - RATE_WINDOW_S + 2.5], msg=into)
+            self.assertAlmostEqual(recent_dps(seconds, end * 1000),
+                                   graph[end - RATE_WINDOW_S + 1.5], msg=end)
+        self.assertEqual(recent_dps(seconds, 2400), (1200 + 0) / 2)
+        self.assertIsNone(recent_dps(seconds, 999))
+        self.assertIsNone(recent_dps(seconds, -500))
+        # Past the end the seconds run out: 0 once none is left
+        self.assertEqual(recent_dps(seconds, 30_000), 0)
+        self.assertEqual(recent_dps(seconds_of([]), 3000), 0)
+        self.assertEqual(recent_dps(None, 3000), 0)
+
+    def test_no_damage_after_the_moment(self):
+        """A fight that began at the log's 100.6 s and a hit at 106.9 s,
+        6.3 s into it: its log second, 5.4 s into the fight, is not over
+        at 6.0 s, so it does not count until 6.4 s (the review of #482:
+        by its nearest second, it counted at 6.0)."""
+        from gui.positions_canvas import recent_dps, seconds_of
+        seconds = seconds_of([[5.4, 5000]])
+        self.assertEqual(recent_dps(seconds, 6000), 0)
+        self.assertEqual(recent_dps(seconds, 6399), 0)
+        self.assertEqual(recent_dps(seconds, 6400), 1000)
+
+    def test_no_dps_for_a_player_who_left_or_has_not_come(self):
+        from gui.positions_canvas import LEFT, NOT_YET
+        from gui.positions_window import dps_text
+        window = self._window(t=START + 2500)
+        unit = next(u for u in window.scene().units if u.key == DPS)
+        self.assertEqual(dps_text(unit), "5.0k dps")
+        self.assertEqual(dps_text(unit._replace(where=LEFT)), "")
+        self.assertEqual(dps_text(unit._replace(where=NOT_YET)), "")
+        self.assertEqual(dps_text(unit._replace(state=None)), "")
+
+    def test_the_roles_picture(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QIcon
+
+        from gui.positions_canvas import role_icon
+        from gui.positions_window import ROLE_COL
+        window = self._window(unit=TANK)
+        pictures = {key: self._cell(window, key, ROLE_COL, Qt.DecorationRole)
+                    for key in (TANK, HEALER, DPS)}
+        for key, icon in pictures.items():
+            self.assertIsInstance(icon, QIcon, key)
+            self.assertFalse(_icon_image(icon).isNull(), key)
+        images = {key: _icon_image(icon) for key, icon in pictures.items()}
+        self.assertNotEqual(images[TANK], images[HEALER])
+        self.assertNotEqual(images[TANK], images[DPS])
+        boss_row = next(r for r in range(window.model.rowCount())
+                        if window.model.unit_at(r).key.startswith(BOSS))
+        self.assertIsNone(window.model.data(window.model.index(boss_row, ROLE_COL),
+                                            Qt.DecorationRole))
+        self.assertIsNone(role_icon("C", 12, False))
+        # The selected row's picture in the selected ink, as the unit's is
+        # A selected row's picture in the selected ink, as the unit's is
+        # (the review of #482): on a highlight, the highlighted text
+        from PySide6.QtGui import QColor, QPalette
+        palette = _palette("#1e1e1e")
+        for part, value in ((QPalette.Base, "#2d2d2d"), (QPalette.Highlight, "#4cc2ff"),
+                            (QPalette.HighlightedText, "#000000")):
+            palette.setColor(part, QColor(value))
+        window.table.setPalette(palette)
+        window.refresh(True)
+        icon = self._cell(window, TANK, ROLE_COL, Qt.DecorationRole)
+        normal, selected = _icon_image(icon), _icon_image(icon, QIcon.Selected)
+        self.assertNotEqual(normal, selected)
+        inked = [selected.pixelColor(x, y) for x in range(selected.width())
+                 for y in range(selected.height()) if selected.pixelColor(x, y).alpha() == 255]
+        self.assertTrue(inked)
+        self.assertEqual({colour.name() for colour in inked}, {"#000000"})
+
+    def test_the_state_column_is_as_wide_as_the_fights_longest_cause(self):
+        from PySide6.QtGui import QFontMetrics
+
+        from gui.positions_window import STATE_COL, STATE_MOST, TEMPLATES
+        entry = copy.copy(self.entry)
+        entry.death_recaps = [dict(r, ability="Grievous Pulse of a Very Long Name Indeed Twice Over")
+                              for r in self.entry.death_recaps]
+        window = self._window(entry=entry)
+        metrics = QFontMetrics(window.table.font())
+        long = window.table.columnWidth(STATE_COL)
+        plain = self._window()
+        short = plain.table.columnWidth(STATE_COL)
+        self.assertEqual(long - short, metrics.horizontalAdvance(STATE_MOST)
+                         - metrics.horizontalAdvance(TEMPLATES[STATE_COL]))
+
+    def test_another_fight_of_the_same_units_fits_the_state_column_again(self):
+        """The State column follows the fight's causes of death when the
+        next fight shown has the same units (the review of #482)."""
+        from gui.name_mask import NameMask
+        from gui.positions_window import STATE_COL
+        window = self._window()
+        short = window.table.columnWidth(STATE_COL)
+        entry = copy.copy(self.entry)
+        entry.death_recaps = [dict(r, ability="A Somewhat Longer Mechanic Name")
+                              for r in self.entry.death_recaps]
+        window.open(entry, DEATH, DPS, dark=False, names=NameMask.for_entry(entry, False))
+        _app.processEvents()
+        self.assertGreater(window.table.columnWidth(STATE_COL), short)
+        window.open(self.entry, DEATH, DPS, dark=False, names=NameMask.for_entry(self.entry, False))
+        _app.processEvents()
+        self.assertEqual(window.table.columnWidth(STATE_COL), short)
+
+    def test_the_first_split_waits_for_the_rows(self):
+        """The splitter's first share is made once the table has its rows,
+        fitted: made before the states came, it was the empty table's. The
+        share is the table's width then, up to TABLE_SHARE of the room."""
+        from fight_reread import RereadEvent
+        from gui.positions_window import TABLE_SHARE
+        window = self._window(load=False)
+        self.assertFalse(window._split_done)
+        made = []
+        split = window._first_split
+
+        def first_split():
+            if not window._split_done:
+                made.append((window.model.rowCount(), window._table_width()))
+            split()
+        window._first_split = first_split
+        window.reread_done(RereadEvent("loaded", self.entry.locator, self.states))
+        _app.processEvents()
+        self.assertTrue(window._split_done)
+        rows, width = next((rows, width) for rows, width in made if rows)
+        self.assertGreater(rows, 0)
+        total = sum(window.splitter.sizes())
+        self.assertAlmostEqual(window.splitter.sizes()[1], min(width, int(total * TABLE_SHARE)),
+                               delta=2)
+
+
 # ---------------------------------------------------------- hidden names --
+
+class TestWhatHitThem(PositionsTestCase):
+    """#446: Taken, Most from, the healer's hps and the panel of the
+    selected player's hits and heals. The fight: the damage dealer is hit
+    for 5,000 at START + 4000 and killed by a 9,000 hit at DEATH; the
+    healer heals the tank for 3,000 at START + 500."""
+
+    def _cell(self, window, key, column, role=None):
+        from PySide6.QtCore import Qt
+        model = window.model
+        return model.data(model.index(model.row_of(key), column), role or Qt.DisplayRole)
+
+    def test_taken_and_most_from_over_the_last_5_s(self):
+        from PySide6.QtCore import Qt
+
+        from gui.positions_window import FROM_COL, TAKEN_COL
+        window = self._window(t=START + 4500)
+        self.assertEqual(self._cell(window, DPS, TAKEN_COL), "5.0k")
+        self.assertEqual(self._cell(window, DPS, FROM_COL), "100% Grievous Pulse")
+        self.assertEqual(self._cell(window, DPS, FROM_COL, Qt.ToolTipRole),
+                         "Taken in the last 5 s\nGrievous Pulse: 5.0k (100%)\nHealed nothing")
+        self.assertIsNone(self._cell(window, DPS, TAKEN_COL, Qt.ForegroundRole))
+        # Nothing hit the tank: the cells are empty
+        self.assertEqual(self._cell(window, TANK, TAKEN_COL), "")
+        self.assertEqual(self._cell(window, TANK, FROM_COL), "")
+        # Both ends in: the heal 5 s before the moment counts, not one before it
+        window._go_to(START + 5500)
+        window._selected = TANK
+        window._draw()
+        self.assertEqual(window.panel.sums.text(), "Taken 0 \u00b7 Healed 3.0k by 1")
+        window._go_to(START + 5501)
+        from gui.positions_panel import NOTHING
+        self.assertEqual(window.panel.sums.text(), NOTHING)
+        # A boss has none
+        boss_row = next(r for r in range(window.model.rowCount())
+                        if window.model.unit_at(r).key.startswith(BOSS))
+        self.assertEqual(window.model.data(window.model.index(boss_row, TAKEN_COL)), "")
+
+    def test_most_froms_icon_is_its_abilitys(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QImage
+
+        from gui.positions_window import FROM_COL
+        window = self._window(t=START + 4500)
+        image = QImage(8, 8, QImage.Format_ARGB32)
+        image.fill(Qt.red)
+        stem = window.entry.hit_abilities["39012"][1]
+        self.assertTrue(stem)
+        window.model._abilities._images[stem] = image
+        icon = self._cell(window, DPS, FROM_COL, Qt.DecorationRole)
+        self.assertIsNotNone(icon)
+        self.assertFalse(icon.isNull())
+        self.assertIsNone(self._cell(window, TANK, FROM_COL, Qt.DecorationRole))
+
+    def test_a_dead_players_figures_stay_at_their_death_greyed(self):
+        """The recap's window (3 s here) to the death: both hits, though
+        the moment is 2 s later."""
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QPalette
+
+        from gui.positions_window import DPS_COL, FROM_COL, TAKEN_COL
+        window = self._window(t=DEATH + 2000)
+        self.assertEqual(self._cell(window, DPS, TAKEN_COL), "14.0k")
+        self.assertEqual(self._cell(window, DPS, FROM_COL), "100% Grievous Pulse")
+        self.assertEqual(self._cell(window, DPS, DPS_COL), "")
+        muted = window.table.palette().color(QPalette.PlaceholderText)
+        self.assertEqual(self._cell(window, DPS, TAKEN_COL, Qt.ForegroundRole), muted)
+        self.assertEqual(self._cell(window, DPS, FROM_COL, Qt.ForegroundRole), muted)
+        self.assertTrue(self._cell(window, DPS, FROM_COL, Qt.ToolTipRole).startswith(
+            "Taken in the 3 s before their death\nGrievous Pulse \u00d72: 14.0k (100%)"))
+
+    def test_at_a_death_the_panel_is_the_death_recap(self):
+        from gui.positions_panel import HEALTH_COL, WHEN_COL
+        window = self._window(t=DEATH + 500)
+        panel = window.panel
+        recap = next(r for r in self.entry.death_recaps if str(r["unit_id"]) == DPS)
+        rows = panel.model.rows()
+        self.assertEqual(len(rows), len(recap["events"]))
+        self.assertEqual(len(rows), 2)
+        for row, event in zip(rows, reversed(recap["events"])):   # newest first
+            for field in ("offset_ms", "kind", "result", "source", "ability", "amount",
+                          "overflow", "absorbed", "health", "max_health"):
+                self.assertEqual(row[field], event[field], field)
+        self.assertEqual(panel.heading.text(), "1  @dps: the 3 s before their death at 0:06.0")
+        self.assertEqual(panel.killed.text(), "Killed by Grievous Pulse (Test Boss)")
+        self.assertEqual(panel.sums.text(), "Taken 14.0k \u00b7 Healed nothing")
+        model = panel.model
+        cells = [model.data(model.index(0, column)) for column in range(model.columnCount())]
+        self.assertEqual(cells, ["0.00 s", "Grievous Pulse", "Test Boss", "\u22129,000", "",
+                                 "0% 0"])
+        self.assertEqual(model.data(model.index(1, WHEN_COL)), "\u22122.00 s")
+        self.assertEqual(model.data(model.index(1, HEALTH_COL)), "50% 9,000")
+
+    def test_a_living_players_last_5_s_and_their_heals(self):
+        from PySide6.QtCore import Qt
+
+        from gui.positions_panel import AMOUNT_COL, WHEN_COL
+        window = self._window(t=START + 1000, unit=TANK)
+        panel = window.panel
+        self.assertEqual(panel.heading.text(), "2  @tester: the last 5 s")
+        self.assertFalse(panel.killed.isVisibleTo(panel))
+        self.assertEqual(panel.sums.text(), "Taken 0 \u00b7 Healed 3.0k by 1")
+        model = panel.model
+        self.assertEqual(model.data(model.index(0, WHEN_COL)), "\u22120.50 s")
+        self.assertEqual(model.data(model.index(0, WHEN_COL), Qt.AccessibleTextRole),
+                         "0.50 s before")
+        self.assertEqual(model.data(model.index(0, AMOUNT_COL)), "+3,000")
+        self.assertEqual(model.data(model.index(0, AMOUNT_COL), Qt.AccessibleTextRole),
+                         "healed 3,000")
+        self.assertIsNotNone(model.data(model.index(0, AMOUNT_COL), Qt.ForegroundRole))
+
+    def test_no_player_selected(self):
+        from gui.positions_panel import NO_PLAYER
+        boss = next(u.key for u in self._window().scene().units if u.unit_key == BOSS)
+        window = self._window(unit=boss)
+        self.assertEqual(window.panel.heading.text(), NO_PLAYER)
+        self.assertFalse(window.panel.table.isVisibleTo(window.panel))
+        self.assertEqual(window.panel.model.rowCount(), 0)
+
+    def test_the_panels_names_follow_hide_names(self):
+        from PySide6.QtCore import Qt
+
+        from gui.positions_panel import FROM_COL
+        window = self._window(t=START + 1000, unit=TANK, hide=True)
+        model = window.panel.model
+        healer = model.data(model.index(0, FROM_COL))
+        self.assertNotIn("healer", healer)
+        self.assertNotIn("Heal Char", healer)
+        self.assertEqual(model.data(model.index(0, FROM_COL), Qt.AccessibleTextRole),
+                         "hidden name")
+        self.assertNotIn("@healer", window.moment_text())
+
+    def test_the_hps_is_the_healing_tabs_over_the_fight(self):
+        """The healer's hps over the fight's whole seconds, five at a time,
+        sums to the Healing tab's healing done (landed)."""
+        from gui.positions_hits import FightHits
+        hits = FightHits(self.states, self.entry)
+        healer = next(p for p in self.entry.players if str(p["unit_id"]) == HEALER)
+        seconds = (self.entry.locator.end_ms - self.entry.locator.start_ms) // 1000 + 1
+        landed = sum(hits.recent_hps(HEALER, 1000 * end) * 5 for end in range(5, seconds + 5, 5))
+        self.assertEqual(healer["healing_done"]["landed"], 3000)
+        self.assertEqual(landed, 3000)
+        self.assertIsNone(hits.recent_hps(HEALER, 999))
+        self.assertEqual(hits.recent_hps(HEALER, 1000), 3000)
+        self.assertEqual(hits.recent_hps(HEALER, 6000), 0)
+        self.assertEqual(hits.recent_hps(TANK, 2000), 0)
+        self.assertIsNone(hits.recent_hps("nobody", 2000))
+
+    def test_ctrl_c_and_the_screen_reader_have_the_panel(self):
+        window = self._window(t=DEATH + 500)
+        text = window.moment_text()
+        self.assertIn("1  @dps: the 3 s before their death at 0:06.0", text)
+        self.assertIn("When\tAbility\tFrom\tAmount\tAbsorbed\tHealth", text)
+        self.assertIn("0.00 s\tGrievous Pulse\tTest Boss\t\u22129,000\t\t0% 0", text)
+        panel = window.panel
+        self.assertEqual(panel.table.accessibleName(), "Hits and heals")
+        self.assertIn("Killed by Grievous Pulse", panel.table.accessibleDescription())
+
+    def test_a_window_hidden_clears_the_panel(self):
+        from gui.positions_panel import NO_PLAYER
+        window = self._window(t=DEATH + 500)
+        window.show()
+        _app.processEvents()
+        window.hide()
+        self.assertEqual(window.panel.heading.text(), NO_PLAYER)
+        self.assertEqual(window.panel.model.rowCount(), 0)
+
+    def test_ctrl_c_with_no_player_has_no_panel(self):
+        from gui.positions_panel import NO_PLAYER
+        boss = next(u.key for u in self._window().scene().units if u.unit_key == BOSS)
+        window = self._window(t=DEATH + 500, unit=boss)
+        self.assertEqual(window.panel.text(), "")
+        self.assertNotIn(NO_PLAYER, window.moment_text())
+
+    def test_a_redraw_keeps_the_panels_row_another_player_does_not(self):
+        window = self._window(t=DEATH + 500)
+        table, model = window.panel.table, window.panel.model
+        self.assertEqual(model.rowCount(), 2)
+        table.setCurrentIndex(model.index(1, 0))
+        window._draw()   # the same player and window: a unit ticked, the entry updated
+        self.assertEqual(table.currentIndex().row(), 1)
+        window._go_to(DEATH + 900)   # a dead player's window stays at their death
+        self.assertEqual(table.currentIndex().row(), 1)
+        window._selected = TANK
+        window._draw()
+        self.assertFalse(table.currentIndex().isValid())
+
+    def test_a_player_with_no_number_has_figures_and_the_panel(self):
+        """A player the fight table has no row for (no build, not grouped)
+        has hits as any other: the cells and the panel, named alone."""
+        from unittest import mock
+
+        from gui.positions_canvas import MARK_LOOSE
+        from gui.positions_window import TAKEN_COL, cell_text
+        window = self._window(t=DEATH + 500)
+        unit = window.model.unit_at(window.model.row_of(DPS))
+        loose = unit._replace(mark=MARK_LOOSE, number=None, taken=None)
+        figured = window._with_figures(loose)
+        self.assertIsNotNone(figured.taken)
+        self.assertEqual(cell_text(figured, TAKEN_COL, window._names), "14.0k")
+        with mock.patch.object(window.model, "units", lambda: [figured]):
+            window._fill_panel(window._states.locator.start_ms)
+        self.assertEqual(window.panel.heading.text(),
+                         "@dps: the 3 s before their death at 0:06.0")
+
 
 class TestHiddenNames(PositionsTestCase):
 
@@ -1196,6 +1646,153 @@ class TestReadingAndUpdates(PositionsTestCase):
         self.assertIsNone(freed())
 
 
+# ----------------------------------------------------- other fights (#452) --
+
+class TestOtherFights(PositionsTestCase):
+    """◀, ▶ and the Fights picker between them: the window asks, the main
+    window answers (test_positions_wiring_gui has that side)."""
+
+    def _others(self):
+        """Three more fights: one of the window's instance, one with no
+        replay, one of another instance with an '&' in its line."""
+        return copy.copy(self.entry), copy.copy(self.entry), copy.copy(self.entry)
+
+    @staticmethod
+    def _items(window):
+        """The picker's items below its switch, Play on into the next
+        fight, which leads it, and the separators."""
+        actions = window.fights_menu.actions()
+        assert actions[0] is window.carry_on_action and actions[1].isSeparator()
+        return [action for action in actions[2:] if not action.isSeparator()]
+
+    def _groups(self, window, same, bare, other):
+        return [("Kyne's Aegis · Veteran", [(window.entry, "Test Boss · Kill", True),
+                                              (same, "Trash · Kill", True),
+                                              (bare, "Old fight · Kill", False)]),
+                ("Sun & Moon · Normal", [(other, "Boss & Co · Wipe", True)])]
+
+    def test_the_steps_are_off_until_the_main_window_says(self):
+        """Off at the open; on as the main window says; each button and
+        its key asks for its step, none while it is off."""
+        window = self._window()
+        asked = []
+        window.fight_step_requested.connect(asked.append)
+        self.assertFalse(window.previous_fight.isEnabled())
+        self.assertFalse(window.next_fight.isEnabled())
+        self._active(window)
+        window.table.setFocus()
+        self._press(window, "Alt+Right")
+        self._press(window, "Alt+Left")
+        self.assertEqual(asked, [])
+        window.set_steps(False, True)
+        self._press(window, "Alt+Left")
+        self._press(window, "Alt+Right")
+        window.next_fight.click()
+        self.assertEqual(asked, [1, 1])
+        window.set_steps(True, False)
+        window.previous_fight.click()
+        self._press(window, "Alt+Left")
+        self.assertEqual(asked, [1, 1, -1, -1])
+        self.assertEqual(window.moment(), DEATH)  # a step is the main window's to take
+
+    def test_the_picker_lists_this_instance_then_the_others(self):
+        """The window's instance at the top, its fight checked; the others
+        each a submenu; a fight with no replay greyed and said so; an '&'
+        a letter."""
+        window = self._window()
+        same, bare, other = self._others()
+        window.set_fight_choices(self._groups(window, same, bare, other))
+        items = self._items(window)
+        self.assertEqual([action.text() for action in items],
+                         ["Kyne's Aegis · Veteran", "Test Boss · Kill", "Trash · Kill",
+                          "Old fight · Kill · no replay", "Other instances",
+                          "Sun && Moon · Normal"])
+        self.assertEqual([action.isEnabled() for action in items],
+                         [False, True, True, False, False, True])
+        self.assertTrue(items[1].isChecked())
+        self.assertFalse(items[2].isCheckable())
+        sub = items[-1].menu()
+        self.assertEqual([action.text() for action in sub.actions()], ["Boss && Co · Wipe"])
+        self.assertEqual(window.fight_choices(), [window.entry, same, bare, other])
+
+    def test_a_fight_picked_is_asked_for_and_the_picker_lets_go(self):
+        """A fight picked, in a submenu too, is asked for; the window's own
+        asks for nothing. Once the picker has closed it holds no fight."""
+        window = self._window()
+        same, bare, other = self._others()
+        picked = []
+        window.fight_picked.connect(picked.append)
+        window.set_fight_choices(self._groups(window, same, bare, other))
+        items = self._items(window)
+        items[1].trigger()
+        items[2].trigger()
+        items[3].trigger()  # off: nothing
+        items[-1].menu().actions()[0].trigger()
+        self.assertEqual(picked, [same, other])
+        window.fights_menu.aboutToHide.emit()
+        _app.processEvents()
+        self.assertEqual(window.fight_choices(), [])
+        self.assertEqual(window.fights_menu.actions(), [])
+
+    def test_alt_f_opens_the_picker_which_asks_for_its_fights(self):
+        """Alt+F opens the picker, which asks the main window for the
+        fights as it opens; with none in the list it says so."""
+        from PySide6.QtCore import QTimer
+        window = self._window()
+        seen = []
+
+        def answer():
+            window.set_fight_choices([])
+            QTimer.singleShot(0, look)
+
+        def look():
+            seen.append([action.text() for action in self._items(window)])
+            window.fights_menu.hide()
+        window.fight_choices_wanted.connect(answer)
+        self._active(window)
+        window.table.setFocus()
+        self._press(window, "Alt+F")
+        self.assertEqual(seen, [["No fights in the list"]])
+
+    def test_a_long_level_is_split_into_submenus(self):
+        """Past _menu_most items a level is split into submenus of that
+        many, this instance's fights and the other instances alike; the
+        submenu with the window's fight says so. With the screen's room,
+        a level holds MENU_LEAST items at the least."""
+        from unittest import mock
+
+        from gui.positions_window import MENU_LEAST, PositionsWindow
+        window = self._window()
+        self.assertGreaterEqual(window._menu_most(), MENU_LEAST)
+        more = [copy.copy(self.entry) for _ in range(5)]
+        here = [(window.entry, "This", True), (more[0], "F1", True), (more[1], "F2", True)]
+        others = [(f"Zone {index}", [(fight, "Other", True)])
+                  for index, fight in enumerate(more[2:])]
+        picked = []
+        window.fight_picked.connect(picked.append)
+        with mock.patch.object(PositionsWindow, "_menu_most", return_value=2):
+            window.set_fight_choices([("Here", here)] + others)
+        items = self._items(window)
+        self.assertEqual([action.text() for action in items],
+                         ["Here", "Fights 1 to 2 · this fight", "Fights 3 to 3",
+                          "Other instances", "Instances 1 to 2", "Instances 3 to 3"])
+        first = items[1].menu().actions()
+        self.assertEqual([action.text() for action in first], ["This", "F1"])
+        self.assertTrue(first[0].isChecked())
+        zones = items[4].menu().actions()
+        self.assertEqual([action.text() for action in zones], ["Zone 0", "Zone 1"])
+        zones[1].menu().actions()[0].trigger()
+        self.assertEqual(picked, [more[3]])
+        window.hide()
+        self.assertEqual(window.fight_choices(), [])
+
+    def test_a_hidden_window_holds_no_choices(self):
+        window = self._window()
+        window.set_fight_choices(self._groups(window, *self._others()))
+        window.hide()
+        self.assertEqual(window.fight_choices(), [])
+
+
 # ------------------------------------------------------- reading it out --
 
 class TestAccessible(PositionsTestCase):
@@ -1255,9 +1852,12 @@ class TestAccessible(PositionsTestCase):
         self.assertEqual(window.boss_bars.accessibleName(), "Boss health")
         self.assertEqual([window.previous_death.accessibleName(), window.back.accessibleName(),
                           window.forward.accessibleName(), window.next_death.accessibleName(),
-                          window.show_button.accessibleName()],
+                          window.show_button.accessibleName(),
+                          window.previous_fight.accessibleName(),
+                          window.fights_button.accessibleName(),
+                          window.next_fight.accessibleName()],
                          ["Previous death", "Back one second", "On one second", "Next death",
-                          "Show"])
+                          "Show", "Previous fight", "Fights", "Next fight"])
         self.assertEqual(window.table.accessibleDescription(),
                          window.canvas.accessibleDescription())
 
@@ -1286,37 +1886,48 @@ class TestTextSizeAndThemes(PositionsTestCase):
         self.assertFalse(table.wordWrap())
         self.assertGreaterEqual(table.rowHeight(0), table.fontMetrics().height())
 
-    def test_the_pools_columns_leave_at_large_text(self):
+    def test_at_large_text_the_role_is_its_picture(self):
+        """Above COMPACT_ABOVE no column leaves (#446): the health is a
+        share and the role its picture alone, the word in the hover, for
+        a screen reader and in the copy."""
+        from PySide6.QtCore import Qt
+
         from gui import text_size
-        from gui.positions_window import MAGICKA_COL, STAMINA_COL
-        window = self._window()
-        self.assertFalse(window.table.isColumnHidden(MAGICKA_COL))
+        from gui.positions_window import COLUMNS, ROLE_COL, cell_text
+        window = self._window(unit=TANK)
+        model = window.model
+        index = model.index(model.row_of(TANK), ROLE_COL)
+        self.assertEqual(model.data(index), "Tank")
+        narrow = window.table.columnWidth(ROLE_COL)
         text_size.apply(200)
         _app.processEvents()
-        self.assertTrue(window.table.isColumnHidden(MAGICKA_COL))
-        self.assertTrue(window.table.isColumnHidden(STAMINA_COL))
-        text_size.apply(100)
-        _app.processEvents()
-        self.assertFalse(window.table.isColumnHidden(STAMINA_COL))
+        self.assertEqual([window.table.isColumnHidden(c) for c in range(len(COLUMNS))],
+                         [False] * len(COLUMNS))
+        index = model.index(model.row_of(TANK), ROLE_COL)
+        self.assertEqual(model.data(index), "")
+        self.assertIsNotNone(model.data(index, Qt.DecorationRole))
+        self.assertEqual(model.data(index, Qt.AccessibleTextRole), "Tank")
+        self.assertEqual(model.data(index, Qt.ToolTipRole), "Tank")
+        self.assertEqual(cell_text(model.unit_at(index.row()), ROLE_COL), "Tank")
+        self.assertIn("\tTank", window.moment_text())
+        # The boss keeps its word: it has no picture
+        boss_row = next(r for r in range(model.rowCount()) if model.unit_at(r).key.startswith(BOSS))
+        self.assertEqual(model.data(model.index(boss_row, ROLE_COL)), "Boss")
+        # Narrower than the word and its picture would be at this size
+        self.assertLess(window.table.columnWidth(ROLE_COL), 2 * narrow)
 
     def test_it_fits_1280_by_720_at_200_percent(self):
         """At 200% text the window fits a 1280x720 screen less a 40 px
         taskbar and a 32 px title bar: its least size within it, the
         canvas at its floor or more, the controls and the scrub bar in the
-        window, and the table compact (no magicka or stamina, the health
-        as a share), first given at most TABLE_SHARE of the width. How
-        many columns then show depends on the font (the tests draw boxes
-        twice Segoe UI's width); measured with Segoe UI, the number, name,
-        health and state fit (POOLS_UP_TO)."""
+        window, and the table compact (the health as a share), first given
+        at most TABLE_SHARE of the width. How many columns then show
+        depends on the font (the tests draw boxes twice Segoe UI's width);
+        measured with Segoe UI, the number, name, health and state fit (see
+        the module)."""
         from gui import text_size
         from gui.positions_canvas import CANVAS_LEAST
-        from gui.positions_window import (
-            HEALTH_COL,
-            MAGICKA_COL,
-            STAMINA_COL,
-            TABLE_SHARE,
-            cell_text,
-        )
+        from gui.positions_window import COLUMNS, HEALTH_COL, TABLE_SHARE, cell_text
         budget = (1280, 720 - 40 - 32)
         text_size.apply(200)
         window = self._window(size=budget)
@@ -1327,11 +1938,11 @@ class TestTextSizeAndThemes(PositionsTestCase):
         self.assertGreaterEqual(window.canvas.height(), CANVAS_LEAST[1])
         from PySide6.QtCore import QPoint, QRect
         for part in (window.previous_death, window.back, window.forward, window.next_death,
-                     window.show_button, window.scrub):
+                     window.show_button, window.scrub, window.previous_fight,
+                     window.fights_button, window.next_fight, window.show_in_list):
             place = QRect(part.mapTo(window, QPoint(0, 0)), part.size())
             self.assertTrue(window.rect().contains(place), part.accessibleName())
-        self.assertTrue(window.table.isColumnHidden(MAGICKA_COL))
-        self.assertTrue(window.table.isColumnHidden(STAMINA_COL))
+        self.assertFalse(any(window.table.isColumnHidden(c) for c in range(len(COLUMNS))))
         tank_row = window.model.unit_at(window.model.row_of(TANK))
         self.assertEqual(window.model.data(window.model.index(window.model.row_of(TANK), HEALTH_COL)),
                          "100%")
@@ -1439,22 +2050,16 @@ class TestTheGuide(unittest.TestCase):
         return text[start:end if end >= 0 else None]
 
     def test_the_picture_and_the_table_at_large_text(self):
-        from gui.positions_canvas import DEAD_ADD_MS, FORGET_MS
-        from gui.positions_window import POOLS_UP_TO
+        from gui.positions_canvas import DEAD_ADD_MS, FORGET_MS, RATE_WINDOW_S
+        from gui.positions_window import COMPACT_ABOVE
         guide = self._section("docs/user-guide.md", "\n## Positions\n")
         for words in ("share one box", "a short bar of their health",
                       "held at the picture's edge", "not the way it faces",
                       f"for {FORGET_MS // 1000} seconds", f"a cross for {DEAD_ADD_MS // 1000} seconds",
-                      f"above {round(POOLS_UP_TO * 100)}% it leaves out magicka and stamina",
-                      "**Ctrl+C** still copies them", "The time on each row of the [Deaths tab]"):
+                      f"above {round(COMPACT_ABOVE * 100)}% it gives health as a share alone",
+                      "**Ctrl+C** still copies them", "The time on each row of the [Deaths tab]",
+                      f"over the last {RATE_WINDOW_S} whole seconds", "`Dead: Grievous Pulse`"):
             self.assertIn(words, guide)
-        # The release notes: the fragment until a release commit folds it
-        # into CHANGELOG.md
-        root = Path(__file__).resolve().parents[2]
-        fragment = root / "changelog.d" / "214-positions.md"
-        notes = fragment if fragment.exists() else root / "CHANGELOG.md"
-        self.assertIn(f"above {round(POOLS_UP_TO * 100)}% text it leaves out magicka and stamina",
-                      notes.read_text(encoding="utf-8"))
 
 
 # ----------------------------------------------- bosses added again --
@@ -1549,6 +2154,11 @@ class TestBossesAddedAgain(PositionsTestCase):
         self.assertLessEqual(least.height(), budget[1])
         self.assertLessEqual(window.height(), budget[1])
         self.assertGreaterEqual(window.canvas.height(), CANVAS_LEAST[1])
+        # With the instance strip under the scrub bar too (#452): 645 px
+        window.set_instance([(copy.copy(window.entry), "Trash", 1000, True, False),
+                             (window.entry, "Test Boss", 1000, True, True)])
+        self.assertFalse(window.instance_strip.isHidden())
+        self.assertLessEqual(window.minimumSizeHint().height(), budget[1])
         canvas, below = window.canvas, window.elsewhere_label
         self.assertLessEqual(canvas.mapTo(window, QPoint(0, canvas.height())).y(),
                              below.mapTo(window, QPoint(0, 0)).y())
@@ -1591,12 +2201,16 @@ class TestTheDeadAboveZero(PositionsTestCase):
         window = self._window(t=DEATH, unit=DPS)
         unit = self._unit(window, DPS)
         self.assertEqual(unit.look, DEAD)
-        self.assertEqual(cell_text(unit, STATE_COL), "dead")
+        self.assertEqual(cell_text(unit, STATE_COL), "Dead: Grievous Pulse")
         self.assertIn("3 players, 2 alive.", window.canvas.accessibleDescription())
         window._go_to(DEATH + 2900)
         self.assertEqual(self._unit(window, DPS).look, DEAD)
+        self.assertEqual(cell_text(self._unit(window, DPS), STATE_COL), "Dead: Grievous Pulse")
         window._go_to(DEATH + 3000)
         self.assertEqual(self._unit(window, DPS).look, ALIVE)
+        # Revived, the death is behind them (#446)
+        self.assertIsNone(self._unit(window, DPS).death)
+        self.assertEqual(cell_text(self._unit(window, DPS), STATE_COL), "alive")
         window._go_to(DEATH - 1)
         self.assertNotEqual(self._unit(window, DPS).look, DEAD)
 

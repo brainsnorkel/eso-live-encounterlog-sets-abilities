@@ -22,22 +22,26 @@ def _ensure_app():
     return _app
 
 
-def _sample_timeline():
-    return {
-        "duration_ms": 60_000,
-        "effects": {
-            "Major Force": [
-                {"start_ms": 10_000, "end_ms": 20_000,
-                 "source": "@caster", "target": "@receiver"},
-                {"start_ms": 15_000, "end_ms": 30_000,
-                 "source": "@other", "target": "@receiver2"},
-            ],
-            "Major Vulnerability": [
-                {"start_ms": 5_000, "end_ms": 60_000,
-                 "source": "@caster", "target": "Test Boss"},
-            ],
-        },
-    }
+MINUTE = 60_000
+
+
+def _item(name, intervals, scope="group", **more):
+    """A fight's tracked item (EffectTracker.snapshot) over a minute."""
+    from gui.timeline_strip import uptime_pct
+    pct = float(uptime_pct(intervals, MINUTE))
+    return {"name": name, "kind": "uptime", "scope": scope, "units": scope, "uptime_pct": pct, "max_stacks": 1,
+            "text": f"{name}:{pct:.0f}%", "seen": bool(intervals), "expected": False,
+            "shown": bool(intervals), "intervals": intervals, **more}
+
+
+def _sample():
+    """Major Force from two casters on two receivers, and Major Vulnerability
+    on the boss."""
+    return [_item("Major Force", [
+                {"start_ms": 10_000, "end_ms": 20_000, "source": "@caster", "target": "@receiver"},
+                {"start_ms": 15_000, "end_ms": 30_000, "source": "@other", "target": "@receiver2"}]),
+            _item("Major Vulnerability", [
+                {"start_ms": 5_000, "end_ms": 60_000, "source": "@caster", "target": "Test Boss"}], "boss")]
 
 
 @unittest.skipUnless(HAVE_QT, 'PySide6 not installed')
@@ -58,7 +62,7 @@ class TestTimelineStrip(unittest.TestCase):
         source of in the fight (set_text.sets_behind)."""
         # Saxhleel Champion's Major Force 154830, Spell Power Cure's Major
         # Courage 66902: only the first is this row's buff
-        self.strip.set_timeline(_sample_timeline(),
+        self.strip.set_timeline(MINUTE, _sample(),
                                 given={"@caster": ["154830", "66902"], "@nobody": ["154830"]})
         html = self.strip.summary_html("Major Force")
         self.assertIn("<td>@caster</td>", html)
@@ -68,7 +72,7 @@ class TestTimelineStrip(unittest.TestCase):
         self.assertNotIn("<a ", html)  # the pop-up opens no links
         # A row that is no buff of the table, and a fight with nothing given
         self.assertNotIn("· from", self.strip.summary_html("Major Vulnerability"))
-        self.strip.set_timeline(_sample_timeline())
+        self.strip.set_timeline(MINUTE, _sample())
         self.assertNotIn("· from", self.strip.summary_html("Major Force"))
 
     def test_rows_sharing_a_name_join_their_ids(self):
@@ -88,7 +92,7 @@ class TestTimelineStrip(unittest.TestCase):
     def test_hide_names_leaves_the_set_as_it_is(self):
         from gui.name_mask import NameMask
         mask = NameMask(active=True)
-        self.strip.set_timeline(_sample_timeline(), names=mask, given={"@caster": ["154830"]})
+        self.strip.set_timeline(MINUTE, _sample(), names=mask, given={"@caster": ["154830"]})
         html = self.strip.summary_html("Major Force")
         self.assertNotIn("@caster", html)
         self.assertIn("· from Saxhleel Champion", html)
@@ -98,38 +102,47 @@ class TestTimelineStrip(unittest.TestCase):
                                                 or self.strip))
         self.strip.set_timeline(None)
         self.assertEqual(self.strip._rows, [])
-        self.strip.set_timeline({"duration_ms": 0, "effects": {}})
+        self.strip.set_timeline(0, _sample())
+        self.assertEqual(self.strip._rows, [])
+        self.strip.set_timeline(MINUTE, [])
         self.assertEqual(self.strip._rows, [])
 
     def test_rows_only_for_active_effects(self):
         """Spec scenario: effect with no activity is omitted."""
-        self.strip.set_timeline(_sample_timeline())
+        self.strip.set_timeline(MINUTE, [*_sample(), _item("Major Slayer", [])])
         self.assertEqual(self.strip._rows,
                          ["Major Force", "Major Vulnerability"])
 
     def test_compact_height_bound(self):
-        """Spec: strip stays compact even with all six effects active."""
-        timeline = _sample_timeline()
-        for effect in ("Major Slayer", "Major Courage", "Major Berserk",
-                       "Powerful Assault"):
-            timeline["effects"][effect] = [
-                {"start_ms": 0, "end_ms": 1_000, "source": "a", "target": "b"}]
-        self.strip.set_timeline(timeline)
+        """Spec: strip stays compact even with six effects active."""
+        self.strip.set_timeline(MINUTE, _sample() + [
+            _item(name, [{"start_ms": 0, "end_ms": 1_000, "source": "a", "target": "b"}])
+            for name in ("Major Slayer", "Major Courage", "Major Berserk", "Powerful Assault")])
         self.assertEqual(len(self.strip._rows), 6)
         self.assertLessEqual(self.strip.sizeHint().height(), 100)
 
-    def test_taunt_row_is_last_and_solid_with_one_receiver(self):
-        timeline = _sample_timeline()
-        timeline["effects"]["Taunt"] = [
-            {"start_ms": 0, "end_ms": 45_000, "source": "@tank", "target": "Test Boss"}]
-        self.strip.set_timeline(timeline)
-        self.assertEqual(self.strip._rows[-1], "Taunt")
-        self.assertEqual(self.strip._row_info["Taunt"], {"uptime_pct": 75, "sparse": False, "scope": "boss"})
+    def test_rows_follow_the_order_of_the_rules(self):
+        """Issue #423: a rule's place in Settings is its row's, whatever its
+        name, on its own side of the divider."""
+        up = [{"start_ms": 0, "end_ms": 45_000, "source": "@a", "target": "x"}]
+        tracked = [_item("Taunt", up, "boss"), _item("Powerful Assault", up), _item("Alkosh", up, "boss"),
+                   _item("Echoes", up), _item("Major Slayer", up), _item("Major Vulnerability", up, "boss")]
+        self.strip.set_timeline(MINUTE, tracked)
+        self.assertEqual(self.strip._rows, ["Powerful Assault", "Echoes", "Major Slayer",
+                                            "Taunt", "Alkosh", "Major Vulnerability"])
+        self.strip.set_timeline(MINUTE, tracked[::-1])
+        self.assertEqual(self.strip._rows, ["Major Slayer", "Echoes", "Powerful Assault",
+                                            "Major Vulnerability", "Alkosh", "Taunt"])
+
+    def test_the_first_of_two_rules_of_one_name_has_the_row(self):
+        self.strip.set_timeline(MINUTE, [
+            _item("X", [{"start_ms": 0, "end_ms": end, "source": "@a", "target": "x"}]) for end in (30_000, 60_000)])
+        self.assertEqual((self.strip._rows, self.strip._row_info["X"]["uptime_pct"]), (["X"], 50))
 
     def test_uptime_percentages(self):
         from gui.timeline_strip import uptime_pct
         # Two overlapping intervals 10-20s and 15-30s = 20s union of 60s
-        self.strip.set_timeline(_sample_timeline())
+        self.strip.set_timeline(MINUTE, _sample())
         self.assertEqual(self.strip._row_info["Major Force"]["uptime_pct"], 33)
         # Vulnerability covers 5-60s = 55/60
         self.assertEqual(
@@ -140,19 +153,75 @@ class TestTimelineStrip(unittest.TestCase):
             [{"start_ms": 0, "end_ms": 60_000}], 60_000), 100)
 
     def test_sparse_receivers_are_marked(self):
-        timeline = _sample_timeline()
-        # Force reaches 2 distinct receivers -> sparse, drawn hatched
-        self.strip.set_timeline(timeline)
-        self.assertTrue(self.strip._row_info["Major Force"]["sparse"])
-        # Vulnerability is single-target by nature -> never sparse
-        self.assertFalse(
-            self.strip._row_info["Major Vulnerability"]["sparse"])
-        # A buff reaching 3+ receivers renders solid
-        timeline["effects"]["Major Courage"] = [
-            {"start_ms": 0, "end_ms": 10_000, "source": "@h", "target": f"@p{i}"}
-            for i in range(4)]
-        self.strip.set_timeline(timeline)
-        self.assertFalse(self.strip._row_info["Major Courage"]["sparse"])
+        def on(receivers, scope="group", **more):
+            self.strip.set_timeline(MINUTE, [_item("X", [
+                {"start_ms": 0, "end_ms": 10_000, "source": "@h", "target": f"@p{i}"} for i in range(receivers)],
+                scope, shown=True, **more)])
+            return self.strip._row_info["X"]["sparse"]
+
+        # A group buff on one or two people is drawn hatched, on more solid,
+        # whatever the rule is called (issue #423)
+        self.assertEqual([on(n) for n in (1, 2, 3, 4)], [True, True, False, False])
+        self.assertTrue(on(2, kind="each"))
+        # One receiver is the normal case on the boss and on the player
+        # themself, a stacking bar's height is its count, and an expected
+        # buff that never came has nothing to hatch
+        self.assertFalse(on(1, "boss") or on(1, "self") or on(1, "pets") or on(1, kind="stacks") or on(0))
+
+    def test_a_group_buff_is_hatched_only_when_it_missed_a_player(self):
+        """Issue #499: with the fight's players known, a group buff is
+        hatched when it reached fewer of them than were in the fight, and
+        no more than two; companions count in neither number."""
+        def on(players, *receivers):
+            self.strip.set_timeline(MINUTE, [_item("X", [
+                {"start_ms": 0, "end_ms": 10_000, "source": "@h", "target": who} for who in receivers],
+                "group", shown=True)], players=players)
+            return self.strip._row_info["X"]["sparse"]
+
+        solo, duo, trio = {"@a"}, {"@a", "@b"}, {"@a", "@b", "@c"}
+        # On everyone in a solo or duo fight: solid
+        self.assertFalse(on(solo, "@a"))
+        self.assertFalse(on(duo, "@a", "@b"))
+        # One or two short of the group: hatched
+        self.assertTrue(on(duo, "@a"))
+        self.assertTrue(on(trio, "@a", "@b"))
+        # Three players reached is never hatched, however big the group
+        self.assertFalse(on(trio | {"@d"}, "@a", "@b", "@c"))
+        # A companion (a unit the strip knows by no player's name) is not
+        # a player: it neither fills the count nor makes a solid row
+        self.assertFalse(on(solo, "@a", "unit 77"))
+        self.assertTrue(on(duo, "@a", "unit 77"))
+        self.assertTrue(on(duo, "unit 77"))  # on a companion alone
+        # Nothing up: nothing to hatch
+        self.assertFalse(on(duo))
+        # What the pop-up says of it
+        on(trio, "@a", "unit 77")
+        self.assertIn("Hatched: reached only 1 of the 3 players in the fight", self.strip.summary_html("X"))
+        on(duo, "unit 77")
+        self.assertIn("Hatched: reached none of the 2 players in the fight", self.strip.summary_html("X"))
+        on(solo, "unit 77")
+        self.assertIn("Hatched: did not reach the one player in the fight", self.strip.summary_html("X"))
+
+    def test_players_in_fight_is_the_group_of_the_roster(self):
+        """The roster's players marked 'group' (the engine's group_there),
+        one name once; the zone's other players are not in it."""
+        from gui.timeline_strip import players_in_fight
+        roster = [{"name": "@a", "group": True}, {"name": "@a", "group": True}, {"name": "@b", "group": True},
+                  {"name": "@stranger", "group": False}, {"name": "", "group": True}]
+        self.assertEqual(players_in_fight(roster), {"@a", "@b"})
+        self.assertIsNone(players_in_fight(None))
+        # A roster saved before the mark: not known
+        self.assertIsNone(players_in_fight([{"name": "@a"}, {"name": "@b"}]))
+        # One unnamed player is one; several not lettered are a number not
+        # known, and the strip hatches as it did without players
+        anon = {"name": "anon", "group": True}
+        self.assertEqual(players_in_fight(roster + [anon]), {"@a", "@b", "anon"})
+        self.assertIsNone(players_in_fight(roster + [anon, anon]))
+        # A stranger named anon as well: a buff on them would read as on
+        # the member, so the number is not known (second review of #501)
+        self.assertIsNone(players_in_fight(roster + [anon, {"name": "anon", "group": False}]))
+        # Named strangers are not the group's and do not count
+        self.assertEqual(players_in_fight(roster + [anon]), {"@a", "@b", "anon"})
 
     def test_merged_spans(self):
         from gui.timeline_strip import merged_spans
@@ -171,11 +240,9 @@ class TestTimelineStrip(unittest.TestCase):
         from PySide6.QtGui import QImage
 
         from gui.timeline_strip import ROW_HEIGHT
-        timeline = _sample_timeline()
-        timeline["effects"]["Major Courage"] = [
+        self.strip.set_timeline(MINUTE, [*_sample(), _item("Major Courage", [
             {"start_ms": 10_000, "end_ms": 30_000, "source": "@h", "target": f"@p{i}"}
-            for i in range(4)]
-        self.strip.set_timeline(timeline)
+            for i in range(4)])])
         self.strip.resize(600, self.strip.sizeHint().height())
         self.strip.show()
         image = self.strip.grab().toImage().convertToFormat(QImage.Format_ARGB32)
@@ -204,7 +271,7 @@ class TestTimelineStrip(unittest.TestCase):
         from PySide6.QtGui import QImage
 
         def rendered(intervals):
-            self.strip.set_timeline({"duration_ms": 60_000, "effects": {"Major Force": intervals}})
+            self.strip.set_timeline(MINUTE, [_item("Major Force", intervals)])
             self.strip.resize(600, self.strip.sizeHint().height())
             self.strip.show()
             return self.strip.grab().toImage().convertToFormat(QImage.Format_ARGB32)
@@ -219,7 +286,7 @@ class TestTimelineStrip(unittest.TestCase):
 
     def test_paint_smoke(self):
         from PySide6.QtGui import QPixmap
-        self.strip.set_timeline(_sample_timeline())
+        self.strip.set_timeline(MINUTE, _sample())
         self.strip.show()
         pixmap = QPixmap(self.strip.size())
         self.strip.render(pixmap)  # exercises paintEvent without a screen
@@ -227,7 +294,7 @@ class TestTimelineStrip(unittest.TestCase):
     def test_hover_hit_testing_lists_overlapping_intervals(self):
         """Spec scenario: hovering a segment lists all overlapping intervals."""
         from PySide6.QtCore import QPoint
-        self.strip.set_timeline(_sample_timeline())
+        self.strip.set_timeline(MINUTE, _sample())
         self.strip.show()
         row_rect = self.strip._row_rect(0)  # Major Force row
         # 18s into a 60s fight: both Force intervals are active
@@ -243,7 +310,7 @@ class TestTimelineStrip(unittest.TestCase):
 
     def test_hover_outside_intervals_finds_none(self):
         from PySide6.QtCore import QPoint
-        self.strip.set_timeline(_sample_timeline())
+        self.strip.set_timeline(MINUTE, _sample())
         self.strip.show()
         row_rect = self.strip._row_rect(0)
         x = self.strip._x_for_ms(55_000)  # after both Force intervals
@@ -271,7 +338,7 @@ class TestTimelineStrip(unittest.TestCase):
         tracked = [{"name": "OB", "kind": "uptime", "scope": "boss", "text": "OB:17%",
                     "uptime_pct": 16.7, "max_stacks": 0, "intervals": [
                         {"start_ms": 30_000, "end_ms": 40_000, "stacks": 1, "target": "Test Boss"}]}]
-        self.strip.set_timeline(_sample_timeline(), tracked, armour)
+        self.strip.set_timeline(MINUTE, _sample() + tracked, armour)
         # Last of all, under the debuff rows, with the row's own colour
         self.assertEqual(self.strip._rows, ["Major Force", "Major Vulnerability", "OB", "Armour"])
         info = self.strip._row_info["Armour"]
@@ -311,9 +378,9 @@ class TestTimelineStrip(unittest.TestCase):
         self.assertIn("33% of the fight", html)
         self.assertIn("Balorgh", html)
         # Without the series there is no row
-        self.strip.set_timeline(_sample_timeline(), tracked, None)
+        self.strip.set_timeline(MINUTE, _sample() + tracked, None)
         self.assertNotIn("Armour", self.strip._rows)
-        self.strip.set_timeline(_sample_timeline(), tracked, dict(armour, intervals=[]))
+        self.strip.set_timeline(MINUTE, _sample() + tracked, dict(armour, intervals=[]))
         self.assertNotIn("Armour", self.strip._rows)
 
     def test_the_armour_row_is_blank_outside_its_window(self):
@@ -332,7 +399,7 @@ class TestTimelineStrip(unittest.TestCase):
                        "debuffs": "Major Breach, Minor Breach", "target": "Balorgh", "source": ""},
                       {"start_ms": 45_000, "end_ms": 55_000, "stacks": 0, "debuff_pen": 30000,
                        "debuffs": "Major Breach, Crusher", "target": "Balorgh", "source": ""}]}
-        self.strip.set_timeline(_sample_timeline(), [], armour)
+        self.strip.set_timeline(MINUTE, _sample(), armour)
         self.strip.show()
         info = self.strip._row_info["Armour"]
         image = self.strip.grab().toImage()
@@ -387,7 +454,7 @@ class TestTimelineStrip(unittest.TestCase):
                        "unit_armour": 18200},
                       {"start_ms": 45_000, "end_ms": 55_000, "stacks": 0, "debuff_pen": 30000,
                        "debuffs": "Major Breach, Crusher", "target": "Balorgh", "source": ""}]}
-        self.strip.set_timeline(_sample_timeline(), [], armour)
+        self.strip.set_timeline(MINUTE, _sample(), armour)
         self.strip.show()
         info = self.strip._row_info["Armour"]
         image = self.strip.grab().toImage()
@@ -425,7 +492,7 @@ class TestTimelineStrip(unittest.TestCase):
         trash = dict(armour, scope="mobs", pack_only=True, window=[[5_000, 30_000]],
                      window_ms=[5_000, 30_000], drawn_ms=25_000, average_left=20_000,
                      label="Armour 18,200 · 20,000", intervals=armour["intervals"][:2])
-        self.strip.set_timeline(_sample_timeline(), [], trash)
+        self.strip.set_timeline(MINUTE, _sample(), trash)
         html = self.strip.summary_html("Armour")
         self.assertIn("Read each second on the unit the group hit hardest, 3 units in all, from 5s to 30s", html)
         self.assertNotIn("The paler", html)
@@ -435,7 +502,7 @@ class TestTimelineStrip(unittest.TestCase):
         from PySide6.QtCore import QEvent, QPoint
         from PySide6.QtGui import QHelpEvent
         from PySide6.QtWidgets import QToolTip
-        self.strip.set_timeline(_sample_timeline())
+        self.strip.set_timeline(MINUTE, _sample())
         self.strip.show()
         row_rect = self.strip._row_rect(1)  # Major Vulnerability row
         pos = QPoint(int(self.strip._x_for_ms(30_000)),
@@ -454,7 +521,7 @@ class TestTimelineStrip(unittest.TestCase):
         from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
         from PySide6.QtTest import QTest
         from gui.timeline_strip import SummaryPopup
-        self.strip.set_timeline(_sample_timeline())
+        self.strip.set_timeline(MINUTE, _sample())
         self.strip.show()
         y = int(self.strip._row_rect(0).center().y())  # Major Force
         self.assertEqual(self.strip._row_at(QPointF(10, y)), "Major Force")
@@ -486,7 +553,7 @@ class TestTimelineStrip(unittest.TestCase):
 
         from gui.death_render import events_href
         from gui.timeline_strip import SummaryPopup
-        self.strip.set_timeline(_sample_timeline())
+        self.strip.set_timeline(MINUTE, _sample())
         self.strip.show()
         y = int(self.strip._row_rect(0).center().y())
         x = int(self.strip._x_for_ms(50_000))
@@ -515,7 +582,7 @@ class TestTimelineStrip(unittest.TestCase):
                     "uptime_pct": 66.7, "max_stacks": 3, "intervals": [
                         {"start_ms": 0, "end_ms": 20_000, "stacks": 1, "target": "@me", "source": "@me"},
                         {"start_ms": 20_000, "end_ms": 40_000, "stacks": 3, "target": "@me"}]}]
-        self.strip.set_timeline(_sample_timeline(), tracked)
+        self.strip.set_timeline(MINUTE, _sample() + tracked)
         force = self.strip.summary_html("Major Force")
         self.assertIn("Hatched: reached only 2 receivers", force)
         self.assertIn("Up 33%", force)
@@ -537,7 +604,6 @@ class TestStripIsAlwaysOn(unittest.TestCase):
         from pathlib import Path
         _ensure_app()
         from app_config import AppConfig
-        from app_startup import build_analyzer
         from gui.settings_dialog import SettingsDialog
         for old in (False, True):
             with tempfile.TemporaryDirectory() as td:
@@ -545,7 +611,6 @@ class TestStripIsAlwaysOn(unittest.TestCase):
                 path.write_text(json.dumps({"experimental": {"buff_timeline": old}}), encoding="utf-8")
                 config = AppConfig(path=path)
                 self.assertIsNone(config.get('experimental.buff_timeline'))
-                self.assertTrue(build_analyzer(config, []).track_buff_timeline)
                 dialog = SettingsDialog(config)
                 self.assertFalse(hasattr(dialog, 'buff_timeline'))  # no checkbox
                 dialog.apply_to_config()
@@ -553,28 +618,19 @@ class TestStripIsAlwaysOn(unittest.TestCase):
                 self.assertNotIn('experimental', json.loads(path.read_text(encoding="utf-8")))
                 dialog.deleteLater()
 
-    def test_a_fight_without_a_recorded_timeline_still_draws_its_rules(self):
+    def test_the_strip_is_as_long_as_the_fight(self):
         from fight_history import FightHistoryEntry
-        from gui.timeline_strip import TimelineStrip, strip_timeline
+        from gui.timeline_strip import fight_ms
         entry = FightHistoryEntry()
-        entry.duration_s = 60.0
-        entry.tracked = [{"name": "Crux", "kind": "stacks", "scope": "self", "text": "Crux:1.0/1",
-                          "uptime_pct": 50.0, "max_stacks": 1,
-                          "intervals": [{"start_ms": 0, "end_ms": 30_000, "stacks": 1, "target": "@me"}]}]
-        self.assertEqual(strip_timeline(entry), {"duration_ms": 60_000, "effects": {}})
-        recorded = {"duration_ms": 60_000, "effects": {"Major Force": []}}
-        entry.buff_timeline = recorded
-        self.assertIs(strip_timeline(entry), recorded)
-        entry.buff_timeline = None
-        strip = TimelineStrip()
-        strip.set_timeline(strip_timeline(entry), entry.tracked)
-        self.assertEqual(strip._rows, ["Crux"])
-        strip.deleteLater()
+        self.assertEqual(fight_ms(entry), 0)
+        # To the millisecond: 64.07 * 1000 is 64069.99...
+        entry.duration_s = 64.07
+        self.assertEqual(fight_ms(entry), 64_070)
 
 
 @unittest.skipUnless(HAVE_QT, 'PySide6 not installed')
 class TestTrackedRows(unittest.TestCase):
-    """Rows for the user's tracked effects (effect_rules), after the built-in ones."""
+    """What a tracked effect's row says and how it is drawn (effect_rules)."""
 
     def setUp(self):
         _ensure_app()
@@ -585,7 +641,7 @@ class TestTrackedRows(unittest.TestCase):
     def tearDown(self):
         self.strip.deleteLater()
 
-    def test_tracked_effects_are_rows_after_the_built_in_ones(self):
+    def test_a_rule_that_occurred_has_a_row(self):
         tracked = [
             {"name": "Crux", "kind": "stacks", "scope": "self", "text": "Crux:2.0/3",
              "uptime_pct": 75.0, "max_stacks": 3, "intervals": [
@@ -597,9 +653,8 @@ class TestTrackedRows(unittest.TestCase):
              "max_stacks": 0, "intervals": [
                  {"start_ms": 30_000, "end_ms": 40_000, "stacks": 1, "target": "Test Boss"}]},
         ]
-        self.strip.set_timeline(_sample_timeline(), tracked)
-        # A rule that never occurred has no row, as for a built-in effect;
-        # the rules follow the built-in rows on their side
+        self.strip.set_timeline(MINUTE, _sample() + tracked)
+        # A rule that never occurred has no row
         self.assertEqual(self.strip._rows, ["Major Force", "Crux", "Major Vulnerability", "OB"])
         self.assertEqual(self.strip._row_info["Crux"]["label"], "Crux:2.0/3")
         self.assertEqual(self.strip._row_info["OB"]["uptime_pct"], 17)
@@ -623,11 +678,9 @@ class TestTrackedRows(unittest.TestCase):
                 item["units"] = units
             return item
 
-        timeline = _sample_timeline()
-        timeline["effects"]["Taunt"] = [{"start_ms": 0, "end_ms": 1_000, "source": "@t", "target": "B"}]
-        tracked = [rule("Echoes", "group"), rule("OB", "boss"), rule("Crux", "self"),
+        tracked = [*_sample(), rule("Taunt", "boss"), rule("Echoes", "group"), rule("OB", "boss"), rule("Crux", "self"),
                    rule("Alkosh", "boss", units="mobs"), rule("Pets", "pets"), rule("Hostile", "enemies")]
-        self.strip.set_timeline(timeline, tracked)
+        self.strip.set_timeline(MINUTE, tracked)
         self.assertEqual(self.strip._rows, ["Major Force", "Echoes", "Crux", "Pets",
                                             "Major Vulnerability", "Taunt", "OB", "Alkosh", "Hostile"])
         self.assertEqual(self.strip._divider, 4)
@@ -644,7 +697,7 @@ class TestTrackedRows(unittest.TestCase):
         popup.close()
         self.strip.grab()  # paints the divider without error
         # One side alone: no divider, no gap
-        self.strip.set_timeline({"duration_ms": 60_000, "effects": {}}, [rule("OB", "boss"), rule("Alkosh", "boss")])
+        self.strip.set_timeline(MINUTE, [rule("OB", "boss"), rule("Alkosh", "boss")])
         self.assertIsNone(self.strip._divider)
         self.assertIsNone(self.strip._divider_y())
         self.assertEqual(self.strip._row_rect(1).top() - self.strip._row_rect(0).top(),
@@ -661,7 +714,7 @@ class TestTrackedRows(unittest.TestCase):
              "uptime_pct": 0.0, "max_stacks": 0, "seen": False, "expected": False, "shown": False,
              "intervals": []},
         ]
-        self.strip.set_timeline({"duration_ms": 60_000, "effects": {}}, tracked)
+        self.strip.set_timeline(MINUTE, tracked)
         self.assertEqual(self.strip._rows, ["Lucent Echoes"])
         self.assertEqual(self.strip._row_info["Lucent Echoes"]["label"], "Lucent Echoes:0%")
         self.assertIn("Not up in this fight", self.strip.summary_html("Lucent Echoes"))
@@ -687,7 +740,7 @@ class TestTrackedRows(unittest.TestCase):
              "uptime_pct": 0.0, "max_stacks": 0, "seen": False, "expected": False, "shown": True,
              "intervals": []},
         ]
-        self.strip.set_timeline({"duration_ms": 60_000, "effects": {}}, tracked)
+        self.strip.set_timeline(MINUTE, tracked)
         self.assertTrue(self.strip._row_info["Lucent Echoes"]["missing"])
         self.assertTrue(self.strip._row_info["Nearly"]["missing"], "rounds to 0%")
         self.assertFalse(self.strip._row_info["Major Courage"]["missing"])
@@ -720,7 +773,10 @@ class TestTrackedRows(unittest.TestCase):
                   {"start_ms": 55_000, "end_ms": 60_000, "stacks": 1, "source": "@tank", "target": "Boss"}]}
 
     def _boss_strip(self, *tracked, window=WINDOW):
-        self.strip.set_timeline(_sample_timeline(), list(tracked) or [self.BREACH], window=window)
+        force, vulnerability = _sample()
+        # Up from 5 s to the end: 25 of the 30 s that count
+        vulnerability.update(text="Major Vulnerability:83%", uptime_pct=83.3, fight_pct=91.7)
+        self.strip.set_timeline(MINUTE, [force, vulnerability, *(tracked or [self.BREACH])], window=window)
         self.strip.show()
 
     def _hover(self, effect, ms):
@@ -732,17 +788,6 @@ class TestTrackedRows(unittest.TestCase):
         pos = QPoint(int(self.strip._x_for_ms(ms)), int(rect.center().y()))
         self.assertTrue(self.strip.event(QHelpEvent(QEvent.ToolTip, pos, self.strip.mapToGlobal(pos))))
         return QToolTip.text()
-
-    def test_the_built_in_boss_rows_count_the_time_the_boss_was_hit_too(self):
-        """Issue #422: Major Vulnerability, up from 5 s to the end, is up
-        for 25 of the 30 s; a group buff's row stays a share of the fight."""
-        self._boss_strip()
-        info = self.strip._row_info
-        self.assertEqual((info["Major Vulnerability"]["uptime_pct"], info["Major Force"]["uptime_pct"]), (83, 33))
-        self.strip.set_timeline(_sample_timeline(), [], window=[])  # no boss in the fight
-        self.assertEqual(self.strip._row_info["Major Vulnerability"]["uptime_pct"], 92)
-        self.strip.set_timeline(_sample_timeline(), [])
-        self.assertEqual(self.strip._row_info["Major Vulnerability"]["uptime_pct"], 92)
 
     def test_the_time_that_does_not_count_is_faded_on_the_boss_rows_alone(self):
         self._boss_strip()
@@ -837,44 +882,35 @@ class TestTrackedRows(unittest.TestCase):
              "shown": True, "intervals": [
                  {"start_ms": 0, "end_ms": 60_000, "stacks": 1, "source": "@tank", "target": "Boss"}]}
 
-    def test_the_built_in_taunt_row_has_the_rules_figure_for_each_boss(self):
-        """Issue #422: the row and the copied text say the same."""
-        timeline = _sample_timeline()
-        timeline["effects"]["Taunt"] = self.TAUNT["intervals"]
-        self.strip.set_timeline(timeline, [self.TAUNT], window=self.WINDOW)
-        self.assertEqual(self.strip._row_info["Taunt"]["uptime_pct"], 50)
-        self.assertEqual(self.strip._rows.count("Taunt"), 1)
-        # 87.46 is stored to the tenth, and the text was made before that
-        self.strip.set_timeline(timeline, [dict(self.TAUNT, text="Taunt:87%", uptime_pct=87.5)], window=self.WINDOW)
-        self.assertEqual(self.strip._row_info["Taunt"]["uptime_pct"], 87)
-        # A rule over any boss, none, or a fight from before: the row's own
-        for tracked in ([dict(self.TAUNT, kind="uptime")], [], None,
-                        [{k: v for k, v in self.TAUNT.items() if k != "fight_pct"}]):
-            self.strip.set_timeline(timeline, tracked, window=self.WINDOW)
-            self.assertEqual(self.strip._row_info["Taunt"]["uptime_pct"], 100)
+    def test_a_row_says_the_figure_of_its_rules_text(self):
+        """Issue #422: the row and the copied text say the same. 87.46 is
+        stored to the tenth, and the text was made before that."""
+        for text in ("X:87%", "X:87% on 3 of 12 mobs", "X: 4%:87%"):
+            for kind in ("each", "uptime"):
+                self.strip.set_timeline(MINUTE, [dict(self.TAUNT, name="X", kind=kind, text=text, uptime_pct=87.5)],
+                                        window=self.WINDOW)
+                self.assertEqual(self.strip._row_info["X"]["uptime_pct"], 87, text)
 
     def test_the_summary_of_a_row_measured_for_each_boss_says_what_its_figure_is(self):
-        timeline = _sample_timeline()
-        timeline["effects"]["Taunt"] = self.TAUNT["intervals"]
         renamed = dict(self.TAUNT, name="Held", text="Held:50%")
-        self.strip.set_timeline(timeline, [self.TAUNT, renamed], window=self.WINDOW)
+        self.strip.set_timeline(MINUTE, [self.TAUNT, renamed], window=self.WINDOW)
         for row in ("Taunt", "Held"):
             html = self.strip.summary_html(row)
             self.assertIn("Each boss over the time the group was hitting it, added up: 50%", html)
             self.assertIn("On any boss, as in the tables below: 100% of the 30s the group was hitting one", html)
             self.assertIn("100% of the whole 1m; the faded time does not count", html)
         # The bosses' times together are the whole fight
-        self.strip.set_timeline(timeline, [self.TAUNT], window=[[0, 60_000]])
+        self.strip.set_timeline(MINUTE, [self.TAUNT], window=[[0, 60_000]])
         html = self.strip.summary_html("Taunt")
         self.assertIn("added up: 50%", html)
         self.assertIn("On any boss, as in the tables below: 100% of 1m", html)
         # One boss: the figure is the same either way, and said once. The
         # second in which the boss dies can make a point between them
         for pct in (100.0, 99.0):
-            self.strip.set_timeline(timeline, [dict(self.TAUNT, text=f"Taunt:{pct:.0f}%", uptime_pct=pct)],
+            self.strip.set_timeline(MINUTE, [dict(self.TAUNT, text=f"Taunt:{pct:.0f}%", uptime_pct=pct)],
                                     window=self.WINDOW)
             html = self.strip.summary_html("Taunt")
-            self.assertIn(f"<b>Taunt {pct:.0f}%</b> (boss)<br>Up {pct:.0f}% of the 30s the group was hitting the boss<br>",
+            self.assertIn(f"<b>Taunt:{pct:.0f}%</b> (boss)<br>Up {pct:.0f}% of the 30s the group was hitting the boss<br>",
                           html)
             self.assertNotIn("added up", html)
 
@@ -904,7 +940,7 @@ class TestTrackedRows(unittest.TestCase):
                     "uptime_pct": 100.0, "max_stacks": 5, "shown": True, "intervals": [
                         {"start_ms": 0, "end_ms": 30_000, "stacks": 0, "target": "Boss", "source": "@a"},
                         {"start_ms": 30_000, "end_ms": 60_000, "stacks": 5, "target": "Boss", "source": "@a"}]}]
-        self.strip.set_timeline({"duration_ms": 60_000, "effects": {}}, tracked)
+        self.strip.set_timeline(MINUTE, tracked)
         self.assertEqual(self.strip._row_info["Zen"]["stacks_max"], 5)
         self.strip.show()
         image = self.strip.grab().toImage()
@@ -927,7 +963,7 @@ class TestTrackedRows(unittest.TestCase):
                     "max_stacks": 3, "intervals": [
                         {"start_ms": 0, "end_ms": 30_000, "stacks": 1, "target": "@me"},
                         {"start_ms": 30_000, "end_ms": 60_000, "stacks": 3, "target": "@me"}]}]
-        self.strip.set_timeline(_sample_timeline(), tracked)
+        self.strip.set_timeline(MINUTE, _sample() + tracked)
         self.strip.show()
         image = self.strip.grab().toImage()
         rect = self.strip._row_rect(self.strip._rows.index("Crux"))
@@ -942,12 +978,12 @@ class TestTrackedRows(unittest.TestCase):
         self.assertEqual(three, int(rect.height()))
         self.assertTrue(2 <= one <= three // 2, (one, three))
 
-    def test_tracked_rows_alone_need_the_timeline_on(self):
+    def test_no_fight_no_rows(self):
         tracked = [{"name": "OB", "kind": "uptime", "text": "OB:17%", "uptime_pct": 16.7,
                     "max_stacks": 0, "intervals": [{"start_ms": 0, "end_ms": 10, "stacks": 1, "target": "x"}]}]
         self.strip.set_timeline(None, tracked)
         self.assertEqual(self.strip._rows, [])
-        self.strip.set_timeline({"duration_ms": 60_000, "effects": {}}, tracked)
+        self.strip.set_timeline(MINUTE, tracked)
         self.assertEqual(self.strip._rows, ["OB"])
 
     def test_every_row_names_whose_effect_it_is(self):
@@ -959,7 +995,7 @@ class TestTrackedRows(unittest.TestCase):
                    {"name": "Alkosh", "kind": "uptime", "scope": "boss", "units": "mobs",
                     "text": "Alkosh:17% on 3 of 7 mobs", "uptime_pct": 16.7, "max_stacks": 0,
                     "intervals": [{"start_ms": 0, "end_ms": 10_000, "stacks": 1, "target": "Deckhand"}]}]
-        self.strip.set_timeline(_sample_timeline(), tracked)
+        self.strip.set_timeline(MINUTE, _sample() + tracked)
         scopes = {row: self.strip._row_info[row]["scope"] for row in self.strip._rows}
         self.assertEqual(scopes, {"Major Force": "group", "Major Vulnerability": "boss",
                                   "Crux": "self", "Alkosh": "mobs"})
@@ -976,7 +1012,7 @@ class TestTrackedRows(unittest.TestCase):
         tracked = [{"name": "Off-Balance", "kind": "uptime", "scope": "boss", "units": "mobs",
                     "text": text, "uptime_pct": 11.0, "max_stacks": 0,
                     "intervals": [{"start_ms": 0, "end_ms": 5_000, "stacks": 1, "target": "Reaver"}]}]
-        self.strip.set_timeline(_sample_timeline(), tracked)
+        self.strip.set_timeline(MINUTE, _sample() + tracked)
         row = self.strip._rows.index("Off-Balance")
         info = self.strip._row_info["Off-Balance"]
         metrics = QFontMetrics(self.strip._label_font())  # the font the labels are painted in
@@ -988,11 +1024,11 @@ class TestTrackedRows(unittest.TestCase):
         self.assertEqual(self.strip._label_at(QPointF(LABEL_WIDTH / 2, y)), (text, "mobs"))
         self.assertEqual(self.strip._label_at(QPointF(LABEL_WIDTH + 5, y)), (text, "mobs"))
         self.assertIsNone(self.strip._label_at(QPointF(LABEL_WIDTH + SCOPE_WIDTH + 5, y)))
-        # A built-in row is drawn short and hovers as its full name
+        # The effects everyone knows by a short name are drawn by it, and hover as the whole
         force = self.strip._row_info["Major Force"]
-        self.assertEqual(self.strip._painted_label("Major Force", force, metrics), "M.Force 33%")
+        self.assertEqual(self.strip._painted_label("Major Force", force, metrics), "M.Force:33%")
         self.assertEqual(self.strip._label_at(QPointF(LABEL_WIDTH / 2, self.strip._row_rect(0).center().y())),
-                         ("Major Force 33%", "group"))
+                         ("Major Force:33%", "group"))
 
 
 if __name__ == '__main__':

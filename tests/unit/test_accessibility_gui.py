@@ -116,15 +116,17 @@ class TestPaintedWidgets(AccessibilityTestCase):
         from gui.timeline_strip import TimelineStrip
         strip = TimelineStrip()
         self.addCleanup(strip.deleteLater)
-        strip.set_timeline({"duration_ms": 10_000, "effects": {"Major Force": [
-            {"start_ms": 0, "end_ms": 5_000, "source": "@a", "target": "@b"}]}},
-            [{"name": "Lucent Echoes", "kind": "plain", "text": "Lucent Echoes:0%",
-              "uptime_pct": 0, "expected": True, "shown": True, "scope": "group", "intervals": []}])
+        strip.set_timeline(10_000, [
+            {"name": "Major Force", "kind": "uptime", "text": "Major Force:50%", "uptime_pct": 50.0,
+             "shown": True, "scope": "group",
+             "intervals": [{"start_ms": 0, "end_ms": 5_000, "source": "@a", "target": "@b"}]},
+            {"name": "Lucent Echoes", "kind": "uptime", "text": "Lucent Echoes:0%",
+             "uptime_pct": 0, "expected": True, "shown": True, "scope": "group", "intervals": []}])
         from PySide6.QtGui import QAccessible
         iface = QAccessible.queryAccessibleInterface(strip)
         self.assertEqual(iface.text(QAccessible.Name), "Buff timeline")
         lines = _described(strip).split("\n")
-        self.assertEqual(lines[0], "Major Force 50% group")
+        self.assertEqual(lines[0], "Major Force:50% group")
         self.assertEqual(lines[1], "Lucent Echoes:0% group, expected but not up")
 
     def test_the_graph_reads_its_lines(self):
@@ -307,15 +309,16 @@ class TestPositionsWindow(AccessibilityTestCase):
         self.assertEqual(_described(window.boss_bars), "Test Boss 95% (950,000 of 1,000,000)")
 
     def test_nothing_moves_by_itself(self):
-        """Its timers are the single-shot redraw of a burst of updates and
+        """Its timers are the single-shot redraw of a burst of updates,
+        the Fights picker's clearing once it has closed (#452), and
         playback's frames (#232), which run only after the reader's Play:
-        opened and read, neither runs."""
+        opened and read, none runs."""
         from PySide6.QtCore import QTimer
         window = self._window()
         timers = window.findChildren(QTimer)
-        self.assertEqual(len(timers), 2)
-        redraw = [timer for timer in timers if timer.isSingleShot()]
-        self.assertEqual([timer.interval() for timer in redraw], [0])
+        self.assertEqual(len(timers), 3)
+        single = [timer for timer in timers if timer.isSingleShot()]
+        self.assertEqual([timer.interval() for timer in single], [0, 0])
         self.assertFalse(any(timer.isActive() for timer in timers))
         self.assertFalse(window.is_playing())
         window.play()

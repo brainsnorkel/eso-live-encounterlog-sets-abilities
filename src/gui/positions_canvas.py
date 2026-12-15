@@ -122,16 +122,23 @@ label or badge moves for it, and a click finds it after every mark. At 20 px
 instead of 16 the faces competed with the marks, and one lying between two
 players read as the wrong one's more easily. So 16 is the size until the
 reader picks a bigger one in Show (ICON_SIZES, #465), which grows the icon
-alone, away from its mark and kept whole at the canvas's sides. Nine in ten of
+alone, away from its mark and kept whole at the canvas's sides. At the top it
+goes below the mark, and in a picture too low for that, over the mark and
+under it as drawn: at 200% text the canvas's least height (CANVAS_LEAST,
+which does not grow with the text) had up to 7 px of an icon cut off at 3
+times and 71 px at 4 (#492's review). Nine in ten of
 the addon's pictures are 32 px square, so past twice the size at 100% text
 they are drawn larger than they are and look soft. A big icon that moves is
 therefore kept at ICON_KEPT_PX and stretched as it is painted: a frame at 3
 times the size, 200% text and a pixel ratio of 2 is 147 KB, and twelve icons'
 frames did not fit player_icons' cache and were drawn anew all the time (four
 random twelves of the addon's moving icons, the icons' share of a frame: 99th
-percentile 129 to 193 ms, and 1.2 to 5.1 ms kept small). At 3
-times the size an icon is nine times the area, so a press on one is a drag's
-until it is let go, and only then a click on its player. A piled player's badge has none:
+percentile 129 to 193 ms, and 1.2 to 5.1 ms kept small). 4 times was added
+once the reader had tried 2 times in the game. A still icon at 4 times, 200%
+text and a pixel ratio of 2 is 256 px square, 262 KB, so a group's twelve
+fit the 16 MB cache; a moving one is kept small as at 3 times. At 3 times the size an icon is
+nine times the area, and 16 times at 4, so a press on one is a drag's until
+it is let go, and only then a click on its player. A piled player's badge has none:
 a second row made it half as tall again. Icons move only while the fight
 plays, on the frames that play it.
 
@@ -199,7 +206,7 @@ own: Qt's focus frame (PE_FrameFocusRect) draws a 6,000 px tint over a
 from __future__ import annotations
 
 import math
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from typing import NamedTuple
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
@@ -271,6 +278,13 @@ DEAD_ADD_MS = 2_000    # an add at health 0 is a cross this long, then gone
 NOTES_BEFORE_MS = 4_000
 NOTES_AFTER_MS = 3_000
 NOTES_MAX = 5          # lines of notes at most; more are counted
+# A player whose health reaches 0 this long before the death the fight counts
+# is dead of it already (#446): over a veteran Captain Vrol kill's 23 deaths
+# the health came to 0 up to 227 ms before the death's own line
+DEATH_AHEAD_MS = 1_000
+# A player's dps at the moment (#446): the mean of the last this many whole
+# seconds of their damage (recent_dps)
+RATE_WINDOW_S = 5
 # While the window plays the fight back (#232), a mark glides between two
 # logged places at most this far apart (glide_state)
 GLIDE_MS = 1_000
@@ -293,7 +307,7 @@ SELECT_GAP_PX = 9      # the selection ring's radius past the body
 ICON_GAP_PX = 11       # the player's icon's nearest edge past the body: clear of that ring
 ICON_RADII = 2         # its side, in the body's radii: as wide as the body
 ICON_KEPT_PX = 64      # a moving icon's frames are kept no wider, in the screen's own pixels
-ICON_SIZES = (100, 150, 200, 300)   # Show's sizes of it (#465), % of that; the first the default
+ICON_SIZES = (100, 150, 200, 300, 400)   # Show's sizes of it (#465), % of that; the first the default
 NUMBER_SCALE = 0.78    # the number's size against the application font
 BOSS_SCALE = 1.55      # a boss's hexagon against a player's body
 ADD_SCALE = 0.52
@@ -393,12 +407,17 @@ def health_color(colours: dict, fraction: float) -> QColor:
 class Roster(NamedTuple):
     """What the window reads of its fight entry for the canvas: each
     player row's number (1-based, companions skipped), role and name, by
-    the row's unit id; and the deaths as (moment ms, unit id, name,
-    ability, killer), by time."""
+    the row's unit id; the deaths as (moment ms, unit id, name, ability,
+    killer), by time; the moment the fight starts (*start_ms*, the
+    locator's, or None); and each player row's damage by the second
+    (*damage*, unit id -> Seconds of all their damage), from which their
+    dps at a moment is worked out (#446)."""
     numbers: dict
     roles: dict
     names: dict
     deaths: tuple
+    start_ms: int | None = None
+    damage: dict | None = None
 
 
 EMPTY_ROSTER = Roster({}, {}, {}, ())
@@ -408,7 +427,7 @@ def roster_of(entry) -> Roster:
     """The Roster of a fight entry. The moment of a death is the locator's
     start plus the recap's time into the fight (ms since BEGIN_LOG, the
     reader's clock). Never writes into the entry: the engine owns it."""
-    numbers, roles, names = {}, {}, {}
+    numbers, roles, names, damage = {}, {}, {}, {}
     for p in getattr(entry, "players", None) or []:
         if p.get("companion"):
             continue
@@ -418,6 +437,7 @@ def roster_of(entry) -> Roster:
         numbers[unit_id] = len(numbers) + 1
         roles[unit_id] = str(p.get("role") or "")
         names[unit_id] = str(p.get("name") or "")
+        damage[unit_id] = seconds_of((p.get("damage") or {}).get("series") or ())
     locator = getattr(entry, "locator", None)
     deaths = []
     if locator is not None:
@@ -425,7 +445,56 @@ def roster_of(entry) -> Roster:
             deaths.append((locator.start_ms + int(recap.get("time_ms") or 0),
                            str(recap.get("unit_id") or ""), str(recap.get("name") or ""),
                            str(recap.get("ability") or ""), str(recap.get("killer") or "")))
-    return Roster(numbers, roles, names, tuple(sorted(deaths, key=lambda d: d[0])))
+    return Roster(numbers, roles, names, tuple(sorted(deaths, key=lambda d: d[0])),
+                  locator.start_ms if locator is not None else None, damage)
+
+
+class Seconds(NamedTuple):
+    """A player's damage by the second, as the fight entry keeps it (the
+    'series' of their 'damage': each second of the log, from *starts*, its
+    start in whole ms into the fight, which is the log's second and not the
+    fight's, so anywhere within one), with the running total before each
+    (*before*, one longer), for recent_dps's sums. In ms, so the bounds
+    compare exactly: in seconds, 6.3 - 6 is 0.2999..."""
+    starts: list
+    before: list
+
+
+def seconds_of(series) -> Seconds:
+    """A damage series ([t, damage] pairs in time order) as Seconds."""
+    starts, before = [], [0]
+    for t, damage in series:
+        starts.append(round(float(t) * 1000))
+        before.append(before[-1] + int(damage))
+    return Seconds(starts, before)
+
+
+def recent_dps(seconds: Seconds | None, into_ms: int) -> float | None:
+    """A player's dps at *into_ms* into the fight (#446): their damage in
+    the last RATE_WINDOW_S of the log's whole seconds that were over by
+    the moment, per second; over the seconds there have been, while the
+    fight is younger. None before the fight's first whole second; after
+    its end it falls to 0 as the seconds pass. A second still under way is
+    left out, since its figure is the whole second's and would hold damage
+    dealt after the moment: the figure is up to a second behind. These are
+    the DPS graph's seconds (damage_stats.per_second puts each at its
+    nearest second of the fight) and its 5 s average
+    (damage_stats.smoothed_dps), whose point for the same five sits at
+    their middle, 2.5 to 3.5 s before the moment: the graph centres its
+    window, the table can only look back. (Taken by the nearest second
+    instead, the last one counted could end half a second after the
+    moment: the review of #482.)"""
+    if into_ms < 1000:
+        return None
+    if seconds is None or not seconds.starts:
+        return 0.0
+    now = int(into_ms)
+    span = min(RATE_WINDOW_S, now // 1000)
+    # The seconds over by the moment, start + 1 s <= now, and begun after
+    # the span's start, start + 1 s > now - span
+    hi = bisect_right(seconds.starts, now - 1000)
+    lo = bisect_right(seconds.starts, now - 1000 - span * 1000)
+    return (seconds.before[hi] - seconds.before[lo]) / span
 
 
 class UnitAt(NamedTuple):
@@ -435,7 +504,14 @@ class UnitAt(NamedTuple):
     fight names it, unmasked; *state*: its last state at or before the
     moment (fight_reread.State) or None; *age*: that state's age in ms;
     *where* and *look*: see the constants; *seen*: whether it has a state
-    anywhere in the range."""
+    anywhere in the range; *until*: the end of its window, if it has one;
+    *death*: a dead player's death the fight counts, as (ms into the
+    fight, ability, killer), or None (#446); *dps*: a player row's dps at
+    the moment (recent_dps), or None. The window adds the rest for the
+    table (#446, gui.positions_hits): *hps*, a healer's healing done at
+    the moment, or None; *taken*, the Totals of what hit and healed a
+    player row in the window, or None; *held*, whether those are a dead
+    player's, kept at their death."""
     key: str
     unit_key: str
     mark: str
@@ -448,6 +524,11 @@ class UnitAt(NamedTuple):
     look: str
     seen: bool = True
     until: int | None = None
+    death: tuple | None = None
+    dps: float | None = None
+    hps: float | None = None
+    taken: object = None
+    held: bool = False
 
 
 class Note(NamedTuple):
@@ -654,16 +735,36 @@ def build_scene(states, roster: Roster, t: int, selected: str | None = None,
     last = {id(track): (state, state_age(state, t)) for track, state, _age in moment}
     numbers = roster.numbers
     # Each player's latest death the fight counts, at or before the moment
-    # (the roster's deaths are in time order)
-    died = {unit_id: at for at, unit_id, *_rest in roster.deaths if at <= t}
+    # (the roster's deaths are in time order), and their next within
+    # DEATH_AHEAD_MS
+    died, coming = {}, {}
+    for death in roster.deaths:
+        if death[0] <= t:
+            died[death[1]] = death
+        elif death[0] <= t + DEATH_AHEAD_MS:
+            coming.setdefault(death[1], death)
+    start = roster.start_ms
+    seconds = roster.damage or {}
 
     def player_look(track, state, age):
-        """look_of, and DEAD from a counted death until a revive (see the
-        module): the log can write a dead player's health above 0."""
+        """(look, death): look_of, and DEAD from a counted death until a
+        revive (see the module), the log writing a dead player's health
+        above 0; and that death, else None. A track is walked from the
+        death once a scene (still_dead), the look and the death both from
+        it."""
         key = track.unit.key if track is not None else None
-        if state is not None and key in died and still_dead(track, died[key], t):
-            return DEAD
-        return look_of(state, age)
+        if state is not None and key in died and still_dead(track, died[key][0], t):
+            return DEAD, died[key]
+        return look_of(state, age), None
+
+    def death_of(key, look, counted):
+        """A dead player's death: the one counted while they stay dead of
+        it, else their next, which their health came to 0 for
+        (DEATH_AHEAD_MS); as (ms into the fight, ability, killer)."""
+        if look != DEAD or start is None:
+            return None
+        death = counted or coming.get(key)
+        return None if death is None else (death[0] - start, death[3], death[4])
 
     players, loose, bosses, rest = {}, [], [], []
     for track in states.tracks:
@@ -685,17 +786,21 @@ def build_scene(states, roster: Roster, t: int, selected: str | None = None,
     for unit_id, number in sorted(numbers.items(), key=lambda kv: kv[1]):
         track, _mark, state, age, name = players.get(unit_id, (None, MARK_PLAYER, None, None, ""))
         until = track.unit.until_ms if track is not None else None
+        look, counted = player_look(track, state, age)
+        dps = recent_dps(seconds.get(unit_id), t - start) if start is not None else None
         ordered.append(UnitAt(unit_id, unit_id, MARK_PLAYER, number, roster.roles.get(unit_id, ""),
                               roster.names.get(unit_id) or name, state, age, NOT_YET,
-                              player_look(track, state, age), track is not None, until))
+                              look, track is not None, until, death_of(unit_id, look, counted),
+                              dps))
     for track, mark, state, age, name in loose + bosses + rest:
         unit = track.unit
         unit_key = unit.key if unit is not None else str(track.ids[0])
+        look, counted = (player_look(track, state, age) if mark == MARK_LOOSE
+                         else (look_of(state, age), None))
         ordered.append(UnitAt(unit_key_of(track), unit_key, mark, None, "", name, state, age,
-                              NOT_YET,
-                              player_look(track, state, age) if mark == MARK_LOOSE
-                              else look_of(state, age), True,
-                              unit.until_ms if unit is not None else None))
+                              NOT_YET, look, True,
+                              unit.until_ms if unit is not None else None,
+                              death_of(unit_key, look, counted) if mark == MARK_LOOSE else None))
 
     frame = _frame_of([u for u in ordered if u.until is None or t <= u.until], selected)
     units = tuple(unit._replace(where=_where(unit, frame, shown, t, kept)) for unit in ordered)
@@ -1049,6 +1154,60 @@ def marker_icon(mark: str, role: str, side: int, dark: bool, dpr: float = 1.0,
         painter.setPen(_pen(colours["ink"], 1.2))
         painter.setBrush(Qt.NoBrush)
         painter.drawEllipse(QPointF(c, c), side * 0.25, side * 0.25)
+    painter.end()
+    _icons[key] = image
+    return image
+
+
+def _rect_path(x: float, y: float, w: float, h: float) -> QPainterPath:
+    path = QPainterPath()
+    path.addRect(QRectF(x, y, w, h))
+    return path
+
+
+def role_icon(role: str, side: int, dark: bool, dpr: float = 1.0, ink=None) -> QImage | None:
+    """The Role column's picture of a role (#446): a shield for a tank, a
+    cross for a healer, a sword for a damage dealer, drawn on a 16-unit
+    grid, *side* pixels square, in the ink or in *ink* (a colour name, a
+    selected row's); None for any other role. Placeholders the issue
+    chose until the art is settled: drawn, so they need no file and take
+    the text's colour in both themes and in high contrast. Cached for the
+    run, as marker_icon's are."""
+    if role not in ("T", "H", "D"):
+        return None
+    ink = QColor(ink).name() if ink is not None else None
+    key = ("role", role, side, bool(dark), round(dpr, 2), ink)
+    cached = _icons.get(key)
+    if cached is not None:
+        return cached
+    device = max(1, round(side * dpr))
+    image = QImage(device, device, QImage.Format_ARGB32_Premultiplied)
+    image.fill(Qt.transparent)
+    image.setDevicePixelRatio(dpr)
+    painter = QPainter(image)
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.scale(side / 16, side / 16)
+    path = QPainterPath()
+    if role == "T":
+        path.moveTo(8, 1)
+        path.lineTo(14, 3)
+        path.cubicTo(14, 9, 12, 13, 8, 15)
+        path.cubicTo(4, 13, 2, 9, 2, 3)
+        path.closeSubpath()
+    elif role == "H":
+        path = _rect_path(6, 2, 4, 12).united(_rect_path(2, 6, 12, 4))
+    else:
+        painter.translate(8, 8)
+        painter.rotate(45)
+        painter.translate(-8, -8)
+        path.moveTo(8, -1)
+        path.lineTo(9.6, 1.5)
+        path.lineTo(9.6, 10)
+        path.lineTo(6.4, 10)
+        path.lineTo(6.4, 1.5)
+        path.closeSubpath()
+        path = path.united(_rect_path(4, 10.6, 8, 1.8)).united(_rect_path(7.1, 12.4, 1.8, 4))
+    painter.fillPath(path, QColor(ink) if ink is not None else colors(dark)["ink"])
     painter.end()
     _icons[key] = image
     return image
@@ -1705,6 +1864,8 @@ class PositionsCanvas(QWidget):
             y = item.point.y() - gap - side
             if y < 0:
                 y = item.point.y() + gap
+            # Nor the foot of a low picture: over the mark there, under it
+            y = max(0.0, min(y, self.height() - side))
             out.append((item, face, QRectF(round(x), round(y), side, side)))
         return out
 
@@ -1956,7 +2117,13 @@ class PositionsCanvas(QWidget):
         """Where no wall is drawn: positions_walls.GAP_PX round each mark's
         outer edge, as _paint_unit draws it, its ring, shield arc, nose and
         arrow with it, round each badge, and round the dot where the players
-        of a badge that moved aside stand."""
+        of a badge that moved aside stand. A badge's gap starts a pixel out
+        from its box: its 1 px outline is drawn on the box's edge, half of it
+        and its soft edge outside. Without that pixel a wall came within the
+        gap of the outline where the box fell between two pixels (its left
+        edge at x = 432.17, players standing together): the test met it on
+        Linux and macOS once #446 made the table's first share its rows'
+        width, and on Windows with the table held at 300 px."""
         path = room_walls.gap_path()
         gap, r = scaled_px(room_walls.GAP_PX), self.radius()
         selected = self._scene.selected
@@ -1999,7 +2166,8 @@ class PositionsCanvas(QWidget):
                 room_walls.add_gap(path, x + fx * middle, y + fy * middle,
                                    math.hypot(length / 2, half) + gap)
         for pile in piles:
-            path.addRect(pile.rect.adjusted(-gap, -gap, gap, gap))
+            edge = gap + 1   # its outline's half pixel out and soft edge
+            path.addRect(pile.rect.adjusted(-edge, -edge, edge, edge))
             if not pile.rect.contains(pile.centre):
                 room_walls.add_gap(path, pile.centre.x(), pile.centre.y(), BADGE_DOT_PX + gap)
         return path

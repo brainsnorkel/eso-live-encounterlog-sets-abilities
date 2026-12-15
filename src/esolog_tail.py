@@ -22,13 +22,12 @@ from gear_set_database import gear_set_db
 from fight_history import FightHistory, FightHistoryEntry  # noqa: F401  FightHistory: the tests import it from here
 from engine_events import ListenerMixin
 from log_freshness import parse_relative_ms, status_from_tracking
-from buff_timeline import BuffTimelineRecorder, extract_effect_fields
 from damage_kinds import (CAST_RESULTS, HEALTH_RESULTS, SHIELDED_RESULT, CastIndex, TakenTally,
                           area_of, healing_done)
 from data_staleness import DataCheckTracker
 from death_recap import (DEATH_RESULTS, HEALTH_CAUSE, KILLING_HIT_RESULTS, SUBZONE_DEATH,
                          DeathRecapRecorder, HEAL_RESULTS, RECAP_RESULTS)
-from effect_rules import EffectTracker, Rule, boss_hit_window
+from effect_rules import EffectTracker, Rule, boss_hit_window, extract_effect_fields
 from boss_units import is_fight_boss
 from build_issues import (
     GROUP_BUFF_EFFECT_IDS, GROUP_BUFF_SET_OF_EFFECT, STAR_PROC_IDS, BreachRow, BuildIssueTracker,
@@ -1362,10 +1361,6 @@ class ESOLogAnalyzer(ListenerMixin):
         self.anon_letters = anon_names.AnonLetters()
         self.unit_id_to_handle: Dict[str, str] = {}  # unit_id -> handle
         
-        # The per-fight buff/debuff timeline the fight pane's strip draws
-        # (buff-timeline spec). Always on; a test may turn it off
-        self.track_buff_timeline = True
-        self.buff_timeline_recorder = BuffTimelineRecorder()
         # The user's tracked effects (effect_rules); build_analyzer sets the
         # rules from the config, an empty tracker records nothing
         self.effect_tracker = EffectTracker([])
@@ -1447,6 +1442,9 @@ class ESOLogAnalyzer(ListenerMixin):
         self._resumed_fight_entry: Optional[FightHistoryEntry] = None
         self._enemy_last_hit: Dict[str, int] = {}
         self._engaged_at_end: dict[str, EnemyInfo] = {}
+        # When each ability last hit or healed a player (a death recap's
+        # result), for the names a fight's entry carries (hit_abilities)
+        self._hit_abilities: dict[str, int] = {}
         # The group's hits waiting for the next fight's line, and the
         # enemies of the last fight that took hits (waiting_hits, issue
         # #162): told of each fight boundary, as the opener is
@@ -1603,7 +1601,6 @@ class ESOLogAnalyzer(ListenerMixin):
                 self._enemy_last_hit.pop(entry.fields[0], None)
                 self.effect_tracker.forget_unit(entry.fields[0], entry.timestamp)
                 self.pen_crit_tracker.forget_unit(entry.fields[0], entry.timestamp)
-                self.buff_timeline_recorder.forget_unit(entry.fields[0], entry.timestamp)
                 self.group_buff_credit.forget_unit(entry.fields[0], entry.timestamp)
                 self.set_buff_recorder.forget_unit(entry.fields[0], entry.timestamp)
                 # A player followed at 0 health who left (issue #221)
@@ -2253,7 +2250,6 @@ class ESOLogAnalyzer(ListenerMixin):
             # effects on hostiles and pets end here
             self.effect_tracker.zone_changed(entry.timestamp)
             self.pen_crit_tracker.zone_changed(entry.timestamp)
-            self.buff_timeline_recorder.zone_changed(entry.timestamp)
             self.group_buff_credit.zone_changed(entry.timestamp)
             self.set_buff_recorder.zone_changed(entry.timestamp)
             self._dummy_seen = False
@@ -2724,9 +2720,27 @@ class ESOLogAnalyzer(ListenerMixin):
         A fight is open from its BEGIN_COMBAT until it is finalized. Combat
         events and casts between fights set in_combat too, so that flag
         alone would list a fight that ended a second time, or the group
-        buffing up before a pull. For the same reason a fight already under
-        way as logging began, with no BEGIN_COMBAT, is not listed here: it
-        is at its END_COMBAT, and lost if the log stops before that."""
+        buffing up before a pull.
+
+        The two lines are the logging player's combat, and a fight of theirs
+        already under way as logging begins has its BEGIN_COMBAT too: the
+        game writes it among the session's first lines, after the roster's
+        UNIT_ADDED and before PLAYER_INFO, 3 to 6 ms in (issue #475). The
+        maintainer's logs hold 253 sessions in the 18 raw logs, 458 in the
+        11 archived ones (September to December 2026) and 438 split logs,
+        copies of sessions. None has an END_COMBAT before its first
+        BEGIN_COMBAT, and 9 sessions begin in a fight that way. One of
+        them, cut before its END_COMBAT, is listed with the figures it has
+        at that line.
+
+        A fight the group is in as logging begins, with the logging player
+        out of combat, has no line, and is no fight of theirs: 2 of the 458
+        archived sessions open with the group hitting enemies already hurt.
+        In one the logging player joins at 3.2 s, and that fight takes the
+        group's hits from the 10 s before its line (waiting_hits); in the
+        other not until 43.7 s, after the two enemies died, and those hits
+        are in no fight. So hits with no BEGIN_COMBAT behind them (located
+        is None) are not listed here."""
         enc = self.current_encounter
         if not self._fighting or enc is None or enc.finalized or enc.located is None:
             return
@@ -2975,7 +2989,6 @@ class ESOLogAnalyzer(ListenerMixin):
         # entry's timestamp is the Unix time: the line's own is its first
         # field)
         self.opener.reset(casts.line_time(entry.original_line), new_session=True)
-        self.buff_timeline_recorder.reset()
         self.set_buff_recorder.reset()
         self.effect_tracker.reset()
         self.pen_crit_tracker.reset()
@@ -2985,6 +2998,7 @@ class ESOLogAnalyzer(ListenerMixin):
         # Times and unit ids start over: no player is followed at 0 health
         # (#221)
         self._clear_zero_runs()
+        self._hit_abilities.clear()
         self._last_fight_entry = None
         self._resumed_fight_entry = None
         self._enemy_last_hit.clear()
@@ -3590,7 +3604,6 @@ class ESOLogAnalyzer(ListenerMixin):
                     # write FADED for a corpse's (see effect_rules)
                     self.effect_tracker.forget_unit(dying_unit_id, entry.timestamp)
                     self.pen_crit_tracker.forget_unit(dying_unit_id, entry.timestamp)
-                    self.buff_timeline_recorder.forget_unit(dying_unit_id, entry.timestamp)
                     self.set_buff_recorder.forget_unit(dying_unit_id, entry.timestamp)
                     # Only track deaths of hostile monsters, not friendly pets or NPCs
                     if enemy.is_hostile:
@@ -3720,6 +3733,7 @@ class ESOLogAnalyzer(ListenerMixin):
                 self._note_shield(tally, record, target_id, fields[6], hit)
         self.death_recap_recorder.record(entry.timestamp, fields, target_id,
                                          player_source=player_source)
+        self._note_hit_ability(fields[6], entry.timestamp)
         # A big hit, its shield's absorb counted in (fight_events); the
         # names are asked for only for a hit kept
         if result in fight_events.DAMAGE_RESULTS or result == fight_events.SHIELDED:
@@ -3727,6 +3741,27 @@ class ESOLogAnalyzer(ListenerMixin):
                 entry.timestamp, result, fields, record,
                 lambda: (self._resolve_recap_unit(target_id),
                          self._resolve_recap_unit(source_id), self._event_key(source_id)))
+
+    def _ability_shown(self, ability_id: str) -> tuple[str, str]:
+        """(name, icon stem) of an ability as a fight's entry gives it."""
+        return (self.ability_cache.get(ability_id)
+                or self.log_parser.get_ability_name(ability_id)
+                or f"Ability {ability_id}", self.ability_icons.get(str(ability_id), ''))
+
+    def _note_hit_ability(self, ability_id: str, at_ms: int) -> None:
+        """An ability hit or healed a player at *at_ms*: kept for the next
+        fight's hit_abilities, and added to the last fight's when the hit
+        is in its tail (fight_locator.TAIL_MS), which the Fight replay
+        window reads back too, and the fight's entry was built before it.
+        That was 30 of the 13,419 abilities in 390 fights of 14 splits. The
+        dict is replaced, not changed, as the window reads it unlocked."""
+        self._hit_abilities[ability_id] = at_ms
+        last = self._last_fight_entry
+        locator = last.locator if last is not None else None
+        if (locator is not None and ability_id not in last.hit_abilities
+                and at_ms <= locator.end_ms + fight_locator.TAIL_MS):
+            last.hit_abilities = {**last.hit_abilities,
+                                  ability_id: self._ability_shown(ability_id)}
 
     def _note_shield(self, tally: TakenTally, record: str, target_id: str, ability_id: str,
                      hit: int) -> None:
@@ -4134,7 +4169,6 @@ class ESOLogAnalyzer(ListenerMixin):
         # (EffectTracker.player_died)
         self.effect_tracker.player_died(dying_unit_id)
         self.pen_crit_tracker.player_died(dying_unit_id)
-        self.buff_timeline_recorder.player_died(dying_unit_id)
         route_ms = died_ms if route_ms is None else route_ms
         # First the combat that met no enemy, should it have just ended:
         # the death makes it a fight (see _note_enemy_met)
@@ -4210,8 +4244,7 @@ class ESOLogAnalyzer(ListenerMixin):
 
     def _handle_effect_changed(self, entry: ESOLogEntry):
         """A buff or debuff coming, going or refreshing: the tracked effects
-        (every item of the uptime line), the timeline strip's built-in rows, and
-        enemy health.
+        (every row of the timeline strip), and enemy health.
 
         Design: an EFFECT_CHANGED line is ``changeType, stackCount,
         castTrackId, abilityId, <sourceUnitState>, <targetUnitState>``. A
@@ -4265,14 +4298,9 @@ class ESOLogAnalyzer(ListenerMixin):
                                            entry.fields[6], entry.fields[7], entry.fields[8])
 
 
-            # What the target is, read once for the four that ask
+            # What the target is, read once for the three that ask
             target_kind = self._unit_kind(target_unit_id) if extracted is not None else None
-            # The timeline strip's built-in rows
-            if self.track_buff_timeline and extracted is not None:
-                self.buff_timeline_recorder.record(
-                    effect_type, ability_id, source_unit_id, target_unit_id,
-                    entry.timestamp, target_kind, cast_track_id)
-            # The tracked effects, every item of the uptime line: any id,
+            # The tracked effects, every row of the timeline strip: any id,
             # judged by the target's kind
             if self.effect_tracker and extracted is not None:
                 self.effect_tracker.record(
@@ -4897,22 +4925,7 @@ class ESOLogAnalyzer(ListenerMixin):
                                              or self.log_parser.get_ability_name(ability_id)
                                              or ""),
             self._opener_player_name)
-        # Every player unit, rows or not (a player with no PLAYER_INFO gets
-        # no row below but still appears in the timeline, the recaps and
-        # the casters): the roster the Hide names mask reads
-        entry.player_names = [{'name': p.get_display_name(), 'character': p.name,
-                               'is_local': bool(p.is_local)} for p in enc.players.values()]
 
-        # The buff/debuff timeline (None when none of its effects was up)
-        if self.track_buff_timeline and not again:
-            # A taunt on an add is not the boss's, in a fight with one
-            bosses = ({uid for uid, enemy in enc.enemies.items() if enemy.is_hostile and enemy.is_boss}
-                      if any(info[0] == "boss" for info in enc.fight_units().values()) else None)
-            entry.buff_timeline = self.buff_timeline_recorder.snapshot_fight(
-                enc.start_time, enc.end_time, self._resolve_timeline_name, bosses)
-            # Not before the end: this fight's intervals are needed once more
-            # if it turns out to carry on (see COMBAT_RESUME_MS)
-            self.buff_timeline_recorder.prune_before(enc.start_time)
         # The sets' own buff ids each player had up on anyone in the fight,
         # under the player's record (set_text); pruned as the timeline is,
         # and not on the pass that rebuilds a fight the group fought on
@@ -4939,6 +4952,15 @@ class ESOLogAnalyzer(ListenerMixin):
         # local one, not every player the zone added
         there = self._players_there(enc)
         group_there = [player for player in there if player.grouped or player.is_local]
+        # Every player unit, rows or not (a player with no PLAYER_INFO gets
+        # no row below but still appears in the timeline, the recaps and
+        # the casters): the roster the Hide names mask reads. 'group': one
+        # of group_there, whom the buff timeline measures a group buff
+        # against before it hatches its row (timeline_strip.players_in_fight,
+        # issue #499); a companion is no player unit, and not in it
+        entry.player_names = [{'name': p.get_display_name(), 'character': p.name,
+                               'is_local': bool(p.is_local), 'group': p in group_there}
+                              for p in enc.players.values()]
 
         players_with_damage = []
         for player in there:
@@ -5332,6 +5354,8 @@ class ESOLogAnalyzer(ListenerMixin):
         entry.trial_result = enc.trial_result
         entry.game_version = self.game_version
         entry.session_stamp = self.session_stamp
+        # The log stopped in it (_close_open_fight), pull or not (issue #474)
+        entry.log_stopped = bool(enc.log_stopped)
 
         # Kill or wipe, the boss's health as it ended, and each player's
         # time dead (pull_outcome, issues #168 and #169). Players carried
@@ -5354,6 +5378,15 @@ class ESOLogAnalyzer(ListenerMixin):
         # on keeps only its damage figures
         if not again:
             entry.locator = self._fight_locator(enc)
+            # The names of the abilities that hit or healed a player from
+            # the lead-in on, for the Fight replay window, which reads the
+            # hits back from the log (fight_reread, issue #446): the log
+            # names an ability once a session, on an ABILITY_INFO line
+            # that reading back never reaches
+            since = enc.start_time - fight_locator.LEAD_MS
+            entry.hit_abilities = {ability_id: self._ability_shown(ability_id)
+                                   for ability_id, at in self._hit_abilities.items()
+                                   if at >= since}
 
         return entry
 
@@ -5389,6 +5422,10 @@ class ESOLogAnalyzer(ListenerMixin):
         encounter = boss_encounters.from_monsters(
             entry.zone_id, (enc.enemies[unit_id].monster_id
                             for unit_id, name, damage, _died in bosses if name and damage > 0))
+        members = ({monster_id for monster_id, _name in encounter.members}
+                   if encounter is not None else set())
+        twins = [unit_id for unit_id, _name, _damage, _died in bosses
+                 if enc.enemies[unit_id].monster_id in members]
         present = [p for p in self._players_there(enc)
                    if (p.grouped or p.is_local)
                    and (p.left_at is None or p.left_at > enc.end_time)]
@@ -5404,7 +5441,7 @@ class ESOLogAnalyzer(ListenerMixin):
             end_s=self.get_absolute_timestamp(enc.end_time),
             zone=f"{self.current_zone_id}|{entry.difficulty}", encounter=encounter,
             left=pull_outcome.units_left(seen, enc.end_time) | late,
-            log_stopped=enc.log_stopped)
+            log_stopped=enc.log_stopped, twins=twins)
         if pull_outcome.continues(self._last_pull, pull):
             pull_outcome.carry_on(self._last_pull, pull)
         return pull
