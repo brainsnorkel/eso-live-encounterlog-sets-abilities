@@ -2,18 +2,6 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
-## [0.69.0] - 2026-12-15
-
-### Added
-- **An Infinite Archive run shows its arcs and cycles in the fight list** (#454): a quiet line, `Arc 1 · Cycle 3`, sits above the first fight of each cycle, so a run of a hundred short fights can be read by where it was. The fight's stage is in the hover of its time and after the zone in its title, `Infinite Archive · Arc 1 · Cycle 3 · Stage 2`, and in **Copy fight**. The log has no line for these: the app counts the stages the log says ended, from the run's first line. A run that was already going when logging began has no count and is listed as before. The count stops, under a line reading `Arc and cycle not known`, where it no longer agrees with the bosses' maps, when you leave the Archive, and when logging starts again in the middle of a run
-
-### Changed
-- **A boss in the Infinite Archive is a new encounter in each cycle** (#454): a boss met again in a later cycle or in the next run no longer joins the earlier pulls' line in the fight list, on the Instance tab and in **Copy session**, and no longer takes *group went on* off an earlier fight in which the group lost sight of that boss
-- **Dreadsail Reef's Lylanar and Turlassil are one fight** (#462): it is titled `Lylanar and Turlassil` every time, not after the twin that took more damage, and once the group has hit both it is a kill only when both are down. Your earlier kills saved under either name count together. The next **Build from split logs** (Settings, Fight history) reads the logs of your earlier kills of the pair once more, to check each of them
-
-### Fixed
-- **Halls of Fabrication's Hunter-Killers are one fight** (#462): it is titled `Hunter-Killers Negatrix and Positrox`, whichever took more damage, and once the group has hit both it is a kill only when both are down. A wipe with Positrox dead and Negatrix still up read as `Kill`, as 3 of 7 veteran kills in the logs checked did. Your earlier kills saved under either name count together, and **Build from split logs** (Settings, Fight history) corrects a wipe saved as a kill, as long as its log is still in your split folder
-
 ## [0.68.1] - 2026-12-15
 
 ### Fixed
