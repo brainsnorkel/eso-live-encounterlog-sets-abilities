@@ -123,6 +123,7 @@ TOPICS = [
         "src/gui/picture_readers.py",
         "src/self_check.py:picture_formats",
         "scripts/check_installer_update.py",
+        "scripts/check_installer_cases.py",
     ]),
     ("Solo dungeons: the run's Misfortunes", [
         "src/misfortunes.py",

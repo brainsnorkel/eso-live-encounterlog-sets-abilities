@@ -983,6 +983,17 @@ class FightList(QListWidget):
     def fight_count(self) -> int:
         return len(self._fight_rows())
 
+    def fight_entries(self) -> list:
+        """The listed fights, in the list's order."""
+        return [self.item(row).data(ENTRY_ROLE) for row in self._fight_rows()]
+
+    def fight_groups(self) -> list:
+        """The listed fights by block, in the list's order: (the words of
+        the block's header, [its fights]) each, as the positions window's
+        picker lists them (#452)."""
+        return [(self._block_headers[block].text(), [item.data(ENTRY_ROLE) for item in items])
+                for block, items in self._block_items.items() if items]
+
     def fight_item(self, index):
         """The row item of the *index*-th fight (0 first), or None."""
         rows = self._fight_rows()
