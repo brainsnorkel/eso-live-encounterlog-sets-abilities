@@ -32,18 +32,18 @@ import sys
 import tempfile
 import threading
 import time
-from ctypes import wintypes
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 class _Memory(ctypes.Structure):
-    _fields_ = [("cb", wintypes.DWORD), ("faults", wintypes.DWORD),
+    _fields_ = [("cb", ctypes.c_ulong), ("faults", ctypes.c_ulong),
                 *((name, ctypes.c_size_t) for name in ("peak", "working", "a", "b", "c", "d", "pagefile", "e", "private"))]
 
 
 def measure() -> dict:
     """The process's figures as Windows counts them."""
+    from ctypes import wintypes
     kernel32, psapi = ctypes.WinDLL("kernel32"), ctypes.WinDLL("psapi")
     kernel32.GetCurrentProcess.restype = wintypes.HANDLE
     psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(_Memory), wintypes.DWORD]
