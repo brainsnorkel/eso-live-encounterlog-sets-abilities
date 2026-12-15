@@ -104,7 +104,6 @@ class TestBarsAndLines(unittest.TestCase):
                 self.assert_non_text(effect, color, window)
             for index, color in enumerate(tracked):
                 self.assert_non_text(f"tracked {index}", color, window)
-            self.assert_non_text("default row", ts.DEFAULT_ROW_COLORS[dark], window)
             self.assert_non_text("armour row", ts.ARMOUR_COLORS[dark], window)
 
     def test_both_sets_name_the_same_effects(self):
@@ -154,17 +153,35 @@ class TestThemesInTheWidgets(unittest.TestCase):
         from gui import timeline_strip as ts
         strip = ts.TimelineStrip()
         self.addCleanup(strip.deleteLater)
-        strip.set_timeline({"duration_ms": 10_000, "effects": {"Major Courage": [
-            {"start_ms": 0, "end_ms": 5_000, "source": "@a", "target": "@b"}]}},
-            [{"name": "Crux", "kind": "plain", "text": "Crux 50%", "uptime_pct": 50.0,
-              "intervals": [{"start_ms": 0, "end_ms": 5_000, "target": "@me"}]}])
+        strip.set_timeline(10_000, [
+            {"name": name, "kind": "uptime", "text": f"{name}:50%", "uptime_pct": 50.0,
+             "intervals": [{"start_ms": 0, "end_ms": 5_000, "target": "@me"}]}
+            for name in ("Crux", "Major Courage", "Alkosh")])
         strip.setPalette(self._palette("#f3f3f3"))
         self.assertEqual(strip.row_color("Major Courage"), ts.EFFECT_COLORS_LIGHT["Major Courage"])
         self.assertEqual(strip.row_color("Crux"), ts.TRACKED_COLORS_LIGHT[0])
-        self.assertEqual(strip.row_color("Unknown"), ts.DEFAULT_ROW_COLORS[False])
+        self.assertEqual(strip.row_color("Alkosh"), ts.TRACKED_COLORS_LIGHT[1])  # Courage takes none
         strip.setPalette(self._palette("#1e1e1e"))  # a live theme switch
         self.assertEqual(strip.row_color("Major Courage"), ts.EFFECT_COLORS["Major Courage"])
         self.assertEqual(strip.row_color("Crux"), ts.TRACKED_COLORS[0])
+
+    def test_a_rules_colour_is_its_own_among_the_default_rows(self):
+        """Whatever has a row in the fight, and no neighbour has the same."""
+        from effect_rules import DEFAULT_RULES, EffectTracker, parse_rules
+        from gui import timeline_strip as ts
+        strip = ts.TimelineStrip()
+        self.addCleanup(strip.deleteLater)
+        items = EffectTracker(parse_rules(DEFAULT_RULES)[0]).snapshot(0, 10_000)
+        strip.set_timeline(10_000, items)
+        colors = {name: strip.row_color(name).name() for name in strip._rows}
+        self.assertEqual(len(colors), 17)
+        for row, name in enumerate(strip._rows[1:]):
+            self.assertNotEqual(colors[name], colors[strip._rows[row]], name)
+        self.assertEqual(len({colors[name] for name in ("Major Breach", "Major Brittle", "Minor Brittle",
+                                                        "Off-Balance", "Alkosh", "Touch of Z'en")}), 6)
+        strip.set_timeline(10_000, [dict(item, shown=item["name"] == "Off-Balance") for item in items])
+        self.assertEqual(strip._rows, ["Off-Balance"])
+        self.assertEqual(strip.row_color("Off-Balance").name(), colors["Off-Balance"])
 
     def test_settings_helper_lines_follow_the_theme(self):
         from app_config import AppConfig

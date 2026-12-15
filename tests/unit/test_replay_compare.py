@@ -350,7 +350,7 @@ def test_a_place_is_where_a_value_is_without_list_positions_and_numbers_as_keys(
     assert rc.place("damage.by_target.70.hits[2]") == "damage.by_target.#.hits[]"
     assert rc.place("seen.#-12") == "seen.#"
     assert rc.place("players[1].gear (length)") == "players[].gear (length)"
-    assert rc.place("buff_timeline.effects.Major Breach[0].source") == "buff_timeline.effects.Major Breach[].source"
+    assert rc.place("healing.effects.Major Breach[0].source") == "healing.effects.Major Breach[].source"
     assert rc.place("bars.2h.slot5") == "bars.2h.slot5"
 
 

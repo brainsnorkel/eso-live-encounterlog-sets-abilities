@@ -253,8 +253,7 @@ TOPICS = [
         "src/fight_casts.py",
         "src/action_rows.py",
     ]),
-    ("Experimental buff timeline", [
-        "src/buff_timeline.py",
+    ("The buff timeline", [
         "src/effect_rules.py:EffectTracker.record",
         "src/effect_summary.py",
         "src/gui/timeline_strip.py:paint_sparse_span",
