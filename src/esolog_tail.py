@@ -5389,6 +5389,10 @@ class ESOLogAnalyzer(ListenerMixin):
         encounter = boss_encounters.from_monsters(
             entry.zone_id, (enc.enemies[unit_id].monster_id
                             for unit_id, name, damage, _died in bosses if name and damage > 0))
+        members = ({monster_id for monster_id, _name in encounter.members}
+                   if encounter is not None else set())
+        twins = [unit_id for unit_id, _name, _damage, _died in bosses
+                 if enc.enemies[unit_id].monster_id in members]
         present = [p for p in self._players_there(enc)
                    if (p.grouped or p.is_local)
                    and (p.left_at is None or p.left_at > enc.end_time)]
@@ -5404,7 +5408,7 @@ class ESOLogAnalyzer(ListenerMixin):
             end_s=self.get_absolute_timestamp(enc.end_time),
             zone=f"{self.current_zone_id}|{entry.difficulty}", encounter=encounter,
             left=pull_outcome.units_left(seen, enc.end_time) | late,
-            log_stopped=enc.log_stopped)
+            log_stopped=enc.log_stopped, twins=twins)
         if pull_outcome.continues(self._last_pull, pull):
             pull_outcome.carry_on(self._last_pull, pull)
         return pull
