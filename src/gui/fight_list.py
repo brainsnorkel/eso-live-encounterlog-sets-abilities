@@ -235,7 +235,7 @@ from gui.keys import key_text
 from gui.name_mask import NameMask
 from gui.plain_text import plain_tip
 from gui.text_size import percent, scaled_px
-from pull_outcome import outcome_text, run_details, run_summary, runs
+from pull_outcome import fight_outcome_text, run_details, run_summary, runs
 from trial_result import result_text
 
 # Item data: the fight's FightHistoryEntry (None on a header or result
@@ -1346,7 +1346,7 @@ class FightList(QListWidget):
             if column == "dps":
                 return dps_hover(entry), band
             whole = {"name": entry.boss_name,
-                     "result": outcome_text(getattr(entry, "pull", None), entry.boss_name)}.get(column, text)
+                     "result": fight_outcome_text(entry)}.get(column, text)
             return (plain_tip(whole) if whole != text else ""), band
         return "", None
 

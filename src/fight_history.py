@@ -16,7 +16,7 @@ class FightHistoryEntry:
                  'damage_series', 'pen_crit', 'player_names', 'misfortunes',
                  'zone_id', 'difficulty', 'pull', 'time_dead', 'banner_path', 'banner_choices', 'game_version',
                  'session_stamp', 'locator', 'events', 'casts', 'healing', 'group_issues',
-                 'boss_hit_window', 'archive']
+                 'boss_hit_window', 'archive', 'log_stopped']
 
     def __init__(self):
         self.timestamp = ""
@@ -136,6 +136,11 @@ class FightHistoryEntry:
         # twins_died are those of the pair with a death line in the fight;
         # boss and health still name the individual unit
         self.pull = None
+        # Whether the log stopped with the fight still in combat (issue
+        # #460): END_LOG, a replay's last line or a crash. A pull says it
+        # too; this says it of a fight with none, trash or a boss nobody
+        # had hit, which shows Logging stopped (issue #474)
+        self.log_stopped = False
         # Each player's time dead in the fight: unit id -> milliseconds,
         # for a player who was down at some point (pull_outcome.TimeDead)
         self.time_dead = {}

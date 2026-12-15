@@ -143,6 +143,16 @@ def short_verdict(pull: dict | None) -> str:
     return f"{word} {health_text(left) if left else '0%'}"
 
 
+def short_result(entry) -> str:
+    """The result slot of *entry*'s row: its pull's short_verdict, or
+    'Stop' for a fight with no pull that the log stopped in
+    (pull_outcome.fight_outcome_text, issue #474)."""
+    text = short_verdict(getattr(entry, "pull", None))
+    if not text and getattr(entry, "log_stopped", False):
+        return SHORT_WORDS[STOPPED]
+    return text
+
+
 def short_length(seconds) -> str:
     """A length in the width of '88:88': as clock has it, '2:25', and from
     100 minutes in hours, '1h40'."""
@@ -170,7 +180,7 @@ def cells_of(entry) -> Cells:
     return Cells(
         time=stamp.strftime("%H:%M") if stamp is not None else NO_TIME,
         name=str(entry.boss_name or ""),
-        result=short_verdict(pull),
+        result=short_result(entry),
         mark=ISSUES_LIST_CUE if has_issues(entry) else "",
         dead=f"{DEATH_CUE}{deaths}" if deaths else "",
         length=short_length(entry.duration_s),

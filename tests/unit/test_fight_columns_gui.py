@@ -92,6 +92,23 @@ class TestShortForms(unittest.TestCase):
                 (_pull("wipe", 34.0, "Zilyesset"), "Wipe 34%")):
             self.assertEqual(short_verdict(pull), text)
 
+    def test_a_fight_with_no_pull_the_log_stopped_in_says_so(self):
+        """In the copy, on the fight and in the player and replay windows'
+        titles (issue #474); not of a fight that ended."""
+        _ensure_app()
+        from gui.fight_columns import short_result
+        from gui.fight_render import render_html, summary_line
+        from gui.player_window import fight_line
+        from gui.positions_window import header_line
+        stopped, ended = _fight("Dreadsail Deckhand"), _fight("Dreadsail Deckhand")
+        stopped.log_stopped = True
+        self.assertEqual((short_result(stopped), short_result(ended)), ("Stop", ""))
+        for text in (summary_line, fight_line, header_line):
+            self.assertIn(" · Logging stopped · ", text(stopped), text.__name__)
+            self.assertNotIn("Logging stopped", text(ended), text.__name__)
+        self.assertIn("Logging stopped · ", render_html(stopped, False))
+        self.assertNotIn("Logging stopped", render_html(ended, False))
+
     def test_the_last_of_a_bosss_health_is_never_written_as_none(self):
         """'Wipe 0.04%' is wider than 'Wipe 100%', which the slot is
         measured for."""
@@ -524,6 +541,16 @@ class TestHovers(ColumnsCase):
         self._resize_view(self._least() + 900)
         text, rect = self._cells(0)["name"]
         self.assertEqual((text, self._hover(rect.center())), (name, ""))
+
+    def test_a_fight_with_no_pull_the_log_stopped_in(self):
+        """Stop, with no health, and Logging stopped in its hover (issue
+        #474); a fight with no pull that ended says nothing."""
+        stopped, ended = _fight("Dreadsail Deckhand"), _fight("Dreadsail Deckhand")
+        stopped.log_stopped = True
+        self._show([stopped, ended])
+        text, rect = self._cells(0)["result"]
+        self.assertEqual((text, self._hover(rect.center())), ("Stop", "Logging stopped"))
+        self.assertNotIn("result", self._cells(1))
 
     def test_a_shortened_verdict_gives_the_whole_of_it(self):
         rows = [(_pull("unseen", 31.0, "Yandir", went_on=True), "Lost 31%",

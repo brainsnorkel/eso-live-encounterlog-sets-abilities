@@ -5324,6 +5324,8 @@ class ESOLogAnalyzer(ListenerMixin):
         entry.trial_result = enc.trial_result
         entry.game_version = self.game_version
         entry.session_stamp = self.session_stamp
+        # The log stopped in it (_close_open_fight), pull or not (issue #474)
+        entry.log_stopped = bool(enc.log_stopped)
 
         # Kill or wipe, the boss's health as it ended, and each player's
         # time dead (pull_outcome, issues #168 and #169). Players carried
