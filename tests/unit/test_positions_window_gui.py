@@ -1450,6 +1450,14 @@ class TestOtherFights(PositionsTestCase):
         replay, one of another instance with an '&' in its line."""
         return copy.copy(self.entry), copy.copy(self.entry), copy.copy(self.entry)
 
+    @staticmethod
+    def _items(window):
+        """The picker's items below its switch, Play on into the next
+        fight, which leads it, and the separators."""
+        actions = window.fights_menu.actions()
+        assert actions[0] is window.carry_on_action and actions[1].isSeparator()
+        return [action for action in actions[2:] if not action.isSeparator()]
+
     def _groups(self, window, same, bare, other):
         return [("Kyne's Aegis · Veteran", [(window.entry, "Test Boss · Kill", True),
                                               (same, "Trash · Kill", True),
@@ -1487,7 +1495,7 @@ class TestOtherFights(PositionsTestCase):
         window = self._window()
         same, bare, other = self._others()
         window.set_fight_choices(self._groups(window, same, bare, other))
-        items = [action for action in window.fights_menu.actions() if not action.isSeparator()]
+        items = self._items(window)
         self.assertEqual([action.text() for action in items],
                          ["Kyne's Aegis · Veteran", "Test Boss · Kill", "Trash · Kill",
                           "Old fight · Kill · no replay", "Other instances",
@@ -1508,7 +1516,7 @@ class TestOtherFights(PositionsTestCase):
         picked = []
         window.fight_picked.connect(picked.append)
         window.set_fight_choices(self._groups(window, same, bare, other))
-        items = [action for action in window.fights_menu.actions() if not action.isSeparator()]
+        items = self._items(window)
         items[1].trigger()
         items[2].trigger()
         items[3].trigger()  # off: nothing
@@ -1531,7 +1539,7 @@ class TestOtherFights(PositionsTestCase):
             QTimer.singleShot(0, look)
 
         def look():
-            seen.append([action.text() for action in window.fights_menu.actions()])
+            seen.append([action.text() for action in self._items(window)])
             window.fights_menu.hide()
         window.fight_choices_wanted.connect(answer)
         self._active(window)
@@ -1557,7 +1565,7 @@ class TestOtherFights(PositionsTestCase):
         window.fight_picked.connect(picked.append)
         with mock.patch.object(PositionsWindow, "_menu_most", return_value=2):
             window.set_fight_choices([("Here", here)] + others)
-        items = [action for action in window.fights_menu.actions() if not action.isSeparator()]
+        items = self._items(window)
         self.assertEqual([action.text() for action in items],
                          ["Here", "Fights 1 to 2 · this fight", "Fights 3 to 3",
                           "Other instances", "Instances 1 to 2", "Instances 3 to 3"])
@@ -1939,6 +1947,11 @@ class TestBossesAddedAgain(PositionsTestCase):
         self.assertLessEqual(least.height(), budget[1])
         self.assertLessEqual(window.height(), budget[1])
         self.assertGreaterEqual(window.canvas.height(), CANVAS_LEAST[1])
+        # With the instance strip under the scrub bar too (#452): 645 px
+        window.set_instance([(copy.copy(window.entry), "Trash", 1000, True, False),
+                             (window.entry, "Test Boss", 1000, True, True)])
+        self.assertFalse(window.instance_strip.isHidden())
+        self.assertLessEqual(window.minimumSizeHint().height(), budget[1])
         canvas, below = window.canvas, window.elsewhere_label
         self.assertLessEqual(canvas.mapTo(window, QPoint(0, canvas.height())).y(),
                              below.mapTo(window, QPoint(0, 0)).y())
