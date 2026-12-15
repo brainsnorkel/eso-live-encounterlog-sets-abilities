@@ -1127,6 +1127,24 @@ def outcome_text(pull: dict | None, title: str = "") -> str:
     return text
 
 
+def fight_outcome_text(entry, title: str | None = None) -> str:
+    """outcome_text of a fight *entry*'s pull, the row's *title* its
+    boss_name unless given. A fight with no pull that the log stopped in
+    says 'Logging stopped' (issue #474): trash, or a boss nobody had hit.
+    It has no verdict, as no fight without a pull has, and no health.
+
+    Of the 15 fights still in combat as the maintainer's 438 split logs
+    stop (issue #460), 8 have no pull, the three at END_LOG among them: two
+    Opulent Ordeal add waves, 736 s and 256 s, and 23 s in the Night
+    Market. They read like fights that ended."""
+    if title is None:
+        title = getattr(entry, "boss_name", "") or ""
+    text = outcome_text(getattr(entry, "pull", None), title)
+    if not text and getattr(entry, "log_stopped", False):
+        return WORDS[STOPPED]
+    return text
+
+
 def _pull_of(entry):
     return getattr(entry, "pull", None)
 

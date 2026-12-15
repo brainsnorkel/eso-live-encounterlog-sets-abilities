@@ -451,7 +451,7 @@ from gui.positions_map import SmallMap, TableSide, place_of
 from gui.positions_walls import Walls, drawn
 from gui.text_size import scaled_px
 from gui.window_place import bring_into_reach
-from pull_outcome import clock, outcome_text
+from pull_outcome import clock, fight_outcome_text
 
 TITLE = "Fight replay"
 READING = "Reading the fight's lines…"
@@ -667,7 +667,7 @@ def header_line(entry, t: int | None = None) -> str:
         zone += " VET"
     length = clock(getattr(entry, "duration_s", 0))
     moment = f"{fight_clock(t)} of {length}" if t is not None else length
-    parts = (boss, zone, outcome_text(getattr(entry, "pull", None), boss), moment,
+    parts = (boss, zone, fight_outcome_text(entry, boss), moment,
              str(getattr(entry, "timestamp", "") or ""))
     return " · ".join(part for part in parts if part)
 
