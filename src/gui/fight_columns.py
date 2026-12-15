@@ -43,7 +43,12 @@ the app built it, which in a review is when the log was replayed.
 Most rows are trash: 77 of 103 in five logs replayed for the issue, 36 of
 42 in an Infinite Archive run. A row without a pull record (pull_outcome,
 which takes a unit the game flags as a boss) is drawn quiet and in regular
-weight, a boss's name semibold in the text's colour. The deaths are in the
+weight, a boss's name semibold in the text's colour. Its result slot is
+empty, unless the log stopped in it (issue #474): then it has 'Stop' with no
+percentage, as there is no boss's health to give, bold in the text's colour
+as a pull's 'Stop 45%' is, and its time's hover says when logging stopped
+rather than when the fight ended. Of the 15 fights still in combat as the
+maintainer's 438 split logs stop, 8 have no pull. The deaths are in the
 text's colour on both, so that a trash fight that killed people is not
 buried, and an empty slot says that nobody died. A screen reader hears the
 count in the row's description (fight_description); the row's text has the
@@ -230,7 +235,7 @@ def place(widths: dict, room: int) -> dict:
 
 def time_hover(entry, now: datetime | None = None) -> str:
     """'Sun 11 Oct 2026, 19:07:01 to 19:09:26', and under it the length and
-    how long ago the fight ended; then, for a fight of an Infinite Archive
+    how long ago the fight ended, or logging stopped in it (issue #474); then, for a fight of an Infinite Archive
     run, 'Arc 1 · Cycle 3 · Stage 2' (archive_run, issue #454): the list
     has a row for each cycle and none for a stage."""
     length = round(float(entry.duration_s or 0))
@@ -242,7 +247,8 @@ def time_hover(entry, now: datetime | None = None) -> str:
     end = start + timedelta(seconds=length)
     ago = (now or datetime.now()).timestamp() - end.timestamp()  # noqa: DTZ005  local, as the start is
     if ago >= 0:
-        under += f", ended {age_text(ago)} ago"
+        ended = "logging stopped" if getattr(entry, "log_stopped", False) else "ended"
+        under += f", {ended} {age_text(ago)} ago"
     return (f"{DAYS[start.weekday()]} {start.day} {MONTHS[start.month - 1]} {start.year}, "
             f"{start:%H:%M:%S} to {end:%H:%M:%S}\n{under}{where}")
 

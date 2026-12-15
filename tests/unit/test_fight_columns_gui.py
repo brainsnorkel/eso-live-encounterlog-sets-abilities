@@ -149,6 +149,15 @@ class TestShortForms(unittest.TestCase):
         entry.timestamp = "Unknown Time"
         self.assertEqual(time_hover(entry), "Start not known\nLength 2:25")
 
+    def test_the_hover_of_a_time_the_log_stopped_in(self):
+        """A fight the log stopped in did not end (issue #474)."""
+        from gui.fight_columns import time_hover
+        entry = _fight("Dreadsail Deckhand", stamp="2026-10-11 23:58:30", length=145.4)
+        entry.log_stopped = True
+        self.assertEqual(
+            time_hover(entry, _at(2026, 10, 12, 0, 4, 0)),
+            "Sun 11 Oct 2026, 23:58:30 to 00:00:55\nLength 2:25, logging stopped 3m ago")
+
     def test_the_hover_of_a_dps(self):
         from gui.fight_columns import dps_hover
         self.assertEqual(dps_hover(_fight("Harpy", dps=12_340_000.0)), "Group dps 12.34M")

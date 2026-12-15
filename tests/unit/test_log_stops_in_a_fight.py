@@ -325,6 +325,15 @@ class TestAFightWithNoPull(unittest.TestCase):
         (entry,) = Engine().feed([*OPEN_TRASH, END_LOG]).fights
         self.assertEqual(self.stopped(entry), (None, True, 'Logging stopped'))
 
+    def test_a_boss_nobody_had_hit(self):
+        """The issue's own shape: the boss on the field, hitting the group,
+        and none of its damage taken; the group on the trash."""
+        struck = (f"30000,COMBAT_EVENT,DAMAGE,PHYSICAL,1,5000,0,30000,{STRIKE},"
+                  f"{boss()},{_player(2, 15000)}")
+        engine = Engine().feed([*OPEN_TRASH[:-1], struck, OPEN_TRASH[-1], END_LOG])
+        (entry,) = engine.fights
+        self.assertEqual(self.stopped(entry), (None, True, 'Logging stopped'))
+
     def test_a_fight_that_ended_says_nothing(self):
         (entry,) = Engine().feed([*TRASH_FIGHT, END_LOG]).fights
         self.assertEqual(self.stopped(entry), (None, False, ''))
