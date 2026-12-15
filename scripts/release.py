@@ -57,8 +57,9 @@ followed to its own end, not to its watcher's (follow, issue #502).
 ``--watch`` without ``--push`` makes no tag: it follows the run of a tag
 that is already on origin and checks its release, for a build whose
 terminal was closed or whose run could not be followed. Its checks are a
-new beta's, so a release made Stable since reads as two problems (not a
-pre-release, and the latest release). Making a beta Stable stays
+new beta's, so a release made Stable since is reported as not a
+pre-release (and, while it is the newest Stable, as the latest release),
+and the script ends with status 1. Making a beta Stable stays
 scripts/promote_release.py's, on the maintainer's word.
 
 Needs git; ``--watch`` needs the GitHub CLI, logged in.
@@ -529,15 +530,22 @@ def watch(version: str) -> list:
     release. The run is the newest one of the tag, so this also serves a
     tag pushed earlier, whose run is under way or over.
 
-    Each of its own three requests is made once. One that fails says
-    nothing of the run or the release, so its error ends with the command
-    that does all of this again without making a tag."""
+    None of its own three requests is tried again when it fails. One that
+    fails says nothing of the run or the release, so its error ends with
+    the command that does all of this again without making a tag. A tag
+    with no release is not such a failure: gh says "release not found" of
+    it every time, and after a run that ended in success that is the
+    finding, so the error says that and advises no second try."""
     tag = f"v{version}"
 
     def ask(*args) -> str:
         try:
             return gh(*args)
         except ReleaseError as exc:
+            if args[:2] == ("release", "view") and "release not found" in str(exc):
+                raise ReleaseError(f"{tag} has no release, though run {run_id} ended in "
+                                   f"success: nothing is published under that tag "
+                                   f"(gh run view {run_id} --repo {REPO})") from exc
             raise ReleaseError(f"{exc}. That request failed, which says nothing of the run or "
                                f"of the release: python scripts/release.py --tag {version} "
                                f"--watch follows {tag}'s run and checks the release again") from exc
@@ -590,12 +598,18 @@ def main(argv=None) -> int:
                 tag = f"v{args.tag}"
                 if not tag_on_origin(tag):
                     if tag_here(tag):
-                        # What --tag without --push leaves; --push would
-                        # refuse it as a tag that already exists
+                        # What --tag without --push leaves, and also what a
+                        # tag deleted on origin after a failed run leaves (a
+                        # fetch keeps it here). The two look the same, and a
+                        # push of the second puts a withdrawn tag back with
+                        # none of the tag's checks, so no push is advised:
+                        # making the tag again runs them all
                         raise ReleaseError(f"{tag} is here and not on origin, so no run is "
-                                           f"building it: git push origin {tag} publishes the "
-                                           f"beta, and python scripts/release.py --tag "
-                                           f"{args.tag} --watch then follows its run")
+                                           f"building it. It was never pushed, or it was "
+                                           f"deleted on origin: git tag -d {tag} removes it "
+                                           f"here, and python scripts/release.py --tag "
+                                           f"{args.tag} --push --watch then makes it again "
+                                           f"with every check and publishes the beta")
                     raise ReleaseError(f"{tag} is not on origin, so no run is building "
                                        f"it: --watch alone checks a release that is already "
                                        f"tagged; add --push to tag {args.tag} and publish it")
