@@ -151,8 +151,9 @@ ARMOUR_PACK_ALPHA = 0.5
 FADED_OPACITY = 0.3
 NOT_COUNTED = "The group was not hitting the boss here, so this time does not count"
 
-# A group buff reaching at most this many distinct receivers is drawn
-# cross-hatched (paint_sparse_span)
+# A group buff reaching at most this many distinct receivers, and fewer
+# than the fight's group (players_in_fight), is drawn cross-hatched
+# (paint_sparse_span)
 SPARSE_RECEIVER_LIMIT = 2
 # The hatched fill: the effect's colour at this opacity over the whole
 # span, under diagonal lines of the full colour both ways, one every this
@@ -207,15 +208,20 @@ def given_by_caster(players) -> dict:
     return {caster: sorted(ids, key=int) for caster, ids in given.items()}
 
 
-def players_in_fight(players) -> "set | None":
-    """The names the strip's intervals know the players of a fight entry's
-    *players* by, companions left out (issue #499): what a group buff is
-    measured against before its row is hatched. Two rows of one name are one
-    person, back on another character; but while the log's unnamed players
-    are not lettered they are all ANON, and their number is not known:
-    None then, as for no players at all."""
-    named = [str(p.get("name")) for p in players or ()
-             if p.get("name") and not p.get("companion")]
+def players_in_fight(roster) -> "set | None":
+    """The names the strip's intervals know the fight's group by (issue
+    #499): of a fight entry's roster (player_names), those marked 'group',
+    the players at the fight who are grouped with the logging player or are
+    that player, rows or not, and not the zone's other players. A
+    companion is no player unit, so not in it. This is what a group buff
+    is measured against before its row is hatched.
+
+    Two units of one name are one person, back on another character; but
+    while the log's unnamed players are not lettered they are all ANON, and
+    their number is not known: None then, as for a roster saved before the
+    mark or with no one in the group, and the strip hatches as it did."""
+    roster = list(roster or ())
+    named = [str(p.get("name")) for p in roster if p.get("group") and p.get("name")]
     if not named or named.count(ANON) > 1:
         return None
     return set(named)
@@ -272,8 +278,8 @@ def uptime_pct(intervals, duration_ms: int) -> int:
 
 
 def paint_sparse_span(painter, rect: QRectF, color: QColor, grid_left: float) -> None:
-    """Paint one span of a group buff that reached only one or two receivers
-    (issue #45): the effect's colour at SPARSE_BASE_ALPHA over the row's
+    """Paint one span of a group buff that reached only one or two receivers,
+    and not the whole group (issues #45, #499): the effect's colour at SPARSE_BASE_ALPHA over the row's
     full height, under a cross-hatch of the full colour, so the span is
     unbroken along the time axis and textured across it.
 
@@ -351,7 +357,7 @@ class TimelineStrip(QWidget):
         window: the time the group was hitting a boss (the entry's
         boss_hit_window), which the rules on the boss are measured over;
         None or [] for a fight without a boss.
-        players: the names of the fight's players, companions left out
+        players: the names of the fight's group, companions left out
         (players_in_fight). A group buff's row is hatched when it reached
         fewer of them than were in the fight, and no more than
         SPARSE_RECEIVER_LIMIT, so that a solo or duo fight's buffs on
@@ -612,8 +618,9 @@ class TimelineStrip(QWidget):
 
     def _paint_bars(self, painter, rect: QRectF, effect: str, info: dict, track_bg: QColor) -> None:
         """A row's track and, over it, the bars of its intervals: the union
-        of the spans, cross-hatched, when the buff reached <=2 receivers
-        (paint_sparse_span); otherwise each interval (_bars)."""
+        of the spans, cross-hatched, when the buff reached <=2 receivers and
+        not the whole group (paint_sparse_span); otherwise each interval
+        (_bars)."""
         painter.fillRect(rect, track_bg)
         color = self.row_color(effect)
         if info.get("sparse"):
@@ -781,8 +788,10 @@ class TimelineStrip(QWidget):
                         f"the faded time does not count")
         if info.get("sparse") and self._players is not None:
             reached, of = info["reached"], len(self._players)
-            head.append(f"<i>Hatched: reached {f'only {reached}' if reached else 'none'} "
-                        f"of the {of} players in the fight</i>")
+            head.append("<i>Hatched: reached "
+                        + (f"only {reached} of the {of} players in the fight" if reached and of > 1
+                           else f"none of the {of} players in the fight" if of > 1
+                           else "not the one player in the fight") + "</i>")
         elif info.get("sparse"):
             receivers = len(summary["targets"])
             head.append(f"<i>Hatched: reached only {receivers} "

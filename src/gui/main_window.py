@@ -1938,7 +1938,7 @@ class MainWindow(QMainWindow):
             given=given_by_caster(entry.players),
             window=getattr(entry, 'boss_hit_window', None),
             # Whom a group buff is measured against before it is hatched
-            players=players_in_fight(entry.players))
+            players=players_in_fight(getattr(entry, 'player_names', None)))
         # Ability icons replace names in the detail view; the hover text, the
         # ESO-Hub link and the searchable name of each icon come from the
         # same per-slot data. Death-recap buttons and the build link on each

@@ -199,17 +199,27 @@ class TestTimelineStrip(unittest.TestCase):
         self.assertIn("Hatched: reached only 1 of the 3 players in the fight", self.strip.summary_html("X"))
         on(duo, "unit 77")
         self.assertIn("Hatched: reached none of the 2 players in the fight", self.strip.summary_html("X"))
+        on(solo, "unit 77")
+        self.assertIn("Hatched: reached not the one player in the fight", self.strip.summary_html("X"))
 
-    def test_players_in_fight_leaves_companions_out(self):
+    def test_players_in_fight_is_the_group_of_the_roster(self):
+        """The roster's players marked 'group' (the engine's group_there),
+        one name once; the zone's other players are not in it."""
         from gui.timeline_strip import players_in_fight
-        players = [{"name": "@a"}, {"name": "@a"}, {"name": "@b"},
-                   {"name": "Bastian", "companion": True}, {"name": ""}]
-        self.assertEqual(players_in_fight(players), {"@a", "@b"})
+        roster = [{"name": "@a", "group": True}, {"name": "@a", "group": True}, {"name": "@b", "group": True},
+                  {"name": "@stranger", "group": False}, {"name": "", "group": True}]
+        self.assertEqual(players_in_fight(roster), {"@a", "@b"})
         self.assertIsNone(players_in_fight(None))
+        # A roster saved before the mark: not known
+        self.assertIsNone(players_in_fight([{"name": "@a"}, {"name": "@b"}]))
         # One unnamed player is one; several not lettered are a number not
         # known, and the strip hatches as it did without players
-        self.assertEqual(players_in_fight(players + [{"name": "anon"}]), {"@a", "@b", "anon"})
-        self.assertIsNone(players_in_fight(players + [{"name": "anon"}, {"name": "anon"}]))
+        anon = {"name": "anon", "group": True}
+        self.assertEqual(players_in_fight(roster + [anon]), {"@a", "@b", "anon"})
+        self.assertIsNone(players_in_fight(roster + [anon, anon]))
+        # Strangers named anon are not the group's and do not count
+        self.assertEqual(players_in_fight(roster + [anon, {"name": "anon", "group": False}]),
+                         {"@a", "@b", "anon"})
 
     def test_merged_spans(self):
         from gui.timeline_strip import merged_spans
