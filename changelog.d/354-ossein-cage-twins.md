@@ -1,0 +1,2 @@
+### Fixed
+- **Ossein Cage's Jynorah and Skorkhif are one fight** (#354, #382): it is titled `Jynorah and Skorkhif` every time, not after the twin that took more damage. Once the group has hit both, it is a kill only when both are down: a wipe with one of them dead could have read as `Kill`. Your earlier kills saved under either name count together, and **Build from split logs** (Settings, Fight history) corrects any wipe saved as a kill
