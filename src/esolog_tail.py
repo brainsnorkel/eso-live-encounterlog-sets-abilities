@@ -4899,11 +4899,6 @@ class ESOLogAnalyzer(ListenerMixin):
                                              or self.log_parser.get_ability_name(ability_id)
                                              or ""),
             self._opener_player_name)
-        # Every player unit, rows or not (a player with no PLAYER_INFO gets
-        # no row below but still appears in the timeline, the recaps and
-        # the casters): the roster the Hide names mask reads
-        entry.player_names = [{'name': p.get_display_name(), 'character': p.name,
-                               'is_local': bool(p.is_local)} for p in enc.players.values()]
 
         # The sets' own buff ids each player had up on anyone in the fight,
         # under the player's record (set_text); pruned as the timeline is,
@@ -4931,6 +4926,15 @@ class ESOLogAnalyzer(ListenerMixin):
         # local one, not every player the zone added
         there = self._players_there(enc)
         group_there = [player for player in there if player.grouped or player.is_local]
+        # Every player unit, rows or not (a player with no PLAYER_INFO gets
+        # no row below but still appears in the timeline, the recaps and
+        # the casters): the roster the Hide names mask reads. 'group': one
+        # of group_there, whom the buff timeline measures a group buff
+        # against before it hatches its row (timeline_strip.players_in_fight,
+        # issue #499); a companion is no player unit, and not in it
+        entry.player_names = [{'name': p.get_display_name(), 'character': p.name,
+                               'is_local': bool(p.is_local), 'group': p in group_there}
+                              for p in enc.players.values()]
 
         players_with_damage = []
         for player in there:
