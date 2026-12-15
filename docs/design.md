@@ -2211,7 +2211,7 @@ finding's set link, so all three show the same hover (issue #79).
 
 ### FightView._show_key_tip
 
-*[src/gui/fight_view.py:451](../src/gui/fight_view.py#L451)*
+*[src/gui/fight_view.py:502](../src/gui/fight_view.py#L502)*
 
 Design: Hover text from the keyboard. A link's hover text was the
 mouse's alone: Qt reports a hovered link (highlighted) and nothing
@@ -5495,7 +5495,7 @@ draws as no picture.
 
 ### FightView._icons_step
 
-*[src/gui/fight_view.py:1043](../src/gui/fight_view.py#L1043)*
+*[src/gui/fight_view.py:1094](../src/gui/fight_view.py#L1094)*
 
 Design: Players' icons move on a page. As the taunt marks do
 (_pulse_step): each moving icon whose frame is not the one last
@@ -6843,7 +6843,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1874](../src/gui/main_window.py#L1874)*
+*[src/gui/main_window.py:1889](../src/gui/main_window.py#L1889)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -6865,6 +6865,92 @@ and its scroll kept, gui.events_tab); the other tabs are marked, and
 drawn when they are next shown, the search going on where it was on
 a page drawn while hidden (_on_fight_tab_changed, gui.fight_tabs,
 issue #196).
+
+### src/gui/summary_render.py
+
+*[src/gui/summary_render.py:1](../src/gui/summary_render.py#L1)*
+
+Design: The summary under a solo or duo fight (issue #453). With one or two
+players the Fight page ends after a row or two and the rest of the pane was
+empty, while the questions a small fight leaves are on other pages: what
+killed me, or, when nothing did, what did my damage, what hit me and what
+kept me up? So under the page's last line a fight with one or two players
+answers them for one player:
+
+- A player who died: what killed them and the last hits before it, the
+  death recap cut short.
+- Anyone else: three lists side by side over the whole fight, the damage
+  done, the damage taken and the healing and shields done, the largest
+  abilities of each.
+
+Which fights. Any with one or two player rows, wherever it was: a list of
+zones would need upkeep, and an overland boss leaves the same empty space
+(the maintainer's decision, 2026-12-15). A companion is no player here, and
+its own row has its damage. The summary goes with Detail view, so there is
+no setting for it, and a page with three or more players is not touched.
+
+Over 186 of the maintainer's split logs (2026-12-15), 2,814 solo and duo
+fights in the Infinite Archive, solo arenas and solo dungeons, 465 of them
+with a boss:
+
+- 6% of the solo boss fights in the Archive had a death, 11% of the duo's,
+  25% in solo arenas and 44% in solo dungeons, so the lists are the usual
+  case and not the recap.
+- The five largest abilities carried 75 to 79% of a player's damage done
+  (55% in solo dungeons) and nearly all of their damage taken (88%), so a
+  list is five lines at most and the rest one line with its share.
+- Shields absorbed between a third and nine tenths as much as was healed,
+  so they are in one list with the heals, each marked, and the heading
+  keeps the two amounts apart, as the Healing tab does. A line's share is
+  of both together: what this player did to keep anyone up.
+
+The figures are the ones the full pages show, so the lists agree with
+them: Damage done's total over all targets, Damage taken's by ability with
+who used it, Healing done's, and the Healing tab's absorbed for the player.
+Healing and shields are by who cast them. The entry keeps which shield
+absorbed a hit by its caster and not by who was hit, so a 'received' list
+would need the engine; for a solo player it is nearly the same list.
+
+One player at a time (the maintainer's decision): a duo's lists under each
+other fitted none of 101 fights at the window's default size. The names
+are links above the summary. It starts on the one who died, when one did,
+else on the logging player, and keeps the player chosen from fight to
+fight until the group is another (picked_player).
+
+The length. The summary is there to use empty space, not to make a page
+scroll that did not. So it comes in several lengths, the fullest first
+(summary_pages), and the pane shows the first that fits
+(FightView.set_html_to_fit): five to three lines a list, then three to one
+without who hit the player, and last the totals alone on one line; after a
+death eight to two lines of the recap, with the lists under it when there
+is room, and last its heading alone. The shortest is shown when none fits.
+
+Over 267 solo and duo fights of four real logs, in the real window, no page
+got a scroll bar from it at 100% text in windows of 1080x720 (the default),
+1357x907, 900x720 and 1080x650, nor at 110% in the default one. At 125%
+there 95 duo pages did, by 5 to 53 pixels: the two rows leave less than the
+names and the totals need. At 150% 6 did, and 1 at 1357x907. They are kept
+there: a summary that went away with a larger text would look like a fault
+(the maintainer's decision, 2026-12-15).
+
+With larger text a third of the pane's width left names one word a line, so
+under SIDE_BY_SIDE_CHARS the lists are under each other.
+
+The short recap. Its last lines alone were not enough: in one real death
+seven of the last eight were heals, most of them of 200 health, and two
+hits before them were cut. So heals in a row with no hit between them are
+one line with their sum and the health after the last; a hit is always a
+line of its own. The lines left out are counted, the heading links to the
+whole recap, and the line under the table sums the whole window, never the
+lines shown. The player's own casts are on the whole recap alone.
+
+The page's links are of a kind of their own (SUMMARY_HREF) and in the link
+colour: the rows above lead to some of the same pages, and the hover cue
+underlines the first link of an address on the page
+(FightView._show_hover_cue), which would have been the row's.
+
+Copy fight does not include the summary: it fills a space on the screen,
+and a pasted fight has the rows and the first death already.
 
 ### src/gui/fight_deaths_render.py
 
@@ -7738,7 +7824,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1470](../src/gui/main_window.py#L1470)*
+*[src/gui/main_window.py:1485](../src/gui/main_window.py#L1485)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -7797,13 +7883,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3607](../src/gui/main_window.py#L3607)*
+*[src/gui/main_window.py:3680](../src/gui/main_window.py#L3680)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1280](../src/gui/main_window.py#L1280)*
+*[src/gui/main_window.py:1295](../src/gui/main_window.py#L1295)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -7849,13 +7935,13 @@ lacks.
 
 ### Steps after the page is laid out
 
-*[src/gui/fight_view.py:216](../src/gui/fight_view.py#L216)*
+*[src/gui/fight_view.py:223](../src/gui/fight_view.py#L223)*
 
 restore_scroll and open_at_anchor put the page where it should be now, and again in a step on the next pass of the event loop. Qt lays a page out in parts, the first in setHtml and the rest on its timer ticks after that step, and until it is done the bar's range is an estimate from the part laid out, short of the page's or past it. A scroll put back stops at the estimate, so a build window redrawn at or near its end landed up to 92 px short of where it was (97 of 940 redraws of real build pages, issue #196). So the place is held for HOLD_MS: each change of the bar's range puts the page there again, until it gets there, and the reader moving the page, with the wheel, a key, the bar, Tab or the in-fight search, ends the hold at once, so the page is never taken back from under them (release_place). The step runs on a single-shot timer the view owns, connected to the view's own method: deleted with the view, the timer never fires at a dead one, and the connection keeps nothing alive. The forms used before, QTimer.singleShot(0, ...) with a bound method (restore_scroll) or with a lambda holding the window (the build window's anchor scroll), raised "Internal C++ object already deleted" when the view was deleted first, and kept the view's Python wrapper, and the lambda the window's too, alive until then; QTimer.singleShot(0, view, method) does not raise but keeps the method, and so the wrapper, alive (all probed on PySide6 6.12.0). A new page drops the step and the hold of the one it replaces. A redraw of the page while the step is to run or the place is held, a second fight update in the same pass say, puts the page where they were to put it, not where its bar is meanwhile (keeping_place).
 
 ### FightView.keeping_place
 
-*[src/gui/fight_view.py:524](../src/gui/fight_view.py#L524)*
+*[src/gui/fight_view.py:575](../src/gui/fight_view.py#L575)*
 
 Redraw the page the reader is looking at inside the with block,
 and put it back where it was: at the bar's position, or, while the
@@ -8918,7 +9004,7 @@ log, and that the rectangle marks the fight. It takes no focus and no click.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2834](../src/gui/main_window.py#L2834)*
+*[src/gui/main_window.py:2896](../src/gui/main_window.py#L2896)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -9823,7 +9909,7 @@ fight view steps through to make a taunt mark pulse (issue #12).
 
 ### FightView._pulse_step
 
-*[src/gui/fight_view.py:949](../src/gui/fight_view.py#L949)*
+*[src/gui/fight_view.py:1000](../src/gui/fight_view.py#L1000)*
 
 Design: Taunt marks pulse. A QTextBrowser page cannot animate, but
 the document asks for an image's resource each time it paints, and
@@ -10067,7 +10153,7 @@ a strip left behind.
 
 ### FightView._show_hover_cue
 
-*[src/gui/fight_view.py:791](../src/gui/fight_view.py#L791)*
+*[src/gui/fight_view.py:842](../src/gui/fight_view.py#L842)*
 
 Design: the hover cue. Underline the hovered player name or dps
 figure in the link color; any other target, or none, clears the cue.
