@@ -624,16 +624,33 @@ class TestWhatItRuns(unittest.TestCase):
         return result, run
 
     def test_the_installer_runs_with_no_window_into_the_folder(self):
-        status, run = self._run(lambda: update.run_installer(Path("s.exe"), Path("t"), Path("l.log")),
-                                returncode=5)
+        with mock.patch.object(update, "run_setup", return_value=5) as run:
+            status = update.run_installer(Path("s.exe"), Path("t"), Path("l.log"))
         self.assertEqual(status, 5)
         command = run.call_args.args[0]
         self.assertEqual(command[0], "s.exe")
         for switch in ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCLOSEAPPLICATIONS",
                        "/DIR=t", "/LOG=l.log"):
             self.assertIn(switch, command)
-        self.assertEqual(run.call_args.kwargs["timeout"], update.INSTALL_SECONDS)
-        self.assertFalse(run.call_args.kwargs["check"])
+
+    def test_a_setup_that_does_not_end_is_stopped_with_what_it_started(self):
+        """Setup starts a second process for its work, which goes on when
+        only Setup is stopped."""
+        process = mock.Mock(pid=4321)
+        process.wait.side_effect = [subprocess.TimeoutExpired(["s.exe"], 5), 1]
+        with mock.patch.object(update.subprocess, "Popen", return_value=process), \
+                mock.patch.object(update.subprocess, "run") as run, \
+                self.assertRaises(subprocess.TimeoutExpired):
+            update.run_setup(["s.exe"], timeout=5)
+        self.assertEqual(process.wait.call_args_list[0].args, (5,))
+        self.assertEqual(run.call_args.args[0], ["taskkill", "/F", "/T", "/PID", "4321"])
+        # and one that ends gives its status
+        process.wait.side_effect = None
+        process.wait.return_value = 3
+        with mock.patch.object(update.subprocess, "Popen", return_value=process) as popen:
+            self.assertEqual(update.run_setup(["s.exe"]), 3)
+        self.assertEqual(popen.call_args.args[0], ["s.exe"])
+        self.assertEqual(process.wait.call_args.args, (update.INSTALL_SECONDS,))
 
     def test_the_installed_app_is_asked_for_its_own_check(self):
         exe = Path("work") / "app" / "esolog-gui.exe"
