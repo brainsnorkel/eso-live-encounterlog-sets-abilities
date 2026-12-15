@@ -2724,9 +2724,19 @@ class ESOLogAnalyzer(ListenerMixin):
         A fight is open from its BEGIN_COMBAT until it is finalized. Combat
         events and casts between fights set in_combat too, so that flag
         alone would list a fight that ended a second time, or the group
-        buffing up before a pull. For the same reason a fight already under
-        way as logging began, with no BEGIN_COMBAT, is not listed here: it
-        is at its END_COMBAT, and lost if the log stops before that."""
+        buffing up before a pull.
+
+        A fight already under way as logging begins has its BEGIN_COMBAT
+        too: the game writes it among the session's first lines, after the
+        roster's UNIT_ADDED and before PLAYER_INFO, 3 to 6 ms in (issue
+        #475). None of the 253 sessions of the 17 raw logs of September 2025
+        to December 2026, nor of the 438 split logs (copies of sessions,
+        some no longer in a raw log), has an END_COMBAT before its first
+        BEGIN_COMBAT, and 8 sessions begin in a fight that way. One of them,
+        cut before its END_COMBAT, is listed with the figures it has at that
+        line. So hits with no BEGIN_COMBAT behind them (located is None) are
+        no fight to list here: none of the raw logs' 24 sessions with no
+        combat line has a hit between the group and an enemy."""
         enc = self.current_encounter
         if not self._fighting or enc is None or enc.finalized or enc.located is None:
             return

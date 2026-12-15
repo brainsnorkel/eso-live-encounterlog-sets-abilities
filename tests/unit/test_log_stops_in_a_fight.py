@@ -26,6 +26,7 @@ from tests.unit.test_hits_before_line import (
     _player,
     boss,
     boss_fight,
+    builds,
     died_xp,
     fight,
     group_damage,
@@ -192,6 +193,36 @@ class TestACrash(unittest.TestCase):
         base = locator.session_offset
         self.assertTrue(data[base + locator.end_offset:].startswith(last.encode()))
         self.assertLess(base + locator.end_offset, fights[1].locator.session_offset)
+
+
+# A session begun in a fight (issue #475): the game writes BEGIN_COMBAT
+# after the roster's UNIT_ADDED lines and before PLAYER_INFO, a few
+# milliseconds in, as in the 8 sessions of the maintainer's logs that do;
+# the boss is already hurt
+BEGUN_IN_A_FIGHT = [*BASE[:9], '3001,BEGIN_COMBAT', *builds(3002, 1, 2, 3), *BASE[9:],
+                    hit(3500, 2, 100000, boss(500000)), hit(9000, 3, 100000, boss(400000))]
+
+
+class TestASessionBegunInAFight(unittest.TestCase):
+
+    def test_logging_stopped_in_it(self):
+        engine = Engine(base=BEGUN_IN_A_FIGHT).feed(['9500,END_LOG'])
+        (entry,) = engine.fights
+        self.assertEqual((outcome(entry), entry.duration_s, group_damage(entry)),
+                         ('Logging stopped 40%', 6.499, 200000))
+
+    def test_a_replay_of_a_log_cut_short_in_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'Encounter.log'
+            path.write_bytes(('\n'.join(BEGUN_IN_A_FIGHT) + '\n').encode())
+            analyzer = ESOLogAnalyzer()
+            analyzer.fight_history = FightHistory()
+            _shown, fights = replay_log(analyzer, path)
+        self.assertEqual([outcome(entry) for entry in fights], ['Logging stopped 40%'])
+
+    def test_it_ended(self):
+        engine = Engine(base=BEGUN_IN_A_FIGHT).feed(['9500,END_COMBAT'])
+        self.assertEqual([outcome(entry) for entry in engine.fights], ['Left 40%'])
 
 
 class TestNotListed(unittest.TestCase):
