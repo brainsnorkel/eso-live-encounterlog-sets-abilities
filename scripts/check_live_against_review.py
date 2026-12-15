@@ -68,7 +68,8 @@ def one_log(log: str, limit: int, way: str, seed: int, piece: int) -> dict:
     import review_load
     from esolog_tail import LogFileMonitor
 
-    data = pathlib.Path(log).read_bytes()[:limit]
+    with _replay_compare().open_log(pathlib.Path(log)) as stream:  # a zipped split too
+        data = stream.read(limit)
     data = data[:data.rfind(b"\n") + 1]
     rng = random.Random(f"{seed} {pathlib.Path(log).name}")
     with tempfile.TemporaryDirectory(prefix="live-") as folder:
@@ -130,6 +131,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.logs_named:
             parts = [compare.LogPart(pathlib.Path(name)) for name in args.logs_named]
+            missing = [str(part.path) for part in parts if not part.path.is_file()]
+            if missing:
+                raise compare.CannotCompare("no such log: " + ", ".join(missing))
         elif args.set:
             folder = compare.logs_folder(args.logs)
             parts = compare.folder_logs(folder) if args.set == "full" else compare.read_manifest(compare.MANIFEST, folder)
@@ -138,7 +142,6 @@ def main(argv: list[str] | None = None) -> int:
     except compare.CannotCompare as problem:
         print(f"check_live_against_review: {problem}", file=sys.stderr)
         return 2
-    parts = [part for part in parts if part.path.suffix == ".log"]
     with ProcessPoolExecutor(max_workers=args.jobs, max_tasks_per_child=1) as pool:
         waiting = [pool.submit(one_log, str(part.path), part.read, way, args.seed, args.piece)
                    for part in sorted(parts, key=lambda part: -part.read) for way in ("tail", "attach")]
@@ -149,7 +152,8 @@ def main(argv: list[str] | None = None) -> int:
         fields = collections.Counter()
         for result in of:
             fields.update(result["fields"])
-        bad = [result for result in of if result["fields"] or result["missing"] or result["added"]]
+        bad = [result for result in of
+               if result["fields"] or result["missing"] or result["added"] or not result["same_bytes"]]
         wrong += len(bad)
         print(f"{way}: {len(of)} logs, {sum(result['fights'] for result in of):,} fights reviewed, "
               f"{sum(result['got'] for result in of):,} live, {sum(result['differ'] for result in of)} differ; "

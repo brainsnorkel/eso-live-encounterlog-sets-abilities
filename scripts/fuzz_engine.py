@@ -31,6 +31,7 @@ import io
 import os
 import pathlib
 import random
+import re
 import sys
 import tempfile
 import threading
@@ -42,6 +43,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 VALUES = ("", "-1", "0", "1", "99999999999999999999", "1e309", "nan", "inf", "x", "\x00", "[", "]", "[[[[", '"', "0x10",
           " 1 ", "１２", "²", "T", "F", "1/0", "0/0", "1/-1", "-5/10", "/", "-", "4294967296", "-9223372036854775809", "*",
           "1.5", "None", "UNKNOWN", "a" * 3000)
+LINE_TYPE = re.compile(r"[A-Z][A-Z_]*")  # what a line type looks like; a name in its place is not printed
 KINDS = ("field", "field", "field", "fields", "value", "dropped", "twice", "swapped", "cut", "joined", "short", "long")
 
 
@@ -127,6 +129,11 @@ def one_pass(log: str, seed: int, number: int, every: int, slow_ms: float, tree:
 
         watch = Watch(stop)
 
+        def kind_of(line: str) -> str:
+            """The line's type, never a field that could be a name."""
+            event = line.split(",")[1] if line.count(",") else ""
+            return event if LINE_TYPE.fullmatch(event) else "no type"
+
         def feed(line: str, kind: str) -> None:
             nonlocal read
             read += 1
@@ -142,28 +149,33 @@ def one_pass(log: str, seed: int, number: int, every: int, slow_ms: float, tree:
                 watch.began = None
             except (Exception, Stopped) as problem:  # noqa: BLE001 - what it is, is the result
                 watch.began = None
-                event = line.split(",")[1] if line.count(",") else ""
-                raised[f"{_place(problem)} on {event if event.isupper() and event.isascii() else 'no type'}", kind] += 1
+                raised[f"{_place(problem)} on {kind_of(line)}", kind] += 1
             took = (time.perf_counter() - began) * 1000
             if took > slow_ms:
-                event = line.split(",")[1] if line.count(",") else ""
-                slow.append((round(took), event if event.isupper() and event.isascii() else "no type", kind))
+                slow.append((round(took), kind_of(line), kind))
 
-        with open(log, encoding="utf-8", errors="ignore") as stream:
-            for line in stream:
-                if rng.randrange(every):
-                    feed(line, "undamaged")
-                    continue
-                kind, lines = damage(rng, line.rstrip("\r\n"), next(stream, "").rstrip("\r\n"), first)
-                kinds[kind] += 1
-                for wrong in lines:
-                    feed(wrong, kind)
         try:
+            with open(log, encoding="utf-8", errors="ignore") as stream:
+                for line in stream:
+                    if rng.randrange(every):
+                        feed(line, "undamaged")
+                        continue
+                    kind, lines = damage(rng, line.rstrip("\r\n"), next(stream, "").rstrip("\r\n"), first)
+                    kinds[kind] += 1
+                    for wrong in lines:
+                        feed(wrong, kind)
             watch.began = time.perf_counter()
-            analyzer.finish()
-        except (Exception, Stopped) as problem:  # noqa: BLE001
-            raised[f"{_place(problem)} at the log's end", "end"] += 1
-        watch.close()
+            try:
+                analyzer.finish()
+            except Exception as problem:  # noqa: BLE001
+                raised[f"{_place(problem)} at the log's end", "end"] += 1
+            watch.began = None
+        except Stopped as problem:
+            # Raised a moment late, as a line or the log's end had just
+            # finished: it is that line's, and it ends the pass
+            raised[f"{_place(problem)} between two lines", "late"] += 1
+        finally:
+            watch.close()
         fights = len(analyzer.fight_history.fights)
     return {"read": read, "damaged": sum(kinds.values()), "kinds": kinds, "raised": raised, "slow": slow, "fights": fights}
 
@@ -194,16 +206,22 @@ def main(argv: list[str] | None = None) -> int:
                                     args.every, args.slow, str(args.tree.resolve()),
                                     1 if args.keep_times else 0, args.stop) for i in range(max(1, args.jobs))]
             number += len(round_of)
-            before = total["damaged"]
+            before = total["read"]
             for done in round_of:
-                found = done.result()
+                try:
+                    found = done.result()
+                except Exception as problem:  # noqa: BLE001 - one pass must not end the run
+                    raised[f"the pass ended: {type(problem).__name__}", "pass"] += 1
+                    continue
                 for name in ("read", "damaged", "fights"):
                     total[name] += found[name]
                 raised.update(found["raised"])
                 kinds.update(found["kinds"])
                 slow += found["slow"]
-            if total["damaged"] == before:
+            if total["read"] == before:
                 break  # logs of no lines
+    if total["damaged"] < args.damaged:
+        print(f"fewer damaged lines than the {args.damaged:,} asked for: the logs ran out")
     print(f"{total['damaged']:,} damaged lines among {total['read']:,} read, in {number} passes over {len(args.logs)} logs; "
           f"{total['fights']:,} fights listed; seed {args.seed}; {time.monotonic() - began:.0f} s")
     print("damage: " + ", ".join(f"{kind} {count:,}" for kind, count in kinds.most_common()))

@@ -24,6 +24,7 @@ work, whatever else runs. The logs are only read. Windows only.
 """
 import argparse
 import ctypes
+import glob
 import itertools
 import json
 import os
@@ -75,8 +76,7 @@ def feed(logs: list[pathlib.Path], target: pathlib.Path, rate: int, done: thread
             for log in logs:
                 with open(log, "rb") as source:
                     while piece := source.readlines(rate // 10):
-                        piece[0] = moved_on(piece[0], turn)
-                        data = b"".join(piece)
+                        data = b"".join(moved_on(line, turn) for line in piece)
                         out.write(data)
                         sent += len(data)
                         written[0] = sent
@@ -91,6 +91,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rate", type=int, default=400, metavar="KB", help="KB a second (default 400)")
     parser.add_argument("--every", type=float, default=60, metavar="S", help="seconds between two lines (default 60)")
     args = parser.parse_args(argv)
+    # A shell that does not expand a pattern (PowerShell, cmd) hands it over as it is
+    args.logs = [pathlib.Path(name) for given in args.logs
+                 for name in (sorted(glob.glob(str(given))) if glob.has_magic(str(given)) else [str(given)])]
+    missing = [str(log) for log in args.logs if not log.is_file()]
+    if missing or not args.logs:
+        print("long_run: no such log: " + (", ".join(missing) or "none named"), file=sys.stderr)
+        return 2
     if sys.platform != "win32":
         print("long_run: the figures are Windows' own", file=sys.stderr)
         return 2
@@ -147,6 +154,7 @@ def main(argv: list[str] | None = None) -> int:
         end.timeout.connect(app.quit)
         end.start(int(args.minutes * 60_000))
         feeder.start()
+        late[:] = [0.0, time.perf_counter(), 0.0, time.thread_time()]  # not the window's making
         app.exec()
         done.set()
         feeder.join(10)

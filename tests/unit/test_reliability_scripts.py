@@ -88,6 +88,19 @@ class TestFuzzEngine:
         assert found["fights"] == 2  # and the lines before it were read
 
 
+    def test_a_name_in_a_lines_type_is_never_printed(self, monkeypatch, tmp_path):
+        from eso_log_parser import ESOLogParser
+
+        def fail(_self, _line):
+            raise ValueError("no")
+
+        monkeypatch.setattr(ESOLogParser, "parse_line", fail)
+        log = tmp_path / "a.log"
+        log.write_text('1000,"@ABC",1\n1000,BEGIN_LOG,1\n', encoding="utf-8")
+        found = fuzz_engine.one_pass(str(log), 7, 0, 1_000_000, 1e9, str(ROOT / "src"))
+        assert sorted(place.rsplit(" on ", 1)[1] for place, _kind in found["raised"]) == ["BEGIN_LOG", "no type"]
+
+
 class TestLiveAgainstReview:
     @pytest.mark.parametrize("way", ["tail", "attach"])
     def test_the_golden_log_is_the_same_both_ways(self, way):
@@ -105,6 +118,48 @@ class TestLiveAgainstReview:
         found = live_against_review.one_log(str(GOLDEN), 1 << 30, "tail", 390, 300)
         assert found["differ"] == 1
         assert found["missing"] == 1
+
+
+    def test_a_zipped_split_is_read(self, tmp_path):
+        import zipfile
+        path = tmp_path / "a.log.zip"
+        with zipfile.ZipFile(path, "w") as out:
+            out.write(GOLDEN, "a.log")
+        found = live_against_review.one_log(str(path), 1 << 30, "tail", 390, 300)
+        assert found["fights"] == found["got"] == 2 and found["same_bytes"]
+
+    def test_splits_of_other_bytes_fail_the_run(self, monkeypatch):
+        monkeypatch.setattr(live_against_review, "ProcessPoolExecutor", _InProcess)
+        monkeypatch.setattr(live_against_review, "one_log", lambda *_args: {
+            "log": "a.log", "way": _args[2], "fights": 2, "got": 2, "differ": 0, "fields": {}, "polls": 3,
+            "splits": 1, "lines": 34, "same_bytes": False, "split_lines": 34, "missing": 0, "added": 0})
+        with contextlib.redirect_stdout(io.StringIO()):
+            assert live_against_review.main([str(GOLDEN)]) == 1
+
+    def test_a_log_that_is_not_there_is_said(self, tmp_path):
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            assert live_against_review.main([str(tmp_path / "none.log")]) == 2
+        assert "no such log" in said.getvalue()
+
+
+class _InProcess:
+    """A ProcessPoolExecutor that runs each call here, for the report's tests."""
+
+    def __init__(self, **_options):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        return False
+
+    def submit(self, function, *args):
+        from concurrent.futures import Future
+        future = Future()
+        future.set_result(function(*args))
+        return future
 
 
 class TestFaultTable:
@@ -139,6 +194,28 @@ class TestLongRun:
         assert long_run.moved_on(line, 0) == line
         assert long_run.moved_on(line, 2) == b'1000,BEGIN_LOG,1773009685851,15,"NA Megaserver"\r\n'
         assert long_run.moved_on(b"1000,END_LOG\r\n", 2) == b"1000,END_LOG\r\n"
+
+    def test_every_session_of_a_log_played_again_is_moved_on(self, tmp_path):
+        two = tmp_path / "two.log"
+        two.write_bytes(GOLDEN.read_bytes() * 2)
+        target, done, written = tmp_path / "Encounter.log", threading.Event(), [0]
+        feeder = threading.Thread(target=long_run.feed, args=([two], target, 50_000, done, written), daemon=True)
+        feeder.start()
+        end = time.monotonic() + 20
+        while written[0] < 2 * two.stat().st_size + 10 and time.monotonic() < end:
+            time.sleep(0.01)
+        done.set()
+        feeder.join(10)
+        starts = [line.split(b",")[2] for line in target.read_bytes().splitlines() if b",BEGIN_LOG," in line]
+        assert len(starts) >= 3
+        assert starts[2] != starts[0] and starts[3] != starts[1]
+
+    def test_a_log_that_is_not_there_is_refused(self, tmp_path):
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            assert long_run.main([str(tmp_path / "none.log")]) == 2
+            assert long_run.main([str(tmp_path / "*.log")]) == 2
+        assert "no such log" in said.getvalue()
 
     def test_the_logs_are_fed_whole_and_then_again(self, tmp_path):
         target, done, written = tmp_path / "Encounter.log", threading.Event(), [0]
