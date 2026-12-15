@@ -59,7 +59,8 @@ got a scroll bar from it at 100% text in windows of 1080x720 (the default),
 1357x907, 900x720 and 1080x650, nor at 110% in the default one. At 125%
 there 95 duo pages did, by 5 to 53 pixels: the two rows leave less than the
 names and the totals need. At 150% 6 did, and 1 at 1357x907. They are kept
-there: a summary that went away with a larger text would look like a fault.
+there: a summary that went away with a larger text would look like a fault
+(the maintainer's decision, 2026-12-15).
 
 With larger text a third of the pane's width left names one word a line, so
 under SIDE_BY_SIDE_CHARS the lists are under each other.
