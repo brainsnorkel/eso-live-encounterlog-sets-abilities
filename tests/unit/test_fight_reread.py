@@ -733,7 +733,9 @@ def test_columns_are_read_only(fight):
         one.t[0] = 0
     assert one.x.readonly and isinstance(states.tracks, tuple)
     assert states.nbytes() == states.state_count * sum(array(code).itemsize
-                                                       for _name, code in fr.STATE_COLUMNS)
+                                                       for _name, code in fr.STATE_COLUMNS) \
+        + len(states.hits) * sum(array(code).itemsize for _name, code in fr.HIT_COLUMNS)
+    assert states.hits.column("t").readonly
 
 
 def test_moment(fight):
@@ -1047,3 +1049,127 @@ def test_a_unit_added_after_end_combat_is_not_the_rows(tmp_path):
     new = [track for track in states.tracks if track.unit is None and track.ids == ("88",)]
     assert len(old) == 1 and max(old[0].t) < END
     assert len(new) == 1 and list(new[0].t) == [END + 700]
+
+
+# ------------------------------------------------------------- the hits --
+
+def event(t, result, amount, source, target, ability=39012, cast=None, overflow=0,
+          damage_type="FIRE"):
+    """A COMBAT_EVENT with its amount, ability and cast set."""
+    return (f"{t},COMBAT_EVENT,{result},{damage_type},1,{amount},{overflow},"
+            f"{t if cast is None else cast},{ability},{source},{target}")
+
+
+def row_of(locator, key):
+    return next(index for index, unit in enumerate(locator.units) if unit.key == key)
+
+
+def test_the_hits_and_heals_on_players_are_kept(tmp_path):
+    """Every recap result whose target is a player is kept beside the
+    states (issue #446), in file order for each player: a target of * is
+    the source, a hit before BEGIN_COMBAT in the lead-in is kept, and a
+    hit on an enemy, or a result the recap does not keep, is not."""
+    lines = opening() + [
+        f'{START - 3000},ABILITY_INFO,111,"Slam","/esoui/art/icons/ability_slam.dds",F,T',
+        event(START - 2000, "DAMAGE", 700, foe(70, BOSS_HP), st(1, hp="29300/30000")),
+        f"{START},BEGIN_COMBAT",
+        event(START + 100, "DAMAGE", 5000, st(2), foe(70, 995000)),          # on the boss
+        event(START + 200, "CRITICAL_DAMAGE", 4000, foe(70, 995000),
+              st(1, hp="25300/30000"), ability=111, cast=9),
+        event(START + 300, "HEAL", 1500, st(2), st(1, hp="26800/30000"), ability=222,
+              overflow=50, damage_type="GENERIC"),
+        event(START + 400, "HOT_TICK", 900, st(1, hp="27700/30000"), "*", ability=333,
+              damage_type="GENERIC"),                                        # on oneself
+        event(START + 500, "DAMAGE_SHIELDED", 2000, foe(70, 995000),
+              st(2, hp="30000/30000", shield=1000), ability=444, cast=12),
+        event(START + 500, "DAMAGE", 1000, foe(70, 995000), st(2, hp="29000/30000"),
+              ability=111, cast=12),
+        event(START + 600, "DODGED", 0, foe(70, 995000), st(2, hp="29000/30000"), ability=555),
+        event(START + 700, "POWER_ENERGIZE", 300, st(1), "*", ability=666),  # no recap result
+        # A line torn after its source, with no target field: no hit, as
+        # the engine's recap takes none
+        f"{START + 800},COMBAT_EVENT,DAMAGE,FIRE,1,900,0,{START + 800},888,{st(1)}",
+        f"{END},END_COMBAT",
+        event(END + 500, "DAMAGE", 600, foe(70, 995000), st(1, hp="26200/30000"),
+              ability=777)]                                                  # in the tail
+    _log, path, fights = split_of(tmp_path, lines)
+    loc = fights[0].locator
+    hits = read(loc, path).hits
+    one, two = row_of(loc, "1"), row_of(loc, "2")
+    assert len(hits) == 8
+    assert hits.events(one, 0, END) == [
+        (START - 2000, "DAMAGE", "700", "0", str(START - 2000), "39012", "70", "29300/30000",
+         "FIRE", False),
+        (START + 200, "CRITICAL_DAMAGE", "4000", "0", "9", "111", "70", "25300/30000", "FIRE",
+         False),
+        (START + 300, "HEAL", "1500", "50", str(START + 300), "222", "2", "26800/30000",
+         "GENERIC", False),
+        (START + 400, "HOT_TICK", "900", "0", str(START + 400), "333", "1", "27700/30000",
+         "GENERIC", False)]
+    assert [e[1] for e in hits.events(two, 0, END)] == ["DAMAGE_SHIELDED", "DAMAGE", "DODGED"]
+    # A span's both ends are in; a player nothing hit has none
+    assert [e[0] for e in hits.events(one, START + 200, START + 300)] == [START + 200, START + 300]
+    assert hits.events(row_of(loc, "3"), 0, END) == []
+    # Who did it: a player's row, the boss's row
+    source_row = hits.column("source_row")
+    assert [source_row[k] for k in hits.span(one, START, END)] == [row_of(loc, "70"), two, one]
+    # Which part of the range each line is in
+    part = hits.column("part")
+    assert [part[k] for k in hits.span(one, 0, END)] == [fr.LEAD, fr.FIGHT, fr.FIGHT, fr.FIGHT]
+    # The engine names every ability that hit or healed a player, from the
+    # lead-in on, as its own tables do: the log's name, else 'Ability <id>';
+    # one met first in the tail is added as it comes, the entry built
+    names = fights[0].hit_abilities
+    assert set(names) == {"39012", "111", "222", "333", "444", "555", "777"}
+    assert [e[5] for e in hits.events(one, END, END + TAIL_MS)] == ["777"]
+    assert names["111"][0] == "Slam" and names["222"][0] == "Ability 222"
+
+
+def test_a_player_back_on_a_new_unit_id_is_one_player_hit(fight):
+    """A player who came back on a new unit id is one row, so the hits on
+    both ids are theirs (here the unit-0 hit on 1, and none on 3 or 33)."""
+    _log, _path, loc, states = fight
+    hits = states.hits
+    assert [e[:3] for e in hits.events(row_of(loc, "1"), 0, END + TAIL_MS)] == [
+        (START + 2500, "DAMAGE", "5000")]
+    source_row = hits.column("source_row")
+    assert [source_row[k] for k in hits.span(row_of(loc, "1"), 0, END)] == [-1]
+
+
+def test_a_players_hits_build_the_engines_death_recap(tmp_path):
+    """The rows death_recap.recap_rows builds from the hits re-read over a
+    death's window are the rows of the engine's own recap: the same
+    function, fed the same events (issue #446)."""
+    import death_recap
+    names = {"70": "Test Boss", "2": "@björk", "1": "@tëster"}
+    lines = opening() + [
+        f"{START},BEGIN_COMBAT",
+        event(START + 1000, "DAMAGE", 9000, foe(70, 995000), st(2, hp="21000/30000"),
+              ability=111),
+        event(START + 1500, "HEAL", 3000, st(1), st(2, hp="24000/30000"), ability=222,
+              overflow=0, damage_type="GENERIC"),
+        event(START + 1800, "HEAL", 0, st(1), st(2, hp="24000/30000"), ability=222,
+              overflow=800, damage_type="GENERIC"),                          # pure overheal
+        event(START + 2000, "DAMAGE_SHIELDED", 4000, foe(70, 995000),
+              st(2, hp="24000/30000"), ability=444, cast=77),
+        event(START + 2001, "DAMAGE", 20000, foe(70, 995000), st(2, hp="4000/30000"),
+              ability=111, cast=77),
+        event(START + 2400, "DIED", 0, foe(70, 995000), st(2, hp="0/30000"), ability=111),
+        event(START + 2401, "DAMAGE", 4000, foe(70, 995000), st(2, hp="0/30000"),
+              ability=111, overflow=3000),
+        f"{END},END_COMBAT"]
+    _log, path, fights = split_of(tmp_path, lines)
+    entry = fights[0]
+    [recap] = entry.death_recaps
+    hits = read(entry.locator, path).hits
+    died = entry.locator.start_ms + recap["time_ms"]
+    events = hits.events(row_of(entry.locator, "2"), died - recap["window_ms"],
+                         died + death_recap.KILLING_BLOW_GRACE_MS)
+    mine = death_recap.recap_rows(events, died, lambda uid: names.get(uid, ""),
+                                  lambda _id: ("", ""))
+    fields = ("offset_ms", "kind", "result", "source", "ability_id", "amount", "overflow",
+              "absorbed", "health", "max_health", "damage_type")
+    assert [tuple(row[f] for f in fields) for row in mine] == [
+        tuple(row[f] for f in fields) for row in recap["events"]]
+    assert [row["kind"] for row in mine] == ["damage", "heal", "damage", "damage"]
+    assert mine[2]["absorbed"] == 4000

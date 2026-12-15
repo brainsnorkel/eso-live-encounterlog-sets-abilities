@@ -317,6 +317,7 @@ TOPICS = [
     ]),
     ("Releases: every tag a beta, and a beta made Stable", [
         "scripts/release.py",
+        "scripts/release.py:follow",
         "scripts/changelog_check.py",
         "scripts/release_guard.py",
         "scripts/promote_release.py",

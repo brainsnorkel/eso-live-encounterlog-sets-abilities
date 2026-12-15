@@ -68,6 +68,10 @@ def _stand_in():
         fight_step_requested = Signal(int)
         fight_choices_wanted = Signal()
         fight_picked = Signal(object)
+        carry_on_requested = Signal()
+        read_ahead_wanted = Signal()
+        instance_moment_requested = Signal(object, int)
+        hidden = Signal()
 
         def __init__(self, parent=None):
             super().__init__(parent)
@@ -79,9 +83,17 @@ def _stand_in():
             self.colorblind = None
             self.steps = (False, False)  # set_steps' last word (#452)
             self.choices = None          # set_fight_choices' last groups
+            self.instance = []           # set_instance's last fights
+            self.unit = None             # the unit the last open selected
 
         def set_steps(self, previous, following):
             self.steps = (bool(previous), bool(following))
+
+        def set_instance(self, fights):
+            self.instance = list(fights)
+
+        def selected(self):
+            return self.unit
 
         def set_fight_choices(self, groups):
             self.choices = groups
@@ -111,6 +123,7 @@ def _stand_in():
 
         def open(self, entry, t_ms, unit_key, dark, names, listed=True):
             self._entry, self._wanted = entry, entry.locator
+            self.unit = unit_key
             if not self.has_states_for(entry.locator):
                 self._states, self.note = None, READING
             self.set_listed(listed)
@@ -181,6 +194,11 @@ def _recording(base):
             self.icon_sizes_given = []  # Show's Player icon size (#465)
             self.steps_given = []       # (before, after) of each set_steps (#452)
             self.choices_given = []     # the picker's groups, each time
+            self.instances_given = []   # the instance strip's fights, each time
+
+        def set_instance(self, fights):
+            self.instances_given.append(list(fights))
+            return super().set_instance(fights)
 
         def set_steps(self, previous, following):
             self.steps_given.append((bool(previous), bool(following)))
@@ -810,6 +828,130 @@ class WiringTests:
         self._replay(win, [self._fight(), self._fight(), self._fight()])
         self.assertIsNot(window.entry, entry)  # the replayed copy
         self.assertEqual(window.steps_given[before:], [(False, True)])
+
+    def test_play_on_opens_the_next_fight_at_its_start(self):
+        """Play on into the next fight: the fight after the window's opened
+        at its start, the unit selected kept; nothing at the list's end."""
+        first, second = self._fight(), self._fight()
+        win = self._window(first, second)
+        win.show_moment(first, first.locator.start_ms + 5000, "2")
+        window = win._positions_window
+        window.carry_on_requested.emit()
+        self.assertEqual(window.opened[-1], (second, second.locator.start_ms, "2"))
+        steps = len(window.steps_given)
+        window.carry_on_requested.emit()
+        self.assertEqual(len(window.opened), 2)
+        self.assertEqual(len(window.steps_given), steps + 1)  # ▶ set again
+
+    def test_a_unit_is_not_carried_into_another_logging_session(self):
+        """Unit ids start again at each BEGIN_LOG: into a fight of another
+        session, by Play on or by the strip, nobody stays selected."""
+        first, second = self._fight(), self._fight()
+        second.locator = second.locator._replace(
+            session_epoch_ms=second.locator.session_epoch_ms + 3_600_000)
+        win = self._window(first, second)
+        win.show_moment(first, first.locator.start_ms, "2")
+        window = win._positions_window
+        window.carry_on_requested.emit()
+        self.assertEqual(window.opened[-1], (second, second.locator.start_ms, None))
+        win.show_moment(first, first.locator.start_ms, "2")
+        window.instance_moment_requested.emit(second, 3000)
+        self.assertEqual(window.opened[-1], (second, second.locator.start_ms + 3000, None))
+
+    def test_the_next_fight_is_read_ahead_and_handed_over(self):
+        """The window asks for the next fight's lines before its fight ends:
+        they are read on the runner and held, not handed to the window,
+        which waits for no such read; the open of that fight takes them,
+        with no read of its own. Never over a read the window waits for."""
+        from fight_reread import RereadEvent
+        first, second = self._fight(), self._fight()
+        # Another fight's lines: a locator the window holds no states for
+        second.locator = second.locator._replace(start_ms=second.locator.start_ms + 1)
+        win = self._window(first, second)
+        win.show_moment(first, first.locator.start_ms, None)
+        window = win._positions_window
+        self.assertTrue(self._loaded(window, first.locator))
+        states = window._states
+        asked = []
+        win._reread.request = lambda locator, places, notify: asked.append(locator)
+        win._reread_pending = second.locator  # a read the window waits for
+        window.read_ahead_wanted.emit()
+        self.assertEqual(asked, [])
+        win._reread_pending = None
+        window.read_ahead_wanted.emit()
+        self.assertEqual(len(asked), 1)
+        self.assertIs(asked[0], second.locator)
+        window.read_ahead_wanted.emit()  # asked already
+        self.assertEqual(len(asked), 1)
+        answers = len(window.answers)
+        win._on_reread_event(RereadEvent("loaded", second.locator, states))
+        self.assertEqual(len(window.answers), answers)
+        window.fight_step_requested.emit(1)
+        self.assertIs(window.opened[-1][0], second)
+        self.assertEqual(len(asked), 1)
+        self.assertEqual(window.answers[-1], ("loaded", second.locator))
+        self.assertIsNone(win._ahead_states)
+
+    def test_a_read_ahead_is_let_go_when_the_window_hides_or_the_list_changes(self):
+        from fight_reread import RereadEvent
+        first, second = self._fight(), self._fight()
+        second.locator = second.locator._replace(start_ms=second.locator.start_ms + 1)
+        win = self._window(first, second)
+        win.show_moment(first, first.locator.start_ms, None)
+        window = win._positions_window
+        self.assertTrue(self._loaded(window, first.locator))
+        states = window._states
+        win._reread.request = lambda locator, places, notify: None
+        for let_go in (window.hidden.emit,
+                       lambda: win._on_review_loaded("reviewed.log", [self._fight()])):
+            window.read_ahead_wanted.emit()
+            win._on_reread_event(RereadEvent("loaded", second.locator, states))
+            self.assertIsNotNone(win._ahead_states)
+            let_go()
+            self.assertIsNone(win._ahead_locator)
+            self.assertIsNone(win._ahead_states)
+
+    def test_a_read_ahead_still_running_becomes_the_read_waited_for(self):
+        """The next fight opened while its read ahead runs: no second read;
+        the read's answer goes to the window."""
+        from fight_reread import RereadEvent
+        first, second = self._fight(), self._fight()
+        second.locator = second.locator._replace(start_ms=second.locator.start_ms + 1)
+        win = self._window(first, second)
+        win.show_moment(first, first.locator.start_ms, None)
+        window = win._positions_window
+        self.assertTrue(self._loaded(window, first.locator))
+        states = window._states
+        asked = []
+        win._reread.request = lambda locator, places, notify: asked.append(locator)
+        window.read_ahead_wanted.emit()
+        window.fight_step_requested.emit(1)
+        self.assertEqual(len(asked), 1)
+        self.assertIs(win._reread_pending, second.locator)
+        win._on_reread_event(RereadEvent("loaded", second.locator, states))
+        self.assertEqual(window.answers[-1], ("loaded", second.locator))
+        self.assertIsNone(win._reread_pending)
+
+    def test_the_window_is_given_its_instance(self):
+        """With the steps, the window is told its fight's instance: its
+        fights in order, each with its line, length, replay and whether it
+        is a boss fight; a click on another fight's place opens it there,
+        the unit selected kept."""
+        first, second, other = self._fight(), self._fight(), self._fight()
+        other.zone_id, other.zone_name = "999", "Elsewhere"
+        second.group_boss_dps = 0
+        win = self._window(first, second, other)
+        win.show_moment(first, first.locator.start_ms, None)
+        window = win._positions_window
+        fights = window.instances_given[-1]
+        self.assertEqual([fight[0] for fight in fights], [first, second])
+        self.assertEqual(fights[0][2], int(first.duration_s * 1000))
+        self.assertEqual([fight[3] for fight in fights], [True, True])
+        self.assertEqual(fights[1][4], False)
+        window.instance_moment_requested.emit(second, 3000)
+        self.assertEqual(window.opened[-1], (second, second.locator.start_ms + 3000, None))
+        win._on_review_loaded("reviewed.log", [self._fight()])
+        self.assertEqual(window.instances_given[-1], [])
 
     def test_the_picker_offers_the_list_by_instance(self):
         """As it opens, the picker is given the list's fights by instance,
