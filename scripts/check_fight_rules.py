@@ -156,13 +156,12 @@ def death_time(fight):
 
 @rule("a spell of an effect ends after it starts and is in the fight")
 def intervals(fight):
-    found = [(item["intervals"], "tracked") for item in fight["tracked"]]
-    if fight["buff_timeline"]:
-        found += [(spans, "timeline") for spans in fight["buff_timeline"]["effects"].values()]
-    for spans, where in found:
-        for span in spans:
+    """The timeline's rows are the tracked effects' (issue #423), so their
+    spans are the only ones to check."""
+    for item in fight["tracked"]:
+        for span in item["intervals"]:
             if not 0 <= span["start_ms"] <= span["end_ms"] <= _fight_ms(fight) + 1:
-                yield f"{where}: {span['start_ms']} to {span['end_ms']} ms of {_fight_ms(fight):.0f} ms"
+                yield f"tracked: {span['start_ms']} to {span['end_ms']} ms of {_fight_ms(fight):.0f} ms"
 
 
 @rule("an uptime is the share of the fight its spells cover")
