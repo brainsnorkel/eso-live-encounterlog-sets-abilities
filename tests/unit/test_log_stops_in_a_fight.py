@@ -15,7 +15,7 @@ import pull_outcome
 from esolog_tail import ESOLogAnalyzer, FightHistory
 from review_load import replay_log
 from tests.unit.test_fighting_on import fight_events, heal, player_died, regen
-from tests.unit.test_fight_locator import digest
+from tests.unit.test_fight_locator import digest, line_at
 from tests.unit.test_hits_before_line import (
     BASE,
     BOSS_HITS,
@@ -111,10 +111,10 @@ class TestEndLog(unittest.TestCase):
 
 
     def test_logging_turned_off_and_on_within_a_fight(self):
-        """The new session opens mid-fight, with no BEGIN_COMBAT: its part
-        carries the pull on, and the first reads Cut."""
-        second = [f'5,BEGIN_LOG,{EPOCH + 60000},15,"NA Megaserver","en","eso.live.12.1"', *BASE[1:]]
-        engine = Engine().feed([*OPEN_BOSS, END_LOG, *second,
+        """The new session opens mid-fight, with its BEGIN_COMBAT among
+        its first lines (#475): its part carries the pull on, and the first
+        reads Cut."""
+        engine = Engine().feed([*OPEN_BOSS, END_LOG, *begun_in_a_fight(EPOCH + 60000),
                                 hit(5000, 2, 10000, boss(660000)),
                                 hit(8000, 2, 260000, boss(400000)), '9000,END_COMBAT'])
         self.assertEqual([outcome(entry) for entry in engine.fights], ['Cut 67%', 'Left 40%'])
@@ -195,21 +195,29 @@ class TestACrash(unittest.TestCase):
         self.assertLess(base + locator.end_offset, fights[1].locator.session_offset)
 
 
-# A session begun in a fight (issue #475): the game writes BEGIN_COMBAT
-# after the roster's UNIT_ADDED lines and before PLAYER_INFO, a few
-# milliseconds in, as in the 8 sessions of the maintainer's logs that do;
-# the boss is already hurt
-BEGUN_IN_A_FIGHT = [*BASE[:9], '3001,BEGIN_COMBAT', *builds(3002, 1, 2, 3), *BASE[9:],
-                    hit(3500, 2, 100000, boss(500000)), hit(9000, 3, 100000, boss(400000))]
+def begun_in_a_fight(epoch):
+    """The first lines of a session begun in a fight (issue #475), as in
+    the 9 sessions of the maintainer's logs that are: the roster's
+    UNIT_ADDED lines, BEGIN_COMBAT, the builds and the map, within a few
+    milliseconds of BEGIN_LOG."""
+    roster = [f"5,{line.split(',', 1)[1]}" for line in BASE[1:]]
+    return [f'5,BEGIN_LOG,{epoch},15,"NA Megaserver","en","eso.live.12.1"', *roster[:8],
+            '6,BEGIN_COMBAT', *builds(6, 1, 2, 3), *roster[8:],
+            '30,MAP_CHANGED,1500,"Dreadsail Reef","dreadsail/reef"']
+
+
+# The boss is already hurt
+BEGUN_IN_A_FIGHT = [*begun_in_a_fight(EPOCH),
+                    hit(600, 2, 100000, boss(500000)), hit(6000, 3, 100000, boss(400000))]
 
 
 class TestASessionBegunInAFight(unittest.TestCase):
 
     def test_logging_stopped_in_it(self):
-        engine = Engine(base=BEGUN_IN_A_FIGHT).feed(['9500,END_LOG'])
+        engine = Engine(base=BEGUN_IN_A_FIGHT).feed(['6500,END_LOG'])
         (entry,) = engine.fights
         self.assertEqual((outcome(entry), entry.duration_s, group_damage(entry)),
-                         ('Logging stopped 40%', 6.499, 200000))
+                         ('Logging stopped 40%', 6.494, 200000))
 
     def test_a_replay_of_a_log_cut_short_in_it(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -218,10 +226,16 @@ class TestASessionBegunInAFight(unittest.TestCase):
             analyzer = ESOLogAnalyzer()
             analyzer.fight_history = FightHistory()
             _shown, fights = replay_log(analyzer, path)
-        self.assertEqual([outcome(entry) for entry in fights], ['Logging stopped 40%'])
+            data = path.read_bytes()
+        (entry,) = fights
+        self.assertEqual(outcome(entry), 'Logging stopped 40%')
+        located = entry.locator
+        self.assertEqual((located.session_offset, located.session_epoch_ms), (0, EPOCH))
+        self.assertEqual(line_at(data, located.begin_offset), b'6,BEGIN_COMBAT')
+        self.assertTrue(line_at(data, located.end_offset).startswith(b'6000,COMBAT_EVENT'))
 
     def test_it_ended(self):
-        engine = Engine(base=BEGUN_IN_A_FIGHT).feed(['9500,END_COMBAT'])
+        engine = Engine(base=BEGUN_IN_A_FIGHT).feed(['6500,END_COMBAT'])
         self.assertEqual([outcome(entry) for entry in engine.fights], ['Left 40%'])
 
 
