@@ -40,6 +40,17 @@ banner_cost = _script("banner_cost")
 long_run = _script("long_run")
 
 
+def _run_alone(name: str, args: list[str]) -> tuple[int, str]:
+    """The script run in a process of its own: long_run runs Qt's event loop,
+    and after app.exec() returns Qt takes the application for closing, which
+    changes how every later window of this process behaves."""
+    import subprocess
+    done = subprocess.run([sys.executable, "-X", "utf8", str(ROOT / "scripts" / f"{name}.py"), *args],
+                          capture_output=True, text=True, encoding="utf-8", timeout=300, check=False,
+                          env=os.environ | {"QT_QPA_PLATFORM": "offscreen"})
+    return done.returncode, done.stdout + done.stderr
+
+
 def _said(call, *args) -> tuple[int, str]:
     out = io.StringIO()
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
@@ -51,7 +62,10 @@ class TestReplaySpeed:
     def test_a_review_lists_the_logs_fights_and_sizes_them(self):
         found = replay_speed.one_run(GOLDEN, "review", SRC, False, 0)
         assert found["fights"] == 2
-        assert found["wall"] > 0 and found["cpu"] > 0
+        # Windows' process clock moves in 15.6 ms steps, longer than this replay
+        assert found["wall"] > 0 and found["cpu"] >= 0
+        if sys.platform == "win32":
+            assert found["cycles"] > 0
         assert found["entry_median"] > 1000 and found["entry_max"] >= found["entry_median"]
 
     def test_an_attach_lists_the_session_and_writes_its_split(self):
@@ -166,10 +180,20 @@ class TestBannerCost:
         assert seconds > 0 and peak > 10
 
 
+@pytest.fixture(scope="class")
+def fed_run(tmp_path_factory):
+    """One profiled long_run on a growing log, shared by the tests that read
+    it: each run takes six seconds."""
+    out = tmp_path_factory.mktemp("long_run") / "run.prof"
+    code, said = _run_alone("long_run", [str(GOLDEN), "--minutes", "0.1", "--rate", "20", "--every", "2",
+                                        "--profile", str(out), "--profile-from", "1"])
+    return code, said, out
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="long_run measures with Windows' own counters")
 class TestLongRunBesideTheGame:
-    def test_the_minutes_cost_and_each_fights_are_given(self):
-        code, said = _said(long_run.main, [str(GOLDEN), "--minutes", "0.1", "--rate", "20", "--every", "2"])
+    def test_the_minutes_cost_and_each_fights_are_given(self, fed_run):
+        code, said, _ = fed_run
         assert code == 0
         lines = said.splitlines()
         assert "cpu s a min  MB written  UI ms a fight" in lines[0]
@@ -178,21 +202,19 @@ class TestLongRunBesideTheGame:
         assert float(rows[-1][10]) > 0  # processor seconds a minute
         assert any(float(row[12].replace(",", "")) > 0 for row in rows)  # the window's ms a fight
 
-    def test_rate_0_feeds_nothing_and_the_window_idles(self):
-        code, said = _said(long_run.main, [str(GOLDEN), "--minutes", "0.05", "--rate", "0", "--every", "1"])
-        assert code == 0
-        rows = [line.split() for line in said.splitlines()[1:] if line.strip()[:1].isdigit()]
-        assert rows
-        assert all(float(row[1].replace(",", "")) == 0 for row in rows)  # MB fed
-        assert all(int(row[2].replace(",", "")) == 0 for row in rows)  # fights listed
-
-    def test_profile_is_written_from_the_fight_count_given(self, tmp_path):
+    def test_profile_is_written_from_the_fight_count_given(self, fed_run):
         import pstats
-        out = tmp_path / "run.prof"
-        code, said = _said(long_run.main, [str(GOLDEN), "--minutes", "0.1", "--rate", "20", "--every", "2",
-                                           "--profile", str(out), "--profile-from", "1"])
+        code, said, out = fed_run
         assert code == 0
         assert "profiling from" in said
         assert int(said.split("profiling from", 1)[1].split()[0]) >= 1
         names = {name for _file, _line, name in pstats.Stats(str(out)).stats}
         assert "sample" in names  # the window's thread, not only the feeder's
+
+    def test_rate_0_feeds_nothing_and_the_window_idles(self):
+        code, said = _run_alone("long_run", [str(GOLDEN), "--minutes", "0.03", "--rate", "0", "--every", "1"])
+        assert code == 0
+        rows = [line.split() for line in said.splitlines()[1:] if line.strip()[:1].isdigit()]
+        assert rows
+        assert all(float(row[1].replace(",", "")) == 0 for row in rows)  # MB fed
+        assert all(int(row[2].replace(",", "")) == 0 for row in rows)  # fights listed
