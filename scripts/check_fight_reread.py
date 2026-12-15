@@ -128,7 +128,18 @@ def oracle_range(lines, loc, lead_ms, tail_ms):
     for i in range(start + 1, i_begin):
         if i in special and special[i][0] == b"ZONE_CHANGED":
             start = i
+    # A fight the log stopped in ends at its END_LOG line, or at the last
+    # line of a log cut short (issue #460)
+    stopped = None
     if loc.end_offset is not None:
+        i = bisect_left(offsets, base + loc.end_offset)
+        if i < len(offsets) and offsets[i] == base + loc.end_offset and times[i] == loc.end_ms:
+            kind = special.get(i, (b"", b""))[0]
+            if kind == b"END_LOG" or (i == len(offsets) - 1 and kind != b"END_COMBAT"):
+                stopped = i
+    if stopped is not None:
+        i_end = stopped
+    elif loc.end_offset is not None:
         i_end = line_at(base + loc.end_offset, b"END_COMBAT", b"%d,END_COMBAT" % loc.end_ms)
     else:
         i_end = next((i for i in range(i_begin + 1, len(times)) if special.get(i, (b"", b""))[1]
@@ -139,7 +150,9 @@ def oracle_range(lines, loc, lead_ms, tail_ms):
         if i in special and special[i][0] in (b"ZONE_CHANGED", b"BEGIN_LOG", b"END_LOG"):
             problems.append("a session or zone line inside the fight")
     stop, seen = len(offsets), False
-    for i in range(i_end + 1, len(offsets)):
+    if special.get(i_end, (b"", b""))[0] == b"END_LOG":
+        stop, seen = i_end, True  # the reader stops at it
+    for i in range(i_end + 1, stop):
         if times[i] > loc.end_ms + tail_ms or (i in special and special[i][0] != b"END_COMBAT"):
             stop, seen = i, True
             break
