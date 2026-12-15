@@ -715,5 +715,156 @@ class TestTheGuide(unittest.TestCase):
         self.assertIn("only when you press **Play**", access)
 
 
+
+# ------------------------------------- play on into the next fight (#452) --
+
+class TestPlayOn(PlaybackTestCase):
+    """Play on into the next fight: at the fight's end the window asks for
+    the next one (the main window opens it, as here, with open), and plays
+    it once its states are in; its lines are asked for ahead."""
+
+    def _next(self):
+        """Another fight, whose states the window does not hold: an equal
+        locator would be taken for this fight's."""
+        entry = copy.copy(self.entry)
+        entry.locator = entry.locator._replace(start_ms=entry.locator.start_ms + 1)
+        return entry
+
+    def _playing_on(self, window, nxt):
+        asked, ahead = [], []
+        window.set_steps(False, True)
+        window.carry_on_action.setChecked(True)
+
+        def carry():
+            asked.append(window.moment())
+            window.open(nxt, nxt.locator.start_ms, window.selected(), dark=False)
+        window.carry_on_requested.connect(carry)
+        window.read_ahead_wanted.connect(lambda: ahead.append(window.moment()))
+        return asked, ahead
+
+    def test_at_the_end_it_opens_the_next_fight_and_plays_it_once_read(self):
+        from fight_reread import RereadEvent
+        nxt = self._next()
+        window, clock = self._clocked(t=END - 300)
+        asked, ahead = self._playing_on(window, nxt)
+        window.play()
+        self._frame(window, clock, 100)
+        self.assertEqual(len(ahead), 1)  # within READ_AHEAD_MS of the end: once
+        self._frame(window, clock, 100)
+        self.assertEqual(len(ahead), 1)
+        self._frame(window, clock, 200)
+        self.assertEqual(asked, [END])
+        self.assertIs(window.entry, nxt)
+        self.assertEqual(window.selected(), DPS)
+        self.assertFalse(window.is_playing())
+        self.assertEqual(window.play_button.accessibleName(), "Pause")  # it waits
+        window.reread_done(RereadEvent("loaded", nxt.locator, self.states))
+        self.assertTrue(window.is_playing())
+        self.assertEqual(window.moment(), nxt.locator.start_ms)
+
+    def test_a_held_fight_plays_on_at_once(self):
+        """The next fight's states held already (a fight with the same
+        locator): it plays on with no wait."""
+        same = copy.copy(self.entry)
+        window, clock = self._clocked(t=END - 100)
+        self._playing_on(window, same)
+        window.play()
+        self._frame(window, clock, 200)
+        self.assertIs(window.entry, same)
+        self.assertTrue(window.is_playing())
+        self.assertEqual(window.moment(), START)
+
+    def test_with_no_next_fight_or_the_switch_off_it_stops_at_the_end(self):
+        for steps, on in (((False, False), True), ((False, True), False)):
+            with self.subTest(steps=steps, on=on):
+                window, clock = self._clocked(t=END - 100)
+                asked, _ahead = self._playing_on(window, self._next())
+                window.set_steps(*steps)
+                window.carry_on_action.setChecked(on)
+                window.play()
+                self._frame(window, clock, 200)
+                self.assertEqual(asked, [])
+                self.assertFalse(window.is_playing())
+                self.assertEqual((window.entry, window.moment()), (self.entry, END))
+                self.assertEqual(window.play_button.accessibleName(), "Play")
+
+    def test_a_pause_or_a_failed_read_ends_the_wait(self):
+        from fight_reread import RereadEvent
+        for answer in ("pause", "missing"):
+            with self.subTest(answer=answer):
+                nxt = self._next()
+                window, clock = self._clocked(t=END - 100)
+                self._playing_on(window, nxt)
+                window.play()
+                self._frame(window, clock, 200)
+                if answer == "pause":
+                    window.toggle_play()
+                    self.assertEqual(window.play_button.accessibleName(), "Play")
+                    window.reread_done(RereadEvent("loaded", nxt.locator, self.states))
+                else:
+                    window.reread_done(RereadEvent("missing", nxt.locator, error="gone"))
+                self.assertFalse(window.is_playing())
+                self.assertEqual(window.play_button.accessibleName(), "Play")
+
+    def test_a_minimised_window_plays_nothing_unseen(self):
+        """Minimised while it waits for the next fight (hideEvent pauses):
+        the wait ends, and the answer plays nothing."""
+        from fight_reread import RereadEvent
+        nxt = self._next()
+        window, clock = self._clocked(t=END - 100)
+        self._playing_on(window, nxt)
+        window.play()
+        self._frame(window, clock, 200)
+        self.assertEqual(window.play_button.accessibleName(), "Pause")
+        window.pause()
+        self.assertEqual(window.play_button.accessibleName(), "Play")
+        window.reread_done(RereadEvent("loaded", nxt.locator, self.states))
+        self.assertFalse(window.is_playing())
+
+    def test_the_read_ahead_is_asked_again_after_a_link_or_a_new_play(self):
+        """A link drops the read ahead held (the main window's): the window
+        asks again, as it does each time it plays on to the end."""
+        window, clock = self._clocked(t=END - 300)
+        _asked, ahead = self._playing_on(window, self._next())
+        window.play()
+        self._frame(window, clock, 100)
+        self.assertEqual(len(ahead), 1)
+        window.pause()
+        window.open(self.entry, END - 300, DPS, dark=False)
+        window.play()
+        self._frame(window, clock, 100)
+        self.assertEqual(len(ahead), 2)
+        window.pause()
+        window.play()
+        self._frame(window, clock, 100)
+        self.assertEqual(len(ahead), 3)
+
+    def test_a_link_while_it_waits_ends_the_wait(self):
+        from fight_reread import RereadEvent
+        nxt = self._next()
+        window, clock = self._clocked(t=END - 100)
+        self._playing_on(window, nxt)
+        window.play()
+        self._frame(window, clock, 200)
+        window.open(self.entry, DEATH, DPS, dark=False)  # a link, not a play on
+        window.reread_done(RereadEvent("loaded", nxt.locator, self.states))
+        self.assertFalse(window.is_playing())
+        self.assertIs(window.entry, self.entry)
+
+    def test_the_switch_leads_the_fights_menu(self):
+        from gui.positions_window import CARRY_ON_ITEM
+        window, _clock = self._clocked()
+        self.assertFalse(window.carry_on_action.isChecked())
+        window.set_fight_choices([])
+        actions = window.fights_menu.actions()
+        self.assertIs(actions[0], window.carry_on_action)
+        self.assertEqual(actions[0].text(), CARRY_ON_ITEM)
+        self.assertTrue(actions[0].isCheckable())
+        window.carry_on_action.setChecked(True)
+        window._clear_choices()
+        window.set_fight_choices([])
+        self.assertTrue(window.fights_menu.actions()[0].isChecked())
+
+
 if __name__ == "__main__":
     unittest.main()

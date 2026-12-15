@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4219](../src/esolog_tail.py#L4219)*
+*[src/esolog_tail.py:4245](../src/esolog_tail.py#L4245)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every row of the timeline strip), and enemy health.
@@ -39,7 +39,7 @@ The game ends and restarts combat in the middle of a fight, most often when the 
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2436](../src/esolog_tail.py#L2436)*
+*[src/esolog_tail.py:2439](../src/esolog_tail.py#L2439)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -51,7 +51,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2467](../src/esolog_tail.py#L2467)*
+*[src/esolog_tail.py:2470](../src/esolog_tail.py#L2470)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -67,7 +67,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2765](../src/esolog_tail.py#L2765)*
+*[src/esolog_tail.py:2768](../src/esolog_tail.py#L2768)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6731](../src/esolog_tail.py#L6731)*
+*[src/esolog_tail.py:6768](../src/esolog_tail.py#L6768)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -4921,7 +4921,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5859](../src/esolog_tail.py#L5859)*
+*[src/esolog_tail.py:5896](../src/esolog_tail.py#L5896)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -5320,7 +5320,12 @@ the app built it, which in a review is when the log was replayed.
 Most rows are trash: 77 of 103 in five logs replayed for the issue, 36 of
 42 in an Infinite Archive run. A row without a pull record (pull_outcome,
 which takes a unit the game flags as a boss) is drawn quiet and in regular
-weight, a boss's name semibold in the text's colour. The deaths are in the
+weight, a boss's name semibold in the text's colour. Its result slot is
+empty, unless the log stopped in it (issue #474): then it has 'Stop' with no
+percentage, as there is no boss's health to give, bold in the text's colour
+as a pull's 'Stop 45%' is, and its time's hover says when logging stopped
+rather than when the fight ended. Of the 15 fights still in combat as the
+maintainer's 438 split logs stop, 8 have no pull. The deaths are in the
 text's colour on both, so that a trash fight that killed people is not
 buried, and an empty slot says that nobody died. A screen reader hears the
 count in the row's description (fight_description); the row's text has the
@@ -6532,7 +6537,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3768](../src/esolog_tail.py#L3768)*
+*[src/esolog_tail.py:3794](../src/esolog_tail.py#L3794)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -7235,7 +7240,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1891](../src/gui/main_window.py#L1891)*
+*[src/gui/main_window.py:1905](../src/gui/main_window.py#L1905)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -8148,7 +8153,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1487](../src/gui/main_window.py#L1487)*
+*[src/gui/main_window.py:1501](../src/gui/main_window.py#L1501)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -8207,13 +8212,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3692](../src/gui/main_window.py#L3692)*
+*[src/gui/main_window.py:3867](../src/gui/main_window.py#L3867)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1297](../src/gui/main_window.py#L1297)*
+*[src/gui/main_window.py:1310](../src/gui/main_window.py#L1310)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -8534,6 +8539,37 @@ maxima, ultimate, shield, frame and seen. Each column of all tracks is one
 immutable bytes object read through read-only memoryviews, so a result is
 cheap to hold and safe to hand from the reading thread to the UI.
 
+The hits (issue #446). Beside the states, every COMBAT_EVENT whose
+result the death recap keeps (death_recap.RECAP_RESULTS: damage, heals,
+shields, dodges) and whose target is one of the engine's players is kept
+(Hits): a target of ``*`` is the source, as for the engine, and a
+companion or pet is no player, as the engine's player_of has none. Each
+hit keeps its time, which part of the range its line is in (the lead-in,
+the fight or the tail: a line in BEGIN_COMBAT's or END_COMBAT's
+millisecond is told by its place in the file), the result, damage type,
+amount and overflow, cast and ability ids, the source's unit id and row,
+the player's row and their health after it. The Fight replay window
+builds from them what was hitting and healing a player at any moment, by
+the death recap's own rules (death_recap.recap_rows), and names the
+abilities from the fight's entry (hit_abilities): the log names an
+ability once a session, on a line the read never reaches, and the engine
+adds a name met first in the tail to the entry's as the hit comes. A player
+whose unit the game added again in the tail is no player here, as every
+unit added then is unknown (see the unit table above): the hits on them in
+the tail are not kept, though the engine keeps them; none of the 742
+deaths below met it.
+scripts/check_replay_hits.py checks them against the engine. On 14 splits
+of every kind of content (390 fights, 2,549 player rows): every one of
+the 742 deaths gave its recap's rows field for field (time, kind, result,
+source, ability, amount, overflow, absorbed, health), and every player's
+damage taken, absorbed and healing received over the fight equalled the
+engine's, as did every player's healing done (the Healing tab's), heals
+by their pets in; until the part was kept, heals in BEGIN_COMBAT's or
+END_COMBAT's millisecond on the line's other side made 6 of them differ.
+The entry named all 13,419 abilities met, the 30 first met in the tail,
+after the entry was built, among them. The 784,125 hits took 40 MB beside
+137 MB of states, 51 bytes a hit, about 100 KB a fight.
+
 Measured on the 21-split sample (846 MB, 545 fights;
 scripts/check_fight_reread.py). The offsets held in all 545 fights, and
 with every offset spoiled by 13 bytes all 545 were found by time with
@@ -8544,14 +8580,18 @@ owner, which the table already names. Of 7.71 million state occurrences
 the table named the engine's unit for all but those 49, and the owner for
 all but 824 (0.011%): pets after their owner field dropped to 0, which the
 table keeps and the engine forgets. A state costs 48 bytes, against 441 as
-tuples; a 12-player boss fight's result is a median 609 KB, 2.2 MB at most
-(46,368 states). Every fight of three splits zipped as split retention
-zips them read the same from the zip, by offset and by time.
+tuples; a 12-player boss fight's result was a median 609 KB, 2.2 MB at
+most (46,368 states), and with the hits it is 823 KB and 3.3 MB. Every
+fight of three splits zipped as split retention zips them read the same
+from the zip, by offset and by time.
 
 Read alone from its split, a 12-player boss fight took a median 95 ms by
 offset (p90 229 ms, at most 402 ms for a 316 s Lord Falgravn kill) and 145
-ms by time. That kill took 396 ms from a two-session live log with the
-hint, 455 ms without it, and 643 ms from its zip, whose member streams from
+ms by time. Keeping the hits made those 115 ms (p90 280 ms, at most 490)
+and 172 ms, measured on the 20 of the sample's splits still on disk: the
+one gone, of Vateshran Hollows, is a solo arena, with no 12-player fight.
+The figures that follow are from before the hits. That kill took 396 ms
+from a two-session live log with the hint, 455 ms without it, and 643 ms from its zip, whose member streams from
 its start to the fight 92 MB in. Reading in 4 MB chunks needs at most 19 MB
 from a plain file and 27 MB from a zip. RereadRunner reads on a thread of
 its own, not the review's, whose one job can run for minutes, and a cancel
@@ -8723,30 +8763,48 @@ changed, 936 calls a step and 12 ms of it (profiled over Lord Falgravn's
 331 seconds); a step now costs 0.5 to 1.6 ms (positions_canvas has the
 measures).
 
-The table's columns (#446): #, Name, Health, State, DPS and Role. The
-shield, the ultimate, magicka and stamina were a third of its width and
-answered none of the questions brought to a replay: what did this player
-die from, what is their dps now, what is hitting them (the last is still
-to come). A dead player's State is 'Dead:' and the cause the fight counts
+The table's columns (#446): #, Name, Health, State, DPS or HPS, Taken,
+Most from and Role. The shield, the ultimate, magicka and stamina were a
+third of its width and answered none of the questions brought to a replay:
+what did this player die from, what is their dps now, what is hitting
+them. A dead player's State is 'Dead:' and the cause the fight counts
 (positions_canvas.build_scene finds it), the time and the killer in the
 hover, the killer through Hide names as the canvas's notes have it. Their
 DPS is empty. A living player's is their damage over the last 5 whole
-seconds (positions_canvas.recent_dps), the DPS graph's own seconds. The
-role has a picture beside its word (positions_canvas.role_icon). The DPS
-comes before it: the number's picture shows the role's shape already, so
-the role is the column to give way. Above COMPACT_ABOVE the health is a
-share and the role its picture alone, its word in the hover and for a
-screen reader; Ctrl+C copies the words. The State column is as wide as the
-fight's longest cause, up to STATE_MOST (measured there). Measured in the
-installed look, Segoe UI 9, on a veteran Captain Vrol kill at its five
-deaths: the six columns take 529 px at 100% text, which the 1120x760
-default size and a 1280x648 window both give; 760 at 150%, of which the
-first five show in 1280x648, the DPS partly in 1120x760; and 850 at 200%,
-where the number, name, health and state show and the rest scroll, as
-the number, name, health and state did before. The splitter's first share
-is made once the first rows are fitted (_first_split): made at the open,
-before the states came, it was 55 px short at 100% and the DPS was out
-of sight.
+seconds (positions_canvas.recent_dps), the DPS graph's own seconds; a
+healer's is their hps instead, the healing that landed over the same
+seconds (gui.positions_hits), and the cell says which. Taken is the damage
+that hit them in the last 5 s, what shields absorbed counted in, and Most
+from the ability that did most of it, with its icon and share, every
+ability in the hover (gui.positions_hits has the window and the rules). A
+dead player's Taken and Most from stay at their death, greyed: the death
+recap's seconds, so the row and the recap agree. Most from is as wide as
+FROM_MOST, a longer ability cut short. The role has a picture beside its
+word (positions_canvas.role_icon). It comes last: the number's picture
+shows the role's shape already, so the role is the column to give way.
+Above COMPACT_ABOVE the health is a share and the role its picture alone,
+its word in the hover and for a screen reader; Ctrl+C copies the words.
+The State column is as wide as the fight's longest cause, up to
+STATE_MOST (measured there).
+
+Under the table, the panel (gui.positions_panel): the selected player's
+hits and heals in the same window, newest first, with the small map
+beside it where there is room (positions_map.TableSide).
+
+The size. The eight columns need 852 px at 100% text in the installed
+look (Segoe UI 9), on a veteran Saint Olms the Just wipe at its first
+death; the six before them took 529. So the window opens at DEFAULT_SIZE,
+1360 x 820 (nine tenths of a smaller screen at most), and the table's
+first share is up to TABLE_SHARE, 0.6, of the width: there every column
+but the Role shows whole, the panel's columns whole beside a 237 px small
+map. A window kept at 1120 x 760 from before, or a 1280 x 648 one, shows
+all to Taken. At 150% the table needs 1,252 px and shows to the DPS or
+HPS at the default size; at 200%, 1,503 px, and the number, name and
+health show whole, the State in part. What does not show scrolls, and the
+panel says the selected player's Taken and cause of death at every size.
+The splitter's first share is made once the first rows are fitted
+(_first_split): made at the open, before the states came, it was 55 px
+short at 100% and the DPS was out of sight.
 
 Keys. A window shortcut on a bare key takes it from a focused table (all
 21 keys probed), so the window binds modified keys only: Ctrl+Left and
@@ -8786,7 +8844,8 @@ or at a new speed, plus the wall time since times the speed, so a slow
 frame shows a later moment and never slows the fight. Frames come from a
 precise QTimer every FRAME_MS, about 30 a second (the measures below),
 running only while playing. It pauses by itself at the fight's end
-(END_COMBAT, not the tail after it, and never at a death); Play there, or
+(END_COMBAT, not the tail after it, and never at a death), unless Play on
+into the next fight goes on (below); Play there, or
 in the tail, starts again from the fight's start. A step, a scrub or a
 death pauses at the moment it goes to, as does a link: the reader asked
 for that moment, held still. Selecting a unit, a speed and Show play on,
@@ -8832,9 +8891,79 @@ frame 4.7 ms (p99 9.2). At 60 frames a second the UI thread would be half
 busy at 200% with its p99 frame near the 16.7 ms interval; at 30 it is a
 quarter busy with room, and a frame late only skips.
 
+Other fights (#452). At the end of Play's row, after the scrub bar, a
+pager, ◀ Fights ▶, as a player has its previous and next track: ◀ and ▶
+open the fight before and after this one in the fight list, and Fights
+picks any fight in it. The arrows are named 'Previous fight' and 'Next
+fight' for a screen reader, and their hovers say the fight before or
+after this one in the fight list. Worded, '◀ Fight' and
+'Fight ▶' beside Show in list took the room of the fight's line, which
+wrapped to four lines at 200% text (in the tests' wide font: the three
+buttons 670 px, the line left 242); as arrows there, the line still took
+a second line with four bosses, and the window's least height went from
+633 px to 689, past a 1280x720 screen's 648. Play's row has a bar that
+gives way, and costs no height. Alt+Left, Alt+Right and Alt+F do the same from the keyboard
+(Ctrl and the arrows, PgUp and PgDn are this window's moments, deaths and
+rows already; Alt+Down would take the speed picker's own). The window
+knows nothing of the list: it asks the main window (fight_step_requested,
+fight_picked), which opens the fight through show_moment where Replay
+fight opens it, at its first death with that player selected, else as it
+began, paused, as any link does. The steps go through every fight of the
+list, trash too, on into the next instance, and pass over a fight whose
+lines cannot be looked for (death_render.positions_known); the main window
+says when there is one before and after (set_steps), at each open and as
+the list changes, and the buttons are off at the ends, as the death
+buttons are. The picker's fights are asked for as it opens
+(fight_choices_wanted, answered at once by set_fight_choices), so it is
+never stale, and let go once it closes, so it keeps no fight in memory
+that the list has let go: the fight's own instance at its top, its fight
+checked, and the others each a submenu, in the list's order, one with no
+replay greyed. Each fight has its line as the list words it, its death
+and issue marks too. A menu, not a drop-down: a 915-fight review is 915
+rows in a drop-down and fifty-odd instances in a menu. A level with more
+items than half a screen's height holds is split into submenus of that
+many ('Fights 1 to 12', 'Instances 13 to 24'; _menu_most): Windows'
+styles do not scroll a menu, and Qt lays a tall one out in columns past
+the screen's edge. What carries over is what
+carries over at any link: the speed, Show, the trail and the ticks; the
+selected unit is the new fight's first death's. The fight list keeps its
+own selection, as for any link; Show in list brings it along.
+
+Play on into the next fight (#452, step 3), a switch at the top of Fights,
+kept for the app run. Playing, at the fight's end, the window asks for the
+next fight (carry_on_requested) instead of pausing there, and the main
+window opens it at its start with the unit the reader had selected; the
+open, made while _carrying is set, plays once the fight's states are in
+(_play_when_ready), and raises nothing and takes no focus: the reader may
+be in another window while it plays. While it waits, Play reads Pause,
+and Pause, Space, a step or a link end the wait, as do a read that finds
+nothing; with no fight after it, or the switch off, it pauses at the end
+as before. The time between fights is skipped, the next one starting at
+its BEGIN_COMBAT: the lead-in, the run to the next pull, is no fight.
+READ_AHEAD_MS of fight time before the end, the window asks for the next
+fight's lines to be read ahead (read_ahead_wanted): the main window reads
+them on the runner's thread and holds them for that fight's open, one
+fight's states at most, so playback goes on with no 'Reading…' between
+fights. A read ahead never cancels a read the window waits for (the runner
+runs one read at a time), and one still running when the fight opens
+becomes the read waited for.
+
+The instance strip (#452, step 4; gui.instance_strip has the design), a
+thin row under the scrub bar: the fights of the window's fight's instance,
+back to back, each as long as its share of their time, the fight shown
+and the moment marked. A click opens that point of that fight, paused, the
+unit selected kept (instance_moment_requested); in the window's own fight,
+the moment alone. With Play on into the next fight, playback runs along
+it. The main window gives it its fights (set_instance) when it says the
+steps, and none while the window's fight is not listed; the window lets
+them go when hidden. The whole instance as one scrub bar would have held
+every fight's states at once, a trial's thirty at up to 2.2 MB each; the
+strip and the read ahead hold two at most.
+
 It holds no reference to the main window and stores no lambda on a child;
 its timers are its own: the single-shot 0 ms redraw, which draws a burst
-of updates to the fight once, and playback's frames.
+of updates to the fight once, playback's frames, and the picker's
+clearing once it has closed.
 
 ### src/gui/positions_canvas.py
 
@@ -9363,18 +9492,27 @@ it (CIEDE2000 6.4 in the light theme, 11.2 in the dark). Those are lines on the
 canvas, and this is a filled rectangle on another picture.
 
 Where it goes (TableSide). Under the table, not in a corner of the canvas:
-on 8 of the study's 38 fights no corner stayed free of marks. It takes the
-room the players' and bosses' rows leave, up to MOST_PX, and there is none
-when that is under LEAST_PX: it goes before it makes those rows scroll. An
-add has a row only while it is selected or ticked, and a ticked add's comes
-and goes as the fight plays, so the room is worked out from the other rows,
-with SPARE_ROWS kept for the first such add and the height of the sideways
-scroll bar always: what does not fit scrolls, and the small map stays where
-it is. The boss bars above take a line for each boss unit there at the moment,
-so the room of the lines this fight may still bring is kept too (keep): when a
-second Reef Guardian comes, the table gives way and not the small map. The
-two are placed by hand and not by a layout, because a layout
-would add the small map's height to the window's least height.
+on 8 of the study's 38 fights no corner stayed free of marks. Since the
+panel of the selected player's hits came under the table (#446), the
+table is as high as its players' and bosses' rows and the panel has the
+rest, and the small map stands in the panel's bottom right corner, square,
+up to MOST_PX, where the panel keeps the width of its columns: the panel
+goes first, and there is no small map when the room left is under
+LEAST_PX. At the default size and 100% text both fit (positions_window
+has the measures); at 150% the panel takes the width. The table keeps
+TABLE_LEAST_ROWS and the panel PANEL_LEAST_LINES before either scrolls,
+the mock-up's six. An add has a row only while it is selected or ticked,
+and a ticked add's comes and goes as the fight plays, so the table's
+height is worked out from the other rows, with SPARE_ROWS kept for the
+first such add and the height of the sideways scroll bar always: what does
+not fit scrolls, and the small map stays where it is. The boss bars above
+take a line for each boss unit there at the moment, so the room of the
+lines this fight may still bring is kept too (keep): when a second Reef
+Guardian comes, the panel gives way, and the small map, at the bottom,
+does not move. The three are placed by hand and not by a layout, because
+a layout would add the small map's height to the window's least height.
+Before the panel, the small map was under the table, in the room its rows
+left.
 
 Playback repaints the canvas 30 times a second, and usually only the
 rectangle moves, if anything. So the lines are drawn once, into an image
@@ -9389,7 +9527,7 @@ log, and that the rectangle marks the fight. It takes no focus and no click.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2900](../src/gui/main_window.py#L2900)*
+*[src/gui/main_window.py:2916](../src/gui/main_window.py#L2916)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -10075,15 +10213,62 @@ and makes the annotated tag. Pushing the tag publishes a beta to every
 install on the Beta channel, so it happens only with ``--push``, and
 ``--dry-run`` runs every check and makes nothing. ``--watch`` then follows
 the tag's workflow run and checks what it published: a pre-release with
-all three files, and ``/releases/latest`` (Stable) not moved. Making a beta
-Stable stays scripts/promote_release.py's, on the maintainer's word.
+all three files, and ``/releases/latest`` (Stable) not moved. The run is
+followed to its own end, not to its watcher's (follow, issue #502).
+``--watch`` without ``--push`` makes no tag: it follows the run of a tag
+that is already on origin and checks its release, for a build whose
+terminal was closed or whose run could not be followed. Its checks are a
+new beta's, so a release made Stable since is reported as not a
+pre-release (and, while it is the newest Stable, as the latest release),
+and the script ends with status 1. Making a beta Stable stays
+scripts/promote_release.py's, on the maintainer's word.
 
 Needs git; ``--watch`` needs the GitHub CLI, logged in.
 
 ```
     python scripts/release.py minor|patch|X.Y.Z [--date YYYY-MM-DD] [--trailer TEXT] [--dry-run]
-    python scripts/release.py --tag X.Y.Z [--dry-run | --push [--watch]]
+    python scripts/release.py --tag X.Y.Z [--dry-run | --push [--watch] | --watch]
 ```
+
+### follow
+
+*[scripts/release.py:465](../scripts/release.py#L465)*
+
+Follow the run to its end, and return once it has succeeded.
+
+Design (issue #502): ``gh run watch --exit-status`` ends with a status
+that is not 0 when the run failed, and also when one request of its own
+does. It asks GitHub every 30 s, so a 15-minute build is 30 requests or
+more, and one bad answer among them ends it. That happened on v0.69.0's
+run (49466540172, 2026-12-15): an HTTP 502 on the jobs request while
+the Windows build was still running. The script said the run had
+failed and that nothing was published; the run ended in success a few
+minutes later and published the beta. That is a false alarm at the
+step where the next move is to ask about moving or deleting a tag, and
+it skipped the checks of what was published.
+
+So the watcher's status is not taken as the run's. After a status that
+is not 0 the run itself is asked (run_state):
+
+- completed in success: the watcher stopped at the end, and the checks
+  go on;
+- completed any other way: the run failed, and the error says how it
+  ended;
+- not completed: the watcher stopped early, and it is started again
+  after WATCH_RETRY_S, as often as it takes. The watcher asks for the
+  run's jobs, the request that failed on v0.69.0, and this look does
+  not (gh 2.80.0 asks for the run and its workflow), so the one can
+  fail for minutes while the other answers. A run that says it is
+  going on is not given up;
+- no answer: the watcher is started again as well, but WATCH_TRIES
+  looks in a row with no answer end the following. A look that gets no
+  answer is never taken as a failed run.
+
+The error then says that the run could not be followed and may still
+be running, with the two commands to go on with: nothing is said about
+failure or about what was published, since neither is known. Five
+looks half a minute apart outlast a bad answer or two and end within
+three minutes when GitHub stays unreachable.
 
 ### scripts/changelog_check.py
 

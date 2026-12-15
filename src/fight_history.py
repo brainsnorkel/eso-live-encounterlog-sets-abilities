@@ -16,7 +16,7 @@ class FightHistoryEntry:
                  'damage_series', 'pen_crit', 'player_names', 'misfortunes',
                  'zone_id', 'difficulty', 'pull', 'time_dead', 'banner_path', 'banner_choices', 'game_version',
                  'session_stamp', 'locator', 'events', 'casts', 'healing', 'group_issues',
-                 'boss_hit_window', 'archive']
+                 'boss_hit_window', 'archive', 'hit_abilities', 'log_stopped']
 
     def __init__(self):
         self.timestamp = ""
@@ -136,6 +136,11 @@ class FightHistoryEntry:
         # twins_died are those of the pair with a death line in the fight;
         # boss and health still name the individual unit
         self.pull = None
+        # Whether the log stopped with the fight still in combat (issue
+        # #460): END_LOG, a replay's last line or a crash. A pull says it
+        # too; this says it of a fight with none, trash or a boss nobody
+        # had hit, which shows Logging stopped (issue #474)
+        self.log_stopped = False
         # Each player's time dead in the fight: unit id -> milliseconds,
         # for a player who was down at some point (pull_outcome.TimeDead)
         self.time_dead = {}
@@ -152,6 +157,11 @@ class FightHistoryEntry:
         # #214): a FightLocator, immutable, replaced whole when a fight the
         # game cut in two goes on; None on an entry built without it
         self.locator = None
+        # The name and icon of every ability that hit or healed a player
+        # in the fight, its lead-in included (ability id -> (name, icon
+        # stem)), for the Fight replay window's hits (issue #446); {} on
+        # an entry built without them
+        self.hit_abilities = {}
         # The fight's notable events for the Events tab: the bosses' casts
         # and health, the big hits on the group, the taunts, resurrections
         # and phases (fight_events.FightEvents, immutable, issue #214); None
