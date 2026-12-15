@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4201](../src/esolog_tail.py#L4201)*
+*[src/esolog_tail.py:4219](../src/esolog_tail.py#L4219)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every row of the timeline strip), and enemy health.
@@ -67,7 +67,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2747](../src/esolog_tail.py#L2747)*
+*[src/esolog_tail.py:2765](../src/esolog_tail.py#L2765)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6709](../src/esolog_tail.py#L6709)*
+*[src/esolog_tail.py:6731](../src/esolog_tail.py#L6731)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -2657,8 +2657,8 @@ refuses to run where it finds either. Afterwards it uninstalls and removes
 its folder; when it fails it prints the end of Setup's own logs first. Its
 waits for Setup and for the app add up to less than the CI step's, so a
 Setup that hangs fails the check here, with its logs and the uninstall,
-and not the job. The process Setup starts for its own work is not stopped
-by that: on CI it ends with the machine.
+and not the job. It is stopped together with the process it starts for its
+own work, which goes on when only Setup is stopped.
 
 Measured on 2026-12-15 with Inno Setup 6.7.3, on installers compiled from
 two versions of the script under another AppId, for two versions of a whole
@@ -2686,6 +2686,84 @@ update marked finished whose folder was not renamed, which the next Setup
 moves out of the way and does not go back to; and a file of the program set
 aside held open while Setup would move it back, which stops Setup with the
 copy it had made back in its place and nothing deleted.
+
+### scripts/check_installer_cases.py
+
+*[scripts/check_installer_cases.py:1](../scripts/check_installer_cases.py#L1)*
+
+Run the installer's script on the folders an update can meet, with a
+small installer built from it under another AppId, and fail when one is
+left as anything but one version, whole (issue #442).
+
+usage: check_installer_cases.py [ISCC.exe] [-k WORDS]
+
+-k runs only the cases whose names hold WORDS.
+
+Design: The cases of an update that the check of the built installer does
+not reach.
+
+scripts/check_installer_update.py runs the installer CI builds, under the
+app's own AppId and against the whole bundle, six times. That is the proof
+that the installer CI ships does what it should, but six installs of a
+bundle of 2,600 files take a few minutes, and some cases cannot be made
+with it at all: a program left running from the folder, Setup killed or
+cancelled half-way, the folder a link. Those were tried by hand when
+issue #441 was fixed, and nothing ran them again when the script changed.
+
+This check runs them. It compiles a variant of installer/esolog-gui.iss
+(variant_script): its [Code] and its [Files] as they are, but under another
+AppId and name, with no shortcuts, tasks, registry entries or launch, no
+compression, and with two bundles it writes itself in place of the app's
+(write_bundles). The two versions differ in every file but the
+executable's size, each has a file the other lacks, and both carry a copy
+of Windows' ping.exe, a program that can be left running from the folder.
+A few hundred files of filler make a copy last long enough to be stopped
+half-way. Each case installs into a new scratch folder and compares what
+is there with each version (which_version); the uninstall and the folder
+are removed afterwards whatever happened.
+
+Because the AppId is not the app's, the check runs on a machine where the
+app is installed, and leaves it as it was: it refuses to start when an
+install under its own AppId is already there, which would be a run of it
+that did not end.
+
+The cases, each a function of this module whose name starts with case_:
+
+- the folder named another way: with a slash at its end, with forward
+  slashes, in another case, by its short name, and through ``..``;
+- a link in the program's folder to a folder elsewhere, whose files must be
+  left alone; and the program's folder itself a link;
+- read-only files in the old program, in an update that works and in one
+  that fails;
+- a program running from the folder through an update, a second update,
+  and a third once it has ended;
+- a file of the program set aside held open while Setup would move it
+  back, after an update that was cut off, and while Setup would move an
+  update marked finished out of the way: Setup must stop with nothing
+  deleted;
+- a first install beside a folder named like the ones an update leaves;
+- Setup killed in the copy, then run again so that it works, or so that it
+  fails;
+- Setup cancelled in the copy, by its window and its question, as a player
+  would.
+
+A Setup that does not end is stopped with the process it starts for its
+work (check_installer_update.run_setup), which a timeout of its own would
+leave running.
+
+The whole run fits in its CI step. On this machine, under heavy load from
+other work, the 17 cases took about 13 minutes. No case starts once
+BUDGET_SECONDS have passed, and no Setup is given longer than what is left
+of them, so a slow runner or a Setup that hangs ends the run with the
+cases not run named, not with the step killed and nothing printed. What
+can still run past the budget is TAIL_SECONDS at most: one Setup stopped,
+a cancelled one waited on, the running program's end, a link made and the
+uninstall.
+
+Setup's command line is written by hand (Cases.install), not by
+subprocess, which doubles a backslash before a closing quote: Inno reads
+backslashes as they are, so a folder with a slash at its end would reach
+Setup with two.
 
 ## Solo dungeons: the run's Misfortunes
 
@@ -4843,7 +4921,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5837](../src/esolog_tail.py#L5837)*
+*[src/esolog_tail.py:5859](../src/esolog_tail.py#L5859)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -6454,7 +6532,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3750](../src/esolog_tail.py#L3750)*
+*[src/esolog_tail.py:3768](../src/esolog_tail.py#L3768)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -7807,10 +7885,10 @@ without a unit) is counted under UNKNOWN_SOURCE rather than dropped.
 
 ### paint_sparse_span
 
-*[src/gui/timeline_strip.py:255](../src/gui/timeline_strip.py#L255)*
+*[src/gui/timeline_strip.py:292](../src/gui/timeline_strip.py#L292)*
 
-Paint one span of a group buff that reached only one or two receivers
-(issue #45): the effect's colour at SPARSE_BASE_ALPHA over the row's
+Paint one span of a group buff that reached only one or two receivers,
+and not the whole group (issues #45, #499): the effect's colour at SPARSE_BASE_ALPHA over the row's
 full height, under a cross-hatch of the full colour, so the span is
 unbroken along the time axis and textured across it.
 
@@ -8129,7 +8207,7 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3690](../src/gui/main_window.py#L3690)*
+*[src/gui/main_window.py:3692](../src/gui/main_window.py#L3692)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
@@ -9311,7 +9389,7 @@ log, and that the rectangle marks the fight. It takes no focus and no click.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2898](../src/gui/main_window.py#L2898)*
+*[src/gui/main_window.py:2900](../src/gui/main_window.py#L2900)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
