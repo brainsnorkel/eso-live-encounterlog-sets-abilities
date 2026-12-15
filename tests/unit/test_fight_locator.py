@@ -1156,17 +1156,24 @@ def test_combat_with_no_begin_combat_line_has_no_begin_offset(tmp_path):
 
 
 def test_an_end_combat_in_a_later_session_is_not_placed_in_the_fights(tmp_path):
-    """Logging restarted mid-fight: the END_COMBAT is in another session,
-    so no offset from the fight's BEGIN_LOG names it."""
+    """Logging restarted mid-fight with no END_LOG (a crash): the fight
+    ends at its own session's last line (issue #476), and the END_COMBAT,
+    in another session, ends a fight of that session, which no offset from
+    the first fight's BEGIN_LOG names. The game writes ZONE_CHANGED right
+    after every BEGIN_LOG of the maintainer's 253 sessions, which gives the
+    later fight an encounter and a session of its own; with none, as here,
+    it takes the first one's."""
     log = Written([*base(EPOCH), "10000,BEGIN_COMBAT", *builds(10001, 1, 2, 3),
                    player_hits(11000, 2, mob(70, 900000)),
                    begin_log(OTHER_EPOCH),
                    player_hits(12000, 2, mob(70, 800000)), "20000,END_COMBAT"])
-    (entry,) = review(write(tmp_path / "Encounter.log", log.data)).fights
-    located = entry.locator
+    crashed, later = review(write(tmp_path / "Encounter.log", log.data)).fights
+    located = crashed.locator
     assert (located.session_offset, located.session_epoch_ms) == (0, EPOCH)
     assert line_at(log.data, located.begin_offset) == b"10000,BEGIN_COMBAT"
-    assert located.end_offset is None
+    assert line_at(log.data, located.end_offset).startswith(b"11000,COMBAT_EVENT")
+    assert (located.start_ms, located.end_ms) == (10000, 11000)
+    assert later.locator.end_offset is None
 
 
 def test_a_log_with_no_begin_log_has_no_offsets(tmp_path):
