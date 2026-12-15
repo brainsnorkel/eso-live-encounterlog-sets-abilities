@@ -1477,9 +1477,11 @@ class ESOLogAnalyzer(ListenerMixin):
         # time, map); and the zone's units whose id was handed to a new
         # unit, (record, when), for the fights' unit tables
         self.line_offset: Optional[int] = None
-        # The last line processed, whose time ends a fight still open as a
-        # replay runs out of lines (finish)
+        # The last line processed and its offset, whose time ends a fight
+        # still open as a replay runs out of lines (finish), or as a new
+        # session begins with no END_LOG before it (_close_crashed_fight)
         self._last_line: ESOLogEntry | None = None
+        self._last_line_offset: int | None = None
         self.session_offset: Optional[int] = None
         self.session_epoch_ms: Optional[int] = None
         self._zone_offset: Optional[int] = None
@@ -1571,7 +1573,11 @@ class ESOLogAnalyzer(ListenerMixin):
         # Skip None entries (failed to parse)
         if entry is None:
             return
-        self._last_line = entry
+        # A new session with the last one's fight still open: the game
+        # stopped without its END_LOG (issue #476)
+        if self._fighting and entry.event_type == "BEGIN_LOG":
+            self._close_crashed_fight()
+        self._last_line, self._last_line_offset = entry, self.line_offset
 
         # The group fighting on the enemies of the fight that ended: once it
         # has stopped, that fight's entry takes their hits (waiting_hits).
@@ -2653,10 +2659,33 @@ class ESOLogAnalyzer(ListenerMixin):
         if self._last_line is not None:
             self._close_open_fight(casts.line_time(self._last_line.original_line))
 
+    def _close_crashed_fight(self):
+        """A BEGIN_LOG has come with the last session's fight still in
+        combat and no END_LOG: the game stopped without writing one, as in
+        a crash, and the new session follows in the same log. The fight is
+        listed as it stood at the last session's last line, as at END_LOG
+        (_close_open_fight), before the new session's line resets times,
+        units and offsets; at the new line's time it would end in another
+        session's clock. A split log holds one session, so a replay of the
+        crashed session's split lists it the same way, at its last line
+        (finish).
+
+        No log of the maintainer has one: the 253 sessions of the 17 raw
+        logs of September 2025 to December 2026 each end in END_LOG."""
+        last = self._last_line
+        if last is None:
+            return
+        offset, self.line_offset = self.line_offset, self._last_line_offset
+        try:
+            self._close_open_fight(casts.line_time(last.original_line))
+        finally:
+            self.line_offset = offset
+
     def _close_open_fight(self, timestamp_ms: int):
         """The log stopped at *timestamp_ms* with the fight that began
-        still in combat: END_LOG came, or a replay's last line, and no
-        END_COMBAT will. The fight is listed as it stood then, by the code
+        still in combat: END_LOG came, a replay's last line, or the last
+        line before a new session's BEGIN_LOG (_close_crashed_fight), and
+        no END_COMBAT will. The fight is listed as it stood then, by the code
         that lists any other (_end_fight); its pull says the log stopped
         (pull_outcome, Logging stopped). Until issue #460 only END_COMBAT
         listed a fight, so this one was lost without a word.
