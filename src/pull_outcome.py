@@ -23,8 +23,8 @@ shades, and a few seconds-long scripted starts.
   boss-flagged units, a mechanic's helpers, took more in 143 fights and
   never decide. The pull's bosses are that unit and every other named
   boss unit with BOSS_SHARE or more of the boss damage, so encounters whose
-  top unit alternates from pull to pull (Lylanar and Turlassil, Positrox
-  and Negatrix, Reactor and Reducer) stay one encounter: grouped by the
+  top unit alternates from pull to pull (Reactor and Reducer, and the
+  pairs boss_encounters lists before it did) stay one encounter: grouped by the
   top unit alone, 50 wipes looked like a group moving on to another boss,
   grouped by shared bosses 25, every one of them a real wipe (arena and
   Infinite Archive runs that ended, gauntlet resets, nights that gave up).
@@ -215,6 +215,22 @@ still up, so it never opens for a pair that dies once: their second twin
 last seen up with no death line is no kill, whoever is standing. None of the
 five ended like that.
 
+Dreadsail Reef's Lylanar and Turlassil die once each too, in all 20 of their
+kills, and none of their pulls changed its verdict under the rule (issue
+#462, boss_encounters). Two wipes changed the twin they name: Turlassil at
+1.5% gave way to Lylanar at 65%, and Lylanar at 0.2% to Turlassil at 6.5%,
+a twin under LOW_HEALTH_KILL_PCT being taken as down (judged).
+A twin of theirs last seen at 0 with no death line also counts as down,
+though one healed from 0 to 65% in their normal kill; that was part way
+through the fight, and none of the 135 fights ended on one at 0 without
+its death line.
+
+Halls of Fabrication's Hunter-Killers die once each as well. Three of the
+maintainer's seven veteran kills of them were wipes, each with Positrox down,
+Negatrix at 35 to 78% and 11 or 12 of 12 dead, and the rule makes them
+wipes (issue #462). Hel Ra Citadel's Yokedas are left off the list: the
+group splits between them, and a kill would read as Left (boss_encounters).
+
 A twin the group never damaged is not among the pull's bosses, and the
 verdict of any pair does not ask about it (left open, issue #462).
 
@@ -344,6 +360,7 @@ from statistics import median
 
 import boss_encounters
 from anon_names import is_anon, row_identity
+from archive_run import same_cycle
 
 KILL, WIPE, LEFT, UNSEEN = "kill", "wipe", "left", "unseen"
 STOPPED = "stopped"
@@ -997,16 +1014,21 @@ def mark_context(entries) -> list:
     one instance (*entries*, in order; see the module): cut for a fight
     the next fight of its pull carries on, went_on for the last fight of a
     Lost sight pull when a later pull is of another boss and none of this
-    one. Returns the entries whose flags changed."""
+    one. In the Infinite Archive a later pull of this boss is one of its
+    cycle of the run only (archive_run.same_cycle, as in runs): a block
+    there is a whole run, in which a boss's name comes again arcs later,
+    and that pull took 'group went on' off the fight the group had gone on
+    from. Returns the entries whose flags changed."""
     changed = []
     all_pulls = pulls(entries)
     for index, pull in enumerate(all_pulls):
-        later = [_pull_of(p[0]) for p in all_pulls[index + 1:]]
+        later = [p[0] for p in all_pulls[index + 1:]]
         for position, fight in enumerate(pull):
             record = _pull_of(fight)
             cut = position < len(pull) - 1
             went_on = (not cut and record.get("outcome") == UNSEEN and bool(later)
-                       and not any(_shares_boss(record, other) for other in later))
+                       and not any(_shares_boss(record, _pull_of(other))
+                                   and same_cycle(fight, other) for other in later))
             if bool(record.get("cut")) != cut or bool(record.get("went_on")) != went_on:
                 changed.append(fight)
             record["cut"], record["went_on"] = cut, went_on
@@ -1118,13 +1140,22 @@ def pulls(entries) -> list:
 
 def runs(entries) -> list:
     """Pulls in a row on one encounter: lists of pulls (see pulls), a new
-    run at a pull that shares no boss with the last, and after a kill."""
+    run at a pull that shares no boss with the last, after a kill, and in
+    the Infinite Archive at a pull of another cycle or another run
+    (archive_run.same_cycle, issue #454): a cycle's boss is another
+    encounter than the last cycle's, whatever its name, and a boss whose
+    death the log did not show, a pull that reads 'Lost sight', would else
+    take the next pull of that name into its run, across the list's cycle
+    row. A fight with no place parts nothing: a boss's wipe and its kill
+    are one run when the count was lost between the two."""
     out = []
     for pull in pulls(entries):
         first = _pull_of(pull[0])
         if out:
-            last = _pull_of(out[-1][-1][-1])
-            if last.get("outcome") != KILL and _shares_boss(last, first):
+            before = out[-1][-1][-1]
+            last = _pull_of(before)
+            if (last.get("outcome") != KILL and _shares_boss(last, first)
+                    and same_cycle(before, pull[0])):
                 out[-1].append(pull)
                 continue
         out.append([pull])
@@ -1145,7 +1176,7 @@ def run_name(run) -> str:
     """A known encounter's name, when half of the pulls or more are its
     own: one pull that took another boss along does not rename a night.
     Otherwise its pulls' top boss and the second most frequent joined to it
-    ('Lylanar and Turlassil') only when it was the top in RUN_NAME_SHARE of
+    ('Reactor and Reducer') only when it was the top in RUN_NAME_SHARE of
     the pulls or more: an add on top once in a long run does not name it."""
     encounter = run_encounter(run)
     if encounter is not None:

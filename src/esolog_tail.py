@@ -46,6 +46,7 @@ from player_build import (build_fields, food_ids, has_restoration_staff, is_myth
 from misfortunes import run_misfortunes
 from presence import line_replaces, present_share
 import anon_names
+import archive_run
 import boss_encounters
 import casts
 import companions
@@ -206,7 +207,7 @@ class ESOLogEntry:
                 try:
                     timestamp = int(fields[2])
                     # For certain events, the third field is not a timestamp
-                    if event_type in ["UNIT_ADDED", "UNIT_CHANGED", "COMBAT_EVENT", "EFFECT_CHANGED", "BEGIN_CAST", "END_CAST", "ABILITY_INFO", "HEALTH_REGEN", "ENDLESS_DUNGEON_BEGIN", "ENDLESS_DUNGEON_STAGE_END", "ENDLESS_DUNGEON_BUFF_ADDED", "ENDLESS_DUNGEON_BUFF_REMOVED"]:
+                    if event_type in ["UNIT_ADDED", "UNIT_CHANGED", "COMBAT_EVENT", "EFFECT_CHANGED", "BEGIN_CAST", "END_CAST", "ABILITY_INFO", "HEALTH_REGEN", "ENDLESS_DUNGEON_BEGIN", "ENDLESS_DUNGEON_STAGE_END", "ENDLESS_DUNGEON_BUFF_ADDED", "ENDLESS_DUNGEON_BUFF_REMOVED", "ENDLESS_DUNGEON_END", "ENDLESS_DUNGEON_INIT"]:
                         # These events don't have timestamps, use line number as timestamp
                         line_number = int(fields[0]) if fields[0].isdigit() else 0
                         return cls(line_number, event_type, fields[2:], line)
@@ -1487,6 +1488,9 @@ class ESOLogAnalyzer(ListenerMixin):
         self._zone_offset: Optional[int] = None
         self._maps: List[Tuple[int, fight_locator.MapFrame]] = []
         self._replaced_units: List[Tuple[EnemyInfo, int]] = []
+        # The Infinite Archive run the log is in, for its fights' arc, cycle
+        # and stage (archive_run, issue #454)
+        self.archive_runs = archive_run.ArchiveRuns()
 
         # Initialize the robust log parser
         from eso_log_parser import ESOLogParser
@@ -1663,6 +1667,10 @@ class ESOLogAnalyzer(ListenerMixin):
             self._handle_endless_dungeon_buff_added(entry)
         elif entry.event_type == "ENDLESS_DUNGEON_BUFF_REMOVED":
             self._handle_endless_dungeon_buff_removed(entry)
+        elif entry.event_type == "ENDLESS_DUNGEON_END":
+            self._handle_endless_dungeon_end(entry)
+        elif entry.event_type == "ENDLESS_DUNGEON_INIT":
+            self._handle_endless_dungeon_init(entry)
 
     def _handle_unit_added(self, entry: ESOLogEntry):
         """Handle UNIT_ADDED events to track players and enemies."""
@@ -2236,6 +2244,11 @@ class ESOLogAnalyzer(ListenerMixin):
             self._enemy_met_at = None
             self._held_fight = None
             self._listed_fight_entry = None
+            # An Infinite Archive run's count is not told to a fight begun
+            # from this line on: stages can end out of the zone, and the
+            # next fights can be another run's (archive_run). The line's
+            # time is its first field (the entry's is the zone id)
+            self.archive_runs.leave(casts.line_time(entry.original_line))
             # Unit ids are handed out afresh in each zone: the tracked
             # effects on hostiles and pets end here
             self.effect_tracker.zone_changed(entry.timestamp)
@@ -2954,6 +2967,10 @@ class ESOLogAnalyzer(ListenerMixin):
         self._zone_offset = None
         self._maps = []
         self._replaced_units = []
+        # An Infinite Archive run that goes on through a new session has
+        # no count in it: stages can have ended that no line was written
+        # for (archive_run)
+        self.archive_runs.new_session()
         # Relative-ms offsets restart with each BEGIN_LOG session (the
         # entry's timestamp is the Unix time: the line's own is its first
         # field)
@@ -4847,6 +4864,10 @@ class ESOLogAnalyzer(ListenerMixin):
         entry.zone_id = self.current_zone_id
         entry.difficulty = (self.current_difficulty or "").upper()
         entry.is_vet = entry.difficulty == "VETERAN"
+        # Its arc, cycle and stage in an Infinite Archive run, the run's as
+        # the fight began (archive_run, issue #454)
+        if archive_run.is_archive(entry.zone_id):
+            entry.archive = self.archive_runs.place_at(enc.start_time)
 
         duration = (enc.end_time - enc.start_time) / 1000.0
         entry.duration_s = duration
@@ -5763,16 +5784,39 @@ class ESOLogAnalyzer(ListenerMixin):
                     del self.unit_id_to_handle[old_unit_id]
 
     def _handle_endless_dungeon_begin(self, entry: ESOLogEntry):
-        """Handle ENDLESS_DUNGEON_BEGIN events."""
-        # For now, just log that we're processing endless dungeon begin events
-        # In the future, this could track endless dungeon progress
-        pass
+        """ENDLESS_DUNGEON_BEGIN: an Infinite Archive run starts, keyed by
+        its start time (archive_run)."""
+        # ENDLESS_DUNGEON_BEGIN format: timestamp,ENDLESS_DUNGEON_BEGIN,id,startTimeMS,unknownBoolean
+        if len(entry.fields) >= 2:
+            # Whether the run starts at this line, by its start against the
+            # session's clock: a session read twice begins its run twice
+            now = archive_run.begins_now(entry.fields[1], self.session_epoch_ms, entry.timestamp)
+            self.archive_runs.begin(entry.fields[1], entry.timestamp, now)
 
     def _handle_endless_dungeon_stage_end(self, entry: ESOLogEntry):
-        """Handle ENDLESS_DUNGEON_STAGE_END events."""
-        # For now, just log that we're processing endless dungeon stage end events
-        # In the future, this could track stage completion
-        pass
+        """ENDLESS_DUNGEON_STAGE_END: a stage of the run is done, which the
+        arc, cycle and stage of its later fights count from (archive_run)."""
+        # ENDLESS_DUNGEON_STAGE_END format: timestamp,ENDLESS_DUNGEON_STAGE_END,id,dungeonBeginStartTimeMS
+        if len(entry.fields) >= 2:
+            # The map it ended on, which says whether a boss's stage did
+            texture = self._maps[-1][1].texture if self._maps else None
+            self.archive_runs.stage_end(entry.fields[1], entry.timestamp,
+                                        archive_run.boss_of_map(texture))
+
+    def _handle_endless_dungeon_end(self, entry: ESOLogEntry):
+        """ENDLESS_DUNGEON_END: the run is over, and a fight after it is in
+        none (archive_run). Its score and length are not kept yet (issue
+        #454)."""
+        # ENDLESS_DUNGEON_END format: timestamp,ENDLESS_DUNGEON_END,id,durationMS,finalScore,unknownBoolean
+        self.archive_runs.end(entry.timestamp)
+
+    def _handle_endless_dungeon_init(self, entry: ESOLogEntry):
+        """ENDLESS_DUNGEON_INIT: which run the Archive is in on entering
+        it, none or the start of the one in progress, so that a run left
+        does not give its place to another's fights (archive_run)."""
+        # ENDLESS_DUNGEON_INIT format: timestamp,ENDLESS_DUNGEON_INIT,id,startTimeMS,unknownBoolean
+        if len(entry.fields) >= 2:
+            self.archive_runs.init(entry.fields[1])
 
     def _handle_endless_dungeon_buff_added(self, entry: ESOLogEntry):
         """Handle ENDLESS_DUNGEON_BUFF_ADDED events."""
