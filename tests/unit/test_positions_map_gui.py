@@ -296,7 +296,12 @@ class TestInTheWindow(SmallMapTestCase):
             self.assertGreaterEqual(place.top(), window.panel.geometry().top())
             self.assertEqual(place.bottom(), side.rect().bottom())
             side.resize(side.width(), side.height() - 1)
-        self.assertEqual(least, 110)
+        # LEAST_PX, or the panel's least lines beside it where they are
+        # higher (macOS's 15 px font)
+        from gui.positions_map import LEAST_PX, PANEL_LEAST_LINES
+        line = window.panel.fontMetrics().height() + 4
+        self.assertEqual(least, max(LEAST_PX, PANEL_LEAST_LINES * line))
+        self.assertEqual(LEAST_PX, 110)
 
     def test_a_low_window(self):
         """In a low window the table keeps its least rows and the panel
@@ -329,16 +334,17 @@ class TestInTheWindow(SmallMapTestCase):
             side.resize(side.width(), least_table + 50)
             self.assertEqual(table.height(), least_table)
             # The small map comes back at its least once the table has all
-            # its rows (till then it takes what the panel's least lines
-            # leave, less than LEAST_PX), the boss bars' lines to come kept
+            # its rows and the panel its least lines beside it, the boss
+            # bars' lines to come kept. Those lines are lower than LEAST_PX
+            # with a 14 px font, not with macOS's 15 px one
             from gui.positions_map import GAP_PX, LEAST_PX, PANEL_LEAST_LINES
-            self.assertLess(PANEL_LEAST_LINES * (panel.fontMetrics().height() + 4), LEAST_PX)
             self.assertIsNone(self._places(window)[1])
-            edge = side.rows_height() + GAP_PX + LEAST_PX + side._kept
+            least_map = max(LEAST_PX, PANEL_LEAST_LINES * (panel.fontMetrics().height() + 4))
+            edge = side.rows_height() + GAP_PX + least_map + side._kept
             side.resize(side.width(), edge)
             small = self._places(window)[1]
             self.assertIsNotNone(small)
-            self.assertEqual(small.height(), LEAST_PX)
+            self.assertEqual(small.height(), least_map)
             self.assertFalse(small.intersects(table.geometry()))
             side.resize(side.width(), edge - 1)
             self.assertIsNone(self._places(window)[1])

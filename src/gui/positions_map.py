@@ -318,7 +318,12 @@ class TableSide(QWidget):
         bars' lines to come (keep) are taken from the panel, which has
         rows to spare: the table's height and the small map's size are
         worked out without them, and the small map stands at the bottom,
-        so that a line more moves neither (see the module)."""
+        so that a line more moves neither (see the module). The small map
+        comes only once the table has all its rows: in the room a squeezed
+        table leaves, it moved as the lines came. That once followed from
+        the panel's least lines being lower than LEAST_PX, which holds for
+        a 14 px font at 100% text but not for macOS's 15 px one (PR #510's
+        first macOS run: 6 lines of 19 px, 114) nor at 150% text."""
         table, panel, small_map = self.table, self.panel, self.small_map
         line = panel.fontMetrics().height() + 4
         least = (table.horizontalHeader().sizeHint().height() + 2 * table.frameWidth()
@@ -331,7 +336,8 @@ class TableSide(QWidget):
         top = tall + GAP_PX
         left = max(0, self.height() - top)
         side = min(room - top, MOST_PX, self.width() - panel.sizeHint().width() - GAP_PX)
-        beside = small_map.place() is not None and self._rows and side >= LEAST_PX
+        whole = bool(self._rows) and tall >= self.rows_height()
+        beside = small_map.place() is not None and whole and side >= LEAST_PX
         wide = self.width() - (side + GAP_PX if beside else 0)
         panel.setGeometry(0, top, wide, left)
         panel.setVisible(left > 0)
