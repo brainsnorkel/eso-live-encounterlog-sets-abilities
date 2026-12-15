@@ -69,7 +69,7 @@ from gui.fight_render import (
     set_tooltips,
     issues_tooltips, link_color, mastery_tooltips, misfortunes_tooltips, muted_color, pen_crit_tooltips,
     render_html,
-    render_plain_text, split_tooltips, taken_tooltips,
+    render_plain_text, split_tooltips, summary_line, taken_tooltips,
 )
 from gui.fight_tabs import FightViews, count_text
 from gui.fight_view import FightView, set_reduce_motion
@@ -1252,6 +1252,7 @@ class MainWindow(QMainWindow):
         self._attach_banner(entry)
         if self._review_fights is None:
             row = self.history_list.add_fight(entry)
+            self._update_positions_steps()  # a fight after the window's
             if self._replaying:
                 # Only the fight that was on screen is selected again, and
                 # only while the reader has picked none
@@ -2169,6 +2170,7 @@ class MainWindow(QMainWindow):
         for window in self._windows():
             if window.entry is not None:
                 window.set_listed(self.history_list.row_of(window.entry) is not None)
+        self._update_positions_steps()
 
     def _show_issues(self, unit_id):
         """A player's (i) was clicked in the fight on screen: their possible
@@ -2931,6 +2933,7 @@ class MainWindow(QMainWindow):
             self._request_reread(entry)
         window.open(entry, int(t_ms), None if unit_key is None else str(unit_key), self._dark,
                     self._names_for(entry), listed=self.history_list.row_of(entry) is not None)
+        self._update_positions_steps()
         # The window may have let go of an earlier review's last fight
         self._prune_past_reviews()
 
@@ -2960,6 +2963,9 @@ class MainWindow(QMainWindow):
             window.icon_size_changed.connect(self._save_positions_icon_size)
             window.show_in_list_requested.connect(self._show_in_list)
             window.player_requested.connect(self._open_positions_player)
+            window.fight_step_requested.connect(self._step_positions_fight)
+            window.fight_choices_wanted.connect(self._offer_positions_fights)
+            window.fight_picked.connect(self._replay_fight)
             self._positions_window = window
         return self._positions_window
 
@@ -3085,10 +3091,69 @@ class MainWindow(QMainWindow):
         """The fight header's Positions: the positions window on the fight
         on screen, at its first death with that player selected, else as
         it began (death_render.fight_moment)."""
-        entry = self.history_list.current_entry()
+        self._replay_fight(self.history_list.current_entry())
+
+    @Slot(object)
+    def _replay_fight(self, entry):
+        """The positions window on the fight *entry* where the fight
+        header's Positions opens it: at its first death with that player
+        selected, else as it began (death_render.fight_moment). The way in
+        for the window's own steps and picker too (#452)."""
         if positions_known(entry):
             ms, unit_key = fight_moment(entry)
             self.show_moment(entry, entry.locator.start_ms + ms, unit_key)
+
+    def _positions_neighbour(self, entry, direction: int):
+        """The fight to replay before (*direction* -1) or after (1)
+        *entry* in the fight list: the nearest one whose lines can be
+        looked for (positions_known), across instances; None at an end,
+        or when *entry* is not listed (#452)."""
+        fights = self.history_list.fight_entries()
+        at = next((index for index, fight in enumerate(fights) if fight is entry), None)
+        if at is None:
+            return None
+        index = at + direction
+        while 0 <= index < len(fights):
+            if positions_known(fights[index]):
+                return fights[index]
+            index += direction
+        return None
+
+    def _update_positions_steps(self):
+        """The positions window's steps to the fights before and after its
+        own follow the list: after each open, a fight added, and the list
+        replaced. A hidden window is told at its next open."""
+        window = self._positions_window
+        if window is None or window.entry is None or not window.isVisible():
+            return
+        window.set_steps(self._positions_neighbour(window.entry, -1) is not None,
+                         self._positions_neighbour(window.entry, 1) is not None)
+
+    @Slot(int)
+    def _step_positions_fight(self, direction):
+        """The positions window's ◀ Fight and Fight ▶: the fight before or after
+        its own in the list, opened as Replay fight opens it."""
+        window = self._positions_window
+        if window is None or window.entry is None:
+            return
+        neighbour = self._positions_neighbour(window.entry, int(direction))
+        if neighbour is None:
+            self._update_positions_steps()  # the list changed under the button
+            return
+        self._replay_fight(neighbour)
+
+    @Slot()
+    def _offer_positions_fights(self):
+        """The positions window's picker is opening: the list's fights by
+        instance, each with its line as the list has it and whether it can
+        be replayed."""
+        window = self._positions_window
+        if window is None:
+            return
+        window.set_fight_choices([
+            (title, [(entry, summary_line(entry, zone=False), positions_known(entry))
+                     for entry in fights])
+            for title, fights in self.history_list.fight_groups()])
 
     # ---- jumps between the views of a fight (issue #214) ----
 

@@ -65,6 +65,9 @@ def _stand_in():
         ticks_changed = Signal(object)
         outline_changed = Signal(bool)
         icon_size_changed = Signal(int)
+        fight_step_requested = Signal(int)
+        fight_choices_wanted = Signal()
+        fight_picked = Signal(object)
 
         def __init__(self, parent=None):
             super().__init__(parent)
@@ -74,6 +77,14 @@ def _stand_in():
             self.replayed = False
             self.ticks = None       # the settings' ticks it was given (#302)
             self.colorblind = None
+            self.steps = (False, False)  # set_steps' last word (#452)
+            self.choices = None          # set_fight_choices' last groups
+
+        def set_steps(self, previous, following):
+            self.steps = (bool(previous), bool(following))
+
+        def set_fight_choices(self, groups):
+            self.choices = groups
 
         def set_ticks(self, stored):
             self.ticks = stored
@@ -168,6 +179,16 @@ def _recording(base):
             self.colorblind_given = []
             self.outlines_given = []    # Show's Map from the settings (#417)
             self.icon_sizes_given = []  # Show's Player icon size (#465)
+            self.steps_given = []       # (before, after) of each set_steps (#452)
+            self.choices_given = []     # the picker's groups, each time
+
+        def set_steps(self, previous, following):
+            self.steps_given.append((bool(previous), bool(following)))
+            return super().set_steps(previous, following)
+
+        def set_fight_choices(self, groups):
+            self.choices_given.append(groups)
+            return super().set_fight_choices(groups)
 
         def set_ticks(self, stored):
             self.ticks_given.append(stored)
@@ -717,6 +738,76 @@ class WiringTests:
         window.player_requested.emit(entry, "70")
         self.assertEqual(player.unit_id, "9")
         self.assertIn("no player window", win.statusBar().currentMessage())
+
+    # ---- other fights (#452) ----
+
+    def test_the_windows_steps_go_through_the_list(self):
+        """◀ Fight and Fight ▶ open the fight before and after the window's
+        in the list where Replay fight opens it (its first death, that
+        player selected; else its start), on into the next instance and
+        past a fight with no replay; there is none past an end, and the
+        window is told so. The list keeps its own selection."""
+        first, bare, second = self._fight(), self._fight(), self._fight()
+        bare.locator = bare.locator._replace(session_epoch_ms=None)
+        second.zone_id, second.zone_name = "999", "Elsewhere"
+        second.death_recaps, second.deaths = [], 0
+        win = self._window(first, bare, second)
+        self.assertEqual(len(win.history_list.fight_groups()), 2)
+        win.show_moment(first, first.locator.start_ms, None)
+        window = win._positions_window
+        self.assertEqual(window.steps_given[-1], (False, True))
+        window.fight_step_requested.emit(1)
+        self.assertEqual(window.opened[-1], (second, second.locator.start_ms, None))
+        self.assertEqual(window.steps_given[-1], (True, False))
+        self.assertIs(win.history_list.current_entry(), first)
+        window.fight_step_requested.emit(1)
+        self.assertEqual(len(window.opened), 2)
+        window.fight_step_requested.emit(-1)
+        self.assertEqual(window.opened[-1], (first, first.locator.start_ms + 5000, "2"))
+        self.assertEqual(window.steps_given[-1], (False, True))
+
+    def test_the_steps_follow_the_list_and_a_new_fight_moves_nothing(self):
+        """A fight listed after the window's turns Fight ▶ on, the window
+        staying where it is; a review that replaces the list turns both
+        off, the window's fight being in it no more."""
+        entry = self._fight()
+        win = self._window(entry)
+        win.show_moment(entry, entry.locator.start_ms, None)
+        window = win._positions_window
+        self.assertEqual(window.steps_given[-1], (False, False))
+        win._on_fight_completed(self._fight())
+        self.assertEqual(window.steps_given[-1], (False, True))
+        self.assertIs(window.entry, entry)
+        self.assertEqual(len(window.opened), 1)
+        win._on_review_loaded("reviewed.log", [self._fight(), self._fight()])
+        self.assertEqual(window.steps_given[-1], (False, False))
+        window.fight_step_requested.emit(1)
+        self.assertEqual(len(window.opened), 1)
+
+    def test_the_picker_offers_the_list_by_instance(self):
+        """As it opens, the picker is given the list's fights by instance,
+        in its order, each with its line as the list has it and whether it
+        can be replayed; the fight picked opens where Replay fight opens
+        it."""
+        from gui.fight_render import summary_line
+        first, bare, other = self._fight(), self._fight(), self._fight()
+        bare.locator = bare.locator._replace(session_epoch_ms=None)
+        other.zone_id, other.zone_name = "999", "Elsewhere"
+        win = self._window(first, bare, other)
+        win.show_moment(first, first.locator.start_ms, None)
+        window = win._positions_window
+        window.fight_choices_wanted.emit()
+        groups = window.choices_given[-1]
+        self.assertEqual([[fight for fight, _line, _known in fights] for _title, fights in groups],
+                         [[first, bare], [other]])
+        self.assertEqual([known for _title, fights in groups for _fight, _line, known in fights],
+                         [True, False, True])
+        self.assertEqual(groups[0][1][0][1], summary_line(first, zone=False))
+        self.assertIn("Elsewhere", groups[1][0])
+        window.fight_picked.emit(other)
+        self.assertEqual(window.opened[-1], (other, other.locator.start_ms + 5000, "2"))
+        window.fight_picked.emit(bare)  # no replay: nothing opens
+        self.assertIs(window.opened[-1][0], other)
 
     def test_its_place_is_saved_and_put_back(self):
         entry = self._fight()

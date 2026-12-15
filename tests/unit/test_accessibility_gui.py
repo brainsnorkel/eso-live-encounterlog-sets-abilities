@@ -309,15 +309,16 @@ class TestPositionsWindow(AccessibilityTestCase):
         self.assertEqual(_described(window.boss_bars), "Test Boss 95% (950,000 of 1,000,000)")
 
     def test_nothing_moves_by_itself(self):
-        """Its timers are the single-shot redraw of a burst of updates and
+        """Its timers are the single-shot redraw of a burst of updates,
+        the Fights picker's clearing once it has closed (#452), and
         playback's frames (#232), which run only after the reader's Play:
-        opened and read, neither runs."""
+        opened and read, none runs."""
         from PySide6.QtCore import QTimer
         window = self._window()
         timers = window.findChildren(QTimer)
-        self.assertEqual(len(timers), 2)
-        redraw = [timer for timer in timers if timer.isSingleShot()]
-        self.assertEqual([timer.interval() for timer in redraw], [0])
+        self.assertEqual(len(timers), 3)
+        single = [timer for timer in timers if timer.isSingleShot()]
+        self.assertEqual([timer.interval() for timer in single], [0, 0])
         self.assertFalse(any(timer.isActive() for timer in timers))
         self.assertFalse(window.is_playing())
         window.play()
