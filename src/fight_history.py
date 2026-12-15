@@ -16,7 +16,7 @@ class FightHistoryEntry:
                  'damage_series', 'pen_crit', 'player_names', 'misfortunes',
                  'zone_id', 'difficulty', 'pull', 'time_dead', 'banner_path', 'banner_choices', 'game_version',
                  'session_stamp', 'locator', 'events', 'casts', 'healing', 'group_issues',
-                 'boss_hit_window', 'archive']
+                 'boss_hit_window', 'archive', 'hit_abilities']
 
     def __init__(self):
         self.timestamp = ""
@@ -152,6 +152,11 @@ class FightHistoryEntry:
         # #214): a FightLocator, immutable, replaced whole when a fight the
         # game cut in two goes on; None on an entry built without it
         self.locator = None
+        # The name and icon of every ability that hit or healed a player
+        # in the fight, its lead-in included (ability id -> (name, icon
+        # stem)), for the Fight replay window's hits (issue #446); {} on
+        # an entry built without them
+        self.hit_abilities = {}
         # The fight's notable events for the Events tab: the bosses' casts
         # and health, the big hits on the group, the taunts, resurrections
         # and phases (fight_events.FightEvents, immutable, issue #214); None
