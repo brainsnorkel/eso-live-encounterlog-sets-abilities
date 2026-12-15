@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4194](../src/esolog_tail.py#L4194)*
+*[src/esolog_tail.py:4157](../src/esolog_tail.py#L4157)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every item of the uptime line), the timeline strip's built-in rows, and
@@ -40,7 +40,7 @@ The game ends and restarts combat in the middle of a fight, most often when the 
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2430](../src/esolog_tail.py#L2430)*
+*[src/esolog_tail.py:2424](../src/esolog_tail.py#L2424)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -52,7 +52,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2461](../src/esolog_tail.py#L2461)*
+*[src/esolog_tail.py:2455](../src/esolog_tail.py#L2455)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -68,7 +68,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2741](../src/esolog_tail.py#L2741)*
+*[src/esolog_tail.py:2704](../src/esolog_tail.py#L2704)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -457,7 +457,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6687](../src/esolog_tail.py#L6687)*
+*[src/esolog_tail.py:6650](../src/esolog_tail.py#L6650)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -4733,7 +4733,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5815](../src/esolog_tail.py#L5815)*
+*[src/esolog_tail.py:5778](../src/esolog_tail.py#L5778)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -5571,8 +5571,7 @@ shades, and a few seconds-long scripted starts.
   that gave up on that boss, not one that killed it out of sight.
 - **Left**: none of these; the group reset or walked away.
 - **Logging stopped** (STOPPED, issue #460): the log stopped with the fight
-  still in combat, at END_LOG, at the last line of a log cut short or of a
-  session the game stopped without its END_LOG (issue #476), and
+  still in combat, at END_LOG or at the last line of a log cut short, and
   neither a kill nor a wipe had come by then (see A log that stops
   mid-fight).
 - **A late verdict**: a death logged just after END_COMBAT
@@ -6173,7 +6172,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3742](../src/esolog_tail.py#L3742)*
+*[src/esolog_tail.py:3705](../src/esolog_tail.py#L3705)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
