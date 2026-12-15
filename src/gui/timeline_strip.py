@@ -10,8 +10,12 @@ fight without a boss), time tick marks, and hover tooltips naming caster
 and receiver. A label wider than its column is cut with an ellipsis, and
 hovering any label shows it whole. A group buff that only ever reached one or two
 receivers is drawn cross-hatched rather than solid (a rule on the boss, the
-player or a pet is exempt: a single receiver is its normal case);
-paint_sparse_span says why a hatch, and not the dotted line it replaced.
+player or a pet is exempt: a single receiver is its normal case), and with
+the fight's players known only when it reached fewer of them than were in
+the fight, companions not counted (issue #499): in a solo or duo fight a
+buff on everyone there is solid, as the hatch's meaning, not on the whole
+group, has it. paint_sparse_span says why a hatch, and not the dotted line
+it replaced.
 
 A single click on a row, label or bar, opens a pop-up summing the row up
 over the whole fight: who applied the effect and who had it (issue #19,
@@ -87,6 +91,7 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QRegion
 from PySide6.QtWidgets import QFrame, QLabel, QToolTip, QVBoxLayout, QWidget
 
+from anon_names import ANON
 from effect_rules import DOTS_CAP
 from gui.death_render import events_from_href, events_href
 from effect_summary import matrix, summarise
@@ -202,6 +207,20 @@ def given_by_caster(players) -> dict:
     return {caster: sorted(ids, key=int) for caster, ids in given.items()}
 
 
+def players_in_fight(players) -> "set | None":
+    """The names the strip's intervals know the players of a fight entry's
+    *players* by, companions left out (issue #499): what a group buff is
+    measured against before its row is hatched. Two rows of one name are one
+    person, back on another character; but while the log's unnamed players
+    are not lettered they are all ANON, and their number is not known:
+    None then, as for no players at all."""
+    named = [str(p.get("name")) for p in players or ()
+             if p.get("name") and not p.get("companion")]
+    if not named or named.count(ANON) > 1:
+        return None
+    return set(named)
+
+
 def _tick_step_ms(duration_ms: int) -> int:
     if duration_ms <= 2 * 60_000:
         return 10_000
@@ -308,6 +327,7 @@ class TimelineStrip(QWidget):
         self._window = []     # the time the boss rows count, [[start_ms, end_ms], ...]
         self._names = NO_MASK  # the Hide names mask for the hover and the pop-ups
         self._given = {}       # caster -> the set-buff ids they gave (set_timeline)
+        self._players = None   # the fight's players' names, or None: not known
         self.setVisible(False)
         self.setCursor(Qt.PointingHandCursor)
         # A painted widget is an empty one to a screen reader: its rows are
@@ -317,7 +337,7 @@ class TimelineStrip(QWidget):
     # ---- data ----
 
     def set_timeline(self, duration_ms, tracked=None, armour=None, names=None,
-                     given=None, window=None) -> None:
+                     given=None, window=None, players=None) -> None:
         """duration_ms: the fight's length (fight_ms); None or 0 to hide.
         tracked: the fight's tracked effects (FightHistoryEntry.tracked), a
         row for each that is shown, in their order; of two with one name the
@@ -330,7 +350,14 @@ class TimelineStrip(QWidget):
         a caster in a row's summary (set_text.sets_behind).
         window: the time the group was hitting a boss (the entry's
         boss_hit_window), which the rules on the boss are measured over;
-        None or [] for a fight without a boss."""
+        None or [] for a fight without a boss.
+        players: the names of the fight's players, companions left out
+        (players_in_fight). A group buff's row is hatched when it reached
+        fewer of them than were in the fight, and no more than
+        SPARSE_RECEIVER_LIMIT, so that a solo or duo fight's buffs on
+        everyone there are solid (issue #499). Without it, one on one or
+        two units is hatched whatever the group's size."""
+        self._players = set(players) if players else None
         self._names = names or NO_MASK
         self._window = [[int(start), int(end)] for start, end in window or ()]
         self._given = {str(caster): list(ids) for caster, ids in (given or {}).items() if ids}
@@ -365,14 +392,21 @@ class TimelineStrip(QWidget):
             # group was not hitting the boss is not missing
             fight_pct = round(item.get("fight_pct", pct))
             receivers = {iv.get("target") for iv in intervals}
+            # The players it reached: a companion is no player and counts in
+            # neither number (issue #499)
+            reached = (len(receivers & self._players) if self._players is not None
+                       else len(receivers))
             info = self._row_info[name] = {
                 "uptime_pct": pct,
                 # Expected in this group size and never up: the label is
                 # painted in red, bold
                 "missing": bool(item.get("expected")) and fight_pct == 0,
-                # Hatched: a group buff that reached one or two people
+                # Hatched: a group buff that reached one or two people, and
+                # when the fight's players are known, fewer than were in it
                 "sparse": (scope == "group" and kind not in ("stacks", "dots")
-                           and 0 < len(receivers) <= SPARSE_RECEIVER_LIMIT),
+                           and bool(receivers) and reached <= SPARSE_RECEIVER_LIMIT
+                           and (self._players is None or reached < len(self._players))),
+                "reached": reached,
                 "label": item.get("text", name),
                 "scope": scope,
                 "color_place": color_place,
@@ -745,7 +779,11 @@ class TimelineStrip(QWidget):
         if window:
             head.append(f"{uptime_pct(intervals, duration)}% of the whole {_fmt_tick(duration)}; "
                         f"the faded time does not count")
-        if info.get("sparse"):
+        if info.get("sparse") and self._players is not None:
+            reached, of = info["reached"], len(self._players)
+            head.append(f"<i>Hatched: reached {f'only {reached}' if reached else 'none'} "
+                        f"of the {of} players in the fight</i>")
+        elif info.get("sparse"):
             receivers = len(summary["targets"])
             head.append(f"<i>Hatched: reached only {receivers} "
                         f"receiver{'s' if receivers != 1 else ''}</i>")
