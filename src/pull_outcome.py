@@ -220,6 +220,12 @@ kills, and none of their pulls changed its verdict under the rule (issue
 1.5% gave way to Lylanar at 65%, and Lylanar at 0.2% to Turlassil at 6.5%,
 a twin under LOW_HEALTH_KILL_PCT being taken as down (judged).
 
+Halls of Fabrication's Hunter-Killers die once each as well. Three of the
+maintainer's seven veteran kills of them were wipes, each with Positrox down,
+Negatrix at 35 to 78% and 11 or 12 of 12 dead, and the rule makes them
+wipes (issue #462). Hel Ra Citadel's Yokedas are left off the list: the
+group splits between them, and a kill would read as Left (boss_encounters).
+
 A twin the group never damaged is not among the pull's bosses, and the
 verdict of any pair does not ask about it (left open, issue #462).
 

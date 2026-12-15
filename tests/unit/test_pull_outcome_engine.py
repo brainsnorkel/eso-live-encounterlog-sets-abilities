@@ -89,6 +89,7 @@ class TestPullFromTheEngine(unittest.TestCase):
             ("725", "Maw of Lorkhaj", ("60374", "Vashai"), ("60375", "S'kinrai")),
             ("1548", "Ossein Cage", ("125497", "Jynorah"), ("125521", "Skorkhif")),
             ("1344", "Dreadsail Reef", ("107011", "Lylanar"), ("107180", "Turlassil")),
+            ("975", "Halls of Fabrication", ("76597", "Hunter-Killer Negatrix"), ("76664", "Hunter-Killer Positrox")),
         ]
         for zone_id, zone, first, second in pairs:
             for damage in ((1000, 500), (500, 1000), (1000, 1000)):
@@ -143,7 +144,8 @@ class TestPullFromTheEngine(unittest.TestCase):
         sight or been left: the log did not show a kill."""
         for zone_id, zone, first, second in (
                 ("1548", "Ossein Cage", ("125497", "Jynorah"), ("125521", "Skorkhif")),
-                ("1344", "Dreadsail Reef", ("107011", "Lylanar"), ("107180", "Turlassil"))):
+                ("1344", "Dreadsail Reef", ("107011", "Lylanar"), ("107180", "Turlassil")),
+                ("975", "Halls of Fabrication", ("76597", "Hunter-Killer Negatrix"), ("76664", "Hunter-Killer Positrox"))):
             with self.subTest(zone=zone):
                 self._one_dead_is_no_kill(zone_id, zone, first, second)
 
