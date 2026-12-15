@@ -27,7 +27,7 @@ The encounter log names each ability's icon (`ABILITY_INFO ... "/esoui/art/icons
    python scripts\extract_ability_icons.py --dry-run
    ```
 
-   Expect roughly 2,020 icons (about 1,800 `ability_*.dds`, 160 `death_recap_*.dds`, 66 `u<NN>_ability_*.dds` the `DEFAULT_STEMS` and 14 class icons; 2,023 on the client of 2026-10-20 before the class icons, 2,048 with them on the client of 2026-11-10) grouped into a few dozen `-s/-e` ranges. If the count is zero or the eso.mnf path is wrong, fix `--eso-dir` / `ESO_INSTALL_DIR` before continuing.
+   Expect roughly 2,020 icons (about 1,800 `ability_*.dds`, 160 `death_recap_*.dds`, 66 `u<NN>_ability_*.dds`, the `DEFAULT_STEMS` and 14 class icons; the dry run counts the client's: 2,023 on the client of 2026-10-20 before the class icons, 2,048 with them on the client of 2026-11-10, against 2,037 in the bundle of 2026-10-20 with the class icons added) grouped into a few dozen `-s/-e` ranges. If the count is zero or the eso.mnf path is wrong, fix `--eso-dir` / `ESO_INSTALL_DIR` before continuing.
 
 2. Extract and convert (2-3 minutes; icons land in `data/icons/abilities/`, 64 px by default, the game's own size):
 

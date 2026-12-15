@@ -2062,7 +2062,10 @@ def render_html(entry, detailed: bool, dark: bool = False,
                     f'style="text-decoration:none;color:{muted}">'
                     f'{e(heal).replace(" ", "&nbsp;")}</a>')
         pct_style = f" style='color:{muted}'" if left else ""
-        class_cell = (f"<td valign='top' width='{class_px}' style='padding-left:0'>"
+        # No padding above or below: the icon is a little over the line,
+        # and the padding it gives back keeps the row no taller
+        class_cell = (f"<td valign='top' width='{class_px}' "
+                      f"style='padding-left:0;padding-top:0;padding-bottom:0'>"
                       f"{class_icon}</td>" if classes else "")
         class_span = "" if class_icon else f" <span style='color:{muted}'>{class_abbr}</span>"
         row = (f"<tr><td style='color:{color};font-weight:bold'>{role}</td>"
@@ -2119,7 +2122,9 @@ def render_html(entry, detailed: bool, dark: bool = False,
             gear = (f"<span style='font-size:{base_pt * UNDER_BARS_SCALE:.2f}pt'>"
                     f"{sets}</span>"
                     if sets else "")
-            detail = (f"<tr><td></td><td colspan='{6 if faces else 5}' "
+            # The card spans every column after the role letter's, the
+            # class and custom icon columns included when the table has them
+            detail = (f"<tr><td></td><td colspan='{5 + bool(faces) + bool(classes)}' "
                       f"style='color:{detail_color};padding-top:0'>"
                       f"{card}"
                       f"{gear}"

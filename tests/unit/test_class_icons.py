@@ -122,7 +122,7 @@ class ClassTableTestCase(unittest.TestCase):
         self.assertIn('width="20" height="20"', html)
         self.assertIn('alt="Necromancer"', html)
         self.assertEqual(class_icons.tooltips()["esolog:class/Necro"], "<b>Necromancer</b>")
-        self.assertEqual(class_icons.find_names()["esolog:class/Necro"], "Necromancer")
+        self.assertEqual(class_icons.find_names()["esolog:class/Necro"], "Necromancer Necro")
 
 
 class ExtractorTestCase(unittest.TestCase):
@@ -197,6 +197,32 @@ class FightTableTestCase(unittest.TestCase):
         self.assertRegex(_row_of(page, "@dualwield"), r"<span style='color:[^']+'>NB</span>")
         self.assertIn("Templar:</span>", _row_of(page, "@templar"))
 
+    def test_the_build_card_spans_every_column_after_the_role(self):
+        """Detail view: the card under a row reaches the row's last column
+        (the review of PR #512 found it one short of the class column)."""
+        from gui.fight_render import render_html
+        for icons in (self.icons, None):
+            page = render_html(_entry(), True, icons=icons)
+            row = _row_of(page, "@dualwield")
+            cells = len(re.findall(r"<td[ >]", row))
+            spans = [int(n) for n in re.findall(r"<tr><td></td><td colspan='(\d+)'", page)]
+            self.assertTrue(spans, icons)
+            self.assertEqual(set(spans), {cells - 1}, icons)
+
+    def test_the_icon_makes_no_row_taller(self):
+        """The class cell gives back its padding above and below, as the
+        players' own icons do, so the table is no taller with the icons
+        than with the words."""
+        from gui.fight_view import FightView
+        heights = []
+        for icons in (self.icons, None):
+            view = FightView(icons=self.icons)
+            view.resize(900, 600)
+            view.setHtml(self._page(icons=icons))
+            heights.append(view.document().documentLayout().documentSize().height())
+        self.assertLessEqual(heights[0], heights[1])
+        self.assertIn("padding-top:0;padding-bottom:0", _row_of(self._page(), "@dualwield"))
+
     def test_the_plain_copy_keeps_the_class_words(self):
         from gui.fight_render import render_plain_text
         text = render_plain_text(_entry())
@@ -212,6 +238,10 @@ class FightTableTestCase(unittest.TestCase):
         view.set_tooltips(class_icons.tooltips())
         self.assertEqual(len(view.anchor_matches("nightblade")), 1)
         self.assertEqual(len(view.anchor_matches("Warden")), 1)
+        # The word the icon took the place of finds it too (the review of
+        # PR #512: 'NB' found the rows before the icons)
+        self.assertEqual(len(view.anchor_matches("NB")), 1)
+        self.assertEqual(len(view.anchor_matches("DK")), 0)
         view.highlighted.emit(__import__("PySide6.QtCore", fromlist=["QUrl"]).QUrl(
             "esolog:class/NB"))
         self.assertEqual(view.current_tooltip, "<b>Nightblade</b>")
@@ -233,6 +263,21 @@ class InstanceTableTestCase(unittest.TestCase):
         words = render_instance_html(block, lambda fight: None, shown=block[0])
         self.assertNotIn("esolog:class/", words)
         self.assertRegex(words, r">NB</td>")
+
+    def test_the_instance_table_is_no_taller_with_the_icons(self):
+        _ensure_app()
+        from gui.fight_view import FightView
+        from gui.icon_cache import IconCache
+        from gui.instance_render import render_instance_html
+        block = fights()
+        heights = []
+        for icons in (IconCache(), None):
+            view = FightView()
+            view.resize(900, 600)
+            view.setHtml(render_instance_html(block, lambda fight: None, shown=block[0],
+                                              icons=icons))
+            heights.append(view.document().documentLayout().documentSize().height())
+        self.assertLessEqual(heights[0], heights[1])
 
 
 if __name__ == "__main__":

@@ -30,7 +30,9 @@ seven and the mean (2026-12-15):
 
 So the light theme draws the keyboard set, whose outline holds on white,
 and the dark theme the gamepad set, whose white face is the larger. Each
-is drawn at the pane's line height, so a row is no taller for it.
+is drawn a little over the line's height, as the players' own icons are
+(player_icons.side_for: 20 px for a 16 px line), in a cell without the
+padding above and below that would make its row taller.
 
 The word stays wherever the icon is not drawn: a player whose class the
 log left 0 ('?': 679 of the 8,981 players' UNIT_ADDED lines in the
@@ -40,8 +42,8 @@ picture missing from the bundle. A table with no icon at all has no
 column for them, and reads as it did before.
 
 The icon is a link that goes nowhere: its hover names the class
-(tooltips), and the fight view's search finds it by that name
-(find_names). Its alt text is the name too, which is what a screen reader
+(tooltips), and the fight view's search finds it by that name or by
+the word it stands in for, 'NB' as well as 'Nightblade' (find_names). Its alt text is the name too, which is what a screen reader
 hears (gui.fight_view.accessible_text). Hide names leaves it, as it left
 the word: a class names nobody.
 """
@@ -98,5 +100,6 @@ def tooltips() -> dict:
 
 
 def find_names() -> dict:
-    """What the fight view's search matches each class icon's link by."""
-    return {f"{CLASS_HREF}{abbr}": name for abbr, (name, _stem) in CLASSES.items()}
+    """What the fight view's search matches each class icon's link by:
+    the class's name and the word the icon took the place of."""
+    return {f"{CLASS_HREF}{abbr}": f"{name} {abbr}" for abbr, (name, _stem) in CLASSES.items()}

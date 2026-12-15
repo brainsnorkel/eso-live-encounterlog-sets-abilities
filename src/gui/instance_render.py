@@ -657,6 +657,7 @@ def _players_html(players, index_of, shown, theme: dict, names, base_pt: float, 
     roles = theme["roles"]
     figure = " align='right'"
     nowrap = "white-space:nowrap;"
+    flush = "padding-top:0;padding-bottom:0;"
     small = f"color:{muted};font-size:{base_pt * 0.85:.2f}pt"
     # Each column as narrow as its words and an empty one taking the rest,
     # so role and class stay by the name: the issues' line lent the role
@@ -664,6 +665,7 @@ def _players_html(players, index_of, shown, theme: dict, names, base_pt: float, 
     # The players' own icons before their names, as in the fight table
     # (gui.player_icons, issue #384); no column when nobody has one to show
     faces = player_icons.cells(players, names, line_px, dark)
+    side = player_icons.side_for(line_px)
     lead = ("&nbsp;",) if faces else ()
     parts = ["<table cellpadding='3' cellspacing='0' width='99%' style='margin-top:8px'>",
              _head_row(lead + PLAYER_HEADINGS + ("",), theme,
@@ -678,12 +680,13 @@ def _players_html(players, index_of, shown, theme: dict, names, base_pt: float, 
         role_html = f"<span style='color:{roles.get(role, muted)}'>{e(role)}</span>" if role else ""
         dead = (e(clock(player["dead_ms"] / 1000)) if player["dead_ms"] > 0
                 else f"<span style='color:{muted}'>{DASH}</span>")
+        # The class's icon (gui.class_icons), a little over the line, in
+        # a cell without the padding above and below it gives back
+        class_icon = class_icon_html(player["class"], icons, side, dark)
         cells = (
             ("", nowrap, name),
             ("", nowrap, role_html),
-            ("", nowrap, class_icon_html(player["class"], icons,
-                                         player_icons.side_for(line_px), dark)
-             or e(player["class"])),
+            ("", nowrap + (flush if class_icon else ""), class_icon or e(player["class"])),
             (figure, FIGURE, str(player["pulls"])),
             (figure, FIGURE, str(player["deaths"])),
             (figure, FIGURE, dead),
