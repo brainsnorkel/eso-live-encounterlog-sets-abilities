@@ -185,7 +185,7 @@ class TestComparison(unittest.TestCase):
                 (2000, "1548", ("Jynorah", "Skorkhif"), "Jynorah and Skorkhif"),
                 (3000, "1344", ("Lylanar", "Turlassil"), "Lylanar and Turlassil"),
                 (4000, "975", ("Hunter-Killer Negatrix", "Hunter-Killer Positrox"),
-                 "Hunter-Killer Negatrix and Hunter-Killer Positrox")):
+                 "Hunter-Killers Negatrix and Positrox")):
             with self.subTest(zone=zone):
                 first = _twin_entry(offset + 100, members[0], zone, boss_dps=400_000)
                 second = _twin_entry(offset + 200, members[1], zone, boss_dps=500_000)

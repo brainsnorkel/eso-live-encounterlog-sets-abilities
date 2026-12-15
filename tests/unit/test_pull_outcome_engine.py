@@ -64,6 +64,9 @@ def _later(ts):
     return f"{ts},HEALTH_REGEN,50,2,{_PLAYER}"
 
 
+# A pair whose title is its own, not its members' names joined
+TITLES = {"975": "Hunter-Killers Negatrix and Positrox"}
+
 class TestPullFromTheEngine(unittest.TestCase):
 
     def _run(self, lines, zone_id="1196", zone_name="Kyne's Aegis", bosses=None):
@@ -103,7 +106,7 @@ class TestPullFromTheEngine(unittest.TestCase):
                             _hit(11000, 1, BOSS_MAX // 2, damage[0]),
                             _hit(12000, 1, BOSS_MAX // 2, damage[1], boss=71),
                             '20000,END_COMBAT'], zone_id, zone, bosses)[0]
-                        self.assertEqual(fight.boss_name, f"{first[1]} and {second[1]}")
+                        self.assertEqual(fight.boss_name, TITLES.get(zone_id, f"{first[1]} and {second[1]}"))
                         main = second if damage[1] > damage[0] or (
                             damage[1] == damage[0] and reverse) else first
                         self.assertEqual(fight.pull["boss"], main[1])
@@ -159,7 +162,7 @@ class TestPullFromTheEngine(unittest.TestCase):
             with self.subTest(outcome=outcome):
                 fight = self._run(lines + end + ['20000,END_COMBAT'], zone_id, zone, twins)[0]
                 self.assertEqual((fight.pull["outcome"], fight.pull["boss"]), (outcome, boss))
-                self.assertEqual(fight.boss_name, f"{first[1]} and {second[1]}")
+                self.assertEqual(fight.boss_name, TITLES.get(zone_id, f"{first[1]} and {second[1]}"))
 
     def test_a_twin_that_died_before_the_cut_had_died_in_the_pull(self):
         """The log cuts the pull in two as the writer dies, and only the

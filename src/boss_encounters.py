@@ -64,6 +64,10 @@ full health. With the pair here those three read as wipes; the six kills in
 the logs, four of them veteran, have both twins at 0, and a death line of
 each 35 to 92 s apart in the veteran ones. Neither got up again after its
 death line. The replay of those logs named 18 fights after the pair.
+Their title is their own, Hunter-Killers Negatrix and Positrox: the members' names
+joined are 49 characters, which the fight list cuts to 'Hunter-Killer
+Negatri…' in its default width, as if it were Negatrix alone, and to
+'Hunter-Killer …' at 200% text. The maintainer chose the short form.
 
 Hel Ra Citadel's Yokeda Rok'dun (54388) and Yokeda Kai (57200) are not here,
 on purpose. The game splits the group between the two, and the log sees
@@ -83,10 +87,12 @@ class BossEncounter:
     key: str
     zone_id: str
     members: tuple[tuple[str, str], ...]
+    # A title of the pair's own, where the members' names joined are too long
+    title: str = ""
 
     @property
     def name(self) -> str:
-        return " and ".join(name for _monster_id, name in self.members)
+        return self.title or " and ".join(name for _monster_id, name in self.members)
 
 
 ENCOUNTERS = (
@@ -99,7 +105,8 @@ ENCOUNTERS = (
     BossEncounter("dreadsail-reef-twins", "1344",
                   (("107011", "Lylanar"), ("107180", "Turlassil"))),
     BossEncounter("halls-of-fabrication-hunter-killers", "975",
-                  (("76597", "Hunter-Killer Negatrix"), ("76664", "Hunter-Killer Positrox"))),
+                  (("76597", "Hunter-Killer Negatrix"), ("76664", "Hunter-Killer Positrox")),
+                  "Hunter-Killers Negatrix and Positrox"),
 )
 
 
