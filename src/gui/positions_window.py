@@ -272,7 +272,8 @@ Other fights (#452). At the end of Play's row, after the scrub bar, a
 pager, ◀ Fights ▶, as a player has its previous and next track: ◀ and ▶
 open the fight before and after this one in the fight list, and Fights
 picks any fight in it. The arrows are named 'Previous fight' and 'Next
-fight' for a screen reader and in their hovers. Worded, '◀ Fight' and
+fight' for a screen reader, and their hovers say the fight before or
+after this one in the fight list. Worded, '◀ Fight' and
 'Fight ▶' beside Show in list took the room of the fight's line, which
 wrapped to four lines at 200% text (in the tests' wide font: the three
 buttons 670 px, the line left 242); as arrows there, the line still took
@@ -294,8 +295,13 @@ buttons are. The picker's fights are asked for as it opens
 never stale, and let go once it closes, so it keeps no fight in memory
 that the list has let go: the fight's own instance at its top, its fight
 checked, and the others each a submenu, in the list's order, one with no
-replay greyed. A menu, not a drop-down: a 915-fight review is 915 rows in
-a drop-down and fifty-odd instances in a menu. What carries over is what
+replay greyed. Each fight has its line as the list words it, its death
+and issue marks too. A menu, not a drop-down: a 915-fight review is 915
+rows in a drop-down and fifty-odd instances in a menu. A level with more
+items than half a screen's height holds is split into submenus of that
+many ('Fights 1 to 12', 'Instances 13 to 24'; _menu_most): Windows'
+styles do not scroll a menu, and Qt lays a tall one out in columns past
+the screen's edge. What carries over is what
 carries over at any link: the speed, Show, the trail and the ticks; the
 selected unit is the new fight's first death's. The fight list keeps its
 own selection, as for any link; Show in list brings it along.
@@ -438,6 +444,12 @@ FIGHTS_TIP = f"Replay another fight of the fight list ({key_text(FIGHTS_KEYS)})"
 NO_REPLAY = "no replay"           # after a fight whose lines cannot be looked for
 OTHER_INSTANCES = "Other instances"
 NO_FIGHTS = "No fights in the list"
+# A level of the picker past this many items is split into submenus
+# (_menu_most), named so
+MENU_LEAST = 8
+FIGHTS_SPAN = "Fights {first} to {last}"
+INSTANCES_SPAN = "Instances {first} to {last}"
+THIS_FIGHT = "this fight"
 HIDDEN_NAME = "hidden name"  # what a reader hears for a name Hide names hides
 DEFAULT_SIZE = (1120, 760)
 # The Show menu: the marks it turns on and off, in its order, with their
@@ -1862,21 +1874,46 @@ class PositionsWindow(QDialog):
         replayed), ...])."""
         self._clear_choices()
         menu = self.fights_menu
+        most = self._menu_most()
         here = next((group for group in groups
                      if any(fight is self._entry for fight, _line, _known in group[1])), None)
         if here is not None:
             self._add_heading(menu, here[0])
-            self._add_choices(menu, here[1])
+            self._add_choices(menu, here[1], most)
         others = [group for group in groups if group is not here]
         if others and here is not None:
             menu.addSeparator()
             self._add_heading(menu, OTHER_INSTANCES)
-        for title, fights in others:
-            sub = menu.addMenu(_menu_text(title))
-            self._choice_menus.append(sub)
-            self._add_choices(sub, fights)
+        spans = _spans(len(others), most)
+        for span in spans:
+            target = menu
+            if len(spans) > 1:
+                target = self._submenu(menu, INSTANCES_SPAN.format(first=span.start + 1,
+                                                                   last=span.stop))
+            for index in span:
+                title, fights = others[index]
+                self._add_choices(self._submenu(target, title), fights, most)
         if not groups:
             self._add_heading(menu, NO_FIGHTS)
+
+    def _menu_most(self) -> int:
+        """How many fights, or instances, one level of the picker lists
+        before it splits them into submenus of that many: half the items
+        that fit nine tenths of the screen, less the headings, and never
+        fewer than MENU_LEAST. Windows' styles do not scroll a menu taller
+        than the screen: Qt lays it out in more columns, which run past the
+        screen's edge with an instance of hundreds of fights, an overland
+        session or an Infinite Archive run, at a large text size. An item's
+        height is measured on a menu of the app's style and font."""
+        probe = QMenu()
+        probe.addAction("Fight")
+        one = probe.sizeHint().height()
+        probe.addAction("Fight")
+        row = max(1, probe.sizeHint().height() - one)
+        probe.deleteLater()
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        height = screen.availableGeometry().height() if screen is not None else 720
+        return max(MENU_LEAST, (int(height * 0.9) // row - 3) // 2)
 
     def fight_choices(self) -> list:
         """The picker's fights while it is filled, in its order, for the
@@ -1886,18 +1923,36 @@ class PositionsWindow(QDialog):
     @staticmethod
     def _add_heading(menu, words: str) -> None:
         # An item turned off: a menu section's heading is not drawn in
-        # Windows' styles (see the module)
+        # Windows' styles (see the module's Trails)
         menu.addAction(_menu_text(words)).setEnabled(False)
 
-    def _add_choices(self, menu, fights) -> None:
-        for fight, line, known in fights:
-            action = menu.addAction(_menu_text(line if known else f"{line} · {NO_REPLAY}"))
-            action.setEnabled(bool(known))
-            if fight is self._entry:
-                action.setCheckable(True)
-                action.setChecked(True)
-            action.setData(len(self._choices))
-            self._choices.append(fight)
+    def _submenu(self, menu, words: str):
+        sub = menu.addMenu(_menu_text(words))
+        self._choice_menus.append(sub)
+        return sub
+
+    def _add_choices(self, menu, fights, most: int) -> None:
+        """*fights* into *menu*; past *most* of them, in submenus of that
+        many, the one holding the window's fight saying so."""
+        spans = _spans(len(fights), most)
+        for span in spans:
+            target = menu
+            if len(spans) > 1:
+                words = FIGHTS_SPAN.format(first=span.start + 1, last=span.stop)
+                if any(fights[index][0] is self._entry for index in span):
+                    words = f"{words} · {THIS_FIGHT}"
+                target = self._submenu(menu, words)
+            for index in span:
+                self._add_choice(target, *fights[index])
+
+    def _add_choice(self, menu, fight, line: str, known: bool) -> None:
+        action = menu.addAction(_menu_text(line if known else f"{line} · {NO_REPLAY}"))
+        action.setEnabled(bool(known))
+        if fight is self._entry:
+            action.setCheckable(True)
+            action.setChecked(True)
+        action.setData(len(self._choices))
+        self._choices.append(fight)
 
     def _forget_choices_later(self) -> None:
         self._forget_choices.start()
@@ -2939,6 +2994,12 @@ class PositionsWindow(QDialog):
         self.model.set_units([])
         self.boss_bars.set_bosses([])
         self._clear_choices()
+
+
+def _spans(count: int, most: int) -> list:
+    """*count* items in runs of at most *most*, in order, as ranges; one run
+    when they fit."""
+    return [range(start, min(count, start + most)) for start in range(0, count, max(1, most))]
 
 
 def _menu_text(words: str) -> str:

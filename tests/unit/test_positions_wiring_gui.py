@@ -742,7 +742,7 @@ class WiringTests:
     # ---- other fights (#452) ----
 
     def test_the_windows_steps_go_through_the_list(self):
-        """◀ Fight and Fight ▶ open the fight before and after the window's
+        """◀ and ▶ open the fight before and after the window's
         in the list where Replay fight opens it (its first death, that
         player selected; else its start), on into the next instance and
         past a fight with no replay; there is none past an end, and the
@@ -767,7 +767,7 @@ class WiringTests:
         self.assertEqual(window.steps_given[-1], (False, True))
 
     def test_the_steps_follow_the_list_and_a_new_fight_moves_nothing(self):
-        """A fight listed after the window's turns Fight ▶ on, the window
+        """A fight listed after the window's turns ▶ on, the window
         staying where it is; a review that replaces the list turns both
         off, the window's fight being in it no more."""
         entry = self._fight()
@@ -783,6 +783,33 @@ class WiringTests:
         self.assertEqual(window.steps_given[-1], (False, False))
         window.fight_step_requested.emit(1)
         self.assertEqual(len(window.opened), 1)
+
+    def test_a_fight_changed_in_place_updates_the_steps(self):
+        """A fight that comes to have a replay when it changes in place
+        (the game cut it in two, and it has a new locator) turns ▶ on."""
+        entry, later = self._fight(), self._fight()
+        stamp = later.locator.session_epoch_ms
+        later.locator = later.locator._replace(session_epoch_ms=None)
+        win = self._window(entry, later)
+        win.show_moment(entry, entry.locator.start_ms, None)
+        window = win._positions_window
+        self.assertEqual(window.steps_given[-1], (False, False))
+        later.locator = later.locator._replace(session_epoch_ms=stamp)
+        win._fight_changed(later)
+        self.assertEqual(window.steps_given[-1], (False, True))
+
+    def test_a_settings_replay_tells_the_steps_once_at_its_end(self):
+        """While a Settings replay brings the fights back one by one, the
+        steps are not worked out for each: once, at its end, for the copy
+        the window moved on to."""
+        entry, later = self._fight(), self._fight()
+        win = self._window(entry, later)
+        win.show_moment(entry, entry.locator.start_ms, None)
+        window = win._positions_window
+        before = len(window.steps_given)
+        self._replay(win, [self._fight(), self._fight(), self._fight()])
+        self.assertIsNot(window.entry, entry)  # the replayed copy
+        self.assertEqual(window.steps_given[before:], [(False, True)])
 
     def test_the_picker_offers_the_list_by_instance(self):
         """As it opens, the picker is given the list's fights by instance,
@@ -802,7 +829,8 @@ class WiringTests:
                          [[first, bare], [other]])
         self.assertEqual([known for _title, fights in groups for _fight, _line, known in fights],
                          [True, False, True])
-        self.assertEqual(groups[0][1][0][1], summary_line(first, zone=False))
+        self.assertEqual(groups[0][1][0][1],
+                         summary_line(first, death_cue=True, issue_cue=True, zone=False))
         self.assertIn("Elsewhere", groups[1][0])
         window.fight_picked.emit(other)
         self.assertEqual(window.opened[-1], (other, other.locator.start_ms + 5000, "2"))

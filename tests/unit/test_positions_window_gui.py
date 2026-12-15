@@ -1442,7 +1442,7 @@ class TestReadingAndUpdates(PositionsTestCase):
 # ----------------------------------------------------- other fights (#452) --
 
 class TestOtherFights(PositionsTestCase):
-    """◀ Fight, Fight ▶ and the Fights picker: the window asks, the main
+    """◀, ▶ and the Fights picker between them: the window asks, the main
     window answers (test_positions_wiring_gui has that side)."""
 
     def _others(self):
@@ -1538,6 +1538,38 @@ class TestOtherFights(PositionsTestCase):
         window.table.setFocus()
         self._press(window, "Alt+F")
         self.assertEqual(seen, [["No fights in the list"]])
+
+    def test_a_long_level_is_split_into_submenus(self):
+        """Past _menu_most items a level is split into submenus of that
+        many, this instance's fights and the other instances alike; the
+        submenu with the window's fight says so. With the screen's room,
+        a level holds MENU_LEAST items at the least."""
+        from unittest import mock
+
+        from gui.positions_window import MENU_LEAST, PositionsWindow
+        window = self._window()
+        self.assertGreaterEqual(window._menu_most(), MENU_LEAST)
+        more = [copy.copy(self.entry) for _ in range(5)]
+        here = [(window.entry, "This", True), (more[0], "F1", True), (more[1], "F2", True)]
+        others = [(f"Zone {index}", [(fight, "Other", True)])
+                  for index, fight in enumerate(more[2:])]
+        picked = []
+        window.fight_picked.connect(picked.append)
+        with mock.patch.object(PositionsWindow, "_menu_most", return_value=2):
+            window.set_fight_choices([("Here", here)] + others)
+        items = [action for action in window.fights_menu.actions() if not action.isSeparator()]
+        self.assertEqual([action.text() for action in items],
+                         ["Here", "Fights 1 to 2 · this fight", "Fights 3 to 3",
+                          "Other instances", "Instances 1 to 2", "Instances 3 to 3"])
+        first = items[1].menu().actions()
+        self.assertEqual([action.text() for action in first], ["This", "F1"])
+        self.assertTrue(first[0].isChecked())
+        zones = items[4].menu().actions()
+        self.assertEqual([action.text() for action in zones], ["Zone 0", "Zone 1"])
+        zones[1].menu().actions()[0].trigger()
+        self.assertEqual(picked, [more[3]])
+        window.hide()
+        self.assertEqual(window.fight_choices(), [])
 
     def test_a_hidden_window_holds_no_choices(self):
         window = self._window()
