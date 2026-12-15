@@ -507,7 +507,11 @@ class UnitAt(NamedTuple):
     anywhere in the range; *until*: the end of its window, if it has one;
     *death*: a dead player's death the fight counts, as (ms into the
     fight, ability, killer), or None (#446); *dps*: a player row's dps at
-    the moment (recent_dps), or None."""
+    the moment (recent_dps), or None. The window adds the rest for the
+    table (#446, gui.positions_hits): *hps*, a healer's healing done at
+    the moment, or None; *taken*, the Totals of what hit and healed a
+    player row in the window, or None; *held*, whether those are a dead
+    player's, kept at their death."""
     key: str
     unit_key: str
     mark: str
@@ -522,6 +526,9 @@ class UnitAt(NamedTuple):
     until: int | None = None
     death: tuple | None = None
     dps: float | None = None
+    hps: float | None = None
+    taken: object = None
+    held: bool = False
 
 
 class Note(NamedTuple):

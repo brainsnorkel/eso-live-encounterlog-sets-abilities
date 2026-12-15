@@ -35,18 +35,27 @@ it (CIEDE2000 6.4 in the light theme, 11.2 in the dark). Those are lines on the
 canvas, and this is a filled rectangle on another picture.
 
 Where it goes (TableSide). Under the table, not in a corner of the canvas:
-on 8 of the study's 38 fights no corner stayed free of marks. It takes the
-room the players' and bosses' rows leave, up to MOST_PX, and there is none
-when that is under LEAST_PX: it goes before it makes those rows scroll. An
-add has a row only while it is selected or ticked, and a ticked add's comes
-and goes as the fight plays, so the room is worked out from the other rows,
-with SPARE_ROWS kept for the first such add and the height of the sideways
-scroll bar always: what does not fit scrolls, and the small map stays where
-it is. The boss bars above take a line for each boss unit there at the moment,
-so the room of the lines this fight may still bring is kept too (keep): when a
-second Reef Guardian comes, the table gives way and not the small map. The
-two are placed by hand and not by a layout, because a layout
-would add the small map's height to the window's least height.
+on 8 of the study's 38 fights no corner stayed free of marks. Since the
+panel of the selected player's hits came under the table (#446), the
+table is as high as its players' and bosses' rows and the panel has the
+rest, and the small map stands in the panel's bottom right corner, square,
+up to MOST_PX, where the panel keeps the width of its columns: the panel
+goes first, and there is no small map when the room left is under
+LEAST_PX. At the default size and 100% text both fit (positions_window
+has the measures); at 150% the panel takes the width. The table keeps
+TABLE_LEAST_ROWS and the panel PANEL_LEAST_LINES before either scrolls,
+the mock-up's six. An add has a row only while it is selected or ticked,
+and a ticked add's comes and goes as the fight plays, so the table's
+height is worked out from the other rows, with SPARE_ROWS kept for the
+first such add and the height of the sideways scroll bar always: what does
+not fit scrolls, and the small map stays where it is. The boss bars above
+take a line for each boss unit there at the moment, so the room of the
+lines this fight may still bring is kept too (keep): when a second Reef
+Guardian comes, the panel gives way, and the small map, at the bottom,
+does not move. The three are placed by hand and not by a layout, because
+a layout would add the small map's height to the window's least height.
+Before the panel, the small map was under the table, in the room its rows
+left.
 
 Playback repaints the canvas 30 times a second, and usually only the
 rectangle moves, if anything. So the lines are drawn once, into an image
@@ -82,6 +91,10 @@ LEAST_PX = 110       # no small map lower or narrower than this
 MOST_PX = 320        # nor one higher
 GAP_PX = 6           # between the table and it
 SPARE_ROWS = 1       # of the table, kept for an add's
+# With the panel of hits under the table (#446): the table's rows shown at
+# least, and the panel's lines kept (its heading, sums, header and rows)
+TABLE_LEAST_ROWS = 3
+PANEL_LEAST_LINES = 6
 LINE_PX, LINE_ALPHA = 1.2, 0.65
 MARK_LEAST_PX = 12
 MARK_PX, MARK_FILL_ALPHA = 2.0, 0.18
@@ -261,16 +274,17 @@ class SmallMap(QWidget):
 
 
 class TableSide(QWidget):
-    """The table with the small map under it, in the room its players' and
-    bosses' rows leave (see the module)."""
+    """The table as high as its players' and bosses' rows, the *panel* of
+    the selected player's hits under it (#446), and the small map in the
+    panel's corner where there is room for both (see arrange)."""
 
-    def __init__(self, table, small_map: SmallMap, parent=None):
+    def __init__(self, table, small_map: SmallMap, panel, parent=None):
         super().__init__(parent)
-        self.table, self.small_map = table, small_map
+        self.table, self.small_map, self.panel = table, small_map, panel
         self._rows = 0
         self._kept = 0
-        table.setParent(self)
-        small_map.setParent(self)
+        for part in (table, panel, small_map):
+            part.setParent(self)
         self.setSizePolicy(table.sizePolicy())
 
     def set_rows(self, rows: int) -> None:
@@ -279,32 +293,57 @@ class TableSide(QWidget):
         self.arrange()
 
     def keep(self, room: int) -> None:
-        """How much lower the two may get while the fight plays, which the
-        small map's height leaves free (see the module)."""
+        """How much lower the side may get while the fight plays, which
+        the table's height and the small map's size leave free (see the
+        module)."""
         if room != self._kept:
             self._kept = room
             self.arrange()
 
-    def map_height(self) -> int:
-        """The small map's height here, 0 for none."""
+    def rows_height(self) -> int:
+        """The table's height for its players' and bosses' rows, SPARE_ROWS
+        more, its header, frame and sideways scroll bar."""
         table = self.table
         rows = (self._rows + SPARE_ROWS) * table.verticalHeader().defaultSectionSize()
-        left = (self.height() - table.horizontalHeader().sizeHint().height() - rows
-                - 2 * table.frameWidth() - table.horizontalScrollBar().sizeHint().height() - GAP_PX
-                - self._kept)
-        height = min(left, MOST_PX, self.width())
-        return height if height >= LEAST_PX else 0
+        return (rows + table.horizontalHeader().sizeHint().height() + 2 * table.frameWidth()
+                + table.horizontalScrollBar().sizeHint().height())
 
     def arrange(self) -> None:
-        """Both put in their places."""
-        small_map = self.small_map
-        height = self.map_height() if small_map.place() is not None and self._rows else 0
-        self.table.setGeometry(0, 0, self.width(),
-                               self.height() - (height + GAP_PX if height else 0))
-        if height:
-            frame = self.table.frameWidth()
-            small_map.setGeometry(frame, self.height() - height, self.width() - 2 * frame, height)
-        small_map.setVisible(bool(height))
+        """The table as high as its rows, no lower than TABLE_LEAST_ROWS
+        and no higher than leaves PANEL_LEAST_LINES for the panel under
+        it; the panel in the rest. The small map in the panel's bottom
+        right corner, as wide as it is high, up to MOST_PX, while that
+        leaves the panel the width of its columns (its sizeHint): the
+        panel goes first and the small map gives way (#446). The boss
+        bars' lines to come (keep) are taken from the panel, which has
+        rows to spare: the table's height and the small map's size are
+        worked out without them, and the small map stands at the bottom,
+        so that a line more moves neither (see the module). The small map
+        comes only once the table has all its rows: in the room a squeezed
+        table leaves, it moved as the lines came. That once followed from
+        the panel's least lines being lower than LEAST_PX, which holds for
+        a 14 px font at 100% text but not for macOS's 15 px one (PR #510's
+        first macOS run: 6 lines of 19 px, 114) nor at 150% text."""
+        table, panel, small_map = self.table, self.panel, self.small_map
+        line = panel.fontMetrics().height() + 4
+        least = (table.horizontalHeader().sizeHint().height() + 2 * table.frameWidth()
+                 + TABLE_LEAST_ROWS * table.verticalHeader().defaultSectionSize()
+                 + table.horizontalScrollBar().sizeHint().height())
+        room = self.height() - self._kept
+        tall = self.rows_height() if self._rows else least
+        tall = min(self.height(), max(least, min(tall, room - GAP_PX - PANEL_LEAST_LINES * line)))
+        table.setGeometry(0, 0, self.width(), tall)
+        top = tall + GAP_PX
+        left = max(0, self.height() - top)
+        side = min(room - top, MOST_PX, self.width() - panel.sizeHint().width() - GAP_PX)
+        whole = bool(self._rows) and tall >= self.rows_height()
+        beside = small_map.place() is not None and whole and side >= LEAST_PX
+        wide = self.width() - (side + GAP_PX if beside else 0)
+        panel.setGeometry(0, top, wide, left)
+        panel.setVisible(left > 0)
+        if beside:
+            small_map.setGeometry(wide + GAP_PX, self.height() - side, side, side)
+        small_map.setVisible(bool(beside))
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)

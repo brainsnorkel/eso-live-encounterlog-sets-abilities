@@ -159,30 +159,48 @@ changed, 936 calls a step and 12 ms of it (profiled over Lord Falgravn's
 331 seconds); a step now costs 0.5 to 1.6 ms (positions_canvas has the
 measures).
 
-The table's columns (#446): #, Name, Health, State, DPS and Role. The
-shield, the ultimate, magicka and stamina were a third of its width and
-answered none of the questions brought to a replay: what did this player
-die from, what is their dps now, what is hitting them (the last is still
-to come). A dead player's State is 'Dead:' and the cause the fight counts
+The table's columns (#446): #, Name, Health, State, DPS or HPS, Taken,
+Most from and Role. The shield, the ultimate, magicka and stamina were a
+third of its width and answered none of the questions brought to a replay:
+what did this player die from, what is their dps now, what is hitting
+them. A dead player's State is 'Dead:' and the cause the fight counts
 (positions_canvas.build_scene finds it), the time and the killer in the
 hover, the killer through Hide names as the canvas's notes have it. Their
 DPS is empty. A living player's is their damage over the last 5 whole
-seconds (positions_canvas.recent_dps), the DPS graph's own seconds. The
-role has a picture beside its word (positions_canvas.role_icon). The DPS
-comes before it: the number's picture shows the role's shape already, so
-the role is the column to give way. Above COMPACT_ABOVE the health is a
-share and the role its picture alone, its word in the hover and for a
-screen reader; Ctrl+C copies the words. The State column is as wide as the
-fight's longest cause, up to STATE_MOST (measured there). Measured in the
-installed look, Segoe UI 9, on a veteran Captain Vrol kill at its five
-deaths: the six columns take 529 px at 100% text, which the 1120x760
-default size and a 1280x648 window both give; 760 at 150%, of which the
-first five show in 1280x648, the DPS partly in 1120x760; and 850 at 200%,
-where the number, name, health and state show and the rest scroll, as
-the number, name, health and state did before. The splitter's first share
-is made once the first rows are fitted (_first_split): made at the open,
-before the states came, it was 55 px short at 100% and the DPS was out
-of sight.
+seconds (positions_canvas.recent_dps), the DPS graph's own seconds; a
+healer's is their hps instead, the healing that landed over the same
+seconds (gui.positions_hits), and the cell says which. Taken is the damage
+that hit them in the last 5 s, what shields absorbed counted in, and Most
+from the ability that did most of it, with its icon and share, every
+ability in the hover (gui.positions_hits has the window and the rules). A
+dead player's Taken and Most from stay at their death, greyed: the death
+recap's seconds, so the row and the recap agree. Most from is as wide as
+FROM_MOST, a longer ability cut short. The role has a picture beside its
+word (positions_canvas.role_icon). It comes last: the number's picture
+shows the role's shape already, so the role is the column to give way.
+Above COMPACT_ABOVE the health is a share and the role its picture alone,
+its word in the hover and for a screen reader; Ctrl+C copies the words.
+The State column is as wide as the fight's longest cause, up to
+STATE_MOST (measured there).
+
+Under the table, the panel (gui.positions_panel): the selected player's
+hits and heals in the same window, newest first, with the small map
+beside it where there is room (positions_map.TableSide).
+
+The size. The eight columns need 852 px at 100% text in the installed
+look (Segoe UI 9), on a veteran Saint Olms the Just wipe at its first
+death; the six before them took 529. So the window opens at DEFAULT_SIZE,
+1360 x 820 (nine tenths of a smaller screen at most), and the table's
+first share is up to TABLE_SHARE, 0.6, of the width: there every column
+but the Role shows whole, the panel's columns whole beside a 237 px small
+map. A window kept at 1120 x 760 from before, or a 1280 x 648 one, shows
+all to Taken. At 150% the table needs 1,252 px and shows to the DPS or
+HPS at the default size; at 200%, 1,503 px, and the number, name and
+health show whole, the State in part. What does not show scrolls, and the
+panel says the selected player's Taken and cause of death at every size.
+The splitter's first share is made once the first rows are fitted
+(_first_split): made at the open, before the states came, it was 55 px
+short at 100% and the DPS was out of sight.
 
 Keys. A window shortcut on a bare key takes it from a focused table (all
 21 keys probed), so the window binds modified keys only: Ctrl+Left and
@@ -402,6 +420,7 @@ from gui import positions_ticks as ticks
 from gui import positions_trails as trails
 from gui.fight_columns import short_dps
 from gui.fight_render import ROLE_NAMES
+from gui.icon_cache import IconCache
 from gui.instance_strip import InstanceStrip, StripFight
 from gui.keys import key_text, on_row_activated, sequence
 from gui.name_mask import NO_MASK, NameMask
@@ -447,7 +466,9 @@ from gui.positions_canvas import (
     share_text,
     unit_key_of,
 )
+from gui.positions_hits import SHIELDS, FightHits, totals_of
 from gui.positions_map import SmallMap, TableSide, place_of
+from gui.positions_panel import NO_PLAYER, HitsPanel, heading_words, healed_words
 from gui.positions_walls import Walls, drawn
 from gui.text_size import scaled_px
 from gui.window_place import bring_into_reach
@@ -493,7 +514,7 @@ FIGHTS_SPAN = "Fights {first} to {last}"
 INSTANCES_SPAN = "Instances {first} to {last}"
 THIS_FIGHT = "this fight"
 HIDDEN_NAME = "hidden name"  # what a reader hears for a name Hide names hides
-DEFAULT_SIZE = (1120, 760)
+DEFAULT_SIZE = (1360, 820)  # see the module (#446)
 # The Show menu: the marks it turns on and off, in its order, with their
 # words
 SHOW_ITEMS = ((MARK_ADD, "Adds"), (MARK_PET, "Pets"), (MARK_COMPANION, "Companions"),
@@ -547,8 +568,9 @@ CLOCK_TEMPLATE = "-00:00.0"  # the clock's widest text (fight_clock)
 # first, where a narrow table still shows them; the role last, since the
 # number's picture shows its shape (#446: the shield, the ultimate, magicka
 # and stamina went, the dps came; see the module)
-COLUMNS = ("#", "Name", "Health", "State", "DPS", "Role")
-(NUMBER_COL, NAME_COL, HEALTH_COL, STATE_COL, DPS_COL, ROLE_COL) = range(len(COLUMNS))
+COLUMNS = ("#", "Name", "Health", "State", "DPS or HPS", "Taken", "Most from", "Role")
+(NUMBER_COL, NAME_COL, HEALTH_COL, STATE_COL, DPS_COL, TAKEN_COL, FROM_COL,
+ ROLE_COL) = range(len(COLUMNS))
 # Above this share of the system font the table goes compact: the health as
 # a share alone, the role as its picture alone. See the module
 COMPACT_ABOVE = 1.5
@@ -558,20 +580,26 @@ COMPACT_ABOVE = 1.5
 # random, 99.9% were to an ability of 24 characters or fewer, as this one
 # is; the two longer were Lesser Incandescent Destruction
 STATE_MOST = "Dead: Incandescent Destruction"
+# Most from is as wide as this, its share and an ability of 24 characters,
+# as long as 99.9% of the causes of death above; a longer one is cut short,
+# whole in the hover (#446)
+FROM_MOST = "100% Incandescent Destruction"
 # The table's first share of the window, at most
-TABLE_SHARE = 0.55
+TABLE_SHARE = 0.6
 # The widest text each column is sized for, so stepping the moment never
 # moves the columns
 TEMPLATES = {NUMBER_COL: "99", ROLE_COL: "Healer", HEALTH_COL: "100% 99,999",
-             DPS_COL: "888.8k", STATE_COL: "dead, not on this map"}
+             DPS_COL: "888.8k hps", STATE_COL: "dead, not on this map", TAKEN_COL: "888.8k",
+             FROM_COL: FROM_MOST}
 COMPACT_HEALTH = "100%"  # the health column's widest text, compact
-_NUMERIC = (NUMBER_COL, HEALTH_COL, DPS_COL)
+_NUMERIC = (NUMBER_COL, HEALTH_COL, DPS_COL, TAKEN_COL)
 # The roles the model answers, as plain ints: a table asks for several of
 # each cell at every paint, and comparing PySide6's enums cost 10 us a
 # call (profiled: 3.1 of 4.3 s over a fight's 331 steps)
-_DISPLAY, _ACCESSIBLE, _DECORATION, _ALIGNMENT, _TOOLTIP, _CHECK = (
+_DISPLAY, _ACCESSIBLE, _DECORATION, _ALIGNMENT, _TOOLTIP, _CHECK, _FOREGROUND = (
     int(role.value) for role in (Qt.DisplayRole, Qt.AccessibleTextRole, Qt.DecorationRole,
-                                 Qt.TextAlignmentRole, Qt.ToolTipRole, Qt.CheckStateRole))
+                                 Qt.TextAlignmentRole, Qt.ToolTipRole, Qt.CheckStateRole,
+                                 Qt.ForegroundRole))
 _RIGHT = int((Qt.AlignRight | Qt.AlignVCenter).value)
 _CHECKED = int(Qt.Checked.value)
 _TABLE_MARKS = (MARK_PLAYER, MARK_LOOSE, MARK_BOSS)
@@ -777,14 +805,71 @@ def death_tip(unit, names=NO_MASK) -> str | None:
 
 
 def dps_text(unit) -> str:
-    """The DPS cell (#446): a player row's dps at the moment
-    (positions_canvas.recent_dps) as the fight list has a dps, '12.3k';
-    nothing for a dead player, one who has left or is not in the log yet,
-    before the fight's first second, or for a unit with no row."""
-    if (unit.mark != MARK_PLAYER or unit.dps is None or unit.look == DEAD
+    """The DPS or HPS cell (#446): a healer's healing done at the moment
+    (gui.positions_hits.FightHits.recent_hps), '4.1k hps', anyone else's
+    dps (positions_canvas.recent_dps), '12.3k dps', as the fight list has
+    a dps; nothing for a dead player, one who has left or is not in the
+    log yet, before the fight's first second, or for a unit with no row."""
+    healer = unit.role == "H"
+    rate = unit.hps if healer else unit.dps
+    if (unit.mark != MARK_PLAYER or rate is None or unit.look == DEAD
             or unit.where in (LEFT, NOT_YET) or unit.state is None):
         return ""
-    return short_dps(unit.dps)
+    return f"{short_dps(rate)} {'hps' if healer else 'dps'}"
+
+
+# The table's rows of players, numbered or not, that have hits and heals
+_HIT_MARKS = (MARK_PLAYER, MARK_LOOSE)
+
+
+def _figures(unit):
+    """A player row's Totals for Taken and Most from, None where those
+    cells are empty: no row, not in the log yet, or left."""
+    if unit.mark not in _HIT_MARKS or unit.taken is None or unit.where in (LEFT, NOT_YET) \
+            or unit.state is None:
+        return None
+    return unit.taken
+
+
+def taken_text(unit) -> str:
+    """The Taken cell (#446): the damage that hit the player in the window
+    (gui.positions_hits), what shields absorbed counted in, '23.4k';
+    nothing when nothing hit them."""
+    totals = _figures(unit)
+    return short_dps(totals.taken) if totals is not None and totals.taken else ""
+
+
+def from_text(unit) -> str:
+    """The Most from cell (#446): the ability that did the most of it and
+    its share, '62% Lava Whip'."""
+    totals = _figures(unit)
+    most = totals.most() if totals is not None else None
+    if most is None:
+        return ""
+    return f"{share_text(most.whole, totals.taken)} {most.ability}"
+
+
+def from_tip(unit) -> str | None:
+    """The hover of Taken and Most from (#446): each ability that hit the
+    player in the window, the most first, with its hits, its sum and
+    share and what shields absorbed of it, and the healing they received."""
+    totals = _figures(unit)
+    if totals is None:
+        return None
+    seconds = f"{totals.length_ms / 1000:g} s"
+    lines = [f"Taken in the {seconds} before their death" if unit.held
+             else f"Taken in the last {seconds}"]
+    if not totals.sources:
+        lines[0] += ": nothing"
+    for source in totals.sources:
+        times = f" ×{source.hits}" if source.hits > 1 and source.ability != SHIELDS else ""
+        line = (f"{source.ability}{times}: {short_dps(source.whole)}"
+                f" ({share_text(source.whole, totals.taken)})")
+        if source.absorbed and source.ability != SHIELDS:
+            line += f", {short_dps(source.absorbed)} absorbed"
+        lines.append(line)
+    lines.append(healed_words(totals))
+    return "\n".join(lines)
 
 
 def cell_text(unit, column: int, names=NO_MASK, compact: bool = False) -> str:
@@ -808,6 +893,10 @@ def cell_text(unit, column: int, names=NO_MASK, compact: bool = False) -> str:
         return state_text(unit)
     if column == DPS_COL:
         return dps_text(unit)
+    if column == TAKEN_COL:
+        return taken_text(unit)
+    if column == FROM_COL:
+        return from_text(unit)
     return ""
 
 
@@ -1095,12 +1184,15 @@ class PositionsTable(QAbstractTableModel):
         self._ticked: dict = {}
         self._face_side = 0     # the players' icons' side, 0 with none to show
         self._face_icons: dict = {}
+        self._muted = None      # the ink of a dead player's figures (#446)
+        self._abilities = IconCache()  # Most from's icons (#446)
         # The pictures, kept here and not in the module, so no pixmap
         # outlives the application
         self._icons: dict = {}
 
     def set_units(self, units, names=None, dark: bool = False, icon_side: int = 12,
-                  dpr: float = 1.0, selected_ink: str | None = None, ticked=None) -> bool:
+                  dpr: float = 1.0, selected_ink: str | None = None, ticked=None,
+                  muted=None) -> bool:
         """Show *units* (UnitAt); in place when the rows are the same units.
         When some of them stay, in the order they had, only the rows that
         left go and only the ones that came come (#302: the adds' rows
@@ -1112,9 +1204,11 @@ class PositionsTable(QAbstractTableModel):
         the same, or the same ones in another order, anew.
         *selected_ink*: the colour a selected row's picture is drawn in;
         *ticked*: the ticked units, selection key -> the name of the
-        colour its trail has. Whether the rows changed."""
+        colour its trail has; *muted*: the colour a dead player's figures
+        are greyed in (#446). Whether the rows changed."""
         units = list(units)
         names = names or NO_MASK
+        self._muted = muted
         if (dark, (icon_side, dpr), selected_ink) != (self._dark, self._icon, self._ink):
             self._icons.clear()
         old, new = [u.key for u in self._units], [u.key for u in units]
@@ -1198,6 +1292,29 @@ class PositionsTable(QAbstractTableModel):
             self._icons[key] = icon
         return icon
 
+    def ability_of(self, unit) -> QIcon | None:
+        """Most from's icon (#446): its ability's, a line high, None with
+        none."""
+        totals = _figures(unit)
+        most = totals.most() if totals is not None else None
+        if most is None or not most.icon:
+            return None
+        side, dpr = self._icon
+        key = ("ability", most.icon)
+        if key not in self._icons:
+            image = self._abilities.image(most.icon)
+            if image is None:
+                self._icons[key] = None
+            else:
+                pixmap = QPixmap.fromImage(image.scaled(
+                    QSize(round(side * dpr), round(side * dpr)), Qt.KeepAspectRatio,
+                    Qt.SmoothTransformation))
+                pixmap.setDevicePixelRatio(dpr)
+                icon = QIcon(pixmap)
+                icon.addPixmap(pixmap, QIcon.Selected)
+                self._icons[key] = icon
+        return self._icons[key]
+
     def face_of(self, unit) -> QIcon:
         """A player's own icon, still: the rows are read, and the canvas
         beside them moves. An empty picture for every other row, so the
@@ -1263,7 +1380,8 @@ class PositionsTable(QAbstractTableModel):
 
     def data(self, index, role=_DISPLAY):
         role = int(role.value) if hasattr(role, "value") else int(role)
-        if role not in (_DISPLAY, _ACCESSIBLE, _DECORATION, _ALIGNMENT, _TOOLTIP, _CHECK):
+        if role not in (_DISPLAY, _ACCESSIBLE, _DECORATION, _ALIGNMENT, _TOOLTIP, _CHECK,
+                        _FOREGROUND):
             return None
         row, column = index.row(), index.column()
         if not 0 <= row < len(self._units):
@@ -1275,6 +1393,12 @@ class PositionsTable(QAbstractTableModel):
             return Qt.Checked if unit.key in self._ticked else Qt.Unchecked
         if role == _TOOLTIP and column == NUMBER_COL:
             return TICK_TIP if ticks.identity(unit) is not None else None
+        if role == _FOREGROUND:
+            # A dead player's figures, kept at their death, greyed (#446)
+            return (self._muted if unit.held and self._muted is not None
+                    and column in (TAKEN_COL, FROM_COL) else None)
+        if role == _TOOLTIP and column in (TAKEN_COL, FROM_COL):
+            return plain_tip(from_tip(unit) or "") or None
         if role == _TOOLTIP and column == STATE_COL:
             # The cause of death whole, its time and its killer (#446); a
             # cell cut short, whole
@@ -1293,6 +1417,8 @@ class PositionsTable(QAbstractTableModel):
                 return self.face_of(unit)
             if column == ROLE_COL:
                 return self.role_of(unit)
+            if column == FROM_COL:
+                return self.ability_of(unit)
             return self.icon_of(unit) if column == NUMBER_COL else None
         if role == _ALIGNMENT:
             return _RIGHT if column in _NUMERIC else None
@@ -1451,6 +1577,7 @@ class PositionsWindow(QDialog):
         self._entry = None
         self._wanted = None        # the locator whose states the window shows or waits for
         self._states = None        # its FightStates, while shown
+        self._hits = None          # their FightHits (#446)
         self._boxes: dict = {}
         self._maps: tuple = ()
         self._message = ""
@@ -1595,7 +1722,9 @@ class PositionsWindow(QDialog):
         on_row_activated(self.table, self._on_activated)
         self.splitter.addWidget(left)
         self.small_map = SmallMap()
-        self.table_side = TableSide(self.table, self.small_map)
+        # The selected player's hits and heals, under the table (#446)
+        self.panel = HitsPanel(icons=self.model._abilities)
+        self.table_side = TableSide(self.table, self.small_map, self.panel)
         self.splitter.addWidget(self.table_side)
         self.splitter.setStretchFactor(0, 3)
         self.splitter.setStretchFactor(1, 2)
@@ -2531,6 +2660,7 @@ class PositionsWindow(QDialog):
         self._stop_playing()  # new states are a new reading: paused
         self._scene = None  # the old reading's: the view's reset below describes nothing
         self._states = states
+        self._hits = FightHits(states, self._entry) if states.hits is not None else None
         self._boxes = fit_boxes(states)
         self._maps = map_change_times(states)
         self._trails = trails.TrailSet(states)
@@ -2543,6 +2673,7 @@ class PositionsWindow(QDialog):
     def _drop_states(self, message: str) -> None:
         self._stop_playing()
         self._states = None
+        self._hits = None
         self._boxes = {}
         self._maps = ()
         self._trails = None
@@ -2563,6 +2694,8 @@ class PositionsWindow(QDialog):
             locator = self._states.locator
         self._names = window_mask(self._given, locator)
         self._ticks.session = self._session()
+        if self._hits is not None and entry is not None:
+            self._hits.bind(entry)
 
     def _session(self) -> str:
         """The stamp of the logging session of the fight shown, by which an
@@ -2634,6 +2767,7 @@ class PositionsWindow(QDialog):
             self.canvas.set_followed({})
             self.canvas.set_message(self._message)
             self._fill_table([])
+            self.panel.show_nothing(self._message or NO_PLAYER)
             self.boss_bars.set_bosses([])
             self.elsewhere_label.setText("")
             self._fill_map()
@@ -2644,6 +2778,7 @@ class PositionsWindow(QDialog):
             self._follow_ticked()
             self.canvas.set_scene(self._scene, self._names)
             rows_changed = self._fill_table(self._table_units())
+            self._fill_panel(start)
             self._fill_bosses()
             self.elsewhere_label.setText(self._elsewhere_text())
             self._fill_map()
@@ -2684,10 +2819,61 @@ class PositionsWindow(QDialog):
 
     def _table_units(self) -> list:
         """The table's rows: the players and the bosses, then the adds
-        with one (add_rows)."""
+        with one (add_rows); a player's with their figures (_with_figures)."""
         units = self._scene.units
-        return ([unit for unit in units if unit.mark in _TABLE_MARKS]
+        return ([self._with_figures(unit) for unit in units if unit.mark in _TABLE_MARKS]
                 + add_rows(units, self._ticks.enemy_names(), self._selected))
+
+    def _died_at(self, unit) -> int | None:
+        """The moment (ms since BEGIN_LOG) of a dead player's death the
+        fight counts, at or before the moment: their figures stay there
+        (#446). None for a living player, and for one whose health came to
+        0 before the death is counted (DEATH_AHEAD_MS): their window would
+        hold hits after the moment."""
+        if unit.look != DEAD or unit.death is None or self._states is None:
+            return None
+        died = self._states.locator.start_ms + unit.death[0]
+        return died if died <= self._t else None
+
+    def _with_figures(self, unit):
+        """A player row with their hps, a healer's, and the Totals of the
+        hits and heals on them in the window (#446, gui.positions_hits)."""
+        hits = self._hits
+        if hits is None or unit.mark not in _HIT_MARKS:
+            return unit
+        died = self._died_at(unit)
+        window = hits.window(unit.unit_key, self._t, died)
+        start = self._states.locator.start_ms
+        hps = hits.recent_hps(unit.unit_key, self._t - start) if unit.role == "H" else None
+        return unit._replace(hps=hps, taken=totals_of(window) if window is not None else None,
+                             held=died is not None)
+
+    def _fill_panel(self, start: int) -> None:
+        """The panel: the selected player's hits and heals (#446)."""
+        unit = next((unit for unit in self.model.units() if unit.key == self._selected), None)
+        hits = self._hits
+        if unit is None or unit.mark not in _HIT_MARKS or hits is None:
+            words = NO_PLAYER if hits is not None or self._states is None else \
+                "This fight's hits were not read."
+            self.panel.show_nothing(words)
+            return
+        died = self._died_at(unit)
+        window = hits.window(unit.unit_key, self._t, died)
+        if window is None:
+            self.panel.show_nothing(NO_PLAYER)
+            return
+        name = self._names.text(unit.name)
+        who = f"{unit.number}  {name}" if unit.number is not None else name
+        killed = ""
+        if died is not None:
+            _into, ability, killer = unit.death
+            killer = self._names.text(killer)
+            what = f"{ability} ({killer})" if ability and killer else ability or killer
+            killed = f"Killed by {what}" if what else ""
+        self.panel.show_window(
+            heading_words(who, window.length_ms,
+                          fight_clock(died - start) if died is not None else None),
+            killed, window, self._names, unit.key)
 
     def _keep_view(self) -> None:
         """The reader's view is kept from moment to moment, and fitted
@@ -2767,7 +2953,8 @@ class PositionsWindow(QDialog):
         syncing, self._syncing = self._syncing, True
         try:
             rows = self.model.set_units(units, self._names, is_dark(self.table), side,
-                                        self.devicePixelRatioF(), self._selected_ink(), ticked)
+                                        self.devicePixelRatioF(), self._selected_ink(), ticked,
+                                        self.table.palette().color(QPalette.PlaceholderText))
         finally:
             self._syncing = syncing
         # Every column is fitted again for other players and bosses, as it
@@ -2910,7 +3097,8 @@ class PositionsWindow(QDialog):
         """Every column as wide as its widest text at the text size in
         force, the moment's or its template's (TEMPLATES); the health as a
         share above COMPACT_ABOVE; the State column as wide as the fight's
-        longest cause of death, up to STATE_MOST (#446)."""
+        longest cause of death, up to STATE_MOST, and Most from as wide as
+        FROM_MOST, whatever the moment's (#446)."""
         small = compact()
         self.table.resizeColumnsToContents()
         # The rows as high as their text and picture need (a QTableView
@@ -2932,9 +3120,9 @@ class PositionsWindow(QDialog):
             if column == ROLE_COL and small:
                 template = ""
             least = metrics.horizontalAdvance(template) + pad
-            if column in (NUMBER_COL, ROLE_COL):
+            if column in (NUMBER_COL, ROLE_COL, FROM_COL):
                 least += self.table.iconSize().width() + scaled_px(4)
-            if self.table.columnWidth(column) < least:
+            if self.table.columnWidth(column) < least or column == FROM_COL:
                 self.table.setColumnWidth(column, least)
         self.table.setColumnWidth(STATE_COL, self._state_width(metrics, pad))
         self._fit_number(metrics, row)
@@ -3112,6 +3300,9 @@ class PositionsWindow(QDialog):
         for unit in self.model.units():
             lines.append("\t".join(cell_text(unit, column, self._names)
                                    for column in range(len(COLUMNS))))
+        panel = self.panel.text()
+        if panel:
+            lines += ["", panel]
         return "\n".join(lines)
 
     def _copy_moment(self) -> None:
@@ -3171,6 +3362,7 @@ class PositionsWindow(QDialog):
         self.canvas.set_message("")
         self._fill_map()
         self.model.set_units([])
+        self.panel.show_nothing()
         self.boss_bars.set_bosses([])
         self._clear_choices()
         self.set_instance([])
