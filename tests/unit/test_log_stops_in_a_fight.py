@@ -310,5 +310,56 @@ class TestTheLogsLastLine(unittest.TestCase):
         self.assertNotIn('log_stopped', fights[1].pull)
 
 
+# Trash (71) the group is still fighting as the log stops: no pull
+OPEN_TRASH = fight(28000, 41000, hit(29000, 2, 50000, trash(950000)),
+                   hit(38000, 3, 50000, trash(900000)))[:-1]
+
+
+class TestAFightWithNoPull(unittest.TestCase):
+    """A fight with no pull still says the log stopped in it (issue #474)."""
+
+    def stopped(self, entry):
+        return (entry.pull, entry.log_stopped, pull_outcome.fight_outcome_text(entry))
+
+    def test_at_end_log(self):
+        (entry,) = Engine().feed([*OPEN_TRASH, END_LOG]).fights
+        self.assertEqual(self.stopped(entry), (None, True, 'Logging stopped'))
+
+    def test_a_boss_nobody_had_hit(self):
+        """The issue's own shape: the boss on the field, hitting the group,
+        and none of its damage taken; the group on the trash."""
+        struck = (f"30000,COMBAT_EVENT,DAMAGE,PHYSICAL,1,5000,0,30000,{STRIKE},"
+                  f"{boss()},{_player(2, 15000)}")
+        engine = Engine().feed([*OPEN_TRASH[:-1], struck, OPEN_TRASH[-1], END_LOG])
+        (entry,) = engine.fights
+        self.assertEqual(self.stopped(entry), (None, True, 'Logging stopped'))
+
+    def test_a_fight_that_ended_says_nothing(self):
+        (entry,) = Engine().feed([*TRASH_FIGHT, END_LOG]).fights
+        self.assertEqual(self.stopped(entry), (None, False, ''))
+
+    def test_at_a_replays_last_line_and_at_a_crash(self):
+        fights, _data = replayed([*OPEN_TRASH, regen(40000)])
+        self.assertEqual(self.stopped(fights[0]), (None, True, 'Logging stopped'))
+        (entry,) = Engine().feed([*OPEN_TRASH, regen(40000), NEXT_SESSION[0]]).fights
+        self.assertEqual(self.stopped(entry), (None, True, 'Logging stopped'))
+
+    def test_a_pull_says_it_its_own_way(self):
+        (entry,) = Engine().feed([*OPEN_BOSS, END_LOG]).fights
+        self.assertTrue(entry.log_stopped)
+        self.assertEqual(pull_outcome.fight_outcome_text(entry), 'Logging stopped 67%')
+        (ended,) = Engine().feed(boss_fight()[len(TRASH_FIGHT):]).fights
+        self.assertFalse(ended.log_stopped)
+
+    def test_a_fight_the_game_cut_in_two(self):
+        """The entry brought up to date says it of its second part."""
+        engine = Engine().feed([*OPEN_TRASH, '38500,END_COMBAT'])
+        (entry,) = engine.fights
+        self.assertFalse(entry.log_stopped)
+        engine.feed(['38600,BEGIN_COMBAT', hit(39000, 2, 50000, trash(850000)), END_LOG])
+        self.assertEqual(engine.fights, [entry])
+        self.assertEqual(self.stopped(entry), (None, True, 'Logging stopped'))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -106,7 +106,7 @@ from gui.keys import key_text, sequence
 from gui.name_mask import NO_MASK
 from gui.taken_render import HEALING_PART, TAKEN_PART, render_taken_html, taken_title
 from gui.window_place import bring_into_reach
-from pull_outcome import clock, outcome_text
+from pull_outcome import clock, fight_outcome_text
 
 BUILD_TAB = "build"
 DAMAGE_TAB = "damage"
@@ -156,7 +156,7 @@ def fight_line(entry) -> str:
     zone = str(getattr(entry, "zone_name", "") or "")
     if zone and getattr(entry, "is_vet", False):
         zone += " VET"
-    parts = (boss, zone, outcome_text(getattr(entry, "pull", None), boss),
+    parts = (boss, zone, fight_outcome_text(entry, boss),
              clock(getattr(entry, "duration_s", 0)),
              str(getattr(entry, "timestamp", "") or ""))
     return " · ".join(part for part in parts if part)

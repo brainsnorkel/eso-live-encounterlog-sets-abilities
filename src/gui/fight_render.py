@@ -139,10 +139,10 @@ from pull_outcome import (
     clock,
     dead_row_text,
     dps_text,
+    fight_outcome_text,
     first_death_parts,
     first_death_text,
     mmss,
-    outcome_text,
 )
 from scribing import scribed_label, slot_label
 from trial_result import result_text
@@ -1332,7 +1332,7 @@ def summary_line(entry, death_cue: bool = False, issue_cue: bool = False,
     parts = []
     if entry.boss_name:
         parts.append(entry.boss_name)
-    outcome = outcome_text(getattr(entry, "pull", None), entry.boss_name)
+    outcome = fight_outcome_text(entry)
     if outcome:
         parts.append(outcome)
     parts.append(_fmt_duration(entry.duration_s))
@@ -1896,7 +1896,7 @@ def render_html(entry, detailed: bool, dark: bool = False,
         gdps = f"{gdps} gdps"
     # The pull's verdict first, as in the fight list ('Wipe 62%';
     # pull_outcome)
-    outcome = outcome_text(getattr(entry, "pull", None), entry.boss_name)
+    outcome = fight_outcome_text(entry)
     stats = ((f"{e(outcome)} · " if outcome else "")
              + f"{duration}"
              f" · {gdps}"
