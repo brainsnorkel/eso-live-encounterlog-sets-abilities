@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""A buff written under two ids, its own and its source's (issue #359): the
-strip's built-in rows and the tracked effects read the same lines here, and
-have to give the same spans."""
+"""A buff written under two ids, its own and its source's (issue #359): which
+of the lines end the buff, and the bars the strip draws of it (issue #423)."""
 
 import unittest
 
 import pen_crit
-from buff_timeline import TRACKED_TIMELINE_EFFECTS, BuffTimelineRecorder
 from effect_rules import (
     EXAMPLE_RULES,
+    MAJOR_BERSERK_RULE,
+    MAJOR_VULNERABILITY_RULE,
     SHARED_ID,
     SOURCE_IDS,
     EffectTracker,
@@ -17,35 +17,27 @@ from effect_rules import (
 from esolog_tail import ESOLogAnalyzer
 
 COURAGE, FORCE, SLAYER, BERSERK = "109966", "61747", "93109", "61745"
-NAMES = {COURAGE: "Major Courage", FORCE: "Major Force", SLAYER: "Major Slayer"}
+FORM = "267420"  # werewolf form, Major Berserk for as long as it lasts
 
 
 class TestSharedIds(unittest.TestCase):
 
     def _read(self, shared, lines, end=100_000):
         """*lines*, (ms, change, id, caster[, cast]) on player 2, or (ms,
-        "died", "", "") for their death, as each reader has them:
-        [(start, end, caster), ...], the same from both."""
-        strip = BuffTimelineRecorder()
+        "died", "", "") for their death, as a rule on the shared id reads
+        them: [(start, end, caster), ...]."""
         tracked = EffectTracker(parse_rules(f"X = {shared} on group")[0])
         for at, change, ability_id, caster, *cast in lines:
             if change == "died":
-                strip.player_died("2")
                 tracked.player_died("2")
                 continue
-            strip.record(change, ability_id, caster, "2", at, "group", *cast)
             tracked.record(change, ability_id, "2", 1, at, "group", source_id=caster,
                            cast_id=cast[0] if cast else None)
-        snap = strip.snapshot_fight(0, end, str) or {"effects": {}}
-        bars = [(bar["start_ms"], bar["end_ms"], bar["source"])
-                for bar in snap["effects"].get(NAMES[shared], [])]
-        spans = [(start, stop, source)
-                 for start, stop, _stacks, _unit, _kind, source in tracked.spans_in(0, 0, end)]
-        self.assertEqual(bars, spans, "the strip and the tracked effects differ")
-        return bars
+        return [(start, stop, source)
+                for start, stop, _stacks, _unit, _kind, source in tracked.spans_in(0, 0, end)]
 
     def test_a_sources_faded_ends_the_copy_whose_own_is_missing(self):
-        for shared in NAMES:
+        for shared in (COURAGE, FORCE, SLAYER):
             for source in sorted(SOURCE_IDS[shared]):
                 with self.subTest(source):
                     self.assertEqual(self._read(shared, [
@@ -151,33 +143,18 @@ class TestSharedIds(unittest.TestCase):
                          [(1_000, 14_000, "3"), (10_000, 16_000, "1"),
                           (60_000, 90_000, "1"), (70_000, 80_000, "3")])
 
-    def test_major_berserk_reads_as_the_strip_has_it(self):
-        """The strip draws Major Berserk's sources too, so it keeps its copies
-        in another way. The time the buff was up is the same for a rule on
-        the shared id alone and for one that names the sources beside it."""
-        strip = BuffTimelineRecorder()
+    def test_a_rule_that_names_the_sources_reads_the_same_time(self):
+        """The time Major Berserk was up is the same for a rule on the shared
+        id alone and for one that names the sources beside it."""
         rules = parse_rules(f"A = {BERSERK} on self\nB = {BERSERK} 263306 267420 on self")[0]
         tracked = EffectTracker(rules)
         for at, change, which, caster, *cast in self.RECAST:
             ability_id = BERSERK if which == "shared" else "267420" if caster == "1" else "263306"
-            cast = cast[0] if cast else "0"
-            strip.record(change, ability_id, caster, "2", at, "self", cast)
-            tracked.record(change, ability_id, "2", 1, at, "self", source_id=caster, cast_id=cast)
-
-        def up(spans):
-            times = []
-            for start, end in sorted(spans):
-                if times and start <= times[-1][1]:
-                    times[-1][1] = max(times[-1][1], end)
-                else:
-                    times.append([start, end])
-            return times
-        expected = [[1_000, 16_000], [60_000, 90_000]]
-        bars = strip.snapshot_fight(0, 100_000, str)["effects"]["Major Berserk"]
-        self.assertEqual(up((bar["start_ms"], bar["end_ms"]) for bar in bars), expected)
-        for index, rule in enumerate(rules):
-            with self.subTest(rule.name):
-                self.assertEqual(up(span[:2] for span in tracked.spans_in(index, 0, 100_000)), expected)
+            tracked.record(change, ability_id, "2", 1, at, "self", source_id=caster,
+                           cast_id=cast[0] if cast else "0")
+        for item in tracked.snapshot(0, 100_000):
+            with self.subTest(item["name"]):
+                self.assertEqual(item["uptime_pct"], 45.0)  # 1 to 16 s, and 60 to 90 s
 
     def test_a_unit_the_engine_does_not_know_yet_changes_nothing(self):
         """The tracker passes over every line on a target of no kind, so a
@@ -310,19 +287,14 @@ class TestSharedIds(unittest.TestCase):
         self.assertEqual({span[:2] for span in tracked.spans_in(0, 0, 60_000)}, {(10_000, 30_000)})
 
     def test_reset_forgets_the_ends(self):
-        strip = BuffTimelineRecorder()
         tracked = EffectTracker(parse_rules(f"X = {COURAGE} on group")[0])
         for at, change, ability_id in ((10_000, "GAINED", COURAGE), (30_000, "FADED", "66902"),
                                        (0, "reset", ""),
                                        (30_010, "UPDATED", COURAGE), (40_000, "FADED", COURAGE)):
             if change == "reset":
-                strip.reset()
                 tracked.reset()
                 continue
-            strip.record(change, ability_id, "1", "2", at, "group")
             tracked.record(change, ability_id, "2", 1, at, "group", source_id="1")
-        [bar] = strip.snapshot_fight(0, 60_000, str)["effects"]["Major Courage"]
-        self.assertEqual((bar["start_ms"], bar["end_ms"]), (30_010, 40_000))
         self.assertEqual([span[:2] for span in tracked.spans_in(0, 0, 60_000)], [(30_010, 40_000)])
 
 
@@ -331,20 +303,14 @@ class TestUnitsGone(unittest.TestCase):
     unit id can be another unit's by then."""
 
     def _spans(self, kind, gone):
-        strip = BuffTimelineRecorder()
         tracked = EffectTracker(parse_rules(f"X = {COURAGE} on {'group' if kind == 'group' else 'enemies'}")[0])
         for at, change, ability_id in ((10_000, "GAINED", COURAGE), (30_000, "FADED", "66902"),
                                        (31_000, None, ""), (40_000, "FADED", COURAGE)):
             if change is None:
-                gone(strip)
                 gone(tracked)
                 continue
-            strip.record(change, ability_id, "1", "2", at, kind)
             tracked.record(change, ability_id, "2", 1, at, kind, source_id="1")
-        bars = [(bar["start_ms"], bar["end_ms"])
-                for bar in strip.snapshot_fight(0, 60_000, str)["effects"]["Major Courage"]]
-        self.assertEqual(bars, [span[:2] for span in tracked.spans_in(0, 0, 60_000)])
-        return bars
+        return [span[:2] for span in tracked.spans_in(0, 0, 60_000)]
 
     def test_a_unit_removed_takes_its_ends_with_it(self):
         for kind in ("group", "enemy"):
@@ -356,6 +322,106 @@ class TestUnitsGone(unittest.TestCase):
                          [(10_000, 30_000)])
         self.assertEqual(self._spans("group", lambda reader: reader.zone_changed(31_000)),
                          [(10_000, 40_000)])
+
+
+class TestTheRowsOfMajorBerserkAndVulnerability(unittest.TestCase):
+    """The bars of the two default rules that were built-in rows until issue
+    #423, in the orders of lines the recorder of those rows had to get right
+    (issue #358). *lines* are (ms, change, id, caster[, cast]) on unit 2."""
+
+    def _bars(self, *lines, rule=MAJOR_BERSERK_RULE, kind="group", end=60_000):
+        tracked = EffectTracker(parse_rules(rule)[0])
+        for at, change, ability_id, caster, *cast in lines:
+            if change == "died":
+                tracked.player_died("2")
+                continue
+            tracked.record(change, ability_id, "2", 1, at, kind, source_id=caster,
+                           cast_id=cast[0] if cast else None)
+        [item] = tracked.snapshot(0, end)
+        return [(bar["start_ms"], bar["end_ms"], bar["source"]) for bar in item["intervals"]]
+
+    def test_a_source_fading_ends_the_shared_copy_opened_with_it(self):
+        for source in sorted(SOURCE_IDS[BERSERK]):
+            with self.subTest(source):
+                self.assertEqual(self._bars(
+                    (10_000, "GAINED", source, "1"), (10_000, "GAINED", BERSERK, "1"),
+                    (40_000, "FADED", source, "1")), [(10_000, 40_000, "1")])
+
+    def test_a_source_fading_leaves_a_shared_copy_from_another_moment(self):
+        # Something the app knows no id for gave the copy at 5 s; the cast
+        # at 10 s only refreshed it
+        lines = [(5_000, "GAINED", BERSERK, "1"), (10_000, "GAINED", "263306", "1"),
+                 (10_000, "UPDATED", BERSERK, "1"), (40_000, "UPDATED", BERSERK, "1"),
+                 (40_000, "FADED", "263306", "1"), (50_000, "FADED", BERSERK, "1")]
+        self.assertEqual(self._bars(*lines), [(5_000, 50_000, "1")])
+        # Without the UPDATED at 40 s the buff ended there
+        self.assertEqual(self._bars(*lines[:2], lines[4]), [(5_000, 40_000, "1")])
+
+    def test_a_source_fading_leaves_another_casters_shared_copy(self):
+        self.assertEqual(self._bars(
+            (5_000, "GAINED", BERSERK, "3"), (10_000, "GAINED", "263306", "1"),
+            (10_000, "GAINED", BERSERK, "1"), (40_000, "FADED", "263306", "1"),
+            (50_000, "FADED", BERSERK, "3")), [(5_000, 50_000, "3"), (10_000, 40_000, "1")])
+
+    def test_one_cast_is_one_bar(self):
+        """So the hover names the caster once. Werewolf form is the one
+        source a default rule names beside the shared id."""
+        for rule, shared, source, kind in (
+                (MAJOR_BERSERK_RULE, BERSERK, FORM, "group"),
+                (MAJOR_VULNERABILITY_RULE, "106754", "122389", "boss")):
+            with self.subTest(rule):
+                lines = [(10_000, "GAINED", source, "1"), (10_000, "GAINED", shared, "1"),
+                         (40_000, "FADED", shared, "1"), (40_000, "FADED", source, "1")]
+                self.assertEqual(self._bars(*lines[:2], rule=rule, kind=kind, end=30_000),
+                                 [(10_000, 30_000, "1")])  # still up at the end
+                self.assertEqual(self._bars(*lines, rule=rule, kind=kind), [(10_000, 40_000, "1")])
+
+    def test_a_werewolfs_major_berserk_lasts_as_long_as_the_form(self):
+        """Whatever another caster's copy does meanwhile, and with no FADED
+        of the shared id."""
+        self.assertEqual(self._bars(
+            (1_000, "GAINED", FORM, "2"), (1_000, "GAINED", BERSERK, "2"),
+            (10_000, "GAINED", "263306", "1"), (10_000, "UPDATED", BERSERK, "1"),
+            (40_000, "UPDATED", BERSERK, "1"), (40_000, "FADED", "263306", "1"),
+            (55_000, "FADED", FORM, "2")), [(1_000, 55_000, "2")])
+
+    def test_another_casters_fade_does_not_end_a_werewolfs(self):
+        # The form's shared copy has stood far longer than twice the cast's,
+        # which copy_change takes for a copy whose FADED was missed
+        self.assertEqual(self._bars(
+            (0, "GAINED", FORM, "2"), (0, "GAINED", BERSERK, "2"),
+            (300_000, "GAINED", "263306", "1"), (300_000, "GAINED", BERSERK, "1"),
+            (330_000, "FADED", BERSERK, "1"), (330_000, "FADED", "263306", "1"), end=400_000),
+            [(0, 400_000, "2"), (300_000, 330_000, "1")])
+
+    def test_a_form_taken_under_another_casters_copy_is_seen(self):
+        self.assertEqual(self._bars(
+            (1_000, "GAINED", "263306", "1"), (1_000, "GAINED", BERSERK, "1"),
+            (10_000, "GAINED", FORM, "2"), (10_000, "UPDATED", BERSERK, "2"),  # up already: no GAINED
+            (31_000, "FADED", "263306", "1")), [(1_000, 31_000, "1"), (10_000, 60_000, "2")])
+
+    def test_the_fade_of_an_earlier_form_leaves_the_one_that_stands(self):
+        """A form taken again as the last one ends is written first, and the
+        old form's FADED after it, under the old cast's number."""
+        self.assertEqual(self._bars(
+            (1_000, "GAINED", FORM, "2", "11"), (20_000, "GAINED", FORM, "2", "12"),
+            (20_052, "FADED", FORM, "2", "11"), (50_000, "FADED", FORM, "2", "12")),
+            [(1_000, 50_000, "2")])
+
+    def test_a_cast_that_fades_as_it_starts_leaves_an_older_shared_copy(self):
+        """There the shared id's line at the cast's start is a refresh: the
+        copy was up before it, and something else holds it."""
+        self.assertEqual(self._bars(
+            (5_000, "GAINED", BERSERK, "1"), (10_000, "GAINED", "263306", "1"),
+            (10_000, "UPDATED", BERSERK, "1"), (10_040, "FADED", "263306", "1"),
+            (20_000, "FADED", BERSERK, "1")), [(5_000, 20_000, "1")])
+
+    def test_a_loose_copy_of_another_casters_ends_too(self):
+        # Caster 3's stood through the player's death and never fades
+        self.assertEqual(self._bars(
+            (5_000, "GAINED", BERSERK, "3"), (6_000, "died", "", ""),
+            (10_000, "GAINED", BERSERK, "1"), (16_000, "FADED", BERSERK, "1")),
+            [(5_000, 16_000, "3"), (10_000, 16_000, "1")])
 
 
 class TestEngine(unittest.TestCase):
@@ -392,13 +458,10 @@ class TestTheTable(unittest.TestCase):
         other source explained."""
         self.assertEqual(SHARED_ID["263418"], FORCE)
 
-    def test_the_strips_major_berserk_is_the_tables(self):
-        self.assertEqual(TRACKED_TIMELINE_EFFECTS["Major Berserk"],
-                         {BERSERK} | SOURCE_IDS[BERSERK])
-
-    def test_the_major_berserk_example_names_werewolf_form(self):
-        [line] = [rule for title, _what, rule in EXAMPLE_RULES if title == "Major Berserk on yourself"]
-        self.assertIn("267420", parse_rules(line)[0][0].ids)
+    def test_both_major_berserk_rules_name_werewolf_form(self):
+        [example] = [rule for title, _what, rule in EXAMPLE_RULES if title == "Major Berserk on yourself"]
+        for line in (example, MAJOR_BERSERK_RULE):
+            self.assertEqual(parse_rules(line)[0][0].ids, frozenset({BERSERK, FORM}))
 
 
 if __name__ == "__main__":

@@ -85,7 +85,7 @@ def marked_entry():
                        "abilities": [], "boss_abilities": [], "targets": [],
                        "series": series, "boss_series": []}
     entry.damage_series = {"all": series, "boss": [], "window": window, "boss_window": window}
-    for field in ("boss_name", "zone_name", "players", "death_recaps", "buff_timeline"):
+    for field in ("boss_name", "zone_name", "players", "death_recaps", "tracked"):
         setattr(entry, field, marked(getattr(entry, field)))
     return entry
 

@@ -22,13 +22,12 @@ from gear_set_database import gear_set_db
 from fight_history import FightHistory, FightHistoryEntry  # noqa: F401  FightHistory: the tests import it from here
 from engine_events import ListenerMixin
 from log_freshness import parse_relative_ms, status_from_tracking
-from buff_timeline import BuffTimelineRecorder, extract_effect_fields
 from damage_kinds import (CAST_RESULTS, HEALTH_RESULTS, SHIELDED_RESULT, CastIndex, TakenTally,
                           area_of, healing_done)
 from data_staleness import DataCheckTracker
 from death_recap import (DEATH_RESULTS, HEALTH_CAUSE, KILLING_HIT_RESULTS, SUBZONE_DEATH,
                          DeathRecapRecorder, HEAL_RESULTS, RECAP_RESULTS)
-from effect_rules import EffectTracker, Rule, boss_hit_window
+from effect_rules import EffectTracker, Rule, boss_hit_window, extract_effect_fields
 from boss_units import is_fight_boss
 from build_issues import (
     GROUP_BUFF_EFFECT_IDS, GROUP_BUFF_SET_OF_EFFECT, STAR_PROC_IDS, BreachRow, BuildIssueTracker,
@@ -1362,10 +1361,6 @@ class ESOLogAnalyzer(ListenerMixin):
         self.anon_letters = anon_names.AnonLetters()
         self.unit_id_to_handle: Dict[str, str] = {}  # unit_id -> handle
         
-        # The per-fight buff/debuff timeline the fight pane's strip draws
-        # (buff-timeline spec). Always on; a test may turn it off
-        self.track_buff_timeline = True
-        self.buff_timeline_recorder = BuffTimelineRecorder()
         # The user's tracked effects (effect_rules); build_analyzer sets the
         # rules from the config, an empty tracker records nothing
         self.effect_tracker = EffectTracker([])
@@ -1603,7 +1598,6 @@ class ESOLogAnalyzer(ListenerMixin):
                 self._enemy_last_hit.pop(entry.fields[0], None)
                 self.effect_tracker.forget_unit(entry.fields[0], entry.timestamp)
                 self.pen_crit_tracker.forget_unit(entry.fields[0], entry.timestamp)
-                self.buff_timeline_recorder.forget_unit(entry.fields[0], entry.timestamp)
                 self.group_buff_credit.forget_unit(entry.fields[0], entry.timestamp)
                 self.set_buff_recorder.forget_unit(entry.fields[0], entry.timestamp)
                 # A player followed at 0 health who left (issue #221)
@@ -2253,7 +2247,6 @@ class ESOLogAnalyzer(ListenerMixin):
             # effects on hostiles and pets end here
             self.effect_tracker.zone_changed(entry.timestamp)
             self.pen_crit_tracker.zone_changed(entry.timestamp)
-            self.buff_timeline_recorder.zone_changed(entry.timestamp)
             self.group_buff_credit.zone_changed(entry.timestamp)
             self.set_buff_recorder.zone_changed(entry.timestamp)
             self._dummy_seen = False
@@ -2993,7 +2986,6 @@ class ESOLogAnalyzer(ListenerMixin):
         # entry's timestamp is the Unix time: the line's own is its first
         # field)
         self.opener.reset(casts.line_time(entry.original_line), new_session=True)
-        self.buff_timeline_recorder.reset()
         self.set_buff_recorder.reset()
         self.effect_tracker.reset()
         self.pen_crit_tracker.reset()
@@ -3608,7 +3600,6 @@ class ESOLogAnalyzer(ListenerMixin):
                     # write FADED for a corpse's (see effect_rules)
                     self.effect_tracker.forget_unit(dying_unit_id, entry.timestamp)
                     self.pen_crit_tracker.forget_unit(dying_unit_id, entry.timestamp)
-                    self.buff_timeline_recorder.forget_unit(dying_unit_id, entry.timestamp)
                     self.set_buff_recorder.forget_unit(dying_unit_id, entry.timestamp)
                     # Only track deaths of hostile monsters, not friendly pets or NPCs
                     if enemy.is_hostile:
@@ -4152,7 +4143,6 @@ class ESOLogAnalyzer(ListenerMixin):
         # (EffectTracker.player_died)
         self.effect_tracker.player_died(dying_unit_id)
         self.pen_crit_tracker.player_died(dying_unit_id)
-        self.buff_timeline_recorder.player_died(dying_unit_id)
         route_ms = died_ms if route_ms is None else route_ms
         # First the combat that met no enemy, should it have just ended:
         # the death makes it a fight (see _note_enemy_met)
@@ -4228,8 +4218,7 @@ class ESOLogAnalyzer(ListenerMixin):
 
     def _handle_effect_changed(self, entry: ESOLogEntry):
         """A buff or debuff coming, going or refreshing: the tracked effects
-        (every item of the uptime line), the timeline strip's built-in rows, and
-        enemy health.
+        (every row of the timeline strip), and enemy health.
 
         Design: an EFFECT_CHANGED line is ``changeType, stackCount,
         castTrackId, abilityId, <sourceUnitState>, <targetUnitState>``. A
@@ -4283,14 +4272,9 @@ class ESOLogAnalyzer(ListenerMixin):
                                            entry.fields[6], entry.fields[7], entry.fields[8])
 
 
-            # What the target is, read once for the four that ask
+            # What the target is, read once for the three that ask
             target_kind = self._unit_kind(target_unit_id) if extracted is not None else None
-            # The timeline strip's built-in rows
-            if self.track_buff_timeline and extracted is not None:
-                self.buff_timeline_recorder.record(
-                    effect_type, ability_id, source_unit_id, target_unit_id,
-                    entry.timestamp, target_kind, cast_track_id)
-            # The tracked effects, every item of the uptime line: any id,
+            # The tracked effects, every row of the timeline strip: any id,
             # judged by the target's kind
             if self.effect_tracker and extracted is not None:
                 self.effect_tracker.record(
@@ -4921,16 +4905,6 @@ class ESOLogAnalyzer(ListenerMixin):
         entry.player_names = [{'name': p.get_display_name(), 'character': p.name,
                                'is_local': bool(p.is_local)} for p in enc.players.values()]
 
-        # The buff/debuff timeline (None when none of its effects was up)
-        if self.track_buff_timeline and not again:
-            # A taunt on an add is not the boss's, in a fight with one
-            bosses = ({uid for uid, enemy in enc.enemies.items() if enemy.is_hostile and enemy.is_boss}
-                      if any(info[0] == "boss" for info in enc.fight_units().values()) else None)
-            entry.buff_timeline = self.buff_timeline_recorder.snapshot_fight(
-                enc.start_time, enc.end_time, self._resolve_timeline_name, bosses)
-            # Not before the end: this fight's intervals are needed once more
-            # if it turns out to carry on (see COMBAT_RESUME_MS)
-            self.buff_timeline_recorder.prune_before(enc.start_time)
         # The sets' own buff ids each player had up on anyone in the fight,
         # under the player's record (set_text); pruned as the timeline is,
         # and not on the pass that rebuilds a fight the group fought on

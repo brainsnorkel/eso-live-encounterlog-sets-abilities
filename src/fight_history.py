@@ -11,7 +11,7 @@ class FightHistoryEntry:
     """Compact summary of a completed fight for frontend display."""
     __slots__ = ['timestamp', 'zone_name', 'is_vet', 'duration_s', 'group_dps',
                  'group_boss_dps', 'deaths', 'players', 'buff_summary', 'opener', 'monster_first',
-                 'trial_result', 'ended_at', 'boss_name', 'buff_timeline',
+                 'trial_result', 'ended_at', 'boss_name',
                  'death_recaps', 'tracked', 'dps_time_s', 'boss_dps_time_s',
                  'damage_series', 'pen_crit', 'player_names', 'misfortunes',
                  'zone_id', 'difficulty', 'pull', 'time_dead', 'banner_path', 'banner_choices', 'game_version',
@@ -85,9 +85,6 @@ class FightHistoryEntry:
         # (banner_choices.Choices), set by the GUI; None for none
         self.banner_choices = None
         self.boss_name = ""
-        # EXPERIMENTAL: {'duration_ms', 'effects': {name: [interval, ...]}}
-        # or None when the buff-timeline experiment is off (the default)
-        self.buff_timeline = None
         # One dict per player death, in order (len == deaths): unit_id, name,
         # time_ms (into the fight), killer, ability, ability_id, icon,
         # max_health, events: the last seconds before the death, oldest

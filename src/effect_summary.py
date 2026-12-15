@@ -2,8 +2,7 @@
 Who applied an effect and who had it, over a whole fight (issue #19).
 
 A row of the uptime strip is a list of intervals, each naming its caster
-('source') and receiver ('target'): the built-in rows from the buff
-timeline recorder, the tracked rows from the effect tracker. Hovering the
+('source') and receiver ('target'), from the effect tracker. Hovering the
 strip shows the intervals at one instant; summarise() adds them up over
 the fight for the pop-up a click on the row opens.
 
@@ -16,8 +15,8 @@ and the casters' lines each union back to the headline:
   supports keeping Major Courage up between them show the overlap in the
   gap between the two;
 - a receiver's *uptime* is the time the effect was on that unit;
-- *spans* counts intervals, not casts: the recorders merge a recast that
-  follows a fade within moments into the span before it.
+- *spans* counts intervals, not casts: the tracker merges a recast that
+  follows a fade within moments into the span before it (effect_rules._bars).
 
 A boss row's figures are shares of the time the group was hitting a boss,
 not of the fight (issue #422, effect_rules), and so are those of its

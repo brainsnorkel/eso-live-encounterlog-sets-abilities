@@ -116,15 +116,17 @@ class TestPaintedWidgets(AccessibilityTestCase):
         from gui.timeline_strip import TimelineStrip
         strip = TimelineStrip()
         self.addCleanup(strip.deleteLater)
-        strip.set_timeline({"duration_ms": 10_000, "effects": {"Major Force": [
-            {"start_ms": 0, "end_ms": 5_000, "source": "@a", "target": "@b"}]}},
-            [{"name": "Lucent Echoes", "kind": "plain", "text": "Lucent Echoes:0%",
-              "uptime_pct": 0, "expected": True, "shown": True, "scope": "group", "intervals": []}])
+        strip.set_timeline(10_000, [
+            {"name": "Major Force", "kind": "uptime", "text": "Major Force:50%", "uptime_pct": 50.0,
+             "shown": True, "scope": "group",
+             "intervals": [{"start_ms": 0, "end_ms": 5_000, "source": "@a", "target": "@b"}]},
+            {"name": "Lucent Echoes", "kind": "uptime", "text": "Lucent Echoes:0%",
+             "uptime_pct": 0, "expected": True, "shown": True, "scope": "group", "intervals": []}])
         from PySide6.QtGui import QAccessible
         iface = QAccessible.queryAccessibleInterface(strip)
         self.assertEqual(iface.text(QAccessible.Name), "Buff timeline")
         lines = _described(strip).split("\n")
-        self.assertEqual(lines[0], "Major Force 50% group")
+        self.assertEqual(lines[0], "Major Force:50% group")
         self.assertEqual(lines[1], "Lucent Echoes:0% group, expected but not up")
 
     def test_the_graph_reads_its_lines(self):

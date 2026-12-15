@@ -83,10 +83,10 @@ def _entry(local="1"):
          "ability": "Tremor", "ability_id": "9", "icon": "", "max_health": 18678, "events": []},
     ]
     entry.deaths = 2
-    entry.buff_timeline = {"duration_ms": 100_000, "effects": {"Major Force": [
-        {"start_ms": 10_000, "end_ms": 20_000, "source": "@friend", "target": "@me"},
-        {"start_ms": 30_000, "end_ms": 40_000, "source": "@me", "target": "Nameless One"},
-    ]}}
+    entry.tracked = [{"name": "Major Force", "kind": "uptime", "scope": "group", "text": "Major Force:20%",
+                      "uptime_pct": 20.0, "shown": True, "intervals": [
+                          {"start_ms": 10_000, "end_ms": 20_000, "source": "@friend", "target": "@me"},
+                          {"start_ms": 30_000, "end_ms": 40_000, "source": "@me", "target": "Nameless One"}]}]
     return entry
 
 
