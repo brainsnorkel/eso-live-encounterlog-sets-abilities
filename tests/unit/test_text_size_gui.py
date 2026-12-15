@@ -7,6 +7,7 @@ pixels growing with it (icons in the pages, the strip's rows and label
 column, the graph's legend) while 100% draws exactly what it did."""
 
 import json
+import re
 import os
 import tempfile
 import unittest
@@ -228,14 +229,23 @@ class TestShortcuts(TextSizeTestCase):
         self.assertAlmostEqual(view.font().pointSizeF(), self._base_pt() * 1.1)
 
 
+def _widths(page: str, family: str) -> set:
+    """The widths of the page's icons whose names begin with *family*."""
+    return set(re.findall(r'<img src="icon:' + family + r'[^"]*"[^>]*width="(\d+)"', page))
+
+
 class TestPixels(TextSizeTestCase):
 
     def test_icons_in_the_pane_grow(self):
         win = self._window()
-        self.assertIn('width="22"', win.fight_view.toHtml())
+        self.assertEqual(_widths(win.fight_view.toHtml(), 'ability_'), {'22'})
+        before = _widths(win.fight_view.toHtml(), 'class_')
         win.set_text_size(150)
-        self.assertIn('width="33"', win.fight_view.toHtml())
-        self.assertNotIn('width="22"', win.fight_view.toHtml())
+        self.assertEqual(_widths(win.fight_view.toHtml(), 'ability_'), {'33'})
+        # The class icon (gui.class_icons) follows the line's height
+        after = _widths(win.fight_view.toHtml(), 'class_')
+        self.assertTrue(before and after)
+        self.assertGreater(int(max(after)), int(max(before)))
 
     def test_icons_never_shrink(self):
         win = self._window()

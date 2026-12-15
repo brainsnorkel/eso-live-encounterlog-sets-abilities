@@ -395,7 +395,7 @@ class UnitAddedEntry:
     player_per_session_id: int
     monster_id: int
     is_boss: bool  # F/T
-    class_id: int  # For players: 1=DK, 2=Sorc, 3=NB, 4=Templar, 5=Warden, 6=Necro, 7=Arcanist
+    class_id: int  # For players: 1=DK, 2=Sorc, 3=NB, 4=Warden, 5=Necro, 6=Templar, 117=Arcanist; 0 unknown
     race_id: int
     name: str
     display_name: str  # Player handle (e.g., @brainsnorkel)
