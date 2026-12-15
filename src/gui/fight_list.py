@@ -31,9 +31,8 @@ font changes (a theme switch, a new text size).
 A fight row's hovers (issues #147 and #375): the (i) shows who in that fight
 has a possible build issue and what (fight_render.fight_issues_tooltip),
 so a session's flagged fights can be read without selecting each one and
-looking for the marks on the pane's rows. The time, the dps and its bar, and
-a name or a verdict cut short to its slot have a hover too
-(gui.fight_columns). A row
+looking for the marks on the pane's rows. The time, the dps, and a name or
+a verdict cut short to its slot have a hover too (gui.fight_columns). A row
 is drawn, with no anchors of its own: viewportEvent takes the ToolTip event
 and looks for the slot under the pointer (cells). The slots start where the
 style starts a row's text: the style's text rectangle and the margin every
@@ -60,8 +59,7 @@ adds the first death of each pull, the killers and the players longest
 dead, names through the Hide names switch. Each new or updated fight
 redoes its block's run rows (_refresh_runs) from the block's own rows,
 so a run row moves down as the run grows and a refresh never walks the
-whole list. The best pull a block's dps bars are measured against is looked
-for again with them.
+whole list.
 
 The cycles of an Infinite Archive run (issue #454; archive_run has what the
 log gives and how a fight's arc, cycle and stage are counted): a run is one
@@ -154,12 +152,12 @@ A fight row's look (issues #253, #255 and #375): the style draws a row as
 one line in one colour and weight, so the delegate draws a fight's itself
 (_paint_fight), in columns that line up down the list (gui.fight_columns has
 the design): a boss's name strongest, the verdict bold and a kill or a wipe
-in a colour of its own beside its word, the time, the length, a trash fight
-and a boss pull's dps bar muted. The item's text is still the whole line, the
-name first and the full date last, for typing a name's first letters and a
-screen reader. The date is in the block's header, once, with the first and
-the last for a block that runs past midnight; a row draws its time alone, and
-its hover has the date.
+in a colour of its own beside its word, the time, the length and a trash
+fight muted. The item's text is still the whole line, the name first and
+the full date last, for typing a name's first letters and a screen reader.
+The date is in the block's header, once, with the first and the last for a
+block that runs past midnight; a row draws its time alone, and its hover has
+the date.
 
 A fight row asks for the least width its columns need, and a run or a result
 row for none: the style cuts such a row with "…" and its hover has the whole
@@ -215,15 +213,12 @@ from fight_blocks import header_text, starts_block
 from fight_index import fmt_dps, run_best_kill
 from gui import banner_thumb, instance_art
 from gui.fight_columns import (
-    BAR_HEIGHT,
     MONTHS,
     RIGHT_ALIGNED,
     RIGHT_PAD,
-    bar_scale,
     cell_font,
     cells_of,
     dps_hover,
-    dps_share,
     fight_datetime,
     fight_description,
     least_width,
@@ -449,53 +444,34 @@ class HeaderDelegate(QStyledItemDelegate):
             size.setHeight(thumb.bottom() + 1 - option.rect.top() + banner_thumb.THUMB_GAP)
         return size
 
-    def _slots(self, option) -> dict:
-        """{column: its rectangle} on a fight row, *option* filled in for it
-        (initStyleOption)."""
+    def text_layout(self, option, index) -> list:
+        """(column, text, rect, font) for each column a fight row has
+        something in, *option* filled in for it (initStyleOption): the text
+        as it is drawn, a name cut to its rectangle. The rest is never cut:
+        Segoe UI's widths have fractions, and a time in a slot a third of a
+        pixel too narrow for it read '19:…'. A figure wider than its slot,
+        such as deaths of three digits, is drawn on into the space before
+        it."""
+        cells = index.data(CELLS_ROLE)
+        if cells is None:
+            return []
         left = text_left(option, option.widget)
         # The room in view, not the row's: a row is as wide as the widest
         room = (max(option.widget.viewport().width(), self._least_width(option))
                 - (left - option.rect.left()) - scaled_px(RIGHT_PAD))
-        return {column: QRect(left + x, option.rect.top(), width, option.rect.height())
-                for column, (x, width) in place(self._widths(option.font), room).items()}
-
-    def bar_layout(self, option, index, slots=None):
-        """(the bar's slot, the bar in it) of a fight row, *option* filled in
-        for it and *slots* its _slots, if known; None for a row without one.
-        A pull that did any damage has 2 px to see."""
-        cells = index.data(CELLS_ROLE)
-        share = cells and dps_share(cells.pull_dps,
-                                    option.widget.bar_scale(index.data(BLOCK_ROLE)))
-        slot = (slots or self._slots(option)).get("bar") if share else None
-        if slot is None:
-            return None
-        height = scaled_px(BAR_HEIGHT)
-        return slot, QRect(slot.left(), slot.top() + (slot.height() - height) // 2,
-                           max(scaled_px(2), round(slot.width() * share)), height)
-
-    def text_layout(self, option, index, slots=None) -> list:
-        """(column, text, rect, font) for each column a fight row has
-        something in, *option* filled in for it (initStyleOption) and *slots*
-        its _slots, if known: the text as it is drawn, a name cut to its
-        rectangle. The rest is never cut: Segoe UI's widths have fractions,
-        and a time in a slot a third of a pixel too narrow for it read
-        '19:…'. A figure wider than its slot, such as deaths of three digits,
-        is drawn on into the space before it."""
-        cells = index.data(CELLS_ROLE)
-        if cells is None:
-            return []
-        slots = slots or self._slots(option)
+        slots = place(self._widths(option.font), room)
         layout = []
-        for column, rect in slots.items():
-            text = getattr(cells, column, "")  # the bar has none
+        for column, (x, width) in slots.items():
+            text = getattr(cells, column)
             if not text:
                 continue
             font = cell_font(option.font, column, cells.boss)
             if column == "name":
                 if not cells.result:
-                    rect.setRight(slots["result"].right())  # on through the empty slot
-                text = QFontMetrics(font).elidedText(text, Qt.ElideRight, rect.width())
-            layout.append((column, text, rect, font))
+                    width = sum(slots["result"]) - x  # on through the empty slot
+                text = QFontMetrics(font).elidedText(text, Qt.ElideRight, width)
+            layout.append((column, text, QRect(left + x, option.rect.top(), width,
+                                               option.rect.height()), font))
         return layout
 
     @staticmethod
@@ -553,17 +529,12 @@ class HeaderDelegate(QStyledItemDelegate):
             painter.setPen(QPen(palette.color(QPalette.Text), 1, Qt.DotLine))
             painter.drawRect(row.adjusted(1, 1, -2, -2))
 
-        slots = self._slots(item)
-        for column, text, rect, font in self.text_layout(item, index, slots):
+        for column, text, rect, font in self.text_layout(item, index):
             painter.setFont(font)
             painter.setPen(self._cell_color(palette, column, text, index.data(CELLS_ROLE).boss))
             align = Qt.AlignRight if column in RIGHT_ALIGNED else Qt.AlignLeft
             painter.drawText(
                 rect, Qt.AlignVCenter | align | Qt.TextSingleLine | Qt.TextDontClip, text)
-        bar = self.bar_layout(item, index, slots)
-        if bar is not None:
-            painter.fillRect(bar[1], QColor(
-                QUIET_COLORS[palette.color(QPalette.Base).lightness() < 128]))
         painter.restore()
 
     def banner_rect(self, option, index):
@@ -763,7 +734,6 @@ class FightList(QListWidget):
         self._block_cycles: dict[int, list] = {}
         self._block_headers: dict[int, QListWidgetItem] = {}
         self._block_dates: dict[int, dict] = {}
-        self._block_scales: dict[int, object] = {}  # what its dps bars are against
         self._batch = False  # set_fights: one refresh per block at the end
         # The fight history (fight_index.FightIndex, issue #170) the run
         # rows read their best earlier kill from: plain Python, no Qt, and
@@ -804,7 +774,6 @@ class FightList(QListWidget):
         self._block_cycles = {}
         self._block_headers = {}
         self._block_dates = {}
-        self._block_scales = {}
         self._pinned_header = None
         self._pinned_rect = QRect()
         self._pinned_pressed = None
@@ -841,7 +810,7 @@ class FightList(QListWidget):
         finally:
             self._batch = False
         for block in self._block_items:
-            self._refresh_block(block)
+            self._refresh_runs(block)
 
     def add_fight(self, entry) -> int:
         """Add *entry* under the last fight, with a header when it opens a
@@ -865,7 +834,7 @@ class FightList(QListWidget):
         self._track_date(entry, self._block, item)
         if not self._batch:
             # A run row above it can move down under it
-            self._refresh_block(self._block)
+            self._refresh_runs(self._block)
         return self.row(item)
 
     def update_fight(self, entry):
@@ -901,7 +870,7 @@ class FightList(QListWidget):
             else:
                 self._add_row(RESULT, result_row_text(entry), at=below, block=block,
                               banner=banner_of(entry))
-        self._refresh_block(block)
+        self._refresh_runs(block)
         if at_foot and self.viewport().underMouse():
             self._foot_due = self.verticalScrollBar().value()
         elif at_foot:
@@ -936,22 +905,6 @@ class FightList(QListWidget):
         """Every block's run rows anew (after the fight history grew)."""
         for block in list(self._block_items):
             self._refresh_runs(block)
-
-    def _refresh_block(self, block):
-        """What a block's rows take from all of its fights, after one came or
-        changed: its run rows, and the pull its dps bars are measured
-        against. A new scale needs no repaint asked for here: it comes with
-        a new row or a changed text, for which Qt lays out and paints every
-        row again. Most updates change neither, and a repaint at each took
-        50 ms on a busy PC."""
-        self._refresh_runs(block)
-        self._block_scales[block] = bar_scale(
-            [item.data(ENTRY_ROLE) for item in self._block_items.get(block) or []])
-
-    def bar_scale(self, block):
-        """What *block*'s dps bars are measured against
-        (fight_columns.Scale), or None."""
-        return self._block_scales.get(block)
 
     def _refresh_runs(self, block):
         """The block's run rows anew, each straight under its run's last
@@ -1364,15 +1317,6 @@ class FightList(QListWidget):
             return []
         return self.itemDelegate().text_layout(self._option_of(item), self.indexFromItem(item))
 
-    def bar(self, row):
-        """(its slot, the bar in it) on fight row *row*, in viewport
-        coordinates (HeaderDelegate.bar_layout); None for a row without a
-        dps bar."""
-        item = self.item(row) if row is not None and row >= 0 else None
-        if item is None or item.data(KIND_ROLE) != FIGHT:
-            return None
-        return self.itemDelegate().bar_layout(self._option_of(item), self.indexFromItem(item))
-
     def issues_mark_rect(self, row):
         """Where *row*'s (i) is drawn, in viewport coordinates; None on a
         row without one."""
@@ -1383,10 +1327,7 @@ class FightList(QListWidget):
         """(hover text, the band it belongs to) at *pos* on fight row *row*;
         ('', None) where it has none."""
         entry = self.entry_at(row)
-        bar = self.bar(row)
         for column, text, rect, _font in self.cells(row):
-            if column == "dps" and bar is not None:
-                rect = rect.united(bar[0])  # the figure and its bar, the empty part too
             band = rect.adjusted(-MARK_SLACK, 0, MARK_SLACK, 0)
             if not band.contains(pos):
                 continue
@@ -1395,8 +1336,7 @@ class FightList(QListWidget):
             if column == "time":
                 return time_hover(entry), band
             if column == "dps":
-                scale = self.bar_scale(self.item(row).data(BLOCK_ROLE)) if bar else None
-                return dps_hover(entry, scale), band
+                return dps_hover(entry), band
             whole = {"name": entry.boss_name,
                      "result": outcome_text(getattr(entry, "pull", None), entry.boss_name)}.get(column, text)
             return (plain_tip(whole) if whole != text else ""), band
