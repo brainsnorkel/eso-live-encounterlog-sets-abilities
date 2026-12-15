@@ -235,7 +235,13 @@ A twin the group never damaged is among the pull's bosses when a line of
 the fight carried it with health (issue #462): the verdict asks about it
 as about the other, and one that took no damage is up. Before, a pull
 whose one twin was hit and died while the other, never hit, killed the
-group read as a kill.
+group read as a kill. Such a twin has no death line, so the way out above
+never opens for it. In the 436 logs of the maintainer's full replay set,
+22 Dreadsail Reef wipes in 9 logs gained the twin the group never touched,
+at 100%, and no verdict changed: no log holds a pull the rule turns from a
+kill. Kills stored in the fight history are not read again for it, since
+Build from split logs would read every stored kill of the pairs once more
+to find none.
 
 A boss in several units: the boss above is one unit, and some bosses are
 several of one name. Ossein Cage's Shapers of Flesh are six boss units
@@ -856,7 +862,8 @@ def pull_record(bosses, health: BossHealth, trial_done: bool, players: int,
     players damaged. *bosses*: (unit id, name, damage, died) per boss unit
     the players damaged, died meaning a death line in the fight, and per
     boss unit they did not damage that a line of the fight carried, which
-    counts only as another unit of the boss (_several_units). *left*: the
+    counts only as another unit of the boss (_several_units) or as a
+    twin (*twins*). *left*: the
     ids of those that left the fight before it ended (units_left).
     *out_at_end*: those of *dead_at_end* there by their own revive alone
     (TimeDead.out_at_end). *encounter*: the known twins, resolved from the

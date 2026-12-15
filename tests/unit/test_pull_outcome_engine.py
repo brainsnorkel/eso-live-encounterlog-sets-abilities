@@ -183,6 +183,7 @@ class TestPullFromTheEngine(unittest.TestCase):
                 self.assertEqual(pull["twins_died"], [first[1]])
         pull = self._run(lines, "1196", "Kyne's Aegis", twins)[0].pull
         self.assertEqual((pull["outcome"], pull["bosses"]), ("kill", [first[1]]))
+
     def test_a_twin_at_0_with_no_death_line_and_the_group_dead_is_a_wipe(self):
         """Positrox last seen at 0 with no death line, Negatrix up, the group
         dead (a pull of 2026-01-26 that read as a kill): a wipe, named after
