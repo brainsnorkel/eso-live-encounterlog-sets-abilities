@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4157](../src/esolog_tail.py#L4157)*
+*[src/esolog_tail.py:4194](../src/esolog_tail.py#L4194)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every item of the uptime line), the timeline strip's built-in rows, and
@@ -40,7 +40,7 @@ The game ends and restarts combat in the middle of a fight, most often when the 
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2424](../src/esolog_tail.py#L2424)*
+*[src/esolog_tail.py:2430](../src/esolog_tail.py#L2430)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -52,7 +52,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2455](../src/esolog_tail.py#L2455)*
+*[src/esolog_tail.py:2461](../src/esolog_tail.py#L2461)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -68,7 +68,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2704](../src/esolog_tail.py#L2704)*
+*[src/esolog_tail.py:2741](../src/esolog_tail.py#L2741)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -457,7 +457,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6650](../src/esolog_tail.py#L6650)*
+*[src/esolog_tail.py:6687](../src/esolog_tail.py#L6687)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -2530,97 +2530,123 @@ source.
 
 *[scripts/check_installer_update.py:1](../scripts/check_installer_update.py#L1)*
 
-Install the built Windows installer over itself, and fail when an update
-leaves a file the new version does not ship, or when an update that fails
-leaves no program (issue #390).
+Install the built Windows installer over an older version, and fail when
+an update leaves a file the new version does not ship (issue #390), or when
+an update that fails leaves anything but the older version (issue #441).
 
 usage: check_installer_update.py dist/esolog-tail-windows-setup-<version>.exe dist/esolog-gui
 
-Design: An update leaves only the files the new version ships.
+Design: An update is one version or the other, and nothing of both.
 
-An installer made by Inno Setup copies its files into the app's folder and
-removes none that is already there, so a file a later version stops
-shipping stays for good. Every update of the app is such a copy over the
-version before it. Measured on 2026-12-14 on the maintainer's machine,
-which has had the app since October and was updated that day: 20 of the
-program folder's 2,280 files (40.5 MB) were written by October's installs
-and are not in the version installed. They are the DLLs of two older
-Pythons and of OpenSSL, eight Qt libraries and one Qt module the build has
-stopped shipping, six plugins of the Qt of that time and one data table.
-A leftover is not dead weight only: Qt loads the plugins it finds in its
-folders whichever version put them there, so an old plugin stays part of
-the app and never gets that Qt's later fixes.
+An installer made by Inno Setup copies its files over the ones in the app's
+folder, one by one. That has two faults, and each was found in the app:
 
-What the installer does (installer/esolog-gui.iss, its [Code]). It notes
-each file of the bundle as it copies it, and once the copy is done it
-removes from the program's folder, ``{app}\_internal``, every file it did
-not copy. PyInstaller puts every file of the program but the executable in
-that folder and the app writes nothing there (its settings, logs and
-pictures are in the user's own folders). Three limits:
+- It removes no file that is already there, so a file a later version stops
+  shipping stays for good. Measured on 2026-12-14 on the maintainer's
+  machine, which has had the app since October: 20 of the program folder's
+  2,280 files (40.5 MB) were October's, among them eight Qt libraries and
+  six Qt plugins. A leftover is not dead weight only: Qt loads the plugins
+  it finds in its folders whichever version put them there.
+- When a copy fails or the user cancels, it removes the files it created
+  and brings back none that it replaced. The executable, which holds the
+  app's Python code, is copied first, so the app was left as the new code
+  with the new version of some tables and the old version of the others.
+  The app's loaders read a table they cannot find as empty and say
+  nothing, so nothing told the player.
 
-- After the copy, never before it. The first form of this change was an
-  ``[InstallDelete]`` entry, which empties the folder before the files are
-  copied. Setup cannot bring back what that removes: an update that then
-  fails or is cancelled rolls back the files it created, which is every
-  one, and leaves an executable with no program (the review of this change
-  found it; measured below). The leftovers now go at the step after the
-  copy, which Setup does not reach when the copy fails or is cancelled.
+What the installer does (installer/esolog-gui.iss, its [Code]). Before it
+copies anything, an update moves the old program, whole, into
+``{app}\update-before``: the program's folder ``_internal``, where
+PyInstaller puts every file but the executable, and the executable. Setup
+then copies into an empty place. When the copy is done, a file named
+``finished`` is written into ``update-before``, which is renamed to
+``update-done1`` and deleted, and every leftover goes with it. When the copy
+failed or was cancelled, Setup's own roll-back runs first, and then the old
+program is moved back. If Setup was ended before it could do either, the
+next Setup moves it back before it starts, unless it is marked finished.
+
+Why it is done this way:
+
+- A rename, not a copy or a delete. Moving a folder takes no time and no
+  disk space, and it can be undone. An ``[InstallDelete]`` entry, which was
+  tried for issue #390, cannot: an update that then failed left 1 of 2,216
+  files. The old and the new program are both on the disk until the copy is
+  done, about 150 MB more than before.
+- A mark decides, not a delete. While ``update-before`` is there, and not
+  marked finished, it holds the program to go back to. The rename after the
+  mark can fail, and without it the next Setup would take the finished
+  update's old program for one to go back to. Whether the old files can be
+  deleted decides nothing, because often they cannot: Windows lets the
+  folder of a running program be renamed but not its files deleted. What is
+  left then goes with the next update or the uninstall.
+- Nothing is deleted before the program it belonged to is no longer wanted.
+  Moving the old program back first moves what is in its place out of the
+  way, and back again if the old one cannot follow.
+- At Setup's step before the copy (ssInstall), the last at which a script
+  can stop Setup with nothing changed: an error raised later, as the first
+  file is copied, is written to the log and the copy goes on (measured).
+  Setup looks for the programs that use the app's files before that step,
+  on its Preparing to Install page, but closes them only after it
+  (measured: the log's order). That does not matter to a running app: it has no file of its folder open
+  (measured: 233 renames of the folder in the 13 seconds of its own check,
+  none refused).
+- A file of the program that another program does hold open stops the
+  update there: after five seconds Setup says so and offers to try again.
+  Before, Setup found that file half-way through the copy.
 - Only in an update. A first install into a folder that holds something
-  else (the wizard warns, and lets the user go on) removes nothing: the
-  leftovers are looked for only where the app's executable already was.
-- Only when the installer can account for what it sees. It counts the
-  files of the folder that it copied, and removes the others only if that
-  count is every file it noted for the folder. If the two ever disagreed
-  (a new file the user told the wizard to skip, a path spelt another way,
-  a folder that is a link), it would be deleting by a list that does not
-  describe the folder, so it removes nothing. A link to another folder is
-  not followed.
+  else (the wizard warns, and lets the user go on) moves and removes
+  nothing. From the first update on, ``_internal`` is taken for the app's
+  own, and what else is in it goes with the old version.
 
-A file beside the executable is not looked at. Two things stay: a leftover
-marked read-only, and a folder an older version left empty. And the folder
-is another program's only until the first update: from then on the
-installer takes ``_internal`` for the app's own, and removes from it what
-it did not copy.
+What it does not cover. The README beside the executable is Setup's own
+last file and is replaced as before. Setup's message about a file it cannot
+write offers to skip that file, "not recommended": the new version then
+lacks it, where it used to keep the old one. And an update ended by a power
+cut leaves an app that does not start until an installer is run again,
+where it used to leave a mix that may have started.
 
-This check is what keeps it true. It runs the built installer three
-times into a new folder:
+This check is what keeps it true. It runs the built installer six times
+into a new folder:
 
 1. A first install, into a folder that already holds another program's
    file (FOREIGN). The folder must then be the bundle's files
-   (dist/esolog-gui), path for path, and that file.
-2. An update that fails: the installer runs with a file of the program
-   held open (HELD), so that Setup cannot replace it and gives up. No file
-   of the bundle may be missing afterwards, and the app must pass its own
-   check (src/self_check.py), which reads every table and asks Qt which
-   picture formats it reads.
-3. An update over leftovers. Three files are put where an older version
+   (dist/esolog-gui), path for path, and that file. The install is then
+   made an older version (make_older): the executable and every table are
+   changed by a byte that does not matter to them, so that each later
+   comparison can tell which version a file is of. Before that,
+2. An update that fails at the last file Setup copies, the README
+   (HELD_LAST), after one that was done but could not rename the folder of
+   the version before it (finished_but_kept). Setup must leave the
+   bundle's version, and nothing of the one before.
+3. An update with a file of the program held open (HELD). Setup must give
+   up, and every file must be the older version's.
+4. An update that fails at its last file, when it has written the whole
+   new version. Again every file
+   must be the older version's, and the app must pass its own check
+   (src/self_check.py), which reads every table and asks Qt which picture
+   formats it reads.
+5. The same update, over one that was ended half-way (cut_off), with no
+   chance to put anything back. Setup must find the older version, go on
+   to its last file as in 4, with the same status, and leave the older
+   version when it fails there.
+6. An update over leftovers. Three files are put where an older version
    might have left them (PLANTED: one beside the program's DLLs, one among
    Qt's picture readers, one in a folder of its own) and one beside the
-   executable (KEPT). After the update the program folder must hold
-   exactly the bundle's files, the file beside the executable must still
-   be there, and the app must pass its own check.
+   executable (KEPT). After it every file must be the bundle's, and no
+   other be in the program folder; nothing of the older version may be left
+   beside it; the file beside the executable must still be there; and the
+   app must pass its own check.
 
-A first install that differs from the bundle stops the check: the
-comparisons after it would then say nothing. So does a second install that
-does not fail. The leftovers are put there after the update that fails,
-not before it: that update removes nothing, and the app's own check fails
-while an old picture reader is in its folder, as it should.
+A step that goes wrong stops the check: the comparisons after it would then
+say nothing. The leftovers are put there last, because the app's own check
+fails while an old picture reader is in its folder, as it should.
 
-The update that fails is of a version over itself, so it shows two things
-only: nothing is removed, and no file is lost. What a failed update from
-one version to the next leaves is not this change's (issue #441), and is
-not checked here: Setup has by then replaced the executable and every file
-before the one it failed on, and brings none of them back, so the new
-executable is left with part of the old program folder (measured in the
-second review of this change, on two versions of a four-file bundle).
-
-The file held open is the changelog: every bundle has it, and it is no
-program or library, so Setup's Restart Manager, which closes whatever
-holds those, does not look at the check's own process. The installs are
-silent and with ``/NOCLOSEAPPLICATIONS`` for the same reason. So the
-wizard's pages and the closing of a running app are not what is tested
-here: the app closes itself before it starts a downloaded installer
-(gui.main_window, _on_update_ready).
+The files held open are no programs or libraries, so Setup's Restart
+Manager, which closes whatever holds those, does not look at the check's own
+process. The installs are silent and with ``/NOCLOSEAPPLICATIONS`` for the
+same reason. So the wizard's pages and the closing of a running app are not
+what is tested here: the app closes itself before it starts a downloaded
+installer (gui.main_window, _on_update_ready).
 
 CI runs it on the installer of every build, where no version of the app is
 installed. The install is a real one under the app's own AppId, and Setup
@@ -2635,31 +2661,32 @@ Setup that hangs fails the check here, with its logs and the uninstall,
 and not the job. The process Setup starts for its own work is not stopped
 by that: on CI it ends with the machine.
 
-Measured on 2026-12-14 with Inno Setup 6 on installers compiled from
-copies of three versions of the script under another AppId, against a
-bundle of 2,216 files in the program folder:
+Measured on 2026-12-15 with Inno Setup 6.7.3, on installers compiled from
+two versions of the script under another AppId, for two versions of a whole
+bundle that differ in 2,042 of its files:
 
-- the script before this change: the three planted files are still there
-  after the update, and the check says so;
-- the ``[InstallDelete]`` entry: the first install removes the other
-  program's file, which is where the check stops; the update that fails
-  (Setup's status 5, after 5 seconds) leaves 1 of the 2,216 files, the one
-  held open;
-- this script: the first install keeps the other program's file; the
-  update that fails leaves all 2,216 files and an app that passes its own
-  check, and over leftovers it removes none; the update removes the three
-  planted files and leaves the bundle's 2,216, path for path, the file
-  beside the executable and an app that passes its own check. The check
-  takes 18 seconds.
+- An update that fails at the last file. With the script of v0.64.0 all
+  2,042 files were the new version's and the installer said it had failed.
+  With this script every file was the old version's, and the app passed its
+  own check.
+- An update cancelled at the 201st file left the old version, whole.
+- An update whose Setup was killed at about that file left a program that
+  does not start. The next Setup made it the new version, whole; one that
+  failed as well left the old version, whole.
+- This check stops at its second install with the script of v0.64.0 (the
+  new executable beside the old program) and passes with this one.
 
-And with a bundle of five files, for what the folder can be: an update
-removes the leftovers and the folders it emptied whether the folder is
-named with a slash at its end, with forward slashes, in another case, by
-its short name or through ``..``; a file whose name differs from the
-shipped one only in case is kept; a link in the program folder to another
-folder is left as it is, and so is what it points at; a script whose list
-of copied files matched the folder in 4 of 5 names, or in none, removed
-nothing.
+And with a bundle of seven files, for what the folder can be: the folder
+named with a slash at its end, with forward slashes, in another case, by its
+short name or through ``..``; read-only files; a link in the program folder
+to another folder, whose files are left alone; the program folder itself a
+link, which becomes a real folder while what it pointed at stays; Setup
+ended at each point between two renames; a program that runs from the
+folder all the while, which neither stops the update nor the way back; an
+update marked finished whose folder was not renamed, which the next Setup
+moves out of the way and does not go back to; and a file of the program set
+aside held open while Setup would move it back, which stops Setup with the
+copy it had made back in its place and nothing deleted.
 
 ## Solo dungeons: the run's Misfortunes
 
@@ -4733,7 +4760,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5778](../src/esolog_tail.py#L5778)*
+*[src/esolog_tail.py:5815](../src/esolog_tail.py#L5815)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -5571,7 +5598,8 @@ shades, and a few seconds-long scripted starts.
   that gave up on that boss, not one that killed it out of sight.
 - **Left**: none of these; the group reset or walked away.
 - **Logging stopped** (STOPPED, issue #460): the log stopped with the fight
-  still in combat, at END_LOG or at the last line of a log cut short, and
+  still in combat, at END_LOG, at the last line of a log cut short or of a
+  session the game stopped without its END_LOG (issue #476), and
   neither a kill nor a wipe had come by then (see A log that stops
   mid-fight).
 - **A late verdict**: a death logged just after END_COMBAT
@@ -6172,7 +6200,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3705](../src/esolog_tail.py#L3705)*
+*[src/esolog_tail.py:3742](../src/esolog_tail.py#L3742)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
