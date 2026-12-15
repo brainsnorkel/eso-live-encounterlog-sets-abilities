@@ -83,7 +83,7 @@ from gui.player_window import (
 )
 from gui.review_runner import ReviewRunner
 from gui.settings_dialog import SettingsDialog
-from gui.timeline_strip import TimelineStrip, fight_ms, given_by_caster
+from gui.timeline_strip import TimelineStrip, fight_ms, given_by_caster, players_in_fight
 from gui.update_poller import UpdatePoller
 from gui.update_popup import UpdateNotesPopup
 from log_open import is_zip, log_members, log_size
@@ -1937,7 +1937,9 @@ class MainWindow(QMainWindow):
             armour_row(getattr(entry, 'pen_crit', None), pen_crit_options), names=names,
             # The sets' own buff ids each player had up (set_text, issue #79)
             given=given_by_caster(entry.players),
-            window=getattr(entry, 'boss_hit_window', None))
+            window=getattr(entry, 'boss_hit_window', None),
+            # Whom a group buff is measured against before it is hatched
+            players=players_in_fight(getattr(entry, 'player_names', None)))
         # Ability icons replace names in the detail view; the hover text, the
         # ESO-Hub link and the searchable name of each icon come from the
         # same per-slot data. Death-recap buttons and the build link on each

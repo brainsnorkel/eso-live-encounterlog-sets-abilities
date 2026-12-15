@@ -127,8 +127,8 @@ refuses to run where it finds either. Afterwards it uninstalls and removes
 its folder; when it fails it prints the end of Setup's own logs first. Its
 waits for Setup and for the app add up to less than the CI step's, so a
 Setup that hangs fails the check here, with its logs and the uninstall,
-and not the job. The process Setup starts for its own work is not stopped
-by that: on CI it ends with the machine.
+and not the job. It is stopped together with the process it starts for its
+own work, which goes on when only Setup is stopped.
 
 Measured on 2026-12-15 with Inno Setup 6.7.3, on installers compiled from
 two versions of the script under another AppId, for two versions of a whole
@@ -213,6 +213,8 @@ SELF_CHECK_VARIABLE = "ESOLOG_TAIL_SELF_CHECK"
 INSTALL_SECONDS = 120
 SELF_CHECK_SECONDS = 60
 UNINSTALL_SECONDS = 60
+# The longest a stopped Setup is waited on, and the stop itself
+STOP_SECONDS = 30
 
 
 def app_id(script_text: str) -> str:
@@ -333,13 +335,31 @@ def _counted(count: int, rest: str) -> str:
     return f"{count} files" + f" {rest}".replace(" is ", " are ")
 
 
+def stop_tree(pid: int) -> None:
+    """Stop a process and every process it started."""
+    subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True,
+                   check=False, timeout=STOP_SECONDS)
+
+
+def run_setup(command: list[str] | str, timeout: float = INSTALL_SECONDS) -> int:
+    """Run Setup and return its status. One that does not end in *timeout*
+    seconds is stopped together with the process it started for its own
+    work (setup.tmp), which goes on when only setup.exe is stopped (issue
+    #442), and TimeoutExpired is raised."""
+    process = subprocess.Popen(command)
+    try:
+        return process.wait(timeout)
+    except subprocess.TimeoutExpired:
+        stop_tree(process.pid)
+        process.wait(STOP_SECONDS)
+        raise
+
+
 def run_installer(setup: Path, target: Path, log: Path) -> int:
     """Install into *target* with no window, wait for it, and return
     Setup's status: 0 when it installed."""
-    done = subprocess.run([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
-                           "/NOCLOSEAPPLICATIONS", f"/DIR={target}", f"/LOG={log}"],
-                          check=False, timeout=INSTALL_SECONDS)
-    return done.returncode
+    return run_setup([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART",
+                      "/NOCLOSEAPPLICATIONS", f"/DIR={target}", f"/LOG={log}"])
 
 
 def run_self_check(exe: Path) -> tuple[int, str]:
