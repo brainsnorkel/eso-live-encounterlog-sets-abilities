@@ -268,9 +268,48 @@ frame 4.7 ms (p99 9.2). At 60 frames a second the UI thread would be half
 busy at 200% with its p99 frame near the 16.7 ms interval; at 30 it is a
 quarter busy with room, and a frame late only skips.
 
+Other fights (#452). At the end of Play's row, after the scrub bar, a
+pager, ◀ Fights ▶, as a player has its previous and next track: ◀ and ▶
+open the fight before and after this one in the fight list, and Fights
+picks any fight in it. The arrows are named 'Previous fight' and 'Next
+fight' for a screen reader, and their hovers say the fight before or
+after this one in the fight list. Worded, '◀ Fight' and
+'Fight ▶' beside Show in list took the room of the fight's line, which
+wrapped to four lines at 200% text (in the tests' wide font: the three
+buttons 670 px, the line left 242); as arrows there, the line still took
+a second line with four bosses, and the window's least height went from
+633 px to 689, past a 1280x720 screen's 648. Play's row has a bar that
+gives way, and costs no height. Alt+Left, Alt+Right and Alt+F do the same from the keyboard
+(Ctrl and the arrows, PgUp and PgDn are this window's moments, deaths and
+rows already; Alt+Down would take the speed picker's own). The window
+knows nothing of the list: it asks the main window (fight_step_requested,
+fight_picked), which opens the fight through show_moment where Replay
+fight opens it, at its first death with that player selected, else as it
+began, paused, as any link does. The steps go through every fight of the
+list, trash too, on into the next instance, and pass over a fight whose
+lines cannot be looked for (death_render.positions_known); the main window
+says when there is one before and after (set_steps), at each open and as
+the list changes, and the buttons are off at the ends, as the death
+buttons are. The picker's fights are asked for as it opens
+(fight_choices_wanted, answered at once by set_fight_choices), so it is
+never stale, and let go once it closes, so it keeps no fight in memory
+that the list has let go: the fight's own instance at its top, its fight
+checked, and the others each a submenu, in the list's order, one with no
+replay greyed. Each fight has its line as the list words it, its death
+and issue marks too. A menu, not a drop-down: a 915-fight review is 915
+rows in a drop-down and fifty-odd instances in a menu. A level with more
+items than half a screen's height holds is split into submenus of that
+many ('Fights 1 to 12', 'Instances 13 to 24'; _menu_most): Windows'
+styles do not scroll a menu, and Qt lays a tall one out in columns past
+the screen's edge. What carries over is what
+carries over at any link: the speed, Show, the trail and the ticks; the
+selected unit is the new fight's first death's. The fight list keeps its
+own selection, as for any link; Show in list brings it along.
+
 It holds no reference to the main window and stores no lambda on a child;
 its timers are its own: the single-shot 0 ms redraw, which draws a burst
-of updates to the fight once, and playback's frames.
+of updates to the fight once, playback's frames, and the picker's
+clearing once it has closed.
 """
 
 from __future__ import annotations
@@ -390,6 +429,27 @@ REPLAYED_NOTE = ("From before Settings replayed the session: this fight is not i
 SHOW_IN_LIST_LABEL = "Show in list"
 SHOW_IN_LIST_TIP = "Select this fight in the fight list"
 NOT_LISTED_TIP = "This fight is not in the list now"
+# Other fights (#452, see the module)
+PREVIOUS_FIGHT_KEYS = "Alt+Left"
+NEXT_FIGHT_KEYS = "Alt+Right"
+FIGHTS_KEYS = "Alt+F"
+# A pager, ◀ Fights ▶: worded buttons, '◀ Fight' and 'Fight ▶', wrapped
+# the fight's line to four lines at 200% text (see the module)
+PREVIOUS_FIGHT_LABEL = "◀"
+NEXT_FIGHT_LABEL = "▶"
+FIGHTS_LABEL = "Fights"
+PREVIOUS_FIGHT_TIP = f"The fight before this one in the fight list ({key_text(PREVIOUS_FIGHT_KEYS)})"
+NEXT_FIGHT_TIP = f"The fight after this one in the fight list ({key_text(NEXT_FIGHT_KEYS)})"
+FIGHTS_TIP = f"Replay another fight of the fight list ({key_text(FIGHTS_KEYS)})"
+NO_REPLAY = "no replay"           # after a fight whose lines cannot be looked for
+OTHER_INSTANCES = "Other instances"
+NO_FIGHTS = "No fights in the list"
+# A level of the picker past this many items is split into submenus
+# (_menu_most), named so
+MENU_LEAST = 8
+FIGHTS_SPAN = "Fights {first} to {last}"
+INSTANCES_SPAN = "Instances {first} to {last}"
+THIS_FIGHT = "this fight"
 HIDDEN_NAME = "hidden name"  # what a reader hears for a name Hide names hides
 DEFAULT_SIZE = (1120, 760)
 # The Show menu: the marks it turns on and off, in its order, with their
@@ -1325,6 +1385,13 @@ class PositionsWindow(QDialog):
     # Show's Player icon size, at the reader's click, as the settings keep
     # it (one of ICON_SIZES): the main window saves it (#465)
     icon_size_changed = Signal(int)
+    # Other fights (#452, see the module): a step to the fight before (-1)
+    # or after (1) the window's in the fight list; the picker opening,
+    # which the main window answers at once with set_fight_choices; and
+    # the fight picked in it
+    fight_step_requested = Signal(int)
+    fight_choices_wanted = Signal()
+    fight_picked = Signal(object)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1386,6 +1453,30 @@ class PositionsWindow(QDialog):
         self.show_in_list.setAutoRaise(True)
         self.show_in_list.setFocusPolicy(Qt.StrongFocus)
         self.show_in_list.clicked.connect(self._on_show_in_list)
+        # Other fights (#452): off until the main window says there are
+        # some (set_steps)
+        self.previous_fight = self._button(PREVIOUS_FIGHT_LABEL, "Previous fight",
+                                           PREVIOUS_FIGHT_TIP, self._previous_fight)
+        self.next_fight = self._button(NEXT_FIGHT_LABEL, "Next fight", NEXT_FIGHT_TIP,
+                                       self._next_fight)
+        self.fights_button = QToolButton()
+        self.fights_button.setText(FIGHTS_LABEL)
+        self.fights_button.setAccessibleName("Fights")
+        self.fights_button.setToolTip(FIGHTS_TIP)
+        self.fights_button.setPopupMode(QToolButton.InstantPopup)
+        self.fights_button.setFocusPolicy(Qt.TabFocus)
+        self.fights_menu = QMenu(self)
+        self.fights_menu.setAccessibleName("Fights")
+        self.fights_menu.aboutToShow.connect(self.fight_choices_wanted)
+        self.fights_menu.aboutToHide.connect(self._forget_choices_later)
+        self.fights_menu.triggered.connect(self._on_fight_picked)
+        self.fights_button.setMenu(self.fights_menu)
+        self._choices: list = []       # the picker's fights, while it is open
+        self._choice_menus: list = []  # its instances' submenus
+        for button in (self.previous_fight, self.fights_button, self.next_fight):
+            button.setAutoRaise(True)
+        self.previous_fight.setEnabled(False)
+        self.next_fight.setEnabled(False)
         header.addWidget(self.fight_label, 1)
         header.addWidget(self.show_in_list, 0, Qt.AlignTop)
         layout.addLayout(header)
@@ -1576,6 +1667,10 @@ class PositionsWindow(QDialog):
         playback.addWidget(self.play_button, 0, Qt.AlignTop)
         playback.addWidget(self.speed_box, 0, Qt.AlignTop)
         playback.addWidget(self.scrub, 1)
+        # The fights' pager (#452) at the row's end, as a player's previous
+        # and next track: the bar gives way, where the header's line wrapped
+        for button in (self.previous_fight, self.fights_button, self.next_fight):
+            playback.addWidget(button, 0, Qt.AlignTop)
         layout.addLayout(playback)
 
         # Modified keys only (see the module); never Ctrl+H nor the text
@@ -1587,7 +1682,10 @@ class PositionsWindow(QDialog):
                            ("Ctrl+PgUp", self._previous_death), ("Ctrl+PgDown", self._next_death),
                            ("Ctrl+Up", self._previous_unit), ("Ctrl+Down", self._next_unit),
                            ("Ctrl+,", self.slower), ("Ctrl+.", self.faster),
-                           ("Ctrl+T", self.toggle_tick)):
+                           ("Ctrl+T", self.toggle_tick),
+                           (PREVIOUS_FIGHT_KEYS, self._previous_fight),
+                           (NEXT_FIGHT_KEYS, self._next_fight),
+                           (FIGHTS_KEYS, self.fights_button.showMenu)):
             QShortcut(sequence(keys), self, slot)
         QShortcut(QKeySequence(QKeySequence.Copy), self, self._copy_moment)
 
@@ -1602,11 +1700,18 @@ class PositionsWindow(QDialog):
         self._play_timer.setTimerType(Qt.PreciseTimer)
         self._play_timer.setInterval(FRAME_MS)
         self._play_timer.timeout.connect(self._tick)
+        # The picker's fights let go once it has closed, on the event loop's
+        # next turn: a menu hides before it triggers the action picked
+        self._forget_choices = QTimer(self)
+        self._forget_choices.setSingleShot(True)
+        self._forget_choices.setInterval(0)
+        self._forget_choices.timeout.connect(self._clear_choices)
 
         QWidget.setTabOrder(self.scrub, self.table)
         order = (self.table, self.play_button, self.speed_box, self.previous_death, self.back,
                  self.forward, self.next_death, self.zoom_out_button, self.zoom_in_button,
-                 self.fit_button, self.show_button, self.show_in_list)
+                 self.fit_button, self.show_button, self.previous_fight, self.fights_button,
+                 self.next_fight, self.show_in_list)
         for first, second in pairwise(order):
             QWidget.setTabOrder(first, second)
         self._fit_table()
@@ -1754,6 +1859,127 @@ class PositionsWindow(QDialog):
         list."""
         self.show_in_list.setEnabled(bool(listed))
         self.show_in_list.setToolTip(SHOW_IN_LIST_TIP if listed else NOT_LISTED_TIP)
+
+    def set_steps(self, previous: bool, following: bool) -> None:
+        """Whether the fight list has a fight to replay before and after
+        the window's (#452): the main window says, at each open and as the
+        list changes. Off at an end, as the death buttons are."""
+        self.previous_fight.setEnabled(bool(previous))
+        self.next_fight.setEnabled(bool(following))
+
+    def set_fight_choices(self, groups) -> None:
+        """The picker's fights, as it opens (#452, see the module):
+        *groups*, the fight list's instances in its order, each (its
+        header's words, [(the fight, its line, whether it can be
+        replayed), ...])."""
+        self._clear_choices()
+        menu = self.fights_menu
+        most = self._menu_most()
+        here = next((group for group in groups
+                     if any(fight is self._entry for fight, _line, _known in group[1])), None)
+        if here is not None:
+            self._add_heading(menu, here[0])
+            self._add_choices(menu, here[1], most)
+        others = [group for group in groups if group is not here]
+        if others and here is not None:
+            menu.addSeparator()
+            self._add_heading(menu, OTHER_INSTANCES)
+        spans = _spans(len(others), most)
+        for span in spans:
+            target = menu
+            if len(spans) > 1:
+                target = self._submenu(menu, INSTANCES_SPAN.format(first=span.start + 1,
+                                                                   last=span.stop))
+            for index in span:
+                title, fights = others[index]
+                self._add_choices(self._submenu(target, title), fights, most)
+        if not groups:
+            self._add_heading(menu, NO_FIGHTS)
+
+    def _menu_most(self) -> int:
+        """How many fights, or instances, one level of the picker lists
+        before it splits them into submenus of that many: half the items
+        that fit nine tenths of the screen, less the headings, and never
+        fewer than MENU_LEAST. Windows' styles do not scroll a menu taller
+        than the screen: Qt lays it out in more columns, which run past the
+        screen's edge with an instance of hundreds of fights, an overland
+        session or an Infinite Archive run, at a large text size. An item's
+        height is measured on a menu of the app's style and font."""
+        probe = QMenu()
+        probe.addAction("Fight")
+        one = probe.sizeHint().height()
+        probe.addAction("Fight")
+        row = max(1, probe.sizeHint().height() - one)
+        probe.deleteLater()
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        height = screen.availableGeometry().height() if screen is not None else 720
+        return max(MENU_LEAST, (int(height * 0.9) // row - 3) // 2)
+
+    def fight_choices(self) -> list:
+        """The picker's fights while it is filled, in its order, for the
+        tests."""
+        return list(self._choices)
+
+    @staticmethod
+    def _add_heading(menu, words: str) -> None:
+        # An item turned off: a menu section's heading is not drawn in
+        # Windows' styles (see the module's Trails)
+        menu.addAction(_menu_text(words)).setEnabled(False)
+
+    def _submenu(self, menu, words: str):
+        sub = menu.addMenu(_menu_text(words))
+        self._choice_menus.append(sub)
+        return sub
+
+    def _add_choices(self, menu, fights, most: int) -> None:
+        """*fights* into *menu*; past *most* of them, in submenus of that
+        many, the one holding the window's fight saying so."""
+        spans = _spans(len(fights), most)
+        for span in spans:
+            target = menu
+            if len(spans) > 1:
+                words = FIGHTS_SPAN.format(first=span.start + 1, last=span.stop)
+                if any(fights[index][0] is self._entry for index in span):
+                    words = f"{words} · {THIS_FIGHT}"
+                target = self._submenu(menu, words)
+            for index in span:
+                self._add_choice(target, *fights[index])
+
+    def _add_choice(self, menu, fight, line: str, known: bool) -> None:
+        action = menu.addAction(_menu_text(line if known else f"{line} · {NO_REPLAY}"))
+        action.setEnabled(bool(known))
+        if fight is self._entry:
+            action.setCheckable(True)
+            action.setChecked(True)
+        action.setData(len(self._choices))
+        self._choices.append(fight)
+
+    def _forget_choices_later(self) -> None:
+        self._forget_choices.start()
+
+    def _clear_choices(self) -> None:
+        self._forget_choices.stop()
+        self.fights_menu.clear()
+        for sub in self._choice_menus:
+            sub.deleteLater()
+        self._choice_menus = []
+        self._choices = []
+
+    def _on_fight_picked(self, action) -> None:
+        index = action.data()
+        if not isinstance(index, int) or not 0 <= index < len(self._choices):
+            return
+        fight = self._choices[index]
+        if fight is not self._entry:
+            self.fight_picked.emit(fight)
+
+    def _previous_fight(self) -> None:
+        if self.previous_fight.isEnabled():
+            self.fight_step_requested.emit(-1)
+
+    def _next_fight(self) -> None:
+        if self.next_fight.isEnabled():
+            self.fight_step_requested.emit(1)
 
     # ---- what it holds, for the tests and the main window ----
 
@@ -2767,6 +2993,18 @@ class PositionsWindow(QDialog):
         self._fill_map()
         self.model.set_units([])
         self.boss_bars.set_bosses([])
+        self._clear_choices()
+
+
+def _spans(count: int, most: int) -> list:
+    """*count* items in runs of at most *most*, in order, as ranges; one run
+    when they fit."""
+    return [range(start, min(count, start + most)) for start in range(0, count, max(1, most))]
+
+
+def _menu_text(words: str) -> str:
+    """*words* as a menu item's text: an '&' is a letter, not a key."""
+    return words.replace("&", "&&")
 
 
 def _with_reason(lead: str, error: str) -> str:
