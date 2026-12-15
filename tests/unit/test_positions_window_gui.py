@@ -353,7 +353,7 @@ class TestTheMoment(PositionsTestCase):
         self.assertNotIn(LEAVER, drawn)
         from gui.positions_window import STATE_COL, cell_text
         states = {u.key: cell_text(u, STATE_COL) for u in window.model.units()}
-        self.assertEqual(states[DPS], "dead")
+        self.assertEqual(states[DPS], "Dead: Grievous Pulse")
         self.assertEqual(states[TANK], "alive")
         self.assertEqual(states[HEALER], "not on this map")
         self.assertEqual(states[LEAVER], "left")
@@ -926,6 +926,181 @@ class TestSelecting(PositionsTestCase):
         self.assertEqual(window.findChildren(QPushButton), [])
 
 
+# ------------------------------------------- what the table answers (#446) --
+
+class TestWhatTheTableAnswers(PositionsTestCase):
+    """#446: the columns, the cause of death, the dps at the moment and
+    the role's picture."""
+
+    def _cell(self, window, key, column, role=None):
+        from PySide6.QtCore import Qt
+        model = window.model
+        return model.data(model.index(model.row_of(key), column), role or Qt.DisplayRole)
+
+    def test_the_columns(self):
+        from gui.positions_window import COLUMNS
+        window = self._window()
+        self.assertEqual(COLUMNS, ("#", "Name", "Health", "State", "DPS", "Role"))
+        self.assertIn("#\tName\tHealth\tState\tDPS\tRole", window.moment_text())
+        for gone in ("Shield", "Ult", "Magicka", "Stamina"):
+            self.assertNotIn(gone, window.moment_text())
+
+    def test_a_dead_players_cause_of_death(self):
+        from PySide6.QtCore import Qt
+
+        from gui.positions_window import DPS_COL, STATE_COL
+        window = self._window(t=DEATH + 500)
+        self.assertEqual(self._cell(window, DPS, STATE_COL), "Dead: Grievous Pulse")
+        self.assertEqual(self._cell(window, DPS, STATE_COL, Qt.ToolTipRole),
+                         "Died at 0:06.0 to Grievous Pulse (Test Boss)")
+        self.assertEqual(self._cell(window, DPS, DPS_COL), "")
+        self.assertIn("Dead: Grievous Pulse", window.moment_text())
+        # The living have no hover of a death
+        self.assertEqual(self._cell(window, TANK, STATE_COL, Qt.ToolTipRole),
+                         self._cell(window, TANK, STATE_COL))
+
+    def test_a_death_whose_health_came_first(self):
+        """Health 0 up to DEATH_AHEAD_MS before the death the fight counts
+        is that death already; further ahead it is no death yet."""
+        from gui.positions_canvas import DEAD, DEATH_AHEAD_MS, build_scene, roster_of
+        roster = roster_of(self.entry)
+
+        def later(ms):
+            return roster._replace(deaths=tuple(
+                (at + ms, *rest) if rest[0] == DPS else (at, *rest)
+                for at, *rest in roster.deaths))
+
+        def dps_at(r, t):
+            return next(u for u in build_scene(self.states, r, t).units if u.key == DPS)
+        unit = dps_at(later(200), DEATH)
+        self.assertEqual(unit.look, DEAD)
+        self.assertEqual(unit.death, (DEATH + 200 - START, "Grievous Pulse", "Test Boss"))
+        unit = dps_at(later(DEATH_AHEAD_MS + 1), DEATH)
+        self.assertEqual(unit.look, DEAD)
+        self.assertIsNone(unit.death)
+
+    def test_a_killer_follows_hide_names(self):
+        from gui.name_mask import NameMask
+        from gui.positions_window import death_tip, state_text
+        window = self._window(t=DEATH + 500)
+        unit = next(u for u in window.scene().units if u.key == DPS)
+        friendly = unit._replace(death=(6000, "Pierce", "@healer"))
+        hidden = NameMask.for_entry(self.entry, True)
+        self.assertTrue(hidden.hides("@healer"))
+        tip = death_tip(friendly, hidden)
+        self.assertTrue(tip.startswith("Died at 0:06.0 to Pierce ("), tip)
+        self.assertNotIn("@healer", tip)
+        self.assertIn("@healer", death_tip(friendly))
+        self.assertEqual(state_text(friendly), "Dead: Pierce")
+
+    def test_a_death_not_on_this_map(self):
+        from gui.positions_canvas import OTHER_MAP
+        from gui.positions_window import death_tip, state_text
+        window = self._window(t=DEATH + 500)
+        unit = next(u for u in window.scene().units if u.key == DPS)._replace(where=OTHER_MAP)
+        self.assertEqual(state_text(unit), "Dead: Grievous Pulse")
+        self.assertTrue(death_tip(unit).endswith("Not on this map."))
+        self.assertEqual(state_text(unit._replace(death=None)), "dead, not on this map")
+
+    def test_the_dps_at_the_moment(self):
+        """At 2.5 s into the fight: the damage dealer's two 5,000 hits
+        and the tank's one in the first second, over the two whole
+        seconds there have been; the healer hit nothing; the boss has no
+        dps."""
+        from gui.positions_window import DPS_COL
+        window = self._window(t=START + 2500)
+        self.assertEqual(self._cell(window, DPS, DPS_COL), "5.0k")
+        self.assertEqual(self._cell(window, TANK, DPS_COL), "2.5k")
+        self.assertEqual(self._cell(window, HEALER, DPS_COL), "0")
+        boss_row = next(r for r in range(window.model.rowCount())
+                        if window.model.unit_at(r).key.startswith(BOSS))
+        self.assertEqual(window.model.data(window.model.index(boss_row, DPS_COL)), "")
+        # Before the fight's first whole second, none
+        window._go_to(START + 900)
+        self.assertEqual(self._cell(window, DPS, DPS_COL), "")
+        window._go_to(START - 3000)
+        self.assertEqual(self._cell(window, DPS, DPS_COL), "")
+
+    def test_the_dps_is_the_graphs_five_seconds(self):
+        """recent_dps over a fight of uneven seconds is the DPS graph's 5 s
+        average of the same seconds (smoothed_dps), whose point sits at
+        their middle; younger than 5 s, the seconds there have been."""
+        from damage_stats import per_second, smoothed_dps
+        from gui.positions_canvas import RATE_WINDOW_S, recent_dps
+        series = [[0.3, 1200], [1.3, 0], [2.3, 5000], [4.3, 700], [5.3, 9100], [6.3, 300],
+                  [9.3, 4000], [11.3, 2500]]
+        duration = 12.6
+        seconds = per_second(series, duration)
+        graph = dict(smoothed_dps(series, RATE_WINDOW_S, duration))
+        for end in range(RATE_WINDOW_S, 13):
+            for into in (end * 1000, end * 1000 + 999):
+                self.assertAlmostEqual(recent_dps(seconds, into), graph[end - RATE_WINDOW_S / 2],
+                                       msg=into)
+        self.assertEqual(recent_dps(seconds, 2400), (1200 + 0) / 2)
+        self.assertIsNone(recent_dps(seconds, 999))
+        self.assertIsNone(recent_dps(seconds, -500))
+        # Past the end the seconds run out: 0 once none is left
+        self.assertEqual(recent_dps(seconds, 30_000), 0)
+        self.assertEqual(recent_dps([], 3000), 0)
+
+    def test_the_roles_picture(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QIcon
+
+        from gui.positions_canvas import role_icon
+        from gui.positions_window import ROLE_COL
+        window = self._window(unit=TANK)
+        pictures = {key: self._cell(window, key, ROLE_COL, Qt.DecorationRole)
+                    for key in (TANK, HEALER, DPS)}
+        for key, icon in pictures.items():
+            self.assertIsInstance(icon, QIcon, key)
+            self.assertFalse(_icon_image(icon).isNull(), key)
+        images = {key: _icon_image(icon) for key, icon in pictures.items()}
+        self.assertNotEqual(images[TANK], images[HEALER])
+        self.assertNotEqual(images[TANK], images[DPS])
+        boss_row = next(r for r in range(window.model.rowCount())
+                        if window.model.unit_at(r).key.startswith(BOSS))
+        self.assertIsNone(window.model.data(window.model.index(boss_row, ROLE_COL),
+                                            Qt.DecorationRole))
+        self.assertIsNone(role_icon("C", 12, False))
+        # The selected row's picture in the selected ink, as the unit's is
+        icon = pictures[TANK]
+        self.assertEqual(_icon_image(icon, QIcon.Selected).isNull(), False)
+
+    def test_the_state_column_is_as_wide_as_the_fights_longest_cause(self):
+        from PySide6.QtGui import QFontMetrics
+
+        from gui.positions_window import STATE_COL, STATE_MOST, TEMPLATES
+        entry = copy.copy(self.entry)
+        entry.death_recaps = [dict(r, ability="Grievous Pulse of a Very Long Name Indeed Twice Over")
+                              for r in self.entry.death_recaps]
+        window = self._window(entry=entry)
+        metrics = QFontMetrics(window.table.font())
+        long = window.table.columnWidth(STATE_COL)
+        plain = self._window()
+        short = plain.table.columnWidth(STATE_COL)
+        self.assertEqual(long - short, metrics.horizontalAdvance(STATE_MOST)
+                         - metrics.horizontalAdvance(TEMPLATES[STATE_COL]))
+
+    def test_the_first_split_waits_for_the_rows(self):
+        """The splitter's first share is made once the table has its rows,
+        fitted: made before the states came, it was the empty table's."""
+        from fight_reread import RereadEvent
+        from gui.positions_window import TABLE_SHARE
+        # Wide: the tests' font is twice Segoe UI's width, and the canvas's
+        # side has a least width of its own
+        window = self._window(load=False, size=(2400, 800))
+        self.assertFalse(window._split_done)
+        window.reread_done(RereadEvent("loaded", self.entry.locator, self.states))
+        _app.processEvents()
+        self.assertTrue(window._split_done)
+        total = sum(window.splitter.sizes())
+        self.assertLess(window._table_width(), TABLE_SHARE * total)  # room for all of it
+        # The rows' width (a later fit of the rows may still widen a column
+        # by a few pixels)
+        self.assertGreaterEqual(window.splitter.sizes()[1], window._table_width() - 20)
+
+
 # ---------------------------------------------------------- hidden names --
 
 class TestHiddenNames(PositionsTestCase):
@@ -1286,37 +1461,48 @@ class TestTextSizeAndThemes(PositionsTestCase):
         self.assertFalse(table.wordWrap())
         self.assertGreaterEqual(table.rowHeight(0), table.fontMetrics().height())
 
-    def test_the_pools_columns_leave_at_large_text(self):
+    def test_at_large_text_the_role_is_its_picture(self):
+        """Above COMPACT_ABOVE no column leaves (#446): the health is a
+        share and the role its picture alone, the word in the hover, for
+        a screen reader and in the copy."""
+        from PySide6.QtCore import Qt
+
         from gui import text_size
-        from gui.positions_window import MAGICKA_COL, STAMINA_COL
-        window = self._window()
-        self.assertFalse(window.table.isColumnHidden(MAGICKA_COL))
+        from gui.positions_window import COLUMNS, ROLE_COL, cell_text
+        window = self._window(unit=TANK)
+        model = window.model
+        index = model.index(model.row_of(TANK), ROLE_COL)
+        self.assertEqual(model.data(index), "Tank")
+        narrow = window.table.columnWidth(ROLE_COL)
         text_size.apply(200)
         _app.processEvents()
-        self.assertTrue(window.table.isColumnHidden(MAGICKA_COL))
-        self.assertTrue(window.table.isColumnHidden(STAMINA_COL))
-        text_size.apply(100)
-        _app.processEvents()
-        self.assertFalse(window.table.isColumnHidden(STAMINA_COL))
+        self.assertEqual([window.table.isColumnHidden(c) for c in range(len(COLUMNS))],
+                         [False] * len(COLUMNS))
+        index = model.index(model.row_of(TANK), ROLE_COL)
+        self.assertEqual(model.data(index), "")
+        self.assertIsNotNone(model.data(index, Qt.DecorationRole))
+        self.assertEqual(model.data(index, Qt.AccessibleTextRole), "Tank")
+        self.assertEqual(model.data(index, Qt.ToolTipRole), "Tank")
+        self.assertEqual(cell_text(model.unit_at(index.row()), ROLE_COL), "Tank")
+        self.assertIn("\tTank", window.moment_text())
+        # The boss keeps its word: it has no picture
+        boss_row = next(r for r in range(model.rowCount()) if model.unit_at(r).key.startswith(BOSS))
+        self.assertEqual(model.data(model.index(boss_row, ROLE_COL)), "Boss")
+        # Narrower than the word and its picture would be at this size
+        self.assertLess(window.table.columnWidth(ROLE_COL), 2 * narrow)
 
     def test_it_fits_1280_by_720_at_200_percent(self):
         """At 200% text the window fits a 1280x720 screen less a 40 px
         taskbar and a 32 px title bar: its least size within it, the
         canvas at its floor or more, the controls and the scrub bar in the
-        window, and the table compact (no magicka or stamina, the health
-        as a share), first given at most TABLE_SHARE of the width. How
-        many columns then show depends on the font (the tests draw boxes
-        twice Segoe UI's width); measured with Segoe UI, the number, name,
-        health and state fit (POOLS_UP_TO)."""
+        window, and the table compact (the health as a share), first given
+        at most TABLE_SHARE of the width. How many columns then show
+        depends on the font (the tests draw boxes twice Segoe UI's width);
+        measured with Segoe UI, the number, name, health and state fit (see
+        the module)."""
         from gui import text_size
         from gui.positions_canvas import CANVAS_LEAST
-        from gui.positions_window import (
-            HEALTH_COL,
-            MAGICKA_COL,
-            STAMINA_COL,
-            TABLE_SHARE,
-            cell_text,
-        )
+        from gui.positions_window import COLUMNS, HEALTH_COL, TABLE_SHARE, cell_text
         budget = (1280, 720 - 40 - 32)
         text_size.apply(200)
         window = self._window(size=budget)
@@ -1330,8 +1516,7 @@ class TestTextSizeAndThemes(PositionsTestCase):
                      window.show_button, window.scrub):
             place = QRect(part.mapTo(window, QPoint(0, 0)), part.size())
             self.assertTrue(window.rect().contains(place), part.accessibleName())
-        self.assertTrue(window.table.isColumnHidden(MAGICKA_COL))
-        self.assertTrue(window.table.isColumnHidden(STAMINA_COL))
+        self.assertFalse(any(window.table.isColumnHidden(c) for c in range(len(COLUMNS))))
         tank_row = window.model.unit_at(window.model.row_of(TANK))
         self.assertEqual(window.model.data(window.model.index(window.model.row_of(TANK), HEALTH_COL)),
                          "100%")
@@ -1439,22 +1624,16 @@ class TestTheGuide(unittest.TestCase):
         return text[start:end if end >= 0 else None]
 
     def test_the_picture_and_the_table_at_large_text(self):
-        from gui.positions_canvas import DEAD_ADD_MS, FORGET_MS
-        from gui.positions_window import POOLS_UP_TO
+        from gui.positions_canvas import DEAD_ADD_MS, FORGET_MS, RATE_WINDOW_S
+        from gui.positions_window import COMPACT_ABOVE
         guide = self._section("docs/user-guide.md", "\n## Positions\n")
         for words in ("share one box", "a short bar of their health",
                       "held at the picture's edge", "not the way it faces",
                       f"for {FORGET_MS // 1000} seconds", f"a cross for {DEAD_ADD_MS // 1000} seconds",
-                      f"above {round(POOLS_UP_TO * 100)}% it leaves out magicka and stamina",
-                      "**Ctrl+C** still copies them", "The time on each row of the [Deaths tab]"):
+                      f"above {round(COMPACT_ABOVE * 100)}% it gives health as a share alone",
+                      "**Ctrl+C** still copies them", "The time on each row of the [Deaths tab]",
+                      f"over the last {RATE_WINDOW_S} whole seconds", "`Dead: Grievous Pulse`"):
             self.assertIn(words, guide)
-        # The release notes: the fragment until a release commit folds it
-        # into CHANGELOG.md
-        root = Path(__file__).resolve().parents[2]
-        fragment = root / "changelog.d" / "214-positions.md"
-        notes = fragment if fragment.exists() else root / "CHANGELOG.md"
-        self.assertIn(f"above {round(POOLS_UP_TO * 100)}% text it leaves out magicka and stamina",
-                      notes.read_text(encoding="utf-8"))
 
 
 # ----------------------------------------------- bosses added again --
@@ -1591,12 +1770,16 @@ class TestTheDeadAboveZero(PositionsTestCase):
         window = self._window(t=DEATH, unit=DPS)
         unit = self._unit(window, DPS)
         self.assertEqual(unit.look, DEAD)
-        self.assertEqual(cell_text(unit, STATE_COL), "dead")
+        self.assertEqual(cell_text(unit, STATE_COL), "Dead: Grievous Pulse")
         self.assertIn("3 players, 2 alive.", window.canvas.accessibleDescription())
         window._go_to(DEATH + 2900)
         self.assertEqual(self._unit(window, DPS).look, DEAD)
+        self.assertEqual(cell_text(self._unit(window, DPS), STATE_COL), "Dead: Grievous Pulse")
         window._go_to(DEATH + 3000)
         self.assertEqual(self._unit(window, DPS).look, ALIVE)
+        # Revived, the death is behind them (#446)
+        self.assertIsNone(self._unit(window, DPS).death)
+        self.assertEqual(cell_text(self._unit(window, DPS), STATE_COL), "alive")
         window._go_to(DEATH - 1)
         self.assertNotEqual(self._unit(window, DPS).look, DEAD)
 

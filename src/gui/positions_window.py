@@ -159,6 +159,31 @@ changed, 936 calls a step and 12 ms of it (profiled over Lord Falgravn's
 331 seconds); a step now costs 0.5 to 1.6 ms (positions_canvas has the
 measures).
 
+The table's columns (#446): #, Name, Health, State, DPS and Role. The
+shield, the ultimate, magicka and stamina were a third of its width and
+answered none of the questions brought to a replay: what did this player
+die from, what is their dps now, what is hitting them (the last is still
+to come). A dead player's State is 'Dead:' and the cause the fight counts
+(positions_canvas.build_scene finds it), the time and the killer in the
+hover, the killer through Hide names as the canvas's notes have it. Their
+DPS is empty. A living player's is their damage over the last 5 whole
+seconds (positions_canvas.recent_dps), the DPS graph's own seconds. The
+role has a picture beside its word (positions_canvas.role_icon). The DPS
+comes before it: the number's picture shows the role's shape already, so
+the role is the column to give way. Above COMPACT_ABOVE the health is a
+share and the role its picture alone, its word in the hover and for a
+screen reader; Ctrl+C copies the words. The State column is as wide as the
+fight's longest cause, up to STATE_MOST (measured there). Measured in the
+installed look, Segoe UI 9, on a veteran Captain Vrol kill at its five
+deaths: the six columns take 529 px at 100% text, which the 1120x760
+default size and a 1280x648 window both give; 760 at 150%, of which the
+first five show in 1280x648, the DPS partly in 1120x760; and 850 at 200%,
+where the number, name, health and state show and the rest scroll, as
+the number, name, health and state did before. The splitter's first share
+is made once the first rows are fitted (_first_split): made at the open,
+before the states came, it was 55 px short at 100% and the DPS was out
+of sight.
+
 Keys. A window shortcut on a bare key takes it from a focused table (all
 21 keys probed), so the window binds modified keys only: Ctrl+Left and
 Ctrl+Right step a second, with Shift a tenth; Ctrl+PgUp and Ctrl+PgDn go
@@ -303,6 +328,7 @@ from fight_locator import LEAD_MS, SELF, TAIL_MS
 from gui import player_icons, positions_shade, text_size
 from gui import positions_ticks as ticks
 from gui import positions_trails as trails
+from gui.fight_columns import short_dps
 from gui.fight_render import ROLE_NAMES
 from gui.keys import key_text, on_row_activated, sequence
 from gui.name_mask import NO_MASK, NameMask
@@ -343,6 +369,7 @@ from gui.positions_canvas import (
     is_dark,
     map_change_times,
     marker_icon,
+    role_icon,
     roster_of,
     share_text,
     unit_key_of,
@@ -413,31 +440,29 @@ PAUSE_TIP = "Pause (Space)"
 SPEED_TIP = f"Playback speed ({key_text('Ctrl+,')} slower, {key_text('Ctrl+.')} faster)"
 CLOCK_TEMPLATE = "-00:00.0"  # the clock's widest text (fight_clock)
 
-# The table's columns
-# The table's columns: who, their health and their state first, where a
-# narrow table still shows them (the number's picture shows the role's
-# shape; the Role column says it in words)
-COLUMNS = ("#", "Name", "Health", "State", "Role", "Shield", "Ult", "Magicka", "Stamina")
-(NUMBER_COL, NAME_COL, HEALTH_COL, STATE_COL, ROLE_COL, SHIELD_COL, ULT_COL, MAGICKA_COL,
- STAMINA_COL) = range(len(COLUMNS))
-POOL_COLUMNS = (MAGICKA_COL, STAMINA_COL)
-# Above this share of the system font the table goes compact: no magicka
-# and stamina columns, the health as a share alone. Measured offscreen
-# with Segoe UI 9 (build/positions214/window/probe_table_widths_out.txt):
-# all nine columns take 573 px at 100% text and 877 at 150%; compact at
-# 200%, seven take 891, the number, name, health and state 623 of the 687
-# the table first gets in a 1280x648 window (a 1280x720 screen less a
-# taskbar and a title bar), the canvas keeping 565x348
-POOLS_UP_TO = 1.5
+# The table's columns: who, their health, their state and their dps
+# first, where a narrow table still shows them; the role last, since the
+# number's picture shows its shape (#446: the shield, the ultimate, magicka
+# and stamina went, the dps came; see the module)
+COLUMNS = ("#", "Name", "Health", "State", "DPS", "Role")
+(NUMBER_COL, NAME_COL, HEALTH_COL, STATE_COL, DPS_COL, ROLE_COL) = range(len(COLUMNS))
+# Above this share of the system font the table goes compact: the health as
+# a share alone, the role as its picture alone. See the module
+COMPACT_ABOVE = 1.5
+# The State column is as wide as the fight's longest cause of death, and
+# never wider than this text, beyond which a cause is cut short, whole in
+# the hover (#446). Over 2,682 player deaths in 40 split logs picked at
+# random, 99.9% were to an ability of 24 characters or fewer, as this one
+# is; the two longer were Lesser Incandescent Destruction
+STATE_MOST = "Dead: Incandescent Destruction"
 # The table's first share of the window, at most
 TABLE_SHARE = 0.55
 # The widest text each column is sized for, so stepping the moment never
 # moves the columns
 TEMPLATES = {NUMBER_COL: "99", ROLE_COL: "Healer", HEALTH_COL: "100% 99,999",
-             SHIELD_COL: "99,999", MAGICKA_COL: "99,999", STAMINA_COL: "99,999", ULT_COL: "500",
-             STATE_COL: "dead, not on this map"}
+             DPS_COL: "888.8k", STATE_COL: "dead, not on this map"}
 COMPACT_HEALTH = "100%"  # the health column's widest text, compact
-_NUMERIC = (NUMBER_COL, HEALTH_COL, SHIELD_COL, MAGICKA_COL, STAMINA_COL, ULT_COL)
+_NUMERIC = (NUMBER_COL, HEALTH_COL, DPS_COL)
 # The roles the model answers, as plain ints: a table asks for several of
 # each cell at every paint, and comparing PySide6's enums cost 10 us a
 # call (profiled: 3.1 of 4.3 s over a fight's 331 steps)
@@ -605,13 +630,17 @@ def health_text(state, compact: bool = False) -> str:
 
 
 def state_text(unit) -> str:
-    """The State cell: 'alive', 'dead', 'last seen 12 s ago'
+    """The State cell: 'alive', 'dead', 'Dead: Meteor Strike' for a player
+    whose death the fight counts (#446), 'last seen 12 s ago'
     (positions_canvas.age_words), 'not on this map' ('dead, not on this
-    map'), 'left' or 'not in the log yet'."""
+    map'), 'left' or 'not in the log yet'. A cause of death wins over
+    'not on this map', which the line under the canvas says too."""
     if unit.where == NOT_YET or unit.state is None:
         return "not in the log yet"
     if unit.where == LEFT:
         return "left"
+    if unit.look == DEAD and unit.death is not None and unit.death[1]:
+        return f"{DEAD_WORD}{unit.death[1]}"
     if unit.where in (OTHER_MAP, OFF_MAP):
         return "dead, not on this map" if unit.look == DEAD else "not on this map"
     if unit.look == DEAD:
@@ -619,6 +648,39 @@ def state_text(unit) -> str:
     if unit.look in (STALE, LOST):
         return age_words(unit)
     return "alive"
+
+
+DEAD_WORD = "Dead: "
+# The roles the Role column has a picture of (positions_canvas.role_icon)
+ROLE_PICTURES = ("T", "H", "D")
+
+
+def death_tip(unit, names=NO_MASK) -> str | None:
+    """The State cell's hover for a player whose death the fight counts
+    (#446): 'Died at 1:50.6 to Grievous Pulse (Lord Falgravn)', the killer
+    through the Hide names mask, as the notes on the canvas have it, and
+    'Not on this map.' after it when it is not drawn; None for anyone
+    else."""
+    if unit.look != DEAD or unit.death is None or unit.where in (NOT_YET, LEFT) \
+            or unit.state is None:
+        return None
+    into, ability, killer = unit.death
+    killer = names.text(killer)
+    what = f"{ability} ({killer})" if ability and killer else ability or killer
+    words = f"Died at {fight_clock(into)} to {what}" if what else f"Died at {fight_clock(into)}"
+    if unit.where in (OTHER_MAP, OFF_MAP):
+        words += ". Not on this map."
+    return words
+
+
+def dps_text(unit) -> str:
+    """The DPS cell (#446): a player row's dps at the moment
+    (positions_canvas.recent_dps) as the fight list has a dps, '12.3k';
+    nothing for a dead player, before the fight's first second, or for a
+    unit with no row."""
+    if unit.mark != MARK_PLAYER or unit.dps is None or unit.look == DEAD:
+        return ""
+    return short_dps(unit.dps)
 
 
 def cell_text(unit, column: int, names=NO_MASK, compact: bool = False) -> str:
@@ -630,30 +692,25 @@ def cell_text(unit, column: int, names=NO_MASK, compact: bool = False) -> str:
     if column == ROLE_COL:
         if unit.mark in (MARK_BOSS, MARK_ADD):
             return "Boss" if unit.mark == MARK_BOSS else "Add"
-        return ROLE_NAMES.get(unit.role, "")
+        word = ROLE_NAMES.get(unit.role, "")
+        # Compact, a role with a picture (role_icon) is the picture alone;
+        # the reader and the copy have the word (#446)
+        return "" if compact and word and unit.role in ROLE_PICTURES else word
     if column == NAME_COL:
         return unit.name if unit.mark in (MARK_BOSS, MARK_ADD) else names.text(unit.name)
     if column == HEALTH_COL:
         return health_text(state, compact)
     if column == STATE_COL:
         return state_text(unit)
-    if state is None:
-        return ""
-    if column == SHIELD_COL:
-        return f"{state.shield:,}" if state.shield > 0 else ""
-    if column == MAGICKA_COL:
-        return f"{state.magicka:,}" if state.magicka_max > 0 else ""
-    if column == STAMINA_COL:
-        return f"{state.stamina:,}" if state.stamina_max > 0 else ""
-    if column == ULT_COL:
-        return str(state.ultimate) if unit.mark not in (MARK_BOSS, MARK_ADD) else ""
+    if column == DPS_COL:
+        return dps_text(unit)
     return ""
 
 
 def compact() -> bool:
     """Whether the table is compact at the text size in force
-    (POOLS_UP_TO)."""
-    return text_size.scale() > POOLS_UP_TO
+    (COMPACT_ABOVE)."""
+    return text_size.scale() > COMPACT_ABOVE
 
 
 def boss_rows(units) -> list:
@@ -1016,6 +1073,27 @@ class PositionsTable(QAbstractTableModel):
     def face_side(self) -> int:
         return self._face_side
 
+    def role_of(self, unit) -> QIcon | None:
+        """A player row's role picture for the Role column (#446,
+        positions_canvas.role_icon), in the ink, and in the selected ink on
+        a selected row as the unit's picture is; None for any other row."""
+        if unit.mark != MARK_PLAYER:
+            return None
+        side, dpr = self._icon
+        key = ("role", unit.role)
+        icon = self._icons.get(key)
+        if icon is None:
+            normal = role_icon(unit.role, side, self._dark, dpr)
+            if normal is None:
+                return None
+            icon = QIcon()
+            pixmap = QPixmap.fromImage(normal)
+            icon.addPixmap(pixmap, QIcon.Normal)
+            icon.addPixmap(pixmap if self._ink is None else QPixmap.fromImage(
+                role_icon(unit.role, side, self._dark, dpr, self._ink)), QIcon.Selected)
+            self._icons[key] = icon
+        return icon
+
     def face_of(self, unit) -> QIcon:
         """A player's own icon, still: the rows are read, and the canvas
         beside them moves. An empty picture for every other row, so the
@@ -1093,20 +1171,32 @@ class PositionsTable(QAbstractTableModel):
             return Qt.Checked if unit.key in self._ticked else Qt.Unchecked
         if role == _TOOLTIP and column == NUMBER_COL:
             return TICK_TIP if ticks.identity(unit) is not None else None
+        if role == _TOOLTIP and column == STATE_COL:
+            # The cause of death whole, its time and its killer (#446); a
+            # cell cut short, whole
+            tip = death_tip(unit, self._names)
+            return plain_tip(tip if tip is not None else cell_text(unit, column, self._names))
         if role == _DISPLAY:
             return cell_text(unit, column, self._names, compact())
         if role == _ACCESSIBLE:
             if column == NAME_COL and unit.mark != MARK_BOSS and self._names.hides(unit.name):
                 return HIDDEN_NAME
+            if column == ROLE_COL:
+                return cell_text(unit, column, self._names) or None
             return None
         if role == _DECORATION:
             if column == NAME_COL and self._face_side:
                 return self.face_of(unit)
+            if column == ROLE_COL:
+                return self.role_of(unit)
             return self.icon_of(unit) if column == NUMBER_COL else None
         if role == _ALIGNMENT:
             return _RIGHT if column in _NUMERIC else None
-        # The hover of a name cut short: the name whole
-        return plain_tip(cell_text(unit, column, self._names)) if column == NAME_COL else None
+        # The hover of a name cut short: the name whole; of a role shown
+        # as its picture alone, its word
+        if column in (NAME_COL, ROLE_COL):
+            return plain_tip(cell_text(unit, column, self._names)) or None
+        return None
 
 
 class NameRows(QStyledItemDelegate):
@@ -2286,6 +2376,7 @@ class PositionsWindow(QDialog):
         if icons or fixed != self._fitted_for:
             self._fitted_for = fixed
             self._fit_table()
+            self._first_split()
         elif rows:
             self._fit_adds()
         self.table_side.set_rows(len(fixed))
@@ -2382,12 +2473,18 @@ class PositionsWindow(QDialog):
 
     def _first_split(self) -> None:
         """The splitter's first share: the table as wide as its columns,
-        up to TABLE_SHARE of the window; the reader's share kept after."""
-        if self._split_done:
+        up to TABLE_SHARE of the window; the reader's share kept after.
+        Made once the table has its first rows, fitted (#446): made at the
+        open, before the fight's states came, it was the width of the
+        headers and the templates, 55 px short of the six columns' 519 at
+        100% text, which put the DPS column out of sight."""
+        if self._split_done or not self.model.rowCount() or not self.isVisible():
             return
         self._split_done = True
         self.layout().activate()
-        total = max(1, self.splitter.width())
+        # The panes' room: the splitter's width less its handle, which the
+        # table was short by when it counted
+        total = max(1, sum(self.splitter.sizes()) or self.splitter.width())
         table = min(self._table_width(), int(total * TABLE_SHARE))
         self.splitter.setSizes([total - table, table])
 
@@ -2399,11 +2496,10 @@ class PositionsWindow(QDialog):
 
     def _fit_table(self) -> None:
         """Every column as wide as its widest text at the text size in
-        force, the moment's or its template's (TEMPLATES); magicka and
-        stamina left out above POOLS_UP_TO."""
+        force, the moment's or its template's (TEMPLATES); the health as a
+        share above COMPACT_ABOVE; the State column as wide as the fight's
+        longest cause of death, up to STATE_MOST (#446)."""
         small = compact()
-        for column in POOL_COLUMNS:
-            self.table.setColumnHidden(column, small)
         self.table.resizeColumnsToContents()
         # The rows as high as their text and picture need (a QTableView
         # keeps 30 px rows at every text size: see the module)
@@ -2421,13 +2517,26 @@ class PositionsWindow(QDialog):
         for column, template in TEMPLATES.items():
             if column == HEALTH_COL and small:
                 template = COMPACT_HEALTH
+            if column == ROLE_COL and small:
+                template = ""
             least = metrics.horizontalAdvance(template) + pad
-            if column == NUMBER_COL:
+            if column in (NUMBER_COL, ROLE_COL):
                 least += self.table.iconSize().width() + scaled_px(4)
             if self.table.columnWidth(column) < least:
                 self.table.setColumnWidth(column, least)
+        self.table.setColumnWidth(STATE_COL, self._state_width(metrics, pad))
         self._fit_number(metrics, row)
         self._adds_fitted = self.table.columnWidth(NAME_COL)
+
+    def _state_width(self, metrics, pad: int) -> int:
+        """The State column's width (#446): its template's or the fight's
+        longest cause of death's, whichever is wider, and never wider than
+        STATE_MOST, so that stepping the moment never moves the columns
+        and one long name does not take the canvas's room."""
+        texts = [TEMPLATES[STATE_COL]] + [f"{DEAD_WORD}{death[3]}"
+                                          for death in self._roster.deaths if death[3]]
+        widest = max(metrics.horizontalAdvance(text) for text in texts)
+        return min(widest, metrics.horizontalAdvance(STATE_MOST)) + pad
 
     def _fit_number(self, metrics, height: int) -> None:
         """The number column wide enough for its widest number beside the
