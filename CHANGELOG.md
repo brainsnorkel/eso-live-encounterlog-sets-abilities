@@ -2,6 +2,11 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.67.0] - 2026-12-15
+
+### Added
+- **A summary under a solo or duo fight** (#453): with one or two players, the empty space under the Fight page shows one player's largest abilities by damage done, damage taken, and healing and shields done, or, if they died, what killed them and the last hits before it. In a duo, click a name to switch players. The headings open the full pages. The summary is part of Detail view and is cut to the space the window has
+
 ## [0.66.0] - 2026-12-15
 
 ### Removed
