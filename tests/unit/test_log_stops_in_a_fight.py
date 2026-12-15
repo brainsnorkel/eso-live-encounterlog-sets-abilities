@@ -15,12 +15,15 @@ import pull_outcome
 from esolog_tail import ESOLogAnalyzer, FightHistory
 from review_load import replay_log
 from tests.unit.test_fighting_on import fight_events, heal, player_died, regen
+from tests.unit.test_fight_locator import digest
 from tests.unit.test_hits_before_line import (
     BASE,
     BOSS_HITS,
     EPOCH,
+    STRIKE,
     TRASH_FIGHT,
     Engine,
+    _player,
     boss,
     boss_fight,
     died_xp,
@@ -152,6 +155,31 @@ class TestACrash(unittest.TestCase):
                 before = fight_events(engine)
                 engine.feed(NEXT_SESSION)
                 self.assertEqual(fight_events(engine), before)
+
+    def test_it_is_the_fight_an_end_log_there_lists(self):
+        """Whatever the fight held, as at END_LOG on its last line."""
+        def felled(ts):
+            """The boss leaves player 2 at 0 health, with no death line."""
+            return (f"{ts},COMBAT_EVENT,DAMAGE,PHYSICAL,1,20000,0,{ts},{STRIKE},"
+                    f"{boss(670000)},{_player(2, 0)}")
+
+        shapes = {
+            'deaths': [*OPEN_BOSS, player_died(38500, 2), player_died(38600, 3)],
+            'at 0 health for 1.5 s': [*OPEN_BOSS, felled(38500)],
+            'at 0 health for 0.5 s': [*OPEN_BOSS, felled(39500)],
+            'cut in two': [*OPEN_BOSS, '38500,END_COMBAT', '38600,BEGIN_COMBAT',
+                           hit(39000, 2, 70000, boss(600000))],
+            'no enemy': fight(28000, 41000, heal(29000, 1, 2, 9000))[:-1],
+            'after a fight fought on': [*TRASH_FIGHT, hit(21000, 2, 40000, trash(860000)),
+                                        *OPEN_BOSS],
+        }
+        for name, lines in shapes.items():
+            with self.subTest(name):
+                crash = Engine().feed([*lines, regen(40000), NEXT_SESSION[0]])
+                end_log = Engine().feed([*lines, regen(40000), '40000,END_LOG'])
+                self.assertEqual([digest(entry) for entry in crash.fights],
+                                 [digest(entry) for entry in end_log.fights])
+                self.assertEqual(fight_events(crash), fight_events(end_log))
 
     def test_a_replay_of_the_whole_log(self):
         """The fight's locator is in its own session, to its last line."""

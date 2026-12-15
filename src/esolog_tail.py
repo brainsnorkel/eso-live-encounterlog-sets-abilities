@@ -2671,7 +2671,15 @@ class ESOLogAnalyzer(ListenerMixin):
         (finish).
 
         No log of the maintainer has one: the 253 sessions of the 17 raw
-        logs of September 2025 to December 2026 each end in END_LOG."""
+        logs of September 2025 to December 2026 each end in END_LOG. So it
+        is not known whether a crash leaves its last line whole. One cut
+        short would have the new BEGIN_LOG written onto it, and the parser
+        would not see that line as a BEGIN_LOG: the fight is lost then, as
+        before, and so is the new session's start.
+
+        Live, this runs when the game next writes to the log, which may be
+        days later; attached after that, the app replays only the newest
+        session, so the fight is listed live only by a review of the log."""
         last = self._last_line
         if last is None:
             return
