@@ -22,8 +22,10 @@ APP_NAME = "esolog-tail"
 # Powerful Assault's ``expected`` off again (issue #48); 5 comments out the
 # default Crux line (issue #80); 6 adds the Major Breach and Elemental
 # Catalyst defaults to a text without them (issue #243); 7 has the
-# default Major Brittle line follow the debuff's own id (issue #421)
-TRACKING_VERSION = 7
+# default Major Brittle line follow the debuff's own id (issue #421); 8 has a
+# rule for every row of the timeline, in the new default order where nobody
+# had edited the rules (issue #423)
+TRACKING_VERSION = 8
 
 DEFAULTS = {
     "log_path": None,           # None -> auto-detect
@@ -177,8 +179,10 @@ class AppConfig:
         Elemental Catalyst (issue #53) defaults it has no rule of, since a
         new default otherwise reaches fresh installs alone. A text saved
         before version 7 has a Major Brittle line that names 263825 alone
-        follow the debuff's own id, 145977, instead (issue #421). Nothing
-        is written back; the version is saved with the next Save, and every
+        follow the debuff's own id, 145977, instead (issue #421). A text
+        saved before version 8 is given the Major Berserk and Major
+        Vulnerability rules, whose rows were built in, or the new defaults
+        whole if nobody had edited it (issue #423). Nothing is written back; the version is saved with the next Save, and every
         step is harmless to repeat.
 
         The timeline strip's old switch (experimental.buff_timeline, until

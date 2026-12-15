@@ -52,8 +52,9 @@ def _entry():
         "back_bar": [f"Skill {n}" for n in range(1, 7)],
         "front_bar_slots": [_slot(n) for n in range(1, 7)],
         "back_bar_slots": [_slot(n) for n in range(1, 7)]}]
-    entry.buff_timeline = {"duration_ms": 100_000, "effects": {"Major Force": [
-        {"start_ms": 10_000, "end_ms": 20_000, "source": "@me", "target": "@me"}]}}
+    entry.tracked = [{"name": "Major Force", "kind": "uptime", "scope": "group", "text": "Major Force:10%",
+                      "uptime_pct": 10.0, "shown": True, "intervals": [
+                          {"start_ms": 10_000, "end_ms": 20_000, "source": "@me", "target": "@me"}]}]
     return entry
 
 

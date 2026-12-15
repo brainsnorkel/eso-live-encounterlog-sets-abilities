@@ -95,11 +95,10 @@ SECOND_PART = [
 class Engine:
     """An analyzer fed in steps, so a fight can be looked at between its parts."""
 
-    def __init__(self, timeline=False):
+    def __init__(self):
         self.analyzer = ESOLogAnalyzer()
         self.analyzer.fight_history = FightHistory()
         self.analyzer.effect_tracker = EffectTracker(parse_rules(RULES)[0])
-        self.analyzer.track_buff_timeline = timeline
         self.listener = RecordingListener()
         self.analyzer.add_listener(self.listener)
         self.feed(BASE)
@@ -380,18 +379,17 @@ class TestBuffsAcrossTheCut(unittest.TestCase):
 
     def test_timeline_keeps_the_first_part(self):
         force = ('{ts},EFFECT_CHANGED,{change},1,111,61747,' + _player(1) + ',' + _player(2))
-        engine = Engine(timeline=True).feed([
+        engine = Engine().feed([
             *FIRST_PART[:3],
             force.format(ts=15000, change='GAINED'),
             force.format(ts=25000, change='FADED'),
             *FIRST_PART[3:],
             *SECOND_PART,
         ])
-        timeline = engine.fights[0].buff_timeline
-        self.assertEqual(timeline['duration_ms'], 40100)
-        self.assertEqual(timeline['effects']['Major Force'],
-                         [{'start_ms': 5000, 'end_ms': 15000,
-                           'source': '@brainsnorkel', 'target': '@templar'}])
+        [row] = [item for item in engine.fights[0].tracked if item['name'] == 'Major Force']
+        self.assertAlmostEqual(engine.fights[0].duration_s, 40.1)
+        self.assertEqual(row['intervals'], [{'start_ms': 5000, 'end_ms': 15000, 'stacks': 1,
+                                             'source': '@brainsnorkel', 'target': '@templar'}])
 
 
 if __name__ == '__main__':

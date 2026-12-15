@@ -85,6 +85,7 @@ Crux = 184220 on self stacks
 Courage on pets = 109966 on pets
 Everyone = 109966 on group
 """
+WITH_TAUNT = RULES + "Taunt = 38254 on boss each\n"
 
 
 def _run(lines, rules=RULES):
@@ -175,18 +176,18 @@ class TestTrackedEffectsInTheEngine(unittest.TestCase):
         # The copied text has the same figure
         self.assertEqual(fight.buff_summary, "OB:56% Everyone:60%")
 
-    def test_the_strips_taunt_row_is_the_bosses_alone(self):
-        """Issue #422: the built-in row says 'boss', so a taunt on an add
-        counts only in a fight without one."""
+    def test_the_taunt_row_is_the_bosses_alone(self):
+        """Issue #422: the row says 'boss', so a taunt on an add counts only
+        in a fight without one."""
         taunts = [_effect(12000, 'GAINED', TAUNT, _player(1), _unit(70)),
                   _effect(14000, 'FADED', TAUNT, _player(1), _unit(70)),
                   _hit_unit(15000, 1, 71),
                   _effect(16000, 'GAINED', TAUNT, _player(1), _unit(71, 50000))]
-        fight = _run(_boss_fight(*taunts)).fight_history.fights[0]
-        self.assertEqual([(iv["start_ms"], iv["end_ms"]) for iv in fight.buff_timeline["effects"]["Taunt"]],
+        fight = _run(_boss_fight(*taunts), WITH_TAUNT).fight_history.fights[0]
+        self.assertEqual([(iv["start_ms"], iv["end_ms"]) for iv in _items(fight)["Taunt"]["intervals"]],
                          [(2000, 4000)])
-        fight = _run(FIGHT_START + taunts[2:] + ['30000,END_COMBAT']).fight_history.fights[0]
-        self.assertEqual([(iv["start_ms"], iv["end_ms"]) for iv in fight.buff_timeline["effects"]["Taunt"]],
+        fight = _run(FIGHT_START + taunts[2:] + ['30000,END_COMBAT'], WITH_TAUNT).fight_history.fights[0]
+        self.assertEqual([(iv["start_ms"], iv["end_ms"]) for iv in _items(fight)["Taunt"]["intervals"]],
                          [(6000, 20000)])
 
     def test_a_fight_without_a_boss_has_no_such_time(self):
@@ -245,11 +246,11 @@ class TestTrackedEffectsInTheEngine(unittest.TestCase):
             _effect(16000, 'GAINED', TAUNT, _player(1), _unit(71, MOB_HEALTH)),
             _died(20000, 71),
             '30000,END_COMBAT',
-        ])
+        ], WITH_TAUNT)
         fight = analyzer.fight_history.fights[0]
         self.assertEqual(_items(fight)["Everyone"]["uptime_pct"], 15.0)
         self.assertEqual([(iv["start_ms"], iv["end_ms"])
-                          for iv in fight.buff_timeline["effects"]["Taunt"]], [(6000, 10000)])
+                          for iv in _items(fight)["Taunt"]["intervals"]], [(6000, 10000)])
 
     def test_the_default_rules_are_the_whole_uptime_line(self):
         # The group buffs and the taunt are rules like the rest. A group of
