@@ -1,6 +1,7 @@
 """The measuring scripts of the performance review (issue #390, part 3):
-scripts/replay_speed.py, scripts/window_speed.py, scripts/worst_case.py,
-scripts/banner_cost.py and long_run.py's figures beside the game. Each test
+scripts/replay_speed.py, scripts/window_speed.py, scripts/list_speed.py,
+scripts/worst_case.py, scripts/banner_cost.py and long_run.py's figures
+beside the game. Each test
 checks a figure the script would get wrong if it measured the wrong thing."""
 
 import contextlib
@@ -35,6 +36,7 @@ def _script(name: str):
 
 replay_speed = _script("replay_speed")
 window_speed = _script("window_speed")
+list_speed = _script("list_speed")
 worst_case = _script("worst_case")
 banner_cost = _script("banner_cost")
 long_run = _script("long_run")
@@ -148,6 +150,28 @@ class TestWorstCase:
     def test_short_fights_are_left_out(self):
         code, said = _said(worst_case.scale, [GOLDEN])
         assert code == 1 and "no fight of 100 lines" in said
+
+
+class TestListSpeed:
+    def test_each_mark_gives_the_time_of_a_new_fight(self):
+        code, said = _said(list_speed.main, [str(GOLDEN), "--upto", "12", "--marks", "5,12", "--block", "4"])
+        assert code == 0
+        rows = {int(line.split()[0]): line.split() for line in said.splitlines() if line.strip()[:1].isdigit()
+                and "fights from" not in line}
+        assert set(rows) == {5, 12}
+        assert all(float(row[1]) > 0 and float(row[2]) >= float(row[1]) for row in rows.values())
+
+    def test_each_block_of_fights_gets_a_zone_of_its_own(self, monkeypatch):
+        from gui.fight_list import FightList
+        zones, add = [], FightList.add_fight
+        monkeypatch.setattr(FightList, "add_fight", lambda self, entry: (zones.append(entry.zone_id), add(self, entry))[1])
+        code, _ = _said(list_speed.main, [str(GOLDEN), "--upto", "10", "--marks", "10", "--block", "4"])
+        assert code == 0
+        assert zones == ["z0"] * 4 + ["z1"] * 4 + ["z2"] * 2
+
+    def test_a_log_that_is_not_there_is_refused(self, tmp_path):
+        code, said = _said(list_speed.main, [str(tmp_path / "none.log")])
+        assert code == 2 and "no such log" in said
 
 
 class TestWindowSpeed:

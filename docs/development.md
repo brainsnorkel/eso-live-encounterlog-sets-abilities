@@ -393,6 +393,7 @@ Local tools, run by hand; each one's docstring has its usage.
 | `scripts/long_run.py` | Runs the window for hours on a growing log: memory, handles, threads, the longest stall of its thread, processor seconds a minute, what the app writes and its thread's time for each fight listed (issue #390, Windows). |
 | `scripts/replay_speed.py` | Times the engine on logs as a review or as an attach at start, each run in its own process: MB a second, peak memory, what it keeps, each fight's entry, bytes read and written; `--by-type`, `--profile`, and `--against` another version's `src` for a ratio (issue #390). |
 | `scripts/window_speed.py` | Times the window's start on a log, its longest stall, and showing the largest fight, each player-window tab and the positions window (issue #390). |
+| `scripts/list_speed.py` | Times one new fight on the fight list alone as it grows to thousands of fights, in blocks of a given size (issues #390, #496). |
 | `scripts/worst_case.py` | `survey`: the logs' largest sessions and fights and their fights a day, by counts; `scale`: each fight's time against the units present (issue #390). |
 | `scripts/banner_cost.py` | Times the score banner's text recognition on a picture: PowerShell's start, each read, and their processor time (issue #390, Windows). |
 | `scripts/simulate_eso_logging.py` | Copies a log into another file a few lines at a time, as the game writes it, to try the tailing without playing. |
