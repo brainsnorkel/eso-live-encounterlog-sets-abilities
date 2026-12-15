@@ -336,6 +336,25 @@ class TestRuleText(unittest.TestCase):
         # No rule at all is nothing tracked on purpose
         self.assertEqual(upgrade_rules_text("# Mine = 1 on boss\n", 7), "# Mine = 1 on boss\n")
 
+    def test_upgrade_to_8_renames_the_old_major_berserk_example(self):
+        """The examples' "Major Berserk on yourself" was named Major Berserk
+        until version 8, in two spellings. Added as it was, live or switched
+        off, it takes the name today's example has, and the group's rule is
+        added beside it; a line of that name that differs in any way is the
+        user's own (review of PR #485)."""
+        for ids in ("61745 263306 36973 62195", "61745 263306 36973 62195 267420"):
+            for prefix in ("", "# "):
+                with self.subTest(ids=ids, prefix=prefix):
+                    text = f"Mine = 1 on boss\n{prefix}Major Berserk  =  {ids} on self\n"
+                    once = upgrade_rules_text(text, 7)
+                    self.assertEqual(once, f"Mine = 1 on boss\n{prefix}My Major Berserk  =  {ids} on self\n"
+                                           f"{MAJOR_BERSERK_RULE}\n{MAJOR_VULNERABILITY_RULE}\n")
+                    self.assertEqual(upgrade_rules_text(once, 7), once)  # safe to repeat
+        for own in ("Major Berserk = 61745 263306 36973 on self",
+                    "Major Berserk = 61745 263306 36973 62195 on self stacks"):
+            with self.subTest(own=own):
+                self.assertEqual(upgrade_rules_text(own + "\n", 7), own + f"\n{MAJOR_VULNERABILITY_RULE}\n")
+
 
 # A HyperTools export, as the addon's Transmission.lua writes it: a table of
 # key/value records, scalars typed N, B or S

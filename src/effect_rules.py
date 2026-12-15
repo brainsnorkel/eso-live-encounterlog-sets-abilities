@@ -885,7 +885,9 @@ def upgrade_rules_text(text: str, version: int) -> str:
     replaced by DEFAULT_RULES, for its rows would keep the old order for
     good; any other keeps its order and is given MAJOR_BERSERK_RULE and
     MAJOR_VULNERABILITY_RULE, the rows that were built in until then, by the
-    rules version 6's lines are added by (_with_a_rule_for_every_row).
+    rules version 6's lines are added by (_with_a_rule_for_every_row), once
+    the examples' old Major Berserk on yourself, as shipped, has been named
+    My Major Berserk as today's example is (_old_berserk_example_renamed).
     The line's own spelling, ids and spacing are kept; any other line is
     left exactly as written, so the upgrade is safe to repeat."""
     out = []
@@ -910,8 +912,28 @@ def upgrade_rules_text(text: str, version: int) -> str:
     if version < 6:
         out = _with_defaults_added_in_6(out)
     if version < 8:
-        out = _with_a_rule_for_every_row(out)
+        out = _with_a_rule_for_every_row([_old_berserk_example_renamed(raw) for raw in out])
     return "\n".join(out) + ("\n" if (text or "").endswith("\n") else "")
+
+
+# The examples' "Major Berserk on yourself" before version 8, in the two
+# spellings it shipped in, under the name the group's rule now has
+OLD_BERSERK_EXAMPLES = (
+    Rule("Major Berserk", frozenset({"61745", "263306", "36973", "62195"}), "self", "uptime"),
+    Rule("Major Berserk", frozenset({"61745", "263306", "36973", "62195", "267420"}), "self", "uptime"))
+
+
+def _old_berserk_example_renamed(raw: str) -> str:
+    """A rules text's line *raw*, switched off with a # or not, named "My
+    Major Berserk", as today's example is, where it is one of
+    OLD_BERSERK_EXAMPLES exactly as shipped (any spacing). Under its old name
+    it would keep MAJOR_BERSERK_RULE out, and with it the group's row the
+    strip drew until version 8, and the example picker would not offer that
+    rule either, for it goes by name (review of PR #485)."""
+    rule, _error = _parse_line(raw.strip().lstrip("#").strip())
+    if rule not in OLD_BERSERK_EXAMPLES:
+        return raw
+    return re.sub(r"\bMajor Berserk\b", "My Major Berserk", raw, count=1, flags=re.IGNORECASE)
 
 
 def _major_brittle_by_its_own_id(raw: str) -> str:
