@@ -11,11 +11,10 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4194](../src/esolog_tail.py#L4194)*
+*[src/esolog_tail.py:4201](../src/esolog_tail.py#L4201)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
-(every item of the uptime line), the timeline strip's built-in rows, and
-enemy health.
+(every row of the timeline strip), and enemy health.
 
 Design: an EFFECT_CHANGED line is ``changeType, stackCount,
 castTrackId, abilityId, <sourceUnitState>, <targetUnitState>``. A
@@ -40,7 +39,7 @@ The game ends and restarts combat in the middle of a fight, most often when the 
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2430](../src/esolog_tail.py#L2430)*
+*[src/esolog_tail.py:2436](../src/esolog_tail.py#L2436)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -52,7 +51,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2461](../src/esolog_tail.py#L2461)*
+*[src/esolog_tail.py:2467](../src/esolog_tail.py#L2467)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -68,7 +67,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2741](../src/esolog_tail.py#L2741)*
+*[src/esolog_tail.py:2747](../src/esolog_tail.py#L2747)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -457,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6687](../src/esolog_tail.py#L6687)*
+*[src/esolog_tail.py:6709](../src/esolog_tail.py#L6709)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -1926,7 +1925,7 @@ which needs its count in perfected pieces, so it keeps them
 
 ### set_entries
 
-*[src/gui/fight_render.py:1588](../src/gui/fight_render.py#L1588)*
+*[src/gui/fight_render.py:1592](../src/gui/fight_render.py#L1592)*
 
 Design: Perfected and normal pieces on the gear line. The log gives
 a perfected set and its normal version two set ids and two names, but
@@ -2186,7 +2185,7 @@ Chance". The bundled file keeps UESP's text as it came.
 
 ### set_hovers
 
-*[src/gui/fight_render.py:1686](../src/gui/fight_render.py#L1686)*
+*[src/gui/fight_render.py:1690](../src/gui/fight_render.py#L1690)*
 
 Design: A set link's hover. What each set link of one player
 carries, by the set's name as the link shows it (a set worn in both
@@ -3889,8 +3888,8 @@ group was hitting it ("The time that counts on a boss", below).
 
 The uptime line's six group buffs (Major Courage, Major Force, Major
 Slayer, Powerful Assault, Lucent Echoes, Pearlescent Ward) and the taunt
-were tracked in code until 0.8.0; they are the first seven of
-DEFAULT_RULES now, so anyone can rename, edit or delete them, and the
+were tracked in code until 0.8.0; they are among DEFAULT_RULES
+now, so anyone can rename, edit or delete them, and the
 example picker holds them for whoever wants one back. As rules they read
 the same, with two differences: a group buff is measured whatever the
 group size (the code needed three players), and one that never appeared
@@ -4100,7 +4099,7 @@ already ended, the mistake the other way, went from 83 to 82 and stayed at
 more, the row's label falls by over 10 points in 227 for Major Courage, 159
 for Major Force and 4 for Major Slayer, to 0 in 55 of them, and rises in none.
 A rule on Major Berserk's shared id ran on in the same way. Beside the strip,
-which follows that buff's sources too, 554 of 19,000 readings of a player in
+which followed that buff's sources too until issue #423, 554 of 19,000 readings of a player in
 a fight were over 10 points too high, and 2 are now. Such a rule sees
 werewolf form only if it names 267420: without it 360 readings are over 10
 points too low (353 before).
@@ -4206,14 +4205,59 @@ The rule follows 145977 alone now, as Minor Brittle's follows 145975:
   caster, and all but one came with a source's within 50 ms. Two found the
   caster's last copy still open, so it does not run on as Major Courage's
   and Major Force's own ids did (issue #359).
-- A source's id beside it would draw each cast twice: the hover would name
-  it on two lines, and the summary count two spans (as issue #358 found for
-  Major Berserk).
+- A source's id beside it would have drawn each cast twice, the hover naming
+  it on two lines, until issue #423 made one bar of them (below).
 A saved Major Brittle line that still names 263825 alone is given 145977 in
 its place, whatever else the user wrote on it: the id was the default's
 choice, and a line made ``expected`` would otherwise read a red 0% with the
 debuff up. A commented-out one is changed too, since the saved version
 would keep the step from running once the line is switched on again.
+
+The only source of rows (issue #423): until tracking version 8 the strip drew
+seven effects from a recorder of its own, first on their side and in a fixed
+order: Major Courage, Force, Slayer and Berserk, Powerful Assault, Major
+Vulnerability and the taunt. A rule of the same name had no row, so moving
+it, changing its ids or deleting it did nothing there, and Major Berserk and
+Major Vulnerability, rows without a rule, were missing from the copied text.
+The recorder is gone, and the two are default rules. What had to hold was that
+the rows read as they did. The survey (2026-12-15) ran both side by side over
+392 logs of 2026, 7,501 fights of 10 s or more:
+- Major Courage, Force and Slayer and Powerful Assault never differ by over 10
+  points of the fight. Major Vulnerability is that much lower in 14 of 3,323
+  fights and the taunt in 19 of 6,041, every one without a boss: the debuff
+  landed before the log had said that its target was hostile, and the rule
+  takes no line on such a unit. The copied text has always read so.
+- Major Berserk needs two ids. 61745 is the one the game writes whoever gives
+  the buff, and alone it reads over 10 points too low in 298 of 2,936 fights.
+  Nearly all of that is werewolf form, Major Berserk for as long as it lasts:
+  its copy of 61745 outlasts every other, so another caster's FADED ends it as
+  a stale one, and a form taken while another's copy is up gets no GAINED. The
+  form's own id, 267420, is whole. With the two, no fight is over 10 points
+  too low and two, of one log, are that much too high: another player's cast
+  ended on a werewolf, the shared id was refreshed for the form (issue #358),
+  and the caster's copy of it then outlasted the form with no FADED. The
+  recorder had a rule for that, which two fights do not justify here. The
+  other sources' ids add nothing: each ends its caster's copy of 61745 already
+  (issue #359, above).
+- Major Vulnerability needs only 106754, written beside every source's own:
+  with the sources named too its figures are the same in every fight.
+
+A row's bar is one caster's effect on one unit, under whichever of the rule's
+ids (_bars). The recorder joined its bars and the rules did not, so a cast the
+game writes under two ids, as 48% of Major Breach's gains are, was drawn
+twice, named twice by the hover and counted as two spans by the summary. Gaps
+of up to MERGE_GAP_MS are joined too: some refreshes are written as a FADED
+and a GAINED, and Major Force came in 676,482 spans that make 92,928 bars. It
+is done after the measuring, so no percentage moves. Spans of a stacking rule
+stay as they are, since their bars have a height each.
+
+The default order is that of the buff paper (issues #335 and #356): what an
+effect adds to a trial group's damage as kept up, the taunt above the debuffs
+as nothing works without it, and last what the paper could not measure. The
+order of a saved text is the user's once they have edited it. One nobody
+edited would keep the old order for good, so version 8 replaces it
+(DEFAULTS_BEFORE_8): every default text since 0.9.0 ends as those rules after
+the earlier steps.
 
 The Trial dummy keeps Major Breach on itself from its spawn (its own
 120010, pen_crit's TRIAL_DUMMY_DEBUFFS), and a session begun later never
@@ -4263,7 +4307,7 @@ of 1.5 to 2.9 with a peak of 3 in every fight.
 
 ### EffectTracker
 
-*[src/effect_rules.py:1107](../src/effect_rules.py#L1107)*
+*[src/effect_rules.py:1283](../src/effect_rules.py#L1283)*
 
 Open and closed spans of each rule's effect on each unit in scope,
 with the stack count, the unit's kind and the caster, in raw log
@@ -4282,7 +4326,7 @@ they belong to has been published.
 
 ### EffectTracker.snapshot
 
-*[src/effect_rules.py:1396](../src/effect_rules.py#L1396)*
+*[src/effect_rules.py:1572](../src/effect_rules.py#L1572)*
 
 One entry per rule for the fight window: name, scope, kind, what
 it was measured on ('units': the scope, or 'mobs' for a hostile
@@ -4328,7 +4372,7 @@ it has to have been hit.
 
 ### AppConfig.reload
 
-*[src/app_config.py:161](../src/app_config.py#L161)*
+*[src/app_config.py:163](../src/app_config.py#L163)*
 
 Read the file over DEFAULTS. A rules text saved before the uptime
 line's group buffs and taunt became rules (tracking.version absent,
@@ -4348,8 +4392,10 @@ before version 6 is given the Major Breach (issue #243) and
 Elemental Catalyst (issue #53) defaults it has no rule of, since a
 new default otherwise reaches fresh installs alone. A text saved
 before version 7 has a Major Brittle line that names 263825 alone
-follow the debuff's own id, 145977, instead (issue #421). Nothing
-is written back; the version is saved with the next Save, and every
+follow the debuff's own id, 145977, instead (issue #421). A text
+saved before version 8 is given the Major Berserk and Major
+Vulnerability rules, whose rows were built in, or the new defaults
+whole if nobody had edited it (issue #423). Nothing is written back; the version is saved with the next Save, and every
 step is harmless to repeat.
 
 The timeline strip's old switch (experimental.buff_timeline, until
@@ -4493,6 +4539,43 @@ kills, each twin last seen at 0. They are not their trial's last boss.
 A twin of theirs that died out of the log's sight, last seen above 2% with
 no death line, leaves the pull ``Left`` or ``Lost sight`` on purpose: the log
 did not show that kill, and a group that walked away looks the same.
+
+Dreadsail Reef's Lylanar and Turlassil (issue #462) are its first bosses, not
+its last, and one encounter: 134 fights in 27 logs of January to November
+2026, one of them normal, with the same two ids at both difficulties. The
+maintainer's history had 107 of their fights, 56 filed under Lylanar and 51
+under Turlassil, and their 19 veteran kills 13 and 6. Each of the 20 kills
+has one death line per twin, 3.4 to 22.7 s apart, both last seen at 0.
+Neither got up again after a death line. Part way through 63 of the fights
+one of them heals to 65%, once, and in the normal kill it did so from 0 with
+no death line before it. In one pull Lylanar died with Turlassil at 3.6%,
+the twelve players died and the pair was pulled again 36 s later: a wipe
+already, since Turlassil had taken more damage, but the other way round it
+would have read as a kill. The replay of those logs named 109 fights after
+the pair, copies of one log among them, and changed no verdict.
+
+Halls of Fabrication's Hunter-Killer Negatrix and Hunter-Killer Positrox
+(issue #462) are its first bosses: 7 logs of January to September 2026, two
+of them normal. The maintainer's history filed their 7 veteran kills 6 under
+Positrox and 1 under Negatrix, and 3 of the 7 were wipes: Positrox down (two
+with a death line, one at 0 with none), Negatrix at 35 to 78%, and 11 or 12
+of the 12 players dead. A twin left standing as the group wipes goes back to
+full health. With the pair here those three read as wipes; the six kills in
+the logs, four of them veteran, have both twins at 0, and a death line of
+each 35 to 92 s apart in the veteran ones. Neither got up again after its
+death line. The replay of those logs named 18 fights after the pair.
+Their title is their own, Hunter-Killers Negatrix and Positrox: the members' names
+joined are 49 characters, which the fight list cuts to 'Hunter-Killer
+Negatri…' in its default width, as if it were Negatrix alone, and to
+'Hunter-Killer …' at 200% text. The maintainer chose the short form.
+
+Hel Ra Citadel's Yokeda Rok'dun (54388) and Yokeda Kai (57200) are not here,
+on purpose. The game splits the group between the two, and the log sees
+little of the half the writer is not in: of 8 runs in 9 logs, all kills, 5
+saw one Yokeda's death line and last saw the other at 40 to 58% with none.
+As a pair they would read as Left, since a twin last seen up with no death
+line is no kill (pull_outcome, Known twins), and they are titled after the
+writer's Yokeda as before.
 
 ## What counts as damage
 
@@ -4760,7 +4843,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5815](../src/esolog_tail.py#L5815)*
+*[src/esolog_tail.py:5837](../src/esolog_tail.py#L5837)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -4984,6 +5067,38 @@ redoes its block's run rows (_refresh_runs) from the block's own rows,
 so a run row moves down as the run grows and a refresh never walks the
 whole list.
 
+The cycles of an Infinite Archive run (issue #454; archive_run has what the
+log gives and how a fight's arc, cycle and stage are counted): a run is one
+block of short fights, 69 at the median and 216 at most in the maintainer's
+runs; of the 2,701 fights of his 34 logs 444 are boss pulls and 1,708 of
+the other 2,257 last under 15 s, and no row said how far into the run it
+was. So an inert row, 'Arc 1 · Cycle 3', goes above the
+first fight listed of each cycle: quiet words and a line after them to the
+list's edge (_paint_cycle), a row as the header is, which a key steps over
+and a click opens the instance from. A row for each cycle and not for each
+stage: a stage is about three fights, and its rows would be a quarter of
+the list, where a cycle's are one in eight. The stage is in the fight's
+title on the pane and in the hover of its time. A boss's run row stays
+straight under its last pull, above the next cycle's row, and its pulls
+are a run within one cycle only (pull_outcome.runs), so no run row sums up
+pulls on both sides of a cycle's row. A fight with no place, as in a run
+whose beginning the app did not read, gets no row, and a new run in the
+same block starts at its own 'Arc 1 · Cycle 1'. Where a run's count stops
+(archive_run), the fights with no place that follow would read as the last
+cycle's, so one row, 'Arc and cycle not known', closes that cycle above the
+first of them (cycle_row_text). A row is made as its fight is listed, from
+the cycle of the fight above as that one was listed (the entry itself is
+the engine's, which writes over it when the fight is sent again). A fight
+sent again in another cycle than it was listed in has its block's cycle
+rows made anew (_refresh_cycles), so that the rows are those of the same
+fights listed at once whatever the engine sends. Today that can only be a
+fight that lost its place, one the game cut in two with the run forgotten
+between its two parts (an INIT or a stage end of another run): a place is
+the count as the fight began, and no later line gives one to a fight that
+began without. A click on a cycle row with a fight of another block on
+screen makes the fight under that row current (instance_of): the header's
+choice, the block's last fight, can be arcs away in a run of 216 fights.
+
 The instance (issue #196): a click on a header, run or result row opens
 the window's Instance tab on that row's block (instance_requested,
 instance_of), a run row's at that boss. The rows stay inert, so the
@@ -5136,6 +5251,120 @@ skull alone.
 From 0.60.0 until issue #459 a boss pull had a bar right of its dps, against
 its block's best pull. It was not worth its 44 px, which cost the default
 window the length; #375 and #401 have its measurements.
+
+## An Infinite Archive run: the arc, cycle and stage of each fight
+
+### src/archive_run.py
+
+*[src/archive_run.py:1](../src/archive_run.py#L1)*
+
+An Infinite Archive run, followed from the log: the arc, the cycle and the
+stage each of its fights was fought in (issue #454).
+
+The game writes its own lines for the Archive, which /encounterlog format
+does not list. Measured on the maintainer's logs, 34 runs on game versions
+11.2 to 12.1, 7 of them solo and 27 with a second player (2026-12-15):
+
+```
+    ENDLESS_DUNGEON_BEGIN,1,<start, Unix ms>,F|T     33 lines
+    ENDLESS_DUNGEON_STAGE_END,1,<the run's start>    1,151
+    ENDLESS_DUNGEON_END,1,<duration ms>,<score>,F    10
+    ENDLESS_DUNGEON_INIT,1,0,T                       5, all on 12.1
+    ENDLESS_DUNGEON_INIT,1,<the run's start>,F       3, all on 12.1
+```
+
+and ENDLESS_DUNGEON_BUFF_ADDED and _REMOVED for the logging player's Verses
+and Visions. These are the lines of the app's split logs, where the runs
+are. The splits of versions before 12.1 hold no INIT line, and the game's
+own logs do (see below). No line gives the arc, the cycle or the stage: they are
+counted. A run is three stages a cycle, the third its cycle boss, and five
+cycles an arc, the fifteenth stage the arc's boss, so with n stages ended a
+fight is in arc n // 15 + 1, cycle n % 15 // 3 + 1, stage n % 3 + 1.
+
+The count holds against the map the stage is fought on, which the log does
+name (MAP_CHANGED's texture): of the 1,126 stage ends in the 33 runs whose
+beginning is in the log, the 303 that the count makes a cycle boss's were
+all on u40_tomeHold_Boss1, the 71 it makes an arc boss's all on
+u40_tomeHold_Boss2, and the other 752 on neither. So a stage end the count
+and its map disagree on means lines of the run were not read, and a fight
+that begins from there on has no place (ArchiveRuns.stage_end): no place is
+better than a wrong one. The fights listed before it keep theirs.
+
+A fight has the place the count gives as it begins: the stage's end is
+written while its last combat is still open in 223 of the 1,151, END_COMBAT
+a median 5 s after it, so the count at the fight's end would put those
+fights a stage late. Through the engine the 34 logs give 2,701 fights in
+the Archive, and of the 2,644 with a place every one that began on Boss1
+(309) has a cycle boss's and every one on Boss2 (79) an arc boss's; none
+began in the millisecond of a stage end. An ordinary stage is about 3
+fights (7 at most), a boss's stage 1 (4 at most, the pulls after a wipe). A
+side room (u40_tomeHold_Secret*) ends no stage, and its fights, 26 of them,
+have the place of the stage they came before.
+
+Which run: every stage end repeats its run's start, which is the run's key,
+and a run whose beginning was not read has no count. One log of the 34
+starts in the middle of a run, and how far that run had come is in no line
+of it: its 57 fights get no place.
+
+A run stops without a word more often than not: its end is written for 10
+of the 34, at its last wipe or when the players end it themselves, and a
+fight begun after that line is in no run (none of the 2,701 was, nor did
+one begin before its run's first line). The other 24 just stop, and the
+next fights in the Archive can be another run's, one already in progress
+that no BEGIN is written for: a group member's.
+
+So a place is told only while every stage end since the run's beginning
+can have been read, and a ZONE_CHANGED or a new logging session ends that
+for the run followed (ArchiveRuns.leave, new_session):
+
+- The fights after the line can be another run's, and the run left would
+  give them its place until that run's first stage end names it.
+- They can be the same run's with stages ended meanwhile that no line was
+  written for, the log off or the player out of the zone while a second
+  player went on. The count is then short, and the maps catch that only at
+  the next boss: a count short by a cycle's three stages passes every
+  cycle boss's map, one short by an arc's fifteen every map there is. A
+  first version went on counting from the old total and would have told
+  such a run a wrong cycle for up to an arc.
+
+Neither line falls inside any of the 34 runs (each log enters the zone
+once, and no run crosses a session), so no fight of them lost a place to
+this. A run gone back into, after a crash or with logging turned off and
+on, has its later fights listed without a place. Its cycle and stage,
+though not its arc, could be found again at the bosses' maps, which is not
+built, as it is not for the run that the log begins in the middle of.
+
+ENDLESS_DUNGEON_INIT says which run the Archive is in: none (the run
+followed is forgotten), the one followed (nothing changes), or another,
+which has no count. In the splits it was read after a ZONE_CHANGED or
+another INIT with no run, and after a BUFF_ADDED inside a run. The 159 logs
+still in the game's own folder (2026-12-15, 8 runs) hold twelve, on game
+versions 11.2 and 11.3 as well as 12.1 and in two shapes more: 1,0,T four
+times, 1,<the run's start>,F four times, 1,<the run's start>,T twice and
+1,<a number of seven digits>,F twice, both on entering the Archive with no
+run followed. What the flag and the seven digits say is not known; any
+value but the run followed's start is another run to the tracker. Fed
+those logs' lines, it loses no told count to an INIT: the six written
+inside a run all name that run. No run of those logs is in two sessions
+either, or has a ZONE_CHANGED between two of its lines.
+
+That leaves another's run joined without leaving the zone and with no INIT
+written: its fights have the old run's place until its first stage ends.
+What makes the game write the line is not known.
+
+A run's BEGIN is written as the run starts. Its start, a Unix time, is
+within 2.1 s of the line's own time on the session's clock (BEGIN_LOG's
+Unix ms and the line's ms) on each of the splits' 34 BEGIN lines, -1,478 to
++2,061 ms with the median at 418, and within 0.8 s on the 9 of the game's
+own logs. So a BEGIN that near its run's start begins the count, the run
+followed's too (begins_now): the app reads a session again with the same
+engine when the log file was gone at one look (gui.engine_worker), and by
+the key alone the second reading had no count, the new session having
+ended the first one's. A BEGIN far from its run's start would be a run
+named again with stages done. None was read; it gets no count.
+
+Still to come from the same lines (issue #454): the run's score and length,
+its wipes, and the Verses and Visions picked.
 
 ## Instance art: a trial's or an arena's painting on its header and its tab
 
@@ -5562,8 +5791,8 @@ shades, and a few seconds-long scripted starts.
   boss-flagged units, a mechanic's helpers, took more in 143 fights and
   never decide. The pull's bosses are that unit and every other named
   boss unit with BOSS_SHARE or more of the boss damage, so encounters whose
-  top unit alternates from pull to pull (Lylanar and Turlassil, Positrox
-  and Negatrix, Reactor and Reducer) stay one encounter: grouped by the
+  top unit alternates from pull to pull (Reactor and Reducer, and the
+  pairs boss_encounters lists before it did) stay one encounter: grouped by the
   top unit alone, 50 wipes looked like a group moving on to another boss,
   grouped by shared bosses 25, every one of them a real wipe (arena and
   Infinite Archive runs that ended, gauntlet resets, nights that gave up).
@@ -5754,8 +5983,33 @@ still up, so it never opens for a pair that dies once: their second twin
 last seen up with no death line is no kill, whoever is standing. None of the
 five ended like that.
 
-A twin the group never damaged is not among the pull's bosses, and the
-verdict of any pair does not ask about it (left open, issue #462).
+Dreadsail Reef's Lylanar and Turlassil die once each too, in all 20 of their
+kills, and none of their pulls changed its verdict under the rule (issue
+#462, boss_encounters). Two wipes changed the twin they name: Turlassil at
+1.5% gave way to Lylanar at 65%, and Lylanar at 0.2% to Turlassil at 6.5%,
+a twin under LOW_HEALTH_KILL_PCT being taken as down (judged).
+A twin of theirs last seen at 0 with no death line also counts as down,
+though one healed from 0 to 65% in their normal kill; that was part way
+through the fight, and none of the 135 fights ended on one at 0 without
+its death line.
+
+Halls of Fabrication's Hunter-Killers die once each as well. Three of the
+maintainer's seven veteran kills of them were wipes, each with Positrox down,
+Negatrix at 35 to 78% and 11 or 12 of 12 dead, and the rule makes them
+wipes (issue #462). Hel Ra Citadel's Yokedas are left off the list: the
+group splits between them, and a kill would read as Left (boss_encounters).
+
+A twin the group never damaged is among the pull's bosses when a line of
+the fight carried it with health (issue #462): the verdict asks about it
+as about the other, and one that took no damage is up. Before, a pull
+whose one twin was hit and died while the other, never hit, killed the
+group read as a kill. Such a twin has no death line, so the way out above
+never opens for it. In the 436 logs of the maintainer's full replay set,
+22 Dreadsail Reef wipes in 9 logs gained the twin the group never touched,
+at 100%, and no verdict changed: no log holds a pull the rule turns from a
+kill. Kills stored in the fight history are not read again for it, since
+Build from split logs would read every stored kill of the pairs once more
+to find none.
 
 A boss in several units: the boss above is one unit, and some bosses are
 several of one name. Ossein Cage's Shapers of Flesh are six boss units
@@ -6200,7 +6454,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3742](../src/esolog_tail.py#L3742)*
+*[src/esolog_tail.py:3750](../src/esolog_tail.py#L3750)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -6427,7 +6681,7 @@ the engine's rows (damage_kinds) stay one per id.
 
 ### healing_token_parts
 
-*[src/gui/fight_render.py:1122](../src/gui/fight_render.py#L1122)*
+*[src/gui/fight_render.py:1123](../src/gui/fight_render.py#L1123)*
 
 ('4.1k', '46%'), the healing done a second of the fight and the
 share of the group's, for a row that shows the healing token: a player
@@ -7494,78 +7748,11 @@ rows below.
   no health then, the map changing, the game ending combat and beginning
   it again; else nothing more.
 
-## Experimental buff timeline
-
-### src/buff_timeline.py
-
-*[src/buff_timeline.py:1](../src/buff_timeline.py#L1)*
-
-Buff/debuff timeline recording (buff-timeline spec).
-
-Records the active intervals of a handful of raid-defining effects with
-cast/receive attribution, for the built-in rows of the per-fight timeline
-strip (the tracked-effect rules bring the rest, effect_rules). Recording is
-always on since the strip became the only view of the rules (issue #25);
-the analyzer's track_buff_timeline gate remains for tests.
-
-Interval times are raw log-relative milliseconds; snapshot_fight() clips them
-to a fight's [start, end] window and rebases them to fight-relative ms.
-
-Each caster's copy of an effect on a unit is an interval of its own, as in
-the tracked effects (issue #336): which line opens, refreshes or ends a copy
-is effect_rules.copy_change's, and a unit's death or removal, a zone change
-for hostiles and pets, and a player's death are taken as EffectTracker takes
-them.
-
-Two ids for one cast (issue #358): the game writes a cast of Major Berserk or
-Major Vulnerability under an id of its own and, within 5 ms, under one the
-effect shares whoever gave it (SHARED_IDS). Over 432 logs of 2026:
-- Where nothing else keeps Major Berserk up, the shared copy's FADED comes
-  with the source's 99 times in 100. 332 times it never came, and the bar ran
-  on into later fights. The damage says the buff was over: it is 10% more
-  damage done, and the receivers' next hits were 0.945 of the ones before (110
-  such moments), as at a FADED of both (0.940, 13,970 moments). So a source's
-  FADED ends its caster's shared copy (_end_shared).
-- Not every shared copy: while another source stands, the shared id writes an
-  UPDATED at the fade, and the next hits are as large as before (1.003, 253
-  moments). That UPDATED speaks of the other source, so it opens no copy:
-  the 74 that opened so had nothing to end them.
-- Werewolf form is such a source, Major Berserk for as long as it lasts, and
-  is followed by its own id, 267420. Its shared copy is no guide: it outlasts
-  every other, so another caster's FADED ends it as a stale one, or as one a
-  death turned loose (copy_change), and a form taken while another's copy is
-  up gets no GAINED. 0.54.0 missed 19,609 s of Major Berserk, most of it so.
-- A form taken again as the last one ends is written first, and the old form's
-  FADED up to 68 ms after it. The cast numbers tell them apart, as for two
-  other sources' casts (10 fades in all), so a source's FADED ends only the
-  cast it names.
-- The two are one bar: a bar is the time a caster's effect was on a receiver,
-  under whichever of its ids (_join).
-Major Courage, Major Force and Major Slayer have a source's id beside the
-shared one too (issue #359). Their sources are not drawn, since a source's own
-FADED goes missing as well, but a source's FADED ends its caster's bar as it
-does in the tracked effects: effect_rules.SharedEnds, for both.
-A bar of Major Vulnerability can end early in one order no log has shown: the
-shared id's FADED and UPDATED just before the source's FADED, with a source
-the strip does not follow still up. The UPDATED is taken for the source about
-to fade.
-Of 3,114 fights with Major Berserk, the row's label was over 10 points off the
-sources' own time in 961 as 0.53.0 read it, in 390 as 0.54.0 did, and in none
-this way.
-
-The rows on the boss (issue #422): Major Vulnerability and the taunt say 'boss'
-beside their label, but took every unit that had the effect. Of the fights in
-which a boss was hit, an add had the taunt too in 1,733 of 2,286 and Major
-Vulnerability in 1,029 of 1,588. In the veteran trial fights of 30 s or more
-the taunt's row read 95% of the time the group was hitting a boss, where the
-bosses had it for 89% and each of them, as the rule measures it, for 86%;
-Major Vulnerability's read 46% for 43%. So in a fight with a boss the two are
-read on the bosses alone (BOSS_EFFECTS), and a fight in which only adds had
-the effect has no such bars.
+## The buff timeline
 
 ### EffectTracker.record
 
-*[src/effect_rules.py:1188](../src/effect_rules.py#L1188)*
+*[src/effect_rules.py:1364](../src/effect_rules.py#L1364)*
 
 An EFFECT_CHANGED line. *target_kind* is what the engine knows
 the target to be: 'self', 'group', 'pet', 'boss', 'enemy' or None.
@@ -7593,8 +7780,7 @@ is held, every effect a caster has on a hostile is followed too
 Who applied an effect and who had it, over a whole fight (issue #19).
 
 A row of the uptime strip is a list of intervals, each naming its caster
-('source') and receiver ('target'): the built-in rows from the buff
-timeline recorder, the tracked rows from the effect tracker. Hovering the
+('source') and receiver ('target'), from the effect tracker. Hovering the
 strip shows the intervals at one instant; summarise() adds them up over
 the fight for the pop-up a click on the row opens.
 
@@ -7607,8 +7793,8 @@ and the casters' lines each union back to the headline:
   supports keeping Major Courage up between them show the overlap in the
   gap between the two;
 - a receiver's *uptime* is the time the effect was on that unit;
-- *spans* counts intervals, not casts: the recorders merge a recast that
-  follows a fade within moments into the span before it.
+- *spans* counts intervals, not casts: the tracker merges a recast that
+  follows a fade within moments into the span before it (effect_rules._bars).
 
 A boss row's figures are shares of the time the group was hitting a boss,
 not of the fight (issue #422, effect_rules), and so are those of its
@@ -7621,7 +7807,7 @@ without a unit) is counted under UNKNOWN_SOURCE rather than dropped.
 
 ### paint_sparse_span
 
-*[src/gui/timeline_strip.py:257](../src/gui/timeline_strip.py#L257)*
+*[src/gui/timeline_strip.py:255](../src/gui/timeline_strip.py#L255)*
 
 Paint one span of a group buff that reached only one or two receivers
 (issue #45): the effect's colour at SPARSE_BASE_ALPHA over the row's
@@ -7835,7 +8021,7 @@ began; none in that folder did (the latest ended at 23:46).
 
 ### split_lines_html
 
-*[src/gui/fight_render.py:241](../src/gui/fight_render.py#L241)*
+*[src/gui/fight_render.py:242](../src/gui/fight_render.py#L242)*
 
 Design: the split logs beside a run (issue #194). The result strip
 of the fight that completed a run, and the Instance tab under its
@@ -8459,6 +8645,31 @@ changed, 936 calls a step and 12 ms of it (profiled over Lord Falgravn's
 331 seconds); a step now costs 0.5 to 1.6 ms (positions_canvas has the
 measures).
 
+The table's columns (#446): #, Name, Health, State, DPS and Role. The
+shield, the ultimate, magicka and stamina were a third of its width and
+answered none of the questions brought to a replay: what did this player
+die from, what is their dps now, what is hitting them (the last is still
+to come). A dead player's State is 'Dead:' and the cause the fight counts
+(positions_canvas.build_scene finds it), the time and the killer in the
+hover, the killer through Hide names as the canvas's notes have it. Their
+DPS is empty. A living player's is their damage over the last 5 whole
+seconds (positions_canvas.recent_dps), the DPS graph's own seconds. The
+role has a picture beside its word (positions_canvas.role_icon). The DPS
+comes before it: the number's picture shows the role's shape already, so
+the role is the column to give way. Above COMPACT_ABOVE the health is a
+share and the role its picture alone, its word in the hover and for a
+screen reader; Ctrl+C copies the words. The State column is as wide as the
+fight's longest cause, up to STATE_MOST (measured there). Measured in the
+installed look, Segoe UI 9, on a veteran Captain Vrol kill at its five
+deaths: the six columns take 529 px at 100% text, which the 1120x760
+default size and a 1280x648 window both give; 760 at 150%, of which the
+first five show in 1280x648, the DPS partly in 1120x760; and 850 at 200%,
+where the number, name, health and state show and the rest scroll, as
+the number, name, health and state did before. The splitter's first share
+is made once the first rows are fitted (_first_split): made at the open,
+before the states came, it was 55 px short at 100% and the DPS was out
+of sight.
+
 Keys. A window shortcut on a bare key takes it from a focused table (all
 21 keys probed), so the window binds modified keys only: Ctrl+Left and
 Ctrl+Right step a second, with Shift a tenth; Ctrl+PgUp and Ctrl+PgDn go
@@ -8674,16 +8885,23 @@ label or badge moves for it, and a click finds it after every mark. At 20 px
 instead of 16 the faces competed with the marks, and one lying between two
 players read as the wrong one's more easily. So 16 is the size until the
 reader picks a bigger one in Show (ICON_SIZES, #465), which grows the icon
-alone, away from its mark and kept whole at the canvas's sides. Nine in ten of
+alone, away from its mark and kept whole at the canvas's sides. At the top it
+goes below the mark, and in a picture too low for that, over the mark and
+under it as drawn: at 200% text the canvas's least height (CANVAS_LEAST,
+which does not grow with the text) had up to 7 px of an icon cut off at 3
+times and 71 px at 4 (#492's review). Nine in ten of
 the addon's pictures are 32 px square, so past twice the size at 100% text
 they are drawn larger than they are and look soft. A big icon that moves is
 therefore kept at ICON_KEPT_PX and stretched as it is painted: a frame at 3
 times the size, 200% text and a pixel ratio of 2 is 147 KB, and twelve icons'
 frames did not fit player_icons' cache and were drawn anew all the time (four
 random twelves of the addon's moving icons, the icons' share of a frame: 99th
-percentile 129 to 193 ms, and 1.2 to 5.1 ms kept small). At 3
-times the size an icon is nine times the area, so a press on one is a drag's
-until it is let go, and only then a click on its player. A piled player's badge has none:
+percentile 129 to 193 ms, and 1.2 to 5.1 ms kept small). 4 times was added
+once the reader had tried 2 times in the game. A still icon at 4 times, 200%
+text and a pixel ratio of 2 is 256 px square, 262 KB, so a group's twelve
+fit the 16 MB cache; a moving one is kept small as at 3 times. At 3 times the size an icon is
+nine times the area, and 16 times at 4, so a press on one is a drag's until
+it is let go, and only then a click on its player. A piled player's badge has none:
 a second row made it half as tall again. Icons move only while the fight
 plays, on the frames that play it.
 
