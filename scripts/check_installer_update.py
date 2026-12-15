@@ -27,11 +27,12 @@ What the installer does (installer/esolog-gui.iss, its [Code]). Before it
 copies anything, an update moves the old program, whole, into
 ``{app}\\update-before``: the program's folder ``_internal``, where
 PyInstaller puts every file but the executable, and the executable. Setup
-then copies into an empty place. When the copy is done, ``update-before`` is
-renamed to ``update-done1`` and deleted, and every leftover goes with it.
-When the copy failed or was cancelled, Setup's own roll-back runs first, and
-then the old program is moved back. If Setup was ended before it could do
-either, the next Setup moves it back before it starts.
+then copies into an empty place. When the copy is done, a file named
+``finished`` is written into ``update-before``, which is renamed to
+``update-done1`` and deleted, and every leftover goes with it. When the copy
+failed or was cancelled, Setup's own roll-back runs first, and then the old
+program is moved back. If Setup was ended before it could do either, the
+next Setup moves it back before it starts, unless it is marked finished.
 
 Why it is done this way:
 
@@ -40,17 +41,22 @@ Why it is done this way:
   tried for issue #390, cannot: an update that then failed left 1 of 2,216
   files. The old and the new program are both on the disk until the copy is
   done, about 150 MB more than before.
-- One rename decides. While ``update-before`` is there it holds the program
-  to go back to; from its rename on, nothing looks at it again. Whether the
-  old files can be deleted decides nothing, because often they cannot:
-  Windows lets the folder of a running program be renamed but not its files
-  deleted. What is left then, ``update-done1``, goes with the next update or
-  the uninstall.
+- A mark decides, not a delete. While ``update-before`` is there, and not
+  marked finished, it holds the program to go back to. The rename after the
+  mark can fail, and without it the next Setup would take the finished
+  update's old program for one to go back to. Whether the old files can be
+  deleted decides nothing, because often they cannot: Windows lets the
+  folder of a running program be renamed but not its files deleted. What is
+  left then goes with the next update or the uninstall.
+- Nothing is deleted before the program it belonged to is no longer wanted.
+  Moving the old program back first moves what is in its place out of the
+  way, and back again if the old one cannot follow.
 - At Setup's step before the copy (ssInstall), the last at which a script
   can stop Setup with nothing changed: an error raised later, as the first
   file is copied, is written to the log and the copy goes on (measured).
-  Setup closes the programs that use the app's files only after that step.
-  That does not matter to a running app: it has no file of its folder open
+  Setup looks for the programs that use the app's files before that step,
+  on its Preparing to Install page, but closes them only after it
+  (measured: the log's order). That does not matter to a running app: it has no file of its folder open
   (measured: 233 renames of the folder in the 13 seconds of its own check,
   none refused).
 - A file of the program that another program does hold open stops the
@@ -68,7 +74,7 @@ lacks it, where it used to keep the old one. And an update ended by a power
 cut leaves an app that does not start until an installer is run again,
 where it used to leave a mix that may have started.
 
-This check is what keeps it true. It runs the built installer five times
+This check is what keeps it true. It runs the built installer six times
 into a new folder:
 
 1. A first install, into a folder that already holds another program's
@@ -76,19 +82,23 @@ into a new folder:
    (dist/esolog-gui), path for path, and that file. The install is then
    made an older version (make_older): the executable and every table are
    changed by a byte that does not matter to them, so that each later
-   comparison can tell which version a file is of.
-2. An update with a file of the program held open (HELD). Setup must give
+   comparison can tell which version a file is of. Before that,
+2. An update that fails at the last file Setup copies, the README
+   (HELD_LAST), after one that was done but could not rename the folder of
+   the version before it (finished_but_kept). Setup must leave the
+   bundle's version, and nothing of the one before.
+3. An update with a file of the program held open (HELD). Setup must give
    up, and every file must be the older version's.
-3. An update that fails at the last file Setup copies, the README
-   (HELD_LAST), when it has written the whole new version. Again every file
+4. An update that fails at its last file, when it has written the whole
+   new version. Again every file
    must be the older version's, and the app must pass its own check
    (src/self_check.py), which reads every table and asks Qt which picture
    formats it reads.
-4. The same update, over one that was ended half-way (cut_off), with no
+5. The same update, over one that was ended half-way (cut_off), with no
    chance to put anything back. Setup must find the older version, go on
-   to its last file as in 3, with the same status, and leave the older
+   to its last file as in 4, with the same status, and leave the older
    version when it fails there.
-5. An update over leftovers. Three files are put where an older version
+6. An update over leftovers. Three files are put where an older version
    might have left them (PLANTED: one beside the program's DLLs, one among
    Qt's picture readers, one in a folder of its own) and one beside the
    executable (KEPT). After it every file must be the bundle's, and no
@@ -140,8 +150,12 @@ named with a slash at its end, with forward slashes, in another case, by its
 short name or through ``..``; read-only files; a link in the program folder
 to another folder, whose files are left alone; the program folder itself a
 link, which becomes a real folder while what it pointed at stays; Setup
-ended at each point between two renames; and a program that runs from the
-folder all the while, which neither stops the update nor the way back.
+ended at each point between two renames; a program that runs from the
+folder all the while, which neither stops the update nor the way back; an
+update marked finished whose folder was not renamed, which the next Setup
+moves out of the way and does not go back to; and a file of the program set
+aside held open while Setup would move it back, which stops Setup with the
+copy it had made back in its place and nothing deleted.
 """
 
 import contextlib
@@ -181,6 +195,7 @@ HELD_LAST = "README.md"
 # the start of what it calls it afterwards, until it is deleted
 BEFORE = "update-before"
 DONE = "update-done"
+FINISHED = "finished"
 # What make_older changes: files that read the same with a line break more
 # at their end (the executable's own data is looked for from its end)
 OLDER = (".json", ".md")
@@ -192,7 +207,7 @@ RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_VALUE = "ESO Log Tail"
 SELF_CHECK_VARIABLE = "ESOLOG_TAIL_SELF_CHECK"
 
-# The longest each program is waited for. Five installs, two checks of
+# The longest each program is waited for. Six installs, two checks of
 # the app and the uninstall must fit in the CI step's time (a test adds
 # them up)
 INSTALL_SECONDS = 120
@@ -276,15 +291,30 @@ def cut_off(target: Path, bundle: Path) -> None:
         shutil.copyfile(bundle / name, target / name)
 
 
+def finished_but_kept(target: Path) -> None:
+    """Leave *target* as an update that was done does when it cannot rename
+    the folder it set the version before it aside in: that version still
+    in it, and the mark that the update was finished."""
+    before = target / BEFORE
+    for name in (PROGRAM_FOLDER, APP_EXE):
+        if (target / name).is_dir():
+            shutil.copytree(target / name, before / name)
+        else:
+            before.mkdir(exist_ok=True)
+            shutil.copyfile(target / name, before / name)
+    make_older(before)
+    (before / FINISHED).write_bytes(b"")
+
+
 def not_the_older(target: Path, older: dict[str, bytes]) -> str:
-    """How the program in *target* differs from the older version, whose
-    contents() are *older*; "" when it is that version, whole."""
+    """How the program in *target* differs from the version that was there,
+    whose contents() are *older*; "" when it is that version, whole."""
     now = contents(target)
     wrong = [(_counted(len(names), rest), sorted(names)) for names, rest in (
-        (older.keys() - now.keys(), "of the older version is missing"),
-        (now.keys() - older.keys(), "is there that the older version does not have"),
+        (older.keys() - now.keys(), "of that version is missing"),
+        (now.keys() - older.keys(), "is there that that version does not have"),
         ({name for name in now.keys() & older.keys() if now[name] != older[name]},
-         "is no longer the older version's")) if names]
+         "is no longer that version's")) if names]
     if (target / BEFORE).exists():
         wrong.append((f"{BEFORE} is still there", []))
     return "; ".join(text + (": " + _some(names) if names else "") for text, names in wrong)
@@ -383,17 +413,31 @@ def check(setup: Path, bundle: Path, work: Path, install=run_installer,
         return [(f"the first install removed {FOREIGN}, a file that was in the folder before "
                  "the app was")]
     foreign.unlink()
+
+    # 2. An update that fails, after one that was done but kept the version
+    # before it
+    new = contents(target)
+    finished_but_kept(target)
+    with held(target / HELD_LAST):
+        status = install(setup, target, work / "install-2.log")
+    if status == 0:
+        return [(f"install 2 did not fail with {HELD_LAST} held open, so an update that fails "
+                 "was not tried")]
+    wrong = not_the_older(target, new)
+    if wrong:
+        return [("an update that failed, after one that was done but kept the version before "
+                 f"it, did not leave the version that was there: {wrong}")]
     make_older(target)
     older = contents(target)
 
     at_the_end = 0  # Setup's status when the last file cannot be written
 
-    # 2 to 4. Updates that fail: before the copy, at its end, and at the end
+    # 3 to 5. Updates that fail: before the copy, at its end, and at the end
     # of one that follows an update ended half-way
-    for number, name, what in ((2, HELD, "an update that could not start"),
-                               (3, HELD_LAST, "an update that failed"),
-                               (4, HELD_LAST, "an update that failed, after one cut off,")):
-        if number == 4:
+    for number, name, what in ((3, HELD, "an update that could not start"),
+                               (4, HELD_LAST, "an update that failed"),
+                               (5, HELD_LAST, "an update that failed, after one cut off,")):
+        if number == 5:
             cut_off(target, bundle)
         with held(target / name):
             status = install(setup, target, work / f"install-{number}.log")
@@ -403,23 +447,23 @@ def check(setup: Path, bundle: Path, work: Path, install=run_installer,
         wrong = not_the_older(target, older)
         if wrong:
             return [f"{what} did not leave the older version: {wrong}"]
-        if number == 4 and status != at_the_end:
+        if number == 5 and status != at_the_end:
             return [(f"an update after one cut off ended with status {status}, where the same "
                      f"update without it ended with {at_the_end}: it did not get as far")]
-        if number == 3:
+        if number == 4:
             at_the_end = status
             status, report = self_check(exe)
             if status != 0:
                 return [("after an update that failed the app fails its own check with status "
                          f"{status}:\n{report}")]
 
-    # 5. An update, over an older version's leftovers
+    # 6. An update, over an older version's leftovers
     for name in PLANTED:
         planted = target / name
         planted.parent.mkdir(parents=True, exist_ok=True)
         planted.write_text("left by an older version\n", encoding="utf-8")
     (target / KEPT).write_text("not the installer's\n", encoding="utf-8")
-    status = install(setup, target, work / "install-5.log")
+    status = install(setup, target, work / "install-6.log")
     if status != 0:
         return [f"the update ended with status {status}"]
     problems = []

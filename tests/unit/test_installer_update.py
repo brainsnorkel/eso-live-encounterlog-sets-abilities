@@ -68,7 +68,9 @@ def _move(source: Path, target: Path) -> None:
 
 def _recover(target: Path) -> None:
     before = target / update.BEFORE
-    if before.is_dir():
+    if (before / update.FINISHED).is_file():
+        shutil.rmtree(before)
+    elif before.is_dir():
         _move(before, target)
         before.rmdir()
 
@@ -113,6 +115,14 @@ def _copies_over(target: Path, bundle: Path, held) -> int:
         for name in extra:
             (target / name).unlink()
     return 0
+
+
+def _copies_over_tidily(target: Path, bundle: Path, held) -> int:
+    """v0.64.0's installer, but one that knows the mark of a finished
+    update, so that it gets as far as the update that cannot start."""
+    if (target / update.BEFORE / update.FINISHED).is_file():
+        shutil.rmtree(target / update.BEFORE)
+    return _copies_over(target, bundle, held)
 
 
 def _deletes_first(target: Path, bundle: Path, held) -> int:
@@ -161,7 +171,7 @@ class TestTheInstallersScript(unittest.TestCase):
     def test_the_old_program_is_set_aside_before_the_copy_and_only_in_an_update(self):
         code = self._code()
         step = code[code.index("procedure CurStepChanged"):code.index("procedure DeinitializeSetup")]
-        before, after = step.split("if CurStep = ssPostInstall then")
+        before, after = step.split("if (CurStep = ssPostInstall) and SetAside then")
         self.assertIn("if CurStep = ssInstall then", before)
         # What an update that was cut off left is put back first
         self.assertIn("Ready := not DirExists(Before) or Restore; "
@@ -171,7 +181,7 @@ class TestTheInstallersScript(unittest.TestCase):
         self.assertIn("MB_RETRYCANCEL, IDCANCEL) <> IDRETRY then "
                       "begin Log('Nothing installed: the old program could not be set aside'); "
                       "Abort; end; until Ready;", before)
-        self.assertIn("if SetAside then Finish else DeleteDone;", after)
+        self.assertEqual(after.strip(), "Finish; end;")
 
     def test_both_parts_are_moved_and_both_come_back(self):
         code = self._code()
@@ -183,24 +193,39 @@ class TestTheInstallersScript(unittest.TestCase):
         self.assertIn("procedure DeinitializeSetup; begin if not SetAside then Exit; "
                       "if Restore then", code)
 
-    def test_one_rename_ends_the_way_back_and_comes_before_any_delete(self):
+    def test_a_finished_update_is_marked_before_anything_else(self):
+        """The rename after the mark can fail, and the next Setup must not
+        take what is left for a program to go back to."""
         code = self._code()
-        finish = code[code.index("procedure Finish"):code.index("function PutAside")]
-        self.assertIn("SetAside := False; "
-                      "Move(Before, InApp(Format('update-done%d', [Number]))); DeleteDone;", finish)
-        # Deleted: what is finished with, and what a copy that did not
-        # finish left where the old program goes back
-        self.assertEqual(code.count("DelTree("), 2)
-        self.assertEqual(code.count("DeleteFile("), 1)
-        self.assertIn("if not IsThere(Before + '\\' + Name) then Exit; "
-                      "if DirExists(InApp(Name)) then DelTree(InApp(Name), True, True, True) "
-                      "else DeleteFile(InApp(Name)); "
-                      "Result := Move(Before + '\\' + Name, InApp(Name));", code)
+        self.assertIn("procedure Finish; begin SetAside := False; "
+                      "if not SaveStringToFile(Finished, '', False) then "
+                      "Log('Could not mark the update finished in ' + Before); Restore; end;", code)
+        self.assertIn("function Restore: Boolean; begin if FileExists(Finished) then "
+                      "Result := Move(Before, NextDone) else begin", code)
+
+    def test_nothing_is_deleted_before_it_is_out_of_the_way(self):
+        code = self._code()
+        # The only deletes are of what is no longer wanted, and they come
+        # after the empty update-before that says so
+        self.assertEqual(code.count("DelTree("), 1)
+        self.assertNotIn("DeleteFile(", code)
         self.assertIn("if FindFirst(InApp('update-done*'), Found) then", code)
+        self.assertIn("if Result then RemoveDir(Before); end; if Result then DeleteDone; end;", code)
+        self.assertEqual(code.count("DeleteDone;"), 2)  # its own name, and Restore
+        # What is in the old program's place goes out of the way, and back
+        # when the old one cannot follow
+        self.assertIn("Away := NextDone; "
+                      "Result := ForceDirectories(Away) and Move(InApp(Name), Away + '\\' + Name); "
+                      "end; if Result then begin "
+                      "Result := Move(Before + '\\' + Name, InApp(Name)); "
+                      "if not Result and (Away <> '') then Move(Away + '\\' + Name, InApp(Name)); "
+                      "end;", code)
 
     def test_the_check_knows_the_scripts_names_and_the_uninstall_removes_them(self):
-        self.assertIn(f"ExpandConstant('{{app}}')) + '{update.BEFORE}';", self._code())
-        self.assertIn(f"'{update.DONE}%d'", self._code())
+        code = self._code()
+        self.assertIn(f"Result := InApp('{update.BEFORE}');", code)
+        self.assertIn(f"Result := Before + '\\{update.FINISHED}';", code)
+        self.assertIn(f"InApp(Format('{update.DONE}%d', [Number]))", code)
         self.assertEqual(self.sections["UninstallDelete"], [
             f'Type: filesandordirs; Name: "{{app}}\\{update.BEFORE}"',
             f'Type: filesandordirs; Name: "{{app}}\\{update.DONE}*"'])
@@ -244,7 +269,7 @@ class TestTheInstallersScript(unittest.TestCase):
         step = workflow[workflow.index("- name: Check an update leaves one version"):
                         workflow.index("python scripts/check_installer_update.py ")]
         minutes = int(re.search(r"timeout-minutes: (\d+)", step).group(1))
-        longest = (5 * update.INSTALL_SECONDS + 2 * update.SELF_CHECK_SECONDS
+        longest = (6 * update.INSTALL_SECONDS + 2 * update.SELF_CHECK_SECONDS
                    + update.UNINSTALL_SECONDS)
         self.assertLess(longest, minutes * 60)
 
@@ -306,30 +331,52 @@ class TestTheCheck(CheckCase):
         self.assertEqual(self._check(), [])
         target = self.tmp / "work" / "app"
         self.assertEqual(self.installs, [
-            (Path("setup.exe"), target, f"install-{number}.log") for number in range(1, 6)])
-        self.assertEqual(self.held, [target / "_internal" / "CHANGELOG.md",
+            (Path("setup.exe"), target, f"install-{number}.log") for number in range(1, 7)])
+        self.assertEqual(self.held, [target / "README.md", target / "_internal" / "CHANGELOG.md",
                                      target / "README.md", target / "README.md"])
         # The app's own check, after an update that failed and after the one that did not
         self.assertEqual(self.checked, [target / "esolog-gui.exe"] * 2)
 
+    def test_v0_64_0s_installer_is_caught(self):
+        """It does not know the folder of a finished update."""
+        self.assertEqual(self._check(_copies_over), [(
+            "an update that failed, after one that was done but kept the version before it, "
+            "did not leave the version that was there: update-before is still there")])
+
     def test_an_installer_that_copies_over_the_old_files_leaves_a_mix(self):
         """What #441 is about: the file held open is an early one here, and
         the new executable is beside the old tables."""
-        problems = self._check(_copies_over)
+        problems = self._check(_copies_over_tidily)
         self.assertEqual(problems, [(
             "an update that could not start did not leave the older version: "
-            "1 file is no longer the older version's: esolog-gui.exe")])
+            "1 file is no longer that version's: esolog-gui.exe")])
         self.assertEqual(self.checked, [])
 
     def test_an_installer_that_puts_nothing_back_is_caught_at_the_last_file(self):
         def waits_then_copies_over(target, bundle, held):
-            return 3 if held == update.HELD else _copies_over(target, bundle, held)
+            if held == update.HELD:
+                return 3
+            return _copies_over_tidily(target, bundle, held)
         problems = self._check(waits_then_copies_over)
         self.assertEqual(problems, [(
-            "an update that failed did not leave the older version: 3 files are no longer the "
-            "older version's: _internal/CHANGELOG.md, _internal/data/sets/offense.json, "
+            "an update that failed did not leave the older version: 3 files are no longer "
+            "that version's: _internal/CHANGELOG.md, _internal/data/sets/offense.json, "
             "esolog-gui.exe")])
-        self.assertEqual(len(self.installs), 3)
+        self.assertEqual(len(self.installs), 4)
+
+    def test_an_installer_that_takes_a_finished_update_for_a_way_back_is_caught(self):
+        def goes_back(target, bundle, held):
+            before = target / update.BEFORE
+            if before.is_dir():
+                (before / update.FINISHED).unlink(missing_ok=True)
+                _recover(target)
+            return _updates_well(target, bundle, held)
+        problems = self._check(goes_back)
+        self.assertEqual(problems, [(
+            "an update that failed, after one that was done but kept the version before it, "
+            "did not leave the version that was there: 3 files are no longer that version's: "
+            "_internal/CHANGELOG.md, _internal/data/sets/offense.json, esolog-gui.exe")])
+        self.assertEqual(len(self.installs), 2)
 
     def test_an_installer_that_forgets_an_update_cut_off_is_caught(self):
         """It takes the half-copied program for the old one."""
@@ -341,8 +388,8 @@ class TestTheCheck(CheckCase):
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("an update that failed, after one cut off, did not leave the older version: ",
                       problems[0])
-        self.assertIn("2 files of the older version are missing: ", problems[0])
-        self.assertEqual(len(self.installs), 4)
+        self.assertIn("2 files of that version are missing: ", problems[0])
+        self.assertEqual(len(self.installs), 5)
 
     def test_an_installer_that_stops_at_an_update_cut_off_is_caught(self):
         """It leaves the older version, but says a file is in use where
@@ -359,7 +406,7 @@ class TestTheCheck(CheckCase):
     def test_a_program_still_set_aside_after_a_failed_update_is_caught(self):
         def leaves_it(target, bundle, held):
             status = _updates_well(target, bundle, held)
-            if held:
+            if held == update.HELD:
                 (target / update.BEFORE).mkdir(exist_ok=True)
             return status
         problems = self._check(leaves_it)
@@ -374,7 +421,7 @@ class TestTheCheck(CheckCase):
 
                 def leaves_it(target, bundle, held, name=name):
                     status = _updates_well(target, bundle, held)
-                    if len(self.installs) == 5:
+                    if len(self.installs) == 6:
                         (target / name).mkdir()
                     return status
                 self.assertEqual(self._check(leaves_it), [
@@ -385,7 +432,7 @@ class TestTheCheck(CheckCase):
             table = target / "_internal" / "data" / "sets" / "offense.json"
             old = table.read_bytes() if table.is_file() else None
             status = _updates_well(target, bundle, held)
-            if len(self.installs) == 5:
+            if len(self.installs) == 6:
                 table.write_bytes(old)
             return status
         self.assertEqual(self._check(keeps_one), [
@@ -418,8 +465,8 @@ class TestTheCheck(CheckCase):
     def test_an_installer_that_deletes_first_leaves_no_program_when_the_update_fails(self):
         problems = self._check(_deletes_first)
         self.assertEqual(len(problems), 1, problems)
-        self.assertIn("did not leave the older version: 4 files of the older version are missing: ",
-                      problems[0])
+        self.assertIn("did not leave the version that was there: 4 files of that version are "
+                      "missing: ", problems[0])
         self.assertIn("_internal/python314.dll", problems[0])
         # The update that works is not tried on a broken program
         self.assertEqual(len(self.installs), 2)
@@ -431,10 +478,10 @@ class TestTheCheck(CheckCase):
         self.assertIn("after an update that failed the app fails its own check with status 3",
                       problems[0])
         self.assertIn("the app's report", problems[0])
-        self.assertEqual(len(self.installs), 3)
+        self.assertEqual(len(self.installs), 4)
 
     def test_an_install_that_does_not_fail_with_a_file_held_proves_nothing(self):
-        for number, name in ((2, update.HELD), (3, update.HELD_LAST)):
+        for number, name in ((3, update.HELD), (2, update.HELD_LAST)):
             with self.subTest(name=name):
                 shutil.rmtree(self.tmp / "work", ignore_errors=True)
                 self.installs.clear()
@@ -456,7 +503,7 @@ class TestTheCheck(CheckCase):
     def test_a_file_the_update_lost_is_named(self):
         def loses_one(target, bundle, held):
             status = _updates_well(target, bundle, held)
-            if len(self.installs) == 5:
+            if len(self.installs) == 6:
                 (target / "_internal" / "data" / "sets" / "offense.json").unlink()
             return status
         problems = self._check(loses_one)
@@ -482,7 +529,7 @@ class TestTheCheck(CheckCase):
 
     def test_an_install_that_ends_badly_is_reported_with_its_status(self):
         for failing, words in ((1, "the first install ended with status 7"),
-                               (5, "the update ended with status 7")):
+                               (6, "the update ended with status 7")):
             with self.subTest(failing=failing):
                 self.installs.clear()
                 shutil.rmtree(self.tmp / "work", ignore_errors=True)

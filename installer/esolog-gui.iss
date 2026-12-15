@@ -55,8 +55,9 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-; The older version an update could not delete, when a program still ran
-; from it ([Code]: Before and Done); the next update tries again
+; What an update could not delete, when a program still ran from it, and an
+; older version an update that was cut off left ([Code]); an update deletes
+; them too
 Type: filesandordirs; Name: "{app}\update-before"
 Type: filesandordirs; Name: "{app}\update-done*"
 
@@ -74,32 +75,52 @@ Type: filesandordirs; Name: "{app}\update-done*"
 // replaced. So an update first sets the old program aside, whole:
 // {app}\_internal and the executable are moved into {app}\update-before,
 // and Setup copies into an empty place. Then
-// - the copy is done (ssPostInstall): update-before is renamed to
-//   update-done, and deleted;
+// - the copy is done (ssPostInstall): a file named "finished" is written
+//   into update-before, which is renamed to update-done1 and deleted;
 // - it failed or was cancelled (DeinitializeSetup, which comes after
 //   Setup's own roll-back): what is in update-before is moved back;
 // - Setup was ended before either, by a power cut say: the next Setup
-//   moves it back before it starts.
-// So update-before holds a program to go back to whenever it is there, and
-// one rename ends that. The deletes do not decide anything: Windows lets
-// the folder of a running program be renamed, but not its files deleted.
+//   moves it back before it starts, unless it is marked finished.
+// So update-before holds a program to go back to while it is there and not
+// marked finished. Nothing is deleted until the program it belonged to is
+// no longer wanted, and the deletes decide nothing: Windows lets the folder
+// of a running program be renamed, but not its files deleted.
 var
   SetAside: Boolean;  // this Setup moved the old program away
-
-function Before: String;
-begin
-  Result := AddBackslash(ExpandConstant('{app}')) + 'update-before';
-end;
 
 function InApp(const Name: String): String;
 begin
   Result := AddBackslash(ExpandConstant('{app}')) + Name;
 end;
 
+function Before: String;
+begin
+  Result := InApp('update-before');
+end;
+
+// The mark of an update that was done
+function Finished: String;
+begin
+  Result := Before + '\finished';
+end;
+
 // Is there a file or a folder of this name
 function IsThere(const Path: String): Boolean;
 begin
   Result := FileExists(Path) or DirExists(Path);
+end;
+
+// A name for a folder of what is no longer wanted, which DeleteDone
+// deletes. The number is for one that could not be deleted, because a
+// program still runs from it
+function NextDone: String;
+var
+  Number: Integer;
+begin
+  Number := 1;
+  while IsThere(InApp(Format('update-done%d', [Number]))) do
+    Number := Number + 1;
+  Result := InApp(Format('update-done%d', [Number]));
 end;
 
 // Renames a file or a folder; for five seconds, since a virus scanner or
@@ -120,33 +141,7 @@ begin
     Log(Format('Could not move %s to %s', [Source, Target]));
 end;
 
-// Moves one part of the old program back, over what a copy that did not
-// finish left in its place
-function PutBack(const Name: String): Boolean;
-begin
-  Result := True;
-  if not IsThere(Before + '\' + Name) then
-    Exit;
-  // (DelTree leaves a single file where it is)
-  if DirExists(InApp(Name)) then
-    DelTree(InApp(Name), True, True, True)
-  else
-    DeleteFile(InApp(Name));
-  Result := Move(Before + '\' + Name, InApp(Name));
-end;
-
-// The old program, back where it was; True when nothing of it is left in
-// update-before
-function Restore: Boolean;
-begin
-  Result := PutBack('_internal');
-  if Result then
-    Result := PutBack('{#AppExe}');
-  if Result then
-    RemoveDir(Before);
-end;
-
-// Deletes what earlier updates finished with
+// Deletes what is no longer wanted
 procedure DeleteDone;
 var
   Found: TFindRec;
@@ -162,20 +157,58 @@ begin
   end;
 end;
 
-// The old program is no longer needed: from the rename on, nothing takes it
-// for one to go back to. The number is for an update-done that could not be
-// deleted, because a program still runs from it
-procedure Finish;
+// Moves one part of the old program back. What a copy that did not finish
+// left in its place is moved out of the way first, not deleted, and moved
+// back again when the old part cannot follow: either way one of the two is
+// there, whole
+function PutBack(const Name: String): Boolean;
 var
-  Number: Integer;
+  Away: String;
 begin
-  Number := 1;
-  while IsThere(InApp(Format('update-done%d', [Number]))) do
-    Number := Number + 1;
-  // Either way the new program is whole, and stays
+  Result := True;
+  if not IsThere(Before + '\' + Name) then
+    Exit;
+  Away := '';
+  if IsThere(InApp(Name)) then
+  begin
+    Away := NextDone;
+    Result := ForceDirectories(Away) and Move(InApp(Name), Away + '\' + Name);
+  end;
+  if Result then
+  begin
+    Result := Move(Before + '\' + Name, InApp(Name));
+    if not Result and (Away <> '') then
+      Move(Away + '\' + Name, InApp(Name));
+  end;
+end;
+
+// Empties update-before: the old program back where it was or, when the
+// update was finished, out of the way. True when it is empty
+function Restore: Boolean;
+begin
+  if FileExists(Finished) then
+    Result := Move(Before, NextDone)
+  else
+  begin
+    Result := PutBack('_internal');
+    if Result then
+      Result := PutBack('{#AppExe}');
+    if Result then
+      RemoveDir(Before);
+  end;
+  if Result then
+    DeleteDone;
+end;
+
+// The old program is no longer wanted. The mark is what says so: the rename
+// after it may fail, and an update-before still there with the old program
+// in it would be taken for the way back by the next Setup
+procedure Finish;
+begin
   SetAside := False;
-  Move(Before, InApp(Format('update-done%d', [Number])));
-  DeleteDone;
+  if not SaveStringToFile(Finished, '', False) then
+    Log('Could not mark the update finished in ' + Before);
+  Restore;
 end;
 
 // Moves the old program into update-before. False when it could not, and
@@ -198,7 +231,7 @@ begin
   if CurStep = ssInstall then
   begin
     // Here and not later: this is the last step at which Setup can still be
-    // stopped with nothing changed
+    // stopped before it copies
     repeat
       Ready := not DirExists(Before) or Restore;
       // Only in an update: in a folder the app was not in, _internal may be
@@ -209,8 +242,8 @@ begin
         SetAside := Ready;
       end;
       if not Ready then
-        if SuppressibleMsgBox('A file of {#AppName} is in use, so it cannot be updated yet. '
-            + 'Nothing has been changed.' + #13#10#13#10
+        if SuppressibleMsgBox('A file of {#AppName} is in use, so it cannot be updated yet.'
+            + #13#10#13#10
             + 'Close {#AppName}, and any program that has a file of its folder open, '
             + 'and try again:' + #13#10 + ExpandConstant('{app}'),
             mbError, MB_RETRYCANCEL, IDCANCEL) <> IDRETRY then
@@ -222,13 +255,8 @@ begin
     if SetAside then
       Log('Set the old program aside in ' + Before);
   end;
-  if CurStep = ssPostInstall then
-  begin
-    if SetAside then
-      Finish
-    else
-      DeleteDone;
-  end;
+  if (CurStep = ssPostInstall) and SetAside then
+    Finish;
 end;
 
 procedure DeinitializeSetup;
