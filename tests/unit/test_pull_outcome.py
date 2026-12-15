@@ -879,12 +879,12 @@ class TestRuns(unittest.TestCase):
         self.assertEqual(po.runs([a, b, trash, c, d]), [[[a, b], [c]], [[d]]])
 
     def test_encounters_whose_top_unit_alternates_stay_one_run(self):
-        both = ["Lylanar", "Turlassil"]
-        a = _Entry(_pull(po.WIPE, 40.0, boss="Lylanar", bosses=both))
-        b = _Entry(_pull(po.WIPE, 30.0, boss="Turlassil", bosses=both[::-1]))
-        c = _Entry(_pull(po.WIPE, 35.0, boss="Turlassil", bosses=both[::-1]))
+        both = ["Reactor", "Reducer"]
+        a = _Entry(_pull(po.WIPE, 40.0, boss="Reactor", bosses=both))
+        b = _Entry(_pull(po.WIPE, 30.0, boss="Reducer", bosses=both[::-1]))
+        c = _Entry(_pull(po.WIPE, 35.0, boss="Reducer", bosses=both[::-1]))
         self.assertEqual(len(po.runs([a, b, c])), 1)
-        self.assertEqual(po.run_name(po.runs([a, b, c])[0]), "Turlassil and Lylanar")
+        self.assertEqual(po.run_name(po.runs([a, b, c])[0]), "Reducer and Reactor")
 
     def test_an_add_on_top_once_does_not_name_the_run(self):
         both = ["Lord Falgravn", "Lieutenant Njordal"]
