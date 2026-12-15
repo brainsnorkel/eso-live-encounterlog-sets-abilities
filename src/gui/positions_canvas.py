@@ -2101,7 +2101,13 @@ class PositionsCanvas(QWidget):
         """Where no wall is drawn: positions_walls.GAP_PX round each mark's
         outer edge, as _paint_unit draws it, its ring, shield arc, nose and
         arrow with it, round each badge, and round the dot where the players
-        of a badge that moved aside stand."""
+        of a badge that moved aside stand. A badge's gap starts a pixel out
+        from its box: its 1 px outline is drawn on the box's edge, half of it
+        and its soft edge outside. Without that pixel a wall came within the
+        gap of the outline where the box fell between two pixels (its left
+        edge at x = 432.17, players standing together): the test met it on
+        Linux and macOS once #446 made the table's first share its rows'
+        width, and on Windows with the table held at 300 px."""
         path = room_walls.gap_path()
         gap, r = scaled_px(room_walls.GAP_PX), self.radius()
         selected = self._scene.selected
@@ -2144,7 +2150,8 @@ class PositionsCanvas(QWidget):
                 room_walls.add_gap(path, x + fx * middle, y + fy * middle,
                                    math.hypot(length / 2, half) + gap)
         for pile in piles:
-            path.addRect(pile.rect.adjusted(-gap, -gap, gap, gap))
+            edge = gap + 1   # its outline's half pixel out and soft edge
+            path.addRect(pile.rect.adjusted(-edge, -edge, edge, edge))
             if not pile.rect.contains(pile.centre):
                 room_walls.add_gap(path, pile.centre.x(), pile.centre.y(), BADGE_DOT_PX + gap)
         return path
