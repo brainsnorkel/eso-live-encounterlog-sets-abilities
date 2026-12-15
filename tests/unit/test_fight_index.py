@@ -181,7 +181,11 @@ class TestComparison(unittest.TestCase):
     def test_legacy_twin_history_merges_once_without_rewriting_the_file(self):
         for offset, zone, members, title in (
                 (0, "1478", ("Count Ryelaz", "Zilyesset"), "Count Ryelaz and Zilyesset"),
-                (1000, "725", ("Vashai", "S'Kinrai"), "Vashai and S'kinrai")):
+                (1000, "725", ("Vashai", "S'Kinrai"), "Vashai and S'kinrai"),
+                (2000, "1548", ("Jynorah", "Skorkhif"), "Jynorah and Skorkhif"),
+                (3000, "1344", ("Lylanar", "Turlassil"), "Lylanar and Turlassil"),
+                (4000, "975", ("Hunter-Killer Negatrix", "Hunter-Killer Positrox"),
+                 "Hunter-Killers Negatrix and Positrox")):
             with self.subTest(zone=zone):
                 first = _twin_entry(offset + 100, members[0], zone, boss_dps=400_000)
                 second = _twin_entry(offset + 200, members[1], zone, boss_dps=500_000)
@@ -281,10 +285,27 @@ class TestComparison(unittest.TestCase):
         self.assertEqual([line["start_s"] for line in fi.earlier_kills(self.index, current)],
                          [*starts, 200])
 
+    def test_an_older_kill_of_a_listed_pair_is_read_again(self):
+        """A stored kill of each listed pair from before the list knew it, one
+        twin's name and no 'twins', is doubtful: the next build reads its log
+        again (issue #462). Hel Ra's Yokedas are not listed, so theirs is not."""
+        for start, zone, boss in ((100, "975", "Hunter-Killer Positrox"),
+                                  (200, "975", "Hunter-Killer Negatrix"),
+                                  (300, "1344", "Turlassil"),
+                                  (400, "636", "Yokeda Kai")):
+            entry = _twin_entry(start, boss, zone)
+            line = fi.fight_line(entry)
+            # Written before its zone was listed: neither key
+            line.pop("encounter_id", None)
+            line.pop("twins", None)
+            self.index.add(line)
+        self.assertEqual(sorted(line["start_s"] for line in self.index.doubtful_twin_kills()),
+                         [100, 200, 300])
+
     def test_an_older_line_read_again_is_written_once_more_only_in_a_listed_zone(self):
         for zone, boss, encounter_id, written in (
                 ("1478", "Zilyesset", "lucent-citadel-twins", True),
-                ("1478", "Zilyesset", "", True), ("1344", "Lylanar", "", False)):
+                ("1478", "Zilyesset", "", True), ("1196", "Captain Vrol", "", False)):
             with self.subTest(zone=zone, boss=boss, encounter_id=encounter_id):
                 index = fi.FightIndex(self.index.path.with_name(f"{boss}-{encounter_id}.jsonl"))
                 entry = _twin_entry(100, boss, zone)
@@ -294,15 +315,15 @@ class TestComparison(unittest.TestCase):
                 self.assertFalse(index.add(fi.fight_line(entry)))
 
     def test_a_pair_listed_later_finds_the_kills_stored_before(self):
-        for start, boss in ((100, "Lylanar"), (200, "Turlassil")):
-            entry = _twin_entry(start, boss, "1344")
+        for start, boss in ((100, "Left Twin"), (200, "Right Twin")):
+            entry = _twin_entry(start, boss, "9999")
             entry.pull["encounter_id"] = ""
             self._add(entry)
         pair = boss_encounters.BossEncounter(
-            "dreadsail-reef-twins", "1344", (("107011", "Lylanar"), ("107180", "Turlassil")))
+            "later-twins", "9999", (("1", "Left Twin"), ("2", "Right Twin")))
         with mock.patch.object(boss_encounters, "ENCOUNTERS", (*boss_encounters.ENCOUNTERS, pair)):
             self.index.load()
-            current = _twin_entry(300, "Lylanar", "1344")
+            current = _twin_entry(300, "Left Twin", "9999")
             current.pull["encounter_id"] = pair.key
             self.assertEqual([line["start_s"] for line in fi.earlier_kills(self.index, current)],
                              [100, 200])
@@ -534,6 +555,21 @@ class TestBackfill(unittest.TestCase):
         self.assertEqual(read, ["260102200000-Kyne's-Aegis-vet-1.log",
                                 "260102200000-Kyne's-Aegis-vet.log",
                                 "260101200000-Kyne's-Aegis-vet.log"])
+
+    def test_the_full_logs_line_stands_over_a_cut_copys_open_fight(self):
+        # The copy breaks off in the fight, which it lists as it stood (#460)
+        full = (self.splits / "260102200000-Kyne's-Aegis-vet.log").read_text(encoding="utf-8")
+        cut = self.splits / "260102200000-Kyne's-Aegis-vet-1.log"
+        cut.write_text(full[:full.index("15000,COMBAT_EVENT")], encoding="utf-8")
+        splits = Path(self.tmp.name) / "alone"
+        splits.mkdir()
+        alone = fi.FightIndex(splits / fi.INDEX_NAME)  # with notes of its own
+        (splits / cut.name).write_bytes(cut.read_bytes())
+        fi.backfill(splits, alone, self._analyzer)
+        self.assertEqual([line["outcome"] for line in alone.lines.values()], ["stopped"])
+        result = fi.backfill(self.splits, self.index, self._analyzer)
+        self.assertEqual((result["logs"], len(self.index)), (3, 2))
+        self.assertEqual([line["outcome"] for line in self.index.lines.values()], ["kill", "kill"])
 
     def test_the_live_sessions_split_is_left_to_the_window(self):
         # The splitter may still be writing it under its final name

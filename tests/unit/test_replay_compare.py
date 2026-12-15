@@ -224,12 +224,19 @@ def test_a_replay_tells_where_each_fight_ended(replayed):
     whole = replayed(at_fight=lambda done, fights: seen.append((done, len(fights))))
     assert [count for _done, count in seen] == [1, 2]
     assert whole == replayed()  # being told changes nothing of the replay
-    # A replay limited to those bytes ends with that fight, and one byte
-    # short of them lacks it
+    # A replay limited to those bytes ends with that fight, told before the
+    # replay's end; one byte short of them lacks its END_COMBAT line, and
+    # lists it only as the log ends (issue #460)
+    def told(limit):
+        counts = [0]
+        head = _rows(replayed(limit=limit, at_fight=lambda _done, fights: counts.append(len(fights))))[0]
+        return head, counts[-1]
+
     for done, count in seen:
-        head = _rows(replayed(limit=done))[0]
-        assert (head["bytes"], head["fights"]) == (done, count)
-        assert _rows(replayed(limit=done - 1))[0]["fights"] == count - 1
+        head, last_told = told(done)
+        assert (head["bytes"], head["fights"], last_told) == (done, count, count)
+        head, last_told = told(done - 1)
+        assert (head["fights"], last_told) == (count, count - 1)
 
 
 def test_a_replay_process_writes_the_lines_of_what_it_is_handed_to_run(tmp_path):
