@@ -1442,6 +1442,9 @@ class ESOLogAnalyzer(ListenerMixin):
         self._resumed_fight_entry: Optional[FightHistoryEntry] = None
         self._enemy_last_hit: Dict[str, int] = {}
         self._engaged_at_end: dict[str, EnemyInfo] = {}
+        # When each ability last hit or healed a player (a death recap's
+        # result), for the names a fight's entry carries (hit_abilities)
+        self._hit_abilities: dict[str, int] = {}
         # The group's hits waiting for the next fight's line, and the
         # enemies of the last fight that took hits (waiting_hits, issue
         # #162): told of each fight boundary, as the opener is
@@ -2977,6 +2980,7 @@ class ESOLogAnalyzer(ListenerMixin):
         # Times and unit ids start over: no player is followed at 0 health
         # (#221)
         self._clear_zero_runs()
+        self._hit_abilities.clear()
         self._last_fight_entry = None
         self._resumed_fight_entry = None
         self._enemy_last_hit.clear()
@@ -3711,6 +3715,7 @@ class ESOLogAnalyzer(ListenerMixin):
                 self._note_shield(tally, record, target_id, fields[6], hit)
         self.death_recap_recorder.record(entry.timestamp, fields, target_id,
                                          player_source=player_source)
+        self._hit_abilities[fields[6]] = entry.timestamp
         # A big hit, its shield's absorb counted in (fight_events); the
         # names are asked for only for a hit kept
         if result in fight_events.DAMAGE_RESULTS or result == fight_events.SHIELDED:
@@ -5328,6 +5333,15 @@ class ESOLogAnalyzer(ListenerMixin):
         # on keeps only its damage figures
         if not again:
             entry.locator = self._fight_locator(enc)
+            # The names of the abilities that hit or healed a player from
+            # the lead-in on, for the Fight replay window, which reads the
+            # hits back from the log (fight_reread, issue #446): the log
+            # names an ability once a session, on an ABILITY_INFO line
+            # that reading back never reaches
+            since = enc.start_time - fight_locator.LEAD_MS
+            entry.hit_abilities = {
+                ability_id: (ability_name(ability_id), ability_icon(ability_id))
+                for ability_id, at in self._hit_abilities.items() if at >= since}
 
         return entry
 

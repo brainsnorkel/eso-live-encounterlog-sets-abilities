@@ -83,6 +83,32 @@ maxima, ultimate, shield, frame and seen. Each column of all tracks is one
 immutable bytes object read through read-only memoryviews, so a result is
 cheap to hold and safe to hand from the reading thread to the UI.
 
+The hits (issue #446). Beside the states, every COMBAT_EVENT whose
+result the death recap keeps (death_recap.RECAP_RESULTS: damage, heals,
+shields, dodges) and whose target is one of the engine's players is kept
+(Hits): a target of ``*`` is the source, as for the engine, and a
+companion or pet is no player, as the engine's player_of has none. Each
+hit keeps its time, which part of the range its line is in (the lead-in,
+the fight or the tail: a line in BEGIN_COMBAT's or END_COMBAT's
+millisecond is told by its place in the file), the result, damage type,
+amount and overflow, cast and ability ids, the source's unit id and row,
+the player's row and their health after it. The Fight replay window
+builds from them what was hitting and healing a player at any moment, by
+the death recap's own rules (death_recap.recap_rows), and names the
+abilities from the fight's entry (hit_abilities): the log names an
+ability once a session, on a line the read never reaches.
+scripts/check_replay_hits.py checks them against the engine. On 14 splits
+of every kind of content (390 fights, 2,549 player rows): every one of
+the 742 deaths gave its recap's rows field for field (time, kind, result,
+source, ability, amount, overflow, absorbed, health), and every player's
+damage taken, absorbed and healing received over the fight equalled the
+engine's, as did every player's healing done (the Healing tab's), heals
+by their pets in; until the part was kept, heals in BEGIN_COMBAT's or
+END_COMBAT's millisecond on the line's other side made 6 of them differ.
+The entry named 13,389 of the 13,419 abilities met; the other 30 hit only
+in the tail, after the entry was built. The 784,125 hits took 40 MB beside
+137 MB of states, 51 bytes a hit, about 100 KB a fight.
+
 Measured on the 21-split sample (846 MB, 545 fights;
 scripts/check_fight_reread.py). The offsets held in all 545 fights, and
 with every offset spoiled by 13 bytes all 545 were found by time with
@@ -116,15 +142,25 @@ import threading
 import zipfile
 import zlib
 from array import array
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
 import log_open
 import session_splits
+from death_recap import RECAP_RESULTS
 from eso_log_structures import plain_line
-from fight_locator import LEAD_MS, TAIL_MS, FightLocator, FightUnit, MapFrame
+from fight_locator import (
+    GROUP,
+    LEAD_MS,
+    PLAYER,
+    SELF,
+    TAIL_MS,
+    FightLocator,
+    FightUnit,
+    MapFrame,
+)
 
 # A coordinate further than this outside 0..1 is not on its map: a member
 # in another zone or instance, written as far fractions of this map
@@ -142,6 +178,22 @@ STATE_COLUMNS = (("t", "i"), ("x", "f"), ("y", "f"), ("heading", "f"), ("health"
                  ("health_max", "i"), ("magicka", "i"), ("magicka_max", "i"),
                  ("stamina", "i"), ("stamina_max", "i"), ("ultimate", "h"), ("shield", "i"),
                  ("frame", "H"), ("seen", "i"))
+# The hits and heals on players kept beside the states (see the module):
+# (name, array typecode). *result* is an index into HIT_RESULTS and
+# *damage_type* into Hits.damage_types; *source* is the raw unit id that
+# did it, *source_row* its track's row (-1 for unit 0); *target* the
+# player's row; *health* the player's after it; *part* LEAD, FIGHT or
+# TAIL, which part of the range its line is in (see the module)
+HIT_COLUMNS = (("t", "i"), ("part", "B"), ("result", "B"), ("damage_type", "B"), ("hit", "i"),
+               ("overflow", "i"), ("cast", "q"), ("ability", "i"), ("source", "q"),
+               ("source_row", "i"), ("target", "i"), ("health", "i"), ("health_max", "i"))
+HIT_NAMES = tuple(name for name, _code in HIT_COLUMNS)
+# Every result the death recap keeps (death_recap.RECAP_RESULTS), coded
+HIT_RESULTS = tuple(sorted(RECAP_RESULTS))
+_HIT_CODES = {name.encode("ascii"): code for code, name in enumerate(HIT_RESULTS)}
+# The table rows a hit on whom is kept: the engine's players (its
+# player_of), not their companions or pets
+PLAYER_KINDS = frozenset({SELF, GROUP, PLAYER})
 # Why a place did not give the fight
 NOT_HERE = "session not in the file"
 STALE = "offsets do not hold"
@@ -151,7 +203,7 @@ NOT_KNOWN = "session not known (no BEGIN_LOG seen)"
 
 _FOREVER = 1 << 62
 _ZERO = b"0.0000"
-_LEAD, _FIGHT, _TAIL = 0, 1, 2
+_LEAD, _FIGHT, _TAIL = LEAD, FIGHT, TAIL = 0, 1, 2
 
 # One state of a track, a row of STATE_COLUMNS
 State = NamedTuple("State", [(name, float if code == "f" else int)
@@ -289,12 +341,13 @@ class FightStates:
     *frames*: a MapFrame per frame index; *found_by*: 'offset' or 'scan';
     *source*: the file read; *range_start_ms*: the time of the range's
     first line; *tail_seen*: whether the read ended at the tail's end
-    rather than the bytes'."""
+    rather than the bytes'; *hits*: the hits and heals on its players
+    (Hits)."""
 
     def __init__(self, locator, table, tracks, columns, frames, **about):
         self.locator, self.start_ms, self.end_ms = locator, locator.start_ms, locator.end_ms
         self.tracks, self.frames = tuple(tracks), tuple(frames)
-        self.found_by = self.source = self.range_start_ms = self.tail_seen = None
+        self.found_by = self.source = self.range_start_ms = self.tail_seen = self.hits = None
         self.lines = self.skipped = self.bytes_read = 0
         self.__dict__.update(about)
         self._table, self._columns = table, columns
@@ -331,11 +384,51 @@ class FightStates:
         return found
 
     def nbytes(self) -> int:
-        """The bytes of every column."""
-        return sum(view.nbytes for view in self._columns.values())
+        """The bytes of every column, the hits' with them."""
+        return (sum(view.nbytes for view in self._columns.values())
+                + (self.hits.nbytes() if self.hits is not None else 0))
 
 
 # ------------------------------------------------------------ extraction --
+
+class Hits:
+    """The hits and heals on the fight's players, immutable: a read-only
+    memoryview for each of HIT_COLUMNS (hits.column('t'), ...), grouped by
+    the player hit and in file order within each."""
+    __slots__ = ("_by_target", "_columns", "damage_types")
+
+    def __init__(self, columns, by_target, damage_types):
+        self._columns, self._by_target = columns, by_target
+        self.damage_types = damage_types
+
+    def __len__(self) -> int:
+        return len(self._columns["t"])
+
+    def column(self, name: str) -> memoryview:
+        return self._columns[name]
+
+    def span(self, target: int, from_ms: int, to_ms: int) -> range:
+        """The indices of the hits on the player of row *target* from
+        *from_ms* to *to_ms*, both ends in."""
+        lo, hi = self._by_target.get(target, (0, 0))
+        t = self._columns["t"]
+        return range(bisect_left(t, from_ms, lo, hi), bisect_right(t, to_ms, lo, hi))
+
+    def events(self, target: int, from_ms: int, to_ms: int) -> list[tuple]:
+        """The hits on the player of row *target* from *from_ms* to
+        *to_ms*, each as death_recap's recorder keeps an event:
+        (time, result, hit, overflow, cast, ability, source unit id,
+        'health/max', damage type, False). All but the time are strings,
+        as the log's fields are."""
+        c, types = self._columns, self.damage_types
+        return [(c["t"][k], HIT_RESULTS[c["result"][k]], str(c["hit"][k]), str(c["overflow"][k]),
+                 str(c["cast"][k]), str(c["ability"][k]), str(c["source"][k]),
+                 f"{c['health'][k]}/{c['health_max'][k]}", types[c["damage_type"][k]], False)
+                for k in self.span(target, from_ms, to_ms)]
+
+    def nbytes(self) -> int:
+        return sum(view.nbytes for view in self._columns.values())
+
 
 class _Builder:
     """A track's columns as read, and its state waiting for the rest of its
@@ -391,6 +484,11 @@ class _Extractor:
         self.builders: dict = {}
         self.unknown: dict = {}
         self.tail_added: set = set()  # unit ids added after END_COMBAT
+        # The hits on players (HIT_COLUMNS), and the damage types' codes
+        self.hits = [array(code) for _name, code in HIT_COLUMNS]
+        self.damage_types: dict[bytes, int] = {}
+        self.players = frozenset(index for index, unit in enumerate(locator.units)
+                                 if unit.kind in PLAYER_KINDS)
 
     def feed(self, data: bytes) -> bool:
         """The whole lines in *data*; False once the range is over."""
@@ -402,21 +500,44 @@ class _Extractor:
         phase, first_ms, begin, end = self.phase, self.range_start_ms, self.begin, self.end
         start_ms, stop_after = self.locator.start_ms, self.locator.end_ms + TAIL_MS
         lines = data.splitlines()
+        hits, players, damage_types = self.hits, self.players, self.damage_types
+
+        def index_of(uid, t):
+            hit = None if uid in tail_added else single.get(uid)
+            if hit is not None and hit[0] <= t <= hit[1]:
+                return hit[2]
+            index = None if uid in tail_added else resolve(uid, t)
+            if index is None:
+                index = unknown.get(uid)
+                if index is None:
+                    index = unknown[uid] = rows + len(unknown)
+            return index
+
+        def on_player(t, parts, code):
+            # The player hit: the target, or the source for a target of *
+            at = 19 if len(parts) >= 29 and parts[19] != b"*" else 9
+            target = index_of(parts[at], t)
+            if target not in players:
+                return
+            source = parts[9]
+            try:
+                health, _, health_max = parts[at + 1].partition(b"/")
+                values = (t, phase, code, damage_types.setdefault(parts[3], len(damage_types)),
+                          int(parts[5]), int(parts[6]), int(parts[7]), int(parts[8]),
+                          int(source), -1 if source == b"0" else index_of(source, t), target,
+                          int(health), int(health_max or 0))
+            except (ValueError, IndexError, OverflowError):
+                self.skipped += 1
+                return
+            for column, value in zip(hits, values):
+                column.append(value)
 
         def state(t, parts, at):
             uid = parts[at]
             raw = parts[at + 1:at + 10]
             if uid == b"0" or (raw[0] == b"1/1" and raw[6] == _ZERO and raw[7] == _ZERO):
                 return
-            hit = None if uid in tail_added else single.get(uid)
-            if hit is not None and hit[0] <= t <= hit[1]:
-                index = hit[2]
-            else:
-                index = None if uid in tail_added else resolve(uid, t)
-                if index is None:
-                    index = unknown.get(uid)
-                    if index is None:
-                        index = unknown[uid] = rows + len(unknown)
+            index = index_of(uid, t)
             b = builders.get(index)
             if b is None:
                 b = builders[index] = _Builder()
@@ -453,6 +574,9 @@ class _Extractor:
                     state(t, parts, 9)
                 if len(parts) >= 29 and parts[19] != b"*":
                     state(t, parts, 19)
+                code = _HIT_CODES.get(parts[2]) if len(parts) >= 19 else None
+                if code is not None:
+                    on_player(t, parts, code)
             elif kind == b"EFFECT_CHANGED" or kind == b"BEGIN_CAST":
                 if len(parts) >= 16:
                     state(t, parts, 6)
@@ -485,6 +609,8 @@ class _Extractor:
                 # is the zone before's, whose unit ids start over here
                 self.frames = [UNKNOWN_MAP]
                 builders, unknown = self.builders, self.unknown = {}, {}
+                for column in hits:
+                    del column[:]
                 frame, first_ms = 0, t
             elif kind in (b"ZONE_CHANGED", b"BEGIN_LOG", b"END_LOG") and not (
                     kind == b"BEGIN_LOG" and self.lines == 0 and line is lines[0]):
@@ -495,6 +621,22 @@ class _Extractor:
         self.phase, self.range_start_ms = phase, first_ms
         self.lines += len(lines)
         return not self.done
+
+    def _hits(self) -> Hits:
+        """The hits read, grouped by the player hit, frozen."""
+        target = self.hits[HIT_NAMES.index("target")]
+        order = sorted(range(len(target)), key=target.__getitem__)   # stable: file order kept
+        by_target: dict[int, tuple[int, int]] = {}
+        for at, k in enumerate(order):
+            lo, _hi = by_target.get(target[k], (at, at))
+            by_target[target[k]] = (lo, at + 1)
+        frozen = {}
+        for (name, code), column in zip(HIT_COLUMNS, self.hits):
+            frozen[name] = memoryview(array(code, [column[k] for k in order]).tobytes()).cast(code)
+        types = [""] * len(self.damage_types)
+        for name, code in self.damage_types.items():
+            types[code] = name.decode("ascii", "replace")
+        return Hits(frozen, by_target, tuple(types))
 
     def finish(self, **about) -> FightStates:
         """The states read, frozen."""
@@ -516,7 +658,8 @@ class _Extractor:
                   for name, column in columns.items()}
         return FightStates(self.locator, self.table,
                            [Track(*track[:3], frozen, *track[3:]) for track in tracks],
-                           frozen, self.frames, range_start_ms=self.range_start_ms,
+                           frozen, self.frames, hits=self._hits(),
+                           range_start_ms=self.range_start_ms,
                            tail_seen=self.tail_seen, lines=self.lines, skipped=self.skipped,
                            **about)
 

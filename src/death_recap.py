@@ -210,6 +210,65 @@ def recap_window_s(value) -> int:
     return max(MIN_WINDOW_S, min(MAX_WINDOW_S, seconds))
 
 
+def recap_rows(events: list, died_ms: int, resolve_unit: Callable[[str], str],
+               resolve_ability: Callable[[str], tuple[str, str]], cast_index=None) -> list[dict]:
+    """A recap's rows from *events* as DeathRecapRecorder.record keeps them,
+    oldest first, each timed from *died_ms*: a pure overheal is no row, and
+    a shield's absorb is folded into the hit it soaked (SHIELD_PAIR_MS). The
+    recorder builds every recap with it, and the Fight replay window its
+    panel of the hits and heals on a player at any moment (issue #446), so
+    the two cannot differ at a death. *cast_index* classes area hits; None
+    classes every hit as single."""
+    rows: List[Optional[dict]] = []
+    # (source, castTrackId) -> (time, index into rows) of shields still
+    # waiting for the hit they absorbed
+    waiting: Dict[tuple, list] = {}
+    for (timestamp_ms, result, hit, overflow, cast_id, ability_id, source_id,
+         health, damage_type, player_source) in events:
+        kind = _KINDS[result]
+        if kind == "heal" and hit == "0":
+            continue  # pure overheal: health did not move (summed by _fill)
+        ability, icon = resolve_ability(ability_id)
+        current, maximum = _health(health)
+        row = {
+            "offset_ms": timestamp_ms - died_ms,
+            "kind": kind,
+            "result": result,
+            "source": resolve_unit(source_id),
+            "ability": ability,
+            "ability_id": ability_id,
+            "icon": icon,
+            "amount": _int(hit),
+            "overflow": _int(overflow),
+            "absorbed": 0,
+            "shields": [],
+            "health": current,
+            "max_health": maximum,
+            "damage_type": damage_type,
+            "area": False,
+            "area_rule": "",
+            "targets_hit": 0,
+        }
+        if kind == "damage" and result != "FALL_DAMAGE":
+            area, rule, targets = area_of(cast_index, source_id, cast_id,
+                                          ability_id, player_source)
+            row["area"], row["area_rule"], row["targets_hit"] = area, rule, targets
+        key = (source_id, cast_id)
+        if kind == "absorbed":
+            waiting.setdefault(key, []).append((timestamp_ms, len(rows)))
+        elif kind == "damage":
+            for shield_ms, index in waiting.pop(key, ()):
+                shield = rows[index]
+                if shield is None or timestamp_ms - shield_ms > SHIELD_PAIR_MS:
+                    continue
+                row["absorbed"] += shield["amount"]
+                if shield["ability"] not in row["shields"]:
+                    row["shields"].append(shield["ability"])
+                rows[index] = None
+        rows.append(row)
+    return [row for row in rows if row is not None]
+
+
 class DeathRecapRecorder:
     """Keeps each player's recent combat events and builds death recaps."""
 
@@ -370,51 +429,5 @@ class DeathRecapRecorder:
         recap["events"] = rows
 
     def _rows(self, events: list, died_ms: int) -> List[dict]:
-        rows: List[Optional[dict]] = []
-        # (source, castTrackId) -> (time, index into rows) of shields still
-        # waiting for the hit they absorbed
-        waiting: Dict[tuple, list] = {}
-        for (timestamp_ms, result, hit, overflow, cast_id, ability_id, source_id,
-             health, damage_type, player_source) in events:
-            kind = _KINDS[result]
-            if kind == "heal" and hit == "0":
-                continue  # pure overheal: health did not move (summed by _fill)
-            ability, icon = self._resolve_ability(ability_id)
-            current, maximum = _health(health)
-            row = {
-                "offset_ms": timestamp_ms - died_ms,
-                "kind": kind,
-                "result": result,
-                "source": self._resolve_unit(source_id),
-                "ability": ability,
-                "ability_id": ability_id,
-                "icon": icon,
-                "amount": _int(hit),
-                "overflow": _int(overflow),
-                "absorbed": 0,
-                "shields": [],
-                "health": current,
-                "max_health": maximum,
-                "damage_type": damage_type,
-                "area": False,
-                "area_rule": "",
-                "targets_hit": 0,
-            }
-            if kind == "damage" and result != "FALL_DAMAGE":
-                area, rule, targets = area_of(self.cast_index, source_id, cast_id,
-                                              ability_id, player_source)
-                row["area"], row["area_rule"], row["targets_hit"] = area, rule, targets
-            key = (source_id, cast_id)
-            if kind == "absorbed":
-                waiting.setdefault(key, []).append((timestamp_ms, len(rows)))
-            elif kind == "damage":
-                for shield_ms, index in waiting.pop(key, ()):
-                    shield = rows[index]
-                    if shield is None or timestamp_ms - shield_ms > SHIELD_PAIR_MS:
-                        continue
-                    row["absorbed"] += shield["amount"]
-                    if shield["ability"] not in row["shields"]:
-                        row["shields"].append(shield["ability"])
-                    rows[index] = None
-            rows.append(row)
-        return [row for row in rows if row is not None]
+        return recap_rows(events, died_ms, self._resolve_unit, self._resolve_ability,
+                          self.cast_index)
