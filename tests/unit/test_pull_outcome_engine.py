@@ -64,6 +64,9 @@ def _later(ts):
     return f"{ts},HEALTH_REGEN,50,2,{_PLAYER}"
 
 
+# A pair whose title is its own, not its members' names joined
+TITLES = {"975": "Hunter-Killers Negatrix and Positrox"}
+
 class TestPullFromTheEngine(unittest.TestCase):
 
     def _run(self, lines, zone_id="1196", zone_name="Kyne's Aegis", bosses=None):
@@ -89,6 +92,7 @@ class TestPullFromTheEngine(unittest.TestCase):
             ("725", "Maw of Lorkhaj", ("60374", "Vashai"), ("60375", "S'kinrai")),
             ("1548", "Ossein Cage", ("125497", "Jynorah"), ("125521", "Skorkhif")),
             ("1344", "Dreadsail Reef", ("107011", "Lylanar"), ("107180", "Turlassil")),
+            ("975", "Halls of Fabrication", ("76597", "Hunter-Killer Negatrix"), ("76664", "Hunter-Killer Positrox")),
         ]
         for zone_id, zone, first, second in pairs:
             for damage in ((1000, 500), (500, 1000), (1000, 1000)):
@@ -102,7 +106,7 @@ class TestPullFromTheEngine(unittest.TestCase):
                             _hit(11000, 1, BOSS_MAX // 2, damage[0]),
                             _hit(12000, 1, BOSS_MAX // 2, damage[1], boss=71),
                             '20000,END_COMBAT'], zone_id, zone, bosses)[0]
-                        self.assertEqual(fight.boss_name, f"{first[1]} and {second[1]}")
+                        self.assertEqual(fight.boss_name, TITLES.get(zone_id, f"{first[1]} and {second[1]}"))
                         main = second if damage[1] > damage[0] or (
                             damage[1] == damage[0] and reverse) else first
                         self.assertEqual(fight.pull["boss"], main[1])
@@ -143,7 +147,8 @@ class TestPullFromTheEngine(unittest.TestCase):
         sight or been left: the log did not show a kill."""
         for zone_id, zone, first, second in (
                 ("1548", "Ossein Cage", ("125497", "Jynorah"), ("125521", "Skorkhif")),
-                ("1344", "Dreadsail Reef", ("107011", "Lylanar"), ("107180", "Turlassil"))):
+                ("1344", "Dreadsail Reef", ("107011", "Lylanar"), ("107180", "Turlassil")),
+                ("975", "Halls of Fabrication", ("76597", "Hunter-Killer Negatrix"), ("76664", "Hunter-Killer Positrox"))):
             with self.subTest(zone=zone):
                 self._one_dead_is_no_kill(zone_id, zone, first, second)
 
@@ -157,7 +162,24 @@ class TestPullFromTheEngine(unittest.TestCase):
             with self.subTest(outcome=outcome):
                 fight = self._run(lines + end + ['20000,END_COMBAT'], zone_id, zone, twins)[0]
                 self.assertEqual((fight.pull["outcome"], fight.pull["boss"]), (outcome, boss))
-                self.assertEqual(fight.boss_name, f"{first[1]} and {second[1]}")
+                self.assertEqual(fight.boss_name, TITLES.get(zone_id, f"{first[1]} and {second[1]}"))
+
+    def test_a_twin_at_0_with_no_death_line_and_the_group_dead_is_a_wipe(self):
+        """Positrox last seen at 0 with no death line, Negatrix up, the group
+        dead (a pull of 2026-01-26 that read as a kill): a wipe, named after
+        Negatrix (issue #462)."""
+        twins = [_enemy(70, "76664", "Hunter-Killer Positrox"),
+                 _enemy(71, "76597", "Hunter-Killer Negatrix")]
+        lines = ['10000,BEGIN_COMBAT', _hit(11000, 1, 0, 3000),
+                 _hit(11500, 1, BOSS_MAX * 3 // 4, 1000, boss=71),
+                 _died(13000, 2, BOSS_MAX * 3 // 4, boss=71),
+                 _died(14000, 3, BOSS_MAX * 3 // 4, boss=71), '20000,END_COMBAT']
+        pull = self._run(lines, "975", "Halls of Fabrication", twins)[0].pull
+        self.assertEqual((pull["outcome"], pull["boss"], pull["twins_died"]),
+                         ("wipe", "Hunter-Killer Negatrix", []))
+        self.assertAlmostEqual(pull["health_left"], 75.0, places=0)
+        pull = self._run(lines, "1196", "Kyne's Aegis", twins)[0].pull
+        self.assertEqual(pull["outcome"], "kill")
 
     def test_a_twin_that_died_before_the_cut_had_died_in_the_pull(self):
         """The log cuts the pull in two as the writer dies, and only the

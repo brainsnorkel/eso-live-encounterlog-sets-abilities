@@ -53,6 +53,29 @@ the twelve players died and the pair was pulled again 36 s later: a wipe
 already, since Turlassil had taken more damage, but the other way round it
 would have read as a kill. The replay of those logs named 109 fights after
 the pair, copies of one log among them, and changed no verdict.
+
+Halls of Fabrication's Hunter-Killer Negatrix and Hunter-Killer Positrox
+(issue #462) are its first bosses: 7 logs of January to September 2026, two
+of them normal. The maintainer's history filed their 7 veteran kills 6 under
+Positrox and 1 under Negatrix, and 3 of the 7 were wipes: Positrox down (two
+with a death line, one at 0 with none), Negatrix at 35 to 78%, and 11 or 12
+of the 12 players dead. A twin left standing as the group wipes goes back to
+full health. With the pair here those three read as wipes; the six kills in
+the logs, four of them veteran, have both twins at 0, and a death line of
+each 35 to 92 s apart in the veteran ones. Neither got up again after its
+death line. The replay of those logs named 18 fights after the pair.
+Their title is their own, Hunter-Killers Negatrix and Positrox: the members' names
+joined are 49 characters, which the fight list cuts to 'Hunter-Killer
+Negatri…' in its default width, as if it were Negatrix alone, and to
+'Hunter-Killer …' at 200% text. The maintainer chose the short form.
+
+Hel Ra Citadel's Yokeda Rok'dun (54388) and Yokeda Kai (57200) are not here,
+on purpose. The game splits the group between the two, and the log sees
+little of the half the writer is not in: of 8 runs in 9 logs, all kills, 5
+saw one Yokeda's death line and last saw the other at 40 to 58% with none.
+As a pair they would read as Left, since a twin last seen up with no death
+line is no kill (pull_outcome, Known twins), and they are titled after the
+writer's Yokeda as before.
 """
 
 from collections.abc import Iterable
@@ -64,10 +87,12 @@ class BossEncounter:
     key: str
     zone_id: str
     members: tuple[tuple[str, str], ...]
+    # A title of the pair's own, where the members' names joined are too long
+    title: str = ""
 
     @property
     def name(self) -> str:
-        return " and ".join(name for _monster_id, name in self.members)
+        return self.title or " and ".join(name for _monster_id, name in self.members)
 
 
 ENCOUNTERS = (
@@ -79,6 +104,9 @@ ENCOUNTERS = (
                   (("125497", "Jynorah"), ("125521", "Skorkhif"))),
     BossEncounter("dreadsail-reef-twins", "1344",
                   (("107011", "Lylanar"), ("107180", "Turlassil"))),
+    BossEncounter("halls-of-fabrication-hunter-killers", "975",
+                  (("76597", "Hunter-Killer Negatrix"), ("76664", "Hunter-Killer Positrox")),
+                  "Hunter-Killers Negatrix and Positrox"),
 )
 
 
