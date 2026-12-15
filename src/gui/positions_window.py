@@ -222,7 +222,8 @@ or at a new speed, plus the wall time since times the speed, so a slow
 frame shows a later moment and never slows the fight. Frames come from a
 precise QTimer every FRAME_MS, about 30 a second (the measures below),
 running only while playing. It pauses by itself at the fight's end
-(END_COMBAT, not the tail after it, and never at a death); Play there, or
+(END_COMBAT, not the tail after it, and never at a death), unless Play on
+into the next fight goes on (below); Play there, or
 in the tail, starts again from the fight's start. A step, a scrub or a
 death pauses at the moment it goes to, as does a link: the reader asked
 for that moment, held still. Selecting a unit, a speed and Show play on,
@@ -306,6 +307,37 @@ carries over at any link: the speed, Show, the trail and the ticks; the
 selected unit is the new fight's first death's. The fight list keeps its
 own selection, as for any link; Show in list brings it along.
 
+Play on into the next fight (#452, step 3), a switch at the top of Fights,
+kept for the app run. Playing, at the fight's end, the window asks for the
+next fight (carry_on_requested) instead of pausing there, and the main
+window opens it at its start with the unit the reader had selected; the
+open, made while _carrying is set, plays once the fight's states are in
+(_play_when_ready), and raises nothing and takes no focus: the reader may
+be in another window while it plays. While it waits, Play reads Pause,
+and Pause, Space, a step or a link end the wait, as do a read that finds
+nothing; with no fight after it, or the switch off, it pauses at the end
+as before. The time between fights is skipped, the next one starting at
+its BEGIN_COMBAT: the lead-in, the run to the next pull, is no fight.
+READ_AHEAD_MS of fight time before the end, the window asks for the next
+fight's lines to be read ahead (read_ahead_wanted): the main window reads
+them on the runner's thread and holds them for that fight's open, one
+fight's states at most, so playback goes on with no 'Reading…' between
+fights. A read ahead never cancels a read the window waits for (the runner
+runs one read at a time), and one still running when the fight opens
+becomes the read waited for.
+
+The instance strip (#452, step 4; gui.instance_strip has the design), a
+thin row under the scrub bar: the fights of the window's fight's instance,
+back to back, each as long as its share of their time, the fight shown
+and the moment marked. A click opens that point of that fight, paused, the
+unit selected kept (instance_moment_requested); in the window's own fight,
+the moment alone. With Play on into the next fight, playback runs along
+it. The main window gives it its fights (set_instance) when it says the
+steps, and none while the window's fight is not listed; the window lets
+them go when hidden. The whole instance as one scrub bar would have held
+every fight's states at once, a trial's thirty at up to 2.2 MB each; the
+strip and the read ahead hold two at most.
+
 It holds no reference to the main window and stores no lambda on a child;
 its timers are its own: the single-shot 0 ms redraw, which draws a burst
 of updates to the fight once, playback's frames, and the picker's
@@ -330,6 +362,7 @@ from PySide6.QtCore import (
     Signal,
 )
 from PySide6.QtGui import (
+    QAction,
     QActionGroup,
     QFontMetrics,
     QGuiApplication,
@@ -369,6 +402,7 @@ from gui import positions_ticks as ticks
 from gui import positions_trails as trails
 from gui.fight_columns import short_dps
 from gui.fight_render import ROLE_NAMES
+from gui.instance_strip import InstanceStrip, StripFight
 from gui.keys import key_text, on_row_activated, sequence
 from gui.name_mask import NO_MASK, NameMask
 from gui.plain_text import plain_tip
@@ -444,6 +478,14 @@ FIGHTS_TIP = f"Replay another fight of the fight list ({key_text(FIGHTS_KEYS)})"
 NO_REPLAY = "no replay"           # after a fight whose lines cannot be looked for
 OTHER_INSTANCES = "Other instances"
 NO_FIGHTS = "No fights in the list"
+# Play on into the next fight (#452, step 3; see the module)
+CARRY_ON_ITEM = "Play on into the next fight"
+CARRY_ON_TIP = ("At the end of a fight, open the next one in the fight list at its start "
+                "and play on")
+# How long before the end of a fight played on into the next one that
+# fight's lines are asked for, in the fight's own time: 3 s of wall time
+# at 5x, where a read takes 0.6 s at most (from a zip)
+READ_AHEAD_MS = 15_000
 # A level of the picker past this many items is split into submenus
 # (_menu_most), named so
 MENU_LEAST = 8
@@ -1392,6 +1434,14 @@ class PositionsWindow(QDialog):
     fight_step_requested = Signal(int)
     fight_choices_wanted = Signal()
     fight_picked = Signal(object)
+    # Play on into the next fight (#452, step 3): the fight after the
+    # window's, opened at its start, played on; and its lines read ahead,
+    # before the end of the fight playing
+    carry_on_requested = Signal()
+    read_ahead_wanted = Signal()
+    # A click on the instance strip (#452, step 4): that fight, so many ms
+    # after its start
+    instance_moment_requested = Signal(object, int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1473,6 +1523,20 @@ class PositionsWindow(QDialog):
         self.fights_button.setMenu(self.fights_menu)
         self._choices: list = []       # the picker's fights, while it is open
         self._choice_menus: list = []  # its instances' submenus
+        # Play on into the next fight (#452, step 3): the switch, kept for
+        # the app run; whether an open is the carry-on's (open), whether to
+        # play once the opened fight's states come, and the locator whose
+        # next fight was last asked to be read ahead
+        self.carry_on_action = QAction(CARRY_ON_ITEM, self)
+        self.carry_on_action.setCheckable(True)
+        self.carry_on_action.setToolTip(CARRY_ON_TIP)
+        self.fights_menu.setToolTipsVisible(True)
+        self._carrying = False
+        self._play_when_ready = False
+        self._ahead_asked = None
+        # The instance strip's fights (#452, step 4), while the window's
+        # fight is listed
+        self._instance: list = []
         for button in (self.previous_fight, self.fights_button, self.next_fight):
             button.setAutoRaise(True)
         self.previous_fight.setEnabled(False)
@@ -1666,7 +1730,15 @@ class PositionsWindow(QDialog):
         playback = QHBoxLayout()
         playback.addWidget(self.play_button, 0, Qt.AlignTop)
         playback.addWidget(self.speed_box, 0, Qt.AlignTop)
-        playback.addWidget(self.scrub, 1)
+        # The instance strip (#452, step 4) under the bar, with no spacing:
+        # the window's least height has 15 px to spare at 200% text
+        self.instance_strip = InstanceStrip()
+        self.instance_strip.picked.connect(self._on_instance_picked)
+        bar = QVBoxLayout()
+        bar.setSpacing(0)
+        bar.addWidget(self.scrub)
+        bar.addWidget(self.instance_strip)
+        playback.addLayout(bar, 1)
         # The fights' pager (#452) at the row's end, as a player's previous
         # and next track: the bar gives way, where the header's line wrapped
         for button in (self.previous_fight, self.fights_button, self.next_fight):
@@ -1759,6 +1831,10 @@ class PositionsWindow(QDialog):
         is reading them until reread_done brings them. A link while
         playing pauses: the window shows the link's moment, held still."""
         self._stop_playing()
+        # Played on into from the fight before (#452): played once its
+        # states are in (set below: dropping the states stops playback, and
+        # the wait with it), and the window left where the reader has it
+        carried = self._carrying
         self._dark = bool(dark)
         self._given = names or NO_MASK
         self._entry = entry
@@ -1773,7 +1849,12 @@ class PositionsWindow(QDialog):
         self._selected = str(unit_key) if unit_key else None
         self.replayed_label.setVisible(False)
         self.set_listed(listed)
+        self._play_when_ready = carried
         self._draw()
+        if carried and self.isVisible():
+            # No raise, no focus: the reader may be in another window
+            self._play_if_ready()
+            return
         was_up = self.isVisible()
         self.show()
         bring_into_reach(self, was_up)
@@ -1781,6 +1862,7 @@ class PositionsWindow(QDialog):
         self.activateWindow()
         self._first_split()
         self.table.setFocus()
+        self._play_if_ready()
 
     def reread_done(self, event) -> None:
         """A read the main window ran (fight_reread.RereadEvent): taken
@@ -1796,6 +1878,8 @@ class PositionsWindow(QDialog):
         if event.kind == "cancelled":
             return
         self._wanted = locator
+        # New states stop playback (_take_states), and with it the wait
+        play = self._play_when_ready
         if event.kind == "loaded" and event.states is not None:
             self._take_states(event.states)
         elif event.kind == "missing":
@@ -1804,6 +1888,8 @@ class PositionsWindow(QDialog):
             self._drop_states(_with_reason(FAILED, event.error))
         self._bind()
         self._draw()
+        self._play_when_ready = play and self._states is not None
+        self._play_if_ready()
 
     def refresh(self, dark: bool, names=None) -> None:
         """Draw again for a theme switch, a flip of Hide names (*names*,
@@ -1874,6 +1960,9 @@ class PositionsWindow(QDialog):
         replayed), ...])."""
         self._clear_choices()
         menu = self.fights_menu
+        # The switch first, the window's own: clear() leaves it be
+        menu.addAction(self.carry_on_action)
+        menu.addSeparator()
         most = self._menu_most()
         here = next((group for group in groups
                      if any(fight is self._entry for fight, _line, _known in group[1])), None)
@@ -1972,6 +2061,59 @@ class PositionsWindow(QDialog):
         fight = self._choices[index]
         if fight is not self._entry:
             self.fight_picked.emit(fight)
+
+    def set_instance(self, fights) -> None:
+        """The instance strip's fights (#452, step 4): the fights of the
+        window's fight's instance in the list's order, each (the fight, its
+        line, its length in ms, whether it has a replay, whether it is a
+        boss fight); [] when the window's fight is not listed. The main
+        window says, as it says the steps."""
+        self._instance = [fight for fight, *_rest in fights]
+        current = next((index for index, fight in enumerate(self._instance)
+                        if fight is self._entry), -1)
+        self.instance_strip.set_fights(
+            [StripFight(str(line), int(duration), bool(known), bool(boss))
+             for _fight, line, duration, known, boss in fights], current)
+        self._fill_strip(self._span())
+
+    def _fill_strip(self, span) -> None:
+        """The moment's place in the fight on the instance strip: 0 in the
+        lead-in, 1 in the tail."""
+        if span is None or span[2] <= span[1]:
+            self.instance_strip.set_moment(None)
+        else:
+            self.instance_strip.set_moment((self._t - span[1]) / (span[2] - span[1]))
+
+    def _on_instance_picked(self, index: int, share: float) -> None:
+        """A click on the instance strip: that point of that fight, paused,
+        as a click on the scrub bar is; in the window's own fight, the
+        moment alone."""
+        if not 0 <= index < len(self._instance):
+            return
+        fight = self._instance[index]
+        locator = getattr(fight, "locator", None)
+        if locator is None:
+            return
+        offset = round(share * max(0, locator.end_ms - locator.start_ms))
+        if fight is self._entry:
+            self._go_to(locator.start_ms + offset)
+        else:
+            self.instance_moment_requested.emit(fight, offset)
+
+    def _carry_on(self) -> None:
+        """At the end of a fight played with Play on into the next fight
+        (#452): the next fight asked for, which the main window opens at
+        its start (open, with _carrying set, plays it once its states are
+        in); paused at the end when none came."""
+        entry = self._entry
+        self._stop_playing()
+        self._carrying = True
+        try:
+            self.carry_on_requested.emit()
+        finally:
+            self._carrying = False
+        if self._entry is entry:
+            self._draw()
 
     def _previous_fight(self) -> None:
         if self.previous_fight.isEnabled():
@@ -2253,9 +2395,20 @@ class PositionsWindow(QDialog):
         self._draw()
 
     def toggle_play(self) -> None:
+        """Play or pause; while the window waits for the states of a fight
+        played on into (#452), a pause, which ends the wait."""
         if self._playing:
             self.pause()
+        elif self._play_when_ready:
+            self._play_when_ready = False
+            self._fill_play_button()
         else:
+            self.play()
+
+    def _play_if_ready(self) -> None:
+        """Play the fight played on into once its states are in (#452)."""
+        if self._play_when_ready and self._states is not None:
+            self._play_when_ready = False
             self.play()
 
     def set_speed(self, speed: int) -> None:
@@ -2289,8 +2442,10 @@ class PositionsWindow(QDialog):
         return t0 + round((now - wall0) * self._speed)
 
     def _stop_playing(self) -> None:
-        """Playback off, the timer stopped; nothing redrawn."""
+        """Playback off, the timer stopped, and no wait to play a fight
+        played on into (#452); nothing redrawn."""
         self._play_timer.stop()
+        self._play_when_ready = False
         if self._playing:
             self._playing = False
             self._fill_play_button()
@@ -2307,9 +2462,18 @@ class PositionsWindow(QDialog):
             return False
         now = self._wall_ms()
         t = self._moment_at(now)
+        carry_on = self.carry_on_action.isChecked() and self.next_fight.isEnabled()
+        if (carry_on and t >= span[2] - READ_AHEAD_MS
+                and self._ahead_asked is not self._states.locator):
+            # Once a fight: the next fight's lines read while this one ends
+            self._ahead_asked = self._states.locator
+            self.read_ahead_wanted.emit()
         if t >= span[2]:
             self._t = span[2]
-            self.pause()
+            if carry_on:
+                self._carry_on()
+            else:
+                self.pause()
             return True
         self._t = t
         describe = now - self._described_at >= DESCRIBE_MS
@@ -2319,7 +2483,9 @@ class PositionsWindow(QDialog):
         return describe
 
     def _fill_play_button(self) -> None:
-        playing = self._playing
+        # Pause while the window waits to play a fight played on into
+        # (#452): it ends the wait
+        playing = self._playing or self._play_when_ready
         button = self.play_button
         name = "Pause" if playing else "Play"
         if button.accessibleName() != name:
@@ -2445,6 +2611,7 @@ class PositionsWindow(QDialog):
                 self._fill_bosses(describe=False)
             if span is not None:
                 self.scrub.move_to(self._t)
+            self._fill_strip(span)
             return
         self.fight_label.setText(header_line(entry, self._t - start if span is not None else None))
         title = str(getattr(entry, "boss_name", "") or getattr(entry, "zone_name", "") or "")
@@ -2487,6 +2654,7 @@ class PositionsWindow(QDialog):
                 for bar, value in scrolled:
                     bar.setValue(value)
         self._fill_scrub(span)
+        self._fill_strip(span)
         self._fill_buttons()
         self._fill_play_button()
 
@@ -2994,6 +3162,7 @@ class PositionsWindow(QDialog):
         self.model.set_units([])
         self.boss_bars.set_bosses([])
         self._clear_choices()
+        self.set_instance([])
 
 
 def _spans(count: int, most: int) -> list:

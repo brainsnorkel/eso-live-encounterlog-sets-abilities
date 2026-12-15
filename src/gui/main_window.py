@@ -973,6 +973,11 @@ class MainWindow(QMainWindow):
         self._reread_bridge.event.connect(self._on_reread_event)
         self._reread_pending = None
         self._reread_closed = False
+        # A read ahead for the positions window (#452): the next fight's
+        # locator while its lines are read or held, and its states once in
+        # (one fight's at most); see _read_ahead
+        self._ahead_locator = None
+        self._ahead_states = None
 
     def _reread_notify(self):
         """The runner's notify: called on 'fight-reread', it emits on the
@@ -1004,6 +1009,13 @@ class MainWindow(QMainWindow):
         is the one waited for now. Locators are matched by identity, as the
         window takes its answers: a Settings replay's equal copy is read
         once more rather than left waiting for an answer it would drop."""
+        if event.locator is self._ahead_locator:
+            # A read ahead (#452): held for the next fight's open, not the
+            # window's, which waits for no such read
+            self._ahead_states = event.states if event.kind == "loaded" else None
+            if self._ahead_states is None:
+                self._ahead_locator = None
+            return
         if event.kind != "cancelled" and event.locator is self._reread_pending:
             self._reread_pending = None
         window = self._positions_window
@@ -2932,10 +2944,14 @@ class MainWindow(QMainWindow):
         # goes: the replay's end does not take it back (_rebind_windows)
         self._replay_keys.pop("_positions_window", None)
         locator = entry.locator
-        if not window.has_states_for(locator) and locator is not self._reread_pending:
+        ahead = self._take_ahead(locator)
+        if (ahead is None and not window.has_states_for(locator)
+                and locator is not self._reread_pending):
             self._request_reread(entry)
         window.open(entry, int(t_ms), None if unit_key is None else str(unit_key), self._dark,
                     self._names_for(entry), listed=self.history_list.row_of(entry) is not None)
+        if ahead is not None:
+            window.reread_done(fight_reread.RereadEvent("loaded", locator, ahead))
         self._update_positions_steps()
         # The window may have let go of an earlier review's last fight
         self._prune_past_reviews()
@@ -2969,6 +2985,9 @@ class MainWindow(QMainWindow):
             window.fight_step_requested.connect(self._step_positions_fight)
             window.fight_choices_wanted.connect(self._offer_positions_fights)
             window.fight_picked.connect(self._replay_fight)
+            window.carry_on_requested.connect(self._carry_on_positions)
+            window.read_ahead_wanted.connect(self._read_ahead)
+            window.instance_moment_requested.connect(self._instance_moment)
             self._positions_window = window
         return self._positions_window
 
@@ -3135,6 +3154,12 @@ class MainWindow(QMainWindow):
             return
         before, after = self._positions_neighbours(window.entry)
         window.set_steps(before is not None, after is not None)
+        window.set_instance([
+            (entry, summary_line(entry, death_cue=True, issue_cue=True, zone=False),
+             int(float(getattr(entry, "duration_s", 0) or 0) * 1000), positions_known(entry),
+             # A boss fight as the fight pane tells one (fight_render)
+             float(getattr(entry, "group_boss_dps", 0) or 0) > 0)
+            for entry in self.history_list.block_of(window.entry)])
 
     @Slot(int)
     def _step_positions_fight(self, direction):
@@ -3163,6 +3188,62 @@ class MainWindow(QMainWindow):
                       positions_known(entry))
                      for entry in fights])
             for title, fights in self.history_list.fight_groups()])
+
+    @Slot()
+    def _carry_on_positions(self):
+        """Play on into the next fight (#452, step 3): the fight after the
+        positions window's, opened at its start with the unit the reader
+        had selected, which the window plays on once its states are in.
+        Nothing at the list's end."""
+        window = self._positions_window
+        if window is None or window.entry is None:
+            return
+        _before, after = self._positions_neighbours(window.entry)
+        if after is not None:
+            self.show_moment(after, after.locator.start_ms, window.selected())
+
+    @Slot(object, int)
+    def _instance_moment(self, entry, offset_ms):
+        """A click on the positions window's instance strip (#452, step 4):
+        that fight, *offset_ms* after its start, the unit the reader had
+        selected kept."""
+        window = self._positions_window
+        if window is not None and positions_known(entry):
+            self.show_moment(entry, entry.locator.start_ms + int(offset_ms), window.selected())
+
+    @Slot()
+    def _read_ahead(self):
+        """The positions window plays on into the next fight soon (#452):
+        that fight's lines read now, on the runner's thread, and held for
+        its open (_take_ahead), so playback goes on with no wait. Never
+        over a read the window waits for, which the runner would cancel."""
+        window = self._positions_window
+        if window is None or window.entry is None or self._reread_pending is not None:
+            return
+        _before, after = self._positions_neighbours(window.entry)
+        if after is None or window.has_states_for(after.locator):
+            return
+        if after.locator is self._ahead_locator or self._reread_closed:
+            return
+        self._ahead_locator, self._ahead_states = after.locator, None
+        try:
+            self._reread.request(after.locator, self._reread_places(after), self._reread_notify())
+        except RuntimeError:
+            self._ahead_locator = None  # the runner is closed
+
+    def _take_ahead(self, locator):
+        """The states read ahead for *locator*, handed over once (#452);
+        None when there are none. A read ahead still running for it
+        becomes the read the window waits for; one for another fight is
+        let go."""
+        if self._ahead_locator is not locator:
+            self._ahead_locator = self._ahead_states = None
+            return None
+        states = self._ahead_states
+        self._ahead_locator = self._ahead_states = None
+        if states is None:
+            self._reread_pending = locator  # its answer goes to the window
+        return states
 
     # ---- jumps between the views of a fight (issue #214) ----
 
