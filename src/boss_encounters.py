@@ -39,6 +39,20 @@ kills, each twin last seen at 0. They are not their trial's last boss.
 A twin of theirs that died out of the log's sight, last seen above 2% with
 no death line, leaves the pull ``Left`` or ``Lost sight`` on purpose: the log
 did not show that kill, and a group that walked away looks the same.
+
+Dreadsail Reef's Lylanar and Turlassil (issue #462) are its first bosses, not
+its last, and one encounter: 134 fights in 27 logs of January to November
+2026, one of them normal, with the same two ids at both difficulties. The
+maintainer's history had 107 of their fights, 56 filed under Lylanar and 51
+under Turlassil, and their 19 veteran kills 13 and 6. Each of the 20 kills
+has one death line per twin, 3.4 to 22.7 s apart, both last seen at 0.
+Neither got up again after a death line. Part way through 63 of the fights
+one of them heals to 65%, once, and in the normal kill it did so from 0 with
+no death line before it. In one pull Lylanar died with Turlassil at 3.6%,
+the twelve players died and the pair was pulled again 36 s later: a wipe
+already, since Turlassil had taken more damage, but the other way round it
+would have read as a kill. The replay of those logs named 109 fights after
+the pair, copies of one log among them, and changed no verdict.
 """
 
 from collections.abc import Iterable
@@ -63,6 +77,8 @@ ENCOUNTERS = (
                   (("60374", "Vashai"), ("60375", "S'kinrai"))),
     BossEncounter("ossein-cage-twins", "1548",
                   (("125497", "Jynorah"), ("125521", "Skorkhif"))),
+    BossEncounter("dreadsail-reef-twins", "1344",
+                  (("107011", "Lylanar"), ("107180", "Turlassil"))),
 )
 
 

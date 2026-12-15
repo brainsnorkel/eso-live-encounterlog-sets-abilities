@@ -182,7 +182,8 @@ class TestComparison(unittest.TestCase):
         for offset, zone, members, title in (
                 (0, "1478", ("Count Ryelaz", "Zilyesset"), "Count Ryelaz and Zilyesset"),
                 (1000, "725", ("Vashai", "S'Kinrai"), "Vashai and S'kinrai"),
-                (2000, "1548", ("Jynorah", "Skorkhif"), "Jynorah and Skorkhif")):
+                (2000, "1548", ("Jynorah", "Skorkhif"), "Jynorah and Skorkhif"),
+                (3000, "1344", ("Lylanar", "Turlassil"), "Lylanar and Turlassil")):
             with self.subTest(zone=zone):
                 first = _twin_entry(offset + 100, members[0], zone, boss_dps=400_000)
                 second = _twin_entry(offset + 200, members[1], zone, boss_dps=500_000)
@@ -285,7 +286,7 @@ class TestComparison(unittest.TestCase):
     def test_an_older_line_read_again_is_written_once_more_only_in_a_listed_zone(self):
         for zone, boss, encounter_id, written in (
                 ("1478", "Zilyesset", "lucent-citadel-twins", True),
-                ("1478", "Zilyesset", "", True), ("1344", "Lylanar", "", False)):
+                ("1478", "Zilyesset", "", True), ("1196", "Captain Vrol", "", False)):
             with self.subTest(zone=zone, boss=boss, encounter_id=encounter_id):
                 index = fi.FightIndex(self.index.path.with_name(f"{boss}-{encounter_id}.jsonl"))
                 entry = _twin_entry(100, boss, zone)
@@ -295,15 +296,15 @@ class TestComparison(unittest.TestCase):
                 self.assertFalse(index.add(fi.fight_line(entry)))
 
     def test_a_pair_listed_later_finds_the_kills_stored_before(self):
-        for start, boss in ((100, "Lylanar"), (200, "Turlassil")):
-            entry = _twin_entry(start, boss, "1344")
+        for start, boss in ((100, "Left Twin"), (200, "Right Twin")):
+            entry = _twin_entry(start, boss, "9999")
             entry.pull["encounter_id"] = ""
             self._add(entry)
         pair = boss_encounters.BossEncounter(
-            "dreadsail-reef-twins", "1344", (("107011", "Lylanar"), ("107180", "Turlassil")))
+            "later-twins", "9999", (("1", "Left Twin"), ("2", "Right Twin")))
         with mock.patch.object(boss_encounters, "ENCOUNTERS", (*boss_encounters.ENCOUNTERS, pair)):
             self.index.load()
-            current = _twin_entry(300, "Lylanar", "1344")
+            current = _twin_entry(300, "Left Twin", "9999")
             current.pull["encounter_id"] = pair.key
             self.assertEqual([line["start_s"] for line in fi.earlier_kills(self.index, current)],
                              [100, 200])

@@ -88,6 +88,7 @@ class TestPullFromTheEngine(unittest.TestCase):
             ("1478", "Lucent Citadel", ("121166", "Count Ryelaz"), ("121469", "Zilyesset")),
             ("725", "Maw of Lorkhaj", ("60374", "Vashai"), ("60375", "S'kinrai")),
             ("1548", "Ossein Cage", ("125497", "Jynorah"), ("125521", "Skorkhif")),
+            ("1344", "Dreadsail Reef", ("107011", "Lylanar"), ("107180", "Turlassil")),
         ]
         for zone_id, zone, first, second in pairs:
             for damage in ((1000, 500), (500, 1000), (1000, 1000)):
@@ -136,20 +137,27 @@ class TestPullFromTheEngine(unittest.TestCase):
                 self.assertAlmostEqual(fight.pull["health_left"], left, places=1)
                 self.assertEqual(fight.boss_name, "Count Ryelaz and Zilyesset")
 
-    def test_one_of_ossein_cages_twins_dead_is_no_kill(self):
-        """Jynorah takes the more damage and dies, and the group with it; or
-        Skorkhif, last seen at 20% with no death line, may have died out of
+    def test_one_dead_of_twins_that_die_once_is_no_kill(self):
+        """The first takes the more damage and dies, and the group with it; or
+        the second, last seen at 20% with no death line, may have died out of
         sight or been left: the log did not show a kill."""
-        twins = [_enemy(70, "125497", "Jynorah"), _enemy(71, "125521", "Skorkhif")]
+        for zone_id, zone, first, second in (
+                ("1548", "Ossein Cage", ("125497", "Jynorah"), ("125521", "Skorkhif")),
+                ("1344", "Dreadsail Reef", ("107011", "Lylanar"), ("107180", "Turlassil"))):
+            with self.subTest(zone=zone):
+                self._one_dead_is_no_kill(zone_id, zone, first, second)
+
+    def _one_dead_is_no_kill(self, zone_id, zone, first, second):
+        twins = [_enemy(70, *first), _enemy(71, *second)]
         lines = ['10000,BEGIN_COMBAT', _hit(11000, 1, BOSS_MAX // 2, 2000),
                  _hit(11500, 1, BOSS_MAX // 5, 1000, boss=71), _boss_died(12000)]
-        for end, outcome, boss in (([_died(13000, 2, 0), _died(14000, 3, 0)], "wipe", "Skorkhif"),
-                                   ([], "left", "Skorkhif"),
-                                   ([_boss_died(14000, boss=71)], "kill", "Jynorah")):
+        for end, outcome, boss in (([_died(13000, 2, 0), _died(14000, 3, 0)], "wipe", second[1]),
+                                   ([], "left", second[1]),
+                                   ([_boss_died(14000, boss=71)], "kill", first[1])):
             with self.subTest(outcome=outcome):
-                fight = self._run(lines + end + ['20000,END_COMBAT'], "1548", "Ossein Cage", twins)[0]
+                fight = self._run(lines + end + ['20000,END_COMBAT'], zone_id, zone, twins)[0]
                 self.assertEqual((fight.pull["outcome"], fight.pull["boss"]), (outcome, boss))
-                self.assertEqual(fight.boss_name, "Jynorah and Skorkhif")
+                self.assertEqual(fight.boss_name, f"{first[1]} and {second[1]}")
 
     def test_a_twin_that_died_before_the_cut_had_died_in_the_pull(self):
         """The log cuts the pull in two as the writer dies, and only the
