@@ -13,7 +13,13 @@ picture: twelve tangle on a short fight and make a hairball over a whole
 one. So the trail is the selected unit's by default, last 10 s, on when
 the window opens (a Deaths link selects the player who died, and the line
 answers where they came from); Every player adds a thinner one for each
-numbered player. Over 121 boss fights of nine trials a 10 s trail left the
+numbered player. One side alone (#465): Friendly trails only is Every
+player's with no enemy's, Enemy trails only every boss's and add's on the
+picture with no friend's. Only is meant: a unit of the other side has no
+trail though it is selected or ticked, and keeps its name and its tick's
+colour. A boss's trail is as wide as the selected unit's and an add's as thin
+as Every player's, both in the muted ink, so a pull's adds do not hide the
+boss's way. Over 121 boss fights of nine trials a 10 s trail left the
 marker's footprint (radius, ring and selection gap at the fitted scale) in
 about 85% of player-seconds, 60 to 99% by fight, and a 30 s one in about
 95%; 5 s drew next to nothing at four of five moments tried, so the
@@ -80,7 +86,11 @@ player's whole fight; at 200% text and device pixel ratio 2, 6.8 (11.4),
 Aegis) there 5.2 (8.2), 5.6 (9.5), 10.1 (23.2) and 16.0 (37.7). So the
 default costs under a millisecond, and only every player's whole fight at
 200% on a ratio-2 screen passes playback's FRAME_MS of 33 in its slowest
-frames, where a frame late only skips (positions_window). A FollowView is
+frames, where a frame late only skips (positions_window). One side alone
+(#465), on a 498 s Lord Falgravn pull with up to 15 adds drawn, at 200% text
+and ratio 2 on a busy machine: every enemy's 10 s 12.0 (18.3) and whole fight
+13.5 (20.7), every player's 13.7 (18.0) and 33.1 (65.1), and Friendly trails
+only as every player's. A FollowView is
 built in 12 to 32 ms when a fight's states come.
 
 The view that follows (#241). Over the same 121 fights the box fitted to
@@ -118,6 +128,7 @@ TRAIL_LENGTHS = (TRAIL_OFF, 10_000, 30_000, TRAIL_WHOLE)
 TRAIL_DEFAULT = 10_000
 # Whose trails
 WHOSE_SELECTED, WHOSE_EVERY = "selected", "every"
+WHOSE_FRIENDLY, WHOSE_ENEMIES = "friendly", "enemies"   # one side alone (#465)
 
 # A segment's look; BREAK: no segment into this point (a run starts there)
 BREAK, SOLID, DASHED, DOTTED = -1, 0, 1, 2

@@ -124,11 +124,14 @@ DEFAULTS = {
     },
     # The positions window's ticked units (gui.positions_ticks, issue #302):
     # the names of the players and of the bosses and adds the reader
-    # follows, each in the order ticked, saved at every tick. And whether its
-    # Show menu's Map is on (gui.positions_map, issue #417)
+    # follows, each in the order ticked, saved at every tick. Whether its
+    # Show menu's Map is on (gui.positions_map, issue #417). And the size of
+    # the players' icons on its picture, a percentage, one of
+    # gui.positions_canvas.ICON_SIZES (issue #465)
     "positions": {
         "ticked": {"players": [], "enemies": []},
         "map_outline": True,
+        "icon_size": 100,
     },
 }
 

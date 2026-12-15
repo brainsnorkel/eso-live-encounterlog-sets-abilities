@@ -160,7 +160,10 @@ class FightLocator(NamedTuple):
     the file the engine read, a hint for a log of several sessions;
     *begin_offset* is None for combat that had no BEGIN_COMBAT line (a
     session that opens mid-fight). *start_ms* and *end_ms* are the
-    BEGIN_COMBAT and END_COMBAT lines' times, ms since BEGIN_LOG.
+    BEGIN_COMBAT and END_COMBAT lines' times, ms since BEGIN_LOG. For a
+    fight still in combat as the log stopped (issue #460), *end_offset* and
+    *end_ms* are those of its END_LOG line, or of the last line of a log
+    cut short.
     """
     session_stamp: str
     session_epoch_ms: int | None

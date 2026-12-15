@@ -762,6 +762,10 @@ class CombatEncounter:
         # its END_COMBAT line's offset in the file read
         self.located: Optional[fight_locator.FightStart] = None
         self.end_offset: Optional[int] = None
+        # The log stopped before an END_COMBAT came: the fight ended at the
+        # log's last line, and how it went on is not known (issue #460,
+        # ESOLogAnalyzer._close_open_fight)
+        self.log_stopped = False
 
         # Taunts: per player the abilities they taunted with (ability id ->
         # times); the debuff's spans are the Taunt rule's (effect_rules)
@@ -1473,6 +1477,11 @@ class ESOLogAnalyzer(ListenerMixin):
         # time, map); and the zone's units whose id was handed to a new
         # unit, (record, when), for the fights' unit tables
         self.line_offset: Optional[int] = None
+        # The last line processed and its offset, whose time ends a fight
+        # still open as a replay runs out of lines (finish), or as a new
+        # session begins with no END_LOG before it (_close_crashed_fight)
+        self._last_line: ESOLogEntry | None = None
+        self._last_line_offset: int | None = None
         self.session_offset: Optional[int] = None
         self.session_epoch_ms: Optional[int] = None
         self._zone_offset: Optional[int] = None
@@ -1564,7 +1573,12 @@ class ESOLogAnalyzer(ListenerMixin):
         # Skip None entries (failed to parse)
         if entry is None:
             return
-            
+        # A new session with the last one's fight still open: the game
+        # stopped without its END_LOG (issue #476)
+        if self._fighting and entry.event_type == "BEGIN_LOG":
+            self._close_crashed_fight()
+        self._last_line, self._last_line_offset = entry, self.line_offset
+
         # The group fighting on the enemies of the fight that ended: once it
         # has stopped, that fight's entry takes their hits (waiting_hits).
         # The line's own time, which the parser does not give every event
@@ -2636,8 +2650,74 @@ class ESOLogAnalyzer(ListenerMixin):
 
     def finish(self):
         """The log has ended (a replay reached its last line): a fight the
-        group was still fighting on takes their hits (waiting_hits)."""
+        group was still fighting on takes their hits (waiting_hits), and
+        one still in combat is listed as it stood at that line
+        (_close_open_fight). Only a replay knows its last line is the last:
+        the live tail never calls this, as the end of the file there means
+        only that the game has not written the next lines yet."""
         self._settle_fought_on()
+        if self._last_line is not None:
+            self._close_open_fight(casts.line_time(self._last_line.original_line))
+
+    def _close_crashed_fight(self):
+        """A BEGIN_LOG has come with the last session's fight still in
+        combat and no END_LOG: the game stopped without writing one, as in
+        a crash, and the new session follows in the same log. The fight is
+        listed as it stood at the last session's last line, as at END_LOG
+        (_close_open_fight), before the new session's line resets times,
+        units and offsets; at the new line's time it would end in another
+        session's clock. A split log holds one session, so a replay of the
+        crashed session's split lists it the same way, at its last line
+        (finish).
+
+        No log of the maintainer has one: the 253 sessions of the 17 raw
+        logs of September 2025 to December 2026 each end in END_LOG. So it
+        is not known whether a crash leaves its last line whole. One cut
+        short would have the new BEGIN_LOG written onto it, and the parser
+        would not see that line as a BEGIN_LOG: the fight is lost then, as
+        before, and so is the new session's start.
+
+        Live, this runs when the game next writes to the log, which may be
+        days later; attached after that, the app replays only the newest
+        session, so the fight is listed live only by a review of the log."""
+        last = self._last_line
+        if last is None:
+            return
+        offset, self.line_offset = self.line_offset, self._last_line_offset
+        try:
+            self._close_open_fight(casts.line_time(last.original_line))
+        finally:
+            self.line_offset = offset
+
+    def _close_open_fight(self, timestamp_ms: int):
+        """The log stopped at *timestamp_ms* with the fight that began
+        still in combat: END_LOG came, a replay's last line, or the last
+        line before a new session's BEGIN_LOG (_close_crashed_fight), and
+        no END_COMBAT will. The fight is listed as it stood then, by the code
+        that lists any other (_end_fight); its pull says the log stopped
+        (pull_outcome, Logging stopped). Until issue #460 only END_COMBAT
+        listed a fight, so this one was lost without a word.
+
+        Over the maintainer's 438 split logs of January to December 2026,
+        11,101 combats have both lines and 15 never end, each the last of
+        its log, with no zone change in it. Three stop at END_LOG: 736 s
+        and 256 s in Opulent Ordeal, the second its log's only fight, and
+        23 s in the Night Market, each among adds with no boss hit yet, so
+        with no pull. The other 12 logs have no END_LOG and are copies, cut
+        short, of longer splits of the same session (issue #85); 7 of them
+        stop in a pull. Two of the 12 stop in the second part of a fight
+        the game cut in two, whose entry is brought up to date.
+
+        A fight is open from its BEGIN_COMBAT until it is finalized. Combat
+        events and casts between fights set in_combat too, so that flag
+        alone would list a fight that ended a second time, or the group
+        buffing up before a pull. For the same reason a fight already under
+        way as logging began, with no BEGIN_COMBAT, is not listed here: it
+        is at its END_COMBAT, and lost if the log stops before that."""
+        enc = self.current_encounter
+        if not self._fighting or enc is None or enc.finalized or enc.located is None:
+            return
+        self._end_fight(timestamp_ms, log_stopped=True)
 
     def _note_enemy_hit(self, entry: ESOLogEntry):
         """Remember when the group last hit each living enemy, which tells a
@@ -2762,13 +2842,17 @@ class ESOLogAnalyzer(ListenerMixin):
         self._notify('on_fight_updated', entry)
 
     def _handle_end_combat_event(self, entry: ESOLogEntry):
-        """Handle END_COMBAT events to start grace period for combat tracking."""
+        """Handle END_COMBAT events: the fight is over."""
         # END_COMBAT format: timestamp,END_COMBAT (no additional data)
-        
-        
+        self._end_fight(entry.timestamp)
+
+    def _end_fight(self, timestamp_ms: int, log_stopped: bool = False):
+        """End the fight in hand at *timestamp_ms*, finalize its encounter
+        and list it: at END_COMBAT, or, *log_stopped*, where the log stopped
+        with the fight still in combat (_close_open_fight)."""
         # The opener's pending millisecond settles into the fight before it
         # is built, and a new memory starts (fight_opener)
-        self.opener.end_combat(entry.timestamp)
+        self.opener.end_combat(timestamp_ms)
         # A meeting from here on is the next fight's, as for the opener
         # (see _note_enemy_met)
         self._enemy_met_at = None
@@ -2779,7 +2863,7 @@ class ESOLogAnalyzer(ListenerMixin):
         enemies = self.current_encounter.enemies if self.current_encounter else {}
         self._engaged_at_end = {
             unit_id: enemies.get(unit_id) for unit_id, hit in self._enemy_last_hit.items()
-            if entry.timestamp - hit <= ENGAGED_ENEMY_MS}
+            if timestamp_ms - hit <= ENGAGED_ENEMY_MS}
 
         # Immediately finalize encounter if there are any players
         # A player at 0 health from here on is no death to wait for (issue
@@ -2790,13 +2874,14 @@ class ESOLogAnalyzer(ListenerMixin):
             # fight (issue #221); one still waiting can yet die in the
             # late-death grace (_count_zero_death)
             if self._waiting:
-                self._settle_zero_health(entry.timestamp)
-            self.current_encounter.end_time = entry.timestamp
+                self._settle_zero_health(timestamp_ms)
+            self.current_encounter.log_stopped = log_stopped
+            self.current_encounter.end_time = timestamp_ms
             self.current_encounter.end_offset = self.line_offset  # fight_locator
-            self.current_encounter.combat_ended_at = entry.timestamp
+            self.current_encounter.combat_ended_at = timestamp_ms
             self.current_encounter.in_combat = False
             # Who was still dead as the fight ended (pull_outcome)
-            self.current_encounter.time_dead.end(entry.timestamp)
+            self.current_encounter.time_dead.end(timestamp_ms)
             # Immediately display summary and finalize encounter
             self.current_encounter.finalized = True
             if self.current_encounter.located is None:
@@ -3023,13 +3108,15 @@ class ESOLogAnalyzer(ListenerMixin):
         at the next session's BEGIN_LOG, or when the app closed. A wait
         still under the hold at END_LOG is not counted: every 0 a player
         survived lasted under the hold (#221), so it cannot be told from a
-        blip, and the next BEGIN_LOG clears it."""
+        blip, and the next BEGIN_LOG clears it. A fight still in combat is
+        listed as it stood (issue #460, _close_open_fight)."""
         # A player who waited at 0 health long enough died (issue #221)
         if self._waiting and self.current_encounter:
             self._settle_zero_health(entry.timestamp)
         # The group fighting on stops with the log, as at BEGIN_LOG
         # (waiting_hits)
         self._settle_fought_on()
+        self._close_open_fight(entry.timestamp)
 
     def _handle_begin_cast(self, entry: ESOLogEntry):
         """Handle BEGIN_CAST events."""
@@ -5295,7 +5382,8 @@ class ESOLogAnalyzer(ListenerMixin):
             start_s=self.get_absolute_timestamp(enc.start_time),
             end_s=self.get_absolute_timestamp(enc.end_time),
             zone=f"{self.current_zone_id}|{entry.difficulty}", encounter=encounter,
-            left=pull_outcome.units_left(seen, enc.end_time) | late)
+            left=pull_outcome.units_left(seen, enc.end_time) | late,
+            log_stopped=enc.log_stopped)
         if pull_outcome.continues(self._last_pull, pull):
             pull_outcome.carry_on(self._last_pull, pull)
         return pull
