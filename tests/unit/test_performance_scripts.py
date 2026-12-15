@@ -177,3 +177,22 @@ class TestLongRunBesideTheGame:
         assert rows and int(rows[-1][2].replace(",", "")) >= 2  # fights listed
         assert float(rows[-1][10]) > 0  # processor seconds a minute
         assert any(float(row[12].replace(",", "")) > 0 for row in rows)  # the window's ms a fight
+
+    def test_rate_0_feeds_nothing_and_the_window_idles(self):
+        code, said = _said(long_run.main, [str(GOLDEN), "--minutes", "0.05", "--rate", "0", "--every", "1"])
+        assert code == 0
+        rows = [line.split() for line in said.splitlines()[1:] if line.strip()[:1].isdigit()]
+        assert rows
+        assert all(float(row[1].replace(",", "")) == 0 for row in rows)  # MB fed
+        assert all(int(row[2].replace(",", "")) == 0 for row in rows)  # fights listed
+
+    def test_profile_is_written_from_the_fight_count_given(self, tmp_path):
+        import pstats
+        out = tmp_path / "run.prof"
+        code, said = _said(long_run.main, [str(GOLDEN), "--minutes", "0.1", "--rate", "20", "--every", "2",
+                                           "--profile", str(out), "--profile-from", "1"])
+        assert code == 0
+        assert "profiling from" in said
+        assert int(said.split("profiling from", 1)[1].split()[0]) >= 1
+        names = {name for _file, _line, name in pstats.Stats(str(out)).stats}
+        assert "sample" in names  # the window's thread, not only the feeder's

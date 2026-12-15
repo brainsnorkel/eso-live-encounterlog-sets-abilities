@@ -30,8 +30,10 @@ in the minute, which should stay flat as the list grows. At --rate 60 the
 first is what a trial night costs the machine the game runs on.
 
 The feeding stops at --minutes even when the window's thread is behind; the
-window then catches up before the run ends. The logs are only read. Windows
-only.
+window then catches up before the run ends. --profile writes a cProfile of
+the run from the minute --profile-from fights are listed on, for pstats.
+--rate 0 feeds nothing: the window idles on a log that does not grow, which
+is the app's cost between play. The logs are only read. Windows only.
 """
 import argparse
 import ctypes
@@ -105,8 +107,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the window for hours on a growing log and measure it.")
     parser.add_argument("logs", nargs="+", type=pathlib.Path, metavar="LOG")
     parser.add_argument("--minutes", type=float, default=60)
-    parser.add_argument("--rate", type=int, default=400, metavar="KB", help="KB a second (default 400)")
+    parser.add_argument("--rate", type=int, default=400, metavar="KB", help="KB a second (default 400; 0: none, the window idle)")
     parser.add_argument("--every", type=float, default=60, metavar="S", help="seconds between two lines (default 60)")
+    parser.add_argument("--profile", type=pathlib.Path, metavar="FILE",
+                        help="profile the run (cProfile) into FILE, from --profile-from fights listed on")
+    parser.add_argument("--profile-from", type=int, default=0, metavar="FIGHTS")
     args = parser.parse_args(argv)
     # A shell that does not expand a pattern (PowerShell, cmd) hands it over as it is
     args.logs = [pathlib.Path(name) for given in args.logs
@@ -154,7 +159,16 @@ def main(argv: list[str] | None = None) -> int:
         began = time.monotonic()
         first = measure() | {"fights": 0, "fed": 0.0, "at": 0.0, "ui": time.thread_time()}
 
+        profiler = None
+        if args.profile is not None:
+            import cProfile
+            profiler = cProfile.Profile()
+
         def sample() -> None:
+            if profiler is not None and not getattr(profiler, "on", False) and len(window._fights) >= args.profile_from:
+                profiler.on = True
+                profiler.enable()
+                print(f"profiling from {len(window._fights)} fights listed", flush=True)
             found = measure() | {"fights": len(window._fights), "fed": written[0] / 1e6, "stall": late[0] * 1000, "work": late[2] * 1000,
                                  "at": (time.monotonic() - began) / 60, "ui": time.thread_time()}
             late[0] = late[2] = 0.0
@@ -179,7 +193,8 @@ def main(argv: list[str] | None = None) -> int:
         end.setSingleShot(True)
         end.timeout.connect(app.quit)
         end.start(int(args.minutes * 60_000))
-        feeder.start()
+        if args.rate > 0:  # 0: the window idle on a log that does not grow
+            feeder.start()
         # The feeding ends on time even when the window's thread is behind
         stop = threading.Timer(args.minutes * 60, done.set)
         stop.daemon = True
@@ -187,11 +202,15 @@ def main(argv: list[str] | None = None) -> int:
         late[:] = [0.0, time.perf_counter(), 0.0, time.thread_time()]  # not the window's making
         app.exec()
         stop.cancel()
+        if profiler is not None and getattr(profiler, "on", False):
+            profiler.disable()
+            profiler.dump_stats(str(args.profile))
         behind = (time.monotonic() - began) / 60 - args.minutes
         if behind > 1:
             print(f"ended {behind:.0f} min late: the window's thread was behind the log", flush=True)
         done.set()
-        feeder.join(10)
+        if feeder.is_alive():
+            feeder.join(10)
         closed = time.perf_counter()
         window.close()
         app.processEvents()
