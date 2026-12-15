@@ -881,15 +881,17 @@ class TestSelecting(PositionsTestCase):
     def test_the_tab_order_and_esc(self):
         """Tab goes from the scrub bar to the table to Play and the speed
         (#232), then the buttons (a button that is off is passed: at the
-        first death there is no death before); Esc hides the window."""
+        first death there is no death before), then the fights' (#452),
+        here with none before; Esc hides the window."""
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest
         window = self._window()
+        window.set_steps(False, True)
         self._active(window)
         self.assertFalse(window.previous_death.isEnabled())
         window.scrub.setFocus()
         seen = [window.focusWidget()]
-        for _ in range(11):
+        for _ in range(13):
             QTest.keyClick(window.focusWidget(), Qt.Key_Tab)
             seen.append(window.focusWidget())
         # The view's buttons in the canvas's corner (#241) before Show,
@@ -897,7 +899,8 @@ class TestSelecting(PositionsTestCase):
         self.assertEqual(seen, [window.scrub, window.table, window.play_button, window.speed_box,
                                 window.back, window.forward, window.next_death,
                                 window.zoom_out_button, window.zoom_in_button, window.fit_button,
-                                window.show_button, window.show_in_list])
+                                window.show_button, window.fights_button, window.next_fight,
+                                window.show_in_list])
         QTest.keyClick(window.table, Qt.Key_Escape)
         self.assertFalse(window.isVisible())
 
@@ -1643,6 +1646,153 @@ class TestReadingAndUpdates(PositionsTestCase):
         self.assertIsNone(freed())
 
 
+# ----------------------------------------------------- other fights (#452) --
+
+class TestOtherFights(PositionsTestCase):
+    """◀, ▶ and the Fights picker between them: the window asks, the main
+    window answers (test_positions_wiring_gui has that side)."""
+
+    def _others(self):
+        """Three more fights: one of the window's instance, one with no
+        replay, one of another instance with an '&' in its line."""
+        return copy.copy(self.entry), copy.copy(self.entry), copy.copy(self.entry)
+
+    @staticmethod
+    def _items(window):
+        """The picker's items below its switch, Play on into the next
+        fight, which leads it, and the separators."""
+        actions = window.fights_menu.actions()
+        assert actions[0] is window.carry_on_action and actions[1].isSeparator()
+        return [action for action in actions[2:] if not action.isSeparator()]
+
+    def _groups(self, window, same, bare, other):
+        return [("Kyne's Aegis · Veteran", [(window.entry, "Test Boss · Kill", True),
+                                              (same, "Trash · Kill", True),
+                                              (bare, "Old fight · Kill", False)]),
+                ("Sun & Moon · Normal", [(other, "Boss & Co · Wipe", True)])]
+
+    def test_the_steps_are_off_until_the_main_window_says(self):
+        """Off at the open; on as the main window says; each button and
+        its key asks for its step, none while it is off."""
+        window = self._window()
+        asked = []
+        window.fight_step_requested.connect(asked.append)
+        self.assertFalse(window.previous_fight.isEnabled())
+        self.assertFalse(window.next_fight.isEnabled())
+        self._active(window)
+        window.table.setFocus()
+        self._press(window, "Alt+Right")
+        self._press(window, "Alt+Left")
+        self.assertEqual(asked, [])
+        window.set_steps(False, True)
+        self._press(window, "Alt+Left")
+        self._press(window, "Alt+Right")
+        window.next_fight.click()
+        self.assertEqual(asked, [1, 1])
+        window.set_steps(True, False)
+        window.previous_fight.click()
+        self._press(window, "Alt+Left")
+        self.assertEqual(asked, [1, 1, -1, -1])
+        self.assertEqual(window.moment(), DEATH)  # a step is the main window's to take
+
+    def test_the_picker_lists_this_instance_then_the_others(self):
+        """The window's instance at the top, its fight checked; the others
+        each a submenu; a fight with no replay greyed and said so; an '&'
+        a letter."""
+        window = self._window()
+        same, bare, other = self._others()
+        window.set_fight_choices(self._groups(window, same, bare, other))
+        items = self._items(window)
+        self.assertEqual([action.text() for action in items],
+                         ["Kyne's Aegis · Veteran", "Test Boss · Kill", "Trash · Kill",
+                          "Old fight · Kill · no replay", "Other instances",
+                          "Sun && Moon · Normal"])
+        self.assertEqual([action.isEnabled() for action in items],
+                         [False, True, True, False, False, True])
+        self.assertTrue(items[1].isChecked())
+        self.assertFalse(items[2].isCheckable())
+        sub = items[-1].menu()
+        self.assertEqual([action.text() for action in sub.actions()], ["Boss && Co · Wipe"])
+        self.assertEqual(window.fight_choices(), [window.entry, same, bare, other])
+
+    def test_a_fight_picked_is_asked_for_and_the_picker_lets_go(self):
+        """A fight picked, in a submenu too, is asked for; the window's own
+        asks for nothing. Once the picker has closed it holds no fight."""
+        window = self._window()
+        same, bare, other = self._others()
+        picked = []
+        window.fight_picked.connect(picked.append)
+        window.set_fight_choices(self._groups(window, same, bare, other))
+        items = self._items(window)
+        items[1].trigger()
+        items[2].trigger()
+        items[3].trigger()  # off: nothing
+        items[-1].menu().actions()[0].trigger()
+        self.assertEqual(picked, [same, other])
+        window.fights_menu.aboutToHide.emit()
+        _app.processEvents()
+        self.assertEqual(window.fight_choices(), [])
+        self.assertEqual(window.fights_menu.actions(), [])
+
+    def test_alt_f_opens_the_picker_which_asks_for_its_fights(self):
+        """Alt+F opens the picker, which asks the main window for the
+        fights as it opens; with none in the list it says so."""
+        from PySide6.QtCore import QTimer
+        window = self._window()
+        seen = []
+
+        def answer():
+            window.set_fight_choices([])
+            QTimer.singleShot(0, look)
+
+        def look():
+            seen.append([action.text() for action in self._items(window)])
+            window.fights_menu.hide()
+        window.fight_choices_wanted.connect(answer)
+        self._active(window)
+        window.table.setFocus()
+        self._press(window, "Alt+F")
+        self.assertEqual(seen, [["No fights in the list"]])
+
+    def test_a_long_level_is_split_into_submenus(self):
+        """Past _menu_most items a level is split into submenus of that
+        many, this instance's fights and the other instances alike; the
+        submenu with the window's fight says so. With the screen's room,
+        a level holds MENU_LEAST items at the least."""
+        from unittest import mock
+
+        from gui.positions_window import MENU_LEAST, PositionsWindow
+        window = self._window()
+        self.assertGreaterEqual(window._menu_most(), MENU_LEAST)
+        more = [copy.copy(self.entry) for _ in range(5)]
+        here = [(window.entry, "This", True), (more[0], "F1", True), (more[1], "F2", True)]
+        others = [(f"Zone {index}", [(fight, "Other", True)])
+                  for index, fight in enumerate(more[2:])]
+        picked = []
+        window.fight_picked.connect(picked.append)
+        with mock.patch.object(PositionsWindow, "_menu_most", return_value=2):
+            window.set_fight_choices([("Here", here)] + others)
+        items = self._items(window)
+        self.assertEqual([action.text() for action in items],
+                         ["Here", "Fights 1 to 2 · this fight", "Fights 3 to 3",
+                          "Other instances", "Instances 1 to 2", "Instances 3 to 3"])
+        first = items[1].menu().actions()
+        self.assertEqual([action.text() for action in first], ["This", "F1"])
+        self.assertTrue(first[0].isChecked())
+        zones = items[4].menu().actions()
+        self.assertEqual([action.text() for action in zones], ["Zone 0", "Zone 1"])
+        zones[1].menu().actions()[0].trigger()
+        self.assertEqual(picked, [more[3]])
+        window.hide()
+        self.assertEqual(window.fight_choices(), [])
+
+    def test_a_hidden_window_holds_no_choices(self):
+        window = self._window()
+        window.set_fight_choices(self._groups(window, *self._others()))
+        window.hide()
+        self.assertEqual(window.fight_choices(), [])
+
+
 # ------------------------------------------------------- reading it out --
 
 class TestAccessible(PositionsTestCase):
@@ -1702,9 +1852,12 @@ class TestAccessible(PositionsTestCase):
         self.assertEqual(window.boss_bars.accessibleName(), "Boss health")
         self.assertEqual([window.previous_death.accessibleName(), window.back.accessibleName(),
                           window.forward.accessibleName(), window.next_death.accessibleName(),
-                          window.show_button.accessibleName()],
+                          window.show_button.accessibleName(),
+                          window.previous_fight.accessibleName(),
+                          window.fights_button.accessibleName(),
+                          window.next_fight.accessibleName()],
                          ["Previous death", "Back one second", "On one second", "Next death",
-                          "Show"])
+                          "Show", "Previous fight", "Fights", "Next fight"])
         self.assertEqual(window.table.accessibleDescription(),
                          window.canvas.accessibleDescription())
 
@@ -1785,7 +1938,8 @@ class TestTextSizeAndThemes(PositionsTestCase):
         self.assertGreaterEqual(window.canvas.height(), CANVAS_LEAST[1])
         from PySide6.QtCore import QPoint, QRect
         for part in (window.previous_death, window.back, window.forward, window.next_death,
-                     window.show_button, window.scrub):
+                     window.show_button, window.scrub, window.previous_fight,
+                     window.fights_button, window.next_fight, window.show_in_list):
             place = QRect(part.mapTo(window, QPoint(0, 0)), part.size())
             self.assertTrue(window.rect().contains(place), part.accessibleName())
         self.assertFalse(any(window.table.isColumnHidden(c) for c in range(len(COLUMNS))))
@@ -2000,6 +2154,11 @@ class TestBossesAddedAgain(PositionsTestCase):
         self.assertLessEqual(least.height(), budget[1])
         self.assertLessEqual(window.height(), budget[1])
         self.assertGreaterEqual(window.canvas.height(), CANVAS_LEAST[1])
+        # With the instance strip under the scrub bar too (#452): 645 px
+        window.set_instance([(copy.copy(window.entry), "Trash", 1000, True, False),
+                             (window.entry, "Test Boss", 1000, True, True)])
+        self.assertFalse(window.instance_strip.isHidden())
+        self.assertLessEqual(window.minimumSizeHint().height(), budget[1])
         canvas, below = window.canvas, window.elsewhere_label
         self.assertLessEqual(canvas.mapTo(window, QPoint(0, canvas.height())).y(),
                              below.mapTo(window, QPoint(0, 0)).y())

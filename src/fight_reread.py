@@ -110,8 +110,8 @@ damage taken, absorbed and healing received over the fight equalled the
 engine's, as did every player's healing done (the Healing tab's), heals
 by their pets in; until the part was kept, heals in BEGIN_COMBAT's or
 END_COMBAT's millisecond on the line's other side made 6 of them differ.
-The entry named 13,389 of the 13,419 abilities met; the other 30 hit only
-in the tail, after the entry was built. The 784,125 hits took 40 MB beside
+The entry named all 13,419 abilities met, the 30 first met in the tail,
+after the entry was built, among them. The 784,125 hits took 40 MB beside
 137 MB of states, 51 bytes a hit, about 100 KB a fight.
 
 Measured on the 21-split sample (846 MB, 545 fights;
@@ -124,14 +124,18 @@ owner, which the table already names. Of 7.71 million state occurrences
 the table named the engine's unit for all but those 49, and the owner for
 all but 824 (0.011%): pets after their owner field dropped to 0, which the
 table keeps and the engine forgets. A state costs 48 bytes, against 441 as
-tuples; a 12-player boss fight's result is a median 609 KB, 2.2 MB at most
-(46,368 states). Every fight of three splits zipped as split retention
-zips them read the same from the zip, by offset and by time.
+tuples; a 12-player boss fight's result was a median 609 KB, 2.2 MB at
+most (46,368 states), and with the hits it is 823 KB and 3.3 MB. Every
+fight of three splits zipped as split retention zips them read the same
+from the zip, by offset and by time.
 
 Read alone from its split, a 12-player boss fight took a median 95 ms by
 offset (p90 229 ms, at most 402 ms for a 316 s Lord Falgravn kill) and 145
-ms by time. That kill took 396 ms from a two-session live log with the
-hint, 455 ms without it, and 643 ms from its zip, whose member streams from
+ms by time. Keeping the hits made those 115 ms (p90 280 ms, at most 490)
+and 172 ms, measured on the 20 of the sample's splits still on disk: the
+one gone, of Vateshran Hollows, is a solo arena, with no 12-player fight.
+The figures that follow are from before the hits. That kill took 396 ms
+from a two-session live log with the hint, 455 ms without it, and 643 ms from its zip, whose member streams from
 its start to the fight 92 MB in. Reading in 4 MB chunks needs at most 19 MB
 from a plain file and 27 MB from a zip. RereadRunner reads on a thread of
 its own, not the review's, whose one job can run for minutes, and a cancel

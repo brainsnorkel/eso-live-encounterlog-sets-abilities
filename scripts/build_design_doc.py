@@ -123,6 +123,7 @@ TOPICS = [
         "src/gui/picture_readers.py",
         "src/self_check.py:picture_formats",
         "scripts/check_installer_update.py",
+        "scripts/check_installer_cases.py",
     ]),
     ("Solo dungeons: the run's Misfortunes", [
         "src/misfortunes.py",
@@ -316,6 +317,7 @@ TOPICS = [
     ]),
     ("Releases: every tag a beta, and a beta made Stable", [
         "scripts/release.py",
+        "scripts/release.py:follow",
         "scripts/changelog_check.py",
         "scripts/release_guard.py",
         "scripts/promote_release.py",

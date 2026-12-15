@@ -168,6 +168,61 @@ class TestTimelineStrip(unittest.TestCase):
         # buff that never came has nothing to hatch
         self.assertFalse(on(1, "boss") or on(1, "self") or on(1, "pets") or on(1, kind="stacks") or on(0))
 
+    def test_a_group_buff_is_hatched_only_when_it_missed_a_player(self):
+        """Issue #499: with the fight's players known, a group buff is
+        hatched when it reached fewer of them than were in the fight, and
+        no more than two; companions count in neither number."""
+        def on(players, *receivers):
+            self.strip.set_timeline(MINUTE, [_item("X", [
+                {"start_ms": 0, "end_ms": 10_000, "source": "@h", "target": who} for who in receivers],
+                "group", shown=True)], players=players)
+            return self.strip._row_info["X"]["sparse"]
+
+        solo, duo, trio = {"@a"}, {"@a", "@b"}, {"@a", "@b", "@c"}
+        # On everyone in a solo or duo fight: solid
+        self.assertFalse(on(solo, "@a"))
+        self.assertFalse(on(duo, "@a", "@b"))
+        # One or two short of the group: hatched
+        self.assertTrue(on(duo, "@a"))
+        self.assertTrue(on(trio, "@a", "@b"))
+        # Three players reached is never hatched, however big the group
+        self.assertFalse(on(trio | {"@d"}, "@a", "@b", "@c"))
+        # A companion (a unit the strip knows by no player's name) is not
+        # a player: it neither fills the count nor makes a solid row
+        self.assertFalse(on(solo, "@a", "unit 77"))
+        self.assertTrue(on(duo, "@a", "unit 77"))
+        self.assertTrue(on(duo, "unit 77"))  # on a companion alone
+        # Nothing up: nothing to hatch
+        self.assertFalse(on(duo))
+        # What the pop-up says of it
+        on(trio, "@a", "unit 77")
+        self.assertIn("Hatched: reached only 1 of the 3 players in the fight", self.strip.summary_html("X"))
+        on(duo, "unit 77")
+        self.assertIn("Hatched: reached none of the 2 players in the fight", self.strip.summary_html("X"))
+        on(solo, "unit 77")
+        self.assertIn("Hatched: did not reach the one player in the fight", self.strip.summary_html("X"))
+
+    def test_players_in_fight_is_the_group_of_the_roster(self):
+        """The roster's players marked 'group' (the engine's group_there),
+        one name once; the zone's other players are not in it."""
+        from gui.timeline_strip import players_in_fight
+        roster = [{"name": "@a", "group": True}, {"name": "@a", "group": True}, {"name": "@b", "group": True},
+                  {"name": "@stranger", "group": False}, {"name": "", "group": True}]
+        self.assertEqual(players_in_fight(roster), {"@a", "@b"})
+        self.assertIsNone(players_in_fight(None))
+        # A roster saved before the mark: not known
+        self.assertIsNone(players_in_fight([{"name": "@a"}, {"name": "@b"}]))
+        # One unnamed player is one; several not lettered are a number not
+        # known, and the strip hatches as it did without players
+        anon = {"name": "anon", "group": True}
+        self.assertEqual(players_in_fight(roster + [anon]), {"@a", "@b", "anon"})
+        self.assertIsNone(players_in_fight(roster + [anon, anon]))
+        # A stranger named anon as well: a buff on them would read as on
+        # the member, so the number is not known (second review of #501)
+        self.assertIsNone(players_in_fight(roster + [anon, {"name": "anon", "group": False}]))
+        # Named strangers are not the group's and do not count
+        self.assertEqual(players_in_fight(roster + [anon]), {"@a", "@b", "anon"})
+
     def test_merged_spans(self):
         from gui.timeline_strip import merged_spans
         self.assertEqual(merged_spans([]), [])
