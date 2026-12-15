@@ -1,0 +1,2 @@
+### Fixed
+- **A fight the game crashes in is listed** (#476): when the game stops in a fight without ending its log, as in a crash, the next session follows in the same log. The fight used to be dropped there. It is now listed as it stood at the last line written before the crash, like a fight in which you turn logging off: a boss fight says `Logging stopped`, or `Kill` or `Wipe` when the log shows one. While the app follows the log, the fight appears when the game next starts logging to it; a review of the log lists it straight away.
