@@ -1,2 +1,0 @@
-### Fixed
-- **An update that fails or is cancelled leaves the version you had** (#441): on Windows, an update stopped part-way used to leave the new program with some of the old version's data tables, and nothing said so. The installer now keeps the old version until the new one is copied in full, and puts it back if that does not happen. If a file is in use, the installer says so before it changes anything
