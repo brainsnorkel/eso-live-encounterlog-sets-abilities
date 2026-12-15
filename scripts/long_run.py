@@ -29,8 +29,9 @@ history), and the window's thread's own milliseconds for each fight listed
 in the minute, which should stay flat as the list grows. At --rate 60 the
 first is what a trial night costs the machine the game runs on.
 
-The feeding stops at --minutes even when the window's thread is behind; the
-window then catches up before the run ends. --profile writes a cProfile of
+The feeding stops at --minutes even when the window's thread is behind, and
+the run ends then too: what the engine had not yet read is left out of the
+last line, and "ended N min late" says how far behind the window was. --profile writes a cProfile of
 the run from the minute --profile-from fights are listed on, for pstats.
 --rate 0 feeds nothing: the window idles on a log that does not grow, which
 is the app's cost between play. The logs are only read. Windows only.
@@ -205,6 +206,9 @@ def main(argv: list[str] | None = None) -> int:
         if profiler is not None and getattr(profiler, "on", False):
             profiler.disable()
             profiler.dump_stats(str(args.profile))
+        elif profiler is not None:
+            print(f"no profile written: {len(window._fights)} fights listed, fewer than --profile-from "
+                  f"{args.profile_from}", flush=True)
         behind = (time.monotonic() - began) / 60 - args.minutes
         if behind > 1:
             print(f"ended {behind:.0f} min late: the window's thread was behind the log", flush=True)

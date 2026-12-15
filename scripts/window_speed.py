@@ -68,6 +68,12 @@ def main(argv: list[str] | None = None) -> int:
         log = folder / "Encounter.log"
         shutil.copyfile(args.log, log)
         size = log.stat().st_size
+        # The engine reads only whole lines: a copy taken while the game wrote
+        # can end in a torn one, which it leaves for the line's end to come
+        with open(log, "rb") as stream:
+            stream.seek(max(0, size - 65536))
+            tail = stream.read()
+        whole = size - len(tail) + tail.rfind(b"\n") + 1
         (folder / "config.json").write_text(json.dumps({
             "log_path": str(log), "split": {"enabled": True, "dir": str(folder / "splits")},
             "archive": {"size_threshold_mb": 10**9}, "update": {"check_enabled": False},
@@ -99,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
                 counted, changed = len(window._fights), now
                 found.setdefault("first fight listed", (now - began) * 1000)
             monitor = getattr(window.worker, "monitor", None)
-            read = monitor is not None and monitor.last_position >= size
+            read = monitor is not None and monitor.last_position >= whole
             if read and now - changed > args.quiet:
                 break
         else:

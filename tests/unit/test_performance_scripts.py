@@ -87,6 +87,12 @@ class TestReplaySpeed:
         monkeypatch.setitem(sys.modules, "review_load", None)  # its import raises ImportError
         assert replay_speed.one_run(GOLDEN, "review", SRC, False, 0)["fights"] == 2
 
+    def test_a_version_older_than_finish_is_read_by_its_loop(self, monkeypatch):
+        import esolog_tail
+        monkeypatch.setitem(sys.modules, "review_load", None)
+        monkeypatch.delattr(esolog_tail.ESOLogAnalyzer, "finish")  # came after review_load
+        assert replay_speed.one_run(GOLDEN, "review", SRC, False, 0)["fights"] >= 1
+
     def test_a_run_is_a_process_of_its_own(self):
         found = replay_speed.run(GOLDEN, "review", SRC)
         assert found["fights"] == 2
@@ -100,6 +106,33 @@ class TestReplaySpeed:
         code, said = _said(replay_speed.main, [str(GOLDEN), "--against", str(other), "--runs", "2"])
         assert code == 0
         assert "x1.100" in said and "x1.200" in said
+
+    def test_against_the_same_tree_runs_each_side(self, monkeypatch):
+        calls = []
+
+        def run(log, mode, tree, **_):
+            calls.append(tree)
+            return {"wall": float(len(calls)), "cpu": float(len(calls))}
+        monkeypatch.setattr(replay_speed, "run", run)
+        code, said = _said(replay_speed.main, [str(GOLDEN), "--tree", str(SRC), "--against", str(SRC), "--runs", "2"])
+        assert code == 0
+        assert len(calls) == 4  # two runs a pair
+        assert "x1.000 (1.000 to 1.000)" not in said
+
+    def test_against_with_no_processor_time_does_not_divide_by_it(self, monkeypatch, tmp_path):
+        other = tmp_path / "src"
+        other.mkdir()
+        (other / "esolog_tail.py").write_text("")
+        monkeypatch.setattr(replay_speed, "run", lambda log, mode, tree, **_: {"wall": 0.01, "cpu": 0.0})
+        code, said = _said(replay_speed.main, [str(GOLDEN), "--against", str(other), "--runs", "2"])
+        assert code == 0
+        assert "too short" in said
+
+    def test_an_empty_log_is_refused(self, tmp_path):
+        empty = tmp_path / "empty.log"
+        empty.write_bytes(b"")
+        code, said = _said(replay_speed.main, [str(empty)])
+        assert code == 2 and "empty" in said
 
     def test_a_log_or_tree_that_is_not_there_is_refused(self, tmp_path):
         assert _said(replay_speed.main, [str(tmp_path / "none.log")])[0] == 2
@@ -128,6 +161,16 @@ class TestWorstCase:
         session = worst_case.survey_one(str(log))["sessions"][0]
         assert session["most present"] == 1
         assert session["largest fight"]["at start"] == 1
+
+    def test_the_most_crowded_fight_is_kept_beside_the_longest(self, tmp_path):
+        log = tmp_path / "a.log"
+        crowd = b"".join(b'3,UNIT_ADDED,%d,MONSTER,F,0,0,F,0,0,"m","",0,50,0,0,HOSTILE,F\n' % i for i in range(10, 40))
+        log.write_bytes(b'0,BEGIN_LOG,1755729685851,15,"NA Megaserver","en","eso.live.11"\n'
+                        b'1,BEGIN_COMBAT\n' + b'2,COMBAT_EVENT,X\n' * 50 + b'3,END_COMBAT\n'
+                        b'4,BEGIN_COMBAT\n' + crowd + b'5,END_COMBAT\n')
+        session = worst_case.survey_one(str(log))["sessions"][0]
+        assert session["largest fight"]["lines"] > 50
+        assert session["most crowded fight"]["most present"] == 30
 
     def test_a_file_windows_would_fetch_is_left_out(self, monkeypatch):
         monkeypatch.setattr(worst_case, "not_on_disk", lambda path: True)
@@ -169,6 +212,19 @@ class TestListSpeed:
         assert code == 0
         assert zones == ["z0"] * 4 + ["z1"] * 4 + ["z2"] * 2
 
+    def test_a_runs_result_does_not_cut_the_blocks(self, monkeypatch):
+        from gui.fight_list import FightList
+        real = list_speed.fights_of(GOLDEN)
+        for entry in real:
+            entry.trial_result = {"result": "Success"}
+        monkeypatch.setattr(list_speed, "fights_of", lambda log: real)
+        results, add = [], FightList.add_fight
+        monkeypatch.setattr(FightList, "add_fight",
+                            lambda self, entry: (results.append(getattr(entry, "trial_result", None)), add(self, entry))[1])
+        code, _ = _said(list_speed.main, [str(GOLDEN), "--upto", "6", "--marks", "6", "--block", "3"])
+        assert code == 0
+        assert results == [None] * 6
+
     def test_a_log_that_is_not_there_is_refused(self, tmp_path):
         code, said = _said(list_speed.main, [str(tmp_path / "none.log")])
         assert code == 2 and "no such log" in said
@@ -183,6 +239,13 @@ class TestWindowSpeed:
                      "player window, deaths", "positions window"):
             assert name in said
 
+    def test_a_log_whose_last_line_is_torn_still_ends(self, tmp_path):
+        torn = tmp_path / "torn.log"
+        torn.write_bytes(GOLDEN.read_bytes() + b"9999999,COMBAT_EVENT,DAMAGE,1,2")
+        code, said = _said(window_speed.main, [str(torn), "--quiet", "0.5", "--limit", "20"])
+        assert code == 0
+        assert "did not end" not in said
+
     def test_the_largest_fight_has_the_most_players(self):
         class Fight:
             def __init__(self, players, seconds):
@@ -194,6 +257,31 @@ class TestWindowSpeed:
 class TestBannerCost:
     def test_a_picture_that_is_not_there_is_refused(self, tmp_path):
         assert _said(banner_cost.main, [str(tmp_path / "none.png")])[0] == 2
+
+    def test_fewer_than_one_read_is_refused(self):
+        code, said = _said(banner_cost.main, [str(ROOT / "tests" / "fixtures" / "banner_sunspire.png"), "--reads", "0"])
+        assert code == 2 and "at least 1" in said
+
+    @pytest.mark.skipif(sys.platform != "win32", reason="Windows' own counters")
+    def test_a_picture_the_session_cannot_read_ends_in_a_message(self, monkeypatch):
+        import ctypes
+
+        import banner_capture
+        kernel32 = ctypes.WinDLL("kernel32")
+        kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+
+        class Session:
+            class _proc:
+                _handle = kernel32.GetCurrentProcess()
+
+            def read(self, path):
+                raise banner_capture.OcrError("no text in the picture")
+
+            def close(self):
+                pass
+        monkeypatch.setattr(banner_capture, "OcrSession", Session)
+        code, said = _said(banner_cost.main, [str(ROOT / "tests" / "fixtures" / "banner_sunspire.png"), "--reads", "2"])
+        assert code == 1 and "banner_cost: no text in the picture" in said
 
     @pytest.mark.skipif(sys.platform != "win32", reason="Windows' own counters")
     def test_a_processs_time_and_memory_are_read(self):
@@ -234,6 +322,14 @@ class TestLongRunBesideTheGame:
         assert int(said.split("profiling from", 1)[1].split()[0]) >= 1
         names = {name for _file, _line, name in pstats.Stats(str(out)).stats}
         assert "sample" in names  # the window's thread, not only the feeder's
+
+    def test_a_profile_never_started_is_said(self, tmp_path):
+        out = tmp_path / "never.prof"
+        code, said = _run_alone("long_run", [str(GOLDEN), "--minutes", "0.03", "--rate", "0", "--every", "1",
+                                            "--profile", str(out), "--profile-from", "500"])
+        assert code == 0
+        assert not out.exists()
+        assert "no profile" in said and "0 fights listed" in said
 
     def test_rate_0_feeds_nothing_and_the_window_idles(self):
         code, said = _run_alone("long_run", [str(GOLDEN), "--minutes", "0.03", "--rate", "0", "--every", "1"])

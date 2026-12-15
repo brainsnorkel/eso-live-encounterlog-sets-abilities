@@ -78,6 +78,7 @@ def main(argv: list[str] | None = None) -> int:
         for i in range(args.upto):
             entry = copy.copy(base[i % len(base)])
             entry.zone_id = f"z{i // args.block if args.block else 0}"  # the block's key
+            entry.trial_result = None  # a run's result would open a block of its own (starts_block)
             began = time.perf_counter()
             listing.add_fight(entry)
             listing.select_newest()

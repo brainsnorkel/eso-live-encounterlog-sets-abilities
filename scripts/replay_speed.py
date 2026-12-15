@@ -106,7 +106,9 @@ def _replay(analyzer, log: pathlib.Path) -> None:
             if entry is not None:
                 analyzer.line_offset = at
                 analyzer.process_log_entry(entry)
-    analyzer.finish()
+    finish = getattr(analyzer, "finish", None)  # came on 2026-11-11, after review_load
+    if finish is not None:
+        finish()
     analyzer.line_offset = None
 
 
@@ -235,12 +237,15 @@ def against(args) -> int:
     for log in args.logs:
         walls, cpus = [], []
         for turn in range(max(1, args.runs)):
-            order = (args.tree, args.against) if turn % 2 == 0 else (args.against, args.tree)
-            done = {tree: run(log, args.mode, tree) for tree in order}
-            first, second = done[args.tree], done[args.against]
+            # By side, not by folder: --against may name the --tree folder itself
+            sides = [(0, args.tree), (1, args.against)]
+            done = {side: run(log, args.mode, tree) for side, tree in (sides if turn % 2 == 0 else sides[::-1])}
+            first, second = done[0], done[1]
             walls.append(second["wall"] / first["wall"])
-            cpus.append(second["cpu"] / first["cpu"])
-        print(f"{log.name[:44]:44} {len(walls):5}  {_ratios(walls):>30}  {_ratios(cpus):>30}", flush=True)
+            if first["cpu"] > 0:  # Windows' process clock moves in 15.6 ms steps
+                cpus.append(second["cpu"] / first["cpu"])
+        cpu_text = _ratios(cpus) if cpus else "too short to time"
+        print(f"{log.name[:44]:44} {len(walls):5}  {_ratios(walls):>30}  {cpu_text:>30}", flush=True)
     return 0
 
 
@@ -269,6 +274,10 @@ def main(argv: list[str] | None = None) -> int:
     missing = [str(log) for log in args.logs if not log.is_file()]
     if missing:
         print("replay_speed: no such log: " + ", ".join(missing), file=sys.stderr)
+        return 2
+    empty = [str(log) for log in args.logs if log.stat().st_size == 0]
+    if empty:
+        print("replay_speed: an empty log: " + ", ".join(empty), file=sys.stderr)
         return 2
     for tree in (args.tree, args.against):
         if tree is not None and not (tree / "esolog_tail.py").is_file():

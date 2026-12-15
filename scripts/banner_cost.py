@@ -57,6 +57,9 @@ def main(argv: list[str] | None = None) -> int:
     if sys.platform != "win32":
         print("banner_cost: the recognition is Windows' own", file=sys.stderr)
         return 2
+    if args.reads < 1:
+        print("banner_cost: --reads must be at least 1", file=sys.stderr)
+        return 2
     if not args.picture.is_file():
         print(f"banner_cost: no such picture: {args.picture}", file=sys.stderr)
         return 2
@@ -80,6 +83,9 @@ def main(argv: list[str] | None = None) -> int:
             lines = len(session.read(str(args.picture)))
             took.append(time.perf_counter() - at)
         shell_cpu, shell_peak = child_figures(handle)
+    except OcrError as exc:  # a picture with no text, or the session lost
+        print(f"banner_cost: {exc}", file=sys.stderr)
+        return 1
     finally:
         session.close()
     own = time.process_time() - cpu

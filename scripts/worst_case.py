@@ -65,7 +65,7 @@ def survey_one(path: str) -> dict:
                 session = {"file": pathlib.Path(path).name, "start": int(parts[2]) if parts[2].isdigit() else 0,
                            "lines": 0, "bytes": 0, "ms": 0, "players": 0, "monsters": 0, "objects": 0,
                            "most present": 0, "fights": 0, "fight_days": collections.Counter(),
-                           "largest fight": None, "zones": set()}
+                           "largest fight": None, "most crowded fight": None, "zones": set()}
                 sessions.append(session)
                 present.clear()
                 fight = None
@@ -102,6 +102,9 @@ def survey_one(path: str) -> dict:
                 largest = session["largest fight"]
                 if largest is None or fight["lines"] > largest["lines"]:
                     session["largest fight"] = fight
+                crowded = session["most crowded fight"]
+                if crowded is None or fight["most present"] > crowded["most present"]:
+                    session["most crowded fight"] = fight
                 fight = None
             if fight is not None:
                 fight["lines"] += 1
@@ -148,7 +151,8 @@ def survey(paths: list[pathlib.Path], jobs: int) -> int:
         print(f"  {fight['file'][:40]:40} {fight['lines']:9,} lines {fight['ms'] / 1000:7,.0f} s "
               f"{fight['at start']:5,} units at its start, {fight['most present']:5,} at most")
     print("\nthe fights with the most units present:")
-    for fight in sorted(fights, key=lambda fight: fight["most present"], reverse=True)[:5]:
+    crowded = [session["most crowded fight"] for session in sessions if session["most crowded fight"]]
+    for fight in sorted(crowded, key=lambda fight: fight["most present"], reverse=True)[:5]:
         print(f"  {fight['file'][:40]:40} {fight['lines']:9,} lines {fight['ms'] / 1000:7,.0f} s "
               f"{fight['at start']:5,} units at its start, {fight['most present']:5,} at most")
     days = collections.Counter()
