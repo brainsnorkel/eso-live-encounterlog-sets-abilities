@@ -98,6 +98,17 @@ class TestInReach(unittest.TestCase):
         self.assertTrue(self._in_reach(-450, 500, screens=screens))
         self.assertTrue(self._in_reach(-1700, 100, screens=screens))
 
+    def test_a_window_already_up_needs_only_its_title_bar(self):
+        """The player window parked mostly off the right edge, beside the
+        fight list."""
+        from PySide6.QtCore import QRect
+
+        from gui.window_place import in_reach
+        screen = [QRect(0, 0, 1800, 1081)]
+        self.assertFalse(in_reach(QRect(1360, 100, 900, 800), screen))
+        self.assertTrue(in_reach(QRect(1360, 100, 900, 800), screen, half=False))
+        self.assertFalse(in_reach(QRect(1790, 100, 900, 800), screen, half=False))
+
     def test_no_screen_at_all(self):
         self.assertFalse(self._in_reach(0, 0, screens=()))
 
@@ -179,6 +190,23 @@ class TestOpenedAfterAMonitorWent(PlayerWindowTestCase):
         self.assertFalse(window.isMinimized())
         self._on_screen(window)
 
+    def _check_parked(self, window, reopen):
+        """Up and mostly off the right edge: a link leaves it there; closed
+        there, the next link brings it back."""
+        reopen()
+        area = window.parentWidget().screen().availableGeometry()
+        window.move(area.right() - 200, 30)
+        before = window.geometry()
+        reopen()
+        self.assertEqual(window.geometry(), before)
+        window.hide()
+        reopen()
+        self._on_screen(window)
+
+    def test_a_parked_window_stays_while_up(self):
+        self._check_parked(*self._fight_replay())
+        self._check_parked(*self._player())
+
     def _check_kept(self, window, reopen):
         reopen()
         window.hide()
@@ -197,6 +225,40 @@ class TestOpenedAfterAMonitorWent(PlayerWindowTestCase):
         self._check_kept(*self._fight_replay())
         self._check_kept(*self._player())
 
+    def test_a_minimum_size_larger_than_the_screen_keeps_the_title_bar_on_it(self):
+        from PySide6.QtWidgets import QDialog, QWidget
+
+        from gui.window_place import bring_into_reach
+        parent = QWidget()
+        self.windows.append(parent)
+        parent.show()
+        dialog = QDialog(parent)
+        area = parent.screen().availableGeometry()
+        dialog.setMinimumSize(area.width() + 300, area.height() + 300)
+        dialog.move(9000, 0)
+        dialog.show()
+        bring_into_reach(dialog)
+        frame = dialog.frameGeometry()
+        self.assertEqual((frame.x(), frame.y()), (area.x(), area.y()))
+
+    def test_the_screen_without_its_taskbar(self):
+        """The area a window is fitted into is the screen's available one."""
+        from PySide6.QtCore import QRect
+
+        from gui import window_place
+        screen = mock.Mock()
+        screen.availableGeometry.return_value = QRect(0, 0, 1000, 700)
+        window = mock.Mock()
+        window.isMinimized.return_value = window.isMaximized.return_value = False
+        window.frameGeometry.return_value = QRect(9000, 0, 404, 404)
+        window.geometry.return_value = QRect(9002, 2, 400, 400)
+        window.parentWidget.return_value.screen.return_value = screen
+        with mock.patch.object(window_place.QGuiApplication, "screens", return_value=[screen]):
+            window.width.return_value = window.height.return_value = 400
+            window_place.bring_into_reach(window)
+        window.move.assert_called_once_with(298, 148)
+        screen.geometry.assert_not_called()
+
     def test_a_lost_maximised_window_keeps_its_own_size(self):
         from PySide6.QtWidgets import QApplication, QDialog, QWidget
 
@@ -212,9 +274,16 @@ class TestOpenedAfterAMonitorWent(PlayerWindowTestCase):
         QApplication.processEvents()  # geometry() is the maximised one from here
         self.assertNotEqual(dialog.size(), own)
         self.assertTrue(dialog.isMaximized())
-        # A move would end the maximised state on this platform
-        with mock.patch("gui.window_place.in_reach", return_value=False):
+        # A move would end the maximised state on this platform, which also
+        # puts the window's own size back by itself on the next turn: the
+        # size asked for is what shows the fix (on Windows, the window's)
+        asked = []
+        resize = dialog.resize
+        with mock.patch("gui.window_place.in_reach", return_value=False), \
+                mock.patch.object(dialog, "resize",
+                                  side_effect=lambda *a: (asked.append(a), resize(*a))):
             bring_into_reach(dialog)
+        self.assertEqual(asked, [(own.width(), own.height())])
         QApplication.processEvents()
         self.assertFalse(dialog.isMaximized())
         self.assertEqual(dialog.size(), own)

@@ -427,8 +427,9 @@ class PlayerWindow(QDialog):
             self._draw(tab)
         else:
             self.tabs.setCurrentIndex(index)  # draws it (_on_tab_changed)
+        was_up = self.isVisible()
         self.show()
-        bring_into_reach(self)
+        bring_into_reach(self, was_up)
         self.raise_()
         self.activateWindow()
         self._views[tab].setFocus()

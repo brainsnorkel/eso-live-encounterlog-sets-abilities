@@ -14,13 +14,16 @@ to 5752 with one screen, 1800 wide.
 
 Each link therefore has the window checked just after it is shown (its
 frame is known by then on Windows, and off every screen nothing is seen to
-jump). One with at least half of it on the screens there are, and enough of
-its title bar to take hold of, is left alone, a second monitor's or partly
-off an edge. Any other goes to the middle of the main window's screen, made
-smaller when it is larger than that screen. Half, not a corner: a screen
-that got smaller (2560 x 1440 to 1800 x 1130) can leave 100 px of a title
-bar in its corner, which is as good as nothing to a reader who clicked a
-link to see the window. A minimised window is put back up, since show(),
+jump). A window that was hidden is left alone when at least half of it is
+on the screens there are and enough of its title bar to take hold of is on
+one; a window that was already up, only for the title bar, since the
+reader may have parked it mostly off an edge, beside the fight list. Any
+other goes to the middle of the main window's screen, made smaller when it
+is larger than that screen. Half, for a hidden window, not a corner: a
+screen that got smaller while it was hidden (2560 x 1440 to 1800 x 1130)
+can leave 100 px of its title bar in a corner, which is as good as nothing
+to a reader who clicked a link to see it. A minimised window is put back
+up, since show(),
 raise_() and activateWindow() all leave it minimised (measured on Windows
 and X11).
 """
@@ -34,11 +37,11 @@ GRIP_WIDTH = 80
 TITLE_HEIGHT = 30
 
 
-def in_reach(frame: QRect, areas) -> bool:
+def in_reach(frame: QRect, areas, half: bool = True) -> bool:
     """Whether a window with the frame *frame* can be seen and taken hold
-    of on the screens with the available geometries *areas*: at least half
-    of it is on them, two screens' parts counted together, and one of them
-    has enough of its title bar."""
+    of on the screens with the available geometries *areas*: one of them
+    has enough of its title bar and, with *half*, at least half of it is
+    on them, two screens' parts counted together."""
     title = QRect(frame.x(), frame.y(), frame.width(), TITLE_HEIGHT)
     grip = False
     shown = 0
@@ -47,16 +50,18 @@ def in_reach(frame: QRect, areas) -> bool:
         grip = grip or (seen.width() >= GRIP_WIDTH and seen.height() >= TITLE_HEIGHT // 2)
         part = frame.intersected(area)
         shown += part.width() * part.height()
-    return grip and shown * 2 >= frame.width() * frame.height()
+    return grip and (not half or shown * 2 >= frame.width() * frame.height())
 
 
-def bring_into_reach(window) -> None:
+def bring_into_reach(window, was_up: bool = False) -> None:
     """Put *window*, just shown, up from minimised, and on its parent's
-    screen when it is not in reach on any (see the module)."""
+    screen when it is not in reach on any (see the module). *was_up*:
+    whether it was shown before this show."""
     if window.isMinimized():
         window.setWindowState(window.windowState() & ~Qt.WindowState.WindowMinimized)
     frame = window.frameGeometry()
-    if in_reach(frame, [screen.availableGeometry() for screen in QGuiApplication.screens()]):
+    areas = [screen.availableGeometry() for screen in QGuiApplication.screens()]
+    if in_reach(frame, areas, half=not was_up):
         return
     parent = window.parentWidget()
     screen = (parent.screen() if parent is not None else None) or QGuiApplication.primaryScreen()
