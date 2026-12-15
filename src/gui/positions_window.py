@@ -677,9 +677,10 @@ def death_tip(unit, names=NO_MASK) -> str | None:
 def dps_text(unit) -> str:
     """The DPS cell (#446): a player row's dps at the moment
     (positions_canvas.recent_dps) as the fight list has a dps, '12.3k';
-    nothing for a dead player, before the fight's first second, or for a
-    unit with no row."""
-    if unit.mark != MARK_PLAYER or unit.dps is None or unit.look == DEAD:
+    nothing for a dead player, one who has left or is not in the log yet,
+    before the fight's first second, or for a unit with no row."""
+    if (unit.mark != MARK_PLAYER or unit.dps is None or unit.look == DEAD
+            or unit.where in (LEFT, NOT_YET) or unit.state is None):
         return ""
     return short_dps(unit.dps)
 
@@ -2372,12 +2373,16 @@ class PositionsWindow(QDialog):
         # reader had dragged, so it only widens the name's column, once a
         # name (_fit_adds)
         fixed = tuple(unit.key for unit in units if unit.mark != MARK_ADD)
+        # The State column is as wide as the fight's causes of death
+        # (_state_width): another fight of the same units fits it again
+        # (the review of #482)
+        causes = tuple(sorted({death[3] for death in self._roster.deaths}))
         faces = self.model.set_faces(QFontMetrics(self.table.font()).height())
         icons = self.table.iconSize() != QSize(side, side) or faces
         if icons:
             self.table.setIconSize(QSize(side, side))
-        if icons or fixed != self._fitted_for:
-            self._fitted_for = fixed
+        if icons or (fixed, causes) != self._fitted_for:
+            self._fitted_for = (fixed, causes)
             self._fit_table()
             self._first_split()
         elif rows:
@@ -2479,8 +2484,8 @@ class PositionsWindow(QDialog):
         up to TABLE_SHARE of the window; the reader's share kept after.
         Made once the table has its first rows, fitted (#446): made at the
         open, before the fight's states came, it was the width of the
-        headers and the templates, 55 px short of the six columns' 519 at
-        100% text, which put the DPS column out of sight."""
+        headers and the templates, 55 px short at 100% text, which put the
+        DPS column out of sight (see the module)."""
         if self._split_done or not self.model.rowCount() or not self.isVisible():
             return
         self._split_done = True

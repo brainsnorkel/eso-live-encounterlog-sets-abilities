@@ -1023,25 +1023,52 @@ class TestWhatTheTableAnswers(PositionsTestCase):
 
     def test_the_dps_is_the_graphs_five_seconds(self):
         """recent_dps over a fight of uneven seconds is the DPS graph's 5 s
-        average of the same seconds (smoothed_dps), whose point sits at
-        their middle; younger than 5 s, the seconds there have been."""
-        from damage_stats import per_second, smoothed_dps
-        from gui.positions_canvas import RATE_WINDOW_S, recent_dps
+        average of the same five log seconds (smoothed_dps), whose point
+        sits at their middle; younger than 5 s, the seconds there have
+        been. The log's seconds start 0.3 s into each of the fight's."""
+        from damage_stats import smoothed_dps
+        from gui.positions_canvas import RATE_WINDOW_S, recent_dps, seconds_of
         series = [[0.3, 1200], [1.3, 0], [2.3, 5000], [4.3, 700], [5.3, 9100], [6.3, 300],
                   [9.3, 4000], [11.3, 2500]]
         duration = 12.6
-        seconds = per_second(series, duration)
+        seconds = seconds_of(series)
         graph = dict(smoothed_dps(series, RATE_WINDOW_S, duration))
-        for end in range(RATE_WINDOW_S, 13):
-            for into in (end * 1000, end * 1000 + 999):
-                self.assertAlmostEqual(recent_dps(seconds, into), graph[end - RATE_WINDOW_S / 2],
-                                       msg=into)
+        for end in range(RATE_WINDOW_S + 1, 14):
+            # From 0.3 s past a whole second, the log second that began
+            # 1.3 s before is over and counts
+            for into in (end * 1000 + 300, end * 1000 + 999):
+                self.assertAlmostEqual(recent_dps(seconds, into),
+                                       graph[end - RATE_WINDOW_S + 2.5], msg=into)
+            self.assertAlmostEqual(recent_dps(seconds, end * 1000),
+                                   graph[end - RATE_WINDOW_S + 1.5], msg=end)
         self.assertEqual(recent_dps(seconds, 2400), (1200 + 0) / 2)
         self.assertIsNone(recent_dps(seconds, 999))
         self.assertIsNone(recent_dps(seconds, -500))
         # Past the end the seconds run out: 0 once none is left
         self.assertEqual(recent_dps(seconds, 30_000), 0)
-        self.assertEqual(recent_dps([], 3000), 0)
+        self.assertEqual(recent_dps(seconds_of([]), 3000), 0)
+        self.assertEqual(recent_dps(None, 3000), 0)
+
+    def test_no_damage_after_the_moment(self):
+        """A fight that began at the log's 100.6 s and a hit at 106.9 s,
+        6.3 s into it: its log second, 5.4 s into the fight, is not over
+        at 6.0 s, so it does not count until 6.4 s (the review of #482:
+        by its nearest second, it counted at 6.0)."""
+        from gui.positions_canvas import recent_dps, seconds_of
+        seconds = seconds_of([[5.4, 5000]])
+        self.assertEqual(recent_dps(seconds, 6000), 0)
+        self.assertEqual(recent_dps(seconds, 6399), 0)
+        self.assertEqual(recent_dps(seconds, 6400), 1000)
+
+    def test_no_dps_for_a_player_who_left_or_has_not_come(self):
+        from gui.positions_canvas import LEFT, NOT_YET
+        from gui.positions_window import dps_text
+        window = self._window(t=START + 2500)
+        unit = next(u for u in window.scene().units if u.key == DPS)
+        self.assertEqual(dps_text(unit), "5.0k")
+        self.assertEqual(dps_text(unit._replace(where=LEFT)), "")
+        self.assertEqual(dps_text(unit._replace(where=NOT_YET)), "")
+        self.assertEqual(dps_text(unit._replace(state=None)), "")
 
     def test_the_roles_picture(self):
         from PySide6.QtCore import Qt
@@ -1064,8 +1091,22 @@ class TestWhatTheTableAnswers(PositionsTestCase):
                                             Qt.DecorationRole))
         self.assertIsNone(role_icon("C", 12, False))
         # The selected row's picture in the selected ink, as the unit's is
-        icon = pictures[TANK]
-        self.assertEqual(_icon_image(icon, QIcon.Selected).isNull(), False)
+        # A selected row's picture in the selected ink, as the unit's is
+        # (the review of #482): on a highlight, the highlighted text
+        from PySide6.QtGui import QColor, QPalette
+        palette = _palette("#1e1e1e")
+        for part, value in ((QPalette.Base, "#2d2d2d"), (QPalette.Highlight, "#4cc2ff"),
+                            (QPalette.HighlightedText, "#000000")):
+            palette.setColor(part, QColor(value))
+        window.table.setPalette(palette)
+        window.refresh(True)
+        icon = self._cell(window, TANK, ROLE_COL, Qt.DecorationRole)
+        normal, selected = _icon_image(icon), _icon_image(icon, QIcon.Selected)
+        self.assertNotEqual(normal, selected)
+        inked = [selected.pixelColor(x, y) for x in range(selected.width())
+                 for y in range(selected.height()) if selected.pixelColor(x, y).alpha() == 255]
+        self.assertTrue(inked)
+        self.assertEqual({colour.name() for colour in inked}, {"#000000"})
 
     def test_the_state_column_is_as_wide_as_the_fights_longest_cause(self):
         from PySide6.QtGui import QFontMetrics
@@ -1082,23 +1123,47 @@ class TestWhatTheTableAnswers(PositionsTestCase):
         self.assertEqual(long - short, metrics.horizontalAdvance(STATE_MOST)
                          - metrics.horizontalAdvance(TEMPLATES[STATE_COL]))
 
+    def test_another_fight_of_the_same_units_fits_the_state_column_again(self):
+        """The State column follows the fight's causes of death when the
+        next fight shown has the same units (the review of #482)."""
+        from gui.name_mask import NameMask
+        from gui.positions_window import STATE_COL
+        window = self._window()
+        short = window.table.columnWidth(STATE_COL)
+        entry = copy.copy(self.entry)
+        entry.death_recaps = [dict(r, ability="A Somewhat Longer Mechanic Name")
+                              for r in self.entry.death_recaps]
+        window.open(entry, DEATH, DPS, dark=False, names=NameMask.for_entry(entry, False))
+        _app.processEvents()
+        self.assertGreater(window.table.columnWidth(STATE_COL), short)
+        window.open(self.entry, DEATH, DPS, dark=False, names=NameMask.for_entry(self.entry, False))
+        _app.processEvents()
+        self.assertEqual(window.table.columnWidth(STATE_COL), short)
+
     def test_the_first_split_waits_for_the_rows(self):
         """The splitter's first share is made once the table has its rows,
-        fitted: made before the states came, it was the empty table's."""
+        fitted: made before the states came, it was the empty table's. The
+        share is the table's width then, up to TABLE_SHARE of the room."""
         from fight_reread import RereadEvent
         from gui.positions_window import TABLE_SHARE
-        # Wide: the tests' font is twice Segoe UI's width, and the canvas's
-        # side has a least width of its own
-        window = self._window(load=False, size=(2400, 800))
+        window = self._window(load=False)
         self.assertFalse(window._split_done)
+        made = []
+        split = window._first_split
+
+        def first_split():
+            if not window._split_done:
+                made.append((window.model.rowCount(), window._table_width()))
+            split()
+        window._first_split = first_split
         window.reread_done(RereadEvent("loaded", self.entry.locator, self.states))
         _app.processEvents()
         self.assertTrue(window._split_done)
+        rows, width = next((rows, width) for rows, width in made if rows)
+        self.assertGreater(rows, 0)
         total = sum(window.splitter.sizes())
-        self.assertLess(window._table_width(), TABLE_SHARE * total)  # room for all of it
-        # The rows' width (a later fit of the rows may still widen a column
-        # by a few pixels)
-        self.assertGreaterEqual(window.splitter.sizes()[1], window._table_width() - 20)
+        self.assertAlmostEqual(window.splitter.sizes()[1], min(width, int(total * TABLE_SHARE)),
+                               delta=2)
 
 
 # ---------------------------------------------------------- hidden names --

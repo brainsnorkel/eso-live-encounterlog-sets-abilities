@@ -199,7 +199,7 @@ own: Qt's focus frame (PE_FrameFocusRect) draws a 6,000 px tint over a
 from __future__ import annotations
 
 import math
-from bisect import bisect_left
+from bisect import bisect_left, bisect_right
 from typing import NamedTuple
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
@@ -218,7 +218,6 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QSizePolicy, QSlider, QToolTip, QWidget
 
-from damage_stats import per_second
 from fight_locator import BOSS, COMPANION, ENEMY, GROUP, OTHER, PET, PLAYER, SELF
 from fight_reread import on_map
 from gui import player_icons
@@ -403,9 +402,9 @@ class Roster(NamedTuple):
     player row's number (1-based, companions skipped), role and name, by
     the row's unit id; the deaths as (moment ms, unit id, name, ability,
     killer), by time; the moment the fight starts (*start_ms*, the
-    locator's, or None); and each player row's damage in each second of
-    the fight (*damage*, unit id -> damage_stats.per_second of all their
-    damage), from which their dps at a moment is worked out (#446)."""
+    locator's, or None); and each player row's damage by the second
+    (*damage*, unit id -> Seconds of all their damage), from which their
+    dps at a moment is worked out (#446)."""
     numbers: dict
     roles: dict
     names: dict
@@ -422,7 +421,6 @@ def roster_of(entry) -> Roster:
     start plus the recap's time into the fight (ms since BEGIN_LOG, the
     reader's clock). Never writes into the entry: the engine owns it."""
     numbers, roles, names, damage = {}, {}, {}, {}
-    duration = float(getattr(entry, "duration_s", 0) or 0)
     for p in getattr(entry, "players", None) or []:
         if p.get("companion"):
             continue
@@ -432,8 +430,7 @@ def roster_of(entry) -> Roster:
         numbers[unit_id] = len(numbers) + 1
         roles[unit_id] = str(p.get("role") or "")
         names[unit_id] = str(p.get("name") or "")
-        series = (p.get("damage") or {}).get("series") or ()
-        damage[unit_id] = per_second(series, duration) if len(series) else []
+        damage[unit_id] = seconds_of((p.get("damage") or {}).get("series") or ())
     locator = getattr(entry, "locator", None)
     deaths = []
     if locator is not None:
@@ -445,23 +442,52 @@ def roster_of(entry) -> Roster:
                   locator.start_ms if locator is not None else None, damage)
 
 
-def recent_dps(seconds, into_ms: int) -> float | None:
+class Seconds(NamedTuple):
+    """A player's damage by the second, as the fight entry keeps it (the
+    'series' of their 'damage': each second of the log, from *starts*, its
+    start in whole ms into the fight, which is the log's second and not the
+    fight's, so anywhere within one), with the running total before each
+    (*before*, one longer), for recent_dps's sums. In ms, so the bounds
+    compare exactly: in seconds, 6.3 - 6 is 0.2999..."""
+    starts: list
+    before: list
+
+
+def seconds_of(series) -> Seconds:
+    """A damage series ([t, damage] pairs in time order) as Seconds."""
+    starts, before = [], [0]
+    for t, damage in series:
+        starts.append(round(float(t) * 1000))
+        before.append(before[-1] + int(damage))
+    return Seconds(starts, before)
+
+
+def recent_dps(seconds: Seconds | None, into_ms: int) -> float | None:
     """A player's dps at *into_ms* into the fight (#446): their damage in
-    the last RATE_WINDOW_S whole seconds before the moment (*seconds*,
-    damage_stats.per_second), per second; over the seconds there have
-    been, while the fight is younger. None before the fight's first whole
-    second; after its end it falls to 0 as the seconds pass. These are the
-    DPS graph's seconds and its 5 s average (damage_stats.smoothed_dps),
-    whose point for the same seconds sits at their middle, 2.5 s before
-    the moment: the graph centres its window, the table can only look
-    back. The second under way is left out: its figure is the whole
-    second's, so it would hold damage dealt after the moment. The figure
-    is therefore up to a second behind."""
+    the last RATE_WINDOW_S of the log's whole seconds that were over by
+    the moment, per second; over the seconds there have been, while the
+    fight is younger. None before the fight's first whole second; after
+    its end it falls to 0 as the seconds pass. A second still under way is
+    left out, since its figure is the whole second's and would hold damage
+    dealt after the moment: the figure is up to a second behind. These are
+    the DPS graph's seconds (damage_stats.per_second puts each at its
+    nearest second of the fight) and its 5 s average
+    (damage_stats.smoothed_dps), whose point for the same five sits at
+    their middle, 2.5 to 3.5 s before the moment: the graph centres its
+    window, the table can only look back. (Taken by the nearest second
+    instead, the last one counted could end half a second after the
+    moment: the review of #482.)"""
     if into_ms < 1000:
         return None
-    end = int(into_ms // 1000)
-    start = max(0, end - RATE_WINDOW_S)
-    return sum(seconds[start:end]) / (end - start) if seconds else 0.0
+    if seconds is None or not seconds.starts:
+        return 0.0
+    now = int(into_ms)
+    span = min(RATE_WINDOW_S, now // 1000)
+    # The seconds over by the moment, start + 1 s <= now, and begun after
+    # the span's start, start + 1 s > now - span
+    hi = bisect_right(seconds.starts, now - 1000)
+    lo = bisect_right(seconds.starts, now - 1000 - span * 1000)
+    return (seconds.before[hi] - seconds.before[lo]) / span
 
 
 class UnitAt(NamedTuple):
@@ -707,22 +733,23 @@ def build_scene(states, roster: Roster, t: int, selected: str | None = None,
     seconds = roster.damage or {}
 
     def player_look(track, state, age):
-        """look_of, and DEAD from a counted death until a revive (see the
-        module): the log can write a dead player's health above 0."""
+        """(look, death): look_of, and DEAD from a counted death until a
+        revive (see the module), the log writing a dead player's health
+        above 0; and that death, else None. A track is walked from the
+        death once a scene (still_dead), the look and the death both from
+        it."""
         key = track.unit.key if track is not None else None
         if state is not None and key in died and still_dead(track, died[key][0], t):
-            return DEAD
-        return look_of(state, age)
+            return DEAD, died[key]
+        return look_of(state, age), None
 
-    def death_of(key, track, look):
-        """A dead player's death: the last one counted while they stay
-        dead of it, else their next, which their health came to 0 for
+    def death_of(key, look, counted):
+        """A dead player's death: the one counted while they stay dead of
+        it, else their next, which their health came to 0 for
         (DEATH_AHEAD_MS); as (ms into the fight, ability, killer)."""
         if look != DEAD or start is None:
             return None
-        death = died.get(key)
-        if death is None or track is None or not still_dead(track, death[0], t):
-            death = coming.get(key)
+        death = counted or coming.get(key)
         return None if death is None else (death[0] - start, death[3], death[4])
 
     players, loose, bosses, rest = {}, [], [], []
@@ -745,19 +772,21 @@ def build_scene(states, roster: Roster, t: int, selected: str | None = None,
     for unit_id, number in sorted(numbers.items(), key=lambda kv: kv[1]):
         track, _mark, state, age, name = players.get(unit_id, (None, MARK_PLAYER, None, None, ""))
         until = track.unit.until_ms if track is not None else None
-        look = player_look(track, state, age)
+        look, counted = player_look(track, state, age)
         dps = recent_dps(seconds.get(unit_id), t - start) if start is not None else None
         ordered.append(UnitAt(unit_id, unit_id, MARK_PLAYER, number, roster.roles.get(unit_id, ""),
                               roster.names.get(unit_id) or name, state, age, NOT_YET,
-                              look, track is not None, until, death_of(unit_id, track, look), dps))
+                              look, track is not None, until, death_of(unit_id, look, counted),
+                              dps))
     for track, mark, state, age, name in loose + bosses + rest:
         unit = track.unit
         unit_key = unit.key if unit is not None else str(track.ids[0])
-        look = player_look(track, state, age) if mark == MARK_LOOSE else look_of(state, age)
+        look, counted = (player_look(track, state, age) if mark == MARK_LOOSE
+                         else (look_of(state, age), None))
         ordered.append(UnitAt(unit_key_of(track), unit_key, mark, None, "", name, state, age,
                               NOT_YET, look, True,
                               unit.until_ms if unit is not None else None,
-                              death_of(unit_key, track, look) if mark == MARK_LOOSE else None))
+                              death_of(unit_key, look, counted) if mark == MARK_LOOSE else None))
 
     frame = _frame_of([u for u in ordered if u.until is None or t <= u.until], selected)
     units = tuple(unit._replace(where=_where(unit, frame, shown, t, kept)) for unit in ordered)
