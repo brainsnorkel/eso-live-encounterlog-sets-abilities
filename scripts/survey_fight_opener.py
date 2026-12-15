@@ -41,7 +41,6 @@ def replay(job):
     from esolog_tail import ESOLogAnalyzer, FightHistory
     analyzer = ESOLogAnalyzer()
     analyzer.fight_history = FightHistory()
-    analyzer.track_buff_timeline = False
     if margin is not None:
         analyzer.opener.margin_ms = margin
     if survey_rules:

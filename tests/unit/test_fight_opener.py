@@ -116,7 +116,6 @@ def _unit_changed(ts, unit_id, name, owner, reaction):
 def _fights(*lines):
     analyzer = ESOLogAnalyzer()
     analyzer.fight_history = FightHistory()
-    analyzer.track_buff_timeline = False
     for line in BASE + list(lines):
         entry = analyzer.log_parser.parse_line(line)
         if entry is not None:
