@@ -358,6 +358,16 @@ def main():
             # know (no BEGIN_LOG: death_render.positions_known)
             print("  (no session start in this log: positions-window.png not written)")
         elif window.has_states_for(locator):
+            # At its default size, as the player window below is: on the
+            # offscreen platform's small virtual screen it opens capped at
+            # nine tenths of that screen, where the table's DPS and Role
+            # columns (#446) are out of sight. Its table's first share of
+            # the width is made again for that size
+            from gui.positions_window import DEFAULT_SIZE as POSITIONS_SIZE
+            window.resize(*POSITIONS_SIZE)
+            pump(0.5)
+            window._split_done = False
+            window._first_split()
             # The tanks and the bosses ticked (#302), as a reader watching
             # a swap has them: their trails in colour, their names beside
             # their marks, their checkboxes in the table. The ticks go to

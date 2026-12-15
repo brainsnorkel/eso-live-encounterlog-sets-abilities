@@ -189,6 +189,32 @@ class TestLogStopped(unittest.TestCase):
         self.assertTrue(second["boss_died"])
         self.assertEqual(po.outcome_text(second), "Logging stopped, Zilyesset 28%")
 
+    def test_a_twin_never_hit_is_up_unless_it_left(self):
+        """Issue #462: Zilyesset never hit, carried at full health, is one
+        of the pull's bosses: a wipe, or with the log stopped in combat no
+        kill either. One that left the fight, or a unit not named a twin,
+        is not."""
+        health = po.BossHealth()
+        health.note("1", "1000/1000")
+        health.note("1", "0/1000")
+        health.note("2", "1000/1000")
+        bosses = [("1", "Count Ryelaz", 900, True), ("2", "Zilyesset", 0, False)]
+        encounter = boss_encounters.from_monsters("1478", ["121166"])
+        for dead, stopped, outcome in ((list("abcdefghijkl"), False, po.WIPE),
+                                       ([], True, po.STOPPED)):
+            with self.subTest(stopped=stopped):
+                facts = {"encounter": encounter, "log_stopped": stopped, "zone": "1478|VETERAN"}
+                pull = po.pull_record(bosses, health, False, 12, dead, False,
+                                      twins=["1", "2"], **facts)
+                self.assertEqual((pull["outcome"], pull["boss"], pull["health_left"],
+                                  pull["bosses"]),
+                                 (outcome, "Zilyesset", 100.0, ["Count Ryelaz", "Zilyesset"]))
+                for other in ({"twins": ["1", "2"], "left": {"2"}}, {"twins": ["1"]}):
+                    pull = po.pull_record(bosses, health, False, 12, dead, False,
+                                          **other, **facts)
+                    self.assertEqual((pull["outcome"], pull["bosses"]),
+                                     (po.KILL, ["Count Ryelaz"]))
+
     def test_the_runs_end_in_it_is_a_kill(self):
         health = po.BossHealth()
         health.note("1", "400/1000")
