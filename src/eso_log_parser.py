@@ -128,6 +128,7 @@ _LEGACY_EVENT_TYPES = {
     'EndlessDungeonBuffAddedEntry': 'ENDLESS_DUNGEON_BUFF_ADDED',
     'EndlessDungeonBuffRemovedEntry': 'ENDLESS_DUNGEON_BUFF_REMOVED',
     'EndlessDungeonEndEntry': 'ENDLESS_DUNGEON_END',
+    'EndlessDungeonInitEntry': 'ENDLESS_DUNGEON_INIT',
 }
 # Where a legacy entry's timestamp comes from, by class name: these few are
 # not the line number (None is 0, as the log gives them none); every other
