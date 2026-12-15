@@ -4301,7 +4301,7 @@ it has to have been hit.
 
 ### AppConfig.reload
 
-*[src/app_config.py:161](../src/app_config.py#L161)*
+*[src/app_config.py:158](../src/app_config.py#L158)*
 
 Read the file over DEFAULTS. A rules text saved before the uptime
 line's group buffs and taunt became rules (tracking.version absent,
@@ -6843,7 +6843,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1876](../src/gui/main_window.py#L1876)*
+*[src/gui/main_window.py:1874](../src/gui/main_window.py#L1874)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -7738,7 +7738,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1472](../src/gui/main_window.py#L1472)*
+*[src/gui/main_window.py:1470](../src/gui/main_window.py#L1470)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -7797,13 +7797,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3617](../src/gui/main_window.py#L3617)*
+*[src/gui/main_window.py:3607](../src/gui/main_window.py#L3607)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1282](../src/gui/main_window.py#L1282)*
+*[src/gui/main_window.py:1280](../src/gui/main_window.py#L1280)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -8173,8 +8173,8 @@ other units each one toggle away in Show, no casts yet; #232 added
 playback (below).
 
 Trails and the view (#246, #241). The trail's length (Off, 10 s, 30 s,
-the whole fight so far) and whose (the selected unit, every player, or one
-side alone: #465) are a part of Show, what the canvas draws, each item naming the trail (a menu
+the whole fight so far) and whose (the selected unit, every player) are a
+part of Show, what the canvas draws, each item naming the trail (a menu
 section's heading is not drawn in Windows' styles): a Trail button of its
 own and the view's three buttons took 464 px the controls' row does not have at 200%
 text (it was within 150 px of a 1280 px screen there, in the tests' wide
@@ -8193,8 +8193,7 @@ says why there is none when no unit is selected.
 
 Ticks (#302, positions_ticks has the rules). The first cell of a row is a
 checkbox: a ticked unit has its trail in a colour of its own, at Show's
-length (unless Show draws the other side's trails alone, #465), and its
-name beside its mark, whoever is selected, held still or
+length, and its name beside its mark, whoever is selected, held still or
 played. The checkbox is in the number's cell, before the unit's picture,
 and no column of its own: the table has no width to give at 200% text.
 Ticked, the picture in that cell takes the trail's colour, so the table is
@@ -8249,12 +8248,6 @@ the fight, when its states come to that map, and gives it the canvas's view
 at every frame. Show's Map turns it off and on; unlike Show's other
 choices it is saved, by the main window (outline_changed), since a reader
 who wants none wants none the next day either.
-
-The players' icons' size (#465) is Show's other saved choice
-(icon_size_changed), for the same reason: how well a reader sees them is the
-same the next day. It is the picture's alone. It is a menu of its own within
-Show, which is long enough, and is off while no icon is shown: with no
-LibCustomIcons, with Settings' icons off or in high contrast.
 
 What it draws comes from two places. The fight entry gives the numbers,
 the roles and the deaths: a player's number is the place of their row in
@@ -8484,8 +8477,7 @@ they keep off the marks and the notes.
 
 Ticked units (#302, positions_ticks). The window hands the canvas the
 units the reader follows, each with a colour and a stroke (set_followed).
-Such a unit has its trail whoever is selected (unless Show draws the other
-side's trails alone, #465), in its colour, over Every
+Such a unit has its trail whoever is selected, in its colour, over Every
 player's grey and under the selected unit's; its name beside its mark, as
 the selected unit has, with a bar of the trail's colour down the label's
 left edge (the name stays in the ink: six of the eight hues are under
@@ -8526,18 +8518,7 @@ it. The mark itself is untouched, since its number is the key to the table.
 The icon is under everything but the grid and nothing keeps off it, so no
 label or badge moves for it, and a click finds it after every mark. At 20 px
 instead of 16 the faces competed with the marks, and one lying between two
-players read as the wrong one's more easily. So 16 is the size until the
-reader picks a bigger one in Show (ICON_SIZES, #465), which grows the icon
-alone, away from its mark and kept whole at the canvas's sides. Nine in ten of
-the addon's pictures are 32 px square, so past twice the size at 100% text
-they are drawn larger than they are and look soft. A big icon that moves is
-therefore kept at ICON_KEPT_PX and stretched as it is painted: a frame at 3
-times the size, 200% text and a pixel ratio of 2 is 147 KB, and twelve icons'
-frames did not fit player_icons' cache and were drawn anew all the time (four
-random twelves of the addon's moving icons, the icons' share of a frame: 99th
-percentile 129 to 193 ms, and 1.2 to 5.1 ms kept small). At 3
-times the size an icon is nine times the area, so a press on one is a drag's
-until it is let go, and only then a click on its player. A piled player's badge has none:
+players read as the wrong one's more easily. A piled player's badge has none:
 a second row made it half as tall again. Icons move only while the fight
 plays, on the frames that play it.
 
@@ -8619,13 +8600,7 @@ picture: twelve tangle on a short fight and make a hairball over a whole
 one. So the trail is the selected unit's by default, last 10 s, on when
 the window opens (a Deaths link selects the player who died, and the line
 answers where they came from); Every player adds a thinner one for each
-numbered player. One side alone (#465): Friendly trails only is Every
-player's with no enemy's, Enemy trails only every boss's and add's on the
-picture with no friend's. Only is meant: a unit of the other side has no
-trail though it is selected or ticked, and keeps its name and its tick's
-colour. A boss's trail is as wide as the selected unit's and an add's as thin
-as Every player's, both in the muted ink, so a pull's adds do not hide the
-boss's way. Over 121 boss fights of nine trials a 10 s trail left the
+numbered player. Over 121 boss fights of nine trials a 10 s trail left the
 marker's footprint (radius, ring and selection gap at the fitted scale) in
 about 85% of player-seconds, 60 to 99% by fight, and a 30 s one in about
 95%; 5 s drew next to nothing at four of five moments tried, so the
@@ -8692,11 +8667,7 @@ player's whole fight; at 200% text and device pixel ratio 2, 6.8 (11.4),
 Aegis) there 5.2 (8.2), 5.6 (9.5), 10.1 (23.2) and 16.0 (37.7). So the
 default costs under a millisecond, and only every player's whole fight at
 200% on a ratio-2 screen passes playback's FRAME_MS of 33 in its slowest
-frames, where a frame late only skips (positions_window). One side alone
-(#465), on a 498 s Lord Falgravn pull with up to 15 adds drawn, at 200% text
-and ratio 2 on a busy machine: every enemy's 10 s 12.0 (18.3) and whole fight
-13.5 (20.7), every player's 13.7 (18.0) and 33.1 (65.1), and Friendly trails
-only as every player's. A FollowView is
+frames, where a frame late only skips (positions_window). A FollowView is
 built in 12 to 32 ms when a fight's states come.
 
 The view that follows (#241). Over the same 121 fights the box fitted to
@@ -8947,7 +8918,7 @@ log, and that the rectangle marks the fight. It takes no focus and no click.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2836](../src/gui/main_window.py#L2836)*
+*[src/gui/main_window.py:2834](../src/gui/main_window.py#L2834)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
