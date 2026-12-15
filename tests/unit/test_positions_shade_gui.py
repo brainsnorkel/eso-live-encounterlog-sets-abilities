@@ -228,7 +228,7 @@ class TestOnTheCanvas(ShadeTestCase):
             path.lineTo(QPointF((300 - ox) / scale, (y - oy) / scale))
             return path
         band = trails.TAPER_BANDS - 1
-        strokes = [(SimpleNamespace(key=key), SimpleNamespace(paths={
+        strokes = [(SimpleNamespace(key=key, mark=positions_canvas.MARK_PLAYER), SimpleNamespace(paths={
             (trails.SOLID, band): line(y), (trails.DASHED, band): line(y + 40)})) for key, y in (("a", 100), ("b", 200))]
 
         def painted(dark, base, with_shade):

@@ -59,7 +59,8 @@ shades, and a few seconds-long scripted starts.
   that gave up on that boss, not one that killed it out of sight.
 - **Left**: none of these; the group reset or walked away.
 - **Logging stopped** (STOPPED, issue #460): the log stopped with the fight
-  still in combat, at END_LOG or at the last line of a log cut short, and
+  still in combat, at END_LOG, at the last line of a log cut short or of a
+  session the game stopped without its END_LOG (issue #476), and
   neither a kill nor a wipe had come by then (see A log that stops
   mid-fight).
 - **A late verdict**: a death logged just after END_COMBAT

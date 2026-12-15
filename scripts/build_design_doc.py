@@ -235,6 +235,7 @@ TOPICS = [
     ]),
     ("The player window: one window, a tab for each link", [
         "src/gui/player_window.py",
+        "src/gui/window_place.py",
     ]),
     ("The fight's tabs: Fight, Deaths, Events, DPS graph, Healing and Instance", [
         "src/gui/fight_tabs.py",

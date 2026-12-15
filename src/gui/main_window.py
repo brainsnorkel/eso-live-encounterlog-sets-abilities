@@ -203,6 +203,8 @@ def reveal_file(path: Path) -> None:
 POSITIONS_TICKS_KEY = "positions.ticked"
 # The same of its Map (issue #417): gui.positions_map.CONFIG_KEY
 POSITIONS_OUTLINE_KEY = "positions.map_outline"
+# And the size of the players' icons on its picture (issue #465)
+POSITIONS_ICON_SIZE_KEY = "positions.icon_size"
 
 
 def _decode_state(text) -> "QByteArray | None":
@@ -2954,6 +2956,8 @@ class MainWindow(QMainWindow):
             window.ticks_changed.connect(self._save_positions_ticks)
             window.set_outline(bool(self.config.get(POSITIONS_OUTLINE_KEY, True)))
             window.outline_changed.connect(self._save_positions_outline)
+            window.set_icon_size(self.config.get(POSITIONS_ICON_SIZE_KEY))
+            window.icon_size_changed.connect(self._save_positions_icon_size)
             window.show_in_list_requested.connect(self._show_in_list)
             window.player_requested.connect(self._open_positions_player)
             self._positions_window = window
@@ -2969,6 +2973,12 @@ class MainWindow(QMainWindow):
     def _save_positions_outline(self, on: bool) -> None:
         """The positions window's Map, saved at its click (#417)."""
         self.config.set(POSITIONS_OUTLINE_KEY, bool(on))
+        self.config.save()
+
+    def _save_positions_icon_size(self, size: int) -> None:
+        """The players' icons' size on its picture, saved at its click
+        (#465)."""
+        self.config.set(POSITIONS_ICON_SIZE_KEY, int(size))
         self.config.save()
 
     def _positions_read_wanted(self, entry) -> bool:

@@ -64,6 +64,7 @@ def _stand_in():
         player_requested = Signal(object, str)
         ticks_changed = Signal(object)
         outline_changed = Signal(bool)
+        icon_size_changed = Signal(int)
 
         def __init__(self, parent=None):
             super().__init__(parent)
@@ -82,6 +83,9 @@ def _stand_in():
 
         def set_outline(self, on):
             self.outline_on = bool(on)
+
+        def set_icon_size(self, size):
+            self.icons_at = size
 
         @property
         def entry(self):
@@ -163,6 +167,7 @@ def _recording(base):
             self.ticks_given = []       # the settings' ticked units, each time (#302)
             self.colorblind_given = []
             self.outlines_given = []    # Show's Map from the settings (#417)
+            self.icon_sizes_given = []  # Show's Player icon size (#465)
 
         def set_ticks(self, stored):
             self.ticks_given.append(stored)
@@ -175,6 +180,10 @@ def _recording(base):
         def set_outline(self, on):
             self.outlines_given.append(on)
             return super().set_outline(on)
+
+        def set_icon_size(self, size):
+            self.icon_sizes_given.append(size)
+            return super().set_icon_size(size)
 
         def open(self, entry, t_ms, unit_key, dark, names, listed=True):
             self.opened.append((entry, t_ms, unit_key))
@@ -755,6 +764,26 @@ class WiringTests:
         section, key = POSITIONS_TICKS_KEY.split(".")
         self.assertEqual(DEFAULTS[section][key],
                          positions_ticks.Ticks.from_config(None).to_config())
+
+    def test_the_icons_size_is_the_settings_and_each_change_is_saved_at_once(self):
+        """Show's Player icon size (#465): normal in a new install, in the
+        file at the click, and the same at the next start."""
+        from app_config import DEFAULTS
+        from gui import positions_canvas
+        from gui.main_window import POSITIONS_ICON_SIZE_KEY
+        section, key = POSITIONS_ICON_SIZE_KEY.split(".")
+        self.assertEqual(DEFAULTS[section][key], positions_canvas.ICON_SIZES[0])
+        entry = self._fight()
+        win = self._window(entry)
+        win.show_moment(entry, entry.locator.start_ms, None)
+        window = win._positions_window
+        self.assertEqual(window.icon_sizes_given, [100])
+        window.icon_size_changed.emit(200)
+        on_disk = json.loads((self.root / "config.json").read_text(encoding="utf-8"))
+        self.assertEqual(on_disk[section][key], 200)
+        again = self._window(entry)
+        again.show_moment(entry, entry.locator.start_ms, None)
+        self.assertEqual(again._positions_window.icon_sizes_given, [200])
 
     def test_map_outline_is_the_settings_and_each_change_is_saved_at_once(self):
         """Show's Map (#417): on in a new install, in the file at
