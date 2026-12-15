@@ -23,8 +23,8 @@ shades, and a few seconds-long scripted starts.
   boss-flagged units, a mechanic's helpers, took more in 143 fights and
   never decide. The pull's bosses are that unit and every other named
   boss unit with BOSS_SHARE or more of the boss damage, so encounters whose
-  top unit alternates from pull to pull (Lylanar and Turlassil, Positrox
-  and Negatrix, Reactor and Reducer) stay one encounter: grouped by the
+  top unit alternates from pull to pull (Reactor and Reducer, and the
+  pairs boss_encounters lists before it did) stay one encounter: grouped by the
   top unit alone, 50 wipes looked like a group moving on to another boss,
   grouped by shared bosses 25, every one of them a real wipe (arena and
   Infinite Archive runs that ended, gauntlet resets, nights that gave up).
@@ -214,6 +214,16 @@ each, 2.7 to 10.4 s apart. The way out above needs a death line of the twin
 still up, so it never opens for a pair that dies once: their second twin
 last seen up with no death line is no kill, whoever is standing. None of the
 five ended like that.
+
+Dreadsail Reef's Lylanar and Turlassil die once each too, in all 20 of their
+kills, and none of their pulls changed its verdict under the rule (issue
+#462, boss_encounters). Two wipes changed the twin they name: Turlassil at
+1.5% gave way to Lylanar at 65%, and Lylanar at 0.2% to Turlassil at 6.5%,
+a twin under LOW_HEALTH_KILL_PCT being taken as down (judged).
+A twin of theirs last seen at 0 with no death line also counts as down,
+though one healed from 0 to 65% in their normal kill; that was part way
+through the fight, and none of the 135 fights ended on one at 0 without
+its death line.
 
 A twin the group never damaged is not among the pull's bosses, and the
 verdict of any pair does not ask about it (left open, issue #462).
@@ -1160,7 +1170,7 @@ def run_name(run) -> str:
     """A known encounter's name, when half of the pulls or more are its
     own: one pull that took another boss along does not rename a night.
     Otherwise its pulls' top boss and the second most frequent joined to it
-    ('Lylanar and Turlassil') only when it was the top in RUN_NAME_SHARE of
+    ('Reactor and Reducer') only when it was the top in RUN_NAME_SHARE of
     the pulls or more: an add on top once in a long run does not name it."""
     encounter = run_encounter(run)
     if encounter is not None:
