@@ -164,6 +164,26 @@ class TestPullFromTheEngine(unittest.TestCase):
                 self.assertEqual((fight.pull["outcome"], fight.pull["boss"]), (outcome, boss))
                 self.assertEqual(fight.boss_name, TITLES.get(zone_id, f"{first[1]} and {second[1]}"))
 
+    def test_a_twin_never_hit_is_up(self):
+        """One twin is hit and dies; the other, never hit, kills the group.
+        A line carried it at full health, so the pull is no kill (issue
+        #462). Out of the list, the same fight reads as a kill as before."""
+        for zone_id, zone, first, second in (
+                ("1478", "Lucent Citadel", ("121166", "Count Ryelaz"), ("121469", "Zilyesset")),
+                ("1344", "Dreadsail Reef", ("107011", "Lylanar"), ("107180", "Turlassil"))):
+            twins = [_enemy(70, *first), _enemy(71, *second)]
+            lines = ['10000,BEGIN_COMBAT', _hit(11000, 1, BOSS_MAX // 2, 2000), _boss_died(12000),
+                     _died(13000, 2, BOSS_MAX, boss=71), _died(14000, 3, BOSS_MAX, boss=71),
+                     '20000,END_COMBAT']
+            with self.subTest(zone=zone):
+                pull = self._run(lines, zone_id, zone, twins)[0].pull
+                self.assertEqual((pull["outcome"], pull["boss"], pull["health_left"]),
+                                 ("wipe", second[1], 100.0))
+                self.assertEqual(pull["bosses"], [first[1], second[1]])
+                self.assertEqual(pull["twins_died"], [first[1]])
+        pull = self._run(lines, "1196", "Kyne's Aegis", twins)[0].pull
+        self.assertEqual((pull["outcome"], pull["bosses"]), ("kill", [first[1]]))
+
     def test_a_twin_at_0_with_no_death_line_and_the_group_dead_is_a_wipe(self):
         """Positrox last seen at 0 with no death line, Negatrix up, the group
         dead (a pull of 2026-01-26 that read as a kill): a wipe, named after
