@@ -315,6 +315,52 @@ class TestTheWords(unittest.TestCase):
         self.assertEqual(trail_words(scene, tr.TRAIL_OFF, tr.WHOSE_EVERY, ticked=["1", "Reef Guard"]),
                          "Named on the picture: 1 and Reef Guard")
 
+    def test_one_sides_trails_in_words(self):
+        from gui import positions_canvas as pc
+        from gui import positions_trails as tr
+        from gui.positions_window import trail_words
+        three = _unit("3", pc.MARK_PLAYER, "@three", 3)
+        boss = _unit("70@1", pc.MARK_BOSS, "Lord Falgravn")
+
+        def words(whose, selected, units=(three, boss), **kw):
+            return trail_words(pc.Scene(0, 0, "Map", None, units, (), selected), 10_000, whose, **kw)
+        friendly, enemies = tr.WHOSE_FRIENDLY, tr.WHOSE_ENEMIES
+        every = "Friendly trails only: every player's last 10 s"
+        self.assertEqual(words(friendly, "3", ticked=["1"]), f"{every}, 3's strongest, 1's in colour")
+        self.assertEqual(words(friendly, "70@1", moved=False), every)
+        self.assertEqual(words(friendly, "3", moved=False), every)
+        every = "Enemy trails only: every enemy's last 10 s"
+        self.assertEqual(words(enemies, "70@1"), f"{every}, Lord Falgravn's strongest")
+        self.assertEqual(words(enemies, "3", moved=False), every)
+        self.assertEqual(words(enemies, None, moved=False), every)
+        # Show leaves them out, or none has come yet
+        self.assertEqual(words(enemies, "3", (three,), moved=False),
+                         "Enemy trails only: no enemy is on the picture")
+        self.assertEqual(words(friendly, None, (boss,), moved=False),
+                         "Friendly trails only: no player is on the picture")
+
+    def test_a_friend_with_no_number_is_in_one_sides_words(self):
+        """The review of #470: a pet, or a player with no row, has a trail
+        under Friendly trails only when it is selected or ticked."""
+        from gui import positions_canvas as pc
+        from gui import positions_trails as tr
+        from gui.positions_window import UNNUMBERED, trail_words
+        three = _unit("3", pc.MARK_PLAYER, "@three", 3)
+        pet, stranger = _unit("8", pc.MARK_PET, "Pet"), _unit("5", pc.MARK_LOOSE, "Stranger")
+
+        def words(selected, units, **kw):
+            return trail_words(pc.Scene(0, 0, "Map", None, units, (), selected), 10_000,
+                               tr.WHOSE_FRIENDLY, **kw)
+        every = "Friendly trails only: every player's last 10 s"
+        self.assertEqual(words("8", (three, pet)), f"{every}, the selected unit's strongest")
+        self.assertEqual(words("8", (three, pet), moved=False), every)
+        self.assertEqual(words("8", (pet,)), f"{every}, the selected unit's strongest")
+        self.assertEqual(words(None, (stranger,), moved=False, ticked=[UNNUMBERED]),
+                         f"{every}, {UNNUMBERED}'s in colour")
+        # Drawn, but with no trail: neither selected nor ticked
+        self.assertEqual(words(None, (stranger, pet), moved=False),
+                         "Friendly trails only: no player is on the picture")
+
     def test_a_unit_in_the_descriptions_words_is_never_a_players_name(self):
         from gui import positions_canvas as pc
         from gui.positions_window import listed, who_of
@@ -1331,6 +1377,106 @@ class TestPlayingAndTelling(TicksTestCase):
             row = window.model.row_of(ADD_KEY)
             self.assertEqual(row, window.model.rowCount() - 1)
             self.assertTrue(window.table.selectionModel().isRowSelected(row))
+
+    def _trails(self, window):
+        return [u.key for u in window.canvas.trail_units()]
+
+    def test_friendly_trails_only_leaves_out_an_enemy_ticked_or_selected(self):
+        from gui import positions_trails as tr
+        window = self._window(t=GUARD_WALKED, unit=GUARD_KEY)
+        window.set_ticked(GUARD_KEY, True)
+        window.set_ticked(BOSS_KEY, True)
+        window.set_trail(whose=tr.WHOSE_FRIENDLY)
+        self.assertEqual(self._trails(window), [DPS, HEALER])
+        # Its tick, its colour and its name on the picture stay
+        self.assertLessEqual({GUARD_KEY, BOSS_KEY}, set(window.ticked()))
+        window._on_canvas_clicked(HEALER)
+        self.assertIn(GUARD_KEY, [item.unit.key for item in window.canvas.labelled()])
+        self.assertEqual(self._trails(window), [DPS, HEALER])
+        window._on_canvas_clicked(DPS)               # the selected one on top
+        self.assertEqual(self._trails(window), [HEALER, DPS])
+
+    def test_enemy_trails_only_draws_every_boss_and_add_and_no_player(self):
+        from gui import positions_trails as tr
+        from gui.positions_canvas import DRAWN, MARK_ADD, MARK_BOSS
+        window = self._window(t=GUARD_WALKED, unit=HEALER)
+        window.set_ticked(DPS, True)
+        window.set_trail(whose=tr.WHOSE_ENEMIES)
+        enemies = [u.key for u in window.scene().units
+                   if u.mark in (MARK_BOSS, MARK_ADD) and u.where == DRAWN]
+        self.assertIn(BOSS_KEY, enemies)
+        self.assertIn(GUARD_KEY, enemies)
+        self.assertEqual(sorted(self._trails(window)), sorted(enemies))
+        self.assertIn(DPS, window.ticked())
+        strokes = {unit.key: stroke for unit, stroke in window.canvas.trail_strokes()}
+        self.assertTrue(strokes[GUARD_KEY].paths)
+        window._on_canvas_clicked(GUARD_KEY)
+        self.assertEqual(self._trails(window)[-1], GUARD_KEY)
+        # An add that Show leaves out has none
+        window._on_canvas_clicked(HEALER)
+        window._show_actions[MARK_ADD].trigger()
+        self.assertNotIn(GUARD_KEY, self._trails(window))
+        self.assertIn(BOSS_KEY, self._trails(window))
+
+    def test_a_side_is_kept_at_every_length_and_while_playing(self):
+        from gui import positions_trails as tr
+        window = self._window(t=GUARD_WALKED, unit=HEALER)
+        window.set_trail(whose=tr.WHOSE_ENEMIES)
+        for length in tr.TRAIL_LENGTHS[1:]:
+            window.set_trail(length=length)
+            self.assertIn(GUARD_KEY, self._trails(window))
+            self.assertNotIn(HEALER, self._trails(window))
+        window.play()
+        window._draw(sync_table=False, describe=False)
+        self.assertIn(GUARD_KEY, self._trails(window))
+        self.assertNotIn(HEALER, self._trails(window))
+        window.pause()
+        window.set_trail(length=tr.TRAIL_OFF)
+        self.assertEqual(self._trails(window), [])
+
+    def test_an_unannounced_unit_is_of_neither_side_and_a_pet_a_friend(self):
+        from gui import positions_canvas as pc
+        from gui import positions_trails as tr
+        window = self._window(t=GUARD_WALKED, unit=HEALER)
+        canvas, scene = window.canvas, window.scene()
+        units = (*scene.units, _unit("9", pc.MARK_UNKNOWN, "", t=GUARD_WALKED),
+                 _unit("8", pc.MARK_PET, "Pet", t=GUARD_WALKED))
+        given = {}
+        for whose in (tr.WHOSE_FRIENDLY, tr.WHOSE_ENEMIES):
+            canvas.set_trails(window._trails, 10_000, whose, START)
+            for selected in (HEALER, "8", "9"):
+                canvas.set_scene(scene._replace(units=units, selected=selected))
+                given[whose, selected] = {"8", "9"} & set(self._trails(window))
+        self.assertEqual({k: v for k, v in given.items() if v}, {(tr.WHOSE_FRIENDLY, "8"): {"8"}})
+
+    def test_a_bosss_trail_is_wider_than_an_adds(self):
+        from gui import positions_canvas as pc
+        from gui import positions_trails as tr
+        window = self._window(t=GUARD_WALKED, unit=None)
+        window.set_trail(whose=tr.WHOSE_ENEMIES)
+        canvas = window.canvas
+        units = {unit.key: unit for unit in canvas.trail_units()}
+        self.assertEqual(canvas.trail_widest(units[BOSS_KEY]), pc.TRAIL_WIDEST_PX)
+        self.assertEqual(canvas.trail_widest(units[GUARD_KEY]), pc.TRAIL_EVERY_WIDEST_PX)
+        window.set_ticked(GUARD_KEY, True)
+        self.assertEqual(canvas.trail_widest(units[GUARD_KEY]), pc.TRAIL_WIDEST_PX)
+
+    def test_show_offers_the_sides_and_says_the_one_picked(self):
+        from gui import positions_trails as tr
+        window = self._window(t=GUARD_WALKED, unit=HEALER)
+        items = {a.text(): a for a in window.show_menu.actions()}
+        items["Enemy trails only"].trigger()
+        self.assertEqual(window.trail(), (tr.TRAIL_DEFAULT, tr.WHOSE_ENEMIES))
+        self.assertFalse(items["Trail of the selected unit"].isChecked())
+        for said in (window.show_button.toolTip(), window.show_button.accessibleDescription()):
+            self.assertIn("enemies only, last 10 s", said)
+        self.assertIn("Enemy trails only: every enemy's last 10 s.",
+                      window.canvas.accessibleDescription())
+        items["Friendly trails only"].trigger()
+        self.assertEqual(window.trail(), (tr.TRAIL_DEFAULT, tr.WHOSE_FRIENDLY))
+        self.assertIn("friendly only, last 10 s", window.show_button.toolTip())
+        self.assertIn("Friendly trails only: every player's last 10 s, 3's strongest.",
+                      window.canvas.accessibleDescription())
 
     def test_the_description_lists_whose_trails_and_never_a_players_name(self):
         from gui import positions_trails as tr
