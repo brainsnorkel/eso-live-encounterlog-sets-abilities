@@ -54,14 +54,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("picture", nargs="?", type=pathlib.Path, default=ROOT / "tests" / "fixtures" / "banner_sunspire.png")
     parser.add_argument("--reads", type=int, default=45, help="reads of the picture (default 45, a burst's)")
     args = parser.parse_args(argv)
-    if sys.platform != "win32":
-        print("banner_cost: the recognition is Windows' own", file=sys.stderr)
-        return 2
     if args.reads < 1:
         print("banner_cost: --reads must be at least 1", file=sys.stderr)
         return 2
     if not args.picture.is_file():
         print(f"banner_cost: no such picture: {args.picture}", file=sys.stderr)
+        return 2
+    if sys.platform != "win32":
+        print("banner_cost: the recognition is Windows' own", file=sys.stderr)
         return 2
     sys.path.insert(0, str(ROOT / "src"))
     from banner_capture import OcrError, OcrSession

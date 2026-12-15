@@ -256,7 +256,8 @@ class TestWindowSpeed:
 
 class TestBannerCost:
     def test_a_picture_that_is_not_there_is_refused(self, tmp_path):
-        assert _said(banner_cost.main, [str(tmp_path / "none.png")])[0] == 2
+        code, said = _said(banner_cost.main, [str(tmp_path / "none.png")])
+        assert code == 2 and "no such picture" in said  # on every system, before the Windows check
 
     def test_fewer_than_one_read_is_refused(self):
         code, said = _said(banner_cost.main, [str(ROOT / "tests" / "fixtures" / "banner_sunspire.png"), "--reads", "0"])
