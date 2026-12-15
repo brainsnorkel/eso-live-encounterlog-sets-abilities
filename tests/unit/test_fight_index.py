@@ -181,7 +181,8 @@ class TestComparison(unittest.TestCase):
     def test_legacy_twin_history_merges_once_without_rewriting_the_file(self):
         for offset, zone, members, title in (
                 (0, "1478", ("Count Ryelaz", "Zilyesset"), "Count Ryelaz and Zilyesset"),
-                (1000, "725", ("Vashai", "S'Kinrai"), "Vashai and S'kinrai")):
+                (1000, "725", ("Vashai", "S'Kinrai"), "Vashai and S'kinrai"),
+                (2000, "1548", ("Jynorah", "Skorkhif"), "Jynorah and Skorkhif")):
             with self.subTest(zone=zone):
                 first = _twin_entry(offset + 100, members[0], zone, boss_dps=400_000)
                 second = _twin_entry(offset + 200, members[1], zone, boss_dps=500_000)
@@ -534,6 +535,21 @@ class TestBackfill(unittest.TestCase):
         self.assertEqual(read, ["260102200000-Kyne's-Aegis-vet-1.log",
                                 "260102200000-Kyne's-Aegis-vet.log",
                                 "260101200000-Kyne's-Aegis-vet.log"])
+
+    def test_the_full_logs_line_stands_over_a_cut_copys_open_fight(self):
+        # The copy breaks off in the fight, which it lists as it stood (#460)
+        full = (self.splits / "260102200000-Kyne's-Aegis-vet.log").read_text(encoding="utf-8")
+        cut = self.splits / "260102200000-Kyne's-Aegis-vet-1.log"
+        cut.write_text(full[:full.index("15000,COMBAT_EVENT")], encoding="utf-8")
+        splits = Path(self.tmp.name) / "alone"
+        splits.mkdir()
+        alone = fi.FightIndex(splits / fi.INDEX_NAME)  # with notes of its own
+        (splits / cut.name).write_bytes(cut.read_bytes())
+        fi.backfill(splits, alone, self._analyzer)
+        self.assertEqual([line["outcome"] for line in alone.lines.values()], ["stopped"])
+        result = fi.backfill(self.splits, self.index, self._analyzer)
+        self.assertEqual((result["logs"], len(self.index)), (3, 2))
+        self.assertEqual([line["outcome"] for line in self.index.lines.values()], ["kill", "kill"])
 
     def test_the_live_sessions_split_is_left_to_the_window(self):
         # The splitter may still be writing it under its final name

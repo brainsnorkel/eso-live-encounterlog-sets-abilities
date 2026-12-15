@@ -44,7 +44,7 @@ from fight_index import (
     player_history,
     player_history_text,
 )
-from gui import instance_art, player_icons, text_size
+from gui import instance_art, player_icons, summary_render, text_size
 from gui.activity_render import (
     OPEN_AT_FIRST, activity_paths, activity_tooltips, empty_state_html, status_text as empty_status_text,
 )
@@ -107,6 +107,9 @@ from version import __version__
 
 # The fight pane's least height, in pixels (see _build_ui, #206)
 PANE_LEAST_PX = 48
+# After the last change of the Fight pane's room, how long until the summary
+# under a solo or duo fight is cut to it again (_refit_summary)
+SUMMARY_REFIT_MS = 120
 
 # Freshness state thresholds (log-freshness spec)
 LIVE_SECONDS = 2 * 60
@@ -200,6 +203,8 @@ def reveal_file(path: Path) -> None:
 POSITIONS_TICKS_KEY = "positions.ticked"
 # The same of its Map (issue #417): gui.positions_map.CONFIG_KEY
 POSITIONS_OUTLINE_KEY = "positions.map_outline"
+# And the size of the players' icons on its picture (issue #465)
+POSITIONS_ICON_SIZE_KEY = "positions.icon_size"
 
 
 def _decode_state(text) -> "QByteArray | None":
@@ -658,6 +663,18 @@ class MainWindow(QMainWindow):
         self.fight_view.fight_deaths_requested.connect(self._show_fight_deaths)
         # The header's Positions: the positions window (issue #214)
         self.fight_view.fight_positions_requested.connect(self._show_fight_positions)
+        # The summary under a solo or duo fight (gui.summary_render, issue
+        # #453): the player chosen on it, and the room it was last cut to.
+        # When the pane's room changes it is cut again, once the window has
+        # stopped being dragged
+        self.fight_view.summary_requested.connect(self._on_summary_requested)
+        self._summary_choice = None
+        self._summary_room = None
+        self._summary_timer = QTimer(self)
+        self._summary_timer.setSingleShot(True)
+        self._summary_timer.setInterval(SUMMARY_REFIT_MS)
+        self._summary_timer.timeout.connect(self._refit_summary)
+        self.fight_view.room_changed.connect(self._summary_timer.start)
         # The empty pane's Recent activity link and the files under it
         self.fight_view.activity_requested.connect(self._on_activity_requested)
         self.fight_view.review_requested.connect(self._on_review_requested)
@@ -1952,6 +1969,7 @@ class MainWindow(QMainWindow):
         self._fight_split_files = split_files
         tooltips.update(split_tooltips(split_files))
         if self._detailed:
+            tooltips.update(summary_render.summary_tooltips(entry, names))
             tooltips.update(anchor_tooltips(
                 entry, links=esohub_ability_url, set_links=esohub_set_url,
                 script_links=esohub_script_url))
@@ -1973,18 +1991,19 @@ class MainWindow(QMainWindow):
             # reader comes back to that fight
             self.dps_panel.set_cursor_ms(None)
         self._fight_entry = entry
-        self.fight_view.setHtml(render_html(entry, self._detailed, dark=self._dark,
-                                            icons=self.fight_view.icons,
-                                            links=esohub_ability_url,
-                                            set_links=esohub_set_url,
-                                            base_pt=self.fight_view.font().pointSizeF(),
-                                            script_links=esohub_script_url,
-                                            text_color=text_color,
-                                            pen_crit_options=pen_crit_options,
-                                            names=names,
-                                            line_px=QFontMetrics(self.fight_view.font()).height(),
-                                            history=history, split_files=split_files,
-                                            hide_paths=self._hide_names))
+        fight_html = render_html(entry, self._detailed, dark=self._dark,
+                                 icons=self.fight_view.icons,
+                                 links=esohub_ability_url,
+                                 set_links=esohub_set_url,
+                                 base_pt=self.fight_view.font().pointSizeF(),
+                                 script_links=esohub_script_url,
+                                 text_color=text_color,
+                                 pen_crit_options=pen_crit_options,
+                                 names=names,
+                                 line_px=QFontMetrics(self.fight_view.font()).height(),
+                                 history=history, split_files=split_files,
+                                 hide_paths=self._hide_names)
+        self._draw_fight_page(entry, fight_html, names, text_color)
         if self._search_off_on_graph():
             # The graph on screen: no search there
             if others:
@@ -2017,8 +2036,52 @@ class MainWindow(QMainWindow):
                 self._draw_page(page, entry)
                 self._apply_search(search_from=search_from)
             return
-        self._mark_pages()
+        if others:
+            self._mark_pages()
         self._apply_search(search_from=search_from)
+
+    def _draw_fight_page(self, entry, page, names, text_color):
+        """Put the Fight page on its pane and, in Detail view, under it the
+        summary of a fight with one or two players, in the first of its
+        lengths that fits the pane (gui.summary_render)."""
+        self._summary_room = None
+        if not self._detailed or not summary_render.summary_players(entry):
+            self.fight_view.setHtml(page)
+            return
+        # The strip above the pane has this fight's rows already; the pane
+        # has the height they leave it once the layout has run
+        self.timeline_strip.parentWidget().layout().activate()
+        self._summary_room = self._summary_room_now()
+        font = self.fight_view.font()
+        chars = self.fight_view.maximumViewportSize().width() / max(1, QFontMetrics(font).averageCharWidth())
+        self.fight_view.set_html_to_fit(page, list(summary_render.summary_pages(
+            entry, self._summary_choice, dark=self._dark, icons=self.fight_view.icons,
+            base_pt=font.pointSizeF(), names=names, text_color=text_color,
+            stacked=chars < summary_render.SIDE_BY_SIDE_CHARS)))
+
+    def _summary_room_now(self):
+        """What the summary is cut to: the pane's size and its text's, which
+        Ctrl and the mouse wheel change on the pane alone."""
+        return self.fight_view.maximumViewportSize(), self.fight_view.font().pointSizeF()
+
+    def _refit_summary(self):
+        """The pane's room changed: the summary cut to it again."""
+        if self._summary_room not in (None, self._summary_room_now()):
+            self._redraw_fight_page()
+
+    @Slot(str, str)
+    def _on_summary_requested(self, target, unit_id):
+        """A link of the summary: the other player's, or a page of the
+        player's window."""
+        if target == summary_render.PLAYER:
+            entry = self.history_list.current_entry()
+            if entry is not None:
+                self._summary_choice = summary_render.choice_of(entry, unit_id)
+                self._redraw_fight_page()
+            return
+        {summary_render.DAMAGE: self._show_damage, summary_render.TAKEN: self._show_taken,
+         summary_render.HEALING: self._show_healing_done,
+         summary_render.DEATHS: self._show_death_recap}[target](unit_id)
 
     def _mark_pages(self, but=None):
         """The Deaths, Events, Healing and Instance pages are to be drawn
@@ -2154,6 +2217,7 @@ class MainWindow(QMainWindow):
         self.dps_panel.clear()
         self._graph_dirty = True
         self._fight_entry = None
+        self._summary_room = None  # nothing to cut to the pane (_refit_summary)
         self._search_places.clear()
         self._instance_block = []
         self._instance_links = {}
@@ -2892,6 +2956,8 @@ class MainWindow(QMainWindow):
             window.ticks_changed.connect(self._save_positions_ticks)
             window.set_outline(bool(self.config.get(POSITIONS_OUTLINE_KEY, True)))
             window.outline_changed.connect(self._save_positions_outline)
+            window.set_icon_size(self.config.get(POSITIONS_ICON_SIZE_KEY))
+            window.icon_size_changed.connect(self._save_positions_icon_size)
             window.show_in_list_requested.connect(self._show_in_list)
             window.player_requested.connect(self._open_positions_player)
             self._positions_window = window
@@ -2907,6 +2973,12 @@ class MainWindow(QMainWindow):
     def _save_positions_outline(self, on: bool) -> None:
         """The positions window's Map, saved at its click (#417)."""
         self.config.set(POSITIONS_OUTLINE_KEY, bool(on))
+        self.config.save()
+
+    def _save_positions_icon_size(self, size: int) -> None:
+        """The players' icons' size on its picture, saved at its click
+        (#465)."""
+        self.config.set(POSITIONS_ICON_SIZE_KEY, int(size))
         self.config.save()
 
     def _positions_read_wanted(self, entry) -> bool:
@@ -3123,6 +3195,17 @@ class MainWindow(QMainWindow):
                  if view is not self.events_view else None)
         with self.fight_view.keeping_place():
             self._show_fight(search_from=place)
+
+    def _redraw_fight_page(self):
+        """The Fight page alone drawn again in place: its scroll, its link
+        and its search kept as _redraw_fight keeps them, the other tabs
+        left as they are."""
+        if self.fight_tabs.currentIndex() != 0:
+            self._show_fight(others=False)
+            return
+        place = self._search_place(self.fight_view.textCursor().position())
+        with self.fight_view.keeping_place():
+            self._show_fight(search_from=place, others=False)
 
     def _toggle_detail(self, checked):
         self._detailed = checked
