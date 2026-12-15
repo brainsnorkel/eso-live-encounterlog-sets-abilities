@@ -940,8 +940,10 @@ class TestWhatTheTableAnswers(PositionsTestCase):
     def test_the_columns(self):
         from gui.positions_window import COLUMNS
         window = self._window()
-        self.assertEqual(COLUMNS, ("#", "Name", "Health", "State", "DPS", "Role"))
-        self.assertIn("#\tName\tHealth\tState\tDPS\tRole", window.moment_text())
+        self.assertEqual(COLUMNS, ("#", "Name", "Health", "State", "DPS or HPS", "Taken",
+                                   "Most from", "Role"))
+        self.assertIn("#\tName\tHealth\tState\tDPS or HPS\tTaken\tMost from\tRole",
+                      window.moment_text())
         for gone in ("Shield", "Ult", "Magicka", "Stamina"):
             self.assertNotIn(gone, window.moment_text())
 
@@ -1005,13 +1007,13 @@ class TestWhatTheTableAnswers(PositionsTestCase):
     def test_the_dps_at_the_moment(self):
         """At 2.5 s into the fight: the damage dealer's two 5,000 hits
         and the tank's one in the first second, over the two whole
-        seconds there have been; the healer hit nothing; the boss has no
-        dps."""
+        seconds there have been; the healer's one heal of 3,000 in the
+        first second, as hps; the boss has no dps."""
         from gui.positions_window import DPS_COL
         window = self._window(t=START + 2500)
-        self.assertEqual(self._cell(window, DPS, DPS_COL), "5.0k")
-        self.assertEqual(self._cell(window, TANK, DPS_COL), "2.5k")
-        self.assertEqual(self._cell(window, HEALER, DPS_COL), "0")
+        self.assertEqual(self._cell(window, DPS, DPS_COL), "5.0k dps")
+        self.assertEqual(self._cell(window, TANK, DPS_COL), "2.5k dps")
+        self.assertEqual(self._cell(window, HEALER, DPS_COL), "1.5k hps")
         boss_row = next(r for r in range(window.model.rowCount())
                         if window.model.unit_at(r).key.startswith(BOSS))
         self.assertEqual(window.model.data(window.model.index(boss_row, DPS_COL)), "")
@@ -1065,7 +1067,7 @@ class TestWhatTheTableAnswers(PositionsTestCase):
         from gui.positions_window import dps_text
         window = self._window(t=START + 2500)
         unit = next(u for u in window.scene().units if u.key == DPS)
-        self.assertEqual(dps_text(unit), "5.0k")
+        self.assertEqual(dps_text(unit), "5.0k dps")
         self.assertEqual(dps_text(unit._replace(where=LEFT)), "")
         self.assertEqual(dps_text(unit._replace(where=NOT_YET)), "")
         self.assertEqual(dps_text(unit._replace(state=None)), "")
@@ -1167,6 +1169,173 @@ class TestWhatTheTableAnswers(PositionsTestCase):
 
 
 # ---------------------------------------------------------- hidden names --
+
+class TestWhatHitThem(PositionsTestCase):
+    """#446: Taken, Most from, the healer's hps and the panel of the
+    selected player's hits and heals. The fight: the damage dealer is hit
+    for 5,000 at START + 4000 and killed by a 9,000 hit at DEATH; the
+    healer heals the tank for 3,000 at START + 500."""
+
+    def _cell(self, window, key, column, role=None):
+        from PySide6.QtCore import Qt
+        model = window.model
+        return model.data(model.index(model.row_of(key), column), role or Qt.DisplayRole)
+
+    def test_taken_and_most_from_over_the_last_5_s(self):
+        from PySide6.QtCore import Qt
+
+        from gui.positions_window import FROM_COL, TAKEN_COL
+        window = self._window(t=START + 4500)
+        self.assertEqual(self._cell(window, DPS, TAKEN_COL), "5.0k")
+        self.assertEqual(self._cell(window, DPS, FROM_COL), "100% Grievous Pulse")
+        self.assertEqual(self._cell(window, DPS, FROM_COL, Qt.ToolTipRole),
+                         "Taken in the last 5 s\nGrievous Pulse: 5.0k (100%)\nHealed nothing")
+        self.assertIsNone(self._cell(window, DPS, TAKEN_COL, Qt.ForegroundRole))
+        # Nothing hit the tank: the cells are empty
+        self.assertEqual(self._cell(window, TANK, TAKEN_COL), "")
+        self.assertEqual(self._cell(window, TANK, FROM_COL), "")
+        # Both ends in: the heal 5 s before the moment counts, not one before it
+        window._go_to(START + 5500)
+        window._selected = TANK
+        window._draw()
+        self.assertEqual(window.panel.sums.text(), "Taken 0 \u00b7 Healed 3.0k by 1")
+        window._go_to(START + 5501)
+        from gui.positions_panel import NOTHING
+        self.assertEqual(window.panel.sums.text(), NOTHING)
+        # A boss has none
+        boss_row = next(r for r in range(window.model.rowCount())
+                        if window.model.unit_at(r).key.startswith(BOSS))
+        self.assertEqual(window.model.data(window.model.index(boss_row, TAKEN_COL)), "")
+
+    def test_most_froms_icon_is_its_abilitys(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QImage
+
+        from gui.positions_window import FROM_COL
+        window = self._window(t=START + 4500)
+        image = QImage(8, 8, QImage.Format_ARGB32)
+        image.fill(Qt.red)
+        stem = window.entry.hit_abilities["39012"][1]
+        self.assertTrue(stem)
+        window.model._abilities._images[stem] = image
+        icon = self._cell(window, DPS, FROM_COL, Qt.DecorationRole)
+        self.assertIsNotNone(icon)
+        self.assertFalse(icon.isNull())
+        self.assertIsNone(self._cell(window, TANK, FROM_COL, Qt.DecorationRole))
+
+    def test_a_dead_players_figures_stay_at_their_death_greyed(self):
+        """The recap's window (3 s here) to the death: both hits, though
+        the moment is 2 s later."""
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QPalette
+
+        from gui.positions_window import DPS_COL, FROM_COL, TAKEN_COL
+        window = self._window(t=DEATH + 2000)
+        self.assertEqual(self._cell(window, DPS, TAKEN_COL), "14.0k")
+        self.assertEqual(self._cell(window, DPS, FROM_COL), "100% Grievous Pulse")
+        self.assertEqual(self._cell(window, DPS, DPS_COL), "")
+        muted = window.table.palette().color(QPalette.PlaceholderText)
+        self.assertEqual(self._cell(window, DPS, TAKEN_COL, Qt.ForegroundRole), muted)
+        self.assertEqual(self._cell(window, DPS, FROM_COL, Qt.ForegroundRole), muted)
+        self.assertTrue(self._cell(window, DPS, FROM_COL, Qt.ToolTipRole).startswith(
+            "Taken in the 3 s before their death\nGrievous Pulse \u00d72: 14.0k (100%)"))
+
+    def test_at_a_death_the_panel_is_the_death_recap(self):
+        from gui.positions_panel import HEALTH_COL, WHEN_COL
+        window = self._window(t=DEATH + 500)
+        panel = window.panel
+        recap = next(r for r in self.entry.death_recaps if str(r["unit_id"]) == DPS)
+        rows = panel.model.rows()
+        self.assertEqual(len(rows), len(recap["events"]))
+        self.assertEqual(len(rows), 2)
+        for row, event in zip(rows, reversed(recap["events"])):   # newest first
+            for field in ("offset_ms", "kind", "result", "source", "ability", "amount",
+                          "overflow", "absorbed", "health", "max_health"):
+                self.assertEqual(row[field], event[field], field)
+        self.assertEqual(panel.heading.text(), "1  @dps: the 3 s before their death at 0:06.0")
+        self.assertEqual(panel.killed.text(), "Killed by Grievous Pulse (Test Boss)")
+        self.assertEqual(panel.sums.text(), "Taken 14.0k \u00b7 Healed nothing")
+        model = panel.model
+        cells = [model.data(model.index(0, column)) for column in range(model.columnCount())]
+        self.assertEqual(cells, ["0.00 s", "Grievous Pulse", "Test Boss", "\u22129,000", "",
+                                 "0% 0"])
+        self.assertEqual(model.data(model.index(1, WHEN_COL)), "\u22122.00 s")
+        self.assertEqual(model.data(model.index(1, HEALTH_COL)), "50% 9,000")
+
+    def test_a_living_players_last_5_s_and_their_heals(self):
+        from PySide6.QtCore import Qt
+
+        from gui.positions_panel import AMOUNT_COL, WHEN_COL
+        window = self._window(t=START + 1000, unit=TANK)
+        panel = window.panel
+        self.assertEqual(panel.heading.text(), "2  @tester: the last 5 s")
+        self.assertFalse(panel.killed.isVisibleTo(panel))
+        self.assertEqual(panel.sums.text(), "Taken 0 \u00b7 Healed 3.0k by 1")
+        model = panel.model
+        self.assertEqual(model.data(model.index(0, WHEN_COL)), "\u22120.50 s")
+        self.assertEqual(model.data(model.index(0, WHEN_COL), Qt.AccessibleTextRole),
+                         "0.50 s before")
+        self.assertEqual(model.data(model.index(0, AMOUNT_COL)), "+3,000")
+        self.assertEqual(model.data(model.index(0, AMOUNT_COL), Qt.AccessibleTextRole),
+                         "healed 3,000")
+        self.assertIsNotNone(model.data(model.index(0, AMOUNT_COL), Qt.ForegroundRole))
+
+    def test_no_player_selected(self):
+        from gui.positions_panel import NO_PLAYER
+        boss = next(u.key for u in self._window().scene().units if u.unit_key == BOSS)
+        window = self._window(unit=boss)
+        self.assertEqual(window.panel.heading.text(), NO_PLAYER)
+        self.assertFalse(window.panel.table.isVisibleTo(window.panel))
+        self.assertEqual(window.panel.model.rowCount(), 0)
+
+    def test_the_panels_names_follow_hide_names(self):
+        from PySide6.QtCore import Qt
+
+        from gui.positions_panel import FROM_COL
+        window = self._window(t=START + 1000, unit=TANK, hide=True)
+        model = window.panel.model
+        healer = model.data(model.index(0, FROM_COL))
+        self.assertNotIn("healer", healer)
+        self.assertNotIn("Heal Char", healer)
+        self.assertEqual(model.data(model.index(0, FROM_COL), Qt.AccessibleTextRole),
+                         "hidden name")
+        self.assertNotIn("@healer", window.moment_text())
+
+    def test_the_hps_is_the_healing_tabs_over_the_fight(self):
+        """The healer's hps over the fight's whole seconds, five at a time,
+        sums to the Healing tab's healing done (landed)."""
+        from gui.positions_hits import FightHits
+        hits = FightHits(self.states, self.entry)
+        healer = next(p for p in self.entry.players if str(p["unit_id"]) == HEALER)
+        seconds = (self.entry.locator.end_ms - self.entry.locator.start_ms) // 1000 + 1
+        landed = sum(hits.recent_hps(HEALER, 1000 * end) * 5 for end in range(5, seconds + 5, 5))
+        self.assertEqual(healer["healing_done"]["landed"], 3000)
+        self.assertEqual(landed, 3000)
+        self.assertIsNone(hits.recent_hps(HEALER, 999))
+        self.assertEqual(hits.recent_hps(HEALER, 1000), 3000)
+        self.assertEqual(hits.recent_hps(HEALER, 6000), 0)
+        self.assertEqual(hits.recent_hps(TANK, 2000), 0)
+        self.assertIsNone(hits.recent_hps("nobody", 2000))
+
+    def test_ctrl_c_and_the_screen_reader_have_the_panel(self):
+        window = self._window(t=DEATH + 500)
+        text = window.moment_text()
+        self.assertIn("1  @dps: the 3 s before their death at 0:06.0", text)
+        self.assertIn("When\tAbility\tFrom\tAmount\tAbsorbed\tHealth", text)
+        self.assertIn("0.00 s\tGrievous Pulse\tTest Boss\t\u22129,000\t\t0% 0", text)
+        panel = window.panel
+        self.assertEqual(panel.table.accessibleName(), "Hits and heals")
+        self.assertIn("Killed by Grievous Pulse", panel.table.accessibleDescription())
+
+    def test_a_window_hidden_clears_the_panel(self):
+        from gui.positions_panel import NO_PLAYER
+        window = self._window(t=DEATH + 500)
+        window.show()
+        _app.processEvents()
+        window.hide()
+        self.assertEqual(window.panel.heading.text(), NO_PLAYER)
+        self.assertEqual(window.panel.model.rowCount(), 0)
+
 
 class TestHiddenNames(PositionsTestCase):
 

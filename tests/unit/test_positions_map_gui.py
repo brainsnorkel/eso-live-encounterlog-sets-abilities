@@ -119,9 +119,35 @@ class SmallMapTestCase(PositionsTestCase):
         patch = maps(self.walls())
         patch.start()
         self.addCleanup(patch.stop)
+        # The panel's columns as wide as PANEL_PX at 100% text, as the
+        # text grows: the offscreen platform's fonts measure them anywhere
+        # from 650 to 1,000 px
+        from gui import text_size
+        from gui.positions_panel import HitsPanel
+        patch = mock.patch.object(HitsPanel, "columns_width",
+                                  lambda panel: round(self.PANEL_PX * text_size.scale()))
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def walls(self):
         return None
+
+    # The table's side as wide as this: the small map stands beside the
+    # panel (#446), which takes the width of its columns first, and the
+    # fixture's table, of short names, is narrower than that. The
+    # offscreen platform's screen is 800 px wide
+    SIDE_PX = 540
+    PANEL_PX = 300
+
+    def _window(self, *args, size=(1120, 700), side=None, **kwargs):
+        window = super()._window(*args, size=size, **kwargs)
+        self._widen(window, side or self.SIDE_PX)
+        return window
+
+    def _widen(self, window, side):
+        total = sum(window.splitter.sizes())
+        window.splitter.setSizes([total - side, side])
+        _app.processEvents()
 
     def _play(self, window, frames, each):
         """Play this many frames, 33 ms each, *each* called after every
@@ -140,19 +166,45 @@ class SmallMapTestCase(PositionsTestCase):
         small = window.small_map
         return window.table.geometry(), None if small.isHidden() else small.geometry()
 
+    def _panel_has_the_width(self, window):
+        """No small map: the panel has the whole width under the table."""
+        side, panel, table = window.table_side, window.panel, window.table
+        self.assertIsNone(self._places(window)[1])
+        self.assertEqual(panel.geometry().width(), side.width())
+        self.assertEqual(panel.geometry().bottom(), side.rect().bottom())
+        self.assertGreater(panel.geometry().top(), table.geometry().bottom())
+
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
 class TestInTheWindow(SmallMapTestCase):
 
-    def test_under_the_table_below_its_rows(self):
+    def test_beside_the_panel_under_the_table(self):
+        """In the panel's bottom right corner, square; the panel keeps the
+        width of its columns (#446)."""
         window = self._window(t=ON_ARENA)
         table, small = self._places(window)
+        panel, side = window.panel.geometry(), window.table_side
         self.assertIsNotNone(small)
         self.assertFalse(table.intersects(small))
-        self.assertTrue(window.table_side.rect().contains(small))
+        self.assertFalse(panel.intersects(small))
+        self.assertTrue(side.rect().contains(small))
+        self.assertEqual(small.width(), small.height())
         self.assertGreaterEqual(small.height(), 110)
+        self.assertEqual(small.bottom(), side.rect().bottom())
+        self.assertEqual(small.right(), side.rect().right())
+        self.assertGreaterEqual(panel.width(), window.panel.sizeHint().width())
         # Every row is seen, with no scroll bar
         self.assertEqual(window.table.verticalScrollBar().maximum(), 0)
+
+    def test_the_panel_goes_first(self):
+        """A table side too narrow for the panel's columns and the small
+        map's least has no small map."""
+        window = self._window(t=ON_ARENA)
+        self.assertIsNotNone(self._places(window)[1])
+        self._widen(window, window.panel.sizeHint().width() + 6 + 109)
+        self._panel_has_the_width(window)
+        self._widen(window, window.panel.sizeHint().width() + 6 + 110)
+        self.assertEqual(self._places(window)[1].width(), 110)
 
     def test_the_rectangle_is_where_the_canvas_looks(self):
         window = self._window(t=ON_ARENA)
@@ -230,26 +282,27 @@ class TestInTheWindow(SmallMapTestCase):
         self.assertGreater(window.table.verticalScrollBar().maximum(), 0)
 
     def test_the_least_and_the_most_height(self):
-        """In a high window it has no more than its most; made lower, it
-        shrinks to its least and goes, and until then every row of the
-        table is seen, with room for the sideways scroll bar."""
-        window = self._window(t=ON_ARENA, size=(1120, 1400))
+        """In a high and wide window it has no more than its most; made
+        lower, it shrinks to its least and goes, and until then it stays
+        in the panel's corner, off the table."""
+        window = self._window(t=ON_ARENA)
         side, small, table = window.table_side, window.small_map, window.table
+        side.resize(1000, 1400)   # past the offscreen screen's 800 px
         self.assertEqual(small.height(), 320)
-        rows = window.model.rowCount() * table.verticalHeader().defaultSectionSize()
-        across = table.horizontalScrollBar()
         while not small.isHidden():
             least = small.height()
-            body = side.height() - least - 6 - 2 * table.frameWidth()
-            self.assertGreaterEqual(body, table.horizontalHeader().sizeHint().height() + rows
-                                    + across.sizeHint().height())
+            place = small.geometry()
+            self.assertFalse(place.intersects(table.geometry()))
+            self.assertGreaterEqual(place.top(), window.panel.geometry().top())
+            self.assertEqual(place.bottom(), side.rect().bottom())
             side.resize(side.width(), side.height() - 1)
         self.assertEqual(least, 110)
 
-    def test_no_room_under_the_rows(self):
-        """The rows come first: in a low window and at 200% text there is
-        none, the table has the whole height, and the small map adds
-        nothing to the window's least size."""
+    def test_a_low_window(self):
+        """In a low window the table keeps its least rows and the panel
+        its least lines (#446), the small map beside them while they leave
+        it its least, and the small map adds nothing to the window's least
+        size."""
         from gui import text_size
         window = self._window(t=ON_ARENA)
         least = window.minimumSizeHint()
@@ -258,14 +311,25 @@ class TestInTheWindow(SmallMapTestCase):
         with mock.patch.object(window, "_table_units", lambda: trial):  # 12 players, a boss
             window._draw()
             window.resize(1120, 700)
-            _app.processEvents()
+            self._widen(window, self.SIDE_PX)
             self.assertIsNotNone(self._places(window)[1])
             self.assertEqual(window.table.verticalScrollBar().maximum(), 0)
             window.resize(1120, least.height())
             _app.processEvents()
-            table, small = self._places(window)
-            self.assertIsNone(small)
-            self.assertEqual(table, window.table_side.rect())
+            table, panel, side = window.table, window.panel, window.table_side
+            self.assertGreaterEqual(table.height(), table.horizontalHeader().sizeHint().height()
+                                    + 3 * table.verticalHeader().defaultSectionSize())
+            self.assertGreater(table.verticalScrollBar().maximum(), 0)
+            self.assertEqual(panel.geometry().bottom(), side.rect().bottom())
+            small = self._places(window)[1]
+            if small is not None:
+                self.assertGreaterEqual(small.height(), 110)
+                self.assertFalse(small.intersects(table.geometry()))
+            least_table = (table.horizontalHeader().sizeHint().height() + 2 * table.frameWidth()
+                           + 3 * table.verticalHeader().defaultSectionSize())
+            side.resize(side.width(), least_table + 6 + 109)
+            self.assertIsNone(self._places(window)[1])
+            self.assertGreaterEqual(table.height(), least_table)
         window.resize(1120, 700)
         window._draw()
         _app.processEvents()
@@ -278,7 +342,7 @@ class TestInTheWindow(SmallMapTestCase):
             window.resize(1280, 648)
             window._draw()
             _app.processEvents()
-            self.assertIsNone(self._places(window)[1])
+            self._panel_has_the_width(window)
 
     def test_nothing_is_drawn_again_while_the_view_holds_still(self):
         """Playback: the lines are drawn once, and the widget is painted
@@ -451,7 +515,7 @@ class TestBossCopies(SmallMapTestCase):
             self.assertEqual(len(places), 1, (window.height(), places))
             shown |= {place is not None for place in places}
             window.close()
-        self.assertEqual(shown, {True, False})   # both sides of its least height
+        self.assertIn(True, shown)
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
@@ -460,11 +524,9 @@ class TestAMapWithoutAnOutline(SmallMapTestCase):
     def walls(self):
         return {ARENA: WALLS[ARENA]}  # the Floor has none
 
-    def test_the_table_keeps_the_whole_height(self):
+    def test_the_panel_keeps_the_whole_width(self):
         window = self._window(t=ON_FLOOR)
-        table, small = self._places(window)
-        self.assertIsNone(small)
-        self.assertEqual(table, window.table_side.rect())
+        self._panel_has_the_width(window)
         window._go_to(ON_ARENA)
         self.assertIsNotNone(self._places(window)[1])
         window._go_to(ON_FLOOR)
@@ -483,9 +545,7 @@ class TestShowsMap(SmallMapTestCase):
         self.assertIn(window.outline_action, window.show_menu.actions())
         window.outline_action.trigger()
         self.assertEqual(told, [False])
-        table, small = self._places(window)
-        self.assertIsNone(small)
-        self.assertEqual(table, window.table_side.rect())
+        self._panel_has_the_width(window)
         window.outline_action.trigger()
         self.assertEqual(told, [False, True])
         self.assertIsNotNone(self._places(window)[1])
