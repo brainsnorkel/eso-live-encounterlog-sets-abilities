@@ -45,6 +45,7 @@ from player_build import (build_fields, food_ids, has_restoration_staff, is_myth
 from misfortunes import run_misfortunes
 from presence import line_replaces, present_share
 import anon_names
+import archive_run
 import boss_encounters
 import casts
 import companions
@@ -205,7 +206,7 @@ class ESOLogEntry:
                 try:
                     timestamp = int(fields[2])
                     # For certain events, the third field is not a timestamp
-                    if event_type in ["UNIT_ADDED", "UNIT_CHANGED", "COMBAT_EVENT", "EFFECT_CHANGED", "BEGIN_CAST", "END_CAST", "ABILITY_INFO", "HEALTH_REGEN", "ENDLESS_DUNGEON_BEGIN", "ENDLESS_DUNGEON_STAGE_END", "ENDLESS_DUNGEON_BUFF_ADDED", "ENDLESS_DUNGEON_BUFF_REMOVED"]:
+                    if event_type in ["UNIT_ADDED", "UNIT_CHANGED", "COMBAT_EVENT", "EFFECT_CHANGED", "BEGIN_CAST", "END_CAST", "ABILITY_INFO", "HEALTH_REGEN", "ENDLESS_DUNGEON_BEGIN", "ENDLESS_DUNGEON_STAGE_END", "ENDLESS_DUNGEON_BUFF_ADDED", "ENDLESS_DUNGEON_BUFF_REMOVED", "ENDLESS_DUNGEON_END", "ENDLESS_DUNGEON_INIT"]:
                         # These events don't have timestamps, use line number as timestamp
                         line_number = int(fields[0]) if fields[0].isdigit() else 0
                         return cls(line_number, event_type, fields[2:], line)
@@ -761,6 +762,10 @@ class CombatEncounter:
         # its END_COMBAT line's offset in the file read
         self.located: Optional[fight_locator.FightStart] = None
         self.end_offset: Optional[int] = None
+        # The log stopped before an END_COMBAT came: the fight ended at the
+        # log's last line, and how it went on is not known (issue #460,
+        # ESOLogAnalyzer._close_open_fight)
+        self.log_stopped = False
 
         # Taunts: per player the abilities they taunted with (ability id ->
         # times); the debuff's spans are the Taunt rule's (effect_rules)
@@ -1468,11 +1473,19 @@ class ESOLogAnalyzer(ListenerMixin):
         # time, map); and the zone's units whose id was handed to a new
         # unit, (record, when), for the fights' unit tables
         self.line_offset: Optional[int] = None
+        # The last line processed and its offset, whose time ends a fight
+        # still open as a replay runs out of lines (finish), or as a new
+        # session begins with no END_LOG before it (_close_crashed_fight)
+        self._last_line: ESOLogEntry | None = None
+        self._last_line_offset: int | None = None
         self.session_offset: Optional[int] = None
         self.session_epoch_ms: Optional[int] = None
         self._zone_offset: Optional[int] = None
         self._maps: List[Tuple[int, fight_locator.MapFrame]] = []
         self._replaced_units: List[Tuple[EnemyInfo, int]] = []
+        # The Infinite Archive run the log is in, for its fights' arc, cycle
+        # and stage (archive_run, issue #454)
+        self.archive_runs = archive_run.ArchiveRuns()
 
         # Initialize the robust log parser
         from eso_log_parser import ESOLogParser
@@ -1559,7 +1572,12 @@ class ESOLogAnalyzer(ListenerMixin):
         # Skip None entries (failed to parse)
         if entry is None:
             return
-            
+        # A new session with the last one's fight still open: the game
+        # stopped without its END_LOG (issue #476)
+        if self._fighting and entry.event_type == "BEGIN_LOG":
+            self._close_crashed_fight()
+        self._last_line, self._last_line_offset = entry, self.line_offset
+
         # The group fighting on the enemies of the fight that ended: once it
         # has stopped, that fight's entry takes their hits (waiting_hits).
         # The line's own time, which the parser does not give every event
@@ -1643,6 +1661,10 @@ class ESOLogAnalyzer(ListenerMixin):
             self._handle_endless_dungeon_buff_added(entry)
         elif entry.event_type == "ENDLESS_DUNGEON_BUFF_REMOVED":
             self._handle_endless_dungeon_buff_removed(entry)
+        elif entry.event_type == "ENDLESS_DUNGEON_END":
+            self._handle_endless_dungeon_end(entry)
+        elif entry.event_type == "ENDLESS_DUNGEON_INIT":
+            self._handle_endless_dungeon_init(entry)
 
     def _handle_unit_added(self, entry: ESOLogEntry):
         """Handle UNIT_ADDED events to track players and enemies."""
@@ -2216,6 +2238,11 @@ class ESOLogAnalyzer(ListenerMixin):
             self._enemy_met_at = None
             self._held_fight = None
             self._listed_fight_entry = None
+            # An Infinite Archive run's count is not told to a fight begun
+            # from this line on: stages can end out of the zone, and the
+            # next fights can be another run's (archive_run). The line's
+            # time is its first field (the entry's is the zone id)
+            self.archive_runs.leave(casts.line_time(entry.original_line))
             # Unit ids are handed out afresh in each zone: the tracked
             # effects on hostiles and pets end here
             self.effect_tracker.zone_changed(entry.timestamp)
@@ -2629,8 +2656,74 @@ class ESOLogAnalyzer(ListenerMixin):
 
     def finish(self):
         """The log has ended (a replay reached its last line): a fight the
-        group was still fighting on takes their hits (waiting_hits)."""
+        group was still fighting on takes their hits (waiting_hits), and
+        one still in combat is listed as it stood at that line
+        (_close_open_fight). Only a replay knows its last line is the last:
+        the live tail never calls this, as the end of the file there means
+        only that the game has not written the next lines yet."""
         self._settle_fought_on()
+        if self._last_line is not None:
+            self._close_open_fight(casts.line_time(self._last_line.original_line))
+
+    def _close_crashed_fight(self):
+        """A BEGIN_LOG has come with the last session's fight still in
+        combat and no END_LOG: the game stopped without writing one, as in
+        a crash, and the new session follows in the same log. The fight is
+        listed as it stood at the last session's last line, as at END_LOG
+        (_close_open_fight), before the new session's line resets times,
+        units and offsets; at the new line's time it would end in another
+        session's clock. A split log holds one session, so a replay of the
+        crashed session's split lists it the same way, at its last line
+        (finish).
+
+        No log of the maintainer has one: the 253 sessions of the 17 raw
+        logs of September 2025 to December 2026 each end in END_LOG. So it
+        is not known whether a crash leaves its last line whole. One cut
+        short would have the new BEGIN_LOG written onto it, and the parser
+        would not see that line as a BEGIN_LOG: the fight is lost then, as
+        before, and so is the new session's start.
+
+        Live, this runs when the game next writes to the log, which may be
+        days later; attached after that, the app replays only the newest
+        session, so the fight is listed live only by a review of the log."""
+        last = self._last_line
+        if last is None:
+            return
+        offset, self.line_offset = self.line_offset, self._last_line_offset
+        try:
+            self._close_open_fight(casts.line_time(last.original_line))
+        finally:
+            self.line_offset = offset
+
+    def _close_open_fight(self, timestamp_ms: int):
+        """The log stopped at *timestamp_ms* with the fight that began
+        still in combat: END_LOG came, a replay's last line, or the last
+        line before a new session's BEGIN_LOG (_close_crashed_fight), and
+        no END_COMBAT will. The fight is listed as it stood then, by the code
+        that lists any other (_end_fight); its pull says the log stopped
+        (pull_outcome, Logging stopped). Until issue #460 only END_COMBAT
+        listed a fight, so this one was lost without a word.
+
+        Over the maintainer's 438 split logs of January to December 2026,
+        11,101 combats have both lines and 15 never end, each the last of
+        its log, with no zone change in it. Three stop at END_LOG: 736 s
+        and 256 s in Opulent Ordeal, the second its log's only fight, and
+        23 s in the Night Market, each among adds with no boss hit yet, so
+        with no pull. The other 12 logs have no END_LOG and are copies, cut
+        short, of longer splits of the same session (issue #85); 7 of them
+        stop in a pull. Two of the 12 stop in the second part of a fight
+        the game cut in two, whose entry is brought up to date.
+
+        A fight is open from its BEGIN_COMBAT until it is finalized. Combat
+        events and casts between fights set in_combat too, so that flag
+        alone would list a fight that ended a second time, or the group
+        buffing up before a pull. For the same reason a fight already under
+        way as logging began, with no BEGIN_COMBAT, is not listed here: it
+        is at its END_COMBAT, and lost if the log stops before that."""
+        enc = self.current_encounter
+        if not self._fighting or enc is None or enc.finalized or enc.located is None:
+            return
+        self._end_fight(timestamp_ms, log_stopped=True)
 
     def _note_enemy_hit(self, entry: ESOLogEntry):
         """Remember when the group last hit each living enemy, which tells a
@@ -2755,13 +2848,17 @@ class ESOLogAnalyzer(ListenerMixin):
         self._notify('on_fight_updated', entry)
 
     def _handle_end_combat_event(self, entry: ESOLogEntry):
-        """Handle END_COMBAT events to start grace period for combat tracking."""
+        """Handle END_COMBAT events: the fight is over."""
         # END_COMBAT format: timestamp,END_COMBAT (no additional data)
-        
-        
+        self._end_fight(entry.timestamp)
+
+    def _end_fight(self, timestamp_ms: int, log_stopped: bool = False):
+        """End the fight in hand at *timestamp_ms*, finalize its encounter
+        and list it: at END_COMBAT, or, *log_stopped*, where the log stopped
+        with the fight still in combat (_close_open_fight)."""
         # The opener's pending millisecond settles into the fight before it
         # is built, and a new memory starts (fight_opener)
-        self.opener.end_combat(entry.timestamp)
+        self.opener.end_combat(timestamp_ms)
         # A meeting from here on is the next fight's, as for the opener
         # (see _note_enemy_met)
         self._enemy_met_at = None
@@ -2772,7 +2869,7 @@ class ESOLogAnalyzer(ListenerMixin):
         enemies = self.current_encounter.enemies if self.current_encounter else {}
         self._engaged_at_end = {
             unit_id: enemies.get(unit_id) for unit_id, hit in self._enemy_last_hit.items()
-            if entry.timestamp - hit <= ENGAGED_ENEMY_MS}
+            if timestamp_ms - hit <= ENGAGED_ENEMY_MS}
 
         # Immediately finalize encounter if there are any players
         # A player at 0 health from here on is no death to wait for (issue
@@ -2783,13 +2880,14 @@ class ESOLogAnalyzer(ListenerMixin):
             # fight (issue #221); one still waiting can yet die in the
             # late-death grace (_count_zero_death)
             if self._waiting:
-                self._settle_zero_health(entry.timestamp)
-            self.current_encounter.end_time = entry.timestamp
+                self._settle_zero_health(timestamp_ms)
+            self.current_encounter.log_stopped = log_stopped
+            self.current_encounter.end_time = timestamp_ms
             self.current_encounter.end_offset = self.line_offset  # fight_locator
-            self.current_encounter.combat_ended_at = entry.timestamp
+            self.current_encounter.combat_ended_at = timestamp_ms
             self.current_encounter.in_combat = False
             # Who was still dead as the fight ended (pull_outcome)
-            self.current_encounter.time_dead.end(entry.timestamp)
+            self.current_encounter.time_dead.end(timestamp_ms)
             # Immediately display summary and finalize encounter
             self.current_encounter.finalized = True
             if self.current_encounter.located is None:
@@ -2862,6 +2960,10 @@ class ESOLogAnalyzer(ListenerMixin):
         self._zone_offset = None
         self._maps = []
         self._replaced_units = []
+        # An Infinite Archive run that goes on through a new session has
+        # no count in it: stages can have ended that no line was written
+        # for (archive_run)
+        self.archive_runs.new_session()
         # Relative-ms offsets restart with each BEGIN_LOG session (the
         # entry's timestamp is the Unix time: the line's own is its first
         # field)
@@ -3015,13 +3117,15 @@ class ESOLogAnalyzer(ListenerMixin):
         at the next session's BEGIN_LOG, or when the app closed. A wait
         still under the hold at END_LOG is not counted: every 0 a player
         survived lasted under the hold (#221), so it cannot be told from a
-        blip, and the next BEGIN_LOG clears it."""
+        blip, and the next BEGIN_LOG clears it. A fight still in combat is
+        listed as it stood (issue #460, _close_open_fight)."""
         # A player who waited at 0 health long enough died (issue #221)
         if self._waiting and self.current_encounter:
             self._settle_zero_health(entry.timestamp)
         # The group fighting on stops with the log, as at BEGIN_LOG
         # (waiting_hits)
         self._settle_fought_on()
+        self._close_open_fight(entry.timestamp)
 
     def _handle_begin_cast(self, entry: ESOLogEntry):
         """Handle BEGIN_CAST events."""
@@ -4744,6 +4848,10 @@ class ESOLogAnalyzer(ListenerMixin):
         entry.zone_id = self.current_zone_id
         entry.difficulty = (self.current_difficulty or "").upper()
         entry.is_vet = entry.difficulty == "VETERAN"
+        # Its arc, cycle and stage in an Infinite Archive run, the run's as
+        # the fight began (archive_run, issue #454)
+        if archive_run.is_archive(entry.zone_id):
+            entry.archive = self.archive_runs.place_at(enc.start_time)
 
         duration = (enc.end_time - enc.start_time) / 1000.0
         entry.duration_s = duration
@@ -5269,7 +5377,8 @@ class ESOLogAnalyzer(ListenerMixin):
             start_s=self.get_absolute_timestamp(enc.start_time),
             end_s=self.get_absolute_timestamp(enc.end_time),
             zone=f"{self.current_zone_id}|{entry.difficulty}", encounter=encounter,
-            left=pull_outcome.units_left(seen, enc.end_time) | late)
+            left=pull_outcome.units_left(seen, enc.end_time) | late,
+            log_stopped=enc.log_stopped)
         if pull_outcome.continues(self._last_pull, pull):
             pull_outcome.carry_on(self._last_pull, pull)
         return pull
@@ -5649,16 +5758,39 @@ class ESOLogAnalyzer(ListenerMixin):
                     del self.unit_id_to_handle[old_unit_id]
 
     def _handle_endless_dungeon_begin(self, entry: ESOLogEntry):
-        """Handle ENDLESS_DUNGEON_BEGIN events."""
-        # For now, just log that we're processing endless dungeon begin events
-        # In the future, this could track endless dungeon progress
-        pass
+        """ENDLESS_DUNGEON_BEGIN: an Infinite Archive run starts, keyed by
+        its start time (archive_run)."""
+        # ENDLESS_DUNGEON_BEGIN format: timestamp,ENDLESS_DUNGEON_BEGIN,id,startTimeMS,unknownBoolean
+        if len(entry.fields) >= 2:
+            # Whether the run starts at this line, by its start against the
+            # session's clock: a session read twice begins its run twice
+            now = archive_run.begins_now(entry.fields[1], self.session_epoch_ms, entry.timestamp)
+            self.archive_runs.begin(entry.fields[1], entry.timestamp, now)
 
     def _handle_endless_dungeon_stage_end(self, entry: ESOLogEntry):
-        """Handle ENDLESS_DUNGEON_STAGE_END events."""
-        # For now, just log that we're processing endless dungeon stage end events
-        # In the future, this could track stage completion
-        pass
+        """ENDLESS_DUNGEON_STAGE_END: a stage of the run is done, which the
+        arc, cycle and stage of its later fights count from (archive_run)."""
+        # ENDLESS_DUNGEON_STAGE_END format: timestamp,ENDLESS_DUNGEON_STAGE_END,id,dungeonBeginStartTimeMS
+        if len(entry.fields) >= 2:
+            # The map it ended on, which says whether a boss's stage did
+            texture = self._maps[-1][1].texture if self._maps else None
+            self.archive_runs.stage_end(entry.fields[1], entry.timestamp,
+                                        archive_run.boss_of_map(texture))
+
+    def _handle_endless_dungeon_end(self, entry: ESOLogEntry):
+        """ENDLESS_DUNGEON_END: the run is over, and a fight after it is in
+        none (archive_run). Its score and length are not kept yet (issue
+        #454)."""
+        # ENDLESS_DUNGEON_END format: timestamp,ENDLESS_DUNGEON_END,id,durationMS,finalScore,unknownBoolean
+        self.archive_runs.end(entry.timestamp)
+
+    def _handle_endless_dungeon_init(self, entry: ESOLogEntry):
+        """ENDLESS_DUNGEON_INIT: which run the Archive is in on entering
+        it, none or the start of the one in progress, so that a run left
+        does not give its place to another's fights (archive_run)."""
+        # ENDLESS_DUNGEON_INIT format: timestamp,ENDLESS_DUNGEON_INIT,id,startTimeMS,unknownBoolean
+        if len(entry.fields) >= 2:
+            self.archive_runs.init(entry.fields[1])
 
     def _handle_endless_dungeon_buff_added(self, entry: ESOLogEntry):
         """Handle ENDLESS_DUNGEON_BUFF_ADDED events."""

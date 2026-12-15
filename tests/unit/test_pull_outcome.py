@@ -96,6 +96,107 @@ class TestVerdict(unittest.TestCase):
         self.assertEqual(pull["dead_at_end"], list("abcdef"))
 
 
+class TestLogStopped(unittest.TestCase):
+    """The log stopped with the fight still in combat (issue #460)."""
+
+    def _stopped(self, **facts):
+        return _pull(log_stopped=True, **facts)
+
+    def test_neither_left_nor_lost_sight_is_said_of_it(self):
+        for facts in ({}, {"dead_at_end": ["me"], "local_dead_at_end": True}):
+            pull = self._stopped(health_left=45.0, **facts)
+            self.assertEqual(pull["outcome"], po.STOPPED)
+            self.assertEqual(po.outcome_text(pull), "Logging stopped 45%")
+
+    def test_half_the_group_dead_is_a_wipe(self):
+        self.assertEqual(self._stopped(dead_at_end=list("abcdef"))["outcome"], po.WIPE)
+        self.assertEqual(self._stopped(dead_at_end=list("abcde"))["outcome"], po.STOPPED)
+
+    def test_only_a_death_the_log_says_is_a_kill(self):
+        self.assertEqual(self._stopped(boss_died=True, health_left=0.0)["outcome"], po.KILL)
+        for left in (1.5, 0.005):
+            self.assertEqual(_pull(health_left=left)["outcome"], po.KILL)
+            self.assertEqual(self._stopped(health_left=left)["outcome"], po.STOPPED)
+
+    def test_a_late_fact_judges_it_again_as_stopped(self):
+        pull = self._stopped()
+        po.note_late_death(pull, "me", local=True)
+        self.assertEqual(pull["outcome"], po.STOPPED)
+
+    def test_the_next_pull_can_carry_it_on(self):
+        """Logging back on in the same fight: the pull goes on."""
+        first, second = self._stopped(health_left=45.0), _pull(health_left=10.0, start_s=110.0)
+        second["health_start"], second["health"] = 44.0, {"Lord Falgravn": [44.0, 10.0]}
+        self.assertTrue(po.continues(first, second))
+        second["continues"] = True
+        po.mark_context([_Entry(first), _Entry(second)])
+        self.assertEqual(po.outcome_text(first), "Cut 45%")
+
+    def _two_bosses(self, second_left, **facts):
+        health = po.BossHealth()
+        for unit_id, last in (("1", "0/1000"), ("2", f"{second_left}/1000")):
+            health.note(unit_id, "1000/1000")
+            health.note(unit_id, last)
+        return po.pull_record([("1", "Reactor", 900, True), ("2", "Reducer", 600, False)],
+                              health, False, 12, [], False, **facts)
+
+    def test_a_boss_still_up_beside_a_dead_one_is_the_pulls(self):
+        pull = self._two_bosses(400, log_stopped=True)
+        self.assertEqual((pull["outcome"], pull["boss"], pull["health_left"], pull["boss_died"]),
+                         (po.STOPPED, "Reducer", 40.0, False))
+        # Read again on a late fact, the dead one does not make it a kill
+        self.assertEqual(po.judged(pull)["outcome"], po.STOPPED)
+        self.assertEqual(self._two_bosses(0, log_stopped=True)["outcome"], po.KILL)
+        # Combat over, the main boss dead is a kill as before
+        ended = self._two_bosses(400)
+        self.assertEqual((ended["outcome"], ended["boss"]), (po.KILL, "Reactor"))
+        self.assertNotIn("log_stopped", ended)
+
+    def test_a_second_boss_all_but_dead_is_still_up(self):
+        pull = self._two_bosses(15, log_stopped=True)
+        self.assertEqual(po.outcome_text(pull, "Reactor"), "Logging stopped, Reducer 1.5%")
+
+    def test_a_second_boss_in_several_units_is_up_with_one_of_them(self):
+        health = po.BossHealth()
+        for unit_id, last in (("1", 0), ("2", 0), ("3", 500), ("4", 700)):
+            health.note(unit_id, "1000/1000")
+            health.note(unit_id, f"{last}/1000")
+        bosses = [("1", "Reactor", 900, True), ("2", "Reducer", 600, True),
+                  ("3", "Reducer", 300, False), ("4", "Reducer", 0, False)]
+        pull = po.pull_record(bosses, health, False, 12, [], False, log_stopped=True)
+        self.assertEqual((pull["outcome"], pull["boss"], pull["health_left"]),
+                         (po.STOPPED, "Reducer", 50.0))
+        # Those that left the fight are not up
+        pull = po.pull_record(bosses, health, False, 12, [], False, log_stopped=True,
+                              left={"3", "4"})
+        self.assertEqual(pull["outcome"], po.KILL)
+
+    def test_a_twin_up_again_is_no_kill_whichever_took_more(self):
+        """Its death line stands, and combat was still on: no twin died
+        out of sight. Over combat that ended, one had (TestTwins)."""
+        for main, other, left in ((28.0, 0.0, 28), (0.0, 28.0, 28), (1.5, 0.0, 1.5)):
+            with self.subTest(main=main, other=other):
+                pull = po.judged(_twins(main, other, 1, 13, log_stopped=True))
+                up = "Zilyesset" if main else "Count Ryelaz"
+                self.assertEqual((pull["outcome"], pull["boss"], pull["health_left"]),
+                                 (po.STOPPED, up, left))
+        self.assertEqual(po.judged(_twins(0.0, 0.0, 1, 13, log_stopped=True))["outcome"], po.KILL)
+
+    def test_a_twin_up_again_across_a_cut_pull_is_no_kill(self):
+        first = po.judged(_twins(40.0, 0.0, 1, 13, local_dead_at_end=True))
+        second = po.judged(_twins(28.0, 0.0, 1, 13, died=False, twins_died=[], log_stopped=True))
+        po.carry_on(first, second)
+        self.assertTrue(second["boss_died"])
+        self.assertEqual(po.outcome_text(second), "Logging stopped, Zilyesset 28%")
+
+    def test_the_runs_end_in_it_is_a_kill(self):
+        health = po.BossHealth()
+        health.note("1", "400/1000")
+        pull = po.pull_record([("1", "Reactor", 900, False)], health, True, 12, [], False,
+                              log_stopped=True)
+        self.assertEqual(pull["outcome"], po.KILL)
+
+
 class TestTwins(unittest.TestCase):
     """Known twins (issue #382): one that goes down while the other lives
     gets up again, its death line standing. The figures are the maintainer's
@@ -879,12 +980,12 @@ class TestRuns(unittest.TestCase):
         self.assertEqual(po.runs([a, b, trash, c, d]), [[[a, b], [c]], [[d]]])
 
     def test_encounters_whose_top_unit_alternates_stay_one_run(self):
-        both = ["Lylanar", "Turlassil"]
-        a = _Entry(_pull(po.WIPE, 40.0, boss="Lylanar", bosses=both))
-        b = _Entry(_pull(po.WIPE, 30.0, boss="Turlassil", bosses=both[::-1]))
-        c = _Entry(_pull(po.WIPE, 35.0, boss="Turlassil", bosses=both[::-1]))
+        both = ["Reactor", "Reducer"]
+        a = _Entry(_pull(po.WIPE, 40.0, boss="Reactor", bosses=both))
+        b = _Entry(_pull(po.WIPE, 30.0, boss="Reducer", bosses=both[::-1]))
+        c = _Entry(_pull(po.WIPE, 35.0, boss="Reducer", bosses=both[::-1]))
         self.assertEqual(len(po.runs([a, b, c])), 1)
-        self.assertEqual(po.run_name(po.runs([a, b, c])[0]), "Turlassil and Lylanar")
+        self.assertEqual(po.run_name(po.runs([a, b, c])[0]), "Reducer and Reactor")
 
     def test_an_add_on_top_once_does_not_name_the_run(self):
         both = ["Lord Falgravn", "Lieutenant Njordal"]
