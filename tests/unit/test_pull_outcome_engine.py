@@ -183,6 +183,22 @@ class TestPullFromTheEngine(unittest.TestCase):
                 self.assertEqual(pull["twins_died"], [first[1]])
         pull = self._run(lines, "1196", "Kyne's Aegis", twins)[0].pull
         self.assertEqual((pull["outcome"], pull["bosses"]), ("kill", [first[1]]))
+    def test_a_twin_at_0_with_no_death_line_and_the_group_dead_is_a_wipe(self):
+        """Positrox last seen at 0 with no death line, Negatrix up, the group
+        dead (a pull of 2026-01-26 that read as a kill): a wipe, named after
+        Negatrix (issue #462)."""
+        twins = [_enemy(70, "76664", "Hunter-Killer Positrox"),
+                 _enemy(71, "76597", "Hunter-Killer Negatrix")]
+        lines = ['10000,BEGIN_COMBAT', _hit(11000, 1, 0, 3000),
+                 _hit(11500, 1, BOSS_MAX * 3 // 4, 1000, boss=71),
+                 _died(13000, 2, BOSS_MAX * 3 // 4, boss=71),
+                 _died(14000, 3, BOSS_MAX * 3 // 4, boss=71), '20000,END_COMBAT']
+        pull = self._run(lines, "975", "Halls of Fabrication", twins)[0].pull
+        self.assertEqual((pull["outcome"], pull["boss"], pull["twins_died"]),
+                         ("wipe", "Hunter-Killer Negatrix", []))
+        self.assertAlmostEqual(pull["health_left"], 75.0, places=0)
+        pull = self._run(lines, "1196", "Kyne's Aegis", twins)[0].pull
+        self.assertEqual(pull["outcome"], "kill")
 
     def test_a_twin_that_died_before_the_cut_had_died_in_the_pull(self):
         """The log cuts the pull in two as the writer dies, and only the

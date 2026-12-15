@@ -409,6 +409,163 @@ class TestThePositions(Icons, PositionsTestCase):
             self.assertEqual(window.canvas.unit_at(item.point).unit.key, key)
         self.assertNotEqual(self._canvas_image(window), picture)
 
+    def _boxes(self, window):
+        return {item.unit.key: (item, box) for item, _face, box in window.canvas.icon_boxes()}
+
+    def test_show_makes_the_icons_bigger_and_nothing_else(self):
+        self.use(still={"@tester": solid(RED), "@healer": solid(GREEN)})
+        window = self._window(t=DEATH - 500, unit=None)
+        told = []
+        window.icon_size_changed.connect(told.append)
+        marks = [(p.unit.key, p.point) for p in window.canvas.placed()]
+        table, normal = window.model.face_side(), self._boxes(window)
+        self.assertTrue(normal)
+        sizes = {a.text(): a for a in window.icon_menu.actions()}
+        self.assertEqual(list(sizes), ["Normal", "1.5 times", "2 times", "3 times"])
+        self.assertTrue(sizes["Normal"].isChecked())
+        self.assertIn(window.icon_menu.menuAction(), window.show_menu.actions())
+        for words, size in (("1.5 times", 150), ("2 times", 200), ("3 times", 300)):
+            sizes[words].trigger()
+            self.assertEqual((window.icon_size(), told[-1]), (size, size))
+            self.assertFalse(sizes["Normal"].isChecked())
+            boxes = self._boxes(window)
+            self.assertEqual(set(boxes), set(normal))
+            for key, (item, box) in boxes.items():
+                self.assertEqual(box.width(), round(normal[key][1].width() * size / 100))
+                # Clear of its own mark still
+                self.assertFalse(box.contains(item.point))
+                self.assertGreaterEqual(abs(box.center().y() - item.point.y()) - box.height() / 2,
+                                        window.canvas.radius())
+        self.assertEqual([(p.unit.key, p.point) for p in window.canvas.placed()], marks)
+        self.assertEqual(window.model.face_side(), table)
+
+    def test_a_bigger_icon_grows_with_the_text(self):
+        from gui import text_size
+        self.use(still={"@healer": solid(GREEN)})
+        window = self._window(t=DEATH - 500, unit=HEALER)
+        window.set_icon_size(200)
+        with mock.patch.object(text_size, "scale", return_value=2.0):
+            radius = window.canvas.radius()
+            side = self._boxes(window)[HEALER][1].width()
+        self.assertEqual(side, 4 * radius)
+
+    def test_a_mark_under_a_bigger_icon_keeps_its_click(self):
+        from gui import positions_canvas as pc
+        self.use(still={"@healer": solid(GREEN)})
+        window = self._window(t=DEATH - 500, unit=HEALER)
+        window.set_icon_size(300)
+        canvas, scene = window.canvas, window.canvas.scene()
+        box = self._boxes(window)[HEALER][1]
+        self.assertEqual(canvas.unit_at(box.center()).unit.key, HEALER)
+        scale, ox, oy = canvas.transform()
+        boss = next(u for u in scene.units if u.mark == pc.MARK_BOSS)
+        moved = boss._replace(where=pc.DRAWN, state=boss.state._replace(
+            x=(box.center().x() - ox) / scale, y=(box.center().y() - oy) / scale))
+        canvas.set_scene(scene._replace(units=tuple(
+            moved if u.key == boss.key else u for u in scene.units)))
+        self.assertEqual(canvas.unit_at(box.center()).unit.key, boss.key)
+
+    def test_a_drag_from_an_icon_pans_and_a_click_on_it_selects(self):
+        """Nine times the area at 3 times the size: a press on it is the
+        picture's until it is let go where it was pressed."""
+        from PySide6.QtCore import QPointF, Qt
+
+        from tests.unit.test_positions_view_gui import mouse
+        self.use(still={"@healer": solid(GREEN)})
+        window = self._window(t=DEATH - 500, unit=HEALER)
+        window.set_icon_size(300)
+        canvas, told = window.canvas, []
+        canvas.unit_clicked.connect(told.append)
+        at = self._boxes(window)[HEALER][1].center()
+        mouse(canvas, "press", at)
+        self.assertEqual(told, [])
+        mouse(canvas, "move", at + QPointF(-40, 0))
+        mouse(canvas, "release", at + QPointF(-40, 0), buttons=Qt.NoButton)
+        self.assertGreater(canvas.shift()[0], 0)
+        self.assertEqual(told, [])
+        at = self._boxes(window)[HEALER][1].center()
+        mouse(canvas, "press", at)
+        mouse(canvas, "release", at, buttons=Qt.NoButton)
+        self.assertEqual(told, [HEALER])
+        mouse(canvas, "double", at)
+        self.assertTrue(canvas.view_is_fitted())
+        # A mark is picked at the press, as before
+        mouse(canvas, "press", canvas.point_of(HEALER))
+        self.assertEqual(told, [HEALER, HEALER])
+
+    def test_a_big_moving_icons_frames_are_kept_small(self):
+        """The review of #470: at 3 times, 200% text and a pixel ratio of 2 a
+        frame took 147 KB, so twelve icons' did not fit the cache."""
+        from PySide6.QtGui import QImage, QPainter
+
+        from gui import positions_canvas as pc
+        icons = self.use(moving={"@healer": moving(RED, RED)}, still={"@tester": solid(BLUE)})
+        window = self._window(t=DEATH - 500, unit=HEALER)
+        window.set_icon_size(300)
+        canvas = window.canvas
+        with (mock.patch.object(icons, "image", wraps=icons.image) as asked,
+              mock.patch.object(canvas, "devicePixelRatioF", return_value=2.0)):
+            image = QImage(canvas.size(), QImage.Format_RGB32)
+            image.fill(0xffffff)
+            painter = QPainter(image)
+            canvas._paint_icons(painter, canvas.layout()[0])
+            painter.end()
+        edges = {call.args[0].icon.moves: call.args[0].side * 2 for call in asked.call_args_list}
+        self.assertEqual(edges[True], pc.ICON_KEPT_PX)
+        # As big on the picture as its square all the same
+        box = self._boxes(window)[HEALER][1]
+        self.assertEqual(box.width(), 48)
+        for point in (box.topLeft(), box.center(), box.bottomRight()):
+            x = min(max(round(point.x()), round(box.left()) + 3), round(box.right()) - 4)
+            y = min(max(round(point.y()), round(box.top()) + 3), round(box.bottom()) - 4)
+            self.assertEqual(image.pixelColor(x, y).name(), "#ff0000")
+
+    def test_a_bigger_icon_at_the_edge_is_whole(self):
+        """A player pinned at the side has the mark's margin, less than half
+        an icon three times as wide."""
+        self.use(still={"@healer": solid(GREEN)})
+        window = self._window(t=DEATH - 500, unit=HEALER)
+        window.set_icon_size(300)
+        canvas, scene = window.canvas, window.canvas.scene()
+        for x in (-5.0, 5.0):
+            canvas.set_scene(scene._replace(units=tuple(
+                u._replace(state=u.state._replace(x=x)) if u.key == HEALER else u
+                for u in scene.units)))
+            item, box = self._boxes(window)[HEALER]
+            self.assertTrue(item.pinned)
+            self.assertGreaterEqual(box.left(), 0)
+            self.assertLessEqual(box.right(), canvas.width())
+
+    def test_the_settings_size_is_taken_untold_and_an_odd_one_is_the_normal(self):
+        window = self._window(t=DEATH - 500, unit=None)
+        told = []
+        window.icon_size_changed.connect(told.append)
+        for odd in (None, "big", 7, 1e9, [], True, "200"):
+            window.set_icon_size(200)
+            self.assertEqual(window.icon_size(), 200)
+            self.assertTrue(next(a for a in window.icon_menu.actions()
+                                 if a.text() == "2 times").isChecked())
+            window.set_icon_size(odd)
+            self.assertEqual(window.icon_size(), 100, odd)
+        self.assertEqual(told, [])
+
+    def test_the_size_is_offered_only_where_icons_are_shown(self):
+        window = self._window(t=DEATH - 500, unit=None)
+        window.show_menu.aboutToShow.emit()
+        self.assertFalse(window.icon_menu.menuAction().isEnabled())
+        self.use(still={"@healer": solid(GREEN)})
+        window.show_menu.aboutToShow.emit()
+        self.assertTrue(window.icon_menu.menuAction().isEnabled())
+
+    def test_the_size_says_why_it_is_off(self):
+        window = self._window(t=DEATH - 500, unit=None)
+        item = window.icon_menu.menuAction()
+        window.show_menu.aboutToShow.emit()
+        self.assertIn("Settings", item.toolTip())
+        self.use(still={"@healer": solid(GREEN)})
+        window.show_menu.aboutToShow.emit()
+        self.assertNotIn("Settings", item.toolTip())
+
     def test_no_wall_runs_over_an_icon(self):
         """The room's walls (#418) are under the icons."""
         from gui.positions_walls import Walls

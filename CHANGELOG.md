@@ -2,6 +2,33 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.68.1] - 2026-12-15
+
+### Fixed
+- **An update that fails or is cancelled leaves the version you had** (#441): on Windows, an update stopped part-way used to leave the new program with some of the old version's data tables, and nothing said so. The installer now keeps the old version until the new one is copied in full, and puts it back if that does not happen. If a file is in use, the installer says so before it changes anything
+- **A fight the game crashes in is listed** (#476): when the game stops in a fight without ending its log, as in a crash, the next session follows in the same log. The fight used to be dropped there. It is now listed as it stood at the last line written before the crash, like a fight in which you turn logging off: a boss fight says `Logging stopped`, or `Kill` or `Wipe` when the log shows one. While the app follows the log, the fight appears when the game next starts logging to it; a review of the log lists it straight away.
+- **The fight replay and the player window no longer open off the screen**: when the monitor one was last on went away or got smaller while the app ran (unplugged, or a Remote Desktop session), a click on Positions or a player's name seemed to do nothing. A closed window that would come back more than half off the screens, or an open one whose title bar is out of reach, now comes up on the main window's screen, and a minimised one comes back up
+
+## [0.68.0] - 2026-12-15
+
+### Added
+- **Fight replay: only the enemies' trails, or only the friendly ones** (#465): **Show** has two more choices. **Enemy trails only** draws the trail of every boss and add on the picture and no player's. **Friendly trails only** draws every player's and no enemy's. Either one leaves out the other side's trails even when they are ticked or selected; a ticked unit keeps its name on the picture
+- **Fight replay: bigger player icons** (#465): **Show** → **Player icon size** draws the LibCustomIcons icons on the picture at 1.5, 2 or 3 times their size. The choice is saved
+
+## [0.67.0] - 2026-12-15
+
+### Added
+- **A summary under a solo or duo fight** (#453): with one or two players, the empty space under the Fight page shows one player's largest abilities by damage done, damage taken, and healing and shields done, or, if they died, what killed them and the last hits before it. In a duo, click a name to switch players. The headings open the full pages. The summary is part of Detail view and is cut to the space the window has
+
+## [0.66.0] - 2026-12-15
+
+### Removed
+- **The bar beside a boss pull's DPS in the fight list** (#459): it took more room than it was worth. The DPS is the last column again, boss names have more room, and the length of each fight is back in the list of the app's default window
+
+### Fixed
+- **Ossein Cage's Jynorah and Skorkhif are one fight** (#354, #382): it is titled `Jynorah and Skorkhif` every time, not after the twin that took more damage. Once the group has hit both, it is a kill only when both are down: a wipe with one of them dead could have read as `Kill`. Your earlier kills saved under either name count together, and **Build from split logs** (Settings, Fight history) corrects any wipe saved as a kill
+- **A fight still going when logging stops is now listed** (#460): turning `/encounterlog` off during a fight, or reviewing a log that breaks off in one, used to lose that fight without a word. It is now listed as it stood at the log's last line. For a boss fight the list says `Stop 45%` and the fight itself `Logging stopped 45%`, because the log does not show how it ended, unless the boss had died by then (`Kill`) or half the group or more was dead (`Wipe`). A fight whose boss nobody had hit yet is listed without an ending.
+
 ## [0.65.0] - 2026-12-15
 
 ### Added
