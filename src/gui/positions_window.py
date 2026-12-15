@@ -1442,6 +1442,8 @@ class PositionsWindow(QDialog):
     # A click on the instance strip (#452, step 4): that fight, so many ms
     # after its start
     instance_moment_requested = Signal(object, int)
+    # Hidden by the reader (not minimised): nothing read ahead is wanted
+    hidden = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -2379,6 +2381,9 @@ class PositionsWindow(QDialog):
             return
         if self._t >= span[2]:
             self._t = span[1]
+        # The next fight's read ahead asked for again as this play nears
+        # the end: a link or a list change drops the one held (MainWindow)
+        self._ahead_asked = None
         self._playing = True
         now = self._wall_ms()
         self._play_from = (self._t, now)
@@ -2388,8 +2393,13 @@ class PositionsWindow(QDialog):
 
     def pause(self) -> None:
         """Hold the moment shown: every mark back at its last logged place,
-        and the table, the descriptions and the bar complete."""
+        and the table, the descriptions and the bar complete. While the
+        window waits to play a fight played on into (#452), the wait ends:
+        a minimised window, which pauses, plays nothing unseen."""
         if not self._playing:
+            if self._play_when_ready:
+                self._play_when_ready = False
+                self._fill_play_button()
             return
         self._stop_playing()
         self._draw()
@@ -3153,6 +3163,7 @@ class PositionsWindow(QDialog):
         if event.spontaneous():
             self.pause()
             return
+        self.hidden.emit()  # the main window lets a read ahead go (#452)
         self._redraw.stop()
         self._wanted = None
         self._drop_states("")

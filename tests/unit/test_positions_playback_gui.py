@@ -806,6 +806,39 @@ class TestPlayOn(PlaybackTestCase):
                 self.assertFalse(window.is_playing())
                 self.assertEqual(window.play_button.accessibleName(), "Play")
 
+    def test_a_minimised_window_plays_nothing_unseen(self):
+        """Minimised while it waits for the next fight (hideEvent pauses):
+        the wait ends, and the answer plays nothing."""
+        from fight_reread import RereadEvent
+        nxt = self._next()
+        window, clock = self._clocked(t=END - 100)
+        self._playing_on(window, nxt)
+        window.play()
+        self._frame(window, clock, 200)
+        self.assertEqual(window.play_button.accessibleName(), "Pause")
+        window.pause()
+        self.assertEqual(window.play_button.accessibleName(), "Play")
+        window.reread_done(RereadEvent("loaded", nxt.locator, self.states))
+        self.assertFalse(window.is_playing())
+
+    def test_the_read_ahead_is_asked_again_after_a_link_or_a_new_play(self):
+        """A link drops the read ahead held (the main window's): the window
+        asks again, as it does each time it plays on to the end."""
+        window, clock = self._clocked(t=END - 300)
+        _asked, ahead = self._playing_on(window, self._next())
+        window.play()
+        self._frame(window, clock, 100)
+        self.assertEqual(len(ahead), 1)
+        window.pause()
+        window.open(self.entry, END - 300, DPS, dark=False)
+        window.play()
+        self._frame(window, clock, 100)
+        self.assertEqual(len(ahead), 2)
+        window.pause()
+        window.play()
+        self._frame(window, clock, 100)
+        self.assertEqual(len(ahead), 3)
+
     def test_a_link_while_it_waits_ends_the_wait(self):
         from fight_reread import RereadEvent
         nxt = self._next()

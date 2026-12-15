@@ -3,6 +3,7 @@
 segments' rule, what the strip shows, and the window's use of it."""
 
 import copy
+import itertools
 import os
 import unittest
 
@@ -33,6 +34,16 @@ class TestSegments(unittest.TestCase):
         spans = self._segments([3000, 7_200_000], 400, 3, 1)
         self.assertGreaterEqual(spans[0][1] - spans[0][0], 3)
         self.assertAlmostEqual(spans[-1][1], 400)
+
+    def test_more_fights_than_fit_end_at_the_edge(self):
+        # An Infinite Archive run: 300 fights at 3 px and 1 px gaps want
+        # 1,199 px of 400; all shrunk alike, in order, none past the edge
+        spans = self._segments([1000] * 299 + [60_000], 400, 3, 1)
+        self.assertEqual(len(spans), 300)
+        self.assertAlmostEqual(spans[-1][1], 400)
+        for (left, right), (after, _end) in itertools.pairwise(spans):
+            self.assertLessEqual(left, right)
+            self.assertLessEqual(right, after)
 
     def test_no_fights_and_no_lengths(self):
         self.assertEqual(self._segments([], 100, 3, 1), [])
@@ -142,8 +153,11 @@ class TestTheWindowsStrip(unittest.TestCase):
         window = self._window()
         window.set_instance([(copy.copy(self.entry), "A", 1000, True, False),
                              (window.entry, "B", 1000, True, True)])
+        hidden = []
+        window.hidden.connect(lambda: hidden.append(True))
         window.hide()
         self.assertEqual(window._instance, [])
+        self.assertEqual(hidden, [True])  # the main window lets a read ahead go
 
 
 if __name__ == "__main__":

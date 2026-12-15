@@ -71,6 +71,7 @@ def _stand_in():
         carry_on_requested = Signal()
         read_ahead_wanted = Signal()
         instance_moment_requested = Signal(object, int)
+        hidden = Signal()
 
         def __init__(self, parent=None):
             super().__init__(parent)
@@ -837,8 +838,25 @@ class WiringTests:
         window = win._positions_window
         window.carry_on_requested.emit()
         self.assertEqual(window.opened[-1], (second, second.locator.start_ms, "2"))
+        steps = len(window.steps_given)
         window.carry_on_requested.emit()
         self.assertEqual(len(window.opened), 2)
+        self.assertEqual(len(window.steps_given), steps + 1)  # ▶ set again
+
+    def test_a_unit_is_not_carried_into_another_logging_session(self):
+        """Unit ids start again at each BEGIN_LOG: into a fight of another
+        session, by Play on or by the strip, nobody stays selected."""
+        first, second = self._fight(), self._fight()
+        second.locator = second.locator._replace(
+            session_epoch_ms=second.locator.session_epoch_ms + 3_600_000)
+        win = self._window(first, second)
+        win.show_moment(first, first.locator.start_ms, "2")
+        window = win._positions_window
+        window.carry_on_requested.emit()
+        self.assertEqual(window.opened[-1], (second, second.locator.start_ms, None))
+        win.show_moment(first, first.locator.start_ms, "2")
+        window.instance_moment_requested.emit(second, 3000)
+        self.assertEqual(window.opened[-1], (second, second.locator.start_ms + 3000, None))
 
     def test_the_next_fight_is_read_ahead_and_handed_over(self):
         """The window asks for the next fight's lines before its fight ends:
@@ -873,6 +891,25 @@ class WiringTests:
         self.assertEqual(len(asked), 1)
         self.assertEqual(window.answers[-1], ("loaded", second.locator))
         self.assertIsNone(win._ahead_states)
+
+    def test_a_read_ahead_is_let_go_when_the_window_hides_or_the_list_changes(self):
+        from fight_reread import RereadEvent
+        first, second = self._fight(), self._fight()
+        second.locator = second.locator._replace(start_ms=second.locator.start_ms + 1)
+        win = self._window(first, second)
+        win.show_moment(first, first.locator.start_ms, None)
+        window = win._positions_window
+        self.assertTrue(self._loaded(window, first.locator))
+        states = window._states
+        win._reread.request = lambda locator, places, notify: None
+        for let_go in (window.hidden.emit,
+                       lambda: win._on_review_loaded("reviewed.log", [self._fight()])):
+            window.read_ahead_wanted.emit()
+            win._on_reread_event(RereadEvent("loaded", second.locator, states))
+            self.assertIsNotNone(win._ahead_states)
+            let_go()
+            self.assertIsNone(win._ahead_locator)
+            self.assertIsNone(win._ahead_states)
 
     def test_a_read_ahead_still_running_becomes_the_read_waited_for(self):
         """The next fight opened while its read ahead runs: no second read;

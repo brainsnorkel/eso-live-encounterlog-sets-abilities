@@ -36,6 +36,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QPainter, QPalette, QPen
 from PySide6.QtWidgets import QSizePolicy, QToolTip, QWidget
 
+from gui.plain_text import plain_tip
 from gui.positions_canvas import colors, is_dark
 from gui.text_size import scaled_px
 
@@ -56,10 +57,18 @@ class StripFight(NamedTuple):
 def segments(durations, width: float, least: float, gap: float) -> list:
     """The segments' (left, right) for fights of *durations* (ms) across
     *width*: each at least *least* wide, the rest of the width shared by
-    length, *gap* between neighbours. [] for no fights."""
+    length, *gap* between neighbours, never past *width*: with more fights
+than their least widths fit, those and the gaps are shrunk alike. [] for
+no fights."""
     count = len(durations)
     if not count:
         return []
+    needed = least * count + gap * (count - 1)
+    if needed > width > 0:
+        # More fights than their least widths fit (an Infinite Archive run
+        # of hundreds): least and gap shrunk alike, so the last fight still
+        # ends at the strip's right edge
+        least, gap = least * width / needed, gap * width / needed
     room = max(0.0, width - gap * (count - 1))
     spare = max(0.0, room - least * count)
     total = sum(max(0, int(d)) for d in durations)
@@ -162,7 +171,7 @@ class InstanceStrip(QWidget):
             else:
                 fight = self._fights[hit[0]]
                 words = fight.line if fight.known else f"{fight.line} · no replay"
-                QToolTip.showText(event.globalPos(), words, self)
+                QToolTip.showText(event.globalPos(), plain_tip(words), self)
             return True
         return super().event(event)
 

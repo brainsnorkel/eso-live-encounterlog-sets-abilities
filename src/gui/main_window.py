@@ -2185,6 +2185,7 @@ class MainWindow(QMainWindow):
         for window in self._windows():
             if window.entry is not None:
                 window.set_listed(self.history_list.row_of(window.entry) is not None)
+        self._drop_ahead()  # the list replaced: its next fight may be another
         self._update_positions_steps()
 
     def _show_issues(self, unit_id):
@@ -2988,6 +2989,7 @@ class MainWindow(QMainWindow):
             window.carry_on_requested.connect(self._carry_on_positions)
             window.read_ahead_wanted.connect(self._read_ahead)
             window.instance_moment_requested.connect(self._instance_moment)
+            window.hidden.connect(self._drop_ahead)
             self._positions_window = window
         return self._positions_window
 
@@ -3199,8 +3201,10 @@ class MainWindow(QMainWindow):
         if window is None or window.entry is None:
             return
         _before, after = self._positions_neighbours(window.entry)
-        if after is not None:
-            self.show_moment(after, after.locator.start_ms, window.selected())
+        if after is None:
+            self._update_positions_steps()  # the list changed under the switch
+            return
+        self.show_moment(after, after.locator.start_ms, self._carried_unit(window, after))
 
     @Slot(object, int)
     def _instance_moment(self, entry, offset_ms):
@@ -3209,7 +3213,25 @@ class MainWindow(QMainWindow):
         selected kept."""
         window = self._positions_window
         if window is not None and positions_known(entry):
-            self.show_moment(entry, entry.locator.start_ms + int(offset_ms), window.selected())
+            self.show_moment(entry, entry.locator.start_ms + int(offset_ms),
+                             self._carried_unit(window, entry))
+
+    @staticmethod
+    def _carried_unit(window, entry):
+        """The unit the positions window has selected, for *entry* opened
+        from it (#452): kept within the logging session, where a unit id
+        is one unit; None into another session, whose ids start again at
+        its BEGIN_LOG and may be anyone's."""
+        here = getattr(getattr(window.entry, "locator", None), "session_epoch_ms", None)
+        there = getattr(getattr(entry, "locator", None), "session_epoch_ms", None)
+        return window.selected() if here is not None and here == there else None
+
+    @Slot()
+    def _drop_ahead(self):
+        """No read ahead is wanted (the positions window was closed, the
+        list replaced): the states held let go. A read still running
+        answers to the window, which drops it."""
+        self._ahead_locator = self._ahead_states = None
 
     @Slot()
     def _read_ahead(self):
