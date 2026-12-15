@@ -213,6 +213,8 @@ SELF_CHECK_VARIABLE = "ESOLOG_TAIL_SELF_CHECK"
 INSTALL_SECONDS = 120
 SELF_CHECK_SECONDS = 60
 UNINSTALL_SECONDS = 60
+# The longest a stopped Setup is waited on, and the stop itself
+STOP_SECONDS = 30
 
 
 def app_id(script_text: str) -> str:
@@ -336,10 +338,10 @@ def _counted(count: int, rest: str) -> str:
 def stop_tree(pid: int) -> None:
     """Stop a process and every process it started."""
     subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True,
-                   check=False, timeout=60)
+                   check=False, timeout=STOP_SECONDS)
 
 
-def run_setup(command: list[str], timeout: float = INSTALL_SECONDS) -> int:
+def run_setup(command: list[str] | str, timeout: float = INSTALL_SECONDS) -> int:
     """Run Setup and return its status. One that does not end in *timeout*
     seconds is stopped together with the process it started for its own
     work (setup.tmp), which goes on when only setup.exe is stopped (issue
@@ -349,7 +351,7 @@ def run_setup(command: list[str], timeout: float = INSTALL_SECONDS) -> int:
         return process.wait(timeout)
     except subprocess.TimeoutExpired:
         stop_tree(process.pid)
-        process.wait(30)
+        process.wait(STOP_SECONDS)
         raise
 
 

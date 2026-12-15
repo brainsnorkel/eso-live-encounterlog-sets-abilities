@@ -58,6 +58,20 @@ The cases, each a function of this module whose name starts with case_:
 A Setup that does not end is stopped with the process it starts for its
 work (check_installer_update.run_setup), which a timeout of its own would
 leave running.
+
+The whole run fits in its CI step. On this machine, under heavy load from
+other work, the 17 cases took about 13 minutes. No case starts once
+BUDGET_SECONDS have passed, and no Setup is given longer than what is left
+of them, so a slow runner or a Setup that hangs ends the run with the
+cases not run named, not with the step killed and nothing printed. What
+can still run past the budget is TAIL_SECONDS at most: one Setup stopped,
+a cancelled one waited on, the running program's end, a link made and the
+uninstall.
+
+Setup's command line is written by hand (Cases.install), not by
+subprocess, which doubles a backslash before a closing quote: Inno reads
+backslashes as they are, so a folder with a slash at its end would reach
+Setup with two.
 """
 
 import contextlib
@@ -103,6 +117,11 @@ PING = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "PING.EX
 FILLER = 2000
 FILLER_BYTES = 16 * 1024
 INSTALL_SECONDS = 120
+# No case starts after this, and no Setup is given longer than what is left
+BUDGET_SECONDS = 20 * 60
+# What can run past the budget: a Setup stopped and waited on, a stopped or
+# cancelled one waited on, the running program's end, a link made, the uninstall
+TAIL_SECONDS = 5 * 60
 
 
 def variant_script(text: str, bundle: Path, readme: Path, version: str) -> str:
@@ -197,27 +216,57 @@ def leftovers(root: Path) -> list[str]:
 
 
 def _children(pid: int) -> list[int]:
-    found = subprocess.run(
-        ["powershell", "-NoProfile", "-Command",
-         f"(Get-CimInstance Win32_Process -Filter 'ParentProcessId={pid}').ProcessId"],
-        capture_output=True, text=True, check=False, timeout=60).stdout.split()
-    return [int(pid) for pid in found]
+    """The processes *pid* started, from a snapshot of the processes, which
+    takes milliseconds: PowerShell took a second or more, long enough for a
+    Setup to finish the copy the cancel case stops it in."""
+    from ctypes import wintypes
+
+    class Entry(ctypes.Structure):
+        _fields_ = [("dwSize", wintypes.DWORD), ("cntUsage", wintypes.DWORD),
+                    ("th32ProcessID", wintypes.DWORD), ("th32DefaultHeapID", ctypes.c_size_t),
+                    ("th32ModuleID", wintypes.DWORD), ("cntThreads", wintypes.DWORD),
+                    ("th32ParentProcessID", wintypes.DWORD), ("pcPriClassBase", ctypes.c_long),
+                    ("dwFlags", wintypes.DWORD), ("szExeFile", ctypes.c_wchar * 260)]
+    kernel = ctypes.windll.kernel32
+    kernel.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    snapshot = kernel.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
+    if snapshot in (None, wintypes.HANDLE(-1).value):
+        raise OSError("no snapshot of the processes")
+    found, entry = [], Entry()
+    entry.dwSize = ctypes.sizeof(Entry)
+    try:
+        more = kernel.Process32FirstW(snapshot, ctypes.byref(entry))
+        while more:
+            if entry.th32ParentProcessID == pid:
+                found.append(entry.th32ProcessID)
+            more = kernel.Process32NextW(snapshot, ctypes.byref(entry))
+    finally:
+        kernel.CloseHandle(snapshot)
+    return found
 
 
 class Cases:
     """Each case_ method installs into a folder of its own and returns what
     is wrong, or an empty list."""
 
-    def __init__(self, setups: dict[str, Path], bundles: dict[str, Path], work: Path):
+    def __init__(self, setups: dict[str, Path], bundles: dict[str, Path], work: Path,
+                 deadline: float = float("inf")):
         self.setups, self.bundles, self.work = setups, bundles, work
+        self.deadline = deadline
         self.folder = None
+
+    def left(self, most: float) -> float:
+        """*most* seconds, or what is left before the deadline if less."""
+        return max(1.0, min(most, self.deadline - time.monotonic()))
 
     def install(self, version: str, folder=None, log="install", *switches, timeout=INSTALL_SECONDS):
         """Setup's status for a silent install of *version*."""
         target = self.folder if folder is None else folder
-        return update.run_setup([str(self.setups[version]), "/VERYSILENT", "/SUPPRESSMSGBOXES",
-                          "/NORESTART", "/NOCLOSEAPPLICATIONS", f"/DIR={target}",
-                          f"/LOG={self.work / (log + '.log')}", *switches], timeout)
+        command = [str(self.setups[version]), "/VERYSILENT", "/SUPPRESSMSGBOXES",
+                   "/NORESTART", "/NOCLOSEAPPLICATIONS", f"/DIR={target}",
+                   f"/LOG={self.work / (log + '.log')}", *switches]
+        line = " ".join(f'"{part}"' if " " in part else part for part in command)
+        return update.run_setup(line, self.left(timeout))
 
     def installed(self, version="v1") -> None:
         """A first install of *version* into the case's folder."""
@@ -233,7 +282,7 @@ class Cases:
 
     def expect(self, status, wanted_status, version) -> list[str]:
         wrong = []
-        if (status == 0) != (wanted_status == 0):
+        if status != wanted_status:
             wrong.append(f"Setup ended with status {status}")
         now = which_version(self.folder, self.bundles)
         if now != version:
@@ -261,7 +310,10 @@ class Cases:
     def case_folder_by_its_short_name(self):
         def short(folder):
             buffer = ctypes.create_unicode_buffer(1000)
-            ctypes.windll.kernel32.GetShortPathNameW(str(folder), buffer, 1000)
+            size = ctypes.windll.kernel32.GetShortPathNameW(str(folder), buffer, 1000)
+            if not size or buffer.value.lower() == str(folder).lower():
+                raise AssertionError("the folder has no short name on this drive, so the case "
+                                     "was not made")
             return buffer.value
         return self._named(short)
 
@@ -425,7 +477,7 @@ class Cases:
                    "/SILENT" if how == "cancel" else "/VERYSILENT"]
         process = subprocess.Popen(command)
         try:
-            ends = time.monotonic() + INSTALL_SECONDS
+            ends = time.monotonic() + self.left(INSTALL_SECONDS)
             filler = self.folder / "_internal" / "filler"
             while process.poll() is None and time.monotonic() < ends:
                 if (self.folder / update.BEFORE).is_dir() and filler.is_dir() and \
@@ -439,7 +491,7 @@ class Cases:
                 update.stop_tree(process.pid)
             else:
                 _cancel(process.pid, ends)
-            return process.wait(60)
+            return process.wait(update.STOP_SECONDS)
         finally:
             if process.poll() is None:
                 update.stop_tree(process.pid)
@@ -491,7 +543,7 @@ def _cancel(pid: int, ends: float) -> None:
             elif name == "#32770" and user.IsWindowVisible(handle):
                 user.PostMessageW(handle, 0x0111, 6, 0)  # WM_COMMAND, IDYES
                 return
-        time.sleep(0.2)
+        time.sleep(0.05)
     raise AssertionError("Setup did not ask whether to exit")
 
 
@@ -525,24 +577,35 @@ def main(argv=None) -> int:
         print(f"An install under this check's AppId {APP_ID} is already there, from a run that "
               "did not end: uninstall it first.", file=sys.stderr)
         return 2
+    deadline = time.monotonic() + BUDGET_SECONDS
     root = Path(tempfile.mkdtemp(prefix="esolog-installer-cases-"))
     failed = 0
     try:
         bundles = write_bundles(root)
         setups = compile_installers(iscc, root, bundles)
         names = [name for name in dir(Cases) if name.startswith("case_") and only in name]
-        for name in names:
+        for at, name in enumerate(names):
+            if time.monotonic() >= deadline:
+                late = [late.removeprefix("case_").replace("_", " ") for late in names[at:]]
+                failed += len(late)
+                print(f"NOT RUN, past the budget of {BUDGET_SECONDS // 60} minutes: "
+                      + "; ".join(late), flush=True)
+                break
             work = root / name
             work.mkdir()
-            cases = Cases(setups, bundles, work)
+            cases = Cases(setups, bundles, work, deadline)
             cases.folder = work / "The App"
             started = time.monotonic()
+            wrong = []
             try:
                 wrong = getattr(cases, name)()
-            except (AssertionError, OSError, subprocess.SubprocessError) as error:
+            except Exception as error:  # noqa: BLE001 - one case's fault is reported, the rest run
                 wrong = [f"{type(error).__name__}: {error}"]
             finally:
-                update.uninstall(cases.folder)
+                try:
+                    update.uninstall(cases.folder)
+                except Exception as error:  # noqa: BLE001 - the case's own result is kept
+                    wrong.append(f"the uninstall: {type(error).__name__}: {error}")
                 for path in work.rglob("*"):
                     with contextlib.suppress(OSError):
                         path.chmod(0o666)

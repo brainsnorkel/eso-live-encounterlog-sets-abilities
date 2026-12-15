@@ -269,8 +269,9 @@ class TestTheInstallersScript(unittest.TestCase):
         step = workflow[workflow.index("- name: Check an update leaves one version"):
                         workflow.index("python scripts/check_installer_update.py ")]
         minutes = int(re.search(r"timeout-minutes: (\d+)", step).group(1))
+        # A Setup that does not end ends the check, so it is stopped once
         longest = (6 * update.INSTALL_SECONDS + 2 * update.SELF_CHECK_SECONDS
-                   + update.UNINSTALL_SECONDS)
+                   + update.UNINSTALL_SECONDS + 2 * update.STOP_SECONDS)
         self.assertLess(longest, minutes * 60)
 
 
@@ -644,6 +645,8 @@ class TestWhatItRuns(unittest.TestCase):
             update.run_setup(["s.exe"], timeout=5)
         self.assertEqual(process.wait.call_args_list[0].args, (5,))
         self.assertEqual(run.call_args.args[0], ["taskkill", "/F", "/T", "/PID", "4321"])
+        self.assertEqual(run.call_args.kwargs["timeout"], update.STOP_SECONDS)
+        self.assertEqual(process.wait.call_args_list[1].args, (update.STOP_SECONDS,))
         # and one that ends gives its status
         process.wait.side_effect = None
         process.wait.return_value = 3

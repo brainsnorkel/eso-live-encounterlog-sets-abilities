@@ -6,9 +6,13 @@ tells one version from the other, and the CI step that runs it."""
 import contextlib
 import importlib.util
 import io
+import os
 import re
 import shutil
+import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -123,6 +127,53 @@ class TestTheBundles(unittest.TestCase):
         self.assertTrue(cases.which_version(folder, self.bundles).startswith("neither"))
 
 
+class TestOneCase(unittest.TestCase):
+
+    def setUp(self):
+        self.cases = cases.Cases({"v1": Path(r"C:\b\setup-v1.exe")}, {}, Path(r"C:\w"),
+                                 deadline=time.monotonic() + 10)
+        self.cases.folder = Path(r"C:\w\The App")
+
+    def test_setup_is_given_no_longer_than_what_is_left_of_the_budget(self):
+        with mock.patch.object(cases.update, "run_setup", return_value=0) as run:
+            self.cases.install("v1")
+        self.assertLessEqual(run.call_args.args[1], 10)
+        self.cases.deadline = time.monotonic() - 5
+        with mock.patch.object(cases.update, "run_setup", return_value=0) as run:
+            self.cases.install("v1")
+        self.assertEqual(run.call_args.args[1], 1.0)
+
+    def test_a_folder_with_a_slash_at_its_end_reaches_setup_with_one(self):
+        """subprocess would write ...\\The App\\\\" and Inno would read two."""
+        with mock.patch.object(cases.update, "run_setup", return_value=0) as run:
+            self.cases.install("v1", str(self.cases.folder) + "\\")
+        line = run.call_args.args[0]
+        self.assertIsInstance(line, str)
+        self.assertTrue(line.endswith('"/DIR=C:\\w\\The App\\" /LOG=C:\\w\\install.log'), line)
+
+    def test_an_update_that_fails_another_way_is_not_the_failure_wanted(self):
+        with mock.patch.object(cases, "which_version", return_value="v1"), \
+                mock.patch.object(cases, "leftovers", return_value=[]):
+            self.assertEqual(self.cases.expect(5, 5, "v1"), [])
+            self.assertEqual(self.cases.expect(1, 5, "v1"), ["Setup ended with status 1"])
+            self.assertEqual(self.cases.expect(5, 0, "v1"), ["Setup ended with status 5"])
+
+    @unittest.skipUnless(sys.platform == "win32", "a snapshot of Windows' processes")
+    def test_the_processes_setup_started(self):
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        self.addCleanup(child.wait)
+        self.addCleanup(child.kill)
+        self.assertIn(child.pid, cases._children(os.getpid()))
+        self.assertNotIn(os.getpid(), cases._children(os.getpid()))
+
+
+class _Fake:
+    """Cases with only the case_ methods a test gives it."""
+
+    def __init__(self, setups, bundles, work, deadline):
+        self.folder = None
+
+
 class TestMain(unittest.TestCase):
 
     def _main(self, argv, where=None, iscc=None):
@@ -148,6 +199,51 @@ class TestMain(unittest.TestCase):
         self.assertIn(cases.APP_ID, said)
         bundles.assert_not_called()
 
+    def _run_cases(self, fake, budget=cases.BUDGET_SECONDS, uninstall=None):
+        with tempfile.NamedTemporaryFile(suffix=".exe", delete=False) as iscc:
+            self.addCleanup(Path(iscc.name).unlink)
+        out = io.StringIO()
+        with mock.patch.object(cases.update, "installed_where", return_value=None), \
+                mock.patch.object(cases, "write_bundles"), \
+                mock.patch.object(cases, "compile_installers"), \
+                mock.patch.object(cases, "Cases", fake), \
+                mock.patch.object(cases, "BUDGET_SECONDS", budget), \
+                mock.patch.object(cases.update, "uninstall", side_effect=uninstall), \
+                contextlib.redirect_stdout(out):
+            status = cases.main([iscc.name])
+        return status, out.getvalue()
+
+    def test_a_case_that_breaks_is_reported_and_the_rest_run(self):
+        class Fake(_Fake):
+            def case_a(self):
+                raise ValueError("an answer it did not expect")
+
+            def case_b(self):
+                return []
+        late = subprocess.TimeoutExpired(["unins000.exe"], 60)
+        status, said = self._run_cases(Fake, uninstall=[late, None])
+        self.assertEqual(status, 1)
+        self.assertIn("FAILED a (", said)
+        self.assertIn("ValueError: an answer it did not expect; the uninstall: TimeoutExpired",
+                      said)
+        self.assertIn("ok     b (", said)
+        self.assertIn("1 of 2 cases", said)
+
+    def test_no_case_starts_past_the_budget(self):
+        ran = []
+
+        class Fake(_Fake):
+            def case_a(self):
+                ran.append("a")
+                return []
+
+            def case_b(self):
+                ran.append("b")
+                return []
+        status, said = self._run_cases(Fake, budget=0)
+        self.assertEqual((status, ran), (1, []))
+        self.assertIn("NOT RUN, past the budget of 0 minutes: a; b", said)
+
     def test_the_cases_are_the_issues(self):
         names = sorted(name.removeprefix("case_") for name in dir(cases.Cases)
                        if name.startswith("case_"))
@@ -169,7 +265,15 @@ class TestCI(unittest.TestCase):
         self.assertLess(compiled, step)
         self.assertLess(run, workflow.index("build-linux:"))
         minutes = int(re.search(r"timeout-minutes: (\d+)", workflow[step:run]).group(1))
-        self.assertGreaterEqual(minutes, 15)
+        # The check, not the job, stops the run: no case starts after the
+        # budget, and what can still run after it is in the tail
+        self.assertLessEqual(cases.BUDGET_SECONDS + cases.TAIL_SECONDS, minutes * 60)
+        update = cases.update
+        self.assertGreaterEqual(cases.TAIL_SECONDS,
+                                2 * update.STOP_SECONDS  # a Setup stopped and waited on
+                                + 2 * update.STOP_SECONDS  # one stopped half-way
+                                + 30 + 60  # the running program's end, a link made
+                                + update.UNINSTALL_SECONDS)
 
 
 if __name__ == "__main__":
