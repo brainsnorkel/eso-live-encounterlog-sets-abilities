@@ -96,7 +96,12 @@ the player's row and their health after it. The Fight replay window
 builds from them what was hitting and healing a player at any moment, by
 the death recap's own rules (death_recap.recap_rows), and names the
 abilities from the fight's entry (hit_abilities): the log names an
-ability once a session, on a line the read never reaches.
+ability once a session, on a line the read never reaches, and the engine
+adds a name met first in the tail to the entry's as the hit comes. A player
+whose unit the game added again in the tail is no player here, as every
+unit added then is unknown (see the unit table above): the hits on them in
+the tail are not kept, though the engine keeps them; none of the 742
+deaths below met it.
 scripts/check_replay_hits.py checks them against the engine. On 14 splits
 of every kind of content (390 fights, 2,549 player rows): every one of
 the 742 deaths gave its recap's rows field for field (time, kind, result,
@@ -574,7 +579,8 @@ class _Extractor:
                     state(t, parts, 9)
                 if len(parts) >= 29 and parts[19] != b"*":
                     state(t, parts, 19)
-                code = _HIT_CODES.get(parts[2]) if len(parts) >= 19 else None
+                # As the engine's recap: a target field (19, '*' or a state)
+                code = _HIT_CODES.get(parts[2]) if len(parts) >= 20 else None
                 if code is not None:
                     on_player(t, parts, code)
             elif kind == b"EFFECT_CHANGED" or kind == b"BEGIN_CAST":

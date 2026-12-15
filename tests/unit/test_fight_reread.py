@@ -1086,12 +1086,17 @@ def test_the_hits_and_heals_on_players_are_kept(tmp_path):
               ability=111, cast=12),
         event(START + 600, "DODGED", 0, foe(70, 995000), st(2, hp="29000/30000"), ability=555),
         event(START + 700, "POWER_ENERGIZE", 300, st(1), "*", ability=666),  # no recap result
-        f"{END},END_COMBAT"]
+        # A line torn after its source, with no target field: no hit, as
+        # the engine's recap takes none
+        f"{START + 800},COMBAT_EVENT,DAMAGE,FIRE,1,900,0,{START + 800},888,{st(1)}",
+        f"{END},END_COMBAT",
+        event(END + 500, "DAMAGE", 600, foe(70, 995000), st(1, hp="26200/30000"),
+              ability=777)]                                                  # in the tail
     _log, path, fights = split_of(tmp_path, lines)
     loc = fights[0].locator
     hits = read(loc, path).hits
     one, two = row_of(loc, "1"), row_of(loc, "2")
-    assert len(hits) == 7
+    assert len(hits) == 8
     assert hits.events(one, 0, END) == [
         (START - 2000, "DAMAGE", "700", "0", str(START - 2000), "39012", "70", "29300/30000",
          "FIRE", False),
@@ -1112,9 +1117,11 @@ def test_the_hits_and_heals_on_players_are_kept(tmp_path):
     part = hits.column("part")
     assert [part[k] for k in hits.span(one, 0, END)] == [fr.LEAD, fr.FIGHT, fr.FIGHT, fr.FIGHT]
     # The engine names every ability that hit or healed a player, from the
-    # lead-in on, as its own tables do: the log's name, else 'Ability <id>'
+    # lead-in on, as its own tables do: the log's name, else 'Ability <id>';
+    # one met first in the tail is added as it comes, the entry built
     names = fights[0].hit_abilities
-    assert set(names) == {"39012", "111", "222", "333", "444", "555"}
+    assert set(names) == {"39012", "111", "222", "333", "444", "555", "777"}
+    assert [e[5] for e in hits.events(one, END, END + TAIL_MS)] == ["777"]
     assert names["111"][0] == "Slam" and names["222"][0] == "Ability 222"
 
 

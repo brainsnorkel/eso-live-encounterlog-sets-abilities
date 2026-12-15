@@ -217,8 +217,9 @@ def recap_rows(events: list, died_ms: int, resolve_unit: Callable[[str], str],
     a shield's absorb is folded into the hit it soaked (SHIELD_PAIR_MS). The
     recorder builds every recap with it, and the Fight replay window its
     panel of the hits and heals on a player at any moment (issue #446), so
-    the two cannot differ at a death. *cast_index* classes area hits; None
-    classes every hit as single."""
+    the two cannot differ at a death. *cast_index* classes area hits; with
+    None, only the skill table classes a player's hit (damage_kinds.area_of)
+    and every other hit is single. The window shows no area class."""
     rows: List[Optional[dict]] = []
     # (source, castTrackId) -> (time, index into rows) of shields still
     # waiting for the hit they absorbed

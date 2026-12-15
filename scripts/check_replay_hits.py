@@ -135,7 +135,8 @@ def check_fight(entry, states, tally):
         elif name in HEALS:
             healed[target[k]] += hit[k]
             healer = source_row[k]
-            done[owner_row.get(healer) or healer] += hit[k]
+            owner = owner_row.get(healer)
+            done[healer if owner is None else owner] += hit[k]
         elif name == "DAMAGE_SHIELDED":
             absorbed[target[k]] += hit[k]
     for player in entry.players:

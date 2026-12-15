@@ -3715,7 +3715,7 @@ class ESOLogAnalyzer(ListenerMixin):
                 self._note_shield(tally, record, target_id, fields[6], hit)
         self.death_recap_recorder.record(entry.timestamp, fields, target_id,
                                          player_source=player_source)
-        self._hit_abilities[fields[6]] = entry.timestamp
+        self._note_hit_ability(fields[6], entry.timestamp)
         # A big hit, its shield's absorb counted in (fight_events); the
         # names are asked for only for a hit kept
         if result in fight_events.DAMAGE_RESULTS or result == fight_events.SHIELDED:
@@ -3723,6 +3723,27 @@ class ESOLogAnalyzer(ListenerMixin):
                 entry.timestamp, result, fields, record,
                 lambda: (self._resolve_recap_unit(target_id),
                          self._resolve_recap_unit(source_id), self._event_key(source_id)))
+
+    def _ability_shown(self, ability_id: str) -> tuple[str, str]:
+        """(name, icon stem) of an ability as a fight's entry gives it."""
+        return (self.ability_cache.get(ability_id)
+                or self.log_parser.get_ability_name(ability_id)
+                or f"Ability {ability_id}", self.ability_icons.get(str(ability_id), ''))
+
+    def _note_hit_ability(self, ability_id: str, at_ms: int) -> None:
+        """An ability hit or healed a player at *at_ms*: kept for the next
+        fight's hit_abilities, and added to the last fight's when the hit
+        is in its tail (fight_locator.TAIL_MS), which the Fight replay
+        window reads back too, and the fight's entry was built before it.
+        That was 30 of the 13,419 abilities in 390 fights of 14 splits. The
+        dict is replaced, not changed, as the window reads it unlocked."""
+        self._hit_abilities[ability_id] = at_ms
+        last = self._last_fight_entry
+        locator = last.locator if last is not None else None
+        if (locator is not None and ability_id not in last.hit_abilities
+                and at_ms <= locator.end_ms + fight_locator.TAIL_MS):
+            last.hit_abilities = {**last.hit_abilities,
+                                  ability_id: self._ability_shown(ability_id)}
 
     def _note_shield(self, tally: TakenTally, record: str, target_id: str, ability_id: str,
                      hit: int) -> None:
@@ -5339,9 +5360,9 @@ class ESOLogAnalyzer(ListenerMixin):
             # names an ability once a session, on an ABILITY_INFO line
             # that reading back never reaches
             since = enc.start_time - fight_locator.LEAD_MS
-            entry.hit_abilities = {
-                ability_id: (ability_name(ability_id), ability_icon(ability_id))
-                for ability_id, at in self._hit_abilities.items() if at >= since}
+            entry.hit_abilities = {ability_id: self._ability_shown(ability_id)
+                                   for ability_id, at in self._hit_abilities.items()
+                                   if at >= since}
 
         return entry
 
