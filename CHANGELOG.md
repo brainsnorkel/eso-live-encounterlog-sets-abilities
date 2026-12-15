@@ -2,22 +2,6 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
-## [0.69.0] - 2026-12-15
-
-### Added
-- **An Infinite Archive run shows its arcs and cycles in the fight list** (#454): a quiet line, `Arc 1 · Cycle 3`, sits above the first fight of each cycle, so a run of a hundred short fights can be read by where it was. The fight's stage is in the hover of its time and after the zone in its title, `Infinite Archive · Arc 1 · Cycle 3 · Stage 2`, and in **Copy fight**. The log has no line for these: the app counts the stages the log says ended, from the run's first line. A run that was already going when logging began has no count and is listed as before. The count stops, under a line reading `Arc and cycle not known`, where it no longer agrees with the bosses' maps, when you leave the Archive, and when logging starts again in the middle of a run
-- **Fight replay: player icons at 4 times their size** (#465): **Show** → **Player icon size** has **4 times** after **3 times**
-
-### Changed
-- **The Fight replay table says what killed a player and their DPS at that moment** (#446): a dead player's State names what killed them, `Dead: Grievous Pulse`, with the time and the killer in its hover; a new DPS column gives each player's damage per second over the last 5 seconds, the DPS graph's own seconds; and the role has a picture beside its word: a shield, a cross or a sword. Shield, Ult, Magicka and Stamina are gone from the table, so at 100% text the whole table fits the window's default size. Above 150% text the role shows as its picture alone, where the table used to leave out magicka and stamina
-- **A boss in the Infinite Archive is a new encounter in each cycle** (#454): a boss met again in a later cycle or in the next run no longer joins the earlier pulls' line in the fight list, on the Instance tab and in **Copy session**, and no longer takes *group went on* off an earlier fight in which the group lost sight of that boss
-- **Dreadsail Reef's Lylanar and Turlassil are one fight** (#462): it is titled `Lylanar and Turlassil` every time, not after the twin that took more damage, and it is a kill only when both are down. Your earlier kills saved under either name count together. The next **Build from split logs** (Settings, Fight history) reads the logs of your earlier kills of the pair once more, to check each of them
-
-### Fixed
-- **Halls of Fabrication's Hunter-Killers are one fight** (#462): it is titled `Hunter-Killers Negatrix and Positrox`, whichever took more damage, and it is a kill only when both are down. A wipe with Positrox dead and Negatrix still up read as `Kill`, as 3 of 7 veteran kills in the logs checked did. Your earlier kills saved under either name count together, and **Build from split logs** (Settings, Fight history) corrects a wipe saved as a kill, as long as its log is still in your split folder
-- **A twin nobody hit no longer lets a wipe read as a kill** (#462): on the twin encounters, a pull whose one twin was killed while the other, never hit, wiped the group read as `Kill`. A twin the log shows standing now counts, hit or not. Fights already in your history keep the verdict they were saved with
-- **Fight replay: a big player icon is no longer cut off at the foot of a low picture** (#465): with large text, an icon at 3 times could lose a few pixels at the bottom; it now stays whole, over its player's mark where there is no room beside it
-
 ## [0.68.1] - 2026-12-15
 
 ### Fixed

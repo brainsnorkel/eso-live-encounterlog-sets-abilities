@@ -1,0 +1,5 @@
+### Added
+- **An Infinite Archive run shows its arcs and cycles in the fight list** (#454): a quiet line, `Arc 1 · Cycle 3`, sits above the first fight of each cycle, so a run of a hundred short fights can be read by where it was. The fight's stage is in the hover of its time and after the zone in its title, `Infinite Archive · Arc 1 · Cycle 3 · Stage 2`, and in **Copy fight**. The log has no line for these: the app counts the stages the log says ended, from the run's first line. A run that was already going when logging began has no count and is listed as before. The count stops, under a line reading `Arc and cycle not known`, where it no longer agrees with the bosses' maps, when you leave the Archive, and when logging starts again in the middle of a run
+
+### Changed
+- **A boss in the Infinite Archive is a new encounter in each cycle** (#454): a boss met again in a later cycle or in the next run no longer joins the earlier pulls' line in the fight list, on the Instance tab and in **Copy session**, and no longer takes *group went on* off an earlier fight in which the group lost sight of that boss
