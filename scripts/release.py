@@ -56,8 +56,10 @@ all three files, and ``/releases/latest`` (Stable) not moved. The run is
 followed to its own end, not to its watcher's (follow, issue #502).
 ``--watch`` without ``--push`` makes no tag: it follows the run of a tag
 that is already on origin and checks its release, for a build whose
-terminal was closed or whose run could not be followed. Making a beta
-Stable stays scripts/promote_release.py's, on the maintainer's word.
+terminal was closed or whose run could not be followed. Its checks are a
+new beta's, so a release made Stable since reads as two problems (not a
+pre-release, and the latest release). Making a beta Stable stays
+scripts/promote_release.py's, on the maintainer's word.
 
 Needs git; ``--watch`` needs the GitHub CLI, logged in.
 
@@ -91,8 +93,9 @@ SECTIONS = ("Added", "Changed", "Deprecated", "Removed", "Fixed", "Security")
 MINOR_SECTIONS = ("Added", "Changed", "Deprecated", "Removed")
 TAG_MESSAGE = "ESO Log Tail {version}"
 RUN_APPEARS_S = 120
-# A watcher that stopped before the run ended is started this many times in
-# all, this long apart (follow)
+# After a watcher that stopped before the run ended, the next is started this
+# long after; this many looks at the run in a row with no answer end the
+# following (follow)
 WATCH_TRIES = 5
 WATCH_RETRY_S = 30
 
@@ -360,6 +363,11 @@ def design_current_at(commit: str, root: Path = ROOT) -> bool:
     return check.returncode == 0
 
 
+def tag_here(tag: str, root: Path = ROOT) -> bool:
+    """True when this repository has *tag*, pushed or not."""
+    return bool(git(root, "rev-parse", "-q", "--verify", f"refs/tags/{tag}", check=False))
+
+
 def tag_on_origin(tag: str, root: Path = ROOT) -> bool:
     """True when origin has *tag*. Origin itself is asked: a tag made here
     and never pushed started no run."""
@@ -375,7 +383,7 @@ def make_tag(version: str, push: bool = False, dry_run: bool = False, ref: str =
     parse_version(version)
     if fetch:
         git(root, "fetch", "-q", "--tags", "origin", "main")
-    if git(root, "rev-parse", "-q", "--verify", f"refs/tags/{tag}", check=False):
+    if tag_here(tag, root):
         raise ReleaseError(f"{tag} already exists")
     if push and tag_on_origin(tag, root):
         raise ReleaseError(f"{tag} already exists on origin")
@@ -474,19 +482,24 @@ def follow(run_id: str, version: str) -> None:
       go on;
     - completed any other way: the run failed, and the error says how it
       ended;
-    - not completed, or no answer: the watcher stopped early, and it is
-      started again after WATCH_RETRY_S, WATCH_TRIES times in all. A look
-      that gets no answer counts as a try and never as a failed run.
+    - not completed: the watcher stopped early, and it is started again
+      after WATCH_RETRY_S, as often as it takes. The watcher asks for the
+      run's jobs, the request that failed on v0.69.0, and this look does
+      not (gh 2.80.0 asks for the run and its workflow), so the one can
+      fail for minutes while the other answers. A run that says it is
+      going on is not given up;
+    - no answer: the watcher is started again as well, but WATCH_TRIES
+      looks in a row with no answer end the following. A look that gets no
+      answer is never taken as a failed run.
 
-    When the tries are used up the error says that the run could not be
-    followed and may still be running, with the two commands to go on
-    with: nothing is said about failure or about what was published, since
-    neither is known. Five tries half a minute apart outlast a bad answer
-    or two and end within three minutes when GitHub stays unreachable; a
-    watcher that starts again follows the run to its end, so a try is used
-    only when a watcher stops."""
+    The error then says that the run could not be followed and may still
+    be running, with the two commands to go on with: nothing is said about
+    failure or about what was published, since neither is known. Five
+    looks half a minute apart outlast a bad answer or two and end within
+    three minutes when GitHub stays unreachable."""
     tag = f"v{version}"
-    for attempt in range(1, WATCH_TRIES + 1):
+    unanswered = 0
+    while unanswered < WATCH_TRIES:
         # The run's progress goes straight to the terminal: a build takes 15 minutes
         done = subprocess.run(["gh", "run", "watch", run_id, "--repo", REPO, "--exit-status",
                                "--interval", "30"], check=False)
@@ -498,13 +511,15 @@ def follow(run_id: str, version: str) -> None:
                 return
             raise ReleaseError(f"run {run_id} ended as {conclusion or 'unknown'}; nothing was "
                                f"published (gh run view {run_id} --repo {REPO} --log-failed)")
-        if attempt < WATCH_TRIES:
+        unanswered = 0 if status else unanswered + 1
+        if unanswered < WATCH_TRIES:
             print(f"The watcher of run {run_id} stopped while the run is "
-                  f"{status or 'not answering'}; following it again in {WATCH_RETRY_S} s "
-                  f"(try {attempt + 1} of {WATCH_TRIES})", flush=True)
+                  f"{status or 'not answering'}; following it again in {WATCH_RETRY_S} s",
+                  flush=True)
             time.sleep(WATCH_RETRY_S)
-    raise ReleaseError(f"run {run_id} could not be followed to its end ({WATCH_TRIES} tries): it "
-                       f"may still be running, and {tag} may yet be published. Look at it with "
+    raise ReleaseError(f"run {run_id} could not be followed to its end: GitHub gave no answer "
+                       f"about it {WATCH_TRIES} times in a row. It may still be running, and "
+                       f"{tag} may yet be published. Look at it with "
                        f"gh run view {run_id} --repo {REPO}; once it has ended, "
                        f"python scripts/release.py --tag {version} --watch checks the release")
 
@@ -512,13 +527,26 @@ def follow(run_id: str, version: str) -> None:
 def watch(version: str) -> list:
     """Follow the tag's Build Installers run (follow), then check the
     release. The run is the newest one of the tag, so this also serves a
-    tag pushed earlier, whose run is under way or over."""
+    tag pushed earlier, whose run is under way or over.
+
+    Each of its own three requests is made once. One that fails says
+    nothing of the run or the release, so its error ends with the command
+    that does all of this again without making a tag."""
     tag = f"v{version}"
+
+    def ask(*args) -> str:
+        try:
+            return gh(*args)
+        except ReleaseError as exc:
+            raise ReleaseError(f"{exc}. That request failed, which says nothing of the run or "
+                               f"of the release: python scripts/release.py --tag {version} "
+                               f"--watch follows {tag}'s run and checks the release again") from exc
+
     run_id = ""
     deadline = time.monotonic() + RUN_APPEARS_S
     while not run_id and time.monotonic() < deadline:
-        runs = json.loads(gh("run", "list", "--workflow", "build-installers.yml",
-                             "--branch", tag, "--limit", "1", "--json", "databaseId"))
+        runs = json.loads(ask("run", "list", "--workflow", "build-installers.yml",
+                              "--branch", tag, "--limit", "1", "--json", "databaseId"))
         run_id = str(runs[0]["databaseId"]) if runs else ""
         if not run_id:
             time.sleep(10)
@@ -526,8 +554,8 @@ def watch(version: str) -> list:
         raise ReleaseError(f"no Build Installers run for {tag} after {RUN_APPEARS_S} s")
     print(f"Following run {run_id}", flush=True)
     follow(run_id, version)
-    release = json.loads(gh("release", "view", tag, "--json", "isPrerelease,isDraft,assets"))
-    latest = gh("api", f"repos/{REPO}/releases/latest", "--jq", ".tag_name").strip()
+    release = json.loads(ask("release", "view", tag, "--json", "isPrerelease,isDraft,assets"))
+    latest = ask("api", f"repos/{REPO}/releases/latest", "--jq", ".tag_name").strip()
     problems = published_problems(release, latest, tag)
     for problem in problems:
         print(f"problem: {problem}")
@@ -546,7 +574,7 @@ def main(argv=None) -> int:
                         help="a line for the end of the commit message (repeatable)")
     parser.add_argument("--push", action="store_true", help="push the tag (publishes the beta)")
     parser.add_argument("--watch", action="store_true",
-                        help="follow the tag's run and check the release: after --push, "
+                        help="follow the tag's run and check the new beta: after --push, "
                              "or alone for a tag that is already on origin")
     parser.add_argument("--dry-run", action="store_true",
                         help="run every check, show the result, change nothing")
@@ -559,8 +587,16 @@ def main(argv=None) -> int:
                 # A release already tagged: its run is followed and its
                 # release checked, and no tag is made (issue #502)
                 parse_version(args.tag)
-                if not tag_on_origin(f"v{args.tag}"):
-                    raise ReleaseError(f"v{args.tag} is not on origin, so no run is building "
+                tag = f"v{args.tag}"
+                if not tag_on_origin(tag):
+                    if tag_here(tag):
+                        # What --tag without --push leaves; --push would
+                        # refuse it as a tag that already exists
+                        raise ReleaseError(f"{tag} is here and not on origin, so no run is "
+                                           f"building it: git push origin {tag} publishes the "
+                                           f"beta, and python scripts/release.py --tag "
+                                           f"{args.tag} --watch then follows its run")
+                    raise ReleaseError(f"{tag} is not on origin, so no run is building "
                                        f"it: --watch alone checks a release that is already "
                                        f"tagged; add --push to tag {args.tag} and publish it")
             else:
