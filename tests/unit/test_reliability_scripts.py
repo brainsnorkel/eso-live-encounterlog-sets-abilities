@@ -101,10 +101,22 @@ class TestFuzzEngine:
         assert sorted(place.rsplit(" on ", 1)[1] for place, _kind in found["raised"]) == ["BEGIN_LOG", "no type"]
 
 
+def _as_the_game_writes(folder):
+    """The golden log with the game's line ends, \\r\\n, whatever the checkout gave.
+
+    The splitter writes \\r\\n, as the game does, so the splits are the
+    log's bytes only for a log written that way: a checkout on Linux or
+    macOS keeps the fixture's \\n.
+    """
+    path = folder / "golden.log"
+    path.write_bytes(GOLDEN.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    return path
+
+
 class TestLiveAgainstReview:
     @pytest.mark.parametrize("way", ["tail", "attach"])
-    def test_the_golden_log_is_the_same_both_ways(self, way):
-        found = live_against_review.one_log(str(GOLDEN), 1 << 30, way, 390, 300)
+    def test_the_golden_log_is_the_same_both_ways(self, way, tmp_path):
+        found = live_against_review.one_log(str(_as_the_game_writes(tmp_path)), 1 << 30, way, 390, 300)
         assert found["fights"] == found["got"] == 2
         assert not found["fields"]
         assert (found["missing"], found["added"], found["same_bytes"]) == (0, 0, True)
@@ -124,7 +136,7 @@ class TestLiveAgainstReview:
         import zipfile
         path = tmp_path / "a.log.zip"
         with zipfile.ZipFile(path, "w") as out:
-            out.write(GOLDEN, "a.log")
+            out.write(_as_the_game_writes(tmp_path), "a.log")
         found = live_against_review.one_log(str(path), 1 << 30, "tail", 390, 300)
         assert found["fights"] == found["got"] == 2 and found["same_bytes"]
 
