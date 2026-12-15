@@ -23,7 +23,8 @@ are the same rows. Taken is the damage that reached their health and what
 shields absorbed of it, as the issue asks. Most from is the ability that
 did most of it, the absorbs counted in; a shield's absorb whose hit was not
 logged with it is SHIELDS. Healed is the healing that reached their health,
-by how many units, and the overheal's share of all the healing, the pure
+by how many units (told apart by unit id, not by name: two players
+who both read 'anon' are two), and the overheal's share of all the healing, the pure
 overheals counted in. All damage counts, a boss's and an add's alike.
 
 HPS. A healer's healing done at a moment (recent_hps): the heals that
@@ -49,7 +50,7 @@ from death_recap import (
     recap_rows,
 )
 from fight_locator import PET
-from fight_reread import FIGHT, HIT_RESULTS
+from fight_reread import FIGHT, HIT_RESULTS, PLAYER_KINDS
 
 # A living player's window: the DPS's five seconds (positions_canvas.RATE_WINDOW_S)
 WINDOW_MS = 5_000
@@ -63,12 +64,13 @@ class Window(NamedTuple):
     recap's (death_recap.recap_rows), oldest first, each timed from
     *end_ms* (ms since BEGIN_LOG); *overheal* the window's, the pure
     overheals in; *length_ms*; *death* the fight's recap when the window
-    is a death's."""
+    is a death's; *healers* how many units healed them in it, by unit id."""
     rows: list
     overheal: int
     end_ms: int
     length_ms: int
     death: dict | None = None
+    healers: int = 0
 
 
 class Source(NamedTuple):
@@ -107,7 +109,7 @@ class Totals(NamedTuple):
 def totals_of(window: Window) -> Totals:
     """The sums of *window* (see the module)."""
     by: dict = {}
-    healed, healers = 0, set()
+    healed = 0
     for row in window.rows:
         kind = row["kind"]
         if kind == "damage":
@@ -117,7 +119,6 @@ def totals_of(window: Window) -> Totals:
             key, reached, absorbed = (SHIELDS, ""), 0, row["amount"]
         elif kind == "heal":
             healed += row["amount"]
-            healers.add(row["source"])
             continue
         else:
             continue
@@ -127,7 +128,7 @@ def totals_of(window: Window) -> Totals:
         by[key] = (was[0] + reached, was[1] + absorbed, was[2] + 1)
     sources = sorted((Source(name, icon, *sums) for (name, icon), sums in by.items()),
                      key=lambda s: (-s.whole, s.ability))
-    return Totals(sum(s.whole for s in sources), tuple(sources), healed, len(healers),
+    return Totals(sum(s.whole for s in sources), tuple(sources), healed, window.healers,
                   window.overheal, window.length_ms)
 
 
@@ -144,8 +145,13 @@ class FightHits:
         self.start_ms = locator.start_ms
         self._hits = states.hits
         units = locator.units
-        self._row_of = {unit.key: index for index, unit in enumerate(units)}
-        self._unit_names: dict = {}
+        # A key names a player's row first: a non-player's key is its unit
+        # id, which the game may have handed to a player's record id too
+        self._row_of: dict = {}
+        for players in (True, False):
+            for index, unit in enumerate(units):
+                if (unit.kind in PLAYER_KINDS) == players:
+                    self._row_of.setdefault(unit.key, index)
         self._heals = self._heals_by_healer(units)
         self.bind(entry)
 
@@ -188,15 +194,18 @@ class FightHits:
         """(name, icon stem) as the fight's entry names it."""
         return self._names.get(str(ability_id)) or (f"Ability {ability_id}", "")
 
-    def unit_name(self, unit_id: str) -> str:
-        """A source's name as the unit table has it; '' for no unit (the
-        environment, a fall) or one it does not name. Unmasked."""
+    def unit_name(self, unit_id: str, at_ms: int) -> str:
+        """A source's name as the unit table has it at *at_ms* (ms since
+        BEGIN_LOG), as the death recap names its sources at the death: the
+        game hands a unit id on, to an add that comes later; failing that,
+        the last unit with the id. '' for no unit (the environment, a fall)
+        or one it does not name. Unmasked."""
         unit_id = str(unit_id)
-        if unit_id not in self._unit_names:
-            track = self.states.track_of(unit_id) if unit_id != "0" else None
-            unit = track.unit if track is not None else None
-            self._unit_names[unit_id] = str(unit.name or "") if unit is not None else ""
-        return self._unit_names[unit_id]
+        if unit_id == "0":
+            return ""
+        track = self.states.track_of(unit_id, at_ms) or self.states.track_of(unit_id)
+        unit = track.unit if track is not None else None
+        return str(unit.name or "") if unit is not None else ""
 
     def recap_of(self, key: str, moment_ms: int) -> dict | None:
         """The fight's death recap of the player *key* at *moment_ms*."""
@@ -217,9 +226,18 @@ class FightHits:
         else:
             length, end, last = WINDOW_MS, t_ms, t_ms
         events = self._hits.events(row, end - length, last)
-        rows = recap_rows(events, end, self.unit_name, self.ability)
-        overheal = sum(int(event[3]) for event in events if event[1] in HEAL_RESULTS)
-        return Window(rows, overheal, end, length, death)
+        names: dict = {}
+
+        def name_of(unit_id: str) -> str:
+            if unit_id not in names:
+                names[unit_id] = self.unit_name(unit_id, end)
+            return names[unit_id]
+
+        rows = recap_rows(events, end, name_of, self.ability)
+        heals = [event for event in events if event[1] in HEAL_RESULTS]
+        overheal = sum(int(event[3]) for event in heals)
+        healers = {event[6] for event in heals if event[2] != "0" and event[6] != "0"}
+        return Window(rows, overheal, end, length, death, len(healers))
 
     def recent_hps(self, key: str, into_ms: int) -> float | None:
         """The healing done by the player *key* and their pets at *into_ms*

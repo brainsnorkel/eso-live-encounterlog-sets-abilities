@@ -317,17 +317,30 @@ class TestInTheWindow(SmallMapTestCase):
             window.resize(1120, least.height())
             _app.processEvents()
             table, panel, side = window.table, window.panel, window.table_side
-            self.assertGreaterEqual(table.height(), table.horizontalHeader().sizeHint().height()
-                                    + 3 * table.verticalHeader().defaultSectionSize())
+            # Three whole rows over the sideways scroll bar
+            least_table = (table.horizontalHeader().sizeHint().height() + 2 * table.frameWidth()
+                           + 3 * table.verticalHeader().defaultSectionSize()
+                           + table.horizontalScrollBar().sizeHint().height())
+            self.assertGreaterEqual(table.height(), least_table)
             self.assertGreater(table.verticalScrollBar().maximum(), 0)
             self.assertEqual(panel.geometry().bottom(), side.rect().bottom())
+            # Lower than the panel's least lines leave room for: the table
+            # keeps its three rows, the bar not over the third
+            side.resize(side.width(), least_table + 50)
+            self.assertEqual(table.height(), least_table)
+            # The small map comes back at its least once the table has all
+            # its rows (till then it takes what the panel's least lines
+            # leave, less than LEAST_PX), the boss bars' lines to come kept
+            from gui.positions_map import GAP_PX, LEAST_PX, PANEL_LEAST_LINES
+            self.assertLess(PANEL_LEAST_LINES * (panel.fontMetrics().height() + 4), LEAST_PX)
+            self.assertIsNone(self._places(window)[1])
+            edge = side.rows_height() + GAP_PX + LEAST_PX + side._kept
+            side.resize(side.width(), edge)
             small = self._places(window)[1]
-            if small is not None:
-                self.assertGreaterEqual(small.height(), 110)
-                self.assertFalse(small.intersects(table.geometry()))
-            least_table = (table.horizontalHeader().sizeHint().height() + 2 * table.frameWidth()
-                           + 3 * table.verticalHeader().defaultSectionSize())
-            side.resize(side.width(), least_table + 6 + 109)
+            self.assertIsNotNone(small)
+            self.assertEqual(small.height(), LEAST_PX)
+            self.assertFalse(small.intersects(table.geometry()))
+            side.resize(side.width(), edge - 1)
             self.assertIsNone(self._places(window)[1])
             self.assertGreaterEqual(table.height(), least_table)
         window.resize(1120, 700)
@@ -502,7 +515,7 @@ class TestBossCopies(SmallMapTestCase):
         the window: the table gives way."""
         from PySide6.QtCore import QPoint
         shown = set()
-        for height in range(440, 720, 12):
+        for height in range(320, 720, 12):
             window = self._window(t=SECOND_AT - 300, size=(1120, height))
             small, places, lines = window.small_map, set(), set()
 
@@ -515,7 +528,7 @@ class TestBossCopies(SmallMapTestCase):
             self.assertEqual(len(places), 1, (window.height(), places))
             shown |= {place is not None for place in places}
             window.close()
-        self.assertIn(True, shown)
+        self.assertEqual(shown, {True, False})   # both sides of its least height
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")

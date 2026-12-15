@@ -322,7 +322,8 @@ class TableSide(QWidget):
         table, panel, small_map = self.table, self.panel, self.small_map
         line = panel.fontMetrics().height() + 4
         least = (table.horizontalHeader().sizeHint().height() + 2 * table.frameWidth()
-                 + TABLE_LEAST_ROWS * table.verticalHeader().defaultSectionSize())
+                 + TABLE_LEAST_ROWS * table.verticalHeader().defaultSectionSize()
+                 + table.horizontalScrollBar().sizeHint().height())
         room = self.height() - self._kept
         tall = self.rows_height() if self._rows else least
         tall = min(self.height(), max(least, min(tall, room - GAP_PX - PANEL_LEAST_LINES * line)))

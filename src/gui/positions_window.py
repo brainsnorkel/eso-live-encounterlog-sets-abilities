@@ -716,10 +716,14 @@ def dps_text(unit) -> str:
     return f"{short_dps(rate)} {'hps' if healer else 'dps'}"
 
 
+# The table's rows of players, numbered or not, that have hits and heals
+_HIT_MARKS = (MARK_PLAYER, MARK_LOOSE)
+
+
 def _figures(unit):
     """A player row's Totals for Taken and Most from, None where those
     cells are empty: no row, not in the log yet, or left."""
-    if unit.mark != MARK_PLAYER or unit.taken is None or unit.where in (LEFT, NOT_YET) \
+    if unit.mark not in _HIT_MARKS or unit.taken is None or unit.where in (LEFT, NOT_YET) \
             or unit.state is None:
         return None
     return unit.taken
@@ -2431,7 +2435,7 @@ class PositionsWindow(QDialog):
         """A player row with their hps, a healer's, and the Totals of the
         hits and heals on them in the window (#446, gui.positions_hits)."""
         hits = self._hits
-        if hits is None or unit.mark != MARK_PLAYER:
+        if hits is None or unit.mark not in _HIT_MARKS:
             return unit
         died = self._died_at(unit)
         window = hits.window(unit.unit_key, self._t, died)
@@ -2444,7 +2448,7 @@ class PositionsWindow(QDialog):
         """The panel: the selected player's hits and heals (#446)."""
         unit = next((unit for unit in self.model.units() if unit.key == self._selected), None)
         hits = self._hits
-        if unit is None or unit.mark != MARK_PLAYER or hits is None:
+        if unit is None or unit.mark not in _HIT_MARKS or hits is None:
             words = NO_PLAYER if hits is not None or self._states is None else \
                 "This fight's hits were not read."
             self.panel.show_nothing(words)
@@ -2454,7 +2458,8 @@ class PositionsWindow(QDialog):
         if window is None:
             self.panel.show_nothing(NO_PLAYER)
             return
-        who = f"{unit.number}  {self._names.text(unit.name)}"
+        name = self._names.text(unit.name)
+        who = f"{unit.number}  {name}" if unit.number is not None else name
         killed = ""
         if died is not None:
             _into, ability, killer = unit.death
@@ -2464,7 +2469,7 @@ class PositionsWindow(QDialog):
         self.panel.show_window(
             heading_words(who, window.length_ms,
                           fight_clock(died - start) if died is not None else None),
-            killed, window, self._names)
+            killed, window, self._names, unit.key)
 
     def _keep_view(self) -> None:
         """The reader's view is kept from moment to moment, and fitted

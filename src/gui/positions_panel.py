@@ -292,10 +292,12 @@ class HitsPanel(QWidget):
         layout.addWidget(self.table, 1)
         self._fitted = None
         self._widths: dict = {}
+        self._shown = None   # (player, window's end) shown, None for no player
         self.show_nothing()
 
     def show_nothing(self, words: str = NO_PLAYER) -> None:
         """No player selected: the words alone."""
+        self._shown = None
         self.heading.setText(words)
         self.killed.setVisible(False)
         self.sums.setText("")
@@ -304,9 +306,18 @@ class HitsPanel(QWidget):
         self.table.setVisible(False)
         self._describe()
 
-    def show_window(self, heading: str, killed: str, window, names=None) -> None:
+    def show_window(self, heading: str, killed: str, window, names=None, who=None) -> None:
         """A player's *window* (positions_hits.Window) under *heading*,
-        *killed* the line for a dead player's cause ('' for none)."""
+        *killed* the line for a dead player's cause ('' for none). The
+        list starts at the top for another player *who* or moment; for the
+        same ones (a redraw: a unit ticked, the entry updated in a live
+        fight's tail) it stays where the reader scrolled, its row kept."""
+        shown = (who, window.end_ms) if who is not None else None
+        same = shown is not None and shown == self._shown
+        self._shown = shown
+        scrolled = self.table.verticalScrollBar().value()
+        current = self.table.currentIndex()
+        current = (current.row(), current.column()) if current.isValid() else None
         dark = is_dark(self.table)
         totals = totals_of(window)
         self.heading.setText(heading)
@@ -320,7 +331,11 @@ class HitsPanel(QWidget):
         self.model.set_rows(window.rows, names, dark, self.table.iconSize().width(),
                             self.devicePixelRatioF())
         self.table.setVisible(bool(window.rows))
-        if window.rows:
+        if same:
+            if current is not None and current[0] < self.model.rowCount():
+                self.table.setCurrentIndex(self.model.index(*current))
+            self.table.verticalScrollBar().setValue(scrolled)
+        elif window.rows:
             self.table.scrollToTop()
         self._describe()
 
@@ -370,7 +385,10 @@ class HitsPanel(QWidget):
 
     def text(self) -> str:
         """The panel in words, as Ctrl+C copies it: the heading, the cause,
-        the sums and the rows, tab-separated."""
+        the sums and the rows, tab-separated; '' with no player shown, so
+        that a copy does not end in an instruction to the reader."""
+        if self._shown is None:
+            return ""
         lines = [label.text() for label in (self.heading, self.killed, self.sums)
                  if label.isVisibleTo(self) and label.text()]
         if self.model.rowCount():

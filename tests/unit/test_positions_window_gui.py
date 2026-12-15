@@ -1336,6 +1336,44 @@ class TestWhatHitThem(PositionsTestCase):
         self.assertEqual(window.panel.heading.text(), NO_PLAYER)
         self.assertEqual(window.panel.model.rowCount(), 0)
 
+    def test_ctrl_c_with_no_player_has_no_panel(self):
+        from gui.positions_panel import NO_PLAYER
+        boss = next(u.key for u in self._window().scene().units if u.unit_key == BOSS)
+        window = self._window(t=DEATH + 500, unit=boss)
+        self.assertEqual(window.panel.text(), "")
+        self.assertNotIn(NO_PLAYER, window.moment_text())
+
+    def test_a_redraw_keeps_the_panels_row_another_player_does_not(self):
+        window = self._window(t=DEATH + 500)
+        table, model = window.panel.table, window.panel.model
+        self.assertEqual(model.rowCount(), 2)
+        table.setCurrentIndex(model.index(1, 0))
+        window._draw()   # the same player and window: a unit ticked, the entry updated
+        self.assertEqual(table.currentIndex().row(), 1)
+        window._go_to(DEATH + 900)   # a dead player's window stays at their death
+        self.assertEqual(table.currentIndex().row(), 1)
+        window._selected = TANK
+        window._draw()
+        self.assertFalse(table.currentIndex().isValid())
+
+    def test_a_player_with_no_number_has_figures_and_the_panel(self):
+        """A player the fight table has no row for (no build, not grouped)
+        has hits as any other: the cells and the panel, named alone."""
+        from unittest import mock
+
+        from gui.positions_canvas import MARK_LOOSE
+        from gui.positions_window import TAKEN_COL, cell_text
+        window = self._window(t=DEATH + 500)
+        unit = window.model.unit_at(window.model.row_of(DPS))
+        loose = unit._replace(mark=MARK_LOOSE, number=None, taken=None)
+        figured = window._with_figures(loose)
+        self.assertIsNotNone(figured.taken)
+        self.assertEqual(cell_text(figured, TAKEN_COL, window._names), "14.0k")
+        with mock.patch.object(window.model, "units", lambda: [figured]):
+            window._fill_panel(window._states.locator.start_ms)
+        self.assertEqual(window.panel.heading.text(),
+                         "@dps: the 3 s before their death at 0:06.0")
+
 
 class TestHiddenNames(PositionsTestCase):
 
