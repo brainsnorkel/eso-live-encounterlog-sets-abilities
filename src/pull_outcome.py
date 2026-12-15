@@ -23,8 +23,8 @@ shades, and a few seconds-long scripted starts.
   boss-flagged units, a mechanic's helpers, took more in 143 fights and
   never decide. The pull's bosses are that unit and every other named
   boss unit with BOSS_SHARE or more of the boss damage, so encounters whose
-  top unit alternates from pull to pull (Lylanar and Turlassil, Positrox
-  and Negatrix, Reactor and Reducer) stay one encounter: grouped by the
+  top unit alternates from pull to pull (Reactor and Reducer, and the
+  pairs boss_encounters lists before it did) stay one encounter: grouped by the
   top unit alone, 50 wipes looked like a group moving on to another boss,
   grouped by shared bosses 25, every one of them a real wipe (arena and
   Infinite Archive runs that ended, gauntlet resets, nights that gave up).
@@ -59,7 +59,8 @@ shades, and a few seconds-long scripted starts.
   that gave up on that boss, not one that killed it out of sight.
 - **Left**: none of these; the group reset or walked away.
 - **Logging stopped** (STOPPED, issue #460): the log stopped with the fight
-  still in combat, at END_LOG or at the last line of a log cut short, and
+  still in combat, at END_LOG, at the last line of a log cut short or of a
+  session the game stopped without its END_LOG (issue #476), and
   neither a kill nor a wipe had come by then (see A log that stops
   mid-fight).
 - **A late verdict**: a death logged just after END_COMBAT
@@ -219,6 +220,10 @@ kills, and none of their pulls changed its verdict under the rule (issue
 #462, boss_encounters). Two wipes changed the twin they name: Turlassil at
 1.5% gave way to Lylanar at 65%, and Lylanar at 0.2% to Turlassil at 6.5%,
 a twin under LOW_HEALTH_KILL_PCT being taken as down (judged).
+A twin of theirs last seen at 0 with no death line also counts as down,
+though one healed from 0 to 65% in their normal kill; that was part way
+through the fight, and none of the 135 fights ended on one at 0 without
+its death line.
 
 Halls of Fabrication's Hunter-Killers die once each as well. Three of the
 maintainer's seven veteran kills of them were wipes, each with Positrox down,

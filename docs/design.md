@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4107](../src/esolog_tail.py#L4107)*
+*[src/esolog_tail.py:4194](../src/esolog_tail.py#L4194)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every item of the uptime line), the timeline strip's built-in rows, and
@@ -40,7 +40,7 @@ The game ends and restarts combat in the middle of a fight, most often when the 
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2416](../src/esolog_tail.py#L2416)*
+*[src/esolog_tail.py:2430](../src/esolog_tail.py#L2430)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -52,7 +52,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2447](../src/esolog_tail.py#L2447)*
+*[src/esolog_tail.py:2461](../src/esolog_tail.py#L2461)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -68,7 +68,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2661](../src/esolog_tail.py#L2661)*
+*[src/esolog_tail.py:2741](../src/esolog_tail.py#L2741)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -457,7 +457,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6599](../src/esolog_tail.py#L6599)*
+*[src/esolog_tail.py:6687](../src/esolog_tail.py#L6687)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -2211,7 +2211,7 @@ finding's set link, so all three show the same hover (issue #79).
 
 ### FightView._show_key_tip
 
-*[src/gui/fight_view.py:451](../src/gui/fight_view.py#L451)*
+*[src/gui/fight_view.py:502](../src/gui/fight_view.py#L502)*
 
 Design: Hover text from the keyboard. A link's hover text was the
 mouse's alone: Qt reports a hovered link (highlighted) and nothing
@@ -2530,97 +2530,123 @@ source.
 
 *[scripts/check_installer_update.py:1](../scripts/check_installer_update.py#L1)*
 
-Install the built Windows installer over itself, and fail when an update
-leaves a file the new version does not ship, or when an update that fails
-leaves no program (issue #390).
+Install the built Windows installer over an older version, and fail when
+an update leaves a file the new version does not ship (issue #390), or when
+an update that fails leaves anything but the older version (issue #441).
 
 usage: check_installer_update.py dist/esolog-tail-windows-setup-<version>.exe dist/esolog-gui
 
-Design: An update leaves only the files the new version ships.
+Design: An update is one version or the other, and nothing of both.
 
-An installer made by Inno Setup copies its files into the app's folder and
-removes none that is already there, so a file a later version stops
-shipping stays for good. Every update of the app is such a copy over the
-version before it. Measured on 2026-12-14 on the maintainer's machine,
-which has had the app since October and was updated that day: 20 of the
-program folder's 2,280 files (40.5 MB) were written by October's installs
-and are not in the version installed. They are the DLLs of two older
-Pythons and of OpenSSL, eight Qt libraries and one Qt module the build has
-stopped shipping, six plugins of the Qt of that time and one data table.
-A leftover is not dead weight only: Qt loads the plugins it finds in its
-folders whichever version put them there, so an old plugin stays part of
-the app and never gets that Qt's later fixes.
+An installer made by Inno Setup copies its files over the ones in the app's
+folder, one by one. That has two faults, and each was found in the app:
 
-What the installer does (installer/esolog-gui.iss, its [Code]). It notes
-each file of the bundle as it copies it, and once the copy is done it
-removes from the program's folder, ``{app}\_internal``, every file it did
-not copy. PyInstaller puts every file of the program but the executable in
-that folder and the app writes nothing there (its settings, logs and
-pictures are in the user's own folders). Three limits:
+- It removes no file that is already there, so a file a later version stops
+  shipping stays for good. Measured on 2026-12-14 on the maintainer's
+  machine, which has had the app since October: 20 of the program folder's
+  2,280 files (40.5 MB) were October's, among them eight Qt libraries and
+  six Qt plugins. A leftover is not dead weight only: Qt loads the plugins
+  it finds in its folders whichever version put them there.
+- When a copy fails or the user cancels, it removes the files it created
+  and brings back none that it replaced. The executable, which holds the
+  app's Python code, is copied first, so the app was left as the new code
+  with the new version of some tables and the old version of the others.
+  The app's loaders read a table they cannot find as empty and say
+  nothing, so nothing told the player.
 
-- After the copy, never before it. The first form of this change was an
-  ``[InstallDelete]`` entry, which empties the folder before the files are
-  copied. Setup cannot bring back what that removes: an update that then
-  fails or is cancelled rolls back the files it created, which is every
-  one, and leaves an executable with no program (the review of this change
-  found it; measured below). The leftovers now go at the step after the
-  copy, which Setup does not reach when the copy fails or is cancelled.
+What the installer does (installer/esolog-gui.iss, its [Code]). Before it
+copies anything, an update moves the old program, whole, into
+``{app}\update-before``: the program's folder ``_internal``, where
+PyInstaller puts every file but the executable, and the executable. Setup
+then copies into an empty place. When the copy is done, a file named
+``finished`` is written into ``update-before``, which is renamed to
+``update-done1`` and deleted, and every leftover goes with it. When the copy
+failed or was cancelled, Setup's own roll-back runs first, and then the old
+program is moved back. If Setup was ended before it could do either, the
+next Setup moves it back before it starts, unless it is marked finished.
+
+Why it is done this way:
+
+- A rename, not a copy or a delete. Moving a folder takes no time and no
+  disk space, and it can be undone. An ``[InstallDelete]`` entry, which was
+  tried for issue #390, cannot: an update that then failed left 1 of 2,216
+  files. The old and the new program are both on the disk until the copy is
+  done, about 150 MB more than before.
+- A mark decides, not a delete. While ``update-before`` is there, and not
+  marked finished, it holds the program to go back to. The rename after the
+  mark can fail, and without it the next Setup would take the finished
+  update's old program for one to go back to. Whether the old files can be
+  deleted decides nothing, because often they cannot: Windows lets the
+  folder of a running program be renamed but not its files deleted. What is
+  left then goes with the next update or the uninstall.
+- Nothing is deleted before the program it belonged to is no longer wanted.
+  Moving the old program back first moves what is in its place out of the
+  way, and back again if the old one cannot follow.
+- At Setup's step before the copy (ssInstall), the last at which a script
+  can stop Setup with nothing changed: an error raised later, as the first
+  file is copied, is written to the log and the copy goes on (measured).
+  Setup looks for the programs that use the app's files before that step,
+  on its Preparing to Install page, but closes them only after it
+  (measured: the log's order). That does not matter to a running app: it has no file of its folder open
+  (measured: 233 renames of the folder in the 13 seconds of its own check,
+  none refused).
+- A file of the program that another program does hold open stops the
+  update there: after five seconds Setup says so and offers to try again.
+  Before, Setup found that file half-way through the copy.
 - Only in an update. A first install into a folder that holds something
-  else (the wizard warns, and lets the user go on) removes nothing: the
-  leftovers are looked for only where the app's executable already was.
-- Only when the installer can account for what it sees. It counts the
-  files of the folder that it copied, and removes the others only if that
-  count is every file it noted for the folder. If the two ever disagreed
-  (a new file the user told the wizard to skip, a path spelt another way,
-  a folder that is a link), it would be deleting by a list that does not
-  describe the folder, so it removes nothing. A link to another folder is
-  not followed.
+  else (the wizard warns, and lets the user go on) moves and removes
+  nothing. From the first update on, ``_internal`` is taken for the app's
+  own, and what else is in it goes with the old version.
 
-A file beside the executable is not looked at. Two things stay: a leftover
-marked read-only, and a folder an older version left empty. And the folder
-is another program's only until the first update: from then on the
-installer takes ``_internal`` for the app's own, and removes from it what
-it did not copy.
+What it does not cover. The README beside the executable is Setup's own
+last file and is replaced as before. Setup's message about a file it cannot
+write offers to skip that file, "not recommended": the new version then
+lacks it, where it used to keep the old one. And an update ended by a power
+cut leaves an app that does not start until an installer is run again,
+where it used to leave a mix that may have started.
 
-This check is what keeps it true. It runs the built installer three
-times into a new folder:
+This check is what keeps it true. It runs the built installer six times
+into a new folder:
 
 1. A first install, into a folder that already holds another program's
    file (FOREIGN). The folder must then be the bundle's files
-   (dist/esolog-gui), path for path, and that file.
-2. An update that fails: the installer runs with a file of the program
-   held open (HELD), so that Setup cannot replace it and gives up. No file
-   of the bundle may be missing afterwards, and the app must pass its own
-   check (src/self_check.py), which reads every table and asks Qt which
-   picture formats it reads.
-3. An update over leftovers. Three files are put where an older version
+   (dist/esolog-gui), path for path, and that file. The install is then
+   made an older version (make_older): the executable and every table are
+   changed by a byte that does not matter to them, so that each later
+   comparison can tell which version a file is of. Before that,
+2. An update that fails at the last file Setup copies, the README
+   (HELD_LAST), after one that was done but could not rename the folder of
+   the version before it (finished_but_kept). Setup must leave the
+   bundle's version, and nothing of the one before.
+3. An update with a file of the program held open (HELD). Setup must give
+   up, and every file must be the older version's.
+4. An update that fails at its last file, when it has written the whole
+   new version. Again every file
+   must be the older version's, and the app must pass its own check
+   (src/self_check.py), which reads every table and asks Qt which picture
+   formats it reads.
+5. The same update, over one that was ended half-way (cut_off), with no
+   chance to put anything back. Setup must find the older version, go on
+   to its last file as in 4, with the same status, and leave the older
+   version when it fails there.
+6. An update over leftovers. Three files are put where an older version
    might have left them (PLANTED: one beside the program's DLLs, one among
    Qt's picture readers, one in a folder of its own) and one beside the
-   executable (KEPT). After the update the program folder must hold
-   exactly the bundle's files, the file beside the executable must still
-   be there, and the app must pass its own check.
+   executable (KEPT). After it every file must be the bundle's, and no
+   other be in the program folder; nothing of the older version may be left
+   beside it; the file beside the executable must still be there; and the
+   app must pass its own check.
 
-A first install that differs from the bundle stops the check: the
-comparisons after it would then say nothing. So does a second install that
-does not fail. The leftovers are put there after the update that fails,
-not before it: that update removes nothing, and the app's own check fails
-while an old picture reader is in its folder, as it should.
+A step that goes wrong stops the check: the comparisons after it would then
+say nothing. The leftovers are put there last, because the app's own check
+fails while an old picture reader is in its folder, as it should.
 
-The update that fails is of a version over itself, so it shows two things
-only: nothing is removed, and no file is lost. What a failed update from
-one version to the next leaves is not this change's (issue #441), and is
-not checked here: Setup has by then replaced the executable and every file
-before the one it failed on, and brings none of them back, so the new
-executable is left with part of the old program folder (measured in the
-second review of this change, on two versions of a four-file bundle).
-
-The file held open is the changelog: every bundle has it, and it is no
-program or library, so Setup's Restart Manager, which closes whatever
-holds those, does not look at the check's own process. The installs are
-silent and with ``/NOCLOSEAPPLICATIONS`` for the same reason. So the
-wizard's pages and the closing of a running app are not what is tested
-here: the app closes itself before it starts a downloaded installer
-(gui.main_window, _on_update_ready).
+The files held open are no programs or libraries, so Setup's Restart
+Manager, which closes whatever holds those, does not look at the check's own
+process. The installs are silent and with ``/NOCLOSEAPPLICATIONS`` for the
+same reason. So the wizard's pages and the closing of a running app are not
+what is tested here: the app closes itself before it starts a downloaded
+installer (gui.main_window, _on_update_ready).
 
 CI runs it on the installer of every build, where no version of the app is
 installed. The install is a real one under the app's own AppId, and Setup
@@ -2635,31 +2661,32 @@ Setup that hangs fails the check here, with its logs and the uninstall,
 and not the job. The process Setup starts for its own work is not stopped
 by that: on CI it ends with the machine.
 
-Measured on 2026-12-14 with Inno Setup 6 on installers compiled from
-copies of three versions of the script under another AppId, against a
-bundle of 2,216 files in the program folder:
+Measured on 2026-12-15 with Inno Setup 6.7.3, on installers compiled from
+two versions of the script under another AppId, for two versions of a whole
+bundle that differ in 2,042 of its files:
 
-- the script before this change: the three planted files are still there
-  after the update, and the check says so;
-- the ``[InstallDelete]`` entry: the first install removes the other
-  program's file, which is where the check stops; the update that fails
-  (Setup's status 5, after 5 seconds) leaves 1 of the 2,216 files, the one
-  held open;
-- this script: the first install keeps the other program's file; the
-  update that fails leaves all 2,216 files and an app that passes its own
-  check, and over leftovers it removes none; the update removes the three
-  planted files and leaves the bundle's 2,216, path for path, the file
-  beside the executable and an app that passes its own check. The check
-  takes 18 seconds.
+- An update that fails at the last file. With the script of v0.64.0 all
+  2,042 files were the new version's and the installer said it had failed.
+  With this script every file was the old version's, and the app passed its
+  own check.
+- An update cancelled at the 201st file left the old version, whole.
+- An update whose Setup was killed at about that file left a program that
+  does not start. The next Setup made it the new version, whole; one that
+  failed as well left the old version, whole.
+- This check stops at its second install with the script of v0.64.0 (the
+  new executable beside the old program) and passes with this one.
 
-And with a bundle of five files, for what the folder can be: an update
-removes the leftovers and the folders it emptied whether the folder is
-named with a slash at its end, with forward slashes, in another case, by
-its short name or through ``..``; a file whose name differs from the
-shipped one only in case is kept; a link in the program folder to another
-folder is left as it is, and so is what it points at; a script whose list
-of copied files matched the folder in 4 of 5 names, or in none, removed
-nothing.
+And with a bundle of seven files, for what the folder can be: the folder
+named with a slash at its end, with forward slashes, in another case, by its
+short name or through ``..``; read-only files; a link in the program folder
+to another folder, whose files are left alone; the program folder itself a
+link, which becomes a real folder while what it pointed at stays; Setup
+ended at each point between two renames; a program that runs from the
+folder all the while, which neither stops the update nor the way back; an
+update marked finished whose folder was not renamed, which the next Setup
+moves out of the way and does not go back to; and a file of the program set
+aside held open while Setup would move it back, which stops Setup with the
+copy it had made back in its place and nothing deleted.
 
 ## Solo dungeons: the run's Misfortunes
 
@@ -4285,7 +4312,7 @@ the intervals are the whole fight's either way.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1244](../src/esolog_tail.py#L1244)*
+*[src/esolog_tail.py:1248](../src/esolog_tail.py#L1248)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group') who were at the
@@ -4301,7 +4328,7 @@ it has to have been hit.
 
 ### AppConfig.reload
 
-*[src/app_config.py:158](../src/app_config.py#L158)*
+*[src/app_config.py:161](../src/app_config.py#L161)*
 
 Read the file over DEFAULTS. A rules text saved before the uptime
 line's group buffs and taunt became rules (tracking.version absent,
@@ -4434,8 +4461,8 @@ Legacy history rows lack monster ids, so explicit, zone-scoped member names
 identify their encounter without rewriting the stored individual boss.
 No member's damage, health or death is inferred. The list names the fights,
 and the kill or wipe verdict asks about every member of it (pull_outcome,
-issue #382): a twin gets up again while the other lives, so a pair added
-here must do the same, or its verdicts be checked against its logs.
+issue #382). That rule was made for twins that get up again while the other
+lives: check a pair's verdicts against its logs before adding it here.
 
 Why a name of their own: the title was the boss that took more damage,
 which is close to a coin toss. Of the maintainer's fights with both twins
@@ -4451,9 +4478,21 @@ of names had two or more bosses over the 10% line. Equal maximum health
 finds every pair of twins, and trios, arena waves and others with them.
 
 The monster ids are the logs' own: each twin kept one id in every log read,
-50 splits of the two trials, veteran only. With this list the replay of
+50 splits of the two trials, veteran only. With these two pairs the replay of
 435 logs (9,986 fights) titled 98 fights after a pair, all of them fights
 one twin had named before, and changed no other title.
+
+Ossein Cage's Jynorah and Skorkhif came later, from five veteran pulls in
+as many logs of March to December 2026, all kills: three were titled Jynorah
+and two Skorkhif. Neither was seen to get up again: each has one death line,
+2.7 to 10.4 s from its twin's. They are here because the verdict of one
+boss is wrong for them too: with the twin that took more damage dead and
+the group wiped by the other, the pull would read as a kill, as Ossein
+Cage's Shapers of Flesh did. No log has such a wipe, and the five kills stay
+kills, each twin last seen at 0. They are not their trial's last boss.
+A twin of theirs that died out of the log's sight, last seen above 2% with
+no death line, leaves the pull ``Left`` or ``Lost sight`` on purpose: the log
+did not show that kill, and a group that walked away looks the same.
 
 ## What counts as damage
 
@@ -4663,7 +4702,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:904](../src/esolog_tail.py#L904)*
+*[src/esolog_tail.py:908](../src/esolog_tail.py#L908)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -4686,7 +4725,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:1059](../src/esolog_tail.py#L1059)*
+*[src/esolog_tail.py:1063](../src/esolog_tail.py#L1063)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -4721,7 +4760,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5727](../src/esolog_tail.py#L5727)*
+*[src/esolog_tail.py:5815](../src/esolog_tail.py#L5815)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -4915,9 +4954,8 @@ font changes (a theme switch, a new text size).
 A fight row's hovers (issues #147 and #375): the (i) shows who in that fight
 has a possible build issue and what (fight_render.fight_issues_tooltip),
 so a session's flagged fights can be read without selecting each one and
-looking for the marks on the pane's rows. The time, the dps and its bar, and
-a name or a verdict cut short to its slot have a hover too
-(gui.fight_columns). A row
+looking for the marks on the pane's rows. The time, the dps, and a name or
+a verdict cut short to its slot have a hover too (gui.fight_columns). A row
 is drawn, with no anchors of its own: viewportEvent takes the ToolTip event
 and looks for the slot under the pointer (cells). The slots start where the
 style starts a row's text: the style's text rectangle and the margin every
@@ -4944,8 +4982,7 @@ adds the first death of each pull, the killers and the players longest
 dead, names through the Hide names switch. Each new or updated fight
 redoes its block's run rows (_refresh_runs) from the block's own rows,
 so a run row moves down as the run grows and a refresh never walks the
-whole list. The best pull a block's dps bars are measured against is looked
-for again with them.
+whole list.
 
 The instance (issue #196): a click on a header, run or result row opens
 the window's Instance tab on that row's block (instance_requested,
@@ -5010,12 +5047,12 @@ A fight row's look (issues #253, #255 and #375): the style draws a row as
 one line in one colour and weight, so the delegate draws a fight's itself
 (_paint_fight), in columns that line up down the list (gui.fight_columns has
 the design): a boss's name strongest, the verdict bold and a kill or a wipe
-in a colour of its own beside its word, the time, the length, a trash fight
-and a boss pull's dps bar muted. The item's text is still the whole line, the
-name first and the full date last, for typing a name's first letters and a
-screen reader. The date is in the block's header, once, with the first and
-the last for a block that runs past midnight; a row draws its time alone, and
-its hover has the date.
+in a colour of its own beside its word, the time, the length and a trash
+fight muted. The item's text is still the whole line, the name first and
+the full date last, for typing a name's first letters and a screen reader.
+The date is in the block's header, once, with the first and the last for a
+block that runs past midnight; a row draws its time alone, and its hover has
+the date.
 
 A fight row asks for the least width its columns need, and a run or a result
 row for none: the style cuts such a row with "…" and its hover has the whole
@@ -5051,9 +5088,9 @@ wide each is, and what its hover adds.
 
 A fight row was one sentence, 'Yandir the Butcher · Wipe 37% · 2:25 ·
 546.8k gdps · 19:07:01', so nothing lined up from row to row and no figure
-could be read down the list. It is now eight slots: the time, the name, the
-verdict, the (i), the deaths, the length, the group dps and, on a boss
-pull, a bar of it. The rows stay rows of the one list (gui.fight_list) and its delegate draws the slots: a
+could be read down the list. It is now seven slots: the time, the name, the
+verdict, the (i), the deaths, the length and the group dps. The rows stay
+rows of the one list (gui.fight_list) and its delegate draws the slots: a
 table would have brought labels and columns to drag, but also two strips
 pinned at its top, spans for the header, run, result and banner rows, Left
 and Right between cells, and a screen reader that reads cell by cell.
@@ -5062,21 +5099,21 @@ Each slot but the name's is as wide as its widest usual value in the list's
 font (TEMPLATES), so no column moves when a 1.71M comes in, and the name has
 the rest. The digits of Segoe UI are one width in its regular weight and
 not in its semibold, so the figures are regular. Under NAME_FLOOR of room
-for the name the length gives way, then the bar (GIVES_WAY), each for the
-whole list at once so the rest still lines up; the length is in the time's
-hover. In the Windows 11 look at 100% text a list has every column from
-387 px and the bar from 354. The default window's list is 360 px: the bar
-has the length's place there and the name 96 px, where the boss's name is
-whole in two of three of 2,733 boss fights (four of five with the length
-and no bar). All of them are whole from 457 px. Narrower than the columns
-without either, about 315 px, or at large text, the list scrolls sideways.
-Qt then makes every row as wide as the widest, so the slots are placed from
-the row's left edge and the viewport's width, never from the row's right
-edge.
+for the name the length gives way, for the whole list at once so the rest
+still lines up; it is in the time's hover. In the Windows 11 look at 100%
+text a list has every column from 343 px. The name has 107 px in the default
+window's 360 px list, where the boss's name is whole in four of five of
+2,733 boss fights, and in all of them from 413 px. Narrower than the columns
+without the length, 310 px, or at large text, the list scrolls sideways. Qt
+then makes every row as wide as the widest, so the slots are placed from the
+row's left edge and the viewport's width, never from the row's right edge.
 
 What is wider than its slot is written shorter, with the whole in the
 slot's hover: 'Lost sight 31%, group went on' is 168 px where 'Wipe 100%' is
-63, so the slot has the word and the percentage, 'Lost 31%'; 'Wipe 0.04%'
+63, so the slot has the word and the percentage, 'Lost 31%'; 'Stopped
+100%' (issue #460) is 75 and 'Stop 100%' 55, at the 9 point Segoe UI that
+gives 'Wipe 100%' 58, so a fight the log stopped in is 'Stop 45%' there and
+'Logging stopped 45%' in the hover and the fight; 'Wipe 0.04%'
 is 66 px, so a boss's last percent has one decimal there and is never
 written as none; '100:00' is 33 px where '88:88' is 27 and ran into the
 deaths, so a length from 100 minutes is '1h40'. Deaths of three digits take
@@ -5096,29 +5133,9 @@ buried, and an empty slot says that nobody died. A screen reader hears the
 count in the row's description (fight_description); the row's text has the
 skull alone.
 
-The bar is a boss pull's group dps against its block's best pull's, linear
-from zero, beside the figure and in the rows' one quiet grey, so that a
-kill's and a wipe's colours stay the only ones in a row. A trash fight has
-none: 34 of the 36 in that Infinite Archive run lasted under 15 seconds,
-and without one the bar marks the boss rows too. Short pulls do not set the
-scale (BAR_FLOOR_S), as they top their block: in 77 of 339 blocks of the
-fight index (a day, zone and difficulty each) the best group dps came from
-a pull under 20 seconds. The floor is on the dps time, the group's first hit
-to its last, which the figure is divided by: on the fight's length, a fight
-of 41 seconds with 12 of hits set the scale, and in 20 blocks such a pull
-topped every one with 30 seconds of hits, by 1.4 times or more in 11 of them
-and 4.36 at worst. With the floor, 754 of 2,733 bars are under half their
-slot, and 1,076 without it. A shorter pull over the best has the whole slot
-and no more, and a block with no pull that long takes its best one.
-Other scales fail: against the whole list's best, as a solo block and a
-trial differ about tenfold; against the same boss's, as 1,128 of 1,532
-bosses in an evening had a single pull, whose bar would be full; and on a
-log scale a length is no amount. The best is looked for again among the
-block's own fights at each new or updated one (gui.fight_list), as a fight
-the group fought on gets new figures and a best can fall. Between the two a
-bar goes by the figures as the rows have them (Cells.pull_dps, Scale.dps):
-the engine writes a fight's new ones on its own thread, before the list is
-told, and a repaint in between drew a new bar beside an old figure.
+From 0.60.0 until issue #459 a boss pull had a bar right of its dps, against
+its block's best pull. It was not worth its 44 px, which cost the default
+window the length; #375 and #401 have its measurements.
 
 ## Instance art: a trial's or an arena's painting on its header and its tab
 
@@ -5505,7 +5522,7 @@ draws as no picture.
 
 ### FightView._icons_step
 
-*[src/gui/fight_view.py:1043](../src/gui/fight_view.py#L1043)*
+*[src/gui/fight_view.py:1094](../src/gui/fight_view.py#L1094)*
 
 Design: Players' icons move on a page. As the taunt marks do
 (_pulse_step): each moving icon whose frame is not the one last
@@ -5580,6 +5597,11 @@ shades, and a few seconds-long scripted starts.
   Lost sight only: a wipe or a reset followed by the next boss is a group
   that gave up on that boss, not one that killed it out of sight.
 - **Left**: none of these; the group reset or walked away.
+- **Logging stopped** (STOPPED, issue #460): the log stopped with the fight
+  still in combat, at END_LOG, at the last line of a log cut short or of a
+  session the game stopped without its END_LOG (issue #476), and
+  neither a kill nor a wipe had come by then (see A log that stops
+  mid-fight).
 - **A late verdict**: a death logged just after END_COMBAT
   (LATE_DEATH_GRACE_MS) and an END_TRIAL logged after the fight was sent
   (an arena's, about 4 s later) change the sent pull, and the engine sends
@@ -5620,6 +5642,37 @@ from the fall. Deaths the log never saw (the others' after the logging
 player released) are missing from the counts, so time dead, read from
 each player's own states, is the fairer measure of who spent the fight
 on the floor.
+
+A log that stops mid-fight (issue #460): a fight with no END_COMBAT is
+listed as it stood at the log's last line (the engine's _close_open_fight).
+Nothing shows how it ended, so Left and Lost sight, which both say the
+logging player's combat ended, are not said of it: it reads Logging stopped.
+Two verdicts stand:
+
+- Wipe, with half the group dead at that line, as for any fight. Here it is
+  a likelihood and no proof, since a group can get up from it and win: in
+  56 split logs (the review of pull request #467) 22 of 185 kills had half
+  the group dead for 1 s or more, and of all the time spent so, a sixth
+  was in kills and the rest in wipes.
+- Kill, by the boss's death line, its 0 health or the run's END_TRIAL. The
+  kills read without one, from health alone (LOW_HEALTH_KILL_PCT,
+  NEAR_ZERO_KILL_PCT) or of a known twin that died out of sight
+  (twin_alive), are not asked: they rest on combat having ended, and here
+  it had not. Four real twin pulls cut with one twin dead and Zilyesset up
+  again at 20 to 30% read as kills under that last one; all four were
+  wipes. With the boss dead and another of the pull's bosses still up, at
+  whatever health, the pull is that one's and no kill, since the combat
+  that went on was with it (_boss_still_up).
+
+In the maintainer's 438 split logs 15 fights stop so, 7 of them pulls, each
+in a copy, cut short, of a longer log that holds the fight whole. One reads
+Wipe, Z'Maja at 31% with 7 of 12 dead, and in the longer log all 12 died at
+31%. The other six read Logging stopped, at 40 to 96%, and went on to two
+kills, three wipes and a Left: an ending guessed for them would have been
+wrong for some, whichever it was.
+
+A log that begins again within CONTINUE_GAP_S, the boss where it was, carries
+the pull on as below, and the first fight then reads Cut.
 
 A pull the log cut in two: when the logging player dies the fight ends
 for the log, and when they are revived a new one begins on a boss still
@@ -5693,6 +5746,16 @@ pull's bosses whatever their share of the damage: one the group hardly
 touched is up as well. A fight that took a third boss along is not known as
 the pair's, so its verdict asks about its main boss alone; none of the 272
 boss pulls in those logs did.
+
+Ossein Cage's Jynorah and Skorkhif take the same rule, though neither was
+seen to get up again: five pulls in five logs, all kills, with one death line
+each, 2.7 to 10.4 s apart. The way out above needs a death line of the twin
+still up, so it never opens for a pair that dies once: their second twin
+last seen up with no death line is no kill, whoever is standing. None of the
+five ended like that.
+
+A twin the group never damaged is not among the pull's bosses, and the
+verdict of any pair does not ask about it (left open, issue #462).
 
 A boss in several units: the boss above is one unit, and some bosses are
 several of one name. Ossein Cage's Shapers of Flesh are six boss units
@@ -6137,7 +6200,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3655](../src/esolog_tail.py#L3655)*
+*[src/esolog_tail.py:3742](../src/esolog_tail.py#L3742)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -6747,6 +6810,38 @@ on by signals too, with its fight: the positions window and the Events tab
 are the main window's. The button is on for a player row whose casts the
 fight kept while the fight is in the list. It stores no lambda on a child.
 
+### src/gui/window_place.py
+
+*[src/gui/window_place.py:1](../src/gui/window_place.py#L1)*
+
+Where the app's second windows come up: on a screen that is there.
+
+Design: the fight replay and the player window are made once and hidden,
+not deleted, when closed, and a place put back from the settings is used
+again at each later show. Qt's restoreGeometry checks that place against
+the screens only once, when the window is made, and Windows moves the
+windows it shows off a monitor that goes away, but not a hidden one. So a
+window closed on a second monitor, with the app left running while the
+monitor went (unplugged, or a Remote Desktop session with fewer screens),
+came up where that monitor had been: a click on Positions seemed to do
+nothing. Seen on 2026-12-15 in v0.64.0: the fight replay was shown at x 3926
+to 5752 with one screen, 1800 wide.
+
+Each link therefore has the window checked just after it is shown (its
+frame is known by then on Windows, and off every screen nothing is seen to
+jump). A window that was hidden is left alone when at least half of it is
+on the screens there are and enough of its title bar to take hold of is on
+one; a window that was already up, only for the title bar, since the
+reader may have parked it mostly off an edge, beside the fight list. Any
+other goes to the middle of the main window's screen, made smaller when it
+is larger than that screen. Half, for a hidden window, not a corner: a
+screen that got smaller while it was hidden (2560 x 1440 to 1800 x 1130)
+can leave 100 px of its title bar in a corner, which is as good as nothing
+to a reader who clicked a link to see it. A minimised window is put back
+up, since show(),
+raise_() and activateWindow() all leave it minimised (measured on Windows
+and X11).
+
 ## The fight's tabs: Fight, Deaths, Events, DPS graph, Healing and Instance
 
 ### src/gui/fight_tabs.py
@@ -6808,7 +6903,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1874](../src/gui/main_window.py#L1874)*
+*[src/gui/main_window.py:1891](../src/gui/main_window.py#L1891)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -6830,6 +6925,92 @@ and its scroll kept, gui.events_tab); the other tabs are marked, and
 drawn when they are next shown, the search going on where it was on
 a page drawn while hidden (_on_fight_tab_changed, gui.fight_tabs,
 issue #196).
+
+### src/gui/summary_render.py
+
+*[src/gui/summary_render.py:1](../src/gui/summary_render.py#L1)*
+
+Design: The summary under a solo or duo fight (issue #453). With one or two
+players the Fight page ends after a row or two and the rest of the pane was
+empty, while the questions a small fight leaves are on other pages: what
+killed me, or, when nothing did, what did my damage, what hit me and what
+kept me up? So under the page's last line a fight with one or two players
+answers them for one player:
+
+- A player who died: what killed them and the last hits before it, the
+  death recap cut short.
+- Anyone else: three lists side by side over the whole fight, the damage
+  done, the damage taken and the healing and shields done, the largest
+  abilities of each.
+
+Which fights. Any with one or two player rows, wherever it was: a list of
+zones would need upkeep, and an overland boss leaves the same empty space
+(the maintainer's decision, 2026-12-15). A companion is no player here, and
+its own row has its damage. The summary goes with Detail view, so there is
+no setting for it, and a page with three or more players is not touched.
+
+Over 186 of the maintainer's split logs (2026-12-15), 2,814 solo and duo
+fights in the Infinite Archive, solo arenas and solo dungeons, 465 of them
+with a boss:
+
+- 6% of the solo boss fights in the Archive had a death, 11% of the duo's,
+  25% in solo arenas and 44% in solo dungeons, so the lists are the usual
+  case and not the recap.
+- The five largest abilities carried 75 to 79% of a player's damage done
+  (55% in solo dungeons) and nearly all of their damage taken (88%), so a
+  list is five lines at most and the rest one line with its share.
+- Shields absorbed between a third and nine tenths as much as was healed,
+  so they are in one list with the heals, each marked, and the heading
+  keeps the two amounts apart, as the Healing tab does. A line's share is
+  of both together: what this player did to keep anyone up.
+
+The figures are the ones the full pages show, so the lists agree with
+them: Damage done's total over all targets, Damage taken's by ability with
+who used it, Healing done's, and the Healing tab's absorbed for the player.
+Healing and shields are by who cast them. The entry keeps which shield
+absorbed a hit by its caster and not by who was hit, so a 'received' list
+would need the engine; for a solo player it is nearly the same list.
+
+One player at a time (the maintainer's decision): a duo's lists under each
+other fitted none of 101 fights at the window's default size. The names
+are links above the summary. It starts on the one who died, when one did,
+else on the logging player, and keeps the player chosen from fight to
+fight until the group is another (picked_player).
+
+The length. The summary is there to use empty space, not to make a page
+scroll that did not. So it comes in several lengths, the fullest first
+(summary_pages), and the pane shows the first that fits
+(FightView.set_html_to_fit): five to three lines a list, then three to one
+without who hit the player, and last the totals alone on one line; after a
+death eight to two lines of the recap, with the lists under it when there
+is room, and last its heading alone. The shortest is shown when none fits.
+
+Over 267 solo and duo fights of four real logs, in the real window, no page
+got a scroll bar from it at 100% text in windows of 1080x720 (the default),
+1357x907, 900x720 and 1080x650, nor at 110% in the default one. At 125%
+there 95 duo pages did, by 5 to 53 pixels: the two rows leave less than the
+names and the totals need. At 150% 6 did, and 1 at 1357x907. They are kept
+there: a summary that went away with a larger text would look like a fault
+(the maintainer's decision, 2026-12-15).
+
+With larger text a third of the pane's width left names one word a line, so
+under SIDE_BY_SIDE_CHARS the lists are under each other.
+
+The short recap. Its last lines alone were not enough: in one real death
+seven of the last eight were heals, most of them of 200 health, and two
+hits before them were cut. So heals in a row with no hit between them are
+one line with their sum and the health after the last; a hit is always a
+line of its own. The lines left out are counted, the heading links to the
+whole recap, and the line under the table sums the whole window, never the
+lines shown. The player's own casts are on the whole recap alone.
+
+The page's links are of a kind of their own (SUMMARY_HREF) and in the link
+colour: the rows above lead to some of the same pages, and the hover cue
+underlines the first link of an address on the page
+(FightView._show_hover_cue), which would have been the row's.
+
+Copy fight does not include the summary: it fills a space on the screen,
+and a pasted fight has the rows and the first death already.
 
 ### src/gui/fight_deaths_render.py
 
@@ -7703,7 +7884,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1470](../src/gui/main_window.py#L1470)*
+*[src/gui/main_window.py:1487](../src/gui/main_window.py#L1487)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -7762,13 +7943,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3607](../src/gui/main_window.py#L3607)*
+*[src/gui/main_window.py:3690](../src/gui/main_window.py#L3690)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1280](../src/gui/main_window.py#L1280)*
+*[src/gui/main_window.py:1297](../src/gui/main_window.py#L1297)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -7814,13 +7995,13 @@ lacks.
 
 ### Steps after the page is laid out
 
-*[src/gui/fight_view.py:216](../src/gui/fight_view.py#L216)*
+*[src/gui/fight_view.py:223](../src/gui/fight_view.py#L223)*
 
 restore_scroll and open_at_anchor put the page where it should be now, and again in a step on the next pass of the event loop. Qt lays a page out in parts, the first in setHtml and the rest on its timer ticks after that step, and until it is done the bar's range is an estimate from the part laid out, short of the page's or past it. A scroll put back stops at the estimate, so a build window redrawn at or near its end landed up to 92 px short of where it was (97 of 940 redraws of real build pages, issue #196). So the place is held for HOLD_MS: each change of the bar's range puts the page there again, until it gets there, and the reader moving the page, with the wheel, a key, the bar, Tab or the in-fight search, ends the hold at once, so the page is never taken back from under them (release_place). The step runs on a single-shot timer the view owns, connected to the view's own method: deleted with the view, the timer never fires at a dead one, and the connection keeps nothing alive. The forms used before, QTimer.singleShot(0, ...) with a bound method (restore_scroll) or with a lambda holding the window (the build window's anchor scroll), raised "Internal C++ object already deleted" when the view was deleted first, and kept the view's Python wrapper, and the lambda the window's too, alive until then; QTimer.singleShot(0, view, method) does not raise but keeps the method, and so the wrapper, alive (all probed on PySide6 6.12.0). A new page drops the step and the hold of the one it replaces. A redraw of the page while the step is to run or the place is held, a second fight update in the same pass say, puts the page where they were to put it, not where its bar is meanwhile (keeping_place).
 
 ### FightView.keeping_place
 
-*[src/gui/fight_view.py:524](../src/gui/fight_view.py#L524)*
+*[src/gui/fight_view.py:575](../src/gui/fight_view.py#L575)*
 
 Redraw the page the reader is looking at inside the with block,
 and put it back where it was: at the bar's position, or, while the
@@ -8138,8 +8319,8 @@ other units each one toggle away in Show, no casts yet; #232 added
 playback (below).
 
 Trails and the view (#246, #241). The trail's length (Off, 10 s, 30 s,
-the whole fight so far) and whose (the selected unit, every player) are a
-part of Show, what the canvas draws, each item naming the trail (a menu
+the whole fight so far) and whose (the selected unit, every player, or one
+side alone: #465) are a part of Show, what the canvas draws, each item naming the trail (a menu
 section's heading is not drawn in Windows' styles): a Trail button of its
 own and the view's three buttons took 464 px the controls' row does not have at 200%
 text (it was within 150 px of a 1280 px screen there, in the tests' wide
@@ -8158,7 +8339,8 @@ says why there is none when no unit is selected.
 
 Ticks (#302, positions_ticks has the rules). The first cell of a row is a
 checkbox: a ticked unit has its trail in a colour of its own, at Show's
-length, and its name beside its mark, whoever is selected, held still or
+length (unless Show draws the other side's trails alone, #465), and its
+name beside its mark, whoever is selected, held still or
 played. The checkbox is in the number's cell, before the unit's picture,
 and no column of its own: the table has no width to give at 200% text.
 Ticked, the picture in that cell takes the trail's colour, so the table is
@@ -8213,6 +8395,12 @@ the fight, when its states come to that map, and gives it the canvas's view
 at every frame. Show's Map turns it off and on; unlike Show's other
 choices it is saved, by the main window (outline_changed), since a reader
 who wants none wants none the next day either.
+
+The players' icons' size (#465) is Show's other saved choice
+(icon_size_changed), for the same reason: how well a reader sees them is the
+same the next day. It is the picture's alone. It is a menu of its own within
+Show, which is long enough, and is off while no icon is shown: with no
+LibCustomIcons, with Settings' icons off or in high contrast.
 
 What it draws comes from two places. The fight entry gives the numbers,
 the roles and the deaths: a player's number is the place of their row in
@@ -8442,7 +8630,8 @@ they keep off the marks and the notes.
 
 Ticked units (#302, positions_ticks). The window hands the canvas the
 units the reader follows, each with a colour and a stroke (set_followed).
-Such a unit has its trail whoever is selected, in its colour, over Every
+Such a unit has its trail whoever is selected (unless Show draws the other
+side's trails alone, #465), in its colour, over Every
 player's grey and under the selected unit's; its name beside its mark, as
 the selected unit has, with a bar of the trail's colour down the label's
 left edge (the name stays in the ink: six of the eight hues are under
@@ -8483,7 +8672,18 @@ it. The mark itself is untouched, since its number is the key to the table.
 The icon is under everything but the grid and nothing keeps off it, so no
 label or badge moves for it, and a click finds it after every mark. At 20 px
 instead of 16 the faces competed with the marks, and one lying between two
-players read as the wrong one's more easily. A piled player's badge has none:
+players read as the wrong one's more easily. So 16 is the size until the
+reader picks a bigger one in Show (ICON_SIZES, #465), which grows the icon
+alone, away from its mark and kept whole at the canvas's sides. Nine in ten of
+the addon's pictures are 32 px square, so past twice the size at 100% text
+they are drawn larger than they are and look soft. A big icon that moves is
+therefore kept at ICON_KEPT_PX and stretched as it is painted: a frame at 3
+times the size, 200% text and a pixel ratio of 2 is 147 KB, and twelve icons'
+frames did not fit player_icons' cache and were drawn anew all the time (four
+random twelves of the addon's moving icons, the icons' share of a frame: 99th
+percentile 129 to 193 ms, and 1.2 to 5.1 ms kept small). At 3
+times the size an icon is nine times the area, so a press on one is a drag's
+until it is let go, and only then a click on its player. A piled player's badge has none:
 a second row made it half as tall again. Icons move only while the fight
 plays, on the frames that play it.
 
@@ -8565,7 +8765,13 @@ picture: twelve tangle on a short fight and make a hairball over a whole
 one. So the trail is the selected unit's by default, last 10 s, on when
 the window opens (a Deaths link selects the player who died, and the line
 answers where they came from); Every player adds a thinner one for each
-numbered player. Over 121 boss fights of nine trials a 10 s trail left the
+numbered player. One side alone (#465): Friendly trails only is Every
+player's with no enemy's, Enemy trails only every boss's and add's on the
+picture with no friend's. Only is meant: a unit of the other side has no
+trail though it is selected or ticked, and keeps its name and its tick's
+colour. A boss's trail is as wide as the selected unit's and an add's as thin
+as Every player's, both in the muted ink, so a pull's adds do not hide the
+boss's way. Over 121 boss fights of nine trials a 10 s trail left the
 marker's footprint (radius, ring and selection gap at the fitted scale) in
 about 85% of player-seconds, 60 to 99% by fight, and a 30 s one in about
 95%; 5 s drew next to nothing at four of five moments tried, so the
@@ -8632,7 +8838,11 @@ player's whole fight; at 200% text and device pixel ratio 2, 6.8 (11.4),
 Aegis) there 5.2 (8.2), 5.6 (9.5), 10.1 (23.2) and 16.0 (37.7). So the
 default costs under a millisecond, and only every player's whole fight at
 200% on a ratio-2 screen passes playback's FRAME_MS of 33 in its slowest
-frames, where a frame late only skips (positions_window). A FollowView is
+frames, where a frame late only skips (positions_window). One side alone
+(#465), on a 498 s Lord Falgravn pull with up to 15 adds drawn, at 200% text
+and ratio 2 on a busy machine: every enemy's 10 s 12.0 (18.3) and whole fight
+13.5 (20.7), every player's 13.7 (18.0) and 33.1 (65.1), and Friendly trails
+only as every player's. A FollowView is
 built in 12 to 32 ms when a fight's states come.
 
 The view that follows (#241). Over the same 121 fights the box fitted to
@@ -8883,7 +9093,7 @@ log, and that the rectangle marks the fight. It takes no focus and no click.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2834](../src/gui/main_window.py#L2834)*
+*[src/gui/main_window.py:2898](../src/gui/main_window.py#L2898)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -9788,7 +9998,7 @@ fight view steps through to make a taunt mark pulse (issue #12).
 
 ### FightView._pulse_step
 
-*[src/gui/fight_view.py:949](../src/gui/fight_view.py#L949)*
+*[src/gui/fight_view.py:1000](../src/gui/fight_view.py#L1000)*
 
 Design: Taunt marks pulse. A QTextBrowser page cannot animate, but
 the document asks for an image's resource each time it paints, and
@@ -10032,7 +10242,7 @@ a strip left behind.
 
 ### FightView._show_hover_cue
 
-*[src/gui/fight_view.py:791](../src/gui/fight_view.py#L791)*
+*[src/gui/fight_view.py:842](../src/gui/fight_view.py#L842)*
 
 Design: the hover cue. Underline the hovered player name or dps
 figure in the link color; any other target, or none, clears the cue.

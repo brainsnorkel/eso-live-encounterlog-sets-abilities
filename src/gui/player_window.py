@@ -105,6 +105,7 @@ from gui.healing_render import render_healing_done_html
 from gui.keys import key_text, sequence
 from gui.name_mask import NO_MASK
 from gui.taken_render import HEALING_PART, TAKEN_PART, render_taken_html, taken_title
+from gui.window_place import bring_into_reach
 from pull_outcome import clock, outcome_text
 
 BUILD_TAB = "build"
@@ -426,7 +427,9 @@ class PlayerWindow(QDialog):
             self._draw(tab)
         else:
             self.tabs.setCurrentIndex(index)  # draws it (_on_tab_changed)
+        was_up = self.isVisible()
         self.show()
+        bring_into_reach(self, was_up)
         self.raise_()
         self.activateWindow()
         self._views[tab].setFocus()
