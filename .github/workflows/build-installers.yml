@@ -83,14 +83,14 @@ jobs:
     - name: Compile installer (Inno Setup)
       run: iscc /DAppVersion=${{ steps.version.outputs.VERSION }} installer\esolog-gui.iss
 
-    # The installer is run three times into a scratch folder: a first
-    # install must leave another program's file alone, an update that fails
-    # must leave the program whole, and an update over an older version's
-    # leftovers must leave the bundle's files and no other. The app must pass
-    # its own check after both updates (scripts/check_installer_update.py,
-    # issue #390)
-    - name: Check an update leaves only the new version's files
-      timeout-minutes: 10
+    # The installer is run six times into a scratch folder: a first
+    # install must leave another program's file alone, four updates that
+    # fail must each leave the version that was there, whole, and an update
+    # over an older version's leftovers must leave the bundle's files and no
+    # other. The app must pass its own check after a failed update and after
+    # the last (scripts/check_installer_update.py, issues #390 and #441)
+    - name: Check an update leaves one version, whole
+      timeout-minutes: 20
       run: python scripts/check_installer_update.py dist\esolog-tail-windows-setup-${{ steps.version.outputs.VERSION }}.exe dist\esolog-gui
 
     - name: Create portable zip
