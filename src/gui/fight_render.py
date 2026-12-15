@@ -117,6 +117,7 @@ from typing import List, Optional, Tuple
 import set_text
 from ability_icons import slugify
 from anon_names import is_anon
+from archive_run import place_of, place_text
 from eso_sets import likely_masteries, masteries_never_logged
 from fight_opener import PlayerName, opener_parts
 from gear_set_database import gear_set_db
@@ -1339,6 +1340,9 @@ def summary_line(entry, death_cue: bool = False, issue_cue: bool = False,
     if zone:
         vet = " vet" if entry.is_vet else ""
         parts.append(f"{entry.zone_name or 'Unknown'}{vet}")
+        # Its arc, cycle and stage in an Infinite Archive run (archive_run)
+        if place_of(entry):
+            parts.append(place_text(place_of(entry)))
     parts.append(str(entry.timestamp))
     if death_cue and entry.deaths:
         parts[0] = f"{parts[0]} {DEATH_CUE}"
@@ -1854,14 +1858,17 @@ def render_html(entry, detailed: bool, dark: bool = False,
     zone = e(entry.zone_name or "Unknown")
     vet = (f" <span style='color:{theme['vet']};font-weight:bold'>[VET]</span>"
            if entry.is_vet else "")
+    # Its arc, cycle and stage in an Infinite Archive run, after the zone
+    # (archive_run, issue #454)
+    where = f" · {e(place_text(place_of(entry)))}" if place_of(entry) else ""
     # Order: boss name (title), then the fight stats beside it
     muted = theme["muted"]
     detail_color = theme["detail"]
     if entry.boss_name:
         title = e(entry.boss_name)
-        subline_zone = f" · {zone}{vet}"
+        subline_zone = f" · {zone}{vet}{where}"
     else:
-        title = f"{zone}{vet}"
+        title = f"{zone}{vet}{where}"
         subline_zone = ""
     # Fight stats sit to the right of the boss name on the same line, in the
     # pane's normal size and weight: duration · gdps · zone · timestamp · deaths.
