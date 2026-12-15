@@ -137,35 +137,35 @@ class TestLogStopped(unittest.TestCase):
         for unit_id, last in (("1", "0/1000"), ("2", f"{second_left}/1000")):
             health.note(unit_id, "1000/1000")
             health.note(unit_id, last)
-        return po.pull_record([("1", "Lylanar", 900, True), ("2", "Turlassil", 600, False)],
+        return po.pull_record([("1", "Reactor", 900, True), ("2", "Reducer", 600, False)],
                               health, False, 12, [], False, **facts)
 
     def test_a_boss_still_up_beside_a_dead_one_is_the_pulls(self):
         pull = self._two_bosses(400, log_stopped=True)
         self.assertEqual((pull["outcome"], pull["boss"], pull["health_left"], pull["boss_died"]),
-                         (po.STOPPED, "Turlassil", 40.0, False))
+                         (po.STOPPED, "Reducer", 40.0, False))
         # Read again on a late fact, the dead one does not make it a kill
         self.assertEqual(po.judged(pull)["outcome"], po.STOPPED)
         self.assertEqual(self._two_bosses(0, log_stopped=True)["outcome"], po.KILL)
         # Combat over, the main boss dead is a kill as before
         ended = self._two_bosses(400)
-        self.assertEqual((ended["outcome"], ended["boss"]), (po.KILL, "Lylanar"))
+        self.assertEqual((ended["outcome"], ended["boss"]), (po.KILL, "Reactor"))
         self.assertNotIn("log_stopped", ended)
 
     def test_a_second_boss_all_but_dead_is_still_up(self):
         pull = self._two_bosses(15, log_stopped=True)
-        self.assertEqual(po.outcome_text(pull, "Lylanar"), "Logging stopped, Turlassil 1.5%")
+        self.assertEqual(po.outcome_text(pull, "Reactor"), "Logging stopped, Reducer 1.5%")
 
     def test_a_second_boss_in_several_units_is_up_with_one_of_them(self):
         health = po.BossHealth()
         for unit_id, last in (("1", 0), ("2", 0), ("3", 500), ("4", 700)):
             health.note(unit_id, "1000/1000")
             health.note(unit_id, f"{last}/1000")
-        bosses = [("1", "Lylanar", 900, True), ("2", "Turlassil", 600, True),
-                  ("3", "Turlassil", 300, False), ("4", "Turlassil", 0, False)]
+        bosses = [("1", "Reactor", 900, True), ("2", "Reducer", 600, True),
+                  ("3", "Reducer", 300, False), ("4", "Reducer", 0, False)]
         pull = po.pull_record(bosses, health, False, 12, [], False, log_stopped=True)
         self.assertEqual((pull["outcome"], pull["boss"], pull["health_left"]),
-                         (po.STOPPED, "Turlassil", 50.0))
+                         (po.STOPPED, "Reducer", 50.0))
         # Those that left the fight are not up
         pull = po.pull_record(bosses, health, False, 12, [], False, log_stopped=True,
                               left={"3", "4"})
@@ -192,7 +192,7 @@ class TestLogStopped(unittest.TestCase):
     def test_the_runs_end_in_it_is_a_kill(self):
         health = po.BossHealth()
         health.note("1", "400/1000")
-        pull = po.pull_record([("1", "Lylanar", 900, False)], health, True, 12, [], False,
+        pull = po.pull_record([("1", "Reactor", 900, False)], health, True, 12, [], False,
                               log_stopped=True)
         self.assertEqual(pull["outcome"], po.KILL)
 
