@@ -367,7 +367,9 @@ class TagTests(unittest.TestCase):
             self.assertEqual(_git(self.repo, 'cat-file', '-t', 'v0.3.0'), 'tag')
             self.assertEqual(_git(self.repo, 'tag', '-l', '--format=%(contents:subject)', 'v0.3.0'),
                              'ESO Log Tail 0.3.0')
-            with self.assertRaisesRegex(release.ReleaseError, 'already exists'):
+            # The script's own refusal, made before its other checks: git
+            # would refuse the tag too, in its own words
+            with self.assertRaisesRegex(release.ReleaseError, r'^v0\.3\.0 already exists$'):
                 self._tag('0.3.0')
         finally:
             _git(self.repo, 'tag', '-d', 'v0.3.0')
@@ -403,6 +405,274 @@ class TagTests(unittest.TestCase):
         self.assertTrue(any('not a pre-release' in p for p in problems))
         self.assertTrue(any('linux' in p for p in problems))
         self.assertTrue(any('Stable moved' in p for p in problems))
+
+
+def _beta(version: str, **changes) -> dict:
+    """What gh release view says of a beta that came out as it should."""
+    names = [{'name': f'{prefix}{version}{suffix}'} for prefix, suffix in release.ASSETS]
+    return {'isPrerelease': True, 'isDraft': False, 'assets': names, **changes}
+
+
+class _Github:
+    """Stands in for gh while the script follows a tag's run: the exit
+    status of each `gh run watch` in turn, what each look at the run's own
+    state answers (None for a request GitHub did not answer, a string for
+    text printed as it is), the release the run published, and the one call
+    that fails if any does, with what gh says of it."""
+
+    def __init__(self, watcher, states=(), shown=None, latest='v0.2.0', failing='',
+                 error='HTTP 502: Server Error'):
+        self.watcher = list(watcher)
+        self.states = list(states)
+        self.failing = failing
+        self.error = error
+        self.shown = _beta('0.3.0') if shown is None else shown
+        self.latest = latest
+        self.asked = []    # every call made, by its first words
+        self.pauses = []
+        self.said = []     # every line the script printed
+
+    def gh(self, *args):
+        call = 'api' if args[0] == 'api' else ' '.join(args[:2])
+        self.asked.append(call)
+        if call == self.failing:
+            raise release.ReleaseError(f'gh {call} failed: {self.error}')
+        if call == 'api':
+            return self.latest + '\n'
+        if args[:2] == ('run', 'list'):
+            return json.dumps([{'databaseId': 77}])
+        if args[:2] == ('run', 'view'):
+            state = self.states.pop(0)
+            if state is None:
+                raise release.ReleaseError('gh run view failed: HTTP 502: Server Error')
+            if isinstance(state, str):
+                return state
+            return json.dumps({'status': state[0], 'conclusion': state[1]})
+        if args[:2] == ('release', 'view'):
+            return json.dumps(self.shown)
+        raise AssertionError(f'a gh call the script should not make: {args}')
+
+    def run(self, argv, **kwargs):
+        if argv[:3] != ['gh', 'run', 'watch']:
+            raise AssertionError(f'a program the script should not start: {argv}')
+        self.asked.append('run watch')
+        return subprocess.CompletedProcess(argv, self.watcher.pop(0))
+
+    def patched(self):
+        from contextlib import ExitStack
+        from unittest.mock import patch
+        stack = ExitStack()
+        stack.enter_context(patch.object(release, 'gh', side_effect=self.gh))
+        stack.enter_context(patch.object(release.subprocess, 'run', side_effect=self.run))
+        stack.enter_context(patch.object(release.time, 'sleep', side_effect=self.pauses.append))
+        return stack
+
+    def watch(self, version='0.3.0'):
+        from unittest.mock import patch
+        with self.patched(), patch('builtins.print') as printed:
+            try:
+                return release.watch(version)
+            finally:
+                self.said = [str(call.args[0]) for call in printed.call_args_list if call.args]
+
+
+class WatchTests(unittest.TestCase):
+    """Following the tag's run (issue #502). `gh run watch` ends with a
+    status that is not 0 when the run failed and also when a request of its
+    own did, as it did on v0.69.0's run, which went on to publish."""
+
+    def test_a_run_the_watcher_saw_succeed_has_its_release_checked(self):
+        github = _Github(watcher=[0])
+        self.assertEqual(github.watch(), [])
+        self.assertEqual(github.asked, ['run list', 'run watch', 'release view', 'api'])
+
+    def test_what_is_wrong_with_the_release_is_returned(self):
+        github = _Github(watcher=[0], shown=_beta('0.3.0', isPrerelease=False), latest='v0.3.0')
+        problems = github.watch()
+        self.assertEqual(len(problems), 2, problems)
+
+    def test_a_dead_watcher_on_a_run_that_succeeded_still_checks_the_release(self):
+        github = _Github(watcher=[1], states=[('completed', 'success')])
+        self.assertEqual(github.watch(), [])
+        self.assertEqual(github.asked, ['run list', 'run watch', 'run view', 'release view', 'api'])
+
+    def test_a_run_that_failed_is_an_error_naming_how_it_ended(self):
+        for conclusion in ('failure', 'cancelled'):
+            with self.subTest(conclusion=conclusion):
+                github = _Github(watcher=[1], states=[('completed', conclusion)])
+                with self.assertRaisesRegex(
+                        release.ReleaseError,
+                        f'run 77 ended as {conclusion}; nothing was published'):
+                    github.watch()
+                self.assertNotIn('release view', github.asked)
+
+    def test_a_watcher_that_dies_while_the_run_goes_on_follows_it_again(self):
+        # None: the look at the run's state got no answer either
+        for state in (('in_progress', ''), ('queued', ''), None):
+            with self.subTest(state=state):
+                github = _Github(watcher=[1, 0], states=[state])
+                self.assertEqual(github.watch(), [])
+                self.assertEqual(github.asked.count('run watch'), 2)
+                self.assertEqual(github.pauses, [release.WATCH_RETRY_S])
+                # The line between the two watchers says how the run stands
+                stands = state[0] if state else 'not answering'
+                line = (f'The watcher of run 77 stopped while the run is {stands}; '
+                        f'following it again in {release.WATCH_RETRY_S} s')
+                self.assertEqual([said for said in github.said if 'watcher' in said], [line])
+
+    def test_a_watcher_that_keeps_dying_does_not_end_a_run_that_answers(self):
+        # More deaths than there are tries: only a look that gets no answer
+        # uses one
+        deaths = release.WATCH_TRIES + 3
+        github = _Github(watcher=[1] * deaths + [0], states=[('in_progress', '')] * deaths)
+        self.assertEqual(github.watch(), [])
+        self.assertEqual(github.asked.count('run watch'), deaths + 1)
+        self.assertEqual(github.pauses, [release.WATCH_RETRY_S] * deaths)
+
+    def test_a_look_that_answers_gives_the_tries_back(self):
+        misses = release.WATCH_TRIES - 1
+        states = [None] * misses + [('in_progress', '')] + [None] * misses
+        github = _Github(watcher=[1] * len(states) + [0], states=states)
+        self.assertEqual(github.watch(), [])
+        self.assertEqual(github.asked.count('run watch'), len(states) + 1)
+
+    def test_a_request_that_fails_beside_the_run_says_how_to_check_again(self):
+        for failing in ('run list', 'release view', 'api'):
+            with self.subTest(failing=failing):
+                github = _Github(watcher=[0], failing=failing)
+                with self.assertRaises(release.ReleaseError) as refused:
+                    github.watch()
+                message = str(refused.exception)
+                self.assertIn(f'gh {failing} failed: HTTP 502', message)
+                self.assertIn('release.py --tag 0.3.0 --watch', message)
+                self.assertNotIn('nothing was published', message)
+
+    def test_a_tag_with_no_release_after_its_run_succeeded_is_said_so(self):
+        # What gh says of a tag with no release. It is an answer and not a
+        # request that failed: asking again gives it again
+        github = _Github(watcher=[0], failing='release view', error='release not found')
+        with self.assertRaises(release.ReleaseError) as refused:
+            github.watch()
+        message = str(refused.exception)
+        self.assertIn('v0.3.0 has no release', message)
+        self.assertIn('run 77 ended in success', message)
+        self.assertNotIn('says nothing', message)
+        self.assertNotIn('checks the release again', message)
+        self.assertNotIn('api', github.asked)
+
+    def test_a_run_that_cannot_be_followed_is_not_called_failed(self):
+        tries = release.WATCH_TRIES
+        # No answer, nothing printed, and text that is not a run's state
+        for state in (None, '', '[]', 'not json'):
+            with self.subTest(state=state):
+                github = _Github(watcher=[1] * tries, states=[state] * tries)
+                with self.assertRaises(release.ReleaseError) as refused:
+                    github.watch()
+                message = str(refused.exception)
+                self.assertIn('run 77 could not be followed to its end', message)
+                self.assertIn('may still be running', message)
+                self.assertIn('release.py --tag 0.3.0 --watch', message)
+                self.assertNotIn('failed', message)
+                self.assertNotIn('nothing was published', message)
+                self.assertEqual(github.asked.count('run watch'), tries)
+                self.assertEqual(github.pauses, [release.WATCH_RETRY_S] * (tries - 1))
+                self.assertNotIn('release view', github.asked)
+
+
+class WatchAloneTests(unittest.TestCase):
+    """--tag X.Y.Z --watch without --push (issue #502): the checks of a
+    release whose tag is already on origin, for a watcher that died or a
+    terminal that was closed during the build."""
+
+    def _main(self, argv, github, on_origin, here=False):
+        from unittest.mock import patch
+        with (github.patched(),
+              patch.object(release, 'tag_on_origin', return_value=on_origin),
+              patch.object(release, 'tag_here', return_value=here),
+              patch.object(release, 'make_tag') as make_tag,
+              patch('builtins.print') as printed):
+            status = release.main(argv)
+        said = ' '.join(str(call.args[0]) for call in printed.call_args_list if call.args)
+        return status, make_tag, said
+
+    def test_a_tag_on_origin_has_its_run_followed_and_its_release_checked(self):
+        github = _Github(watcher=[0])
+        status, make_tag, said = self._main(['--tag', '0.3.0', '--watch'], github, on_origin=True)
+        self.assertEqual(status, 0)
+        make_tag.assert_not_called()
+        self.assertEqual(github.asked, ['run list', 'run watch', 'release view', 'api'])
+        self.assertIn('v0.3.0 is published as a beta', said)
+
+    def test_a_tag_that_is_not_on_origin_is_refused_and_not_made(self):
+        github = _Github(watcher=[0])
+        status, make_tag, said = self._main(['--tag', '0.3.0', '--watch'], github, on_origin=False)
+        self.assertEqual(status, 1)
+        make_tag.assert_not_called()
+        self.assertEqual(github.asked, [])
+        self.assertIn('v0.3.0 is not on origin', said)
+        self.assertIn('--push', said)
+
+    def test_a_tag_here_and_not_on_origin_is_not_to_be_pushed_as_it_is(self):
+        # Never pushed, or deleted on origin after a run that failed: the
+        # two look the same from here, and a push of the second puts a
+        # withdrawn tag back with none of the tag's checks. Making it again
+        # runs them all
+        github = _Github(watcher=[0])
+        status, make_tag, said = self._main(['--tag', '0.3.0', '--watch'], github,
+                                            on_origin=False, here=True)
+        self.assertEqual(status, 1)
+        make_tag.assert_not_called()
+        self.assertEqual(github.asked, [])
+        self.assertIn('v0.3.0 is here and not on origin', said)
+        self.assertIn('deleted on origin', said)
+        self.assertIn('git tag -d v0.3.0', said)
+        self.assertIn('release.py --tag 0.3.0 --push --watch', said)
+        self.assertNotIn('git push', said)
+        self.assertNotIn('add --push', said)
+
+    def test_a_release_with_a_problem_ends_with_status_1(self):
+        github = _Github(watcher=[0], shown=_beta('0.3.0', isDraft=True))
+        status, _make_tag, said = self._main(['--tag', '0.3.0', '--watch'], github, on_origin=True)
+        self.assertEqual(status, 1)
+        self.assertIn('problem: v0.3.0 is a draft', said)
+
+    def test_with_push_the_tag_is_made_first(self):
+        github = _Github(watcher=[0])
+        status, make_tag, _said = self._main(['--tag', '0.3.0', '--push', '--watch'], github,
+                                              on_origin=False)
+        self.assertEqual(status, 0)
+        make_tag.assert_called_once_with('0.3.0', push=True, dry_run=False)
+        self.assertIn('release view', github.asked)
+
+    def test_a_version_that_is_not_one_is_refused_before_anything_is_asked(self):
+        github = _Github(watcher=[0])
+        status, _make_tag, said = self._main(['--tag', 'next', '--watch'], github, on_origin=True)
+        self.assertEqual(status, 1)
+        self.assertEqual(github.asked, [])
+        self.assertIn('next', said)
+
+    @unittest.skipUnless(shutil.which('git'), 'git not installed')
+    def test_the_tag_is_looked_for_on_origin_and_not_here(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _repo(str(Path(tmp) / 'work'))
+            _git(tmp, 'init', '-q', '--bare', 'origin.git')
+            _git(repo, 'remote', 'add', 'origin', str(Path(tmp) / 'origin.git'))
+            _git(repo, 'tag', 'v0.2.0')
+            _git(repo, 'push', '-q', 'origin', 'v0.2.0')
+            _git(repo, 'tag', '-d', 'v0.2.0')
+            _git(repo, 'tag', 'v0.1.0')
+            self.assertTrue(release.tag_on_origin('v0.2.0', repo))
+            self.assertFalse(release.tag_on_origin('v0.1.0', repo))
+            self.assertTrue(release.tag_here('v0.1.0', repo))
+            self.assertFalse(release.tag_here('v0.2.0', repo))
+            # Pushed and then deleted on origin: a fetch of the tags keeps
+            # the tag here, so it reads as one that was never pushed
+            _git(repo, 'tag', 'v0.3.0')
+            _git(repo, 'push', '-q', 'origin', 'v0.3.0')
+            _git(repo, 'push', '-q', 'origin', ':refs/tags/v0.3.0')
+            _git(repo, 'fetch', '-q', '--tags', 'origin')
+            self.assertTrue(release.tag_here('v0.3.0', repo))
+            self.assertFalse(release.tag_on_origin('v0.3.0', repo))
 
 
 class GhTests(unittest.TestCase):

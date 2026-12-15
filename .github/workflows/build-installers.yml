@@ -83,6 +83,16 @@ jobs:
     - name: Compile installer (Inno Setup)
       run: iscc /DAppVersion=${{ steps.version.outputs.VERSION }} installer\esolog-gui.iss
 
+    # The installer's script, built under another AppId with a small bundle
+    # of its own, on what an update can meet that the check below cannot
+    # make: the folder named another way, links, read-only files, a program
+    # left running, files held open while the old program is put back, and
+    # Setup killed or cancelled half-way (scripts/check_installer_cases.py,
+    # issue #442). It starts no case after 20 minutes and can run 5 past them
+    - name: Check the installer on the folders an update can meet
+      timeout-minutes: 30
+      run: python scripts/check_installer_cases.py
+
     # The installer is run six times into a scratch folder: a first
     # install must leave another program's file alone, four updates that
     # fail must each leave the version that was there, whole, and an update

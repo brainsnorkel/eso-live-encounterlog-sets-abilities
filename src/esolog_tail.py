@@ -2720,9 +2720,27 @@ class ESOLogAnalyzer(ListenerMixin):
         A fight is open from its BEGIN_COMBAT until it is finalized. Combat
         events and casts between fights set in_combat too, so that flag
         alone would list a fight that ended a second time, or the group
-        buffing up before a pull. For the same reason a fight already under
-        way as logging began, with no BEGIN_COMBAT, is not listed here: it
-        is at its END_COMBAT, and lost if the log stops before that."""
+        buffing up before a pull.
+
+        The two lines are the logging player's combat, and a fight of theirs
+        already under way as logging begins has its BEGIN_COMBAT too: the
+        game writes it among the session's first lines, after the roster's
+        UNIT_ADDED and before PLAYER_INFO, 3 to 6 ms in (issue #475). The
+        maintainer's logs hold 253 sessions in the 18 raw logs, 458 in the
+        11 archived ones (September to December 2026) and 438 split logs,
+        copies of sessions. None has an END_COMBAT before its first
+        BEGIN_COMBAT, and 9 sessions begin in a fight that way. One of
+        them, cut before its END_COMBAT, is listed with the figures it has
+        at that line.
+
+        A fight the group is in as logging begins, with the logging player
+        out of combat, has no line, and is no fight of theirs: 2 of the 458
+        archived sessions open with the group hitting enemies already hurt.
+        In one the logging player joins at 3.2 s, and that fight takes the
+        group's hits from the 10 s before its line (waiting_hits); in the
+        other not until 43.7 s, after the two enemies died, and those hits
+        are in no fight. So hits with no BEGIN_COMBAT behind them (located
+        is None) are not listed here."""
         enc = self.current_encounter
         if not self._fighting or enc is None or enc.finalized or enc.located is None:
             return
@@ -4907,11 +4925,6 @@ class ESOLogAnalyzer(ListenerMixin):
                                              or self.log_parser.get_ability_name(ability_id)
                                              or ""),
             self._opener_player_name)
-        # Every player unit, rows or not (a player with no PLAYER_INFO gets
-        # no row below but still appears in the timeline, the recaps and
-        # the casters): the roster the Hide names mask reads
-        entry.player_names = [{'name': p.get_display_name(), 'character': p.name,
-                               'is_local': bool(p.is_local)} for p in enc.players.values()]
 
         # The sets' own buff ids each player had up on anyone in the fight,
         # under the player's record (set_text); pruned as the timeline is,
@@ -4939,6 +4952,15 @@ class ESOLogAnalyzer(ListenerMixin):
         # local one, not every player the zone added
         there = self._players_there(enc)
         group_there = [player for player in there if player.grouped or player.is_local]
+        # Every player unit, rows or not (a player with no PLAYER_INFO gets
+        # no row below but still appears in the timeline, the recaps and
+        # the casters): the roster the Hide names mask reads. 'group': one
+        # of group_there, whom the buff timeline measures a group buff
+        # against before it hatches its row (timeline_strip.players_in_fight,
+        # issue #499); a companion is no player unit, and not in it
+        entry.player_names = [{'name': p.get_display_name(), 'character': p.name,
+                               'is_local': bool(p.is_local), 'group': p in group_there}
+                              for p in enc.players.values()]
 
         players_with_damage = []
         for player in there:
