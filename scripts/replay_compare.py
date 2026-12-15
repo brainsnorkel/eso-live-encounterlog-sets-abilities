@@ -304,13 +304,13 @@ def replay(tree: pathlib.Path, log: pathlib.Path, limit: int | None, scratch: pa
                 if at_fight is not None and len(history.fights) != fought:
                     fought = len(history.fights)
                     at_fight(done, history.fights)
-    analyzer.line_offset = None
     # The log (or the part read) has ended: the group's hits after its last
-    # fight go to that fight, as in a review. A fight still open is in
-    # neither side's replay
+    # fight go to that fight, and a fight still open is listed as it stood
+    # at the last line, its offset still set (issue #460), as in a review
     finish = getattr(analyzer, "finish", None)
     if finish is not None:
         finish()
+    analyzer.line_offset = None
 
     fights = list(history.fights)
     place = {id(entry): index for index, entry in enumerate(fights)}
