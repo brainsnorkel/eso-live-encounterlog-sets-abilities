@@ -164,6 +164,21 @@ class TestCycleRows(unittest.TestCase):
         _app.sendEvent(self.list.viewport(), tip)
         self.assertEqual(self.list.current_tooltip, INSTANCE_CUE)
 
+    def test_a_click_from_another_block_makes_the_cycles_first_fight_current(self):
+        # The run's last fight, the header's choice, can be arcs away
+        elsewhere = _entry("Seeker", zone="Apocrypha", zone_id="1413", difficulty="NONE")
+        self.list.add_fight(elsewhere)
+        self.assertEqual(self.list.instance_of(1, elsewhere), (self.fights[0], None))
+        self.assertEqual(self.list.instance_of(7, elsewhere), (self.fights[4], None))
+        self.assertEqual(self.list.instance_of(1, None), (self.fights[0], None))
+        # The header's own choice is as it was: its block's last fight,
+        # also where a fight and no cycle row is under it
+        self.assertEqual(self.list.instance_of(0, elsewhere), (self.fights[4], None))
+        last = _entry("Seeker Aspirant", zone="Apocrypha", zone_id="1413", difficulty="NONE")
+        self.list.add_fight(last)
+        header = self.list.row_of(elsewhere) - 1
+        self.assertEqual(self.list.instance_of(header, self.fights[0]), (last, None))
+
     def test_its_words_and_a_line_after_them(self):
         from PySide6.QtGui import QColor, QPalette
 
@@ -264,8 +279,8 @@ class TestCycleRows(unittest.TestCase):
         self._same_as_at_once(fights)
 
     def test_a_fight_sent_again_with_a_place_gets_its_cycles_row(self):
-        # Listed with no place, then cut in two by the game, its second
-        # part with the place: the engine writes it on the entry listed
+        # Whatever the engine sends, the rows follow: the count gives no
+        # fight a place late today, and the list does not lean on that
         from archive_run import NO_PLACE_TEXT, place
         first, late = _entry("Dreadhorn Scrapper", 6), _entry("Silver Rose Knight")
         self.list.set_fights([first, late])

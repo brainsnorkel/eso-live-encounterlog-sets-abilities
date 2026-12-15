@@ -7,6 +7,7 @@ import unittest
 
 from archive_run import (
     ArchiveRuns,
+    begins_now,
     boss_of_count,
     boss_of_map,
     cycle_of,
@@ -151,6 +152,41 @@ class TestTheRun(unittest.TestCase):
         tracker.new_session()
         tracker.begin(RUN, 500)
         self.assertIsNone(tracker.place_at(1000))
+
+    def test_a_begin_written_as_its_run_starts_begins_the_count(self):
+        # The session read again by the same engine: the run followed, and
+        # its first line once more
+        tracker = ArchiveRuns()
+        tracker.begin(RUN, 3000, True)
+        tracker.stage_end(RUN, 20000)
+        tracker.new_session()
+        tracker.begin(RUN, 3000, True)
+        self.assertEqual(_where(tracker, 4000), (1, 1, 1))
+        tracker.stage_end(RUN, 20000)
+        self.assertEqual(_where(tracker, 25000), (1, 1, 2))
+        # A line far from its run's start names a run with stages done: no
+        # count for another run, and nothing changes for the one followed
+        tracker.begin(RUN, 30000, False)
+        self.assertEqual(_where(tracker, 31000), (1, 1, 2))
+        tracker.begin("1792570000000", 40000, False)
+        self.assertIsNone(tracker.place_at(41000))
+        self.assertEqual(tracker.run, "1792570000000")
+
+    def test_whether_a_begin_is_written_as_its_run_starts(self):
+        epoch = int(RUN) - 3000
+        self.assertTrue(begins_now(RUN, epoch, 3000))
+        # The furthest measured, 2,061 ms after and 1,478 before
+        self.assertTrue(begins_now(RUN, epoch, 3000 - 2061))
+        self.assertTrue(begins_now(RUN, epoch, 3000 + 1478))
+        self.assertTrue(begins_now(RUN, epoch, 13000))
+        self.assertFalse(begins_now(RUN, epoch, 13001))
+        # The shortest stage measured: a run one stage in
+        self.assertFalse(begins_now(RUN, epoch, 3000 + 27470))
+        self.assertFalse(begins_now(RUN, epoch + 600000, 1500))
+        # No session's clock, or a key that is no time
+        self.assertIsNone(begins_now(RUN, None, 3000))
+        self.assertIsNone(begins_now("", epoch, 3000))
+        self.assertIsNone(begins_now("a run", epoch, 3000))
 
     def test_stages_ended_between_two_sessions_give_no_wrong_place(self):
         # Four stages read, a cycle's three ended with the log off, and the
@@ -414,11 +450,26 @@ class TestTheFightsOfARun(unittest.TestCase):
         fights = _fights(ARCHIVE + [f"3000,ENDLESS_DUNGEON_BEGIN,1,{RUN},F"]
                          + _fight(10000, stage_end=12000) + session + _fight(5000))
         self.assertEqual(_places(fights), [(1, 1, 1), None])
-        # A run begun in the new session is counted from its first line
-        new = "1792579999000"
+        # A run begun in the new session is counted from its first line,
+        # which is written as it starts
+        new = str(EPOCH + 600000 + 1500)
         fights = _fights(first + [f"1500,ENDLESS_DUNGEON_BEGIN,1,{new},F"] + _fight(5000))
         self.assertEqual(_places(fights), [(1, 1, 1), (1, 1, 1)])
         self.assertEqual(fights[-1].archive["run"], new)
+        # A BEGIN for a run that started minutes before the line, the old
+        # run's or another's, is no beginning: stages are done
+        for old in (RUN, "1792579100000"):
+            fights = _fights(first + [f"1500,ENDLESS_DUNGEON_BEGIN,1,{old},F"] + _fight(5000))
+            self.assertEqual(_places(fights), [(1, 1, 1), None], old)
+
+    def test_a_session_read_twice_by_one_engine_has_its_places_both_times(self):
+        # The log file gone at one look and back at the next: the app reads
+        # the session again with the same engine
+        session = (ARCHIVE + [f"3000,ENDLESS_DUNGEON_BEGIN,1,{RUN},F"]
+                   + _fight(10000, stage_end=12000) + _fight(30000))
+        fights = _fights(session + session + _fight(50000, stage_end=52000) + _fight(70000))
+        self.assertEqual(_places(fights), [(1, 1, 1), (1, 1, 2), (1, 1, 1), (1, 1, 2),
+                                           (1, 1, 2), (1, 1, 3)])
 
     def test_a_stage_end_on_the_wrong_map_drops_the_count(self):
         fights = _fights(

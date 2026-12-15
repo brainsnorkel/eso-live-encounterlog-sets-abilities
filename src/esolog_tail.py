@@ -5751,7 +5751,10 @@ class ESOLogAnalyzer(ListenerMixin):
         its start time (archive_run)."""
         # ENDLESS_DUNGEON_BEGIN format: timestamp,ENDLESS_DUNGEON_BEGIN,id,startTimeMS,unknownBoolean
         if len(entry.fields) >= 2:
-            self.archive_runs.begin(entry.fields[1], entry.timestamp)
+            # Whether the run starts at this line, by its start against the
+            # session's clock: a session read twice begins its run twice
+            now = archive_run.begins_now(entry.fields[1], self.session_epoch_ms, entry.timestamp)
+            self.archive_runs.begin(entry.fields[1], entry.timestamp, now)
 
     def _handle_endless_dungeon_stage_end(self, entry: ESOLogEntry):
         """ENDLESS_DUNGEON_STAGE_END: a stage of the run is done, which the

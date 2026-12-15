@@ -13,7 +13,9 @@ does not list. Measured on the maintainer's logs, 34 runs on game versions
     ENDLESS_DUNGEON_INIT,1,<the run's start>,F       3, all on 12.1
 
 and ENDLESS_DUNGEON_BUFF_ADDED and _REMOVED for the logging player's Verses
-and Visions. No line gives the arc, the cycle or the stage: they are
+and Visions. These are the lines of the app's split logs, where the runs
+are. The splits of versions before 12.1 hold no INIT line, and the game's
+own logs do (see below). No line gives the arc, the cycle or the stage: they are
 counted. A run is three stages a cycle, the third its cycle boss, and five
 cycles an arc, the fifteenth stage the arc's boss, so with n stages ended a
 fight is in arc n // 15 + 1, cycle n % 15 // 3 + 1, stage n % 3 + 1.
@@ -71,14 +73,34 @@ on, has its later fights listed without a place. Its cycle and stage,
 though not its arc, could be found again at the bosses' maps, which is not
 built, as it is not for the run that the log begins in the middle of.
 
-ENDLESS_DUNGEON_INIT says which run the Archive is in, on game version
-12.1: none (the run followed is forgotten), the one followed (nothing
-changes), or another, which has no count. It was read after a ZONE_CHANGED
-or another INIT with no run, and after a BUFF_ADDED inside a run.
+ENDLESS_DUNGEON_INIT says which run the Archive is in: none (the run
+followed is forgotten), the one followed (nothing changes), or another,
+which has no count. In the splits it was read after a ZONE_CHANGED or
+another INIT with no run, and after a BUFF_ADDED inside a run. The 159 logs
+still in the game's own folder (2026-12-15, 8 runs) hold twelve, on game
+versions 11.2 and 11.3 as well as 12.1 and in two shapes more: 1,0,T four
+times, 1,<the run's start>,F four times, 1,<the run's start>,T twice and
+1,<a number of seven digits>,F twice, both on entering the Archive with no
+run followed. What the flag and the seven digits say is not known; any
+value but the run followed's start is another run to the tracker. Fed
+those logs' lines, it loses no told count to an INIT: the six written
+inside a run all name that run. No run of those logs is in two sessions
+either, or has a ZONE_CHANGED between two of its lines.
 
-That leaves a game version before 12.1, another's run joined without
-leaving the zone: its fights have the old run's place until its first
-stage ends.
+That leaves another's run joined without leaving the zone and with no INIT
+written: its fights have the old run's place until its first stage ends.
+What makes the game write the line is not known.
+
+A run's BEGIN is written as the run starts. Its start, a Unix time, is
+within 2.1 s of the line's own time on the session's clock (BEGIN_LOG's
+Unix ms and the line's ms) on each of the splits' 34 BEGIN lines, -1,478 to
++2,061 ms with the median at 418, and within 0.8 s on the 9 of the game's
+own logs. So a BEGIN that near its run's start begins the count, the run
+followed's too (begins_now): the app reads a session again with the same
+engine when the log file was gone at one look (gui.engine_worker), and by
+the key alone the second reading had no count, the new session having
+ended the first one's. A BEGIN far from its run's start would be a run
+named again with stages done. None was read; it gets no count.
 
 Still to come from the same lines (issue #454): the run's score and length,
 its wipes, and the Verses and Visions picked.
@@ -97,6 +119,11 @@ STAGES_PER_ARC = STAGES_PER_CYCLE * CYCLES_PER_ARC
 # MAP_CHANGED names, in lower case: a cycle's boss and an arc's
 BOSS_MAPS = {"u40_tomehold_boss1": "cycle", "u40_tomehold_boss2": "arc"}
 
+# How far a run's start can be from the time of its BEGIN line for the line
+# to be the run's beginning: about five times the furthest measured (see
+# the module), and under the shortest stage of the game's own logs, 27 s
+BEGIN_SLACK_MS = 10000
+
 
 def is_archive(zone_id) -> bool:
     return str(zone_id or "") == ZONE_ID
@@ -108,6 +135,17 @@ def boss_of_map(texture) -> str | None:
     if not texture:
         return None
     return BOSS_MAPS.get(str(texture).replace("\\", "/").rsplit("/", 1)[-1].lower(), "")
+
+
+def begins_now(run, epoch_ms, at_ms: int) -> bool | None:
+    """Whether a BEGIN line read at *at_ms* of a session that began at
+    *epoch_ms* (BEGIN_LOG's Unix ms) is written as its *run* starts, the
+    run's key being its start in Unix ms; None when the session's clock or
+    the key does not tell."""
+    try:
+        return abs(int(run) - (int(epoch_ms) + at_ms)) <= BEGIN_SLACK_MS
+    except (TypeError, ValueError):
+        return None
 
 
 def boss_of_count(done: int) -> str:
@@ -182,13 +220,20 @@ class ArchiveRuns:
         self._forget()
         self.run = run
 
-    def begin(self, run, at_ms: int) -> None:
-        """ENDLESS_DUNGEON_BEGIN: a run starts, with no stage ended. The
-        line again for the run followed changes nothing, be its count known
-        or not."""
-        if run != self.run:
+    def begin(self, run, at_ms: int, now: bool | None = None) -> None:
+        """ENDLESS_DUNGEON_BEGIN: a run starts, with no stage ended, when
+        the line is written as it starts (*now*, begins_now): the run
+        followed too, its session read again. A line far from its run's
+        start names a run with stages done, which has no count unless it is
+        the one followed. Where the time does not tell (None), the line
+        begins any run but the one followed."""
+        if now is None:
+            now = run != self.run
+        if now:
             self._follow(run)
             self._began_at = at_ms
+        elif run != self.run:
+            self._follow(run)
 
     def stage_end(self, run, at_ms: int, boss: str | None = None) -> None:
         """ENDLESS_DUNGEON_STAGE_END: one more stage of *run* is done, on a
@@ -228,7 +273,8 @@ class ArchiveRuns:
     def new_session(self) -> None:
         """BEGIN_LOG: the times start again, and the run followed has no
         count from here on (see the module). Its key is kept, so that the
-        run named again is not taken for a new one at its first stage."""
+        run named again is not taken for a new one at its first stage where
+        the time of its BEGIN does not tell (begin)."""
         self._follow(self.run)
 
     def place_at(self, at_ms: int) -> dict | None:

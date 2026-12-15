@@ -1036,9 +1036,10 @@ class EndlessDungeonEndEntry:
 @dataclass
 class EndlessDungeonInitEntry:
     """
-    ENDLESS_DUNGEON_INIT event - which run the Infinite Archive is in, seen
-    on game version 12.1 only: none, or the start of the run in progress
-    (archive_run; the engine read no such line until issue #454)
+    ENDLESS_DUNGEON_INIT event - which run the Infinite Archive is in:
+    none, or the start of the run in progress, on game versions 11.2 to
+    12.1 (archive_run has its shapes; the engine read no such line until
+    issue #454)
 
     Its two shapes: <ms>,ENDLESS_DUNGEON_INIT,1,0,T
                     <ms>,ENDLESS_DUNGEON_INIT,1,<the run's start, Unix ms>,F

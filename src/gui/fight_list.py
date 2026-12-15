@@ -82,12 +82,16 @@ same block starts at its own 'Arc 1 · Cycle 1'. Where a run's count stops
 cycle's, so one row, 'Arc and cycle not known', closes that cycle above the
 first of them (cycle_row_text). A row is made as its fight is listed, from
 the cycle of the fight above as that one was listed (the entry itself is
-the engine's, which writes a later place over it). A fight sent again in
-another cycle than it was listed in, one the game cut in two that got its
-place in its second part, has its block's cycle rows made anew
-(_refresh_cycles): the first version left those rows as they were, and the
-next fights of that cycle then stood under the cycle before with no row of
-their own.
+the engine's, which writes over it when the fight is sent again). A fight
+sent again in another cycle than it was listed in has its block's cycle
+rows made anew (_refresh_cycles), so that the rows are those of the same
+fights listed at once whatever the engine sends. Today that can only be a
+fight that lost its place, one the game cut in two with the run forgotten
+between its two parts (an INIT or a stage end of another run): a place is
+the count as the fight began, and no later line gives one to a fight that
+began without. A click on a cycle row with a fight of another block on
+screen makes the fight under that row current (instance_of): the header's
+choice, the block's last fight, can be arcs away in a run of 216 fights.
 
 The instance (issue #196): a click on a header, run or result row opens
 the window's Instance tab on that row's block (instance_requested,
@@ -1043,7 +1047,8 @@ class FightList(QListWidget):
         None for a fight row or no row. The fight on screen, *shown*, stays
         when it is in the row's block, or for a run row in its run; else it
         is the block's last fight, which a result row's fight is (a block
-        ends at a completed run), or the run's last pull."""
+        ends at a completed run), the run's last pull, or for a cycle row
+        the fight under it, its cycle's first (see the module)."""
         item = self.item(row) if row is not None and row >= 0 else None
         if item is None or item.data(KIND_ROLE) == FIGHT:
             return None
@@ -1055,7 +1060,10 @@ class FightList(QListWidget):
                   for each in self._block_items.get(item.data(BLOCK_ROLE)) or []]
         if not fights:
             return None
-        return (shown if any(fight is shown for fight in fights) else fights[-1]), None
+        if any(fight is shown for fight in fights):
+            return shown, None
+        under = self.entry_at(row + 1) if item.data(KIND_ROLE) == CYCLE else None
+        return (under or fights[-1]), None
 
     # ---- keys ----
 
