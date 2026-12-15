@@ -8,7 +8,9 @@
  "size_px": 64,
  "prefixes": [
   "ability_",
-  "death_recap_"
+  "death_recap_",
+  "class\\class_",
+  "class\\gamepad\\gp_class_"
  ],
  "patterns": [
   "u\\d+_ability_"
@@ -16,7 +18,7 @@
  "stems": [
   "achievement_u26_skyrim_werewolfdevour100"
  ],
- "count": 2023,
+ "count": 2037,
  "icons": {
   "ability_1handed_001": {
    "dds_bytes": 16512,
@@ -7198,6 +7200,34 @@
    "dds_bytes": 21972,
    "dds_sha1": "b4388ebf85e257dc23628cd028eed5bc27a9b99f"
   },
+  "class_arcanist": {
+   "dds_bytes": 1152,
+   "dds_sha1": "b4746fb8e1698e3ae3cde20663e5dc11482cc845"
+  },
+  "class_dragonknight": {
+   "dds_bytes": 1152,
+   "dds_sha1": "dec9b8d2cf64bc5e8fa7fb63e44094fa5b567fed"
+  },
+  "class_necromancer": {
+   "dds_bytes": 1152,
+   "dds_sha1": "ffae80a69500a1802c25d74bf300f46424797e8a"
+  },
+  "class_nightblade": {
+   "dds_bytes": 1152,
+   "dds_sha1": "b23143672fc8ed1d09c9be1dc5232f46a1fbc805"
+  },
+  "class_sorcerer": {
+   "dds_bytes": 1152,
+   "dds_sha1": "2270f9db474733149ae441151c4d62a1f2ede659"
+  },
+  "class_templar": {
+   "dds_bytes": 1152,
+   "dds_sha1": "5182af6114e8b422a76f4f172fad9c7a3a69bb58"
+  },
+  "class_warden": {
+   "dds_bytes": 1152,
+   "dds_sha1": "a79f3cb26c3dd2a3e0d1926278d6f08f7e0ff048"
+  },
   "death_recap_arcanist_aoe1": {
    "dds_bytes": 16512,
    "dds_sha1": "026f9a73c37f597b3d2745e0892516b0260161f2"
@@ -7845,6 +7875,34 @@
   "death_recap_volendrung": {
    "dds_bytes": 16512,
    "dds_sha1": "c33e7ae245d7599bfbfcc13da2bf72959bbe4482"
+  },
+  "gp_class_arcanist": {
+   "dds_bytes": 4224,
+   "dds_sha1": "886d6ff491ce390657ab6263cc0a5b0ed8745168"
+  },
+  "gp_class_dragonknight": {
+   "dds_bytes": 4224,
+   "dds_sha1": "fb9cf2a73f72422b28861d36a8d0ca0a52678127"
+  },
+  "gp_class_necromancer": {
+   "dds_bytes": 4224,
+   "dds_sha1": "d56d4a5ac4727173d9c6646c7d0f65e14c334096"
+  },
+  "gp_class_nightblade": {
+   "dds_bytes": 4224,
+   "dds_sha1": "36459b4efaff5fb6fb8beb3b8337c0a54566afa4"
+  },
+  "gp_class_sorcerer": {
+   "dds_bytes": 4224,
+   "dds_sha1": "ff7b2057d455df506a364f1565b200bd89fbb045"
+  },
+  "gp_class_templar": {
+   "dds_bytes": 4224,
+   "dds_sha1": "e4aa84140cd9c40813cc988ed27fa14a4508bc70"
+  },
+  "gp_class_warden": {
+   "dds_bytes": 4224,
+   "dds_sha1": "69d5140a91349e233f24eef904fc8e76c461774f"
   },
   "u26_ability_digging_01": {
    "dds_bytes": 16512,

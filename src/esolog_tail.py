@@ -159,6 +159,17 @@ from damage_stats import FightDamage, dps as dps_over
 from eso_sets import (MAX_MASTERIES, ESOSubclassAnalyzer, lines_from_passives, mastery_effect_table,
                       mastery_of_effect, skill_lines_of)
 
+# A player's class as a fight's row writes it ('class_abbr'), by the classId
+# of their UNIT_ADDED line. The game writes no other class id for a player
+# but 0, which reads '?' (every raw log of the maintainer's, 2025-09 to
+# 2026-12: 679 of 8,981 players' UNIT_ADDED lines, 4 of whose units ever
+# had a PLAYER_INFO line and so a row; no unit's class changed on
+# UNIT_CHANGED). gui.class_icons draws the game's icon for each word
+CLASS_ABBR = {
+    "1": "DK", "2": "Sorc", "3": "NB", "4": "Warden",
+    "5": "Necro", "6": "Templar", "117": "Arcanist"
+}
+
 # Set types that typically only have 1-2 piece bonuses (no 5pc bonus)
 NO_FIVE_PIECE_SET_TYPES = {
     "LIBSETS_SETTYPE_MYTHIC",      # 1 piece only
@@ -4915,11 +4926,6 @@ class ESOLogAnalyzer(ListenerMixin):
             entry.boss_name = enc.most_damaged_hostile.name
         elif enc.highest_health_hostile and enc.highest_health_hostile.name:
             entry.boss_name = enc.highest_health_hostile.name
-
-        CLASS_ABBR = {
-            "1": "DK", "2": "Sorc", "3": "NB", "4": "Warden",
-            "5": "Necro", "6": "Templar", "117": "Arcanist"
-        }
 
         # Who was at the fight: the rows, and every count of the group below.
         # The group is the logging player's: the grouped players and the

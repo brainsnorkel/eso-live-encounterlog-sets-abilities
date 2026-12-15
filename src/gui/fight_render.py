@@ -123,6 +123,7 @@ from fight_opener import PlayerName, opener_parts
 from gear_set_database import gear_set_db
 from group_issues import GROUP_ISSUES_TITLE, GROUP_KEY
 from gui import player_icons
+from gui.class_icons import icon_html as class_icon_html
 from gui.death_render import (
     FIGHT_DEATHS_HREF,
     FIGHT_POSITIONS_HREF,
@@ -1954,6 +1955,14 @@ def render_html(entry, detailed: bool, dark: bool = False,
     # The players' own icons, in a column of their own before the names
     # (gui.player_icons, issue #384); no column when nobody has one to show
     faces = player_icons.cells(entry.players, names, issues_glyph_px(base_pt, line_px), dark)
+    # The game's class icons, in a column of their own after the role
+    # letter (gui.class_icons, issue #509), each in place of the class
+    # word; no column when none can be drawn
+    class_px = player_icons.side_for(issues_glyph_px(base_pt, line_px))
+    classes = [class_icon_html(_join(p.get("class_abbr", "")), icons, class_px, dark)
+               for p in entry.players]
+    if not any(classes):
+        classes = None
     for place, p in enumerate(entry.players):
         role = p.get("role") or "D"
         # A player who left during the fight: the row in the muted color
@@ -1994,6 +2003,8 @@ def render_html(entry, detailed: bool, dark: bool = False,
             if died:
                 recap_html = (f"&nbsp;&nbsp;<span style='color:{muted}'>{DEATH_CUE}"
                               f"{f' ×{died}' if died > 1 else ''}</span>")
+        # The class word, shown unless its icon stands in the class column
+        class_icon = classes[place] if classes else ""
         class_abbr = e(_join(p.get("class_abbr", "")))
         # Beside the class: the lines a build borrows from another class
         # ("NB +Herald of the Tome"), or a pure-class build's Class Mastery
@@ -2051,9 +2062,12 @@ def render_html(entry, detailed: bool, dark: bool = False,
                     f'style="text-decoration:none;color:{muted}">'
                     f'{e(heal).replace(" ", "&nbsp;")}</a>')
         pct_style = f" style='color:{muted}'" if left else ""
+        class_cell = (f"<td valign='top' width='{class_px}' style='padding-left:0'>"
+                      f"{class_icon}</td>" if classes else "")
+        class_span = "" if class_icon else f" <span style='color:{muted}'>{class_abbr}</span>"
         row = (f"<tr><td style='color:{color};font-weight:bold'>{role}</td>"
-               f"{faces[place] if faces else ''}"
-               f"<td><b>{name}</b> <span style='color:{muted}'>{class_abbr}</span>"
+               f"{class_cell}{faces[place] if faces else ''}"
+               f"<td><b>{name}</b>{class_span}"
                f"{subclass_html}{recap_html}{taken_cue}</td>"
                f"<td align='right'>{dps}</td>"
                f"<td align='right'{pct_style}>{_pct_text(p, boss_fight)}{heal}</td>"
