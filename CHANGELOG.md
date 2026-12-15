@@ -2,6 +2,19 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.71.0] - 2026-12-15
+
+### Added
+- **What is hitting each player, in the Fight replay window** (#446): the table has **Taken**, the damage that hit each player in the last 5 seconds with what shields absorbed, and **Most from**, the ability that did most of it, with its icon and share, every ability in the hover. A healer's DPS is their HPS instead. Under the table, a panel follows the selected player: every hit and heal on them in those seconds, newest first, with who used it, what a shield absorbed and their health after it. For a dead player it is the seconds before their death, the same rows as their death recap, and their figures in the table stay there, greyed
+- **Move between fights in the Fight replay window** (#452): `◀` and `▶` at the end of the bar's row open the fight before or after in the fight list (Alt+Left and Alt+Right), and **Fights** between them picks any listed fight, this instance's first (Alt+F). A fight opens where **Replay fight** opens it, and the speed, Show, the trail and the ticks stay as they were
+- **Replay a whole instance in the Fight replay window** (#452): with **Fights** → **Play on into the next fight** ticked, each fight plays on into the next one at its start, the next fight's lines read ahead so there is no wait. A thin strip under the bar shows the instance's fights back to back, the fight shown and the moment marked; click it to go to any point of any fight
+
+### Changed
+- **The Fight replay window opens larger**, 1360 by 820, so the new columns show, and the small map stands beside the panel where there is room for both (#446). A window you have sized before keeps its size
+
+### Fixed
+- **A trash fight logging stopped in says so** (#474): a fight still going when logging stops, with no boss in it or a boss nobody had hit yet, used to look like a fight that ended. It now shows `Stop` in the fight list, and `Logging stopped` in its hover, on the fight, in its copy and in the player and Fight replay windows, as a boss fight does.
+
 ## [0.70.0] - 2026-12-15
 
 ### Changed
