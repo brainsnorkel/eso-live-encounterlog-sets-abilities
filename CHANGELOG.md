@@ -2,6 +2,12 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.68.2] - 2026-12-15
+
+### Fixed
+- **An update that fails or is cancelled leaves the version you had** (#441): on Windows, an update stopped part-way used to leave the new program with some of the old version's data tables, and nothing said so. The installer now keeps the old version until the new one is copied in full, and puts it back if that does not happen. If a file is in use, the installer says so before it changes anything
+- **A fight the game crashes in is listed** (#476): when the game stops in a fight without ending its log, as in a crash, the next session follows in the same log. The fight used to be dropped there. It is now listed as it stood at the last line written before the crash, like a fight in which you turn logging off: a boss fight says `Logging stopped`, or `Kill` or `Wipe` when the log shows one. While the app follows the log, the fight appears when the game next starts logging to it; a review of the log lists it straight away.
+
 ## [0.68.1] - 2026-12-15
 
 ### Fixed
