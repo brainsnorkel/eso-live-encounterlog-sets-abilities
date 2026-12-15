@@ -6782,6 +6782,38 @@ on by signals too, with its fight: the positions window and the Events tab
 are the main window's. The button is on for a player row whose casts the
 fight kept while the fight is in the list. It stores no lambda on a child.
 
+### src/gui/window_place.py
+
+*[src/gui/window_place.py:1](../src/gui/window_place.py#L1)*
+
+Where the app's second windows come up: on a screen that is there.
+
+Design: the fight replay and the player window are made once and hidden,
+not deleted, when closed, and a place put back from the settings is used
+again at each later show. Qt's restoreGeometry checks that place against
+the screens only once, when the window is made, and Windows moves the
+windows it shows off a monitor that goes away, but not a hidden one. So a
+window closed on a second monitor, with the app left running while the
+monitor went (unplugged, or a Remote Desktop session with fewer screens),
+came up where that monitor had been: a click on Positions seemed to do
+nothing. Seen on 2026-12-15 in v0.64.0: the fight replay was shown at x 3926
+to 5752 with one screen, 1800 wide.
+
+Each link therefore has the window checked just after it is shown (its
+frame is known by then on Windows, and off every screen nothing is seen to
+jump). A window that was hidden is left alone when at least half of it is
+on the screens there are and enough of its title bar to take hold of is on
+one; a window that was already up, only for the title bar, since the
+reader may have parked it mostly off an edge, beside the fight list. Any
+other goes to the middle of the main window's screen, made smaller when it
+is larger than that screen. Half, for a hidden window, not a corner: a
+screen that got smaller while it was hidden (2560 x 1440 to 1800 x 1130)
+can leave 100 px of its title bar in a corner, which is as good as nothing
+to a reader who clicked a link to see it. A minimised window is put back
+up, since show(),
+raise_() and activateWindow() all leave it minimised (measured on Windows
+and X11).
+
 ## The fight's tabs: Fight, Deaths, Events, DPS graph, Healing and Instance
 
 ### src/gui/fight_tabs.py
