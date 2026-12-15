@@ -66,8 +66,22 @@ ENDLESS_DUNGEON_BUFF_ADDED, id, abilityId
 
 ENDLESS_DUNGEON_BUFF_REMOVED, id, abilityId
 
-## Undocumented/unknown line types
-ENDLESS_DUNGEON_INIT
+ENDLESS_DUNGEON_INIT, id, startTimeMS, unknownBoolean
+
+## The Infinite Archive's lines, as live logs record them
+
+The game's own `/encounterlog format` lists none of the six ENDLESS_DUNGEON lines. Measured on 34 runs of game versions 11.2 to 12.1 (December 2026, issue #454; `src/archive_run.py` has the counts behind the app's use of them):
+
+- The id is 1 on every line. The Archive is zone 1436, written `NORMAL`.
+- `ENDLESS_DUNGEON_BEGIN,1,<startTimeMS>,F|T` is written once as a run starts. Its start time, in Unix milliseconds, is the run's key: every `ENDLESS_DUNGEON_STAGE_END,1,<startTimeMS>` of the run repeats it.
+- No line names the arc, the cycle or the stage. A run is three stages a cycle and five cycles an arc, so they are counted from the stage ends: with n stages ended, arc n / 15 + 1, cycle (n mod 15) / 3 + 1, stage n mod 3 + 1. The count agrees with the map on every one of 1,126 stage ends: a cycle's third stage ends on the map whose texture is `u40_tomeHold_Boss1`, an arc's fifteenth on `u40_tomeHold_Boss2`, and no other stage on either. A side room (`u40_tomeHold_Secret*`) ends no stage.
+- A stage's end is often written before the END_COMBAT of the fight that ended it: in 223 of 1,151, a median 5 s before.
+- `ENDLESS_DUNGEON_END,1,<durationMS>,<finalScore>,F` is written when the run ends, at its last wipe or when the players end it themselves, and for 10 of the 34 runs only: a run the players walk away from has no end line. On those ten the score is 1,000 for an ordinary stage, 4,000 for a cycle boss's and 10,000 for an arc boss's, 36,000 an arc: 72,000 after 30 stages, 234,000 after 99. The duration is within 2 s of the time since the run's begin line.
+- `ENDLESS_DUNGEON_INIT` says which run the Archive is in. The app's split logs hold eight, all on game version 12.1: `1,0,T` with no run, five times, after the ZONE_CHANGED into the Archive or after another such line; `1,<startTimeMS>,F` with that run in progress, three times, each inside the run and straight after an `ENDLESS_DUNGEON_BUFF_ADDED`. The splits of earlier versions do not hold the line. The game's own logs do, on 11.2 and 11.3 as well: twelve lines in the 159 logs kept on 2026-12-15, `1,0,T` four times, `1,<startTimeMS>,F` four times, `1,<startTimeMS>,T` twice and `1,<a number of seven digits>,F` twice. What the boolean and the seven digits say is not known.
+- `ENDLESS_DUNGEON_BEGIN` is written as the run starts: its `startTimeMS` is within 2.1 s of the line's own time, BEGIN_LOG's Unix time and the line's milliseconds, on each of the splits' 34 lines.
+- No ZONE_CHANGED and no BEGIN_LOG falls between a run's first line and its last stage end in any of the 34.
+- `ENDLESS_DUNGEON_BUFF_ADDED` and `_REMOVED` carry the logging player's own Verses and Visions, by ability id, and nobody else's. A Verse is removed as the next stage ends; a Vision taken again is added again.
+- The Threads, the run's lives, are in no line.
 
 ## Taunts, as live logs record them
 

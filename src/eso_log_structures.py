@@ -93,6 +93,7 @@ class EventType(Enum):
     ENDLESS_DUNGEON_BUFF_ADDED = "ENDLESS_DUNGEON_BUFF_ADDED"
     ENDLESS_DUNGEON_BUFF_REMOVED = "ENDLESS_DUNGEON_BUFF_REMOVED"
     ENDLESS_DUNGEON_END = "ENDLESS_DUNGEON_END"
+    ENDLESS_DUNGEON_INIT = "ENDLESS_DUNGEON_INIT"
 
 
 # EventType by its value, for the per-line lookup (a scan of the enum's
@@ -1001,29 +1002,67 @@ class EndlessDungeonStageEndEntry:
 @dataclass
 class EndlessDungeonEndEntry:
     """
-    ENDLESS_DUNGEON_END event - endless dungeon ends
-    
-    Example: 50000,ENDLESS_DUNGEON_END,5678,COMPLETED,15
+    ENDLESS_DUNGEON_END event - an Infinite Archive run ends, at its last
+    wipe or when the players end it (archive_run has the lines as measured;
+    until issue #454 this class named the fields result and
+    rounds_completed, after an example no log has)
+
+    Example: 4989677,ENDLESS_DUNGEON_END,1,4926000,132000,F
     """
     line_number: int
     dungeon_id: int
-    result: str  # COMPLETED, FAILED, etc.
-    rounds_completed: int
+    duration_ms: int
+    score: int
 
     @classmethod
     def parse(cls, line: str) -> Optional['EndlessDungeonEndEntry']:
         """Parse ENDLESS_DUNGEON_END entry from CSV line"""
         try:
             fields = _line_fields(line)
-            
+
             if len(fields) < 5 or fields[1] != "ENDLESS_DUNGEON_END":
                 return None
-                
+
             return cls(
                 line_number=int(fields[0]),
                 dungeon_id=int(fields[2]),
-                result=fields[3],
-                rounds_completed=int(fields[4])
+                duration_ms=int(fields[3]),
+                score=int(fields[4])
+            )
+        except (ValueError, IndexError, StopIteration):
+            return None
+
+
+@dataclass
+class EndlessDungeonInitEntry:
+    """
+    ENDLESS_DUNGEON_INIT event - which run the Infinite Archive is in:
+    none, or the start of the run in progress, on game versions 11.2 to
+    12.1 (archive_run has its shapes; the engine read no such line until
+    issue #454)
+
+    Its two shapes: <ms>,ENDLESS_DUNGEON_INIT,1,0,T
+                    <ms>,ENDLESS_DUNGEON_INIT,1,<the run's start, Unix ms>,F
+    """
+    line_number: int
+    dungeon_id: int
+    start_time_ms: int  # 0 with no run in progress
+    unknown_boolean: bool
+
+    @classmethod
+    def parse(cls, line: str) -> Optional['EndlessDungeonInitEntry']:
+        """Parse ENDLESS_DUNGEON_INIT entry from CSV line"""
+        try:
+            fields = _line_fields(line)
+
+            if len(fields) < 4 or fields[1] != "ENDLESS_DUNGEON_INIT":
+                return None
+
+            return cls(
+                line_number=int(fields[0]),
+                dungeon_id=int(fields[2]),
+                start_time_ms=int(fields[3]),
+                unknown_boolean=len(fields) > 4 and fields[4] == "T"
             )
         except (ValueError, IndexError, StopIteration):
             return None
@@ -1253,6 +1292,7 @@ class ESOLogStructureParser:
         EventType.ENDLESS_DUNGEON_BUFF_ADDED: EndlessDungeonBuffAddedEntry.parse,
         EventType.ENDLESS_DUNGEON_BUFF_REMOVED: EndlessDungeonBuffRemovedEntry.parse,
         EventType.ENDLESS_DUNGEON_END: EndlessDungeonEndEntry.parse,
+        EventType.ENDLESS_DUNGEON_INIT: EndlessDungeonInitEntry.parse,
     }
     
     def parse_line(self, line: str) -> Optional[Any]:
