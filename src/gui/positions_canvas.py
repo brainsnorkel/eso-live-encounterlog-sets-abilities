@@ -122,17 +122,21 @@ label or badge moves for it, and a click finds it after every mark. At 20 px
 instead of 16 the faces competed with the marks, and one lying between two
 players read as the wrong one's more easily. So 16 is the size until the
 reader picks a bigger one in Show (ICON_SIZES, #465), which grows the icon
-alone, away from its mark and kept whole at the canvas's sides. Nine in ten of
+alone, away from its mark and kept whole at the canvas's sides. At the top it
+goes below the mark, and in a picture too low for that, over the mark and
+under it as drawn: at 200% text the canvas's least height (CANVAS_LEAST,
+which does not grow with the text) had up to 7 px of an icon cut off at 3
+times and 71 px at 4 (#492's review). Nine in ten of
 the addon's pictures are 32 px square, so past twice the size at 100% text
 they are drawn larger than they are and look soft. A big icon that moves is
 therefore kept at ICON_KEPT_PX and stretched as it is painted: a frame at 3
 times the size, 200% text and a pixel ratio of 2 is 147 KB, and twelve icons'
 frames did not fit player_icons' cache and were drawn anew all the time (four
 random twelves of the addon's moving icons, the icons' share of a frame: 99th
-percentile 129 to 193 ms, and 1.2 to 5.1 ms kept small). 4 times came after
-the reader had tried 2 times in the game: a still icon there, at 200% text
-and a pixel ratio of 2, is 256 px square, 262 KB, so a group's twelve fit the
-cache, and a moving one is kept as at 3 times. At 3 times the size an icon is
+percentile 129 to 193 ms, and 1.2 to 5.1 ms kept small). 4 times was added
+once the reader had tried 2 times in the game. A still icon at 4 times, 200%
+text and a pixel ratio of 2 is 256 px square, 262 KB, so a group's twelve
+fit the 16 MB cache; a moving one is kept small as at 3 times. At 3 times the size an icon is
 nine times the area, and 16 times at 4, so a press on one is a drag's until
 it is let go, and only then a click on its player. A piled player's badge has none:
 a second row made it half as tall again. Icons move only while the fight
@@ -1708,6 +1712,8 @@ class PositionsCanvas(QWidget):
             y = item.point.y() - gap - side
             if y < 0:
                 y = item.point.y() + gap
+            # Nor the foot of a low picture: over the mark there, under it
+            y = max(0.0, min(y, self.height() - side))
             out.append((item, face, QRectF(round(x), round(y), side, side)))
         return out
 

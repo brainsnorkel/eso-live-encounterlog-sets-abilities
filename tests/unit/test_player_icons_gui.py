@@ -542,6 +542,50 @@ class TestThePositions(Icons, PositionsTestCase):
             self.assertGreaterEqual(box.left(), 0)
             self.assertLessEqual(box.right(), canvas.width())
 
+    def test_a_bigger_icon_in_a_low_picture_is_whole(self):
+        """The review of #492: an icon with no room above its mark went
+        below it and off the picture's foot, up to 71 px of it at 4 times
+        and 200% text in the canvas's least height, which does not grow
+        with the text."""
+        from gui import positions_canvas as pc
+        from gui import text_size
+        self.use(still={"@healer": solid(GREEN)})
+        window = self._window(t=DEATH - 500, unit=HEALER)
+        canvas, scene = window.canvas, window.canvas.scene()
+        canvas.resize(*pc.CANVAS_LEAST)
+        with mock.patch.object(text_size, "scale", return_value=2.0):
+            for size in (300, 400):
+                window.set_icon_size(size)
+                scale, _ox, oy = canvas.transform()
+                for at in range(0, canvas.height() + 1, 10):
+                    canvas.set_scene(scene._replace(units=tuple(
+                        u._replace(where=pc.DRAWN, state=u.state._replace(y=(at - oy) / scale))
+                        if u.key == HEALER else u for u in scene.units)))
+                    box = self._boxes(window)[HEALER][1]
+                    self.assertEqual(box.width(), 2 * canvas.radius() * size / 100)
+                    self.assertGreaterEqual(box.top(), 0, (size, at))
+                    self.assertLessEqual(box.bottom(), canvas.height(), (size, at))
+
+    def test_a_still_icon_at_4_times_is_drawn_whole_and_twelve_fit_the_cache(self):
+        from PySide6.QtGui import QImage, QPainter
+
+        from gui import text_size
+        icons = self.use(still={"@healer": solid(GREEN)})
+        window = self._window(t=DEATH - 500, unit=HEALER)
+        window.set_icon_size(400)
+        canvas = window.canvas
+        with (mock.patch.object(text_size, "scale", return_value=2.0),
+              mock.patch.object(icons, "image", wraps=icons.image) as asked,
+              mock.patch.object(canvas, "devicePixelRatioF", return_value=2.0)):
+            image = QImage(canvas.size(), QImage.Format_RGB32)
+            painter = QPainter(image)
+            canvas._paint_icons(painter, canvas.layout()[0])
+            painter.end()
+        (drawn,) = [call for call in asked.call_args_list if not call.args[0].icon.moves]
+        frame = icons.image(*drawn.args)
+        self.assertEqual(frame.width(), 256)
+        self.assertLessEqual(12 * frame.sizeInBytes(), icons.CACHE_BYTES)
+
     def test_the_settings_size_is_taken_untold_and_an_odd_one_is_the_normal(self):
         window = self._window(t=DEATH - 500, unit=None)
         told = []
