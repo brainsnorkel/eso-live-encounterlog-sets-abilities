@@ -14,7 +14,7 @@ import sys
 import tempfile
 import time
 import unittest
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
@@ -130,9 +130,10 @@ class TestTheBundles(unittest.TestCase):
 class TestOneCase(unittest.TestCase):
 
     def setUp(self):
-        self.cases = cases.Cases({"v1": Path(r"C:\b\setup-v1.exe")}, {}, Path(r"C:\w"),
-                                 deadline=time.monotonic() + 10)
-        self.cases.folder = Path(r"C:\w\The App")
+        # Windows paths, joined with a backslash wherever the tests run
+        self.cases = cases.Cases({"v1": PureWindowsPath(r"C:\b\setup-v1.exe")}, {},
+                                 PureWindowsPath(r"C:\w"), deadline=time.monotonic() + 10)
+        self.cases.folder = PureWindowsPath(r"C:\w\The App")
 
     def test_setup_is_given_no_longer_than_what_is_left_of_the_budget(self):
         with mock.patch.object(cases.update, "run_setup", return_value=0) as run:
