@@ -207,7 +207,7 @@ class ESOLogEntry:
                 try:
                     timestamp = int(fields[2])
                     # For certain events, the third field is not a timestamp
-                    if event_type in ["UNIT_ADDED", "UNIT_CHANGED", "COMBAT_EVENT", "EFFECT_CHANGED", "BEGIN_CAST", "END_CAST", "ABILITY_INFO", "HEALTH_REGEN", "ENDLESS_DUNGEON_BEGIN", "ENDLESS_DUNGEON_STAGE_END", "ENDLESS_DUNGEON_BUFF_ADDED", "ENDLESS_DUNGEON_BUFF_REMOVED"]:
+                    if event_type in ["UNIT_ADDED", "UNIT_CHANGED", "COMBAT_EVENT", "EFFECT_CHANGED", "BEGIN_CAST", "END_CAST", "ABILITY_INFO", "HEALTH_REGEN", "ENDLESS_DUNGEON_BEGIN", "ENDLESS_DUNGEON_STAGE_END", "ENDLESS_DUNGEON_BUFF_ADDED", "ENDLESS_DUNGEON_BUFF_REMOVED", "ENDLESS_DUNGEON_END", "ENDLESS_DUNGEON_INIT"]:
                         # These events don't have timestamps, use line number as timestamp
                         line_number = int(fields[0]) if fields[0].isdigit() else 0
                         return cls(line_number, event_type, fields[2:], line)
@@ -2230,10 +2230,11 @@ class ESOLogAnalyzer(ListenerMixin):
             self._enemy_met_at = None
             self._held_fight = None
             self._listed_fight_entry = None
-            # An Infinite Archive run has to be named again before a fight
-            # gets its place: the next fights can be another run's
-            # (archive_run). The fights begun before this line are built
-            self.archive_runs.away()
+            # An Infinite Archive run's count is not told to a fight begun
+            # from this line on: stages can end out of the zone, and the
+            # next fights can be another run's (archive_run). The line's
+            # time is its first field (the entry's is the zone id)
+            self.archive_runs.leave(casts.line_time(entry.original_line))
             # Unit ids are handed out afresh in each zone: the tracked
             # effects on hostiles and pets end here
             self.effect_tracker.zone_changed(entry.timestamp)
@@ -2881,8 +2882,9 @@ class ESOLogAnalyzer(ListenerMixin):
         self._zone_offset = None
         self._maps = []
         self._replaced_units = []
-        # An Infinite Archive run goes on through a new session, its times
-        # do not (archive_run)
+        # An Infinite Archive run that goes on through a new session has
+        # no count in it: stages can have ended that no line was written
+        # for (archive_run)
         self.archive_runs.new_session()
         # Relative-ms offsets restart with each BEGIN_LOG session (the
         # entry's timestamp is the Unix time: the line's own is its first

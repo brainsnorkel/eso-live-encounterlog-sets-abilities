@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """An Infinite Archive run followed from the log (issue #454): the arc, cycle
-and stage counted from the stage ends, the count kept through a session and
-dropped when it cannot be right, and the place on each fight's entry."""
+and stage counted from the stage ends, the count not told from where it
+cannot be right any more, and the place on each fight's entry."""
 
 import unittest
 
@@ -15,6 +15,7 @@ from archive_run import (
     place,
     place_of,
     place_text,
+    same_cycle,
 )
 from esolog_tail import ESOLogAnalyzer, FightHistory
 
@@ -69,6 +70,20 @@ class TestThePlace(unittest.TestCase):
         placed = SimpleNamespace(archive=place(RUN, 7))
         self.assertEqual(cycle_of(placed), (RUN, 1, 3))
 
+    def test_two_fights_of_one_cycle(self):
+        from types import SimpleNamespace
+
+        def at(done, run=RUN):
+            return SimpleNamespace(archive=place(run, done) if done is not None else None)
+
+        self.assertTrue(same_cycle(at(6), at(8)))
+        self.assertFalse(same_cycle(at(8), at(9)))
+        self.assertFalse(same_cycle(at(8), at(8, "1792579999000")))
+        # A fight with no place says nothing, in the Archive or out of it
+        self.assertTrue(same_cycle(at(8), at(None)))
+        self.assertTrue(same_cycle(at(None), at(8)))
+        self.assertTrue(same_cycle(at(None), SimpleNamespace()))
+
 
 class TestTheRun(unittest.TestCase):
 
@@ -109,39 +124,69 @@ class TestTheRun(unittest.TestCase):
         self.assertEqual((found["run"], found["arc"], found["cycle"], found["stage"]),
                          ("1792579999000", 1, 1, 1))
 
-    def test_the_count_goes_on_through_a_new_session(self):
+    def test_a_new_session_ends_the_count(self):
         tracker = ArchiveRuns()
         tracker.begin(RUN, 3000)
         for at in (20000, 40000, 60000, 80000):
             tracker.stage_end(RUN, at)
         tracker.new_session()
-        # Not before the run is named again: the fights can be another's
         self.assertIsNone(tracker.place_at(500))
+        # Not when the run is named again either, by a stage end, an INIT or
+        # its BEGIN: stages can have ended that no line was written for
         tracker.stage_end(RUN, 9000)
-        # The times start again: the fight open at that stage end is after
-        # the four stages of the last session, the next after five
-        self.assertEqual(_where(tracker, 500), (1, 2, 2))
-        self.assertEqual(_where(tracker, 10000), (1, 2, 3))
+        tracker.init(RUN)
+        tracker.begin(RUN, 9500)
+        self.assertIsNone(tracker.place_at(500))
+        self.assertIsNone(tracker.place_at(10000))
+        # The next run is read from its first line
+        tracker.begin("1792579999000", 20000)
+        self.assertEqual(_where(tracker, 21000), (1, 1, 1))
 
-    def test_a_zone_change_and_the_run_has_to_be_named_again(self):
+    def test_a_run_begun_before_the_session_is_not_at_its_first_stage(self):
+        # Its BEGIN written again in the new session has the old start,
+        # which is the run's key: the same run, some stages in
         tracker = ArchiveRuns()
         tracker.begin(RUN, 3000)
         tracker.stage_end(RUN, 20000)
-        tracker.away()
-        self.assertIsNone(tracker.place_at(25000))
-        # By a stage end of its own: the count goes on
-        tracker.stage_end(RUN, 40000)
-        self.assertEqual(_where(tracker, 25000), (1, 1, 2))
-        self.assertEqual(_where(tracker, 41000), (1, 1, 3))
-        # ... or by an INIT with its key
-        tracker.away()
-        self.assertIsNone(tracker.place_at(42000))
+        tracker.new_session()
+        tracker.begin(RUN, 500)
+        self.assertIsNone(tracker.place_at(1000))
+
+    def test_stages_ended_between_two_sessions_give_no_wrong_place(self):
+        # Four stages read, a cycle's three ended with the log off, and the
+        # next six on their true maps: a count gone on from four would pass
+        # the cycle boss's map and tell each fight a cycle too early
+        tracker = ArchiveRuns()
+        tracker.begin(RUN, 3000)
+        for done in range(1, 5):
+            tracker.stage_end(RUN, 3000 + done * 1000, boss_of_count(done))
+        tracker.new_session()
         tracker.init(RUN)
-        self.assertEqual(_where(tracker, 42000), (1, 1, 3))
+        for done in range(8, 14):
+            tracker.stage_end(RUN, done * 1000, boss_of_count(done))
+            self.assertIsNone(tracker.place_at(done * 1000 + 500), done)
+
+    def test_a_zone_change_ends_the_count_from_there(self):
+        tracker = ArchiveRuns()
+        tracker.begin(RUN, 3000)
+        tracker.stage_end(RUN, 20000)
+        tracker.leave(30000)
+        # A fight begun before the line keeps its place
+        self.assertEqual(_where(tracker, 25000), (1, 1, 2))
+        self.assertIsNone(tracker.place_at(30000))
+        # Back in the run, named by a stage end of its own and by an INIT:
+        # stages can have ended while the player was out of the zone
+        tracker.stage_end(RUN, 40000)
+        tracker.init(RUN)
+        self.assertIsNone(tracker.place_at(41000))
+        self.assertEqual(_where(tracker, 25000), (1, 1, 2))
+        # A second zone change does not move where the count stopped
+        tracker.leave(50000)
+        self.assertIsNone(tracker.place_at(35000))
 
     def test_a_zone_change_with_no_run_is_nothing(self):
         tracker = ArchiveRuns()
-        tracker.away()
+        tracker.leave(500)
         tracker.begin(RUN, 3000)
         self.assertEqual(_where(tracker, 4000), (1, 1, 1))
 
@@ -153,7 +198,7 @@ class TestTheRun(unittest.TestCase):
         tracker.begin(RUN, 3000)
         for at in (20000, 40000, 60000, 80000):
             tracker.stage_end(RUN, at)
-        tracker.away()
+        tracker.leave(85000)
         self.assertIsNone(tracker.place_at(90000))
         tracker.stage_end(other, 95000)
         self.assertIsNone(tracker.place_at(90000))
@@ -209,7 +254,6 @@ class TestTheRun(unittest.TestCase):
         self.assertIsNone(tracker.place_at(31000))
         tracker.new_session()
         self.assertIsNone(tracker.place_at(100))
-        self.assertIsNone(tracker.run)
 
     def test_the_count_is_dropped_where_the_map_says_otherwise(self):
         tracker = ArchiveRuns()
@@ -354,17 +398,27 @@ class TestTheFightsOfARun(unittest.TestCase):
             + ["20000,ENDLESS_DUNGEON_END,1,17000,1000,F"] + _fight(30000))
         self.assertEqual(_places(fights), [(1, 1, 1), None])
 
-    def test_the_count_goes_on_in_the_next_session(self):
+    def test_no_place_in_the_next_session(self):
         session = [f'7,BEGIN_LOG,{EPOCH + 600000},15,"NA Megaserver","en","eso.live.12.1"']
         first = (ARCHIVE + [f"3000,ENDLESS_DUNGEON_BEGIN,1,{RUN},F"]
                  + _fight(10000, stage_end=12000) + session + _zone(1000, 1436, "Infinite Archive"))
-        # The run is named again by its next stage end: the fight before it
-        # is listed without a place, the fight open at it has the count's
+        # Back in the run with the log on again: stages can have ended that
+        # no line was written for, and its own stage ends do not say
         fights = _fights(first + _fight(5000) + _fight(20000, stage_end=22000) + _fight(40000))
-        self.assertEqual(_places(fights), [(1, 1, 1), None, (1, 1, 2), (1, 1, 3)])
-        # ... or at once by the INIT a 12.1 game writes on entering
+        self.assertEqual(_places(fights), [(1, 1, 1), None, None, None])
+        # ... nor does the INIT a 12.1 game writes of the run
         fights = _fights(first + [f"1500,ENDLESS_DUNGEON_INIT,1,{RUN},F"] + _fight(5000))
-        self.assertEqual(_places(fights), [(1, 1, 1), (1, 1, 2)])
+        self.assertEqual(_places(fights), [(1, 1, 1), None])
+        # The session's own line ends the count, with no zone's line after
+        # it: its times start again, under those of the stage ends read
+        fights = _fights(ARCHIVE + [f"3000,ENDLESS_DUNGEON_BEGIN,1,{RUN},F"]
+                         + _fight(10000, stage_end=12000) + session + _fight(5000))
+        self.assertEqual(_places(fights), [(1, 1, 1), None])
+        # A run begun in the new session is counted from its first line
+        new = "1792579999000"
+        fights = _fights(first + [f"1500,ENDLESS_DUNGEON_BEGIN,1,{new},F"] + _fight(5000))
+        self.assertEqual(_places(fights), [(1, 1, 1), (1, 1, 1)])
+        self.assertEqual(fights[-1].archive["run"], new)
 
     def test_a_stage_end_on_the_wrong_map_drops_the_count(self):
         fights = _fights(
@@ -421,13 +475,14 @@ class TestTheFightsOfARun(unittest.TestCase):
                 + _fight(10000, stage_end=12000)
                 + _zone(90000, 1413, "Apocrypha", "NONE")
                 + _zone(100000, 1436, "Infinite Archive"))
-        # No place before the run is named again, by its next stage end
+        # No place from the zone change on: stages can have ended while the
+        # player was out, and the run's own stage ends do not say
         fights = _fights(left + _fight(110000) + _fight(130000, stage_end=132000)
                          + _fight(150000))
-        self.assertEqual(_places(fights), [(1, 1, 1), None, (1, 1, 2), (1, 1, 3)])
-        # ... or at once by a 12.1 game's INIT
+        self.assertEqual(_places(fights), [(1, 1, 1), None, None, None])
+        # ... nor does a 12.1 game's INIT
         fights = _fights(left + [f"101000,ENDLESS_DUNGEON_INIT,1,{RUN},F"] + _fight(110000))
-        self.assertEqual(_places(fights), [(1, 1, 1), (1, 1, 2)])
+        self.assertEqual(_places(fights), [(1, 1, 1), None])
 
 
 class TestTheLines(unittest.TestCase):
@@ -450,6 +505,69 @@ class TestTheLines(unittest.TestCase):
         entry = ESOLogAnalyzer().log_parser.parse_line(f"3104552,ENDLESS_DUNGEON_INIT,1,{RUN},F")
         self.assertEqual((entry.event_type, entry.timestamp, entry.fields[1]),
                          ("ENDLESS_DUNGEON_INIT", 3104552, RUN))
+
+    def test_the_old_parser_reads_the_two_lines_as_the_new_one_does(self):
+        # Their third field is the dungeon's id and no time: the entry has
+        # the line's own, and the run or the length is its second field
+        from esolog_tail import ESOLogEntry
+        new = ESOLogAnalyzer().log_parser.parse_line
+        for line in ("4989677,ENDLESS_DUNGEON_END,1,4926000,132000,F",
+                     f"3104552,ENDLESS_DUNGEON_INIT,1,{RUN},F", "1630,ENDLESS_DUNGEON_INIT,1,0,T"):
+            old = ESOLogEntry.parse(line)
+            self.assertEqual((old.event_type, old.timestamp, old.fields),
+                             (new(line).event_type, new(line).timestamp, new(line).fields), line)
+        self.assertEqual(ESOLogEntry.parse(f"3104552,ENDLESS_DUNGEON_INIT,1,{RUN},F").fields[1], RUN)
+
+
+def _boss_fight(boss, outcome, done=None, zone="1436|NORMAL"):
+    from types import SimpleNamespace
+    return SimpleNamespace(
+        pull={"boss": boss, "bosses": [boss], "outcome": outcome, "zone": zone,
+              "continues": False, "cut": False, "went_on": False},
+        archive=place(RUN, done) if done is not None else None)
+
+
+class TestABossMetAgainInALaterCycle(unittest.TestCase):
+    """A block in the Archive is a whole run, and a boss's name comes again
+    arcs later: another encounter (pull_outcome.runs and mark_context)."""
+
+    def test_the_group_went_on_from_a_boss_it_lost_sight_of(self):
+        from pull_outcome import mark_context
+        lost = _boss_fight("Shadowrend", "unseen", 8)
+        other = _boss_fight("Marauder Bittog", "kill", 11)
+        self.assertEqual(mark_context([lost, other]), [lost])
+        self.assertTrue(lost.pull["went_on"])
+        # The boss's name again, fifteen stages on: the fight is not sent
+        # again, and still says the group went on
+        again = _boss_fight("Shadowrend", "kill", 23)
+        self.assertEqual(mark_context([lost, other, again]), [])
+        self.assertTrue(lost.pull["went_on"])
+        # Back at the boss in the cycle it was lost in: the group did not go on
+        back = _boss_fight("Shadowrend", "kill", 8)
+        self.assertEqual(mark_context([lost, other, back]), [lost])
+        self.assertFalse(lost.pull["went_on"])
+
+    def test_a_fight_with_no_place_is_the_boss_as_before(self):
+        from pull_outcome import mark_context
+        # Outside the Archive, and in it where the count is not told
+        for done in (None, 8):
+            lost = _boss_fight("Shadowrend", "unseen", done)
+            other = _boss_fight("Marauder Bittog", "kill")
+            again = _boss_fight("Shadowrend", "kill")
+            mark_context([lost, other])
+            self.assertTrue(lost.pull["went_on"], done)
+            self.assertEqual(mark_context([lost, other, again]), [lost], done)
+            self.assertFalse(lost.pull["went_on"], done)
+
+    def test_a_wipe_and_its_kill_are_one_run_when_one_has_no_place(self):
+        from pull_outcome import runs
+        wipe, kill = _boss_fight("Shadowrend", "wipe", 8), _boss_fight("Shadowrend", "kill")
+        self.assertEqual([len(run) for run in runs([wipe, kill])], [2])
+        first, second = _boss_fight("Shadowrend", "wipe"), _boss_fight("Shadowrend", "wipe", 8)
+        self.assertEqual([len(run) for run in runs([first, second])], [2])
+        # Two places that differ part them, as two bosses do
+        later = _boss_fight("Shadowrend", "kill", 23)
+        self.assertEqual([len(run) for run in runs([wipe, later])], [1, 1])
 
 
 if __name__ == "__main__":

@@ -48,21 +48,33 @@ of the 34, at its last wipe or when the players end it themselves, and a
 fight begun after that line is in no run (none of the 2,701 was, nor did
 one begin before its run's first line). The other 24 just stop, and the
 next fights in the Archive can be another run's, one already in progress
-that no BEGIN is written for: a group member's. So that the run left does
-not give them its place:
+that no BEGIN is written for: a group member's.
 
-- After a ZONE_CHANGED or a new logging session the run has to be named
-  again before a fight gets a place, by a stage end or an INIT with its
-  key. Neither line falls inside any of the 34 runs (each log enters the
-  zone once, and no run crosses a session), so no fight of them lost a
-  place to this; a run gone back into would have its fights listed without
-  one until its next stage ends. Past a new session the count goes on
-  from where it was, by the key alone: untried on a real log, with the
-  maps to catch a count that lost lines in between.
-- ENDLESS_DUNGEON_INIT says which run the Archive is in, on game version
-  12.1: none (the run followed is forgotten), the one followed, or
-  another, which has no count. It was read after a ZONE_CHANGED or
-  another INIT with no run, and after a BUFF_ADDED inside a run.
+So a place is told only while every stage end since the run's beginning
+can have been read, and a ZONE_CHANGED or a new logging session ends that
+for the run followed (ArchiveRuns.leave, new_session):
+
+- The fights after the line can be another run's, and the run left would
+  give them its place until that run's first stage end names it.
+- They can be the same run's with stages ended meanwhile that no line was
+  written for, the log off or the player out of the zone while a second
+  player went on. The count is then short, and the maps catch that only at
+  the next boss: a count short by a cycle's three stages passes every
+  cycle boss's map, one short by an arc's fifteen every map there is. A
+  first version went on counting from the old total and would have told
+  such a run a wrong cycle for up to an arc.
+
+Neither line falls inside any of the 34 runs (each log enters the zone
+once, and no run crosses a session), so no fight of them lost a place to
+this. A run gone back into, after a crash or with logging turned off and
+on, has its later fights listed without a place. Its cycle and stage,
+though not its arc, could be found again at the bosses' maps, which is not
+built, as it is not for the run that the log begins in the middle of.
+
+ENDLESS_DUNGEON_INIT says which run the Archive is in, on game version
+12.1: none (the run followed is forgotten), the one followed (nothing
+changes), or another, which has no count. It was read after a ZONE_CHANGED
+or another INIT with no run, and after a BUFF_ADDED inside a run.
 
 That leaves a game version before 12.1, another's run joined without
 leaving the zone: its fights have the old run's place until its first
@@ -126,9 +138,24 @@ def cycle_of(entry) -> tuple | None:
     return (where["run"], where["arc"], where["cycle"]) if where else None
 
 
+def same_cycle(first, second) -> bool:
+    """Whether two fights' entries can be of one cycle of one run: False
+    only when both have a place and the two differ. A fight with no place
+    says nothing, so it parts no two pulls of a boss (pull_outcome.runs): a
+    boss's wipe and its kill are one run when the count was lost between
+    them."""
+    a, b = cycle_of(first), cycle_of(second)
+    return a is None or b is None or a == b
+
+
 def cycle_text(where: dict) -> str:
     """'Arc 1 · Cycle 3'."""
     return f"Arc {where['arc']} · Cycle {where['cycle']}"
+
+
+# What stands where a cycle's words would, above the fights of a run whose
+# count is not told any more
+NO_PLACE_TEXT = "Arc and cycle not known"
 
 
 def place_text(where: dict) -> str:
@@ -145,19 +172,23 @@ class ArchiveRuns:
 
     def _forget(self):
         self.run = None        # the run's start in Unix ms, its key
-        self._before = 0       # stages ended in earlier sessions; None: not known
-        self._ends = []        # the times of this session's stage ends
-        self._began_at = None  # when it began, if in this session
+        self._began_at = None  # when its BEGIN was read; None: its count is not known
+        self._ends = []        # the times of its stage ends
         self._ended_at = None  # when its end was written, if it was
-        self._lost_at = None   # the stage end its map did not agree with
-        self._away = False     # not named again since a zone change or a new session
+        self._lost_at = None   # from when its count is not told
+
+    def _follow(self, run) -> None:
+        """Follow *run*, with no count: its stage ends were not all read."""
+        self._forget()
+        self.run = run
 
     def begin(self, run, at_ms: int) -> None:
-        """ENDLESS_DUNGEON_BEGIN: a run starts, with no stage ended."""
+        """ENDLESS_DUNGEON_BEGIN: a run starts, with no stage ended. The
+        line again for the run followed changes nothing, be its count known
+        or not."""
         if run != self.run:
-            self._forget()
-            self.run, self._began_at = run, at_ms
-        self._away = False
+            self._follow(run)
+            self._began_at = at_ms
 
     def stage_end(self, run, at_ms: int, boss: str | None = None) -> None:
         """ENDLESS_DUNGEON_STAGE_END: one more stage of *run* is done, on a
@@ -167,60 +198,47 @@ class ArchiveRuns:
         whose map is not the one the count asks for is where the count
         stops being told to a fight."""
         if run != self.run:
-            self._forget()
-            self.run, self._before = run, None
-        self._away = False
+            self._follow(run)
         self._ends.append(at_ms)
-        if (self._before is not None and self._lost_at is None and boss is not None
-                and boss != boss_of_count(self._before + len(self._ends))):
+        if (self._began_at is not None and self._lost_at is None and boss is not None
+                and boss != boss_of_count(len(self._ends))):
             self._lost_at = at_ms
 
     def init(self, run) -> None:
         """ENDLESS_DUNGEON_INIT: the Archive is in *run*, '0' for none. The
-        run followed is forgotten for none, named again for itself, and
-        dropped for another, whose count is not known."""
+        run followed is forgotten for none and dropped for another, whose
+        count is not known; for itself nothing changes."""
         if not run or str(run) == "0":
             self._forget()
-        elif run == self.run:
-            self._away = False
-        else:
-            self._forget()
-            self.run, self._before = run, None
+        elif run != self.run:
+            self._follow(run)
 
     def end(self, at_ms: int) -> None:
         """ENDLESS_DUNGEON_END: the run is over."""
         if self.run is not None and self._ended_at is None:
             self._ended_at = at_ms
 
-    def away(self) -> None:
-        """ZONE_CHANGED: the fights from here on can be another run's until
-        the run followed is named again. Every fight begun before the line
-        has been built by now."""
-        self._away = self.run is not None
+    def leave(self, at_ms: int) -> None:
+        """ZONE_CHANGED at *at_ms*: the count of the run followed is not
+        told to a fight that begins from here on (see the module). One
+        begun before keeps its place."""
+        if self.run is not None and self._lost_at is None:
+            self._lost_at = at_ms
 
     def new_session(self) -> None:
-        """BEGIN_LOG: the times start again; the run goes on unless its end
-        was written, once it is named again."""
-        if self._ended_at is not None:
-            self._forget()
-            return
-        if self._lost_at is not None:
-            self._before = None
-        elif self._before is not None:
-            self._before += len(self._ends)
-        self._ends = []
-        self._began_at = self._lost_at = None
-        self.away()
+        """BEGIN_LOG: the times start again, and the run followed has no
+        count from here on (see the module). Its key is kept, so that the
+        run named again is not taken for a new one at its first stage."""
+        self._follow(self.run)
 
     def place_at(self, at_ms: int) -> dict | None:
         """The place of a fight that began at *at_ms*; None outside a run,
-        in one whose count is not known, and while the run is not named
-        again (away)."""
-        if self.run is None or self._before is None or self._away:
-            return None
-        if self._began_at is not None and at_ms < self._began_at:
+        in one whose count is not known, and from where a run's count is
+        not told any more (its end, a stage end against its map, a zone
+        change)."""
+        if self.run is None or self._began_at is None or at_ms < self._began_at:
             return None
         if any(limit is not None and at_ms >= limit
                for limit in (self._ended_at, self._lost_at)):
             return None
-        return place(self.run, self._before + bisect_right(self._ends, at_ms))
+        return place(self.run, bisect_right(self._ends, at_ms))

@@ -92,6 +92,19 @@ class TestCycleRows(unittest.TestCase):
     def _kinds(self, view=None):
         return [kind for kind, _ in self._rows(view)]
 
+    def _cycles(self, view=None):
+        return [text for kind, text in self._rows(view) if kind == "cycle"]
+
+    def _same_as_at_once(self, fights):
+        """The list's rows are those of *fights* listed in one go."""
+        from gui.fight_list import FightList
+        batch = FightList()
+        try:
+            batch.set_fights(fights)
+            self.assertEqual(self._rows(), self._rows(batch))
+        finally:
+            batch.deleteLater()
+
     def test_a_row_above_the_first_fight_of_each_cycle(self):
         rows = self._rows()
         self.assertEqual([kind for kind, _ in rows], [
@@ -226,6 +239,87 @@ class TestCycleRows(unittest.TestCase):
         self.list.add_fight(_entry("Grovebound Bruiser", 0, run="1792579999000"))
         self.assertEqual(self._kinds(), ["header", "fight", "fight", "cycle", "fight"])
         self.assertEqual(self.list.item(3).text(), "Arc 1 · Cycle 1")
+
+    def test_a_row_closes_the_cycle_where_the_count_stops(self):
+        # The count is lost in cycle 3 and told again: the two fights
+        # between are not that cycle's, and are not left under its row
+        from PySide6.QtCore import Qt
+
+        from archive_run import NO_PLACE_TEXT
+        fights = [_entry("Dreadhorn Scrapper", 6), _entry("Silver Rose Knight", 7),
+                  _entry("Dreadhorn Scrapper"), _entry("Silver Rose Knight"),
+                  _entry("Grovebound Bruiser", 7)]
+        self.list.set_fights(fights)
+        self.assertEqual(self._kinds(), ["header", "cycle", "fight", "fight", "cycle", "fight",
+                                         "fight", "cycle", "fight"])
+        self.assertEqual(self._cycles(), ["Arc 1 · Cycle 3", NO_PLACE_TEXT, "Arc 1 · Cycle 3"])
+        self.assertEqual(NO_PLACE_TEXT, "Arc and cycle not known")
+        # A row as a cycle's is
+        self.assertFalse(self.list.item(4).flags() & Qt.ItemIsEnabled)
+        self.assertEqual(self.list.instance_of(4, fights[0]), (fights[0], None))
+        # The same rows fight by fight
+        self.list.clear()
+        for entry in fights:
+            self.list.add_fight(entry)
+        self._same_as_at_once(fights)
+
+    def test_a_fight_sent_again_with_a_place_gets_its_cycles_row(self):
+        # Listed with no place, then cut in two by the game, its second
+        # part with the place: the engine writes it on the entry listed
+        from archive_run import NO_PLACE_TEXT, place
+        first, late = _entry("Dreadhorn Scrapper", 6), _entry("Silver Rose Knight")
+        self.list.set_fights([first, late])
+        self.assertEqual(self._cycles(), ["Arc 1 · Cycle 3", NO_PLACE_TEXT])
+        self.list.select_entry(late)
+        late.archive = place(RUN, 9)
+        self.assertEqual(self.list.update_fight(late), 4)
+        self.assertEqual(self._kinds(), ["header", "cycle", "fight", "cycle", "fight"])
+        self.assertEqual(self._cycles(), ["Arc 1 · Cycle 3", "Arc 1 · Cycle 4"])
+        self.assertIs(self.list.current_entry(), late)
+        # Sent once more, in the cycle it is listed in now: the rows stay
+        row = self.list.item(3)
+        late.deaths = 1
+        self.list.update_fight(late)
+        self.assertIs(self.list.item(3), row)
+        # The next fights of its cycle stand under that row, and the next
+        # cycle has its own
+        more = [_entry("Grovebound Bruiser", 9), _entry("Dreadhorn Scrapper", 10),
+                _entry("Silver Rose Knight", 12)]
+        for entry in more:
+            self.list.add_fight(entry)
+        self.assertEqual(self._kinds(), ["header", "cycle", "fight", "cycle", "fight", "fight",
+                                         "fight", "cycle", "fight"])
+        self.assertEqual(self._cycles(), ["Arc 1 · Cycle 3", "Arc 1 · Cycle 4", "Arc 1 · Cycle 5"])
+        self._same_as_at_once([first, late, *more])
+
+    def test_a_fight_sent_again_without_its_place_loses_its_cycles_row(self):
+        from archive_run import NO_PLACE_TEXT
+        # The last fight, the first of its cycle, under the boss's run row
+        self.fights[4].archive = None
+        self.list.update_fight(self.fights[4])
+        self.assertEqual(self._kinds(), ["header", "cycle", "fight", "fight", "fight", "fight",
+                                         "run", "cycle", "fight"])
+        self.assertEqual(self._cycles(), ["Arc 1 · Cycle 3", NO_PLACE_TEXT])
+        self._same_as_at_once(self.fights)
+        # The next fight of that cycle gets the row the cycle has lost
+        self.fights.append(_entry("Silver Rose Knight", 9))
+        self.list.add_fight(self.fights[-1])
+        self.assertEqual(self._cycles(), ["Arc 1 · Cycle 3", NO_PLACE_TEXT, "Arc 1 · Cycle 4"])
+        self._same_as_at_once(self.fights)
+
+    def test_a_fight_sent_again_in_an_earlier_block_leaves_the_newest_alone(self):
+        from archive_run import place
+        elsewhere = _entry("Seeker", zone="Apocrypha", zone_id="1413", difficulty="NONE")
+        back = _entry("Silver Rose Knight", 12)
+        self.list.add_fight(elsewhere)
+        self.list.add_fight(back)
+        self.fights[4].archive = place(RUN, 8)
+        self.list.update_fight(self.fights[4])
+        # The first block has one cycle now; the last fight's row is as it was
+        self.assertEqual(self._cycles(), ["Arc 1 · Cycle 3", "Arc 1 · Cycle 5"])
+        self.list.add_fight(_entry("Dreadhorn Scrapper", 12))
+        self.assertEqual(self._cycles(), ["Arc 1 · Cycle 3", "Arc 1 · Cycle 5"])
+        self._same_as_at_once([*self.fights, elsewhere, back, _entry("Dreadhorn Scrapper", 12)])
 
     def test_a_new_run_starts_at_its_own_first_cycle(self):
         # Two runs in a row, the second begun in the cycle the first ended in
