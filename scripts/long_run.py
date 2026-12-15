@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run the app's own window for hours on a log that grows as the game's does,
-and say what it holds and how long it stalls (issue #390, part 2).
+and say what it holds and how long it stalls (issue #390, parts 2 and 3).
 
     python -X utf8 scripts/long_run.py --minutes 120 --rate 400 D:/esologs/splits/*.log
 
@@ -20,7 +20,18 @@ column is the private bytes gained for each, which a leak makes climb.
 
 What other programs do on the machine is in the first of the two: with 116
 threads waiting for a processor it read 7.5 s. The second is the window's own
-work, whatever else runs. The logs are only read. Windows only.
+work, whatever else runs.
+
+Then what the app costs beside the game (part 3): the processor seconds the
+whole process used a minute (the feeding thread's share is small: it copies
+bytes), the MB the app wrote that are not the fed log's (its split, its
+history), and the window's thread's own milliseconds for each fight listed
+in the minute, which should stay flat as the list grows. At --rate 60 the
+first is what a trial night costs the machine the game runs on.
+
+The feeding stops at --minutes even when the window's thread is behind; the
+window then catches up before the run ends. The logs are only read. Windows
+only.
 """
 import argparse
 import ctypes
@@ -42,6 +53,10 @@ class _Memory(ctypes.Structure):
                 *((name, ctypes.c_size_t) for name in ("peak", "working", "a", "b", "c", "d", "pagefile", "e", "private"))]
 
 
+class _Io(ctypes.Structure):
+    _fields_ = [(name, ctypes.c_ulonglong) for name in ("reads", "writes", "others", "read", "written", "other")]
+
+
 def measure() -> dict:
     """The process's figures as Windows counts them."""
     from ctypes import wintypes
@@ -49,13 +64,15 @@ def measure() -> dict:
     kernel32.GetCurrentProcess.restype = wintypes.HANDLE
     psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(_Memory), wintypes.DWORD]
     kernel32.GetProcessHandleCount.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    kernel32.GetProcessIoCounters.argtypes = [wintypes.HANDLE, ctypes.POINTER(_Io)]
     process = kernel32.GetCurrentProcess()
-    memory, handles = _Memory(), wintypes.DWORD()
+    memory, handles, io = _Memory(), wintypes.DWORD(), _Io()
     memory.cb = ctypes.sizeof(memory)
     psapi.GetProcessMemoryInfo(process, ctypes.byref(memory), memory.cb)
     kernel32.GetProcessHandleCount(process, ctypes.byref(handles))
+    kernel32.GetProcessIoCounters(process, ctypes.byref(io))
     return {"working": memory.working / 1e6, "private": memory.private / 1e6, "handles": handles.value,
-            "threads": threading.active_count()}
+            "threads": threading.active_count(), "cpu": time.process_time(), "written": io.written / 1e6}
 
 
 def moved_on(line: bytes, turn: int) -> bytes:
@@ -109,7 +126,7 @@ def main(argv: list[str] | None = None) -> int:
     from app_config import AppConfig
     from gui.main_window import MainWindow
 
-    app = QApplication([])
+    app = QApplication.instance() or QApplication([])
     samples: list[dict] = []
     late = [0.0, time.perf_counter(), 0.0, time.thread_time()]
     with tempfile.TemporaryDirectory(prefix="long-", ignore_cleanup_errors=True) as scratch:
@@ -132,18 +149,27 @@ def main(argv: list[str] | None = None) -> int:
             late[2] = max(late[2], used - late[3])
             late[3] = used
 
-        print("  min     MB fed  fights  working MB  private MB  handles  threads  longest stall ms  longest work ms  KB a fight", flush=True)
+        print("  min     MB fed  fights  working MB  private MB  handles  threads  longest stall ms  longest work ms  KB a fight"
+              "  cpu s a min  MB written  UI ms a fight", flush=True)
         began = time.monotonic()
+        first = measure() | {"fights": 0, "fed": 0.0, "at": 0.0, "ui": time.thread_time()}
 
         def sample() -> None:
             found = measure() | {"fights": len(window._fights), "fed": written[0] / 1e6, "stall": late[0] * 1000, "work": late[2] * 1000,
-                                 "at": (time.monotonic() - began) / 60}
+                                 "at": (time.monotonic() - began) / 60, "ui": time.thread_time()}
             late[0] = late[2] = 0.0
             samples.append(found)
+            last = samples[-2] if len(samples) > 1 else first
             gained = found["fights"] - samples[0]["fights"]
             each = (found["private"] - samples[0]["private"]) * 1000 / gained if gained else 0
+            minutes = found["at"] - last["at"]
+            cpu = (found["cpu"] - last["cpu"]) / minutes if minutes else 0
+            wrote = found["written"] - first["written"] - found["fed"]  # not the log being fed
+            listed = found["fights"] - last["fights"]
+            ui = (found["ui"] - last["ui"]) * 1000 / listed if listed else 0
             print(f"{found['at']:5.0f} {found['fed']:10,.0f} {found['fights']:7,} {found['working']:11,.0f} {found['private']:11,.0f} "
-                  f"{found['handles']:8,} {found['threads']:8} {found['stall']:17,.0f} {found['work']:16,.0f} {each:11,.0f}", flush=True)
+                  f"{found['handles']:8,} {found['threads']:8} {found['stall']:17,.0f} {found['work']:16,.0f} {each:11,.0f}"
+                  f" {cpu:12,.1f} {wrote:11,.0f} {ui:14,.0f}", flush=True)
 
         beats, sampling, end = QTimer(), QTimer(), QTimer()
         beats.timeout.connect(beat)
@@ -154,8 +180,16 @@ def main(argv: list[str] | None = None) -> int:
         end.timeout.connect(app.quit)
         end.start(int(args.minutes * 60_000))
         feeder.start()
+        # The feeding ends on time even when the window's thread is behind
+        stop = threading.Timer(args.minutes * 60, done.set)
+        stop.daemon = True
+        stop.start()
         late[:] = [0.0, time.perf_counter(), 0.0, time.thread_time()]  # not the window's making
         app.exec()
+        stop.cancel()
+        behind = (time.monotonic() - began) / 60 - args.minutes
+        if behind > 1:
+            print(f"ended {behind:.0f} min late: the window's thread was behind the log", flush=True)
         done.set()
         feeder.join(10)
         closed = time.perf_counter()
