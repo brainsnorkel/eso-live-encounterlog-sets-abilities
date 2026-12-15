@@ -2211,7 +2211,7 @@ finding's set link, so all three show the same hover (issue #79).
 
 ### FightView._show_key_tip
 
-*[src/gui/fight_view.py:451](../src/gui/fight_view.py#L451)*
+*[src/gui/fight_view.py:502](../src/gui/fight_view.py#L502)*
 
 Design: Hover text from the keyboard. A link's hover text was the
 mouse's alone: Qt reports a hovered link (highlighted) and nothing
@@ -4301,7 +4301,7 @@ it has to have been hit.
 
 ### AppConfig.reload
 
-*[src/app_config.py:158](../src/app_config.py#L158)*
+*[src/app_config.py:161](../src/app_config.py#L161)*
 
 Read the file over DEFAULTS. A rules text saved before the uptime
 line's group buffs and taunt became rules (tracking.version absent,
@@ -5495,7 +5495,7 @@ draws as no picture.
 
 ### FightView._icons_step
 
-*[src/gui/fight_view.py:1043](../src/gui/fight_view.py#L1043)*
+*[src/gui/fight_view.py:1094](../src/gui/fight_view.py#L1094)*
 
 Design: Players' icons move on a page. As the taunt marks do
 (_pulse_step): each moving icon whose frame is not the one last
@@ -6843,7 +6843,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1874](../src/gui/main_window.py#L1874)*
+*[src/gui/main_window.py:1891](../src/gui/main_window.py#L1891)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -6865,6 +6865,92 @@ and its scroll kept, gui.events_tab); the other tabs are marked, and
 drawn when they are next shown, the search going on where it was on
 a page drawn while hidden (_on_fight_tab_changed, gui.fight_tabs,
 issue #196).
+
+### src/gui/summary_render.py
+
+*[src/gui/summary_render.py:1](../src/gui/summary_render.py#L1)*
+
+Design: The summary under a solo or duo fight (issue #453). With one or two
+players the Fight page ends after a row or two and the rest of the pane was
+empty, while the questions a small fight leaves are on other pages: what
+killed me, or, when nothing did, what did my damage, what hit me and what
+kept me up? So under the page's last line a fight with one or two players
+answers them for one player:
+
+- A player who died: what killed them and the last hits before it, the
+  death recap cut short.
+- Anyone else: three lists side by side over the whole fight, the damage
+  done, the damage taken and the healing and shields done, the largest
+  abilities of each.
+
+Which fights. Any with one or two player rows, wherever it was: a list of
+zones would need upkeep, and an overland boss leaves the same empty space
+(the maintainer's decision, 2026-12-15). A companion is no player here, and
+its own row has its damage. The summary goes with Detail view, so there is
+no setting for it, and a page with three or more players is not touched.
+
+Over 186 of the maintainer's split logs (2026-12-15), 2,814 solo and duo
+fights in the Infinite Archive, solo arenas and solo dungeons, 465 of them
+with a boss:
+
+- 6% of the solo boss fights in the Archive had a death, 11% of the duo's,
+  25% in solo arenas and 44% in solo dungeons, so the lists are the usual
+  case and not the recap.
+- The five largest abilities carried 75 to 79% of a player's damage done
+  (55% in solo dungeons) and nearly all of their damage taken (88%), so a
+  list is five lines at most and the rest one line with its share.
+- Shields absorbed between a third and nine tenths as much as was healed,
+  so they are in one list with the heals, each marked, and the heading
+  keeps the two amounts apart, as the Healing tab does. A line's share is
+  of both together: what this player did to keep anyone up.
+
+The figures are the ones the full pages show, so the lists agree with
+them: Damage done's total over all targets, Damage taken's by ability with
+who used it, Healing done's, and the Healing tab's absorbed for the player.
+Healing and shields are by who cast them. The entry keeps which shield
+absorbed a hit by its caster and not by who was hit, so a 'received' list
+would need the engine; for a solo player it is nearly the same list.
+
+One player at a time (the maintainer's decision): a duo's lists under each
+other fitted none of 101 fights at the window's default size. The names
+are links above the summary. It starts on the one who died, when one did,
+else on the logging player, and keeps the player chosen from fight to
+fight until the group is another (picked_player).
+
+The length. The summary is there to use empty space, not to make a page
+scroll that did not. So it comes in several lengths, the fullest first
+(summary_pages), and the pane shows the first that fits
+(FightView.set_html_to_fit): five to three lines a list, then three to one
+without who hit the player, and last the totals alone on one line; after a
+death eight to two lines of the recap, with the lists under it when there
+is room, and last its heading alone. The shortest is shown when none fits.
+
+Over 267 solo and duo fights of four real logs, in the real window, no page
+got a scroll bar from it at 100% text in windows of 1080x720 (the default),
+1357x907, 900x720 and 1080x650, nor at 110% in the default one. At 125%
+there 95 duo pages did, by 5 to 53 pixels: the two rows leave less than the
+names and the totals need. At 150% 6 did, and 1 at 1357x907. They are kept
+there: a summary that went away with a larger text would look like a fault
+(the maintainer's decision, 2026-12-15).
+
+With larger text a third of the pane's width left names one word a line, so
+under SIDE_BY_SIDE_CHARS the lists are under each other.
+
+The short recap. Its last lines alone were not enough: in one real death
+seven of the last eight were heals, most of them of 200 health, and two
+hits before them were cut. So heals in a row with no hit between them are
+one line with their sum and the health after the last; a hit is always a
+line of its own. The lines left out are counted, the heading links to the
+whole recap, and the line under the table sums the whole window, never the
+lines shown. The player's own casts are on the whole recap alone.
+
+The page's links are of a kind of their own (SUMMARY_HREF) and in the link
+colour: the rows above lead to some of the same pages, and the hover cue
+underlines the first link of an address on the page
+(FightView._show_hover_cue), which would have been the row's.
+
+Copy fight does not include the summary: it fills a space on the screen,
+and a pasted fight has the rows and the first death already.
 
 ### src/gui/fight_deaths_render.py
 
@@ -7738,7 +7824,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1470](../src/gui/main_window.py#L1470)*
+*[src/gui/main_window.py:1487](../src/gui/main_window.py#L1487)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -7797,13 +7883,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3607](../src/gui/main_window.py#L3607)*
+*[src/gui/main_window.py:3690](../src/gui/main_window.py#L3690)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1280](../src/gui/main_window.py#L1280)*
+*[src/gui/main_window.py:1297](../src/gui/main_window.py#L1297)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -7849,13 +7935,13 @@ lacks.
 
 ### Steps after the page is laid out
 
-*[src/gui/fight_view.py:216](../src/gui/fight_view.py#L216)*
+*[src/gui/fight_view.py:223](../src/gui/fight_view.py#L223)*
 
 restore_scroll and open_at_anchor put the page where it should be now, and again in a step on the next pass of the event loop. Qt lays a page out in parts, the first in setHtml and the rest on its timer ticks after that step, and until it is done the bar's range is an estimate from the part laid out, short of the page's or past it. A scroll put back stops at the estimate, so a build window redrawn at or near its end landed up to 92 px short of where it was (97 of 940 redraws of real build pages, issue #196). So the place is held for HOLD_MS: each change of the bar's range puts the page there again, until it gets there, and the reader moving the page, with the wheel, a key, the bar, Tab or the in-fight search, ends the hold at once, so the page is never taken back from under them (release_place). The step runs on a single-shot timer the view owns, connected to the view's own method: deleted with the view, the timer never fires at a dead one, and the connection keeps nothing alive. The forms used before, QTimer.singleShot(0, ...) with a bound method (restore_scroll) or with a lambda holding the window (the build window's anchor scroll), raised "Internal C++ object already deleted" when the view was deleted first, and kept the view's Python wrapper, and the lambda the window's too, alive until then; QTimer.singleShot(0, view, method) does not raise but keeps the method, and so the wrapper, alive (all probed on PySide6 6.12.0). A new page drops the step and the hold of the one it replaces. A redraw of the page while the step is to run or the place is held, a second fight update in the same pass say, puts the page where they were to put it, not where its bar is meanwhile (keeping_place).
 
 ### FightView.keeping_place
 
-*[src/gui/fight_view.py:524](../src/gui/fight_view.py#L524)*
+*[src/gui/fight_view.py:575](../src/gui/fight_view.py#L575)*
 
 Redraw the page the reader is looking at inside the with block,
 and put it back where it was: at the bar's position, or, while the
@@ -8173,8 +8259,8 @@ other units each one toggle away in Show, no casts yet; #232 added
 playback (below).
 
 Trails and the view (#246, #241). The trail's length (Off, 10 s, 30 s,
-the whole fight so far) and whose (the selected unit, every player) are a
-part of Show, what the canvas draws, each item naming the trail (a menu
+the whole fight so far) and whose (the selected unit, every player, or one
+side alone: #465) are a part of Show, what the canvas draws, each item naming the trail (a menu
 section's heading is not drawn in Windows' styles): a Trail button of its
 own and the view's three buttons took 464 px the controls' row does not have at 200%
 text (it was within 150 px of a 1280 px screen there, in the tests' wide
@@ -8193,7 +8279,8 @@ says why there is none when no unit is selected.
 
 Ticks (#302, positions_ticks has the rules). The first cell of a row is a
 checkbox: a ticked unit has its trail in a colour of its own, at Show's
-length, and its name beside its mark, whoever is selected, held still or
+length (unless Show draws the other side's trails alone, #465), and its
+name beside its mark, whoever is selected, held still or
 played. The checkbox is in the number's cell, before the unit's picture,
 and no column of its own: the table has no width to give at 200% text.
 Ticked, the picture in that cell takes the trail's colour, so the table is
@@ -8248,6 +8335,12 @@ the fight, when its states come to that map, and gives it the canvas's view
 at every frame. Show's Map turns it off and on; unlike Show's other
 choices it is saved, by the main window (outline_changed), since a reader
 who wants none wants none the next day either.
+
+The players' icons' size (#465) is Show's other saved choice
+(icon_size_changed), for the same reason: how well a reader sees them is the
+same the next day. It is the picture's alone. It is a menu of its own within
+Show, which is long enough, and is off while no icon is shown: with no
+LibCustomIcons, with Settings' icons off or in high contrast.
 
 What it draws comes from two places. The fight entry gives the numbers,
 the roles and the deaths: a player's number is the place of their row in
@@ -8477,7 +8570,8 @@ they keep off the marks and the notes.
 
 Ticked units (#302, positions_ticks). The window hands the canvas the
 units the reader follows, each with a colour and a stroke (set_followed).
-Such a unit has its trail whoever is selected, in its colour, over Every
+Such a unit has its trail whoever is selected (unless Show draws the other
+side's trails alone, #465), in its colour, over Every
 player's grey and under the selected unit's; its name beside its mark, as
 the selected unit has, with a bar of the trail's colour down the label's
 left edge (the name stays in the ink: six of the eight hues are under
@@ -8518,7 +8612,18 @@ it. The mark itself is untouched, since its number is the key to the table.
 The icon is under everything but the grid and nothing keeps off it, so no
 label or badge moves for it, and a click finds it after every mark. At 20 px
 instead of 16 the faces competed with the marks, and one lying between two
-players read as the wrong one's more easily. A piled player's badge has none:
+players read as the wrong one's more easily. So 16 is the size until the
+reader picks a bigger one in Show (ICON_SIZES, #465), which grows the icon
+alone, away from its mark and kept whole at the canvas's sides. Nine in ten of
+the addon's pictures are 32 px square, so past twice the size at 100% text
+they are drawn larger than they are and look soft. A big icon that moves is
+therefore kept at ICON_KEPT_PX and stretched as it is painted: a frame at 3
+times the size, 200% text and a pixel ratio of 2 is 147 KB, and twelve icons'
+frames did not fit player_icons' cache and were drawn anew all the time (four
+random twelves of the addon's moving icons, the icons' share of a frame: 99th
+percentile 129 to 193 ms, and 1.2 to 5.1 ms kept small). At 3
+times the size an icon is nine times the area, so a press on one is a drag's
+until it is let go, and only then a click on its player. A piled player's badge has none:
 a second row made it half as tall again. Icons move only while the fight
 plays, on the frames that play it.
 
@@ -8600,7 +8705,13 @@ picture: twelve tangle on a short fight and make a hairball over a whole
 one. So the trail is the selected unit's by default, last 10 s, on when
 the window opens (a Deaths link selects the player who died, and the line
 answers where they came from); Every player adds a thinner one for each
-numbered player. Over 121 boss fights of nine trials a 10 s trail left the
+numbered player. One side alone (#465): Friendly trails only is Every
+player's with no enemy's, Enemy trails only every boss's and add's on the
+picture with no friend's. Only is meant: a unit of the other side has no
+trail though it is selected or ticked, and keeps its name and its tick's
+colour. A boss's trail is as wide as the selected unit's and an add's as thin
+as Every player's, both in the muted ink, so a pull's adds do not hide the
+boss's way. Over 121 boss fights of nine trials a 10 s trail left the
 marker's footprint (radius, ring and selection gap at the fitted scale) in
 about 85% of player-seconds, 60 to 99% by fight, and a 30 s one in about
 95%; 5 s drew next to nothing at four of five moments tried, so the
@@ -8667,7 +8778,11 @@ player's whole fight; at 200% text and device pixel ratio 2, 6.8 (11.4),
 Aegis) there 5.2 (8.2), 5.6 (9.5), 10.1 (23.2) and 16.0 (37.7). So the
 default costs under a millisecond, and only every player's whole fight at
 200% on a ratio-2 screen passes playback's FRAME_MS of 33 in its slowest
-frames, where a frame late only skips (positions_window). A FollowView is
+frames, where a frame late only skips (positions_window). One side alone
+(#465), on a 498 s Lord Falgravn pull with up to 15 adds drawn, at 200% text
+and ratio 2 on a busy machine: every enemy's 10 s 12.0 (18.3) and whole fight
+13.5 (20.7), every player's 13.7 (18.0) and 33.1 (65.1), and Friendly trails
+only as every player's. A FollowView is
 built in 12 to 32 ms when a fight's states come.
 
 The view that follows (#241). Over the same 121 fights the box fitted to
@@ -8918,7 +9033,7 @@ log, and that the rectangle marks the fight. It takes no focus and no click.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2834](../src/gui/main_window.py#L2834)*
+*[src/gui/main_window.py:2898](../src/gui/main_window.py#L2898)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -9823,7 +9938,7 @@ fight view steps through to make a taunt mark pulse (issue #12).
 
 ### FightView._pulse_step
 
-*[src/gui/fight_view.py:949](../src/gui/fight_view.py#L949)*
+*[src/gui/fight_view.py:1000](../src/gui/fight_view.py#L1000)*
 
 Design: Taunt marks pulse. A QTextBrowser page cannot animate, but
 the document asks for an image's resource each time it paints, and
@@ -10067,7 +10182,7 @@ a strip left behind.
 
 ### FightView._show_hover_cue
 
-*[src/gui/fight_view.py:791](../src/gui/fight_view.py#L791)*
+*[src/gui/fight_view.py:842](../src/gui/fight_view.py#L842)*
 
 Design: the hover cue. Underline the hovered player name or dps
 figure in the link color; any other target, or none, clears the cue.

@@ -78,7 +78,8 @@ they keep off the marks and the notes.
 
 Ticked units (#302, positions_ticks). The window hands the canvas the
 units the reader follows, each with a colour and a stroke (set_followed).
-Such a unit has its trail whoever is selected, in its colour, over Every
+Such a unit has its trail whoever is selected (unless Show draws the other
+side's trails alone, #465), in its colour, over Every
 player's grey and under the selected unit's; its name beside its mark, as
 the selected unit has, with a bar of the trail's colour down the label's
 left edge (the name stays in the ink: six of the eight hues are under
@@ -119,7 +120,18 @@ it. The mark itself is untouched, since its number is the key to the table.
 The icon is under everything but the grid and nothing keeps off it, so no
 label or badge moves for it, and a click finds it after every mark. At 20 px
 instead of 16 the faces competed with the marks, and one lying between two
-players read as the wrong one's more easily. A piled player's badge has none:
+players read as the wrong one's more easily. So 16 is the size until the
+reader picks a bigger one in Show (ICON_SIZES, #465), which grows the icon
+alone, away from its mark and kept whole at the canvas's sides. Nine in ten of
+the addon's pictures are 32 px square, so past twice the size at 100% text
+they are drawn larger than they are and look soft. A big icon that moves is
+therefore kept at ICON_KEPT_PX and stretched as it is painted: a frame at 3
+times the size, 200% text and a pixel ratio of 2 is 147 KB, and twelve icons'
+frames did not fit player_icons' cache and were drawn anew all the time (four
+random twelves of the addon's moving icons, the icons' share of a frame: 99th
+percentile 129 to 193 ms, and 1.2 to 5.1 ms kept small). At 3
+times the size an icon is nine times the area, so a press on one is a drag's
+until it is let go, and only then a click on its player. A piled player's badge has none:
 a second row made it half as tall again. Icons move only while the fight
 plays, on the frames that play it.
 
@@ -232,6 +244,10 @@ MARK_PET = "pet"              # a player's pet: a small hollow dot
 MARK_COMPANION = "companion"  # a small 'C'
 MARK_OTHER = "other"          # a unit neither hostile nor a player's: a grey '+'
 MARK_UNKNOWN = "unknown"      # a unit the log never announced: a grey '+'
+# The two sides, of which Show can draw the trails alone (#465); a unit the log
+# never announced, or one neither hostile nor a player's, is of neither
+FRIENDLY_MARKS = frozenset((MARK_PLAYER, MARK_LOOSE, MARK_PET, MARK_COMPANION))
+ENEMY_MARKS = frozenset((MARK_BOSS, MARK_ADD))
 # The marks the Show menu turns on and off, and which start on
 SHOWN_BY_DEFAULT = {MARK_ADD: True, MARK_PET: False, MARK_COMPANION: False,
                     MARK_UNKNOWN: False, MARK_OTHER: False}
@@ -276,6 +292,8 @@ NOSE_HALF_PX = 3.2
 SELECT_GAP_PX = 9      # the selection ring's radius past the body
 ICON_GAP_PX = 11       # the player's icon's nearest edge past the body: clear of that ring
 ICON_RADII = 2         # its side, in the body's radii: as wide as the body
+ICON_KEPT_PX = 64      # a moving icon's frames are kept no wider, in the screen's own pixels
+ICON_SIZES = (100, 150, 200, 300)   # Show's sizes of it (#465), % of that; the first the default
 NUMBER_SCALE = 0.78    # the number's size against the application font
 BOSS_SCALE = 1.55      # a boss's hexagon against a player's body
 ADD_SCALE = 0.52
@@ -1091,6 +1109,7 @@ class PositionsCanvas(QWidget):
         self._zoom = 1.0
         self._shift = (0.0, 0.0)   # the view's centre less the box's, map units
         self._press = None         # (where pressed, where last moved) on no mark: a drag may follow
+        self._icon_pressed = None  # the key of the unit whose icon was pressed, selected if none does
         self._dragged = False
         self._trails = None        # positions_trails.TrailSet
         self._trail = (trails.TRAIL_OFF, trails.WHOSE_SELECTED, 0)  # (length, whose, fight start)
@@ -1100,6 +1119,7 @@ class PositionsCanvas(QWidget):
         self._shade = None
         self._walls = None         # positions_walls.Walls of the moment's map (#418)
         self._moving = False       # whether the players' icons move: while the fight plays
+        self._icon_size = ICON_SIZES[0]   # the players' icons', one of ICON_SIZES
         self._overlay = None       # the view's buttons, in the bottom right corner
         self.setFocusPolicy(Qt.NoFocus)
         # Every paint fills the whole canvas first, so the window, the
@@ -1124,6 +1144,12 @@ class PositionsCanvas(QWidget):
         frames paint them (see the module)."""
         self._moving = bool(on)
 
+    def set_icon_size(self, size: int) -> None:
+        """The players' icons' size on the picture, one of ICON_SIZES."""
+        if size != self._icon_size:
+            self._icon_size = size
+            self.update()
+
     def set_message(self, text: str) -> None:
         """Words in place of the moment ('Reading the fight's lines…')."""
         self._scene = None
@@ -1133,7 +1159,7 @@ class PositionsCanvas(QWidget):
     def set_trails(self, trail_set, length: int, whose: str, fight_start: int) -> None:
         """The trails to draw (positions_trails): *trail_set* of the fight
         read (None for none), *length* one of TRAIL_LENGTHS, *whose*
-        WHOSE_SELECTED or WHOSE_EVERY, *fight_start* where a whole-fight
+        one of its WHOSE_ values, *fight_start* where a whole-fight
         trail starts (ms since BEGIN_LOG). Drawn at the next paint."""
         if trail_set is not self._trails:
             self._keys = ({} if trail_set is None else
@@ -1145,7 +1171,8 @@ class PositionsCanvas(QWidget):
     def set_followed(self, followed: dict) -> None:
         """The ticked units (#302): selection key -> how each is drawn (a
         colour and whether its trail is the double stroke, as
-        positions_ticks.Follow). Each has its trail, its name beside its
+        positions_ticks.Follow). Each has its trail, where Show draws its
+        side's (trail_units), its name beside its
         mark and a mark of its own (see the module)."""
         followed = dict(followed or {})
         if followed != self._followed:
@@ -1465,23 +1492,35 @@ class PositionsCanvas(QWidget):
     def trail_units(self) -> list:
         """The drawn units with a trail at the moment, in drawing order:
         every numbered player under Every player, then the ticked units
-        (#302), then the selected one, on top; [] with trails off or none
+        (#302), then the selected one, on top; with one side alone (#465)
+        every numbered player or every enemy, and of the ticked and the
+        selected only those of that side; [] with trails off or none
         set."""
         scene = self._scene
         length, whose, _start = self._trail
         if scene is None or self._trails is None or length == trails.TRAIL_OFF:
             return []
+        side = {trails.WHOSE_FRIENDLY: FRIENDLY_MARKS, trails.WHOSE_ENEMIES: ENEMY_MARKS}.get(whose)
+        every = {trails.WHOSE_EVERY: (MARK_PLAYER,), trails.WHOSE_FRIENDLY: (MARK_PLAYER,),
+                 trails.WHOSE_ENEMIES: ENEMY_MARKS}.get(whose, ())
         out, ticked, chosen = [], [], None
         for unit in scene.units:
-            if unit.where != DRAWN or unit.state is None:
+            if unit.where != DRAWN or unit.state is None or (side is not None and unit.mark not in side):
                 continue
             if unit.key == scene.selected:
                 chosen = unit
             elif unit.key in self._followed:
                 ticked.append(unit)
-            elif whose == trails.WHOSE_EVERY and unit.mark == MARK_PLAYER:
+            elif unit.mark in every:
                 out.append(unit)
         return out + ticked + ([chosen] if chosen is not None else [])
+
+    def trail_widest(self, unit) -> float:
+        """The width of *unit*'s trail at its mark, at 100% text: thin for
+        one of many (Every player's, an enemy side's adds)."""
+        alone = (unit.mark == MARK_BOSS or unit.key in self._followed
+                 or (self._scene is not None and unit.key == self._scene.selected))
+        return TRAIL_WIDEST_PX if alone else TRAIL_EVERY_WIDEST_PX
 
     def trail_strokes(self) -> list:
         """(unit, positions_trails.Stroke) for each of trail_units with a
@@ -1545,8 +1584,8 @@ class PositionsCanvas(QWidget):
 
     def _paint_trails(self, painter, colours) -> None:
         """The trails (positions_trails): opaque, tapered, clipped to where
-        the marks may stand, Every player's in the muted ink, a ticked
-        unit's in its colour (#302), the selected unit's in ink unless it
+        the marks may stand, Every player's and the enemies' in the muted
+        ink, a ticked unit's in its colour (#302), the selected unit's in ink unless it
         is ticked, on top. A double stroke is the trail drawn again down
         its middle in the canvas's colour, where it is a solid line; a
         gap's dashes and its oldest, thinnest band stay one line (see
@@ -1584,7 +1623,7 @@ class PositionsCanvas(QWidget):
             follow = self._followed.get(unit.key)
             colour = follow.colour if follow is not None else colours["ink" if mine else "muted"]
             double = follow is not None and follow.double
-            widest = (TRAIL_WIDEST_PX if mine or follow is not None else TRAIL_EVERY_WIDEST_PX) * k
+            widest = self.trail_widest(unit) * k
             drawn, lines = [], []
             for (style, band), path in sorted(stroke.paths.items(), key=lambda kv: kv[0][1]):
                 width = trails.width_of(band, widest, TRAIL_THINNEST_PX * k)
@@ -1614,9 +1653,14 @@ class PositionsCanvas(QWidget):
         painter.restore()
 
     def unit_at(self, pos) -> Placed | None:
-        """The drawn unit a click at *pos* finds, as it is drawn: the
-        selected unit (on top of all), a member of a pile (at its place in
-        the badge), else the topmost unit whose mark holds the point."""
+        """The drawn unit a click at *pos* finds (_found_at)."""
+        return self._found_at(pos)[0]
+
+    def _found_at(self, pos) -> tuple[Placed | None, bool]:
+        """(the drawn unit a click at *pos* finds, whether by its icon
+        alone), as it is drawn: the selected unit (on top of all), a member
+        of a pile (at its place in the badge), the topmost unit whose mark
+        holds the point, else the player whose icon does."""
         point = QPointF(pos)
         singles, piles = self.layout()
         selected = self._scene.selected if self._scene is not None else None
@@ -1625,21 +1669,21 @@ class PositionsCanvas(QWidget):
             return math.hypot(at.x() - point.x(), at.y() - point.y()) <= item.hit
         for item in singles:
             if item.unit.key == selected and hits(item, item.point):
-                return item
+                return item, False
         for pile in reversed(piles):
             for member, cell in zip(pile.members, pile.cells):
                 if hits(member, cell):
-                    return member._replace(point=cell)
+                    return member._replace(point=cell), False
             if pile.rect.contains(point):
-                return None
+                return None, False
         for item in reversed(singles):
             if hits(item, item.point):
-                return item
+                return item, False
         # A player's icon is theirs too, where no mark is
         for item, _face, box in reversed(self.icon_boxes(singles)):
             if box.contains(point):
-                return item
-        return None
+                return item, True
+        return None, False
 
     def icon_boxes(self, singles=None) -> list:
         """(Placed, player_icons.Face, its square) for each numbered player
@@ -1647,25 +1691,34 @@ class PositionsCanvas(QWidget):
         if singles is None:
             singles = self.layout()[0]
         r = self.radius()
-        side, gap = ICON_RADII * r, r + scaled_px(ICON_GAP_PX)
+        side, gap = round(ICON_RADII * r * self._icon_size / 100), r + scaled_px(ICON_GAP_PX)
         out = []
         for item in singles:
             if item.unit.mark != MARK_PLAYER:
                 continue
-            face = player_icons.face(item.unit.name, self._names, round(side), self.dark(),
+            face = player_icons.face(item.unit.name, self._names, side, self.dark(),
                                      muted=item.unit.look in (DEAD, LOST))
             if face is None:
                 continue
-            x, y = item.point.x() - side / 2, item.point.y() - gap - side
+            # A mark's margin is less than half a big icon
+            x = max(0.0, min(item.point.x() - side / 2, self.width() - side))
+            y = item.point.y() - gap - side
             if y < 0:
                 y = item.point.y() + gap
             out.append((item, face, QRectF(round(x), round(y), side, side)))
         return out
 
     def _paint_icons(self, painter, singles) -> None:
+        ratio = self.devicePixelRatioF()
+        kept = max(1, round(ICON_KEPT_PX / ratio))
+        painter.save()
+        painter.setRenderHint(QPainter.SmoothPixmapTransform)
         for _item, face, box in self.icon_boxes(singles):
-            painter.drawImage(box.topLeft(), player_icons.image(
-                face if self._moving else face._replace(moves=False), self.devicePixelRatioF()))
+            if face.icon.moves and face.side > kept:   # paused too: it must not change its look
+                face = face._replace(side=kept)
+            painter.drawImage(box, player_icons.image(
+                face if self._moving else face._replace(moves=False), ratio))
+        painter.restore()
 
     def point_of(self, key: str) -> QPointF | None:
         """Where the unit *key* is drawn (in its pile's badge when piled),
@@ -1684,13 +1737,15 @@ class PositionsCanvas(QWidget):
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.LeftButton:
-            item = self.unit_at(event.position())
-            if item is not None:
+            item, by_icon = self._found_at(event.position())
+            if item is not None and not by_icon:
                 self.unit_clicked.emit(item.unit.key)
                 event.accept()
                 return
             if self.transform() is not None:
-                # On no mark: a drag that may follow pans the view
+                # On no mark: a drag that may follow pans the view; with
+                # none, an icon pressed selects its player at the release
+                self._icon_pressed = item.unit.key if item is not None else None
                 self._press = (QPointF(event.position()), QPointF(event.position()))
                 self._dragged = False
                 event.accept()
@@ -1718,20 +1773,25 @@ class PositionsCanvas(QWidget):
 
     def mouseReleaseEvent(self, event) -> None:
         if event.button() == Qt.LeftButton and (self._press is not None or self._dragged):
-            self._press = None
+            clicked = self._icon_pressed if self._press is not None and not self._dragged else None
+            self._press = self._icon_pressed = None
             if self._dragged:
                 self._dragged = False
                 self.unsetCursor()
             event.accept()
+            if clicked is not None:
+                self.unit_clicked.emit(clicked)
             return
         super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event) -> None:
         """A double-click on no mark fits the view again."""
-        if event.button() == Qt.LeftButton and self.unit_at(event.position()) is None:
-            self.reset_view()
-            event.accept()
-            return
+        if event.button() == Qt.LeftButton:
+            item, by_icon = self._found_at(event.position())
+            if item is None or by_icon:
+                self.reset_view()
+                event.accept()
+                return
         super().mouseDoubleClickEvent(event)
 
     def wheelEvent(self, event) -> None:
