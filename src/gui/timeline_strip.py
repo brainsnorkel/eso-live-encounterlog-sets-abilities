@@ -218,8 +218,9 @@ def players_in_fight(roster) -> "set | None":
 
     Two units of one name are one person, back on another character; but
     while the log's unnamed players are not lettered they are all ANON, and
-    their number is not known: None then, as for a roster saved before the
-    mark or with no one in the group, and the strip hatches as it did.
+    their number is not known: None then, as when a stranger is ANON beside
+    one unnamed member, for a roster saved before the mark or with no one in
+    the group, and the strip hatches as it did.
 
     Measured over the replay check's quick set (54 logs, 787 fights, of
     which 166 solo, 234 duo and 386 of four or more; the group was known in
@@ -230,6 +231,10 @@ def players_in_fight(roster) -> "set | None":
     roster = list(roster or ())
     named = [str(p.get("name")) for p in roster if p.get("group") and p.get("name")]
     if not named or named.count(ANON) > 1:
+        return None
+    # One unnamed member beside an unnamed stranger: the strip's intervals
+    # name both ANON, so a buff on the stranger would count as on the member
+    if ANON in named and any(str(p.get("name")) == ANON and not p.get("group") for p in roster):
         return None
     return set(named)
 
@@ -795,10 +800,10 @@ class TimelineStrip(QWidget):
                         f"the faded time does not count")
         if info.get("sparse") and self._players is not None:
             reached, of = info["reached"], len(self._players)
-            head.append("<i>Hatched: reached "
-                        + (f"only {reached} of the {of} players in the fight" if reached and of > 1
-                           else f"none of the {of} players in the fight" if of > 1
-                           else "not the one player in the fight") + "</i>")
+            said = (f"reached only {reached} of the {of} players in the fight" if reached and of > 1
+                    else f"reached none of the {of} players in the fight" if of > 1
+                    else "did not reach the one player in the fight")
+            head.append(f"<i>Hatched: {said}</i>")
         elif info.get("sparse"):
             receivers = len(summary["targets"])
             head.append(f"<i>Hatched: reached only {receivers} "

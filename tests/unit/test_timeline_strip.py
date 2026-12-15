@@ -200,7 +200,7 @@ class TestTimelineStrip(unittest.TestCase):
         on(duo, "unit 77")
         self.assertIn("Hatched: reached none of the 2 players in the fight", self.strip.summary_html("X"))
         on(solo, "unit 77")
-        self.assertIn("Hatched: reached not the one player in the fight", self.strip.summary_html("X"))
+        self.assertIn("Hatched: did not reach the one player in the fight", self.strip.summary_html("X"))
 
     def test_players_in_fight_is_the_group_of_the_roster(self):
         """The roster's players marked 'group' (the engine's group_there),
@@ -217,9 +217,11 @@ class TestTimelineStrip(unittest.TestCase):
         anon = {"name": "anon", "group": True}
         self.assertEqual(players_in_fight(roster + [anon]), {"@a", "@b", "anon"})
         self.assertIsNone(players_in_fight(roster + [anon, anon]))
-        # Strangers named anon are not the group's and do not count
-        self.assertEqual(players_in_fight(roster + [anon, {"name": "anon", "group": False}]),
-                         {"@a", "@b", "anon"})
+        # A stranger named anon as well: a buff on them would read as on
+        # the member, so the number is not known (second review of #501)
+        self.assertIsNone(players_in_fight(roster + [anon, {"name": "anon", "group": False}]))
+        # Named strangers are not the group's and do not count
+        self.assertEqual(players_in_fight(roster + [anon]), {"@a", "@b", "anon"})
 
     def test_merged_spans(self):
         from gui.timeline_strip import merged_spans

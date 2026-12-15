@@ -26,12 +26,17 @@ class TestTheGroupInTheRoster(unittest.TestCase):
 
     def test_the_strip_counts_the_group_alone(self):
         from gui.timeline_strip import players_in_fight
-        # One unnamed member, so no letters: the stranger is anon as well,
-        # and only the member counts
+        # Two lettered members and an unnamed stranger: the group is the
+        # three, the stranger's 'anon' is none of their names
+        analyzer = _run([_anon(3000, 3, 7), _anon(3001, 4, 8), _anon(3002, 5, 20, grouped="F")]
+                        + _fight(10000, (1, 3, 4), body=[_hit(10600, 5)]))
+        fight = analyzer.fight_history.fights[-1]
+        self.assertEqual(players_in_fight(fight.player_names), {"@brainsnorkel", "anon-a", "anon-b"})
+        # One unnamed member, so no letters, and a stranger anon as well: a
+        # buff on the stranger would read as on the member, so not known
         analyzer = _run([_anon(3000, 3, 7), _anon(3001, 5, 20, grouped="F")]
                         + _fight(10000, (1, 3), body=[_hit(10600, 5)]))
-        fight = analyzer.fight_history.fights[-1]
-        self.assertEqual(players_in_fight(fight.player_names), {"@brainsnorkel", "anon"})
+        self.assertIsNone(players_in_fight(analyzer.fight_history.fights[-1].player_names))
 
 
 if __name__ == "__main__":
