@@ -16,7 +16,7 @@ class FightHistoryEntry:
                  'damage_series', 'pen_crit', 'player_names', 'misfortunes',
                  'zone_id', 'difficulty', 'pull', 'time_dead', 'banner_path', 'banner_choices', 'game_version',
                  'session_stamp', 'locator', 'events', 'casts', 'healing', 'group_issues',
-                 'boss_hit_window']
+                 'boss_hit_window', 'archive']
 
     def __init__(self):
         self.timestamp = ""
@@ -119,6 +119,12 @@ class FightHistoryEntry:
         # player carried them (misfortunes.py); [] for a run without any,
         # None outside a solo dungeon and on an entry built without them
         self.misfortunes = None
+        # Where the fight was in an Infinite Archive run (archive_run.place):
+        # {'run', 'arc', 'cycle', 'stage'}, the run's start in Unix ms as the
+        # log writes it and the three counted from 1; None outside the
+        # Archive, in a run whose beginning was not read, and on an entry
+        # built without it
+        self.archive = None
         # Kill or wipe (pull_outcome.pull_record): boss, bosses, outcome
         # ('kill', 'wipe', 'left', 'unseen' or 'stopped'), health_start and
         # health_left (the boss's %, None when no line carried it),

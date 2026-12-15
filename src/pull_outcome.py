@@ -360,6 +360,7 @@ from statistics import median
 
 import boss_encounters
 from anon_names import is_anon, row_identity
+from archive_run import same_cycle
 
 KILL, WIPE, LEFT, UNSEEN = "kill", "wipe", "left", "unseen"
 STOPPED = "stopped"
@@ -1013,16 +1014,21 @@ def mark_context(entries) -> list:
     one instance (*entries*, in order; see the module): cut for a fight
     the next fight of its pull carries on, went_on for the last fight of a
     Lost sight pull when a later pull is of another boss and none of this
-    one. Returns the entries whose flags changed."""
+    one. In the Infinite Archive a later pull of this boss is one of its
+    cycle of the run only (archive_run.same_cycle, as in runs): a block
+    there is a whole run, in which a boss's name comes again arcs later,
+    and that pull took 'group went on' off the fight the group had gone on
+    from. Returns the entries whose flags changed."""
     changed = []
     all_pulls = pulls(entries)
     for index, pull in enumerate(all_pulls):
-        later = [_pull_of(p[0]) for p in all_pulls[index + 1:]]
+        later = [p[0] for p in all_pulls[index + 1:]]
         for position, fight in enumerate(pull):
             record = _pull_of(fight)
             cut = position < len(pull) - 1
             went_on = (not cut and record.get("outcome") == UNSEEN and bool(later)
-                       and not any(_shares_boss(record, other) for other in later))
+                       and not any(_shares_boss(record, _pull_of(other))
+                                   and same_cycle(fight, other) for other in later))
             if bool(record.get("cut")) != cut or bool(record.get("went_on")) != went_on:
                 changed.append(fight)
             record["cut"], record["went_on"] = cut, went_on
@@ -1134,13 +1140,22 @@ def pulls(entries) -> list:
 
 def runs(entries) -> list:
     """Pulls in a row on one encounter: lists of pulls (see pulls), a new
-    run at a pull that shares no boss with the last, and after a kill."""
+    run at a pull that shares no boss with the last, after a kill, and in
+    the Infinite Archive at a pull of another cycle or another run
+    (archive_run.same_cycle, issue #454): a cycle's boss is another
+    encounter than the last cycle's, whatever its name, and a boss whose
+    death the log did not show, a pull that reads 'Lost sight', would else
+    take the next pull of that name into its run, across the list's cycle
+    row. A fight with no place parts nothing: a boss's wipe and its kill
+    are one run when the count was lost between the two."""
     out = []
     for pull in pulls(entries):
         first = _pull_of(pull[0])
         if out:
-            last = _pull_of(out[-1][-1][-1])
-            if last.get("outcome") != KILL and _shares_boss(last, first):
+            before = out[-1][-1][-1]
+            last = _pull_of(before)
+            if (last.get("outcome") != KILL and _shares_boss(last, first)
+                    and same_cycle(before, pull[0])):
                 out[-1].append(pull)
                 continue
         out.append([pull])
