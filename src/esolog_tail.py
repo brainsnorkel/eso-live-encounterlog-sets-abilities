@@ -5996,6 +5996,7 @@ class LogSplitter:
         # Why a session's split kept its -temp.log name, until a split is
         # named again (_keep_temp_name, issue #489)
         self.name_error: str | None = None
+        self._conflict_error = None  # why _handle_rename_conflict failed
 
         # Combat tracking for auto-cleanup
         self.combat_event_count = 0  # Count of combat events in current encounter
@@ -6217,7 +6218,8 @@ class LogSplitter:
         except Exception as error:
             # Try to handle rename conflict
             if not self._handle_rename_conflict(self.temp_file_path, self.final_file_path):
-                self._keep_temp_name(error)
+                # The conflict's own failure says more than the name taken
+                self._keep_temp_name(self._conflict_error or error)
                 return
             if self.skip_current:
                 # Same content detected — don't reopen existing file
@@ -6256,6 +6258,13 @@ class LogSplitter:
         end keeps it (an orphaned temp file is deleted there), and the name
         is tried again as each fight ends (_name_for_most_combat)."""
         temp = self.temp_file_path
+        if not temp.exists():
+            # Never made again empty: lines after it would be a split with
+            # no BEGIN_LOG. The split stops here, and says so
+            self.file_handle = None
+            if self.write_error is None:
+                self.write_error = f"could not continue the split {self.final_file_path}: {error}"
+            return
         self.name_error = (f"could not name {temp.name} as {self.final_file_path.name}, "
                            f"so it keeps its temporary name: {error}")
         self.final_file_path = self.current_split_file = self.current_split_path = temp
@@ -6373,7 +6382,9 @@ class LogSplitter:
             
         Returns:
             bool: True if conflict was resolved successfully, False otherwise
+            (the reason in _conflict_error)
         """
+        self._conflict_error = None
         try:
             # Check if target file exists
             if not target_file_path.exists():
@@ -6389,8 +6400,15 @@ class LogSplitter:
                 head = existing.read(len(temp_bytes) + 65536)
             passed = self._same_session(temp_bytes, head)
             if passed:
-                temp_file_path.unlink()
+                # The file on disk is taken over first: one that cannot be
+                # (held by a sync or a scanner) leaves the temp file whole,
+                # for _keep_temp_name to go on writing (the review of PR
+                # #517: removed first, it came back empty and headless)
                 self._continue_existing(target_file_path, passed)
+                try:
+                    temp_file_path.unlink()
+                except OSError:
+                    pass  # a stray copy of the session's head, not a loss
                 return True
             else:
                 # Different content - find available suffix
@@ -6409,7 +6427,8 @@ class LogSplitter:
                     
                     suffix += 1
                     
-        except Exception:
+        except Exception as problem:
+            self._conflict_error = problem
             return False
     
     @staticmethod

@@ -233,5 +233,24 @@ class TestWarningLabel(GuiTestCase):
             win.close()
 
 
+    def test_a_restart_drops_the_old_monitors_split_warning(self):
+        """The review of PR #517: the new monitor never clears a warning the
+        old one gave, so the restart does; the poll warning is not the
+        split's and stays."""
+        from gui.main_window import MainWindow
+        _ensure_app()
+        win = MainWindow(self.config)
+        win.worker_thread.quit()
+        win.worker_thread.wait(3000)
+        try:
+            win._on_warning('split', 'Split file not named: in use')
+            win._on_warning('poll', 'Reading the log keeps failing: MemoryError')
+            win._on_monitoring_restarting()
+            self.assertNotIn('split', win._warnings)
+            self.assertIn('poll', win._warnings)
+        finally:
+            win.close()
+
+
 if __name__ == '__main__':
     unittest.main()

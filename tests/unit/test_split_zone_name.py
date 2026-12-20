@@ -384,5 +384,23 @@ class TestANameWindowsRefuses(ZoneNameCase):
         self.assertIsNone(splitter.name_error)
 
 
+    def test_a_split_that_cannot_be_taken_over_leaves_the_temp_file_whole(self):
+        """The review of PR #517: the session's own split, held so it cannot
+        be continued, left the temp file deleted and made again empty."""
+        session = _GOLDEN[:1] + _zone(CAGE) + _fight(4) + _fight(4) + ['40,END_LOG']
+        self._feed(self._splitter(), session)
+        (split,) = [p for p in self.folder.iterdir() if p.suffix == '.log']
+        cut = self._written(session[:-6])      # a crash after the first fight
+        split.write_bytes(cut)
+        splitter = self._splitter()
+        with mock.patch.object(LogSplitter, '_continue_existing',
+                               side_effect=PermissionError('held')):
+            self._feed(splitter, session)
+        self.assertEqual(split.read_bytes(), cut)
+        (temp,) = [p for p in self.folder.iterdir() if p.name.endswith('-temp.log')]
+        self.assertEqual(temp.read_bytes(), self._written(session))
+        self.assertIn('held', splitter.name_error)
+
+
 if __name__ == '__main__':
     unittest.main()
