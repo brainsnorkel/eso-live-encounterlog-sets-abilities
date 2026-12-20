@@ -118,6 +118,37 @@ def session_stamp(unix_ms: int) -> str:
     return datetime.fromtimestamp(unix_ms / 1000).strftime(_STAMP_FORMAT)
 
 
+# What a file name cannot hold on Windows: the reserved characters and the
+# control characters (zone_part)
+_UNSAFE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+def zone_part(zone: str) -> str:
+    """The zone as a split's name writes it, its spaces as dashes, so
+    ``Dreadsail Reef`` is ``Dreadsail-Reef`` (issue #489).
+
+    A zone with a character Windows refuses in a file name has that
+    character read as a space first, so ``Blackreach: Greymoor Caverns``
+    is ``Blackreach-Greymoor-Caverns``. Until 0.72.0 only the spaces were
+    replaced: Windows refused the colon's name, the session's split stayed
+    ``-temp.log`` and every line after its first fight was dropped (#390's
+    reliability review, finding B2). Four English zones have a colon
+    (Blackreach: Greymoor Caverns 1161, Greymoor Keep: West Wing 1173,
+    Blackreach: Arkthzand Cavern 1208, The Deadlands: Testing Grounds
+    1237), and the client's other languages have them too. The rule is the
+    same on every system, so a folder synced between machines holds one
+    name, and a zone with none of those characters, every split ever
+    written, keeps the name it had. The rest of the name cannot be a
+    reserved one (CON, NUL) or end in a dot, as the stamp comes first and
+    ``.log`` last. session_splits compares a fight's zone with a split's
+    through this function, so ``Blackreach: Greymoor Caverns`` finds its
+    file."""
+    zone = str(zone or "")
+    if _UNSAFE.search(zone):
+        zone = " ".join(_UNSAFE.sub(" ", zone).split())
+    return zone.replace(" ", "-") if zone else "Unknown-Zone"
+
+
 def parse_split_name(name: str):
     """(stamp, zone, vet, zipped) for a splitter file name, else None."""
     match = _NAME.match(name)
