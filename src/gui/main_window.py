@@ -1555,6 +1555,10 @@ class MainWindow(QMainWindow):
         fight, which no replay builds again, keeps it."""
         self._restart_pending = False
         self._log_missing = False  # the restart may find it
+        # The split warning was the old monitor's: the new one says so
+        # again if it has the problem too, and would never clear the old
+        # one (its own last report is none; the review of PR #517)
+        self._on_warning('split', None)
         for slot in self._WINDOW_SLOTS:
             window = getattr(self, slot)
             if window is not None and any(fight is window.entry for fight in self._fights):
