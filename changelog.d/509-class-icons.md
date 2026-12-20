@@ -1,2 +1,0 @@
-### Added
-- **The game's class icon beside each player** (#509): the fight table and the Instance tab's players show each player's class as the game's own icon, in a column after the role letter, in place of the short class word (`DK`, `Sorc`). Hover an icon for the class's name, and search the fight for it by that name. The light theme draws the keyboard UI's icons and the dark theme the gamepad UI's, whichever reads better on that page. Copied text keeps the class words, and a player whose class the log does not give, or a companion, keeps the word as before
