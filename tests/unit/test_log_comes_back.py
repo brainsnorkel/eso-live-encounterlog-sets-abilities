@@ -1,7 +1,7 @@
 """A log that goes away and comes back, or is cut short and written on, is
 read on from where it was, not read again (issue #486): every fight of its
 session was listed twice. A log replaced by another is still read from its
-start. The engine worker sends no fight twice, behind that."""
+start, and one cut short and written on afresh is read from the cut."""
 
 import unittest
 from pathlib import Path
@@ -57,6 +57,17 @@ class TestTheLogComesBack(GuiTestCase):
         worker._poll()
         self.assertEqual(len(self.fights), 4)
 
+    def test_cut_short_then_written_on_afresh_is_read_from_the_cut(self):
+        """The review of PR #518: a new session written where the log was
+        cut is read whole, not from the old position in its middle."""
+        worker = self._started(session())
+        kept = b''.join(session().splitlines(keepends=True)[:3])
+        self.log.write_bytes(kept)
+        worker._poll()
+        self.log.write_bytes(kept + session(1))
+        worker._poll()
+        self.assertEqual(len(self.fights), 4)
+
     def test_replaced_by_a_shorter_log_is_read_from_its_start(self):
         worker = self._started(session() + session(1))
         self.assertEqual(len(self.fights), 2)       # the latest session alone
@@ -85,33 +96,6 @@ class TestTheLogComesBack(GuiTestCase):
     def test_a_session_whose_begin_log_was_never_read_is_not_held(self):
         worker = self._started(b''.join(session().splitlines(keepends=True)[1:]))
         self.assertFalse(worker.monitor.holds_its_session())
-
-
-@unittest.skipUnless(HAVE_QT, 'PySide6 not installed')
-class TestAFightIsSentOnce(GuiTestCase):
-
-    def test_a_fight_sent_again_is_refused_until_a_restart(self):
-        fights = self._reviewed()['fights']
-        worker = self._worker()
-        sent = []
-        worker.fight_completed.connect(sent.append)
-        worker.start()
-        self.addCleanup(worker._teardown)
-        for entry in fights + fights:
-            worker.listener.on_fight_completed(entry)
-        self.assertEqual(sent, fights)
-        worker.restart_monitoring()                  # a Settings replay: all again
-        for entry in fights:
-            worker.listener.on_fight_completed(entry)
-        self.assertEqual(sent, fights + fights)
-
-
-class TestListedKey(unittest.TestCase):
-
-    def test_an_entry_without_a_locator_has_none(self):
-        from fight_blocks import listed_key
-        from fight_history import FightHistoryEntry
-        self.assertIsNone(listed_key(FightHistoryEntry()))
 
 
 if __name__ == '__main__':

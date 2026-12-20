@@ -32,7 +32,6 @@ from app_config import AppConfig
 from app_startup import build_analyzer, resolve_log_path, run_startup_sequence
 from engine_events import AnalyzerListener
 from esolog_tail import LogFileMonitor
-from fight_blocks import listed_key
 from log_archiver import LogArchiver
 
 POLL_INTERVAL_MS = 1000
@@ -46,7 +45,6 @@ class SignalListener(AnalyzerListener):
 
     def __init__(self, worker: "EngineWorker"):
         self._worker = weakref.ref(worker)
-        self.sent = set()  # listed_key of each fight sent (issue #486)
 
     def _emit(self, signal: str, *args):
         worker = self._worker()
@@ -54,14 +52,6 @@ class SignalListener(AnalyzerListener):
             getattr(worker, signal).emit(*args)
 
     def on_fight_completed(self, entry):
-        # A fight sent already is not sent again (fight_blocks.listed_key,
-        # issue #486): the same lines read twice. The set is the analyzer's
-        # and starts over with it (EngineWorker.restart_monitoring)
-        key = listed_key(entry)
-        if key is not None:
-            if key in self.sent:
-                return
-            self.sent.add(key)
         self._emit("fight_completed", entry)
 
     def on_fight_updated(self, entry):
@@ -187,7 +177,6 @@ class EngineWorker(QObject):
         try:
             self._teardown()
             self._log_path = resolve_log_path(self.config)
-            self.listener.sent.clear()  # the window lists the replay afresh
             self.analyzer = build_analyzer(self.config, [self.listener])
             if self._log_path is not None and self._log_path.exists():
                 self._attach_monitor()
@@ -264,9 +253,11 @@ class EngineWorker(QObject):
                     # Cut short (a synced folder's copy half written): its
                     # session goes on once it is written past where the
                     # reading stopped, not read again (issue #486)
+                    self.monitor.note_cut(size)
                     return
                 # Replaced by another log: start over from the beginning
                 self.monitor.last_position = 0
+            self.monitor.go_on_after_cut()
             if size - self.monitor.last_position > self.CATCHUP_BUSY_BYTES:
                 busy = True
                 self.parse_progress.emit(self._CATCHUP_LABEL, 0, 0)
