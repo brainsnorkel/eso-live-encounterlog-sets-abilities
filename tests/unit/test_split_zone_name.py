@@ -331,5 +331,58 @@ class TestWhenTheNameCannotChange(ZoneNameCase):
         self.assertIn('in use', splitter.write_error)
 
 
+
+BLACKREACH = ('1161', 'Blackreach: Greymoor Caverns', 'VETERAN')
+
+
+class TestANameWindowsRefuses(ZoneNameCase):
+    """Issue #489: a zone with a colon left the split as -temp.log, with
+    every line after its first fight dropped; a rename that still fails
+    keeps the session whole under its temp name, and says why."""
+
+    def test_a_zone_with_a_colon_is_named_and_written_whole(self):
+        session = _GOLDEN[:1] + _zone(BLACKREACH) + _fight(5) + _fight(5) + ['40,END_LOG']
+        splitter = self._splitter()
+        self._feed(splitter, session)
+        self.assertEqual(self._zones(), ['Blackreach-Greymoor-Caverns-vet.log'])
+        self.assertEqual(self._bytes(), self._written(session))
+        self.assertIsNone(splitter.name_error)
+
+    def test_a_split_that_cannot_be_named_keeps_every_line_under_its_temp_name(self):
+        session = _GOLDEN[:1] + _zone(CAGE) + _fight(4) + _fight(4) + ['40,END_LOG']
+        splitter = self._splitter()
+        with mock.patch.object(Path, 'rename', side_effect=PermissionError('in use')):
+            self._feed(splitter, session)
+        self.assertEqual(self._zones(), ['temp.log'])
+        self.assertEqual(self._bytes(), self._written(session))
+        self.assertIn('in use', splitter.name_error)
+        self.assertIsNone(splitter.write_error)
+
+    def test_the_name_is_tried_again_as_the_fight_ends(self):
+        start = _GOLDEN[:1] + _zone(CAGE)
+        rest = [_HIT] * 4 + ['30,END_COMBAT'] + _fight(4) + ['40,END_LOG']
+        splitter = self._splitter()
+        self._feed(splitter, start)
+        with mock.patch.object(Path, 'rename', side_effect=PermissionError('in use')):
+            self._feed(splitter, ['20,BEGIN_COMBAT'])
+        self.assertEqual(self._zones(), ['temp.log'])
+        self.assertIsNotNone(splitter.name_error)
+        self._feed(splitter, rest)
+        self.assertEqual(self._zones(), ['Ossein-Cage-vet.log'])
+        self.assertEqual(self._bytes(), self._written(start + ['20,BEGIN_COMBAT'] + rest))
+        self.assertIsNone(splitter.name_error)
+
+    def test_the_next_session_named_clears_the_reason(self):
+        session = _GOLDEN[:1] + _zone(CAGE) + _fight(4) + ['40,END_LOG']
+        splitter = self._splitter()
+        with mock.patch.object(Path, 'rename', side_effect=PermissionError('in use')):
+            self._feed(splitter, session)
+        self.assertIsNotNone(splitter.name_error)
+        an_hour_on = session[0].replace(',1755729685851,', ',1755733285851,')
+        self._feed(splitter, [an_hour_on] + session[1:])
+        self.assertEqual(self._zones(), ['Ossein-Cage-vet.log', 'temp.log'])
+        self.assertIsNone(splitter.name_error)
+
+
 if __name__ == '__main__':
     unittest.main()

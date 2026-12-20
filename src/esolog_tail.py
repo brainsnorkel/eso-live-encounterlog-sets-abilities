@@ -5993,7 +5993,10 @@ class LogSplitter:
         self.combat_started = False  # Track if combat has started
         self.temp_file_path = None  # Temporary file path before rename
         self.final_file_path = None  # Final file path after rename
-        
+        # Why a session's split kept its -temp.log name, until a split is
+        # named again (_keep_temp_name, issue #489)
+        self.name_error: str | None = None
+
         # Combat tracking for auto-cleanup
         self.combat_event_count = 0  # Count of combat events in current encounter
 
@@ -6211,48 +6214,70 @@ class LogSplitter:
             if self.final_file_path.exists():
                 raise FileExistsError(str(self.final_file_path))
             self.temp_file_path.rename(self.final_file_path)
+        except Exception as error:
+            # Try to handle rename conflict
+            if not self._handle_rename_conflict(self.temp_file_path, self.final_file_path):
+                self._keep_temp_name(error)
+                return
+            if self.skip_current:
+                # Same content detected — don't reopen existing file
+                self.name_error = None
+                self.file_handle = None
+                return
+        self.name_error = None
 
-            # Update tracking
-            self.current_split_file = self.final_file_path
-            self.current_split_path = self.final_file_path
-            self.current_encounter_info['path'] = self.final_file_path
-            self.split_files.append(self.final_file_path)
-            
-            # Reopen the file for continued writing
+        # Update tracking
+        self.current_split_file = self.final_file_path
+        self.current_split_path = self.final_file_path
+        self.current_encounter_info['path'] = self.final_file_path
+        self.split_files.append(self.final_file_path)
+
+        # Reopen the file for continued writing; a file that will not open
+        # is a write error, shown as one, not a failed rename
+        try:
             self.file_handle = open(self.final_file_path, 'a', encoding='utf-8',
                                     newline=self.NEWLINE)
-            
-                
-        except Exception:
-            
-            # Try to handle rename conflict
-            if self._handle_rename_conflict(self.temp_file_path, self.final_file_path):
-                if self.skip_current:
-                    # Same content detected — don't reopen existing file
-                    self.file_handle = None
-                else:
-                    # Successfully handled conflict, update tracking
-                    self.current_split_file = self.final_file_path
-                    self.current_split_path = self.final_file_path
-                    self.current_encounter_info['path'] = self.final_file_path
-                    self.split_files.append(self.final_file_path)
+        except OSError as e:
+            if self.write_error is None:
+                self.write_error = f"could not write to {self.final_file_path}: {e}"
 
-                    # Reopen the file for continued writing
-                    self.file_handle = open(self.final_file_path, 'a', encoding='utf-8',
-                                            newline=self.NEWLINE)
-            else:
-                # Keep the temp file if conflict resolution fails
-                self.current_split_file = self.temp_file_path
-                self.current_split_path = self.temp_file_path
-    
+    def _keep_temp_name(self, error) -> None:
+        """Go on writing the session to its ``-temp.log`` when it cannot be
+        named (issue #489), and say why in name_error, which the monitor
+        shows in the window as a split warning.
+
+        Until 0.72.0 a failed rename left the file closed and nothing said:
+        every later line of the session was dropped from the split, which
+        ended at its first fight (#390's reliability review, finding B2, a
+        zone with a colon). zone_part now gives every zone a name Windows
+        takes, so this is for what is left: a name another program holds,
+        a folder that refuses it. The file stays the session's whole log
+        under its temp name, final_file_path points at it so the session's
+        end keeps it (an orphaned temp file is deleted there), and the name
+        is tried again as each fight ends (_name_for_most_combat)."""
+        temp = self.temp_file_path
+        self.name_error = (f"could not name {temp.name} as {self.final_file_path.name}, "
+                           f"so it keeps its temporary name: {error}")
+        self.final_file_path = self.current_split_file = self.current_split_path = temp
+        if self.current_encounter_info:
+            self.current_encounter_info['path'] = temp
+        if temp not in self.split_files:
+            self.split_files.append(temp)
+        try:
+            self.file_handle = open(temp, 'a', encoding='utf-8', newline=self.NEWLINE)
+        except OSError as e:
+            self.file_handle = None
+            if self.write_error is None:
+                self.write_error = f"could not write to {temp}: {e}"
+
     def _path_for(self, zone: str, difficulty: str) -> Path:
         """The session's split as *zone* names it:
         ``YYMMDDHHMMSS-{Zone-Name with dashes}{-vet or blank}.log``, the
-        session's stamp first."""
+        session's stamp first; the zone as split_retention.zone_part writes
+        it, safe on every system."""
         stamp = split_retention.session_stamp(self.pending_begin_log.timestamp)
         suffix = "-vet" if (difficulty or "").upper() == "VETERAN" else ""
-        name = zone.replace(" ", "-") if zone else "Unknown-Zone"
-        return self.split_dir / f"{stamp}-{name}{suffix}.log"
+        return self.split_dir / f"{stamp}-{split_retention.zone_part(zone)}{suffix}.log"
 
     def _session_file(self) -> Path | None:
         """The file in the folder that begins with the temp file's lines,
@@ -6295,7 +6320,9 @@ class LogSplitter:
         path = self._path_for(*max(self._zone_hits, key=self._zone_hits.get))
         if path == self.final_file_path or path.exists():
             return
-        if self.final_file_path not in {self._path_for(*zone) for zone in self._zone_hits}:
+        kept_temp = self.final_file_path == self.temp_file_path  # _keep_temp_name
+        if not kept_temp and self.final_file_path not in {self._path_for(*zone)
+                                                          for zone in self._zone_hits}:
             return  # a name given by hand, or another session's -N
         was_open = self.file_handle is not None
         if was_open:
@@ -6313,6 +6340,8 @@ class LogSplitter:
         except OSError:
             pass                           # in use: the name it has
         else:
+            if kept_temp:
+                self.name_error = None
             self.split_files = [path if p == self.final_file_path else p for p in self.split_files]
             self.final_file_path = self.current_split_file = self.current_split_path = path
             if self.current_encounter_info:
@@ -7112,13 +7141,19 @@ class LogFileMonitor:
 
     def _report_split_status(self):
         """Tell listeners when split writing fails or works again (issue
-        #111): once per change, as an 'on_warning' from source 'split'."""
-        error = self.log_splitter.write_error if self.log_splitter is not None else None
-        if error == self._split_warning:
+        #111), or a session's split keeps its temp name (issue #489):
+        once per change, as an 'on_warning' from source 'split'. A failed
+        write is the worse and is shown first."""
+        splitter = self.log_splitter
+        message = None
+        if splitter is not None and splitter.write_error:
+            message = f"Split file writing stopped: {splitter.write_error}"
+        elif splitter is not None and splitter.name_error:
+            message = f"Split file not named: {splitter.name_error}"  # issue #489
+        if message == self._split_warning:
             return
-        self._split_warning = error
-        self.analyzer._notify('on_warning', 'split',
-                              f"Split file writing stopped: {error}" if error else None)
+        self._split_warning = message
+        self.analyzer._notify('on_warning', 'split', message)
 
     def _handle_log_splitting(self, entry, line: str):
         """Handle log splitting logic based on log entry type."""

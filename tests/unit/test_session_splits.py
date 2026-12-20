@@ -182,6 +182,16 @@ class TestEarlierSplit(unittest.TestCase):
             self.assertEqual(earlier_split("261015191452", "Kyne's Aegis", True, folder).path, kept)
 
 
+    def test_a_zone_with_a_colon_finds_its_split(self):
+        """Issue #489: the split's name has the colon as a space."""
+        from session_splits import earlier_split
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            split = _log(folder, "260830134913-Blackreach-Greymoor-Caverns.log", 10)
+            found = earlier_split("260830142039", "Blackreach: Greymoor Caverns", False, folder)
+            self.assertEqual(found.path, split)
+
+
 class TestSplitsFor(unittest.TestCase):
 
     def setUp(self):
