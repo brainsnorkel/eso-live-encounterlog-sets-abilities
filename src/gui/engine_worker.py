@@ -32,6 +32,7 @@ from app_config import AppConfig
 from app_startup import build_analyzer, resolve_log_path, run_startup_sequence
 from engine_events import AnalyzerListener
 from esolog_tail import LogFileMonitor
+from fight_blocks import listed_key
 from log_archiver import LogArchiver
 
 POLL_INTERVAL_MS = 1000
@@ -45,6 +46,7 @@ class SignalListener(AnalyzerListener):
 
     def __init__(self, worker: "EngineWorker"):
         self._worker = weakref.ref(worker)
+        self.sent = set()  # listed_key of each fight sent (issue #486)
 
     def _emit(self, signal: str, *args):
         worker = self._worker()
@@ -52,6 +54,14 @@ class SignalListener(AnalyzerListener):
             getattr(worker, signal).emit(*args)
 
     def on_fight_completed(self, entry):
+        # A fight sent already is not sent again (fight_blocks.listed_key,
+        # issue #486): the same lines read twice. The set is the analyzer's
+        # and starts over with it (EngineWorker.restart_monitoring)
+        key = listed_key(entry)
+        if key is not None:
+            if key in self.sent:
+                return
+            self.sent.add(key)
         self._emit("fight_completed", entry)
 
     def on_fight_updated(self, entry):
@@ -177,6 +187,7 @@ class EngineWorker(QObject):
         try:
             self._teardown()
             self._log_path = resolve_log_path(self.config)
+            self.listener.sent.clear()  # the window lists the replay afresh
             self.analyzer = build_analyzer(self.config, [self.listener])
             if self._log_path is not None and self._log_path.exists():
                 self._attach_monitor()
@@ -195,17 +206,21 @@ class EngineWorker(QObject):
             self._poll_timer.stop()
         if self._wait_timer:
             self._wait_timer.stop()
-        # Close the session's split and give the folder's lock up, so the
-        # monitor built next (a Settings save) continues the split rather
-        # than finding the folder held by this same process
+        self._close_split()
+        self.monitor = None
+        self.analyzer = None
+
+    def _close_split(self):
+        """Close the session's split and give the folder's lock up, so the
+        monitor built next (a Settings save, a log that came back as
+        another one) continues the split rather than finding the folder
+        held by this same process."""
         monitor = self.monitor
         if monitor is not None and getattr(monitor, "log_splitter", None) is not None:
             try:
                 monitor.log_splitter.cleanup()
             except Exception:
                 pass
-        self.monitor = None
-        self.analyzer = None
 
     def _attach_monitor(self):
         split_enabled = bool(self.config.get("split.enabled", False))
@@ -245,7 +260,12 @@ class EngineWorker(QObject):
                 return
             size = self.monitor.log_file.stat().st_size
             if size < self.monitor.last_position:
-                # Truncated/replaced: start over from the beginning
+                if self.monitor.holds_its_session():
+                    # Cut short (a synced folder's copy half written): its
+                    # session goes on once it is written past where the
+                    # reading stopped, not read again (issue #486)
+                    return
+                # Replaced by another log: start over from the beginning
                 self.monitor.last_position = 0
             if size - self.monitor.last_position > self.CATCHUP_BUSY_BYTES:
                 busy = True
@@ -269,6 +289,17 @@ class EngineWorker(QObject):
         self._log_path = resolve_log_path(self.config)
         if self._log_path is not None and self._log_path.exists():
             self._wait_timer.stop()
+            monitor = self.monitor
+            if (monitor is not None and Path(monitor.log_file) == Path(self._log_path)
+                    and monitor.holds_its_session()):
+                # Back as it went (a network or synced folder that dropped
+                # for a moment): the reading goes on from where it stopped.
+                # A new monitor would replay the session into this same
+                # analyzer and list each of its fights twice (issue #486)
+                self.monitoring_started.emit(str(self._log_path))
+                self._poll_timer.start()
+                return
+            self._close_split()
             if self.analyzer is None:
                 self.analyzer = build_analyzer(self.config, [self.listener])
             self._attach_monitor()

@@ -64,6 +64,30 @@ def last_block(entries) -> list:
     return out
 
 
+def listed_key(entry) -> tuple | None:
+    """What makes a fight delivered twice one fight (issue #486): its
+    session's BEGIN_LOG time in Unix ms and its BEGIN_COMBAT's ms after
+    that, from its locator; None for an entry without them (a test's, a
+    session whose BEGIN_LOG was never read), which is never refused.
+
+    The engine worker sends the window no fight it has sent under this key
+    (gui.engine_worker.SignalListener). The engine no longer reads a log
+    twice when the file goes away and comes back or is cut short
+    (LogFileMonitor.holds_its_session), and this is the guard behind that,
+    for any other way the same lines reach the engine again. It is the
+    worker's, not the window's: the window also takes fights built by other
+    means (the tests', made from one split again and again), and only the
+    engine can send one twice. A Settings restart starts the set afresh, as
+    the window's list. Unlike fight_key, which is to the second and counts
+    the fights before it, this key is exact and needs no count. On the
+    full replay set (2026-12-21: 439 logs, 10,252 fights) no two fights of
+    a log share it, so it hides no real fight."""
+    locator = getattr(entry, "locator", None)
+    epoch = getattr(locator, "session_epoch_ms", None)
+    if epoch is None:
+        return None
+    return epoch, getattr(locator, "start_ms", None)
+
 def fight_key(entry, earlier=()) -> tuple:
     """What makes two entries one fight when the same log is read again,
     as a Settings replay reads it (issue #196): the log's time of the

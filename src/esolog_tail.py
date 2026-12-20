@@ -6744,6 +6744,38 @@ class LogFileMonitor:
     # Cap the backward search for the session's BEGIN_LOG
     PREAMBLE_LOOKBACK_BYTES = 2 * 1024 * 1024 * 1024
 
+    def holds_its_session(self) -> bool:
+        """Whether the log file still holds the session this monitor has
+        been reading, where it was: the line at the analyzer's
+        session_offset is a BEGIN_LOG with the session's Unix ms (issue
+        #486). One short read, made only when the file has gone smaller
+        or has come back after going away.
+
+        Until 0.72.0 a log that went away for a moment (a network or synced
+        folder that drops, a rename and back) was attached again with a new
+        monitor, which replayed the session into the same analyzer, and a
+        log cut short was read again from its start: either way every
+        fight of the session was listed twice (#390's reliability review,
+        finding A2). When this holds the engine goes on from the position
+        it had, and waits for a file cut short to grow past it. A log
+        replaced by another one, a new session or none at that offset,
+        does not hold it, and is read from its start as before. False when
+        no BEGIN_LOG was read (a session whose start is past the lookback)
+        or the file cannot be read: the old way is taken."""
+        offset = self.analyzer.session_offset
+        epoch = self.analyzer.session_epoch_ms
+        if offset is None or epoch is None:
+            return False
+        try:
+            with open(self.log_file, 'rb') as f:
+                f.seek(offset)
+                line = f.readline(256)
+        except OSError:
+            return False
+        parts = line.split(b',', 3)
+        return (len(parts) >= 3 and parts[1] == b'BEGIN_LOG'
+                and parts[2].strip() == str(epoch).encode('ascii'))
+
     def _find_session_start_offset(self, end: int) -> Optional[int]:
         """Byte offset of the most recent BEGIN_LOG line before *end*."""
         return find_session_start_offset(self.log_file, end, self.PREAMBLE_LOOKBACK_BYTES)
