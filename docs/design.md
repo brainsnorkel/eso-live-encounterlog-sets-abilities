@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4245](../src/esolog_tail.py#L4245)*
+*[src/esolog_tail.py:4256](../src/esolog_tail.py#L4256)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every row of the timeline strip), and enemy health.
@@ -39,7 +39,7 @@ The game ends and restarts combat in the middle of a fight, most often when the 
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2439](../src/esolog_tail.py#L2439)*
+*[src/esolog_tail.py:2450](../src/esolog_tail.py#L2450)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -51,7 +51,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2470](../src/esolog_tail.py#L2470)*
+*[src/esolog_tail.py:2481](../src/esolog_tail.py#L2481)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -67,7 +67,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2768](../src/esolog_tail.py#L2768)*
+*[src/esolog_tail.py:2779](../src/esolog_tail.py#L2779)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6768](../src/esolog_tail.py#L6768)*
+*[src/esolog_tail.py:6774](../src/esolog_tail.py#L6774)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -499,7 +499,7 @@ backward BEGIN_LOG search is capped rather than unbounded.
 
 ### infer_player_role
 
-*[src/esolog_tail.py:432](../src/esolog_tail.py#L432)*
+*[src/esolog_tail.py:443](../src/esolog_tail.py#L443)*
 
 Infer player role (T/H/D) from resources, weapon and healing heuristics.
 
@@ -982,7 +982,10 @@ gave five werewolf skills u50_ability_werewolf_* icons, and Crypt Transfer
 has had u38_ability_armor_ultimatetransfer since Update 38. A slotted skill
 whose icon belongs to no such family is named in DEFAULT_STEMS: Rampage, what
 the werewolf ultimate becomes at full Fury, uses an achievement icon. Run
-this after each ESO update to refresh that set.
+this after each ESO update to refresh that set. The class icons come along
+(class\class_*.dds and class\gamepad\gp_class_*.dds, seven each, the
+families in folders of icons\), for the icon beside each player's name
+(issue #509).
 
 Requirements (Windows):
   * EsoExtractData v0.53+ by UESP: https://en.uesp.net/wiki/ESO_Mod:EsoExtractData
@@ -1925,7 +1928,7 @@ which needs its count in perfected pieces, so it keeps them
 
 ### set_entries
 
-*[src/gui/fight_render.py:1592](../src/gui/fight_render.py#L1592)*
+*[src/gui/fight_render.py:1593](../src/gui/fight_render.py#L1593)*
 
 Design: Perfected and normal pieces on the gear line. The log gives
 a perfected set and its normal version two set ids and two names, but
@@ -2185,7 +2188,7 @@ Chance". The bundled file keeps UESP's text as it came.
 
 ### set_hovers
 
-*[src/gui/fight_render.py:1690](../src/gui/fight_render.py#L1690)*
+*[src/gui/fight_render.py:1691](../src/gui/fight_render.py#L1691)*
 
 Design: A set link's hover. What each set link of one player
 carries, by the set's name as the link shows it (a set worn in both
@@ -4434,7 +4437,7 @@ the intervals are the whole fight's either way.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1248](../src/esolog_tail.py#L1248)*
+*[src/esolog_tail.py:1259](../src/esolog_tail.py#L1259)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group') who were at the
@@ -4490,7 +4493,7 @@ The game puts one Taunt debuff on a taunted enemy whatever skill taunted, and wr
 
 ### mark_taunt_slots
 
-*[src/esolog_tail.py:576](../src/esolog_tail.py#L576)*
+*[src/esolog_tail.py:587](../src/esolog_tail.py#L587)*
 
 Put 'taunt': True on each bar slot the player taunted with: the slot
 whose ability id a taunt names, or, for a taunt logged under an id no
@@ -4863,7 +4866,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:908](../src/esolog_tail.py#L908)*
+*[src/esolog_tail.py:919](../src/esolog_tail.py#L919)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -4886,7 +4889,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:1063](../src/esolog_tail.py#L1063)*
+*[src/esolog_tail.py:1074](../src/esolog_tail.py#L1074)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -4921,7 +4924,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5896](../src/esolog_tail.py#L5896)*
+*[src/esolog_tail.py:5902](../src/esolog_tail.py#L5902)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -6537,7 +6540,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3794](../src/esolog_tail.py#L3794)*
+*[src/esolog_tail.py:3805](../src/esolog_tail.py#L3805)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -6764,7 +6767,7 @@ the engine's rows (damage_kinds) stay one per id.
 
 ### healing_token_parts
 
-*[src/gui/fight_render.py:1123](../src/gui/fight_render.py#L1123)*
+*[src/gui/fight_render.py:1124](../src/gui/fight_render.py#L1124)*
 
 ('4.1k', '46%'), the healing done a second of the fight and the
 share of the group's, for a row that shows the healing token: a player
@@ -8104,7 +8107,7 @@ began; none in that folder did (the latest ended at 23:46).
 
 ### split_lines_html
 
-*[src/gui/fight_render.py:242](../src/gui/fight_render.py#L242)*
+*[src/gui/fight_render.py:243](../src/gui/fight_render.py#L243)*
 
 Design: the split logs beside a run (issue #194). The result strip
 of the fight that completed a run, and the Instance tab under its
@@ -8212,7 +8215,7 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3867](../src/gui/main_window.py#L3867)*
+*[src/gui/main_window.py:3872](../src/gui/main_window.py#L3872)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
@@ -9527,7 +9530,7 @@ log, and that the rectangle marks the fight. It takes no focus and no click.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2916](../src/gui/main_window.py#L2916)*
+*[src/gui/main_window.py:2921](../src/gui/main_window.py#L2921)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
