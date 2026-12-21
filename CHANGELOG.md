@@ -2,6 +2,12 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.72.1] - 2026-12-21
+
+### Fixed
+- **A log that goes away for a moment no longer lists its fights twice** (#486): when the encounter log was on a network or synced folder that dropped for a moment, or was cut short and then written on, every fight of its session was listed a second time. A log back as it was is now read on from where it was; one cut short or changed is read again as it is now, and the fight list is replaced, as when Settings are saved. A log replaced by a different one is still read from its start
+- **A split in a zone with a colon in its name is written whole** (#489): in Blackreach: Greymoor Caverns, Greymoor Keep: West Wing, Blackreach: Arkthzand Cavern and The Deadlands: Testing Grounds, Windows refused the split's name, so the split stayed `-temp.log` and stopped at the session's first fight. Those splits are now named `…-Blackreach-Greymoor-Caverns.log` and hold the whole session. If a split still cannot be named (another program holds it), the session goes on in its `-temp.log`, the window says why, and the name is tried again as each fight ends
+
 ## [0.72.0] - 2026-12-21
 
 ### Added
