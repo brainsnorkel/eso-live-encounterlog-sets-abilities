@@ -346,3 +346,26 @@ def test_the_docs_section_finds_a_broken_link_an_unnamed_script_and_an_unused_pi
     assert "does not name: 1 of 2" in text and "scripts/unnamed.py" in text
     assert "used by no Markdown file: 1" in text and "docs/spare.png" in text
     assert "median 20" in text
+
+
+def test_a_reply_that_opens_otherwise_is_read_from_its_first_sentences():
+    assert facts.answer_kind("Confirmed, and filed as #272 instead of changed here.") == "filed"
+    assert facts.answer_kind("Agreed, reworded in f6866c4: the comment now says") == "changed"
+    assert facts.answer_kind("The description was wrong and is corrected: 545 of 2,733") == "changed"
+    assert facts.answer_kind("Measured, and left as it is: the rule holds") == "not changed"
+    assert facts.answer_kind("Checked; it does not happen. I measured the ascent") == "other"
+
+
+def test_a_lead_line_and_a_partly_decided_list_are_lists_of_choices_and_my_calls_are_mine():
+    assert facts.choices_block("Text.\n\nChoices to confirm:\n- a\n- b\n").startswith("Choices to confirm:")
+    body = "## Choices to confirm\nThese were my calls, not Chris's:\n1. a\n"
+    assert facts.choices_block(body).startswith("## Choices to confirm")
+    body = "## Choices the issue left open\nThe maintainer decided the size. The rest are not confirmed:\n- a\n"
+    assert facts.choices_block(body).startswith("## Choices the issue left open")
+
+
+def test_the_items_of_a_list_of_choices_are_its_top_level_items_and_table_rows():
+    listed = "## Choices\n1. a\n   - not counted\n2. b\n"
+    assert facts.choice_items(facts.choices_block(listed)) == 2
+    table = "## Choices taken\n| Question | Taken |\n| --- | --- |\n| one | x |\n| two | y |\n"
+    assert facts.choice_items(facts.choices_block(table)) == 2

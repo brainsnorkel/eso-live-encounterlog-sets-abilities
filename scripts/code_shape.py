@@ -33,8 +33,13 @@ in ``esolog_tail.py``, the lines that use the terminal colours (``Fore.``
 and ``Style.``), ``_console(`` calls, and broad handlers (``except
 Exception`` and a bare ``except``).
 
-Measured on 2026-12-21, main 42e57ffb (v0.72.1), against #328's 2026-12-07
-(v0.53.0): see the comment of #390's part 4.
+On v0.53.0 it prints what #328's own run printed (its ``shape.txt``),
+including 9 functions never referred to and 31 referred to by tests or
+scripts only; #328's text says six of the nine, having read them. Measured
+on 2026-12-21, main 42e57ffb (v0.72.1), against v0.53.0: see the comment of
+#390's part 4. Nesting counts an ``elif`` as one level deeper, as the
+syntax tree has it, so a long ``elif`` chain reads as deep nesting
+(``process_log_entry``, 25).
 """
 
 from __future__ import annotations
@@ -246,12 +251,13 @@ def repeated_bodies(files: dict, shortest: int = 6) -> list:
 
 def text_counts(files: dict) -> dict:
     """The counts #328 and #390 gave in their text, taken the same way: on
-    v0.53.0 these give #328's 275 (it said 274), 107 and 104, and on v0.58.0
-    #390's 41 broad handlers."""
+    v0.53.0 these give 275 (#328 said 274), 107 and 104, and on v0.58.0
+    #390's 41 broad handlers. ``fields[`` is matched with no word boundary
+    before it, as #328 counted (``row_fields[3]`` counts too)."""
     engine = files.get("esolog_tail.py", {}).get("text", "")
     every = "\n".join(f["text"] for f in files.values())
     return {
-        "fields[<number>] in esolog_tail.py": len(re.findall(r"\bfields\[-?\d+\]", engine)),
+        "fields[<number>] in esolog_tail.py": len(re.findall(r"fields\[-?\d+\]", engine)),
         "lines using the terminal colours (Fore. and Style.)": sum(
             1 for line in every.splitlines() if re.search(r"\b(?:Fore|Style)\.", line)
         ),

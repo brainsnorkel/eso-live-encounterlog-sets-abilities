@@ -64,12 +64,32 @@ SECTIONS = ("unused", "branches", "issues", "pulls", "calendar", "docs")
 # 2026-12-21. A heading that records the maintainer's own decisions ("Chris's
 # decisions for #134", "Decisions (Chris, 2026-11-11)", "Choices you made")
 # is not one.
-CHOICES = re.compile(r"^#{1,4}[^\n]*\b(?:choices?|decisions?)\b[^\n]*$", re.IGNORECASE | re.MULTILINE)
+CHOICES = re.compile(
+    r"^#{1,4}[^\n]*\b(?:choices?|decisions?)\b[^\n]*$"
+    # a lead line of its own, such as "Choices to confirm:" (#511)
+    r"|^\**[^\n#]{0,40}\bchoices?\b[^\n]{0,60}:\**\s*$",
+    re.IGNORECASE | re.MULTILINE,
+)
 MAINTAINERS_OWN = re.compile(
-    r"\(Chris\b|\bChris's\b|\byou\s+made\b|\basked\s+on\b|maintainer\s+(?:decided|answered)"
+    r"\(Chris\b|(?<!not\s)\bChris's\b|\byou\s+made\b|\basked\s+on\b|maintainer\s+(?:decided|answered)"
     r"|kept\s+all\s+as\s+built",
     re.IGNORECASE,
 )
+# ...unless the same lines say part of it is not confirmed (#470: "The
+# maintainer decided that the size goes in Show. The rest are ... not
+# confirmed").
+STILL_OPEN = re.compile(r"\bnot\s+(?:yet\s+)?confirmed\b|\bunconfirmed\b|\bnone\s+confirmed\b", re.IGNORECASE)
+ITEM = re.compile(r"^(?:[-*]|\d+\.)\s|^\|(?!\s*:?-{3})", re.MULTILINE)
+
+
+def choice_items(block: str) -> int:
+    """The top-level list items and table rows of a list of choices (a
+    table's header and rule left out)."""
+    lines = block.splitlines()[1:]
+    rows = [line for line in lines if ITEM.match(line)]
+    table = [line for line in rows if line.startswith("|")]
+    # a table's first row is its header
+    return len(rows) - (1 if table else 0)
 NOT_TRIED = re.compile(r"\bnot\s+(?:yet\s+)?(?:tried|hand-tested|tested\s+live|played)\b", re.IGNORECASE)
 SEVERITY = re.compile(r"^\W*(important|major|minor|nit|pre-existing|bug|suggestion)\b", re.IGNORECASE)
 # How a reply answers a finding, by its opening words, read from this
@@ -90,9 +110,34 @@ ANSWERS = (
 )
 
 
+# A reply that opens with something else ("Confirmed, and filed as #272",
+# "Agreed, reworded in f6866c4", "Measured, and left as it is") says what
+# was done in its first sentences. Read on 2026-12-21 from the 49 replies
+# the opening words above did not sort.
+LATER = (
+    ("filed", re.compile(r"\bfiled\s+(?:it\s+)?as\s+#\d+", re.IGNORECASE)),
+    ("changed", re.compile(
+        r"\b(?:fixed|reworded|renamed|addressed|clarified|resolved|replaced|corrected|narrowed|taken|stated)"
+        r"\b[^.\n]{0,40}?\bin\s+[0-9a-f]{7,40}\b|\b(?:is|are)\s+corrected\b",
+        re.IGNORECASE,
+    )),
+    ("not changed", re.compile(
+        r"\bleft\s+(?:as\s+it\s+is|to\s+#\d+)|\band\s+left\b|\bnot\s+changed\b|\bdeclined\b",
+        re.IGNORECASE,
+    )),
+)
+
+
 def answer_kind(reply: str) -> str:
+    """How a reply answers a finding: changed, filed, not changed or other
+    (checked or measured with nothing done, or words the rules do not know)."""
+    text = reply or ""
     for kind, pattern in ANSWERS:
-        if pattern.match(reply or ""):
+        if pattern.match(text):
+            return kind
+    head = text[:400]
+    for kind, pattern in LATER:
+        if pattern.search(head):
             return kind
     return "other"
 
@@ -333,7 +378,8 @@ def choices_block(body: str) -> str:
         (
             m for m in CHOICES.finditer(text)
             # the heading and the two lines under it
-            if not MAINTAINERS_OWN.search("\n".join(text[m.start():].splitlines()[:3]))
+            if not MAINTAINERS_OWN.search(head := "\n".join(text[m.start():].splitlines()[:3]))
+            or STILL_OPEN.search(head)
         ),
         None,
     )
@@ -405,7 +451,11 @@ def report_pulls(out, show_choices: bool, since: str) -> None:
     with_choices = [(p, choices_block(p["body"])) for p in pulls]
     with_choices = [(p, block) for p, block in with_choices if block]
     print(f"say a change was not tried: {len(not_tried)}", file=out)
-    print(f"list choices made without the maintainer's word: {len(with_choices)}", file=out)
+    print(
+        f"list choices made without the maintainer's word: {len(with_choices)}, "
+        f"{sum(choice_items(block) for _, block in with_choices)} items (top-level list items and table rows)",
+        file=out,
+    )
 
     comments = gh_pages("repos/{owner}/{repo}/pulls/comments?per_page=100")
     print("\n== the on-open review's inline findings, on these pull requests ==", file=out)
