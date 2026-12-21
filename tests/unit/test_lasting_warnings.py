@@ -169,9 +169,6 @@ class TestPollWarning(GuiTestCase):
             last_position = FIXTURE.stat().st_size
             fail = True
 
-            def go_on_after_cut(self):
-                pass
-
             def _process_new_lines(self):
                 if self.fail:
                     raise MemoryError()
@@ -197,9 +194,6 @@ class TestPollWarning(GuiTestCase):
             log_file = FIXTURE
             last_position = FIXTURE.stat().st_size
             calls = 0
-
-            def go_on_after_cut(self):
-                pass
 
             def _process_new_lines(self):
                 self.calls += 1

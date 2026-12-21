@@ -249,15 +249,17 @@ class EngineWorker(QObject):
                 return
             size = self.monitor.log_file.stat().st_size
             if size < self.monitor.last_position:
-                if self.monitor.holds_its_session():
-                    # Cut short (a synced folder's copy half written): its
-                    # session goes on once it is written past where the
-                    # reading stopped, not read again (issue #486)
-                    self.monitor.note_cut(size)
+                same = self.monitor.same_log()
+                if same is None:
+                    return  # cannot tell now (a sync writing it): next poll
+                if same:
+                    # The same log cut short: read again as it is now, the
+                    # list replaced, as at a Settings save (issue #486,
+                    # LogFileMonitor.same_log)
+                    self.restart_monitoring()
                     return
                 # Replaced by another log: start over from the beginning
-                self.monitor.last_position = 0
-            self.monitor.go_on_after_cut()
+                self.monitor.start_over()
             if size - self.monitor.last_position > self.CATCHUP_BUSY_BYTES:
                 busy = True
                 self.parse_progress.emit(self._CATCHUP_LABEL, 0, 0)
@@ -279,16 +281,24 @@ class EngineWorker(QObject):
     def _check_log_appeared(self):
         self._log_path = resolve_log_path(self.config)
         if self._log_path is not None and self._log_path.exists():
-            self._wait_timer.stop()
             monitor = self.monitor
-            if (monitor is not None and Path(monitor.log_file) == Path(self._log_path)
-                    and monitor.holds_its_session()):
-                # Back as it went (a network or synced folder that dropped
-                # for a moment): the reading goes on from where it stopped.
-                # A new monitor would replay the session into this same
-                # analyzer and list each of its fights twice (issue #486)
+            # The log the monitor was reading, back after going away (a
+            # network or synced folder that dropped for a moment): a new
+            # monitor would replay its session into this same analyzer and
+            # list each of its fights twice (issue #486)
+            same = (monitor.same_log() if monitor is not None
+                    and Path(monitor.log_file) == Path(self._log_path) else False)
+            if same is None:
+                return  # cannot tell yet (a sync writing it): look again
+            self._wait_timer.stop()
+            if same and monitor.back_as_it_was():
+                # As it went: the reading goes on from where it stopped
                 self.monitoring_started.emit(str(self._log_path))
                 self._poll_timer.start()
+                return
+            if same:
+                # Cut or changed: read again as it is now, the list replaced
+                self.restart_monitoring()
                 return
             self._close_split()
             if self.analyzer is None:

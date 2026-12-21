@@ -1,7 +1,8 @@
-"""A log that goes away and comes back, or is cut short and written on, is
-read on from where it was, not read again (issue #486): every fight of its
-session was listed twice. A log replaced by another is still read from its
-start, and one cut short and written on afresh is read from the cut."""
+"""A log that goes away and comes back, or is cut short and written on,
+lists each fight once (issue #486): every fight of its session was listed
+twice. Back as it was, it is read on from where it was; cut or changed, it
+is read again as it is now, the list replaced, as at a Settings save. A log
+replaced by another is still read from its start."""
 
 import unittest
 from pathlib import Path
@@ -26,30 +27,51 @@ class TestTheLogComesBack(GuiTestCase):
         self.log.write_bytes(content)
         worker = self._worker()
         self.fights = []
+        self.restarts = 0
         worker.fight_completed.connect(self.fights.append)
+
+        def restarting():
+            # The window empties its list as a restart begins
+            self.fights.clear()
+            self.restarts += 1
+        worker.monitoring_restarting.connect(restarting)
         worker.start()
-        self.addCleanup(worker._teardown)
+        self.addCleanup(lambda: worker._teardown())
         for timer in (worker._poll_timer, worker._wait_timer):
             timer.stop()  # the test polls
         return worker
 
+    def _away_and_back(self, worker, content: bytes):
+        self.log.unlink()
+        worker._poll()                              # gone: waits for it
+        self.log.write_bytes(content)
+        worker._check_log_appeared()
+
     def test_gone_for_a_moment_then_back_as_it_was(self):
         worker = self._started(session())
-        self.assertEqual(len(self.fights), 2)
-        away = self.log.rename(self.dir / 'away')
-        worker._poll()                              # gone: waits for it
-        away.rename(self.log)
-        worker._check_log_appeared()                # back: goes on
+        monitor = worker.monitor
+        self._away_and_back(worker, session())
         worker._poll()
-        self.assertEqual(len(self.fights), 2)
+        self.assertIs(worker.monitor, monitor)       # read on, not again
+        self.assertEqual((len(self.fights), self.restarts), (2, 0))
         self.log.write_bytes(session() + session(1))
         worker._poll()                              # and reads what comes next
         self.assertEqual(len(self.fights), 4)
 
+    def test_back_cut_and_written_on_is_read_again_as_it_is(self):
+        """The review of PR #518: a log back with its session's start but
+        not its lines where they were is listed afresh, not twice."""
+        kept = b''.join(session().splitlines(keepends=True)[:3])
+        worker = self._started(session())
+        self._away_and_back(worker, kept + session(1))
+        self.assertEqual(self.restarts, 1)
+        self.assertEqual(len(self.fights), 2)        # session(1)'s, once
+
     def test_cut_short_then_written_on(self):
         worker = self._started(session())
-        self.log.write_bytes(session()[:2000])
+        self.log.write_bytes(session()[:2000])      # mid-line, as a sync may leave it
         worker._poll()
+        self.assertEqual(self.restarts, 1)
         self.log.write_bytes(session())
         worker._poll()
         self.assertEqual(len(self.fights), 2)
@@ -57,23 +79,36 @@ class TestTheLogComesBack(GuiTestCase):
         worker._poll()
         self.assertEqual(len(self.fights), 4)
 
-    def test_cut_short_then_written_on_afresh_is_read_from_the_cut(self):
+    def test_cut_short_then_written_on_afresh(self):
         """The review of PR #518: a new session written where the log was
-        cut is read whole, not from the old position in its middle."""
-        worker = self._started(session())
+        cut is read whole, at once, however short the file."""
+        worker = self._started(session() + session(1))
         kept = b''.join(session().splitlines(keepends=True)[:3])
-        self.log.write_bytes(kept)
+        self.log.write_bytes(kept + session(2)[:500])
         worker._poll()
-        self.log.write_bytes(kept + session(1))
+        self.log.write_bytes(kept + session(2))
         worker._poll()
-        self.assertEqual(len(self.fights), 4)
+        self.assertEqual(len(self.fights), 2)        # session(2)'s
+
+    def test_a_log_that_cannot_be_read_for_a_moment_changes_nothing(self):
+        """The review of PR #518: a sharing violation is not another log."""
+        from unittest import mock
+        worker = self._started(session())
+        position = worker.monitor.last_position
+        self.log.write_bytes(session()[:2000])
+        with mock.patch.object(type(worker.monitor), '_read_first_line', return_value=None):
+            worker._poll()
+        self.assertEqual((worker.monitor.last_position, self.restarts), (position, 0))
+        self.log.write_bytes(b'')                   # emptied while a sync writes it
+        worker._poll()
+        self.assertEqual((worker.monitor.last_position, self.restarts), (position, 0))
 
     def test_replaced_by_a_shorter_log_is_read_from_its_start(self):
         worker = self._started(session() + session(1))
         self.assertEqual(len(self.fights), 2)       # the latest session alone
         self.log.write_bytes(session(2))
         worker._poll()
-        self.assertEqual(len(self.fights), 4)
+        self.assertEqual((len(self.fights), self.restarts), (4, 0))
 
     def test_back_as_another_log_is_read(self):
         self.config.set('split.enabled', True)
@@ -84,18 +119,10 @@ class TestTheLogComesBack(GuiTestCase):
         worker = self._started(open_session)
         old_splitter = worker.monitor.log_splitter
         self.assertIsNotNone(old_splitter.file_handle)
-        away = self.log.rename(self.dir / 'away')
-        worker._poll()
-        away.unlink()
-        self.log.write_bytes(session(2))
-        worker._check_log_appeared()
-        self.assertEqual(len(self.fights), 4)
+        self._away_and_back(worker, session(2))
+        self.assertEqual((len(self.fights), self.restarts), (4, 0))
         self.assertIsNot(worker.monitor.log_splitter, old_splitter)
         self.assertIsNone(old_splitter.file_handle)  # closed, its lock given up
-
-    def test_a_session_whose_begin_log_was_never_read_is_not_held(self):
-        worker = self._started(b''.join(session().splitlines(keepends=True)[1:]))
-        self.assertFalse(worker.monitor.holds_its_session())
 
 
 if __name__ == '__main__':

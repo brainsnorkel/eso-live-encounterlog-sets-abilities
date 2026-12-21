@@ -6745,10 +6745,10 @@ class LogFileMonitor:
         self.has_read_all = False
         self.running = False
         self.last_entry_offset_ms = None  # latest line's relative ms, for freshness
-        # The last whole line read, as bytes, and how far the file was cut
-        # below the position read (holds_its_session, issue #486)
+        # The log's first line and the last whole line read, as bytes
+        # (same_log, back_as_it_was; issue #486)
+        self._first_line = None
         self._last_line = None
-        self._cut_to = None
         self._split_warning = None  # the split failure last reported
         # Offsets in another file mean nothing in this one (fight_locator),
         # nor does its session: both are this file's once its BEGIN_LOG is
@@ -6769,6 +6769,7 @@ class LogFileMonitor:
 
         # Initialize position based on mode
         if self.log_file.exists():
+            self._first_line = self._read_first_line()
             if read_all_then_tail:
                 # Start from the beginning to read everything first
                 self.last_position = 0
@@ -6796,78 +6797,71 @@ class LogFileMonitor:
     # Cap the backward search for the session's BEGIN_LOG
     PREAMBLE_LOOKBACK_BYTES = 2 * 1024 * 1024 * 1024
 
-    def holds_its_session(self) -> bool:
-        """Whether the log file still holds the session this monitor has
-        been reading, where it was: the line at the analyzer's
-        session_offset is a BEGIN_LOG with the session's Unix ms, and, in
-        a file at least as long as the position read, the last line read
-        is still just before that position (issue #486). Two short reads,
-        made only when the file has gone smaller or has come back after
-        going away.
+    # The most of a log's first line same_log reads
+    FIRST_LINE_BYTES = 512
+
+    def _read_first_line(self) -> bytes | None:
+        """The log's first line as it is now, None when the file cannot be
+        read or holds no whole line yet."""
+        try:
+            with open(self.log_file, 'rb') as f:
+                line = f.readline(self.FIRST_LINE_BYTES)
+        except OSError:
+            return None
+        return line if line.endswith(b'\n') else None
+
+    def same_log(self) -> bool | None:
+        """Whether the file is still the log this monitor has been reading:
+        its first line, the BEGIN_LOG of its first session to the
+        millisecond, is the one read when the monitor began (issue #486).
+        None when that cannot be told now (the file cannot be read for a
+        moment, or holds no whole line, as while a sync writes it), and the
+        caller changes nothing; False for another log, or when the monitor
+        never read a first line.
 
         Until 0.72.0 a log that went away for a moment (a network or synced
         folder that drops, a rename and back) was attached again with a new
-        monitor, which replayed the session into the same analyzer, and a
-        log cut short was read again from its start: either way every
+        monitor, which replayed its latest session into the same analyzer,
+        and a log cut short was read again from its start: either way every
         fight of the session was listed twice (#390's reliability review,
-        finding A2). When this holds the engine goes on from the position
-        it had, and waits for a file cut short to grow past it (note_cut,
-        go_on_after_cut). A log replaced by another one, a new session or
-        none at that offset, does not hold it, and is read from its start
-        as before. False when no BEGIN_LOG was read (a session whose start
-        is past the lookback) or the file cannot be read: the old way is
-        taken."""
-        offset = self.analyzer.session_offset
-        epoch = self.analyzer.session_epoch_ms
-        if offset is None or epoch is None:
+        finding A2). Now the engine worker goes on where it was when the
+        same log is back as it was (back_as_it_was), and otherwise, the
+        same log being cut or changed in any way, it restarts as a Settings
+        save does: a fresh analyzer reads the log's latest session as it
+        is now, and the window replaces its list with it, so no fight is
+        listed twice and none written since is passed over, whatever the
+        sync did to the file. An attempt to go on from the cut instead
+        (the first form of PR #518) had to reason about each way a file
+        can be cut and written on again, and its two reviews found seven
+        that it got wrong. Another log is read as before."""
+        if self._first_line is None:
             return False
-        try:
-            with open(self.log_file, 'rb') as f:
-                f.seek(offset)
-                line = f.readline(256)
-                parts = line.split(b',', 3)
-                if not (len(parts) >= 3 and parts[1] == b'BEGIN_LOG'
-                        and parts[2].strip() == str(epoch).encode('ascii')):
-                    return False
-                return self._last_line_in_place(f)
-        except OSError:
-            return False
+        line = self._read_first_line()
+        if line is None:
+            return None
+        return line == self._first_line
 
-    def _last_line_in_place(self, f) -> bool:
-        """Whether the last line read is still just before last_position in
-        the open file *f*; True when the file is shorter than that (cut
-        short: nothing to tell yet) or no line was read."""
+    def back_as_it_was(self) -> bool:
+        """The same log, at least as long as the position read, with the
+        last whole line read still just before that position: a log that
+        went away and came back unchanged, to be read on from there."""
         line = self._last_line
-        if line is None or f.seek(0, os.SEEK_END) < self.last_position:
-            return True
-        f.seek(self.last_position - len(line))
-        return f.read(len(line)) == line
-
-    def note_cut(self, size: int) -> None:
-        """The file holds this session but has gone below the position
-        read: remember how far it was cut, and read nothing until it has
-        grown past that position again (go_on_after_cut)."""
-        self._cut_to = size if self._cut_to is None else min(self._cut_to, size)
-
-    def go_on_after_cut(self) -> None:
-        """The file cut short has grown past the position read. When the
-        last line read is back in its place, the same bytes came back (a
-        sync's half-written copy, made whole): reading goes on where it
-        was. When it is not, the file was written on from where it was cut,
-        and every byte after the cut is new: reading goes on from there, so
-        no line is read twice and none written since is skipped (the review
-        of PR #518)."""
-        cut, self._cut_to = self._cut_to, None
-        if cut is None:
-            return
+        if line is None or self.same_log() is not True:
+            return False
         try:
             with open(self.log_file, 'rb') as f:
-                in_place = self._last_line_in_place(f)
+                if f.seek(0, os.SEEK_END) < self.last_position:
+                    return False
+                f.seek(self.last_position - len(line))
+                return f.read(len(line)) == line
         except OSError:
-            return
-        if not in_place:
-            self.last_position = cut
-            self._last_line = None
+            return False
+
+    def start_over(self) -> None:
+        """Read the file from its start: another log took its place."""
+        self.last_position = 0
+        self._last_line = None
+        self._first_line = None
 
     def _find_session_start_offset(self, end: int) -> Optional[int]:
         """Byte offset of the most recent BEGIN_LOG line before *end*."""
@@ -7017,6 +7011,7 @@ class LogFileMonitor:
                         self.analyzer.process_log_entry(entry)
             self.analyzer.line_offset = None
             self.last_position = position
+            self._last_line = None  # not the line before it: cannot tell
         except Exception as exc:
             _console(f"Session preamble backfill failed: {exc}")
 
@@ -7141,6 +7136,7 @@ class LogFileMonitor:
                     line_count += 1
 
             self.last_position = f.tell()
+            self._last_line = None
 
 
         # Close any open split files after processing
@@ -7179,6 +7175,11 @@ class LogFileMonitor:
         with open(self.log_file, 'rb') as f:
             f.seek(self.last_position)
             data = f.read()
+        if self._first_line is None and self.last_position == 0:
+            # A log first read from its start (same_log)
+            end = data.find(b'\n')
+            if 0 <= end < self.FIRST_LINE_BYTES:
+                self._first_line = data[:end + 1]
         # Past the last newline is what is still being written: read whole
         # at the next poll
         new_lines = [raw + b'\n' for raw in data.split(b'\n')[:-1]]

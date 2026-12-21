@@ -74,6 +74,9 @@ class App:
         self.worker.waiting_for_log.connect(lambda _path: self.told.append("status: waiting for the log"))
         self.worker.archive_event.connect(lambda event: self.told.append(f"status: archive {event.kind} {event.reason}".rstrip()))
         self.worker.fight_completed.connect(lambda _entry: setattr(self, "fights", self.fights + 1))
+        # The window empties its list as a restart begins, and the restart
+        # lists the log's latest session afresh (issue #486)
+        self.worker.monitoring_restarting.connect(lambda: setattr(self, "fights", 0))
 
     def start(self) -> "App":
         self.worker.start()
