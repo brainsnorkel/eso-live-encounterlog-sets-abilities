@@ -1,0 +1,313 @@
+"""The measuring scripts of the maintainability review (issue #390, part 4):
+scripts/code_shape.py and scripts/maintenance_facts.py. Each test checks a
+figure the script would get wrong if it counted the wrong thing. Nothing
+here touches the network or the GitHub CLI."""
+
+import contextlib
+import importlib.util
+import io
+import sys
+import textwrap
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _script(name: str):
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+code_shape = _script("code_shape")
+facts = _script("maintenance_facts")
+
+
+def _said(call, *args, **kwargs):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        code = call(*args, **kwargs)
+    return code, out.getvalue()
+
+
+def _tree(root: Path, files: dict) -> Path:
+    for rel, text in files.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(textwrap.dedent(text).lstrip("\n"), encoding="utf-8")
+    return root
+
+
+# ---------------------------------------------------------------- code_shape
+
+
+ENGINE = '''
+"""The module's docstring,
+on two lines."""
+import pieces
+
+
+# a comment
+def handle(fields):
+    """One line of docstring."""
+    if fields[0] and fields[-1]:
+        for x in fields:
+            if x:
+                return x
+    return None
+
+
+def unused_helper():
+    return 1
+'''
+
+PIECES = '''
+def piece():
+    from engine import handle  # inside a function: still a cycle
+    return handle
+
+
+def tested_only():
+    return 2
+'''
+
+
+def test_a_function_s_body_leaves_out_its_docstring_and_counts_its_branches(tmp_path):
+    shape = code_shape.measure(str(_tree(tmp_path, {"src/engine.py": ENGINE, "src/pieces.py": PIECES})))
+    handle = next(f for f in shape["functions"] if f["name"] == "handle")
+    # def line to its end is 7 lines, one of them the docstring
+    assert handle["body"] == 6
+    # 1 + if + and + for + if
+    assert handle["branches"] == 5
+    assert handle["nesting"] == 3
+    assert handle["args"] == 1
+
+
+def test_a_file_s_code_lines_leave_out_blanks_comments_and_docstrings(tmp_path):
+    shape = code_shape.measure(str(_tree(tmp_path, {"src/engine.py": ENGINE})))
+    facts_ = shape["files"]["engine.py"]
+    assert facts_["lines"] == 17
+    assert facts_["doc"] == 3       # the module's two and the function's one
+    assert facts_["comment"] == 1
+    assert facts_["blank"] == 4
+    assert facts_["code"] == 17 - 3 - 1 - 4
+
+
+def test_an_import_inside_a_function_still_makes_a_cycle(tmp_path):
+    shape = code_shape.measure(str(_tree(tmp_path, {"src/engine.py": ENGINE, "src/pieces.py": PIECES})))
+    assert shape["cycles"] == [["engine", "pieces"]]
+    assert shape["lazy"]["pieces"] == {"engine"}
+    assert "pieces" not in shape["lazy"].get("engine", set())
+
+
+def test_a_relative_import_in_a_package_is_resolved(tmp_path):
+    shape = code_shape.measure(str(_tree(tmp_path, {
+        "src/gui/__init__.py": "",
+        "src/gui/a.py": "from .b import thing\n",
+        "src/gui/b.py": "from . import a\nthing = 1\n",
+    })))
+    assert shape["graph"]["gui.a"] == {"gui.b"}
+    assert shape["graph"]["gui.b"] == {"gui.a"}
+    assert shape["cycles"] == [["gui.a", "gui.b"]]
+
+
+def test_names_written_once_are_never_referred_to_and_names_only_tests_use_are_told_apart(tmp_path):
+    shape = code_shape.measure(str(_tree(tmp_path, {
+        "src/engine.py": ENGINE,
+        "src/pieces.py": PIECES,
+        "tests/test_pieces.py": "from pieces import tested_only\n",
+    })))
+    # piece's name is written only at its def; handle's is imported
+    assert sorted(f["name"] for f in shape["never"]) == ["piece", "unused_helper"]
+    assert [f["name"] for f in shape["tests_only"]] == ["tested_only"]
+
+
+def test_two_functions_with_the_same_body_are_one_group_and_a_short_one_is_not(tmp_path):
+    body = "    a = 1\n    b = 2\n    c = a + b\n    d = c * 2\n    return d\n"
+    shape = code_shape.measure(str(_tree(tmp_path, {
+        "src/one.py": "def first():\n" + body + "\n\ndef tiny():\n    return 0\n",
+        "src/two.py": "def second():\n" + body + "\n\ndef tiny2():\n    return 0\n",
+    })))
+    assert [sorted(g["name"] for g in group) for group in shape["repeated"]] == [["first", "second"]]
+
+
+def test_the_counts_take_fields_colours_console_and_broad_handlers(tmp_path):
+    shape = code_shape.measure(str(_tree(tmp_path, {
+        "src/esolog_tail.py": """
+            def f(fields):
+                print(Fore.RED + Style.RESET, fields[1], fields[-2])
+                _console("x")
+                try:
+                    pass
+                except Exception:
+                    pass
+                try:
+                    pass
+                except:
+                    pass
+                try:
+                    pass
+                except ValueError:
+                    pass
+        """,
+    })))
+    counts = shape["counts"]
+    assert counts["fields[<number>] in esolog_tail.py"] == 2
+    assert counts["lines using the terminal colours (Fore. and Style.)"] == 1
+    assert counts["_console( calls"] == 1
+    assert counts["broad handlers (except Exception, bare except)"] == 2
+
+
+def test_the_report_prints_every_section(tmp_path):
+    _tree(tmp_path, {"src/engine.py": ENGINE, "src/pieces.py": PIECES})
+    code, out = _said(code_shape.main, [str(tmp_path), "--top", "3"])
+    assert code == 0
+    for heading in ("totals over src/", "longest functions", "import cycles: [['engine', 'pieces']]",
+                    "functions never referred to: 3", "== counts =="):
+        assert heading in out
+
+
+def test_code_shape_refuses_a_folder_with_no_src_and_a_top_below_one(tmp_path):
+    code, out = _said(code_shape.main, [str(tmp_path)])
+    assert code == 2 and "no src folder" in out
+    _tree(tmp_path, {"src/a.py": "x = 1\n"})
+    code, out = _said(code_shape.main, [str(tmp_path), "--top", "0"])
+    assert code == 2 and "--top" in out
+
+
+# ---------------------------------------------------------------- maintenance_facts
+
+
+def test_a_script_is_named_by_its_stem_as_a_word_and_not_inside_a_longer_name():
+    texts = {
+        "docs/development.md": "Run `scripts/release.py` first.",
+        "tests/unit/test_guard.py": "import release_guard",
+        "scripts/other.py": "pre-release notes",
+        "scripts/release.py": "release itself",
+    }
+    assert facts.mentions("release", texts, "scripts/release.py") == ["docs/development.md"]
+
+
+def test_the_places_that_name_a_script_are_counted_by_kind():
+    counts = facts.place_counts([
+        ".github/workflows/build.yml", "docs/a.md", "README.md", "tests/unit/t.py",
+        ".claude/skills/x/SKILL.md", "scripts/y.py", "src/z.py", "esolog-tail.spec",
+    ])
+    assert counts == {"workflows": 1, "docs": 2, "tests": 1, "skills": 1, "scripts": 1, "app": 2}
+
+
+CHOICE_BODY = """## Summary
+Text.
+
+## Choices not yet confirmed by the maintainer
+1. One.
+2. Two,
+   carried on.
+
+After the list.
+
+## Test plan
+- not this
+"""
+
+
+def test_a_list_of_choices_runs_from_its_heading_to_the_end_of_its_list():
+    block = facts.choices_block(CHOICE_BODY)
+    assert block.splitlines()[0] == "## Choices not yet confirmed by the maintainer"
+    assert "carried on." in block
+    assert "After the list" not in block and "not this" not in block
+
+
+def test_a_heading_that_records_the_maintainer_s_own_decisions_is_not_a_list_of_choices():
+    assert facts.choices_block("## Chris's decisions for #134 (2026-10-29)\n- a\n") == ""
+    assert facts.choices_block("## Decisions\nThe maintainer decided:\n1. a\n") == ""
+    assert facts.choices_block("## Decisions (Chris, 2026-11-11, on the issue)\n- a\n") == ""
+    # the maintainer's heading first, an open list after it
+    body = "## Decisions (Chris, 2026-11-11)\n- a\n\n## Choices that are mine\n- b\n"
+    assert facts.choices_block(body).startswith("## Choices that are mine")
+
+
+def test_a_reply_is_read_as_changed_filed_not_changed_or_other():
+    assert facts.answer_kind("Fixed in 6c119d54: the loop") == "changed"
+    assert facts.answer_kind("Taken up in 141f3d9. The view") == "changed"
+    assert facts.answer_kind("In 7cf68bbe the wait is gone") == "changed"
+    assert facts.answer_kind("Partly fixed in abc1234") == "changed"
+    assert facts.answer_kind("Confirmed and filed as #211") == "filed"
+    assert facts.answer_kind("Declined, after checking real logs.") == "not changed"
+    assert facts.answer_kind("Not changed here: the rule") == "not changed"
+    assert facts.answer_kind("No change. The reason") == "not changed"
+    assert facts.answer_kind("Interesting point, see below") == "other"
+
+
+def test_each_finding_takes_its_severity_and_the_first_reply_to_it():
+    url = "https://api.github.com/repos/o/r/pulls/"
+    comments = [
+        {"id": 1, "in_reply_to_id": None, "pull_request_url": url + "7", "body": "Important: a bug"},
+        {"id": 2, "in_reply_to_id": None, "pull_request_url": url + "7", "body": "Nit (optional): a word"},
+        {"id": 3, "in_reply_to_id": None, "pull_request_url": url + "8", "body": "The label moved"},
+        {"id": 4, "in_reply_to_id": 1, "pull_request_url": url + "7", "body": "Fixed in abcdef1"},
+        {"id": 5, "in_reply_to_id": 1, "pull_request_url": url + "7", "body": "Declined after all"},
+        {"id": 6, "in_reply_to_id": 3, "pull_request_url": url + "8", "body": "Declined: as the issue says"},
+    ]
+    found = facts.review_findings(comments)
+    assert found[7] == [
+        {"severity": "important", "answer": "changed"},
+        {"severity": "nit", "answer": "none"},
+    ]
+    assert found[8] == [{"severity": "no word", "answer": "not changed"}]
+
+
+def test_the_pins_are_read_from_workflows_requirements_and_pyproject():
+    texts = {
+        ".github/workflows/b.yml": textwrap.dedent("""
+            jobs:
+              a:
+                runs-on: ubuntu-22.04
+                strategy:
+                  matrix:
+                    os: [macos-15, 'xcode-27']
+                steps:
+                  - uses: actions/checkout@v7
+                  - uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64
+                  - uses: actions/setup-python@v7
+                    with:
+                      python-version: '3.14'
+        """),
+        "requirements.txt": "# floors\nPySide6-Essentials>=6.12.1\n",
+        "pyproject.toml": 'requires-python = ">=3.12"\n',
+    }
+    found = facts.pins(texts)
+    assert found["runner"] == {"ubuntu-22.04", "macos-15", "xcode-27"}
+    assert found["python"] == {"3.14"}
+    assert "actions/checkout@v7" in found["action"]
+    assert "softprops/action-gh-release@efb35369e0ad…" in found["action"]
+    assert found["floor"] == {"PySide6-Essentials>=6.12.1  (requirements.txt)"}
+    assert found["requires-python"] == {">=3.12"}
+
+
+def test_what_github_would_not_answer_is_printed_as_not_read():
+    with mock.patch.object(facts, "_run", return_value=None):
+        code, out = _said(facts.main, ["issues", "pulls"])
+    assert code == 0
+    assert out.count("not read") == 2
+    assert "0 open" not in out and "0 merged" not in out
+
+
+def test_what_git_would_not_answer_is_printed_as_not_read():
+    with mock.patch.object(facts, "_run", return_value=None):
+        code, out = _said(facts.main, ["unused", "branches", "calendar"])
+    assert code == 0
+    assert "none found" not in out
+    assert out.count("not read") >= 5
+
+
+def test_an_unknown_section_and_a_bad_date_are_refused():
+    code, out = _said(facts.main, ["backlog"])
+    assert code == 2 and "no section backlog" in out
+    code, out = _said(facts.main, ["pulls", "--since", "last week"])
+    assert code == 2 and "YYYY-MM-DD" in out
