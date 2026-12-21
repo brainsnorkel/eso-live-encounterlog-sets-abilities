@@ -10,7 +10,7 @@ metadata:
 
 Refresh the bundled ability icons from the live game data.
 
-The encounter log names each ability's icon (`ABILITY_INFO ... "/esoui/art/icons/ability_arcanist_002_b.dds"`), and the app resolves that basename to `data/icons/abilities/<basename>.png`. Three icon families are bundled: `ability_*` (player skills, shown on the ability bars), `death_recap_*` (what monster attacks use, shown in death recaps) and the skill icons an update named after itself, `u<NN>_ability_*` (Update 50's werewolf skills, Crypt Transfer). Single icons from other families that a slotted skill uses are listed in the script's `DEFAULT_STEMS` (Rampage's achievement icon). The PNGs come from the game's `depot\eso.mnf` via `scripts/extract_ability_icons.py`; nothing is downloaded from any website.
+The encounter log names each ability's icon (`ABILITY_INFO ... "/esoui/art/icons/ability_arcanist_002_b.dds"`), and the app resolves that basename to `data/icons/abilities/<basename>.png`. Three icon families are bundled: `ability_*` (player skills, shown on the ability bars), `death_recap_*` (what monster attacks use, shown in death recaps) and the skill icons an update named after itself, `u<NN>_ability_*` (Update 50's werewolf skills, Crypt Transfer). Single icons from other families that a slotted skill uses are listed in the script's `DEFAULT_STEMS` (Rampage's achievement icon). The fourteen class icons drawn beside the players' names come along: the keyboard interface's `class\class_*.dds` for the light theme and the gamepad interface's `class\gamepad\gp_class_*.dds` for the dark one (issue #509). The PNGs come from the game's `depot\eso.mnf` via `scripts/extract_ability_icons.py`; nothing is downloaded from any website.
 
 **Prerequisites** (check before running)
 
@@ -27,7 +27,7 @@ The encounter log names each ability's icon (`ABILITY_INFO ... "/esoui/art/icons
    python scripts\extract_ability_icons.py --dry-run
    ```
 
-   Expect roughly 2,020 icons (about 1,800 `ability_*.dds`, 160 `death_recap_*.dds`, 66 `u<NN>_ability_*.dds` and the `DEFAULT_STEMS`; 2,023 on the client of 2026-10-20) grouped into a few dozen `-s/-e` ranges. If the count is zero or the eso.mnf path is wrong, fix `--eso-dir` / `ESO_INSTALL_DIR` before continuing.
+   Expect roughly 2,020 icons (about 1,800 `ability_*.dds`, 160 `death_recap_*.dds`, 66 `u<NN>_ability_*.dds`, the `DEFAULT_STEMS` and 14 class icons; the dry run counts the client's: 2,023 on the client of 2026-10-20 before the class icons, 2,048 with them on the client of 2026-11-10, against 2,037 in the bundle of 2026-10-20 with the class icons added) grouped into a few dozen `-s/-e` ranges. If the count is zero or the eso.mnf path is wrong, fix `--eso-dir` / `ESO_INSTALL_DIR` before continuing.
 
 2. Extract and convert (2-3 minutes; icons land in `data/icons/abilities/`, 64 px by default, the game's own size):
 

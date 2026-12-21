@@ -44,7 +44,7 @@ from fight_index import (
     player_history,
     player_history_text,
 )
-from gui import instance_art, player_icons, summary_render, text_size
+from gui import class_icons, instance_art, player_icons, summary_render, text_size
 from gui.activity_render import (
     OPEN_AT_FIRST, activity_paths, activity_tooltips, empty_state_html, status_text as empty_status_text,
 )
@@ -1555,6 +1555,10 @@ class MainWindow(QMainWindow):
         fight, which no replay builds again, keeps it."""
         self._restart_pending = False
         self._log_missing = False  # the restart may find it
+        # The split warning was the old monitor's: the new one says so
+        # again if it has the problem too, and would never clear the old
+        # one (its own last report is none; the review of PR #517)
+        self._on_warning('split', None)
         for slot in self._WINDOW_SLOTS:
             window = getattr(self, slot)
             if window is not None and any(fight is window.entry for fight in self._fights):
@@ -1976,6 +1980,8 @@ class MainWindow(QMainWindow):
         tooltips.update(mastery_tooltips(entry))
         tooltips.update(pen_crit_tooltips(entry, pen_crit_options))
         tooltips.update(misfortunes_tooltips(entry))
+        # The class icons' names (gui.class_icons, issue #509)
+        tooltips.update(class_icons.tooltips())
         # The header's Positions, where it opens (issue #214)
         tooltips.update(fight_positions_tooltips(entry))
         # The split logs of the run this fight completed, every session of
@@ -1989,9 +1995,10 @@ class MainWindow(QMainWindow):
             tooltips.update(anchor_tooltips(
                 entry, links=esohub_ability_url, set_links=esohub_set_url,
                 script_links=esohub_script_url))
-            self.fight_view.set_anchor_names(anchor_names(entry, links=esohub_ability_url))
+            self.fight_view.set_anchor_names(
+                {**anchor_names(entry, links=esohub_ability_url), **class_icons.find_names()})
         else:
-            self.fight_view.set_anchor_names({})
+            self.fight_view.set_anchor_names(class_icons.find_names())
         self.fight_view.set_tooltips(tooltips)
         # A hovered name is underlined in the theme's link color; unhovered
         # it keeps the pane's own text color
@@ -2673,8 +2680,10 @@ class MainWindow(QMainWindow):
         split_files = self._split_files(block)
         tips = instance_tooltips(block, index_of, shown=entry, names=names)
         tips.update(split_tooltips(split_files))
+        tips.update(class_icons.tooltips())
         view.set_link_hover_color(link_color(self._dark))
         view.set_tooltips(tips)
+        view.set_anchor_names(class_icons.find_names())
         # The instance's art across the top of the page, when its zone has
         # any and the setting is on (issue #249). The page is made first:
         # the asking is for the very next page set, and one left standing

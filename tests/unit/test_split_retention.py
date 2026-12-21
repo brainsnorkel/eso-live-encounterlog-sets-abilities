@@ -256,3 +256,23 @@ def test_a_zipped_split_stops_the_session_being_split_again(tmp_path):
     monitor.log_file = log
     monitor.log_splitter = LogSplitter(log, split_dir=tmp_path)
     assert monitor._session_split_exists(0)
+
+
+@pytest.mark.parametrize("zone, part", [
+    ("Dreadsail Reef", "Dreadsail-Reef"),
+    ("Alik'r Desert", "Alik'r-Desert"),
+    ("Höhle", "Höhle"),
+    ("Blackreach: Greymoor Caverns", "Blackreach-Greymoor-Caverns"),
+    ("The Deadlands: Testing Grounds", "The-Deadlands-Testing-Grounds"),
+    ('a<b>c"d/e\\f|g?h*i', "a-b-c-d-e-f-g-h-i"),
+    ("tab\there", "tab-here"),
+    ("", "Unknown-Zone"),
+    (":", "Unknown-Zone"),
+    (None, "Unknown-Zone"),
+])
+def test_zone_part_is_a_name_every_system_takes(zone, part):
+    """Issue #489: a zone without the reserved characters keeps the name it
+    always had; one with them has each read as a space."""
+    assert sr.zone_part(zone) == part
+    if part != "Unknown-Zone":
+        assert sr.parse_split_name(f"260830134913-{part}.log")[1] == part.replace("-", " ")

@@ -82,6 +82,7 @@ from split_retention import (
     parse_split_name,
     scan_splits,
     zipped_log_size,
+    zone_part,
 )
 
 # The copy number the splitter added to a name already taken (issue #85)
@@ -184,9 +185,10 @@ def split_now(path: Path | str) -> Path | None:
 
 
 def _zone_key(zone) -> str:
-    # The splitter writes a zone's spaces as dashes, and parse_split_name
-    # reads every dash back as a space
-    return str(zone or "").replace("-", " ").casefold()
+    # The splitter writes a zone as zone_part does (spaces as dashes, a
+    # colon as a space), and parse_split_name reads every dash back as a
+    # space; a zone from either side passes through zone_part to meet
+    return zone_part(str(zone or "")).replace("-", " ").casefold()
 
 
 def _whole_first(files: list[tuple[int, SplitFile]]) -> tuple[SplitFile, ...]:

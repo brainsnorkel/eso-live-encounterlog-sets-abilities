@@ -12,7 +12,10 @@ gave five werewolf skills u50_ability_werewolf_* icons, and Crypt Transfer
 has had u38_ability_armor_ultimatetransfer since Update 38. A slotted skill
 whose icon belongs to no such family is named in DEFAULT_STEMS: Rampage, what
 the werewolf ultimate becomes at full Fury, uses an achievement icon. Run
-this after each ESO update to refresh that set.
+this after each ESO update to refresh that set. The class icons come along
+(class\\class_*.dds and class\\gamepad\\gp_class_*.dds, seven each, the
+families in folders of icons\\), for the icon beside each player's name
+(issue #509).
 
 Requirements (Windows):
   * EsoExtractData v0.53+ by UESP: https://en.uesp.net/wiki/ESO_Mod:EsoExtractData
@@ -60,7 +63,11 @@ ESO_DIR_CANDIDATES = [
     r"D:\SteamLibrary\steamapps\common\Zenimax Online\The Elder Scrolls Online",
 ]
 ICON_DIR = "\\esoui\\art\\icons\\"
-DEFAULT_PREFIXES = ("ability_", "death_recap_")
+# The class icons drawn beside a player's name (gui.class_icons): the
+# keyboard UI's (class\class_dragonknight.dds, 32 px in the game) for the
+# light theme and the gamepad UI's (class\gamepad\gp_class_*, 64 px) for the
+# dark one
+DEFAULT_PREFIXES = ("ability_", "death_recap_", "class\\class_", "class\\gamepad\\gp_class_")
 # Skill icons named after the update that added them (u50_ability_werewolf_pounce)
 UPDATE_ICON_PATTERN = r"u\d+_ability_"
 # Icons from other families that a slotted skill uses: Rampage and Enduring

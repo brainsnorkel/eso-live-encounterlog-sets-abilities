@@ -116,6 +116,46 @@ class TestSplitWriteWarning(unittest.TestCase):
                 splitter.cleanup()
 
 
+    def test_a_split_left_unnamed_warns_until_it_is_named(self):
+        """Issue #489: a rename that fails keeps the session in its temp
+        file and says so; the rename tried again at END_COMBAT clears it."""
+        from unittest import mock
+        lines = [line for line in FIXTURE.read_text(encoding='utf-8').splitlines()
+                 if ',END_LOG' not in line]
+        begin = next(i for i, line in enumerate(lines) if ',BEGIN_COMBAT' in line)
+        end = next(i for i, line in enumerate(lines) if ',END_COMBAT' in line)
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / 'Encounter.log'
+            log.write_bytes(b'')
+            recorder = RecordingListener()
+            analyzer = ESOLogAnalyzer()
+            analyzer.fight_history = FightHistory()
+            analyzer.add_listener(recorder)
+            monitor = LogFileMonitor(analyzer, log, tail_and_split=True,
+                                     split_dir=Path(tmp) / 'splits')
+            splitter = monitor.log_splitter
+            try:
+                def batch(part):
+                    with open(log, 'a', encoding='utf-8') as f:
+                        f.write(''.join(line + '\n' for line in part))
+                    monitor._process_new_lines()
+
+                batch(lines[:begin])
+                with mock.patch.object(Path, 'rename', side_effect=PermissionError('in use')):
+                    batch(lines[begin:end])
+                warnings = recorder.of_kind('warning')
+                self.assertEqual(len(warnings), 1)
+                self.assertEqual(warnings[0][1], 'split')
+                self.assertTrue(warnings[0][2].startswith('Split file not named: '))
+                self.assertIn('in use', warnings[0][2])
+                batch(lines[end:])
+                self.assertEqual(recorder.of_kind('warning')[-1], ('warning', 'split', None))
+                self.assertFalse(any(p.name.endswith('-temp.log')
+                                     for p in (Path(tmp) / 'splits').iterdir()))
+            finally:
+                splitter.cleanup()
+
+
 @unittest.skipUnless(HAVE_QT, 'PySide6 not installed')
 class TestPollWarning(GuiTestCase):
 
@@ -189,6 +229,25 @@ class TestWarningLabel(GuiTestCase):
             self.assertNotIn('disk full', win.warning_label.toolTip())
             win._on_warning('poll', None)
             self.assertFalse(win.warning_label.isVisibleTo(win))
+        finally:
+            win.close()
+
+
+    def test_a_restart_drops_the_old_monitors_split_warning(self):
+        """The review of PR #517: the new monitor never clears a warning the
+        old one gave, so the restart does; the poll warning is not the
+        split's and stays."""
+        from gui.main_window import MainWindow
+        _ensure_app()
+        win = MainWindow(self.config)
+        win.worker_thread.quit()
+        win.worker_thread.wait(3000)
+        try:
+            win._on_warning('split', 'Split file not named: in use')
+            win._on_warning('poll', 'Reading the log keeps failing: MemoryError')
+            win._on_monitoring_restarting()
+            self.assertNotIn('split', win._warnings)
+            self.assertIn('poll', win._warnings)
         finally:
             win.close()
 
