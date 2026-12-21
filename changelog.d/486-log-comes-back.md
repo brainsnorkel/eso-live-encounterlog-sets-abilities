@@ -1,0 +1,2 @@
+### Fixed
+- **A log that goes away for a moment no longer lists its fights twice** (#486): when the encounter log was on a network or synced folder that dropped for a moment, or was cut short and then written on, every fight of its session was listed a second time. A log back as it was is now read on from where it was; one cut short or changed is read again as it is now, and the fight list is replaced, as when Settings are saved. A log replaced by a different one is still read from its start

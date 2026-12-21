@@ -6745,6 +6745,10 @@ class LogFileMonitor:
         self.has_read_all = False
         self.running = False
         self.last_entry_offset_ms = None  # latest line's relative ms, for freshness
+        # The log's first line and the last whole line read, as bytes
+        # (same_log, back_as_it_was; issue #486)
+        self._first_line = None
+        self._last_line = None
         self._split_warning = None  # the split failure last reported
         # Offsets in another file mean nothing in this one (fight_locator),
         # nor does its session: both are this file's once its BEGIN_LOG is
@@ -6765,6 +6769,7 @@ class LogFileMonitor:
 
         # Initialize position based on mode
         if self.log_file.exists():
+            self._first_line = self._read_first_line()
             if read_all_then_tail:
                 # Start from the beginning to read everything first
                 self.last_position = 0
@@ -6791,6 +6796,72 @@ class LogFileMonitor:
     )
     # Cap the backward search for the session's BEGIN_LOG
     PREAMBLE_LOOKBACK_BYTES = 2 * 1024 * 1024 * 1024
+
+    # The most of a log's first line same_log reads
+    FIRST_LINE_BYTES = 512
+
+    def _read_first_line(self) -> bytes | None:
+        """The log's first line as it is now, None when the file cannot be
+        read or holds no whole line yet."""
+        try:
+            with open(self.log_file, 'rb') as f:
+                line = f.readline(self.FIRST_LINE_BYTES)
+        except OSError:
+            return None
+        return line if line.endswith(b'\n') else None
+
+    def same_log(self) -> bool | None:
+        """Whether the file is still the log this monitor has been reading:
+        its first line, the BEGIN_LOG of its first session to the
+        millisecond, is the one read when the monitor began (issue #486).
+        None when that cannot be told now (the file cannot be read for a
+        moment, or holds no whole line, as while a sync writes it), and the
+        caller changes nothing; False for another log, or when the monitor
+        never read a first line.
+
+        Until 0.72.0 a log that went away for a moment (a network or synced
+        folder that drops, a rename and back) was attached again with a new
+        monitor, which replayed its latest session into the same analyzer,
+        and a log cut short was read again from its start: either way every
+        fight of the session was listed twice (#390's reliability review,
+        finding A2). Now the engine worker goes on where it was when the
+        same log is back as it was (back_as_it_was), and otherwise, the
+        same log being cut or changed in any way, it restarts as a Settings
+        save does: a fresh analyzer reads the log's latest session as it
+        is now, and the window replaces its list with it, so no fight is
+        listed twice and none written since is passed over, whatever the
+        sync did to the file. An attempt to go on from the cut instead
+        (the first form of PR #518) had to reason about each way a file
+        can be cut and written on again, and its two reviews found seven
+        that it got wrong. Another log is read as before."""
+        if self._first_line is None:
+            return False
+        line = self._read_first_line()
+        if line is None:
+            return None
+        return line == self._first_line
+
+    def back_as_it_was(self) -> bool:
+        """The same log, at least as long as the position read, with the
+        last whole line read still just before that position: a log that
+        went away and came back unchanged, to be read on from there."""
+        line = self._last_line
+        if line is None or self.same_log() is not True:
+            return False
+        try:
+            with open(self.log_file, 'rb') as f:
+                if f.seek(0, os.SEEK_END) < self.last_position:
+                    return False
+                f.seek(self.last_position - len(line))
+                return f.read(len(line)) == line
+        except OSError:
+            return False
+
+    def start_over(self) -> None:
+        """Read the file from its start: another log took its place."""
+        self.last_position = 0
+        self._last_line = None
+        self._first_line = None
 
     def _find_session_start_offset(self, end: int) -> Optional[int]:
         """Byte offset of the most recent BEGIN_LOG line before *end*."""
@@ -6891,6 +6962,7 @@ class LogFileMonitor:
                     if line:
                         self._process_one_line(line, position)
                     position += len(raw)
+                    self._last_line = raw
         finally:
             if self.log_splitter:
                 self.log_splitter.flush()
@@ -6939,6 +7011,7 @@ class LogFileMonitor:
                         self.analyzer.process_log_entry(entry)
             self.analyzer.line_offset = None
             self.last_position = position
+            self._last_line = None  # not the line before it: cannot tell
         except Exception as exc:
             _console(f"Session preamble backfill failed: {exc}")
 
@@ -7063,6 +7136,7 @@ class LogFileMonitor:
                     line_count += 1
 
             self.last_position = f.tell()
+            self._last_line = None
 
 
         # Close any open split files after processing
@@ -7101,6 +7175,11 @@ class LogFileMonitor:
         with open(self.log_file, 'rb') as f:
             f.seek(self.last_position)
             data = f.read()
+        if self._first_line is None and self.last_position == 0:
+            # A log first read from its start (same_log)
+            end = data.find(b'\n')
+            if 0 <= end < self.FIRST_LINE_BYTES:
+                self._first_line = data[:end + 1]
         # Past the last newline is what is still being written: read whole
         # at the next poll
         new_lines = [raw + b'\n' for raw in data.split(b'\n')[:-1]]
@@ -7109,6 +7188,7 @@ class LogFileMonitor:
 
         CANCEL_POLL_INTERVAL = 500
         position = self.last_position
+        last_raw = None
         try:
             for idx, raw in enumerate(new_lines):
                 # Periodic cancel check during large catch-up batches
@@ -7120,6 +7200,7 @@ class LogFileMonitor:
                 # read again, which would list their fight again and write
                 # them to the split twice
                 at, position = position, position + len(raw)
+                last_raw = raw
                 line = raw.decode('utf-8', errors='ignore').strip()
                 if line:
                     self._process_one_line(line, at)
@@ -7127,6 +7208,8 @@ class LogFileMonitor:
             if self.log_splitter:
                 self.log_splitter.flush()
             self.last_position = position
+            if last_raw is not None:
+                self._last_line = last_raw
         if new_lines:
             self._emit_log_status(position)
 
