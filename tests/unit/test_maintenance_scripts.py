@@ -311,3 +311,38 @@ def test_an_unknown_section_and_a_bad_date_are_refused():
     assert code == 2 and "no section backlog" in out
     code, out = _said(facts.main, ["pulls", "--since", "last week"])
     assert code == 2 and "YYYY-MM-DD" in out
+
+
+def test_a_doc_s_links_are_resolved_from_its_folder_and_code_web_and_anchors_are_left_out():
+    text = (
+        "See [the guide](user-guide.md#start), [up](../README.md), ![pic](screencaps/a.png),\n"
+        '<img src="screencaps/b.png">, [web](https://example.com/x), [anchor](#here),\n'
+        "and `[not a link](nowhere.md)`.\n\n```\n[also not](nowhere2.md)\n```\n"
+    )
+    assert facts.doc_links("docs/development.md", text) == [
+        "docs/user-guide.md", "README.md", "docs/screencaps/a.png", "docs/screencaps/b.png",
+    ]
+
+
+def test_the_docs_section_finds_a_broken_link_an_unnamed_script_and_an_unused_picture(tmp_path):
+    _tree(tmp_path, {
+        "docs/development.md": "Run `scripts/named.py`. See [gone](gone.md) and ![p](used.png).\n",
+        "docs/used.png": "x",
+        "docs/spare.png": "x",
+        "scripts/named.py": "",
+        "scripts/unnamed.py": "",
+    })
+    paths = ["docs/development.md", "docs/used.png", "docs/spare.png", "scripts/named.py", "scripts/unnamed.py"]
+    listed = "\0".join(paths)
+
+    def fake_git(*args):
+        return listed if args[0] == "ls-files" else "2026-12-01T00:00:00+00:00\n"
+
+    with mock.patch.object(facts, "ROOT", str(tmp_path)), mock.patch.object(facts, "git", fake_git):
+        out = io.StringIO()
+        facts.report_docs(out, facts.when("2026-12-21T00:00:00Z"))
+    text = out.getvalue()
+    assert "links to no tracked file: 1" in text and "docs/development.md -> docs/gone.md" in text
+    assert "does not name: 1 of 2" in text and "scripts/unnamed.py" in text
+    assert "used by no Markdown file: 1" in text and "docs/spare.png" in text
+    assert "median 20" in text

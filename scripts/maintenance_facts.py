@@ -30,6 +30,10 @@ can be counted, and counted the same way next time:
   major versions, the requirements' floors and the Python the project
   says it needs. The dates themselves are other projects' and are looked
   up where they are announced, not kept here.
+- ``docs``: links in the tracked Markdown that lead to no tracked file,
+  scripts ``docs/development.md`` does not name, and pictures
+  under ``docs/`` that no Markdown file uses, or that a Markdown file uses
+  and nobody tracks, with the date each tracked picture was last taken.
 
 ``issues`` and ``pulls`` need the GitHub CLI, logged in. A section that
 could not be read says "not read", never none.
@@ -51,7 +55,7 @@ from datetime import datetime, timezone
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FOLDERS = (".beads", "openspec", "docs/archive")
-SECTIONS = ("unused", "branches", "issues", "pulls", "calendar")
+SECTIONS = ("unused", "branches", "issues", "pulls", "calendar", "docs")
 
 # A pull request lists its author's own choices under a heading that names
 # choices or decisions: "Choices not yet confirmed by the maintainer",
@@ -223,21 +227,37 @@ def report_branches(out, now: datetime) -> None:
         "for-each-ref", "refs/remotes/origin", "--format=%(refname:short)\t%(committerdate:iso-strict)",
     )
     merged = git("branch", "-r", "--merged", "origin/main")
+    # A branch deleted on GitHub keeps its local ref until a pruning fetch,
+    # so the list is cut to the branches the remote has now.
+    remote = git("ls-remote", "--heads", "origin")
     print("== remote branches ==", file=out)
-    if listing is None or merged is None:
+    if listing is None or merged is None or remote is None:
         print("not read", file=out)
     else:
         held = {line.strip() for line in merged.splitlines()}
+        live = {
+            "origin/" + line.split("refs/heads/", 1)[1].strip()
+            for line in remote.splitlines() if "refs/heads/" in line
+        }
+        stale = 0
         rows = []
         for line in listing.splitlines():
             name, _, stamp = line.partition("\t")
             if name in ("origin", "origin/HEAD", "origin/main"):
+                continue
+            if name not in live:
+                stale += 1
                 continue
             ahead = git("rev-list", "--count", f"origin/main..{name}")
             rows.append((days_between(stamp, now), name, name in held, (ahead or "?").strip()))
         rows.sort()
         in_main = sum(1 for r in rows if r[2])
         print(f"{len(rows)} branches besides main; main holds the last commit of {in_main}", file=out)
+        unfetched = sorted(live - {r[1] for r in rows} - {"origin/main"})
+        if unfetched:
+            print(f"on the remote and not fetched here: {', '.join(unfetched)}", file=out)
+        if stale:
+            print(f"left out: {stale} local refs of branches the remote no longer has", file=out)
         for age, name, is_held, ahead in rows:
             state = "in main" if is_held else f"{ahead} commits not in main"
             print(f"{age:5.0f} d  {state:<24} {name}", file=out)
@@ -248,13 +268,23 @@ def report_branches(out, now: datetime) -> None:
         print("not read", file=out)
         return
     trees = [block for block in porcelain.strip().split("\n\n") if block]
-    print(f"{len(trees)} worktrees, the main checkout included", file=out)
+    in_main = git("branch", "--merged", "origin/main", "--format=%(refname:short)")
+    held = set((in_main or "").split())
+    rows = []
     for block in trees:
         fields = dict(
             (line.split(" ", 1) + [""])[:2] for line in block.splitlines()
         )
         branch = fields.get("branch", "(detached)").replace("refs/heads/", "")
-        print(f"  {os.path.basename(fields.get('worktree', '?')):<32} {branch}", file=out)
+        state = "not read" if in_main is None else ("in main" if branch in held else "not in main")
+        rows.append((os.path.basename(fields.get("worktree", "?")), branch, state))
+    print(
+        f"{len(trees)} worktrees, the main checkout included; "
+        f"on a branch main holds: {sum(1 for r in rows if r[2] == 'in main')}",
+        file=out,
+    )
+    for name, branch, state in rows:
+        print(f"  {name:<32} {branch:<34} {state}", file=out)
 
 
 # ---------------------------------------------------------------- issues
@@ -445,6 +475,96 @@ def report_calendar(out) -> None:
         print(f"{key}: " + (", ".join(sorted(values)) or "none found"), file=out)
 
 
+# ---------------------------------------------------------------- docs
+
+LINK = re.compile(r"!?\[[^\]]*\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)|<img[^>]+src=\"([^\"]+)\"", re.IGNORECASE)
+PICTURE = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg")
+
+
+def doc_links(path: str, text: str) -> list:
+    """The repository paths a Markdown file links to, resolved from its own
+    folder, without anchors; web, mail and anchor-only links left out."""
+    found = []
+    folder = os.path.dirname(path)
+    # code is not a link: fenced blocks and inline code spans are left out
+    text = re.sub(r"^```.*?^```", "", text, flags=re.MULTILINE | re.DOTALL)
+    text = re.sub(r"`[^`\n]*`", "", text)
+    for m in LINK.finditer(text):
+        target = (m.group(1) or m.group(2) or "").split("#", 1)[0]
+        if not target or re.match(r"[a-z][a-z0-9+.-]*:", target, re.IGNORECASE):
+            continue
+        if target.startswith("/"):
+            resolved = target.lstrip("/")
+        else:
+            resolved = os.path.normpath(os.path.join(folder, target)).replace("\\", "/")
+        found.append(resolved)
+    return found
+
+
+def report_docs(out, now: datetime) -> None:
+    listed = git("ls-files", "-z")
+    print("== the docs against the files ==", file=out)
+    if listed is None:
+        print("not read", file=out)
+        return
+    tracked = {p for p in listed.split("\0") if p}
+    folders = {os.path.dirname(p) for p in tracked}
+    while "" in folders:
+        folders.discard("")
+    for p in list(folders):
+        while "/" in p:
+            p = p.rsplit("/", 1)[0]
+            folders.add(p)
+    broken = []
+    used = set()
+    for path in sorted(p for p in tracked if p.endswith(".md") and not p.startswith(("openspec/", ".beads/"))):
+        try:
+            with open(os.path.join(ROOT, path), encoding="utf-8") as handle:
+                text = handle.read()
+        except (OSError, UnicodeDecodeError):
+            continue
+        for target in doc_links(path, text):
+            used.add(target)
+            if target not in tracked and target.rstrip("/") not in folders and target != ".":
+                broken.append((path, target))
+    print(f"links to no tracked file: {len(broken)}", file=out)
+    for path, target in broken:
+        print(f"  {path} -> {target}", file=out)
+
+    table = ""
+    try:
+        with open(os.path.join(ROOT, "docs", "development.md"), encoding="utf-8") as handle:
+            table = handle.read()
+    except OSError:
+        print("scripts docs/development.md does not name: not read", file=out)
+    else:
+        scripts = sorted(p for p in tracked if re.fullmatch(r"scripts/[^/]+\.py", p))
+        missing = [p for p in scripts if os.path.basename(p) not in table]
+        print(f"scripts docs/development.md does not name: {len(missing)} of {len(scripts)}", file=out)
+        for p in missing:
+            print(f"  {p}", file=out)
+
+    pictures = sorted(p for p in tracked if p.startswith("docs/") and p.lower().endswith(PICTURE))
+    unused = [p for p in pictures if p not in used]
+    print(f"pictures under docs/: {len(pictures)}; used by no Markdown file: {len(unused)}", file=out)
+    for p in unused:
+        print(f"  {p}", file=out)
+    ages = []
+    for p in pictures:
+        last = git("log", "-1", "--format=%cI", "--", p)
+        if last and last.strip():
+            ages.append((days_between(last.strip(), now), p))
+    if ages:
+        ages.sort(reverse=True)
+        print(
+            f"days since each picture was last committed: median {statistics.median(a for a, _ in ages):.0f}, "
+            f"oldest {ages[0][0]:.0f}",
+            file=out,
+        )
+        for age, p in ages:
+            print(f"  {age:4.0f} d  {p}", file=out)
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
@@ -476,6 +596,8 @@ def main(argv=None) -> int:
             report_pulls(out, args.choices, args.since)
         elif section == "calendar":
             report_calendar(out)
+        elif section == "docs":
+            report_docs(out, now)
     return 0
 
 
