@@ -6,6 +6,7 @@ here touches the network or the GitHub CLI."""
 import contextlib
 import importlib.util
 import io
+import json
 import sys
 import textwrap
 from pathlib import Path
@@ -112,7 +113,8 @@ def test_a_relative_import_in_a_package_is_resolved(tmp_path):
         "src/gui/b.py": "from . import a\nthing = 1\n",
     })))
     assert shape["graph"]["gui.a"] == {"gui.b"}
-    assert shape["graph"]["gui.b"] == {"gui.a"}
+    # "from . import a" loads the package too
+    assert shape["graph"]["gui.b"] == {"gui", "gui.a"}
     assert shape["cycles"] == [["gui.a", "gui.b"]]
 
 
@@ -369,3 +371,107 @@ def test_the_items_of_a_list_of_choices_are_its_top_level_items_and_table_rows()
     assert facts.choice_items(facts.choices_block(listed)) == 2
     table = "## Choices taken\n| Question | Taken |\n| --- | --- |\n| one | x |\n| two | y |\n"
     assert facts.choice_items(facts.choices_block(table)) == 2
+
+
+# ---------------------------------------------------------------- the on-open review of #526
+
+
+def test_a_package_s_init_is_its_package_and_a_cycle_through_it_is_found(tmp_path):
+    shape = code_shape.measure(str(_tree(tmp_path, {
+        "src/gui/__init__.py": "from . import a\n",
+        "src/gui/a.py": "from gui import X\n",
+    })))
+    assert code_shape.module_name("gui/__init__.py") == "gui"
+    assert shape["graph"]["gui"] == {"gui.a"}
+    assert "gui" in shape["graph"]["gui.a"]
+    assert shape["cycles"] == [["gui", "gui.a"]]
+
+
+def test_an_import_under_try_at_module_level_is_not_inside_a_function(tmp_path):
+    shape = code_shape.measure(str(_tree(tmp_path, {
+        "src/a.py": "try:\n    import b\nexcept ImportError:\n    b = None\n",
+        "src/b.py": "def f():\n    import a\n    return a\n",
+    })))
+    assert "a" not in shape["lazy"]
+    assert shape["lazy"]["b"] == {"a"}
+
+
+def test_the_measuring_scripts_own_words_do_not_mask_a_function_in_src(tmp_path):
+    shape = code_shape.measure(str(_tree(tmp_path, {
+        "src/one.py": "def report():\n    return 1\n",
+        "scripts/code_shape.py": "def report():\n    report()\n",
+        "tests/unit/test_maintenance_scripts.py": "report\n",
+    })))
+    assert [f["name"] for f in shape["never"]] == ["report"]
+
+
+def test_a_bare_stem_names_a_script_in_python_only_and_a_longer_file_name_never_does():
+    texts = {
+        "docs/guide.md": "Cut a release from main; see release.yml.",
+        "docs/development.md": "`scripts/promote_release.py` promotes.",
+        "tests/unit/test_release.py": "import release\n",
+    }
+    assert facts.mentions("release", texts, "scripts/release.py") == ["tests/unit/test_release.py"]
+
+
+def test_a_script_inside_a_longer_name_is_not_named_by_the_development_table(tmp_path):
+    _tree(tmp_path, {
+        "docs/development.md": "`scripts/promote_release.py` promotes.\n",
+        "scripts/promote_release.py": "",
+        "scripts/release.py": "",
+    })
+    paths = ["docs/development.md", "scripts/promote_release.py", "scripts/release.py"]
+    listed = "\0".join(paths)
+
+    def fake_git(*args):
+        return listed if args[0] == "ls-files" else ""
+
+    with mock.patch.object(facts, "ROOT", str(tmp_path)), mock.patch.object(facts, "git", fake_git):
+        out = io.StringIO()
+        facts.report_docs(out, facts.when("2026-12-21T00:00:00Z"))
+    assert "does not name: 1 of 2" in out.getvalue() and "  scripts/release.py" in out.getvalue()
+
+
+def test_a_table_of_choices_ends_at_the_blank_line_after_it():
+    body = "## Choices taken\n| Q | Taken |\n| --- | --- |\n| one | x |\n\nNotes.\n- unrelated\n\n## Test plan\n"
+    block = facts.choices_block(body)
+    assert "Notes." not in block and facts.choice_items(block) == 1
+
+
+def test_a_loose_list_of_choices_keeps_every_item():
+    body = "## Choices not yet confirmed\n1. First.\n\n2. Second.\n\n   Still the second.\n\n3. Third.\n\nAfter.\n"
+    block = facts.choices_block(body)
+    assert facts.choice_items(block) == 3 and "Still the second" in block and "After." not in block
+
+
+def test_an_item_that_names_the_maintainer_does_not_drop_the_list():
+    body = "## Choices made for you\n1. The tab order follows Chris's mock-up.\n2. Two.\n"
+    assert facts.choice_items(facts.choices_block(body)) == 2
+
+
+def test_a_reply_that_sends_the_finding_to_an_issue_is_filed():
+    assert facts.answer_kind("Taken up in #531.") == "filed"
+    assert facts.answer_kind("Done in #531, the follow-up.") == "filed"
+    assert facts.answer_kind("Fixed in 6c119d54: as #390 asks.") == "changed"
+    # an issue cited for a decision taken there sends nothing to it
+    assert facts.answer_kind("Out of scope by decision 15 of #159.") != "filed"
+
+
+def test_merged_pull_requests_are_listed_and_cut_by_date_here_not_searched():
+    calls = []
+
+    def fake_run(args, cwd=None):
+        calls.append(args)
+        if args[:3] == ["gh", "pr", "list"]:
+            return json.dumps([
+                {"number": 1, "title": "a", "createdAt": "2026-01-01T00:00:00Z",
+                 "mergedAt": "2026-01-01T01:00:00Z", "body": "", "labels": [], "author": {}},
+                {"number": 2, "title": "b", "createdAt": "2026-12-01T00:00:00Z",
+                 "mergedAt": "2026-12-01T02:00:00Z", "body": "", "labels": [], "author": {}},
+            ])
+        return None
+
+    with mock.patch.object(facts, "_run", fake_run):
+        _, out = _said(facts.main, ["pulls", "--since", "2026-06-01"])
+    assert "--search" not in calls[0]
+    assert "1 merged" in out

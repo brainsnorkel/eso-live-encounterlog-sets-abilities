@@ -10,7 +10,9 @@ its figures compare with #328's:
 
 - A file's **code lines** are its lines less blank lines, lines that are only
   a comment, and docstring lines (the module's, each class's and each
-  function's).
+  function's). A blank or ``#`` line inside a docstring is taken off twice,
+  as #328 did, so code lines read low: by 688 lines on v0.53.0 (1.7%) and
+  952 on 2026-12-21 (2.0%). Kept, so the figures compare with #328's.
 - A function's **body** is its lines from ``def`` to its end, less its
   docstring. Nested functions are counted on their own and inside their
   parent.
@@ -58,6 +60,7 @@ BRANCH = (
 )
 NESTING = (ast.If, ast.For, ast.While, ast.Try, ast.With, ast.Match)
 FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
+MEASURING = {"code_shape.py", "maintenance_facts.py", "test_maintenance_scripts.py"}
 BUCKETS = ((0, 20), (21, 50), (51, 100), (101, 200), (201, 400), (401, None))
 
 
@@ -129,20 +132,36 @@ def measure_file(rel: str, text: str) -> dict:
 
 
 def module_name(rel: str) -> str:
-    return rel[:-3].replace("/", ".")
+    """``gui/fight_view.py`` is ``gui.fight_view``; ``gui/__init__.py`` is
+    ``gui``, the name ``import gui`` and ``from gui import x`` use."""
+    name = rel[:-3].replace("/", ".")
+    return name[: -len(".__init__")] if name.endswith(".__init__") else ("" if name == "__init__" else name)
+
+
+def _in_function(tree) -> set:
+    """The ids of every node inside a function's body."""
+    inside = set()
+    for node in ast.walk(tree):
+        if isinstance(node, FUNCTION):
+            for child in node.body:
+                inside.update(id(n) for n in ast.walk(child))
+    return inside
 
 
 def import_graph(files: dict) -> tuple:
     """Imports between the app's own modules: ``(graph, lazy)``, each a map
     from a module to the modules it imports; ``lazy`` holds those imported
-    somewhere other than the module's top level."""
+    inside a function. An import under ``try`` or ``if`` at module level is
+    not lazy: it runs when the module loads."""
     names = {module_name(rel) for rel in files}
     graph = collections.defaultdict(set)
     lazy = collections.defaultdict(set)
     for rel, facts in files.items():
         mod = module_name(rel)
         tree = facts["tree"]
-        top_level = {id(n) for n in tree.body}
+        inside = _in_function(tree)
+        # a package's __init__ imports relative to the package itself
+        package_of = mod if rel.endswith("__init__.py") else ".".join(mod.split(".")[:-1])
         for node in ast.walk(tree):
             targets = []
             if isinstance(node, ast.Import):
@@ -150,14 +169,14 @@ def import_graph(files: dict) -> tuple:
             elif isinstance(node, ast.ImportFrom):
                 base = node.module or ""
                 if node.level:
-                    parts = mod.split(".")[:-node.level]
-                    package = ".".join(parts)
+                    parts = package_of.split(".") if package_of else []
+                    package = ".".join(parts[: len(parts) - (node.level - 1)])
                     base = ".".join(p for p in (package, base) if p)
                 targets = [base] + [f"{base}.{a.name}" if base else a.name for a in node.names]
             for target in targets:
                 if target in names and target != mod:
                     graph[mod].add(target)
-                    if id(node) not in top_level:
+                    if id(node) in inside:
                         lazy[mod].add(target)
     return graph, lazy
 
@@ -280,6 +299,10 @@ def measure(root: str) -> dict:
     others = []
     for top in ("tests", "scripts"):
         for path in py_files(os.path.join(root, top)):
+            # the measuring scripts' own words (report, line, main, ...)
+            # would mask a function of the same name in src/
+            if os.path.basename(path) in MEASURING:
+                continue
             with open(path, encoding="utf-8") as handle:
                 others.append(handle.read())
     spec = os.path.join(root, "esolog-tail.spec")

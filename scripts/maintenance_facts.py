@@ -128,10 +128,25 @@ LATER = (
 )
 
 
+SENT_TO_ISSUE = re.compile(r"#\d+")
+CITED_DECISION = re.compile(r"\bdecision", re.IGNORECASE)
+COMMIT = re.compile(r"\b[0-9a-f]{7,40}\b")
+
+
 def answer_kind(reply: str) -> str:
     """How a reply answers a finding: changed, filed, not changed or other
-    (checked or measured with nothing done, or words the rules do not know)."""
+    (checked or measured with nothing done, or words the rules do not know).
+    A first sentence that names an issue and no commit ("Taken up in #531.")
+    sends the finding to that issue, whatever its opening word, unless it
+    cites a decision taken there ("Out of scope by decision 15 of #159.").
+    Measured on the 930 replies to the review up to 21 December 2026: 28
+    begin with an issue and no commit, all read as "not changed" by their
+    opening words. 27 of them file the finding ("Declined here, filed as
+    #389."); the 28th is the decision case."""
     text = reply or ""
+    first = re.split(r"(?<=[.!?:])\s", text, maxsplit=1)[0]
+    if SENT_TO_ISSUE.search(first) and not COMMIT.search(first) and not CITED_DECISION.search(first):
+        return "filed"
     for kind, pattern in ANSWERS:
         if pattern.match(text):
             return kind
@@ -191,11 +206,18 @@ def days_between(earlier: str, later: datetime) -> float:
 
 
 def mentions(stem: str, texts: dict, itself: str) -> list:
-    """The files, other than ``itself``, whose text names ``stem`` as a word
-    (``release`` in ``release.py`` or ``scripts/release.py``, not in
-    ``release_guard``)."""
-    pattern = re.compile(rf"(?<![\w-]){re.escape(stem)}(?:\.py)?(?![\w-])")
-    return sorted(path for path, text in texts.items() if path != itself and pattern.search(text))
+    """The files, other than ``itself``, that name the script ``stem``: by
+    its file name (``release.py``, ``scripts/release.py``) anywhere, and by
+    its bare name only in Python, where it is an import. In prose a bare
+    stem is often an ordinary word ("a release"), and ``release_guard`` or
+    ``promote_release.py`` never counts for ``release``."""
+    by_file = re.compile(rf"(?<![\w-]){re.escape(stem)}\.py(?![\w-])")
+    by_word = re.compile(rf"(?<![\w.-]){re.escape(stem)}(?![\w-])")
+    return sorted(
+        path for path, text in texts.items()
+        if path != itself
+        and (by_file.search(text) or (path.endswith(".py") and by_word.search(text)))
+    )
 
 
 PLACES = (
@@ -374,31 +396,43 @@ def choices_block(body: str) -> str:
     its heading or lead line to the next heading or blank line after a
     list, or ''."""
     text = body or ""
-    match = next(
-        (
-            m for m in CHOICES.finditer(text)
-            # the heading and the two lines under it
-            if not MAINTAINERS_OWN.search(head := "\n".join(text[m.start():].splitlines()[:3]))
-            or STILL_OPEN.search(head)
-        ),
-        None,
-    )
+    match = next((m for m in CHOICES.finditer(text) if _open_list(text[m.start():])), None)
     if not match:
         return ""
     lines = body[match.start():].splitlines()
     kept = [lines[0]]
     seen_item = False
-    for line in lines[1:]:
+    for i, line in enumerate(lines[1:], start=1):
         if line.startswith("#"):
             break
         if not line.strip():
             if seen_item:
-                break
+                # a loose list goes on after a blank line, with an item or an
+                # indented line; anything else ends it
+                following = next((n for n in lines[i + 1:] if n.strip()), "")
+                if not (ITEM.match(following) or following.startswith((" ", "\t"))):
+                    break
             continue
-        if re.match(r"\s*(?:[-*]|\d+\.)\s", line):
+        if ITEM.match(line):
             seen_item = True
         kept.append(line)
     return "\n".join(kept).strip()
+
+
+def _open_list(text: str) -> bool:
+    """Whether a heading starts a list of the author's own choices: not when
+    the heading, or a lead line under it that is not an item, records the
+    maintainer's own decisions, unless those lines say part is not
+    confirmed. The items themselves are not read for this: an item that
+    names the maintainer ("follows Chris's mock-up") is still a choice."""
+    lines = text.splitlines()
+    head = [lines[0]]
+    for line in lines[1:3]:
+        if not line.strip() or ITEM.match(line):
+            break
+        head.append(line)
+    words = "\n".join(head)
+    return not MAINTAINERS_OWN.search(words) or bool(STILL_OPEN.search(words))
 
 
 def review_findings(comments: list) -> dict:
@@ -425,11 +459,13 @@ def review_findings(comments: list) -> dict:
 
 
 def report_pulls(out, show_choices: bool, since: str) -> None:
-    pulls = gh_json(
-        "pr", "list", "--state", "merged", "--limit", "2000",
-        "--search", f"merged:>={since}",
+    # Listed, not searched: GitHub's search stops at 1,000 results without
+    # a word, and the list does not. The date is applied here.
+    listed = gh_json(
+        "pr", "list", "--state", "merged", "--limit", "10000",
         "--json", "number,title,createdAt,mergedAt,body,labels,author",
     )
+    pulls = None if listed is None else [p for p in listed if p["mergedAt"][:10] >= since]
     print(f"== merged pull requests since {since} ==", file=out)
     if pulls is None:
         print("not read", file=out)
@@ -589,7 +625,10 @@ def report_docs(out, now: datetime) -> None:
         print("scripts docs/development.md does not name: not read", file=out)
     else:
         scripts = sorted(p for p in tracked if re.fullmatch(r"scripts/[^/]+\.py", p))
-        missing = [p for p in scripts if os.path.basename(p) not in table]
+        missing = [
+            p for p in scripts
+            if not re.search(rf"(?<![\w.-]){re.escape(os.path.basename(p))}(?![\w-])", table)
+        ]
         print(f"scripts docs/development.md does not name: {len(missing)} of {len(scripts)}", file=out)
         for p in missing:
             print(f"  {p}", file=out)
