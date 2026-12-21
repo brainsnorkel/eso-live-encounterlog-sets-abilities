@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6774](../src/esolog_tail.py#L6774)*
+*[src/esolog_tail.py:6893](../src/esolog_tail.py#L6893)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -7243,7 +7243,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1905](../src/gui/main_window.py#L1905)*
+*[src/gui/main_window.py:1909](../src/gui/main_window.py#L1909)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -8215,7 +8215,7 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3872](../src/gui/main_window.py#L3872)*
+*[src/gui/main_window.py:3876](../src/gui/main_window.py#L3876)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
@@ -9530,7 +9530,7 @@ log, and that the rectangle marks the fight. It takes no focus and no click.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2921](../src/gui/main_window.py#L2921)*
+*[src/gui/main_window.py:2925](../src/gui/main_window.py#L2925)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the

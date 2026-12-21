@@ -1,2 +1,0 @@
-### Fixed
-- **A split in a zone with a colon in its name is written whole** (#489): in Blackreach: Greymoor Caverns, Greymoor Keep: West Wing, Blackreach: Arkthzand Cavern and The Deadlands: Testing Grounds, Windows refused the split's name, so the split stayed `-temp.log` and stopped at the session's first fight. Those splits are now named `…-Blackreach-Greymoor-Caverns.log` and hold the whole session. If a split still cannot be named (another program holds it), the session goes on in its `-temp.log`, the window says why, and the name is tried again as each fight ends
