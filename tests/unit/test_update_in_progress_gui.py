@@ -29,7 +29,11 @@ class _HeldServer(http.server.ThreadingHTTPServer):
     beyond the gates given is not held."""
 
     def __init__(self):
-        super().__init__(('127.0.0.1', 0), _HeldReply)
+        # As it is made a server looks up this machine's full name, which it
+        # has no use for here. The first look-up of a run took 35 s on
+        # GitHub's macOS runners (issue #519)
+        with patch('socket.getfqdn', return_value='localhost'):
+            super().__init__(('127.0.0.1', 0), _HeldReply)
         self.gates = []
         self.last_quarter = threading.Event()
         self.last_quarter.set()
