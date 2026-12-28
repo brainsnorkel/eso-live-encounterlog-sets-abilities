@@ -176,6 +176,13 @@ class BurstTimingTests(unittest.TestCase):
         self.assertEqual(bc.burst_seconds(ended, now=ended + 40), 15)
         self.assertEqual(bc.burst_seconds(ended, now=ended + 80), 15)
 
+    def test_never_longer_than_from_a_line_just_written(self):
+        """A line cannot be read before it is written: a moment to come is a
+        clock put right since the log began, or a damaged date."""
+        ended = 1_762_000_000.0
+        self.assertEqual(bc.burst_seconds(ended, now=ended - 30), 45)
+        self.assertEqual(bc.burst_seconds(ended * 10, now=ended), 45)
+
 
 class CropTests(unittest.TestCase):
     def test_band_takes_the_title_and_pads(self):
@@ -954,6 +961,10 @@ class NamingTests(unittest.TestCase):
         self.assertEqual(target.time_text, "22:31")
         self.assertTrue(target.is_live(now=target.ended_epoch + bc.LIVE_WINDOW_S))
         self.assertFalse(target.is_live(now=target.ended_epoch + bc.LIVE_WINDOW_S + 1))
+        # A little ahead of the clock is a clock put back since the log
+        # began; further ahead is a damaged date, of a log of any age
+        self.assertTrue(target.is_live(now=target.ended_epoch - bc.LIVE_WINDOW_S))
+        self.assertFalse(target.is_live(now=target.ended_epoch - bc.LIVE_WINDOW_S - 1))
 
     def test_target_from_result_uses_the_lines_moment_and_the_run_as_key(self):
         result = dict(RESULT, ended_epoch=1761999065.0)
@@ -1139,6 +1150,20 @@ class EngineEventTests(unittest.TestCase):
         target = BannerTarget.from_result(result)
         self.assertEqual(target.key, (12, 253117, 1351407))
         self.assertAlmostEqual(target.ended_epoch, result["ended_epoch"], places=3)
+
+    def test_a_start_with_a_digit_too_many_is_not_fresh(self):
+        """BEGIN_LOG's time with 14 digits is a date, five centuries from
+        now: every run of that log, however old, counted as fresh, and its
+        burst was to grab the screen each second until then."""
+        now = time.time()
+        for start, fresh in ((int(now * 1000), True), (int(now * 1000) * 10 + 7, False)):
+            listener = self._listener([
+                f'5,BEGIN_LOG,{start},15,"NA Megaserver","en","eso.live.12.1"',
+                '1000,ZONE_CHANGED,1121,"Sunspire",VETERAN',
+                '1033,END_TRIAL,12,1351407,T,253117,35000',
+            ])
+            target = BannerTarget.from_result(listener.of_kind("trial_result")[0][1])
+            self.assertEqual(target.is_live(now=now + 2), fresh, start)
 
     def test_a_failed_run_sends_nothing(self):
         listener = self._listener([
@@ -1620,6 +1645,10 @@ class BannerInTheGuiTests(unittest.TestCase):
         def body(win, folder):
             win.config.set("banner.enabled", True)
             with patch.object(banner_burst, "BannerBurst", Burst), patch.object(sys, "platform", "win32"):
+                # A run of another time than now starts none
+                win._on_trial_result({**RESULT, "ended_epoch": time.time() * 10})
+                win._on_trial_result({**RESULT, "ended_epoch": time.time() - 3600})
+                self.assertEqual(made, [])
                 win._on_trial_result({**RESULT, "ended_epoch": time.time()})
             self.assertEqual(made, [folder / "banner-choices"])
 

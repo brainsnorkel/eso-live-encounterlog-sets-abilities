@@ -287,7 +287,8 @@ BURST_INTERVAL_MS = 1000
 # Grabs taken after the first verified one, for a banner still drawing in
 FOLLOW_UP_GRABS = 2
 # A result older than this when it reaches the GUI is a replayed one (the
-# session replayed at attach, a split opened for review): no capture.
+# session replayed at attach, a split opened for review): no capture. Nor
+# for one as far in the future, which is no time at all (is_live).
 LIVE_WINDOW_S = 90
 # The part of the screen read: the central share of the width, the top share
 # of the height. The banner sits 230 UI units from the top, centred.
@@ -415,16 +416,24 @@ class BannerTarget:
         return str(int(self.vitality) * POINTS_PER_VITALITY)
 
     def is_live(self, now: float | None = None) -> bool:
-        """Whether the result is fresh enough for the banner to be on screen."""
+        """Whether the result is fresh enough for the banner to be on screen.
+
+        Not when its moment is as far ahead of the clock either. A line is
+        read after it is written, so a moment to come means the clock was
+        put back since the log began, which moves it by seconds, or that
+        BEGIN_LOG's time is damaged: one digit too many is still a date, in
+        the year 2526, and made every run of such a log fresh."""
         now = time.time() if now is None else now
-        return (now - self.ended_epoch) <= LIVE_WINDOW_S
+        return abs(now - self.ended_epoch) <= LIVE_WINDOW_S
 
 
 def burst_seconds(ended_epoch: float, now: float | None = None) -> float:
     """How long a burst starting *now* runs: until END_TRIAL's own time
-    *ended_epoch* plus BURST_UNTIL_S, and at least BURST_MIN_SECONDS."""
+    *ended_epoch* plus BURST_UNTIL_S, and at least BURST_MIN_SECONDS. Never
+    longer than BURST_UNTIL_S, whatever moment the line gives: it was
+    written before it was read (BannerTarget.is_live)."""
     now = time.time() if now is None else now
-    return max(float(BURST_MIN_SECONDS), ended_epoch + BURST_UNTIL_S - now)
+    return max(float(BURST_MIN_SECONDS), min(ended_epoch, now) + BURST_UNTIL_S - now)
 
 
 def _parse_timestamp(text: str) -> float | None:
