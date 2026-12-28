@@ -49,7 +49,7 @@ def plain_line(line: str) -> str:
     game wrote is read as before. An ampersand is left alone, as 114
     ability names hold one, and without a tag an entity is only text. The
     two tests cost 0.05 microseconds on a combat line of 193 characters,
-    against 4.9 for parsing it.
+    against 1.9 for parsing it (ESOLogParser.parse_line).
     """
     if "<" in line or ">" in line:
         return line.translate(_NO_ANGLES)

@@ -202,8 +202,8 @@ class ESOLogParser:
         (test_parser_state_lines holds the two together over damaged lines).
         Measured on a 39 MB trial log (158,260 effect and 59,050 combat
         lines): 5.6 to 1.7 microseconds an effect line and 5.6 to 1.9 a
-        combat line, and the pattern knew every one of them. Other lines
-        take as long as before.
+        combat line, and the pattern knew every one of them. Any other line
+        pays for the failed match first, some 0.2 microseconds on 4.6.
         """
         # The line without its angle brackets, here and in the entry made
         # of it (eso_log_structures.plain_line)

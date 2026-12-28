@@ -31,13 +31,13 @@ HIT_ON_SELF = ('20147,COMBAT_EVENT,POWER_ENERGIZE,GENERIC,4,625,0,4021356,118117
 LINES = (EFFECT_ON_ANOTHER, EFFECT_ON_SELF, EFFECT_REMOVED_BY_A_CAST, HIT, HIT_ON_SELF)
 
 # What a field of a damaged or a hand-edited line could hold. int() and
-# float() take more than digits ("1_0", " 7", a full-width digit, "nan"), and
-# the CSV reader reads a quote, a carriage return and a very long field its
-# own way
-ODD = ('', ' ', '*', '0', '-5', '+5', '1_0', ' 7', '7 ', '\uff17', '007', '9' * 25, '9' * 4400, '1.5',
-       '1e3', 'nan', 'inf', '-0.25', '.5', '5.', 'x', 'GAINED', 'DAMAGE', '1/2', '1/2/3', '1/', '/2',
-       '/', '-1/5', ' 1/2', '1 /2', '"7"', '"1/2"', '"a,b"', '"', 'a"b', '\r', '7\r', '\x00', '<b>',
-       'x' * 140000)
+# float() take more than digits ("1_0", " 7", a full-width digit, "nan") but
+# not everything that looks like them ("_1", "1.2.3", "--1"), and the CSV
+# reader reads a quote, a line end and a very long field its own way
+ODD = ('', ' ', '*', '0', '-5', '+5', '1_0', '_1', ' 7', '7 ', '\uff17', '007', '9' * 25, '9' * 4400, '1.5',
+       '1e3', 'nan', 'inf', '-0.25', '--1', '1.2.3', '.5', '5.', 'x', 'GAINED', 'DAMAGE', '1/2', '1/2/3', '1/', '/2',
+       '/', '-1/5', ' 1/2', '1 /2', '"7"', '"1/2"', '"a,b"', '"', 'a"b', '\r', '7\r', '\n', '7\n', 'a\nb',
+       '\x00', '<b>', 'x' * 140000)
 
 
 def outcome(parser: ESOLogParser, line: str):
@@ -61,7 +61,7 @@ def variants(line: str):
         yield ','.join(fields[:i] + [fields[i]] + fields[i:])
         for odd in ODD:
             yield ','.join([*fields[:i], odd, *fields[i + 1:]])
-    for tail in (',', ',*', ',5', ',"x"', '\r', ',' + 'y' * 140000):
+    for tail in (',', ',*', ',5', ',"x"', '\r', '\n', ',5\n6', ',' + 'y' * 140000):
         yield line + tail
 
 
