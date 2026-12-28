@@ -239,7 +239,7 @@ class PlayerInfo:
     """Stores information about a player character."""
 
     def __init__(self, unit_id: str, name: str, handle: str, class_id: str = None):
-        self.unit_id = unit_id  # Short unit ID from UNIT_ADDED
+        self.unit_id = unit_id  # From UNIT_ADDED
         self.name = name
         self.handle = handle
         self.class_id = class_id
@@ -263,7 +263,6 @@ class PlayerInfo:
         # client writes the log (the "self" scope of effect_rules)
         self.is_local: bool = False
         self.last_seen = 0
-        self.long_unit_ids: Set[str] = set()
         # Who the player is and when they were here (presence.py): the
         # character id from UNIT_ADDED, the game's isGroupedWithLocalPlayer
         # flag, the log time of the UNIT_ADDED that brought them into the
@@ -396,17 +395,6 @@ class PlayerInfo:
             if len(gear_item) >= 2:
                 slot = gear_item[0]
                 self.gear[slot] = gear_item
-
-    def add_long_unit_id(self, long_unit_id: str):
-        """Add a long unit ID that maps to this player."""
-        self.long_unit_ids.add(long_unit_id)
-
-
-    def has_unit_id(self, unit_id: str) -> bool:
-        """Check if this unit ID (short or long) belongs to this player."""
-        if unit_id == self.unit_id:
-            return not self.id_released
-        return unit_id in self.alias_ids or unit_id in self.long_unit_ids
 
     def is_anonymous(self) -> bool:
         """Whether the log gives this player neither a handle nor a name."""
@@ -693,7 +681,7 @@ class CombatEncounter:
     def __init__(self):
         self.start_time: int = 0
         self.end_time: int = 0
-        self.players: Dict[str, PlayerInfo] = {}  # Keyed by short unit ID
+        self.players: Dict[str, PlayerInfo] = {}  # Keyed by unit id
         # The unit ids a player came back on in this fight, to the key of
         # their record in players (presence.py, rule 3)
         self.player_aliases: dict[str, str] = {}
@@ -807,12 +795,31 @@ class CombatEncounter:
 
     def player_of(self, unit_id: str) -> PlayerInfo | None:
         """The player whose unit *unit_id* is: their record's own id, or one
-        they came back on in this fight (presence.py). Not a long unit id."""
+        they came back on in this fight (presence.py).
+
+        Asked about once a line, so the answer must not take longer in a
+        larger group (test_player_lookup). Until issue #521 most callers
+        went through the players one by one: 1 microsecond a call among 12
+        players and 48 among 600, twice that for a unit that is no
+        player's, against 0.1 here among any number. A hit on a boss took
+        43 microseconds among 12 and 314 among 600; it takes 43 among
+        both. A trial log replays 6% faster, and an overland one, with 27
+        players listed on average, 15% faster (December 2026).
+
+        That lookup also matched a "long unit id", which was the character
+        id of UNIT_ADDED: 17 to 20 digits, where a unit id has at most 9,
+        and never the unit of a line. Over the 442 split logs, 188 million
+        lookups, the two gave the same answer every time. No unit id was
+        held by two players there; if one ever is, it is the player's who
+        got it last, no longer the one's who is listed first.
+        """
         player = self.players.get(unit_id)
         if player is not None and not player.id_released:
             return player
         key = self.player_aliases.get(unit_id)
-        return self.players.get(key) if key is not None else None
+        player = self.players.get(key) if key is not None else None
+        # The key may be a newcomer's by now, who never had this unit
+        return player if player is not None and unit_id in player.alias_ids else None
 
     def record_id(self, unit_id: str) -> str:
         """The key a unit's figures are kept under: its player's record for
@@ -831,11 +838,18 @@ class CombatEncounter:
 
     def alias_player(self, player: PlayerInfo, unit_id: str, timestamp_ms: int) -> None:
         """The same character back on a new unit id (presence.py, rule 3):
-        the id resolves to the record, which is no longer gone."""
+        the id resolves to the record, which is no longer gone. An id that
+        was another player's is theirs no longer, as when a monster gets
+        it (rule 2)."""
+        if self.player_of(unit_id) is not player:
+            self.release_player_id(unit_id, timestamp_ms)
         player.returned_at = timestamp_ms
         if unit_id != player.unit_id:
             player.alias_ids.add(unit_id)
             self.player_aliases[unit_id] = player.unit_id
+        else:
+            # Their own first id, which another may have had meanwhile
+            player.id_released = False
         player.latest_unit_id = unit_id
         player.left_at = None
 
@@ -847,13 +861,13 @@ class CombatEncounter:
             player.left_at = timestamp_ms
 
     def release_player_id(self, unit_id: str, timestamp_ms: int) -> None:
-        """A MONSTER added on a player's unit id (presence.py, rule 2): the
-        player is gone, and the id is no longer theirs."""
+        """A MONSTER added on a player's unit id (presence.py, rule 2), or
+        another player back on it: the id is no longer theirs, and they are
+        gone, unless they came back on another since."""
         player = self.player_of(unit_id)
         if player is None:
             return
-        if player.left_at is None:
-            player.left_at = timestamp_ms
+        self.player_left(unit_id, timestamp_ms)
         if unit_id == player.unit_id:
             player.id_released = True
         else:
@@ -937,7 +951,7 @@ class CombatEncounter:
         the pull. Pets were 0 to 8% of a group's damage per log. Earlier
         code guessed pets from EFFECT_CHANGED targets and never found one.
         """
-        owner = self.find_player_by_unit_id(owner_unit_id) if owner_unit_id != "0" else None
+        owner = self.player_of(owner_unit_id) if owner_unit_id != "0" else None
         if owner is not None:
             # Keyed by the owner's record, which an owner back on a new unit
             # id keeps (presence.py, rule 7)
@@ -1002,13 +1016,13 @@ class CombatEncounter:
     def is_friendly_unit(self, unit_id: str) -> bool:
         """Check if a unit ID belongs to a friendly player or their pet."""
         # Check if it's a known player
-        if self.find_player_by_unit_id(unit_id):
+        if self.player_of(unit_id):
             return True
         
-        # Check if it's a known pet of a friendly player
+        # Check if it's a known pet of a friendly player (by the key of the
+        # owner's record: their first unit id may be another's by now)
         if unit_id in self.pet_ownership:
-            owner_id = self.pet_ownership[unit_id]
-            return self.find_player_by_unit_id(owner_id) is not None
+            return self.pet_ownership[unit_id] in self.players
         
         # Note: Removed overly broad 1-50 fallback as it was filtering out legitimate hostile enemies
             
@@ -1049,21 +1063,9 @@ class CombatEncounter:
 
     def add_ability_use(self, unit_id: str, ability_name: str):
         """Record an ability use by a player (for tracking purposes only)."""
-        player = self.find_player_by_unit_id(unit_id)
+        player = self.player_of(unit_id)
         if player:
             self.abilities_used[player.unit_id].add(ability_name)
-
-    def find_player_by_unit_id(self, unit_id: str) -> Optional[PlayerInfo]:
-        """Find a player by either short or long unit ID."""
-        for player in self.players.values():
-            if player.has_unit_id(unit_id):
-                return player
-        return None
-
-    def associate_long_unit_id(self, short_unit_id: str, long_unit_id: str):
-        """Associate a long unit ID with a player's short unit ID."""
-        if short_unit_id in self.players:
-            self.players[short_unit_id].add_long_unit_id(long_unit_id)
 
     def taken_for(self, player_unit_id: str) -> TakenTally:
         """The player's tally of damage taken in this fight, started empty."""
@@ -1135,7 +1137,7 @@ class CombatEncounter:
                                  watch, also=owner)
             return area, (player, record, False)
         if as_pet is None:
-            as_pet = not player.has_unit_id(unit_id)
+            as_pet = self.player_of(unit_id) is not player
         self._credit_damage(player.unit_id, damage, to_boss)
         if timestamp is not None:
             self.damage.note(player.unit_id, timestamp, damage, result, str(ability_id),
@@ -1153,7 +1155,7 @@ class CombatEncounter:
         if player is None and record is None:
             return None
         is_area, rule, _targets = area_of(cast_index, unit_id, cast_id, str(ability_id), True)
-        as_pet = False if record is not None else not player.has_unit_id(unit_id)
+        as_pet = record is None and self.player_of(unit_id) is not player
         return (is_area, rule), (player, record, as_pet)
 
     def hitter_of(self, unit_id: str
@@ -1161,11 +1163,11 @@ class CombatEncounter:
         """Whose a unit's damage is: (the player, or a pet's or companion's
         owner; the companion's record, or None), (None, None) for a unit
         that is neither."""
-        player = self.find_player_by_unit_id(unit_id)
+        player = self.player_of(unit_id)
         if player is not None or unit_id not in self.pet_ownership:
             return player, None
-        # A pet's damage is its owner's
-        return (self.find_player_by_unit_id(self.pet_ownership[unit_id]),
+        # A pet's damage is its owner's, by the key of their record
+        return (self.players.get(self.pet_ownership[unit_id]),
                 self.companions.get(self.companion_key(unit_id)))
 
     def _credit_damage(self, record_id: str, damage: int, to_boss: bool) -> None:
@@ -1180,17 +1182,17 @@ class CombatEncounter:
         companion's heal on a player is its own row's, its owner included;
         with *accrue_companions* it is the owner's too, unless it healed
         the owner (a self-heal for the owner)."""
-        source_player = self.find_player_by_unit_id(source_unit_id)
+        source_player = self.player_of(source_unit_id)
         companion = None
         if not source_player:
             # Check pet ownership
             if source_unit_id in self.pet_ownership:
                 owner_id = self.pet_ownership[source_unit_id]
-                source_player = self.find_player_by_unit_id(owner_id)
+                source_player = self.players.get(owner_id)
                 companion = self.companion_key(source_unit_id)
         if not source_player:
             return
-        target_player = self.find_player_by_unit_id(target_unit_id)
+        target_player = self.player_of(target_unit_id)
         if not target_player:
             return
         if companion is not None:
@@ -1783,10 +1785,10 @@ class ESOLogAnalyzer(ListenerMixin):
             if unit_type == "PLAYER":
                 name = entry.fields[8]  # Name is in field 8
                 handle = entry.fields[9]  # Handle is in field 9
-                long_unit_id = entry.fields[10] if len(entry.fields) > 10 else ""  # Long unit ID is in field 10
+                character_id = entry.fields[10] if len(entry.fields) > 10 else ""  # Character ID is in field 10
                 class_id = entry.fields[6]  # Class ID is in field 6
                 champion_points = int(entry.fields[12]) if len(entry.fields) > 12 and entry.fields[12].isdigit() else 0  # Champion Points is in field 12
-                self._note_scribing_identity(unit_id, entry.fields[3], long_unit_id)  # playerPerSessionId is in field 3
+                self._note_scribing_identity(unit_id, entry.fields[3], character_id)  # playerPerSessionId is in field 3
                 race_id = entry.fields[7]  # Race ID is in field 7
 
                 # Create encounter if it doesn't exist (UNIT_ADDED can happen before ZONE_CHANGED)
@@ -1804,7 +1806,7 @@ class ESOLogAnalyzer(ListenerMixin):
 
                     # The same character back in the zone is the same row
                     # (presence.py, rule 3)
-                    returning = enc.player_by_character(long_unit_id)
+                    returning = enc.player_by_character(character_id)
                     if returning is not None:
                         enc.alias_player(returning, unit_id, entry.timestamp)
                         added_player = returning
@@ -1812,11 +1814,11 @@ class ESOLogAnalyzer(ListenerMixin):
                         # Another character of a handle seen in this zone:
                         # the old character is gone (rule 4)
                         switched = False
-                        if clean_handle and long_unit_id and long_unit_id != "0":
-                            switched = self._zone_characters.get(clean_handle, long_unit_id) != long_unit_id
+                        if clean_handle and character_id and character_id != "0":
+                            switched = self._zone_characters.get(clean_handle, character_id) != character_id
                             for other in enc.players.values():
                                 if (other.handle == clean_handle and other.character_id
-                                        and other.character_id != long_unit_id):
+                                        and other.character_id != character_id):
                                     enc.player_left(other.latest_unit_id, entry.timestamp)
                         # Check if this is a returning player from session data
                         session_key = f"{clean_handle}+{clean_name}"
@@ -1833,8 +1835,8 @@ class ESOLogAnalyzer(ListenerMixin):
                             # A companion kept for this unit id is named
                             # after the player who has it now
                             enc.name_companions(unit_id)
-                    if clean_handle and long_unit_id and long_unit_id != "0":
-                        self._zone_characters[clean_handle] = long_unit_id
+                    if clean_handle and character_id and character_id != "0":
+                        self._zone_characters[clean_handle] = character_id
 
                     # Update session data
                     self._update_player_session(unit_id, clean_name, clean_handle, class_id=class_id, champion_points=champion_points)
@@ -1847,8 +1849,8 @@ class ESOLogAnalyzer(ListenerMixin):
                             added_player.champion_points = champion_points
                         added_player.is_local = len(entry.fields) > 2 and entry.fields[2] == "T"
                         added_player.grouped = len(entry.fields) > 15 and entry.fields[15] == "T"
-                        if long_unit_id and long_unit_id != "0":
-                            added_player.character_id = long_unit_id
+                        if character_id and character_id != "0":
+                            added_player.character_id = character_id
                         # Who they are for the logging session, and an
                         # anonymous group member's letter (anon_names)
                         added_player.session_id = entry.fields[3]
@@ -1858,10 +1860,6 @@ class ESOLogAnalyzer(ListenerMixin):
                         # the corpse they left as (issue #267)
                         self._zero_unit_back(returning, unit_id, entry.timestamp)
 
-                    # Associate the long unit ID with the player
-                    if long_unit_id and long_unit_id != "0":
-                        enc.associate_long_unit_id(unit_id, long_unit_id)
-            
             # Handle enemy units (MONSTER, NPC, etc.)
             elif unit_type in ["MONSTER", "NPC"]:
                 name = entry.fields[8] if len(entry.fields) > 8 else ""
@@ -2899,7 +2897,7 @@ class ESOLogAnalyzer(ListenerMixin):
         if enc.group_enemy(target_unit_id) is None:
             return
         source_unit_id = entry.fields[7]
-        if not (enc.find_player_by_unit_id(source_unit_id)
+        if not (enc.player_of(source_unit_id)
                 or source_unit_id in enc.pet_ownership):
             return
         # The target's health after the hit: "current/max"
@@ -3584,8 +3582,8 @@ class ESOLogAnalyzer(ListenerMixin):
         if not self.current_encounter:
             return
 
-        # Find the player by unit ID (handles both short and long unit IDs)
-        player = self.current_encounter.find_player_by_unit_id(unit_id)
+        # Find the player by unit ID
+        player = self.current_encounter.player_of(unit_id)
 
         if not player:
             return
@@ -3736,7 +3734,7 @@ class ESOLogAnalyzer(ListenerMixin):
                     dying_unit_id = ""
                 dying_player = None
                 if combat_event_type != 'DIED_XP' and self.current_encounter:
-                    dying_player = self.current_encounter.find_player_by_unit_id(dying_unit_id)
+                    dying_player = self.current_encounter.player_of(dying_unit_id)
                 if dying_player:
                     self._record_player_death(dying_player, dying_unit_id, entry.timestamp,
                                               entry.fields)
@@ -3789,7 +3787,7 @@ class ESOLogAnalyzer(ListenerMixin):
                             enemy = self.current_encounter.enemies[target_unit_id]
                             if enemy.is_hostile:
                                 # Check if source is a player or player's pet
-                                if (self.current_encounter.find_player_by_unit_id(source_unit_id) or
+                                if (self.current_encounter.player_of(source_unit_id) or
                                     source_unit_id in self.current_encounter.pet_ownership):
                                     # The cast index tells area from single
                                     # target for the kinds (damage_kinds),
@@ -3861,7 +3859,7 @@ class ESOLogAnalyzer(ListenerMixin):
         enc = self.current_encounter
         fields = entry.fields
         source_id = fields[7]
-        player_source = bool(enc.find_player_by_unit_id(source_id)
+        player_source = bool(enc.player_of(source_id)
                              or source_id in enc.pet_ownership)
         record = enc.record_id(target_id)
         tally = enc.taken_for(record)
@@ -4973,7 +4971,7 @@ class ESOLogAnalyzer(ListenerMixin):
         """A player's display name for the opener line, as the fight ends:
         an anonymous member may have been named since the act."""
         enc = self.current_encounter
-        player = (enc.player_of(record_id) or enc.find_player_by_unit_id(record_id)) if enc else None
+        player = enc.player_of(record_id) if enc else None
         return player.get_display_name() if player is not None else fallback
 
     def _taunts_of(self, enc: CombatEncounter, unit_id: str) -> List[dict]:
@@ -5946,12 +5944,6 @@ class ESOLogAnalyzer(ListenerMixin):
 
         # Add player to current encounter with session data
         self.current_encounter.players[unit_id] = player
-
-        # Associate long unit ID if available
-        if hasattr(self.current_encounter, 'unit_id_mapping') and unit_id in self.current_encounter.unit_id_mapping:
-            long_unit_id = self.current_encounter.unit_id_mapping[unit_id]
-            if hasattr(self.current_encounter, 'associate_long_unit_id'):
-                self.current_encounter.associate_long_unit_id(unit_id, long_unit_id)
 
     def _cleanup_offline_players(self):
         """Clean up session data for players who are no longer in the current encounter."""
