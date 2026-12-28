@@ -471,6 +471,15 @@ class TestTimelineStrip(unittest.TestCase):
         self.assertIn("+41.4% on average", html)
         self.assertNotIn("cap", html.replace("A full bar is 75 points", ""))
 
+    def test_the_crit_damage_rows_summary_keeps_its_lines_apart_without_a_table(self):
+        """The table of the sources parts the lines above it from those
+        under it, and there is none when nothing gave the group any."""
+        for changes, line, under in (
+                ({"weighted": 0.0, "sources": []}, "does: +0.0%", "60% of the damage"),
+                ({"weighted": None, "at_cap_pct": None, "sources": []}, "+86% at the highest", "<i>A full bar")):
+            self.strip.set_timeline(MINUTE, _sample(), crit=dict(self.CRIT, **changes))
+            self.assertIn(f"{line}<br>{under}", self.strip.summary_html("Crit damage"))
+
     def test_the_two_figures_pop_ups_wrap_their_explanation(self):
         """The Armour row's was one line 2,400 px long; a rule's tables keep
         their own width."""

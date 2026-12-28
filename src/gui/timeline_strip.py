@@ -975,7 +975,7 @@ class TimelineStrip(QWidget):
             end.append(f"{crit['at_cap_pct']}% of the damage was dealt at the player's own critical damage "
                        f"cap, where more adds nothing ({caps})")
         end.append(f"<i>{escape(crit['explain'], quote=False)}</i>")
-        return "<br>".join(parts) + table + "<br>".join(end)
+        return "<br>".join(parts) + (table or "<br>") + "<br>".join(end)
 
     def _crit_hover(self, effect: str, crit: dict, ms: int, hits: list) -> str:
         """The Crit damage row's hover at *ms*: the points of that moment and
