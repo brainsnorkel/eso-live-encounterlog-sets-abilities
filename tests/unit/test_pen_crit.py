@@ -566,6 +566,145 @@ class TestFightFields(unittest.TestCase):
         self.assertEqual(entry["debuffs"][0]["uptime_pct"], 100)
 
 
+class TestTheFightsEdges(unittest.TestCase):
+    """The effects are read for as long as the hits they are weighed by, not
+    from the fight's start to its end, and over the part of a log second the
+    fight or the target was there for (issue #528)."""
+
+    UNITS = {"1": ("group", None, None), "2": ("group", None, None), "70": ("boss", None, None)}
+
+    @staticmethod
+    def _tracker(*spans):
+        """A tracker with (ability id, unit, start, end or None) *spans*."""
+        tracker = pen_crit.new_tracker()
+        for ability_id, unit, start, end in spans:
+            kind = "group" if unit in ("1", "2") else "boss" if unit == "70" else "enemy"
+            tracker.record("GAINED", ability_id, unit, 1, start, kind, source_id="2")
+            if end is not None:
+                tracker.record("FADED", ability_id, unit, 1, end, kind, source_id="2")
+        return tracker
+
+    def _fields(self, tracker, start, end, buckets, units=None, **more):
+        """Player 1 alone did the damage *buckets*, per target per log second."""
+        entry, players = pen_crit.fight_fields(
+            tracker, start, end, units or self.UNITS, buckets, {"1": buckets}, lambda u: u, lambda u: {},
+            zone="instanced", set_table=SETS, **more)
+        return entry, players["1"]
+
+    def test_a_hit_after_the_end_has_what_was_up_when_it_landed(self):
+        """The logging player fell at 20 s and the group fought on to 24 s."""
+        tracker = self._tracker(("61743", "70", 10000, 23000),  # Major Breach
+                                ("61747", "1", 10000, None),  # Major Force, still up
+                                ("18084", "70", 10000, None))  # Burning
+        entry, one = self._fields(tracker, 10000, 20000, {"70": {15: 100, 21: 200, 24: 300}})
+        self.assertEqual(entry["pen_hist"], [[0, 1.0, 300], [5948, 1.0, 300]])
+        self.assertEqual(one["pen_hist"], [[0, 1.0, 300], [5948, 1.0, 300]])
+        self.assertEqual(one["crit_hist"], [[20, 600]])
+        self.assertEqual([(s["name"], s["damage_pct"]) for s in one["sources"]],
+                         [("Major Force", 100), ("Major Breach", 50)])
+        self.assertEqual(entry["armour"]["weighted_pen"], 2974)
+
+    def test_a_hit_before_the_start_has_what_was_up_when_it_landed(self):
+        tracker = self._tracker(("61743", "70", 7000, 9000), ("61747", "1", 7000, None))
+        _entry, one = self._fields(tracker, 10000, 20000, {"70": {8: 100, 15: 300}})
+        self.assertEqual(one["pen_hist"], [[0, 0.0, 300], [5948, 0.0, 100]])
+        self.assertEqual(one["crit_hist"], [[20, 400]])
+
+    def test_crusher_after_the_end_is_the_casters_glyph(self):
+        """Crusher is weighed by the strongest glyph covering the second,
+        on a way of its own through the figures."""
+        tracker = self._tracker(("17906", "70", 10000, 12300))
+        gear = {"MAIN_HAND": ["MAIN_HAND", "205", "T", "16", "WEAPON_INFUSED", "LEGENDARY", "0", "REDUCE_ARMOR",
+                              "T", "16", "LEGENDARY"]}
+        buckets = {"70": {11: 100, 12: 100}}
+        # The fight ends in the second Crusher does, then a second before it
+        for end in (12300, 11000):
+            with self.subTest(end=end):
+                _entry, players = pen_crit.fight_fields(
+                    tracker, 10000, end, {**self.UNITS, "70": ("boss", None, 12300)}, buckets, {"1": buckets},
+                    lambda u: u, lambda u: gear if u == "2" else {}, zone="instanced", set_table=SETS,
+                    kind_of=lambda i: KINDS.get(i, ""))
+                self.assertEqual(players["1"]["pen_hist"], [[2108, 0.0, 200]])
+                self.assertEqual(players["1"]["sources"], [
+                    {"name": "Crusher", "on": "target", "pen": 2108.0, "crit": 0.0, "damage_pct": 100}])
+
+    def test_a_debuff_on_a_boss_no_one_hit_after_the_end_has_no_row(self):
+        """The time read past the end is each target's own: the hits on one
+        boss of two say nothing of the other's debuffs."""
+        units = {**self.UNITS, "71": ("boss", None, None)}
+        tracker = self._tracker(("61742", "70", 10000, None))
+        tracker.record("GAINED", "61743", "71", 1, 21000, "boss", source_id="2")
+        entry, one = self._fields(tracker, 10000, 20000, {"70": {15: 100, 22: 100}, "71": {12: 100}}, units)
+        self.assertEqual([d["name"] for d in entry["debuffs"]], ["Minor Breach"])
+        self.assertEqual([s["name"] for s in one["sources"]], ["Minor Breach"])
+
+    def test_the_uptimes_stay_the_fights(self):
+        tracker = self._tracker(("61743", "70", 7000, 15000), ("61747", "1", 15000, 25000),
+                                ("61742", "70", 21000, 24000))  # Minor Breach, after the end alone
+        entry, one = self._fields(tracker, 10000, 20000, {"70": {8: 100, 12: 100, 17: 100, 22: 100}},
+                                  hit_ms=[[0, 10000]])
+        self.assertEqual([(d["name"], d["uptime_pct"], [c["pct"] for c in d["casters"]]) for d in entry["debuffs"]],
+                         [("Major Breach", 50, [50]), ("Minor Breach", 0, [0])])
+        self.assertEqual([(b["name"], b["uptime_pct"]) for b in one["buffs"]], [("Major Force", 50)])
+        # The row at 0% is there for the damage that landed under it
+        self.assertEqual([(s["name"], s["damage_pct"]) for s in one["sources"]],
+                         [("Major Force", 50), ("Major Breach", 50), ("Minor Breach", 25)])
+
+    def test_an_effect_up_between_the_hits_outside_the_fight_has_no_row(self):
+        """The hits before the start and after the end are read, not the
+        time between them: a row there would say 0% twice, and a debuff's
+        would add its value to the sum at full uptime."""
+        hits = {8: 100, 15: 100, 20: 100, 23: 100}
+        tracker = self._tracker(("61743", "70", 21000, 21900), ("61747", "1", 9100, 9900))
+        entry, one = self._fields(tracker, 10000, 20000, {"70": hits})
+        self.assertEqual((entry["debuffs"], one["buffs"], one["sources"]), ([], [], []))
+        # Nor a caster beside the one whose debuff counts
+        tracker = self._tracker(("61743", "70", 12000, 18000))
+        tracker.record("GAINED", "61743", "70", 1, 21000, "boss", source_id="1")
+        tracker.record("FADED", "61743", "70", 1, 21900, "boss", source_id="1")
+        entry, _one = self._fields(tracker, 10000, 20000, {"70": hits})
+        self.assertEqual([c["name"] for c in entry["debuffs"][0]["casters"]], ["2"])
+        # A buff counts by its own player's hits: 2 alone hit in second 23
+        tracker = self._tracker(("61747", "1", 22000, 24000), ("61747", "2", 22000, 24000))
+        _entry, players = pen_crit.fight_fields(
+            tracker, 10000, 20000, self.UNITS, {"70": {15: 200, 23: 100}},
+            {"1": {"70": {15: 100}}, "2": {"70": {15: 100, 23: 100}}}, lambda u: u, lambda u: {},
+            zone="instanced", set_table=SETS)
+        self.assertEqual([[b["name"] for b in players[p]["buffs"]] for p in "12"], [[], ["Major Force"]])
+
+    def test_an_effect_up_all_fight_is_fully_up_in_its_part_seconds(self):
+        tracker = self._tracker(("61743", "70", 10700, 12300), ("61747", "1", 10700, 12300))
+        entry, one = self._fields(tracker, 10700, 12300, {"70": {10: 100, 11: 100, 12: 100}})
+        self.assertEqual(one["pen_hist"], [[5948, 0.0, 300]])
+        self.assertEqual(one["crit_hist"], [[20, 300]])
+        # The timeline's two rows are read from the same
+        self.assertEqual(entry["armour"]["spans"], [[0, 1600, 5948, "Major Breach"]])
+        self.assertEqual(entry["crit"]["spans"], [[0, 1600, 20, "Major Force 20"]])
+
+    def test_an_effect_up_for_half_of_a_part_second_counts_for_half(self):
+        tracker = self._tracker(("61747", "1", 12250, None))
+        _entry, one = self._fields(tracker, 10000, 12500, {"70": {12: 100}})
+        self.assertEqual(one["crit_hist"], [[10, 100]])
+
+    def test_a_target_is_read_while_it_was_there(self):
+        """A mob added at 11.6 s and dead at 14.25 s: its debuffs end with
+        it, and every hit in those two seconds landed while it stood."""
+        units = {"1": ("group", None, None), "80": ("enemy", 11600, 14250)}
+        tracker = self._tracker(("61743", "80", 11600, 14250), ("145975", "80", 14125, 14250))
+        _entry, one = self._fields(tracker, 10000, 20000, {"80": {11: 100, 14: 300}}, units)
+        self.assertEqual(one["pen_hist"], [[5948, 0.0, 400]])
+        self.assertEqual(one["crit_hist"], [[0, 100], [5, 300]])  # Minor Brittle for half of its last second
+
+    def test_a_target_that_got_up_again_is_read_past_its_death(self):
+        """Lucent Citadel's skeletons are raised again under the same unit
+        id: the death on the record is no end to the debuffs it had
+        afterwards, nor is a later time it was added a start."""
+        units = {"1": ("group", None, None), "80": ("enemy", 13500, 12250)}
+        tracker = self._tracker(("61743", "80", 10000, 12250), ("61743", "80", 14000, 16000))
+        _entry, one = self._fields(tracker, 10000, 20000, {"80": {11: 100, 14: 200, 15: 300}}, units)
+        self.assertEqual(one["pen_hist"], [[5948, 0.0, 600]])
+
+
 class TestSources(unittest.TestCase):
     """What each buff and debuff gave on average over a player's damage, for
     the bars against the cap (issue #367)."""
@@ -1487,6 +1626,17 @@ class TestRender(unittest.TestCase):
         pen, crit = self._with_buffs([{"name": "Major Force", "crit": 20, "uptime_pct": 0}], [breach, brittle])
         self.assertIn("With the group's debuffs at full uptime 7,435", pen)
         self.assertIn("With every buff and debuff at full uptime 60%", crit)
+
+    def test_a_buff_up_only_after_the_fights_end_is_in_the_sum_too(self):
+        """Issue #528: its row reads 0% of the fight and has a share of the
+        damage, so the effective figure has it, and the sum at full uptime
+        is never under that."""
+        sources = [{"name": "Major Force", "on": "player", "pen": 0.0, "crit": 16.7, "damage_pct": 83}]
+        _pen, crit = self._with_buffs([{"name": "Major Force", "crit": 20, "uptime_pct": 0}], sources=sources,
+                                      crit_hist=[[0, 100], [20, 500]], damage=600)
+        self.assertIn("0% · 83% of damage", crit)
+        self.assertIn("With every buff and debuff at full uptime 70%", crit)
+        self.assertIn("Effective 66.7%", crit)
 
     def test_without_a_buff_of_its_own_neither_table_has_the_group(self):
         breach = {"name": "Major Breach", "pen": 5948, "crit": 0, "uptime_pct": 90, "casters": []}
