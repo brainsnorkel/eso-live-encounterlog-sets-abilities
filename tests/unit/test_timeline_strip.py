@@ -475,6 +475,7 @@ class TestTimelineStrip(unittest.TestCase):
         """The Armour row's was one line 2,400 px long; a rule's tables keep
         their own width."""
         from PySide6.QtCore import QPoint
+
         from gui.text_size import scaled_px
         from gui.timeline_strip import SUMMARY_WIDTH
         long = "What the row counts and how it is weighed, said in full. " * 9
@@ -1154,8 +1155,9 @@ class TestInTheMainWindow(unittest.TestCase):
         import tempfile
         from pathlib import Path
 
-        from app_config import AppConfig
         from build_session import SESSION, fights
+
+        from app_config import AppConfig
         from gui.main_window import MainWindow
         from pen_crit import crit_row
         _ensure_app()

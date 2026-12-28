@@ -953,8 +953,8 @@ class TimelineStrip(QWidget):
         cap already, each player held against their own."""
         hitting = "the boss" if crit["scope"] == "boss" else "anything"
         parts = [f"<b>{escape(crit['label'])}</b> ({escape(crit['scope'])})",
-                 f"Over the {_fmt_tick(crit['drawn_ms'])} the group was hitting {hitting}: "
-                 f"+{crit['average']}% on average, +{crit['highest']}% at the highest"]
+                 (f"Over the {_fmt_tick(crit['drawn_ms'])} the group was hitting {hitting}: "
+                  f"+{crit['average']}% on average, +{crit['highest']}% at the highest")]
         if crit["weighted"] is not None:
             parts.append(f"Weighed by the damage dealt, as the Pen and crit tab does: +{crit['weighted']}%"
                          + (", from" if crit["sources"] else ""))
