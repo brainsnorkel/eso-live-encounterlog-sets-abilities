@@ -169,10 +169,11 @@ class Series:
 
 
 def compact_series(series: List[List[float]]):
-    """*series* as a Series, or as it is when a damage is not an int."""
+    """*series* as a Series, or as it is when a damage is not an int, or is
+    one past 64 bits, which only a damaged line gives (issue #490)."""
     try:
         return Series(series)
-    except TypeError:
+    except (TypeError, OverflowError):
         return series
 
 

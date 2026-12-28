@@ -87,7 +87,7 @@ from gui.timeline_strip import TimelineStrip, fight_ms, given_by_caster, players
 from gui.update_poller import UpdatePoller
 from gui.update_popup import UpdateNotesPopup
 from log_open import is_zip, log_members, log_size
-from pen_crit import armour_row
+from pen_crit import armour_row, crit_row
 from pull_outcome import runs
 import recent_activity
 from recycle_bin import TRASH_NAME
@@ -766,6 +766,7 @@ class MainWindow(QMainWindow):
         # failing to read poll after poll. Permanent, so a status message
         # never hides it; it goes when its source says the problem cleared
         self._warnings = {}
+        self._review_unread = ""  # of the review shown (_on_review_loaded)
         # The game version against the bundled data's, and what the log
         # named that the data does not know (issue #173): a label of its
         # own, beside the warnings, shown only when there is something to say
@@ -1058,7 +1059,8 @@ class MainWindow(QMainWindow):
         elif event.kind == "loaded":
             # The file and member as read, not the label shown, which for a
             # zip of several logs is no path
-            self._on_review_loaded(event.shown, event.fights, source=(event.path, event.member))
+            self._on_review_loaded(event.shown, event.fights, source=(event.path, event.member),
+                                   unread=event.unread)
         elif event.kind == "indexed":
             # The fight history grew: the run rows and the pane read it
             self.statusBar().showMessage(event.label, 15000)
@@ -1449,7 +1451,10 @@ class MainWindow(QMainWindow):
         self._refresh_warning_label()
 
     def _refresh_warning_label(self):
-        text = "; ".join(self._warnings.values())
+        # A line left out lasts as long as the log is read, so it comes last:
+        # a full disk after it must not be cut off the label (issue #490)
+        text = "; ".join(self._warnings[source] for source in
+                         sorted(self._warnings, key=lambda source: source == 'lines'))
         # The label is kept short; the hover has the whole text
         self.warning_label.setText(f"⚠ {text[:90]}…" if len(text) > 90 else f"⚠ {text}")
         self.warning_label.setToolTip(plain_tip(text))
@@ -1559,6 +1564,7 @@ class MainWindow(QMainWindow):
         # again if it has the problem too, and would never clear the old
         # one (its own last report is none; the review of PR #517)
         self._on_warning('split', None)
+        self._on_warning('lines', None)  # counted by the old monitor (issue #490)
         for slot in self._WINDOW_SLOTS:
             window = getattr(self, slot)
             if window is not None and any(fight is window.entry for fight in self._fights):
@@ -1682,16 +1688,20 @@ class MainWindow(QMainWindow):
             self._offer_backfill()
 
     @Slot(str, list)
-    def _on_review_loaded(self, path, fights, source=None):
+    def _on_review_loaded(self, path, fights, source=None, unread=""):
         """A review's fights in the list. *path*: the label the file is
         shown by; *source*: (the file, its zip member or '') as the review
         read it, which the positions window reads a reviewed fight from
-        again (issue #214), None when not known."""
+        again (issue #214), None when not known. *unread*: what to say of
+        lines the engine could not take (issue #490), shown for as long as
+        the review is."""
         self.statusBar().clearMessage()  # replaces the persistent "Loading…"
         if not fights:
             QMessageBox.information(self, "Review",
-                                    f"No completed fights found in\n{path}")
+                                    f"No completed fights found in\n{path}"
+                                    + (f"\n\n{unread}" if unread else ""))
             return
+        self._review_unread = unread
         self._keep_review_source()
         self._review_fights = fights
         self._review_path = path
@@ -1943,7 +1953,8 @@ class MainWindow(QMainWindow):
                              and bool(fights) and entry is fights[-1])
         # The Settings' assumed Champion Point rows and cap, read at render
         # time (pen_crit): the row tokens, their hover text and the strip's
-        # Armour row follow them
+        # Armour row follow them, and the share of the damage at the cap in
+        # its Crit damage row's summary
         pen_crit_options = self.config.get("pen_crit") or {}
         # The Hide names mask for this fight: the identity unless the
         # switch is on (gui.name_mask)
@@ -1956,7 +1967,8 @@ class MainWindow(QMainWindow):
             given=given_by_caster(entry.players),
             window=getattr(entry, 'boss_hit_window', None),
             # Whom a group buff is measured against before it is hatched
-            players=players_in_fight(getattr(entry, 'player_names', None)))
+            players=players_in_fight(getattr(entry, 'player_names', None)),
+            crit=crit_row(getattr(entry, 'pen_crit', None), entry.players, pen_crit_options))
         # Ability icons replace names in the detail view; the hover text, the
         # ESO-Hub link and the searchable name of each icon come from the
         # same per-slot data. Death-recap buttons and the build link on each
@@ -3432,7 +3444,8 @@ class MainWindow(QMainWindow):
         # Rich text makes one space of several, and a folder's name can have them
         path = ("<span style=\"white-space:pre-wrap\">"
                 f"{html.escape(self._shown_path(self._review_path or ''))}</span>")
-        return (f"Reviewing {path} — live monitoring continues in the background"
+        unread = f" · ⚠ {html.escape(self._review_unread)}" if self._review_unread else ""
+        return (f"Reviewing {path} — live monitoring continues in the background{unread}"
                 " · <a href=\"esolog:back-to-live\" "
                 "style=\"color:#99ebff;text-decoration:underline\">Back to live</a>")
 
@@ -3998,6 +4011,7 @@ class MainWindow(QMainWindow):
         self._review_fights = None
         self._review_path = None
         self._review_source = None
+        self._review_unread = ""
         self.banner.setVisible(False)
         self.back_to_live_action.setVisible(False)
         if self._replaying:

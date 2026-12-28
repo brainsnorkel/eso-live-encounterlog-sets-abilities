@@ -44,6 +44,7 @@ from collections.abc import Callable, Iterable
 
 from casts import CAST_ABILITY, CAST_END, CAST_FLAGS, CAST_TARGET, CAST_TIME
 from casts import INTERRUPTED as _RECORDER_INTERRUPTED
+from fight_events import int32, packed_id
 
 # Flags on a record
 ENDED = 1          # the log wrote the cast's END_CAST
@@ -145,15 +146,15 @@ def pack(players: Iterable[tuple[str, list]], start: int,
             flags = 0
             if end is not None:
                 flags = ENDED | (INTERRUPTED if cast[CAST_FLAGS] & _RECORDER_INTERRUPTED else 0)
-            packed += _RECORD.pack(cast[CAST_TIME] - start,
-                                   int(ability_id) if ability_id.isdigit() else 0, index,
-                                   max(0, end - cast[CAST_TIME]) if end is not None else 0, flags)
+            length = max(0, end - cast[CAST_TIME]) if end is not None else 0
+            packed += _RECORD.pack(int32(cast[CAST_TIME] - start), packed_id(ability_id), index,
+                                   int32(length), flags)
         keys.append(str(key))
         blobs.append(bytes(packed))
     ids = bytearray()
     names, icons = [], []
     for ability_id in abilities:
-        ids += _ID.pack(int(ability_id) if ability_id.isdigit() else 0)
+        ids += _ID.pack(packed_id(ability_id))
         name, icon = ability(ability_id)
         names.append(name)
         icons.append(icon)

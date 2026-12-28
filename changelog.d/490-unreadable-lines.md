@@ -1,0 +1,2 @@
+### Fixed
+- **A damaged line in a log costs that line, not the review or the fight** (#490): a line cut short, or holding an impossible figure, could stop a whole review, leave an app opened mid-session with none of the session's fights, or lose the live fight. Such lines are now left out and the rest of the log is read. The app says how many there were, in the status bar for the live log and in the banner of a review. No log the game wrote whole is known to hold one
