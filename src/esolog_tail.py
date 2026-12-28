@@ -63,6 +63,7 @@ import set_text
 import split_retention
 import trial_result
 import werewolf
+from unread_lines import UnreadLines
 from waiting_hits import FIGHT_ON_MS, GroupHit, WaitingHits, take_damage_figures
 
 
@@ -1418,6 +1419,9 @@ class ESOLogAnalyzer(ListenerMixin):
         # absorbed a hit (healing_sources); the group's are never trimmed
         self.effect_casters = healing_sources.EffectCasters(keep=self._in_own_group)
         # Death recaps: the last seconds before each player death
+        # The lines the engine could not take (issue #490): the loop that
+        # reads the log notes them, and shows them
+        self.unread = UnreadLines()
         self.death_recap_recorder = DeathRecapRecorder(
             self._resolve_recap_unit, self._resolve_recap_ability, self.cast_index)
         self.fight_death_recaps: List[dict] = []  # this fight's (reset with fight_deaths)
@@ -1551,7 +1555,15 @@ class ESOLogAnalyzer(ListenerMixin):
                         
                     line = line.strip()
                     if line:
-                        entry = self.log_parser.parse_line(line)
+                        try:
+                            entry = self.log_parser.parse_line(line)
+                        except MemoryError:
+                            raise
+                        except Exception:
+                            # Not counted: the replay that follows meets the
+                            # line again (unread_lines). Until issue #490 it
+                            # stopped the monitor from being built at all
+                            continue
                         if entry:
                             entries.append(entry)
         except (IOError, UnicodeDecodeError) as e:
@@ -6750,6 +6762,12 @@ class LogFileMonitor:
         self._first_line = None
         self._last_line = None
         self._split_warning = None  # the split failure last reported
+        self._unread_warning = None  # the unread lines last reported
+        if analyzer.unread.count:
+            # Another log read into the same analyzer: the count was the
+            # last one's
+            analyzer.unread.clear()
+            analyzer._notify('on_warning', 'lines', None)
         # Offsets in another file mean nothing in this one (fight_locator),
         # nor does its session: both are this file's once its BEGIN_LOG is
         # read, and a fight of a file whose BEGIN_LOG never is names none
@@ -6860,6 +6878,8 @@ class LogFileMonitor:
     def start_over(self) -> None:
         """Read the file from its start: another log took its place."""
         self.last_position = 0
+        self.analyzer.unread.clear()  # the last log's
+        self._report_unread()
         self._last_line = None
         self._first_line = None
 
@@ -6925,6 +6945,7 @@ class LogFileMonitor:
             # was writing at the size taken above is read once, whole
             self.last_position = self._process_range(start, end)
             self._report_split_status()
+            self._report_unread()
         except Exception as exc:
             _console(f"Latest-session load failed: {exc}")
             try:
@@ -7003,15 +7024,19 @@ class LogFileMonitor:
                                for marker in self.PREAMBLE_EVENT_MARKERS):
                         continue
                     line = raw.decode('utf-8', errors='ignore').strip()
-                    entry = self.analyzer.log_parser.parse_line(line)
-                    if entry is not None:
-                        # The session's BEGIN_LOG is among these lines
-                        # (fight_locator)
-                        self.analyzer.line_offset = at
-                        self.analyzer.process_log_entry(entry)
+                    try:
+                        entry = self.analyzer.log_parser.parse_line(line)
+                        if entry is not None:
+                            # The session's BEGIN_LOG is among these lines
+                            # (fight_locator)
+                            self.analyzer.line_offset = at
+                            self.analyzer.process_log_entry(entry)
+                    except Exception as problem:
+                        self.analyzer.unread.note(problem, line)
             self.analyzer.line_offset = None
             self.last_position = position
             self._last_line = None  # not the line before it: cannot tell
+            self._report_unread()
         except Exception as exc:
             _console(f"Session preamble backfill failed: {exc}")
 
@@ -7128,11 +7153,7 @@ class LogFileMonitor:
 
                 line = line.strip()
                 if line:
-                    entry = self.analyzer.log_parser.parse_line(line)
-                    if entry:
-                        if self.log_splitter:
-                            self._handle_log_splitting(entry, line)
-                        self.analyzer.process_log_entry(entry)
+                    self._take_line(line)
                     line_count += 1
 
             self.last_position = f.tell()
@@ -7143,6 +7164,7 @@ class LogFileMonitor:
         if self.log_splitter:
             self.log_splitter.end_encounter()
 
+        self._report_unread()
         self.has_read_all = True
 
     def _process_new_lines(self, cancel_check=None):
@@ -7210,6 +7232,7 @@ class LogFileMonitor:
             self.last_position = position
             if last_raw is not None:
                 self._last_line = last_raw
+            self._report_unread()
         if new_lines:
             self._emit_log_status(position)
 
@@ -7218,18 +7241,49 @@ class LogFileMonitor:
         *offset*: the line's first byte in the file, for the fights'
         locators (fight_locator); None when the caller does not know it."""
         self.analyzer.line_offset = offset
-        entry = self.analyzer.log_parser.parse_line(line)
         offset_ms = parse_relative_ms(line)
         if offset_ms is not None:
             self.last_entry_offset_ms = offset_ms
-        if entry:
-            if self.log_splitter:
-                self._handle_log_splitting(entry, line)
-            self.analyzer.process_log_entry(entry)
-        elif self.log_splitter:
+        if not self._take_line(line) and self.log_splitter:
             # A line the parser rejects (an END_CAST with a cancel reason,
             # an OBJECT unit) is still the session's: the split keeps it
             self.log_splitter.write_log_line(line)
+
+    def _take_line(self, line: str) -> bool:
+        """Give *line* to the splitter and the engine; False when the parser
+        makes no entry of it, and so neither has had it. What a line raises
+        ends here: it is counted once and the next is read (unread_lines).
+        The splitter and the engine are guarded apart, so that a line one
+        of them cannot take is not kept from the other."""
+        try:
+            entry = self.analyzer.log_parser.parse_line(line)
+        except Exception as problem:
+            self.analyzer.unread.note(problem, line)
+            return False
+        if not entry:
+            return False
+        failed = None
+        if self.log_splitter:
+            try:
+                self._handle_log_splitting(entry, line)
+            except Exception as problem:
+                failed = problem
+        try:
+            self.analyzer.process_log_entry(entry)
+        except Exception as problem:
+            failed = failed or problem
+        if failed is not None:
+            self.analyzer.unread.note(failed, line)
+        return True
+
+    def _report_unread(self):
+        """Tell listeners of the lines left out (issue #490), as an
+        'on_warning' from source 'lines' that lasts, whenever there are
+        more of them."""
+        message = self.analyzer.unread.message()
+        if message != self._unread_warning:
+            self._unread_warning = message
+            self.analyzer._notify('on_warning', 'lines', message)
 
     def _emit_log_status(self, size_bytes: int):
         """Notify listeners of the log's current freshness."""

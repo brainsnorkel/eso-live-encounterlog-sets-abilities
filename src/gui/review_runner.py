@@ -26,7 +26,7 @@ from version import __version__
 @dataclass
 class ReviewEvent:
     """kind: 'progress' (label, done, total), 'outlined' (outline),
-    'loaded' (shown, fights), 'indexed' (label: the backfill's summary, a
+    'loaded' (shown, fights, unread: what to say of lines left out), 'indexed' (label: the backfill's summary, a
     fight_index.backfill result as done, the fights added, and total, the
     logs still to read), 'cancelled', 'failed' (reason)."""
     kind: str
@@ -39,6 +39,7 @@ class ReviewEvent:
     shown: str = ""
     fights: list | None = None
     reason: str = ""
+    unread: str = ""
 
 
 class ReviewRunner:
@@ -77,7 +78,8 @@ class ReviewRunner:
             analyzer = build_analyzer(snapshot, [])
             shown, fights = review_load.replay_log(
                 analyzer, Path(path), member or None, from_begin_log, progress, cancel)
-            notify(ReviewEvent("loaded", path, member, shown=shown, fights=fights))
+            notify(ReviewEvent("loaded", path, member, shown=shown, fights=fights,
+                               unread=analyzer.unread.message() or ""))
         return self._start(path, member, work, notify)
 
     def backfill(self, config, folder: str, index,
@@ -103,7 +105,9 @@ class ReviewRunner:
                        f"split log{'s' if result['logs'] != 1 else ''}"
                        + (f", {result['skipped']} copies skipped" if result["skipped"] else "")
                        + (f", {result['failed']} that would not read (tried again next "
-                          f"build)" if result["failed"] else "")),
+                          f"build)" if result["failed"] else "")
+                       + (f", {result['partly']} with lines that could not be read"
+                          if result["partly"] else "")),
                 done=result["fights"], total=result["left"]))
         return self._start(folder, "", work, notify)
 

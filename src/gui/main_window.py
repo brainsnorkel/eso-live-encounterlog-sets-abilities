@@ -766,6 +766,7 @@ class MainWindow(QMainWindow):
         # failing to read poll after poll. Permanent, so a status message
         # never hides it; it goes when its source says the problem cleared
         self._warnings = {}
+        self._review_unread = ""  # of the review shown (_on_review_loaded)
         # The game version against the bundled data's, and what the log
         # named that the data does not know (issue #173): a label of its
         # own, beside the warnings, shown only when there is something to say
@@ -1058,7 +1059,8 @@ class MainWindow(QMainWindow):
         elif event.kind == "loaded":
             # The file and member as read, not the label shown, which for a
             # zip of several logs is no path
-            self._on_review_loaded(event.shown, event.fights, source=(event.path, event.member))
+            self._on_review_loaded(event.shown, event.fights, source=(event.path, event.member),
+                                   unread=event.unread)
         elif event.kind == "indexed":
             # The fight history grew: the run rows and the pane read it
             self.statusBar().showMessage(event.label, 15000)
@@ -1559,6 +1561,7 @@ class MainWindow(QMainWindow):
         # again if it has the problem too, and would never clear the old
         # one (its own last report is none; the review of PR #517)
         self._on_warning('split', None)
+        self._on_warning('lines', None)  # counted by the old monitor (issue #490)
         for slot in self._WINDOW_SLOTS:
             window = getattr(self, slot)
             if window is not None and any(fight is window.entry for fight in self._fights):
@@ -1682,16 +1685,20 @@ class MainWindow(QMainWindow):
             self._offer_backfill()
 
     @Slot(str, list)
-    def _on_review_loaded(self, path, fights, source=None):
+    def _on_review_loaded(self, path, fights, source=None, unread=""):
         """A review's fights in the list. *path*: the label the file is
         shown by; *source*: (the file, its zip member or '') as the review
         read it, which the positions window reads a reviewed fight from
-        again (issue #214), None when not known."""
+        again (issue #214), None when not known. *unread*: what to say of
+        lines the engine could not take (issue #490), shown for as long as
+        the review is."""
         self.statusBar().clearMessage()  # replaces the persistent "Loading…"
         if not fights:
             QMessageBox.information(self, "Review",
-                                    f"No completed fights found in\n{path}")
+                                    f"No completed fights found in\n{path}"
+                                    + (f"\n\n{unread}" if unread else ""))
             return
+        self._review_unread = unread
         self._keep_review_source()
         self._review_fights = fights
         self._review_path = path
@@ -3432,7 +3439,8 @@ class MainWindow(QMainWindow):
         # Rich text makes one space of several, and a folder's name can have them
         path = ("<span style=\"white-space:pre-wrap\">"
                 f"{html.escape(self._shown_path(self._review_path or ''))}</span>")
-        return (f"Reviewing {path} — live monitoring continues in the background"
+        unread = f" · ⚠ {html.escape(self._review_unread)}" if self._review_unread else ""
+        return (f"Reviewing {path} — live monitoring continues in the background{unread}"
                 " · <a href=\"esolog:back-to-live\" "
                 "style=\"color:#99ebff;text-decoration:underline\">Back to live</a>")
 
@@ -3998,6 +4006,7 @@ class MainWindow(QMainWindow):
         self._review_fights = None
         self._review_path = None
         self._review_source = None
+        self._review_unread = ""
         self.banner.setVisible(False)
         self.back_to_live_action.setVisible(False)
         if self._replaying:
