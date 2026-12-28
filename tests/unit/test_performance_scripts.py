@@ -42,15 +42,19 @@ banner_cost = _script("banner_cost")
 long_run = _script("long_run")
 
 
-def _run_alone(name: str, args: list[str]) -> tuple[int, str]:
+def _start_alone(name: str, args: list[str]):
     """The script run in a process of its own: long_run runs Qt's event loop,
     and after app.exec() returns Qt takes the application for closing, which
     changes how every later window of this process behaves."""
     import subprocess
-    done = subprocess.run([sys.executable, "-X", "utf8", str(ROOT / "scripts" / f"{name}.py"), *args],
-                          capture_output=True, text=True, encoding="utf-8", timeout=300, check=False,
-                          env=os.environ | {"QT_QPA_PLATFORM": "offscreen"})
-    return done.returncode, done.stdout + done.stderr
+    return subprocess.Popen([sys.executable, "-X", "utf8", str(ROOT / "scripts" / f"{name}.py"), *args],
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                            env=os.environ | {"QT_QPA_PLATFORM": "offscreen"})
+
+
+def _ended(process) -> tuple[int, str]:
+    said, _none = process.communicate(timeout=300)
+    return process.returncode, said
 
 
 def _said(call, *args) -> tuple[int, str]:
@@ -294,13 +298,31 @@ class TestBannerCost:
 
 
 @pytest.fixture(scope="class")
-def fed_run(tmp_path_factory):
-    """One profiled long_run on a growing log, shared by the tests that read
-    it: each run takes six seconds."""
-    out = tmp_path_factory.mktemp("long_run") / "run.prof"
-    code, said = _run_alone("long_run", [str(GOLDEN), "--minutes", "0.1", "--rate", "20", "--every", "2",
-                                        "--profile", str(out), "--profile-from", "1"])
-    return code, said, out
+def long_runs(tmp_path_factory):
+    """The class's three long_runs, name -> (exit code, what it said, its
+    profile's path). Each lasts the minutes it is given, two to six seconds
+    of waiting, so they run beside each other (issue #519)."""
+    folder = tmp_path_factory.mktemp("long_run")
+    runs = {"fed": ["--minutes", "0.1", "--rate", "20", "--every", "2", "--profile-from", "1"],
+            "never": ["--minutes", "0.03", "--rate", "0", "--every", "1", "--profile-from", "500"],
+            "idle": ["--minutes", "0.03", "--rate", "0", "--every", "1"]}
+    started = {}
+    try:
+        for name, args in runs.items():
+            profile = ["--profile", str(folder / f"{name}.prof")] if name != "idle" else []
+            started[name] = _start_alone("long_run", [str(GOLDEN), *args, *profile])
+        return {name: (*_ended(process), folder / f"{name}.prof") for name, process in started.items()}
+    finally:
+        for process in started.values():
+            if process.poll() is None:
+                process.kill()
+                process.communicate()
+
+
+@pytest.fixture(scope="class")
+def fed_run(long_runs):
+    """The profiled one on a growing log."""
+    return long_runs["fed"]
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="long_run measures with Windows' own counters")
@@ -324,16 +346,14 @@ class TestLongRunBesideTheGame:
         names = {name for _file, _line, name in pstats.Stats(str(out)).stats}
         assert "sample" in names  # the window's thread, not only the feeder's
 
-    def test_a_profile_never_started_is_said(self, tmp_path):
-        out = tmp_path / "never.prof"
-        code, said = _run_alone("long_run", [str(GOLDEN), "--minutes", "0.03", "--rate", "0", "--every", "1",
-                                            "--profile", str(out), "--profile-from", "500"])
+    def test_a_profile_never_started_is_said(self, long_runs):
+        code, said, out = long_runs["never"]
         assert code == 0
         assert not out.exists()
         assert "no profile" in said and "0 fights listed" in said
 
-    def test_rate_0_feeds_nothing_and_the_window_idles(self):
-        code, said = _run_alone("long_run", [str(GOLDEN), "--minutes", "0.03", "--rate", "0", "--every", "1"])
+    def test_rate_0_feeds_nothing_and_the_window_idles(self, long_runs):
+        code, said, _out = long_runs["idle"]
         assert code == 0
         rows = [line.split() for line in said.splitlines()[1:] if line.strip()[:1].isdigit()]
         assert rows

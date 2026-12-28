@@ -44,21 +44,26 @@ def _load():
 rc = _load()
 
 
-def _link_or_copy(source, target):
-    try:
-        os.link(source, target)
-    except OSError:
-        shutil.copy2(source, target)
+def _copied(source: Path, target: Path) -> Path:
+    """A copy of a tree's src/ and data/ without the 2,400 pictures, which
+    no replay opens: to copy them, and to hash them for each key of the
+    tree, was most of the time of the test that needs a copy (issue #519)."""
+    for part in ('src', 'data'):
+        shutil.copytree(source / part, target / part,
+                        ignore=shutil.ignore_patterns('__pycache__', '*.png', '*.jpg', '*.webp'))
+    return target
 
 
 @pytest.fixture(scope='module')
-def changed_tree(tmp_path_factory) -> Path:
-    """A copy of the repository's src/ and data/ with one rule changed.
-    The data files are hard links where the folder allows them: the tree is
-    only read."""
-    tree = tmp_path_factory.mktemp('changed-tree')
-    shutil.copytree(REPO_ROOT / 'src', tree / 'src', ignore=shutil.ignore_patterns('__pycache__'))
-    shutil.copytree(REPO_ROOT / 'data', tree / 'data', copy_function=_link_or_copy)
+def plain_tree(tmp_path_factory) -> Path:
+    """The repository's own src/ and data/."""
+    return _copied(REPO_ROOT, tmp_path_factory.mktemp('plain-tree'))
+
+
+@pytest.fixture(scope='module')
+def changed_tree(plain_tree, tmp_path_factory) -> Path:
+    """The same tree with one rule changed."""
+    tree = _copied(plain_tree, tmp_path_factory.mktemp('changed-tree'))
     engine = tree / 'src' / 'esolog_tail.py'
     text = engine.read_text(encoding='utf-8')
     assert text.count(RULE) == 1
@@ -952,7 +957,7 @@ def _local_time(seconds: int) -> str:
 
 
 def test_a_changed_rule_is_reported_by_fight_and_field_and_nothing_is_written_by_the_logs(
-        changed_tree, logs, cache, capsys, monkeypatch):
+        plain_tree, changed_tree, logs, cache, capsys, monkeypatch):
     log = logs / '250821084125-Golden.log'
     unused = cache / "replays" / "ab" / ("ab" + "0" * 62 + ".jsonl.gz")
     unused.parent.mkdir(parents=True)
@@ -960,7 +965,7 @@ def test_a_changed_rule_is_reported_by_fight_and_field_and_nothing_is_written_by
     _old(unused)
     # The log's two fights differ; values are given for the first of them only
     monkeypatch.setattr(rc, "SHOWN_FIGHTS", 1)
-    status, out, _err = _run(capsys, "--before", REPO_ROOT, "--after", changed_tree, "--cache", cache,
+    status, out, _err = _run(capsys, "--before", plain_tree, "--after", changed_tree, "--cache", cache,
                              "--quiet", log)
     assert status == 1
     assert "250821084125-Golden.log: 2 fights, 2 differ" in out
@@ -978,11 +983,11 @@ def test_a_changed_rule_is_reported_by_fight_and_field_and_nothing_is_written_by
     assert [path.name for path in logs.iterdir()] == [log.name]
 
     # Again: both sides come from the cache, and the values can be left out, or all be given
-    status, out, _err = _run(capsys, "--before", REPO_ROOT, "--after", changed_tree, "--cache", cache,
+    status, out, _err = _run(capsys, "--before", plain_tree, "--after", changed_tree, "--cache", cache,
                              "--quiet", "--no-values", log)
     assert status == 1 and "0 replays run, 2 from the cache" in out
     assert "): deaths\n" in out and "0 -> 1" not in out
-    status, out, _err = _run(capsys, "--before", REPO_ROOT, "--after", changed_tree, "--cache", cache,
+    status, out, _err = _run(capsys, "--before", plain_tree, "--after", changed_tree, "--cache", cache,
                              "--quiet", "--all-values", log)
     assert status == 1 and out.count("    deaths: 0 -> 1\n") == 2 and "values are shown" not in out
 

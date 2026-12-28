@@ -563,7 +563,7 @@ class TestDownload(unittest.TestCase):
         server.payload = self.payload
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()  # shutdown waits for it
         url = f'http://127.0.0.1:{server.server_port}/setup.exe'
         self._assert_refused(download_file(url, self.dest),
                              update_check.DOWNLOAD_DAMAGED)

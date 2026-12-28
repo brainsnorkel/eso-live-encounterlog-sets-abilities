@@ -34,6 +34,16 @@ pick = _load('replay_pick')
 faults = _load('replay_faults')
 
 
+def _copied(source: Path, target: Path) -> Path:
+    """A copy of a tree's src/ and data/ without the 2,400 pictures, which
+    no replay opens: to copy them, and to hash them for each key of the
+    tree, was most of the time of the test that needs a copy (issue #519)."""
+    for part in ("src", "data"):
+        shutil.copytree(source / part, target / part,
+                        ignore=shutil.ignore_patterns("__pycache__", "*.png", "*.jpg", "*.webp"))
+    return target
+
+
 def _mask(*bits):
     return sum(1 << bit for bit in bits)
 
@@ -547,9 +557,8 @@ def test_a_tree_edited_before_its_copy_is_made_stops_the_faults(tmp_path, monkey
 
 
 def test_a_fault_is_tried_and_its_replays_are_not_kept(tmp_path):
-    tree = tmp_path / "fault"
-    shutil.copytree(REPO_ROOT / "src", tree / "src", ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copytree(REPO_ROOT / "data", tree / "data")
+    whole = _copied(REPO_ROOT, tmp_path / "whole")
+    tree = _copied(whole, tmp_path / "fault")
     engine = tree / "src" / "esolog_tail.py"
     rule = "entry.deaths = self.fight_deaths  # this fight's player deaths"
     engine.write_text(engine.read_text(encoding="utf-8").replace(rule, "entry.deaths = 7"), encoding="utf-8")
@@ -560,7 +569,7 @@ def test_a_fault_is_tried_and_its_replays_are_not_kept(tmp_path):
     with (logs / "bb.log").open("ab") as more:
         more.write(b"\n")
     parts = [rc.LogPart(logs / "bb.log"), rc.LogPart(logs / "a.log")]
-    base = rc.Side("the tree", REPO_ROOT, rc.tree_key(REPO_ROOT))
+    base = rc.Side("the tree", whole, rc.tree_key(whole))
     cache = tmp_path / "cache"
     said = faults.tried([base, rc.Side("fault 1", tree, rc.tree_key(tree))], parts, cache, jobs=4)
     assert said == faults.Seen("4 fights in 2 logs; the smallest: a.log", crashed=False)
@@ -577,9 +586,6 @@ def test_a_fault_is_tried_and_its_replays_are_not_kept(tmp_path):
     # tree edited while its replays ran
     with pytest.raises(rc.CannotCompare, match="2 replays of the tree itself failed"):
         faults.tried([rc.Side("broken tree", tree, rc.tree_key(tree)), base], parts, tmp_path / "other", jobs=4)
-    base_copy = tmp_path / "base"
-    shutil.copytree(REPO_ROOT / "src", base_copy / "src", ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copytree(REPO_ROOT / "data", base_copy / "data")
-    edited = rc.Side("the tree", base_copy, "a key the tree no longer has")
+    edited = rc.Side("the tree", whole, "a key the tree no longer has")
     with pytest.raises(rc.CannotCompare, match="changed while its replays ran"):
         faults.tried([edited, base], parts[:1], tmp_path / "third", jobs=4)

@@ -68,7 +68,9 @@ class TestUpdateInProgress(GuiTestCase):
         self.gate = threading.Event()
         self.server = _HeldServer()
         self.server.gates.append(self.gate)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        # Looked at every 10 ms for the shutdown, which waits for the next look:
+        # the half second of the default was most of each test (issue #519)
+        threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         self.info = UpdateInfo(

@@ -6,12 +6,19 @@ import contextlib
 import gc
 import importlib
 import tempfile
+import time
 import unittest
+from collections import Counter
 from pathlib import Path
 
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+# What the whole suite may take in one process on the maintainer's machine
+# (SuiteClock). Raise it only with a reason to give in the commit
+SUITE_BUDGET_S = 120
 
 
 def _under(path, folders) -> bool:
@@ -193,11 +200,60 @@ def pytest_configure(config):
     on macOS (gui.keys.use_alt_letters), so the tabs' Alt letters are
     tested there as the app has them. They are already on elsewhere."""
     gc.disable()
+    config.pluginmanager.register(SuiteClock(config), "suite_clock")
     try:
         from PySide6.QtGui import qt_set_sequence_auto_mnemonic
     except ImportError:
         return
     qt_set_sequence_auto_mnemonic(True)
+
+
+class SuiteClock:
+    """Says at the end of a run of the whole suite what it took against its
+    budget, and which files took the most when it is over it (issue #519).
+
+    The suite went from 58 s to 191 in the three weeks after issue #330
+    made it fast, and nothing said so. 50 s of that was in no one test: each
+    test added made the later ones' collections slower
+    (pytest_runtest_protocol), which a list of the slowest tests, all that
+    CI prints, cannot show.
+
+    It is said and never fails the run: the time is the machine's as much
+    as the suite's, and the budget is for the maintainer's. A CI runner
+    takes longer, and so does a machine that is doing something else.
+
+    Nothing is said of a run that is not the whole suite in one process: of
+    files or tests picked, one stopped early, or one spread over workers."""
+
+    def __init__(self, config):
+        self.began = time.perf_counter()
+        folders = (REPO_ROOT, REPO_ROOT / "tests")
+        self.whole = (all(Path(arg).resolve() in folders for arg in config.args)
+                      and config.getoption("dist", "no") == "no")
+        self.ended = 0
+        self.files = Counter()
+
+    def pytest_deselected(self, items):
+        self.whole = self.whole and not items
+
+    def pytest_runtest_logreport(self, report):
+        self.files[report.nodeid.partition("::")[0]] += report.duration
+        self.ended += report.when == "teardown"
+
+    def lines(self, tests: int, seconds: float) -> list:
+        """What to say of a run that collected *tests* tests and took *seconds*."""
+        if not self.whole or not tests or self.ended < tests:
+            return []
+        said = f"the whole suite took {seconds:.0f} s; its budget is {SUITE_BUDGET_S} s on the maintainer's machine"
+        if seconds <= SUITE_BUDGET_S:
+            return [said]
+        return [f"{said}: OVER by {seconds - SUITE_BUDGET_S:.0f} s. The files that took the most:",
+                *(f"  {took:5.1f} s  {name}" for name, took in self.files.most_common(10))]
+
+    def pytest_terminal_summary(self, terminalreporter):
+        session = terminalreporter._session
+        for line in self.lines(session.testscollected, time.perf_counter() - self.began):
+            terminalreporter.write_line(line)
 
 
 def pytest_collection_finish(session):
@@ -237,6 +293,29 @@ def pytest_collection_finish(session):
         _made_again_for_its_run(item)
     gc.collect()
     gc.freeze()
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_protocol(item, nextitem):
+    """After a test file's last test, once its class's and module's teardowns
+    are done, leave what is still alive out of the later collections, as
+    pytest_collection_finish does before the first test (issue #519).
+
+    What outlives a file is there to the end of the run: four objects for
+    each of the three reports pytest keeps of a test, the modules the file
+    was the first to import, the tables they read. A run of 5,200 tests
+    ended with 189,000 such objects, and each full collection walked those
+    made so far: 2 ms at the start of the run, 110 at its end, 50 s of a
+    run of 191, so every test added made all the later ones slower.
+
+    The rule of pytest_collection_finish holds here too: an object frozen
+    in a reference cycle that becomes garbage later stays to the end of the
+    run. The full collection first means none is garbage already."""
+    result = yield
+    if nextitem is None or nextitem.path != item.path:
+        gc.collect()
+        gc.freeze()
+    return result
 
 
 def _made_again_for_its_run(item) -> None:
