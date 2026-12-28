@@ -8,6 +8,7 @@ import html as html_module
 import os
 import re
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -441,8 +442,18 @@ class TestOnTheFightPage(unittest.TestCase):
 
     def _refit(self, width, height):
         self.win.resize(width, height)
+        self._settled()
+
+    def _settled(self):
+        """Return once the page has been cut to its room again: what has
+        happened starts a timer of SUMMARY_REFIT_MS, and cutting the page
+        can start it once more. Waited for and not slept through, which
+        took 0.3 s each time (issue #519)."""
         _app.processEvents()
-        QTest.qWait(300)  # SUMMARY_REFIT_MS and a margin
+        late = time.monotonic() + 5
+        while self.win._summary_timer.isActive():
+            self.assertLess(time.monotonic(), late, "the page is still to be cut again after 5 s")
+            QTest.qWait(5)
 
     def test_it_is_under_the_fight_in_detail_view_alone(self):
         self.assertIn('Damage done 1,000', self._show(_entry(_me(), _partner())))
@@ -532,13 +543,13 @@ class TestOnTheFightPage(unittest.TestCase):
         self.assertEqual(before.count('Skill '), 5)
         view = self.win.fight_view
         view.zoomIn(9)  # what Ctrl and the mouse wheel do
-        QTest.qWait(300)
+        self._settled()
         zoomed = self._page()
         self.assertNotEqual(zoomed, before)
         self.win._redraw_fight_page()
         self.assertEqual(self._page(), zoomed)
         view.zoomOut(9)
-        QTest.qWait(300)
+        self._settled()
         self.assertEqual(self._page(), before)
 
     def test_the_window_gives_it_its_names_theme_and_width(self):
@@ -573,11 +584,10 @@ class TestOnTheFightPage(unittest.TestCase):
     def test_cutting_it_again_keeps_the_scroll_and_the_other_tabs(self):
         self._show(self._long_duo())
         self.win.resize(1080, 360)
-        _app.processEvents()
-        QTest.qWait(300)
+        self._settled()
         view = self.win.fight_view
         view.zoomIn(9)  # the page is longer than the pane
-        QTest.qWait(300)
+        self._settled()
         bar = view.verticalScrollBar()
         self.assertGreater(bar.maximum(), 20)
         bar.setValue(20)

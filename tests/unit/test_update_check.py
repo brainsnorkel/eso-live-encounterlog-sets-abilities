@@ -559,11 +559,15 @@ class TestDownload(unittest.TestCase):
         """The fault of issue #387: the read ends quietly at the half, and
         half an installer was handed over as a whole one. Caught by what the
         server announced when GitHub's reply named no size."""
-        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), _CutShort)
+        # As it is made a server looks up this machine's full name, which it
+        # has no use for here. The first look-up of a run took 35 s on
+        # GitHub's macOS runners (issue #519)
+        with patch('socket.getfqdn', return_value='localhost'):
+            server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), _CutShort)
         server.payload = self.payload
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
+        threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()  # shutdown waits for it
         url = f'http://127.0.0.1:{server.server_port}/setup.exe'
         self._assert_refused(download_file(url, self.dest),
                              update_check.DOWNLOAD_DAMAGED)
