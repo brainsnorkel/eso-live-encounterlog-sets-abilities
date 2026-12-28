@@ -652,8 +652,9 @@ class TestTimelineStrip(unittest.TestCase):
         reading on whatever the group hit, drawn paler; its hover names the
         unit and the summary gives the pack's figures beside the boss's."""
         from PySide6.QtCore import QEvent, QPoint
-        from PySide6.QtGui import QHelpEvent
+        from PySide6.QtGui import QColor, QHelpEvent
         from PySide6.QtWidgets import QToolTip
+        from gui.timeline_strip import FADED_OPACITY
         armour = {"name": "Armour", "estimate": 27300, "label": "Armour 27,300 · 9,189",
                   "scope": "boss", "stacks_max": 27300, "game_cap": 25000, "average_left": 9189,
                   "lowest_left": 0, "no_debuff_pct": 0, "target": "Balorgh",
@@ -689,6 +690,16 @@ class TestTimelineStrip(unittest.TestCase):
         self.assertNotIn(boss, pack_pixels)
         self.assertEqual(sum(1 for p in column(40_000) if p == boss), 0)
 
+        def strength(ms):
+            """How far the bar at *ms* is from the track to the row's colour."""
+            x, y = int(self.strip._x_for_ms(ms)), int(rect.bottom()) - 2
+            bar, full = (QColor(image.pixel(x, y)), self.strip.row_color("Armour"))
+            track = QColor(image.pixel(int(self.strip._x_for_ms(40_000)), y))
+            return (track.red() - bar.red()) / (track.red() - full.red())
+
+        # As pale as a boss row's time that does not count
+        self.assertAlmostEqual(strength(10_000), FADED_OPACITY, delta=0.02)
+
         def hover(ms):
             pos = QPoint(int(self.strip._x_for_ms(ms)), int(rect.center().y()))
             self.assertTrue(self.strip.event(QHelpEvent(QEvent.ToolTip, pos, self.strip.mapToGlobal(pos))))
@@ -714,6 +725,9 @@ class TestTimelineStrip(unittest.TestCase):
         html = self.strip.summary_html("Armour")
         self.assertIn("Read each second on the unit the group hit hardest, 3 units in all, from 5s to 30s", html)
         self.assertNotIn("The paler", html)
+        # With no boss reading to stand back from, it is not as pale
+        image = self.strip.grab().toImage()
+        self.assertAlmostEqual(strength(10_000), 0.5, delta=0.02)
 
     def test_help_event_shows_tooltip(self):
         """QHelpEvent path end-to-end (task 2.2)."""
