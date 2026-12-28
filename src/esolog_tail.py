@@ -5388,7 +5388,10 @@ class ESOLogAnalyzer(ListenerMixin):
         # weighed by the damage dealt while they were up
         self._pen_crit_fields(entry, enc)
         if not again:
-            self.pen_crit_tracker.prune_before(enc.start_time)
+            # The fight's first hits can be from before its line
+            # (waiting_hits), and what was up for them may have ended before
+            # it: kept for a build again (issue #528)
+            self.pen_crit_tracker.prune_before(enc.start_time - fight_opener.OPENER_WINDOW_MS)
 
         # A solo dungeon run's Misfortunes, from the logging player's
         # long-term effects (misfortunes.py, issue #70)

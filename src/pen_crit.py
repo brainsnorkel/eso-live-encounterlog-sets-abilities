@@ -224,6 +224,39 @@ high. That is rare: against a count that never lets it outlast its
 duration, 2 of 4,424 readings (a player in a fight, 53 veteran logs) were
 off by more than a point, both high, the larger by 10.
 
+The hits at a fight's edges (issue #528). A fight runs from the logging
+player's BEGIN_COMBAT to their END_COMBAT, and its damage does not: the
+group's first hits can land before the one and it can fight on after the
+other (waiting_hits). The effects were read from the fight's start to its
+end, so those hits read as having none but the permanent ones. Now they are
+read from the first hit counted to the last (_reach). The uptimes are shares
+of the fight's time as before, and an effect that was up beside such hits
+alone has a row at 0% with its share of the damage.
+
+The same cut was in the seconds the fight or a target was there for a part
+of. Damage is kept per log second, and an effect up for all of a fight's
+last 300 ms counted as up for 30% of the hits in that second. So a second
+is measured over the part of it the fight has, and on a target over the
+part the target was there for (_there): its debuffs end as it dies, and no
+hit on it lands later. That matters most in a pack, where every mob has
+such a second. A death is no end when hits on the unit follow it: Lucent
+Citadel's skeletons are raised again under the same unit id, half and more
+of the damage on them after the first death, and read to that death alone a
+76 s pull had 7,459 penetration instead of 9,371.
+
+Measured on 34 logs of 2026 (1,066 fights) against each hit with the
+effects up at its own millisecond, by how far a fight's average was off,
+before and now: 339 and 146 penetration, 1.03 and 0.54 critical damage; in
+the 260 fights of 30 s or more 183 and 65, 0.38 and 0.16; in the 13 with
+hits after the end 1,338 and 98, 3.03 and 0.26 (a 59 s Yokeda Kai fight
+read 11,580 penetration, and reads 15,904 of 15,911). Without the targets'
+own part seconds it would be 259 and 0.71 over them all. No uptime moved.
+What is left is the log second itself: an effect that begins or ends inside
+one counts for its share of it, not for the hits that landed under it, which
+shows in fights of a few seconds. And a buff known only from the PLAYER_INFO
+line at combat start (EffectTracker.seed) begins there, so a hit before the
+line has none of it.
+
 The Crit damage row (issue #427). Critical damage is one pool: in veteran
 trials the buff study found that what a group adds to it gives a boss 9 to
 11% more damage taken together, about what Major Breach gives, while no
@@ -236,7 +269,7 @@ Catalyst on their target.
 
 A buff can be on some players and not on others, and the rows of the single
 buffs say how long it was on anyone. On one Yokeda Kai kill Major Force and
-Lucent Echoes both read 100% there and gave 8.0 of their 20 points and 4.1
+Lucent Echoes both read 100% there and gave 10.4 of their 20 points and 5.5
 of their 11, by the damage they were on. So a second is weighed by the
 damage dealt in it, each player's buffs by theirs and each target's debuffs
 by what it took, which is how the Pen and crit tab weighs it, and what the
@@ -244,8 +277,8 @@ sources gave adds up to the row's own damage-weighted figure. A plain mean
 over the players who dealt damage was measured beside it, and differs by a
 median of 3.3 points and at most 9.2 (66 veteran trial boss fights of 30 s
 or more, 16 of 34 logs of 2026). The label averages the seconds over time,
-as the Armour row's does, which was a median of 1.7 points under the
-damage-weighted figure and at most 14.5: groups hit hardest while their
+as the Armour row's does, which was a median of 1.9 points under the
+damage-weighted figure and at most 14.4: groups hit hardest while their
 buffs are up.
 
 The row covers the time the group was hitting a boss, as the boss rows do
@@ -265,20 +298,7 @@ Savagery, which is critical chance.) It is in the share of the damage dealt
 at the cap, crit_row's 'at_cap_pct', where each player is held against
 their own: Above and Beyond raises its holder's to 155%, 26 of the 37 of
 those fights in game version 12.1 had a holder, and they dealt a median of
-17% of the damage. That share was a median of 11%, and up to 80%.
-
-Two things the row takes over from how the Pen and crit tab reads effects
-(issue #528, to be put right there for both). When a group fights on after
-the logged end of a fight, its later hits count in the damage, but the
-effects are read up to that end (EffectTracker.spans_in), so those hits
-read as having none but the permanent ones. 13 of 1,066 fights had such
-hits (the same 34 logs); it took more than 0.3 points off the crit figure in
-9 of them, and 10 at most, in a Yokeda Kai fight with 29% of its damage
-after the end. That is in the row's damage-weighted figure and its share at
-the cap; its bar and label stop at the end. And an effect up for all of a
-fight's last part second reads as up for that part of a whole one, which
-the bar and label have too: at most 0.3 points of the label in fights of 30
-s or more, 1.7 in shorter ones.
+21% of the damage. That share was a median of 11%, and up to 81%.
 """
 
 import math
@@ -851,15 +871,52 @@ def _union(spans: Iterable[tuple[int, int]]) -> list[tuple[int, int]]:
     return out
 
 
-def _coverage(spans: Iterable[tuple[int, int]]) -> dict[int, float]:
-    """log second -> the fraction of it the union of *spans* covers."""
+def _coverage(spans: Iterable[tuple[int, int]], window: tuple[int, int]) -> dict[int, float]:
+    """log second -> how much of it the union of *spans* covers inside
+    *window* (start_ms, end_ms), as a share of the part of the second that
+    lies in the window: an effect up for the whole of the window's last 300
+    ms is fully up for the hits of that second (issue #528)."""
     cov: dict[int, float] = {}
-    for start, end in _union(spans):
+    window_start, window_end = window
+    for start, end in _union((max(s, window_start), min(e, window_end)) for s, e in spans):
         first, last = start // 1000, (end - 1) // 1000
         for second in range(first, last + 1):
-            lo, hi = second * 1000, second * 1000 + 1000
-            cov[second] = min(1.0, cov.get(second, 0.0) + (min(end, hi) - max(start, lo)) / 1000.0)
+            lo, hi = max(second * 1000, window_start), min(second * 1000 + 1000, window_end)
+            cov[second] = min(1.0, cov.get(second, 0.0) + (min(end, hi) - max(start, lo)) / (hi - lo))
     return cov
+
+
+def _hit_seconds(targets: Iterable[str], buckets: dict[str, dict[int, int]]) -> tuple[int, int] | None:
+    """The first and the last log second with damage on any of *targets* in
+    *buckets* (target -> log second -> damage), None without any."""
+    seconds = [second for target in targets for second, damage in (buckets.get(target) or {}).items() if damage > 0]
+    return (min(seconds), max(seconds)) if seconds else None
+
+
+def _reach(start_ms: int, end_ms: int, hits: tuple[int, int] | None) -> tuple[int, int]:
+    """The time an effect is read over to weigh the hits of the log seconds
+    *hits* (_hit_seconds): the fight's, and on to those before its start and
+    after its end (issue #528)."""
+    if hits is None:
+        return start_ms, end_ms
+    first, last = hits
+    return (first * 1000 if first < start_ms // 1000 else start_ms,
+            last * 1000 + 1000 if last > (end_ms - 1) // 1000 else end_ms)
+
+
+def _there(reach: tuple[int, int], hits: tuple[int, int] | None,
+           since_ms: int | None, gone_ms: int | None) -> tuple[int, int]:
+    """The part of *reach* a target was there for: from the moment it was
+    added and to its death or removal, when no hit on it (*hits*) falls in a
+    log second before the one or after the other. An enemy raised again has
+    a death on its record and hits after it, and is read on past it."""
+    start, end = reach
+    if hits is not None:
+        if since_ms is not None and start < since_ms < end and hits[0] >= since_ms // 1000:
+            start = since_ms
+        if gone_ms is not None and start < gone_ms < end and hits[1] <= (gone_ms - 1) // 1000:
+            end = gone_ms
+    return start, end
 
 
 def _union_ms(spans: Iterable[tuple[int, int]]) -> int:
@@ -908,8 +965,11 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
     player's spans are resolved by it, and a caster's name and gear are
     looked up by the id they cast from last: the record's own may have gone
     to a monster. What was on an id they came back on is left out if that id
-    goes to a monster in the same fight; none did in 438 logs, where 57
-    players came back on a new one in combat. *hit_ms* is the time the group
+    goes to a monster in the same fight; none did in 438 logs, where
+    players came back on a new one in combat 57 times. The effects are
+    weighed over the hits' own time, which can begin before *start_ms* and
+    end after *end_ms*, and the uptimes are of the fight's (issue #528, the
+    module docstring). *hit_ms* is the time the group
     was hitting a boss, the entry's boss_hit_window, read from the buckets
     when it is not given. Returns the entry's dict
     ('on': 'boss' or 'enemies', 'kind', 'cap' (the target's armour,
@@ -949,6 +1009,22 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
         hit_ms = boss_hit_window(units, group_target_buckets, start_ms, end_ms)
     counted = [(start_ms + s, start_ms + e) for s, e in hit_ms] or [(start_ms, end_ms)]
     counted_ms = sum(e - s for s, e in counted)
+    # What the effects are read over to weigh the hits, which is not the
+    # fight's time: its hits can land before its start and after its end, and
+    # a target may be there for a part of its first and last second (the
+    # module docstring, issue #528). The uptimes stay shares of the fight's
+    target_hits = {unit: _hit_seconds((unit,), group_target_buckets) for unit in hostiles}
+    reaches = {unit: _reach(start_ms, end_ms, hits) for unit, hits in target_hits.items()}
+    there = {unit: _there(reaches[unit], target_hits[unit], *units[unit][1:3]) for unit in hostiles}
+    players_reach = _reach(start_ms, end_ms, _hit_seconds(targets, group_target_buckets))
+    read_from = min([players_reach[0], *(s for s, _e in reaches.values())])
+    read_to = max([players_reach[1], *(e for _s, e in reaches.values())])
+    # The log seconds a debuff on a target or a buff on a player weighs in:
+    # those of the group's damage on the one, of the other's own damage
+    landed = {unit: {second for second, damage in (group_target_buckets.get(unit) or {}).items() if damage > 0}
+              for unit in hostiles}
+    landed.update((player_id, {second for target in targets for second, damage in (buckets.get(target) or {}).items()
+                               if damage > 0}) for player_id, buckets in player_target_buckets.items())
 
     def counted_up(spans: Iterable[tuple]) -> int:
         """How many ms of that time *spans* cover between them."""
@@ -975,12 +1051,18 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
         source = str(max(own, key=lambda span: span[0])[5] or "")
         return source, *caster_source(gear_of(source) if source else {}, name, set_table, kind_of)
 
-    def spans_of(name: str, want_targets: set | None) -> list[tuple]:
+    def spans_of(name: str, want_targets: set) -> list[tuple]:
+        """The spans of the effect *name* on those units, over the time any
+        hit is weighed by. One that was up outside the fight's time alone is
+        there for the damage that landed on its unit, or by its player, in
+        its seconds, and left out without any."""
         index = index_of.get(name)
         if index is None:
             return []
-        return [span for span in tracker.spans_in(index, start_ms, end_ms)
-                if want_targets is None or target_of(span) in want_targets]
+        return [span for span in tracker.spans_in(index, read_from, read_to)
+                if (unit := target_of(span)) in want_targets
+                and ((span[0] < end_ms and span[1] > start_ms) or not landed.get(unit, set()).isdisjoint(
+                    range(span[0] // 1000, (span[1] - 1) // 1000 + 1)))]
 
     # Each armour debuff's weighted value and its names per second on every
     # hostile hit (the Armour row reads any of them), the crit debuffs and
@@ -1038,16 +1120,17 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
                 weighted: dict[int, float] = {}
                 for caster, caster_spans in by_caster(own).items():
                     value = crusher_value.get(caster, pen)
-                    for second, frac in _coverage((s[0], s[1]) for s in caster_spans).items():
+                    for second, frac in _coverage(((s[0], s[1]) for s in caster_spans), there[target]).items():
                         weighted[second] = max(weighted.get(second, 0.0), value * frac)
                         if frac >= 0.5:
                             names_by_target[target].setdefault(second, set()).add(name)
                 for second, value in weighted.items():
                     pen_by_target[target][second] = pen_by_target[target].get(second, 0.0) + value
                 if target in target_set:
-                    given.setdefault(name, {})[target] = (weighted, _coverage((s[0], s[1]) for s in own))
+                    given.setdefault(name, {})[target] = (
+                        weighted, _coverage(((s[0], s[1]) for s in own), there[target]))
                 continue
-            coverage = _coverage((s[0], s[1]) for s in own)
+            coverage = _coverage(((s[0], s[1]) for s in own), there[target])
             if target in target_set:
                 given.setdefault(name, {})[target] = (
                     {second: pen * frac for second, frac in coverage.items()} if pen else {}, coverage)
@@ -1067,7 +1150,7 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
     for status in STATUS_EFFECTS.values():
         for target in targets:
             own = [s for s in spans_of(STATUS_PREFIX + status, {target})]
-            for second, frac in _coverage((s[0], s[1]) for s in own).items():
+            for second, frac in _coverage(((s[0], s[1]) for s in own), there[target]).items():
                 status_by_target[target][second] = status_by_target[target].get(second, 0.0) + frac
 
     def histograms(buckets_by_target: dict[str, dict[int, int]],
@@ -1154,7 +1237,7 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
             spans = spans_of(name, {player_id})
             if not spans:
                 continue
-            coverage = _coverage((s[0], s[1]) for s in spans)
+            coverage = _coverage(((s[0], s[1]) for s in spans), players_reach)
             if name in crit_buffs:
                 crit_buffs[name][player_id] = coverage
             for second, frac in coverage.items():
@@ -1164,7 +1247,8 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
             sources.append(_source_average(name, "player", pen, crit, hits,
                                            dict.fromkeys(targets, by_second)))
             buff_rows.append({"name": name, **gives,
-                              "uptime_pct": _pct(_union_ms((s[0], s[1]) for s in spans), duration)})
+                              "uptime_pct": _pct(_union_ms(clip_spans(
+                                  [(s[0], s[1]) for s in spans], [(start_ms, end_ms)])), duration)})
         p_pen, p_crit, p_total = histograms(buckets, own_pen, own_crit, permanent_pen, permanent_crit)
         sources.extend(_source_average(name, "target", pen, crit, hits, given.get(name, {}),
                                        {t for t in targets if name in permanent_debuffs.get(t, ())})
