@@ -215,6 +215,28 @@ def leftovers(root: Path) -> list[str]:
                   if path.name.startswith((update.BEFORE, update.DONE)))
 
 
+def files_in(folder: Path) -> int:
+    """How many entries *folder* holds while Setup works on it: 0 when it
+    is not there.
+
+    Design: The count of a folder Setup is moving.
+
+    The poll that stops Setup half-way (Cases._stopped_half_way) counts the
+    filler while Setup sets the old program aside, which moves the old
+    ``_internal``, filler and all, into another folder. A look that asked
+    whether the folder was there and then listed it could find it there and
+    have it moved before the listing: the v0.72.1 tag's first run failed
+    that way, with FileNotFoundError in "setup cancelled" (issue #524).
+    Counting in one call that reads a folder gone or being moved as empty
+    leaves the poll to look again 5 ms later, as it does for any count out
+    of its range.
+    """
+    try:
+        return sum(1 for _ in folder.iterdir())
+    except OSError:
+        return 0
+
+
 def _children(pid: int) -> list[int]:
     """The processes *pid* started, from a snapshot of the processes, which
     takes milliseconds: PowerShell took a second or more, long enough for a
@@ -480,8 +502,8 @@ class Cases:
             ends = time.monotonic() + self.left(INSTALL_SECONDS)
             filler = self.folder / "_internal" / "filler"
             while process.poll() is None and time.monotonic() < ends:
-                if (self.folder / update.BEFORE).is_dir() and filler.is_dir() and \
-                        FILLER // 10 < sum(1 for _ in filler.iterdir()) < FILLER // 2:
+                if (self.folder / update.BEFORE).is_dir() and \
+                        FILLER // 10 < files_in(filler) < FILLER // 2:
                     break
                 time.sleep(0.005)
             if process.poll() is not None:

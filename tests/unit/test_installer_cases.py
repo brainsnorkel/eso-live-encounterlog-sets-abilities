@@ -168,6 +168,64 @@ class TestOneCase(unittest.TestCase):
         self.assertNotIn(os.getpid(), cases._children(os.getpid()))
 
 
+class TestSetupHalfWay(unittest.TestCase):
+    """The poll that stops Setup half-way through its copy (issue #524)."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.work = Path(tmp.name)
+        self.cases = cases.Cases({"v2": self.work / "setup-v2.exe"}, {}, self.work,
+                                 deadline=time.monotonic() + 60)
+        self.cases.folder = self.work / "The App"
+        self.filler = self.cases.folder / "_internal" / "filler"
+
+    def _fill(self, count):
+        self.filler.mkdir(parents=True, exist_ok=True)
+        for number in range(count):
+            (self.filler / f"{number:04}.bin").write_bytes(b"x")
+
+    def test_the_files_in_a_folder_and_in_one_that_is_not_there(self):
+        self._fill(3)
+        self.assertEqual(cases.files_in(self.filler), 3)
+        self.assertEqual(cases.files_in(self.work / "gone"), 0)
+
+    def test_a_filler_moved_away_between_two_looks_is_looked_at_again(self):
+        """Setup moves the old program's filler aside as the poll lists it:
+        the listing finds nothing there, and the poll goes on until the new
+        copy is half-way, instead of failing the case."""
+        (self.cases.folder / cases.update.BEFORE).mkdir(parents=True)
+        self._fill(cases.FILLER)  # the old version, whole
+        listing = Path.iterdir
+        moved = []
+
+        def iterdir(folder):
+            if folder == self.filler and not moved:
+                shutil.rmtree(self.filler)  # Setup sets the old program aside
+                moved.append(True)
+            return listing(folder)
+
+        looks = []
+
+        def sleep(_seconds):
+            looks.append(True)
+            if len(looks) == 3:  # Setup has copied part of the new filler
+                self._fill(cases.FILLER // 4)
+
+        setup = mock.Mock(pid=1)
+        setup.poll.return_value = None
+        setup.wait.return_value = 5
+        with mock.patch.object(Path, "iterdir", iterdir), \
+                mock.patch.object(cases.subprocess, "Popen", return_value=setup), \
+                mock.patch.object(cases.time, "sleep", sleep), \
+                mock.patch.object(cases, "_cancel") as cancel, \
+                mock.patch.object(cases.update, "stop_tree"):
+            self.assertEqual(self.cases._stopped_half_way("cancel"), 5)
+        self.assertEqual(moved, [True])
+        self.assertGreaterEqual(len(looks), 3)
+        cancel.assert_called_once()
+
+
 class _Fake:
     """Cases with only the case_ methods a test gives it."""
 
