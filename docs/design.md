@@ -8035,7 +8035,7 @@ without a unit) is counted under UNKNOWN_SOURCE rather than dropped.
 
 ### paint_sparse_span
 
-*[src/gui/timeline_strip.py:323](../src/gui/timeline_strip.py#L323)*
+*[src/gui/timeline_strip.py:335](../src/gui/timeline_strip.py#L335)*
 
 Paint one span of a group buff that reached only one or two receivers,
 and not the whole group (issues #45, #499): the effect's colour at SPARSE_BASE_ALPHA over the row's
@@ -10797,7 +10797,7 @@ of 183,968 text fields of 60 logs hold one (2026-12-14), so a log the
 game wrote is read as before. An ampersand is left alone, as 114
 ability names hold one, and without a tag an entity is only text. The
 two tests cost 0.05 microseconds on a combat line of 193 characters,
-against 4.9 for parsing it.
+against 1.9 for parsing it (ESOLogParser.parse_line).
 
 ### notes_document
 

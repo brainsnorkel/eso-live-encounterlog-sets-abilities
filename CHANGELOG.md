@@ -2,6 +2,12 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.75.0] - 2026-12-29
+
+### Changed
+- **Logs open about a quarter faster** (#520): reading a log for review, and reading back the current one when the app starts, had grown slower as features were added since the end of October. Most of that time is won back, and no figure changes
+- **The Armour row is paler in the parts of a boss fight where the group was not hitting a boss**, so that the armour left on the boss is what you see first. Time on a second boss stays as it was
+
 ## [0.74.0] - 2026-12-28
 
 ### Changed
