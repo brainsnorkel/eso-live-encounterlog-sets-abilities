@@ -725,7 +725,14 @@ class TimelineStrip(QWidget):
 
     def _paint_pack(self, painter, bars: list, pack_only: bool) -> None:
         """The Armour row's pack reading, paler than its boss reading, and
-        palest where the group was hitting no boss (the module's docstring)."""
+        palest where the group was hitting no boss (the module's docstring).
+        The bars are filled in one go, as _paint_faded does: in a fight with
+        more seconds than the track has pixels they overlap, and two at 30%
+        would be as dark as one at 50%."""
+        path = QPainterPath()
+        path.setFillRule(Qt.WindingFill)
+        for bar in bars:
+            path.addRect(bar)
         whole = QRegion(self.rect())
         counted = whole if pack_only else self._counted_region()
         painter.save()
@@ -733,9 +740,7 @@ class TimelineStrip(QWidget):
             if region.isEmpty():
                 continue
             painter.setClipRegion(region)
-            color = self.armour_pack_color(counts)
-            for bar in bars:
-                painter.fillRect(bar, color)
+            painter.fillPath(path, self.armour_pack_color(counts))
         painter.restore()
 
     def _paint_faded(self, painter, rect: QRectF, effect: str, info: dict, track_bg: QColor) -> None:

@@ -706,6 +706,12 @@ class TestTimelineStrip(unittest.TestCase):
         image = self.strip.grab().toImage()
         self.assertAlmostEqual(strength(10_000), FADED_OPACITY, delta=0.02)
         self.assertAlmostEqual(strength(25_000), 0.5, delta=0.02)
+        # A bar that crosses into that time changes at its edge
+        self.strip.set_timeline(MINUTE, _sample(), armour, window=[[12_000, 25_000], [45_000, 55_000]])
+        image = self.strip.grab().toImage()
+        for ms, expected in ((10_000, FADED_OPACITY), (15_000, 0.5), (22_000, 0.5), (28_000, FADED_OPACITY)):
+            self.assertAlmostEqual(strength(ms), expected, delta=0.02, msg=ms)
+        self.strip.set_timeline(MINUTE, _sample(), armour)
 
         def hover(ms):
             pos = QPoint(int(self.strip._x_for_ms(ms)), int(rect.center().y()))
@@ -735,6 +741,28 @@ class TestTimelineStrip(unittest.TestCase):
         # With no boss reading to stand back from, it is not as pale
         image = self.strip.grab().toImage()
         self.assertAlmostEqual(strength(10_000), 0.5, delta=0.02)
+
+    def test_pale_bars_narrower_than_a_pixel_do_not_add_up(self):
+        """A second of a long pull is less than a pixel wide, and each bar at
+        least one: overlapping, two at 30% would read as one at 50%."""
+        from PySide6.QtGui import QColor
+        from gui.timeline_strip import FADED_OPACITY
+        length = 1_800_000
+        intervals = [{"start_ms": ms, "end_ms": ms + 1000, "stacks": 18200 - ms // 1000 % 2, "target": "Add",
+                      "pack": True} for ms in range(0, length // 2, 1000)]
+        armour = {"name": "Armour", "label": "Armour 18,200", "scope": "boss", "stacks_max": 18200,
+                  "pack_only": False, "intervals": intervals}
+        self.strip.set_timeline(length, _sample(), armour)
+        self.strip.show()
+        image = self.strip.grab().toImage()
+        rect = self.strip._row_rect(self.strip._rows.index("Armour"))
+        self.assertLess(rect.width(), length / 1000)
+        y = int(rect.center().y())
+        track = QColor(image.pixel(int(self.strip._x_for_ms(length * 3 // 4)), y)).red()
+        full = self.strip.row_color("Armour").red()
+        reds = {QColor(image.pixel(x, y)).red() for x in range(int(rect.left()) + 2, int(rect.center().x()) - 2)}
+        for red in reds:
+            self.assertAlmostEqual((track - red) / (track - full), FADED_OPACITY, delta=0.02)
 
     def test_help_event_shows_tooltip(self):
         """QHelpEvent path end-to-end (task 2.2)."""
