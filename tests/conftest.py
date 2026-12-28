@@ -226,7 +226,8 @@ class SuiteClock:
     files or tests picked, one stopped early, one a file of which could not
     be read, or one spread over workers. pytest does not name every test it
     leaves out: --lf passes over whole files, as the --ignore options do,
-    and says so to no hook, so those options are asked for by name."""
+    and says so to no hook, so those options are asked for by name. --lf is
+    the cache plugin's, and is no option at all under -p no:cacheprovider."""
 
     LEAVE_FILES_OUT = ("lf", "ignore", "ignore_glob")
 
@@ -235,7 +236,7 @@ class SuiteClock:
         folders = (REPO_ROOT, REPO_ROOT / "tests")
         self.whole = (all(Path(arg).resolve() in folders for arg in config.args)
                       and config.getoption("dist", "no") == "no"
-                      and not any(config.getoption(name) for name in self.LEAVE_FILES_OUT))
+                      and not any(config.getoption(name, None) for name in self.LEAVE_FILES_OUT))
         self.ended = 0
         self.files = Counter()
 
