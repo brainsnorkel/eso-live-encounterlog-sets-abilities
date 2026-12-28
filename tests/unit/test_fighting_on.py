@@ -256,6 +256,29 @@ class TestWhatStays(unittest.TestCase):
             self.assertEqual((tracked['uptime_pct'], debuff['uptime_pct']), (100.0, 100))
             self.assertEqual(fought.boss_hit_window, [[1000, 2000], [10000, 11000]])
 
+    def test_the_hits_after_the_end_find_the_effects_that_were_up(self):
+        """Issue #528: the entry built again reads the effects on to the
+        last hit, and still has the ones that ended before the fight's line
+        for a hit that landed before it."""
+        def effect(ts, change, ability, target):
+            return f"{ts},EFFECT_CHANGED,{change},1,700,{ability},{_player(2)},{target}"
+
+        lines = [effect(5000, 'GAINED', 61743, trash()),  # Major Breach
+                 hit(8000, 2, 50000, trash(950000)),
+                 effect(9000, 'FADED', 61743, trash()),
+                 *fight(10000, 20000, hit(11000, 2, 50000, trash(900000)),
+                        effect(12000, 'GAINED', 61743, trash()),
+                        effect(12000, 'GAINED', 61747, _player(2)),  # Major Force
+                        hit(15000, 2, 50000, trash(850000)))]
+        engine = Engine().feed(lines)
+        self.assertEqual(engine.fights[0].pen_crit['pen_hist'], [[0, 0.0, 50000], [5948, 0.0, 100000]])
+        engine.feed([hit(21000, 2, 40000, trash(810000)), effect(22000, 'FADED', 61743, trash()),
+                     hit(23000, 2, 30000, trash(780000)), regen(30000)])
+        entry = engine.fights[0]
+        self.assertEqual(entry.pen_crit['pen_hist'], [[0, 0.0, 80000], [5948, 0.0, 140000]])
+        self.assertEqual(row(entry, '@templar')['pen_crit']['crit_hist'], [[0, 100000], [20, 120000]])
+        self.assertEqual(entry.pen_crit['debuffs'][0]['uptime_pct'], 80)
+
     def test_the_build_again_changes_nothing_else(self):
         """Built again at the next fight's line, the fight leaves the
         trackers alone: a cast written over that line (two BEGIN_CAST lines
