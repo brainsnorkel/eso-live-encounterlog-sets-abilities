@@ -16,7 +16,7 @@ import io
 import json
 import re
 from pathlib import Path
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from typing import Dict, List, Optional, Tuple, Set
 from gear_set_database import gear_set_db
 from fight_history import FightHistory, FightHistoryEntry  # noqa: F401  FightHistory: the tests import it from here
@@ -1257,13 +1257,80 @@ class CombatEncounter:
             if not up and record["empty_since"] is None:
                 record["empty_since"] = timestamp_ms
 
+    def group_enemy(self, unit_id: str) -> EnemyInfo | None:
+        """The unit *unit_id* when it is an enemy of the group, else None:
+        hostile, never a companion, and never a unit that had a player
+        owner. Every reading of "the group hit or met an enemy" asks
+        here: the damage figures, the fight's enemies (fight_units),
+        whether a fight carries on (ESOLogAnalyzer._note_enemy_hit), the
+        opener, and whether a combat met an enemy at all.
+
+        Design: A player's own unit is never an enemy (issue #535). The
+        log turns two kinds of the group's own units HOSTILE. A Resonating
+        Glyphic is added as its caster's NPC_ALLY and is HOSTILE within
+        60 ms, the same player still its owner, so that the group can hit
+        it: of its 150,000 health the group's hits take 105,000, and in
+        one log 17 of 18 were at 0 within 0.3 to 2.0 s. And a pet at its
+        end turns HOSTILE as its owner drops to 0, before its
+        UNIT_REMOVED. The opener had always left out a unit a player had
+        owned. The damage figures, the fight's enemies and the memory of
+        the enemies last hit asked only whether a unit was hostile, so
+        hits on a Glyphic were damage done, with a row of that name in
+        each hitter's targets. Measured over the 444 split logs of
+        January to December 2026 (39.6 GB, 11,410 combats): of 154.8
+        billion damage by the group on hostile units, 58.0 million was on
+        units a player had owned, every hit of it on a Resonating Glyphic
+        (5,413 hits in 332 combats of 43 logs, six trials and a dungeon).
+        The replay check's full set (442 logs, 10,521 fights) finds the
+        same 58,028,413 gone from 317 fights and no other damage changed:
+        0.05 to 2.1% of the group's damage in the 313 fights of a trial
+        group (median 0.3%), 0.8 to 3.1% in the 4 of a four-player group,
+        and up to 11.3% of one damage dealer's own (above 3% for 61 of
+        1,611). The amount is set by the skill and goes to whoever's area
+        damage lands in that second, so it is counted for nobody, as a hit
+        on a neutral unit is. It still tells the cast index that its cast
+        struck a second unit (damage_kinds), so a hit on an enemy by the
+        same cast stays area, across a fight's line too
+        (ESOLogAnalyzer._keep_own_unit_cast).
+
+        As one of a fight's enemies a Glyphic had also been one of the
+        pack that the effects' uptime and the penetration are measured on
+        (fight_units). Without it, in 134 of those fights every row on
+        the pack counts a mob fewer ("Taunt:24% on 4 of 9 mobs", which was
+        "22% on 4 of 10"): the Taunt row's uptime, a mean over the mobs,
+        is 0.3 to 13.5 points higher (median 3.6), and no other row's
+        uptime changed. The pack's weighted penetration is 4 to 427
+        higher in 146 fights (median 70). No figure on a boss changed. In
+        one fight the group's last hits were on a Glyphic, 3.5 s after
+        its last on an enemy: the time its dps is over (dps_time_s) is
+        that much shorter, and its dps 0.65% higher for it.
+
+        The owner is any player the log added, on whichever side: an
+        opponent's pet in a duel, Cyrodiil or a battleground is left out
+        as a group member's is, where it was an enemy until now. Nothing
+        measures that case. The app counts no hit on a hostile player
+        either, a combat with players alone met no enemy and is listed
+        only if a player dies in it, and of the 13,973 player units those
+        logs add every one is PLAYER_ALLY: none is HOSTILE, and none
+        turns HOSTILE.
+
+        The pets were one log's: 12 Cold-Flame Atronachs that turned
+        HOSTILE and died in the same millisecond, each then one of its
+        fight's enemies. A monster's death still asks only whether the
+        unit was hostile: what that leaves is the name of a fight in which
+        the group damaged no enemy, which can be such a pet's."""
+        enemy = self.enemies.get(unit_id)
+        if enemy is None or not enemy.is_hostile or enemy.is_companion or enemy.was_owned:
+            return None
+        return enemy
+
     def fight_units(self) -> Dict[str, tuple]:
         """What effect_rules measures a fight's rules on, unit id -> (kind,
         since_ms, gone_ms): the players ('self' or 'group') who were at the
         fight (PlayerInfo.was_there, once ESOLogAnalyzer._players_there has
         noted it: their number is the group's size), and the
-        hostiles the group hit in this fight ('boss' or 'enemy', by the
-        game's flag less boss_units' exceptions) with the log time each
+        enemies (group_enemy) the group hit in this fight ('boss' or 'enemy',
+        by the game's flag less boss_units' exceptions) with the log time each
         was added and the time it died
         or was removed, None when it was there throughout. Enemies carry
         over from fight to fight within a zone, so a boss that only stands
@@ -1274,8 +1341,8 @@ class CombatEncounter:
             if player.was_there:
                 units[unit_id] = ("self" if player.is_local else "group", None, None)
         for unit_id in self.enemy_damage:
-            enemy = self.enemies.get(unit_id)
-            if enemy is None or not enemy.is_hostile:
+            enemy = self.group_enemy(unit_id)
+            if enemy is None:
                 continue
             gone = [at for at in (enemy.died_at, enemy.removed_at) if at is not None]
             units[unit_id] = ("boss" if enemy.is_boss else "enemy", enemy.added_at,
@@ -1466,6 +1533,11 @@ class ESOLogAnalyzer(ListenerMixin):
         # enemies of the last fight that took hits (waiting_hits, issue
         # #162): told of each fight boundary, as the opener is
         self.waiting_hits = WaitingHits()
+        # The casts that struck a player's own hostile unit outside a
+        # fight, of the last OPENER_WINDOW_MS, for the kinds index at the
+        # next fight's line (_keep_own_unit_cast): (time, source, cast,
+        # ability, target)
+        self._own_unit_casts: deque = deque()
         # When a line last passed between the group and an enemy, and the
         # combat that ended without one, with its start: not listed unless
         # a player dies as it ends (see _note_enemy_met)
@@ -2281,6 +2353,7 @@ class ESOLogAnalyzer(ListenerMixin):
             self._enemy_last_hit.clear()
             self._engaged_at_end = {}
             self.waiting_hits.reset()
+            self._own_unit_casts.clear()
             self.death_recap_recorder.reset()
             self.cast_index.reset()
             self.effect_casters.reset()
@@ -2459,6 +2532,7 @@ class ESOLogAnalyzer(ListenerMixin):
         # at END_COMBAT unless it is a blip (see BLIP_MS)
         if opened:
             self._open_hits_before_line(taken)
+            self._note_own_unit_casts(entry.timestamp)
 
 
     def _continues_last_fight(self, timestamp_ms: int) -> bool:
@@ -2621,6 +2695,33 @@ class ESOLogAnalyzer(ListenerMixin):
         enc.hits_before_line = pending
         if pending:
             enc.met_enemy = True
+
+    def _keep_own_unit_cast(self, entry: ESOLogEntry, source_id: str, target_id: str) -> None:
+        """A cast's hit on a player's own hostile unit
+        (CombatEncounter.group_enemy) outside a fight is kept for the next
+        fight's line, as a hit on an enemy waits for it (waiting_hits). The
+        line empties the kinds index and _note_own_unit_casts puts the cast
+        back, so the same cast's hit on an enemy after the line is still
+        area. In a fight the index has the hit already, and the next line
+        forgets it, as it does the cast of a hit that the fight counted."""
+        enc = self.current_encounter
+        if not enc.finalized and enc.located is not None:
+            return
+        kept = self._own_unit_casts
+        kept.append((entry.timestamp, source_id, entry.fields[5], entry.fields[6], target_id))
+        horizon = entry.timestamp - fight_opener.OPENER_WINDOW_MS
+        while kept[0][0] < horizon:
+            kept.popleft()
+
+    def _note_own_unit_casts(self, start_ms: int) -> None:
+        """At the line of the fight that begins at *start_ms*, after the
+        kinds index was emptied: the casts that struck a player's own
+        hostile unit in the last OPENER_WINDOW_MS, the moments a line takes
+        its waiting hits from, go back into it (_keep_own_unit_cast)."""
+        horizon = start_ms - fight_opener.OPENER_WINDOW_MS
+        for at, source_id, cast_id, ability_id, target_id in self._own_unit_casts:
+            if at >= horizon:
+                self.cast_index.note_hit(source_id, cast_id, ability_id, target_id)
 
     def _settle_hits_before_line(self, enc: CombatEncounter) -> None:
         """A listed fight of BLIP_MS or more, at its END_COMBAT or when a
@@ -2795,8 +2896,7 @@ class ESOLogAnalyzer(ListenerMixin):
         fight the game cut in two from a new one (see _continues_last_fight)."""
         enc = self.current_encounter
         target_unit_id = entry.fields[17]
-        enemy = enc.enemies.get(target_unit_id)
-        if enemy is None or not enemy.is_hostile:
+        if enc.group_enemy(target_unit_id) is None:
             return
         source_unit_id = entry.fields[7]
         if not (enc.find_player_by_unit_id(source_unit_id)
@@ -2817,7 +2917,7 @@ class ESOLogAnalyzer(ListenerMixin):
         'current/max' health on the line: the fight it falls in met an
         enemy when it passed between the group (a player, a player's pet or
         companion) and an enemy (a hostile unit, never a companion or a
-        released pet, see _opener_enemy). The group's line on an enemy
+        released pet, see CombatEncounter.group_enemy). The group's line on an enemy
         counts whatever its result or value, but on a dead one only the kill
         (a hit above 0, or DIED_XP); an enemy's line on the group counts as
         the opener counts a monster's act (ENEMY_ACT_RESULTS): not from a
@@ -2856,12 +2956,12 @@ class ESOLogAnalyzer(ListenerMixin):
         if target_id == '*':
             return
         enc = self.current_encounter
-        if self._opener_enemy(enc, target_id) is not None:
+        if enc.group_enemy(target_id) is not None:
             met = (self._opener_side(enc, source_id) is not None
                    and (not self._zero_health(target_health) or result == 'DIED_XP'
                         or (result in DAMAGE_RESULTS and hit_value > 0)))
         else:
-            enemy = self._opener_enemy(enc, source_id)
+            enemy = enc.group_enemy(source_id)
             met = (enemy is not None and result in ENEMY_ACT_RESULTS
                    and self._opener_side(enc, target_id) is not None
                    and not self._zero_health(source_health)
@@ -3057,6 +3157,7 @@ class ESOLogAnalyzer(ListenerMixin):
         self._enemy_last_hit.clear()
         self._engaged_at_end = {}
         self.waiting_hits.reset()
+        self._own_unit_casts.clear()
         self._enemy_met_at = None
         self._held_fight = None
         self._listed_fight_entry = None
@@ -3691,13 +3792,23 @@ class ESOLogAnalyzer(ListenerMixin):
                                 if (self.current_encounter.find_player_by_unit_id(source_unit_id) or
                                     source_unit_id in self.current_encounter.pet_ownership):
                                     # The cast index tells area from single
-                                    # target for the kinds (damage_kinds)
+                                    # target for the kinds (damage_kinds),
+                                    # by every hostile unit a cast struck: a
+                                    # player's own too, which shows as well
+                                    # as an enemy that the cast is area
                                     if combat_event_type in CAST_RESULTS:
                                         self.cast_index.note_hit(
                                             source_unit_id, entry.fields[5], entry.fields[6],
                                             target_unit_id)
-                                    self._count_enemy_hit(entry, combat_event_type, hit_value,
-                                                          source_unit_id, target_unit_id, enemy)
+                                    # The hit counts on an enemy of the
+                                    # group; on a unit a player had owned it
+                                    # is nobody's (CombatEncounter.group_enemy)
+                                    if self.current_encounter.group_enemy(target_unit_id) is not None:
+                                        self._count_enemy_hit(entry, combat_event_type, hit_value,
+                                                              source_unit_id, target_unit_id, enemy)
+                                    elif combat_event_type in CAST_RESULTS:
+                                        self._keep_own_unit_cast(entry, source_unit_id,
+                                                                 target_unit_id)
                 except (ValueError, IndexError):
                     pass  # Skip invalid damage values
 
@@ -4797,15 +4908,6 @@ class ESOLogAnalyzer(ListenerMixin):
         return fight_opener.Side(unit_id, 'pet', owner.unit_id, owner.unit_id,
                                  owner.get_display_name(), pet.name if pet is not None else "")
 
-    def _opener_enemy(self, enc: CombatEncounter, unit_id: str) -> EnemyInfo | None:
-        """A hostile unit that counts as an enemy, hit or acting: never a
-        companion, and never a unit that had a player owner (a pet released
-        at its end turns HOSTILE with owner 0)."""
-        enemy = enc.enemies.get(unit_id)
-        if enemy is None or not enemy.is_hostile or enemy.is_companion or enemy.was_owned:
-            return None
-        return enemy
-
     @staticmethod
     def _zero_health(health: str) -> bool:
         """A unit state's 'current/max' health reads 0 of more than 0."""
@@ -4821,7 +4923,7 @@ class ESOLogAnalyzer(ListenerMixin):
         if target_id == '*':
             return
         cast_time = casts.line_time(entry.original_line)
-        target = self._opener_enemy(enc, target_id)
+        target = enc.group_enemy(target_id)
         if target is not None:
             caster = self._opener_side(enc, caster_unit_id)
             if caster is not None:
@@ -4829,7 +4931,7 @@ class ESOLogAnalyzer(ListenerMixin):
                                              target_id, target.name, target,
                                              target_dead=self._zero_health(entry.fields[15]))
             return
-        monster = self._opener_enemy(enc, caster_unit_id)
+        monster = enc.group_enemy(caster_unit_id)
         if monster is not None:
             side = self._opener_side(enc, target_id)
             if side is not None:
@@ -4848,7 +4950,7 @@ class ESOLogAnalyzer(ListenerMixin):
         source_id, target_id = fields[7], fields[17]
         if target_id == '*':
             return
-        target = self._opener_enemy(enc, target_id)
+        target = enc.group_enemy(target_id)
         if target is not None:
             actor = self._opener_side(enc, source_id)
             if actor is not None:
@@ -4859,7 +4961,7 @@ class ESOLogAnalyzer(ListenerMixin):
                 self.opener.note_player_event(entry.timestamp, result, hit_value, fields[5],
                                               fields[6], actor, target_id, target.name, target)
             return
-        monster = self._opener_enemy(enc, source_id)
+        monster = enc.group_enemy(source_id)
         if monster is not None:
             side = self._opener_side(enc, target_id)
             if side is not None:

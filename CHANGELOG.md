@@ -2,6 +2,15 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.74.0] - 2026-12-28
+
+### Changed
+- **The Crit damage and Armour rows of the buff timeline stand out more**: they are half as high again as the other rows, so a smaller change shows in them, and their labels are in full-strength text
+
+### Fixed
+- **Hits on the group's own Resonating Glyphic are no longer damage done** (#535): the game turns a Resonating Glyphic hostile so that the group can hit it, and the app counted those hits, 105,000 a Glyphic, as damage on an enemy. A fight with one read up to 2% higher for a trial group and up to 3% higher for a group of four, a player whose area damage caught most of them could read over 10% higher, and the Targets table had a row named Resonating Glyphic. A hit on a unit that a player owned now counts for nobody, and such a unit is not one of the fight's enemies: neither a Glyphic nor a pet that turns hostile as it expires. So the lines about a pack count one mob fewer (`on 4 of 9 mobs`, which was `of 10`), Taunt uptime on a pack reads a few points higher, and the pack's penetration a little higher. Damage on a boss, and every figure measured on a boss, are as they were
+- **The score banner capture never runs for longer than about 45 seconds**: with *Capture the trial completion banner* on, a completed trial in a log whose start time was damaged into a date far in the future could set off a capture that grabbed the screen once a second until the app closed, and no later banner was captured. Such a trial now starts no capture
+
 ## [0.73.0] - 2026-12-28
 
 ### Added

@@ -164,5 +164,137 @@ class TestPetDamage(unittest.TestCase):
         self.assertEqual(analyzer.current_encounter.player_healing, {'1': 5000})
 
 
+# A Resonating Glyphic as the log writes it (issue #535): added as its
+# caster's NPC_ALLY, HOSTILE 58 ms later with the same owner, 150,000 health
+GLYPHIC = [
+    _unit_added(10500, 95, 'Resonating Glyphic', 1),
+    _unit_changed(10558, 95, 'Resonating Glyphic', 1, reaction='HOSTILE'),
+]
+
+
+def _unit(unit_id, health, max_health):
+    return f"{unit_id},{health}/{max_health},0/0,0/0,0/0,0/0,0,0.3,0.4,1.0"
+
+
+# Players 2 and 3 hit it, as area damage does: 105,000 between them
+GLYPHIC_HITS = [
+    _event(11200, 'DAMAGE', 60000, _player(2), _unit(95, 90000, 150000)),
+    _event(11400, 'DAMAGE', 45000, _player(3), _unit(95, 45000, 150000)),
+]
+
+
+# The same, before the fight's line: player 2's cast strikes the Glyphic half
+# a second before BEGIN_COMBAT
+GLYPHIC_BEFORE_THE_LINE = [
+    _unit_added(8000, 95, 'Resonating Glyphic', 1),
+    _unit_changed(8058, 95, 'Resonating Glyphic', 1, reaction='HOSTILE'),
+    _event(9500, 'DAMAGE', 60000, _player(2), _unit(95, 90000, 150000)),
+]
+
+
+class TestAPlayersOwnHostileUnitIsNoEnemy(unittest.TestCase):
+    """A unit a player owned is never an enemy of the group, hostile or not
+    (CombatEncounter.group_enemy)."""
+
+    def _fight(self):
+        analyzer = _run(FIGHT_START + GLYPHIC + [PLAYER_HIT] + GLYPHIC_HITS + FIGHT_END)
+        return analyzer, analyzer.fight_history.fights[0]
+
+    def test_hits_on_it_are_nobodys_damage(self):
+        _, fight = self._fight()
+        self.assertEqual({p['unit_id']: p['damage']['total'] for p in fight.players},
+                         {'1': 0, '2': 300000, '3': 0})
+        self.assertEqual(fight.group_dps, 300000.0)  # the one hit on the boss
+
+    def test_it_is_in_nobodys_targets(self):
+        _, fight = self._fight()
+        self.assertEqual({p['unit_id']: [row['name'] for row in p['damage']['targets']]
+                          for p in fight.players},
+                         {'1': [], '2': ['Tideborn Taleria'], '3': []})
+
+    def test_it_is_not_one_of_the_fights_enemies(self):
+        analyzer, _ = self._fight()
+        units = analyzer.current_encounter.fight_units()
+        self.assertEqual({unit: kind for unit, (kind, _, _) in units.items()
+                          if kind in ('boss', 'enemy')}, {'70': 'boss'})
+
+    def test_a_cast_that_strikes_it_and_an_enemy_is_still_an_area_cast(self):
+        # Player 2's cast struck the boss and the Glyphic: two units, so the
+        # hit on the boss is area damage (damage_kinds), though the hit on
+        # the Glyphic is not counted
+        _, fight = self._fight()
+        kinds = next(p['damage']['kinds'] for p in fight.players if p['unit_id'] == '2')
+        self.assertEqual((kinds['area'], kinds['single']), (300000, 0))
+
+    def test_a_cast_that_strikes_it_before_the_line_is_still_an_area_cast(self):
+        # The fight's line empties the cast index, and the hits that waited
+        # for the line put their casts back (waiting_hits). A hit on the
+        # Glyphic does not wait, as it counts for nobody, yet its cast is put
+        # back too: the same cast's hit on the boss, after the line, is area
+        analyzer = _run(GLYPHIC_BEFORE_THE_LINE + FIGHT_START + [PLAYER_HIT] + FIGHT_END)
+        fight = analyzer.fight_history.fights[0]
+        kinds = next(p['damage']['kinds'] for p in fight.players if p['unit_id'] == '2')
+        self.assertEqual((kinds['area'], kinds['single']), (300000, 0))
+        self.assertEqual(fight.group_dps, 300000.0)  # and still nobody's damage
+
+    def test_its_cast_from_longer_ago_than_a_line_takes_hits_from_is_forgotten(self):
+        # The Glyphic is hit 16.5 s before the line: a line takes the hits
+        # of its last ten seconds, and puts back no older cast
+        analyzer = _run([
+            _unit_added(3000, 95, 'Resonating Glyphic', 1),
+            _unit_changed(3058, 95, 'Resonating Glyphic', 1, reaction='HOSTILE'),
+            _event(3500, 'DAMAGE', 60000, _player(2), _unit(95, 90000, 150000)),
+            '20000,BEGIN_COMBAT',
+            *[f'20001,PLAYER_INFO,{unit},[45549],[1],[],[12345],[12345]' for unit in (1, 2, 3)],
+            _hit(21000, _player(2), 300000, 700000),
+            '40000,END_COMBAT',
+        ])
+        fight = analyzer.fight_history.fights[0]
+        kinds = next(p['damage']['kinds'] for p in fight.players if p['unit_id'] == '2')
+        self.assertEqual((kinds['area'], kinds['single']), (0, 300000))
+
+    def test_a_hit_on_it_does_not_carry_the_fight_on(self):
+        # The boss is dead and the Glyphic still stands when combat ends.
+        # Combat starts again half a second later, on another enemy: a new
+        # fight, since no enemy of the first one is alive
+        analyzer = _run(FIGHT_START + [
+            _hit(11000, _player(2), 300000, 0),
+            _unit_added(27000, 95, 'Resonating Glyphic', 1),
+            _unit_changed(27058, 95, 'Resonating Glyphic', 1, reaction='HOSTILE'),
+            _event(29000, 'DAMAGE', 60000, _player(2), _unit(95, 90000, 150000)),
+            '30000,END_COMBAT',
+            _unit_added(30300, 71, 'Dreadsail Deckhand', 0, reaction='HOSTILE'),
+            '30500,BEGIN_COMBAT',
+            *[f'30501,PLAYER_INFO,{unit},[45549],[1],[],[12345],[12345]' for unit in (1, 2, 3)],
+            _event(31000, 'DAMAGE', 50000, _player(2), _unit(71, 40000, 90000)),
+            '50000,END_COMBAT',
+        ])
+        self.assertEqual([[p['damage']['total'] for p in fight.players if p['unit_id'] == '2']
+                          for fight in analyzer.fight_history.fights], [[300000], [50000]])
+
+    def test_an_expired_pet_that_dies_is_not_one_of_the_fights_enemies(self):
+        # A pet at its end, as the log writes it: HOSTILE with owner 0, and
+        # its own DIED in the same millisecond
+        analyzer = _run([PET] + FIGHT_START + [
+            PLAYER_HIT,
+            _unit_changed(13000, 90, 'Blighted Blastbones', 0, reaction='HOSTILE'),
+            _event(13000, 'DIED', 0, _pet(90), '*'),
+        ] + FIGHT_END)
+        units = analyzer.current_encounter.fight_units()
+        self.assertEqual({unit: kind for unit, (kind, _, _) in units.items()
+                          if kind in ('boss', 'enemy')}, {'70': 'boss'})
+
+    def test_a_bosss_summon_is_still_an_enemy(self):
+        # Owned, but by no player: the rule is about players' units only
+        analyzer = _run(FIGHT_START + [
+            _unit_added(10500, 91, 'Storm Atronach', 70, reaction='HOSTILE'),
+            PLAYER_HIT,
+            _event(11200, 'DAMAGE', 60000, _player(3), _unit(91, 30000, 90000)),
+        ] + FIGHT_END)
+        fight = analyzer.fight_history.fights[0]
+        self.assertEqual({p['unit_id']: p['damage']['total'] for p in fight.players},
+                         {'1': 0, '2': 300000, '3': 60000})
+
+
 if __name__ == '__main__':
     unittest.main()

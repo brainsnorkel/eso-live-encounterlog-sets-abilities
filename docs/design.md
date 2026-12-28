@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4298](../src/esolog_tail.py#L4298)*
+*[src/esolog_tail.py:4409](../src/esolog_tail.py#L4409)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every row of the timeline strip), and enemy health.
@@ -39,7 +39,7 @@ The game ends and restarts combat in the middle of a fight, most often when the 
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2464](../src/esolog_tail.py#L2464)*
+*[src/esolog_tail.py:2538](../src/esolog_tail.py#L2538)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -51,7 +51,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2495](../src/esolog_tail.py#L2495)*
+*[src/esolog_tail.py:2569](../src/esolog_tail.py#L2569)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -67,14 +67,14 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2812](../src/esolog_tail.py#L2812)*
+*[src/esolog_tail.py:2912](../src/esolog_tail.py#L2912)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
 'current/max' health on the line: the fight it falls in met an
 enemy when it passed between the group (a player, a player's pet or
 companion) and an enemy (a hostile unit, never a companion or a
-released pet, see _opener_enemy). The group's line on an enemy
+released pet, see CombatEncounter.group_enemy). The group's line on an enemy
 counts whatever its result or value, but on a dead one only the kill
 (a hit above 0, or DIED_XP); an enemy's line on the group counts as
 the opener counts a monster's act (ENEMY_ACT_RESULTS): not from a
@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6964](../src/esolog_tail.py#L6964)*
+*[src/esolog_tail.py:7066](../src/esolog_tail.py#L7066)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -4513,14 +4513,14 @@ the intervals are the whole fight's either way.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1260](../src/esolog_tail.py#L1260)*
+*[src/esolog_tail.py:1327](../src/esolog_tail.py#L1327)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group') who were at the
 fight (PlayerInfo.was_there, once ESOLogAnalyzer._players_there has
 noted it: their number is the group's size), and the
-hostiles the group hit in this fight ('boss' or 'enemy', by the
-game's flag less boss_units' exceptions) with the log time each
+enemies (group_enemy) the group hit in this fight ('boss' or 'enemy',
+by the game's flag less boss_units' exceptions) with the log time each
 was added and the time it died
 or was removed, None when it was there throughout. Enemies carry
 over from fight to fight within a zone, so a boss that only stands
@@ -4741,6 +4741,72 @@ writer's Yokeda as before.
 *[src/esolog_tail.py:124](../src/esolog_tail.py#L124)*
 
 A hit on an enemy is written with one of several results, and the dps figures sum the hit value of these: DAMAGE and CRITICAL_DAMAGE (direct hits), DOT_TICK and DOT_TICK_CRITICAL (each tick of a damage-over-time effect), BLOCKED_DAMAGE (what got through a blocking enemy) and DAMAGE_SHIELDED (what an enemy's damage shield absorbed). That is the set Combat Metrics (LibCombat) sums for damage done, and matches ESO Logs, which counts absorbed damage as damage done. Not counted: IMMUNE (the log writes a hit value the target never took), REFLECTED, FALL_DAMAGE, and the overflow field (overkill past the target's remaining health; Combat Metrics drops it too). Until 0.9.2 only the two direct-hit results counted: measured on 29 of Chris's split logs (990 dungeon and arena fights, 34 trial fights) the ticks were 26% of all damage dealt, and the top player's dps in a boss fight of a minute or more was understated by a median 35% in dungeons and 52% in trials, up to 79%. Shield absorbs were 2% and blocked hits 0.2%.
+
+### CombatEncounter.group_enemy
+
+*[src/esolog_tail.py:1260](../src/esolog_tail.py#L1260)*
+
+The unit *unit_id* when it is an enemy of the group, else None:
+hostile, never a companion, and never a unit that had a player
+owner. Every reading of "the group hit or met an enemy" asks
+here: the damage figures, the fight's enemies (fight_units),
+whether a fight carries on (ESOLogAnalyzer._note_enemy_hit), the
+opener, and whether a combat met an enemy at all.
+
+Design: A player's own unit is never an enemy (issue #535). The
+log turns two kinds of the group's own units HOSTILE. A Resonating
+Glyphic is added as its caster's NPC_ALLY and is HOSTILE within
+60 ms, the same player still its owner, so that the group can hit
+it: of its 150,000 health the group's hits take 105,000, and in
+one log 17 of 18 were at 0 within 0.3 to 2.0 s. And a pet at its
+end turns HOSTILE as its owner drops to 0, before its
+UNIT_REMOVED. The opener had always left out a unit a player had
+owned. The damage figures, the fight's enemies and the memory of
+the enemies last hit asked only whether a unit was hostile, so
+hits on a Glyphic were damage done, with a row of that name in
+each hitter's targets. Measured over the 444 split logs of
+January to December 2026 (39.6 GB, 11,410 combats): of 154.8
+billion damage by the group on hostile units, 58.0 million was on
+units a player had owned, every hit of it on a Resonating Glyphic
+(5,413 hits in 332 combats of 43 logs, six trials and a dungeon).
+The replay check's full set (442 logs, 10,521 fights) finds the
+same 58,028,413 gone from 317 fights and no other damage changed:
+0.05 to 2.1% of the group's damage in the 313 fights of a trial
+group (median 0.3%), 0.8 to 3.1% in the 4 of a four-player group,
+and up to 11.3% of one damage dealer's own (above 3% for 61 of
+1,611). The amount is set by the skill and goes to whoever's area
+damage lands in that second, so it is counted for nobody, as a hit
+on a neutral unit is. It still tells the cast index that its cast
+struck a second unit (damage_kinds), so a hit on an enemy by the
+same cast stays area, across a fight's line too
+(ESOLogAnalyzer._keep_own_unit_cast).
+
+As one of a fight's enemies a Glyphic had also been one of the
+pack that the effects' uptime and the penetration are measured on
+(fight_units). Without it, in 134 of those fights every row on
+the pack counts a mob fewer ("Taunt:24% on 4 of 9 mobs", which was
+"22% on 4 of 10"): the Taunt row's uptime, a mean over the mobs,
+is 0.3 to 13.5 points higher (median 3.6), and no other row's
+uptime changed. The pack's weighted penetration is 4 to 427
+higher in 146 fights (median 70). No figure on a boss changed. In
+one fight the group's last hits were on a Glyphic, 3.5 s after
+its last on an enemy: the time its dps is over (dps_time_s) is
+that much shorter, and its dps 0.65% higher for it.
+
+The owner is any player the log added, on whichever side: an
+opponent's pet in a duel, Cyrodiil or a battleground is left out
+as a group member's is, where it was an enemy until now. Nothing
+measures that case. The app counts no hit on a hostile player
+either, a combat with players alone met no enemy and is listed
+only if a player dies in it, and of the 13,973 player units those
+logs add every one is PLAYER_ALLY: none is HOSTILE, and none
+turns HOSTILE.
+
+The pets were one log's: 12 Cold-Flame Atronachs that turned
+HOSTILE and died in the same millisecond, each then one of its
+fight's enemies. A monster's death still asks only whether the
+unit was hostile: what that leaves is the name of a fight in which
+the group damaged no enemy, which can be such a pet's.
 
 ## Dps time and the damage window: parity with Combat Metrics
 
@@ -5000,7 +5066,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5947](../src/esolog_tail.py#L5947)*
+*[src/esolog_tail.py:6049](../src/esolog_tail.py#L6049)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -6616,7 +6682,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3847](../src/esolog_tail.py#L3847)*
+*[src/esolog_tail.py:3958](../src/esolog_tail.py#L3958)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -7969,7 +8035,7 @@ without a unit) is counted under UNKNOWN_SOURCE rather than dropped.
 
 ### paint_sparse_span
 
-*[src/gui/timeline_strip.py:308](../src/gui/timeline_strip.py#L308)*
+*[src/gui/timeline_strip.py:323](../src/gui/timeline_strip.py#L323)*
 
 Paint one span of a group buff that reached only one or two receivers,
 and not the whole group (issues #45, #499): the effect's colour at SPARSE_BASE_ALPHA over the row's
