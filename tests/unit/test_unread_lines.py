@@ -20,7 +20,8 @@ from damage_stats import compact_series
 from death_recap import DeathRecapRecorder
 from engine_events import RecordingListener
 from eso_log_parser import ESOLogParser
-from esolog_tail import ESOLogAnalyzer, LogFileMonitor
+from esolog_tail import ESOLogAnalyzer, LogFileMonitor, LogSplitter
+from pull_outcome import TimeDead
 from tests.unit.test_gui import HAVE_QT
 from tests.unit.test_review_load import FIXTURE
 from unread_lines import UnreadLines
@@ -140,6 +141,26 @@ class TestALateEnd:
         assert [fight.session_stamp for fight in fights[-2:]] == [
             split_retention.session_stamp(1755816085851)] * 2
 
+    def test_a_half_ended_fight_is_not_the_next_sessions(self, config, tmp_path, monkeypatch):
+        whole = FIXTURE.read_text(encoding="utf-8").splitlines(keepends=True)
+        last = max(i for i, line in enumerate(whole) if ",END_COMBAT" in line)
+        path = tmp_path / "two.log"
+        path.write_text("".join(whole[:last]) + "".join(whole).replace("1755729685851", "1755816085851"),
+                        encoding="utf-8")
+        real, calls = TimeDead.end, []
+
+        def third(self, at):
+            calls.append(at)
+            if len(calls) == 2:  # the crashed session's second fight
+                raise RuntimeError
+            return real(self, at)
+
+        monkeypatch.setattr(TimeDead, "end", third)
+        analyzer, fights = _review(config, path)
+        assert analyzer.unread.ends == 1
+        assert [fight.session_stamp for fight in fights] == [
+            split_retention.session_stamp(ms) for ms in (1755729685851, 1755816085851, 1755816085851)]
+
     def test_a_fight_fought_on(self, monkeypatch):
         analyzer = ESOLogAnalyzer()
         monkeypatch.setattr(analyzer.waiting_hits, "stop", lambda: True)
@@ -196,6 +217,38 @@ class TestLive:
         assert "OverflowError" in monitor.log_splitter.write_error
         assert [event for event in _recorder.events if event[:2] == ("warning", "split")]
 
+    def test_a_line_missing_from_the_split_is_said_until_the_next_session(self, config, tmp_path, monkeypatch):
+        log = tmp_path / "Encounter.log"
+        log.write_bytes(b"")
+        monitor, analyzer, recorder = self._monitor(
+            config, log, tail_and_split=True, split_dir=tmp_path / "splits")
+        real, raised = LogSplitter.increment_combat_events, []
+
+        def once(self):
+            if not raised:
+                raised.append(1)
+                raise RuntimeError("@somebody")
+            real(self)
+
+        monkeypatch.setattr(LogSplitter, "increment_combat_events", once)
+
+        def poll(lines):
+            with open(log, "ab") as out:
+                out.write("".join(f"{line}\r\n" for line in lines).encode())
+            monitor._process_new_lines()
+
+        def said():
+            return [event[2] for event in recorder.events if event[:2] == ("warning", "split")]
+
+        poll(LINES[:-1])
+        poll(LINES[-1:])
+        assert len(said()) == 1 and "@" not in said()[0]
+        assert said()[0].startswith("Split file may lack 1 line (first: RuntimeError at ")
+        assert analyzer.unread.count == 0
+        poll(line.replace("1755729685851", "1755816085851") for line in LINES)
+        assert said()[-1] is None
+        monitor.log_splitter.cleanup()
+
     @pytest.mark.parametrize("head", ["\u00b211000", "9" * 5000])
     def test_a_time_that_is_no_number(self, config, tmp_path, head):
         path = _damaged(tmp_path, f"{head},END_CAST,COMPLETED,1,2")
@@ -206,12 +259,13 @@ class TestLive:
         assert len(analyzer.fight_history.fights) == 2
         assert [split.read_bytes() for split in (tmp_path / "splits").glob("*.log")] == [source]
 
-    def test_an_impossible_date_does_not_fail_the_poll(self, config, tmp_path):
+    @pytest.mark.parametrize("digits", [15, 25, 400])
+    def test_an_impossible_date_does_not_fail_the_poll(self, config, tmp_path, digits):
         log = tmp_path / "Encounter.log"
         log.write_bytes(b"")
         monitor, analyzer, recorder = self._monitor(
             config, log, tail_and_split=True, split_dir=tmp_path / "splits")
-        text = FIXTURE.read_text(encoding="utf-8").replace("1755729685851", "9" * 25)
+        text = FIXTURE.read_text(encoding="utf-8").replace("1755729685851", "9" * digits)
         log.write_text(text, encoding="utf-8", newline="\n")
         monitor._process_new_lines()
         assert len(analyzer.fight_history.fights) == 2
@@ -237,6 +291,38 @@ def test_a_log_read_in_part_is_read_again_by_the_next_build(tmp_path):
         result = fight_index.backfill(splits, index, lambda: build_analyzer(config, []))
         assert (result["logs"], result["partly"], result["failed"]) == (1, 1, 0)
         assert index.done_names() == set()
+
+
+def _pulls_log(path, bad=False):
+    """The fixture with its hostile flagged a boss, so that its fights are
+    pulls, which the index keeps."""
+    lines = [line.replace("70,MONSTER,F,0,105634,F", "70,MONSTER,F,0,105634,T") for line in LINES]
+    if bad:
+        lines.insert(FIRST_FIGHT + 1, TOO_LONG)
+    path.write_bytes("".join(f"{line}\r\n" for line in lines).encode())
+
+
+def test_a_damaged_log_beside_a_whole_one_of_its_session(tmp_path):
+    """Its fights replace none of the whole log's, the whole log is noted
+    done, and a build with nothing new adds nothing."""
+    splits = tmp_path / "splits"
+    splits.mkdir()
+    _pulls_log(splits / "250820224125-Coral-Aerie-vet.log", bad=True)
+    _pulls_log(splits / "250820224125-Coral-Aerie-vet-1.log")
+    index = fight_index.FightIndex(tmp_path / "fights.jsonl")
+    config = AppConfig(path=tmp_path / "config.json")
+    builds = [fight_index.backfill(splits, index, lambda: build_analyzer(config, [])) for _build in range(3)]
+    assert len(index.lines) == 2, "the fixture's fights are not pulls"
+    assert not any(line.get("partly") for line in index.lines.values())
+    assert index.done_names() == {"250820224125-Coral-Aerie-vet-1.log"}
+    assert [build["fights"] for build in builds[1:]] == [0, 0]
+    assert [build["partly"] for build in builds] == [1, 1, 1]
+
+
+def test_the_history_build_survives_a_live_log_with_no_date(tmp_path):
+    log = tmp_path / "Encounter.log"
+    log.write_text(f'5,BEGIN_LOG,{"9" * 25},15,"NA Megaserver","en","eso.live.11.1"\n', encoding="utf-8")
+    assert split_retention.latest_session_stamp(log) is None
 
 
 def test_a_time_or_date_that_is_no_number():
@@ -282,6 +368,33 @@ def test_a_name_in_a_lines_type_is_not_shown():
     unread.note(ValueError("@Bob"), 'no comma')
     assert unread.message() == ("2 lines of the log could not be read: fights may lack something "
                                 "(first: line of no known type, ValueError)")
+
+
+@pytest.mark.skipif(not HAVE_QT, reason="PySide6 not installed")
+@pytest.mark.parametrize("digits", [15, 25, 400])
+def test_a_trials_result_with_no_date_is_listed(config, tmp_path, digits):
+    """The window names the score banner's file by the result's date."""
+    from gui.main_window import MainWindow
+    from tests.unit.test_gui import _ensure_app
+    _ensure_app()
+    config.set("banner.dir", str(tmp_path / "banners"))
+    last = max(i for i, line in enumerate(LINES) if ",END_COMBAT" in line)
+    path = tmp_path / "trial.log"
+    path.write_text("\n".join([*LINES[:last], "129000,END_TRIAL,12,1351407,T,253117,35000", *LINES[last:], ""])
+                    .replace("1755729685851", "9" * digits), encoding="utf-8")
+    _analyzer, fights = _review(config, path)
+    assert [bool(fight.trial_result) for fight in fights] == [False, True]
+    window = MainWindow(config)
+    window.worker_thread.quit()
+    window.worker_thread.wait(3000)
+    try:
+        window._on_trial_result(fights[-1].trial_result)
+        for fight in fights:
+            window._on_fight_completed(fight)
+        window._on_review_loaded("trial.log", fights)
+        assert window.history_list.count() >= 2
+    finally:
+        window.close()
 
 
 @pytest.mark.skipif(not HAVE_QT, reason="PySide6 not installed")

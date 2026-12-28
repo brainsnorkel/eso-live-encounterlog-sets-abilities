@@ -63,7 +63,7 @@ import set_text
 import split_retention
 import trial_result
 import werewolf
-from unread_lines import UnreadLines
+from unread_lines import UnreadLines, place
 from waiting_hits import FIGHT_ON_MS, GroupHit, WaitingHits, take_damage_figures
 
 
@@ -2735,6 +2735,9 @@ class ESOLogAnalyzer(ListenerMixin):
             # read: without it the session's fights would carry the crashed
             # one's stamp and times (unread_lines)
             self._fighting = False
+            if self.current_encounter is not None:
+                # Half ended, it is no fight of the new session either
+                self.current_encounter.finalized = True
             self.unread.note_end(problem)
         finally:
             self.line_offset = offset
@@ -2975,10 +2978,19 @@ class ESOLogAnalyzer(ListenerMixin):
 
 
     def get_absolute_timestamp(self, relative_timestamp_ms: int) -> Optional[int]:
-        """Convert a relative timestamp (milliseconds since logging began) to absolute Unix timestamp."""
+        """Convert a relative timestamp (milliseconds since logging began) to absolute Unix timestamp.
+        None when the log's start is unknown, or a damaged line makes it no
+        date (issue #490): a frontend that names a file or a key by it would
+        raise there, or give every fight of the session one key."""
         if self.log_start_unix_timestamp and relative_timestamp_ms >= 0:
-            # log_start_unix_timestamp is in seconds, relative_timestamp_ms is in milliseconds
-            return self.log_start_unix_timestamp + (relative_timestamp_ms / 1000)
+            import datetime
+            try:
+                # log_start_unix_timestamp is in seconds, relative_timestamp_ms is in milliseconds
+                absolute = self.log_start_unix_timestamp + (relative_timestamp_ms / 1000)
+                datetime.datetime.fromtimestamp(absolute)
+            except (OverflowError, ValueError, OSError):
+                return None
+            return absolute
         return None
 
     def get_absolute_timestamp_formatted(self, relative_timestamp_ms: int) -> str:
@@ -6056,6 +6068,10 @@ class LogSplitter:
         # is written again (issue #111): the monitor shows it in the window
         # (a full disk, a removed drive), where it was a diagnostic print
         self.write_error: Optional[str] = None
+        # The lines of this session the splitter raised on, and the first's
+        # exception and place (note_failure)
+        self.lost = 0
+        self.first_lost = ""
         self._batch_failed = False  # a write failed since the last flush
 
         # Ensure split directory exists
@@ -6164,6 +6180,7 @@ class LogSplitter:
         """Start a new encounter split file."""
         # Close any existing split file
         self.end_encounter()
+        self.lost, self.first_lost = 0, ""
         self.skip_current = False
         if self.disabled:
             return  # another instance of the app splits this folder
@@ -6610,11 +6627,17 @@ class LogSplitter:
                     self.write_error = f"could not write to {self.current_split_path}: {e}"
 
     def note_failure(self, problem: Exception):
-        """A line the splitter could not take (issue #490): the split's
-        warning, which this batch's flush does not clear."""
-        self._batch_failed = True
-        if self.write_error is None:
-            self.write_error = f"{type(problem).__name__}: {problem}"
+        """A line the splitter could not take (issue #490). With the split
+        still open the lines after it are written, and what is missing is
+        missing for good, so the warning stays until the next session's
+        split; with none open, writing has stopped. The exception's own text
+        is not shown: it can hold a name (unread_lines)."""
+        if self.file_handle is None:
+            if self.write_error is None:
+                self.write_error = place(problem)
+            return
+        self.lost += 1
+        self.first_lost = self.first_lost or place(problem)
 
     def flush(self):
         """Push the lines written so far to the split file: the monitor's
@@ -6932,7 +6955,7 @@ class LogFileMonitor:
             split_dir = Path(self.log_splitter.split_dir)
             return (any(split_dir.glob(f"{stamp}*.log"))
                     or any(split_dir.glob(f"{stamp}*{split_retention.ZIP_SUFFIX}")))
-        except (OSError, ValueError):
+        except (OverflowError, OSError, ValueError):
             return False
 
     def _load_latest_session(self):
@@ -7332,6 +7355,9 @@ class LogFileMonitor:
             message = f"Split file writing stopped: {splitter.write_error}"
         elif splitter is not None and splitter.name_error:
             message = f"Split file not named: {splitter.name_error}"  # issue #489
+        elif splitter is not None and splitter.lost:
+            lines = "1 line" if splitter.lost == 1 else f"{splitter.lost:,} lines"
+            message = f"Split file may lack {lines} (first: {splitter.first_lost})"
         if message == self._split_warning:
             return
         self._split_warning = message

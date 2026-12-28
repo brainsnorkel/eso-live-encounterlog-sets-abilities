@@ -332,11 +332,14 @@ class FightIndex:
 
     def add(self, line: dict | None, flush: bool = True) -> bool:
         """Hold *line* and queue it for the file when it differs from the
-        one under its key; whether it did."""
+        one under its key; whether it did. A fight from a log read less some
+        lines ('partly', unread_lines) takes the place of no line from a log
+        read whole, whichever of a session's logs is read last."""
         if not line or not line.get("key"):
             return False
         with self._lock:
-            if _same(self.lines.get(line["key"]), line):
+            held = self.lines.get(line["key"])
+            if _same(held, line) or (held and line.get("partly") and not held.get("partly")):
                 return False
             try:
                 text = json.dumps(line, ensure_ascii=False, separators=(",", ":"))
@@ -761,7 +764,9 @@ def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
     so the next build tries it again and the rest are read; nor are the
     longer logs of its session, which the next build must read after it. One
     read less some lines is counted as read and its fights are listed, but
-    it is not noted done either: a later version may read it whole. A
+    it is not noted done: a later version may read it whole. The other logs
+    of its session are, since its lines replace none of theirs
+    (FightIndex.add). A
     log, or a copy passed over, is noted done only once the lines it stands
     for are on disk. *live_stamp*: the live log's newest session
     (split_retention.latest_session_stamp), whose split the splitter may
@@ -856,16 +861,18 @@ def _read_logs(logs, index: FightIndex, make_analyzer: Callable[[], object],
                 offset += size
                 continue
             if analyzer.unread.count:
-                # Its fights are listed, less those lines; tried again, as a
-                # log that failed is (backfill)
+                # Its fights are listed, less those lines, and it is read
+                # again by the next build (backfill)
                 result["partly"] += 1
-                failed.add(path.name[:12])
             for entry in fights:
-                if index.add(fight_line(entry, app_version), flush=False):
+                line = fight_line(entry, app_version)
+                if line is not None and analyzer.unread.count:
+                    line["partly"] = True
+                if index.add(line, flush=False):
                     result["fights"] += 1
-            if mark is not None and not analyzer.unread.count:
-                copies.add(mark)
-            if path.name[:12] not in failed:
+            if mark is not None:
+                copies.add(mark)  # for this build; mark_done keeps it for the next
+            if path.name[:12] not in failed and not analyzer.unread.count:
                 unwritten.append((name, mark))
             note_written()
             result["logs"] += 1

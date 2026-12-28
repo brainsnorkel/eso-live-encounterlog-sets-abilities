@@ -24,7 +24,7 @@ live log has it as a lasting warning, a review in its banner. The end of a
 fight can come late, at the next fight's or session's first line
 (_settle_fought_on, _close_crashed_fight): what that work raises is counted
 apart and the line that brought it is still read, or the next fight would go
-with it. A line only the splitter raised on is the split's own warning. The line itself
+with it. A line only the splitter raised on is the split's own warning (LogSplitter.lost). The line itself
 and the exception's text are not shown, as either can hold a player's name.
 
 MemoryError is not a line's fault and goes on up, as before: the poll's own
@@ -39,7 +39,7 @@ from eso_log_structures import EventType
 _TYPES = frozenset(kind.value for kind in EventType)
 
 
-def _place(problem: BaseException) -> str:
+def place(problem: BaseException) -> str:
     """The exception's type and the innermost line of code it came from."""
     frames = traceback.extract_tb(problem.__traceback__)
     if not frames:
@@ -85,7 +85,7 @@ class UnreadLines:
         if isinstance(problem, MemoryError):
             raise problem
         if not self.first:
-            self.first = f"{what}, {_place(problem)}"
+            self.first = f"{what}, {place(problem)}"
 
     def message(self) -> str | None:
         """What to show, None when every line was read."""
