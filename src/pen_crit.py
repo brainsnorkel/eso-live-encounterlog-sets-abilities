@@ -267,13 +267,18 @@ their own: Above and Beyond raises its holder's to 155%, 26 of the 37 of
 those fights in game version 12.1 had a holder, and they dealt a median of
 17% of the damage. That share was a median of 11%, and up to 80%.
 
-One thing the damage-weighted figure and that share take over from the Pen
-and crit tab's: when a group fights on after the logged end of a fight, its
-later hits count in the damage, but the effects are read up to that end
-(EffectTracker.spans_in), so those hits read as having none but a set's
-permanent buff. It moved the figure by over 0.3 points in 9 of 863 fights;
-on one Yokeda Kai kill 20% of the boss damage came after the end. The row's
-bar and its label stop at the end, so they are not touched by it.
+Two things the row takes over from how the Pen and crit tab reads effects
+(issue #528, to be put right there for both). When a group fights on after
+the logged end of a fight, its later hits count in the damage, but the
+effects are read up to that end (EffectTracker.spans_in), so those hits
+read as having none but the permanent ones. 13 of 1,066 fights had such
+hits (the same 34 logs); it took more than 0.3 points off the crit figure in
+9 of them, and 10 at most, in a Yokeda Kai fight with 29% of its damage
+after the end. That is in the row's damage-weighted figure and its share at
+the cap; its bar and label stop at the end. And an effect up for all of a
+fight's last part second reads as up for that part of a whole one, which
+the bar and label have too: at most 0.3 points of the label in fights of 30
+s or more, 1.7 in shorter ones.
 """
 
 import math
