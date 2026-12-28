@@ -78,6 +78,18 @@ moment's points and how much of each reached the hits, and its click summary
 gives what each source gave over the fight and the share of the damage dealt
 at the players' own caps. A player's own critical damage is not in it.
 
+These two rows are half as high again as the others (Chris, 2026-12-28):
+they matter most, being what the group's critical damage buffs and armour
+debuffs came to, and are to stand out. The height is also what they are read
+by. At ten pixels (100% text) a pixel was 7.5 points of critical damage and
+1,820 of an instance's armour, so Minor Brittle's 10 points moved the bar by
+little more than one; at fifteen a pixel is 5 points and 1,213. The two cost
+the Fight page under the strip ten pixels. Their labels are in the pane's own text colour, where the
+others' are fainter. Height alone did not bring the rows forward: in nine
+trial boss fights the bars filled 33 to 83% (critical damage) and 21 to 45%
+(armour) of their rows on average, often less than an ordinary bar's ten
+pixels.
+
 A row on the boss counts the time the group was hitting a boss alone
 (issue #422, effect_rules; set_timeline's *window*), and draws the rest of
 the fight faded, the track and the bars both. The bars stay because they say
@@ -181,6 +193,9 @@ SPARSE_HATCH_STEP = 8
 # Pixel sizes at 100% text; each grows with a larger text size
 # (gui.text_size.scaled_px), so the labels painted in the rows still fit
 ROW_HEIGHT = 10
+# The Crit damage and Armour rows are half as high again: see the module's
+# docstring
+SUM_ROW_HEIGHT = 15
 ROW_GAP = 2
 AXIS_HEIGHT = 14
 LABEL_WIDTH = 120
@@ -517,8 +532,17 @@ class TimelineStrip(QWidget):
 
     def _rows_height(self) -> int:
         """The rows' height, the divider between buffs and debuffs included."""
-        return (len(self._rows) * (scaled_px(ROW_HEIGHT) + ROW_GAP)
+        return (sum(self._row_height(effect) + ROW_GAP for effect in self._rows)
                 + (DIVIDER_GAP if self._divider is not None else 0))
+
+    def _is_sum_row(self, effect: str) -> bool:
+        """Whether a row is the Crit damage or the Armour row, and not a rule
+        in Settings of the same name."""
+        info = self._row_info[effect]
+        return bool(info.get("crit") or info.get("armour"))
+
+    def _row_height(self, effect: str) -> int:
+        return scaled_px(SUM_ROW_HEIGHT if self._is_sum_row(effect) else ROW_HEIGHT)
 
     def sizeHint(self):
         from PySide6.QtCore import QSize
@@ -528,17 +552,21 @@ class TimelineStrip(QWidget):
         from PySide6.QtCore import QSize
         return QSize(200, self._strip_height())
 
-    def _track_rect(self) -> QRectF:
+    def _track_span(self) -> tuple:
+        """The track's left edge and its width. Apart from _track_rect, whose
+        height adds the rows up: every bar is placed by this at each paint."""
         left = scaled_px(LABEL_WIDTH) + scaled_px(SCOPE_WIDTH)
-        return QRectF(left, MARGIN,
-                      max(1, self.width() - left - MARGIN),
-                      self._rows_height())
+        return left, max(1, self.width() - left - MARGIN)
+
+    def _track_rect(self) -> QRectF:
+        left, width = self._track_span()
+        return QRectF(left, MARGIN, width, self._rows_height())
 
     def _row_rect(self, row: int) -> QRectF:
-        track = self._track_rect()
+        left, width = self._track_span()
         below = DIVIDER_GAP if self._divider is not None and row >= self._divider else 0
-        return QRectF(track.left(), MARGIN + row * (scaled_px(ROW_HEIGHT) + ROW_GAP) + below,
-                      track.width(), scaled_px(ROW_HEIGHT))
+        above = sum(self._row_height(effect) + ROW_GAP for effect in self._rows[:row])
+        return QRectF(left, MARGIN + above + below, width, self._row_height(self._rows[row]))
 
     def _divider_y(self):
         """The y of the line between the buff and the debuff rows, or None."""
@@ -548,15 +576,15 @@ class TimelineStrip(QWidget):
         return (above + self._row_rect(self._divider).top()) / 2
 
     def _x_for_ms(self, ms: int) -> float:
-        track = self._track_rect()
+        left, width = self._track_span()
         duration = self._duration
-        return track.left() + track.width() * min(max(ms, 0), duration) / duration
+        return left + width * min(max(ms, 0), duration) / duration
 
     def _ms_for_x(self, x: float):
-        track = self._track_rect()
-        if track.width() <= 0 or not self._duration:
+        left, width = self._track_span()
+        if not self._duration:
             return None
-        frac = (x - track.left()) / track.width()
+        frac = (x - left) / width
         if frac < 0 or frac > 1:
             return None
         return int(frac * self._duration)
@@ -594,7 +622,7 @@ class TimelineStrip(QWidget):
                 painter.setPen(missing_color)
                 painter.setFont(missing_font)
             else:
-                painter.setPen(dim)
+                painter.setPen(text_color if self._is_sum_row(effect) else dim)
                 painter.setFont(label_font)
             painter.drawText(QRectF(MARGIN, rect.top() - 1,
                                     scaled_px(LABEL_WIDTH) - 2 * MARGIN, rect.height() + 2),
