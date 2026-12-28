@@ -699,6 +699,13 @@ class TestTimelineStrip(unittest.TestCase):
 
         # As pale as a boss row's time that does not count
         self.assertAlmostEqual(strength(10_000), FADED_OPACITY, delta=0.02)
+        self.assertAlmostEqual(strength(25_000), FADED_OPACITY, delta=0.02)
+        # But not while the group was on another boss than the row's, time
+        # that the boss rows count
+        self.strip.set_timeline(MINUTE, _sample(), armour, window=[[20_000, 30_000], [45_000, 55_000]])
+        image = self.strip.grab().toImage()
+        self.assertAlmostEqual(strength(10_000), FADED_OPACITY, delta=0.02)
+        self.assertAlmostEqual(strength(25_000), 0.5, delta=0.02)
 
         def hover(ms):
             pos = QPoint(int(self.strip._x_for_ms(ms)), int(rect.center().y()))

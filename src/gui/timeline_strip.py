@@ -64,14 +64,18 @@ are filled with a paler bar read each second on whatever hostile the group
 hit hardest then, the hover naming it, and in a fight without a boss that
 reading is the whole row in place of the one mob it followed; the label
 keeps the boss's figure in a boss fight and the click summary gives the
-pack's beside it. In a boss fight those bars are at 30%, the strength of a
-boss row's time that does not count (Chris, 2026-12-29: paler, once the row
-was taller). At the 50% they had, they were the larger part of the row in a
-fight spent mostly on adds, and drew the eye before the boss's; at 20% their
-heights were hard to make out against the track. The row of a fight without
-a boss keeps the 50%: there is no boss reading for it to stand back from.
-A unit whose armour is not the row's estimate (a solo dungeon's trash under
-its boss's 27,300) is drawn on the row's scale and the hover says so.
+pack's beside it. In a boss fight those bars are at 30% where the group was
+hitting no boss, the strength of a boss row's time that does not count
+(Chris, 2026-12-29: paler, once the row was taller). At the 50% they had,
+they were the larger part of the row in a fight spent mostly on adds, and
+drew the eye before the boss's; at 20% their heights were hard to make out
+against the track. They keep the 50% where the boss rows count the time, for
+the row follows one boss and the group was on another: of 36 s read off Count
+Ryelaz in one twins pull, 30 were on Zilyesset, while 20 fights with one boss
+had no such second. So does the row of a fight without a boss, which has no
+boss reading to stand back from. A unit whose armour is not the row's estimate
+(a solo dungeon's trash under its boss's 27,300) is drawn on the row's scale
+and the hover says so.
 
 The row above it, "Crit damage" (issue #427, pen_crit.crit_row), is a sum
 too: the critical damage the group's buffs and debuffs added each second to
@@ -170,11 +174,12 @@ TRACKED_COLORS_LIGHT = [QColor("#ee4880"), QColor("#1c95a5"), QColor("#669331"),
 # lighter red on a dark one (keyed by whether the pane is dark)
 MISSING_COLORS = {False: QColor("#b71c1c"), True: QColor("#ef5350")}
 # The Armour row's bar: a blue-grey of its own, so the rules keep theirs;
-# its pack reading (issue #66) is the same colour at the first opacity
-# beside a boss's, and at the second where it is the whole row
+# its pack reading (issue #66) is the same colour at the first opacity in
+# the time the group was hitting no boss, and at the second while it was on
+# another boss than the row's and where the reading is the whole row
 ARMOUR_COLORS = {False: QColor("#546e7a"), True: QColor("#b0bec5")}
 ARMOUR_PACK_ALPHA = 0.3
-ARMOUR_PACK_ONLY_ALPHA = 0.5
+ARMOUR_PACK_COUNTED_ALPHA = 0.5
 # How wide the text of the Armour and Crit damage rows' pop-ups runs, in
 # pixels at 100% text size
 SUMMARY_WIDTH = 520
@@ -643,10 +648,7 @@ class TimelineStrip(QWidget):
                              Qt.AlignLeft | Qt.AlignVCenter, info.get("scope", ""))
             # The time that does not count for a boss row is drawn faded
             if "fight_pct" in info:
-                counted = QRegion()
-                for start_ms, end_ms in self._window:
-                    x0, x1 = round(self._x_for_ms(start_ms)), round(self._x_for_ms(end_ms))
-                    counted += QRegion(x0, 0, max(1, x1 - x0), self.height())
+                counted = self._counted_region()
                 painter.save()
                 painter.setClipRegion(counted)
                 self._paint_bars(painter, rect, effect, info, track_bg)
@@ -690,6 +692,14 @@ class TimelineStrip(QWidget):
 
         painter.end()
 
+    def _counted_region(self) -> QRegion:
+        """The part of the strip in the time the group was hitting a boss."""
+        counted = QRegion()
+        for start_ms, end_ms in self._window:
+            x0, x1 = round(self._x_for_ms(start_ms)), round(self._x_for_ms(end_ms))
+            counted += QRegion(x0, 0, max(1, x1 - x0), self.height())
+        return counted
+
     def _paint_bars(self, painter, rect: QRectF, effect: str, info: dict, track_bg: QColor) -> None:
         """A row's track and, over it, the bars of its intervals: the union
         of the spans, cross-hatched, when the buff reached <=2 receivers and
@@ -705,11 +715,28 @@ class TimelineStrip(QWidget):
                                   QRectF(x0, rect.top(), max(1.0, x1 - x0), rect.height()),
                                   color, track_left)
             return
-        # The Armour row's pack reading is paler than its boss reading
-        armour = info.get("armour")
-        pack_color = self.armour_pack_color(bool(armour.get("pack_only"))) if armour else color
-        for bar, pack in self._bars(rect, effect, info):
-            painter.fillRect(bar, pack_color if pack else color)
+        bars = list(self._bars(rect, effect, info))
+        pack_bars = [bar for bar, pack in bars if pack]
+        if pack_bars:
+            self._paint_pack(painter, pack_bars, bool(info["armour"].get("pack_only")))
+        for bar, pack in bars:
+            if not pack:
+                painter.fillRect(bar, color)
+
+    def _paint_pack(self, painter, bars: list, pack_only: bool) -> None:
+        """The Armour row's pack reading, paler than its boss reading, and
+        palest where the group was hitting no boss (the module's docstring)."""
+        whole = QRegion(self.rect())
+        counted = whole if pack_only else self._counted_region()
+        painter.save()
+        for region, counts in ((counted, True), (whole - counted, False)):
+            if region.isEmpty():
+                continue
+            painter.setClipRegion(region)
+            color = self.armour_pack_color(counts)
+            for bar in bars:
+                painter.fillRect(bar, color)
+        painter.restore()
 
     def _paint_faded(self, painter, rect: QRectF, effect: str, info: dict, track_bg: QColor) -> None:
         """A boss row as the time that does not count shows it: the track
@@ -774,13 +801,13 @@ class TimelineStrip(QWidget):
         dark = self.palette().color(self.backgroundRole()).lightness() < 128
         return ARMOUR_COLORS[dark]
 
-    def armour_pack_color(self, pack_only: bool) -> QColor:
-        """The pack reading's bar (issue #66): the row's colour at
-        ARMOUR_PACK_ALPHA, paler on either pane so the two readings are
-        told apart, or at ARMOUR_PACK_ONLY_ALPHA in a fight without a boss
-        (*pack_only*), where it is the whole row."""
+    def armour_pack_color(self, counts: bool) -> QColor:
+        """The pack reading's bar (issue #66): the row's colour, paler on
+        either pane so the two readings are told apart, at
+        ARMOUR_PACK_COUNTED_ALPHA in time that *counts* and at
+        ARMOUR_PACK_ALPHA in the rest."""
         color = QColor(self.armour_color())
-        color.setAlphaF(ARMOUR_PACK_ONLY_ALPHA if pack_only else ARMOUR_PACK_ALPHA)
+        color.setAlphaF(ARMOUR_PACK_COUNTED_ALPHA if counts else ARMOUR_PACK_ALPHA)
         return color
 
     def _label_font(self) -> QFont:
