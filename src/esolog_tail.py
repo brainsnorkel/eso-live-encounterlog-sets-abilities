@@ -1172,20 +1172,21 @@ class CombatEncounter:
         pet's hit is on its owner's row, a companion's on its own row, and
         on its owner's too with the setting that counts its damage there;
         a shield's absorb is damage and no hit, as in the tables. A hit on
-        an enemy from the moments before the fight's line waits and counts
-        in the fight; a hit on a player's own unit from then is in no
-        fight's line, and no log has one. The raw lines of the full set
-        (442 logs) hold 5,413 hits on such units, 58,028,413 damage, each
-        on a Resonating Glyphic, and the tab's lines hold them all: 317
-        fights in 43 logs, 2,034 rows, two of them a companion's. Two of
-        the hits came between the parts of a fight cut in two, 77 and 99
-        ms after END_COMBAT, and none as the group fought on.
+        an enemy from the moments before a fight's line waits and counts in
+        that fight; a hit on a player's own unit from then does not go in
+        that fight's tally, though it is in the last fight's when the group
+        was still fighting on. No log has such a hit. The raw lines of the
+        full set (442 logs) hold 5,413 hits on such units, 58,028,413
+        damage, each on a Resonating Glyphic, and the tab's lines hold them
+        all: 317 fights in 43 logs, 2,034 rows, two of them a companion's.
+        Two of the hits came between the parts of a fight cut in two, 77
+        and 99 ms after END_COMBAT, and none as the group fought on.
 
-        A companion that turned hostile is never named, as its name holds
-        its owner's handle, which the Hide names mask hides on the
-        companion's row and not in this line (_note_own_unit_hit). The key
-        is in a player's damage record only when they have such a hit, so
-        a fight without one builds the entry it built before."""
+        A companion that turned hostile is not named, as its name holds its
+        owner's handle, which the Hide names mask hides on the companion's
+        row and not in this line (_note_own_unit_hit). The key is in a
+        player's damage record only when they have such a hit, so a fight
+        without one builds the entry it built before."""
         player, record = self.hitter_of(unit_id)
         if player is None and record is None:
             return
@@ -2773,13 +2774,14 @@ class ESOLogAnalyzer(ListenerMixin):
         (CombatEncounter.note_left_out_hit). After END_COMBAT too: an ended
         encounter is read again only for a fight that takes the group's hits
         since, as the group fights on, combat begins again (waiting_hits) or
-        a held combat is listed late (_list_held_fight). A companion that
-        turned hostile is not named there: its name holds its owner's handle
-        (companions.shown_name), which the Hide names mask would not hide in
-        that line."""
+        a held combat is listed late (_list_held_fight). A unit with a handle
+        in its name is not named there, since the Hide names mask would not
+        hide it in that line: a companion that turned hostile
+        (companions.shown_name), also one that COMPANION_MONSTER_IDS does
+        not know yet, which keeps the log's name."""
         if result in CAST_RESULTS:
             self._keep_own_unit_cast(entry, source_id, target_id)
-        if not enemy.is_companion:
+        if "@" not in enemy.name:
             self.current_encounter.note_left_out_hit(source_id, enemy.name, value, result,
                                                      self.companion_accrual)
 

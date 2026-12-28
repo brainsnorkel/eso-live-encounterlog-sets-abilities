@@ -5,14 +5,14 @@ ability and by target the way Combat Metrics' fight report breaks it down.
 The data is the fight entry's player dict, key 'damage', as
 damage_stats.PlayerDamage.snapshot built it: totals, the spans the dps
 figures divide by, one row per ability (and per pet ability), the same rows
-for the boss units alone, the targets hit, and the hits that were nobody's
-damage (on a player's own hostile unit), which a line under the targets
-names. The figures follow
-damage_stats: a row's dps is its damage over the player's dps time (over
-their boss dps time in the boss view), crit % is critical hits over hits,
-the average is damage over hits, and a target's dps divides by the span of
-the player's hits on that target. Colors are theme-aware like the rest of
-the fight pane.
+for the boss units alone, and the targets hit. The engine adds the hits that
+were nobody's damage, on a player's own hostile unit
+(CombatEncounter.damage_snapshot), which a line under the targets names. The
+figures follow damage_stats: a row's dps is its damage over the player's dps
+time (over their boss dps time in the boss view), crit % is critical hits
+over hits, the average is damage over hits, and a target's dps divides by
+the span of the player's hits on that target. Colors are theme-aware like
+the rest of the fight pane.
 """
 
 import html

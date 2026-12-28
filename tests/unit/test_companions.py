@@ -331,15 +331,22 @@ class TestCompanionRow(unittest.TestCase):
 
     def test_a_hostile_companion_is_not_named_as_left_out(self):
         # A companion's name holds its owner's handle, which the Hide names
-        # mask could not hide in the damage window's line of hits left out
-        fight = _run([OWN] + FIGHT_START + [
-            _unit_changed(10500, 23, "Isobel Veloise", 1, reaction="HOSTILE"),
-            PLAYER_HIT,
-            (f"11500,COMBAT_EVENT,DAMAGE,PHYSICAL,1,9000,0,902,{ABILITY},"
-             f"{_player(2)},{_companion(23, 24000)}"),
-        ] + FIGHT_END).fight_history.fights[0]
-        self.assertEqual([p['unit_id'] for p in fight.players if 'left_out' in p['damage']], [])
-        self.assertEqual(fight.group_dps, 300000.0)  # and the hit is nobody's damage
+        # mask could not hide in the damage window's line of hits left out.
+        # One newer than COMPANION_MONSTER_IDS is a pet to the engine, and
+        # keeps the name the log gives it, with the handle in it
+        for monster, name in ((ISOBEL, "Isobel Veloise"), ("999999", "@brainsnorkel's Companion")):
+            with self.subTest(monster):
+                fight = _run([
+                    _companion_added(3000, 23, 1, reaction="FRIENDLY", monster=monster, name=name),
+                    *FIGHT_START,
+                    _unit_changed(10500, 23, name, 1, reaction="HOSTILE"),
+                    PLAYER_HIT,
+                    (f"11500,COMBAT_EVENT,DAMAGE,PHYSICAL,1,9000,0,902,{ABILITY},"
+                     f"{_player(2)},{_companion(23, 24000)}"),
+                    *FIGHT_END]).fight_history.fights[0]
+                self.assertEqual([p['damage']['left_out'] for p in fight.players
+                                  if 'left_out' in p['damage']], [])
+                self.assertEqual(fight.group_dps, 300000.0)  # and the hit is nobody's damage
 
     def test_rules_still_see_a_companion_as_a_pet(self):
         analyzer = _run([OWN] + FIGHT_START)

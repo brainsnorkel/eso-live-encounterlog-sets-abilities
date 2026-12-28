@@ -290,7 +290,7 @@ class TestDamageWindowHtml(DamageWindowTestCase):
         self.assertIn(NO_BOSS_DAMAGE, render_damage_html(no_boss, '1', boss_only=True))
 
     def test_hits_on_a_players_own_unit_are_named_as_not_counted(self):
-        from gui.damage_render import LEFT_OUT_NOTE, render_damage_html
+        from gui.damage_render import DEALT_TITLE, LEFT_OUT_NOTE, render_damage_html
         entry = _entry()
         self.assertNotIn('Not counted', render_damage_html(entry, '1'))
         entry.players[0]['damage']['left_out'] = [
@@ -300,8 +300,11 @@ class TestDamageWindowHtml(DamageWindowTestCase):
         html = render_damage_html(entry, '1')
         self.assertIn('<b>Not counted:</b> 105,000 in 3 hits on Resonating Glyphic, '
                       '5,000 in 1 hit on A&lt;i&gt;, 700 on Shielded Thing. ' + LEFT_OUT_NOTE, html)
-        # Under the targets, which no longer list it
-        self.assertLess(html.index('Ravenous Hound'), html.index('Not counted'))
+        # Under the targets, which no longer list it, and above the kinds of
+        # the damage on the page that has them
+        page = render_damage_html(entry, '1', dealt_kinds=True)
+        self.assertLess(page.index('Ravenous Hound'), page.index('Not counted'))
+        self.assertLess(page.index('Not counted'), page.index(DEALT_TITLE))
         # The boss view is of the bosses alone
         self.assertNotIn('Not counted', render_damage_html(entry, '1', boss_only=True))
 

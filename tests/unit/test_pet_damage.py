@@ -275,6 +275,18 @@ class TestAPlayersOwnHostileUnitIsNoEnemy(unittest.TestCase):
                          {'1': [{'name': 'Resonating Glyphic', 'damage': 25000, 'hits': 1}],
                           '2': None, '3': None})
 
+    def test_every_kind_of_hit_on_it_is_in_the_note(self):
+        # As the tab counts damage: a crit, a tick and what got through a
+        # block are hits, and what a shield absorbed is damage and no hit
+        results = ('DAMAGE', 'CRITICAL_DAMAGE', 'DOT_TICK', 'DOT_TICK_CRITICAL',
+                   'BLOCKED_DAMAGE', 'DAMAGE_SHIELDED')
+        analyzer = _run(FIGHT_START + GLYPHIC + [PLAYER_HIT] + [
+            _event(11100 + i, result, 1000, _player(2), _unit(95, 90000, 150000))
+            for i, result in enumerate(results)] + FIGHT_END)
+        fight = analyzer.fight_history.fights[0]
+        left_out = next(p['damage']['left_out'] for p in fight.players if p['unit_id'] == '2')
+        self.assertEqual(left_out, [{'name': 'Resonating Glyphic', 'damage': 6000, 'hits': 5}])
+
     def test_the_note_has_an_entry_for_each_name_the_largest_first(self):
         # Two Glyphics are one entry, by their name; an expired pet the
         # group hit as it turned hostile is another, and the larger is first
@@ -345,6 +357,13 @@ class TestAPlayersOwnHostileUnitIsNoEnemy(unittest.TestCase):
     def test_a_hit_on_it_as_the_group_fights_on_is_in_the_note(self):
         left_out = self._fought_on(
             _event(30600, 'DAMAGE', 70000, _player(2), _unit(95, 20000, 150000)))
+        self.assertEqual(left_out, [{'name': 'Resonating Glyphic', 'damage': 130000, 'hits': 2}])
+
+    def test_a_hit_on_it_until_the_group_has_stopped_is_in_the_note(self):
+        # 2.5 s after the group's last hit on the boss, within FIGHT_ON_MS:
+        # one on the way to the next pull is in this fight's note too
+        left_out = self._fought_on(
+            _event(33500, 'DAMAGE', 70000, _player(2), _unit(95, 20000, 150000)))
         self.assertEqual(left_out, [{'name': 'Resonating Glyphic', 'damage': 130000, 'hits': 2}])
 
     def test_a_hit_on_it_once_the_group_has_stopped_is_in_no_note(self):
