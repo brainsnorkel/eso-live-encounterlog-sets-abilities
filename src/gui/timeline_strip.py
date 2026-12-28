@@ -84,7 +84,11 @@ to be noticed first. The height is also what they are read by. At ten pixels
 a pixel was 7.5 points of critical damage and 1,820 of an instance's armour,
 so Minor Brittle's 10 points moved the bar by little more than one; at
 fifteen a pixel is 5 points and 1,213. The two cost the Fight page under the
-strip ten pixels.
+strip ten pixels. Their labels are in the pane's own text colour, where the
+others' are fainter. Height alone did not bring the rows forward: in nine
+trial boss fights the bars filled 33 to 83% (critical damage) and 21 to 45%
+(armour) of their rows on average, often less than an ordinary bar's ten
+pixels.
 
 A row on the boss counts the time the group was hitting a boss alone
 (issue #422, effect_rules; set_timeline's *window*), and draws the rest of
@@ -531,11 +535,14 @@ class TimelineStrip(QWidget):
         return (sum(self._row_height(effect) + ROW_GAP for effect in self._rows)
                 + (DIVIDER_GAP if self._divider is not None else 0))
 
-    def _row_height(self, effect: str) -> int:
-        """A row's height: SUM_ROW_HEIGHT for the Crit damage and Armour
-        rows, but not for a rule in Settings of the same name."""
+    def _is_sum_row(self, effect: str) -> bool:
+        """Whether a row is the Crit damage or the Armour row, and not a rule
+        in Settings of the same name."""
         info = self._row_info[effect]
-        return scaled_px(SUM_ROW_HEIGHT if info.get("crit") or info.get("armour") else ROW_HEIGHT)
+        return bool(info.get("crit") or info.get("armour"))
+
+    def _row_height(self, effect: str) -> int:
+        return scaled_px(SUM_ROW_HEIGHT if self._is_sum_row(effect) else ROW_HEIGHT)
 
     def sizeHint(self):
         from PySide6.QtCore import QSize
@@ -612,7 +619,7 @@ class TimelineStrip(QWidget):
                 painter.setPen(missing_color)
                 painter.setFont(missing_font)
             else:
-                painter.setPen(dim)
+                painter.setPen(text_color if self._is_sum_row(effect) else dim)
                 painter.setFont(label_font)
             painter.drawText(QRectF(MARGIN, rect.top() - 1,
                                     scaled_px(LABEL_WIDTH) - 2 * MARGIN, rect.height() + 2),
