@@ -1,0 +1,2 @@
+### Added
+- **The Damage done tab says what it did not count** (#535): a hit on the group's own Resonating Glyphic is nobody's damage, and a player who watched their area damage land on one would look for it in the tab. A line under the Targets table now names it, `Not counted: 105,000 in 3 hits on Resonating Glyphic`, for a player with such hits in the fight. It is left out with Boss targets only

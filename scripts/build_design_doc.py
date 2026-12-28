@@ -169,6 +169,7 @@ TOPICS = [
     ("What counts as damage", [
         "src/esolog_tail.py#What counts as damage",
         "src/esolog_tail.py:CombatEncounter.group_enemy",
+        "src/esolog_tail.py:CombatEncounter.note_left_out_hit",
     ]),
     ("Dps time and the damage window: parity with Combat Metrics", [
         "src/esolog_tail.py#Dps time",
