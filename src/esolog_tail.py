@@ -1163,19 +1163,21 @@ class CombatEncounter:
         Targets table, because every figure in that table is a share of
         the damage counted.
 
-        The tally is of the hits made while the fight's combat was open: a
-        pet's on its owner's row, a companion's on its own row, and on its
-        owner's too with the setting that counts its damage there, a
-        shield's absorb as damage and no hit, as in the tables. A hit on
-        an enemy from the moments before the fight's line, or from between
-        the two parts of a fight the game cut in two, waits and counts in
-        the fight (waiting_hits). A hit on a player's own unit at such a
-        time is in no fight's line: one rule, and little is lost by it. In
-        the 317 fights of the full set (442 logs) that leaving these units
-        out took 58,028,413 from, the lines hold 58,015,799 of it, in
-        5,411 of the 5,413 hits. In 316 of them the line is the whole of
-        what the fight lost, and in one it is 12,614 short, two hits made
-        while no combat was open. Every line names a Resonating Glyphic.
+        The tally is of every such hit from the fight's line on, and not
+        only until END_COMBAT: when the group fights on, or the game cut
+        the fight in two, the fight takes the group's hits since
+        (waiting_hits) and its entry is built again, with these too. A
+        pet's hit is on its owner's row, a companion's on its own row, and
+        on its owner's too with the setting that counts its damage there;
+        a shield's absorb is damage and no hit, as in the tables. A hit on
+        an enemy from the moments before the fight's line waits and counts
+        in the fight; a hit on a player's own unit from then is in no
+        fight's line, and no log has one. The raw lines of the full set
+        (442 logs) hold 5,413 hits on such units, 58,028,413 damage, each
+        on a Resonating Glyphic, and the tab's lines hold them all: 317
+        fights in 43 logs, 2,034 rows, two of them a companion's. Two of
+        the hits came between the parts of a fight cut in two, 77 and 99
+        ms after END_COMBAT, and none as the group fought on.
 
         A companion that turned hostile is never named, as its name holds
         its owner's handle, which the Hide names mask hides on the
@@ -2768,17 +2770,20 @@ class ESOLogAnalyzer(ListenerMixin):
                            target_id: str, enemy: EnemyInfo) -> None:
         """A hit of the group's on a hostile unit that is no enemy of the
         group (CombatEncounter.group_enemy). It counts for nobody. Its cast
-        is kept for the next fight's line (_keep_own_unit_cast), and while a
-        fight is open the hit goes into that fight's tally of what the
-        damage window leaves out (CombatEncounter.note_left_out_hit). A
-        companion that turned hostile is not named there: its name holds
-        its owner's handle (companions.shown_name), which the Hide names
-        mask would not hide in that line."""
+        is kept for the next fight's line (_keep_own_unit_cast), and the hit
+        goes into the encounter's tally of what the damage window leaves out
+        (CombatEncounter.note_left_out_hit). After END_COMBAT too: an ended
+        encounter is read again only for a fight that takes the group's hits
+        since, as the group fights on, combat begins again (waiting_hits) or
+        a held combat is listed late (_list_held_fight). A companion that
+        turned hostile is not named there: its name holds its owner's handle
+        (companions.shown_name), which the Hide names mask would not hide in
+        that line."""
         if result in CAST_RESULTS:
             self._keep_own_unit_cast(entry, source_id, target_id)
-        enc = self.current_encounter
-        if not enc.finalized and not enemy.is_companion:
-            enc.note_left_out_hit(source_id, enemy.name, value, result, self.companion_accrual)
+        if not enemy.is_companion:
+            self.current_encounter.note_left_out_hit(source_id, enemy.name, value, result,
+                                                     self.companion_accrual)
 
     def _keep_own_unit_cast(self, entry: ESOLogEntry, source_id: str, target_id: str) -> None:
         """A cast's hit on a player's own hostile unit

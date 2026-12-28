@@ -299,11 +299,10 @@ class TestAPlayersOwnHostileUnitIsNoEnemy(unittest.TestCase):
         fight = analyzer.fight_history.fights[0]
         self.assertEqual([p['damage'].get('left_out') for p in fight.players], [None, None, None])
 
-    def test_a_hit_on_it_between_two_parts_of_a_fight_is_in_no_note(self):
+    def test_a_hit_on_it_between_two_parts_of_a_fight_is_in_the_note(self):
         # The game ends combat and begins it again half a second later, the
-        # boss still alive and just hit: one fight (COMBAT_RESUME_MS). The
-        # note is of the hits made while combat was open, and the hit on the
-        # Glyphic between the two lines is not one
+        # boss still alive and just hit: one fight (COMBAT_RESUME_MS), which
+        # has the group's hits between the two lines, and so has its note
         analyzer = _run(FIGHT_START + GLYPHIC + [
             PLAYER_HIT,
             _hit(29800, _player(2), 100000, 600000),
@@ -316,8 +315,57 @@ class TestAPlayersOwnHostileUnitIsNoEnemy(unittest.TestCase):
         fights = analyzer.fight_history.fights
         self.assertEqual([[p['damage']['total'] for p in fight.players if p['unit_id'] == '2']
                           for fight in fights], [[500000]])
-        self.assertEqual([p['damage'].get('left_out') for p in fights[0].players],
-                         [None, None, None])
+        self.assertEqual({p['unit_id']: p['damage'].get('left_out') for p in fights[0].players},
+                         {'1': None,
+                          '2': [{'name': 'Resonating Glyphic', 'damage': 60000, 'hits': 1}],
+                          '3': None})
+
+    def _fought_on(self, *glyphic_hits):
+        # The logging player is out of combat at 30 s and the group hits the
+        # boss until 31 s: the fight takes those hits (FIGHT_ON_MS). Then a
+        # second fight. Player 2's row of the first
+        lines = [_hit(30500, _player(2), 100000, 500000),
+                 _hit(31000, _player(2), 100000, 400000), *glyphic_hits]
+        analyzer = _run(FIGHT_START + GLYPHIC + [
+            PLAYER_HIT,
+            _event(11200, 'DAMAGE', 60000, _player(2), _unit(95, 90000, 150000)),
+            _hit(29800, _player(2), 100000, 600000),
+            '30000,END_COMBAT',
+            *sorted(lines, key=lambda line: int(line.split(',')[0])),
+            '60000,BEGIN_COMBAT',
+            _hit(61000, _player(2), 100000, 300000),
+            '80000,END_COMBAT',
+        ])
+        fights = analyzer.fight_history.fights
+        rows = [next(p for p in fight.players if p['unit_id'] == '2') for fight in fights]
+        self.assertEqual([row['damage']['total'] for row in rows], [600000, 100000])
+        self.assertNotIn('left_out', rows[1]['damage'])
+        return rows[0]['damage']['left_out']
+
+    def test_a_hit_on_it_as_the_group_fights_on_is_in_the_note(self):
+        left_out = self._fought_on(
+            _event(30600, 'DAMAGE', 70000, _player(2), _unit(95, 20000, 150000)))
+        self.assertEqual(left_out, [{'name': 'Resonating Glyphic', 'damage': 130000, 'hits': 2}])
+
+    def test_a_hit_on_it_once_the_group_has_stopped_is_in_no_note(self):
+        left_out = self._fought_on(
+            _event(34500, 'DAMAGE', 70000, _player(2), _unit(95, 20000, 150000)))
+        self.assertEqual(left_out, [{'name': 'Resonating Glyphic', 'damage': 60000, 'hits': 1}])
+
+    def test_a_hit_on_it_just_after_a_combat_a_death_lists_late(self):
+        # A combat that met no enemy is held back, and a player's death just
+        # after it lists it (LATE_DEATH_GRACE_MS), with the group's hits
+        # since it ended, and so with those on the Glyphic
+        analyzer = _run(FIGHT_START + GLYPHIC + [
+            _event(11200, 'DAMAGE', 60000, _player(2), _unit(95, 90000, 150000)),
+            '30000,END_COMBAT',
+            _event(30100, 'DAMAGE', 70000, _player(2), _unit(95, 20000, 150000)),
+            _event(30500, 'DIED', 0, _unit(81, 0, 0), _player(3, 0)),
+        ])
+        fights = analyzer.fight_history.fights
+        self.assertEqual([[p['damage'].get('left_out') for p in fight.players
+                           if p['unit_id'] == '2'] for fight in fights],
+                         [[[{'name': 'Resonating Glyphic', 'damage': 130000, 'hits': 2}]]])
 
     def test_a_hit_on_it_does_not_carry_the_fight_on(self):
         # The boss is dead and the Glyphic still stands when combat ends.
