@@ -318,6 +318,8 @@ class DeathRecapRecorder:
         a player's pet dealt it (the area rule's table applies then)."""
         result = fields[0]
         health_at = _TARGET_HEALTH if fields[_TARGET] != "*" else _SOURCE_HEALTH
+        if len(fields) <= health_at:
+            return  # a line cut short, with no state of the player (issue #490)
         event = (timestamp_ms, result, fields[_HIT], fields[_OVERFLOW],
                  fields[_CAST], fields[_ABILITY], fields[_SOURCE], fields[health_at],
                  fields[_DAMAGE_TYPE], player_source)

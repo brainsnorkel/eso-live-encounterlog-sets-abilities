@@ -118,8 +118,9 @@ def replay_log(analyzer, path: Path, member: str | None = None,
     line, counted from 0 (-1: the whole log; Outline.begin_log gives it for
     a session); (name to show, completed fights). The lines are read as
     bytes, each handed over with its offset in the log, for the fights'
-    locators (fight_locator). Raises ReviewCancelled when *cancel* is
-    set."""
+    locators (fight_locator). A line the engine cannot take is left out and
+    counted in the analyzer's ``unread`` (unread_lines). Raises
+    ReviewCancelled when *cancel* is set."""
     skip_until = from_begin_log + 1  # BEGIN_LOG lines to have met
     met = 0
     analyzer.current_log_file = str(path)
@@ -145,12 +146,18 @@ def replay_log(analyzer, path: Path, member: str | None = None,
             line = raw.decode('utf-8', errors='ignore').strip()
             if not line:
                 continue
-            entry = analyzer.log_parser.parse_line(line)
-            if entry is not None:
-                analyzer.line_offset = at
-                analyzer.process_log_entry(entry)
+            try:
+                entry = analyzer.log_parser.parse_line(line)
+                if entry is not None:
+                    analyzer.line_offset = at
+                    analyzer.process_log_entry(entry)
+            except Exception as problem:  # left out and counted (unread_lines)
+                analyzer.unread.note(problem, line)
     # A fight the group was still fighting on as the log ended, or one still
     # in combat, which ends at the last line read (its offset still set)
-    analyzer.finish()
+    try:
+        analyzer.finish()
+    except Exception as problem:
+        analyzer.unread.note_end(problem)
     analyzer.line_offset = None
     return shown, list(analyzer.fight_history.fights)

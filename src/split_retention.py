@@ -322,7 +322,7 @@ def latest_session_stamp(log_path: Path | None) -> str | None:
         if len(parts) < 3 or parts[1] != "BEGIN_LOG":
             return None
         return session_stamp(int(parts[2]))
-    except (OSError, ValueError):
+    except (OverflowError, OSError, ValueError):
         return None
 
 
