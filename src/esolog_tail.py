@@ -396,12 +396,6 @@ class PlayerInfo:
                 slot = gear_item[0]
                 self.gear[slot] = gear_item
 
-    def has_unit_id(self, unit_id: str) -> bool:
-        """Whether *unit_id* is this player's own unit, not a pet's."""
-        if unit_id == self.unit_id:
-            return not self.id_released
-        return unit_id in self.alias_ids
-
     def is_anonymous(self) -> bool:
         """Whether the log gives this player neither a handle nor a name."""
         return (self.handle in (None, '""', '', '0')
@@ -816,14 +810,16 @@ class CombatEncounter:
         id of UNIT_ADDED: 17 to 20 digits, where a unit id has at most 9,
         and never the unit of a line. Over the 442 split logs, 188 million
         lookups, the two gave the same answer every time. No unit id was
-        held by two players there; if one ever is, it is the player added
-        on it last, no longer the one who had it first.
+        held by two players there; if one ever is, it is the player's who
+        got it last, no longer the one's who is listed first.
         """
         player = self.players.get(unit_id)
         if player is not None and not player.id_released:
             return player
         key = self.player_aliases.get(unit_id)
-        return self.players.get(key) if key is not None else None
+        player = self.players.get(key) if key is not None else None
+        # The key may be a newcomer's by now, who never had this unit
+        return player if player is not None and unit_id in player.alias_ids else None
 
     def record_id(self, unit_id: str) -> str:
         """The key a unit's figures are kept under: its player's record for
@@ -842,7 +838,11 @@ class CombatEncounter:
 
     def alias_player(self, player: PlayerInfo, unit_id: str, timestamp_ms: int) -> None:
         """The same character back on a new unit id (presence.py, rule 3):
-        the id resolves to the record, which is no longer gone."""
+        the id resolves to the record, which is no longer gone. An id that
+        was another player's is theirs no longer, as when a monster gets
+        it (rule 2)."""
+        if self.player_of(unit_id) is not player:
+            self.release_player_id(unit_id, timestamp_ms)
         player.returned_at = timestamp_ms
         if unit_id != player.unit_id:
             player.alias_ids.add(unit_id)
@@ -858,8 +858,9 @@ class CombatEncounter:
             player.left_at = timestamp_ms
 
     def release_player_id(self, unit_id: str, timestamp_ms: int) -> None:
-        """A MONSTER added on a player's unit id (presence.py, rule 2): the
-        player is gone, and the id is no longer theirs."""
+        """A MONSTER added on a player's unit id (presence.py, rule 2), or
+        another player back on it: the player is gone, and the id is no
+        longer theirs."""
         player = self.player_of(unit_id)
         if player is None:
             return
@@ -1016,10 +1017,10 @@ class CombatEncounter:
         if self.player_of(unit_id):
             return True
         
-        # Check if it's a known pet of a friendly player
+        # Check if it's a known pet of a friendly player (by the key of the
+        # owner's record: their first unit id may be another's by now)
         if unit_id in self.pet_ownership:
-            owner_id = self.pet_ownership[unit_id]
-            return self.player_of(owner_id) is not None
+            return self.pet_ownership[unit_id] in self.players
         
         # Note: Removed overly broad 1-50 fallback as it was filtering out legitimate hostile enemies
             
@@ -1134,7 +1135,7 @@ class CombatEncounter:
                                  watch, also=owner)
             return area, (player, record, False)
         if as_pet is None:
-            as_pet = not player.has_unit_id(unit_id)
+            as_pet = self.player_of(unit_id) is not player
         self._credit_damage(player.unit_id, damage, to_boss)
         if timestamp is not None:
             self.damage.note(player.unit_id, timestamp, damage, result, str(ability_id),
@@ -1152,7 +1153,7 @@ class CombatEncounter:
         if player is None and record is None:
             return None
         is_area, rule, _targets = area_of(cast_index, unit_id, cast_id, str(ability_id), True)
-        as_pet = False if record is not None else not player.has_unit_id(unit_id)
+        as_pet = record is None and self.player_of(unit_id) is not player
         return (is_area, rule), (player, record, as_pet)
 
     def hitter_of(self, unit_id: str
@@ -1163,8 +1164,8 @@ class CombatEncounter:
         player = self.player_of(unit_id)
         if player is not None or unit_id not in self.pet_ownership:
             return player, None
-        # A pet's damage is its owner's
-        return (self.player_of(self.pet_ownership[unit_id]),
+        # A pet's damage is its owner's, by the key of their record
+        return (self.players.get(self.pet_ownership[unit_id]),
                 self.companions.get(self.companion_key(unit_id)))
 
     def _credit_damage(self, record_id: str, damage: int, to_boss: bool) -> None:
@@ -1185,7 +1186,7 @@ class CombatEncounter:
             # Check pet ownership
             if source_unit_id in self.pet_ownership:
                 owner_id = self.pet_ownership[source_unit_id]
-                source_player = self.player_of(owner_id)
+                source_player = self.players.get(owner_id)
                 companion = self.companion_key(source_unit_id)
         if not source_player:
             return

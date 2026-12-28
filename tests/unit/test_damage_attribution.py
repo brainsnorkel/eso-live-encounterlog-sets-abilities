@@ -169,15 +169,6 @@ class TestPlayerInfo(unittest.TestCase):
         self.assertEqual(player.max_magicka, 30000)  # Should keep higher value
         self.assertEqual(player.max_stamina, 29000)
     
-    def test_a_players_own_units(self):
-        """Their own unit id and the ones they came back on, no other."""
-        player = PlayerInfo("1", "TestPlayer", "@testhandle", "117")
-        player.alias_ids.add("5")
-
-        self.assertTrue(player.has_unit_id("1"))
-        self.assertTrue(player.has_unit_id("5"))
-        self.assertFalse(player.has_unit_id("999"))
-    
     def test_class_name_mapping(self):
         """Test class name mapping."""
         player_arcanist = PlayerInfo("1", "TestPlayer", "@testhandle", "117")
