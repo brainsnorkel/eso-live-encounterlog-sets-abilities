@@ -458,7 +458,7 @@ class TestBackfill(unittest.TestCase):
         self.assertTrue(steps and steps[0][0].startswith("Fight history: log 1 of 3"))
         # Done is noted: the next build reads nothing
         again = fi.backfill(self.splits, fi.FightIndex(self.index.path), self._analyzer)
-        self.assertEqual(again, {"logs": 0, "skipped": 0, "failed": 0, "fights": 0, "left": 0})
+        self.assertEqual(again, {"logs": 0, "skipped": 0, "failed": 0, "partly": 0, "fights": 0, "left": 0})
 
     def test_only_the_splitters_files(self):
         self.assertTrue(fi.is_split_name("260113192924-Kyne's-Aegis-vet-14.log"))
