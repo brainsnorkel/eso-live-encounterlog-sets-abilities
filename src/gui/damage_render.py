@@ -5,12 +5,14 @@ ability and by target the way Combat Metrics' fight report breaks it down.
 The data is the fight entry's player dict, key 'damage', as
 damage_stats.PlayerDamage.snapshot built it: totals, the spans the dps
 figures divide by, one row per ability (and per pet ability), the same rows
-for the boss units alone, and the targets hit. The figures follow
-damage_stats: a row's dps is its damage over the player's dps time (over
-their boss dps time in the boss view), crit % is critical hits over hits,
-the average is damage over hits, and a target's dps divides by the span of
-the player's hits on that target. Colors are theme-aware like the rest of
-the fight pane.
+for the boss units alone, and the targets hit. The engine adds the hits that
+were nobody's damage, on a player's own hostile unit
+(CombatEncounter.damage_snapshot), which a line under the targets names. The
+figures follow damage_stats: a row's dps is its damage over the player's dps
+time (over their boss dps time in the boss view), crit % is critical hits
+over hits, the average is damage over hits, and a target's dps divides by
+the span of the player's hits on that target. Colors are theme-aware like
+the rest of the fight pane.
 """
 
 import html
@@ -32,6 +34,8 @@ NO_BOSS_DAMAGE = "This player dealt no damage to the bosses of this fight."
 DPS_TIME_NOTE = ("Dps time is first hit to last, floored at one second, as in Combat "
                  "Metrics; a row's dps divides by the dps time above, a target's by the "
                  "span of the hits on it. Shield absorbs count as damage, not as hits.")
+LEFT_OUT_TITLE = "Not counted:"
+LEFT_OUT_NOTE = "A hit on a player's own unit is nobody's damage."
 COLUMNS = (("Ability", "left"), ("Damage", "right"), ("%", "right"), ("Hits", "right"),
            ("Crit %", "right"), ("Max", "right"), ("Avg", "right"), ("DPS", "right"))
 TARGET_COLUMNS = (("Target", "left"), ("Damage", "right"), ("%", "right"), ("Hits", "right"),
@@ -221,6 +225,26 @@ def _target_table_html(targets: List[dict], total: int, boss_only: bool, theme, 
     return "".join(parts)
 
 
+def _left_out_html(damage: dict, theme, e) -> str:
+    """The hits the tab does not count, in a line: 'Not counted: 105,000 in
+    3 hits on Resonating Glyphic. A hit on a player's own unit is nobody's
+    damage.' They are the player's hits on a hostile unit that a player
+    owned (the record's 'left_out', CombatEncounter.note_left_out_hit,
+    issue #535); '' for a player with none, which is nearly every player.
+    A shield's absorb is damage and no hit, so a unit that only absorbed
+    reads '700 on …'."""
+    parts = []
+    for row in damage.get("left_out") or []:
+        amount = int(row.get("damage") or 0)
+        hits = int(row.get("hits") or 0)
+        count = f" in {_n(hits)} hit{'' if hits == 1 else 's'}" if hits else ""
+        parts.append(f"{_n(amount)}{count} on {e(str(row.get('name', '')))}")
+    if not parts:
+        return ""
+    return (f"<p style='margin:8px 0 0 0;color:{theme['muted']}'><b>{LEFT_OUT_TITLE}</b> "
+            f"{', '.join(parts)}. {LEFT_OUT_NOTE}</p>")
+
+
 def render_damage_html(entry, unit_id, boss_only: bool = False, dark: bool = False,
                        icons=None, base_pt: float = 9.0, names=None,
                        text_color: str | None = None, header: bool = True,
@@ -254,8 +278,11 @@ def render_damage_html(entry, unit_id, boss_only: bool = False, dark: bool = Fal
         parts.append(f"<p style='color:{muted}'>{NO_RECORD}</p>")
         return "".join(parts)
     total = int(damage.get("boss" if boss_only else "total") or 0)
+    # The boss view is of the bosses alone, and no unit of a player's is one
+    left_out = "" if boss_only else _left_out_html(damage, theme, e)
     if total <= 0:
         parts.append(f"<p style='color:{muted}'>{NO_BOSS_DAMAGE if boss_only else NO_DAMAGE}</p>")
+        parts.append(left_out)
         return "".join(parts)
     window = damage.get("boss_window" if boss_only else "window") or {}
     span_ms = int(window.get("span_ms") or 0)
@@ -266,6 +293,7 @@ def render_damage_html(entry, unit_id, boss_only: bool = False, dark: bool = Fal
     if targets:
         parts.append("<p style='margin:12px 0 2px 0'><b>Targets</b></p>")
         parts.append(_target_table_html(targets, total, boss_only, theme, e))
+    parts.append(left_out)
     if dealt_kinds:
         parts.append(_damage_dealt_html(
             p, dark, dict(theme, text=text_color or theme["text"]), base_pt, e,
