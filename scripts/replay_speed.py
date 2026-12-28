@@ -32,6 +32,10 @@ is read by both in turn, --runs pairs, and the line gives the ratio of the
 second to the first, pair by pair; two copies of one tree show the noise a
 guard against a slowdown must stand above. Memory and I/O figures are Windows' own; on
 another system the peak is getrusage's and the rest is left out.
+
+The replay check's --speed (issue #522) uses the runs of this script; its
+logs, its rule and the version it holds speed against are under "the
+guard" below.
 """
 import argparse
 import json
@@ -47,6 +51,17 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MB = 1e6
+# The guard's logs, in the form of the quick set's manifest
+GUARD_LOGS = ROOT / "tests" / "replay" / "speed.tsv"
+# The version speed is held against besides the change's own "before": the
+# first release with both #520 and #521 in it. Move it only on purpose, when
+# a loss since then has been looked at and accepted, or when the engine has
+# become faster and that is to be kept.
+GUARD_SINCE = "v0.75.0"
+GUARD_PAIRS = 4
+# How many times as long the later code may take, and how far apart the
+# pairs' ratios may be, before it is a loss and before it is no measurement
+GUARD_LIMIT = 1.10
 
 
 def _windows_figures() -> dict:
@@ -251,6 +266,70 @@ def against(args) -> int:
 
 def _ratios(values: list[float]) -> str:
     return f"x{statistics.median(values):.3f} ({min(values):.3f} to {max(values):.3f})"
+
+
+# ------------------------------------------------------------- the guard --
+#
+# Measured on 29 December 2026 over the seven logs, each figure the later
+# side's time as so many times the other's, median (least to most) of the
+# four pairs:
+#   one tree on both sides, a quiet machine      1.012 (0.994 to 1.023)
+#     and against the same code in a third tree  1.009 (0.957 to 1.011)
+#   the same, every core busy with replays       1.039 (0.967 to 1.053)
+#     and against the third tree                 1.011 (0.962 to 1.031)
+#   28 October (ac07f8e6) to 28 December         1.245 (1.221 to 1.260)
+#     (72e7ee22, before #520 was fixed)
+# 191 s for the three trees on the quiet machine, 344 s on the busy one.
+
+def in_turn(trees: list, logs: list, pairs: int, say=lambda text: None) -> list[list[list[float]]]:
+    """The seconds of every run, by tree, pair and log: each log is read by
+    each of the src folders *trees* before the next log, and the order of
+    the trees turns round with each pair. So a slow spell of the machine
+    meets all of them, and none is always the first."""
+    seconds = [[[] for _ in range(pairs)] for _ in trees]
+    order = list(range(len(trees)))
+    for pair in range(pairs):
+        for log in logs:
+            for side in order:
+                seconds[side][pair].append(run(log, "review", trees[side])["wall"])
+        order.reverse()
+        say(f"timed: pair {pair + 1} of {pairs}")
+    return seconds
+
+
+def ratios(later: list[list[float]], earlier: list[list[float]]) -> list[float]:
+    """How many times as long *later* took as *earlier*, pair by pair, all
+    the logs of a pair together."""
+    return [sum(ones) / sum(others) for ones, others in zip(later, earlier, strict=True)]
+
+
+def finding(pairs: list[float]) -> str:
+    """What the pairs' ratios show: "loss" when every one is over
+    GUARD_LIMIT, else "unsteady" when they are further apart than that,
+    else "none". The loss comes first: 72e7ee22 against 8b1b4c35 took 1.3
+    to 1.5 times as long on every log, and a rule that asked for steady
+    pairs first had nothing to say of it, since the machine was busy for
+    the last pair."""
+    if min(pairs) > GUARD_LIMIT:
+        return "loss"
+    return "unsteady" if _apart(pairs) else "none"
+
+
+def _apart(pairs: list[float]) -> bool:
+    """Whether the pairs are too far apart to give a figure."""
+    return max(pairs) > min(pairs) * GUARD_LIMIT
+
+
+def finding_line(against: str, pairs: list[float]) -> str:
+    """The finding as a line of the replay check's report."""
+    found = finding(pairs)
+    if found == "unsteady":
+        return f"speed against {against} not measured: the timings were not steady"
+    said = f"LOSS, over {100 * (GUARD_LIMIT - 1):.0f}% in every pair" if found == "loss" else "no loss flagged"
+    if _apart(pairs):
+        return f"speed against {against}: {said}; how much was not measured, since the timings were not steady"
+    return (f"speed against {against}: {said}, x{statistics.median(pairs):.3f} the time "
+            f"({min(pairs):.3f} to {max(pairs):.3f}, {len(pairs)} pairs)")
 
 
 def main(argv: list[str] | None = None) -> int:

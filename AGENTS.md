@@ -9,6 +9,7 @@ These rules apply to every pull request, whichever tool wrote it. They are not a
 - **Run the replay check if you changed the engine**: any module in `src/` outside `src/gui/`, or a table in `data/`. It compares every fight of the maintainer's own logs before and after your change. See [Replay check](docs/development.md#replay-check).
   - Always run `--set quick`.
   - Run `--set full` as well when the change touches fight boundaries, the roster or what a fight's entry holds.
+  - Add `--speed` when the change touches what the engine does with every line. See [The speed](docs/development.md#the-speed).
   - Paste the report's *For the pull request* block into the description as it is, and say which fields you meant to change. Do not replace it with a summary.
   - Claim only what the set you ran can show. "No uptime changes" after `--set quick` is true of that set's logs, not of every log.
   - The logs are on the maintainer's machine. If you cannot reach them, say in the pull request that the check was not run, so that someone runs it before the merge.
@@ -26,7 +27,7 @@ These rules apply to every pull request, whichever tool wrote it. They are not a
 ## Merging and releasing
 
 - **Merge only when the maintainer asks**, with every required check green and every finding answered.
-- **Run the replay check with `--set full` before a release**, and give its result in the release's pull request.
+- **Run the replay check with `--set full --speed` before a release**, and give its result in the release's pull request.
 - **Every release is a beta first.** Only the maintainer decides when one becomes Stable. See [Releasing](docs/development.md#releasing).
 
 ## Keep players private
