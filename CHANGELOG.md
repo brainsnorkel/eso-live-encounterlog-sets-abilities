@@ -2,6 +2,16 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.73.0] - 2026-12-28
+
+### Added
+- **One row for the group's critical damage** (#427): the buff timeline has a Crit damage row above Armour, which adds up what Major Force, Minor Force, Lucent Echoes, the Brittles and Elemental Catalyst gave the group's hits on the boss, second by second. A buff that only some players had counts for their share of the damage, so the row can read low while the buffs' own rows say 100%. Click it for what each source gave and how much of the damage was dealt at the cap already, with 155% as the cap of a Nightblade who has Above and Beyond. Solo fights do not have the row
+
+### Fixed
+- **The Armour row's pop-up fits the screen** (#427): its explanation was one line about 2,400 pixels long, and is now wrapped
+- **A damaged line in a log costs that line, not the review or the fight** (#490): a line cut short, or holding an impossible figure, could stop a whole review, leave an app opened mid-session with none of the session's fights, or lose the live fight. Such lines are now left out and the rest of the log is read. The app says how many there were, in the status bar for the live log and in the banner of a review. No log the game wrote whole is known to hold one
+- **Penetration and critical damage no longer read low when the group fights on after a fight's end** (#528): the Pen and crit tab, the `p:… cd:…` token and the timeline's Armour and Crit damage rows counted hits after the fight's logged end, and hits just before its start, as if no buff or debuff was up. One Yokeda Kai fight read 11,580 penetration from the group where it had 15,900. The hits of a fight's last part second, and those on a mob as it dies, now have the effects that were up too, so many short fights read a little higher. Uptimes are unchanged; an effect that was up only outside the fight's logged time is listed at 0% with its share of the damage
+
 ## [0.72.1] - 2026-12-21
 
 ### Fixed

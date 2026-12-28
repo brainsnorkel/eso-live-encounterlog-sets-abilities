@@ -287,8 +287,10 @@ BURST_INTERVAL_MS = 1000
 # Grabs taken after the first verified one, for a banner still drawing in
 FOLLOW_UP_GRABS = 2
 # A result older than this when it reaches the GUI is a replayed one (the
-# session replayed at attach, a split opened for review): no capture.
+# session replayed at attach, a split opened for review): no capture
 LIVE_WINDOW_S = 90
+# One further ahead of the clock than this has a damaged time (is_live)
+CLOCK_AHEAD_S = 24 * 3600
 # The part of the screen read: the central share of the width, the top share
 # of the height. The banner sits 230 UI units from the top, centred.
 REGION_WIDTH_FRACTION = 0.60
@@ -415,16 +417,27 @@ class BannerTarget:
         return str(int(self.vitality) * POINTS_PER_VITALITY)
 
     def is_live(self, now: float | None = None) -> bool:
-        """Whether the result is fresh enough for the banner to be on screen."""
+        """Whether the result is fresh enough for the banner to be on screen.
+
+        A line is read after it is written, so a moment to come means one
+        of two things. The clock was put right since the log began: a PC
+        that starts hours fast until Windows sets its time. Such a run is
+        live, up to CLOCK_AHEAD_S ahead. Or a time in the log is damaged:
+        BEGIN_LOG's with a digit too many can still be a date, centuries
+        from now, and made every run of such a log fresh, however old. Such
+        a run is not live, though a group playing on in that log then gets
+        no banner: an old log and a new one look the same here."""
         now = time.time() if now is None else now
-        return (now - self.ended_epoch) <= LIVE_WINDOW_S
+        return -CLOCK_AHEAD_S <= now - self.ended_epoch <= LIVE_WINDOW_S
 
 
 def burst_seconds(ended_epoch: float, now: float | None = None) -> float:
     """How long a burst starting *now* runs: until END_TRIAL's own time
-    *ended_epoch* plus BURST_UNTIL_S, and at least BURST_MIN_SECONDS."""
+    *ended_epoch* plus BURST_UNTIL_S, and at least BURST_MIN_SECONDS. Never
+    longer than BURST_UNTIL_S, whatever moment the line gives: it was
+    written before it was read (BannerTarget.is_live)."""
     now = time.time() if now is None else now
-    return max(float(BURST_MIN_SECONDS), ended_epoch + BURST_UNTIL_S - now)
+    return max(float(BURST_MIN_SECONDS), min(ended_epoch, now) + BURST_UNTIL_S - now)
 
 
 def _parse_timestamp(text: str) -> float | None:

@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4256](../src/esolog_tail.py#L4256)*
+*[src/esolog_tail.py:4298](../src/esolog_tail.py#L4298)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every row of the timeline strip), and enemy health.
@@ -33,13 +33,13 @@ source state's health is never the target's.
 
 ### Fights the game cuts in two
 
-*[src/esolog_tail.py:86](../src/esolog_tail.py#L86)*
+*[src/esolog_tail.py:87](../src/esolog_tail.py#L87)*
 
 The game ends and restarts combat in the middle of a fight, most often when the logging player is resurrected: END_COMBAT, then BEGIN_COMBAT a moment later. 48 logs of April to October 2026 held 53 such pairs, 0 to 484 ms apart, 45 of them straight after the player accepted a resurrection. A BEGIN_COMBAT this soon after END_COMBAT continues that fight when an enemy the group hit in the fight's last seconds is still alive; none of the 51 pairs between half a second and three seconds apart was the same pull. Later than that, it continues a boss fight when the group has fought on its enemies since and is still hitting one of them (waiting_hits.FIGHT_ON_MS, issue #162).
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2450](../src/esolog_tail.py#L2450)*
+*[src/esolog_tail.py:2464](../src/esolog_tail.py#L2464)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -51,7 +51,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2481](../src/esolog_tail.py#L2481)*
+*[src/esolog_tail.py:2495](../src/esolog_tail.py#L2495)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -59,7 +59,7 @@ to date when the fight ends (see _publish_fight).
 
 ### A death just after END_COMBAT
 
-*[src/esolog_tail.py:80](../src/esolog_tail.py#L80)*
+*[src/esolog_tail.py:81](../src/esolog_tail.py#L81)*
 
 The blow that kills the last player standing ends combat, and that player's death event is written after END_COMBAT (about 85 ms later in live logs). A player death this soon after END_COMBAT belongs to the fight that just ended.
 
@@ -67,7 +67,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2779](../src/esolog_tail.py#L2779)*
+*[src/esolog_tail.py:2812](../src/esolog_tail.py#L2812)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:6893](../src/esolog_tail.py#L6893)*
+*[src/esolog_tail.py:6964](../src/esolog_tail.py#L6964)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -499,7 +499,7 @@ backward BEGIN_LOG search is capped rather than unbounded.
 
 ### infer_player_role
 
-*[src/esolog_tail.py:443](../src/esolog_tail.py#L443)*
+*[src/esolog_tail.py:444](../src/esolog_tail.py#L444)*
 
 Infer player role (T/H/D) from resources, weapon and healing heuristics.
 
@@ -1910,7 +1910,7 @@ the bundled set data's by default (perfected_pairs).
 
 ### table_sets_worn
 
-*[src/pen_crit.py:495](../src/pen_crit.py#L495)*
+*[src/pen_crit.py:580](../src/pen_crit.py#L580)*
 
 [(set id, its table entry, [pieces on the front bar, on the back])]
 for the worn sets the offense table lists, in set id order.
@@ -3039,6 +3039,82 @@ high. That is rare: against a count that never lets it outlast its
 duration, 2 of 4,424 readings (a player in a fight, 53 veteran logs) were
 off by more than a point, both high, the larger by 10.
 
+The hits at a fight's edges (issue #528). A fight runs from the logging
+player's BEGIN_COMBAT to their END_COMBAT, and its damage does not: the
+group's first hits can land before the one and it can fight on after the
+other (waiting_hits). The effects were read from the fight's start to its
+end, so those hits read as having none but the permanent ones. Now they are
+read from the first hit counted to the last (_reach). The uptimes are shares
+of the fight's time as before, and an effect that was up beside such hits
+alone has a row at 0% with its share of the damage.
+
+The same cut was in the seconds the fight or a target was there for a part
+of. Damage is kept per log second, and an effect up for all of a fight's
+last 300 ms counted as up for 30% of the hits in that second. So a second
+is measured over the part of it the fight has, and on a target over the
+part the target was there for (_there): its debuffs end as it dies, and no
+hit on it lands later. That matters most in a pack, where every mob has
+such a second. A death is no end when hits on the unit follow it: Lucent
+Citadel's skeletons are raised again under the same unit id, half and more
+of the damage on them after the first death, and read to that death alone a
+76 s pull had 7,459 penetration instead of 9,371.
+
+Measured on 34 logs of 2026 (1,066 fights) against each hit with the
+effects up at its own millisecond, by how far a fight's average was off,
+before and now: 339 and 146 penetration, 1.03 and 0.54 critical damage; in
+the 260 fights of 30 s or more 183 and 65, 0.38 and 0.16; in the 13 with
+hits after the end 1,338 and 98, 3.03 and 0.26 (a 59 s Yokeda Kai fight
+read 11,580 penetration, and reads 15,904 of 15,911). Without the targets'
+own part seconds it would be 259 and 0.71 over them all. No uptime moved.
+What is left is the log second itself: an effect that begins or ends inside
+one counts for its share of it, not for the hits that landed under it, which
+shows in fights of a few seconds. And a buff known only from the PLAYER_INFO
+line at combat start (EffectTracker.seed) begins there, so a hit before the
+line has none of it.
+
+The Crit damage row (issue #427). Critical damage is one pool: in veteran
+trials the buff study found that what a group adds to it gives a boss 9 to
+11% more damage taken together, about what Major Breach gives, while no
+single effect of it gives more than 2.3%, and every point past a player's
+cap is lost. So the timeline has one row for the sum, as the Armour row is
+one for the armour debuffs: the points the group added each second to the
+hits landing in it (_crit_series), Major Force, Minor Force and Lucent
+Echoes on the players who dealt them and the Brittles and Elemental
+Catalyst on their target.
+
+A buff can be on some players and not on others, and the rows of the single
+buffs say how long it was on anyone. On one Yokeda Kai kill Major Force and
+Lucent Echoes both read 100% there and gave 10.4 of their 20 points and 5.5
+of their 11, by the damage they were on. So a second is weighed by the
+damage dealt in it, each player's buffs by theirs and each target's debuffs
+by what it took, which is how the Pen and crit tab weighs it, and what the
+sources gave adds up to the row's own damage-weighted figure. A plain mean
+over the players who dealt damage was measured beside it, and differs by a
+median of 3.3 points and at most 9.2 (66 veteran trial boss fights of 30 s
+or more, 16 of 34 logs of 2026). The label averages the seconds over time,
+as the Armour row's does, which was a median of 1.9 points under the
+damage-weighted figure and at most 14.4: groups hit hardest while their
+buffs are up.
+
+The row covers the time the group was hitting a boss, as the boss rows do
+(issue #422), or in a fight without one whatever it hit; the rest is blank,
+since the debuffs on the adds are not kept in a boss fight. A full bar is
+75 points, the way from the 50% every character has to the 125% cap; the
+fullest second of those fights had 71. All of it at once with Elemental
+Catalyst's three weaknesses is 86, which fills the bar and is written out
+in the hover. A solo fight has no row: in 118 of them the figure was a
+median of 10 exactly, the player's own Minor Force, and there is no group
+to ask about.
+
+What is a player's own is not in the row: their passives, the mundus stone,
+their sets, Fated Fortune's proc, and the Nightblade mastery Above and
+Beyond, which gives 25% to its holder alone. (Hemorrhage gives a group Minor
+Savagery, which is critical chance.) It is in the share of the damage dealt
+at the cap, crit_row's 'at_cap_pct', where each player is held against
+their own: Above and Beyond raises its holder's to 155%, 26 of the 37 of
+those fights in game version 12.1 had a holder, and they dealt a median of
+21% of the damage. That share was a median of 11%, and up to 81%.
+
 ### scripts/generate_set_offense.py
 
 *[scripts/generate_set_offense.py:1](../scripts/generate_set_offense.py#L1)*
@@ -3201,7 +3277,7 @@ token is made from all that the picture shows.
 
 ### _source_average
 
-*[src/pen_crit.py:1106](../src/pen_crit.py#L1106)*
+*[src/pen_crit.py:1266](../src/pen_crit.py#L1266)*
 
 What one buff or debuff gave a player on average over their damage
 (issue #367): {'name', 'on', 'pen', 'crit', 'damage_pct'}, the last the
@@ -4437,7 +4513,7 @@ the intervals are the whole fight's either way.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1259](../src/esolog_tail.py#L1259)*
+*[src/esolog_tail.py:1260](../src/esolog_tail.py#L1260)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group') who were at the
@@ -4487,13 +4563,13 @@ here, so the next Save leaves it out of the file.
 
 ### Taunts
 
-*[src/esolog_tail.py:106](../src/esolog_tail.py#L106)*
+*[src/esolog_tail.py:107](../src/esolog_tail.py#L107)*
 
 The game puts one Taunt debuff on a taunted enemy whatever skill taunted, and writes a TAUNTED combat event that shares its cast tracking id with that skill's own cast and hits, which is how the skill is known: no list of taunt skills is needed, and a skill logged under another id (Destructive Clench with an ice staff is logged as Frost Clench) is matched to its bar slot by the icon the two share (mark_taunt_slots). The debuff's spans on each enemy give the uptime line's Taunt item through the default rule ``Taunt = 38254 on boss each`` (effect_rules): each boss's time under a taunt out of the time the group was hitting it, the pack's mobs out of their time in a fight without a boss. Checked on 1,361 taunts in twelve logs of October 2026.
 
 ### mark_taunt_slots
 
-*[src/esolog_tail.py:587](../src/esolog_tail.py#L587)*
+*[src/esolog_tail.py:588](../src/esolog_tail.py#L588)*
 
 Put 'taunt': True on each bar slot the player taunted with: the slot
 whose ability id a taunt names, or, for a taunt logged under an id no
@@ -4662,7 +4738,7 @@ writer's Yokeda as before.
 
 ### What counts as damage
 
-*[src/esolog_tail.py:123](../src/esolog_tail.py#L123)*
+*[src/esolog_tail.py:124](../src/esolog_tail.py#L124)*
 
 A hit on an enemy is written with one of several results, and the dps figures sum the hit value of these: DAMAGE and CRITICAL_DAMAGE (direct hits), DOT_TICK and DOT_TICK_CRITICAL (each tick of a damage-over-time effect), BLOCKED_DAMAGE (what got through a blocking enemy) and DAMAGE_SHIELDED (what an enemy's damage shield absorbed). That is the set Combat Metrics (LibCombat) sums for damage done, and matches ESO Logs, which counts absorbed damage as damage done. Not counted: IMMUNE (the log writes a hit value the target never took), REFLECTED, FALL_DAMAGE, and the overflow field (overkill past the target's remaining health; Combat Metrics drops it too). Until 0.9.2 only the two direct-hit results counted: measured on 29 of Chris's split logs (990 dungeon and arena fights, 34 trial fights) the ticks were 26% of all damage dealt, and the top player's dps in a boss fight of a minute or more was understated by a median 35% in dungeons and 52% in trials, up to 79%. Shield absorbs were 2% and blocked hits 0.2%.
 
@@ -4670,7 +4746,7 @@ A hit on an enemy is written with one of several results, and the dps figures su
 
 ### Dps time
 
-*[src/esolog_tail.py:146](../src/esolog_tail.py#L146)*
+*[src/esolog_tail.py:147](../src/esolog_tail.py#L147)*
 
 Every dps figure divides by the span of the hits it sums, first hit to last, floored at one second, and not by the fight time (BEGIN_COMBAT to END_COMBAT), because that is Combat Metrics' definition (LibCombat's dpstime) and the number players compare against. A player's dps is their damage over the span of their own hits, a boss figure the boss damage over the span of the hits on the bosses, the group's over the span of the group's. The fight time is still what the history line and header show; the header adds the group's dps time when it differs. The long form, with what Combat Metrics does about overkill, shields, pets and the breakdown by ability, is damage_stats' module docstring.
 
@@ -4866,7 +4942,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:919](../src/esolog_tail.py#L919)*
+*[src/esolog_tail.py:920](../src/esolog_tail.py#L920)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -4889,7 +4965,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:1074](../src/esolog_tail.py#L1074)*
+*[src/esolog_tail.py:1075](../src/esolog_tail.py#L1075)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -4924,7 +5000,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:5902](../src/esolog_tail.py#L5902)*
+*[src/esolog_tail.py:5947](../src/esolog_tail.py#L5947)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -6540,7 +6616,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3805](../src/esolog_tail.py#L3805)*
+*[src/esolog_tail.py:3847](../src/esolog_tail.py#L3847)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -7243,7 +7319,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1909](../src/gui/main_window.py#L1909)*
+*[src/gui/main_window.py:1919](../src/gui/main_window.py#L1919)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -7893,7 +7969,7 @@ without a unit) is counted under UNKNOWN_SOURCE rather than dropped.
 
 ### paint_sparse_span
 
-*[src/gui/timeline_strip.py:292](../src/gui/timeline_strip.py#L292)*
+*[src/gui/timeline_strip.py:308](../src/gui/timeline_strip.py#L308)*
 
 Paint one span of a group buff that reached only one or two receivers,
 and not the whole group (issues #45, #499): the effect's colour at SPARSE_BASE_ALPHA over the row's
@@ -8156,7 +8232,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1501](../src/gui/main_window.py#L1501)*
+*[src/gui/main_window.py:1506](../src/gui/main_window.py#L1506)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -8215,13 +8291,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3876](../src/gui/main_window.py#L3876)*
+*[src/gui/main_window.py:3889](../src/gui/main_window.py#L3889)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1310](../src/gui/main_window.py#L1310)*
+*[src/gui/main_window.py:1312](../src/gui/main_window.py#L1312)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -9530,7 +9606,7 @@ log, and that the rectangle marks the fight. It takes no focus and no click.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2925](../src/gui/main_window.py#L2925)*
+*[src/gui/main_window.py:2937](../src/gui/main_window.py#L2937)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
