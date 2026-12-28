@@ -253,6 +253,72 @@ class TestAPlayersOwnHostileUnitIsNoEnemy(unittest.TestCase):
         kinds = next(p['damage']['kinds'] for p in fight.players if p['unit_id'] == '2')
         self.assertEqual((kinds['area'], kinds['single']), (0, 300000))
 
+    def test_the_hits_left_out_are_kept_for_the_damage_window(self):
+        # What each player's hits on it came to, so that the Damage done tab
+        # can say they are not counted
+        _, fight = self._fight()
+        self.assertEqual({p['unit_id']: p['damage'].get('left_out') for p in fight.players},
+                         {'1': None,
+                          '2': [{'name': 'Resonating Glyphic', 'damage': 60000, 'hits': 1}],
+                          '3': [{'name': 'Resonating Glyphic', 'damage': 45000, 'hits': 1}]})
+
+    def test_a_pets_hit_on_it_is_left_out_on_its_owners_row(self):
+        # Player 1's pet hits the Glyphic, and a shield on it absorbs a
+        # second hit: damage, and no hit, as in the tab's tables
+        analyzer = _run([PET] + FIGHT_START + GLYPHIC + [
+            PLAYER_HIT,
+            _event(11300, 'DAMAGE', 20000, _pet(90), _unit(95, 130000, 150000)),
+            _event(11350, 'DAMAGE_SHIELDED', 5000, _pet(90), _unit(95, 130000, 150000)),
+        ] + FIGHT_END)
+        fight = analyzer.fight_history.fights[0]
+        self.assertEqual({p['unit_id']: p['damage'].get('left_out') for p in fight.players},
+                         {'1': [{'name': 'Resonating Glyphic', 'damage': 25000, 'hits': 1}],
+                          '2': None, '3': None})
+
+    def test_the_note_has_an_entry_for_each_name_the_largest_first(self):
+        # Two Glyphics are one entry, by their name; an expired pet the
+        # group hit as it turned hostile is another, and the larger is first
+        analyzer = _run([PET] + FIGHT_START + GLYPHIC + [
+            _unit_added(10600, 96, 'Resonating Glyphic', 3),
+            _unit_changed(10658, 96, 'Resonating Glyphic', 3, reaction='HOSTILE'),
+            PLAYER_HIT,
+            _event(11200, 'DAMAGE', 60000, _player(2), _unit(95, 90000, 150000)),
+            _event(11300, 'DAMAGE', 30000, _player(2), _unit(96, 120000, 150000)),
+            _unit_changed(13000, 90, 'Blighted Blastbones', 0, reaction='HOSTILE'),
+            _event(13001, 'DAMAGE', 95000, _player(2), _pet(90)),
+        ] + FIGHT_END)
+        fight = analyzer.fight_history.fights[0]
+        left_out = next(p['damage']['left_out'] for p in fight.players if p['unit_id'] == '2')
+        self.assertEqual(left_out, [{'name': 'Blighted Blastbones', 'damage': 95000, 'hits': 1},
+                                    {'name': 'Resonating Glyphic', 'damage': 90000, 'hits': 2}])
+
+    def test_a_hit_on_it_before_the_line_is_in_no_fights_note(self):
+        # A hit on an enemy from before the line waits for the fight and
+        # counts in it; a hit on the Glyphic is nobody's, and no fight's
+        analyzer = _run(GLYPHIC_BEFORE_THE_LINE + FIGHT_START + [PLAYER_HIT] + FIGHT_END)
+        fight = analyzer.fight_history.fights[0]
+        self.assertEqual([p['damage'].get('left_out') for p in fight.players], [None, None, None])
+
+    def test_a_hit_on_it_between_two_parts_of_a_fight_is_in_no_note(self):
+        # The game ends combat and begins it again half a second later, the
+        # boss still alive and just hit: one fight (COMBAT_RESUME_MS). The
+        # note is of the hits made while combat was open, and the hit on the
+        # Glyphic between the two lines is not one
+        analyzer = _run(FIGHT_START + GLYPHIC + [
+            PLAYER_HIT,
+            _hit(29800, _player(2), 100000, 600000),
+            '30000,END_COMBAT',
+            _event(30200, 'DAMAGE', 60000, _player(2), _unit(95, 90000, 150000)),
+            '30500,BEGIN_COMBAT',
+            _hit(31000, _player(2), 100000, 500000),
+            '50000,END_COMBAT',
+        ])
+        fights = analyzer.fight_history.fights
+        self.assertEqual([[p['damage']['total'] for p in fight.players if p['unit_id'] == '2']
+                          for fight in fights], [[500000]])
+        self.assertEqual([p['damage'].get('left_out') for p in fights[0].players],
+                         [None, None, None])
+
     def test_a_hit_on_it_does_not_carry_the_fight_on(self):
         # The boss is dead and the Glyphic still stands when combat ends.
         # Combat starts again half a second later, on another enemy: a new

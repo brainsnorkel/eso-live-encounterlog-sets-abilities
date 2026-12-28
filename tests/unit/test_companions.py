@@ -117,6 +117,15 @@ OWN_NAME_HTML = "@brainsnorkel&#x27;s Companion"  # her name, escaped in a page
 PLAYER_HIT = _hit(11000, _player(1), 300000, 700000)
 COMPANION_HIT = _hit(12000, _companion(23), 100000, 600000, ability=BEAM)
 
+# Player 1's Resonating Glyphic, which the game turns hostile so that the
+# group can hit it (issue #535), and their Isobel's hit on it
+GLYPHIC = [
+    '10500,UNIT_ADDED,95,MONSTER,F,0,45478,F,0,0,"Resonating Glyphic","",0,50,160,1,NPC_ALLY,F',
+    '10558,UNIT_CHANGED,95,0,0,"Resonating Glyphic","",0,50,160,1,HOSTILE,F',
+]
+GLYPHIC_HIT = (f"12500,COMBAT_EVENT,DAMAGE,PHYSICAL,1,20000,0,903,{BEAM},"
+               f"{_companion(23)},95,130000/150000,0/0,0/0,0/0,0/0,0,0.3,0.4,1.0")
+
 
 def _run(lines, accrue=False):
     analyzer = ESOLogAnalyzer()
@@ -306,6 +315,31 @@ class TestCompanionRow(unittest.TestCase):
         # Named from its owner, every companion alike (fight_opener)
         self.assertIn("@brainsnorkel's Companion hit Tideborn Taleria first: Beam of Reproach",
                       render_plain_text(fight))
+
+    def test_a_companions_hit_on_a_players_own_unit_is_left_out_on_its_row(self):
+        # A hit on a player's own hostile unit is nobody's damage, and the
+        # damage window says what it left out (CombatEncounter.
+        # note_left_out_hit): a companion's on its own row, and on its
+        # owner's too when its damage is the owner's as well
+        lines = [OWN] + FIGHT_START + GLYPHIC + [PLAYER_HIT, COMPANION_HIT, GLYPHIC_HIT] + FIGHT_END
+        left_out = [{'name': 'Resonating Glyphic', 'damage': 20000, 'hits': 1}]
+        for accrue, expected in ((False, {'1': None, 'c1-106616': left_out, '2': None}),
+                                 (True, {'1': left_out, 'c1-106616': left_out, '2': None})):
+            fight = _run(lines, accrue=accrue).fight_history.fights[0]
+            self.assertEqual({p['unit_id']: p['damage'].get('left_out') for p in fight.players},
+                             expected)
+
+    def test_a_hostile_companion_is_not_named_as_left_out(self):
+        # A companion's name holds its owner's handle, which the Hide names
+        # mask could not hide in the damage window's line of hits left out
+        fight = _run([OWN] + FIGHT_START + [
+            _unit_changed(10500, 23, "Isobel Veloise", 1, reaction="HOSTILE"),
+            PLAYER_HIT,
+            (f"11500,COMBAT_EVENT,DAMAGE,PHYSICAL,1,9000,0,902,{ABILITY},"
+             f"{_player(2)},{_companion(23, 24000)}"),
+        ] + FIGHT_END).fight_history.fights[0]
+        self.assertEqual([p['unit_id'] for p in fight.players if 'left_out' in p['damage']], [])
+        self.assertEqual(fight.group_dps, 300000.0)  # and the hit is nobody's damage
 
     def test_rules_still_see_a_companion_as_a_pet(self):
         analyzer = _run([OWN] + FIGHT_START)

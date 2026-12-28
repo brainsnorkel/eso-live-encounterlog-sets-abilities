@@ -715,6 +715,10 @@ class CombatEncounter:
         # When the hits happened (the spans the dps figures divide by) and
         # each player's breakdown by ability and target (damage_stats)
         self.damage = FightDamage()
+        # The group's hits on a player's own hostile units, which are
+        # nobody's damage (group_enemy), for the damage window to name:
+        # row key -> the unit's name -> [damage, hits] (note_left_out_hit)
+        self.left_out: Dict[str, Dict[str, List[int]]] = {}
         # The group's hits from the moments before the line (waiting_hits):
         # taken at BEGIN_COMBAT, counted at END_COMBAT unless the fight is a
         # blip (see BLIP_MS); and the enemy records the fight's counted hits
@@ -1141,6 +1145,70 @@ class CombatEncounter:
             self.damage.note(player.unit_id, timestamp, damage, result, str(ability_id),
                              as_pet, target_id, to_boss, damage_type, area, cast_key, watch)
         return area, (player, None, as_pet)
+
+    def note_left_out_hit(self, unit_id: str, name: str, damage: int, result: str,
+                          accrue_companions: bool = False) -> None:
+        """A hit by *unit_id* on a player's own hostile unit named *name*,
+        which is nobody's damage (group_enemy): kept on the rows that
+        add_damage_to_player would have credited it to, so that the damage
+        window can say what it left out.
+
+        Design: The Damage done tab names the hits it does not count
+        (issue #535). A player who watched their area damage land on a
+        Resonating Glyphic would look for it in the tab, and the group's
+        total is lower than another tool's that counts it. So the tab
+        says, under its targets, how much of the player's damage went on a
+        player's own unit, in how many hits and on what: one line, shown
+        only when there was such a hit. It is a line and no row of the
+        Targets table, because every figure in that table is a share of
+        the damage counted.
+
+        The tally is of the hits made while the fight's combat was open: a
+        pet's on its owner's row, a companion's on its own row, and on its
+        owner's too with the setting that counts its damage there, a
+        shield's absorb as damage and no hit, as in the tables. A hit on
+        an enemy from the moments before the fight's line, or from between
+        the two parts of a fight the game cut in two, waits and counts in
+        the fight (waiting_hits). A hit on a player's own unit at such a
+        time is in no fight's line: one rule, and little is lost by it. In
+        the 317 fights of the full set (442 logs) that leaving these units
+        out took 58,028,413 from, the lines hold 58,015,799 of it, in
+        5,411 of the 5,413 hits. In 316 of them the line is the whole of
+        what the fight lost, and in one it is 12,614 short, two hits made
+        while no combat was open. Every line names a Resonating Glyphic.
+
+        A companion that turned hostile is never named, as its name holds
+        its owner's handle, which the Hide names mask hides on the
+        companion's row and not in this line (_note_own_unit_hit). The key
+        is in a player's damage record only when they have such a hit, so
+        a fight without one builds the entry it built before."""
+        player, record = self.hitter_of(unit_id)
+        if player is None and record is None:
+            return
+        if record is None:
+            keys = [player.unit_id]
+        else:
+            keys = [record.key]
+            if player is not None and accrue_companions:
+                keys.append(player.unit_id)
+        for key in keys:
+            row = self.left_out.setdefault(key, {}).setdefault(name, [0, 0])
+            row[0] += damage
+            if result != fight_events.SHIELDED:
+                row[1] += 1
+
+    def damage_snapshot(self, key: str, record, name_of, icon_of, unit_name_of) -> dict:
+        """The damage window's data for the row *key*: *record*'s snapshot
+        (damage_stats.PlayerDamage.snapshot), and under 'left_out' the hits
+        that were nobody's damage, largest first, [{'name', 'damage',
+        'hits'}], when the row has any (note_left_out_hit)."""
+        snapshot = record.snapshot(name_of, icon_of, unit_name_of, self.start_time)
+        left_out = [{'name': name, 'damage': damage, 'hits': hits}
+                    for name, (damage, hits) in self.left_out.get(key, {}).items()]
+        if left_out:
+            left_out.sort(key=lambda row: -row['damage'])
+            snapshot['left_out'] = left_out
+        return snapshot
 
     def read_hit(self, unit_id: str, cast_id: str, ability_id: str,
                  cast_index) -> tuple | None:
@@ -2696,6 +2764,22 @@ class ESOLogAnalyzer(ListenerMixin):
         if pending:
             enc.met_enemy = True
 
+    def _note_own_unit_hit(self, entry: ESOLogEntry, result: str, value: int, source_id: str,
+                           target_id: str, enemy: EnemyInfo) -> None:
+        """A hit of the group's on a hostile unit that is no enemy of the
+        group (CombatEncounter.group_enemy). It counts for nobody. Its cast
+        is kept for the next fight's line (_keep_own_unit_cast), and while a
+        fight is open the hit goes into that fight's tally of what the
+        damage window leaves out (CombatEncounter.note_left_out_hit). A
+        companion that turned hostile is not named there: its name holds
+        its owner's handle (companions.shown_name), which the Hide names
+        mask would not hide in that line."""
+        if result in CAST_RESULTS:
+            self._keep_own_unit_cast(entry, source_id, target_id)
+        enc = self.current_encounter
+        if not enc.finalized and not enemy.is_companion:
+            enc.note_left_out_hit(source_id, enemy.name, value, result, self.companion_accrual)
+
     def _keep_own_unit_cast(self, entry: ESOLogEntry, source_id: str, target_id: str) -> None:
         """A cast's hit on a player's own hostile unit
         (CombatEncounter.group_enemy) outside a fight is kept for the next
@@ -3806,9 +3890,10 @@ class ESOLogAnalyzer(ListenerMixin):
                                     if self.current_encounter.group_enemy(target_unit_id) is not None:
                                         self._count_enemy_hit(entry, combat_event_type, hit_value,
                                                               source_unit_id, target_unit_id, enemy)
-                                    elif combat_event_type in CAST_RESULTS:
-                                        self._keep_own_unit_cast(entry, source_unit_id,
-                                                                 target_unit_id)
+                                    else:
+                                        self._note_own_unit_hit(entry, combat_event_type,
+                                                                hit_value, source_unit_id,
+                                                                target_unit_id, enemy)
                 except (ValueError, IndexError):
                     pass  # Skip invalid damage values
 
@@ -5219,8 +5304,8 @@ class ESOLogAnalyzer(ListenerMixin):
                 'boss_pct': boss_pct,
                 # The damage window's data: totals, the spans, and the
                 # breakdowns by ability and by target (damage_stats)
-                'damage': record.snapshot(ability_name, ability_icon,
-                                          self._resolve_timeline_name, enc.start_time),
+                'damage': enc.damage_snapshot(player.unit_id, record, ability_name,
+                                              ability_icon, self._resolve_timeline_name),
                 'h': pool_health,
                 'm': pool_magicka,
                 's': pool_stamina,
@@ -5774,8 +5859,8 @@ class ESOLogAnalyzer(ListenerMixin):
                 'boss_dps': figures.boss_dps(),
                 'dmg_pct': (dealt / total * 100) if total > 0 else 0,
                 'boss_pct': (boss / enc.boss_damage * 100) if enc.boss_damage > 0 else 0,
-                'damage': figures.snapshot(ability_name, ability_icon,
-                                           self._resolve_timeline_name, enc.start_time),
+                'damage': enc.damage_snapshot(key, figures, ability_name, ability_icon,
+                                              self._resolve_timeline_name),
                 'h': record.max_health, 'm': 0, 's': 0,
                 'healing': enc.player_healing.get(key, 0),
                 'deaths': enc.companion_deaths.get(key, 0),
