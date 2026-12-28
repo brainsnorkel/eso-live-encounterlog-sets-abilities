@@ -253,7 +253,7 @@ class TestPixels(TextSizeTestCase):
         self.assertIn('width="22"', win.fight_view.toHtml())
 
     def test_the_strip_grows_with_the_text(self):
-        from gui.timeline_strip import LABEL_WIDTH, ROW_HEIGHT, SCOPE_WIDTH
+        from gui.timeline_strip import LABEL_WIDTH, ROW_HEIGHT, SCOPE_WIDTH, SUM_ROW_HEIGHT
         win = self._window()
         strip = win.timeline_strip
         self.assertEqual(strip._row_rect(0).height(), ROW_HEIGHT)
@@ -263,6 +263,11 @@ class TestPixels(TextSizeTestCase):
         self.assertEqual(strip._row_rect(0).height(), 15)
         self.assertEqual(strip._track_rect().left(), 180 + 69)
         self.assertGreater(strip.sizeHint().height(), height)
+        # and the higher rows with the others
+        strip.set_timeline(60_000, crit={
+            "name": "Crit damage", "label": "Crit damage +41%", "scope": "boss", "stacks_max": 75,
+            "intervals": [{"start_ms": 0, "end_ms": 60_000, "stacks": 41}]})
+        self.assertEqual(strip._row_rect(0).height(), round(1.5 * SUM_ROW_HEIGHT))
         # the label font follows the application font, in proportion
         self.assertAlmostEqual(strip._label_font().pointSizeF(), (self._base_pt() - 2) * 1.5)
 

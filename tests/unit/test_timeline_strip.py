@@ -482,6 +482,41 @@ class TestTimelineStrip(unittest.TestCase):
             self.assertGreater(min(labels[2:]), 1.3 * max(labels[:2]), (pane, labels))
             self.assertGreater(min(labels[2:]), 1.3 * max(scopes), (pane, labels, scopes))
 
+    def test_a_rule_named_as_one_of_the_two_rows_looks_like_any_other(self):
+        from gui.timeline_strip import ROW_HEIGHT
+        rules = [_item(name, [{"start_ms": 0, "end_ms": 1_000, "source": "a", "target": "b"}])
+                 for name in ("Crit damage", "Armour")]
+        self.strip.set_timeline(MINUTE, rules)
+        self.assertEqual(self.strip._rows, ["Crit damage", "Armour"])
+        self.assertEqual([self.strip._row_rect(row).height() for row in (0, 1)], [ROW_HEIGHT, ROW_HEIGHT])
+        self.assertFalse(any(self.strip._is_sum_row(name) for name in self.strip._rows))
+
+    def test_the_armour_rows_cap_line_goes_by_the_rows_own_height(self):
+        """25,000 of 27,300: at 15 px 1.3 px under the row's top, and 5.8
+        under it if it were worked out from an ordinary row's ten."""
+        armour = {"name": "Armour", "label": "Armour 27,300 · 0", "scope": "boss", "stacks_max": 27300,
+                  "game_cap": 25000, "intervals": [{"start_ms": 0, "end_ms": 1, "stacks": 0, "target": "Balorgh"}]}
+        self.strip.set_timeline(MINUTE, _sample(), armour)
+        self.strip.show()
+        image = self.strip.grab().toImage()
+        rect = self.strip._row_rect(self.strip._rows.index("Armour"))
+        left, right = int(rect.left()) + 20, int(rect.right()) - 20
+
+        def colours(y):
+            return {image.pixel(x, y) for x in range(left, right)}
+
+        dashed = [y - int(rect.top()) for y in range(int(rect.top()), int(rect.bottom())) if len(colours(y)) > 1]
+        self.assertEqual(len(dashed), 1, dashed)
+        self.assertLessEqual(dashed[0], 2)
+
+    def test_placing_a_bar_does_not_add_up_the_rows(self):
+        """Each paint places every interval twice. With the rows added up
+        each time, a long trial fight took up to 4.6 times as long to draw."""
+        from unittest.mock import patch
+        self.strip.set_timeline(MINUTE, _sample(), crit=self.CRIT)
+        with patch.object(self.strip, "_row_height", side_effect=AssertionError):
+            self.assertEqual(self.strip._ms_for_x(self.strip._x_for_ms(30_000)), 30_000)
+
     def test_the_first_debuff_rows_height_does_not_move_the_divider(self):
         """With no debuff rule the Crit damage row is the first below it."""
         self.strip.set_timeline(MINUTE, _sample()[:1], crit=self.CRIT)
