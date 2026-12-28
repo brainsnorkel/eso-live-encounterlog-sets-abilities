@@ -650,6 +650,28 @@ class TestTheFightsEdges(unittest.TestCase):
         self.assertEqual([(s["name"], s["damage_pct"]) for s in one["sources"]],
                          [("Major Force", 50), ("Major Breach", 50), ("Minor Breach", 25)])
 
+    def test_an_effect_up_between_the_hits_outside_the_fight_has_no_row(self):
+        """The hits before the start and after the end are read, not the
+        time between them: a row there would say 0% twice, and a debuff's
+        would add its value to the sum at full uptime."""
+        hits = {8: 100, 15: 100, 20: 100, 23: 100}
+        tracker = self._tracker(("61743", "70", 21000, 21900), ("61747", "1", 9100, 9900))
+        entry, one = self._fields(tracker, 10000, 20000, {"70": hits})
+        self.assertEqual((entry["debuffs"], one["buffs"], one["sources"]), ([], [], []))
+        # Nor a caster beside the one whose debuff counts
+        tracker = self._tracker(("61743", "70", 12000, 18000))
+        tracker.record("GAINED", "61743", "70", 1, 21000, "boss", source_id="1")
+        tracker.record("FADED", "61743", "70", 1, 21900, "boss", source_id="1")
+        entry, _one = self._fields(tracker, 10000, 20000, {"70": hits})
+        self.assertEqual([c["name"] for c in entry["debuffs"][0]["casters"]], ["2"])
+        # A buff counts by its own player's hits: 2 alone hit in second 23
+        tracker = self._tracker(("61747", "1", 22000, 24000), ("61747", "2", 22000, 24000))
+        _entry, players = pen_crit.fight_fields(
+            tracker, 10000, 20000, self.UNITS, {"70": {15: 200, 23: 100}},
+            {"1": {"70": {15: 100}}, "2": {"70": {15: 100, 23: 100}}}, lambda u: u, lambda u: {},
+            zone="instanced", set_table=SETS)
+        self.assertEqual([[b["name"] for b in players[p]["buffs"]] for p in "12"], [[], ["Major Force"]])
+
     def test_an_effect_up_all_fight_is_fully_up_in_its_part_seconds(self):
         tracker = self._tracker(("61743", "70", 10700, 12300), ("61747", "1", 10700, 12300))
         entry, one = self._fields(tracker, 10700, 12300, {"70": {10: 100, 11: 100, 12: 100}})
@@ -1604,6 +1626,17 @@ class TestRender(unittest.TestCase):
         pen, crit = self._with_buffs([{"name": "Major Force", "crit": 20, "uptime_pct": 0}], [breach, brittle])
         self.assertIn("With the group's debuffs at full uptime 7,435", pen)
         self.assertIn("With every buff and debuff at full uptime 60%", crit)
+
+    def test_a_buff_up_only_after_the_fights_end_is_in_the_sum_too(self):
+        """Issue #528: its row reads 0% of the fight and has a share of the
+        damage, so the effective figure has it, and the sum at full uptime
+        is never under that."""
+        sources = [{"name": "Major Force", "on": "player", "pen": 0.0, "crit": 16.7, "damage_pct": 83}]
+        _pen, crit = self._with_buffs([{"name": "Major Force", "crit": 20, "uptime_pct": 0}], sources=sources,
+                                      crit_hist=[[0, 100], [20, 500]], damage=600)
+        self.assertIn("0% · 83% of damage", crit)
+        self.assertIn("With every buff and debuff at full uptime 70%", crit)
+        self.assertIn("Effective 66.7%", crit)
 
     def test_without_a_buff_of_its_own_neither_table_has_the_group(self):
         breach = {"name": "Major Breach", "pen": 5948, "crit": 0, "uptime_pct": 90, "casters": []}

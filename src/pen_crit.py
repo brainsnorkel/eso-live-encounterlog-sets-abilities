@@ -1019,6 +1019,12 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
     players_reach = _reach(start_ms, end_ms, _hit_seconds(targets, group_target_buckets))
     read_from = min([players_reach[0], *(s for s, _e in reaches.values())])
     read_to = max([players_reach[1], *(e for _s, e in reaches.values())])
+    # The log seconds a debuff on a target or a buff on a player weighs in:
+    # those of the group's damage on the one, of the other's own damage
+    landed = {unit: {second for second, damage in (group_target_buckets.get(unit) or {}).items() if damage > 0}
+              for unit in hostiles}
+    landed.update((player_id, {second for target in targets for second, damage in (buckets.get(target) or {}).items()
+                               if damage > 0}) for player_id, buckets in player_target_buckets.items())
 
     def counted_up(spans: Iterable[tuple]) -> int:
         """How many ms of that time *spans* cover between them."""
@@ -1046,13 +1052,17 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
         return source, *caster_source(gear_of(source) if source else {}, name, set_table, kind_of)
 
     def spans_of(name: str, want_targets: set) -> list[tuple]:
-        """The spans of the effect *name* on those units, each over the time
-        its unit's hits are weighed by."""
+        """The spans of the effect *name* on those units, over the time any
+        hit is weighed by. One that was up outside the fight's time alone is
+        there for the damage that landed on its unit, or by its player, in
+        its seconds, and left out without any."""
         index = index_of.get(name)
         if index is None:
             return []
-        return [part for span in tracker.spans_in(index, read_from, read_to) if target_of(span) in want_targets
-                for part in clip_spans([span], [reaches.get(span[3], players_reach)])]
+        return [span for span in tracker.spans_in(index, read_from, read_to)
+                if (unit := target_of(span)) in want_targets
+                and ((span[0] < end_ms and span[1] > start_ms) or not landed.get(unit, set()).isdisjoint(
+                    range(span[0] // 1000, (span[1] - 1) // 1000 + 1)))]
 
     # Each armour debuff's weighted value and its names per second on every
     # hostile hit (the Armour row reads any of them), the crit debuffs and

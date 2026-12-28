@@ -861,7 +861,9 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
         return out
 
     def at_full_uptime(own, stat):
-        return sum(x[stat] for x in own if x.get("uptime_pct"))
+        # One up for none of the fight, but for hits outside its logged time,
+        # is in the effective figure and so in this one (issue #528)
+        return sum(x[stat] for x in own if x.get("uptime_pct") or shares.get(("player", x["name"])))
 
     def debuffs_at_full_uptime(own, stat):
         # Every one seen on the target, one that was up only while the group
