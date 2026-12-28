@@ -1451,7 +1451,10 @@ class MainWindow(QMainWindow):
         self._refresh_warning_label()
 
     def _refresh_warning_label(self):
-        text = "; ".join(self._warnings.values())
+        # A line left out lasts as long as the log is read, so it comes last:
+        # a full disk after it must not be cut off the label (issue #490)
+        text = "; ".join(self._warnings[source] for source in
+                         sorted(self._warnings, key=lambda source: source == 'lines'))
         # The label is kept short; the hover has the whole text
         self.warning_label.setText(f"⚠ {text[:90]}…" if len(text) > 90 else f"⚠ {text}")
         self.warning_label.setToolTip(plain_tip(text))

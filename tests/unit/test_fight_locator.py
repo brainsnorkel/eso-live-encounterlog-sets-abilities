@@ -739,10 +739,10 @@ class Raising(Engine):
 
 
 def test_a_line_the_engine_raises_on_is_passed_once(tmp_path):
-    """A poll whose engine raises on the line after END_COMBAT: the error
-    reaches the caller (the engine worker counts failed polls), the fight
-    is listed once, the next poll reads on after that line rather than the
-    batch again, and the split stays the session's bytes. Each line is
+    """A poll whose engine raises on the line after END_COMBAT: the line is
+    left out and counted (unread_lines, issue #490), the fight is listed
+    once, the poll reads on after that line, and the split stays the
+    session's bytes. Each line is
     handed to the engine once, the one that raised included."""
     bad = regen(40100, 3)
     head = [*base(), "20000,BEGIN_COMBAT", *builds(20001, 1, 2, 3),
@@ -765,11 +765,8 @@ def test_a_line_the_engine_raises_on_is_passed_once(tmp_path):
     written(head)
     monitor._process_new_lines()
     written(batch)
-    with pytest.raises(ValueError, match="cannot take"):
-        monitor._process_new_lines()
-    assert len(engine.fights) == len(listed()) == 1
-    assert monitor.last_position == log.at(regen(40200))
     monitor._process_new_lines()
+    assert engine.unread.count == 1
     assert len(engine.fights) == len(listed()) == 1
     assert monitor.last_position == len(Written(head + batch).data)
     written(later)

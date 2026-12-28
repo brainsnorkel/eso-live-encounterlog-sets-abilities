@@ -760,8 +760,8 @@ def backfill(folder, index: FightIndex, make_analyzer: Callable[[], object],
     mid-read) is counted and passed over, not noted done,
     so the next build tries it again and the rest are read; nor are the
     longer logs of its session, which the next build must read after it. One
-    read less some lines is noted done: its fights are listed, and the same
-    app would leave out the same lines again. A
+    read less some lines is counted as read and its fights are listed, but
+    it is not noted done either: a later version may read it whole. A
     log, or a copy passed over, is noted done only once the lines it stands
     for are on disk. *live_stamp*: the live log's newest session
     (split_retention.latest_session_stamp), whose split the splitter may
@@ -856,11 +856,14 @@ def _read_logs(logs, index: FightIndex, make_analyzer: Callable[[], object],
                 offset += size
                 continue
             if analyzer.unread.count:
-                result["partly"] += 1  # its fights are listed, less those lines
+                # Its fights are listed, less those lines; tried again, as a
+                # log that failed is (backfill)
+                result["partly"] += 1
+                failed.add(path.name[:12])
             for entry in fights:
                 if index.add(fight_line(entry, app_version), flush=False):
                     result["fights"] += 1
-            if mark is not None:
+            if mark is not None and not analyzer.unread.count:
                 copies.add(mark)
             if path.name[:12] not in failed:
                 unwritten.append((name, mark))

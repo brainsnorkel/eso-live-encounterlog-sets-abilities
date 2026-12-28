@@ -2,13 +2,17 @@
 review, at the attach to a log in mid-session and in a live log, and what was
 left out is shown."""
 
+import csv
 import os
 
 import pytest
 
 import fight_casts
 import fight_events
+import fight_index
+import log_freshness
 import review_load
+import split_retention
 from app_config import AppConfig
 from app_startup import build_analyzer
 from casts import CAST_ABILITY, CAST_END, CAST_FLAGS, CAST_TARGET, CAST_TIME
@@ -27,6 +31,15 @@ LINES = FIXTURE.read_text(encoding="utf-8").splitlines()
 FIRST_FIGHT = next(i for i, line in enumerate(LINES) if ",BEGIN_COMBAT" in line)
 # A field past the CSV reader's limit: csv.Error, in the parser itself
 TOO_LONG = '13000,MAP_CHANGED,1,"' + "a" * 140_000 + '","x"'
+
+
+@pytest.fixture(autouse=True)
+def _csv_limit():
+    """The CSV reader's own limit, whatever another test's script set it to
+    (it is one for the whole process)."""
+    before = csv.field_size_limit(131_072)
+    yield
+    csv.field_size_limit(before)
 
 
 @pytest.fixture
@@ -92,7 +105,7 @@ class TestReview:
         monkeypatch.setattr(ESOLogAnalyzer, "finish", fail)
         analyzer, fights = _review(config, FIXTURE)
         assert len(fights) == 2
-        assert "the end of the log, ValueError" in analyzer.unread.message()
+        assert "1 fight's end of the log could not be read" in analyzer.unread.message()
 
     def test_no_memory_is_not_a_lines_fault(self, config, monkeypatch):
         def fail(_self, _line):
@@ -101,6 +114,42 @@ class TestReview:
         monkeypatch.setattr(ESOLogParser, "parse_line", fail)
         with pytest.raises(MemoryError):
             _review(config, FIXTURE)
+
+
+class TestALateEnd:
+    """A fight's end worked out at the next fight's or session's first
+    line: what it raises must not cost that line."""
+
+    def test_a_crashed_sessions_fight(self, config, tmp_path, monkeypatch):
+        whole = FIXTURE.read_text(encoding="utf-8").splitlines(keepends=True)
+        last = max(i for i, line in enumerate(whole) if ",END_COMBAT" in line)
+        path = tmp_path / "two.log"
+        path.write_text("".join(whole[:last]) + "".join(whole).replace("1755729685851", "1755816085851"),
+                        encoding="utf-8")
+        real, calls = ESOLogAnalyzer._close_open_fight, []
+
+        def once(self, at):
+            calls.append(at)
+            if len(calls) == 1:
+                raise RuntimeError
+            return real(self, at)
+
+        monkeypatch.setattr(ESOLogAnalyzer, "_close_open_fight", once)
+        analyzer, fights = _review(config, path)
+        assert (analyzer.unread.lines, analyzer.unread.ends) == (0, 1)
+        assert [fight.session_stamp for fight in fights[-2:]] == [
+            split_retention.session_stamp(1755816085851)] * 2
+
+    def test_a_fight_fought_on(self, monkeypatch):
+        analyzer = ESOLogAnalyzer()
+        monkeypatch.setattr(analyzer.waiting_hits, "stop", lambda: True)
+
+        def fail():
+            raise RuntimeError
+
+        monkeypatch.setattr(analyzer, "_take_fought_on", fail)
+        analyzer._settle_fought_on()
+        assert (analyzer.unread.lines, analyzer.unread.ends) == (0, 1)
 
 
 class TestLive:
@@ -142,7 +191,33 @@ class TestLive:
             config, _damaged(tmp_path, LINES[FIRST_FIGHT + 1]), tail_and_split=True, split_dir=tmp_path / "splits")
         monitor.log_splitter.cleanup()
         assert len(analyzer.fight_history.fights) == 2
-        assert analyzer.unread.count == len(LINES) + 1  # once for each line
+        # The split's loss, not the fights'
+        assert analyzer.unread.count == 0
+        assert "OverflowError" in monitor.log_splitter.write_error
+        assert [event for event in _recorder.events if event[:2] == ("warning", "split")]
+
+    @pytest.mark.parametrize("head", ["\u00b211000", "9" * 5000])
+    def test_a_time_that_is_no_number(self, config, tmp_path, head):
+        path = _damaged(tmp_path, f"{head},END_CAST,COMPLETED,1,2")
+        source = path.read_bytes()
+        monitor, analyzer, _recorder = self._monitor(
+            config, path, tail_and_split=True, split_dir=tmp_path / "splits")
+        monitor.log_splitter.cleanup()
+        assert len(analyzer.fight_history.fights) == 2
+        assert [split.read_bytes() for split in (tmp_path / "splits").glob("*.log")] == [source]
+
+    def test_an_impossible_date_does_not_fail_the_poll(self, config, tmp_path):
+        log = tmp_path / "Encounter.log"
+        log.write_bytes(b"")
+        monitor, analyzer, recorder = self._monitor(
+            config, log, tail_and_split=True, split_dir=tmp_path / "splits")
+        text = FIXTURE.read_text(encoding="utf-8").replace("1755729685851", "9" * 25)
+        log.write_text(text, encoding="utf-8", newline="\n")
+        monitor._process_new_lines()
+        assert len(analyzer.fight_history.fights) == 2
+        assert [event for event in recorder.events if event[:2] == ("warning", "split")]
+        assert not _warnings(recorder)
+        assert {fight.timestamp for fight in analyzer.fight_history.fights} == {"Unknown Time"}
 
     def test_another_log_starts_the_count_again(self, config, tmp_path):
         path = _damaged(tmp_path)
@@ -150,6 +225,25 @@ class TestLive:
         monitor.start_over()
         assert analyzer.unread.count == 0
         assert _warnings(recorder)[-1] is None
+
+
+def test_a_log_read_in_part_is_read_again_by_the_next_build(tmp_path):
+    splits = tmp_path / "splits"
+    splits.mkdir()
+    _damaged(tmp_path).rename(splits / "250820224125-Coral-Aerie-vet.log")
+    index = fight_index.FightIndex(tmp_path / "fights.jsonl")
+    config = AppConfig(path=tmp_path / "config.json")
+    for _build in range(2):
+        result = fight_index.backfill(splits, index, lambda: build_analyzer(config, []))
+        assert (result["logs"], result["partly"], result["failed"]) == (1, 1, 0)
+        assert index.done_names() == set()
+
+
+def test_a_time_or_date_that_is_no_number():
+    assert log_freshness.parse_relative_ms("\u00b21,X") is None
+    assert log_freshness.parse_relative_ms("9" * 5000 + ",X") is None
+    assert log_freshness.parse_relative_ms(" 12 ,X") == 12
+    assert log_freshness.parse_begin_log_epoch_ms("5,BEGIN_LOG,\u00b2") is None
 
 
 class TestDamagedFigures:
@@ -186,7 +280,7 @@ def test_a_name_in_a_lines_type_is_not_shown():
     unread = UnreadLines()
     unread.note(ValueError("@Bob"), '1000,BOB,1')
     unread.note(ValueError("@Bob"), 'no comma')
-    assert unread.message() == ("2 lines of the log could not be read, so the fights may lack something "
+    assert unread.message() == ("2 lines of the log could not be read: fights may lack something "
                                 "(first: line of no known type, ValueError)")
 
 
@@ -206,7 +300,9 @@ def test_a_reviews_banner_says_so_until_it_ends(config):
         assert "1 line &lt;b&gt;" in window.banner.text()
         window._on_review_loaded("old.log", fights)
         assert "⚠" not in window.banner.text()
-        window._on_warning("lines", "1 line")
+        window._on_warning("lines", "1 line" * 30)
+        window._on_warning("split", "disk full")
+        assert "disk full" in window.warning_label.text()  # not cut off by the one that lasts
         window._on_monitoring_restarting()
         assert "lines" not in window._warnings
     finally:

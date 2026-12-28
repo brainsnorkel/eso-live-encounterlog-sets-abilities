@@ -158,6 +158,6 @@ def replay_log(analyzer, path: Path, member: str | None = None,
     try:
         analyzer.finish()
     except Exception as problem:
-        analyzer.unread.note(problem, None)
+        analyzer.unread.note_end(problem)
     analyzer.line_offset = None
     return shown, list(analyzer.fight_history.fights)

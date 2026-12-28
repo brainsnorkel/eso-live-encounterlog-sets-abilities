@@ -1299,8 +1299,10 @@ class CombatEncounter:
                 absolute_timestamp = log_start_unix + (self.start_time / 1000)
                 dt = datetime.datetime.fromtimestamp(absolute_timestamp)
                 return dt.strftime("%Y-%m-%d %H:%M:%S")
-            except (ValueError, OSError):
-                pass
+            except (OverflowError, ValueError, OSError):
+                # A damaged BEGIN_LOG's date is none: raising here lost every
+                # fight of its session (issue #490)
+                return "Unknown Time"
         
         # Final fallback: treat as absolute timestamp (for backward compatibility)
         try:
@@ -1308,7 +1310,7 @@ class CombatEncounter:
             # Convert milliseconds to seconds and create datetime
             dt = datetime.datetime.fromtimestamp(self.start_time / 1000)
             return dt.strftime("%Y-%m-%d %H:%M:%S")
-        except (ValueError, OSError):
+        except (OverflowError, ValueError, OSError):
             return "Unknown Time"
 
 class ESOLogAnalyzer(ListenerMixin):
@@ -2658,6 +2660,16 @@ class ESOLogAnalyzer(ListenerMixin):
         it, and the frontends are told."""
         if not self.waiting_hits.stop():
             return
+        try:
+            self._take_fought_on()
+        except Exception as problem:
+            # The fight keeps what END_COMBAT gave it, and the line that
+            # brought this on, often the next fight's first, is still read
+            # (unread_lines)
+            self.unread.note_end(problem)
+
+    def _take_fought_on(self):
+        """_settle_fought_on's work, once the group has stopped."""
         entry, enc = self._last_fight_entry, self.current_encounter
         if entry is None or enc is None:
             return
@@ -2718,6 +2730,12 @@ class ESOLogAnalyzer(ListenerMixin):
         offset, self.line_offset = self.line_offset, self._last_line_offset
         try:
             self._close_open_fight(casts.line_time(last.original_line))
+        except Exception as problem:
+            # The new session's BEGIN_LOG, which brought this on, is still
+            # read: without it the session's fights would carry the crashed
+            # one's stamp and times (unread_lines)
+            self._fighting = False
+            self.unread.note_end(problem)
         finally:
             self.line_offset = offset
 
@@ -2971,7 +2989,7 @@ class ESOLogAnalyzer(ListenerMixin):
                 import datetime
                 dt = datetime.datetime.fromtimestamp(absolute_timestamp)
                 return dt.strftime("%Y-%m-%d %H:%M:%S")
-            except (ValueError, OSError):
+            except (OverflowError, ValueError, OSError):
                 pass
         return "Unknown Time"
 
@@ -6591,6 +6609,13 @@ class LogSplitter:
                 if self.write_error is None:
                     self.write_error = f"could not write to {self.current_split_path}: {e}"
 
+    def note_failure(self, problem: Exception):
+        """A line the splitter could not take (issue #490): the split's
+        warning, which this batch's flush does not clear."""
+        self._batch_failed = True
+        if self.write_error is None:
+            self.write_error = f"{type(problem).__name__}: {problem}"
+
     def flush(self):
         """Push the lines written so far to the split file: the monitor's
         end of each batch of new lines, so a crash loses at most one poll's
@@ -7254,7 +7279,9 @@ class LogFileMonitor:
         makes no entry of it, and so neither has had it. What a line raises
         ends here: it is counted once and the next is read (unread_lines).
         The splitter and the engine are guarded apart, so that a line one
-        of them cannot take is not kept from the other."""
+        of them cannot take is not kept from the other: what the splitter
+        raises costs the split, not the fights, and is the split's warning
+        (LogSplitter.write_error)."""
         try:
             entry = self.analyzer.log_parser.parse_line(line)
         except Exception as problem:
@@ -7262,18 +7289,17 @@ class LogFileMonitor:
             return False
         if not entry:
             return False
-        failed = None
         if self.log_splitter:
             try:
                 self._handle_log_splitting(entry, line)
+            except MemoryError:
+                raise
             except Exception as problem:
-                failed = problem
+                self.log_splitter.note_failure(problem)
         try:
             self.analyzer.process_log_entry(entry)
         except Exception as problem:
-            failed = failed or problem
-        if failed is not None:
-            self.analyzer.unread.note(failed, line)
+            self.analyzer.unread.note(problem, line)
         return True
 
     def _report_unread(self):

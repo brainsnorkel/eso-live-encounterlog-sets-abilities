@@ -106,7 +106,7 @@ class ReviewRunner:
                        + (f", {result['skipped']} copies skipped" if result["skipped"] else "")
                        + (f", {result['failed']} that would not read (tried again next "
                           f"build)" if result["failed"] else "")
-                       + (f", {result['partly']} with lines that could not be read"
+                       + (f", {result['partly']} with lines that could not be read (tried again next build)"
                           if result["partly"] else "")),
                 done=result["fights"], total=result["left"]))
         return self._start(folder, "", work, notify)

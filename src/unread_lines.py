@@ -20,7 +20,11 @@ the line is left out and counted here, and the rest of the log is read.
 
 A guard can hide a real bug, so what it caught is always shown: the count,
 and the first line's type with the exception and its place in the code. A
-live log has it as a lasting warning, a review in its banner. The line itself
+live log has it as a lasting warning, a review in its banner. The end of a
+fight can come late, at the next fight's or session's first line
+(_settle_fought_on, _close_crashed_fight): what that work raises is counted
+apart and the line that brought it is still read, or the next fight would go
+with it. A line only the splitter raised on is the split's own warning. The line itself
 and the exception's text are not shown, as either can hold a player's name.
 
 MemoryError is not a line's fault and goes on up, as before: the poll's own
@@ -50,29 +54,47 @@ def _kind(line: str) -> str:
 
 
 class UnreadLines:
-    """How many lines raised, and what the first of them raised."""
+    """How many lines raised, how many fights' late ends did, and what the
+    first of either raised."""
 
     def __init__(self):
         self.clear()
 
     def clear(self) -> None:
-        self.count = 0
+        self.lines = 0
+        self.ends = 0
         self.first = ""
 
-    def note(self, problem: Exception, line: str | None) -> None:
-        """*line* raised *problem* and is left out; None for the work done
-        at the log's end. Raises a MemoryError again."""
+    @property
+    def count(self) -> int:
+        return self.lines + self.ends
+
+    def note(self, problem: Exception, line: str) -> None:
+        """*line* raised *problem* and is left out. Raises a MemoryError
+        again."""
+        self._keep(problem, _kind(line))
+        self.lines += 1
+
+    def note_end(self, problem: Exception) -> None:
+        """The end of a fight raised *problem*, at no line of its own.
+        Raises a MemoryError again."""
+        self._keep(problem, "a fight's end")
+        self.ends += 1
+
+    def _keep(self, problem: Exception, what: str) -> None:
         if isinstance(problem, MemoryError):
             raise problem
-        self.count += 1
         if not self.first:
-            what = "the end of the log" if line is None else _kind(line)
             self.first = f"{what}, {_place(problem)}"
 
     def message(self) -> str | None:
         """What to show, None when every line was read."""
         if not self.count:
             return None
-        lines = "1 line" if self.count == 1 else f"{self.count:,} lines"
-        return (f"{lines} of the log could not be read, so the fights may lack something "
+        what = []
+        if self.lines:
+            what.append("1 line" if self.lines == 1 else f"{self.lines:,} lines")
+        if self.ends:
+            what.append("1 fight's end" if self.ends == 1 else f"{self.ends:,} fights' ends")
+        return (f"{' and '.join(what)} of the log could not be read: fights may lack something "
                 f"(first: {self.first})")
