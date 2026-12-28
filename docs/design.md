@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4409](../src/esolog_tail.py#L4409)*
+*[src/esolog_tail.py:4407](../src/esolog_tail.py#L4407)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every row of the timeline strip), and enemy health.
@@ -39,7 +39,7 @@ The game ends and restarts combat in the middle of a fight, most often when the 
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2538](../src/esolog_tail.py#L2538)*
+*[src/esolog_tail.py:2536](../src/esolog_tail.py#L2536)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -51,7 +51,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2569](../src/esolog_tail.py#L2569)*
+*[src/esolog_tail.py:2567](../src/esolog_tail.py#L2567)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -67,7 +67,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2912](../src/esolog_tail.py#L2912)*
+*[src/esolog_tail.py:2910](../src/esolog_tail.py#L2910)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:7066](../src/esolog_tail.py#L7066)*
+*[src/esolog_tail.py:7058](../src/esolog_tail.py#L7058)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -499,7 +499,7 @@ backward BEGIN_LOG search is capped rather than unbounded.
 
 ### infer_player_role
 
-*[src/esolog_tail.py:444](../src/esolog_tail.py#L444)*
+*[src/esolog_tail.py:432](../src/esolog_tail.py#L432)*
 
 Infer player role (T/H/D) from resources, weapon and healing heuristics.
 
@@ -4513,7 +4513,7 @@ the intervals are the whole fight's either way.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1327](../src/esolog_tail.py#L1327)*
+*[src/esolog_tail.py:1329](../src/esolog_tail.py#L1329)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group') who were at the
@@ -4569,7 +4569,7 @@ The game puts one Taunt debuff on a taunted enemy whatever skill taunted, and wr
 
 ### mark_taunt_slots
 
-*[src/esolog_tail.py:588](../src/esolog_tail.py#L588)*
+*[src/esolog_tail.py:576](../src/esolog_tail.py#L576)*
 
 Put 'taunt': True on each bar slot the player taunted with: the slot
 whose ability id a taunt names, or, for a taunt logged under an id no
@@ -4744,7 +4744,7 @@ A hit on an enemy is written with one of several results, and the dps figures su
 
 ### CombatEncounter.group_enemy
 
-*[src/esolog_tail.py:1260](../src/esolog_tail.py#L1260)*
+*[src/esolog_tail.py:1262](../src/esolog_tail.py#L1262)*
 
 The unit *unit_id* when it is an enemy of the group, else None:
 hostile, never a companion, and never a unit that had a player
@@ -5008,7 +5008,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:920](../src/esolog_tail.py#L920)*
+*[src/esolog_tail.py:934](../src/esolog_tail.py#L934)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -5031,7 +5031,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:1075](../src/esolog_tail.py#L1075)*
+*[src/esolog_tail.py:1077](../src/esolog_tail.py#L1077)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -5066,7 +5066,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:6049](../src/esolog_tail.py#L6049)*
+*[src/esolog_tail.py:6041](../src/esolog_tail.py#L6041)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -6682,7 +6682,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3958](../src/esolog_tail.py#L3958)*
+*[src/esolog_tail.py:3956](../src/esolog_tail.py#L3956)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -8035,7 +8035,7 @@ without a unit) is counted under UNKNOWN_SOURCE rather than dropped.
 
 ### paint_sparse_span
 
-*[src/gui/timeline_strip.py:323](../src/gui/timeline_strip.py#L323)*
+*[src/gui/timeline_strip.py:335](../src/gui/timeline_strip.py#L335)*
 
 Paint one span of a group buff that reached only one or two receivers,
 and not the whole group (issues #45, #499): the effect's colour at SPARSE_BASE_ALPHA over the row's
@@ -10797,7 +10797,7 @@ of 183,968 text fields of 60 logs hold one (2026-12-14), so a log the
 game wrote is read as before. An ampersand is left alone, as 114
 ability names hold one, and without a tag an entity is only text. The
 two tests cost 0.05 microseconds on a combat line of 193 characters,
-against 4.9 for parsing it.
+against 1.9 for parsing it (ESOLogParser.parse_line).
 
 ### notes_document
 
