@@ -105,6 +105,7 @@ class TestBarsAndLines(unittest.TestCase):
             for index, color in enumerate(tracked):
                 self.assert_non_text(f"tracked {index}", color, window)
             self.assert_non_text("armour row", ts.ARMOUR_COLORS[dark], window)
+            self.assert_non_text("crit damage row", ts.CRIT_COLORS[dark], window)
 
     def test_both_sets_name_the_same_effects(self):
         from gui import timeline_strip as ts

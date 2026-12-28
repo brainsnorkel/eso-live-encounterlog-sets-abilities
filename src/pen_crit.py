@@ -223,6 +223,57 @@ ends on that player or they leave (effect_rules), and its uptime reads
 high. That is rare: against a count that never lets it outlast its
 duration, 2 of 4,424 readings (a player in a fight, 53 veteran logs) were
 off by more than a point, both high, the larger by 10.
+
+The Crit damage row (issue #427). Critical damage is one pool: in veteran
+trials the buff study found that what a group adds to it gives a boss 9 to
+11% more damage taken together, about what Major Breach gives, while no
+single effect of it gives more than 2.3%, and every point past a player's
+cap is lost. So the timeline has one row for the sum, as the Armour row is
+one for the armour debuffs: the points the group added each second to the
+hits landing in it (_crit_series), Major Force, Minor Force and Lucent
+Echoes on the players who dealt them and the Brittles and Elemental
+Catalyst on their target.
+
+A buff can be on some players and not on others, and the rows of the single
+buffs say how long it was on anyone. On one Yokeda Kai kill Major Force and
+Lucent Echoes both read 100% there and gave 8.0 of their 20 points and 4.1
+of their 11, by the damage they were on. So a second is weighed by the
+damage dealt in it, each player's buffs by theirs and each target's debuffs
+by what it took, which is how the Pen and crit tab weighs it, and what the
+sources gave adds up to the row's own damage-weighted figure. A plain mean
+over the players who dealt damage was measured beside it, and differs by a
+median of 3.3 points and at most 9.2 (66 veteran trial boss fights of 30 s
+or more, 16 of 34 logs of 2026). The label averages the seconds over time,
+as the Armour row's does, which was a median of 1.7 points under the
+damage-weighted figure and at most 14.5: groups hit hardest while their
+buffs are up.
+
+The row covers the time the group was hitting a boss, as the boss rows do
+(issue #422), or in a fight without one whatever it hit; the rest is blank,
+since the debuffs on the adds are not kept in a boss fight. A full bar is
+75 points, the way from the 50% every character has to the 125% cap; the
+fullest second of those fights had 71. All of it at once with Elemental
+Catalyst's three weaknesses is 86, which fills the bar and is written out
+in the hover. A solo fight has no row: in 118 of them the figure was a
+median of 10 exactly, the player's own Minor Force, and there is no group
+to ask about.
+
+What is a player's own is not in the row: their passives, the mundus stone,
+their sets, Fated Fortune's proc, and the Nightblade mastery Above and
+Beyond, which gives 25% to its holder alone. (Hemorrhage gives a group Minor
+Savagery, which is critical chance.) It is in the share of the damage dealt
+at the cap, crit_row's 'at_cap_pct', where each player is held against
+their own: Above and Beyond raises its holder's to 155%, 26 of the 37 of
+those fights in game version 12.1 had a holder, and they dealt a median of
+17% of the damage. That share was a median of 11%, and up to 80%.
+
+One thing the damage-weighted figure and that share take over from the Pen
+and crit tab's: when a group fights on after the logged end of a fight, its
+later hits count in the damage, but the effects are read up to that end
+(EffectTracker.spans_in), so those hits read as having none but a set's
+permanent buff. It moved the figure by over 0.3 points in 9 of 863 fights;
+on one Yokeda Kai kill 20% of the boss damage came after the end. The row's
+bar and its label stop at the end, so they are not touched by it.
 """
 
 import math
@@ -279,6 +330,9 @@ ZONE_KINDS = ("solo_dungeon", "instanced", "overland")
 ARMOUR_ROW = "Armour"  # the buff timeline's row name
 CRIT_BASE = 50
 CRIT_CAP = 125
+CRIT_ROW = "Crit damage"  # the buff timeline's row name (issue #427)
+# A full bar of it: from what every character has to the cap
+CRIT_ROW_FULL = CRIT_CAP - CRIT_BASE
 DIVINES_PER_PIECE = 0.09085  # gold Divines, the spreadsheet's factor
 GOLD_CRUSHER = 1622  # the gold CP 160 Glyph of Crushing
 INFUSED_FACTOR = 1.3
@@ -385,6 +439,9 @@ BUFFS: tuple[tuple[str, tuple[str, ...], int, int], ...] = (
     # 45181), which stands on the Sorcerer alone
     ("Exploitation", ("62319", "62320"), 2974, 0),
 )
+# The buffs whose critical damage the timeline's row counts as the group's:
+# not Fated Fortune, which its Arcanist alone ever has
+CRIT_GROUP_BUFFS = ("Major Force", "Minor Force", "Lucent Echoes")
 # The game version a buff's ids first meant that buff in: 62319 and 62320
 # were Minor Prophecy, critical chance, up to 12.0 (issue #366)
 BUFF_SINCE = {"Exploitation": (12, 1)}
@@ -413,6 +470,9 @@ STATUS_PREFIX = "status:"
 
 PEN_DEBUFFS = tuple(name for name, _ids, pen, _crit in DEBUFFS if pen)
 CRIT_DEBUFFS = tuple(name for name, _ids, _pen, crit in DEBUFFS if crit)
+# What each effect the timeline's Crit damage row counts gives while up
+CRIT_ROW_VALUES = {name: crit for name, _ids, _pen, crit in BUFFS + DEBUFFS
+                   if name in CRIT_GROUP_BUFFS + CRIT_DEBUFFS}
 
 
 def tracker_rules() -> list[Rule]:
@@ -860,7 +920,9 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
     per run of seconds with the same sum and debuffs, 'window': [[start_ms,
     end_ms], ...] the time the group was hitting the target
     (hit_window), 'weighted_pen' the debuffs' sum weighed by the damage
-    dealt over those hits, None without a target) and one dict per player ('buffs' rows, each with
+    dealt over those hits, None without a target, and 'crit', the timeline
+    row's series of the critical damage the group added (_crit_series), None
+    in a solo fight) and one dict per player ('buffs' rows, each with
     the 'pen' or the 'crit' it gives, their own 'pen_hist' and 'crit_hist'
     with their buffs folded in, 'damage', and 'sources', what each buff and
     debuff gave on average over that damage (_source_average): the buffs
@@ -1056,12 +1118,14 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
              "kind": kind, "cap": cap, "instanced": kind != "overland", "dummy": bool(dummy),
              "group_size": group_size,
              "debuffs": debuff_rows, "pen_hist": pen_hist, "crit_hist": crit_hist, "damage": total,
-             "armour": armour}
+             "armour": armour, "crit": None}
 
     version = parse_game_version(game_version)
     listed = {row["name"] for row in debuff_rows}
     buffs = [buff for buff in BUFFS if version is None or version >= BUFF_SINCE.get(buff[0], version)]
     players: dict[str, dict] = {}
+    # What the Crit damage row reads: buff -> player -> share of each second
+    crit_buffs: dict[str, dict[str, dict[int, float]]] = {name: {} for name in CRIT_GROUP_BUFFS}
     for player_id, buckets in player_target_buckets.items():
         buff_rows = []
         sources = []
@@ -1086,6 +1150,8 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
             if not spans:
                 continue
             coverage = _coverage((s[0], s[1]) for s in spans)
+            if name in crit_buffs:
+                crit_buffs[name][player_id] = coverage
             for second, frac in coverage.items():
                 own_pen[second] = own_pen.get(second, 0.0) + pen * frac
                 own_crit[second] = own_crit.get(second, 0.0) + crit * frac
@@ -1100,6 +1166,11 @@ def fight_fields(tracker: EffectTracker, start_ms: int, end_ms: int,
                        for name, _ids, pen, crit in DEBUFFS if name in listed)
         players[player_id] = {"buffs": buff_rows, "pen_hist": p_pen, "crit_hist": p_crit, "damage": p_total,
                               "sources": sources if hits else []}
+    if group_size != "solo":
+        entry["crit"] = _crit_series(
+            start_ms, end_ms, targets, bool(bosses), hit_ms, group_target_buckets, player_target_buckets,
+            crit_buffs, {name: {t: cov for t, (_pen, cov) in given.get(name, {}).items()} for name in CRIT_DEBUFFS},
+            always_on or {}, permanent_debuffs)
     return entry, players
 
 
@@ -1239,6 +1310,82 @@ def _armour_series(start_ms: int, end_ms: int, main: str, units: list[str],
             weighted_damage += damage
     weighted = round(weighted_sum / weighted_damage) if weighted_damage else None
     return spans, hit_window(start_ms, end_ms, hit), weighted
+
+
+def _crit_series(start_ms: int, end_ms: int, targets: list[str], boss: bool, hit_ms: list[list[int]],
+                 group_target_buckets: dict[str, dict[int, int]],
+                 player_target_buckets: dict[str, dict[str, dict[int, int]]],
+                 buffs: dict[str, dict[str, dict[int, float]]],
+                 debuffs: dict[str, dict[str, dict[int, float]]],
+                 always_on: dict[str, dict[str, str]],
+                 permanent_debuffs: dict[str, list[str]]) -> dict | None:
+    """The critical damage the group added to the players' hits on *targets*,
+    second by second (issue #427; the reasons are in the module docstring).
+
+    Each second is weighed by the players' damage in it: *buffs* (name ->
+    player -> the share of each log second covered) by what each player
+    dealt, *debuffs* (the same per target) by what each target took. A
+    second in which no player hit, in a bridged gap or while only a
+    companion did, is read with the weights of the last one that has them,
+    or of the first before there is one. *always_on* and *permanent_debuffs*
+    are fight_fields'. *hit_ms* is the time the group was hitting a boss,
+    which the series covers in a fight with one (*boss*); in another it is
+    the time the group was hitting any of the targets.
+
+    Returns {'boss', 'window': [[start_ms, end_ms], ...], 'spans':
+    [[start_ms, end_ms, points, 'Major Force 15 of 20, Minor Brittle 10'],
+    ...], 'average': the points over that time, 'highest': the most in one
+    second}, all fight-relative, a span for each run of seconds that read
+    the same; None when no player hit a target."""
+    dealt: dict[int, dict[str, int]] = {}  # log second -> player -> damage
+    taken: dict[int, dict[str, int]] = {}  # log second -> target -> damage
+    for player_id, buckets in player_target_buckets.items():
+        for target in targets:
+            for second, damage in (buckets.get(target) or {}).items():
+                if damage > 0:
+                    by_player = dealt.setdefault(second, {})
+                    by_player[player_id] = by_player.get(player_id, 0) + damage
+                    by_target = taken.setdefault(second, {})
+                    by_target[target] = by_target.get(target, 0) + damage
+    window = hit_ms if boss else hit_window(start_ms, end_ms, (
+        second for target in targets for second, damage in (group_target_buckets.get(target) or {}).items()
+        if damage > 0))
+    if not dealt or not window:
+        return None
+
+    def share(name: str, second: int, weights: dict[str, int], covered: dict[str, dict[int, float]],
+              always: dict) -> float:
+        """How much of the damage in *weights* (unit -> damage) *name* was on."""
+        on = sum(damage * (1.0 if name in always.get(unit, ()) else covered.get(unit, {}).get(second, 0.0))
+                 for unit, damage in weights.items())
+        return on / sum(weights.values())
+
+    spans: list[list] = []
+    weighed = min(dealt)  # the second whose damage the reading is weighed by
+    points_ms = 0.0
+    for window_start, window_end in window:
+        for second in range((start_ms + window_start) // 1000, (start_ms + window_end - 1) // 1000 + 1):
+            if second in dealt:
+                weighed = second
+            points = {name: CRIT_ROW_VALUES[name] * share(name, second, dealt[weighed], buffs[name], always_on)
+                      for name in CRIT_GROUP_BUFFS}
+            points.update((name, CRIT_ROW_VALUES[name] * share(name, second, taken[weighed], debuffs[name],
+                                                               permanent_debuffs))
+                          for name in CRIT_DEBUFFS)
+            total = sum(points.values())
+            s = max(window_start, second * 1000 - start_ms)
+            e = min(window_end, second * 1000 + 1000 - start_ms)
+            points_ms += total * (e - s)
+            parts = ", ".join(
+                f"{name} {round(gave)}" + (f" of {CRIT_ROW_VALUES[name]}" if round(gave) < CRIT_ROW_VALUES[name] else "")
+                for name, gave in points.items() if gave >= 0.5)
+            if spans and spans[-1][1] == s and spans[-1][2] == round(total) and spans[-1][3] == parts:
+                spans[-1][1] = e
+            else:
+                spans.append([s, e, round(total), parts])
+    return {"boss": boss, "window": window, "spans": spans,
+            "average": round(points_ms / sum(e - s for s, e in window), 1),
+            "highest": max(span[2] for span in spans)}
 
 
 def _in_ranges(ms: int, ranges: list[list[int]]) -> bool:
@@ -1503,6 +1650,78 @@ def armour_row(group: dict | None, options: dict | None = None) -> dict | None:
                     "pack_no_debuff_pct": read["no_debuff_pct"],
                     "pack_weighted_left": read["weighted_left"]})
     return row
+
+
+# ---- the timeline's Crit damage row ----
+
+_CRIT_EXPLAIN = ("The bar is the critical damage the group added each second to the hits landing "
+                 "then: Major Force, Minor Force and Lucent Echoes on the players who dealt them, "
+                 "the Brittles and Elemental Catalyst on their target. "
+                 f"A full bar is {CRIT_ROW_FULL} points, from the {CRIT_BASE}% everyone has to the "
+                 f"{CRIT_CAP}% cap. What a player has of their own (passives, sets, the mundus "
+                 "stone, Above and Beyond) is not in it.")
+
+
+def crit_row(group: dict | None, players: Iterable[dict] | None, options: dict | None = None) -> dict | None:
+    """The buff timeline's row for the critical damage the group added
+    (issue #427), from a fight entry's group part (fight_fields' 'crit') and
+    its player rows, whose 'pen_crit' says what each source gave them and
+    how near their cap they were. *options* are the Settings', for the
+    Champion Point stars a player is assumed to have.
+
+    Shaped as armour_row's: a label 'Crit damage +55%' with the average over
+    time, the scope word ('boss' or 'mobs'), intervals with 'stacks' the
+    points and 'parts' what gave them, 'stacks_max' the points of a full
+    bar, 'window', 'window_ms', 'drawn_ms' and 'explain'. For the click:
+    'average' and 'highest'; 'weighted', the average weighed by the damage
+    dealt, and 'sources', what each effect gave of it, the most first
+    ({'name', 'average', 'full', 'damage_pct'}, the last the share of the
+    damage it was up for); 'at_cap_pct', the share of the damage dealt with
+    the player's critical damage at their own cap or over it, where another
+    point adds nothing; and 'raised_cap', the players whose cap is above
+    CRIT_CAP ({'cap', 'players', 'damage_pct'}, Above and Beyond's holders),
+    None without one. 'weighted' and 'at_cap_pct' are None when no player's
+    damage is known. None for an entry without the series: a solo fight, or
+    one recorded before it."""
+    data = (group or {}).get("crit")
+    if not data or not data.get("spans"):
+        return None
+    window = [[int(s), int(e)] for s, e in data["window"]]
+    total = at_cap = raised = raised_players = 0
+    cap = CRIT_CAP
+    gave: dict[str, float] = {}
+    for player in players or ():
+        own = player.get("pen_crit") or {}
+        damage = own.get("damage") or 0
+        if damage <= 0:
+            continue
+        totals = player_totals(own, group, options)
+        static = CRIT_BASE + totals["static_crit"][FRONT]
+        total += damage
+        at_cap += sum(dealt for added, dealt in own.get("crit_hist") or () if static + added >= totals["crit_cap"])
+        if totals["crit_cap"] > CRIT_CAP:
+            cap = max(cap, totals["crit_cap"])
+            raised += damage
+            raised_players += 1
+        for source in own.get("sources") or ():
+            if source["name"] in CRIT_ROW_VALUES and source["crit"]:
+                gave[source["name"]] = gave.get(source["name"], 0.0) + source["crit"] * damage
+    average = float(data["average"])
+    return {"name": CRIT_ROW, "label": f"{CRIT_ROW} +{round(average)}%",
+            "scope": "boss" if data.get("boss") else "mobs",
+            "intervals": [{"start_ms": s, "end_ms": e, "stacks": points, "parts": parts, "source": "", "target": ""}
+                          for s, e, points, parts in data["spans"]],
+            "stacks_max": CRIT_ROW_FULL, "window": window, "window_ms": [window[0][0], window[-1][1]],
+            "drawn_ms": sum(e - s for s, e in window),
+            "average": average, "highest": data["highest"],
+            "weighted": round(sum(gave.values()) / total, 1) if total else None,
+            "sources": [{"name": name, "average": round(points / total, 1), "full": CRIT_ROW_VALUES[name],
+                         "damage_pct": round(100.0 * points / total / CRIT_ROW_VALUES[name])}
+                        for name, points in sorted(gave.items(), key=lambda item: -item[1])],
+            "at_cap_pct": round(100.0 * at_cap / total) if total else None,
+            "raised_cap": ({"cap": cap, "players": raised_players, "damage_pct": round(100.0 * raised / total)}
+                           if raised_players else None),
+            "explain": _CRIT_EXPLAIN}
 
 
 # ---- reading the histograms, with any static part and cap ----
