@@ -9,6 +9,7 @@ backward compatibility with existing functionality.
 
 import csv
 import io
+import re
 from typing import Dict, List, Optional, Any, Tuple
 from dataclasses import dataclass, field
 
@@ -140,6 +141,25 @@ _LEGACY_TIMESTAMPS = {
 }
 _legacy_kinds: Dict[type, Tuple[str, Optional[str]]] = {}
 
+# A whole EFFECT_CHANGED or COMBAT_EVENT line, up to its first unit state
+# (ESOLogParser.parse_line). Every part is one the structured parser takes
+# for certain: plain digits for its int(), a plain decimal for its float(),
+# and no quote, line end or very long field for the CSV reader to read its
+# own way
+_ID = "[0-9]{1,18}"
+_POOL = f"{_ID}/{_ID}"
+_DECIMAL = "-?[0-9]{1,18}(?:[.][0-9]{1,18})?"
+_WORD = '[^,"\r\n\0]{0,64}'
+_REST = '(?:,[^"\r\n\0]{0,1000})?'
+_STATE_LINE = re.compile(
+    f"({_ID}),(?:"
+    f"(EFFECT_CHANGED),(?:GAINED|FADED|UPDATED),{_ID},{_ID},{_ID},{_ID}"
+    f"|COMBAT_EVENT,{_WORD},{_WORD},{_ID},{_ID},{_ID},{_ID},{_ID},{_ID})"
+    # The state: health, magicka, stamina, ultimate, werewolf, shield, x, y, heading
+    f",{_POOL},{_POOL},{_POOL},{_POOL},{_POOL},{_WORD},{_DECIMAL},{_DECIMAL},{_DECIMAL}"
+    # An effect's target is a unit id or '*'
+    f"(?(2)(?:,(?:[*]|{_ID}){_REST})?|{_REST})\\Z")
+
 
 def _legacy_kind(cls: type) -> Tuple[str, Optional[str]]:
     """(legacy event type, timestamp attribute or None) for an entry class."""
@@ -170,11 +190,28 @@ class ESOLogParser:
         
         This method maintains backward compatibility by always returning
         legacy ESOLogEntry objects, while using structured parsing internally
-        for all event types.
+        for all event types but two.
+
+        A whole EFFECT_CHANGED or COMBAT_EVENT line (_STATE_LINE), nine of
+        ten lines of a log, is checked by one pattern and split once (issue
+        #520). The structured entry made of it, with its thirteen or more
+        numbers, was read by no one: it only showed that the line was whole.
+        The pattern takes no line that the structured parser would refuse or
+        split otherwise, and a line it does not know goes on to that parser,
+        so what is read, and what is left out, is as before
+        (test_parser_state_lines holds the two together over damaged lines).
+        Measured on a 39 MB trial log (158,260 effect and 59,050 combat
+        lines): 5.6 to 1.7 microseconds an effect line and 5.6 to 1.9 a
+        combat line, and the pattern knew every one of them. Other lines
+        take as long as before.
         """
         # The line without its angle brackets, here and in the entry made
         # of it (eso_log_structures.plain_line)
         line = plain_line(line) if line else line
+        whole = _STATE_LINE.match(line) if line else None
+        if whole is not None:
+            return ESOLogEntry(int(whole[1]), "EFFECT_CHANGED" if whole[2] else "COMBAT_EVENT",
+                               line.split(",")[2:], line)
         # Use structured parser for all parsing
         structured_result = self.structured_parser.parse_plain_line(line)
         if not structured_result:
