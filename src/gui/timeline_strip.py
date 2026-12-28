@@ -78,6 +78,14 @@ moment's points and how much of each reached the hits, and its click summary
 gives what each source gave over the fight and the share of the damage dealt
 at the players' own caps. A player's own critical damage is not in it.
 
+These two rows are half as high again as the others (Chris, 2026-12-28):
+they matter most, being what the group's buffs and debuffs came to, and are
+to be noticed first. The height is also what they are read by. At ten pixels
+a pixel was 7.5 points of critical damage and 1,820 of an instance's armour,
+so Minor Brittle's 10 points moved the bar by little more than one; at
+fifteen a pixel is 5 points and 1,213. The two cost the Fight page under the
+strip ten pixels.
+
 A row on the boss counts the time the group was hitting a boss alone
 (issue #422, effect_rules; set_timeline's *window*), and draws the rest of
 the fight faded, the track and the bars both. The bars stay because they say
@@ -181,6 +189,9 @@ SPARSE_HATCH_STEP = 8
 # Pixel sizes at 100% text; each grows with a larger text size
 # (gui.text_size.scaled_px), so the labels painted in the rows still fit
 ROW_HEIGHT = 10
+# The Crit damage and Armour rows are half as high again: see the module's
+# docstring
+SUM_ROW_HEIGHT = 15
 ROW_GAP = 2
 AXIS_HEIGHT = 14
 LABEL_WIDTH = 120
@@ -517,8 +528,14 @@ class TimelineStrip(QWidget):
 
     def _rows_height(self) -> int:
         """The rows' height, the divider between buffs and debuffs included."""
-        return (len(self._rows) * (scaled_px(ROW_HEIGHT) + ROW_GAP)
+        return (sum(self._row_height(effect) + ROW_GAP for effect in self._rows)
                 + (DIVIDER_GAP if self._divider is not None else 0))
+
+    def _row_height(self, effect: str) -> int:
+        """A row's height: SUM_ROW_HEIGHT for the Crit damage and Armour
+        rows, but not for a rule in Settings of the same name."""
+        info = self._row_info[effect]
+        return scaled_px(SUM_ROW_HEIGHT if info.get("crit") or info.get("armour") else ROW_HEIGHT)
 
     def sizeHint(self):
         from PySide6.QtCore import QSize
@@ -537,8 +554,9 @@ class TimelineStrip(QWidget):
     def _row_rect(self, row: int) -> QRectF:
         track = self._track_rect()
         below = DIVIDER_GAP if self._divider is not None and row >= self._divider else 0
-        return QRectF(track.left(), MARGIN + row * (scaled_px(ROW_HEIGHT) + ROW_GAP) + below,
-                      track.width(), scaled_px(ROW_HEIGHT))
+        above = sum(self._row_height(effect) + ROW_GAP for effect in self._rows[:row])
+        return QRectF(track.left(), MARGIN + above + below,
+                      track.width(), self._row_height(self._rows[row]))
 
     def _divider_y(self):
         """The y of the line between the buff and the debuff rows, or None."""

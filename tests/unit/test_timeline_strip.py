@@ -430,6 +430,37 @@ class TestTimelineStrip(unittest.TestCase):
         self.strip.set_timeline(MINUTE, _sample(), armour)
         self.assertNotIn("Crit damage", self.strip._rows)
 
+    def test_the_crit_damage_and_armour_rows_are_half_as_high_again(self):
+        """They sum the other rows up, and are to be seen first. The rows
+        keep their gaps, and the strip and its clicks go by the heights."""
+        from PySide6.QtCore import QPointF
+
+        from gui.timeline_strip import MARGIN, ROW_GAP, ROW_HEIGHT
+        armour = {"name": "Armour", "label": "Armour 18,200 · 0", "scope": "boss", "stacks_max": 18200,
+                  "intervals": [{"start_ms": 0, "end_ms": 60_000, "stacks": 0, "target": "Balorgh"}]}
+        self.strip.set_timeline(MINUTE, _sample(), armour, crit=self.CRIT)
+        rects = [self.strip._row_rect(row) for row in range(4)]
+        self.assertEqual([r.height() for r in rects], [ROW_HEIGHT, ROW_HEIGHT, 1.5 * ROW_HEIGHT, 1.5 * ROW_HEIGHT])
+        self.assertEqual(rects[0].top(), MARGIN)
+        self.assertEqual(rects[2].top() - rects[1].bottom(), ROW_GAP)
+        self.assertEqual(rects[3].top() - rects[2].bottom(), ROW_GAP)
+        self.assertEqual(self.strip._track_rect().bottom(), rects[3].bottom() + ROW_GAP)
+        for y, effect in ((rects[2].top(), "Crit damage"), (rects[2].bottom(), "Crit damage"),
+                          (rects[3].top(), "Armour"), (rects[3].bottom(), "Armour")):
+            self.assertEqual(self.strip._row_at(QPointF(10, y)), effect)
+            self.assertEqual(self.strip._label_at(QPointF(10, y))[0], self.strip._row_info[effect]["label"])
+        taller = self.strip.sizeHint().height()
+        # Without them the strip is as it was
+        self.strip.set_timeline(MINUTE, _sample())
+        self.assertEqual(taller - self.strip.sizeHint().height(), 2 * (1.5 * ROW_HEIGHT + ROW_GAP))
+
+    def test_the_first_debuff_rows_height_does_not_move_the_divider(self):
+        """With no debuff rule the Crit damage row is the first below it."""
+        self.strip.set_timeline(MINUTE, _sample()[:1], crit=self.CRIT)
+        self.assertEqual(self.strip._rows, ["Major Force", "Crit damage"])
+        above, below = self.strip._row_rect(0), self.strip._row_rect(1)
+        self.assertTrue(above.bottom() < self.strip._divider_y() < below.top())
+
     def test_the_crit_damage_rows_hover_says_what_gave_it(self):
         self.strip.set_timeline(MINUTE, _sample(), crit=self.CRIT)
         self.strip.show()
