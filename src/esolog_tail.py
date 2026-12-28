@@ -847,6 +847,9 @@ class CombatEncounter:
         if unit_id != player.unit_id:
             player.alias_ids.add(unit_id)
             self.player_aliases[unit_id] = player.unit_id
+        else:
+            # Their own first id, which another may have had meanwhile
+            player.id_released = False
         player.latest_unit_id = unit_id
         player.left_at = None
 
@@ -859,13 +862,12 @@ class CombatEncounter:
 
     def release_player_id(self, unit_id: str, timestamp_ms: int) -> None:
         """A MONSTER added on a player's unit id (presence.py, rule 2), or
-        another player back on it: the player is gone, and the id is no
-        longer theirs."""
+        another player back on it: the id is no longer theirs, and they are
+        gone, unless they came back on another since."""
         player = self.player_of(unit_id)
         if player is None:
             return
-        if player.left_at is None:
-            player.left_at = timestamp_ms
+        self.player_left(unit_id, timestamp_ms)
         if unit_id == player.unit_id:
             player.id_released = True
         else:

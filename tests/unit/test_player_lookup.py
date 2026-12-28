@@ -227,6 +227,35 @@ class TestWhoseUnitItIs(unittest.TestCase):
                 self.encounter.add_damage_to_player("80", 700)
                 self.assertEqual(self.encounter.player_damage, {gone.unit_id: 700})
 
+    def test_a_player_who_came_back_is_there_whoever_gets_their_first_id(self):
+        def a_monster():
+            self.encounter.release_player_id("2", 3000)
+
+        def another_player():
+            self.encounter.player_left("1", 2000)
+            self.encounter.alias_player(self.first, "2", 3000)
+
+        for gets_it in (a_monster, another_player):
+            with self.subTest(gets_it.__name__):
+                self.setUp()
+                self.encounter.player_left("2", 500)
+                self.encounter.alias_player(self.second, "5", 1000)
+                gets_it()
+                self.assertIsNone(self.second.left_at)
+                self.encounter.start_fight_roster()
+                self.assertIs(self.encounter.players["5"], self.second)
+                self.assertIs(self.encounter.player_of("5"), self.second)
+
+    def test_a_player_back_on_their_first_id_after_another_had_it(self):
+        self.encounter.player_left("2", 500)
+        self.encounter.player_left("1", 500)
+        self.encounter.alias_player(self.first, "2", 1000)
+        self.encounter.player_left("2", 2000)
+        self.encounter.alias_player(self.second, "2", 3000)
+        self.assertIs(self.encounter.player_of("2"), self.second)
+        self.assertIsNone(self.second.left_at)
+        self.assertEqual(self.first.left_at, 2000)
+
     def test_a_newcomer_on_the_first_id_of_a_player_who_came_back(self):
         # Their record gives way to the newcomer's, who never had unit 5
         self.encounter.alias_player(self.second, "5", 1000)
