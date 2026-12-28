@@ -65,6 +65,9 @@ def _stand_in():
         ticks_changed = Signal(object)
         outline_changed = Signal(bool)
         icon_size_changed = Signal(int)
+        isometric_changed = Signal(bool)
+        markers_changed = Signal(object)
+        markers_wanted = Signal(object)
         fight_step_requested = Signal(int)
         fight_choices_wanted = Signal()
         fight_picked = Signal(object)
@@ -109,6 +112,18 @@ def _stand_in():
 
         def set_icon_size(self, size):
             self.icons_at = size
+
+        def set_isometric(self, on):
+            self.isometric_on = bool(on)
+
+        def set_markers(self, stored):
+            self.markers_on = stored
+
+        def markers_read(self, read):
+            self.markers_last = read
+
+        def reread_markers(self):
+            pass
 
         @property
         def entry(self):
@@ -192,6 +207,10 @@ def _recording(base):
             self.colorblind_given = []
             self.outlines_given = []    # Show's Map from the settings (#417)
             self.icon_sizes_given = []  # Show's Player icon size (#465)
+            self.isometrics_given = []  # Show's Isometric view from the settings
+            self.markers_given = []     # Show's Markers from the settings (#532)
+            self.markers_answers = []   # what was read for its askings, each time
+            self.markers_reread = 0     # how often it was told to ask again
             self.steps_given = []       # (before, after) of each set_steps (#452)
             self.choices_given = []     # the picker's groups, each time
             self.instances_given = []   # the instance strip's fights, each time
@@ -223,6 +242,22 @@ def _recording(base):
         def set_icon_size(self, size):
             self.icon_sizes_given.append(size)
             return super().set_icon_size(size)
+
+        def set_isometric(self, on):
+            self.isometrics_given.append(on)
+            return super().set_isometric(on)
+
+        def set_markers(self, stored):
+            self.markers_given.append(stored)
+            return super().set_markers(stored)
+
+        def markers_read(self, read):
+            self.markers_answers.append(read)
+            return super().markers_read(read)
+
+        def reread_markers(self):
+            self.markers_reread += 1
+            return super().reread_markers()
 
         def open(self, entry, t_ms, unit_key, dark, names, listed=True):
             self.opened.append((entry, t_ms, unit_key))
@@ -1068,6 +1103,164 @@ class WiringTests:
         again.show_moment(entry, entry.locator.start_ms, None)
         self.assertEqual(again._positions_window.outlines_given, [False])
 
+    def test_the_isometric_view_is_the_settings_and_each_change_is_saved_at_once(self):
+        """Show's Isometric view: off in a new install, in the file at the
+        click that turns it on, and on at the next start."""
+        from app_config import DEFAULTS
+        from gui import positions_tilt
+        from gui.main_window import POSITIONS_ISOMETRIC_KEY
+        self.assertEqual(POSITIONS_ISOMETRIC_KEY, positions_tilt.CONFIG_KEY)
+        section, key = POSITIONS_ISOMETRIC_KEY.split(".")
+        self.assertIs(DEFAULTS[section][key], False)
+        entry = self._fight()
+        win = self._window(entry)
+        win.show_moment(entry, entry.locator.start_ms, None)
+        window = win._positions_window
+        self.assertEqual(window.isometrics_given, [False])
+        window.isometric_changed.emit(True)
+        on_disk = json.loads((self.root / "config.json").read_text(encoding="utf-8"))
+        self.assertIs(on_disk[section][key], True)
+        self.assertEqual(window.isometrics_given, [False])  # told once, never told back
+        again = self._window(entry)
+        again.show_moment(entry, entry.locator.start_ms, None)
+        self.assertEqual(again._positions_window.isometrics_given, [True])
+        again._positions_window.isometric_changed.emit(False)
+        on_disk = json.loads((self.root / "config.json").read_text(encoding="utf-8"))
+        self.assertIs(on_disk[section][key], False)
+
+    # ---- the raid addons' markers (#532) ----
+
+    def test_the_markers_are_the_settings_and_each_tick_is_saved_at_once(self):
+        """Show's Markers: every addon off in a new install, in the file at
+        the click, an addon greyed for the fight shown with it, and the
+        same at the next start."""
+        import addon_markers
+        from app_config import DEFAULTS
+        from gui import positions_markers
+        from gui.main_window import POSITIONS_MARKERS_KEY
+        self.assertEqual(POSITIONS_MARKERS_KEY, positions_markers.CONFIG_KEY)
+        section, key = POSITIONS_MARKERS_KEY.split(".")
+        off = dict.fromkeys(addon_markers.SOURCES, False)
+        self.assertEqual(DEFAULTS[section][key], off)
+        entry = self._fight()
+        win = self._window(entry)
+        win.show_moment(entry, entry.locator.start_ms, None)
+        window = win._positions_window
+        self.assertEqual(window.markers_given, [off])
+        ticked = {**off, "elms": True, "crutch": True}
+        window.markers_changed.emit(ticked)
+        on_disk = json.loads((self.root / "config.json").read_text(encoding="utf-8"))
+        self.assertEqual(on_disk[section][key], ticked)
+        self.assertEqual(window.markers_given, [off])  # told once, never told back
+        again = self._window(entry)
+        again.show_moment(entry, entry.locator.start_ms, None)
+        self.assertEqual(again._positions_window.markers_given, [ticked])
+        again._positions_window.markers_changed.emit(off)
+        on_disk = json.loads((self.root / "config.json").read_text(encoding="utf-8"))
+        self.assertEqual(on_disk[section][key], off)
+
+    def _asking(self, calls, answer=None):
+        """What the window asks with: an object that finds its own answer,
+        noting where and on which thread it was called."""
+        import threading
+        ask = types.SimpleNamespace()
+
+        def find(chosen, log, documents):
+            calls.append((threading.current_thread().name, chosen, log, documents))
+            if answer is None:
+                raise OSError("the folder went")
+            return types.SimpleNamespace(ask=ask, addons=None, found={}, said=answer)
+        ask.find = find
+        return ask
+
+    def test_an_asking_for_markers_is_answered_from_a_thread_of_its_own(self):
+        """The main window calls the asking's find() on 'marker-read', a
+        thread started at the first asking, with what says where the game's
+        folders are: Settings' AddOns folder, the log known and the
+        system's Documents folder. What comes back goes to the window on
+        the UI thread."""
+        entry = self._fight()
+        win = self._window(entry)
+        win.config.set("addons.dir", str(self.root / "AddOns"))
+        win.show_moment(entry, entry.locator.start_ms, None)
+        window = win._positions_window
+        self.assertIsNone(win._marker_reads._thread)      # nothing ticked: no thread yet
+        self.assertEqual(window.markers_answers, [])
+        calls = []
+        window.markers_wanted.emit(self._asking(calls, "first"))
+        self.assertTrue(_pump(lambda: len(window.markers_answers) == 1))
+        self.assertEqual(window.markers_answers[0].said, "first")
+        self.assertEqual(calls, [("marker-read", str(self.root / "AddOns"),
+                                  win._known_log(search=False), "")])
+        self.assertEqual(win._marker_reads._thread.name, "marker-read")
+        self.assertTrue(win._marker_reads._thread.daemon)
+
+    def test_an_asking_that_fails_is_not_answered_and_the_next_one_is(self):
+        entry = self._fight()
+        win = self._window(entry)
+        win.show_moment(entry, entry.locator.start_ms, None)
+        window = win._positions_window
+        calls = []
+        window.markers_wanted.emit(self._asking(calls))
+        self.assertTrue(_pump(lambda: len(calls) == 1 and win._marker_reads.wait(0)))
+        window.markers_wanted.emit(self._asking(calls, "second"))
+        self.assertTrue(_pump(lambda: len(window.markers_answers) == 1))
+        self.assertEqual(window.markers_answers[0].said, "second")
+        self.assertEqual([name for name, *_where in calls], ["marker-read", "marker-read"])
+
+    def test_a_settings_save_has_the_markers_asked_for_again(self):
+        """The AddOns folder may be another now."""
+        entry = self._fight()
+        win = self._window(entry)
+        win.show_moment(entry, entry.locator.start_ms, None)
+        window = win._positions_window
+
+        class Settings:
+            Accepted = 1
+
+            def __init__(self, config, *_args, **_kwargs):
+                self.config = config
+
+            def exec(self):
+                return self.Accepted
+
+            def apply_to_config(self):
+                self.config.set("addons.dir", str(Path(self.config.path).parent / "elsewhere"))
+
+            def deleteLater(self):
+                pass
+        with mock.patch("gui.main_window.SettingsDialog", Settings):
+            win._open_settings()
+        self.assertEqual(window.markers_reread, 1)
+
+    def test_closing_the_main_window_ends_the_markers_thread(self):
+        """Its runner closed, its thread ended, its bridge cut off; an
+        asking after it is no one's."""
+        entry = self._fight()
+        win = self._window(entry)
+        win.show_moment(entry, entry.locator.start_ms, None)
+        window = win._positions_window
+        calls = []
+        window.markers_wanted.emit(self._asking(calls, "before"))
+        self.assertTrue(_pump(lambda: len(window.markers_answers) == 1))
+        thread = win._marker_reads._thread
+        self.assertTrue(thread.is_alive())
+        win.close()
+        self.assertFalse(thread.is_alive())
+        window.markers_wanted.emit(self._asking(calls, "after"))
+        win._marker_bridge.event.emit(types.SimpleNamespace(ask=None, addons=None, found={}))
+        _app.processEvents()
+        self.assertEqual((len(calls), len(window.markers_answers)), (1, 1))
+        with self.assertRaises(RuntimeError):
+            win._marker_reads.request(lambda: None, lambda read: None)
+
+    def test_a_markers_notify_after_the_bridge_is_gone_raises_nothing(self):
+        import shiboken6
+        win = self._window(self._fight())
+        notify = win._marker_notify()
+        shiboken6.delete(win._marker_bridge)
+        notify(types.SimpleNamespace(ask=None, addons=None, found={}))
+
     def test_the_ticked_units_take_the_graphs_colour_blind_choice(self):
         """Settings' colour-blind colours, at the window's making and at a
         Settings save while it is open."""
@@ -1165,6 +1358,146 @@ class TestWiringWithAStandIn(WiringTests, WiringTestCase):
 class TestWiringWithTheWindow(WiringTests, WiringTestCase):
     """The same against gui.positions_window, once it is there."""
     REAL = True
+
+
+class TestMarkersWithTheWindow(WiringTestCase):
+    """The raid addons' markers from a saved file to the picture (#532):
+    the window's asking, the main window's thread and its answer, in a
+    game's folders of the test's own and a made-up world. The fight's
+    logging player is '@tëster' on 'Éowyn Fëanor', in zone 1196 on the map
+    1805.
+
+    The modules are the ones the window's own code names (its globals),
+    not what an import here gives: setUp's stand-in for sys.modules takes
+    out, at each test's end, every module first imported during the test,
+    so a later import of map_world can be another copy than the one the
+    window's Layer asks, and a made-up world given to the wrong one would
+    leave the app's real table in use."""
+    REAL = True
+
+    def setUp(self):
+        real = _the_window()    # before the stand-in module is in its place
+        super().setUp()         # which skips the test when there is no window
+        uses = real.open.__globals__
+        self.am, markers = uses["addon_markers"], uses["positions_markers"]
+        # The copy tests/conftest.py guards: no folder outside the tests' own is found
+        self.assertIs(self.am, sys.modules["addon_markers"])
+        world = markers.map_world
+        # The zone's centimetre is the table's unit; the map is 100 m square
+        # from the world's corner
+        table = self.root / "map_world.json"
+        table.write_text(json.dumps({"zones": {"1196": [1.0, 1.0, 0, 0]},
+                                     "maps": {"1805": [10_000, 10_000, 0, 0]},
+                                     "floors": {}, "rooms": {}}), encoding="utf-8")
+        patch = mock.patch.object(world, "world_file", lambda: table)
+        patch.start()
+        self.addCleanup(patch.stop)
+        for forget in (world._read.cache_clear, self.am.forget, markers.forget):
+            forget()
+            self.addCleanup(forget)
+        live = self.root / "Elder Scrolls Online" / "live"
+        for name in ("AddOns", "SavedVariables", "Logs"):
+            (live / name).mkdir(parents=True)
+        self.game = self.am.Places(live / "AddOns", live / "SavedVariables")
+
+    def _saved(self):
+        """Elms Markers' file with one marker of the logging character in
+        the fight's zone, on its first map."""
+        from tests.unit.test_addon_markers import character, elms, marker
+        elms(self.game, {"@tëster": {"8796093000000001": character(
+            {1196: {1: marker(3000, 0, 3000, 15)}}, name="Éowyn Fëanor")}})
+
+    def test_a_ticked_addons_markers_are_read_off_the_ui_thread_and_drawn(self):
+        import threading
+        self._saved()
+        addon_markers = self.am
+        threads, read = [], addon_markers.read
+
+        def noted(*args, **more):
+            threads.append(threading.current_thread().name)
+            return read(*args, **more)
+        entry = self._fight()
+        win = self._window(entry)
+        win.config.set("addons.dir", str(self.game.addons))
+        win.config.set("positions.markers", {"elms": True})
+        with mock.patch.object(addon_markers, "read", noted):
+            win.show_moment(entry, entry.locator.start_ms, None)
+            window = win._positions_window
+            self.assertTrue(self._loaded(window, entry.locator))
+            self.assertTrue(_pump(lambda: window.canvas.markers() is not None))
+        self.assertEqual(dict(window.canvas.markers().counts), {"elms": 1})
+        self.assertEqual(set(threads), {"marker-read"})
+        self.assertNotEqual(threading.current_thread().name, "marker-read")
+        self.assertEqual(window.markers_answers[-1].addons, self.game.addons)
+        self.assertIn("Markers: 1 from Elms Markers.", window.canvas.accessibleDescription())
+        elms_item = next(item for item in window.markers_menu.actions() if item.data() == "elms")
+        self.assertTrue(elms_item.isEnabled() and elms_item.isChecked())
+
+    def test_with_every_addon_off_no_thread_is_started_and_no_file_opened(self):
+        addon_markers = self.am
+        self._saved()
+        opened = []
+        read, places = addon_markers.read, addon_markers.places
+
+        def noted_read(*args, **more):
+            opened.append("read")
+            return read(*args, **more)
+
+        def noted_places(*args, **more):
+            opened.append("places")
+            return places(*args, **more)
+        entry = self._fight()
+        win = self._window(entry)
+        win.config.set("addons.dir", str(self.game.addons))
+        with mock.patch.object(addon_markers, "read", noted_read), \
+                mock.patch.object(addon_markers, "places", noted_places):
+            win.show_moment(entry, entry.locator.start_ms, None)
+            window = win._positions_window
+            self.assertTrue(self._loaded(window, entry.locator))
+            window._go_to(entry.locator.start_ms + 6000)       # its other map
+            _app.processEvents()
+        self.assertEqual(opened, [])
+        self.assertIsNone(win._marker_reads._thread)
+        self.assertEqual(window.markers_answers, [])
+        self.assertIsNone(window.canvas.markers())
+
+    def test_the_menu_about_to_be_shown_has_every_addon_read(self):
+        self._saved()
+        entry = self._fight()
+        win = self._window(entry)
+        win.config.set("addons.dir", str(self.game.addons))
+        win.show_moment(entry, entry.locator.start_ms, None)
+        window = win._positions_window
+        self.assertTrue(self._loaded(window, entry.locator))
+        window.markers_menu.aboutToShow.emit()
+        self.assertTrue(_pump(lambda: len(window.markers_answers) == 1))
+        items = {item.data(): item for item in window.markers_menu.actions()}
+        self.assertEqual({source: item.isEnabled() for source, item in items.items()},
+                         {"elms": True, "m0r": False, "breadcrumbs": False, "crutch": False})
+        self.assertEqual(items["elms"].toolTip(), "1 marker in this zone, 1 on the map shown")
+        self.assertEqual(items["m0r"].toolTip(), "M0R Markers has saved no markers, or is not installed")
+        self.assertEqual(items["crutch"].toolTip(), "Crutch Alerts is not installed")
+        items["elms"].trigger()
+        self.assertTrue(_pump(lambda: len(window.markers_answers) == 2))
+        self.assertEqual(dict(window.canvas.markers().counts), {"elms": 1})
+        self.assertEqual(win.config.get("positions.markers"),
+                         {"elms": True, "m0r": False, "breadcrumbs": False, "crutch": False})
+
+    def test_a_markers_setting_edited_into_nonsense_is_every_addon_off(self):
+        entry = self._fight()
+        for junk in ("all", ["elms"], {"elms": "yes", "crutch": 1, "another addon": True}):
+            with self.subTest(junk=junk):
+                (self.root / "config.json").write_text(json.dumps({"positions": {"markers": junk}}),
+                                                       encoding="utf-8")
+                win = self._window(entry)
+                win.show_moment(entry, entry.locator.start_ms, None)
+                window = win._positions_window
+                (given,) = window.markers_given     # the file's, over the defaults where it is a dict
+                self.assertEqual(given["elms"] if isinstance(given, dict) else given,
+                                 junk["elms"] if isinstance(junk, dict) else junk)
+                self.assertEqual(window.markers(), dict.fromkeys(("elms", "m0r", "breadcrumbs", "crutch"), False))
+                self.assertFalse(any(item.isChecked() for item in window.markers_menu.actions()))
+                self.assertIsNone(win._marker_reads._thread)
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")

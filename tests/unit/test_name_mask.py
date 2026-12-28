@@ -211,6 +211,55 @@ class TestWhoIsHidden(unittest.TestCase):
         self.assertFalse(NameMask.for_entry(entry, True).hides("Shy One"))
         self.assertTrue(NameMask.for_entry(entry, True).hides("@friend"))
 
+    def test_the_names_hidden_by_name_can_be_asked_for(self):
+        """hidden: the other players' handles and character names, for a
+        caller that looks through a text in a way of its own
+        (gui.positions_markers.names_a_player). The logging player's are
+        never among them, and the mask hides every one of them."""
+        from gui.name_mask import NameMask
+        mask = NameMask.for_entry(_entry(), True)
+        self.assertEqual(mask.hidden, {"@friend", "Friend Char", "Nameless One"})
+        self.assertIsInstance(mask.hidden, frozenset)
+        self.assertTrue(all(mask.hides(name) for name in mask.hidden))
+        self.assertFalse({"@me", "My Char"} & mask.hidden)
+        # A friend's log keeps the friend, and with no logging player everyone is hidden
+        self.assertEqual(NameMask.for_entry(_entry(local="2"), True).hidden, {"@me", "My Char", "Nameless One"})
+        self.assertEqual(NameMask.for_entry(_entry(local="none"), True).hidden,
+                         {"@me", "My Char", "@friend", "Friend Char", "Nameless One"})
+        # As it was made: a name both kept and hidden is the caller's to settle, as for_entry does
+        made = NameMask(True, keep=("@me",), hidden=["A Character", "@someone"])
+        self.assertEqual(made.hidden, frozenset({"A Character", "@someone"}))
+        # Several fights at once: every fight's others, without any fight's logging player
+        both = NameMask.for_entries([_entry(), _entry(local="2")], True)
+        self.assertEqual(both.hidden, {"Nameless One"})
+        self.assertTrue(both.hides("@passerby"))
+
+    def test_a_mask_that_is_off_or_knows_no_name_has_none_to_give(self):
+        """An identity mask hides nothing, whatever it was made with. One
+        that is on with no names still hides a handle by its @, which no
+        list holds: hidden is the names known, not all that hides() says."""
+        from gui.name_mask import NO_MASK, DiscordMask, NameMask
+        for mask in (NO_MASK, NameMask(), NameMask.for_entry(_entry(), False),
+                     NameMask.for_entries([_entry()], False), NameMask(False, hidden=("@someone", "A Character"))):
+            self.assertEqual(mask.hidden, frozenset())
+            self.assertFalse(mask.hides("@someone"))
+        nobody = NameMask(True)
+        self.assertEqual(nobody.hidden, frozenset())
+        self.assertTrue(nobody.hides("@passerby"))
+        # The copy for Discord is a mask like any other
+        self.assertEqual(DiscordMask(True, ("@me",), ("@friend",)).hidden, {"@friend"})
+        self.assertEqual(DiscordMask().hidden, frozenset())
+
+    def test_the_names_hidden_are_read_and_not_set(self):
+        from gui.name_mask import NameMask
+        mask = NameMask(True, hidden=("@friend",))
+        with self.assertRaises(AttributeError):
+            mask.hidden = frozenset()
+        with self.assertRaises(AttributeError):
+            mask.hidden.add("@other")
+        self.assertEqual(mask.hidden, {"@friend"})
+        self.assertTrue(mask.hides("@friend"))
+
     def test_the_engine_stamps_the_local_player_and_the_roster(self):
         """The build-session fixture: @brainsnorkel wrote the log."""
         entry = fights()[0]

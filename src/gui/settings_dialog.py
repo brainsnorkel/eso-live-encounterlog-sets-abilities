@@ -225,10 +225,20 @@ INSTANCE_ART_HELP = ("A strip of the game's loading-screen painting on the insta
                      "to high contrast.")
 
 
+# The folder's part comes last, after what is said of the icons alone: the
+# markers are not hidden with the names as the icons are (a label that names
+# a player is, gui.positions_markers.names_a_player) and are not off in high
+# contrast. Both features find the game's folders from this one field
+# (addon_folder.find, addon_markers.places), and the markers are also read
+# from SavedVariables beside it, so 'only reads' names both folders. The
+# window is called by its title both times: as 'the positions window' and
+# 'the Fight replay' in one paragraph it read as two windows
 PLAYER_ICONS_HELP = ("Beside players' names in the fight table, the Instance tab, the player "
-                     "window and the positions window. The app only reads this folder. While "
-                     "names are hidden, only your own icon shows. Off while the system is set "
-                     "to high contrast.")
+                     "window and the Fight replay. While names are hidden, only your own "
+                     "icon shows. Off while the system is set to high contrast. The AddOns "
+                     "folder is where the app looks for the addon, and for the raid addons "
+                     "whose markers the Fight replay draws. The app only reads that folder "
+                     "and the SavedVariables folder beside it.")
 LOOK_AGAIN_MS = 300  # after the last key typed in the AddOns folder's field
 
 

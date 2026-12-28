@@ -32,21 +32,35 @@ The last few pictures read are kept, each coloured once for a theme, and only
 the part in view is stretched. Reading one takes 1.3 ms and colouring it 0.5 ms.
 A repaint of the canvas takes 0.3 ms longer with it, and 3 ms at 1407 x 1123 and
 device pixel ratio 2.
+
+In the isometric view (positions_tilt) the map's square is a diamond. The
+coloured picture is turned into it once for a theme and kept, at TILT_SHARP of
+its pixels to one of the map's, on the paper's tone; a paint stretches the part
+in view of that upright picture, as the flat view does with its own. Turned at
+every paint instead, the repaint took twice as long (positions_tilt has the
+figures). Only the TILTED_KEPT maps drawn last keep a tilted picture.
 """
 
 from __future__ import annotations
 
+import math
 from functools import lru_cache
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtGui import QColor, QImage, QPainter, QTransform
 
 from gui import instance_art
+from gui import positions_tilt as tilt
 from map_outlines import SHADE_PAPER
 
 # (the darkest tone, bare paper, the lightest), each the share of the ink in
 # the surface, below 0 that of black; light, dark
 ENDS = {False: (0.14, 0.07, 0.0), True: (-0.42, 0.0, 0.048)}
+# The picture kept for the isometric view (Shade._tilted): its pixels to one of
+# the map's picture along the map's sides, and how many maps keep one, the last
+# drawn. A 448 px map's is 1268 x 634 px, 3.2 MB
+TILT_SHARP = 2
+TILTED_KEPT = 2
 
 
 def tone(colours: dict, share: float) -> QColor:
@@ -72,6 +86,7 @@ class Shade:
     def __init__(self, image: QImage):
         self._grey = image.convertToFormat(QImage.Format_Grayscale8)
         self._drawn = (None, None, None)    # (what for, the coloured picture, the paper's colour)
+        self._slanted = (None, None, 0.0, 0.0)   # (what for, the tilted picture, the map's size on it)
 
     def _coloured(self, colours: dict, dark: bool):
         key = (bool(dark), colours["base"].rgb(), colours["ink"].rgb())
@@ -84,20 +99,67 @@ class Shade:
             self._drawn = (key, image.convertToFormat(QImage.Format_RGB32), table[SHADE_PAPER])
         return self._drawn[1], self._drawn[2]
 
-    def paint(self, painter: QPainter, colours: dict, dark: bool, at, size) -> None:
+    def _tilted(self, colours: dict, dark: bool):
+        """(the coloured picture through the isometric view's tilt, how wide
+        and how high the map is on it): made once for a theme and kept, on
+        the paper's tone, which the canvas has round the map. TILT_SHARP of
+        its pixels to one of the picture's along the map's sides, so the
+        turn loses none of it."""
+        image, paper = self._coloured(colours, dark)
+        key = self._drawn[0]
+        if self._slanted[0] != key:
+            turn = tilt.Projection(TILT_SHARP, 0.0, 0.0, True)
+            left, right, top, bottom = turn.bounds((0, image.width(), 0, image.height()))
+            out = QImage(math.ceil(right - left), math.ceil(bottom - top), QImage.Format_RGB32)
+            out.fill(paper)
+            painter = QPainter(out)
+            painter.setRenderHint(QPainter.SmoothPixmapTransform)
+            painter.setRenderHint(QPainter.Antialiasing)
+            painter.translate(-left, -top)
+            painter.setTransform(QTransform(*turn.matrix()), True)
+            painter.drawImage(0, 0, image)
+            painter.end()
+            self._slanted = (key, out, right - left, bottom - top)
+        _keep_tilted(self)
+        return self._slanted[1:]
+
+    def paint(self, painter: QPainter, colours: dict, dark: bool, at, size,
+              tilted: bool = False) -> None:
         """Over the whole of a widget of this *size* whose transform is *at*:
-        scale, x origin, y origin."""
+        scale, x origin, y origin; *tilted*: in the isometric view
+        (positions_tilt), where the map's square is a diamond and the
+        picture kept for it is stretched upright into the diamond's bounds."""
         image, paper = self._coloured(colours, dark)
         area = QRectF(0, 0, size.width(), size.height())
         painter.fillRect(area, paper)
         scale, ox, oy = at
-        seen = area & QRectF(ox, oy, scale, scale)
-        wide, high = image.width() / scale, image.height() / scale
+        if tilted:
+            image, wide, high = self._tilted(colours, dark)
+            left, right, top, bottom = tilt.Projection(scale, ox, oy, True).bounds((0, 1, 0, 1))
+            whole = QRectF(left, top, right - left, bottom - top)
+        else:
+            wide, high = image.width(), image.height()
+            whole = QRectF(ox, oy, scale, scale)
+        seen = area & whole
+        wide, high = wide / whole.width(), high / whole.height()
         painter.save()
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
-        painter.drawImage(seen, image, QRectF((seen.x() - ox) * wide, (seen.y() - oy) * high,
+        painter.drawImage(seen, image, QRectF((seen.x() - whole.x()) * wide, (seen.y() - whole.y()) * high,
                                               seen.width() * wide, seen.height() * high))
         painter.restore()
+
+
+_tilted: list = []      # the Shades that keep a tilted picture, the last drawn last
+
+
+def _keep_tilted(shade: Shade) -> None:
+    """*shade*'s tilted picture was asked for: the TILTED_KEPT asked for last
+    keep theirs, the others make theirs again when they are next drawn."""
+    if shade in _tilted:
+        _tilted.remove(shade)
+    _tilted.append(shade)
+    while len(_tilted) > TILTED_KEPT:
+        _tilted.pop(0)._slanted = (None, None, 0.0, 0.0)
 
 
 def enabled() -> bool:

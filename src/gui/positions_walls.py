@@ -51,6 +51,10 @@ so two pieces of a wall that meet do not make a darker dot. The gaps are made
 by painting the ground and the grid again over the marks' places. On the
 study's heaviest fights all this adds 1.3 to 1.6 ms to a frame of playback of
 4 to 9 ms, and 2 to 3.5 ms to a repaint at 1407 x 1123 and device pixel ratio 2.
+In the isometric view (positions_tilt) the walls lie on the tilted ground, in a
+line as wide as seen from above, and the gaps are made the other way: the
+walls' own stroke is cut to the canvas less the gaps, since the grid's slanted
+lines painted again under the gaps took 13 ms.
 
 Zoomed in, the art's coarse steps turn angular. Once the map is drawn over
 ROUNDED_FROM pixels wide, 3 times its art's 768, the corners are cut twice
@@ -70,6 +74,8 @@ from itertools import pairwise
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QTransform
+
+from gui import positions_tilt as tilt
 
 WAYS, WAYS_LEAST = 16, 8
 TANGLE = 8.0
@@ -165,20 +171,24 @@ class Walls:
                                        for wall in self.walls for a, b in pairwise(wall))
 
     def paint(self, painter: QPainter, colours: dict, dark: bool, at, size,
-              sharp: float = 1.0) -> None:
+              sharp: float = 1.0, tilted: bool = False) -> None:
         """Drawn on a canvas of this *size* whose transform is *at*: scale,
         x origin, y origin. *sharp* is the screen's pixels in one of the
-        canvas's."""
-        scale, ox, oy = at
-        x0, x1 = -ox / scale, (size.width() - ox) / scale
-        y0, y1 = -oy / scale, (size.height() - oy) / scale
+        canvas's. *tilted*: in the isometric view (positions_tilt), where
+        they lie on the tilted ground, as wide a line as seen from above,
+        and the pieces left out are those outside the bounds of the slanted
+        area in view. They are rounded from the same scale along the
+        ground, where a step of the art is 0.79 as long on the screen."""
+        view = tilt.Projection(*at, tilted)
+        scale = view.scale
+        x0, x1, y0, y1 = view.map_bounds(size.width(), size.height())
         # A cosmetic pen is as wide as it says in the screen's own pixels
         pen = QPen(line_colour(colours, dark), LINE_PX * sharp)
         pen.setCosmetic(True)
         pen.setCapStyle(Qt.RoundCap)
         pen.setJoinStyle(Qt.RoundJoin)
         painter.save()
-        painter.setTransform(QTransform(scale, 0, 0, scale, ox, oy), True)
+        painter.setTransform(QTransform(*view.matrix()), True)
         painter.setPen(pen)
         painter.setBrush(Qt.NoBrush)
         for a0, a1, b0, b1, path in (self.rounded if self.follows or scale > ROUNDED_FROM

@@ -59,7 +59,8 @@ mark pans (a press that moves under DRAG_SLOP_PX is a click), a
 double-click on no mark fits again, and the window's three buttons in the
 canvas's bottom right corner (−, +, Fit) do the same from the keyboard:
 not the top, where the notes of the deaths near the moment run. The
-view is a zoom and a shift of the box's centre in map units, applied in
+view is a zoom and a shift of the box's centre in map units (in the
+isometric view, of the middle of the bounds it is fitted to), applied in
 transform, the one place the box becomes pixels, so the marks, the piles,
 the labels, the hit test, the grid and the trails all follow it. Marks
 keep their size: zooming in spreads them and breaks the piles up. It is
@@ -67,10 +68,31 @@ kept while stepping, playing and selecting, and fitted again by Fit, by
 another fight read and whenever the picture's map frame changes (a map
 change, or a unit selected on another map: the picture shows the
 selected unit's map). Under the follow, the shift
-rides along with the group's box.
+rides along with the group's box (in the isometric view with the bounds of
+the moment, and a switch between the two views leaves it as it stands;
+elsewhere a switch keeps the place in the canvas's middle, and the fitted
+view fitted: set_isometric).
+
+Show's Isometric view (set_isometric; positions_tilt has the design, the
+measures and what it costs) tilts the ground. The grey map, the grid, the
+walls and the trails are drawn through the tilt; the marks, the badges, the
+names, the notes, the icons and the pins stay upright on the places it gives
+them, far to near within a kind. Five things are its own. It is fitted to
+where the group stands along the tilted screen's two axes, not to the box of
+the view from above (box_of's bounds, projection). The trails are painted
+before the players' icons, which stand on the ground the trails lie on
+(paintEvent). A pile's badge hangs under its own players' icons and steps off
+the others' where that is near (layout). A moved badge's dashed line and dot
+are painted before the marks and the badges, and lie on no number; where they
+cross a badge's box they are painted once more on it, under its marks, so the
+box does not hide them (_paint_pile_line, _lines_across). And a name does not
+take the side of its mark where the canvas's edge pushes it back onto that
+mark (_place). No icon moves for any of it. Until the reader asks for this
+view the canvas works out every figure as it did before there was one.
 
 Trails (#246) are drawn over the grid and under the notes, the badges,
-the labels and the marks: the selected unit's last 10 s by default, from
+the labels and the marks (over the players' icons seen from above, under
+them in the isometric view): the selected unit's last 10 s by default, from
 positions_trails (whose notes have the rules and the measures), clipped to
 where marks may stand. The badges and the selected unit's label keep off
 the trail's newest TRAIL_HEAD_RADII radii where the canvas has room, as
@@ -111,14 +133,19 @@ text (Chimera's split the most) and 32 to 90% at 200%, where unpiled
 numbers covered each other (the study's critique counted 18 to 82% piled
 at 200% with a tighter rule). Badges and labels keep off the players,
 bosses, notes and other badges where the canvas has room (_avoid), and
-cover least where it has none; a boss's name is never hidden.
+cover least where it has none; a boss's name is never hidden. In the
+isometric view, where a piled player has an icon, a badge hangs under its
+own players' icons (_under) and, among the spots that cover no more of all
+those, takes one off the players' icons where that is at most
+BADGE_REACH_PX further (_avoid's *soft*).
 
 A player with an icon of their own (gui.player_icons, issue #384) has it
 above their mark, as the raid addons draw it over a character's head: as
 wide as the body, below the mark only where the top of the canvas would cut
 it. The mark itself is untouched, since its number is the key to the table.
-The icon is under everything but the grid and nothing keeps off it, so no
-label or badge moves for it, and a click finds it after every mark. At 20 px
+Seen from above the icon is under everything but the grid and nothing keeps
+off it, so no label or badge moves for it; in both views a click finds it
+after every mark. At 20 px
 instead of 16 the faces competed with the marks, and one lying between two
 players read as the wrong one's more easily. So 16 is the size until the
 reader picks a bigger one in Show (ICON_SIZES, #465), which grows the icon
@@ -139,8 +166,12 @@ text and a pixel ratio of 2 is 256 px square, 262 KB, so a group's twelve
 fit the 16 MB cache; a moving one is kept small as at 3 times. At 3 times the size an icon is
 nine times the area, and 16 times at 4, so a press on one is a drag's until
 it is let go, and only then a click on its player. A piled player's badge has none:
-a second row made it half as tall again. Icons move only while the fight
-plays, on the frames that play it.
+a second row made it half as tall again. In the isometric view a piled player
+has theirs over their own place, and the icons are see-through (ICON_OPACITY)
+and painted over the trails. None moves for a badge (icon_boxes): the badge,
+which is drawn over them, hangs under its own players' and steps off the
+others' where that is near. No name keeps off an icon in either view. Icons
+move only while the fight plays, on the frames that play it.
 
 Meaning rides on shape, number, arc length and stroke, never on colour
 alone, and every mark is in neutral ink. The role hexes are the very
@@ -209,7 +240,7 @@ import math
 from bisect import bisect_left, bisect_right
 from typing import NamedTuple
 
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QLineF, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -228,6 +259,7 @@ from PySide6.QtWidgets import QSizePolicy, QSlider, QToolTip, QWidget
 from fight_locator import BOSS, COMPANION, ENEMY, GROUP, OTHER, PET, PLAYER, SELF
 from fight_reread import on_map
 from gui import player_icons
+from gui import positions_tilt as tilt
 from gui import positions_trails as trails
 from gui import positions_walls as room_walls
 from gui.death_render import _THEMES as _RECAP_THEMES
@@ -290,6 +322,11 @@ RATE_WINDOW_S = 5
 GLIDE_MS = 1_000
 # The fit: these percentiles of the places, padded by this share of the longer side
 FIT_LOW, FIT_HIGH, FIT_PAD = 0.02, 0.98, 0.12
+# The isometric view's padding, of the longer side on the ground along the
+# screen's own two axes: the least of those tried at which that view pinned a
+# player to the canvas's edge no more often than the view from above did, in
+# each of three boss fights (positions_tilt has the measures)
+TILT_PAD = 0.2
 MIN_SIDE = 0.01        # a box never narrower than this share of the map
 CANVAS_LEAST = (320, 260)  # the canvas's floor in pixels; it does not grow with the text
 BOSS_ROWS_MAX = 3      # the boss bars' lines at most (BossBars)
@@ -308,6 +345,12 @@ ICON_GAP_PX = 11       # the player's icon's nearest edge past the body: clear o
 ICON_RADII = 2         # its side, in the body's radii: as wide as the body
 ICON_KEPT_PX = 64      # a moving icon's frames are kept no wider, in the screen's own pixels
 ICON_SIZES = (100, 150, 200, 300, 400)   # Show's sizes of it (#465), % of that; the first the default
+# How strong a player's icon is painted in the isometric view (positions_tilt),
+# where the icons of a group stand behind one another: enough of the icon
+# behind, and of the ground, comes through a big one, and the icon is still
+# the player's own picture. The selected player's is painted in full. A muted
+# icon's 0.65 (player_icons.MUTED_OPACITY) is in its picture already
+ICON_OPACITY = 0.7
 NUMBER_SCALE = 0.78    # the number's size against the application font
 BOSS_SCALE = 1.55      # a boss's hexagon against a player's body
 ADD_SCALE = 0.52
@@ -328,7 +371,22 @@ ZOOM_MIN, ZOOM_MAX = 0.5, 32.0
 ZOOM_STEP = 1.25
 BUTTON_ZOOM = 1.5
 DRAG_SLOP_PX = 4
+# A shift under this, in shares of the map, is no move of the reader's but
+# what a zoom in and out again leaves of its arithmetic (about 1e-17). A pixel
+# is over 1e-7 at the closest zoom of the least box on a canvas 2,400 px wide
+SHIFT_NONE = 1e-9
 BADGE_DOT_PX = 2.5     # the dot where the players of a badge that moved aside stand
+# In the isometric view a badge that has to move keeps off the players' icons
+# where that is not far (_avoid's *soft*; positions_tilt has the measures). A
+# whole icon under it weighs as this many pixels of its way from its players'
+# place, a part of one by its share, at 100% text: so the same at every size
+# of the icons
+BADGE_ICON_WAY_PX = 85
+# And it goes at most this many pixels further for the icons than the marks
+# alone would have sent it, at 100% text: the furthest of those tried at
+# which a badge leapt over 100 px no more often than with no rule for the
+# icons at all, at each of three sizes of them
+BADGE_REACH_PX = 24
 # A trail's widths (positions_trails): the selected unit's from its mark's
 # ring width at its newest to this at its oldest, Every player's thinner;
 # a gap's or a jump's dashes and dots never thinner than GAP_LEAST_PX
@@ -547,7 +605,14 @@ class Scene(NamedTuple):
     the map *frame* and its *frame_name*, the fitted *box* (x0, x1, y0,
     y1) or None, every *unit* (players in number order, players with no
     row, bosses, then the rest), the death *notes* and the *selected*
-    key."""
+    key. *bounds*: what the isometric view is fitted to in place of the
+    box, where the same places stand along the tilted screen's two axes
+    (positions_tilt.Fit); None for a scene made with a box alone, whose
+    four corners that view then fits. *moving*: whether the box and the
+    bounds are the moment's own, and the next moment's are others: in a
+    map frame where the view follows the group (build_scene's *follow*),
+    or one with no fit of its own. The reader's shift is then the way from
+    the group's middle, in either view (PositionsCanvas.set_isometric)."""
     t: int
     frame: int
     frame_name: str
@@ -555,6 +620,8 @@ class Scene(NamedTuple):
     units: tuple
     notes: tuple
     selected: str | None
+    bounds: tuple | None = None
+    moving: bool = False
 
 
 def unit_key_of(track) -> str:
@@ -631,12 +698,12 @@ def still_dead(track, died_at: int, t: int) -> bool:
 
 
 def fit_boxes(states) -> dict:
-    """Frame index -> its box (x0, x1, y0, y1): the FIT_LOW to FIT_HIGH
-    percentiles of the players' and bosses' places in that frame over the
-    fight's time, from the state each unit was in at BEGIN_COMBAT to its
-    last before END_COMBAT, padded by FIT_PAD of the longer side (see the
-    module); a frame seen only in the lead-in or the tail is fitted to its
-    places there."""
+    """Frame index -> what its view is fitted to (box_of: a
+    positions_tilt.Fit, the box for the view from above and the bounds for
+    the isometric view), from the players' and bosses' places in that frame
+    over the fight's time, from the state each unit was in at BEGIN_COMBAT
+    to its last before END_COMBAT (see the module); a frame seen only in the
+    lead-in or the tail is fitted to its places there."""
     start, end = getattr(states, "start_ms", None), getattr(states, "end_ms", None)
     fight: dict = {}
     anywhere: dict = {}
@@ -659,8 +726,15 @@ def fit_boxes(states) -> dict:
     return {frame: box_of(*(fight.get(frame) or anywhere[frame])) for frame in anywhere}
 
 
-def box_of(xs, ys) -> tuple:
-    """The fitted box of places (see fit_boxes)."""
+def box_of(xs, ys) -> tilt.Fit:
+    """What a view is fitted to for the places (*xs*, *ys*), a
+    positions_tilt.Fit. Its box (x0, x1, y0, y1), for the view from above:
+    the FIT_LOW to FIT_HIGH percentiles of the places along the map's two
+    axes, padded by FIT_PAD of the longer side. Its bounds, for the
+    isometric view: the same percentiles of the same places along the
+    tilted screen's two axes, padded by TILT_PAD (positions_tilt.bounds_of,
+    and the module there for why not the box's corners)."""
+    bounds = tilt.bounds_of(xs, ys, FIT_LOW, FIT_HIGH, TILT_PAD, MIN_SIDE)
     xs, ys = sorted(xs), sorted(ys)
 
     def share(values, q):
@@ -671,7 +745,7 @@ def box_of(xs, ys) -> tuple:
     pad = FIT_PAD * side
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     half_w, half_h = max(x1 - x0, MIN_SIDE) / 2 + pad, max(y1 - y0, MIN_SIDE) / 2 + pad
-    return (cx - half_w, cx + half_w, cy - half_h, cy + half_h)
+    return tilt.Fit((cx - half_w, cx + half_w, cy - half_h, cy + half_h), bounds)
 
 
 def map_change_times(states) -> tuple:
@@ -723,10 +797,11 @@ def build_scene(states, roster: Roster, t: int, selected: str | None = None,
     the deaths near it. *shown*: the Show menu's marks on or off
     (SHOWN_BY_DEFAULT); *boxes*: fit_boxes(states), computed when None;
     *glide*: while the window plays, each place as glide_state gives it,
-    never when paused; *follow*: a positions_trails.FollowView, whose box
-    of the moment is the scene's in a frame where the view follows the
-    group; *kept*: the names of the adds drawn though *shown* leaves adds
-    out, the ticked ones (#302)."""
+    never when paused; *follow*: a positions_trails.FollowView, whose fit
+    of the moment (its box, and the isometric view's bounds) is the scene's
+    in a frame where the view follows the group, a scene that says it is
+    *moving*; *kept*: the names of the
+    adds drawn though *shown* leaves adds out, the ticked ones (#302)."""
     shown = SHOWN_BY_DEFAULT if shown is None else shown
     boxes = fit_boxes(states) if boxes is None else boxes
     moment = states.moment(t)
@@ -804,15 +879,18 @@ def build_scene(states, roster: Roster, t: int, selected: str | None = None,
 
     frame = _frame_of([u for u in ordered if u.until is None or t <= u.until], selected)
     units = tuple(unit._replace(where=_where(unit, frame, shown, t, kept)) for unit in ordered)
-    box = follow.box_at(frame, t) if follow is not None else None
-    if box is None:
-        box = boxes.get(frame)
-    if box is None:
+    fit = follow.box_at(frame, t) if follow is not None else None
+    moving = fit is not None
+    if fit is None:
+        fit = boxes.get(frame)
+    if fit is None:
         drawn = [u.state for u in units if u.where == DRAWN]
-        box = box_of([s.x for s in drawn], [s.y for s in drawn]) if drawn else None
+        fit = box_of([s.x for s in drawn], [s.y for s in drawn]) if drawn else None
+        moving = fit is not None    # of the units drawn at this moment
+    box, bounds = (fit.box, fit.bounds) if fit is not None else (None, None)
     frames = getattr(states, "frames", ())
     frame_name = frames[frame].name if 0 <= frame < len(frames) else ""
-    return Scene(t, frame, frame_name, box, units, notes_at(roster, t), selected)
+    return Scene(t, frame, frame_name, box, units, notes_at(roster, t), selected, bounds, moving)
 
 
 def _frame_of(units, selected) -> int:
@@ -947,10 +1025,13 @@ def draw_ring(painter: QPainter, cx: float, cy: float, radius: float, width: flo
 
 
 def draw_nose(painter: QPainter, cx: float, cy: float, gap: float, heading: float,
-              length: float, half: float, color) -> None:
+              length: float, half: float, color, turn=None) -> None:
     """A small triangle *gap* past the centre, pointing where the unit
-    faces."""
+    faces; *turn*: the isometric view's turn of that direction
+    (positions_tilt.turned), None seen from above."""
     fx, fy = facing(heading)
+    if turn is not None:
+        fx, fy = turn(fx, fy)
     px, py = -fy, fx
     base = QPointF(cx + fx * gap, cy + fy * gap)
     tip = QPointF(cx + fx * (gap + length), cy + fy * (gap + length))
@@ -981,11 +1062,11 @@ def _draw_number(painter: QPainter, cx: float, cy: float, r: float, text: str, c
 
 def draw_player(painter: QPainter, colours: dict, cx: float, cy: float, r: float, role: str,
                 number, look: str, health: float | None, shield: float, heading: float | None,
-                font: QFont, selected: bool = False) -> None:
+                font: QFont, selected: bool = False, turn=None) -> None:
     """A numbered player marker (see the module): the role shape and its
     number, the health ring and shield arc, the nose, the gap marks, and
     the selection ring. *health* and *shield* are shares of the maximum
-    health (None: not known)."""
+    health (None: not known); *turn*: draw_nose's."""
     ink, muted, base = colours["ink"], colours["muted"], colours["base"]
     width = max(1.2, scaled_px(1.5))
     if look in (ALIVE, STALE) and health is not None:
@@ -996,7 +1077,7 @@ def draw_player(painter: QPainter, colours: dict, cx: float, cy: float, r: float
                       min(1.0, shield), colours["shield"])
     if look in (ALIVE, STALE) and heading is not None:
         draw_nose(painter, cx, cy, r + scaled_px(NOSE_GAP_PX), heading, scaled_px(NOSE_LENGTH_PX),
-                  scaled_px(NOSE_HALF_PX), colours["nose"])
+                  scaled_px(NOSE_HALF_PX), colours["nose"], turn)
     if selected:
         painter.setPen(_pen(ink, 2.0))
         painter.setBrush(Qt.NoBrush)
@@ -1028,9 +1109,11 @@ def draw_player(painter: QPainter, colours: dict, cx: float, cy: float, r: float
 
 
 def draw_boss(painter: QPainter, colours: dict, cx: float, cy: float, r: float, look: str,
-              health: float | None, heading: float | None, selected: bool = False) -> None:
+              health: float | None, heading: float | None, selected: bool = False,
+              turn=None) -> None:
     """A boss: a hexagon in the boss colour with its health ring and nose;
-    hollow and crossed at health 0, outlined dashed or dotted after a gap."""
+    hollow and crossed at health 0, outlined dashed or dotted after a gap.
+    *turn*: draw_nose's."""
     br = r * BOSS_SCALE
     color, base = colours["boss"], colours["base"]
     width = max(1.2, scaled_px(1.5))
@@ -1039,7 +1122,7 @@ def draw_boss(painter: QPainter, colours: dict, cx: float, cy: float, r: float, 
                   health_color(colours, health), colours["track"])
     if look in (ALIVE, STALE) and heading is not None:
         draw_nose(painter, cx, cy, br + scaled_px(6), heading, scaled_px(8), scaled_px(4.5),
-                  colours["nose"])
+                  colours["nose"], turn)
     if selected:
         painter.setPen(_pen(colours["ink"], 2.0))
         painter.setBrush(Qt.NoBrush)
@@ -1060,15 +1143,17 @@ def draw_boss(painter: QPainter, colours: dict, cx: float, cy: float, r: float, 
 
 
 def draw_add(painter: QPainter, colours: dict, cx: float, cy: float, r: float, look: str,
-             heading: float | None) -> None:
+             heading: float | None, turn=None) -> None:
     """A hostile unit: a small triangle pointing where it faces, a cross
-    at health 0, outlined dashed or dotted after a gap."""
+    at health 0, outlined dashed or dotted after a gap. *turn*: draw_nose's."""
     rr = r * ADD_SCALE
     color = colours["hostile"]
     if look == DEAD:
         draw_cross(painter, cx, cy, rr * 0.9, color, max(1.2, scaled_px(1.4)))
         return
     fx, fy = facing(heading or 0.0)
+    if turn is not None:
+        fx, fy = turn(fx, fy)
     px, py = -fy, fx
     triangle = QPolygonF([QPointF(cx + fx * rr * 1.5, cy + fy * rr * 1.5),
                           QPointF(cx - fx * rr + px * rr, cy - fy * rr + py * rr),
@@ -1253,8 +1338,10 @@ class PositionsCanvas(QWidget):
     its selection key). The wheel zooms at the pointer and a drag on the
     canvas pans (#241): the reader's view, kept until reset_view, a zoom
     and the shift of the box's centre in map units, applied in transform
-    to the scene's box, so the marks, the piles, the labels, the hit test,
-    the grid and the trails all follow it; view_changed tells the window."""
+    to the scene's box (in the isometric view, in projection to the
+    scene's bounds, the shift from their middle), so the marks, the piles,
+    the labels, the hit test, the grid and the trails all follow it;
+    view_changed tells the window."""
 
     unit_clicked = Signal(str)
     view_changed = Signal()
@@ -1266,7 +1353,9 @@ class PositionsCanvas(QWidget):
         self._message = ""
         self._names = NO_MASK
         self._zoom = 1.0
-        self._shift = (0.0, 0.0)   # the view's centre less the box's, map units
+        # The place in the middle of the view less the middle of what it is
+        # fitted to (_fit_middle: the box's centre, or the bounds'), map units
+        self._shift = (0.0, 0.0)
         self._press = None         # (where pressed, where last moved) on no mark: a drag may follow
         self._icon_pressed = None  # the key of the unit whose icon was pressed, selected if none does
         self._dragged = False
@@ -1277,8 +1366,18 @@ class PositionsCanvas(QWidget):
         self._followed: dict = {}  # unit key -> positions_ticks.Follow: the ticked units (#302)
         self._shade = None
         self._walls = None         # positions_walls.Walls of the moment's map (#418)
+        self._markers = None       # positions_markers.Shown of the moment's map (#532)
         self._moving = False       # whether the players' icons move: while the fight plays
         self._icon_size = ICON_SIZES[0]   # the players' icons', one of ICON_SIZES
+        self._isometric = False    # Show's Isometric view (positions_tilt): the ground tilted
+        # A moved view's last switch of that view (set_isometric): (the shift it
+        # left, what the scene was fitted to, the shift before it)
+        self._switched = None
+        # The shift the last switch gave a view that stood on its fit's
+        # middle, zoomed: the way to the place it had in the middle, and no
+        # move of the reader's (set_isometric, zoom_by). None seen from above
+        # by a reader who never switched
+        self._carried = None
         self._overlay = None       # the view's buttons, in the bottom right corner
         self.setFocusPolicy(Qt.NoFocus)
         # Every paint fills the whole canvas first, so the window, the
@@ -1308,6 +1407,66 @@ class PositionsCanvas(QWidget):
         if size != self._icon_size:
             self._icon_size = size
             self.update()
+
+    def set_isometric(self, on: bool) -> None:
+        """Show's Isometric view (positions_tilt): the ground tilted and
+        everything on it upright, or seen from above. The zoom is kept. The
+        two views are fitted round different middles (the box's, and the
+        bounds' along the tilted screen's axes), and the shift is the way
+        from the fit's own middle, so what becomes of it is one of three
+        things (positions_tilt has what each is for, and the measures).
+
+        The fitted view becomes the other view's fitted one: a view on its
+        fit's middle at a zoom of 1. On the middle is a shift under
+        SHIFT_NONE, which the other view has as none at all: a wheel in and
+        out at the pointer leaves a remainder of about 1e-17, not a move of
+        the reader's.
+
+        Where the fit is the moment's own (Scene.moving: the view follows
+        the group) the shift is left as it stands. It is the way from the
+        group's middle, which both fits have, and the way between the two
+        middles is another at every moment: carried over once, it stayed
+        in the shift, and the group left the picture as the fight played.
+
+        Otherwise the shift changes by what lies between the two middles,
+        so the place in the middle of the canvas stays there: for a view
+        the reader moved, and for one only zoomed, with the buttons, which
+        stood on its fit's middle. The shift such a view is given is the
+        switch's and no move of the reader's (*_carried*): zoomed back to 1
+        with that shift it is the fitted view (zoom_by), and a view that
+        the sum brings within SHIFT_NONE of the other fit's middle is on
+        it, with no shift at all.
+
+        Switched back with the view as the switch left it and the same fit,
+        the shift is the very one it was, not a sum undone, which is a last
+        digit off: the view from above is then the picture it was, to the
+        pixel. Nothing is told: the caller marks the small map anew."""
+        if bool(on) == self._isometric:
+            return
+        scene = self._scene
+        fitted_to = None if scene is None else (scene.box, scene.bounds)
+        before = self._fit_middle()
+        self._isometric = bool(on)
+        after = self._fit_middle()
+        back, self._switched = self._switched, None
+        was = self._shift
+        if before is not None and not scene.moving:
+            unmoved = math.hypot(*was) < SHIFT_NONE
+            if back is not None and back[:2] == (was, fitted_to):
+                self._shift = back[2]
+            elif unmoved and self._zoom == 1.0:
+                self._shift = (0.0, 0.0)
+            else:
+                self._shift = (was[0] + before[0] - after[0], was[1] + before[1] - after[1])
+                if math.hypot(*self._shift) < SHIFT_NONE:
+                    self._shift = (0.0, 0.0)
+            if self._shift != was:
+                self._switched = (self._shift, fitted_to, was)
+            self._carried = self._shift if unmoved and math.hypot(*self._shift) >= SHIFT_NONE else None
+        self.update()
+
+    def isometric(self) -> bool:
+        return self._isometric
 
     def set_message(self, text: str) -> None:
         """Words in place of the moment ('Reading the fight's lines…')."""
@@ -1358,6 +1517,19 @@ class PositionsCanvas(QWidget):
     def walls(self):
         return self._walls
 
+    def set_markers(self, shown) -> None:
+        """The raid addons' markers drawn under the units, over the walls
+        (positions_markers.Shown, what a Layer has on the moment's map);
+        None, or one that holds nothing, for none, and then the canvas
+        paints what it painted before there were any."""
+        shown = shown if shown else None
+        if shown is not self._markers:
+            self._markers = shown
+            self.update()
+
+    def markers(self):
+        return self._markers
+
     def followed(self) -> dict:
         return dict(self._followed)
 
@@ -1406,6 +1578,7 @@ class PositionsCanvas(QWidget):
         """Back to the fitted box (Fit, a new fight, a new map frame)."""
         changed = not self.view_is_fitted()
         self._zoom, self._shift = 1.0, (0.0, 0.0)
+        self._carried = None
         self._press = None
         if self._dragged:  # a reset in the middle of a drag ends it
             self._dragged = False
@@ -1417,39 +1590,48 @@ class PositionsCanvas(QWidget):
     def zoom_by(self, factor: float, anchor: QPointF | None = None) -> None:
         """Zoom by *factor* (over 1 in), the map point under *anchor* (the
         canvas's centre when None) kept where it is, within ZOOM_MIN and
-        ZOOM_MAX."""
-        at = self.transform()
+        ZOOM_MAX. One thing more after a switch of the view (set_isometric)
+        gave a zoomed view that stood on its fit's middle a shift, to keep
+        its place: zoomed back to 1 with that shift, which the reader did
+        not make, it is the fitted view, with none."""
+        view = self.projection()
         zoom = max(ZOOM_MIN, min(ZOOM_MAX, self._zoom * factor))
         if abs(zoom - 1.0) < 1e-6:
             zoom = 1.0  # a fine-step wheel's way back lands on the fitted scale exactly
-        if at is None or zoom == self._zoom:
+        if view is None or zoom == self._zoom:
             return
         anchor = QPointF(self.width() / 2, self.height() / 2) if anchor is None else QPointF(anchor)
-        scale, ox, oy = at
-        mx, my = (anchor.x() - ox) / scale, (anchor.y() - oy) / scale
+        mx, my = view.map_of(anchor.x(), anchor.y())
         self._zoom = zoom
-        scale, ox, oy = self.transform()
+        view = self.projection()
         # Shift the view's centre so the map point is under the anchor again
+        x, y = view.point(mx, my)
+        dx, dy = view.offset(x - anchor.x(), y - anchor.y())
         sx, sy = self._shift
-        self._shift = (sx + (ox + mx * scale - anchor.x()) / scale,
-                       sy + (oy + my * scale - anchor.y()) / scale)
+        self._shift = (sx + dx, sy + dy)
+        kept = self._carried
+        if kept is not None and zoom == 1.0 and math.hypot(self._shift[0] - kept[0],
+                                                          self._shift[1] - kept[1]) < SHIFT_NONE:
+            self._shift, self._carried = (0.0, 0.0), None
         self.update()
         self.view_changed.emit()
 
     def pan_by(self, dx: float, dy: float) -> None:
         """Move the picture by *dx*, *dy* pixels (the view the other way)."""
-        at = self.transform()
-        if at is None or (dx == 0 and dy == 0):
+        view = self.projection()
+        if view is None or (dx == 0 and dy == 0):
             return
-        scale = at[0]
+        dx, dy = view.offset(dx, dy)
         sx, sy = self._shift
-        self._shift = (sx - dx / scale, sy - dy / scale)
+        self._shift = (sx - dx, sy - dy)
         self.update()
         self.view_changed.emit()
 
     def view_box(self):
-        """The box the canvas fits to the widget, the reader's view applied
-        to the scene's box; None without one."""
+        """The box the view from above fits to the widget, the reader's
+        view applied to the scene's box; None without one. (The isometric
+        view fits the scene's bounds with the same zoom and shift:
+        projection.)"""
         scene = self._scene
         if scene is None or scene.box is None:
             return None
@@ -1458,14 +1640,45 @@ class PositionsCanvas(QWidget):
         half_w, half_h = (x1 - x0) / 2 / self._zoom, (y1 - y0) / 2 / self._zoom
         return (cx - half_w, cx + half_w, cy - half_h, cy + half_h)
 
+    def view_bounds(self):
+        """What the isometric view is fitted to (left, right, top, bottom
+        along the tilted screen's axes at a scale of 1): the scene's bounds,
+        or its box's four corners for a scene that has none; None without a
+        box."""
+        scene = self._scene
+        if scene is None or scene.box is None:
+            return None
+        return scene.bounds if scene.bounds is not None else tilt.corner_bounds(scene.box)
+
+    def _fit_middle(self):
+        """The place of the map the fitted view has in the middle of the
+        canvas, to which the reader's shift is added: the middle of the
+        scene's box seen from above, of its bounds in the isometric view;
+        None without a box."""
+        scene = self._scene
+        if scene is None or scene.box is None:
+            return None
+        if self._isometric:
+            return tilt.middle_of(self.view_bounds())
+        x0, x1, y0, y1 = scene.box
+        return (x0 + x1) / 2, (y0 + y1) / 2
+
     def visible_box(self):
         """The part of the map the whole canvas shows, its margins with it
-        (x0, x1, y0, y1); None without a box."""
-        at = self.transform()
-        if at is None:
-            return None
-        scale, ox, oy = at
-        return (-ox / scale, (self.width() - ox) / scale, -oy / scale, (self.height() - oy) / scale)
+        (x0, x1, y0, y1); None without a box. In the isometric view, the
+        bounds of the slanted area it shows (visible_quad), which hold
+        places the canvas does not show."""
+        view = self.projection()
+        return None if view is None else view.map_bounds(self.width(), self.height())
+
+    def visible_quad(self):
+        """The four corners of the part of the map the whole canvas shows:
+        the canvas's top left, top right, bottom right and bottom left, each
+        (x, y) on the map; None without a box. Seen from above they are
+        visible_box's corners; in the isometric view a slanted rectangle,
+        which the small map marks (positions_map)."""
+        view = self.projection()
+        return None if view is None else view.quad(self.width(), self.height())
 
     def scene(self) -> Scene | None:
         return self._scene
@@ -1505,27 +1718,40 @@ class PositionsCanvas(QWidget):
 
     def transform(self):
         """(scale, x origin, y origin) taking the view's box (view_box) to
-        the widget, None when there is no box."""
+        the widget, None when there is no box. Seen from above, a place
+        (x, y) is drawn at origin + scale x (x, y). In the isometric view
+        these are the projection's own three, the ground's scale and where
+        the map's (0, 0) is drawn, and a place goes through projection."""
+        view = self.projection()
+        return None if view is None else (view.scale, view.ox, view.oy)
+
+    def projection(self):
+        """The positions_tilt.Projection of the view, flat or tilted
+        (set_isometric): the one place the map becomes pixels. Seen from
+        above it takes the view's box (view_box) to the widget; in the
+        isometric view, the scene's bounds along the tilted screen's axes
+        (view_bounds) with the reader's zoom and shift. None when there is
+        no box."""
         box = self.view_box()
         if box is None:
             return None
-        x0, x1, y0, y1 = box
-        width, height = max(1e-9, x1 - x0), max(1e-9, y1 - y0)
-        margin = self.margin()
-        room_w = max(1.0, self.width() - 2 * margin)
-        room_h = max(1.0, self.height() - 2 * margin)
-        scale = min(room_w / width, room_h / height)
-        ox = margin + (room_w - width * scale) / 2 - x0 * scale
-        oy = margin + (room_h - height * scale) / 2 - y0 * scale
-        return scale, ox, oy
+        if self._isometric:
+            return tilt.fit_bounds(self.view_bounds(), self.width(), self.height(), self.margin(),
+                                   self._zoom, self._shift)
+        return tilt.fit(box, self.width(), self.height(), self.margin())
+
+    def _turn(self):
+        """What turns a unit's facing into its direction on the canvas (the
+        draw functions' *turn*): None seen from above."""
+        return tilt.turned if self._isometric else None
 
     def placed(self) -> list[Placed]:
         """The drawn units with their centres, in drawing order (the
-        selected last)."""
-        scene, at = self._scene, self.transform()
-        if scene is None or at is None:
+        selected last; in the isometric view, far to near within a kind's
+        own order, which is from the top of the canvas down)."""
+        scene, view = self._scene, self.projection()
+        if scene is None or view is None:
             return []
-        scale, ox, oy = at
         margin = self.margin()
         inner = QRectF(margin, margin, max(1.0, self.width() - 2 * margin),
                        max(1.0, self.height() - 2 * margin))
@@ -1541,7 +1767,7 @@ class PositionsCanvas(QWidget):
         for unit in scene.units:
             if unit.where != DRAWN:
                 continue
-            x, y = ox + unit.state.x * scale, oy + unit.state.y * scale
+            x, y = view.point(unit.state.x, unit.state.y)
             pinned = not inner.contains(QPointF(x, y))
             if pinned:
                 x = min(max(x, inner.left()), inner.right())
@@ -1550,21 +1776,49 @@ class PositionsCanvas(QWidget):
                 y = under.top() - scaled_px(2)
                 pinned = True
             out.append(Placed(unit, QPointF(x, y), pinned, hits.get(unit.mark, max(6.0, r * 0.6))))
-        # The selected unit on top of all. A ticked one (#302) on top of its
-        # own kind only: above every kind, a ticked boss's hexagon covered
-        # the players who stand on it and took their clicks
-        followed = self._followed
-        out.sort(key=lambda p: (p.unit.key == scene.selected, _DRAW_ORDER.get(p.unit.mark, 0),
-                                p.unit.key in followed,
-                                p.unit.mark == MARK_PLAYER and p.unit.look != DEAD))
+        # In the isometric view the marks the canvas's rules (_rank) leave
+        # equal are drawn far to near, and a click finds the nearest first
+        # (positions_tilt)
+        rank, tilted = self._rank, self._isometric
+        out.sort(key=lambda p: (rank(p.unit), p.point.y() if tilted else 0.0))
         return out
+
+    def _rank(self, unit: UnitAt) -> tuple:
+        """Where the canvas's rules put a unit in the drawing order, the
+        later the higher. The selected unit on top of all. A ticked one
+        (#302) on top of its own kind only: above every kind, a ticked
+        boss's hexagon covered the players who stand on it and took their
+        clicks. Then the living players over the dead."""
+        return (unit.key == self._scene.selected, _DRAW_ORDER.get(unit.mark, 0),
+                unit.key in self._followed, unit.mark == MARK_PLAYER and unit.look != DEAD)
+
+    def _named(self, items: list) -> list:
+        """*items* (Placed) in the order their names take their places in:
+        the flat view's drawing order, by the canvas's rules (_rank) and
+        then as the moment lists them. A name takes the first free side of
+        its mark, so the order decides the side. In the isometric view the
+        drawing order is far to near, and by it the names of two bosses
+        side by side changed sides each time one passed the other in depth:
+        at a step of 2 px one name went from 280 to 220 px down the canvas
+        and the other's from 219 to 281."""
+        if not self._isometric or not items:
+            return items
+        listed = {unit.key: k for k, unit in enumerate(self._scene.units)}
+        return sorted(items, key=lambda item: (self._rank(item.unit), listed.get(item.unit.key, 0)))
 
     def layout(self) -> tuple[list, list]:
         """(the units drawn on their own, the piles): numbered players
         other than the selected one and the ticked ones, not pinned,
         closer than PILE_SHARE radii to another, gathered (with the
         players near those) into a badge at their mean place, kept inside
-        the canvas and off the badges before it."""
+        the canvas and off the marks, the notes and the badges before it
+        (_avoid). In the isometric view the badge is first hung under its
+        own players' icons (_under) and then keeps off every player's icon
+        as well, where that is at most BADGE_REACH_PX further than the
+        marks alone send it: the icons stay where they are (icon_boxes),
+        and a badge at its players' place lay on them (positions_tilt has
+        the measures, and what a badge with no reach did). Seen from above
+        a badge is placed as it always was."""
         placed = self.placed()
         if not placed:
             return [], []
@@ -1597,6 +1851,10 @@ class PositionsCanvas(QWidget):
         taken = [self._extent(item, r) for item in singles if item.unit.mark in (MARK_PLAYER, MARK_BOSS)]
         taken += [box for box, _offset, _text in self.note_lines()]
         taken += self.trail_head_boxes() + self._overlay_taken()
+        # In the isometric view every numbered player's icon stands over
+        # their own place, a piled player's too, and no icon moves: the
+        # badge does (_under, _avoid's *soft*)
+        icons = self._icon_squares(placed) if groups and self._isometric else {}
         pad, gap = scaled_px(4), scaled_px(4)
         cell_w, cell_h = 2 * r + gap, 2 * r + scaled_px(8)
         for members in sorted(groups, key=lambda group: group[0].unit.number):
@@ -1605,7 +1863,11 @@ class PositionsCanvas(QWidget):
             per_row = min(len(members), PILE_PER_ROW)
             rows = math.ceil(len(members) / per_row)
             width, height = per_row * cell_w + 2 * pad, rows * cell_h + 2 * pad
-            rect = self._avoid(QRectF(cx - width / 2, cy - height / 2, width, height), taken)
+            rect = QRectF(cx - width / 2, cy - height / 2, width, height)
+            if icons:
+                rect = self._avoid(self._under(rect, members, icons), taken, list(icons.values()))
+            else:
+                rect = self._avoid(rect, taken)
             taken.append(rect)
             cells = tuple(QPointF(rect.left() + pad + (k % per_row) * cell_w + cell_w / 2,
                                   rect.top() + pad + (k // per_row) * cell_h + r + 1)
@@ -1617,31 +1879,89 @@ class PositionsCanvas(QWidget):
         rect.moveLeft(min(max(rect.left(), 2), max(2, self.width() - rect.width() - 2)))
         rect.moveTop(min(max(rect.top(), 2), max(2, self.height() - rect.height() - 2)))
 
-    def _avoid(self, rect: QRectF, taken: list) -> QRectF:
+    def _under(self, rect: QRectF, members, icons: dict) -> QRectF:
+        """A pile's badge *rect*, at its players' mean place, hung under
+        their icons (the isometric view): moved straight down until its top
+        is a pixel under the foot of the lowest of the *members*' icons
+        (*icons*: _icon_squares), where it is not already. An icon stands
+        over its player's place, its foot ICON_GAP_PX past the body, and a
+        badge of one row reaches further up than that from the middle of a
+        pile that is a few pixels deep, a badge of two rows from any: at its
+        own place it lay on the icons of the very players it lists. The
+        players' place is still inside a badge hung this far, which then
+        has no line to it, unless one of them stands more than a body's
+        radius and ICON_GAP_PX less a pixel lower on the screen than their
+        mean place. An icon the top of the canvas has put under its mark is
+        not hung under. positions_tilt has what it gains and costs."""
+        feet = [icons[m.unit.key].bottom() for m in members
+                if m.unit.key in icons and icons[m.unit.key].bottom() <= m.point.y()]
+        rect = QRectF(rect)
+        if feet:
+            rect.moveTop(max(rect.top(), max(feet) + 1))
+        return rect
+
+    def _avoid(self, rect: QRectF, taken: list, soft=()) -> QRectF:
         """*rect* inside the canvas, moved to the nearest of a few spots
         (beside each box it covers) where it covers nothing in *taken*;
-        where none is free, the spot covering least."""
+        where none is free, the spot covering least. *soft*: boxes it keeps
+        off where it can, never at the price of one in *taken*, and never
+        far (the players' icons, for a badge in the isometric view). The
+        spot it would take with no *soft* is worked out first, as it always
+        was. Then, among that spot, the spots beside each *soft* box it
+        covers and the others, those that lie at most BADGE_REACH_PX
+        further from where it started: the one that covers least of *taken*
+        (never more than the first spot, which is one of them), and of
+        those the one with the least way to go and the least of *soft*
+        under it, the whole of one *soft* box weighed as BADGE_ICON_WAY_PX
+        of way and a part of one by its share. So a badge steps off an icon
+        beside it, stays on the corner of one, and does not cross the group
+        to clear an icon (positions_tilt has the measures of both numbers).
+        With no *soft* every figure is as it was, term for term: the areas
+        are still added by sum(), in the order they were. What a spot
+        covers and its way are worked out once and kept for the second
+        choice, and two boxes are intersected once, not twice (positions_tilt
+        has what that saved)."""
         rect = QRectF(rect)
         self._keep_inside(rect)
 
-        def covered(box):
-            return sum(box.intersected(other).width() * box.intersected(other).height()
-                       for other in taken if box.intersects(other))
-        if not covered(rect):
+        def covered(box, others=taken):
+            return sum(part.width() * part.height()
+                       for part in (box.intersected(other) for other in others if box.intersects(other)))
+        first = covered(rect)
+        if not first and not covered(rect, soft):
             return rect
         gap = scaled_px(3)
-        spots = [rect]
-        for other in taken:
-            if not rect.intersects(other):
-                continue
-            for dx, dy in ((0, other.bottom() + gap - rect.top()), (0, other.top() - gap - rect.bottom()),
-                           (other.right() + gap - rect.left(), 0), (other.left() - gap - rect.right(), 0)):
-                spot = rect.translated(dx, dy)
-                self._keep_inside(spot)
-                spots.append(spot)
+
+        def beside(others) -> list:
+            out = []
+            for other in others:
+                if not rect.intersects(other):
+                    continue
+                for dx, dy in ((0, other.bottom() + gap - rect.top()), (0, other.top() - gap - rect.bottom()),
+                               (other.right() + gap - rect.left(), 0), (other.left() - gap - rect.right(), 0)):
+                    spot = rect.translated(dx, dy)
+                    self._keep_inside(spot)
+                    out.append(spot)
+            return out
         centre = rect.center()
-        return min(spots, key=lambda box: (covered(box), math.hypot(box.center().x() - centre.x(),
-                                                                    box.center().y() - centre.y())))
+
+        def weighed(boxes) -> list:
+            # (what it covers of *taken*, its way from where the badge started, the box)
+            return [(covered(box), math.hypot(box.center().x() - centre.x(), box.center().y() - centre.y()), box)
+                    for box in boxes]
+        spots = [(first, 0.0, rect)] + weighed(beside(taken))
+        near = min(spots, key=lambda spot: spot[:2])
+        if not soft:
+            return near[2]
+        reach = near[1] + scaled_px(BADGE_REACH_PX)
+        whole = scaled_px(BADGE_ICON_WAY_PX)
+
+        def shares(box):
+            return sum(part.width() * part.height() / (other.width() * other.height())
+                       for part, other in ((box.intersected(other), other) for other in soft
+                                           if box.intersects(other)))
+        return min((spot for spot in spots + weighed(beside(soft)) if spot[1] <= reach),
+                   key=lambda spot: (spot[0], spot[1] + whole * shares(spot[2])))[2]
 
     def piles(self) -> list:
         return self.layout()[1]
@@ -1690,15 +2010,21 @@ class PositionsCanvas(QWidget):
         if at is None or not units:
             return []
         # Worked out once a moment and view: the layout, the labels and the
-        # paint all ask
+        # paint all ask. The two views show other parts of the map at the
+        # same three numbers
         key = (id(scene), scene, at, self.width(), self.height(), self._trail, id(self._trails),
-               tuple(self._followed))
+               tuple(self._followed), self._isometric)
         if self._strokes[0] == key:
             return self._strokes[1]
         scale, ox, oy = at
         length, _whose, fight_start = self._trail
         t0, taper = trails.span_of(length, scene.t, fight_start)
-        view = QRectF(-ox / scale, -oy / scale, self.width() / scale, self.height() / scale)
+        if self._isometric:
+            # The bounds of the slanted area in view: a chunk more or less
+            x0, x1, y0, y1 = self.visible_box()
+            view = QRectF(x0, y0, x1 - x0, y1 - y0)
+        else:
+            view = QRectF(-ox / scale, -oy / scale, self.width() / scale, self.height() / scale)
         out = []
         for unit in units:
             track = self._keys.get(unit.key)
@@ -1714,13 +2040,12 @@ class PositionsCanvas(QWidget):
         """Boxes round the selected unit's trail's newest TRAIL_HEAD_RADII
         radii of length, in pixels, which the badges and labels keep off
         where the canvas has room."""
-        scene, at = self._scene, self.transform()
-        if scene is None or at is None or scene.selected is None:
+        scene, view = self._scene, self.projection()
+        if scene is None or view is None or scene.selected is None:
             return []
         strokes = [s for unit, s in self.trail_strokes() if unit.key == scene.selected]
         if not strokes:
             return []
-        scale, ox, oy = at
         r = self.radius()
         newest = trails.TAPER_BANDS - 1
         pad = TRAIL_WIDEST_PX * text_scale() + 2
@@ -1730,13 +2055,13 @@ class PositionsCanvas(QWidget):
                 continue
             for k in range(path.elementCount()):
                 element = path.elementAt(k)
-                x, y = ox + element.x * scale, oy + element.y * scale
+                x, y = view.point(element.x, element.y)
                 boxes.append(QRectF(x - pad, y - pad, 2 * pad, 2 * pad))
         # Only the stretch nearest the mark
         unit = next((u for u in scene.units if u.key == scene.selected), None)
         if unit is None or unit.state is None:
             return boxes
-        hx, hy = ox + unit.state.x * scale, oy + unit.state.y * scale
+        hx, hy = view.point(unit.state.x, unit.state.y)
         reach = TRAIL_HEAD_RADII * r
         return [box for box in boxes
                 if math.hypot(box.center().x() - hx, box.center().y() - hy) <= reach]
@@ -1750,11 +2075,15 @@ class PositionsCanvas(QWidget):
         gap's dashes and its oldest, thinnest band stay one line (see
         DOUBLE_LEAST_PX). On a grey map a ticked unit's trail lies on an
         edge of the bare surface (EDGE_PX), the ground its colours were
-        chosen for."""
+        chosen for. They lie on the ground: in the isometric view they are
+        drawn through its tilt, as wide as seen from above (the pens are
+        cosmetic), and before the players' icons, which stand on that
+        ground; seen from above after them, as they always were
+        (paintEvent)."""
         strokes = self.trail_strokes()
         if not strokes:
             return
-        scale, ox, oy = self.transform()
+        view = self.projection()
         margin = self.margin()
         selected = self._scene.selected
         k = text_scale()
@@ -1763,7 +2092,7 @@ class PositionsCanvas(QWidget):
         painter.save()
         painter.setClipRect(QRectF(margin, margin, max(1.0, self.width() - 2 * margin),
                                    max(1.0, self.height() - 2 * margin)))
-        painter.setTransform(QTransform(scale, 0, 0, scale, ox, oy), True)
+        painter.setTransform(QTransform(*view.matrix()), True)
         painter.setBrush(Qt.NoBrush)
 
         def pen_of(colour, width, style=None, edge=0.0):
@@ -1819,7 +2148,8 @@ class PositionsCanvas(QWidget):
         """(the drawn unit a click at *pos* finds, whether by its icon
         alone), as it is drawn: the selected unit (on top of all), a member
         of a pile (at its place in the badge), the topmost unit whose mark
-        holds the point, else the player whose icon does."""
+        holds the point, else the player whose icon does, the last painted
+        first: in the isometric view the nearest, a piled player's too."""
         point = QPointF(pos)
         singles, piles = self.layout()
         selected = self._scene.selected if self._scene is not None else None
@@ -1839,44 +2169,95 @@ class PositionsCanvas(QWidget):
             if hits(item, item.point):
                 return item, False
         # A player's icon is theirs too, where no mark is
-        for item, _face, box in reversed(self.icon_boxes(singles)):
+        for item, _face, box in reversed(self.icon_boxes(singles, piles)):
             if box.contains(point):
                 return item, True
         return None, False
 
-    def icon_boxes(self, singles=None) -> list:
+    def icon_boxes(self, singles=None, piles=None) -> list:
         """(Placed, player_icons.Face, its square) for each numbered player
-        drawn on their own who has an icon to show (see the module)."""
+        drawn on their own who has an icon to show (see the module), in
+        painting order. In the isometric view (positions_tilt) the members
+        of the *piles* have theirs too, and the order is far to near, the
+        selected player's last. Every icon stands over its own player's
+        place, in both views, whatever badge is near: it is the badge that
+        keeps off the icons in the isometric view (layout), and where it
+        cannot, or would go far for it, it is drawn over them
+        (positions_tilt has what moving an icon off a badge did). *singles* and *piles*: layout()'s, worked
+        out where they are None."""
         if singles is None:
-            singles = self.layout()[0]
-        r = self.radius()
-        side, gap = round(ICON_RADII * r * self._icon_size / 100), r + scaled_px(ICON_GAP_PX)
+            singles, piles = self.layout()
+        players = [item for item in singles if item.unit.mark == MARK_PLAYER]
+        if self._isometric:
+            if piles is None:   # what is painted is what a click finds, whoever asks
+                piles = self.layout()[1]
+            selected = self._scene.selected if self._scene is not None else None
+            players += [member for pile in piles for member in pile.members]
+            players.sort(key=lambda item: (item.unit.key == selected, item.point.y()))
         out = []
-        for item in singles:
-            if item.unit.mark != MARK_PLAYER:
-                continue
-            face = player_icons.face(item.unit.name, self._names, side, self.dark(),
-                                     muted=item.unit.look in (DEAD, LOST))
-            if face is None:
-                continue
-            # A mark's margin is less than half a big icon
-            x = max(0.0, min(item.point.x() - side / 2, self.width() - side))
-            y = item.point.y() - gap - side
-            if y < 0:
-                y = item.point.y() + gap
-            # Nor the foot of a low picture: over the mark there, under it
-            y = max(0.0, min(y, self.height() - side))
-            out.append((item, face, QRectF(round(x), round(y), side, side)))
+        look = self._icon_look()
+        for item in players:
+            icon = self._icon_of(item, *look)
+            if icon is not None:
+                out.append((item, *icon))
         return out
 
-    def _paint_icons(self, painter, singles) -> None:
+    def _icon_look(self) -> tuple:
+        """(an icon's side, how far its nearest edge is from its player's
+        place, whether the canvas is dark): what every icon of a picture
+        shares (_icon_of)."""
+        r = self.radius()
+        return round(ICON_RADII * r * self._icon_size / 100), r + scaled_px(ICON_GAP_PX), self.dark()
+
+    def _icon_of(self, item: Placed, side, gap, dark):
+        """(the player_icons.Face, its square) of the icon over a numbered
+        player's place, None for a player with none to show; *side*, *gap*
+        and *dark* are _icon_look's. The square depends on the player's own
+        place, the icons' size and the canvas alone: no other unit, badge
+        or icon moves it."""
+        face = player_icons.face(item.unit.name, self._names, side, dark,
+                                 muted=item.unit.look in (DEAD, LOST))
+        if face is None:
+            return None
+        # A mark's margin is less than half a big icon
+        x = max(0.0, min(item.point.x() - side / 2, self.width() - side))
+        y = item.point.y() - gap - side
+        if y < 0:
+            y = item.point.y() + gap
+        # Nor the foot of a low picture: over the mark there, under it
+        y = max(0.0, min(y, self.height() - side))
+        return face, QRectF(round(x), round(y), side, side)
+
+    def _icon_squares(self, placed) -> dict:
+        """Unit key -> the square of its icon, for each numbered player among
+        *placed* with one to show: what icon_boxes gives for them in the
+        isometric view, alone or in a pile, worked out before the piles'
+        badges are placed, which keep off them."""
+        out = {}
+        look = self._icon_look()
+        for item in placed:
+            if item.unit.mark == MARK_PLAYER:
+                icon = self._icon_of(item, *look)
+                if icon is not None:
+                    out[item.unit.key] = icon[1]
+        return out
+
+    def _paint_icons(self, painter, singles, piles=None) -> None:
+        """The players' icons (icon_boxes). In the isometric view each is
+        painted at ICON_OPACITY, the selected player's in full: the
+        painter's opacity round the picture, which is kept as it is. They
+        are painted over the trails there, and under them seen from above
+        (paintEvent)."""
         ratio = self.devicePixelRatioF()
         kept = max(1, round(ICON_KEPT_PX / ratio))
+        selected = self._scene.selected if self._scene is not None else None
         painter.save()
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
-        for _item, face, box in self.icon_boxes(singles):
+        for item, face, box in self.icon_boxes(singles, piles):
             if face.icon.moves and face.side > kept:   # paused too: it must not change its look
                 face = face._replace(side=kept)
+            if self._isometric:
+                painter.setOpacity(1.0 if item.unit.key == selected else ICON_OPACITY)
             painter.drawImage(box, player_icons.image(
                 face if self._moving else face._replace(moves=False), ratio))
         painter.restore()
@@ -2016,22 +2397,40 @@ class PositionsCanvas(QWidget):
         singles, piles = self.layout()
         if at is not None and self._walls is not None:
             self._paint_walls(painter, colours, at, singles, piles)
-        # The players' icons under everything but the grid and the walls:
-        # they are never what the picture is read by
-        self._paint_icons(painter, singles)
-        # Over the grid, under the notes, the labels, the badges and the marks
-        self._paint_trails(painter, colours)
+        # The addons' markers on the ground and the walls, under all else (#532)
+        self._paint_markers(painter)
+        if self._isometric:
+            # The trails lie on the ground and the icons stand on it: an
+            # icon is painted over the trails, which show faintly through
+            # it (ICON_OPACITY). Painted the other way, every player's trail
+            # of a whole fight left little of an icon to see
+            self._paint_trails(painter, colours)
+            self._paint_icons(painter, singles, piles)
+        else:
+            # The players' icons under everything but the grid and the walls:
+            # they are never what the picture is read by
+            self._paint_icons(painter, singles, piles)
+            # Over the grid, under the notes, the labels, the badges and the marks
+            self._paint_trails(painter, colours)
         # Under the units: a note may be covered, never a unit
         self._paint_notes(painter, colours)
         r = self.radius()
         number = number_font(self.font())
         small = QFont(self.font())
         selected = self._scene.selected
+        tilted = self._isometric
+        # Each moved badge's line and dot under the marks and the badges, and
+        # again on the box of each other badge they cross, under its marks: a
+        # number is never under one (_paint_pile_line, _lines_across)
+        moved = [pile for pile in piles if not pile.rect.contains(pile.centre)] if tilted else []
+        for pile in moved:
+            self._paint_pile_line(painter, colours, pile)
         for item in singles:
             if item.unit.key != selected:
                 self._paint_unit(painter, colours, item, r, number, small, False)
         for pile in piles:
-            self._paint_pile(painter, colours, pile, r, number)
+            self._paint_pile(painter, colours, pile, r, number, not tilted,
+                             self._lines_across(pile, moved) if moved else ())
         # The labels keep off the markers and the badges where they can
         taken = [self._extent(item, r) for item in singles] + [pile.rect for pile in piles]
         taken += [box for box, _offset, _text in self.note_lines()]
@@ -2053,13 +2452,14 @@ class PositionsCanvas(QWidget):
         """The drawn units (Placed) with a name beside them, in painting
         order: the ticked ones other than bosses (#302), then the selected
         unit, a boss too (its mark is painted then, its name by
-        _paint_boss_names)."""
+        _paint_boss_names). The ticked ones in _named's order, the same in
+        both views."""
         if singles is None:
             singles = self.layout()[0] if self._scene is not None else []
         selected = self._scene.selected if self._scene is not None else None
         ticked = [item for item in singles if item.unit.key in self._followed
                   and item.unit.key != selected and item.unit.mark != MARK_BOSS]
-        return ticked + [item for item in singles if item.unit.key == selected]
+        return self._named(ticked) + [item for item in singles if item.unit.key == selected]
 
     def message_layout(self) -> tuple[QRectF, Qt.AlignmentFlag]:
         """(the room, the flags) the message is drawn in: centred, or from
@@ -2085,7 +2485,7 @@ class PositionsCanvas(QWidget):
     def _paint_ground(self, painter, colours, at) -> None:
         """The surface, the grey map on it (positions_shade) and the grid."""
         if self._shade is not None:
-            self._shade.paint(painter, colours, self.dark(), at, self.size())
+            self._shade.paint(painter, colours, self.dark(), at, self.size(), self._isometric)
         else:
             painter.fillRect(self.rect(), colours["base"])
         self._paint_grid(painter, colours, *at)
@@ -2095,6 +2495,9 @@ class PositionsCanvas(QWidget):
             return
         step = next((s for s in GRID_STEPS if s * scale >= scaled_px(56)), GRID_STEPS[-1])
         grid = colours["grid"]
+        if self._isometric:
+            self._paint_tilted_grid(painter, grid, tilt.Projection(scale, ox, oy, True), step)
+            return
         x = math.floor((-ox / scale) / step) * step
         while ox + x * scale <= self.width():
             painter.fillRect(QRectF(ox + x * scale, 0, 1, self.height()), grid)
@@ -2104,14 +2507,60 @@ class PositionsCanvas(QWidget):
             painter.fillRect(QRectF(0, oy + y * scale, self.width(), 1), grid)
             y += step
 
+    def _paint_tilted_grid(self, painter, grid, view, step: float) -> None:
+        """The grid of the isometric view: the same lines of the map, which
+        are slanted there, over the part of it the canvas shows, a pixel
+        wide as seen from above. Not smoothed: a line of this view goes two
+        pixels across to one up, which draws as even steps with no smoothing,
+        and smoothed the lines were most of what the view cost over the flat
+        one at a pixel ratio of 2 (2.6 to 7.2 ms of a repaint at 1407 x
+        1123, against 0.5 to 1.1 ms plain and the flat grid's 0.5 to 2.2)."""
+        x0, x1, y0, y1 = view.map_bounds(self.width(), self.height())
+        lines = []
+        x = math.floor(x0 / step) * step
+        while x <= x1:
+            lines.append(QLineF(QPointF(*view.point(x, y0)), QPointF(*view.point(x, y1))))
+            x += step
+        y = math.floor(y0 / step) * step
+        while y <= y1:
+            lines.append(QLineF(QPointF(*view.point(x0, y)), QPointF(*view.point(x1, y))))
+            y += step
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing, False)
+        painter.setPen(_pen(grid, 1.0))
+        painter.drawLines(lines)
+        painter.restore()
+
     def _paint_walls(self, painter, colours, at, singles, piles) -> None:
         """The walls (positions_walls), then the ground again where the marks
-        keep them off."""
-        self._walls.paint(painter, colours, self.dark(), at, self.size(), self.devicePixelRatioF())
+        keep them off. In the isometric view the walls' own stroke is cut
+        to the canvas less the gaps instead, which leaves the same picture:
+        the ground and the grid's slanted lines painted again under the
+        gaps took 14 to 17 ms there (positions_tilt)."""
+        size, sharp = self.size(), self.devicePixelRatioF()
+        if self._isometric:
+            room = QPainterPath()
+            room.addRect(QRectF(self.rect()))
+            painter.save()
+            painter.setClipPath(room.subtracted(self.wall_gaps(singles, piles)))
+            self._walls.paint(painter, colours, self.dark(), at, size, sharp, True)
+            painter.restore()
+            return
+        self._walls.paint(painter, colours, self.dark(), at, size, sharp)
         painter.save()
         painter.setClipPath(self.wall_gaps(singles, piles))
         self._paint_ground(painter, colours, at)
         painter.restore()
+
+    def _paint_markers(self, painter) -> None:
+        """The addons' markers of the moment's map (positions_markers), on
+        the ground through the view's projection or upright on it. Nothing
+        without them, and nothing of the canvas keeps off them or is moved
+        by them."""
+        view = self.projection() if self._markers is not None else None
+        if view is not None:
+            self._markers.paint(painter, view, self.size(), self.devicePixelRatioF(), self.font(),
+                                self._names)
 
     def wall_gaps(self, singles, piles) -> QPainterPath:
         """Where no wall is drawn: positions_walls.GAP_PX round each mark's
@@ -2127,6 +2576,7 @@ class PositionsCanvas(QWidget):
         path = room_walls.gap_path()
         gap, r = scaled_px(room_walls.GAP_PX), self.radius()
         selected = self._scene.selected
+        turn = self._turn()
         for item in singles:
             unit, x, y = item.unit, item.point.x(), item.point.y()
             state, mine = unit.state, unit.key == selected
@@ -2162,6 +2612,8 @@ class PositionsCanvas(QWidget):
             if nose is not None and whole and not item.pinned:
                 start, length, half = nose
                 fx, fy = facing(state.heading)
+                if turn is not None:   # where draw_nose draws it
+                    fx, fy = turn(fx, fy)
                 middle = start + length / 2
                 room_walls.add_gap(path, x + fx * middle, y + fy * middle,
                                    math.hypot(length / 2, half) + gap)
@@ -2179,14 +2631,15 @@ class PositionsCanvas(QWidget):
         cx, cy = point.x(), point.y()
         health = state.health / state.health_max if state.health_max > 0 else None
         heading = None if item.pinned else state.heading
+        turn = self._turn()
         if unit.mark == MARK_PLAYER:
             shield = state.shield / state.health_max if state.health_max > 0 else 0.0
             draw_player(painter, colours, cx, cy, r, unit.role, unit.number, unit.look, health,
-                        shield, heading, number, selected)
+                        shield, heading, number, selected, turn)
         elif unit.mark == MARK_BOSS:
-            draw_boss(painter, colours, cx, cy, r, unit.look, health, heading, selected)
+            draw_boss(painter, colours, cx, cy, r, unit.look, health, heading, selected, turn)
         elif unit.mark == MARK_ADD:
-            draw_add(painter, colours, cx, cy, r, unit.look, state.heading)
+            draw_add(painter, colours, cx, cy, r, unit.look, state.heading, turn)
         else:
             draw_small(painter, colours, cx, cy, r, unit.mark, number)
         if selected and unit.mark not in (MARK_PLAYER, MARK_BOSS):
@@ -2196,21 +2649,29 @@ class PositionsCanvas(QWidget):
         if item.pinned:
             self._paint_pin(painter, colours, item, r)
 
-    def _paint_pile(self, painter, colours, pile: Pile, r: float, number: QFont) -> None:
+    def _paint_pile(self, painter, colours, pile: Pile, r: float, number: QFont,
+                    line: bool = True, across=()) -> None:
         """A pile's badge: each member's marker and number as the canvas
-        draws them, with a short bar of its health under it, and a dashed
-        line to where they stand when the badge was moved off it."""
+        draws them, with a short bar of its health under it, and (*line*) a
+        dashed line to where they stand when the badge was moved off it. In
+        the isometric view the lines are painted before this, under the
+        marks and every badge (_paint_pile_line), and those that reach into
+        this badge's box (*across*: _lines_across; other piles' lines and
+        dots, and this pile's own dot beside its edge) once more on the
+        box, cut to it, before its marks and bars: the box hid them."""
         painter.setPen(_pen(colours["muted"], 1.0))
         painter.setBrush(colours["base"])
         painter.drawRoundedRect(pile.rect, scaled_px(5), scaled_px(5))
-        if not pile.rect.contains(pile.centre):
-            edge = QPointF(min(max(pile.centre.x(), pile.rect.left()), pile.rect.right()),
-                           min(max(pile.centre.y(), pile.rect.top()), pile.rect.bottom()))
-            painter.setPen(_pen(colours["muted"], 1.0, Qt.DashLine))
-            painter.drawLine(pile.centre, edge)
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(colours["muted"])
-            painter.drawEllipse(pile.centre, BADGE_DOT_PX, BADGE_DOT_PX)
+        if line:
+            self._paint_pile_line(painter, colours, pile)
+        if across:
+            box = QPainterPath()
+            box.addRoundedRect(pile.rect, scaled_px(5), scaled_px(5))
+            painter.save()
+            painter.setClipPath(box)
+            for other in across:
+                self._paint_pile_line(painter, colours, other)
+            painter.restore()
         bar_h = max(2, scaled_px(3))
         for member, cell in zip(pile.members, pile.cells):
             unit = member.unit
@@ -2224,14 +2685,59 @@ class PositionsCanvas(QWidget):
                 painter.fillRect(QRectF(bar.left(), bar.top(), bar.width() * share, bar_h),
                                  health_color(colours, share))
 
+    def _paint_pile_line(self, painter, colours, pile: Pile) -> None:
+        """The dashed line from where a pile's players stand to its badge,
+        and the dot there, for a badge that was moved off that place; nothing
+        for one that holds it. Seen from above it is painted with its badge,
+        over the badges before it, as it always was. In the isometric view
+        every pile's is painted before the marks and the badges (paintEvent):
+        there a badge hangs under its own players' icons, the next pile's
+        place is often under it, and the dot lay on one of its numbers. It
+        is painted over the icons and the trails there, as seen from above,
+        and under every mark. A badge's box would hide the part that
+        crosses it, the dot with it, and the dot of one badge then looked
+        like another's: so that part is painted once more on the box, under
+        the box's own marks and bars (_paint_pile's *across*; positions_tilt
+        has how often)."""
+        if pile.rect.contains(pile.centre):
+            return
+        edge = QPointF(min(max(pile.centre.x(), pile.rect.left()), pile.rect.right()),
+                       min(max(pile.centre.y(), pile.rect.top()), pile.rect.bottom()))
+        painter.setPen(_pen(colours["muted"], 1.0, Qt.DashLine))
+        painter.drawLine(pile.centre, edge)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(colours["muted"])
+        painter.drawEllipse(pile.centre, BADGE_DOT_PX, BADGE_DOT_PX)
+
+    def _lines_across(self, pile: Pile, moved) -> list:
+        """Those of *moved* (the piles whose badge left its players' place,
+        in the isometric view; none seen from above) whose dashed line or
+        dot reaches into the box of *pile*'s badge: what _paint_pile paints
+        once more on that box. Another pile's by the bounds of its line and
+        dot, so one that only passes a corner is among them and paints
+        nothing there; *pile*'s own where its dot reaches in, its players'
+        place a pixel or two outside its badge (its line ends at the box's
+        edge)."""
+        out, reach = [], BADGE_DOT_PX + 1
+        for other in moved:
+            x, y, rect = other.centre.x(), other.centre.y(), other.rect
+            to_x, to_y = x, y
+            if other is not pile:
+                to_x = min(max(x, rect.left()), rect.right())
+                to_y = min(max(y, rect.top()), rect.bottom())
+            if QRectF(QPointF(min(x, to_x) - reach, min(y, to_y) - reach),
+                      QPointF(max(x, to_x) + reach, max(y, to_y) + reach)).intersects(pile.rect):
+                out.append(other)
+        return out
+
     def _paint_pin(self, painter, colours, item: Placed, r: float) -> None:
         """A small arrow beside a unit pinned to the edge, towards where it
-        stands, outside the fitted box."""
-        at = self.transform()
-        if at is None:
+        stands, outside the fitted box: on the canvas, so in the isometric
+        view towards its place as that view draws it."""
+        view = self.projection()
+        if view is None:
             return
-        scale, ox, oy = at
-        true_x, true_y = ox + item.unit.state.x * scale, oy + item.unit.state.y * scale
+        true_x, true_y = view.point(item.unit.state.x, item.unit.state.y)
         dx, dy = true_x - item.point.x(), true_y - item.point.y()
         length = math.hypot(dx, dy)
         if length < 1e-6:
@@ -2252,9 +2758,17 @@ class PositionsCanvas(QWidget):
                sides=("above", "below", "right", "left")) -> QRectF:
         """A label's box beside *around*: the first side where it covers
         nothing in *taken*, kept inside the canvas; else the first side
-        moved off what it covers where it can (_avoid)."""
+        moved off what it covers where it can (_avoid). Seen from above
+        *around* itself is not counted among *taken*, as it never was: a
+        box beside it is clear of it, but one the canvas's edge has pushed
+        back in lies on it, and passes for free. So a boss at the canvas's
+        foot can have its name on its own mark there. In the isometric view
+        *around* is counted, and such a side is passed over: that view's
+        fit puts a boss at an edge more often (positions_tilt has the
+        measures)."""
         gap = scaled_px(3)
-        taken = [other for other in taken if other != around]
+        if not self._isometric:
+            taken = [other for other in taken if other != around]
         boxes = []
         for side in sides:
             if side == "above":
@@ -2273,13 +2787,14 @@ class PositionsCanvas(QWidget):
 
     def _paint_boss_names(self, painter, colours, singles, r: float, taken: list) -> list:
         """Each drawn boss's name beside it, never hidden, a ticked one's
-        with the bar of its colour (#302); the boxes used."""
+        with the bar of its colour (#302); the boxes used. The names take
+        their places in _named's order, the same in both views."""
         bold = QFont(self.font())
         bold.setBold(True)
         metrics = QFontMetricsF(bold)
         painter.setFont(bold)
         used = []
-        for item in singles:
+        for item in self._named(singles):
             if item.unit.mark != MARK_BOSS or not item.unit.name:
                 continue
             text = item.unit.name

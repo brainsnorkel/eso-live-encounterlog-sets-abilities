@@ -322,10 +322,10 @@ class TestFollowView(unittest.TestCase):
         follow = self._follow(tracks)
         self.assertTrue(follow.follows(0))
         self.assertGreater(follow.gains[0], tr.FOLLOW_GAIN)
-        early, late = follow.box_at(0, 10_000), follow.box_at(0, 110_000)
+        early, late = follow.box_at(0, 10_000).box, follow.box_at(0, 110_000).box
         self.assertLess(early[1], late[0])           # the box has moved on with the group
-        middle = follow.box_at(0, 60_500)            # between two seconds' boxes
-        a, b = follow.box_at(0, 60_000), follow.box_at(0, 61_000)
+        middle = follow.box_at(0, 60_500).box        # between two seconds' boxes
+        a, b = follow.box_at(0, 60_000).box, follow.box_at(0, 61_000).box
         for k in range(4):
             self.assertAlmostEqual(middle[k], (a[k] + b[k]) / 2)
 
@@ -344,7 +344,7 @@ class TestFollowView(unittest.TestCase):
         dead = FakeTrack([(k * 1000, 0.95, 0.95, 0, k * 1000, 0, 100) for k in range(121)], key="9")
         unseen = FakeTrack([(0, 0.95, 0.95, 0, 0)], key="8")
         for other in (dead, unseen):
-            box = self._follow(group + [other]).box_at(0, 60_000)
+            box = self._follow(group + [other]).box_at(0, 60_000).box
             self.assertLess(box[3], 0.9, other.unit.key)
 
     def test_the_fit_starts_at_the_pull_not_the_run_in(self):
@@ -354,7 +354,7 @@ class TestFollowView(unittest.TestCase):
         run_in = [(k * 1000, 0.1 + 0.04 * k, 0.1 + 0.04 * k, 0, k * 1000) for k in range(10)]
         fight = [(10_000 + k * 1000, 0.5 + 0.001 * (k % 3), 0.5, 0, 10_000 + k * 1000) for k in range(60)]
         mates = [FakeTrack(walk([(0.5 + 0.002 * p, 0.51)] * 70, every=1000), key=str(p)) for p in range(2, 5)]
-        box = fit_boxes(states_of([FakeTrack(run_in + fight)] + mates, 10_000, 70_000))[0]
+        box = fit_boxes(states_of([FakeTrack(run_in + fight)] + mates, 10_000, 70_000))[0].box
         self.assertGreater(box[0], 0.3)
         self.assertGreater(box[2], 0.3)
 

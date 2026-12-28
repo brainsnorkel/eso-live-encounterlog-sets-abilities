@@ -484,7 +484,8 @@ class TestTheView(ViewTestCase):
                 return frame == 0
 
             def box_at(self, frame, t):
-                return (0.4, 0.5, 0.5, 0.6) if frame == 0 else None
+                from gui.positions_tilt import Fit
+                return Fit((0.4, 0.5, 0.5, 0.6)) if frame == 0 else None
 
             def usual_side(self, frame):
                 return 0.1 if frame == 0 else None
@@ -502,7 +503,7 @@ class TestTheView(ViewTestCase):
         """The leaver stood at (0.3, 0.3) in the lead-in only: the fight's
         box leaves it out, though it is in the range read."""
         from gui.positions_canvas import fit_boxes
-        x0, x1, y0, y1 = fit_boxes(self.states)[0]
+        x0, x1, y0, y1 = fit_boxes(self.states)[0].box
         self.assertFalse(x0 <= 0.3 <= x1 and y0 <= 0.3 <= y1)
 
 

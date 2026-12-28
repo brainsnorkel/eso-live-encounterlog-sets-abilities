@@ -4,9 +4,11 @@ settings, manual archive, and the freshness status bar.
 """
 
 import base64
+import contextlib
 import html
 import os
 import sys
+import threading
 import weakref
 from datetime import datetime
 from pathlib import Path
@@ -158,6 +160,74 @@ class _RereadBridge(QObject):
     event = Signal(object)  # fight_reread.RereadEvent
 
 
+class _MarkersBridge(QObject):
+    """Carries what was read of the raid addons' markers from its thread,
+    'marker-read', to this one (issue #532)."""
+    event = Signal(object)  # gui.positions_window.MarkersRead
+
+
+class _MarkerReads:
+    """Runs the job asked for last on one thread of its own, 'marker-read':
+    the reading of the raid addons' markers for the positions window (issue
+    #532; gui.positions_window.PositionsWindow._ask_markers has what a
+    reading costs and why it is kept off the UI thread). A request replaces
+    one still waiting; the job running is finished and told as any other.
+    The thread holds no Qt object: it tells through *notify*, called on it,
+    as fight_reread.RereadRunner does, and is the one thread that calls
+    addon_markers.read, whose kept files are not made for two."""
+
+    def __init__(self):
+        self._lock = threading.Condition()
+        self._waiting = self._thread = None
+        self._busy = self._closed = False
+
+    def request(self, job, notify) -> None:
+        """Have *job* run and its answer given to *notify*, both on the
+        thread."""
+        with self._lock:
+            if self._closed:
+                raise RuntimeError("the runner is closed")
+            self._waiting = (job, notify)
+            if self._thread is None:
+                self._thread = threading.Thread(target=self._run, name="marker-read",
+                                                daemon=True)
+                self._thread.start()
+            self._lock.notify_all()
+
+    def wait(self, timeout: float | None = None) -> bool:
+        """Until no job runs or waits; False on a timeout."""
+        with self._lock:
+            return self._lock.wait_for(lambda: not (self._waiting or self._busy), timeout)
+
+    def close(self, timeout: float | None = None) -> None:
+        """Drop the job waiting, and end the thread."""
+        with self._lock:
+            self._closed = True
+            self._waiting = None
+            self._lock.notify_all()
+        if self._thread is not None:
+            self._thread.join(timeout)
+
+    def _run(self) -> None:
+        while True:
+            with self._lock:
+                self._lock.wait_for(lambda: self._waiting or self._closed)
+                if self._closed:
+                    return
+                (job, notify), self._waiting = self._waiting, None
+                self._busy = True
+            try:
+                # The thread outlives a job or a receiver that fails (a
+                # window's bridge already deleted raises RuntimeError)
+                with contextlib.suppress(Exception):
+                    notify(job())
+            finally:
+                job = notify = None  # nothing of a reading is kept while it waits
+                with self._lock:
+                    self._busy = False
+                    self._lock.notify_all()
+
+
 def _duration_text(seconds: float) -> str:
     """'about 40 seconds', 'about 9 minutes' for a review's time estimate."""
     if seconds < 90:
@@ -205,6 +275,10 @@ POSITIONS_TICKS_KEY = "positions.ticked"
 POSITIONS_OUTLINE_KEY = "positions.map_outline"
 # And the size of the players' icons on its picture (issue #465)
 POSITIONS_ICON_SIZE_KEY = "positions.icon_size"
+# And its Isometric view: gui.positions_tilt.CONFIG_KEY
+POSITIONS_ISOMETRIC_KEY = "positions.isometric"
+# And its Markers, by the addon (issue #532): gui.positions_markers.CONFIG_KEY
+POSITIONS_MARKERS_KEY = "positions.markers"
 
 
 def _decode_state(text) -> "QByteArray | None":
@@ -355,6 +429,7 @@ class MainWindow(QMainWindow):
         self._build_retention()
         self._build_review()
         self._build_reread()
+        self._build_marker_reads()
         self._build_worker()  # last: the engine thread starts here
         # The once-only hint about building the fight history, shown after
         # 'Monitoring …' (_on_monitoring_started), which would replace it
@@ -1022,6 +1097,78 @@ class MainWindow(QMainWindow):
         if window is not None:
             window.reread_done(event)
 
+    # ---- the raid addons' markers for the positions window (#532) ----
+
+    def _build_marker_reads(self):
+        """The runner and the bridge the raid addons' markers are read by.
+
+        Design: A thread of their own for the addons' markers. The
+        positions window asks for them, and the files are read on
+        'marker-read' (_MarkerReads): not on the UI thread
+        (gui.positions_window.PositionsWindow._ask_markers has what a
+        reading costs), and not on 'fight-reread', since a fight's lines
+        are still being read when its markers are first asked for and a
+        request there cancels the read running. The thread is started at
+        the first asking, so not at all for a reader who shows no markers
+        and never opens the replay's Show. It is the one thread that calls
+        addon_markers.read, which keeps what it read of a file between
+        calls and is not made for two threads at once. As with a fight's
+        lines (_build_reread) the thread holds no Qt object and tells
+        through a QObject that lives here, so nothing of Qt is made or
+        freed off the UI thread."""
+        self._marker_reads = _MarkerReads()
+        self._marker_bridge = _MarkersBridge(self)
+        self._marker_bridge.event.connect(self._on_markers_read)
+        self._marker_reads_closed = False
+
+    def _marker_notify(self):
+        """The runner's notify, called on 'marker-read': an emit on the
+        bridge, held weakly, with the RuntimeError of a bridge whose C++
+        side has gone caught (_reread_notify has why)."""
+        bridge = weakref.ref(self._marker_bridge)
+
+        def notify(read):
+            target = bridge()
+            if target is None:
+                return
+            try:
+                target.event.emit(read)
+            except RuntimeError:
+                pass  # the window is going: no one waits for the markers
+        return notify
+
+    @Slot(object)
+    def _read_positions_markers(self, ask) -> None:
+        """The positions window asks for addons' markers (its
+        markers_wanted, a MarkersAsk). What says where the game's folders
+        are is taken here, on the UI thread: the AddOns folder of the
+        settings, the log known now (never by a search for it, _known_log)
+        and the system's Documents folder, as the players' icons are found
+        (_read_player_icons). The folders are then looked for and the files
+        read on 'marker-read', by the asking's own find()
+        (gui.positions_window.find_markers), whose answer goes back to the
+        window (_on_markers_read)."""
+        if self._marker_reads_closed:
+            return
+        chosen = str(self.config.get("addons.dir") or "")
+        log = self._known_log(search=False)
+        documents = player_icons.documents()
+
+        def job():
+            return ask.find(chosen, log, documents)
+        try:
+            self._marker_reads.request(job, self._marker_notify())
+        except RuntimeError:
+            pass  # closed since: the window is going
+
+    @Slot(object)
+    def _on_markers_read(self, read):
+        """A reading's answer, on this thread: to the positions window,
+        which keeps only the answer to its last asking."""
+        window = self._positions_window
+        if window is not None:
+            window.markers_read(read)
+
     def _set_review_busy(self, busy: bool):
         self.review_cancel_button.setVisible(busy)
         if not busy:
@@ -1226,6 +1373,14 @@ class MainWindow(QMainWindow):
         self._reread.close(REREAD_CLOSE_S)
         try:
             self._reread_bridge.event.disconnect(self._on_reread_event)
+        except (RuntimeError, TypeError):
+            pass
+        # The same for the raid addons' markers being read (#532): a
+        # reading is a few files, 48 ms at the most measured
+        self._marker_reads_closed = True
+        self._marker_reads.close(REREAD_CLOSE_S)
+        try:
+            self._marker_bridge.event.disconnect(self._on_markers_read)
         except (RuntimeError, TypeError):
             pass
         self._save_window_layout()
@@ -2990,6 +3145,14 @@ class MainWindow(QMainWindow):
             window.outline_changed.connect(self._save_positions_outline)
             window.set_icon_size(self.config.get(POSITIONS_ICON_SIZE_KEY))
             window.icon_size_changed.connect(self._save_positions_icon_size)
+            window.set_isometric(bool(self.config.get(POSITIONS_ISOMETRIC_KEY, False)))
+            window.isometric_changed.connect(self._save_positions_isometric)
+            # The raid addons' markers (#532): the ticks kept from the last
+            # run; the window asks for the files, which are read on a
+            # thread of their own (_read_positions_markers)
+            window.markers_wanted.connect(self._read_positions_markers)
+            window.set_markers(self.config.get(POSITIONS_MARKERS_KEY))
+            window.markers_changed.connect(self._save_positions_markers)
             window.show_in_list_requested.connect(self._show_in_list)
             window.player_requested.connect(self._open_positions_player)
             window.fight_step_requested.connect(self._step_positions_fight)
@@ -3018,6 +3181,19 @@ class MainWindow(QMainWindow):
         """The players' icons' size on its picture, saved at its click
         (#465)."""
         self.config.set(POSITIONS_ICON_SIZE_KEY, int(size))
+        self.config.save()
+
+    def _save_positions_isometric(self, on: bool) -> None:
+        """The positions window's Isometric view, saved at its click."""
+        self.config.set(POSITIONS_ISOMETRIC_KEY, bool(on))
+        self.config.save()
+
+    def _save_positions_markers(self, shown) -> None:
+        """The positions window's Markers, {addon: ticked}, saved at its
+        click (#532): an addon greyed out for the fight shown keeps its
+        tick here too."""
+        self.config.set(POSITIONS_MARKERS_KEY,
+                        {str(source): bool(on) for source, on in dict(shown).items()})
         self.config.save()
 
     def _positions_read_wanted(self, entry) -> bool:
@@ -3858,6 +4034,9 @@ class MainWindow(QMainWindow):
             if self._positions_window is not None:
                 self._positions_window.set_colorblind(
                     bool(self.config.get("display.colorblind_graph", False)))
+                # And its markers are read again (#532): the AddOns folder
+                # may be another now
+                self._positions_window.reread_markers()
             if self.config.get(text_size.CONFIG_KEY) != text_size.percent():
                 self.set_text_size(self.config.get(text_size.CONFIG_KEY))
             if engine_settings(self.config) != engine_before:

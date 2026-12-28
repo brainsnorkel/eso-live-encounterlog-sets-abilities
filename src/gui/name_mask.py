@@ -250,6 +250,19 @@ class NameMask:
             hidden |= mask._hidden
         return cls(True, keep, hidden - keep)
 
+    @property
+    def hidden(self) -> frozenset:
+        """The names the mask hides by name: the other players' handles
+        and character names it was made with, as the log writes them; none
+        while the mask is off, when it hides nothing. For a caller that
+        looks through a text in a way of its own, which hides() and
+        text_in() cannot do for it: a marker's label is looked through
+        whatever its capitals and for a handle without its @
+        (gui.positions_markers.names_a_player). It is not all the mask
+        hides: a handle that is not kept is hidden by its @ alone (hides),
+        and no list holds those."""
+        return self._hidden if self.active else frozenset()
+
     def hides(self, name) -> bool:
         """Whether *name* is another player's, or names another player's
         companion, and the mask is on."""

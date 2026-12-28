@@ -120,15 +120,30 @@ def guarded_logs(read_in, archive_in):
 
 
 @pytest.fixture(scope="session", autouse=True)
-def _no_real_addons():
+def _no_real_addons(tmp_path_factory):
     """No test finds the addons of the game installed on this machine: the
     Documents folder the players' icons are looked for under is none (issue
     #384). A test of the icons names a folder of its own. With the real one,
-    a page in a test would show icons on one machine and none on another."""
+    a page in a test would show icons on one machine and none on another.
+
+    Nor the markers the raid addons saved: the AddOns folder they are read
+    beside (addon_markers.addons_folder) is found only under the tests'
+    temporary folders, whatever folder, log or Documents a test names."""
     player_icons = _importable("gui.player_icons")
+    addon_markers = _importable("addon_markers")
     with pytest.MonkeyPatch.context() as patch:
         if player_icons is not None:
             patch.setattr(player_icons, "documents", lambda: "")
+        if addon_markers is not None:
+            find = addon_markers.addons_folder
+
+            def guarded_folder(*args, **kwargs):
+                found = find(*args, **kwargs)
+                inside = found is not None and _under(found, temporary_folders(tmp_path_factory))
+                return found if inside else None
+
+            guarded_folder.__wrapped__ = find
+            patch.setattr(addon_markers, "addons_folder", guarded_folder)
         yield
 
 

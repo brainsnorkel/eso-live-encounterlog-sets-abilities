@@ -129,11 +129,16 @@ DEFAULTS = {
     # follows, each in the order ticked, saved at every tick. Whether its
     # Show menu's Map is on (gui.positions_map, issue #417). And the size of
     # the players' icons on its picture, a percentage, one of
-    # gui.positions_canvas.ICON_SIZES (issue #465)
+    # gui.positions_canvas.ICON_SIZES (issue #465). And whether its Show
+    # menu's Isometric view is on (gui.positions_tilt). And which raid
+    # addons' markers its Show menu's Markers draws, by the addon
+    # (addon_markers.SOURCES), all off in a new install (issue #532)
     "positions": {
         "ticked": {"players": [], "enemies": []},
         "map_outline": True,
         "icon_size": 100,
+        "isometric": False,
+        "markers": {"elms": False, "m0r": False, "breadcrumbs": False, "crutch": False},
     },
 }
 

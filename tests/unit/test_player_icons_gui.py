@@ -814,6 +814,36 @@ class TestSettings(Icons, unittest.TestCase):
         self._dialog()
         self.assertEqual(icons.state(), state)
 
+    def test_the_folder_s_help_names_the_markers_and_both_folders_read(self):
+        """The AddOns folder is where the raid addons' markers are found as
+        well (issue #532), by the same field (addon_markers.places), and
+        they are saved in the folder beside it. The help under the field
+        says both, by the window's own title and the folder's own name, to
+        the eye and, as the field's and the box's description, to a screen
+        reader."""
+        from PySide6.QtWidgets import QLabel
+
+        import addon_markers
+        from gui import positions_window, settings_dialog
+        text = settings_dialog.PLAYER_ICONS_HELP
+        self.assertIn("The AddOns folder is where the app looks for the addon, and for the raid "
+                      f"addons whose markers the {positions_window.TITLE} draws.", text)
+        self.assertTrue(text.endswith(f"The app only reads that folder and the {addon_markers.SAVED} "
+                                      "folder beside it."))
+        self.assertNotIn("only reads this folder", text)   # which named one folder of the two
+        # What is said of the icons alone was moved in front of the folder's
+        # part, whole: who sees whose icon under Hide names, and high contrast
+        self.assertIn(" While names are hidden, only your own icon shows. Off while the system is set to "
+                      "high contrast. The AddOns folder is where", text)
+        # One window, one name: its title, where the icons are listed too
+        self.assertTrue(text.startswith("Beside players' names in the fight table, the Instance tab, the player "
+                                        f"window and the {positions_window.TITLE}. "))
+        self.assertNotIn("positions window", text)
+        dialog = self._dialog()
+        self.assertEqual([label.text() for label in dialog.findChildren(QLabel)].count(text), 1)
+        for control in (dialog.addons_dir.edit, dialog.player_icons):
+            self.assertIn(text, control.accessibleDescription())
+
 
 class TestAbout(unittest.TestCase):
 

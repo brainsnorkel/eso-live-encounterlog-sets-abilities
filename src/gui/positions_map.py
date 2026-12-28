@@ -34,6 +34,20 @@ With seven units ticked, the seventh's trail and name there have a violet near
 it (CIEDE2000 6.4 in the light theme, 11.2 in the dark). Those are lines on the
 canvas, and this is a filled rectangle on another picture.
 
+The small map itself is always seen from above, north up. In the canvas's
+isometric view (positions_tilt) the part of the map the canvas shows is a
+rectangle turned half a right angle, and that slanted shape is the mark
+(set_view's quad, shape): the upright rectangle round it holds places the
+canvas does not show, half its area at the least. It keeps
+the rectangle's rules: spread from its middle to MARK_LEAST_PX, and cut at the
+picture's edge. Where the reader drags past the edge and the cut leaves less
+than MARK_LEAST_PX either way, the mark is a square of MARK_LEAST_PX that
+stays at the edge, at the point nearest to the slanted area. The upright
+rectangle of the area's bounds was drawn there first, and marked much more
+than the canvas showed: 959 px2 on a small map of 200 px where 84 px2 were in
+view, one drag after the slanted shape had marked 157, and 584 px2 with
+nothing in view.
+
 Where it goes (TableSide). Under the table, not in a corner of the canvas:
 on 8 of the study's 38 fights no corner stayed free of marks. Since the
 panel of the selected player's hits came under the table (#446), the
@@ -71,6 +85,7 @@ log, and that the rectangle marks the fight. It takes no focus and no click.
 
 from __future__ import annotations
 
+import math
 from typing import NamedTuple
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt
@@ -159,6 +174,47 @@ def _kept(low: float, high: float, start: float, end: float) -> tuple[float, flo
     return low, high
 
 
+def _cut(points: list, left: float, top: float, right: float, bottom: float) -> list:
+    """A convex shape's corners (x, y), in order, cut to a rectangle: one
+    side of it after the other (Sutherland and Hodgman's way)."""
+    for axis, limit, keeps_less in ((0, left, False), (0, right, True),
+                                    (1, top, False), (1, bottom, True)):
+        def inside(point, axis=axis, limit=limit, keeps_less=keeps_less):
+            return point[axis] <= limit if keeps_less else point[axis] >= limit
+        out = []
+        for a, b in zip(points, points[1:] + points[:1]):
+            if inside(a) != inside(b):
+                share = (limit - a[axis]) / (b[axis] - a[axis])
+                crossing = (a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share)
+                out += [a, crossing] if inside(a) else [crossing]
+            elif inside(a):
+                out.append(a)
+        points = out
+        if not points:
+            break
+    return points
+
+
+def _nearest(points: list, left: float, top: float, right: float, bottom: float) -> tuple[float, float]:
+    """The point of a rectangle nearest to a convex shape (its corners, in
+    order) that lies outside it: the nearest of the shape's corners brought
+    into the rectangle, or the rectangle's corner nearest to a side of the
+    shape."""
+    best = (math.inf, (left, top))
+    for x, y in points:
+        at = (min(max(x, left), right), min(max(y, top), bottom))
+        best = min(best, (math.hypot(at[0] - x, at[1] - y), at))
+    for corner in ((left, top), (right, top), (right, bottom), (left, bottom)):
+        for (ax, ay), (bx, by) in zip(points, points[1:] + points[:1]):
+            dx, dy = bx - ax, by - ay
+            long = dx * dx + dy * dy
+            share = ((corner[0] - ax) * dx + (corner[1] - ay) * dy) / long if long > 0 else 0.0
+            share = min(max(share, 0.0), 1.0)
+            best = min(best, (math.hypot(corner[0] - ax - dx * share, corner[1] - ay - dy * share),
+                              corner))
+    return best[1]
+
+
 class SmallMap(QWidget):
     """The small map (see the module): a Place and the part of it the
     canvas shows."""
@@ -167,8 +223,10 @@ class SmallMap(QWidget):
         super().__init__(parent)
         self._place: Place | None = None
         self._view = None                # (x0, x1, y0, y1) of the map the canvas shows
+        self._quad = None                # its four corners, where the canvas's view is tilted
         self._lines = (None, None)       # (what it was drawn for, the image)
         self._drawn = None               # the rectangle last asked to be painted
+        self._drawn_shape = None         # and the slanted shape, as its corners
         self.setFocusPolicy(Qt.NoFocus)
         self.setAttribute(Qt.WA_OpaquePaintEvent)
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
@@ -188,18 +246,29 @@ class SmallMap(QWidget):
             self._place = place
             self.update()
 
-    def set_view(self, view) -> None:
+    def set_view(self, view, quad=None) -> None:
         """The part of the map the canvas shows, None for none; painted
-        again only when the rectangle moves with it."""
+        again only when the rectangle moves with it. *quad*: where the
+        canvas's view is tilted (the isometric view), the four corners of
+        what it shows (PositionsCanvas.visible_quad), of which *view* is the
+        bounds: the mark is then that slanted shape (shape). None seen from
+        above."""
         self._view = view
+        self._quad = quad if view is not None else None
         mark, drawn = self.mark(), self._drawn
+        shape, slanted = self._corners(), self._drawn_shape
         if mark is None or drawn is None:
             moved = mark is not drawn
         else:
             moved = any(abs(a - b) >= MOVED_PX
                         for a, b in zip(mark.getCoords(), drawn.getCoords()))
+        if shape is None or slanted is None or len(shape) != len(slanted):
+            moved = moved or shape is not slanted
+        else:
+            moved = moved or any(abs(a - b) >= MOVED_PX for one, two in zip(shape, slanted)
+                                 for a, b in zip(one, two))
         if moved:
-            self._drawn = mark
+            self._drawn, self._drawn_shape = mark, shape
             self.update()
 
     def transform(self):
@@ -223,6 +292,46 @@ class SmallMap(QWidget):
         left, right = _kept(ox + x0 * scale, ox + x1 * scale, edge, self.width() - edge)
         top, bottom = _kept(oy + y0 * scale, oy + y1 * scale, edge, self.height() - edge)
         return QRectF(QPointF(left, top), QPointF(right, bottom))
+
+    def shape(self) -> QPolygonF | None:
+        """The mark of a tilted view as drawn (see the module): the slanted
+        area of the map the canvas shows. None for a view seen from above,
+        whose mark is the rectangle (mark)."""
+        corners = self._corners()
+        return None if corners is None else QPolygonF([QPointF(x, y) for x, y in corners])
+
+    def _corners(self) -> list | None:
+        """shape's corners, each (x, y): the view's four on the small map,
+        spread from their middle until the shape is MARK_LEAST_PX wide and
+        high, then cut at the picture's edge. Where that leaves less than
+        MARK_LEAST_PX either way (the reader dragged past the edge), a
+        square of MARK_LEAST_PX round what it leaves, or, where it leaves
+        nothing, at the picture's point nearest to the shape: the mark stays
+        at the edge, towards where the canvas looks (see the module)."""
+        at = self.transform()
+        if at is None or self._view is None or self._quad is None:
+            return None
+        scale, ox, oy = at
+        points = [(ox + x * scale, oy + y * scale) for x, y in self._quad]
+        xs, ys = [x for x, _y in points], [y for _x, y in points]
+        wide, high = max(xs) - min(xs), max(ys) - min(ys)
+        if 0 < min(wide, high) < MARK_LEAST_PX:
+            grow, cx, cy = MARK_LEAST_PX / min(wide, high), sum(xs) / 4, sum(ys) / 4
+            points = [(cx + (x - cx) * grow, cy + (y - cy) * grow) for x, y in points]
+        edge = MARK_PX / 2
+        room = (edge, edge, self.width() - edge, self.height() - edge)
+        cut = _cut(points, *room)
+        if cut:
+            xs, ys = [x for x, _y in cut], [y for _x, y in cut]
+            if min(max(xs) - min(xs), max(ys) - min(ys)) >= MARK_LEAST_PX - 1e-6:
+                return cut
+            cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+        else:
+            cx, cy = _nearest(points, *room)
+        left = min(max(cx - MARK_LEAST_PX / 2, room[0]), max(room[0], room[2] - MARK_LEAST_PX))
+        top = min(max(cy - MARK_LEAST_PX / 2, room[1]), max(room[1], room[3] - MARK_LEAST_PX))
+        right, bottom = min(left + MARK_LEAST_PX, room[2]), min(top + MARK_LEAST_PX, room[3])
+        return [(left, top), (right, top), (right, bottom), (left, bottom)]
 
     def _outline(self, colours) -> QImage:
         """The walls on the surface, drawn once (see the module)."""
@@ -260,6 +369,7 @@ class SmallMap(QWidget):
             return
         painter.drawImage(0, 0, self._outline(colours))
         mark = self._drawn = self.mark()
+        shape = self._drawn_shape = self._corners()
         if mark is None:
             return
         colour = QColor(MARK_COLORS[dark])
@@ -270,7 +380,10 @@ class SmallMap(QWidget):
         painter.setRenderHint(QPainter.Antialiasing)
         painter.setPen(pen)
         painter.setBrush(fill)
-        painter.drawRect(mark)
+        if shape is None:
+            painter.drawRect(mark)
+        else:
+            painter.drawPolygon(QPolygonF([QPointF(x, y) for x, y in shape]))
 
 
 class TableSide(QWidget):

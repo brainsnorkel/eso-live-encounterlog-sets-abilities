@@ -447,7 +447,8 @@ class TestInTheWindow(WallsTestCase):
                 return True
 
             def box_at(self, frame, t):
-                return AWAY
+                from gui.positions_tilt import Fit
+                return Fit(AWAY)
 
             def usual_side(self, frame):
                 return 0.2
