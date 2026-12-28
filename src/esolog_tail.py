@@ -16,7 +16,7 @@ import io
 import json
 import re
 from pathlib import Path
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from typing import Dict, List, Optional, Tuple, Set
 from gear_set_database import gear_set_db
 from fight_history import FightHistory, FightHistoryEntry  # noqa: F401  FightHistory: the tests import it from here
@@ -1290,7 +1290,8 @@ class CombatEncounter:
         damage lands in that second, so it is counted for nobody, as a hit
         on a neutral unit is. It still tells the cast index that its cast
         struck a second unit (damage_kinds), so a hit on an enemy by the
-        same cast stays area.
+        same cast stays area, across a fight's line too
+        (ESOLogAnalyzer._keep_own_unit_cast).
 
         As one of a fight's enemies a Glyphic had also been one of the
         pack that the effects' uptime and the penetration are measured on
@@ -1303,6 +1304,15 @@ class CombatEncounter:
         one fight the group's last hits were on a Glyphic, 3.5 s after
         its last on an enemy: the time its dps is over (dps_time_s) is
         that much shorter, and its dps 0.65% higher for it.
+
+        The owner is any player the log added, on whichever side: an
+        opponent's pet in a duel, Cyrodiil or a battleground is left out
+        as a group member's is, where it was an enemy until now. Nothing
+        measures that case. The app counts no hit on a hostile player
+        either, a combat with players alone met no enemy and is listed
+        only if a player dies in it, and of the 13,973 player units those
+        logs add every one is PLAYER_ALLY: none is HOSTILE, and none
+        turns HOSTILE.
 
         The pets were one log's: 12 Cold-Flame Atronachs that turned
         HOSTILE and died in the same millisecond, each then one of its
@@ -1523,6 +1533,11 @@ class ESOLogAnalyzer(ListenerMixin):
         # enemies of the last fight that took hits (waiting_hits, issue
         # #162): told of each fight boundary, as the opener is
         self.waiting_hits = WaitingHits()
+        # The casts that struck a player's own hostile unit outside a
+        # fight, of the last OPENER_WINDOW_MS, for the kinds index at the
+        # next fight's line (_keep_own_unit_cast): (time, source, cast,
+        # ability, target)
+        self._own_unit_casts: deque = deque()
         # When a line last passed between the group and an enemy, and the
         # combat that ended without one, with its start: not listed unless
         # a player dies as it ends (see _note_enemy_met)
@@ -2338,6 +2353,7 @@ class ESOLogAnalyzer(ListenerMixin):
             self._enemy_last_hit.clear()
             self._engaged_at_end = {}
             self.waiting_hits.reset()
+            self._own_unit_casts.clear()
             self.death_recap_recorder.reset()
             self.cast_index.reset()
             self.effect_casters.reset()
@@ -2516,6 +2532,7 @@ class ESOLogAnalyzer(ListenerMixin):
         # at END_COMBAT unless it is a blip (see BLIP_MS)
         if opened:
             self._open_hits_before_line(taken)
+            self._note_own_unit_casts(entry.timestamp)
 
 
     def _continues_last_fight(self, timestamp_ms: int) -> bool:
@@ -2678,6 +2695,33 @@ class ESOLogAnalyzer(ListenerMixin):
         enc.hits_before_line = pending
         if pending:
             enc.met_enemy = True
+
+    def _keep_own_unit_cast(self, entry: ESOLogEntry, source_id: str, target_id: str) -> None:
+        """A cast's hit on a player's own hostile unit
+        (CombatEncounter.group_enemy) outside a fight is kept for the next
+        fight's line, as a hit on an enemy waits for it (waiting_hits). The
+        line empties the kinds index and _note_own_unit_casts puts the cast
+        back, so the same cast's hit on an enemy after the line is still
+        area. In a fight the index has the hit already, and the next line
+        forgets it, as it does the cast of a hit that the fight counted."""
+        enc = self.current_encounter
+        if not enc.finalized and enc.located is not None:
+            return
+        kept = self._own_unit_casts
+        kept.append((entry.timestamp, source_id, entry.fields[5], entry.fields[6], target_id))
+        horizon = entry.timestamp - fight_opener.OPENER_WINDOW_MS
+        while kept[0][0] < horizon:
+            kept.popleft()
+
+    def _note_own_unit_casts(self, start_ms: int) -> None:
+        """At the line of the fight that begins at *start_ms*, after the
+        kinds index was emptied: the casts that struck a player's own
+        hostile unit in the last OPENER_WINDOW_MS, the moments a line takes
+        its waiting hits from, go back into it (_keep_own_unit_cast)."""
+        horizon = start_ms - fight_opener.OPENER_WINDOW_MS
+        for at, source_id, cast_id, ability_id, target_id in self._own_unit_casts:
+            if at >= horizon:
+                self.cast_index.note_hit(source_id, cast_id, ability_id, target_id)
 
     def _settle_hits_before_line(self, enc: CombatEncounter) -> None:
         """A listed fight of BLIP_MS or more, at its END_COMBAT or when a
@@ -3113,6 +3157,7 @@ class ESOLogAnalyzer(ListenerMixin):
         self._enemy_last_hit.clear()
         self._engaged_at_end = {}
         self.waiting_hits.reset()
+        self._own_unit_casts.clear()
         self._enemy_met_at = None
         self._held_fight = None
         self._listed_fight_entry = None
@@ -3761,6 +3806,9 @@ class ESOLogAnalyzer(ListenerMixin):
                                     if self.current_encounter.group_enemy(target_unit_id) is not None:
                                         self._count_enemy_hit(entry, combat_event_type, hit_value,
                                                               source_unit_id, target_unit_id, enemy)
+                                    elif combat_event_type in CAST_RESULTS:
+                                        self._keep_own_unit_cast(entry, source_unit_id,
+                                                                 target_unit_id)
                 except (ValueError, IndexError):
                     pass  # Skip invalid damage values
 

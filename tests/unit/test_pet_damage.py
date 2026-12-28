@@ -183,6 +183,15 @@ GLYPHIC_HITS = [
 ]
 
 
+# The same, before the fight's line: player 2's cast strikes the Glyphic half
+# a second before BEGIN_COMBAT
+GLYPHIC_BEFORE_THE_LINE = [
+    _unit_added(8000, 95, 'Resonating Glyphic', 1),
+    _unit_changed(8058, 95, 'Resonating Glyphic', 1, reaction='HOSTILE'),
+    _event(9500, 'DAMAGE', 60000, _player(2), _unit(95, 90000, 150000)),
+]
+
+
 class TestAPlayersOwnHostileUnitIsNoEnemy(unittest.TestCase):
     """A unit a player owned is never an enemy of the group, hostile or not
     (CombatEncounter.group_enemy)."""
@@ -216,6 +225,33 @@ class TestAPlayersOwnHostileUnitIsNoEnemy(unittest.TestCase):
         _, fight = self._fight()
         kinds = next(p['damage']['kinds'] for p in fight.players if p['unit_id'] == '2')
         self.assertEqual((kinds['area'], kinds['single']), (300000, 0))
+
+    def test_a_cast_that_strikes_it_before_the_line_is_still_an_area_cast(self):
+        # The fight's line empties the cast index, and the hits that waited
+        # for the line put their casts back (waiting_hits). A hit on the
+        # Glyphic does not wait, as it counts for nobody, yet its cast is put
+        # back too: the same cast's hit on the boss, after the line, is area
+        analyzer = _run(GLYPHIC_BEFORE_THE_LINE + FIGHT_START + [PLAYER_HIT] + FIGHT_END)
+        fight = analyzer.fight_history.fights[0]
+        kinds = next(p['damage']['kinds'] for p in fight.players if p['unit_id'] == '2')
+        self.assertEqual((kinds['area'], kinds['single']), (300000, 0))
+        self.assertEqual(fight.group_dps, 300000.0)  # and still nobody's damage
+
+    def test_its_cast_from_longer_ago_than_a_line_takes_hits_from_is_forgotten(self):
+        # The Glyphic is hit 16.5 s before the line: a line takes the hits
+        # of its last ten seconds, and puts back no older cast
+        analyzer = _run([
+            _unit_added(3000, 95, 'Resonating Glyphic', 1),
+            _unit_changed(3058, 95, 'Resonating Glyphic', 1, reaction='HOSTILE'),
+            _event(3500, 'DAMAGE', 60000, _player(2), _unit(95, 90000, 150000)),
+            '20000,BEGIN_COMBAT',
+            *[f'20001,PLAYER_INFO,{unit},[45549],[1],[],[12345],[12345]' for unit in (1, 2, 3)],
+            _hit(21000, _player(2), 300000, 700000),
+            '40000,END_COMBAT',
+        ])
+        fight = analyzer.fight_history.fights[0]
+        kinds = next(p['damage']['kinds'] for p in fight.players if p['unit_id'] == '2')
+        self.assertEqual((kinds['area'], kinds['single']), (0, 300000))
 
     def test_a_hit_on_it_does_not_carry_the_fight_on(self):
         # The boss is dead and the Glyphic still stands when combat ends.
