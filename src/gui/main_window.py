@@ -87,7 +87,7 @@ from gui.timeline_strip import TimelineStrip, fight_ms, given_by_caster, players
 from gui.update_poller import UpdatePoller
 from gui.update_popup import UpdateNotesPopup
 from log_open import is_zip, log_members, log_size
-from pen_crit import armour_row
+from pen_crit import armour_row, crit_row
 from pull_outcome import runs
 import recent_activity
 from recycle_bin import TRASH_NAME
@@ -1943,7 +1943,8 @@ class MainWindow(QMainWindow):
                              and bool(fights) and entry is fights[-1])
         # The Settings' assumed Champion Point rows and cap, read at render
         # time (pen_crit): the row tokens, their hover text and the strip's
-        # Armour row follow them
+        # Armour row follow them, and the share of the damage at the cap in
+        # its Crit damage row's summary
         pen_crit_options = self.config.get("pen_crit") or {}
         # The Hide names mask for this fight: the identity unless the
         # switch is on (gui.name_mask)
@@ -1956,7 +1957,8 @@ class MainWindow(QMainWindow):
             given=given_by_caster(entry.players),
             window=getattr(entry, 'boss_hit_window', None),
             # Whom a group buff is measured against before it is hatched
-            players=players_in_fight(getattr(entry, 'player_names', None)))
+            players=players_in_fight(getattr(entry, 'player_names', None)),
+            crit=crit_row(getattr(entry, 'pen_crit', None), entry.players, pen_crit_options))
         # Ability icons replace names in the detail view; the hover text, the
         # ESO-Hub link and the searchable name of each icon come from the
         # same per-slot data. Death-recap buttons and the build link on each
