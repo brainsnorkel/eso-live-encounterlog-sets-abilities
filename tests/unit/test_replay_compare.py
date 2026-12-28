@@ -22,6 +22,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 import pytest
+from tree_copy import copied_tree
 
 from fight_history import FightHistoryEntry
 
@@ -44,26 +45,16 @@ def _load():
 rc = _load()
 
 
-def _copied(source: Path, target: Path) -> Path:
-    """A copy of a tree's src/ and data/ without the 2,400 pictures, which
-    no replay opens: to copy them, and to hash them for each key of the
-    tree, was most of the time of the test that needs a copy (issue #519)."""
-    for part in ('src', 'data'):
-        shutil.copytree(source / part, target / part,
-                        ignore=shutil.ignore_patterns('__pycache__', '*.png', '*.jpg', '*.webp'))
-    return target
-
-
 @pytest.fixture(scope='module')
 def plain_tree(tmp_path_factory) -> Path:
     """The repository's own src/ and data/."""
-    return _copied(REPO_ROOT, tmp_path_factory.mktemp('plain-tree'))
+    return copied_tree(REPO_ROOT, tmp_path_factory.mktemp('plain-tree'))
 
 
 @pytest.fixture(scope='module')
 def changed_tree(plain_tree, tmp_path_factory) -> Path:
     """The same tree with one rule changed."""
-    tree = _copied(plain_tree, tmp_path_factory.mktemp('changed-tree'))
+    tree = copied_tree(plain_tree, tmp_path_factory.mktemp('changed-tree'))
     engine = tree / 'src' / 'esolog_tail.py'
     text = engine.read_text(encoding='utf-8')
     assert text.count(RULE) == 1

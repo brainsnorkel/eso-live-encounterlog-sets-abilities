@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from tree_copy import copied_tree
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 GOLDEN = REPO_ROOT / 'tests' / 'fixtures' / 'golden_fight.log'
@@ -32,16 +33,6 @@ def _load(name):
 rc = sys.modules.get('replay_compare') or _load('replay_compare')
 pick = _load('replay_pick')
 faults = _load('replay_faults')
-
-
-def _copied(source: Path, target: Path) -> Path:
-    """A copy of a tree's src/ and data/ without the 2,400 pictures, which
-    no replay opens: to copy them, and to hash them for each key of the
-    tree, was most of the time of the test that needs a copy (issue #519)."""
-    for part in ("src", "data"):
-        shutil.copytree(source / part, target / part,
-                        ignore=shutil.ignore_patterns("__pycache__", "*.png", "*.jpg", "*.webp"))
-    return target
 
 
 def _mask(*bits):
@@ -529,9 +520,7 @@ def test_a_pick_written_keeps_the_rows_added_by_hand(tmp_path, capsys):
 
 def test_a_tree_edited_before_its_copy_is_made_stops_the_faults(tmp_path, monkeypatch, capsys):
     pytest.importorskip("coverage")
-    tree = tmp_path / "tree"
-    shutil.copytree(REPO_ROOT / "src", tree / "src", ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copytree(REPO_ROOT / "data", tree / "data")
+    tree = copied_tree(REPO_ROOT, tmp_path / "tree")
     logs = tmp_path / "logs"
     logs.mkdir()
     shutil.copy2(GOLDEN, logs / "a.log")
@@ -557,8 +546,8 @@ def test_a_tree_edited_before_its_copy_is_made_stops_the_faults(tmp_path, monkey
 
 
 def test_a_fault_is_tried_and_its_replays_are_not_kept(tmp_path):
-    whole = _copied(REPO_ROOT, tmp_path / "whole")
-    tree = _copied(whole, tmp_path / "fault")
+    whole = copied_tree(REPO_ROOT, tmp_path / "whole")
+    tree = copied_tree(whole, tmp_path / "fault")
     engine = tree / "src" / "esolog_tail.py"
     rule = "entry.deaths = self.fight_deaths  # this fight's player deaths"
     engine.write_text(engine.read_text(encoding="utf-8").replace(rule, "entry.deaths = 7"), encoding="utf-8")

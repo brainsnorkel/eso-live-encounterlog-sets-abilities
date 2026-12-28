@@ -48,13 +48,13 @@ def _start_alone(name: str, args: list[str]):
     changes how every later window of this process behaves."""
     import subprocess
     return subprocess.Popen([sys.executable, "-X", "utf8", str(ROOT / "scripts" / f"{name}.py"), *args],
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
                             env=os.environ | {"QT_QPA_PLATFORM": "offscreen"})
 
 
 def _ended(process) -> tuple[int, str]:
-    said, _none = process.communicate(timeout=300)
-    return process.returncode, said
+    said, errors = process.communicate(timeout=300)
+    return process.returncode, said + errors
 
 
 def _said(call, *args) -> tuple[int, str]:

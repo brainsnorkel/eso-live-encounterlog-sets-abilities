@@ -8,8 +8,9 @@ import pytest
 from tests.conftest import REPO_ROOT, SUITE_BUDGET_S, SuiteClock
 
 
-def _clock(*args, dist="no"):
-    return SuiteClock(SimpleNamespace(args=[str(arg) for arg in args], getoption=lambda name, default: dist))
+def _clock(*args, **options):
+    return SuiteClock(SimpleNamespace(args=[str(arg) for arg in args],
+                                      getoption=lambda name, default=None: options.get(name, default)))
 
 
 def _run(clock, *tests):
@@ -43,8 +44,19 @@ def test_nothing_is_said_of_a_part_of_the_suite():
     assert not _run(_clock(REPO_ROOT), ran).lines(2, 500)                   # stopped early
     assert not _clock(REPO_ROOT).lines(0, 500)
     picked = _run(_clock(REPO_ROOT), ran)
-    picked.pytest_deselected([object()])                                    # -k, -m, --lf
+    picked.pytest_deselected([object()])                                    # -k, -m, --deselect
     assert not picked.lines(1, 500)
+    unread = _run(_clock(REPO_ROOT), ran)
+    unread.pytest_collectreport(SimpleNamespace(failed=False))
+    assert unread.lines(1, 500)
+    unread.pytest_collectreport(SimpleNamespace(failed=True))               # --continue-on-collection-errors
+    assert not unread.lines(1, 500)
+
+
+@pytest.mark.parametrize("option, value", [("lf", True), ("ignore", ["a.py"]), ("ignore_glob", ["a*"])])
+def test_nor_when_pytest_passes_over_files_and_tells_no_hook(request, option, value):
+    assert not _run(_clock(REPO_ROOT, **{option: value}), ("a.py", 500)).lines(1, 500)
+    request.config.getoption(option)  # pytest's own name for it, or this raises
 
 
 def test_the_run_has_a_clock(request):

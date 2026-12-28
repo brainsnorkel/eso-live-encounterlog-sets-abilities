@@ -223,18 +223,27 @@ class SuiteClock:
     takes longer, and so does a machine that is doing something else.
 
     Nothing is said of a run that is not the whole suite in one process: of
-    files or tests picked, one stopped early, or one spread over workers."""
+    files or tests picked, one stopped early, one a file of which could not
+    be read, or one spread over workers. pytest does not name every test it
+    leaves out: --lf passes over whole files, as the --ignore options do,
+    and says so to no hook, so those options are asked for by name."""
+
+    LEAVE_FILES_OUT = ("lf", "ignore", "ignore_glob")
 
     def __init__(self, config):
         self.began = time.perf_counter()
         folders = (REPO_ROOT, REPO_ROOT / "tests")
         self.whole = (all(Path(arg).resolve() in folders for arg in config.args)
-                      and config.getoption("dist", "no") == "no")
+                      and config.getoption("dist", "no") == "no"
+                      and not any(config.getoption(name) for name in self.LEAVE_FILES_OUT))
         self.ended = 0
         self.files = Counter()
 
     def pytest_deselected(self, items):
         self.whole = self.whole and not items
+
+    def pytest_collectreport(self, report):
+        self.whole = self.whole and not report.failed
 
     def pytest_runtest_logreport(self, report):
         self.files[report.nodeid.partition("::")[0]] += report.duration
@@ -270,7 +279,8 @@ def pytest_collection_finish(session):
     110 s run. gc.freeze() puts them where the collector does not look, and
     a full collection then walks only what the tests have made since. That
     takes in a module first imported inside a test, as most of the gui's
-    are: it comes after the freeze and is still walked.
+    are: it comes after the freeze and is still walked, until its file's
+    last test is over (pytest_runtest_protocol).
 
     What is freed, when and on which thread is as before: the collections
     are as many, and a frozen object is still freed when its last reference
@@ -282,8 +292,8 @@ def pytest_collection_finish(session):
     - A unittest test's TestCase object is not frozen
       (_made_again_for_its_run). It is the one frozen thing that was
       dropped in a cycle all through the run.
-    - A test does not drop a module or class that was imported before the
-      first test (by reloading the module, say).
+    - A test does not drop a module or class that was imported before its
+      own file's tests began (by reloading the module, say).
 
     A frozen object is also left out of gc.get_objects() and
     gc.get_referrers(). A probe that asks who holds a leaked window calls
