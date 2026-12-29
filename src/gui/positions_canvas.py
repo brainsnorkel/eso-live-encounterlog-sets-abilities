@@ -189,7 +189,9 @@ has theirs over their own place, and the icons are see-through (ICON_OPACITY)
 and painted over the trails. None moves for a badge (icon_boxes): the badge,
 which is drawn over them, hangs under its own players' and steps off the
 others' where that is near. No name keeps off an icon in either view. Icons
-move only while the fight plays, on the frames that play it.
+move only while the fight plays, on the frames that play it. In that view,
+paused, the pointer at rest on a stack of icons brings each of them up whole
+(#555, positions_stacks).
 
 Meaning rides on shape, number, arc length and stroke, never on colour
 alone, and every mark is in neutral ink. The role hexes are the very
@@ -295,7 +297,7 @@ import math
 from bisect import bisect_left, bisect_right
 from typing import NamedTuple
 
-from PySide6.QtCore import QEvent, QLineF, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QLineF, QPoint, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -315,6 +317,7 @@ from PySide6.QtWidgets import QSizePolicy, QSlider, QToolTip, QWidget
 from fight_locator import BOSS, COMPANION, ENEMY, GROUP, OTHER, PET, PLAYER, SELF
 from fight_reread import on_map
 from gui import player_icons, role_icons
+from gui import positions_stacks as stacks
 from gui import positions_tilt as tilt
 from gui import positions_trails as trails
 from gui import positions_walls as room_walls
@@ -494,6 +497,11 @@ DOUBLE_GAP = 0.4
 DOUBLE_LEAST_PX = 3.5
 # The bar of a ticked unit's colour down its label's left edge
 LABEL_BAR_PX = 4
+
+# What puts away the icons of a stack (#555) with the pointer still on it, as it
+# does a hover text; a step, a zoom and the like come through update()
+ENDS_STACK = frozenset((QEvent.Leave, QEvent.Hide, QEvent.Resize, QEvent.WindowDeactivate,
+                        QEvent.MouseButtonPress, QEvent.MouseButtonDblClick, QEvent.PaletteChange))
 
 # New colours, keyed {False: light, True: dark}; measured in the module notes
 HOSTILE_COLORS = {False: "#a8322d", True: "#ef6f6c"}
@@ -1558,6 +1566,9 @@ class PositionsCanvas(QWidget):
         # by a reader who never switched
         self._carried = None
         self._overlay = None       # the view's buttons, in the bottom right corner
+        self._stack = None         # the positions_stacks.Stack whose icons are up in _stack_tip
+        self._stack_tip = None     # positions_stacks.StackTip, once a stack was pointed at
+        self._stack_ground = None  # where the pointer may go and leave it up
         self.setFocusPolicy(Qt.NoFocus)
         # Every paint fills the whole canvas first, so the window, the
         # splitter and the pane under it are not painted again with it at
@@ -2502,6 +2513,8 @@ class PositionsCanvas(QWidget):
             self.pan_by(here.x() - last.x(), here.y() - last.y())
             event.accept()
             return
+        if self._stack is not None:
+            self._move_in_stack(QPointF(event.position()))
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event) -> None:
@@ -2536,9 +2549,91 @@ class PositionsCanvas(QWidget):
         self.zoom_by(ZOOM_STEP ** steps, event.position())
         event.accept()
 
+    # ---- a stack of icons pointed at (#555, positions_stacks) ----
+
+    def update(self, *args) -> None:
+        """Painted again: what the picture shows is another now, so the
+        icons of a stack that are up are of the last one, and go. Every
+        change of the canvas's comes through here, a step, the first frame
+        of playback, a zoom, Hide names; Qt's own repaints, of a part some
+        window uncovered, do not."""
+        self.close_stack()
+        super().update(*args)
+
+    def stacks(self) -> list:
+        """The stacks of players' icons (positions_stacks.Stack) of the
+        isometric view; none seen from above."""
+        if not self._isometric:
+            return []
+        singles, piles = self.layout()
+        r = self.radius()
+        return stacks.stacks_of(self.icon_boxes(singles, piles), piles, lambda item: self._extent(item, r))
+
+    def stack_shown(self):
+        """The Stack whose icons are up, None for none. Hide names closes
+        the window itself (MainWindow._toggle_hide_names)."""
+        return self._stack if self._stack_tip is not None and self._stack_tip.isVisible() else None
+
+    def close_stack(self) -> None:
+        if self._stack is not None:
+            self._stack = self._stack_ground = None
+            self.setMouseTracking(False)
+            self._stack_tip.hide()
+
+    def _point_at_stack(self, pos: QPointF, on_screen: QPoint) -> bool:
+        """The pointer rests at *pos*: whether that is on a stack, whose
+        icons are then up, or on the way inside the one whose icons are."""
+        if self._moving:
+            return False
+        item = self.unit_at(pos)
+        shown = self.stack_shown()
+        if item is None:
+            found = next((stack for stack in self.stacks()
+                          if any(badge.contains(pos) for badge in stack.badges)), None)
+        else:
+            found = next((stack for stack in self.stacks() if item.unit.key in stack.who()), None)
+        if found is None:
+            if item is None and shown is not None and self._stack_ground.containsPoint(pos, Qt.WindingFill):
+                return True
+            self.close_stack()
+            return False
+        if shown is not None and shown.who() == found.who():
+            return True   # mouseMoveEvent has said who
+        QToolTip.hideText()
+        if self._stack_tip is None:
+            self._stack_tip = stacks.StackTip(self)
+        # The pointer's screen: a window can stand on two
+        area = (QGuiApplication.screenAt(on_screen) or self.screen()).availableGeometry()
+        words = [self.hover_words(unit) for unit, _face in found.members]
+        self._stack_tip.fill(found, self.hover_words(item.unit) if item is not None else "", words,
+                             self.font(), self.colours(), area.width())
+        corner = self.mapToGlobal(QPoint(0, 0))
+        self._stack_tip.move(stacks.spot(self._stack_tip.size(),
+                                         [box.translated(corner) for box in found.boxes],
+                                         on_screen, area, scaled_px(stacks.AWAY_PX)))
+        self._stack, self._stack_ground = found, stacks.around(found.boxes)
+        self.setMouseTracking(True)   # to see the pointer leave
+        self._stack_tip.show()
+        return True
+
+    def _move_in_stack(self, pos: QPointF) -> None:
+        """The pointer went to *pos* with a stack's icons up: the words
+        are the player's there; off the stack the icons go."""
+        if self.stack_shown() is None or not self._stack_ground.containsPoint(pos, Qt.WindingFill):
+            self.close_stack()
+            return
+        item = self.unit_at(pos)
+        if item is not None and item.unit.key in self._stack.who():
+            self._stack_tip.say(self.hover_words(item.unit))
+
     def event(self, event) -> bool:
+        if self._stack is not None and event.type() in ENDS_STACK:
+            self.close_stack()
         if event.type() == QEvent.ToolTip:
-            item = self.unit_at(event.position() if hasattr(event, "position") else event.pos())
+            pos = QPointF(event.position() if hasattr(event, "position") else event.pos())
+            if self._point_at_stack(pos, event.globalPos()):
+                return True
+            item = self.unit_at(pos)
             if item is None:
                 QToolTip.hideText()
                 event.ignore()
@@ -2548,7 +2643,11 @@ class PositionsCanvas(QWidget):
         return super().event(event)
 
     def tooltip_text(self, unit: UnitAt) -> str:
-        """A marker's hover: who, their role in a word, then how they are."""
+        """A marker's hover (hover_words), drawn letter for letter."""
+        return plain_tip(self.hover_words(unit))
+
+    def hover_words(self, unit: UnitAt) -> str:
+        """Who, their role in a word, then how they are."""
         name = self._names.text(unit.name) or "Unannounced unit"
         who = f"{unit.number} {name}" if unit.number is not None else name
         state = unit.state
@@ -2561,7 +2660,7 @@ class PositionsCanvas(QWidget):
             parts.append("dead")
         elif unit.look in (STALE, LOST) and unit.age is not None:
             parts.append(age_words(unit))
-        return plain_tip(" · ".join(parts))
+        return " · ".join(parts)
 
     def changeEvent(self, event) -> None:
         if event.type() in (QEvent.FontChange, QEvent.ApplicationFontChange):

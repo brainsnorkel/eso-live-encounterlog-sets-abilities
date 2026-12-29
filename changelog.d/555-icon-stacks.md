@@ -1,0 +1,2 @@
+### Added
+- **Fight replay: see whose icon is whose in a stack** (#555): in the isometric view, players who stand on one spot are a heap of see-through icons. Pause the replay and rest the pointer on the heap, or on the box of its players, and a small window shows each icon whole over its player's number, says which of them have no icon, and names the player you point at. It goes when the pointer leaves them, and nothing on the picture moves
