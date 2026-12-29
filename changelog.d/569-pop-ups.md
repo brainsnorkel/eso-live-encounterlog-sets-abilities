@@ -1,0 +1,4 @@
+### Fixed
+- **A pop-up of the buff timeline closes with its fight** (#569): when the next fight ended it stayed, with the old figures over the new timeline, and its **Events around** link opened the new fight at the old one's time. It now closes when another fight comes on the page, and the `ⓘ` pop-ups of possible build issues do too. To go on reading one, pick the earlier fight in the list and open it again
+- **An open pop-up grows and shrinks with the text size** (#569): after Ctrl+= the last lines were cut off, which in the Armour and Crit damage rows' pop-ups took the link to the events with them. A row's pop-up now stays on the screen too when you click near its edge, and a pop-up that is higher than the screen scrolls
+- **Esc closes a pop-up while the cursor is in the search field** (#569): it cleared the search instead, and the pop-up of a timeline row or of the release notes stayed open

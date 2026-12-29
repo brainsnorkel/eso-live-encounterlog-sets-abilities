@@ -85,7 +85,7 @@ from gui.player_window import (
 )
 from gui.review_runner import ReviewRunner
 from gui.settings_dialog import SettingsDialog
-from gui.timeline_strip import TimelineStrip, fight_ms, given_by_caster, players_in_fight
+from gui.timeline_strip import SummaryPopup, TimelineStrip, fight_ms, given_by_caster, players_in_fight
 from gui.update_poller import UpdatePoller
 from gui.update_popup import UpdateNotesPopup
 from log_open import is_zip, log_members, log_size
@@ -2125,6 +2125,7 @@ class MainWindow(QMainWindow):
             # Whom a group buff is measured against before it is hatched
             players=players_in_fight(getattr(entry, 'player_names', None)),
             crit=crit_row(getattr(entry, 'pen_crit', None), entry.players, pen_crit_options))
+        self._close_fight_popups(entry)
         # Ability icons replace names in the detail view; the hover text, the
         # ESO-Hub link and the searchable name of each icon come from the
         # same per-slot data. Death-recap buttons and the build link on each
@@ -2363,6 +2364,15 @@ class MainWindow(QMainWindow):
         self._drop_ahead()  # the list replaced: its next fight may be another
         self._update_positions_steps()
 
+    def _issues_words(self, entry, unit_id) -> str:
+        """The possible build issues of the player *unit_id* of *entry*, or
+        with GROUP_KEY of its group (group_issues), whose players are named
+        under Hide names: what their pop-up says, '' for none."""
+        if unit_id == GROUP_KEY:
+            return group_issues_html(entry, self._dark, names=self._names_for(entry))
+        return issues_html(player_for(entry, unit_id), self._dark,
+                           set_links=esohub_set_url, links=esohub_ability_url)
+
     def _show_issues(self, unit_id):
         """A player's (i) was clicked in the fight on screen: their possible
         build issues, each with its rule, in a popup at the pointer; under
@@ -2370,24 +2380,46 @@ class MainWindow(QMainWindow):
         may be anywhere then (issue #196). The popup owns itself (Qt.Popup,
         deleted on close), so nothing here keeps a reference to it. The
         (i) after the fight's title (*unit_id* GROUP_KEY) gives the group's
-        findings (group_issues), its players named under Hide names."""
+        findings."""
         entry = self.history_list.current_entry()
         if entry is None:
             return
-        if unit_id == GROUP_KEY:
-            text = group_issues_html(entry, self._dark, names=self._names_for(entry))
-            tooltips = {}
-        else:
-            text = issues_html(player_for(entry, unit_id), self._dark,
-                               set_links=esohub_set_url, links=esohub_ability_url)
-            tooltips = set_tooltips(player_for(entry, unit_id), esohub_set_url)
+        text = self._issues_words(entry, unit_id)
         if text:
-            popup = BuildIssuesPopup(text, self, tooltips=tooltips)
+            tooltips = {} if unit_id == GROUP_KEY else set_tooltips(player_for(entry, unit_id), esohub_set_url)
+            popup = BuildIssuesPopup(text, self, tooltips=tooltips, unit_id=unit_id)
             link = self.fight_view.keyboard_link_rect()
             if link is not None:
                 popup.show_under(link)
             else:
                 popup.show_at(QCursor.pos())
+
+    def _close_fight_popups(self, entry=None):
+        """Close the pop-up of a timeline row or of build issues that was
+        opened on the fight before, now that *entry* is on the page, or none
+        (issue #569). A click elsewhere closes one, but the page changes with
+        no click: the next fight ends while the list follows the log, a
+        review has loaded, a Settings replay empties the list. The pop-up
+        stayed with the last fight's figures, and its link, which gives a
+        moment and no fight, opened the new one's events there.
+
+        The same fight can be written again as well, when the game had cut it
+        in two and it goes on, or the group fights on after its end
+        (waiting_hits, 186 of 9,309 fights). That moves the figures of the
+        Armour and Crit damage rows and not the fight's length, so what a
+        pop-up says is compared with what it would say now. It stays if that
+        is the same, as after a late death, or at another text size.
+
+        Closed and not made again: the new fight may have no such row, no
+        such player and no such finding. A reader in the middle of one can
+        pick the earlier fight and open it again."""
+        same = entry is not None and entry is self._fight_entry
+        for popup in self.findChildren(SummaryPopup):
+            if not same or popup.words != self.timeline_strip.summary_html(popup.effect):
+                popup.close()
+        for popup in self.findChildren(BuildIssuesPopup):
+            if not same or popup.words != self._issues_words(entry, popup.unit_id):
+                popup.close()
 
     def _show_graph(self):
         """The toolbar's DPS graph, or the header's group dps figure, was
@@ -2422,6 +2454,7 @@ class MainWindow(QMainWindow):
         for view in (self.deaths_view, self.healing_view, self.instance_view):
             view.set_tooltips({})
             view.setHtml("")
+        self._close_fight_popups()
         self.timeline_strip.set_timeline(None)
         self.fight_view.setHtml(
             f"<div style='color:{muted_color(self._dark)};padding:16px'>"

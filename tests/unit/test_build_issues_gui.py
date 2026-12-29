@@ -369,12 +369,12 @@ class TestPopup(IssuesGuiTestCase):
         from PySide6.QtGui import QCursor, QTextCursor
         from PySide6.QtTest import QTest
 
-        from gui import build_issues_popup
+        from gui.popup import Popup
         # Where each popup was asked to open, its top-left corner: the
         # offscreen platform shows a window placed before it is shown 2 px
         # off, for the frame it gives a window that is not frameless
         asked = []
-        place = build_issues_popup.place_popup
+        show_at = Popup.show_at
         win = self._window(_entry(), show=True)
         try:
             pointer = QPoint(20, 20)
@@ -394,8 +394,8 @@ class TestPopup(IssuesGuiTestCase):
             under = view.viewport().mapToGlobal(QPoint(mark.left(), mark.bottom() + 1))
             self.assertNotEqual(under, pointer)
 
-            with mock.patch.object(build_issues_popup, 'place_popup',
-                                   lambda frame, pos: (asked.append(QPoint(pos)), place(frame, pos))):
+            with mock.patch.object(Popup, 'show_at',
+                                   lambda popup, pos: (asked.append(QPoint(pos)), show_at(popup, pos))):
                 QTest.keyClick(view, Qt.Key_Return)
                 _app.processEvents()
                 self.assertEqual(asked, [under])
@@ -474,6 +474,7 @@ class TestPopup(IssuesGuiTestCase):
         try:
             area = _app.primaryScreen().availableGeometry()
             popup.show_at(QPoint(area.right() - 5, area.bottom() - 5))
+            _app.processEvents()  # the 2 px of the offscreen platform, as above
             self.assertTrue(popup.isVisible())
             self.assertLessEqual(popup.geometry().right(), area.right())
             self.assertLessEqual(popup.geometry().bottom(), area.bottom())

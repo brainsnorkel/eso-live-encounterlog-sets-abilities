@@ -1,9 +1,8 @@
 """
 The ⓘ popup beside the Update button: the release on offer, its date, its
 notes as GitHub publishes them, links to the release page and the
-changelog, and the way to skip the version. A Qt.Popup frame like
-BuildIssuesPopup: it closes on a click elsewhere or Esc and deletes itself,
-and nothing keeps a reference to it.
+changelog, and the way to skip the version, in the app's pop-up frame
+(gui.popup).
 
 The notes are GitHub's generated release notes (one line per pull request
 with its link, and a compare link), rendered from markdown; the
@@ -22,12 +21,12 @@ the click, and that release was never offered (issue #395).
 
 from html import escape
 
-from PySide6.QtCore import QPoint, Qt, QUrl, Signal
+from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFrame, QLabel, QTextBrowser, QVBoxLayout
 
-from gui.build_issues_popup import place_popup
 from gui.plain_text import is_web, notes_document
+from gui.popup import Popup
 from update_check import changelog_url, compare_url, format_release_date
 
 POPUP_WIDTH = 520
@@ -36,16 +35,14 @@ SKIP_HREF = "esolog:skip-version"
 NO_NOTES = "No notes were published with this release."
 
 
-class UpdateNotesPopup(QFrame):
+class UpdateNotesPopup(Popup):
 
     skip_requested = Signal(str)   # the version these notes are of
 
     def __init__(self, info, current_version: str, dark: bool, parent=None):
-        super().__init__(parent, Qt.Popup)
-        self.setAttribute(Qt.WA_DeleteOnClose)
-        self.setFrameShape(QFrame.StyledPanel)
+        super().__init__(parent)
         self.info = info
-        layout = QVBoxLayout(self)
+        layout = QVBoxLayout(self.page)
         layout.setContentsMargins(10, 8, 10, 8)
         layout.setSpacing(6)
 
@@ -94,13 +91,3 @@ class UpdateNotesPopup(QFrame):
         elif is_web(href):
             # The release page's address comes with the update's reply
             QDesktopServices.openUrl(QUrl(href))
-
-    def show_at(self, pos: QPoint) -> None:
-        """Show with the top-left corner at *pos*, kept on the screen."""
-        place_popup(self, pos)
-
-    def keyPressEvent(self, ev):
-        if ev.key() == Qt.Key_Escape:
-            self.close()
-            return
-        super().keyPressEvent(ev)
