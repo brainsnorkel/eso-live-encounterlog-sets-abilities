@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4407](../src/esolog_tail.py#L4407)*
+*[src/esolog_tail.py:4499](../src/esolog_tail.py#L4499)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every row of the timeline strip), and enemy health.
@@ -39,7 +39,7 @@ The game ends and restarts combat in the middle of a fight, most often when the 
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2536](../src/esolog_tail.py#L2536)*
+*[src/esolog_tail.py:2607](../src/esolog_tail.py#L2607)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -51,7 +51,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2567](../src/esolog_tail.py#L2567)*
+*[src/esolog_tail.py:2638](../src/esolog_tail.py#L2638)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -67,7 +67,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:2910](../src/esolog_tail.py#L2910)*
+*[src/esolog_tail.py:3001](../src/esolog_tail.py#L3001)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:7058](../src/esolog_tail.py#L7058)*
+*[src/esolog_tail.py:7150](../src/esolog_tail.py#L7150)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -4513,7 +4513,7 @@ the intervals are the whole fight's either way.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1329](../src/esolog_tail.py#L1329)*
+*[src/esolog_tail.py:1400](../src/esolog_tail.py#L1400)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group') who were at the
@@ -4744,7 +4744,7 @@ A hit on an enemy is written with one of several results, and the dps figures su
 
 ### CombatEncounter.group_enemy
 
-*[src/esolog_tail.py:1262](../src/esolog_tail.py#L1262)*
+*[src/esolog_tail.py:1333](../src/esolog_tail.py#L1333)*
 
 The unit *unit_id* when it is an enemy of the group, else None:
 hostile, never a companion, and never a unit that had a player
@@ -4807,6 +4807,48 @@ HOSTILE and died in the same millisecond, each then one of its
 fight's enemies. A monster's death still asks only whether the
 unit was hostile: what that leaves is the name of a fight in which
 the group damaged no enemy, which can be such a pet's.
+
+### CombatEncounter.note_left_out_hit
+
+*[src/esolog_tail.py:1151](../src/esolog_tail.py#L1151)*
+
+A hit by *unit_id* on a player's own hostile unit named *name*,
+which is nobody's damage (group_enemy): kept on the rows that
+add_damage_to_player would have credited it to, so that the damage
+window can say what it left out.
+
+Design: The Damage done tab names the hits it does not count
+(issue #535). A player who watched their area damage land on a
+Resonating Glyphic would look for it in the tab, and the group's
+total is lower than another tool's that counts it. So the tab
+says, under its targets, how much of the player's damage went on a
+player's own unit, in how many hits and on what: one line, shown
+only when there was such a hit. It is a line and no row of the
+Targets table, because every figure in that table is a share of
+the damage counted.
+
+The tally is of every such hit from the fight's line on, and not
+only until END_COMBAT: when the group fights on, or the game cut
+the fight in two, the fight takes the group's hits since
+(waiting_hits) and its entry is built again, with these too. A
+pet's hit is on its owner's row, a companion's on its own row, and
+on its owner's too with the setting that counts its damage there;
+a shield's absorb is damage and no hit, as in the tables. A hit on
+an enemy from the moments before a fight's line waits and counts in
+that fight; a hit on a player's own unit from then does not go in
+that fight's tally, though it is in the last fight's when the group
+was still fighting on. No log has such a hit. The raw lines of the
+full set (442 logs) hold 5,413 hits on such units, 58,028,413
+damage, each on a Resonating Glyphic, and the tab's lines hold them
+all: 317 fights in 43 logs, 2,034 rows, two of them a companion's.
+Two of the hits came between the parts of a fight cut in two, 77
+and 99 ms after END_COMBAT, and none as the group fought on.
+
+A companion that turned hostile is not named, as its name holds its
+owner's handle, which the Hide names mask hides on the companion's
+row and not in this line (_note_own_unit_hit). The key is in a
+player's damage record only when they have such a hit, so a fight
+without one builds the entry it built before.
 
 ## Dps time and the damage window: parity with Combat Metrics
 
@@ -4923,12 +4965,14 @@ ability and by target the way Combat Metrics' fight report breaks it down.
 The data is the fight entry's player dict, key 'damage', as
 damage_stats.PlayerDamage.snapshot built it: totals, the spans the dps
 figures divide by, one row per ability (and per pet ability), the same rows
-for the boss units alone, and the targets hit. The figures follow
-damage_stats: a row's dps is its damage over the player's dps time (over
-their boss dps time in the boss view), crit % is critical hits over hits,
-the average is damage over hits, and a target's dps divides by the span of
-the player's hits on that target. Colors are theme-aware like the rest of
-the fight pane.
+for the boss units alone, and the targets hit. The engine adds the hits that
+were nobody's damage, on a player's own hostile unit
+(CombatEncounter.damage_snapshot), which a line under the targets names. The
+figures follow damage_stats: a row's dps is its damage over the player's dps
+time (over their boss dps time in the boss view), crit % is critical hits
+over hits, the average is damage over hits, and a target's dps divides by
+the span of the player's hits on that target. Colors are theme-aware like
+the rest of the fight pane.
 
 ### src/gui/dps_graph.py
 
@@ -5008,7 +5052,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:934](../src/esolog_tail.py#L934)*
+*[src/esolog_tail.py:938](../src/esolog_tail.py#L938)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -5031,7 +5075,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:1077](../src/esolog_tail.py#L1077)*
+*[src/esolog_tail.py:1081](../src/esolog_tail.py#L1081)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -5066,7 +5110,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:6041](../src/esolog_tail.py#L6041)*
+*[src/esolog_tail.py:6133](../src/esolog_tail.py#L6133)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -6682,7 +6726,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:3956](../src/esolog_tail.py#L3956)*
+*[src/esolog_tail.py:4048](../src/esolog_tail.py#L4048)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
