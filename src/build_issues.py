@@ -855,8 +855,11 @@ _PULL = (
 _NO_TAUNT_OR_PULL = f"neither bar holds a {_TAUNT} or a {_PULL}"
 _NO_TOOLS = (
     f"{_NO_TAUNT_OR_PULL}, neither holds a one-hand weapon and shield or an ice staff")
-# The same of the one bar a wearer of Oakensoul Ring has (issue #584)
-_ONE_BAR = "the {bar} bar, the one Oakensoul Ring keeps them on, holds "
+# The same of the one bar a wearer of Oakensoul Ring has (issue #584), and
+# what says that it is the one: a cast, or nothing yet
+_ONE_BAR = "the {bar} bar, {known}, holds "
+_BAR_TOLD = "the one Oakensoul Ring keeps them on"
+_BAR_TAKEN = f"taken for {_BAR_TOLD} until a cast shows which it is"
 _NO_TAUNT_OR_PULL_ON_ONE = f"{_ONE_BAR}no {_TAUNT} and no {_PULL}"
 _NO_TOOLS_ON_ONE = (
     f"{_ONE_BAR}no {_TAUNT}, no {_PULL}, no one-hand weapon and shield and no ice staff")
@@ -1269,7 +1272,9 @@ def tank_sign(gear: dict[str, list[str]] | None, front_slots: list[dict] | None,
     (*oakensoul_bar*, as in structural_findings; issue #584), the unknown
     weapon's gate too. The gates of no gear and no bars are asked of the
     whole build, since they ask whether the log holds it: an empty bar in
-    use beside a filled one is a bar without a tool."""
+    use beside a filled one is a bar without a tool. So is one the game
+    wrote as the werewolf bar, as it is without the ring; whether such a
+    build should be one that cannot say is issue #324."""
     held, front, back = build_in_use(gear, front_slots, back_slots, oakensoul_bar)
     if taunted or taunts_and_pulls(held, front, back, types) or tank_weapon(held, types):
         return TANK_TOOLS
@@ -1608,6 +1613,7 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
         gear_sign = tank_gear(held, weights, types)
         staff = _has_restoration_staff(held, types)
         one_bar = judged[0][0] if oakensoul else ""
+        known = _BAR_TOLD if oakensoul_bar else _BAR_TAKEN
         if (gear_sign and damage_ratio is not None and damage_ratio <= TANK_DAMAGE_RATIO
                 and not out_heals and not staff):
             missing = _NO_TAUNT_OR_PULL_ON_ONE if one_bar else _NO_TAUNT_OR_PULL
@@ -1615,7 +1621,7 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
                 "tank-no-taunt",
                 TANK_TITLE.format(where=f"the {one_bar} bar" if one_bar else "either bar"),
                 TANK_DETAIL.format(gear=gear_sign, share=f"{damage_ratio:.0%}",
-                                   missing=missing.format(bar=one_bar))))
+                                   missing=missing.format(bar=one_bar, known=known))))
         elif (health_largest and (group or 0) >= TANK_DOUBT_MIN_GROUP and gear
               and not tank_weapon(held, types) and not _unread_weapon(held, types)):
             heavy = heavy_pieces(gear, weights)
@@ -1624,7 +1630,7 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
                 "tank-in-doubt",
                 TANK_DOUBT_TITLE + (f" on the {one_bar} bar" if one_bar else ""),
                 TANK_DOUBT_DETAIL.format(
-                    missing=missing.format(bar=one_bar),
+                    missing=missing.format(bar=one_bar, known=known),
                     armor=(TANK_DOUBT_ARMOR.format(heavy=heavy)
                            if heavy >= TANK_HEAVY_PIECES else ""),
                     reads=_reads_as(staff, out_heals, damage_ratio))))

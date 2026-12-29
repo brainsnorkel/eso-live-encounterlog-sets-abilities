@@ -1390,6 +1390,30 @@ class TestOakensoulRing(unittest.TestCase):
         self.assertEqual(finding['title'], 'Tank with no taunt or pull on either bar')
         self.assertIn('neither bar holds a taunt', finding['detail'])
 
+    def test_the_sentences_of_the_two_rules_on_a_tank(self):
+        """Whole, for both bars and for the one in use: told by a cast, or
+        taken for it until one tells."""
+        taunt = ('taunt (Puncture, Inner Fire or Runic Jolt and their morphs, Destructive Clench on an ice staff, '
+                 'a scribed skill with the Taunt focus)')
+        pull = ('pull (Chains of Flame and its morphs, Silver Leash, Frozen Gate and its morphs, a scribed skill '
+                'with the Pull focus)')
+        kept = 'the front bar, the one Oakensoul Ring keeps them on, holds'
+        taken = ('the front bar, taken for the one Oakensoul Ring keeps them on until a cast shows which it is, '
+                 'holds')
+        weapons = 'no one-hand weapon and shield and no ice staff'
+        shield = {'OFF_HAND': _item('OFF_HAND', 'shield', 'ARMOR_STURDY', '0', 'HEALTH')}
+        rules = ({'more': shield, 'damage_ratio': 0.1},
+                 {'group': 2, 'health_largest': True, 'damage_ratio': 1.2})
+        for ring, bar, fault, question in (
+                (False, None, f'neither bar holds a {taunt} or a {pull}',
+                 f'neither bar holds a {taunt} or a {pull}, neither holds a one-hand weapon and shield or an ice staff'),
+                (True, 'front', f'{kept} no {taunt} and no {pull}', f'{kept} no {taunt}, no {pull}, {weapons}'),
+                (True, None, f'{taken} no {taunt} and no {pull}', f'{taken} no {taunt}, no {pull}, {weapons}')):
+            for kw, missing in zip(rules, (fault, question)):
+                with self.subTest(ring=ring, bar=bar, rule=len(kw)):
+                    [finding] = self._tank(ring=ring, bar=bar, **kw)
+                    self.assertIn(f'. Yet {missing}, and no taunt of theirs was logged this session', finding['detail'])
+
     def test_is_this_a_tank_asks_about_the_bar_in_use(self):
         staff = {'BACKUP_MAIN': _weapon('BACKUP_MAIN', 'resto', enchant='BERSERKER')}
         ice = {'BACKUP_MAIN': _weapon('BACKUP_MAIN', 'ice', enchant='BERSERKER')}

@@ -172,7 +172,7 @@ With Detail view off, the rows are one line each, for a quick ranking:
 
 The `ⓘ` points out things in a build that are usually mistakes, read from what the log recorded as the fight began (and, for a meal that ran out, during it). Each finding states its rule, so you can judge it yourself; the popup links the set or skill concerned to ESO-Hub, and hovering a set's link shows the bonus lines the player has, as on their gear line. The `ⓘ` after a fight in the fight list sums up the fight: hover it for each flagged player and their findings' titles.
 
-A player wearing Oakensoul Ring cannot swap weapons, so the rules that name a bar judge only the one they use: the bar they cast from in the fight or in an earlier one, or the front bar until a cast has shown which it is. The player's role, and the two rules on a tank's taunt, shield and ice staff, read that one bar too.
+A player wearing Oakensoul Ring cannot swap weapons, so the rules that name a bar judge only the one they use: the bar they cast from in the fight or in an earlier one, or the front bar until a cast has shown which it is. The player's role, and the rules **A tank with no taunt or pull** and **Is this a tank?**, read that one bar too.
 
 ![The ⓘ popup: a player's possible build issues, each with its rule](screencaps/build-issues.png)
 

@@ -229,7 +229,8 @@ class TestOakensoulRing(unittest.TestCase):
     FRONT, BACK, BOTH = '100', '200', '300'
     INFO = [f'2600,ABILITY_INFO,{n},"{name}","/esoui/art/icons/ability_{icon}.dds",F,F' for n, name, icon in (
         ('100', 'Front Skill', 'mage_001'), ('200', 'Back Skill', 'mage_002'), ('300', 'Both Skill', 'mage_003'),
-        ('400', 'Biting Jabs', 'templar_001'))]
+        ('400', 'Biting Jabs', 'templar_001'), ('500', 'Breath of Life', 'templar_002'),
+        ('600', 'Extended Ritual', 'templar_003'))]
     MAGICKA = {'health': 20000, 'magicka': 34000, 'stamina': 15000}
     LEVEL = {'health': 30000, 'magicka': 29500, 'stamina': 29800}
     PLAIN = {'front': (('MAIN_HAND', DAGGER), ('OFF_HAND', DAGGER)), 'back': (('BACKUP_MAIN', LIGHTNING),)}
@@ -268,6 +269,7 @@ class TestOakensoulRing(unittest.TestCase):
         'a restoration staff': ((RESTO,), (), MAGICKA, 'H'),
         "a restoration staff, health the largest pool": ((RESTO,), (), None, 'H'),
         'a taunt, the pools level': (None, (TAUNT, '400'), LEVEL, 'T'),
+        'a healing skill, the pools level': (None, ('500',), LEVEL, 'H'),
     }
 
     def test_only_the_bar_in_use_makes_a_role(self):
@@ -289,6 +291,46 @@ class TestOakensoulRing(unittest.TestCase):
         # Told by the fight's own casts, and remembered for the next
         self.assertEqual(roles('back', self.BOTH, self.BACK, self.BOTH), ['D', 'T', 'T'])
         self.assertEqual(roles('front', self.BOTH, self.BACK, self.BOTH), ['T', 'D', 'D'])
+
+    def test_bars_the_log_has_not_given_again_take_no_role_away(self):
+        """In a new zone a player is known by the session's record, with
+        their skills but not which bar each is on (presence.py): there is
+        no bar in use to read, and the skills decide as without the ring."""
+        zone = ['50000,ZONE_CHANGED,1121,"Sunspire",VETERAN']
+        zone += ['51000' + line[line.index(','):] for line in START if ',UNIT_ADDED,' in line]
+        for sign in ('a taunt, the pools level', 'a healing skill, the pools level'):
+            with self.subTest(sign=sign):
+                holds, skills, pools, role = self.SIGNS[sign]
+                bars = f'[{",".join((self.FRONT, self.BOTH, *skills))}],[{self.BACK},{self.BOTH}]'
+                second = self._ring_fight(60000, self.FRONT, holds, 'front', skills, pools=pools)
+                self.assertEqual(sum(bars in line for line in second), 1)
+                fights = (self._ring_fight(10000, self.FRONT, holds, 'front', skills, pools=pools), zone,
+                          [line.replace(bars, '[],[]') for line in second])
+                self.assertEqual([row[0] for row in self._ring_rows(*fights)], [role, role])
+
+    def test_the_other_bar_makes_no_healer_of_a_damage_dealer_by_being_left_out(self):
+        """The skills say damage dealer by one named damage skill. On the
+        bar not in use it still says so: the ring takes signs of a tank or
+        a healer away, and gives none."""
+        damage_dealer = ((self.FRONT, '600'), (self.BACK, '400'))
+        self.assertEqual([self._by_the_skills(*damage_dealer, ring=ring) for ring in (True, False)], ['D', 'D'])
+
+    def test_two_anonymous_wearers_each_have_their_own_bar(self):
+        """The log gives them no character id, only units."""
+        start = [line.replace('"Narrow","@narrow",1002', '"","",0') for line in START]
+        start += [line.replace('UNIT_ADDED,2,PLAYER,F,2,', 'UNIT_ADDED,3,PLAYER,F,3,') for line in start
+                  if ',UNIT_ADDED,2,' in line]
+
+        def fight(begin, second, third):
+            lines = self._ring_fight(begin, second, (ICE,), 'back')
+            info = next(line for line in lines if ',PLAYER_INFO,2,' in line)
+            return lines[:-1] + [info.replace(',PLAYER_INFO,2,', ',PLAYER_INFO,3,'),
+                                 _cast(begin + 2900, 3, **NARROW).replace(
+                                     ',4021667,12345,', f',{begin + 1},{third},'),
+                                 _hit(begin + 3000, 3, 60000, **NARROW), lines[-1]]
+        told, silent = fight(10000, self.FRONT, self.BACK), fight(60000, self.BOTH, self.BOTH)
+        self.assertEqual([{p['unit_id']: p['role'] for p in entry.players if p['unit_id'] != '1'}
+                          for entry in _fights(start + self.INFO + told + silent)], [{'2': 'D', '3': 'T'}] * 2)
 
     def test_a_taunt_logged_this_session_makes_a_tank_whatever_the_bar_holds(self):
         fights = [self._ring_fight(10000, self.FRONT), self._ring_fight(60000, self.FRONT, taunts=True),

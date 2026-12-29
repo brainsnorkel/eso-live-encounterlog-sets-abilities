@@ -2141,14 +2141,18 @@ class ESOLogAnalyzer(ListenerMixin):
         among them, or None with no skills in the log.
 
         Under Oakensoul Ring only the skills of the bar in use make a tank
-        or a healer (issue #584). A class skill on the other bar alone still
-        says the player's skills are known, so it leaves a damage dealer
-        and not 'unknown'."""
+        or a healer (issue #584), and a player whose bar in use shows
+        neither is a damage dealer. Leaving the other bar out takes a sign
+        away and gives none, so a player who is neither by both bars keeps
+        that reading; and one whose skills are known but not which bar each
+        is on, from the session's record in a new zone (presence.py), keeps
+        the role they show."""
         def role_of(names):
             return self.subclass_analyzer.analyze_subclass(names).get('role') if names else None
 
         role = role_of(player.equipped_abilities)
-        if role in (None, 'unknown') or not wears_oakensoul(player.gear):
+        if (role not in ('tank', 'healer') or not wears_oakensoul(player.gear)
+                or not (player.front_bar_slots or player.back_bar_slots)):
             return role
         _gear, front, back = build_in_use(player.gear, player.front_bar_slots,
                                           player.back_bar_slots, oakensoul_bar)
