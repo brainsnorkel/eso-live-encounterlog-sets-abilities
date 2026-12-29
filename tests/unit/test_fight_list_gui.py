@@ -166,6 +166,27 @@ class TestFightList(unittest.TestCase):
                          {'Sunspire · Veteran · 21 Oct'})
         self.assertEqual(self.list.block_of(fights[1]), fights[:2])
 
+    def test_the_picker_tells_new_instances_of_one_evening_apart(self):
+        """The Replay fight window's picker has a submenu for each group, by
+        its title alone: groups with the same words have the time their
+        first fight began, and a group with words of its own has not."""
+        fights = [_entry('Lokkestiiz', run=run) for run in ('1', '1', '2', '3')]
+        for entry, time in zip(fights, ('21:47:56', '21:49:04', '21:51:38', '22:02:37')):
+            entry.timestamp = f'2026-12-22 {time}'
+        fights.append(_entry('Iron Atronach', 'Craglorn', '888', 'NONE'))
+        self.list.set_fights(fights)
+        self.assertEqual(self.list.fight_groups(), [
+            ('Sunspire · Veteran · 22 Dec · from 21:47', fights[:2]),
+            ('Sunspire · Veteran · 22 Dec · from 21:51', fights[2:3]),
+            ('Sunspire · Veteran · 22 Dec · from 22:02', fights[3:4]),
+            ('Craglorn · 21 Oct', fights[4:])])
+        # A time that cannot be read is left out
+        for entry in fights:
+            entry.timestamp = 'unknown time'
+        self.list.set_fights(fights)
+        self.assertEqual([title for title, _fights in self.list.fight_groups()],
+                         ['Sunspire · Veteran'] * 3 + ['Craglorn'])
+
     def test_the_header_dates_its_block(self):
         """The rows draw their time alone (test_fight_columns_gui); their
         text has the whole date."""
