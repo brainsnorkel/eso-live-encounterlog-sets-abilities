@@ -5879,7 +5879,9 @@ picture over their character's head in the game, and people know their group
 by it. The app shows it where a reader looks for one player among many: the
 fight table, the Instance tab's players, the positions window's canvas and
 table, and the player window's header. Not in sentences, chips, hover texts
-or copies, nor beside abilities, where a face reads as one more ability.
+or copies, nor beside abilities, where a face reads as one more ability. (The
+one hover with icons in it is there for them: a stack of them pointed at on
+the canvas, positions_stacks.)
 
 Every surface asks one gate, icon_for, and lays itself out by its answer
 alone. A column, a gap or a timer that came from anything else would tell a
@@ -9659,7 +9661,9 @@ has theirs over their own place, and the icons are see-through (ICON_OPACITY)
 and painted over the trails. None moves for a badge (icon_boxes): the badge,
 which is drawn over them, hangs under its own players' and steps off the
 others' where that is near. No name keeps off an icon in either view. Icons
-move only while the fight plays, on the frames that play it.
+move only while the fight plays, on the frames that play it. In that view,
+paused, the pointer at rest on a stack of icons brings each of them up whole
+(#555, positions_stacks).
 
 Meaning rides on shape, number, arc length and stroke, never on colour
 alone, and every mark is in neutral ink. The role hexes are the very
@@ -10609,6 +10613,111 @@ repaint at 1407 x 1123 and ratio 2, plain 0.5 to 1.1 ms, and the whole tilted
 repaint 2.2 to 7.7 ms more than the flat one. And the pens stay cosmetic, as
 wide on the screen as they say, where a plain pen through the tilt is squeezed
 with the ground, to half its width up the screen.
+
+### src/gui/positions_stacks.py
+
+*[src/gui/positions_stacks.py:1](../src/gui/positions_stacks.py#L1)*
+
+The stacks of players' icons in the Fight replay's isometric view (issue
+#555), and the hover window that shows every icon of one whole.
+
+Design: A stack is read by pointing at it, not by moving it. In the isometric
+view (positions_tilt) every icon stands over its own player and is see-through,
+and players on one spot are a smudge of icons: no icon leaves its player for
+the sake of another's, which is decided. The badge beside them lists their
+numbers and not whose icon is whose. So while the replay is paused, resting the
+pointer on a stack brings up its icons side by side, solid, in number order,
+each over its player's number, and who of them has no icon. Nothing on the
+picture moves, and with the pointer elsewhere it is what it was, so there is no
+switch for it: over 368 moments of three boss fights of one Sunspire log, both
+views, icons at 1 and 4 times, not a byte differs from the pictures before.
+
+A stack (stacks_of) is the icons whose squares overlap, from one to the next,
+with everyone in a badge with one of them. One icon alone is none, in a badge
+or not: the hover text there names its player as it did. Seen from above there
+is none either, as a player in a badge has no icon there; and while the fight
+plays there is none, since a prototype that opened then changed sides 65 times
+a minute with the icons at 2 times.
+
+It is a hover text in when it comes and goes, and a window of its own in what
+it is. Qt's rest of the pointer brings it up (0.7 s; 20 ms for one soon after
+another), so a pointer on its way across the picture does not. Qt's own hover
+text (QToolTip) can hold pictures, and a trial put the icons in it. But it goes
+where it likes: 2 px right of and the height of the mouse's cursor under the
+place it is given (measured on Windows, 6.12.1), a height the app cannot ask
+for, and across to the other side at the edges of the screen, by rules of its
+own. It lay on the badge the reader was on the way to. It also goes of itself
+after a time, and stays through a step made from the keyboard, with the icons
+of the moment before.
+
+Where it goes (spot): on the screen, off every icon, badge and mark of the
+stack, and its middle as near the pointer as that leaves: over the stack or
+under it, most often. By its nearest edge it went to the stack's corner in one
+of six, and lay on a player who is not in the stack in 47% and on a boss in 16%
+of 2,827 places tried, where it now does in 34% and 8%. Being a window, it is
+never cut by the picture's edge; the prototype, painted on the picture, was, in
+9 to 47% of its panels on a picture of 400 x 300.
+
+How long it stays: while the pointer is anywhere inside the shape drawn tight
+round all that is the stack's (around), so the way straight from any icon to
+any number in a badge never leaves it. There the prototype closed and opened
+again in 73% of tries. A click, another window in front and everything that
+changes the picture, a step or a zoom, put it away (PositionsCanvas.update), and
+so does the pointer on the zoom buttons, which lie in the canvas and take the
+pointer without a word to it (PositionsCanvas.eventFilter). A click selects what
+it did before.
+
+A unit that is not of the stack can stand inside that shape, a boss between the
+icons and the badge: the 14,258 ways measured below have 5,371 steps on one. Qt
+asks for a hover text again 20 ms after a move when one was up within 2 s, so
+answering it there closed the window on the way. So the pointer crosses such a
+unit with the icons up, and only a rest on it of its own, as long as a first
+one's (0.7 s), brings up its hover text, or the icons of its stack, instead. So
+does a rest on another stack's badge, on its numbers or between them.
+
+The words. A hover text on one of these players says who they are and how they
+are, and while the icons are up that would be lost. So they are the window's
+last line, for whoever is under the pointer, of the stack or not, and change as
+it goes from one to the next; off all of them the last one's stay. The window is
+as wide as the longest of all who stand inside the shape, so it does not change
+its size under the reader's eyes.
+
+Whose icons: the canvas's own (icon_boxes, through player_icons' gate). So with
+Hide names on no other player's icon is in a stack, and one's own alone makes
+none; the switch closes the window as it closes every hover text. The icons are
+drawn on the canvas's own colours, on which player_icons judges whether one
+needs a plate, and keep still, as on a paused picture. The keyboard has the
+same in the table beside the picture: each icon before its player's name, on
+the row of its number.
+
+Measured on those fights, the replay paused every 3 s (270 moments), the
+canvas 627 x 711, the pointer on every icon of every stack:
+
+```
+    ==========================================  ======  ======  ======
+    the icons' size                             1       2       4
+    ==========================================  ======  ======  ======
+    moments with a stack                        193     240     268
+    stacks                                      233     307     321
+    with a player who has no icon               60%     60%     57%
+    windows opened                              623     1,041   1,486
+    every icon whole, off the stack             all     all     all
+    from the stack's nearest icon, 95 of 100    33 px   36 px   42 px
+    and at most (under a badge)                 47 px   64 px   76 px
+    ways from an icon to a number in a badge    2,965   4,724   6,569
+    closed on the way, a hover asked for at
+    every step                                  none    none    none
+    ==========================================  ======  ======  ======
+```
+
+On pictures of 400 x 300 and 1300 x 600, on screens of 1920 x 1040 and 1366 x
+728, at 100% and 200% text with the icons at 4 times (5,393 windows), each is
+whole and on the screen. It lies on a part of the stack on the small screen at
+200% text alone, where there is no other room: in 365 of 956 windows there.
+
+To open it takes 2.3 to 3.5 ms at the median and up to 7.9 ms in one of a
+hundred, a move of the pointer with it up 0.6 to 0.8 ms and 1.9 ms. Only then does the
+canvas follow the pointer at all.
 
 ### MainWindow.show_moment
 
