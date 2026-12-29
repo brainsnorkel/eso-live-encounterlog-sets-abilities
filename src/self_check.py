@@ -138,13 +138,14 @@ def _map_shades() -> str:
 def _map_rooms() -> str:
     """The boss rooms from the game's 3D models (issue #562): every room of
     the table with both its pictures, WebP files by their first bytes."""
-    for key in map_rooms.keys():
+    rooms = map_rooms.keys()
+    for key in rooms:
         for view in ("flat", "tilted"):
             with open(map_rooms.rooms_dir() / f"{key}-{view}.webp", "rb") as handle:
                 head = handle.read(12)
             if head[:4] != b"RIFF" or head[8:] != b"WEBP":
                 raise ValueError(f"{key}-{view}.webp is not a WebP picture")
-    return _counted(map_rooms.keys(), "boss rooms")
+    return _counted(rooms, "boss rooms")
 
 
 def _map_world() -> str:

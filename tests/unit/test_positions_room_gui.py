@@ -292,8 +292,9 @@ class TestTheShippedPictures(unittest.TestCase):
 
     def test_each_is_three_layers_of_its_view_s_shape(self):
         from PySide6.QtGui import QImage
-        for key in map_rooms.keys():
-            room = next(room for rooms in map_rooms._table().values() for room in rooms if room.key == key)
+        rooms = {room.key: room for on_map in map_rooms._table().values() for room in on_map}
+        self.assertEqual(sorted(rooms), map_rooms.keys())
+        for key, room in rooms.items():
             for tilted in (False, True):
                 with self.subTest(key, tilted=tilted):
                     image = QImage(str(room.picture(tilted)))
