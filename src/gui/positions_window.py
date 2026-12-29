@@ -342,8 +342,8 @@ gives way, and costs no height. Alt+Left, Alt+Right and Alt+F do the same from t
 rows already; Alt+Down would take the speed picker's own). The window
 knows nothing of the list: it asks the main window (fight_step_requested,
 fight_picked), which opens the fight through show_moment where Replay
-fight opens it, at its first death with that player selected, else as it
-began, paused, as any link does. The steps go through every fight of the
+fight opens it, as it began, paused, as any link does (#591; at its first
+death until then). The steps go through every fight of the
 list, trash too, on into the next instance, and pass over a fight whose
 lines cannot be looked for (death_render.positions_known); the main window
 says when there is one before and after (set_steps), at each open and as
@@ -360,9 +360,9 @@ items than half a screen's height holds is split into submenus of that
 many ('Fights 1 to 12', 'Instances 13 to 24'; _menu_most): Windows'
 styles do not scroll a menu, and Qt lays a tall one out in columns past
 the screen's edge. What carries over is what
-carries over at any link: the speed, Show, the trail and the ticks; the
-selected unit is the new fight's first death's. The fight list keeps its
-own selection, as for any link; Show in list brings it along.
+carries over at any link: the speed, Show, the trail and the ticks;
+nobody is selected in the new fight. The fight list keeps its own
+selection, as for any link; Show in list brings it along.
 
 Play on into the next fight (#452, step 3), a switch at the top of Fights,
 kept for the app run. Playing, at the fight's end, the window asks for the
@@ -3995,7 +3995,11 @@ class PositionsWindow(QDialog):
         """The death a step of *direction* goes to: from the death on
         screen (the moment's, its player selected) the one before or
         after it, deaths at one moment in turn; else the nearest before
-        or after the moment. Each death is taken at the moment it is
+        or after the moment. With nobody selected, a death at the very
+        moment is the next one: Replay fight opens at the fight's start
+        (#591), and a player who died at its line or before it has a death
+        there. With someone else selected it is one the reader has seen,
+        and Next goes on. Each death is taken at the moment it is
         shown at: one counted past the range's end (a death read from
         health 0 settled at the next fight) is shown at the end, and is
         still on screen there, not a death to go to again."""
@@ -4008,7 +4012,8 @@ class PositionsWindow(QDialog):
             index = here + (1 if direction > 0 else -1)
             return index if 0 <= index < len(moments) else None
         if direction > 0:
-            return next((i for i, at in enumerate(moments) if at > self._t), None)
+            unseen = self._t if self._selected is None else self._t + 1
+            return next((i for i, at in enumerate(moments) if at >= unseen), None)
         return next((i for i in range(len(moments) - 1, -1, -1) if moments[i] < self._t), None)
 
     def _death_step(self, direction: int) -> None:
