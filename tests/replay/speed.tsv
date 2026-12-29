@@ -1,0 +1,16 @@
+# The logs that replay_compare.py --speed times (issue #522): the quick set's
+# whole logs of 6 to 113 MB, 7 logs, 187 MB, picked on 2026-12-29.
+# In number and size they match the seven whose noise the performance review
+# measured (issue #390), which it did not name.
+# Keep them as they are when the quick set is picked again: a figure means
+# something beside the figures before it only while the logs are the same.
+# No busy overland log is among them, so a loss that grows with the number of
+# players around (issue #521) shows less here than it does there.
+# name	bytes to read	hash of the first megabyte	what it is
+260702194132-Infinite-Archive.log	all	33c7cc5b5ee08bf9	the Infinite Archive, short
+260618194903-Castle-Thorn-vet.log	all	46d3df9c7aca4909	a dungeon
+261004083112-Sunspire-vet.log	all	c4790d80068f6acc	a trial, short
+260823144801-Unhallowed-Grave-vet.log	all	98b1ff945a145eb3	a dungeon, longer
+261101131324-Maelstrom-Arena-vet.log	all	94ac3727ef7e2ce9	an arena, one player
+260303200108-Infinite-Archive.log	all	8f312fba2d6857c7	the Infinite Archive, longer
+260921204045-Kyne's-Aegis-vet.log	all	8a40bf061e3d5b80	a trial, a whole evening of 12 players
