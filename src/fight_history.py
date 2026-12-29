@@ -16,7 +16,8 @@ class FightHistoryEntry:
                  'damage_series', 'pen_crit', 'player_names', 'misfortunes',
                  'zone_id', 'difficulty', 'pull', 'time_dead', 'banner_path', 'banner_choices', 'game_version',
                  'session_stamp', 'locator', 'events', 'casts', 'healing', 'group_issues',
-                 'boss_hit_window', 'archive', 'hit_abilities', 'log_stopped', 'trial_run']
+                 'boss_hit_window', 'archive', 'hit_abilities', 'log_stopped', 'trial_run',
+                 'credit']
 
     def __init__(self):
         self.timestamp = ""
@@ -118,6 +119,11 @@ class FightHistoryEntry:
         # player's own part is their 'pen_crit' dict. None on an entry built
         # without it
         self.pen_crit = None
+        # Credited DPS (credit.fight_fields, issue #576): {'on' ('boss', or
+        # '' in a fight in which no boss was hit), 'damage', 'ms'}; a tank's
+        # or healer's figures are their row's 'credit', None on another's.
+        # None on an entry built without it
+        self.credit = None
         # A solo dungeon run's Misfortunes, [name, text] each, as the logging
         # player carried them (misfortunes.py); [] for a run without any,
         # None outside a solo dungeon and on an entry built without them

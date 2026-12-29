@@ -44,6 +44,17 @@ class TestRecorder(unittest.TestCase):
         self.assertEqual(recorder.fight_counts('1', 0, 5000),
                          Counter({HEAVY_LIGHTNING: 1, FORCE_PULSE: 1}))
 
+    def test_the_ability_of_a_track(self):
+        """What a line of another kind under the same castTrackId came from."""
+        recorder = casts.CastRecorder()
+        recorder.note_cast('1', '900', FORCE_PULSE, 1000)
+        self.assertEqual(recorder.ability_of('1', '900'), FORCE_PULSE)
+        self.assertIsNone(recorder.ability_of('1', '901'))
+        self.assertIsNone(recorder.ability_of('2', '900'))
+        recorder.prune_before(2000)
+        self.assertIsNone(recorder.ability_of('1', '900'))
+        self.assertEqual(dict(recorder._tracks), {})  # asking keeps nothing
+
     def test_only_the_fight_window_counts(self):
         recorder = casts.CastRecorder()
         recorder.note_cast('1', '1', FORCE_PULSE, 900)    # a pre-buff

@@ -351,6 +351,13 @@ class CastRecorder:
         self._casts[key].append(cast)
         self._open[track_id] = cast
 
+    def ability_of(self, key: str, track_id: str) -> str | None:
+        """The ability the caster last wrote under this castTrackId, None
+        for one they hold no cast under: an effect's line has the id of the
+        cast it came from (credit.py)."""
+        held = self._tracks.get(key, {}).get(track_id)
+        return held[0] if held is not None else None
+
     def procs_of(self, key: str) -> frozenset:
         """The ability ids found to be the caster's procs this session."""
         return frozenset(self._procs.get(key, ()))

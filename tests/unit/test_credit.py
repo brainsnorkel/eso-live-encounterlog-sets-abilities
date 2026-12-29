@@ -6,13 +6,18 @@ import random
 import sys
 import unittest
 from math import log
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "src"))
 
 import credit
-from credit import BY_SHARED_ID, NAMED, REPLACED, Attacker, Stand
+import credit_table
+from app_config import DEFAULTS
+from credit import BY_SHARED_ID, NAMED, REPLACED, REPLACED_SHARED, Attacker, Stand
 from credit_table import EFFECTS, INDEX, SET, SKILL, Source
 from damage_stats import FightDamage
+from effect_rules import EffectTracker
+from tests.unit.test_hits_before_line import TRASH_FIGHT, Engine, _player, _unit, boss, fight, hit
 
 TANK, HEALER, DD, DD2 = "1", "2", "3", "4"
 BOSS = "70"
@@ -255,6 +260,335 @@ class TestItAddsUp(unittest.TestCase):
                 self.assertLessEqual(max(part.credit, part.loss, part.covered), total)
             for who, own in shares.own.items():
                 self.assertTrue(0 < own <= dealt[who])
+
+
+class TestWhoseCopyAndFromWhat(unittest.TestCase):
+    """standing(): the tracker's copies as the sum reads them."""
+
+    CASTS = {(TANK, "81"): ("40060", "Inner Rage"), (HEALER, "82"): ("40094", "Combat Prayer"),
+             (TANK, "39"): ("39095", "Elemental Drain")}
+
+    def setUp(self):
+        self.tracker = EffectTracker(credit_table.tracker_rules())
+
+    def line(self, ms, change, ability_id, caster, target=BOSS, cast="0"):
+        kind = "boss" if target == BOSS else "group"
+        self.tracker.record(change, ability_id, target, "1", ms, kind, source_id=caster, cast_id=cast)
+
+    def stands(self, end=60000, version=""):
+        """The copies on the boss and on the players, as (effect, start,
+        end, caster, source's name, rank)."""
+        on_players, on_bosses = credit.standing(
+            self.tracker, 0, end, version,
+            unit_of=lambda copy: copy.target if copy.target != "71" else None,
+            caster_of=lambda unit: {"9": TANK, "71": None}.get(unit, unit or None),  # 9 is the tank's pet
+            cast_of=lambda caster, cast: self.CASTS.get((caster, cast)))
+        self.units = {"players": sorted(on_players), "bosses": sorted(on_bosses)}
+        return sorted((EFFECTS[c.effect].name, c.start, c.end, c.caster, c.source.name, c.rank)
+                      for side in (on_players, on_bosses) for copies in side.values() for c in copies)
+
+    def test_a_sources_own_id_names_it(self):
+        self.line(1000, "GAINED", "62485", TANK)
+        self.line(1000, "GAINED", "62485", TANK, "71")  # not a boss
+        self.line(16000, "FADED", "62485", TANK)
+        self.line(20000, "GAINED", "93109", HEALER, DD)
+        self.assertEqual(self.stands(), [("Major Breach", 1000, 16000, TANK, "Pierce Armor", NAMED),
+                                         ("Major Slayer", 20000, 60000, HEALER, "Major Slayer", BY_SHARED_ID)])
+        self.assertEqual(self.units, {"players": [DD], "bosses": [BOSS]})
+
+    def test_a_pets_copy_is_its_owners_and_an_unknown_casters_is_nobodys(self):
+        self.line(1000, "GAINED", "62485", "9")
+        self.line(1000, "GAINED", "17906", "71")
+        self.line(1000, "GAINED", "159288", "")
+        self.assertEqual([c[3:5] for c in self.stands()],
+                         [(None, "Crimson Oath's Rive"), (None, "Crusher enchantment"), (TANK, "Pierce Armor")])
+
+    def test_the_cast_names_an_id_that_is_nobodys_alone(self):
+        self.line(1000, "GAINED", "61665", DD, DD)  # a shared one, and no cast is known
+        self.line(1000, "GAINED", "124806", TANK, cast="81")
+        self.line(5000, "FADED", "124806", TANK, cast="81")
+        # a cast from before the fight is forgotten: its caster's other copies say it
+        self.line(9000, "GAINED", "124806", TANK, cast="7")
+        self.assertEqual([c[4:] for c in self.stands()],
+                         [("Major Brutality or Sorcery", BY_SHARED_ID), ("Inner Rage", NAMED), ("Inner Rage", NAMED)])
+
+    def test_a_status_effect_is_its_own_but_for_the_skill_that_puts_three_on(self):
+        self.line(1000, "GAINED", "148803", TANK, cast="81")
+        self.line(1000, "GAINED", "68359", TANK, cast="39")
+        self.assertEqual([c[4] for c in self.stands()], ["Sundered", "Elemental Drain"])
+
+    def test_the_shared_id_takes_the_name_of_the_copy_beside_it(self):
+        self.line(1000, "GAINED", "62485", TANK, cast="81")
+        self.line(1000, "GAINED", "61743", TANK, cast="81")
+        self.line(9000, "FADED", "62485", TANK, cast="81")
+        self.line(9500, "FADED", "61743", TANK, cast="81")
+        self.line(20000, "GAINED", "61743", TANK, cast="7")  # nothing beside it: what the tank had it from
+        self.line(20000, "GAINED", "61743", HEALER, cast="82")  # the healer had no other: the cast
+        self.assertEqual(self.stands(), [
+            ("Major Breach", 1000, 9000, TANK, "Pierce Armor", NAMED),
+            ("Major Breach", 1000, 9500, TANK, "Pierce Armor", BY_SHARED_ID),
+            ("Major Breach", 20000, 60000, TANK, "Pierce Armor", BY_SHARED_ID),
+            ("Major Breach", 20000, 60000, HEALER, "Combat Prayer", BY_SHARED_ID)])
+
+    def test_an_id_that_only_names_does_so_while_its_time_runs(self):
+        """Major Courage is up under the shared id alone (issue #359): the
+        sets' ids say which it came from, and lose their FADED line."""
+        self.line(1000, "GAINED", "66902", HEALER, DD)
+        self.line(1000, "GAINED", "109966", HEALER, DD)
+        self.line(4000, "FADED", "109966", HEALER, DD)
+        self.line(30000, "GAINED", "109994", HEALER, DD)
+        self.line(30000, "GAINED", "109966", HEALER, DD)
+        with patch.dict(credit_table._bundled_times(), {"66902": 5.0, "109994": 10.0}):
+            self.assertEqual(self.stands(), [
+                ("Major Courage", 1000, 4000, HEALER, "Spell Power Cure", BY_SHARED_ID),
+                ("Major Courage", 30000, 60000, HEALER, "Vestment of Olorime", BY_SHARED_ID)])
+
+    def test_an_id_means_what_it_did_in_the_logs_version(self):
+        self.line(1000, "GAINED", "62320", DD, DD)
+        self.assertEqual([c[0] for c in self.stands(version="eso.live.12.0")], ["Minor Savagery or Prophecy"])
+        self.assertEqual([c[0] for c in self.stands(version="eso.live.12.1")], ["Exploitation"])
+
+    def test_a_copy_that_was_replaced_runs_on(self):
+        """From its last application, for as long as its id runs, and only if
+        somebody else's copy of the effect began as it ended."""
+        self.line(1000, "GAINED", "62485", TANK)
+        self.line(3000, "UPDATED", "62485", TANK)
+        self.line(5000, "FADED", "62485", TANK)
+        self.line(5010, "GAINED", "40254", HEALER)
+        self.line(9000, "FADED", "40254", HEALER)  # by itself
+        with patch.dict(credit_table._bundled_times(), {"62485": 15.0, "40254": 20.0}):
+            stands = self.stands()
+            self.assertEqual([c for c in stands if c[-1] != NAMED],
+                             [("Major Breach", 5000, 18000, TANK, "Pierce Armor", REPLACED)])
+            # the tank's own next copy is no replacement
+            self.setUp()
+            self.line(1000, "GAINED", "62485", TANK)
+            self.line(5000, "FADED", "62485", TANK)
+            self.line(5010, "GAINED", "62775", "9")
+            self.assertEqual({c[-1] for c in self.stands()}, {NAMED})
+        with patch.dict(credit_table._bundled_times(), {"62485": 2.0}):
+            self.setUp()
+            self.line(1000, "GAINED", "62485", TANK)
+            self.line(3030, "FADED", "62485", TANK)
+            self.line(3030, "GAINED", "40254", HEALER)
+            self.assertEqual({c[-1] for c in self.stands()}, {NAMED})  # its time was up
+
+    def test_a_replaced_copy_under_the_shared_id_runs_as_long_as_its_source(self):
+        self.line(1000, "GAINED", "66902", HEALER, DD)
+        self.line(1000, "GAINED", "109966", HEALER, DD)
+        self.line(2000, "FADED", "109966", HEALER, DD)
+        self.line(2000, "GAINED", "109966", TANK, DD)
+        with patch.dict(credit_table._bundled_times(), {"66902": 5.0, "109966": 30.0}):
+            self.assertEqual([c for c in self.stands() if c[-1] >= REPLACED],
+                             [("Major Courage", 2000, 6000, HEALER, "Spell Power Cure", REPLACED_SHARED)])
+
+
+class TestTheRecord(unittest.TestCase):
+    """fight_fields(): what a fight entry keeps."""
+
+    FIGHT = {"on": "boss", "cap": 18200, "instanced": True, "group_size": "large"}
+
+    def setUp(self):
+        self.tracker = EffectTracker(credit_table.tracker_rules())
+        self.damage = FightDamage()
+
+    def hits(self, who, hit, seconds, target=BOSS, result="DAMAGE"):
+        for second in seconds:
+            self.damage.note(who, 1000 * second + 100, hit, result, "9", False, target, target == BOSS)
+
+    def up(self, ability_id, caster, target=BOSS, start=0, end=20000):
+        kind = "boss" if target == BOSS else "group"
+        self.tracker.record("GAINED", ability_id, target, "1", start, kind, source_id=caster)
+        if end is not None:
+            self.tracker.record("FADED", ability_id, target, "1", end, kind, source_id=caster)
+
+    def row(self, unit_id, role, sets=(), all_sets=(), **own):
+        return {"unit_id": unit_id, "role": role, "sets": [(5, name, False) for name in sets],
+                "all_sets": [(5, name) for name in sets] + list(all_sets),
+                "pen_crit": {"static_pen": [0, 0], "static_crit": [0, 0], "crit_cap": 125, "sources": [], **own}}
+
+    def fields(self, rows, bosses=(BOSS,), fight=None, **more):
+        return credit.fight_fields(
+            self.tracker, rows, set(bosses), self.damage, [[0, 10000]], {**self.FIGHT, **(fight or {})},
+            record_of=lambda unit: {"11": TANK}.get(unit, unit),
+            caster_of=lambda unit: {"11": TANK}.get(unit, unit or None), cast_of=lambda _caster, _cast: None, **more)
+
+    def test_a_tanks_figures(self):
+        self.hits(DD, 1000, range(10))
+        self.hits(TANK, 100, range(10))
+        self.hits(DD, 5000, range(10), "71")  # not a boss
+        self.up("62485", TANK, end=5000)
+        self.up("17906", TANK)
+        group, players = self.fields([self.row(TANK, "T"), self.row(DD, "D")])
+        self.assertEqual(group, {"on": "boss", "damage": 11000, "ms": 10000})
+        self.assertEqual(set(players), {TANK})
+        tank = players[TANK]
+        self.assertEqual(tank["own"], 1000)
+        # Piercing's 700 is taken as given, as the Pen and crit tab does
+        left = 18200 - 700
+        both, crusher = (1000 - 1000 * armour_factor(left) / armour_factor(left - points)
+                         for points in (5948 + 2108, 2108))
+        self.assertAlmostEqual(tank["credit"], 5 * both + 5 * crusher, delta=1)
+        self.assertEqual([(s["name"], s["kind"], s["ability_id"], s["effects"], s["covered"]) for s in tank["sources"]],
+                         [("Pierce Armor", SKILL, "62485", ["Major Breach"], 0.5),
+                          ("Crusher enchantment", "enchantment", "17906", ["Crusher"], 1.0)])
+        self.assertAlmostEqual(tank["sources"][1]["credit"], 5 * crusher + 5 * both * 2108 / 8056, delta=1)
+        self.assertAlmostEqual(tank["sources"][1]["loss"], 5 * crusher + 5000 * (
+            1 - armour_factor(left - 5948) / armour_factor(left - 8056)), delta=1)
+        self.assertEqual(sum(s["credit"] for s in tank["sources"]), tank["credit"])
+
+    def test_a_players_own_figures_are_the_pen_and_crit_tabs(self):
+        self.hits(DD, 1000, range(10), result="CRITICAL_DAMAGE")
+        self.up("61747", HEALER, DD)
+        own = {"static_pen": [18200, 0], "static_crit": [30, 0], "crit_cap": 125,
+               "sources": [{"name": "Fated Fortune", "crit": 6.0}, {"name": "Major Force", "crit": 20.0}]}
+
+        def credited(size):
+            return self.fields([self.row(HEALER, "H"), self.row(DD, "D", **own)], fight={"group_size": size})[1][HEALER]
+        # 86 and 20 more in a large group; Fighting Finesse's 8 in a small one
+        self.assertAlmostEqual(credited("large")["credit"], 10000 * (1 - 186 / 206), delta=1)
+        self.assertAlmostEqual(credited("small")["credit"], 10000 * (1 - 194 / 214), delta=1)
+        self.assertEqual(credit.STARS, tuple(k for k, on in DEFAULTS["pen_crit"].items() if on is True))
+
+    def test_a_fight_without_a_boss_says_so(self):
+        self.hits(DD, 1000, range(10), "71")
+        rows = [self.row(TANK, "T"), self.row(DD, "D")]
+        self.assertEqual(self.fields(rows, bosses=()), ({"on": "", "damage": 0, "ms": 0}, {}))
+        self.assertEqual(self.fields(rows), ({"on": "", "damage": 0, "ms": 0}, {}))  # nobody hit it
+
+    def test_without_a_tank_or_healer_there_is_nothing_to_work_out(self):
+        self.hits(DD, 1000, range(10))
+        with patch.object(credit, "standing", side_effect=AssertionError):
+            self.assertEqual(self.fields([self.row(DD, "D")]), ({"on": "boss", "damage": 10000, "ms": 10000}, {}))
+
+    def test_a_worn_set_without_a_row_says_why(self):
+        self.hits(DD, 1000, range(10))
+        self.up("76667", TANK)
+        row = self.row(TANK, "T", ["Perfected Roar of Alkosh", "Jorvuld's Guidance", "Plague Doctor", "Lucent Echoes"],
+                       [(2, "Nunatak"), (1, "Symphony of Blades"), (2, "Puncturing Remedy"), (3, "Torug's Pact")])
+        self.assertEqual(self.fields([row, self.row(DD, "D")])[1][TANK]["sets"], [
+            {"name": "Jorvuld's Guidance", "why": credit.LENGTHENS}, {"name": "Plague Doctor", "why": credit.NO_VALUE},
+            {"name": "Lucent Echoes", "why": credit.NOT_SEEN}, {"name": "Nunatak", "why": credit.NOT_SEEN}])
+
+    def test_a_player_back_on_a_new_unit_id_is_one_player(self):
+        self.hits(DD, 1000, range(10))
+        self.up("61747", HEALER, DD)
+        self.up("62485", TANK, end=5000)
+        self.up("62485", "11", start=5000)
+        self.up("93109", HEALER, "11")  # a buff on the tank's new id
+        self.hits(TANK, 100, range(10))
+        players = self.fields([self.row(TANK, "T"), self.row(HEALER, "H"), self.row(DD, "D")])[1]
+        [breach] = players[TANK]["sources"]
+        self.assertEqual(breach["covered"], 1.0)
+        self.assertLess(players[TANK]["own"], 1000)
+        self.assertEqual([s["name"] for s in players[HEALER]["sources"]], ["Major Slayer", "Major Force"])
+
+    def test_a_buff_a_set_gives_its_wearer_at_all_times_is_theirs(self):
+        self.hits(DD, 1000, range(10), result="CRITICAL_DAMAGE")
+        self.up("61746", HEALER, DD)
+
+        def credited(**own):
+            return self.fields([self.row(HEALER, "H"), self.row(DD, "D", **own)])[1][HEALER]["credit"]
+        self.assertGreater(credited(), 0)
+        self.assertEqual(credited(gives={"Minor Force": "Velothi Ur-Mage's Amulet"}), 0)
+
+    def test_the_trial_dummys_own_debuffs_are_nobodys(self):
+        self.hits(DD, 1000, range(10))
+        self.up("159288", TANK)
+        rows = [self.row(TANK, "T"), self.row(DD, "D")]
+        alone = self.fields(rows)[1][TANK]
+        beside = self.fields(rows, permanent_debuffs={BOSS: ["Major Breach", "Roar of Alkosh"]})[1][TANK]
+        self.assertEqual([s["name"] for s in beside["sources"]], ["Crimson Oath's Rive"])
+        left = 18200 - 700
+        self.assertAlmostEqual(alone["credit"], 10000 * (1 - armour_factor(left) / armour_factor(left - 3541)), delta=1)
+        self.assertAlmostEqual(beside["sources"][0]["loss"], 10000 * (
+            1 - armour_factor(left - 11948) / armour_factor(left - 11948 - 3541)), delta=1)
+
+    def test_a_companions_row_has_no_figures_of_its_own(self):
+        self.hits(DD, 1000, range(10))
+        self.hits("companion", 500, range(10))
+        rows = [self.row(TANK, "T"), self.row(DD, "D"), {"unit_id": "companion", "role": "C", "companion": True}]
+        self.assertEqual(self.fields(rows)[0]["damage"], 10000)
+
+
+class TestInTheEngine(unittest.TestCase):
+    """The record on the entry of a fight read from a log's lines."""
+
+    CAST = 40060
+
+    @staticmethod
+    def effect(ts, change, ability_id, caster, target, cast=0):
+        return f"{ts},EFFECT_CHANGED,{change},1,{cast},{ability_id},{caster},{target}"
+
+    def boss_fight(self, *lines):
+        """Player 2 hits the boss for 100,000 a second from 29 s to 38 s,
+        with player 1's debuffs on it; the players' roles: 1 a tank."""
+        return [
+            f'2600,ABILITY_INFO,{self.CAST},"Inner Rage","/esoui/art/icons/x.dds",F,F',
+            *sorted((*fight(28000, 41000, *lines),
+                     *(hit(ts, 2, 100000, boss(900000), "CRITICAL_DAMAGE" if ts % 2000 else "DAMAGE")
+                       for ts in range(29000, 39000, 1000)),
+                     f"28500,BEGIN_CAST,0,F,81,{self.CAST},{_player(1)},{boss()}",
+                     self.effect(28500, "GAINED", 124806, _player(1), boss(), 81),
+                     self.effect(28500, "GAINED", 62485, _unit(90, 100, 100), boss())),
+                    key=lambda line: int(line.split(",", 1)[0]))]
+
+    def entries(self, lines, roles=None):
+        roles = {"1": "T"} if roles is None else roles
+        with patch("esolog_tail.infer_player_role", side_effect=lambda player, **_more: roles.get(player.unit_id, "D")):
+            return Engine().feed(lines).fights
+
+    @staticmethod
+    def tank(entry):
+        [figures] = [p["credit"] for p in entry.players if p["unit_id"] == "1"]
+        return figures
+
+    def test_a_tanks_debuffs_on_a_boss(self):
+        """One by a cast, and one by the logging player's pet."""
+        [entry] = self.entries(self.boss_fight())
+        self.assertEqual((entry.credit["on"], entry.credit["damage"]), ("boss", 1000000))
+        self.assertEqual(entry.credit["ms"], sum(end - start for start, end in entry.boss_hit_window))
+        rows = {p["unit_id"]: p["credit"] for p in entry.players}
+        self.assertEqual((rows["2"], rows["3"]), (None, None))
+        self.assertEqual([(s["name"], s["ability_id"], s["effects"], s["covered"]) for s in rows["1"]["sources"]],
+                         [("Pierce Armor", "62485", ["Major Breach"], 1.0),
+                          ("Inner Rage", str(self.CAST), ["Minor Vulnerability"], 1.0)])
+        left = 18200 - 700
+        gain = armour_factor(left - 5948) / armour_factor(left) * 1.05
+        self.assertAlmostEqual(rows["1"]["credit"], 1000000 * (1 - 1 / gain), delta=2)
+        self.assertEqual(rows["1"]["own"], 0)
+
+    def test_the_share_of_critical_damage_is_the_players(self):
+        lines = self.boss_fight(self.effect(28500, "GAINED", 61747, _player(1), _player(2)))
+        [force] = [source for source in self.tank(self.entries(lines)[0])["sources"] if source["name"] == "Major Force"]
+        # 5 of the 10 hits were critical, at the base 50% and Major Force's 20
+        self.assertAlmostEqual(force["loss"], 500000 * 20 / 170, delta=2)
+
+    def test_a_fight_without_a_boss_has_nobodys(self):
+        [entry] = self.entries(TRASH_FIGHT)
+        self.assertEqual(entry.credit, {"on": "", "damage": 0, "ms": 0})
+        self.assertEqual([p["credit"] for p in entry.players], [None] * 3)
+
+    def test_the_hits_after_the_end_count_too(self):
+        """The entry is built again with them (waiting_hits)."""
+        lines = [*self.boss_fight(), hit(42000, 3, 500000, boss(800000)), "60000,HEALTH_REGEN,50," + _player(1)]
+        [entry] = self.entries(lines)
+        [before] = self.entries(self.boss_fight())
+        self.assertEqual(entry.credit["damage"], 1500000)
+        self.assertGreater(self.tank(entry)["credit"], self.tank(before)["credit"])
+
+    def test_a_companions_debuff_is_nobodys(self):
+        lines = self.boss_fight()
+        with patch("esolog_tail.CombatEncounter.companion_key", side_effect=lambda unit: "c" if unit == "90" else None):
+            [entry] = self.entries(lines)
+        self.assertEqual([source["name"] for source in self.tank(entry)["sources"]], ["Inner Rage"])
+
+    def test_a_figure_never_costs_the_entry(self):
+        with patch.object(credit, "share_out", side_effect=ValueError):
+            [entry] = self.entries(self.boss_fight())
+        self.assertIsNone(entry.credit)
+        self.assertIsNotNone(entry.pen_crit)
+        self.assertEqual([p["credit"] for p in entry.players], [None] * 3)
 
 
 if __name__ == "__main__":
