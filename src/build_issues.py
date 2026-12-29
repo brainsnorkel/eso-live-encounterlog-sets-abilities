@@ -2033,7 +2033,9 @@ class BuildIssueTracker:
         ("front", "back", or None when they told nothing, which leaves what
         an earlier fight told). *character* is the log's character id, a
         player's characters each having a bar of their own; for an anonymous
-        player, who has none in the log, it is the player key."""
+        player, who has none in the log, it is the player key. One who is
+        named on joining the group starts afresh in the next zone, the first
+        to give the id."""
         if bar:
             self._oakensoul_bars[character] = bar
 

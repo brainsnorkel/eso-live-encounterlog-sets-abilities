@@ -1691,8 +1691,9 @@ class TestEngine(unittest.TestCase):
         # Before any cast has told, the front bar; after one, the bar it told
         self.assertEqual(self._ring_issues(silent), [self.FRONT_ISSUE])
         self.assertEqual(self._ring_issues(told, silent), [self.BACK_ISSUE, self.BACK_ISSUE])
-        # The ring off for a fight, and on again: anything may have changed
-        off = self._ring_fight(50000, 70000, self.ON_BOTH, ring=False)
+        # The ring off for a fight, and on again: anything may have changed,
+        # and what is cast without it tells nothing
+        off = self._ring_fight(50000, 70000, self.ON_BACK, ring=False)
         again = self._ring_fight(90000, 110000, self.ON_BOTH)
         self.assertEqual(self._ring_issues(told, off, again),
                          [self.BACK_ISSUE, self.FRONT_ISSUE + self.BACK_ISSUE, self.FRONT_ISSUE])
@@ -1737,6 +1738,19 @@ class TestEngine(unittest.TestCase):
                          [self.BACK_ISSUE, self.FRONT_ISSUE, self.BACK_ISSUE])
         during = told[:-1] + [character(25000, 8, 'Second', 1003)] + told[-1:]
         self.assertEqual(self._ring_issues(during, others), [self.BACK_ISSUE, self.FRONT_ISSUE])
+
+    def test_what_a_ring_wearer_casts_as_a_werewolf_tells_nothing(self):
+        """A human bar can hold a werewolf skill (58325, Hircine's
+        Fortitude), which is cast from the werewolf bar all the same."""
+        bars = '[12345,555,58325],[38788,555]'
+        named = [f"2600,ABILITY_INFO,{ability_id},\"{name}\",\"/esoui/art/icons/ability_werewolf_004_a.dds\",F,F"
+                 for ability_id, name in (('58325', "Hircine's Fortitude"), ('58855', 'Rending Claws'))]
+        told = self._ring_fight(10000, 30000, self.ON_BACK, bars=bars)
+        in_form = self._ring_fight(50000, 70000, '58325', '58855', bars=bars)
+        silent = self._ring_fight(90000, 110000, self.ON_BOTH, bars=bars)
+        self.assertEqual(self._ring_issues(named, told, in_form, silent), [self.BACK_ISSUE] * 3)
+        self.assertEqual(self._ring_issues(
+            named, self._ring_fight(10000, 30000, self.ON_BACK, '58325', bars=bars)), [self.BACK_ISSUE])
 
     def test_a_werewolf_bar_in_place_of_a_ring_wearers_bar_tells_nothing(self):
         """The bar is dropped unread, so a cast on the other one may have

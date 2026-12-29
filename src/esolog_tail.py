@@ -5443,11 +5443,14 @@ class ESOLogAnalyzer(ListenerMixin):
                     fired_proc_sets(worn, enc.proc_effects.get(player.unit_id, ())))
                 # The bar an Oakensoul Ring wearer casts from, which the
                 # rules on one bar judge alone (issue #573). With one of the
-                # bars unknown, a cast on the other may be from either
+                # bars unknown, a cast on the other may be from either; and
+                # a werewolf skill, which a human bar can hold too, is cast
+                # from the werewolf bar
                 if wears_oakensoul(player.gear) and not player.bar_replaced:
+                    human = [a for a in cast_counts if a not in werewolf.SLOT_SKILLS]
                     self.build_issues.note_oakensoul_bar(
                         player.character_id or player_key,
-                        casts.bar_cast_from(cast_counts, entry.players[-1]['front_bar_slots'],
+                        casts.bar_cast_from(human, entry.players[-1]['front_bar_slots'],
                                             entry.players[-1]['back_bar_slots'], ability_name))
             # The tank rule reads the player's damage against an equal share
             # of the group's, and whether they healed others for more than
