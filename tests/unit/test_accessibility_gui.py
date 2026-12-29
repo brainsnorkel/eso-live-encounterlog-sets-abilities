@@ -310,15 +310,17 @@ class TestPositionsWindow(AccessibilityTestCase):
 
     def test_nothing_moves_by_itself(self):
         """Its timers are the single-shot redraw of a burst of updates,
-        the Fights picker's clearing once it has closed (#452), and
-        playback's frames (#232), which run only after the reader's Play:
-        opened and read, none runs."""
+        the Fights picker's clearing once it has closed (#452), the
+        pointer's rest on a unit in the shape of a stack of icons (#555),
+        which only its move there starts, and playback's frames (#232),
+        which run only after the reader's Play: opened and read, none
+        runs."""
         from PySide6.QtCore import QTimer
         window = self._window()
         timers = window.findChildren(QTimer)
-        self.assertEqual(len(timers), 3)
+        self.assertEqual(len(timers), 4)
         single = [timer for timer in timers if timer.isSingleShot()]
-        self.assertEqual([timer.interval() for timer in single], [0, 0])
+        self.assertEqual([timer.interval() for timer in single], [0, 0, 0])
         self.assertFalse(any(timer.isActive() for timer in timers))
         self.assertFalse(window.is_playing())
         window.play()

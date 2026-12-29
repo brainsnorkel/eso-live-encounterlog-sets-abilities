@@ -300,6 +300,7 @@ TOPICS = [
         "src/gui/positions_walls.py",
         "src/gui/positions_map.py",
         "src/gui/positions_tilt.py",
+        "src/gui/positions_stacks.py",
         "src/gui/main_window.py:MainWindow.show_moment",
     ]),
     ("The walls of the game's maps", [
