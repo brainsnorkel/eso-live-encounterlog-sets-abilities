@@ -648,6 +648,7 @@ For a screenshot or a pasted fight that should give away nobody else's identity,
 - **Custom icons** are hidden with the names: only your own shows.
 - **Your raid addons' markers** on the [replay's map](#positions) keep their labels, but for one that names a player of the fight: a label with their character name or handle in it, or with a word of five letters or more of either, is left out and its shape stays. The app cannot tell a shorter part of a name, a nickname or a player who is not in the fight, so untick **M0R Markers**, whose labels are typed by hand, before you take such a picture.
 - The in-fight search cannot find a hidden name. Hovering one shows blocks, and a click still opens the build.
+- **What is open over the window closes** when you turn the switch on or off: a pop-up, a menu, a list or a hover text. For a picture of a pop-up with the names hidden, open it again.
 - **A saved score banner is a picture, and its names cannot be hidden.** The fight list leaves its [small picture of the banner](#the-score-banner) out while the switch is on. The **Score banner** link, and *save as…* and *copy* beside it, still give the picture as it was captured, and the window to [choose a banner](#when-no-banner-is-confirmed) in shows its pictures as they are.
 
 The pictures in this guide are taken with the switch on.
