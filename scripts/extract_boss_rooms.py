@@ -40,7 +40,8 @@ reasons:
 A new room gets a line in boss_rooms/rooms.py: the square it is in, which holds
 the whole room and not only where the fight was, and the height of its floor.
 After a patch, run the rooms it changed again and look at the pictures. The
-report says for each room how many of the places lie on its floor. Under 95%
+report says for each room how many of the places lie on its floor, and how
+many of those in the square lie on the floor of the picture. Under 95%
 something is wrong: the height, or a second floor the group climbs to.
 
 Needs what extract_ability_icons.py needs, whose helpers this script uses, and
@@ -118,6 +119,7 @@ def make(key: str, where: tuple) -> tuple:
     """(key, its row, {file name: bytes}, what the report says) of one room,
     in a process of its own. *where*: the depot, the extractor's folder and
     the file table."""
+    import numpy as np
     from boss_rooms import client, ground, picture, places
     start = time.time()
     room = next(room for room in ROOMS if room.key == key)
@@ -126,7 +128,7 @@ def make(key: str, where: tuple) -> tuple:
     floor, ways = ways_to(room, ROOMS)
     margin = picture.MARGIN if room.path else 0
     wide = room._replace(half=room.half + margin)
-    _stood, maps = places.of_room(pulls, room, floor, ways)
+    here, maps = places.of_room(pulls, room, floor, ways)
     stood, _maps = places.of_room(pulls, wide, floor, ways)
     game = client.Client(*where, {room.world})
     found, without = ground.settle(game, wide, places.with_unseen(stood, room))
@@ -135,8 +137,9 @@ def make(key: str, where: tuple) -> tuple:
     drawn = picture.pictures(triangles - room.middle, is_ground, found, room.half, margin, sight)
     files = {f"{key}-{'tilted' if tilted else 'flat'}.webp": data for tilted, (data, _shape) in drawn.items()}
     share = found.share(slice(len(stood)))
-    says = (f"{key}: {share:.1%} of {len(stood):,} places on the floor"
-            + ("" if share >= GOOD else "  <-- LOOK AT IT")
+    seen = picture.floor_seen(drawn[False][0], here[:, :2] - np.array(room.middle)[[0, 2]], room.half)
+    says = (f"{key}: {share:.1%} of {len(stood):,} places on the floor, {seen:.1%} in the picture"
+            + ("" if min(share, seen) >= GOOD else "  <-- LOOK AT IT")
             + (f", {len(without)} models left out" if without else "")
             + (f", further floors at {', '.join(f'{level / 100:+.1f} m' for level in found.levels)}" if found.levels else "")
             + f", {' and '.join(f'{len(data) // 1024} KB' for data in files.values())}, {time.time() - start:.0f} s")

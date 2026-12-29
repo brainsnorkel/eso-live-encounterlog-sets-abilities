@@ -411,6 +411,15 @@ class Drawing:
                           (kind * (1 - share) + 255 * share) * solid, solid]).astype("f4")
 
 
+def floor_seen(data: bytes, places, half: float) -> float:
+    """How many of the *places* (x and z from the middle) the finished picture
+    from above shows as floor, within a pixel: what covers the floor there is
+    a mistake, whatever ground.py says."""
+    _light, kind, _solid = np.split(cv2.imdecode(np.frombuffer(data, "u1"), cv2.IMREAD_GRAYSCALE), 3)
+    across, down = (np.clip((places[:, n] + half) / (2 * half) * len(kind), 0, len(kind) - 1).astype(int) for n in (0, 1))
+    return float((cv2.dilate(kind, np.ones((3, 3), "u1"))[down, across] > 200).mean())
+
+
 def pictures(triangles, is_ground, ground, half: float, margin: float = 0, sight: float = IN_SIGHT) -> dict:
     """{tilted: (the picture's bytes, [pad, high] as map_rooms has them)} of
     *triangles* counted from the box's middle. *ground* reaches *margin*

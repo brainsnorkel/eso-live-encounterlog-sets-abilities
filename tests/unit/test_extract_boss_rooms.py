@@ -228,6 +228,9 @@ class TestThePicture(unittest.TestCase):
                 self.assertGreater(kind[at(x, z)], 220, (tilted, x, z))
                 self.assertGreater(solid[at(x, z)], 220, (tilted, x, z))
             self.assertLess(kind[at(0, 650)], 15, tilted)           # the wall's stub
+            if not tilted:
+                spots = np.array([(-300, 0), (0, 0), (600, 0), (0, 650)], "f8")
+                self.assertEqual(picture.floor_seen(data, spots, 1000), 0.75)
             self.assertEqual(solid[at(-990, 990)], 0, tilted)       # nothing in the corner
 
     def test_a_wall_is_cut_down_for_the_floor_past_the_square_s_border_too(self):

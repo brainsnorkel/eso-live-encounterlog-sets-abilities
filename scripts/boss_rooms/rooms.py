@@ -35,10 +35,19 @@ that would be coarser than the grey map's walls, so it is fourteen squares,
 the Count's room and Xoryn's among them. Each overlaps the next by 8 m or more
 and none ends in the middle of a room. The heights were followed along the
 floor from those two rooms: up 15 m to the caves on one side, and up 17 m to
-the passage before the last halls on the other. A square with a ramp in it has
-the height of the ramp's foot: from its top the search for the floor does not
-come down (way-06, 63% of the places against 93%), and then takes the tunnel's
-walls for something players walk through.
+the passage before the last halls on the other.
+
+A square with a ramp in it can be given the height of either end, and one of
+the two is wrong. From the top of way-06's the search for the floor does not
+come down (63% of the places against 93%), and then takes the tunnel's walls
+for something players walk through. From the foot of way-07's it goes on into
+the hollow under the ramp's end, and the gate the group fights in was drawn as
+stone. That hollow counts as floor too, so the report has the places that lie
+on the floor of the finished picture as well: 99.7% and 83.5% there.
+
+Opulent Ordeal is drawn the same way, as four squares: its arena and the
+grounds and platforms round it are 260 m across, and one picture had cut two
+platforms off that players go to in 9 of 20 pulls.
 """
 
 from typing import NamedTuple
@@ -58,6 +67,8 @@ class Room(NamedTuple):
     open: bool = False      # its floor is kept in sight far from the fight too (picture.PASSED)
     unseen: tuple = ()      # x and z of floor that none of the logs' fights came to
 
+
+_OPULENT = ("Opulent Arid Varlet", "Opulent Knightshade", "Opulent Web Eater")
 
 ROOMS = (
     # Aetherian Archive
@@ -111,19 +122,21 @@ ROOMS = (
     Room("lucent-citadel-way-04", 1478, 1367, ("Defense Prism",), (128500, 33548, 122800), 4800, path="xoryn"),
     Room("lucent-citadel-way-05", 1478, 1367, ("Defense Prism",), (131700, 33498, 134300), 4500, path="xoryn"),
     Room("lucent-citadel-way-06", 1478, 1367, ("Defense Prism",), (136700, 33600, 142800), 5500, path="xoryn"),
-    Room("lucent-citadel-way-07", 1478, 1367, ("Defense Prism",), (147100, 35300, 141400), 6300, path="xoryn"),
+    Room("lucent-citadel-way-07", 1478, 1367, ("Defense Prism",), (147100, 36050, 141400), 6300, path="xoryn"),
     Room("lucent-citadel-way-08", 1478, 1367, ("Defense Prism",), (155600, 35300, 138900), 5000, path="xoryn"),
-    Room("lucent-citadel-way-09", 1478, 1367, ("Defense Prism",), (153800, 34880, 147800), 5000, path="xoryn"),
+    Room("lucent-citadel-way-09", 1478, 1367, ("Defense Prism",), (154900, 34880, 147300), 4300, path="xoryn"),
     Room("lucent-citadel-way-10", 1478, 1367, ("Defense Prism",), (153300, 34900, 155100), 4300, path="xoryn"),
     Room("lucent-citadel-way-11", 1478, 1367, ("Defense Prism",), (145700, 34995, 158100), 4500, path="xoryn"),
     Room("lucent-citadel-way-12", 1478, 1367, ("Defense Prism",), (138500, 34995, 158100), 4300, path="xoryn"),
     # Maw of Lorkhaj
-    Room("maw-of-lorkhaj-rakkhat", 725, 616, ("Rakkhat",), (50300, 61550, 188900), 4000),
+    Room("maw-of-lorkhaj-rakkhat", 725, 616, ("Rakkhat",), (50300, 61550, 188900), 4300),
     Room("maw-of-lorkhaj-vashai-skinrai", 725, 616, ("Vashai", "S'kinrai"), (79300, 45761, 146900), 3600),
     Room("maw-of-lorkhaj-zhajhassa", 725, 616, ("Zhaj'hassa the Forgotten",), (102500, 45942, 128200), 3200),
     # Opulent Ordeal
-    Room("opulent-ordeal-arena", 1565, 1454, ("Opulent Arid Varlet", "Opulent Knightshade", "Opulent Web Eater"),
-         (49500, 34950, 49800), 10500),
+    Room("opulent-ordeal-north-east", 1565, 1454, _OPULENT, (55900, 35000, 40300), 7200, path="opulent"),
+    Room("opulent-ordeal-north-west", 1565, 1454, _OPULENT, (43500, 35000, 40300), 7200, path="opulent"),
+    Room("opulent-ordeal-south-east", 1565, 1454, _OPULENT, (55900, 34950, 53400), 7200, path="opulent"),
+    Room("opulent-ordeal-south-west", 1565, 1454, _OPULENT, (43500, 34950, 53400), 7200, path="opulent"),
     # Ossein Cage
     Room("ossein-cage-jynorah-skorkhif", 1548, 1437, ("Jynorah", "Skorkhif"), (105700, 26153, 129800), 5500),
     Room("ossein-cage-kazpian", 1548, 1437, ("Overfiend Kazpian",), (53700, 35550, 199500), 11500),

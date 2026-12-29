@@ -44,7 +44,7 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from collections import OrderedDict
-from functools import lru_cache
+from functools import cache
 from typing import NamedTuple
 
 from PySide6.QtCore import QRectF, Qt
@@ -195,7 +195,7 @@ def _drop(drawn: int) -> None:
         size -= _kept.popitem(last=False)[1].sizeInBytes()
 
 
-@lru_cache(maxsize=None)
+@cache
 def _wide(path: str) -> int:
     """How wide a picture is, from the head of its file: 0 for none."""
     return max(0, QImageReader(path).size().width())
