@@ -2,6 +2,11 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.77.1] - 2026-12-29
+
+### Fixed
+- **A new instance of the same trial has its own header in the fight list**: when your raid started again after a death, in a veteran trial or arena, the whole evening sat under one header. Each new instance now begins a group of its own, on the Instance tab, in **Copy session** and in the count of a boss's pulls in a row as well, so pulls of one boss in two instances are no longer added up. Walking back into the same instance, or logging back into it, still keeps the group. The game does not mark a new instance of a normal trial or a dungeon in the log, so two visits in a row there stay one group
+
 ## [0.77.0] - 2026-12-29
 
 ### Added
