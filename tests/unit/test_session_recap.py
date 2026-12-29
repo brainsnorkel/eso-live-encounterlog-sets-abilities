@@ -170,6 +170,40 @@ class TestRecap(unittest.TestCase):
         self.assertEqual(len(blocks), 2)
         self.assertTrue(blocks[1].startswith("Sunspire · Veteran · 2026-10-31 22:00 to 22:03"))
 
+    def _resets(self):
+        """Three instances of Sunspire, Lokkestiiz pulled in the first two
+        and Yolnahkriin in the first; the third ends on trash."""
+        def fight(boss, start, run, pull=None, recaps=()):
+            entry = _fight(boss, start, 60.0, pull, recaps, zone="Sunspire", zone_id="1121")
+            entry.trial_run = str(1797936463843 + run)
+            return entry
+        return [
+            fight("Lokkestiiz", "2026-12-22 21:05:00", 1,
+                  _pull("kill", 0.0, "Lokkestiiz", 1000.0, 1060.0)),
+            fight("Yolnahkriin", "2026-12-22 21:15:00", 1,
+                  _pull("wipe", 70.0, "Yolnahkriin", 1600.0, 1660.0)),
+            fight("Lokkestiiz", "2026-12-22 21:30:00", 2,
+                  _pull("wipe", 15.0, "Lokkestiiz", 2500.0, 2560.0),
+                  [_recap("2", "@other", 5000, "Frost Breath", "Lokkestiiz")]),
+            fight("Alkosh's Roar", "2026-12-22 21:40:00", 3)]
+
+    def test_the_bosses_pulls_over_an_evening_of_new_instances(self):
+        night = self._resets()
+        blocks = sr.recap_text(night).split("\n\n")
+        self.assertEqual(len(blocks), 4)
+        self.assertEqual(blocks[3], (
+            "Sunspire · Veteran, 3 instances · 2026-12-22 21:05 to 21:41\n"
+            "Lokkestiiz: 2 pulls in 2 instances, 1 kill, the other at 15%, 1 death"))
+        # One of them alone is an instance and no evening
+        self.assertNotIn("instances", sr.recap_text(night[:2]))
+
+    def test_the_evening_is_told_after_its_last_instance(self):
+        night = self._resets()
+        other = _fight("Yandir the Butcher", "2026-12-22 22:00:00", 82.0,
+                       _pull("kill", 0.0, "Yandir the Butcher", 4000.0, 4082.0))
+        zones = [block.split(" · ")[0] for block in sr.recap_text([*night, other]).split("\n\n")]
+        self.assertEqual(zones, ["Sunspire"] * 4 + ["Kyne's Aegis"])
+
     def test_nothing_to_recap(self):
         self.assertEqual(sr.recap_text([]), "")
 
