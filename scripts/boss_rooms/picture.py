@@ -18,6 +18,8 @@ stub along the floor's edge. What stands behind the floor is whole.
 
 What fades: scenery, over the last 3 m of its reach from the floor, 11 m; its
 foot, 9 to 15 m below the floor; its top; and all at the edge of the square.
+The tilted picture ends some 8 m below the square's near corner, and over the
+last 3 m of that the scenery fades too, or cliffs would end in a straight line.
 What is fading would still hide what stands behind it. So in the tilted
 picture the scenery within 5.5 m of the floor is drawn a second time beneath
 the rest, and in both the whole a second time without its fading top: at 14.9
@@ -87,6 +89,12 @@ class Look(NamedTuple):
     def fades(self) -> float:
         """Over how much of its height below the top."""
         return 400 if self.tilted else 150
+
+    @property
+    def foot(self) -> np.ndarray:
+        """How much is left of the scenery in each row: none in the last."""
+        above = self.high - 1 - np.arange(self.high, dtype="f4")[:, None]
+        return np.clip(above / (300 * TALL * self.scale), 0, 1) if self.tilted else np.ones_like(above)
 
     def on_paper(self, places, half: float) -> tuple:
         """(x, y, nearness) of places in the box, x y z from its middle."""
@@ -337,7 +345,7 @@ class Drawing:
                  * np.where(height > 60, np.clip(1 + (height - 60) / 4000, 1, 1.2), 1)            # lighter above
                  * np.clip(1.25 - far / FAR * 0.55, 0.6, 1))                                      # darker further off
         solid = (there * np.clip((most - far) / 300, 0, 1) * np.clip((height - FOOT) / 600, 0, 1)
-                 * np.clip((look.top - height) / look.fades, 0, 1) * plan.edge(x, z))
+                 * np.clip((look.top - height) / look.fades, 0, 1) * plan.edge(x, z) * look.foot)
         return Seen(which, there, np.clip(light * 255 / BRIGHTEST, 0, 255), solid)
 
     def layers(self) -> np.ndarray:

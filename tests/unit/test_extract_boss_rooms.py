@@ -201,6 +201,18 @@ class TestThePicture(unittest.TestCase):
             self.assertLess(kind[at(0, 650)], 15, tilted)           # the wall's stub
             self.assertEqual(solid[at(-990, 990)], 0, tilted)       # nothing in the corner
 
+    def test_a_cliff_fades_before_the_picture_ends(self):
+        """Not in a straight line along its foot."""
+        from boss_rooms import ground, picture
+        hall = Hall()
+        hall.models["cliff"] = block(-800, 800, -500, 800, -2500, -20)
+        found, without = ground.settle(hall, ARENA, stood((-500, 0), (0, 0), (0, 300)))
+        triangles, is_ground = hall.surfaces(0, (0, 0, 0), 1000, 0, 0, without)
+        data, _shape = picture.pictures(triangles, is_ground, found, 1000)[True]
+        solid = np.split(cv2.imdecode(np.frombuffer(data, "u1"), cv2.IMREAD_GRAYSCALE), 3)[2]
+        self.assertLess(solid[-1].max(), 12)
+        self.assertGreater(solid[len(solid) * 4 // 5].max(), 100)
+
 
 HEAD = '4,ZONE_CHANGED,1121,"Sunspire",VETERAN\n5,MAP_CHANGED,1649,"Sunspire","sunspire/a"\n'
 
