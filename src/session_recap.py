@@ -7,7 +7,11 @@ instance block (fight_blocks) gets a heading with its zone, the time it
 spans and the group's size; under it, one line per boss's pulls in a row
 (pull_outcome.runs), in the order they were fought; then the trash, as a
 count and a time; then how many players had a possible build issue; then
-the run's result when the block completed a trial. A boss killed on the
+the run's result when the block completed a trial. After the last instance of
+an evening spent on one trial, the bosses pulled in two of its instances or
+more, each with its pulls, kills and deaths over all of them
+(evening_pulls): on a night of resets each instance's paragraph holds a pull
+or two, and the count is what the night was. A boss killed on the
 first pull is one line with the kill's time and boss dps. Two pulls or
 more are the run row's summary, the kill's time and dps after it, then
 the first two lines of its hover, the first deaths and the killers,
@@ -73,10 +77,11 @@ and 15 minutes in combat (p90 44 fights), so a typical recap is under 15
 lines.
 """
 
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from anon_names import row_identity
-from fight_blocks import blocks, header_text
+from evening_pulls import evenings, instance_count, tallies, tally_text
+from fight_blocks import blocks, header_text, start
 from pull_outcome import (
     KILL,
     clock,
@@ -89,7 +94,6 @@ from pull_outcome import (
 )
 from trial_result import result_text
 
-TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 DISCORD_LIMIT = 2000  # characters in one Discord message
 # The copy's two forms as the menus and the hover texts say them (see the
 # module)
@@ -98,16 +102,6 @@ AS_PLAIN_TEXT = "As plain text"
 DISCORD_FORM = "each handle as `@name`, so the paste pings nobody"
 PLAIN_FORM = ("the handles as they are: pasted into Discord, a handle that is also a "
               "member's name there pings them")
-
-
-def start(entry):
-    """The fight's start as the list shows it: local wall-clock time, with
-    no zone to name; None for a fight fought before the log gave the time.
-    The Instance tab reads it too (gui.instance_render)."""
-    try:
-        return datetime.strptime(str(entry.timestamp), TIME_FORMAT)  # noqa: DTZ007
-    except (TypeError, ValueError):
-        return None
 
 
 def span(fights) -> str:
@@ -239,8 +233,27 @@ def _block_lines(fights, names) -> list:
     return lines
 
 
+def _evening_lines(evening) -> list:
+    """The bosses of an evening pulled in more than one of its instances
+    (evening_pulls.tallies), a line each under a heading; [] with none."""
+    lines = [f"{tally_text(tally)}, "
+             + _deaths(sum(int(fight.deaths or 0) for pull in tally for fight in pull))
+             for tally in tallies(evening)]
+    if not lines:
+        return []
+    heading = f"{header_text(evening[0])}, {instance_count(evening)} instances"
+    when = span(evening)
+    return [f"{heading} · {when}" if when else heading, *lines]
+
+
 def recap_text(entries, names=None) -> str:
     """The recap of *entries* (the fight list's fights, in order), one
-    block per instance, blocks apart by a blank line; '' for none.
+    block per instance, and after an evening's last instance the pulls
+    counted over it, blocks apart by a blank line; '' for none.
     *names*: the Hide names mask (None keeps every name)."""
-    return "\n\n".join("\n".join(_block_lines(fights, names)) for fights in blocks(entries))
+    counted = {id(evening[-1]): evening for evening in evenings(entries)}
+    parts = []
+    for fights in blocks(entries):
+        parts.append(_block_lines(fights, names))
+        parts += [_evening_lines(counted[id(fight)]) for fight in fights if id(fight) in counted]
+    return "\n\n".join("\n".join(lines) for lines in parts if lines)
