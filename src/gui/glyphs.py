@@ -52,7 +52,7 @@ list's ⓘ is list text, which cannot be bold or glow without a delegate,
 and the popup is a label that cannot serve these images; the build window
 shows the popup's list, so all three keep the font's ⓘ.
 
-Replay fight in the header has a play button before its words (issue
+Replay fight in the header has a play button after its words (issue
 #591): a disc in the link colour with the triangle cut out of it, so the
 pane shows through. A bare triangle would look like the ▶ that elsewhere in
 the app steps to the next fight or death; the disc makes it a button. The

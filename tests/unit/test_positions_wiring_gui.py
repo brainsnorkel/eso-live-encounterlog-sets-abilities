@@ -477,31 +477,54 @@ class WiringTests:
         win.fight_view.anchorClicked.emit(QUrl(FIGHT_POSITIONS_HREF))
         self.assertEqual(window.opened[-1], (calm, calm.locator.start_ms, None))
 
-    def test_a_play_button_stands_before_replay_fight(self):
-        """The play glyph is in Replay fight's own link, before the words
-        and on their line however the header wraps (no-break spaces); a
-        screen reader hears the words alone (#591)."""
+    def _replay_link(self, view):
+        """The header's Replay fight link in *view*: its pieces in order, a
+        run of text or an image's name, and the lines of its block they
+        are laid out on."""
         from gui.death_render import FIGHT_POSITIONS_HREF
-        win = self._window(self._fight())
-        view = win.fight_view
-        images, words = [], ""
+        pieces, lines = [], set()
         block = view.document().begin()
         while block.isValid():
             it = block.begin()
             while not it.atEnd():
-                fmt = it.fragment().charFormat()
+                fragment = it.fragment()
+                fmt = fragment.charFormat()
                 if fmt.anchorHref() == FIGHT_POSITIONS_HREF:
-                    if fmt.isImageFormat():
-                        self.assertEqual(words, "")
-                        images.append(fmt.toImageFormat().name())
-                    else:
-                        words += it.fragment().text()
+                    pieces.append(fmt.toImageFormat().name() if fmt.isImageFormat()
+                                  else fragment.text())
+                    at = fragment.position() - block.position()
+                    lines |= {block.layout().lineForTextPosition(at + i).lineNumber()
+                              for i in range(fragment.length())}
                 it += 1
             block = block.next()
-        self.assertEqual(len(images), 1)
-        self.assertTrue(images[0].startswith("glyph:play?"), images[0])
-        self.assertEqual(words, "\u00a0Replay\u00a0fight")
+        return pieces, lines
+
+    def test_a_play_button_stands_after_replay_fight(self):
+        """The play glyph is in Replay fight's own link, after the words; a
+        screen reader hears the words alone (#591)."""
+        view = self._window(self._fight()).fight_view
+        (words, image), _lines = self._replay_link(view)
+        self.assertEqual(words, "Replay\u00a0fight\u00a0")
+        self.assertTrue(image.startswith("glyph:play?"), image)
         self.assertIn("Deaths tab · Replay fight", view.accessible_text())
+
+    def test_the_play_button_never_leaves_its_words(self):
+        """However the header wraps, the words and the button are on one
+        line: laid out at every width from 200 to 900 px. Qt breaks a line
+        after an image whatever follows it, so a button before the words
+        was left behind at some of them (#591)."""
+        from gui.fight_render import render_html
+        from gui.fight_view import FightView
+        view = FightView()
+        self.addCleanup(view.deleteLater)
+        view.setHtml(render_html(self._fight(), False))
+        placed = set()
+        for width in range(200, 900, 5):
+            view.document().setTextWidth(width)
+            _pieces, lines = self._replay_link(view)
+            self.assertEqual(len(lines), 1, f"split at {width} px: lines {sorted(lines)}")
+            placed |= lines
+        self.assertGreater(len(placed), 1)  # the header did wrap
 
     def test_the_play_button_grows_with_the_text(self):
         """Its size follows the pane's font, as the skull's beside it does."""
@@ -510,7 +533,7 @@ class WiringTests:
         from gui.fight_render import render_html
         entry = self._fight()
         sizes = [int(re.search(r"glyph:play\?color=\w+&amp;px=(\d+)",
-                               render_html(entry, base_pt=pt)).group(1)) for pt in (9, 18)]
+                               render_html(entry, False, base_pt=pt)).group(1)) for pt in (9, 18)]
         self.assertEqual(sizes, [13, 26])
 
     def test_no_link_for_a_fight_without_a_locator(self):

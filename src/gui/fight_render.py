@@ -310,7 +310,7 @@ TAKEN_GLYPH = "taken"
 # After the header's Deaths N, which opens the fight's Deaths tab: the
 # skull, drawn as an image so a screen reader is given its words (#206)
 DEATHS_GLYPH = "deaths"
-# Before the header's Replay fight: a play button (#591)
+# After the header's Replay fight: a play button (#591)
 PLAY_GLYPH = "play"
 # + the player's unit id: the healing received line of their damage taken
 # page, which opens its own page, the table by healer (issue #196)
@@ -898,15 +898,18 @@ def _positions_link(entry, theme: dict, px: int) -> str:
     death's own Replay here still opens at that death.
 
     Words in the link colour, since nothing else in the muted line is a
-    link in plain words, after a play button of *px* pixels in the same
+    link in plain words, then a play button of *px* pixels in the same
     colour (#591), so they read as something to play. The button is in the
-    link, so it is clicked and hovered with the words; the no-break spaces
-    keep all of it on one line when the header wraps."""
+    link, so it is clicked and hovered with the words, and the no-break
+    spaces keep all of it on one line when the header wraps. It stands
+    after the words, as the graph and the skull stand after theirs: Qt
+    breaks a line after an image whatever follows it, and a button before
+    the words was left alone at a line's end."""
     if not positions_known(entry):
         return ""
     label = FIGHT_REPLAY_LABEL.replace(" ", "&nbsp;")
     return (f' · <a href="{FIGHT_POSITIONS_HREF}" style="text-decoration:none;'
-            f'color:{theme["link"]}">{glyph_html(PLAY_GLYPH, theme["link"], px)}&nbsp;{label}</a>')
+            f'color:{theme["link"]}">{label}&nbsp;{glyph_html(PLAY_GLYPH, theme["link"], px)}</a>')
 
 
 def _dps_time_text(seconds: float) -> str:
