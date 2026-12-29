@@ -250,12 +250,12 @@ NAMING: dict[str, str] = {
        if source not in ("120013", "120015", "177886", "267420")},
     "217522": "Minor Courage", "227600": "Minor Courage"}
 
-# The ids only their holder puts on: none of their 81,000 GAINED lines in the
-# 443 split logs is on anybody but the caster. Where a PLAYER_INFO line alone
-# tells of one (13,400 times, 10,640 of them Inspired Scholarship's Major
+# The ids only their holder puts on: none of their 48,335 GAINED lines in the
+# 444 split logs is on anybody but the caster. Where a PLAYER_INFO line alone
+# tells of one (14,888 times, 10,640 of them Inspired Scholarship's Major
 # Brutality, 183049) it is the player's own. Of the other ids such lines
 # have, Lucent Echoes is of who wears the set (2,667 times), and the caster
-# of the rest is not known (680 times, most of them a banner's)
+# of the rest is not known (672 times, 484 of them a banner's)
 OWN_ONLY = frozenset((
     "183049", "172721", "171900", "61763", "263873", "80481", "258640", "85623", "267420", "72933", "85611", "86685",
     "114862", "242718", "103708", "116775", "64558", "267554", "267555", "267570", "261904"))
@@ -272,8 +272,9 @@ AT_ALL_TIMES: dict[str, tuple[str, ...]] = {
     "Velothi Ur-Mage's Amulet": ("Minor Force",)}
 
 # Sets that add to the group's damage by making something else last longer:
-# what they lengthen has their part in its row
-LENGTHENING = ("Jorvuld's Guidance", "Nazaray", "Serpent's Disdain")
+# what they lengthen has their part in its row. Elf Bane does it to the
+# Dragonknight Standard
+LENGTHENING = ("Elf Bane", "Jorvuld's Guidance", "Nazaray", "Serpent's Disdain")
 # Sets whose text gives others a buff or debuff of this table and that the
 # 443 split logs show no id of. What they gave is counted, in the row of the
 # skill that set them off or of the effect; a set moves from here to SOURCES

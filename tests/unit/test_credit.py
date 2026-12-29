@@ -551,12 +551,14 @@ class TestTheRecord(unittest.TestCase):
     def test_a_worn_set_without_a_row_says_why(self):
         self.hits(DD, 1000, range(10))
         self.up("76667", TANK)
-        row = self.row(TANK, "T", ["Perfected Roar of Alkosh", "Jorvuld's Guidance", "Plague Doctor", "Lucent Echoes"],
+        row = self.row(TANK, "T", ["Perfected Roar of Alkosh", "Jorvuld's Guidance", "Plague Doctor", "Lucent Echoes",
+                                   "Elf Bane"],
                        [(2, "Nunatak"), (1, "Symphony of Blades"), (2, "Puncturing Remedy"), (3, "Torug's Pact"),
                         (2, "Nazaray")])
         self.assertEqual(self.fields([row, self.row(DD, "D")])[1][TANK]["sets"], [
             {"name": "Jorvuld's Guidance", "why": credit.LENGTHENS}, {"name": "Plague Doctor", "why": credit.NO_VALUE},
-            {"name": "Lucent Echoes", "why": credit.NOT_SEEN}, {"name": "Nunatak", "why": credit.NOT_SEEN},
+            {"name": "Lucent Echoes", "why": credit.NOT_SEEN}, {"name": "Elf Bane", "why": credit.LENGTHENS},
+            {"name": "Nunatak", "why": credit.NOT_SEEN},
             {"name": "Nazaray", "why": credit.LENGTHENS}])
 
     def test_a_worn_set_whose_buff_the_log_does_not_name_says_so(self):
