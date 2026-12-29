@@ -183,6 +183,28 @@ class TestBadges(IsoTestCase):
         singles, piles, _rects = self._piles(units, tilted=False, selected="2")
         self.assertEqual((sorted(singles), piles), ([1, 2, 3], []))
 
+    def test_no_badges_line_or_dot_lies_on_a_mark(self):
+        """A badge that stepped off the mark of a player of the other world
+        has its line and dot under that mark, in both views: of one inside
+        beside one outside, two beside one, and two outside beside one
+        inside. The picture is the mark's without the others."""
+        for tilted in (False, True):
+            for inside, others in ((True, (2,)), (True, (2, 3)), (False, (2, 3))):
+                with self.subTest(tilted=tilted, inside=inside, others=others):
+                    alone = within(player(12, 0.5, 0.5), not inside)
+                    more = [within(player(n, 0.503, 0.5), inside) for n in others]
+                    canvas, bare = (self._canvas(units, tilted=tilted) for units in ([alone, *more], [alone]))
+                    singles, (badge,) = canvas.layout()
+                    (item,) = singles
+                    self.assertEqual(item.unit.number, 12)
+                    self.assertFalse(badge.rect.contains(badge.centre))
+                    one, two = canvas.grab().toImage(), bare.grab().toImage()
+                    half = int(canvas.radius() * 0.6)
+                    cx, cy = int(item.point.x()), int(item.point.y())
+                    for x in range(cx - half, cx + half + 1):
+                        for y in range(cy - half, cy + half + 1):
+                            self.assertEqual(one.pixelColor(x, y), two.pixelColor(x, y), (x - cx, y - cy))
+
     def test_theirs_has_the_portals_outline(self):
         for dark in (False, True):
             for inside in (False, True):

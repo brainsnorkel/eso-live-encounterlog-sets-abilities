@@ -131,6 +131,8 @@ inside. Measured on nine Cloudrest logs and two of Sunspire:
   portals add 2 to 4% to a read, most of it this count: 16.3 s for the 70
   fights of three logs without them and 16.8 s with them, 44 ms at most for
   one fight.
+- A player who leaves the game inside has no fade: their stay ends with their
+  UNIT_REMOVED line, or they were inside still when they came back.
 - A hit is counted with how many portal lines its player had by then, and is
   judged when all are read: a player whose first line is the fade was inside
   from the start.
@@ -240,6 +242,7 @@ _ZERO = b"0.0000"
 _LEAD, _FIGHT, _TAIL = LEAD, FIGHT, TAIL = 0, 1, 2
 _PORTALS = frozenset(b"%d" % ability for ability in portals.PORTALS)
 _FOES = frozenset({BOSS, ENEMY})
+_NEVER_IN = ((0, False),)   # a unit's portal lines when it has none
 _DAMAGE = frozenset(result.encode("ascii") for result in KILLING_HIT_RESULTS)
 
 # One state of a track, a row of STATE_COLUMNS
@@ -663,6 +666,12 @@ class _Extractor:
             elif kind == b"END_COMBAT":
                 if phase == _FIGHT and head == end:
                     phase = _TAIL
+            elif kind == b"UNIT_REMOVED":
+                # Out of the portal with it: no fade is written then
+                gone = (resolve(parts[2], t) if portal_events and len(parts) > 2
+                        and parts[2] not in tail_added else None)
+                if portal_events.get(gone, _NEVER_IN)[-1][1]:
+                    portal_events[gone].append((t, False))
             elif kind == b"UNIT_ADDED":
                 # The table was frozen at END_COMBAT: a unit added in the
                 # tail is not in it, though its id may be one a row names

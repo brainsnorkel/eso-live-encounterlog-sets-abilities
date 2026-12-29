@@ -34,6 +34,7 @@ takes a player alone, has no effect that says so.
 When a player is inside. From the effect's gain to its fade. Each of 430 stays
 in Cloudrest had its fade, at the player's death too, and 453 of 458 in
 Sunspire: the other five were of a group that left the trial after its kill.
+None is written for a player who leaves, and the reader ends the stay there.
 The log writes some gains twice in one millisecond (45 of 475 in Cloudrest),
 which look like gains that never fade when they are counted and are not. A fade
 with no gain before it is of a stay that began before the lines read, and one

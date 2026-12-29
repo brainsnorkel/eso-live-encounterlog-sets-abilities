@@ -2842,7 +2842,11 @@ class PositionsCanvas(QWidget):
         # Each moved badge's line and dot under the marks and the badges, and
         # again on the box of each other badge they cross, under its players: a
         # number is never under one (_paint_pile_line, _lines_across)
-        moved = [pile for pile in piles if not pile.rect.contains(pile.centre)] if tilted else []
+        # So too seen from above with someone in a portal: there a badge steps
+        # off the mark of a player of the other world, on whom its dot would lie
+        lines_first = tilted or any(item.unit.inside for item in singles) or any(
+            pile.members[0].unit.inside for pile in piles)
+        moved = [pile for pile in piles if not pile.rect.contains(pile.centre)] if lines_first else []
         for pile in moved:
             self._paint_pile_line(painter, colours, pile)
         # The players after the rest, as _rank has them: first what is round
@@ -2861,7 +2865,7 @@ class PositionsCanvas(QWidget):
         for item in players:
             self._paint_unit(painter, colours, item, r, number, small, False, rings=False)
         for pile in piles:
-            self._paint_pile(painter, colours, pile, r, number, not tilted,
+            self._paint_pile(painter, colours, pile, r, number, not lines_first,
                              self._lines_across(pile, moved) if moved else ())
         # The labels keep off the markers and the badges where they can
         taken = [self._extent(item, r) for item in singles] + [pile.rect for pile in piles]
@@ -3095,9 +3099,11 @@ class PositionsCanvas(QWidget):
     def _paint_pile(self, painter, colours, pile: Pile, r: float, number: QFont,
                     line: bool = True, across=()) -> None:
         """A pile's badge: its members (draw_member), its outline the
-        portal's for those who are in one, and (*line*) a dashed line to where they stand when the badge was moved off it. In
-        the isometric view the lines are painted before this, under the
-        marks and every badge (_paint_pile_line), and those that reach into
+        portal's for those who are in one, and (*line*) a dashed line to
+        where they stand when the badge was moved off it. In the isometric
+        view, and in both with someone in a portal, the lines are painted
+        before this, under the marks and every badge (_paint_pile_line), and
+        those that reach into
         this badge's box (*across*: _lines_across; other piles' lines and
         dots, and this pile's own dot beside its edge) once more on the
         box, cut to it, before its players: the box hid them."""
@@ -3135,7 +3141,10 @@ class PositionsCanvas(QWidget):
         crosses it, the dot with it, and the dot of one badge then looked
         like another's: so that part is painted once more on the box, under
         the box's own players (_paint_pile's *across*; positions_tilt
-        has how often)."""
+        has how often). Seen from above it is so too while someone is in a
+        portal (#568): a badge then steps off the mark of a player of the
+        other world who may stand on the very place, and the dot lay on their
+        number."""
         if pile.rect.contains(pile.centre):
             return
         edge = QPointF(min(max(pile.centre.x(), pile.rect.left()), pile.rect.right()),
@@ -3148,9 +3157,9 @@ class PositionsCanvas(QWidget):
 
     def _lines_across(self, pile: Pile, moved) -> list:
         """Those of *moved* (the piles whose badge left its players' place,
-        in the isometric view; none seen from above) whose dashed line or
-        dot reaches into the box of *pile*'s badge: what _paint_pile paints
-        once more on that box. Another pile's by the bounds of its line and
+        in the isometric view or with someone in a portal; else none) whose
+        dashed line or dot reaches into the box of *pile*'s badge: what
+        _paint_pile paints once more on that box. Another pile's by the bounds of its line and
         dot, so one that only passes a corner is among them and paints
         nothing there; *pile*'s own where its dot reaches in, its players'
         place a pixel or two outside its badge (its line ends at the box's

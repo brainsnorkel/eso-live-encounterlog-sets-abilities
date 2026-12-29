@@ -1234,6 +1234,18 @@ def test_a_stay_that_began_before_the_lines_or_outlasts_them(tmp_path):
     assert states.inside(states.track_of(3), END + TAIL_MS)
 
 
+def test_a_player_who_leaves_inside_is_out(tmp_path):
+    """The log writes no fade for a unit that is removed. The same character,
+    back as another unit, is one track with them, and fights outside."""
+    states = in_portal(tmp_path, portal(START + 1000, 2), hit(START + 1500, st(2), foe(80, 4000)),
+                       f"{START + 2000},UNIT_REMOVED,2", f"{START + 2500},UNIT_REMOVED,81",
+                       player(START + 4000, 33, "Second Char", "@second", 1002),
+                       hit(START + 4100, st(33), foe(70, 980000)), hit(START + 4200, st(33), foe(70, 970000)))
+    assert states.track_of(33, START + 4100) is states.track_of(2, START + 1000)
+    stay(states, 2, START + 1000, START + 2000)
+    assert [states.inside(states.track_of(unit), START + 4500) for unit in (33, 70, 80)] == [False, False, True]
+
+
 def test_another_effect_is_no_portal(tmp_path):
     states = in_portal(tmp_path, portal(START + 1000, 2, ability=61744))
     assert states.portal == {}
