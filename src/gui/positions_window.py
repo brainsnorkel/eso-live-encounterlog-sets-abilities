@@ -454,7 +454,7 @@ import crutch_markers
 import map_outlines
 from anon_names import is_anon
 from fight_locator import BOSS, ENEMY, LEAD_MS, SELF, TAIL_MS
-from gui import player_icons, positions_markers, positions_shade, text_size
+from gui import player_icons, positions_markers, positions_room, positions_shade, text_size
 from gui import positions_ticks as ticks
 from gui import positions_trails as trails
 from gui.fight_columns import short_dps
@@ -2783,12 +2783,13 @@ class PositionsWindow(QDialog):
         self._fill_map()
 
     def _fill_map(self) -> None:
-        """The grey map, the walls and the small map of the moment's map, worked
+        """The boss's room (positions_room) or else the grey map with the walls,
+        and the small map of the moment's map, worked
         out once a fight and map; none with Map off, when no file is read
         either. And the addons' markers of that map, which are not Map's:
         they are drawn with Map off too (_show_markers)."""
         scene = self._scene
-        place = walls = shade = None
+        place = walls = ground = None
         before = self.small_map.place()
         if scene is not None and self._states is not None and self.outline():
             frame = scene.frame
@@ -2799,18 +2800,22 @@ class PositionsWindow(QDialog):
                 # fight covers of the map does not change with the tilt
                 fit, lines = self._boxes.get(frame), map_outlines.walls(texture)
                 fitted = fit.box if fit is not None else None
+                shade = None
                 if positions_shade.enabled():
                     shade = positions_shade.read(map_outlines.shade_file(texture))
+                    ground = positions_room.ground(frames[frame].map_id, fitted) if texture else None
                 place = place_of(texture, fitted, self._follow.usual_side(frame), shade)
-                if drawn(lines, fitted, shade is not None):
-                    walls = Walls(lines, self._follow.follows(frame))
+                if ground is None:
+                    ground = shade
+                    if drawn(lines, fitted, shade is not None):
+                        walls = Walls(lines, self._follow.follows(frame))
                 if lines:
-                    self._places[frame] = (place, walls, shade)
+                    self._places[frame] = (place, walls, ground)
                 # else no walls, or the file could not be read just now: asked
                 # again at the next moment, which costs a look-up
             else:
-                place, walls, shade = self._places[frame]
-        self.canvas.set_shade(shade)
+                place, walls, ground = self._places[frame]
+        self.canvas.set_shade(ground)
         self.canvas.set_walls(walls)
         self._show_markers()
         self.small_map.set_place(place, scene.frame_name if scene is not None else "")

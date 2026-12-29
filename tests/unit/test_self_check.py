@@ -28,7 +28,7 @@ def _bundle(root: Path, leave_out=()) -> Path:
     """The data of a bundle under *root*, laid out as PyInstaller lays it
     out: a copy of each table the check reads but those in *leave_out*, and
     one picture for each folder of them (an icon, an instance's art, a map
-    in grey)."""
+    in grey). The boss rooms' table comes with every picture it names."""
     for path, _probe in self_check.TABLES:
         if path in leave_out:
             continue
@@ -43,6 +43,8 @@ def _bundle(root: Path, leave_out=()) -> Path:
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
+            if path == "data/maps/rooms.json":
+                shutil.copytree(source.with_suffix(""), target.with_suffix(""), dirs_exist_ok=True)
     return root
 
 
@@ -146,6 +148,22 @@ class TestSelfCheck(unittest.TestCase):
         self.assertIn(f"FAILED {grey}: ValueError: odd.webp is not a WebP picture", report)
         shutil.rmtree(self.tmp / grey)
         self.assertIn(f"FAILED {grey}: not found, or empty", self._run(self.tmp)[1])
+
+    def test_the_boss_rooms_are_found_with_both_their_pictures(self):
+        """Issue #562: one picture gone or no WebP is named, and so is a
+        bundle without the table."""
+        rooms, table = self.tmp / "data" / "maps" / "rooms", "data/maps/rooms.json"
+        self.assertRegex(self._run()[1], rf"(?m)^ok     {table}: \d+ boss rooms$")
+        _bundle(self.tmp)
+        picture = sorted(rooms.glob("*-tilted.webp"))[0]
+        picture.write_bytes(b"<html>not a picture</html>")
+        self.assertIn(f"FAILED {table}: ValueError: {picture.name} is not a WebP picture", self._run(self.tmp)[1])
+        picture.unlink()
+        status, report = self._run(self.tmp)
+        self.assertEqual(status, 1, report)
+        self.assertIn(f"FAILED {table}: FileNotFoundError", report)
+        (self.tmp / table).unlink()
+        self.assertIn(f"FAILED {table}: not found, or empty", self._run(self.tmp)[1])
 
     def test_the_changelog_is_found_where_the_app_reads_it(self):
         """Issue #290: the Recent changes window's file, beside data/; a
