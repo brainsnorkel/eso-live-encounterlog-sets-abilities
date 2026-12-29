@@ -148,8 +148,8 @@ moments and measured over three whole boss fights, and the maintainer chose
 the icon in the place of the shape. A raid's badge, twelve in two rows, is
 128 x 72 px at 100% text, 1.29 times what it was. With the icon over the
 shape it was 1.5 times as large and with the players set in groups by role
-1.44 times, and those two leapt aside more, 27.7 and 30.7 times a minute
-against 20.9 (positions_tilt has the count, and what the badge does now);
+1.44 times, and a badge of that size leapt aside more often (positions_tilt
+has what this one does);
 with the icon beside the number a row of six was 182 px wide; and a number of
 two digits set in the icon's corner took a tenth out of a tank's or a
 healer's. The shield's line lies in the gap to the next row, so no badge is
@@ -199,9 +199,10 @@ health and damage), so a marker coloured by role would say 'DPS = critical
 health'; a badge's role icons are in the ink for the same reason. A player
 with a row in the fight table is a role shape filled with the pane's text
 ink, holding the row's number in the Base colour (16.1:1 light, 11.4:1
-dark): a tank's shield and a healer's cross, their icons' own, and a circle
-for damage, since a sword holds no number (#556; the first two were a square
-and a diamond, which had to be learned). The number font is the application
+dark): a tank's shield, their icon's own, a healer's cross, its arms broader
+than their icon's, and a circle for damage, since a sword holds no number
+(#556; the first two were a square and a diamond, which had to be learned).
+The number font is the application
 font at 0.78, bold, in a radius of scaled_px(8): '12' needs 5.9 to 6.5 px at 100% text
 and 12.2 to 14.1 px at 200%, and the radius is 8 and 16 px there. Health
 is the length of a ring arc clockwise from 12 o'clock, in the death
@@ -212,10 +213,33 @@ recap's shield colour, capped at a full turn of the maximum health, 3 px
 wide and a pixel clear of the health's ring (shield_ring). At 2 px and
 touching the ring, as it was until #556, it read as the ring's own edge; of
 2, 2.5 and 3 px drawn side by side at their true size in both themes, 3 px is
-the one seen as an arc of its own. The selection's ring, which covers its
-outer pixel, leaves 2 px of it. The nose shows facing in text ink at 75%
+the one seen as an arc of its own. The selection's ring runs a pixel clear of
+it (select_ring): where it was, 9 px past the body, it took a third of the
+arc at 100% text. The nose shows facing in text ink at 75%
 (7.1:1), the heading taken modulo 2π with the facing vector (-sin h, -cos h), y down; it is facing, not travel
 (the survey: players face their travel in under half their moving steps).
+It ends where the arc does, and on the arc, as it is for 45% of the players on
+their own who have a shield, it was a patch of 2.3:1 on the blue (dark 1.5:1);
+so there it has a clear rim (NOSE_RIM_PX).
+
+What is round the players on their own is painted first, for all of them, and
+their bodies after that, each with a clear pixel round it (paintEvent). Painted
+one whole mark after another, the arc of one lay on the number of the next.
+How many of the players on their own had more than that share covered, over
+four fights, a moment each second: 12,273 seen from above, and in brackets
+10,744 in the isometric view (2026-12-29; 'one by one': whole marks, with the
+wider arc):
+
+    ================================  ===========  ===========  ===========
+    covered                           before #556  one by one   rings first
+    ================================  ===========  ===========  ===========
+    over half of the number           112  (98)    151 (138)      6   (0)
+    over a quarter of the health      206 (199)    280 (235)    659 (664)
+    over a quarter of the shield      218 (149)    239 (165)    485 (375)
+    ================================  ===========  ===========  ===========
+
+The number is what says who a player is, and a ring with a quarter of it
+hidden still has its colour and, most often, its end.
 
 Gaps in the log are marked, never faded. With text ink at 45% a number
 on the body reads 3.36:1 (light) and a 30% body 2.12:1, under the app's
@@ -274,6 +298,7 @@ from PySide6.QtGui import (
     QColor,
     QFont,
     QFontMetricsF,
+    QGuiApplication,
     QImage,
     QPainter,
     QPainterPath,
@@ -366,15 +391,20 @@ RING_WIDTH_PX = 2.5
 SHIELD_GAP_PX = 1      # the shield's arc past the health ring's outer edge (#556)
 SHIELD_WIDTH_PX = 3
 # What a label or a badge keeps off, past the body (_extent). A badge may
-# cover the last of the arc's 3 px (at 200% text 2.5 of 6): kept off all of it,
-# badges leapt 23.8 and 23.3 times a minute, the icons at 2 and 4 times, and
-# 13.8 seen from above, where they leap 22.4, 21.3 and 12.5 (positions_tilt)
+# cover the last of the arc's 3 px, and at most 3 of 5 px at 160% text and 3.5
+# of 6 at 190%: kept off all of it, badges leapt 23.8 and 23.3 times a minute,
+# the icons at 2 and 4 times, and 13.8 seen from above, where they leap 22.4,
+# 21.3 and 12.5 (positions_tilt)
 MARK_REACH_PX = 6.5
 NOSE_GAP_PX = 4.5
 NOSE_LENGTH_PX = 5
 NOSE_HALF_PX = 3.2
-SELECT_GAP_PX = 9      # the selection ring's radius past the body
-ICON_GAP_PX = 11       # the player's icon's nearest edge past the body: clear of that ring
+NOSE_RIM_PX = 1        # the clear rim of a nose that lies on the shield's arc
+SELECT_GAP_PX = 9      # the selection ring's radius past a boss's body; a player's: select_ring
+SELECT_WIDTH_PX = 2    # that ring's width, at every text size
+# The player's icon's nearest edge past the body: clear of that ring from 140%
+# text up, and below that the ring's outermost pixel lies over the icon's foot
+ICON_GAP_PX = 11
 ICON_RADII = 2         # its side, in the body's radii: as wide as the body
 ICON_KEPT_PX = 64      # a moving icon's frames are kept no wider, in the screen's own pixels
 ICON_SIZES = (100, 150, 200, 300, 400)   # Show's sizes of it (#465), % of that; the first the default
@@ -385,10 +415,13 @@ ICON_SIZES = (100, 150, 200, 300, 400)   # Show's sizes of it (#465), % of that;
 # icon's 0.65 (player_icons.MUTED_OPACITY) is in its picture already
 ICON_OPACITY = 0.7
 NUMBER_SCALE = 0.78    # the number's size against the application font
+NUMBER_MOST_PX = 9.4   # and at most this, at 100% text: 9 pt at that scale is 9.36 px
 NUMBER_RIM_PX = 2      # the clear rim of a number and an icon that lie on a line
 # How far a dead player's red cross reaches each way from the middle of their
-# mark, in radii of the body. It lies behind their shape: at this length as
-# much of its red is seen as when it was over a circle, 1.05 long
+# mark, in radii of the body. It lies behind their shape, which hides its
+# middle: of the red seen when it was over a circle, 1.05 long, two thirds are
+# seen of a tank's or a damage dealer's with one digit, and nearly all of a
+# healer's with two
 DEAD_CROSS = 1.3
 BOSS_SCALE = 1.55      # a boss's hexagon against a player's body
 ADD_SCALE = 0.52
@@ -1042,13 +1075,20 @@ def facing(heading: float) -> tuple[float, float]:
 
 
 def number_font(base: QFont) -> QFont:
-    """The font of a marker's number: *base* at NUMBER_SCALE, bold."""
+    """The font of a marker's number: *base* at NUMBER_SCALE, bold, and no
+    larger than NUMBER_MOST_PX, since a mark grows with the text size and not
+    with the system's font. In a font of 11 pt, common on Linux, 4 to 7% of
+    two digits lay off a healer's cross, and in a badge the number touched a
+    tank's icon."""
     font = QFont(base)
     font.setBold(True)
+    most = NUMBER_MOST_PX * text_scale()
     if base.pointSizeF() > 0:
-        font.setPointSizeF(base.pointSizeF() * NUMBER_SCALE)
+        screen = QGuiApplication.primaryScreen()
+        inch = screen.logicalDotsPerInchY() if screen is not None else 96
+        font.setPointSizeF(min(base.pointSizeF() * NUMBER_SCALE, most * 72 / inch))
     else:
-        font.setPixelSize(max(6, round(base.pixelSize() * NUMBER_SCALE)))
+        font.setPixelSize(max(6, round(min(base.pixelSize() * NUMBER_SCALE, most))))
     return font
 
 
@@ -1076,20 +1116,32 @@ def draw_ring(painter: QPainter, cx: float, cy: float, radius: float, width: flo
 
 
 def draw_nose(painter: QPainter, cx: float, cy: float, gap: float, heading: float,
-              length: float, half: float, color, turn=None) -> None:
+              length: float, half: float, color, turn=None, grown: float = 0.0) -> None:
     """A small triangle *gap* past the centre, pointing where the unit
     faces; *turn*: the isometric view's turn of that direction
-    (positions_tilt.turned), None seen from above."""
+    (positions_tilt.turned), None seen from above; *grown*: that much larger
+    all round."""
     fx, fy = facing(heading)
     if turn is not None:
         fx, fy = turn(fx, fy)
     px, py = -fy, fx
     base = QPointF(cx + fx * gap, cy + fy * gap)
     tip = QPointF(cx + fx * (gap + length), cy + fy * (gap + length))
-    painter.setPen(Qt.NoPen)
+    painter.setPen(_pen(color, 2 * grown) if grown else Qt.NoPen)
     painter.setBrush(color)
     painter.drawPolygon(QPolygonF([QPointF(base.x() + px * half, base.y() + py * half), tip,
                                    QPointF(base.x() - px * half, base.y() - py * half)]))
+
+
+def _on_arc(r: float, heading: float, shield: float, turn=None) -> bool:
+    """Whether the nose of a player who faces *heading* lies on the arc of
+    their damage shield (a share of their full health)."""
+    fx, fy = facing(heading)
+    if turn is not None:
+        fx, fy = turn(fx, fy)
+    at = math.atan2(fx, -fy) / (2 * math.pi) % 1.0   # clockwise from 12 o'clock, in turns
+    near = (scaled_px(NOSE_HALF_PX) + scaled_px(NOSE_RIM_PX)) / shield_ring(r)[0] / (2 * math.pi)
+    return at <= shield + near or at >= 1.0 - near
 
 
 def draw_cross(painter: QPainter, cx: float, cy: float, k: float, color, width: float) -> None:
@@ -1127,27 +1179,50 @@ def shield_ring(r: float) -> tuple[float, float]:
     return inner + width / 2, width
 
 
+def select_ring(r: float) -> float:
+    """The radius of the ring round the selected player's mark: a pixel
+    clear of their shield's arc."""
+    radius, width = shield_ring(r)
+    return radius + width / 2 + 1 + SELECT_WIDTH_PX / 2
+
+
 def draw_player(painter: QPainter, colours: dict, cx: float, cy: float, r: float, role: str,
                 number, look: str, health: float | None, shield: float, heading: float | None,
                 font: QFont, selected: bool = False, turn=None) -> None:
-    """A numbered player marker (see the module): the role shape and its
-    number, the health ring and shield arc, the nose, the gap marks, and
-    the selection ring. *health* and *shield* are shares of the maximum
-    health (None: not known); *turn*: draw_nose's."""
+    """A numbered player marker (see the module): its rings and its body."""
+    draw_rings(painter, colours, cx, cy, r, look, health, shield, heading, selected, turn)
+    draw_body(painter, colours, cx, cy, r, role, number, look, font)
+
+
+def draw_rings(painter: QPainter, colours: dict, cx: float, cy: float, r: float, look: str,
+               health: float | None, shield: float, heading: float | None, selected: bool = False,
+               turn=None) -> None:
+    """What is round a player's body: the health ring and the shield arc,
+    the nose, and the selection ring. *health* and *shield* are shares of
+    the maximum health (None: not known); *turn*: draw_nose's."""
+    if look in (ALIVE, STALE):
+        nose = (r + scaled_px(NOSE_GAP_PX), heading, scaled_px(NOSE_LENGTH_PX), scaled_px(NOSE_HALF_PX))
+        if health is not None and shield > 0:
+            draw_ring(painter, cx, cy, *shield_ring(r), min(1.0, shield), colours["shield"])
+            if heading is not None and _on_arc(r, heading, shield, turn):
+                draw_nose(painter, cx, cy, *nose, colours["base"], turn, scaled_px(NOSE_RIM_PX))
+        if health is not None:
+            draw_ring(painter, cx, cy, r + scaled_px(RING_GAP_PX), scaled_px(RING_WIDTH_PX), health,
+                      health_color(colours, health), colours["track"])
+        if heading is not None:
+            draw_nose(painter, cx, cy, *nose, colours["nose"], turn)
+    if selected:
+        painter.setPen(_pen(colours["ink"], SELECT_WIDTH_PX))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawEllipse(QPointF(cx, cy), select_ring(r), select_ring(r))
+
+
+def draw_body(painter: QPainter, colours: dict, cx: float, cy: float, r: float, role: str, number,
+              look: str, font: QFont) -> None:
+    """A player's body: the role shape with their number, and the marks of
+    a gap in the log and of their death."""
     ink, muted, base = colours["ink"], colours["muted"], colours["base"]
     width = max(1.2, scaled_px(1.5))
-    if look in (ALIVE, STALE) and health is not None:
-        draw_ring(painter, cx, cy, r + scaled_px(RING_GAP_PX), scaled_px(RING_WIDTH_PX), health,
-                  health_color(colours, health), colours["track"])
-        if shield > 0:
-            draw_ring(painter, cx, cy, *shield_ring(r), min(1.0, shield), colours["shield"])
-    if look in (ALIVE, STALE) and heading is not None:
-        draw_nose(painter, cx, cy, r + scaled_px(NOSE_GAP_PX), heading, scaled_px(NOSE_LENGTH_PX),
-                  scaled_px(NOSE_HALF_PX), colours["nose"], turn)
-    if selected:
-        painter.setPen(_pen(ink, 2.0))
-        painter.setBrush(Qt.NoBrush)
-        painter.drawEllipse(QPointF(cx, cy), r + scaled_px(SELECT_GAP_PX), r + scaled_px(SELECT_GAP_PX))
     shape = role_path(cx, cy, r, role)
     painter.setFont(font)
     text = "" if number is None else str(number)
@@ -1156,6 +1231,9 @@ def draw_player(painter: QPainter, colours: dict, cx: float, cy: float, r: float
     # (DejaVu Sans, 130 and 180 to 200% text)
     line_y = cy - r / 8 if role == "T" else cy
     if look == ALIVE:
+        # A clear pixel round it: with every ring under every body, two
+        # bodies that touch ran into one
+        painter.strokePath(shape, _pen(base, 1 + 2 * scaled_px(1)))
         painter.setPen(_pen(ink, 1.0))
         painter.setBrush(ink)
         painter.drawPath(shape)
@@ -1247,7 +1325,7 @@ def draw_boss(painter: QPainter, colours: dict, cx: float, cy: float, r: float, 
         draw_nose(painter, cx, cy, br + scaled_px(6), heading, scaled_px(8), scaled_px(4.5),
                   colours["nose"], turn)
     if selected:
-        painter.setPen(_pen(colours["ink"], 2.0))
+        painter.setPen(_pen(colours["ink"], SELECT_WIDTH_PX))
         painter.setBrush(Qt.NoBrush)
         painter.drawEllipse(QPointF(cx, cy), br + scaled_px(SELECT_GAP_PX), br + scaled_px(SELECT_GAP_PX))
     shape = hexagon_path(cx, cy, br)
@@ -1318,9 +1396,10 @@ def draw_small(painter: QPainter, colours: dict, cx: float, cy: float, r: float,
 
 def marker_icon(mark: str, role: str, side: int, dark: bool, dpr: float = 1.0,
                 ink=None) -> QImage:
-    """The table's picture of a unit: its role shape, hexagon or small
-    circle, filled with the ink (the boss's colour for a boss), drawn by the
-    canvas's own shapes, *side* pixels square at device pixel ratio *dpr*;
+    """The table's picture of a unit: a tank's or a healer's role icon,
+    and for the rest the canvas's own shape (a circle, a hexagon, a triangle,
+    a small circle), filled with the ink (the boss's colour for a boss, the
+    adds' for an add), *side* pixels square at device pixel ratio *dpr*;
     with *ink* (a colour name), every shape in it, as on a selected row,
     drawn in the table's highlighted text. An image, cached for the run as
     the glyphs are: a QPixmap kept in a module would outlive the
@@ -1803,9 +1882,9 @@ class PositionsCanvas(QWidget):
         return float(scaled_px(RADIUS_PX))
 
     def margin(self) -> float:
-        """Room kept round the fitted box for a marker's ring, nose and
-        selection ring."""
-        return self.radius() + scaled_px(SELECT_GAP_PX) + 3
+        """Room kept round the fitted box for a player's marker with all that
+        is round it: out to the outer edge of the selection ring."""
+        return math.ceil(select_ring(self.radius()) + SELECT_WIDTH_PX / 2)
 
     def transform(self):
         """(scale, x origin, y origin) taking the view's box (view_box) to
@@ -1990,8 +2069,8 @@ class PositionsCanvas(QWidget):
         is a pixel under the foot of the lowest of the *members*' icons
         (*icons*: _icon_squares), where it is not already. An icon stands
         over its player's place, its foot ICON_GAP_PX past the body, and a
-        badge of one row reaches further up than that from the middle of a
-        pile that is a few pixels deep, a badge of two rows from any: at its
+        badge of one row reaches a pixel further up than that even when its
+        players stand on one spot, a badge of two rows far further: at its
         own place it lay on the icons of the very players it lists. The
         players' place is still inside a badge hung this far, which then
         has no line to it, unless one of them stands more than a body's
@@ -2526,14 +2605,22 @@ class PositionsCanvas(QWidget):
         selected = self._scene.selected
         tilted = self._isometric
         # Each moved badge's line and dot under the marks and the badges, and
-        # again on the box of each other badge they cross, under its marks: a
+        # again on the box of each other badge they cross, under its players: a
         # number is never under one (_paint_pile_line, _lines_across)
         moved = [pile for pile in piles if not pile.rect.contains(pile.centre)] if tilted else []
         for pile in moved:
             self._paint_pile_line(painter, colours, pile)
-        for item in singles:
-            if item.unit.key != selected:
+        # The players after the rest, as _rank has them: first what is round
+        # each, then their bodies, so that no ring lies on another's number
+        alone = [item for item in singles if item.unit.key != selected]
+        players = [item for item in alone if item.unit.mark == MARK_PLAYER]
+        for item in alone:
+            if item.unit.mark != MARK_PLAYER:
                 self._paint_unit(painter, colours, item, r, number, small, False)
+        for item in players:
+            self._paint_rings(painter, colours, item, r, False)
+        for item in players:
+            self._paint_unit(painter, colours, item, r, number, small, False, rings=False)
         for pile in piles:
             self._paint_pile(painter, colours, pile, r, number, not tilted,
                              self._lines_across(pile, moved) if moved else ())
@@ -2697,7 +2784,7 @@ class PositionsCanvas(QWidget):
                         radius, width = shield_ring(r)
                         reach = radius + width / 2
                 if mine:
-                    reach = r + scaled_px(SELECT_GAP_PX) + 1
+                    reach = select_ring(r) + SELECT_WIDTH_PX / 2
                 nose = (r + scaled_px(NOSE_GAP_PX), scaled_px(NOSE_LENGTH_PX), scaled_px(NOSE_HALF_PX))
             elif unit.mark == MARK_BOSS:
                 body = r * BOSS_SCALE
@@ -2705,7 +2792,7 @@ class PositionsCanvas(QWidget):
                 if dead:
                     reach = max(reach, body * 0.8 * math.sqrt(2) + r * 0.09 + 1)
                 if mine:
-                    reach = body + scaled_px(SELECT_GAP_PX) + 1
+                    reach = body + scaled_px(SELECT_GAP_PX) + SELECT_WIDTH_PX / 2
                 nose = (body + scaled_px(6), scaled_px(8), scaled_px(4.5))
             elif unit.mark == MARK_ADD:
                 reach = r * ADD_SCALE * 1.5 + scaled_px(1.3)   # its outline
@@ -2731,25 +2818,32 @@ class PositionsCanvas(QWidget):
                 room_walls.add_gap(path, pile.centre.x(), pile.centre.y(), BADGE_DOT_PX + gap)
         return path
 
+    def _paint_rings(self, painter, colours, item: Placed, r: float, selected: bool) -> None:
+        """What is round a player's body (draw_rings)."""
+        unit, state = item.unit, item.unit.state
+        draw_rings(painter, colours, item.point.x(), item.point.y(), r, unit.look, *_shares(state),
+                   None if item.pinned else state.heading, selected, self._turn())
+
     def _paint_unit(self, painter, colours, item: Placed, r: float, number: QFont, small: QFont,
-                    selected: bool) -> None:
+                    selected: bool, rings: bool = True) -> None:
+        """A unit's mark; without *rings*, a player's body alone."""
         unit, point = item.unit, item.point
         state = unit.state
         cx, cy = point.x(), point.y()
-        health, shield = _shares(state)
-        heading = None if item.pinned else state.heading
         turn = self._turn()
         if unit.mark == MARK_PLAYER:
-            draw_player(painter, colours, cx, cy, r, unit.role, unit.number, unit.look, health,
-                        shield, heading, number, selected, turn)
+            if rings:
+                self._paint_rings(painter, colours, item, r, selected)
+            draw_body(painter, colours, cx, cy, r, unit.role, unit.number, unit.look, number)
         elif unit.mark == MARK_BOSS:
-            draw_boss(painter, colours, cx, cy, r, unit.look, health, heading, selected, turn)
+            draw_boss(painter, colours, cx, cy, r, unit.look, _shares(state)[0],
+                      None if item.pinned else state.heading, selected, turn)
         elif unit.mark == MARK_ADD:
             draw_add(painter, colours, cx, cy, r, unit.look, state.heading, turn)
         else:
             draw_small(painter, colours, cx, cy, r, unit.mark, number)
         if selected and unit.mark not in (MARK_PLAYER, MARK_BOSS):
-            painter.setPen(_pen(colours["ink"], 2.0))
+            painter.setPen(_pen(colours["ink"], SELECT_WIDTH_PX))
             painter.setBrush(Qt.NoBrush)
             painter.drawEllipse(point, r, r)
         if item.pinned:
@@ -2763,7 +2857,7 @@ class PositionsCanvas(QWidget):
         marks and every badge (_paint_pile_line), and those that reach into
         this badge's box (*across*: _lines_across; other piles' lines and
         dots, and this pile's own dot beside its edge) once more on the
-        box, cut to it, before its marks and bars: the box hid them."""
+        box, cut to it, before its players: the box hid them."""
         painter.setPen(_pen(colours["muted"], 1.0))
         painter.setBrush(colours["base"])
         painter.drawRoundedRect(pile.rect, scaled_px(5), scaled_px(5))
@@ -2794,7 +2888,7 @@ class PositionsCanvas(QWidget):
         and under every mark. A badge's box would hide the part that
         crosses it, the dot with it, and the dot of one badge then looked
         like another's: so that part is painted once more on the box, under
-        the box's own marks and bars (_paint_pile's *across*; positions_tilt
+        the box's own players (_paint_pile's *across*; positions_tilt
         has how often)."""
         if pile.rect.contains(pile.centre):
             return
@@ -2947,7 +3041,10 @@ class PositionsCanvas(QWidget):
         width = (metrics.horizontalAdvance(before) + image_w + metrics.horizontalAdvance(after)
                  + scaled_px(10) + bar)
         height = metrics.height() + 4
-        reach = (r * BOSS_SCALE if item.unit.mark == MARK_BOSS else r) + scaled_px(SELECT_GAP_PX) + 2
+        # A pixel clear of the ring a selected unit has
+        reach = select_ring(r) if item.unit.mark == MARK_PLAYER else (
+            r * BOSS_SCALE if item.unit.mark == MARK_BOSS else r) + scaled_px(SELECT_GAP_PX)
+        reach += SELECT_WIDTH_PX / 2 + 1
         around = QRectF(item.point.x() - reach, item.point.y() - reach, 2 * reach, 2 * reach)
         box = self._place(width, height, around, list(taken), ("right", "left", "below", "above"))
         painter.setPen(_pen(colours["muted"], 1.0))

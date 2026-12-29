@@ -2068,13 +2068,18 @@ def render_html(entry, detailed: bool, dark: bool = False,
                     f'{e(heal).replace(" ", "&nbsp;")}</a>')
         pct_style = f" style='color:{muted}'" if left else ""
         # The role: its icon in its colour (gui.role_icons, issue #556), or
-        # the letter where it has none. No padding above or below this icon
-        # and the class's: each is a little over the line, and the padding
-        # it gives back keeps the row no taller
+        # the letter where it has none, in the middle of the icons' column.
+        # No padding above or below this icon and the class's: each is a
+        # little over the line, and the padding it gives back keeps the row
+        # no taller. Nor at this one's sides, which goes to the names: with
+        # it a name line more wrapped in the window as it first opens, and
+        # the detailed page of 13 real group fights was mostly 27 px longer
+        # than with the letter, where it is 11 px (0 to 37) now
         role_icon = role_icons.icon_html(role, icons, icon_px, color)
-        role_cell = (f"<td valign='top' width='{icon_px}' "
-                     f"style='padding-top:0;padding-bottom:0'>{role_icon}</td>" if role_icon
-                     else f"<td style='color:{color};font-weight:bold'>{role}</td>")
+        centred = " align='center'" if icons is not None else ""
+        role_cell = (f"<td valign='top' width='{icon_px}' style='padding:0'>{role_icon}</td>"
+                     if role_icon
+                     else f"<td{centred} style='color:{color};font-weight:bold'>{role}</td>")
         class_cell = (f"<td valign='top' width='{icon_px}' "
                       f"style='padding-left:0;padding-top:0;padding-bottom:0'>"
                       f"{class_icon}</td>" if classes else "")

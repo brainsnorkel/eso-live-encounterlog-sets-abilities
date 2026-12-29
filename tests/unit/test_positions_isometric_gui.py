@@ -145,15 +145,16 @@ def apart(one, two) -> int:
     return max((abs(x - y) for x, y in zip(a, b)), default=0)
 
 
-def changed(one, two) -> list:
-    """Where two pictures of one size differ: the middle of each pixel that
-    does, (x, y) in the canvas's own units, whatever the pictures' pixel
-    ratio."""
+def changed(one, two, by=0) -> list:
+    """Where two pictures of one size differ by more than *by* levels of a
+    channel: the middle of each pixel that does, (x, y) in the canvas's own
+    units, whatever the pictures' pixel ratio."""
     assert one.size() == two.size()
     ratio = one.devicePixelRatio()
     return [((x + 0.5) / ratio, (y + 0.5) / ratio)
             for y, (row, other) in enumerate(zip(rows_of(one), rows_of(two)))
-            for x, (a, b) in enumerate(zip(row, other)) if a != b]
+            for x, (a, b) in enumerate(zip(row, other))
+            if a != b and max(abs((a >> k & 255) - (b >> k & 255)) for k in (0, 8, 16)) > by]
 
 
 def whole_rows(widget):
@@ -191,7 +192,7 @@ def ink(rows, colour, base) -> float:
 
 # The canvas's paint methods that take (painter, colours or the marks, ...)
 PAINTS = ("_paint_ground", "_paint_walls", "_paint_icons", "_paint_trails", "_paint_notes",
-          "_paint_pile_line", "_paint_unit", "_paint_pile", "_paint_label")
+          "_paint_pile_line", "_paint_rings", "_paint_unit", "_paint_pile", "_paint_label")
 
 
 def painted_in_order(canvas) -> list:
@@ -204,11 +205,11 @@ def painted_in_order(canvas) -> list:
     calls, patches = [], []
 
     def recorder(name, real):
-        def record(painter, first, *rest):
+        def record(painter, first, *rest, **more):
             call = [name, (), (painter.opacity(), painter.hasClipping()), None]
             calls.append(call)
-            out = real(painter, first, *rest)
-            if name in ("_paint_unit", "_paint_label"):     # (painter, colours, the Placed, ...)
+            out = real(painter, first, *rest, **more)
+            if name in ("_paint_rings", "_paint_unit", "_paint_label"):     # (painter, colours, the Placed, ...)
                 call[1] = (rest[0].unit.key,)
             elif name in ("_paint_pile", "_paint_pile_line"):
                 call[1] = tuple(member.unit.key for member in rest[0].members)
@@ -2669,7 +2670,7 @@ class TestTheBadge(Icons, IsoTestCase):
         the order one grab of the canvas starts them: (the method, whose
         mark, badge or line, whether the painter is clipped)."""
         return [(name, "".join(what), before[1]) for name, what, before, _after in painted_in_order(canvas)
-                if name in ("_paint_unit", "_paint_pile", "_paint_pile_line")]
+                if name in ("_paint_rings", "_paint_unit", "_paint_pile", "_paint_pile_line")]
 
     def test_every_badges_line_is_painted_before_the_marks_and_the_badges(self):
         """Here, the line of each badge that moved; and once more, cut to
@@ -2678,11 +2679,13 @@ class TestTheBadge(Icons, IsoTestCase):
         paints itself, after the marks drawn on their own, as it always
         did."""
         self.assertEqual(self._started(self._two_groups(True)),
-                         [("_paint_pile_line", "5678", False), ("_paint_unit", "9", False),
+                         [("_paint_pile_line", "5678", False), ("_paint_rings", "9", False),
+                          ("_paint_unit", "9", False),
                           ("_paint_pile", "1234", False), ("_paint_pile_line", "5678", True),
                           ("_paint_pile", "5678", False)])
         self.assertEqual(self._started(self._two_groups(False)),
-                         [("_paint_unit", "9", False), ("_paint_pile", "1234", False),
+                         [("_paint_rings", "9", False), ("_paint_unit", "9", False),
+                          ("_paint_pile", "1234", False),
                           ("_paint_pile_line", "1234", False), ("_paint_pile", "5678", False),
                           ("_paint_pile_line", "5678", False)])
 
@@ -2726,7 +2729,10 @@ class TestTheBadge(Icons, IsoTestCase):
             _lines, empty = self._with_and_without_lines(canvas)
         members = set(changed(without, empty))   # every pixel of the two badges' icons, numbers and bars
         self.assertGreater(len(members), 8 * 100)
-        self.assertEqual(members & set(marks), set())
+        # The rim that keeps a line off a number is not quite solid at its
+        # very edge: a line under it changed a pixel there by up to 4 levels
+        # of 255 (macOS, and three fonts tried on Windows)
+        self.assertEqual(members & set(changed(with_lines, without, by=8)), set())
         bar = QRectF(cell.x() - r, cell.y() + r + scaled_px(pc.PILE_BAR_PX), 2 * r, scaled_px(3))
         self.assertIn((round(x) + 0.5, bar.center().y()), members)
         self.assertLess(bar.bottom() + 4, first.rect.bottom())
@@ -2902,7 +2908,8 @@ class TestTheWholeCanvas(Icons, IsoTestCase):
 
     def test_everything_is_painted_in_its_views_order_and_in_full(self):
         """The ground, the walls, the trails, the icons, the notes, a moved
-        badge's line, the marks far to near, the badges, the names: the
+        badge's line, the marks far to near (every player's rings before any
+        player's body), the badges, the names: the
         trails under the icons, which stand on the ground they lie on (seen
         from above the icons are painted first, as they always were), the
         icons under every line and mark, a line under every mark (seen from
@@ -2924,18 +2931,23 @@ class TestTheWholeCanvas(Icons, IsoTestCase):
                 if tilted:
                     # The line of a badge that moved, before every mark; none for one that did not
                     want = ["_paint_trails", "_paint_icons", "_paint_notes",
-                            *(["_paint_pile_line"] if moved else []), "_paint_unit", "_paint_pile"]
+                            *(["_paint_pile_line"] if moved else []),
+                            "_paint_unit", "_paint_rings", "_paint_unit", "_paint_pile"]
                 else:
                     # A badge asks for its line each time: nothing is painted for one that did not move
-                    want = ["_paint_icons", "_paint_trails", "_paint_notes", "_paint_unit", "_paint_pile",
-                            "_paint_pile_line"]
-                self.assertEqual(order, ["_paint_walls", *want, "_paint_unit", "_paint_label"], (tilted, boss))
+                    want = ["_paint_icons", "_paint_trails", "_paint_notes",
+                            "_paint_unit", "_paint_rings", "_paint_unit", "_paint_pile", "_paint_pile_line"]
+                # The selected player last, whole: their mark asks for its own rings
+                self.assertEqual(order, ["_paint_walls", *want, "_paint_unit", "_paint_rings", "_paint_label"],
+                                 (tilted, boss))
                 for name, what, before, after in calls:
                     if name != "_paint_ground":
                         self.assertEqual((before, after), ((1.0, False), (1.0, False)), (tilted, name, what))
                 units = [what[0] for name, what, *_rest in calls if name == "_paint_unit"]
                 self.assertEqual(units, [item.unit.key for item in singles])
                 self.assertEqual(units[-1], "6")
+                rings = [what[0] for name, what, *_rest in calls if name == "_paint_rings"]
+                self.assertEqual(rings, units[-3:])     # the three players on their own
                 for method in ("_paint_pile", "_paint_pile_line") if moved or not tilted else ("_paint_pile",):
                     self.assertEqual([what for name, what, *_rest in calls if name == method],
                                      [("1", "2", "3")], (tilted, method))

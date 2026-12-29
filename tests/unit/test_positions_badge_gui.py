@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """The role icons in the fight replay (issue #556), offscreen: a badge's
 member (icon, number, bar of health, line of damage shield) at every text
-size, in each state and under a click; the badge on whole pixels; and the
+size, in each state and under a click; the badge on whole pixels; the
 marks on their own: a tank's shield, a healer's cross, the arc of a damage
-shield clear of the ring of health, the role in the hover.
+shield clear of the ring of health and of the selection's, the role in the
+hover; and what the canvas makes of it all: every shield is on it, and no
+ring on a number.
 
 Where a badge goes is in test_positions_isometric_gui, the pages' icons are
 in test_role_icons. The pictures are read at the offscreen platform's pixel
@@ -143,14 +145,15 @@ def digits_outside() -> list:
     return [seen, out]
 
 
-# The two above in the app's own font, printed as JSON
+# The two above in the app's own font, printed as JSON: at Windows' 9 pt and at
+# 11 pt, a common size on Linux
 _FONT_SCRIPT = r"""
 import json, sys
 sys.path[:0] = [sys.argv[1], sys.argv[1] + "/src", sys.argv[1] + "/tests/fixtures"]
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication
 app = QApplication([])
-app.setFont(QFont("Segoe UI", 9))
+app.setFont(QFont("Segoe UI", int(sys.argv[2])))
 from tests.unit import test_positions_badge_gui as badge
 print(json.dumps({"rows": badge.member_rows(), "digits": badge.digits_outside()}))
 """
@@ -163,11 +166,13 @@ class TestInTheAppsFont(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QPA_FONTDIR="C:/Windows/Fonts")
-        done = subprocess.run([sys.executable, "-X", "utf8", "-c", _FONT_SCRIPT, str(ROOT)], env=env,
-                              capture_output=True, text=True, timeout=180, check=False)
-        if done.returncode != 0:
-            raise AssertionError(done.stderr[-2000:])
-        cls.seen = json.loads(done.stdout.strip().splitlines()[-1])
+        cls.seen = {}
+        for points in (9, 11):
+            done = subprocess.run([sys.executable, "-X", "utf8", "-c", _FONT_SCRIPT, str(ROOT), str(points)],
+                                  env=env, capture_output=True, text=True, timeout=180, check=False)
+            if done.returncode != 0:
+                raise AssertionError(done.stderr[-2000:])
+            cls.seen[points] = json.loads(done.stdout.strip().splitlines()[-1])
 
     def test_icon_number_and_bar_never_touch_and_the_number_stands_midway(self):
         """At each text size every member is an icon, a number and a bar with
@@ -176,29 +181,32 @@ class TestInTheAppsFont(unittest.TestCase):
         2 px or more under that line. (Set by the middle of its line of text
         the number stood 1 px over the bar at 110 to 150% text and 3 to 5 px
         under the icon.)"""
-        self.assertEqual(list(self.seen["rows"]), [str(percent) for percent in SIZES])
-        for percent, members in self.seen["rows"].items():
-            starts, ends = [], []
-            for row, role, runs in members:
-                self.assertEqual(len(runs), 3, (percent, role, runs))
-                icon, digits, bar = runs
-                over, under = digits[0] - icon[1], bar[0] - digits[1]
-                self.assertTrue(2 <= over and 2 <= under, (percent, role, runs))
-                if role == "T":   # a shield's foot is the lowest of the three
-                    self.assertLessEqual(abs(over - under), 1, (percent, runs))
-                (ends if row == 0 else starts).append(bar[1] if row == 0 else icon[0])
-            self.assertEqual((len(ends), len(starts)), (6, 2))
-            self.assertGreaterEqual(min(starts) - max(ends), 2, percent)
+        for points, seen in self.seen.items():
+            self.assertEqual(list(seen["rows"]), [str(percent) for percent in SIZES])
+            for percent, members in seen["rows"].items():
+                case, starts, ends = (points, percent), [], []
+                for row, role, runs in members:
+                    self.assertEqual(len(runs), 3, (case, role, runs))
+                    icon, digits, bar = runs
+                    over, under = digits[0] - icon[1], bar[0] - digits[1]
+                    self.assertTrue(2 <= over and 2 <= under, (case, role, runs))
+                    if role == "T":   # a shield's foot is the lowest of the three
+                        self.assertLessEqual(abs(over - under), 1, (case, runs))
+                    (ends if row == 0 else starts).append(bar[1] if row == 0 else icon[0])
+                self.assertEqual((len(ends), len(starts)), (6, 2))
+                self.assertGreaterEqual(min(starts) - max(ends), 2, case)
 
     def test_each_mark_holds_a_number_of_two_digits(self):
         """Every pixel a number paints lies on the mark's body. (In a wider
         font, DejaVu's, two digits at the middle of a tank's shield lost up
         to 3 pixels of a corner where its foot narrows, at 130 and 180 to
         200% text: the number stands an eighth of the radius higher in
-        one.)"""
-        seen, outside = self.seen["digits"]
-        self.assertGreater(seen, 10_000)
-        self.assertEqual(outside, [])
+        one. And in a system font of 11 pt, before the number had a largest
+        size, 4 to 7% of two digits lay off a healer's cross.)"""
+        for points, seen in self.seen.items():
+            looked_at, outside = seen["digits"]
+            self.assertGreater(looked_at, 10_000)
+            self.assertEqual(outside, [], points)
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
@@ -401,21 +409,22 @@ class TestABadge(BadgeTestCase):
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
 class TestAMark(BadgeTestCase):
 
-    def _drawn(self, role, number, look=None, health=1.0, shield=0.0, dark=False):
-        """A mark on its own: (the picture, the colours, the middle, the
-        radius)."""
-        from PySide6.QtGui import QImage, QPainter
+    def _drawn(self, role, number, look=None, health=1.0, shield=0.0, dark=False, heading=None,
+               selected=False, under=None):
+        """A mark on its own on a page of the canvas's colour (*under*: of
+        another): (the picture, the colours, the middle, the radius)."""
+        from PySide6.QtGui import QColor, QImage, QPainter
         from PySide6.QtWidgets import QApplication
 
         from gui import positions_canvas as pc
         from gui.text_size import scaled_px
         colours, r = pc.colors(dark), float(scaled_px(pc.RADIUS_PX))
         image = QImage(120, 120, QImage.Format_RGB32)
-        image.fill(colours["base"])
+        image.fill(QColor(under) if under else colours["base"])
         painter = QPainter(image)
         painter.setRenderHint(QPainter.Antialiasing)
-        pc.draw_player(painter, colours, 60.0, 60.0, r, role, number, look or pc.ALIVE, health, shield, None,
-                       pc.number_font(QApplication.font()))
+        pc.draw_player(painter, colours, 60.0, 60.0, r, role, number, look or pc.ALIVE, health, shield, heading,
+                       pc.number_font(QApplication.font()), selected)
         painter.end()
         return image, colours, (60, 60), r
 
@@ -464,6 +473,102 @@ class TestAMark(BadgeTestCase):
                              [14, 15, 16])
             self.assertEqual([x for x, shade in enumerate(across) if alike(shade, health, 12)], [11, 12])
             self.assertTrue(alike(across[13], colours["base"], 12), dark)
+
+    def test_the_selected_players_arc_is_as_wide_as_anyones(self):
+        """The selection's ring is a pixel clear of it at every text size,
+        and the canvas keeps room for the ring at its edge. (Where the ring
+        was, 9 px past the body, it left 134 of 210 blue pixels at 100%
+        text: the arc of the selected player was no wider than before.)"""
+        from gui import positions_canvas as pc
+        from gui import text_size
+        for percent in SIZES:
+            text_size.apply(percent)
+            arcs = []
+            for selected in (False, True):
+                image, colours, (cx, cy), r = self._drawn("D", 3, shield=1.0, selected=selected)
+                arcs.append({(x, y) for x in range(120) for y in range(120)
+                             if alike(image.pixelColor(x, y), colours["shield"], 30)})
+            self.assertGreater(len(arcs[0]), 150)
+            self.assertEqual(arcs[1], arcs[0], percent)
+            radius, width = pc.shield_ring(r)
+            inner, outer = pc.select_ring(r) - pc.SELECT_WIDTH_PX / 2, pc.select_ring(r) + pc.SELECT_WIDTH_PX / 2
+            self.assertEqual(inner - (radius + width / 2), 1, percent)
+            self.assertTrue(alike(image.pixelColor(cx + int(inner) + 1, cy), colours["ink"], 130), percent)
+            self.assertLessEqual(outer, self._canvas([player(1, 0.5, 0.5)], tilted=False).margin(), percent)
+
+    def test_the_facing_point_has_a_clear_rim_on_the_arc(self):
+        """A pixel of the canvas on either side of it (2 at 200% text),
+        and its own colour as beside the arc: on the blue it was a patch of
+        2.3:1. The ring of health has no gap for it, and off the arc it has
+        no rim."""
+        from PySide6.QtGui import QColor
+
+        from gui import text_size
+        up, left = 0.0, math.pi / 2     # what it faces: 12 and 9 o'clock
+        for percent, row, beside in ((100, 16, (-2, 1)), (200, 31, (-4, 3))):
+            text_size.apply(percent)
+            for dark in (False, True):
+                image, colours, (cx, cy), _r = self._drawn("D", 3, shield=1.0, dark=dark, heading=up)
+                for x in beside:
+                    self.assertTrue(alike(image.pixelColor(cx + x, cy - row), colours["base"], 40), (percent, dark, x))
+                ink, page = colours["ink"], colours["base"]
+                point = QColor(*(round(0.75 * a + 0.25 * b) for a, b in zip(ink.getRgb()[:3], page.getRgb()[:3])))
+                self.assertTrue(alike(image.pixelColor(cx, cy - row + percent // 100), point, 40), (percent, dark))
+                # Inside the arc the mark is the one of a player with no shield
+                plain = self._drawn("D", 3, dark=dark, heading=up)[0]
+                reach = 13 * percent // 100 - 1
+                for x in range(cx - reach, cx + reach):
+                    for y in range(cy - reach, cy + reach):
+                        if math.hypot(x + 0.5 - cx, y + 0.5 - cy) < reach:
+                            self.assertEqual(image.pixelColor(x, y), plain.pixelColor(x, y), (percent, dark, x, y))
+            # A quarter's arc ends at 3 o'clock, far from a point to the left
+            some, _colours, (cx, cy), _r = self._drawn("D", 3, shield=0.25, heading=left, under="#ff0000")
+            none, *_rest = self._drawn("D", 3, shield=0.0, heading=left, under="#ff0000")
+            for x in range(cx):
+                for y in range(120):
+                    self.assertEqual(some.pixelColor(x, y), none.pixelColor(x, y), (percent, x, y))
+
+    def test_every_roles_mark_is_in_the_texts_colour(self):
+        for dark in (False, True):
+            for role in (*ROLES, "U"):
+                image, colours, (cx, cy), _r = self._drawn(role, None, shield=1.0, dark=dark)
+                self.assertEqual(image.pixelColor(cx, cy), colours["ink"], (role, dark))
+
+    def test_a_number_in_a_tanks_shield_stands_a_little_higher(self):
+        """An eighth of the radius, in any font (TestInTheAppsFont says
+        what for)."""
+        from gui import text_size
+        for percent in (100, 200):
+            text_size.apply(percent)
+            for number in (1, 10):
+                rows = {}
+                for role in ("T", "D"):
+                    bare = self._drawn(role, None, health=None)[0]
+                    image, _colours, _middle, r = self._drawn(role, number, health=None)
+                    rows[role] = [y for y in range(120) if any(
+                        abs(image.pixelColor(x, y).lightness() - bare.pixelColor(x, y).lightness()) > 60
+                        for x in range(120))]
+                self.assertGreater(len(rows["D"]), 4)
+                self.assertEqual([y + r / 8 for y in rows["T"]], rows["D"], (percent, number))
+
+    def test_a_number_grows_with_the_text_size_and_not_with_the_systems_font(self):
+        from PySide6.QtGui import QFont, QGuiApplication
+
+        from gui import positions_canvas as pc
+        from gui import text_size
+        inch = QGuiApplication.primaryScreen().logicalDotsPerInchY()
+        for percent in (100, 150, 200):
+            text_size.apply(percent)
+            most = 9.4 * percent / 100
+            for points in (5, 9, 11, 14, 20):
+                font = QFont()
+                font.setPointSizeF(points * percent / 100)
+                number = pc.number_font(font)
+                asked = points * percent / 100 * inch / 72 * 0.78
+                self.assertAlmostEqual(number.pointSizeF() * inch / 72, min(asked, most), places=2)
+                self.assertTrue(number.bold())
+            font.setPixelSize(40)
+            self.assertEqual(pc.number_font(font).pixelSize(), round(most))
 
     def test_a_tank_or_healer_not_seen_for_a_while_has_a_whole_outline(self):
         """A shield or a cross of this size, dashed or dotted, was a few
@@ -532,6 +637,88 @@ class TestAMark(BadgeTestCase):
             circle = pc.marker_icon(pc.MARK_PLAYER, "D", 16, dark)
             self.assertNotEqual(circle, pc.role_icon("D", 16, dark))
             self.assertEqual(circle, pc.marker_icon(pc.MARK_PLAYER, "U", 16, dark))
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 not installed")
+class TestOnTheCanvas(BadgeTestCase):
+
+    def _with_shields(self, canvas, shields: dict):
+        """The canvas, each player's damage shield set by their number, of a
+        full health of 100."""
+        canvas.set_scene(canvas.scene()._replace(units=tuple(
+            item._replace(state=item.state._replace(shield=shields.get(item.number, 0)))
+            for item in canvas.scene().units)))
+        return canvas
+
+    def test_every_damage_shield_is_on_it(self):
+        """As a line in a badge and as an arc on a mark, as long as its
+        share of the full health, in both views; and the colour is nowhere
+        when nobody has one."""
+        places = {1: (0.5, 0.5), 2: (0.5, 0.5), 3: (0.5, 0.5), 4: (0.2, 0.3), 5: (0.7, 0.8)}
+        shields = {1: 25, 3: 50, 4: 50, 5: 100}
+        for tilted in (False, True):
+            for dark in (False, True):
+                canvas = self._canvas([player(n, *at, role=ROLES[n % 3]) for n, at in places.items()], tilted=tilted)
+                canvas.dark = lambda dark=dark: dark
+                blue = canvas.colours()["shield"]
+                self.assertEqual(pixels(canvas.grab().toImage(), blue), set(), (tilted, dark))
+                singles, (pile,) = self._with_shields(canvas, shields).layout()
+                image = canvas.grab().toImage()
+                self.assertEqual(
+                    {member.unit.number: len(pixels(image, blue, tuple(int(v) for v in (
+                        box.left(), box.top(), box.right(), box.bottom() + 2))))
+                     for member, box in zip(pile.members, pile.boxes)}, {1: 8, 2: 0, 3: 16}, (tilted, dark))
+                for item in singles:
+                    x, y = round(item.point.x()), round(item.point.y())
+                    arc = sum(alike(image.pixelColor(x + dx, y + dy), blue, 30)
+                              for dx in range(-20, 20) for dy in range(-20, 20))
+                    # 3 px wide, 15.5 px from the middle
+                    whole = 2 * math.pi * 15.5 * 3 * shields[item.unit.number] / 100
+                    self.assertTrue(0.6 * whole < arc < 1.05 * whole, (tilted, dark, item.unit.number, arc, whole))
+
+    def _pair(self, apart, shields, numbers=(4, 7)):
+        """A canvas seen from above with two players side by side, *apart*
+        pixels from one another, the first of them painted first, and their
+        places on it."""
+        middle = self._canvas([player(1, 0.5, 0.5)], tilted=False)
+        step = apart / middle.transform()[0]
+        canvas = self._canvas([player(n, 0.5 + k * step, 0.5) for k, n in enumerate(numbers)], tilted=False)
+        singles, piles = self._with_shields(canvas, shields).layout()
+        self.assertEqual((len(singles), len(piles)), (2, 0))
+        self.assertAlmostEqual(singles[1].point.x() - singles[0].point.x(), apart, places=3)
+        return canvas, [item.point for item in singles]
+
+    def test_no_ring_lies_on_a_number_beside_it(self):
+        """Two players 13 to 19 px apart, each with a damage shield: what
+        one's rings would cover of the other's body is as it is on a mark
+        alone. (Painted one whole mark after another, the arc of the second
+        ran through the first one's number.)"""
+        for apart in (13, 16, 19):
+            canvas, points = self._pair(apart, {4: 100, 7: 100})
+            image = canvas.grab().toImage()
+            for k, number in enumerate((4, 7)):
+                units = [item for item in canvas.scene().units if item.number == number]
+                one = self._canvas([], tilted=False)
+                one.set_scene(canvas.scene()._replace(units=tuple(units)))
+                alone = one.grab().toImage()
+                at, other, seen = points[k], points[1 - k], 0
+                for x in range(int(at.x()) - 7, int(at.x()) + 8):
+                    for y in range(int(at.y()) - 7, int(at.y()) + 8):
+                        mine = math.hypot(x + 0.5 - at.x(), y + 0.5 - at.y())
+                        theirs = math.hypot(x + 0.5 - other.x(), y + 0.5 - other.y())
+                        if mine < 7 and theirs > 8 + 2.5:     # past their body and its rim
+                            seen += theirs < 17.5             # under their rings, painted the other way
+                            self.assertEqual(image.pixelColor(x, y), alone.pixelColor(x, y), (apart, number, x, y))
+                self.assertGreater(seen, 40, (apart, number))
+
+    def test_two_bodies_that_touch_stay_two(self):
+        """The one painted later has a clear pixel round it."""
+        canvas, (first, second) = self._pair(14, {})
+        image, page = canvas.grab().toImage(), canvas.colours()["base"].lightness()
+        across = [abs(image.pixelColor(x, int(first.y())).lightness() - page)
+                  for x in range(int(first.x()), int(second.x()))]
+        clear = [k for k, far in enumerate(across) if far < 90]
+        self.assertTrue([k for k in clear if 3 <= k <= 6], across)
 
 
 if __name__ == "__main__":

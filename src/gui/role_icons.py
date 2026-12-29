@@ -12,7 +12,8 @@ large as the class icon (gui.class_icons); the replay has it in its badge and
 its table, in the text's colour, and its marks take the shield's and the
 cross's shape (gui.positions_canvas says why neither is coloured there). Not
 in the pickers, in 'anon (T, DK)', in hover texts or in copies: a paste
-carries text alone, and keeps the letter.
+carries text alone, and keeps the letter, a selection's too
+(FightView.createMimeDataFromSelection).
 
 The letter stays wherever there is no icon: a companion's C, a role the app
 does not know (#323: a U), and a page drawn without the icon cache.
@@ -20,17 +21,17 @@ does not know (#323: a U), and a page drawn without the icon cache.
 The drawings are the app's own, on a grid of 16 units, filled with one
 colour. The game's role icons (esoui/art/tutorial/lfg_tank_up.dds and
 gamepad/gp_lfg_tank.dds, the healer's and the damage dealer's beside them)
-were looked at first. Measured at 16 px, as the share of the square that
-reaches 3:1 against the page, from the least of the three to the most
-(2026-12-29):
+were looked at first. Measured at 16 px, the game's cut to their own edges
+first, as the share of the square that reaches 3:1 against the page, from the
+least of the three to the most (2026-12-29):
 
-  ============================  ==================  ==================
-  set                           light (#ffffff)     dark (#2d2d2d)
-  ============================  ==================  ==================
-  drawn, in the role's colour   22% to 45%          20% to 45%
-  the game's, 32 px             34% to 56%          12% to 32%
-  the game's, 64 px             14% to 25%          21% to 43%
-  ============================  ==================  ==================
+    ============================  ==================  ==================
+    set                           light (#ffffff)     dark (#2d2d2d)
+    ============================  ==================  ==================
+    drawn, in the role's colour   22% to 45%          20% to 45%
+    the game's, 32 px             34% to 56%          12% to 32%
+    the game's, 64 px             14% to 25%          21% to 43%
+    ============================  ==================  ==================
 
 The game's lose their outline at 16 and 20 px, where the healer's is a blot;
 the drawn ones keep it, need no file, and take any colour.
@@ -39,10 +40,9 @@ In a table the icon is a link that goes nowhere, as the class icon is: its
 hover names the role (tooltips), the view's search finds it by that name
 (find_names), which begins with the letter it took the place of, and its alt
 text is the name, which is what a screen reader hears
-(gui.fight_view.accessible_text). A page asks for it by an address,
-role:<letter>?color=rrggbb&px=<n>, which FightView.loadResource answers from
-here (image): one picture per role, colour, size and ratio, kept for the
-session.
+(gui.fight_view.accessible_text). A page asks for it by an address, a tank's
+is role:T?color=1565c0&px=20, which FightView.loadResource answers from here
+(image): one picture per role, colour, size and ratio, kept for the session.
 """
 
 from __future__ import annotations
@@ -103,20 +103,20 @@ def placed(role, x: float, y: float, side: float) -> QPainterPath | None:
     return QTransform().translate(x, y).scale(side / GRID, side / GRID).map(drawing)
 
 
-def image(role, color, px: int, dpr: float = 1.0) -> QImage | None:
+def image(role, color, px: int, dpr: float = 1.0, on=None) -> QImage | None:
     """The icon of *role*, *px* logical pixels square, in *color* (a name
-    QColor accepts, '#1565c0'), drawn at device pixel ratio *dpr*; None for
-    a role that has none, a size that is not one, or a colour that is not
-    one."""
+    QColor accepts, '#1565c0'), drawn at device pixel ratio *dpr* on nothing,
+    or on a square of the colour *on*; None for a role that has none, a size
+    that is not one, or a colour that is not one."""
     drawing, paint = path(role), QColor(color)
     if drawing is None or int(px) <= 0 or not paint.isValid():
         return None
     dpr = max(1.0, float(dpr))
-    key = (role, paint.name(), int(px), dpr)
+    key = (role, paint.name(), int(px), dpr, on)
     if key not in _images:
         edge = max(1, round(px * dpr))
         picture = QImage(edge, edge, QImage.Format_ARGB32_Premultiplied)
-        picture.fill(Qt.transparent)
+        picture.fill(QColor(on) if on else Qt.transparent)
         picture.setDevicePixelRatio(dpr)
         painter = QPainter(picture)
         painter.setRenderHint(QPainter.Antialiasing)
@@ -129,6 +129,13 @@ def image(role, color, px: int, dpr: float = 1.0) -> QImage | None:
 
 # ---------------------------------------------------------- icons on a page --
 
+def address(role, color: str, px: int, on: str = "") -> str:
+    """What a page asks for an icon by (image's *role*, *color*, *px* and
+    *on*, the colours '#rrggbb')."""
+    ground = f"&on={on.lstrip('#')}" if on else ""
+    return f"{SCHEME}:{role}?color={color.lstrip('#')}&px={px}{ground}"
+
+
 def icon_html(role, icons, px: int, color: str) -> str:
     """The icon of *role*, *px* square, in *color* ('#rrggbb'), as a link
     whose hover names it; '' when there is none to draw (see the module):
@@ -138,7 +145,7 @@ def icon_html(role, icons, px: int, color: str) -> str:
     if icons is None or name is None:
         return ""
     return (f'<a href="{ROLE_HREF}{role}" style="text-decoration:none">'
-            f'<img src="{SCHEME}:{role}?color={color.lstrip("#")}&amp;px={px}" width="{px}" '
+            f'<img src="{html.escape(address(role, color, px))}" width="{px}" '
             f'height="{px}" alt="{html.escape(name, quote=True)}" '
             f'style="vertical-align:middle"></a>')
 

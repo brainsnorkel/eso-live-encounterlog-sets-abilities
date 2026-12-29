@@ -191,20 +191,6 @@ with a reach of 24 px 15.7, 21.7 and 8.5). And a number in a badge, over 20
 px, before and now at 2 and 4 times: Lokkestiiz 970, and 831 and 837;
 Yolnahkriin 994, and 1,110 and 1,088; Nahviintaas 737, and 621 and 610.
 
-All of that is of the badge as it was until issue #556, 32 px high with one
-row of players and 56 with two. With the role's icon over the number and the
-line of the damage shield (positions_canvas has them) it is 40 and 72 px high,
-and goes aside a little more. Over the same three fights, the old badge and
-the new one counted in one way, the icons at 2 and 4 times: a badge leapt over
-100 px 19.3 and 17.1 times a minute and does 22.4 and 21.3 times (seen from
-above 9.3 and 12.5); its way from its players' place was a mean 40.7 and 39.3
-px and is 45.4 and 44.7; badges covered 0.78% of the picture and cover 0.99%
-(0.53% and 0.66%), and of a player's icon a mean 2.63 and 3.27% and now 2.59
-and 3.49%. At 200% text, the icons at 4 times, 61.7 leaps a minute are 68.3.
-Cells 18 px wide in the place of 20 leapt 19.1 and 19.5 times a minute; that
-was not taken, for a shorter bar of health and icons nearer one another than
-in the picture the maintainer chose.
-
 A moved badge's line and dot go under the marks. Seen from above each badge
 paints its dashed line, and the dot at its players' place, with itself: over
 the marks and over the badges before it. Here the groups stand closer on the
@@ -236,6 +222,20 @@ mean, 80% before. What stays hidden lies under a mark or the bar of its
 health, which is the point. The second pass costs a mean 0.01 ms of a repaint:
 0.04 ms in the fifth of the moments that have such a box (23 and 24 of 108, at
 most 0.18 ms), and nothing in the others.
+
+All of that is of the badge as it was until issue #556, 32 px high with one
+row of players and 56 with two. With the role's icon over the number and the
+line of the damage shield (positions_canvas has them) it is 40 and 72 px high,
+and goes aside a little more. Over the same three fights, the old badge and
+the new one counted in one way, the icons at 2 and 4 times: a badge leapt over
+100 px 19.3 and 17.1 times a minute and does 22.4 and 21.3 times (seen from
+above 9.3 and 12.5); its way from its players' place was a mean 40.7 and 39.3
+px and is 45.4 and 44.7; badges covered 0.78% of the picture and cover 0.99%
+(0.53% and 0.66%), and of a player's icon a mean 2.63 and 3.27% and now 2.59
+and 3.49%. At 200% text, the icons at 4 times, 61.7 leaps a minute are 68.3.
+Cells 18 px wide in the place of 20 leapt 19.1 and 19.5 times a minute; that
+was not taken, for a shorter bar of health and icons nearer one another than
+in the picture the maintainer chose.
 
 The fit. Seen from above the view is fitted to a box: the middle 96% of the
 players' and bosses' places over the fight along each of the map's two axes,

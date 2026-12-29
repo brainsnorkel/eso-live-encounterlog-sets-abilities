@@ -230,13 +230,14 @@ def _row_html(cells, style: str = "") -> str:
 def _role_cell(row: dict, theme, roles: dict, icons, side: int, e) -> tuple:
     """The row's role: its icon in its colour, *side* px square, in a cell
     without the padding above and below it gives back, or the letter where
-    it has no icon (gui.role_icons); a companion has neither."""
+    it has no icon (gui.role_icons), in the middle of the icons' column; a
+    companion has neither."""
     role = "" if row["companion"] else str(row["p"].get("role") or "")
     color = roles.get(role, theme["muted"])
     icon = role_icons.icon_html(role, icons, side, color)
     if icon:
         return (f" width='{side}'", "padding-top:0;padding-bottom:0;", icon)
-    return ("", "white-space:nowrap;",
+    return (" align='center'" if icons is not None else "", "white-space:nowrap;",
             f"<span style='color:{color}'>{e(role)}</span>" if role else "")
 
 
