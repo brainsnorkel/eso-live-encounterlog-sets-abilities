@@ -527,6 +527,23 @@ class TestTheRecord(unittest.TestCase):
         self.assertEqual(figures["sets"], [{"name": "Phoenix Moth Theurge", "why": credit.NOT_TOLD},
                                            {"name": "Plague Doctor", "why": credit.NO_VALUE}])
 
+    def test_a_set_with_ids_of_its_own_has_a_row(self):
+        """The game writes the shared id of the debuff beside the set's."""
+        self.hits(DD, 1000, range(10))
+        for set_name, effect, shared, *ids in (
+                ("Kynmarcher's Cruelty", "Major Vulnerability", "106754", "163060"),
+                ("Kynmarcher's Cruelty", "Major Breach", "61743", "163062"),
+                ("Umbral Edge", "Major Vulnerability", "106754", "226400"),
+                ("Sunderflame", "Minor Breach", "61742", "108825")):
+            with self.subTest(set_name, effect=effect):
+                self.tracker = EffectTracker(credit_table.tracker_rules())
+                for ability_id in (shared, *ids):
+                    self.up(ability_id, TANK)
+                figures = self.fields([self.row(TANK, "T", [set_name]), self.row(DD, "D")])[1][TANK]
+                self.assertEqual([(s["name"], s["kind"], s["effects"]) for s in figures["sources"]],
+                                 [(set_name, SET, [effect])])
+                self.assertEqual(figures["sets"], [])
+
     def test_a_player_back_on_a_new_unit_id_is_one_player(self):
         self.hits(DD, 1000, range(10))
         self.up("61747", HEALER, DD)

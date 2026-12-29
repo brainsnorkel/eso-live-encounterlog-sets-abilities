@@ -1,8 +1,8 @@
 {
- "generated": "2026-12-29T20:54:31+00:00",
- "source": "443 split logs, 2712352 copies",
+ "generated": "2026-12-29T22:35:29+00:00",
+ "source": "443 split logs, 2712374 copies",
  "method": "90th percentile of the time from a copy's last application to its own end, or the commonest second where four in ten end there and few near that (scripts/generate_effect_times.py)",
- "count": 205,
+ "count": 207,
  "seconds": {
   "17906": 5.1,
   "32948": 15,
@@ -144,6 +144,7 @@
   "159341": 10,
   "159352": 10,
   "159356": 10,
+  "163060": 18.1,
   "163401": 2.1,
   "167061": 10.1,
   "167681": 4.1,
@@ -183,6 +184,7 @@
   "217522": 20.1,
   "217705": 15,
   "219674": 4,
+  "226400": 5.1,
   "227004": 15.9,
   "227600": 15,
   "228043": 20.1,

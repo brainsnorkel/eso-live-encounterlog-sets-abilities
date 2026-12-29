@@ -109,9 +109,9 @@ def _factor(name: str, large: float, small: float, says: float | None, where: st
 EFFECTS: tuple[Effect, ...] = (
     _points("Major Breach", "enemies", ARMOUR, NAMED,
             "34386 36972 36980 40254 48946 53881 61743 62474 62485 62775 62787 85362 103628 108951 117818 120010"
-            " 137321 213286"),
+            " 137321 163062 213286"),
     _points("Minor Breach", "enemies", ARMOUR, NAMED,
-            "61742 120019 146908 148803 175667 185910 186479 190180 230694"),
+            "61742 108825 120019 146908 148803 175667 185910 186479 190180 230694"),
     _points("Crusher", "enemies", ARMOUR, BY_HAND, "17906 120007"),
     _points("Roar of Alkosh", "enemies", ARMOUR, "232", "76667 120018"),
     _points("Crimson Oath's Rive", "enemies", ARMOUR, "602", "159288"),
@@ -131,7 +131,7 @@ EFFECTS: tuple[Effect, ...] = (
     # The Trial dummy's own three weaknesses in one
     _points("Elemental Catalyst", "enemies", CRIT, "516", "181606", says=5),
     _points("Major Vulnerability", "enemies", TAKEN, NAMED,
-            "106754 122177 122389 122397 148976 167061 176815 195242 248789", value=10),
+            "106754 122177 122389 122397 148976 163060 167061 176815 195242 226400 248789", value=10),
     _points("Minor Vulnerability", "enemies", TAKEN, NAMED,
             "42062 68359 79717 81519 120030 124804 124806 130155 130168 130173 183271 186754 191299 228104 228115"
             " 228118", value=5),
@@ -211,7 +211,8 @@ SOURCES: dict[str, Source] = {
         "Crimson Oath's Rive": "159288", "Roar of Alkosh": "76667", "Z'en's Redress": "126597",
         "Elemental Catalyst": "142610 142652 142653", "Infallible Mage": "81519", "Kinras's Wrath": "150757 150782",
         "Stonehulk Domination": "248789", "Glittering Goad": "259326", "Grave Inevitability": "176852",
-        "Night Mother's Gaze": "34386"}),
+        "Night Mother's Gaze": "34386", "Kynmarcher's Cruelty": "163060 163062", "Umbral Edge": "226400",
+        "Sunderflame": "108825"}),
     **_named(ENCHANTMENT, {"Crusher enchantment": "17906"}),
     **_named(SKILL, {
         "Aggressive Horn": "40224 40225 94800", "Combat Prayer": "62636", "Razor Caltrops": "40254",
@@ -252,18 +253,17 @@ NAMING: dict[str, str] = {
 # Sets that add to the group's damage by making something else last longer:
 # what they lengthen has their part in its row
 LENGTHENING = ("Jorvuld's Guidance", "Serpent's Disdain")
-# Sets whose text gives others a buff or debuff of this table, or a status
-# effect with one, under an id that does not say so: no log of the
-# maintainer's has shown an id of the set's own. What they gave is counted, in
-# the row of the skill that set them off or of the effect; a set moves from
-# here to SOURCES once a log shows its id. A test goes through the texts
+# Sets whose text gives others a buff or debuff of this table and that the
+# 443 split logs show no id of. What they gave is counted, in the row of the
+# skill that set them off or of the effect; a set moves from here to SOURCES
+# once a log shows its id. A test goes through the texts
 # (data/sets/bonuses_en.json) for sets that are in neither
 NOT_TOLD_APART = (
-    "Crusader", "Wise Mage", "Sunderflame", "Noble's Conquest", "Twilight Remedy", "Hand of Mephala",
-    "Scavenging Demise", "Dragon's Defilement", "Grisly Gourmet", "Kynmarcher's Cruelty", "Stone's Accord",
-    "Pangrit Denmother", "Phoenix Moth Theurge", "The Saint and the Seducer", "Umbral Edge", "Lucilla's Windshield",
-    "Fledgling's Nest", "Coup De Gr\u00e2ce",
-    # A status effect: Sundered, Concussed or Chilled
+    "Crusader", "Wise Mage", "Noble's Conquest", "Twilight Remedy", "Hand of Mephala", "Scavenging Demise",
+    "Dragon's Defilement", "Grisly Gourmet", "Stone's Accord", "Pangrit Denmother", "Phoenix Moth Theurge",
+    "The Saint and the Seducer", "Lucilla's Windshield", "Fledgling's Nest", "Coup De Gr\u00e2ce",
+    # These put a status effect on (Sundered, Concussed or Chilled), and the
+    # debuff has the status effect's id, whatever put it on
     "Concentrated Force", "Frozen Watcher", "Hrothgar's Chill", "Livewire", "Tarnished Nightmare",
     "Aetheric Lancer", "Tools of the Trapmaster")
 

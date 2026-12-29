@@ -646,7 +646,8 @@ def fight_fields(tracker: EffectTracker, rows: list[dict], bosses: Collection[st
     The fight's: 'on' ('boss', or '' when no boss was hit, and then nobody
     has figures) and 'damage' (the players' on the bosses). For a DPS, divide
     by the entry's boss_dps_time_s, the group's first hit on a boss to its
-    last, as the group's boss DPS in the app does. A player's: 'own' (their
+    last, as the group's boss DPS in the app does (damage_stats.dps, a
+    second at least: a boss hit once has a time of 0). A player's: 'own' (their
     hits without the others' buffs), 'credit' (the sum of their sources'),
     'sources', the largest credit first, each {'name', 'kind'
     (credit_table.KINDS, '' for a source the log does not tell),
