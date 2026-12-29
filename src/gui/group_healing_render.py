@@ -21,9 +21,10 @@ much of it overflowed, what the shields absorbed and whose they were.
   #275), over the fight time, pull to end. The share is of the players'
   healing done; the part that went to other players has a column of its
   own, since that is what tells a healer from a tank keeping themselves
-  up. Overheal is a share of the row's heals, never an amount: nine tenths
-  of all healing in a trial overflows, and the amounts would bury the
-  rest.
+  up. The role's icon stands before the name (gui.role_icons, #556), in a
+  column of its own as on the fight pane. Overheal is a share of the row's
+  heals, never an amount: nine tenths of all healing in a trial overflows,
+  and the amounts would bury the rest.
 - Shields are never added to the healing. A shield's absorb is credited to
   whoever cast the shield (healing_sources says how the log gives that),
   in a column of its own with the part absorbed for other players beside
@@ -56,6 +57,7 @@ Names go through the Hide names mask (gui.name_mask).
 import html
 
 from anon_names import is_anon
+from gui import player_icons, role_icons
 from gui.death_render import _THEMES, ICON_PX, _icon_html
 from gui.fight_render import (
     _fmt_dps,
@@ -91,7 +93,7 @@ BY_NAMED = 3
 # The abilities under one percent of their table go on one line when there
 # are at least this many of them
 FOLD_LEAST = 3
-PLAYER_COLUMNS = (("#", "right"), ("Player", "left"), ("HPS", "right"), ("Healed", "right"),
+PLAYER_COLUMNS = (("#", "right"), ("", "left"), ("Player", "left"), ("HPS", "right"), ("Healed", "right"),
                   ("%", "right"), ("Overheal", "right"), ("To others", "right"),
                   ("Absorbed", "right"), ("To others", "right"))
 ABILITY_COLUMNS = (("", "left"), ("Ability", "left"), ("Healed", "right"), ("%", "right"),
@@ -225,22 +227,33 @@ def _row_html(cells, style: str = "") -> str:
         for attrs, cell_style, content in cells) + "</tr>"
 
 
-def _name_html(row: dict, theme, roles: dict, names, base_pt: float, e) -> str:
-    """The row's role and name: a player's a link to their Healing done
-    tab that reads as plain text, an anon's class after it, a companion's
-    mark; a companion has no such tab, so no link."""
+def _role_cell(row: dict, theme, roles: dict, icons, side: int, e) -> tuple:
+    """The row's role: its icon in its colour, *side* px square, in a cell
+    without the padding above and below it gives back, or the letter where
+    it has no icon (gui.role_icons), in the middle of the icons' column; a
+    companion has neither."""
+    role = "" if row["companion"] else str(row["p"].get("role") or "")
+    color = roles.get(role, theme["muted"])
+    icon = role_icons.icon_html(role, icons, side, color)
+    if icon:
+        return (f" width='{side}'", "padding-top:0;padding-bottom:0;", icon)
+    return (" align='center'" if icons is not None else "", "white-space:nowrap;",
+            f"<span style='color:{color}'>{e(role)}</span>" if role else "")
+
+
+def _name_html(row: dict, theme, names, base_pt: float, e) -> str:
+    """The row's name: a player's a link to their Healing done tab that
+    reads as plain text, an anon's class after it, a companion's mark; a
+    companion has no such tab, so no link."""
     p = row["p"]
     name = _join(p.get("name", ""))
     shown = names.html(name, theme["text"], base_pt)
     if row["companion"]:
         return f"{shown} {_muted(COMPANION_MARK, theme)}"
-    role = str(p.get("role") or "")
-    role_html = (f"<span style='color:{roles.get(role, theme['muted'])}'>{e(role)}</span> "
-                 if role else "")
     link = (f'<a href="{e(healing_done_href(row["id"]), quote=True)}" '
             f'style="text-decoration:none;color:{theme["text"]}">{shown}</a>')
     anon = _muted(f"({e(str(p.get('class_abbr') or '?'))})", theme) if is_anon(name) else ""
-    return f"{role_html}{link}{' ' + anon if anon else ''}"
+    return f"{link}{' ' + anon if anon else ''}"
 
 
 def _figure_cells(row: dict, fight_s: float, share: str, theme) -> tuple:
@@ -261,16 +274,18 @@ def _figure_cells(row: dict, fight_s: float, share: str, theme) -> tuple:
     )
 
 
-def _players_html(entry, healing: dict, rows, theme, dark: bool, names, base_pt: float, e) -> str:
+def _players_html(entry, healing: dict, rows, theme, dark: bool, icons, names, base_pt: float, e,
+                  line_px: int) -> str:
     """The ranking: every row that healed or shielded, Other sources, and
     the group's line."""
     roles = _theme(dark)["roles"]
+    side = player_icons.side_for(line_px)
     fight_s = float(getattr(entry, "duration_s", 0) or 0)
     base = players_healed(rows)
     parts = [_section_title(PLAYERS_TITLE, theme, dark, "players")]
     # Two head rows: what each pair of To others belongs to, then the columns
     parts.append("<table cellpadding='3' cellspacing='0' width='99%'><tr>"
-                 f"<td colspan='2'></td>"
+                 f"<td colspan='3'></td>"
                  f"<td colspan='5' align='center' style='color:{theme['muted']}'>Healing</td>"
                  f"<td colspan='2' align='center' style='color:{theme['muted']}'>Shields</td></tr>")
     parts.append("<tr>" + "".join(_head_cell(title, align, theme)
@@ -285,11 +300,13 @@ def _players_html(entry, healing: dict, rows, theme, dark: bool, names, base_pt:
             share = e(share_text(100.0 * row["healed"] / base))
         parts.append(_row_html((
             (" align='right'", f"white-space:nowrap;color:{theme['muted']};", str(rank)),
-            ("", "white-space:nowrap;", _name_html(row, theme, roles, names, base_pt, e)),
+            _role_cell(row, theme, roles, icons, side, e),
+            ("", "white-space:nowrap;", _name_html(row, theme, names, base_pt, e)),
             *_figure_cells(row, fight_s, share, theme)), pad))
     outside = _outside_row(healing)
     if outside is not None:
         parts.append(_row_html((
+            ("", "", ""),
             ("", "", ""),
             ("", "white-space:nowrap;", _muted(OTHER_SOURCES, theme)),
             *_figure_cells(outside, fight_s, _muted(DASH, theme), theme)), pad))
@@ -302,6 +319,7 @@ def _players_html(entry, healing: dict, rows, theme, dark: bool, names, base_pt:
     rule = (f"border-top-style:solid;border-top-width:1px;border-top-color:{theme['rule']};"
             f"font-weight:bold;")
     parts.append(_row_html((
+        ("", "", ""),
         ("", "", ""),
         ("", "white-space:nowrap;", GROUP_ROW),
         *_figure_cells(whole, fight_s, "", theme)), pad + rule))
@@ -473,15 +491,18 @@ def _notes_html(healing: dict, theme, base_pt: float) -> str:
 
 
 def render_group_healing_html(entry, dark: bool = False, icons=None, base_pt: float = 9.0,
-                              names=None, text_color: str | None = None) -> str:
+                              names=None, text_color: str | None = None, line_px: int = 0) -> str:
     """The group's healing and shields in the fight *entry* as HTML for the
     Healing tab, with no header of its own (the tab is the fight's).
 
     icons: object with has(stem) -> bool (the fight view's IconCache); None
-    leaves the abilities as names. base_pt: the page's font size, which the
-    small print is scaled from. names: the Hide names mask (gui.name_mask).
-    text_color: the page's own text colour, which a hidden name is drawn
-    in. The hover text for the names is group_healing_tooltips()."""
+    leaves the abilities as names and the roles as letters. base_pt: the
+    page's font size, which the small print is scaled from. names: the Hide
+    names mask (gui.name_mask). text_color: the page's own text colour,
+    which a hidden name is drawn in. line_px: the height of a line, which
+    the role icons' size follows (0: worked out from base_pt). The hover
+    text for the names is group_healing_tooltips(), for the role icons
+    role_icons.tooltips()."""
     theme = dict(_THEMES[bool(dark)])
     if text_color:
         theme["text"] = text_color
@@ -496,7 +517,8 @@ def render_group_healing_html(entry, dark: bool = False, icons=None, base_pt: fl
     rows = source_rows(entry)
     return "".join((
         _paragraphs(_figure_lines(entry, healing, theme)),
-        _players_html(entry, healing, rows, theme, dark, names, base_pt, e),
+        _players_html(entry, healing, rows, theme, dark, icons, names, base_pt, e,
+                      line_px or round(base_pt * 16 / 9)),
         _abilities_html(entry, healing, theme, dark, icons, names, base_pt, e),
         _shields_html(entry, healing, theme, dark, icons, names, base_pt, e),
         _notes_html(healing, theme, base_pt),
