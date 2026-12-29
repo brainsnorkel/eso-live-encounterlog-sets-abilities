@@ -35,7 +35,7 @@ from build_issues import (
     GroupBuffCredit, PROC_EFFECT_IDS, TANK_ARMOR, TANK_TOOLS,
     fired_proc_sets, food_findings, group_buff_sets_worn, group_buff_shares, stars_slotted,
     structural_findings, tank_breach_findings, tank_crusher_findings,
-    tank_sign as build_tank_sign, worn_proc_sets,
+    tank_sign as build_tank_sign, wears_oakensoul, worn_proc_sets,
 )
 from group_issues import (MAJOR_COURAGE, MAJOR_COURAGE_IDS, GroupFight, GroupMember,
                           group_findings, tank_says_crusher)
@@ -5432,6 +5432,14 @@ class ESOLogAnalyzer(ListenerMixin):
                 self.build_issues.note_fight(
                     player_key, enc.start_time, duration, worn,
                     fired_proc_sets(worn, enc.proc_effects.get(player.unit_id, ())))
+                # The bar an Oakensoul Ring wearer casts from, which the
+                # rules on one bar judge alone (issue #573)
+                ring, ring_bar = wears_oakensoul(player.gear), None
+                if ring:
+                    ring_bar = casts.bar_cast_from(
+                        cast_counts, entry.players[-1]['front_bar_slots'],
+                        entry.players[-1]['back_bar_slots'], ability_name)
+                self.build_issues.note_oakensoul_bar(player_key, ring, ring_bar)
             # The tank rule reads the player's damage against an equal share
             # of the group's, and whether they healed others for more than
             # they dealt (a healer whose largest pool is health)
@@ -5448,7 +5456,8 @@ class ESOLogAnalyzer(ListenerMixin):
                                            if player.grouped or player.is_local else 0),
                                     health_largest=(
                                         pool_health > 0 and pool_health >= max(
-                                            pool_magicka, pool_stamina)))
+                                            pool_magicka, pool_stamina)),
+                                    oakensoul_bar=self.build_issues.oakensoul_bar(player_key))
                 + self.build_issues.findings(player_key, worn))
             # The rules on a meal: none at combat start, or one that ran out
             # (build_issues); not judged when the food table could not load

@@ -1243,6 +1243,88 @@ class TestFood(unittest.TestCase):
         self.assertEqual([f['rule'] for f in found], ['no-food'])
 
 
+class TestOakensoulRing(unittest.TestCase):
+    """Issue #573: Oakensoul Ring forbids swapping weapons, so the five
+    rules on a bar judge only the one in use, whichever it is."""
+
+    RULES = ('nirnhoned-off-hand', 'duplicate-glyph', 'wrong-weapon', 'arena-weapon-skill',
+             'elemental-drain')
+    HANDS = {'front': ('MAIN_HAND', 'OFF_HAND'), 'back': ('BACKUP_MAIN', 'BACKUP_OFF')}
+    OTHER = {'front': 'back', 'back': 'front'}
+
+    def _judged(self, rule, bar, ring=True, **kw):
+        """The findings on two daggers a bar whose only mistake is *rule*'s,
+        on *bar*."""
+        gear = _body()
+        if ring:
+            gear['RING1'] = _item('RING1', 'j', 'JEWELRY_ARCANE', OAKENSOUL_SET_ID, 'MAGICKA')
+        for main, off in self.HANDS.values():
+            gear[main] = _weapon(main)
+            gear[off] = _weapon(off, enchant='POISONED_WEAPON')
+        main, off = self.HANDS[bar]
+        skills = [_slot('1', 'Class Skill')]
+        if rule == 'nirnhoned-off-hand':
+            gear[off] = _weapon(off, trait='WEAPON_NIRNHONED', enchant='POISONED_WEAPON')
+        elif rule == 'duplicate-glyph':
+            gear[off] = _weapon(off)
+        elif rule == 'wrong-weapon':
+            skills = [_slot('38788', 'Stampede')]
+        elif rule == 'arena-weapon-skill':  # Cruel Flurry without Flurry
+            gear[main] = _weapon(main, set_id='371')
+            gear[off] = _weapon(off, enchant='POISONED_WEAPON', set_id='371')
+        elif rule == 'elemental-drain':
+            gear[main] = _weapon(main, 'inferno')
+            del gear[off]
+            skills = [_slot('39095', 'Elemental Drain')]
+        front, back = (skills, []) if bar == 'front' else ([], skills)
+        return _findings(gear, front, back, **kw)
+
+    def test_a_mistake_on_the_bar_not_in_use_is_no_issue(self):
+        for rule in self.RULES:
+            for used, unused in self.OTHER.items():
+                with self.subTest(rule=rule, player_on=used):
+                    self.assertEqual(self._judged(rule, unused, oakensoul_bar=used), [])
+
+    def test_a_mistake_on_the_bar_in_use_is_one(self):
+        for rule in self.RULES:
+            for used in self.HANDS:
+                with self.subTest(rule=rule, player_on=used):
+                    found = self._judged(rule, used, oakensoul_bar=used)
+                    self.assertEqual(_rules(found), [rule])
+                    self.assertIn(f'{used} bar', found[0]['title'])
+
+    def test_the_front_bar_is_judged_until_a_cast_has_told(self):
+        for rule in self.RULES:
+            with self.subTest(rule=rule):
+                self.assertEqual(_rules(self._judged(rule, 'front')), [rule])
+                self.assertEqual(self._judged(rule, 'back'), [])
+
+    def test_without_the_ring_both_bars_are_judged(self):
+        for rule in self.RULES:
+            for bar, other in self.OTHER.items():
+                with self.subTest(rule=rule, bar=bar):
+                    self.assertEqual(_rules(self._judged(rule, bar, ring=False)), [rule])
+                    # A bar left over from the ring says nothing
+                    self.assertEqual(_rules(self._judged(rule, bar, ring=False,
+                                                         oakensoul_bar=other)), [rule])
+
+    def test_an_arena_set_on_both_bars_gets_no_bonus_on_the_one_not_in_use(self):
+        """The skill sits on the other bar beside its own copy of the set,
+        which without the ring gives it the bonus there."""
+        gear = _body()
+        gear['MAIN_HAND'] = _weapon('MAIN_HAND', 'inferno', set_id='373')
+        gear['BACKUP_MAIN'] = _weapon('BACKUP_MAIN', 'ice', set_id='373')
+        bars = [_slot('39089')], [_slot('39012', 'Blockade of Fire')]
+        found = _findings(gear, *bars)
+        self.assertEqual(_rules(found), ['arena-weapon-skill'])
+        self.assertIn('gives it the bonus there', found[0]['detail'])
+        gear['RING1'] = _item('RING1', 'j', 'JEWELRY_ARCANE', OAKENSOUL_SET_ID, 'MAGICKA')
+        found = _findings(gear, *bars, oakensoul_bar='front')
+        self.assertEqual(_rules(found), ['arena-weapon-skill'])
+        self.assertIn('; Blockade of Fire is on the back bar, where the set is not active. '
+                      "As slotted, the set's two-piece bonus does nothing.", found[0]['detail'])
+
+
 class TestTracker(unittest.TestCase):
 
     def test_a_long_fight_without_the_proc_is_a_finding(self):
@@ -1282,6 +1364,31 @@ class TestTracker(unittest.TestCase):
         tracker.reset()
         self.assertEqual(tracker.findings('p1', {'497'}), [])
         self.assertFalse(tracker.has_taunted('p1'))
+
+    def test_the_bar_a_ring_wearer_uses_is_kept_until_the_ring_is_off(self):
+        """Issue #573."""
+        tracker = BuildIssueTracker()
+        self.assertIsNone(tracker.oakensoul_bar('p1'))
+        tracker.note_oakensoul_bar('p1', True, 'back')
+        self.assertEqual(tracker.oakensoul_bar('p1'), 'back')
+        self.assertIsNone(tracker.oakensoul_bar('p2'))
+        tracker.note_oakensoul_bar('p1', True, None)  # a fight whose casts tell nothing
+        self.assertEqual(tracker.oakensoul_bar('p1'), 'back')
+        tracker.note_oakensoul_bar('p1', True, 'front')
+        self.assertEqual(tracker.oakensoul_bar('p1'), 'front')
+        # The bar can change only with the ring off, so a fight without it forgets
+        tracker.note_oakensoul_bar('p1', False, None)
+        self.assertIsNone(tracker.oakensoul_bar('p1'))
+
+    def test_the_bar_goes_with_the_session_and_with_a_unit_id_handed_on(self):
+        tracker = BuildIssueTracker()
+        for key in ('p1', 'unit:7'):
+            tracker.note_oakensoul_bar(key, True, 'back')
+        tracker.retire_players('unit:')
+        self.assertIsNone(tracker.oakensoul_bar('unit:7'))
+        self.assertEqual(tracker.oakensoul_bar('p1'), 'back')
+        tracker.reset()
+        self.assertIsNone(tracker.oakensoul_bar('p1'))
 
     def test_worn_and_fired_sets(self):
         gear = _body('mmmmmmm', set_id='232')
@@ -1533,6 +1640,67 @@ class TestEngine(unittest.TestCase):
         alkosh = self._players(entries[0])['@alkosh']['build_issues']
         self.assertEqual([f['title'] for f in alkosh],
                          ['Roar of Alkosh never fired in 1 fight of a minute or more'])
+
+    # Issue #573: a ring wearer with a mistake on each bar, the front bar's
+    # off hand Nirnhoned and Stampede on the back bar's staff. 12345 is on
+    # the front bar only, 38788 on the back bar only, 555 on both
+    FRONT_ISSUE, BACK_ISSUE = ['nirnhoned-off-hand'], ['wrong-weapon']
+    ON_FRONT, ON_BACK, ON_BOTH = '12345', '38788', '555'
+
+    def _ring_fight(self, begin, end, *ability_ids, ring=True, gear=True, begun=False):
+        """A fight of player 1's in which they cast *ability_ids*; without
+        *gear* their line has none, and *begun* leaves BEGIN_COMBAT out."""
+        worn = NIRN_GEAR
+        if ring:
+            worn = worn[:-1] + ',[' + ','.join(
+                _item('RING1', '187658', 'JEWELRY_ARCANE', OAKENSOUL_SET_ID)) + ']]'
+        lines = [] if begun else [f'{begin},BEGIN_COMBAT']
+        lines.append(f'{begin + 1},PLAYER_INFO,1,{FED},{worn if gear else "[]"},'
+                     '[12345,555],[38788,555]')
+        for n, ability_id in enumerate(ability_ids):
+            at = begin + 100 + n
+            lines.append(f'{at},BEGIN_CAST,0,F,{at},{ability_id},{_unit(1, stamina=30000)},{BOSS}')
+        return lines + [_hit(begin + 1000, 1, 90000, stamina=30000), f'{end},END_COMBAT']
+
+    def _ring_issues(self, *fights):
+        return [[f['rule'] for f in self._players(entry)['@nirn']['build_issues']]
+                for entry in _fights(_session(*fights))]
+
+    def test_only_the_bar_a_ring_wearer_casts_from_is_judged(self):
+        self.assertEqual(self._ring_issues(self._ring_fight(10000, 30000, self.ON_FRONT)),
+                         [self.FRONT_ISSUE])
+        self.assertEqual(self._ring_issues(self._ring_fight(10000, 30000, self.ON_BACK)),
+                         [self.BACK_ISSUE])
+        self.assertEqual(self._ring_issues(self._ring_fight(10000, 30000, self.ON_BACK, ring=False)),
+                         [self.FRONT_ISSUE + self.BACK_ISSUE])
+
+    def test_the_ring_wearers_bar_is_remembered_while_the_ring_stays_on(self):
+        told = self._ring_fight(10000, 30000, self.ON_BACK)
+        silent = self._ring_fight(50000, 70000, self.ON_BOTH)
+        # Before any cast has told, the front bar; after one, the bar it told
+        self.assertEqual(self._ring_issues(silent), [self.FRONT_ISSUE])
+        self.assertEqual(self._ring_issues(told, silent), [self.BACK_ISSUE, self.BACK_ISSUE])
+        # The ring off for a fight, and on again: anything may have changed
+        off = self._ring_fight(50000, 70000, self.ON_BOTH, ring=False)
+        again = self._ring_fight(90000, 110000, self.ON_BOTH)
+        self.assertEqual(self._ring_issues(told, off, again),
+                         [self.BACK_ISSUE, self.FRONT_ISSUE + self.BACK_ISSUE, self.FRONT_ISSUE])
+        # A line with no gear is the game holding it back, not the ring off
+        withheld = self._ring_fight(50000, 70000, self.ON_BOTH, gear=False)
+        self.assertEqual(self._ring_issues(told, withheld, again)[-1], self.BACK_ISSUE)
+
+    def test_a_ring_wearers_fight_the_game_cut_in_two_is_one(self):
+        """The casts of both halves tell, whichever half they are in, and
+        the bar they told is kept for the next fight."""
+        after = self._ring_fight(90000, 110000, self.ON_BOTH)
+        for halves in ((self.ON_BACK, self.ON_BOTH), (self.ON_BOTH, self.ON_BACK)):
+            with self.subTest(halves=halves):
+                first = self._ring_fight(10000, 40000, halves[0])
+                first.insert(-1, _hit(39000, 1, 1000, stamina=30000))
+                second = ([_hit(40020, 1, 1000, stamina=30000), '40050,BEGIN_COMBAT']
+                          + self._ring_fight(40050, 60000, halves[1], begun=True))
+                self.assertEqual(self._ring_issues(first + second, after),
+                                 [self.BACK_ISSUE, self.BACK_ISSUE])
 
     def test_a_player_who_taunted_is_not_a_damage_dealer_in_heavy(self):
         heavy_ids = _heavy_ids()

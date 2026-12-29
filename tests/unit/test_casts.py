@@ -236,6 +236,32 @@ class TestSlots(unittest.TestCase):
         self.assertEqual([slot['casts'] for slot in front], [37, 7])
         self.assertEqual([slot['casts'] for slot in back], [37, 2])
 
+    def test_the_bar_the_casts_came_from(self):
+        """Issue #573: a cast of a skill that one bar holds and the other
+        does not tells which bar is in use."""
+        names = {FORCE_PULSE: 'Force Pulse', VENOM_SKULL: 'Venom Skull',
+                 VENOM_SKULL_CAST: 'Venom Skull', ELEMENTAL_BLOCKADE: 'Elemental Blockade',
+                 BLOCKADE_OF_FROST: 'Blockade of Frost', LIGHT_LIGHTNING: 'Light Attack (Lightning)'}
+        front = [{'id': FORCE_PULSE, 'name': 'Force Pulse'},
+                 {'id': ELEMENTAL_BLOCKADE, 'name': 'Elemental Blockade'}]
+        back = [{'id': VENOM_SKULL, 'name': 'Venom Skull'},
+                {'id': BLOCKADE_OF_FROST, 'name': 'Blockade of Frost'}]
+
+        def bar(*ability_ids):
+            return casts.bar_cast_from(ability_ids, front, back, names.get)
+
+        self.assertEqual(bar(FORCE_PULSE), 'front')
+        # Cast under another id than the slot's, as the slot counts match it
+        self.assertEqual(bar(VENOM_SKULL_CAST), 'back')
+        # One skill on both bars, under two ids: it tells nothing
+        self.assertIsNone(bar(BLOCKADE_OF_FROST))
+        self.assertEqual(bar(BLOCKADE_OF_FROST, VENOM_SKULL_CAST), 'back')
+        # Nor do casts from both bars, a cast no slot holds, or no cast
+        self.assertIsNone(bar(FORCE_PULSE, VENOM_SKULL_CAST))
+        self.assertIsNone(bar(LIGHT_LIGHTNING))
+        self.assertIsNone(bar())
+        self.assertIsNone(casts.bar_cast_from((FORCE_PULSE,), None, None, names.get))
+
 
 class TestSummary(unittest.TestCase):
 

@@ -47,9 +47,9 @@ rule, player-fights / distinct characters in that survey:
   skill's line comes from the bundled weapon_skill_lines.json (UESP's
   player skill table, scripts/generate_weapon_skill_lines.py), or from the
   grimoire a scribed skill's icon names; the bar's line from the weapon
-  types of its two slots. The back bar under Oakensoul Ring (set 658; 55
-  more player-fights) is skipped, since the ring forbids swapping, and a
-  bar whose weapon the bundled table does not know is not judged.
+  types of its two slots. A bar whose weapon the bundled table does not
+  know is not judged, nor the one an Oakensoul Ring wearer never uses (55
+  more player-fights, on the back bar; see below).
 - **An arena weapon on a bar without its skill** (asked for by the
   maintainer on 2026-12-06; 831 of 42,938 bars in the 423 split logs of
   12 January to 6 December 2026, 9,753 fights counted once, 30 named
@@ -67,11 +67,12 @@ rule, player-fights / distinct characters in that survey:
   set is at two pieces on it (a staff or two-hander is two, a set's
   perfected and normal one-handers count together; one arena dagger
   beside another set's is one piece and no bonus), the bar's skills were
-  logged, and it is not the back bar under Oakensoul Ring (1,040 bars).
-  A bar holding another weapon line's skill is left out (116 bars, mostly
-  a Maelstrom greatsword or staff logged on a bar of the other weapon's
-  skills, which reads as gear and bars that disagree); the wrong-weapon
-  rule names that skill when it can read the bar's weapon. So is a bar
+  logged, and it is not the one an Oakensoul Ring wearer never uses (1,040
+  back bars were left out; see below). A bar holding another weapon line's
+  skill is left out (116 bars, mostly a Maelstrom greatsword or staff
+  logged on a bar of the other weapon's skills, which reads as gear and
+  bars that disagree); the wrong-weapon rule names that skill when it can
+  read the bar's weapon. So is a bar
   whose weapons are of another line than the set's (a weapon-and-shield
   set's one-handers dual wielded), where the skill cannot be cast at all,
   and the rule is off when the bundled table holds no base skills, since
@@ -92,6 +93,25 @@ rule, player-fights / distinct characters in that survey:
   morphs: Drain (ids 39095, 41559, 41563, 41567) applies Major Breach and
   Minor Magickasteal; Elemental Susceptibility applies Major Breach and
   the Burning, Chilled and Concussion status effects every 7.5 seconds.
+- **Under Oakensoul Ring, only the bar in use** (issue #573). The five
+  rules above that name a bar (off-hand Nirnhoned, the same glyph twice, a
+  weapon skill on another weapon's bar, an arena weapon without its skill,
+  Elemental Drain) judge one bar of a player wearing the ring (set 658),
+  since it forbids swapping weapons. The other bar is not always the back
+  one: in the 444 split logs of 12 January to 22 December 2026, 257 of the
+  278 wearers (counted once a log) cast from the front bar only and 12 from
+  the back bar only; the casts of 9 told nothing, and no one cast from
+  both. The bar in use is the one the fight's own casts tell
+  (casts.bar_cast_from), which they do in 90% of the wearers' 4,472 fights;
+  else the one an earlier fight of the session told, while the ring stayed
+  on (7%; BuildIssueTracker.oakensoul_bar); else the front bar (132 fights,
+  3%). A later fight told the bar of 71 of those 132, the front one in 69.
+  Judged on the front bar they have findings in 15 fights, 13 right and 2
+  wrong, so the rules do not keep silent until a cast has told. Before the
+  issue, off-hand Nirnhoned, the glyphs and Elemental Drain were judged on
+  both bars, and the other two rules on the front one, whichever was in
+  use: 359 of the fights had a finding on the bar not in use, and 320 of
+  them no other finding.
 - **A proc set that never fires** (Roar of Alkosh 12 / 3 and Roaring
   Opportunist 19 / 8 at the 60 s floor). Judged per logging session, not
   per fight: in fights of 90 s or more Alkosh fired for 112 of 117
@@ -1458,7 +1478,8 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
                         damage_ratio: Optional[float] = None,
                         out_heals: bool = False, players: Optional[int] = None,
                         veteran: bool = False, group: int | None = None,
-                        health_largest: bool = False) -> List[dict]:
+                        health_largest: bool = False,
+                        oakensoul_bar: str | None = None) -> List[dict]:
     """The per-fight rules on one build: Nirnhoned off hand, duplicate
     glyph, heavy armor on a DPS who has not taunted, no Minor Slayer on a
     DPS in a veteran trial group, a tank with no taunt or pull or else the
@@ -1480,15 +1501,22 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
     *health_largest* is whether health is this player's largest pool: the
     role 'T' also comes from slotted abilities when the pools are level or
     were never read. The question whether this is a tank asks for a group
-    of two or more and for the health pool. *set_name_of* names a set
-    id (the bundled set data by default); *weights*, *types* and *skills*
-    override the bundled tables for tests.
+    of two or more and for the health pool. *oakensoul_bar* is the bar in
+    use, "front" or "back", of a player who wears Oakensoul Ring (see the
+    module notes; without the ring it is not read), None when nothing has
+    told it: the front bar then. *set_name_of* names a set id (the bundled
+    set data by default); *weights*, *types* and *skills* override the
+    bundled tables for tests.
     """
     gear = gear or {}
     findings: List[dict] = []
     oakensoul = wears_oakensoul(gear)
+    # The bars the rules on one bar judge: both, or the one the ring leaves
+    judged = ([bar for bar in BARS if bar[0] == (oakensoul_bar or "front")]
+              if oakensoul else BARS)
+    bar_slots = {"front": front_slots or [], "back": back_slots or []}
 
-    for bar, _main_slot, off_slot in BARS:
+    for bar, _main_slot, off_slot in judged:
         off = gear.get(off_slot)
         if off and len(off) > 4 and str(off[4]) == NIRNHONED_WEAPON_TRAIT:
             weapon = weapon_type_label(weapon_type(off[1], types)) or "weapon"
@@ -1496,7 +1524,7 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
                 "nirnhoned-off-hand", f"Nirnhoned on the off-hand {weapon} ({bar} bar)",
                 NIRNHONED_DETAIL))
 
-    for bar, main_slot, off_slot in BARS:
+    for bar, main_slot, off_slot in judged:
         main, off = gear.get(main_slot), gear.get(off_slot)
         if not (main and off and len(main) > 7 and len(off) > 7):
             continue
@@ -1550,13 +1578,11 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
                            if heavy >= TANK_HEAVY_PIECES else ""),
                     reads=_reads_as(staff, out_heals, damage_ratio))))
 
-    for (bar, main_slot, off_slot), slots in zip(BARS, (front_slots, back_slots)):
-        if bar == "back" and oakensoul:
-            continue
+    for bar, main_slot, off_slot in judged:
         line, held = bar_weapon_line(gear, main_slot, off_slot, types)
         if not line:
             continue
-        for slot in slots or []:
+        for slot in bar_slots[bar]:
             skill_line = skill_line_of_slot(slot, skills)
             if skill_line and skill_line != line:
                 name = str(slot.get("name") or f"Ability {slot.get('id', '')}")
@@ -1566,17 +1592,17 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
                     skill=name))
 
     # An arena weapon on a bar without the skill its bonus works through
-    # (see the module notes): judged on a logged bar the player can swap
-    # to, holding the set's own weapon line, with no skill of another line
-    # on it; never without the skill table's base skills, or every bar
-    # would read as lacking its skill
-    bar_slots = {"front": front_slots or [], "back": back_slots or []}
-    bar_hands = {bar: (main_slot, off_slot) for bar, main_slot, off_slot in BARS}
-    on_bars = arena_weapons_on_bars(gear) if _bases_known(skills) else []
+    # (see the module notes): judged on a logged bar the player can use,
+    # holding the set's own weapon line, with no skill of another line on
+    # it; never without the skill table's base skills, or every bar would
+    # read as lacking its skill
+    bar_hands = {bar: (main_slot, off_slot) for bar, main_slot, off_slot in judged}
+    on_bars = [(bar, set_id) for bar, set_id in arena_weapons_on_bars(gear)
+               if bar in bar_hands] if _bases_known(skills) else []
     for bar, set_id in on_bars:
         weapon = ARENA_WEAPONS[set_id]
         slots = bar_slots[bar]
-        if not slots or (bar == "back" and oakensoul):
+        if not slots:
             continue
         held_line = bar_weapon_line(gear, *bar_hands[bar], types)[0]
         if held_line and held_line != weapon.line:
@@ -1591,7 +1617,7 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
         elsewhere, outcome = "", ARENA_OUTCOME
         if there:
             # The other bar may hold a copy of the set of its own, which
-            # gives the skill its bonus there
+            # gives the skill its bonus there, if the player can swap to it
             slotted = str(there.get("name") or weapon.skill)
             if (other, set_id) in on_bars:
                 elsewhere = ARENA_ELSEWHERE_COPY.format(slotted=slotted, other=other)
@@ -1606,8 +1632,8 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
                                 bar=bar, elsewhere=elsewhere, outcome=outcome),
             set_name=name, skill=weapon.skill))
 
-    for (bar, _main_slot, _off_slot), slots in zip(BARS, (front_slots, back_slots)):
-        if any(str(slot.get("id", "")) in ELEMENTAL_DRAIN_IDS for slot in slots or []):
+    for bar, _main_slot, _off_slot in judged:
+        if any(str(slot.get("id", "")) in ELEMENTAL_DRAIN_IDS for slot in bar_slots[bar]):
             findings.append(_finding(
                 "elemental-drain", f"Elemental Drain slotted ({bar} bar)", DRAIN_DETAIL,
                 skill="Elemental Drain"))
@@ -1824,15 +1850,19 @@ class BuildIssueTracker:
     """The rules judged over a logging session rather than a fight: the
     proc sets that never fire, a second copy of a group buff set or a
     second holder of a Champion Point star that added next to nothing
-    (issue #172), and who has taunted (the heavy-armor rule's guard). Keyed
-    by the engine's per-session player key; a fight is keyed by its start,
-    so a fight the game cut in two and republished replaces its own record
-    instead of counting twice. reset() at BEGIN_LOG."""
+    (issue #172), and who has taunted (the heavy-armor rule's guard). It
+    also keeps the bar each Oakensoul Ring wearer uses, for the fights
+    whose casts do not tell it (issue #573). Keyed by the engine's
+    per-session player key; a fight is keyed by its start, so a fight the
+    game cut in two and republished replaces its own record instead of
+    counting twice. reset() at BEGIN_LOG."""
 
     def __init__(self):
         # (player key, set id) -> {fight start ms: (long enough, fired)}
         self._fights: Dict[Tuple[str, str], Dict[int, Tuple[bool, bool]]] = {}
         self._taunters: set[str] = set()
+        # Oakensoul Ring wearer's key -> the bar their casts last told
+        self._oakensoul_bars: dict[str, str] = {}
         # Fights with two or more full wearers of a group buff set: set name
         # -> {fight start ms: (long enough, {player key: (credited ms,
         # the other players' ms)})}
@@ -1848,6 +1878,7 @@ class BuildIssueTracker:
     def reset(self) -> None:
         self._fights.clear()
         self._taunters.clear()
+        self._oakensoul_bars.clear()
         self._group_buffs.clear()
         self._stars.clear()
         self._quiet.clear()
@@ -1878,7 +1909,8 @@ class BuildIssueTracker:
         move to a key no later player can have, so a new player on the same
         unit id does not inherit them, while the fights they shared still
         count for the other wearers (scribing.forget_players does the same
-        for script combinations)."""
+        for script combinations). The bar they used under Oakensoul Ring is
+        forgotten."""
         self._retired += 1
         suffix = f"#retired{self._retired}"
         for table in (self._group_buffs, self._stars):
@@ -1888,6 +1920,8 @@ class BuildIssueTracker:
                         records[start] = (long, {
                             (key + suffix if key.startswith(prefix) else key): value
                             for key, value in per.items()})
+        self._oakensoul_bars = {key: bar for key, bar in self._oakensoul_bars.items()
+                                if not key.startswith(prefix)}
         self._quiet.clear()
 
     def _quiet_copies(self, name: str) -> dict[str, tuple[int, int, int]]:
@@ -1991,6 +2025,22 @@ class BuildIssueTracker:
 
     def has_taunted(self, player_key: str) -> bool:
         return player_key in self._taunters
+
+    def note_oakensoul_bar(self, player_key: str, worn: bool, bar: str | None) -> None:
+        """A fight ended: whether the player wore Oakensoul Ring in it, and
+        the bar its casts told ("front", "back", or None when they told
+        nothing, which leaves what an earlier fight told). The bar in use
+        can change only while the ring is off, so a fight without it
+        forgets the bar."""
+        if not worn:
+            self._oakensoul_bars.pop(player_key, None)
+        elif bar:
+            self._oakensoul_bars[player_key] = bar
+
+    def oakensoul_bar(self, player_key: str) -> str | None:
+        """The bar an Oakensoul Ring wearer uses, as the casts of this fight
+        or of the last one that told it have it; None when none has."""
+        return self._oakensoul_bars.get(player_key)
 
     def note_fight(self, player_key: str, fight_start_ms: int, duration_s: float,
                    worn: Iterable[str], fired: Iterable[str]) -> None:
