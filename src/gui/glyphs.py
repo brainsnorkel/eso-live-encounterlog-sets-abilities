@@ -52,6 +52,13 @@ list's ⓘ is list text, which cannot be bold or glow without a delegate,
 and the popup is a label that cannot serve these images; the build window
 shows the popup's list, so all three keep the font's ⓘ.
 
+Replay fight in the header has a play button after its words (issue
+#591): a disc in the link colour with the triangle cut out of it, so the
+pane shows through. A bare triangle would look like the ▶ that elsewhere in
+the app steps to the next fight or death; the disc makes it a button. The
+triangle is cut, not painted in the pane's colour, so the drawing needs to
+know no theme but the link colour it is given.
+
 The page asks for a glyph by URL, ``glyph:<kind>?color=rrggbb&px=<n>``
 (fight_render.glyph_html), which FightView.loadResource answers from here:
 one image per kind, colour, size and ratio, kept for the session.
@@ -64,9 +71,16 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, QRadialGradient
 
 from gui.death_render import SKULL
-from gui.fight_render import BREAKDOWN_GLYPH, DEATHS_GLYPH, GRAPH_GLYPH, ISSUES_GLYPH, TAKEN_GLYPH
+from gui.fight_render import (
+    BREAKDOWN_GLYPH,
+    DEATHS_GLYPH,
+    GRAPH_GLYPH,
+    ISSUES_GLYPH,
+    PLAY_GLYPH,
+    TAKEN_GLYPH,
+)
 
-KINDS = (GRAPH_GLYPH, BREAKDOWN_GLYPH, TAKEN_GLYPH, ISSUES_GLYPH, DEATHS_GLYPH)
+KINDS = (GRAPH_GLYPH, BREAKDOWN_GLYPH, TAKEN_GLYPH, ISSUES_GLYPH, DEATHS_GLYPH, PLAY_GLYPH)
 
 # The build-issues mark: its ring's outer edge as a share of the image's
 # edge (11.5 px of 16 at 9 pt, about the font's own ⓘ), and the halo's
@@ -156,6 +170,16 @@ def _draw(kind: str, color: QColor, px: int, dpr: float) -> QImage:
         painter.drawText(QRectF(0, 0, px, px), Qt.AlignCenter, SKULL)
         painter.setCompositionMode(QPainter.CompositionMode_SourceIn)
         painter.fillRect(QRectF(0, 0, px, px), color)
+    elif kind == PLAY_GLYPH:
+        # A play button (#591): a disc, and a triangle cut out of it, its
+        # weight on the disc's centre (a path's crossed parts stay unfilled)
+        path = QPainterPath()
+        path.addEllipse(QPointF(px / 2.0, px / 2.0), px * 0.48, px * 0.48)
+        path.moveTo(QPointF(px * 0.38, px * 0.25))
+        path.lineTo(QPointF(px * 0.78, px * 0.50))
+        path.lineTo(QPointF(px * 0.38, px * 0.75))
+        path.closeSubpath()
+        painter.fillPath(path, color)
     else:
         # A breakdown: three bars, the longest on top, as the damage
         # window ranks abilities
