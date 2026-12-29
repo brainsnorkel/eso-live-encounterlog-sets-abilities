@@ -364,13 +364,22 @@ class TestWhoseCopyAndFromWhat(unittest.TestCase):
                 ("Major Courage", 30000, 60000, HEALER, "Vestment of Olorime", BY_SHARED_ID)])
 
     def test_an_id_without_a_time_of_its_own_names_until_its_line(self):
-        self.assertEqual(credit_table.running_ms("267420"), 0)
         self.line(1000, "GAINED", "62195", HEALER, DD)  # what the healer had it from longest
         self.line(35000, "FADED", "62195", HEALER, DD)
-        self.line(40000, "GAINED", "267420", HEALER, DD)
+        self.line(40000, "GAINED", "263306", HEALER, DD)
         self.line(45000, "GAINED", "61745", HEALER, DD)
-        with patch.dict(credit_table.SOURCES, {"267420": Source("A set", SET)}):
-            self.assertEqual(self.stands(), [("Major Berserk", 45000, 60000, HEALER, "A set", BY_SHARED_ID)])
+        with patch.dict(credit_table._bundled_times()):
+            credit_table._bundled_times().pop("263306")
+            self.assertEqual(self.stands(), [
+                ("Major Berserk", 45000, 60000, HEALER, "Lead from the Front", BY_SHARED_ID)])
+
+    def test_a_werewolfs_own_major_berserk_stands(self):
+        """The form's own id is whole where the shared one, still up from
+        somebody else, gets no line for it (effect_rules, issue #423)."""
+        self.line(1000, "GAINED", "61745", HEALER, DD)
+        self.line(2000, "GAINED", "267420", DD, DD)
+        self.assertEqual([(c[0], c[1], c[3]) for c in self.stands()],
+                         [("Major Berserk", 1000, HEALER), ("Major Berserk", 2000, DD)])
 
     def test_an_id_means_what_it_did_in_the_logs_version(self):
         self.line(1000, "GAINED", "62320", DD, DD)

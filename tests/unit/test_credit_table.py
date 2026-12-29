@@ -19,6 +19,7 @@ from credit_table import (
     EFFECTS,
     NAMED,
     NAMING,
+    PARTS,
     SET,
     SHARED,
     SOURCES,
@@ -78,12 +79,30 @@ class TestEffects(unittest.TestCase):
     def test_the_buffs_whose_sources_lose_their_end_stand_by_the_shared_id_alone(self):
         for shared, sources in SOURCE_IDS.items():
             [effect] = [e for e in EFFECTS if shared in e.ids]
-            self.assertEqual(effect.ids, (shared,))
+            self.assertEqual(set(effect.ids) - {"267420"}, {shared})  # a werewolf's own, whose lines are whole
             self.assertEqual({i for i in sources if NAMING.get(i) != effect.name},
-                             sources & {"120013", "120015", "177886"})  # the caster-less
+                             sources & {"120013", "120015", "177886", "267420"})  # and the caster-less
 
     def test_no_caster_less_id_is_followed(self):
         self.assertTrue({"120008", "120013", "120015", "177885", "177886"}.isdisjoint(credit_table.followed()))
+
+
+def _figure(effect, value):
+    return f"×{value:.4f}" if effect.part == DAMAGE else f"{value:,g}"
+
+
+class TestTheReference(unittest.TestCase):
+
+    def test_the_guide_lists_the_values_the_app_uses(self):
+        """docs/reference/damage-and-mitigation.md has a row for each effect,
+        and no other."""
+        text = (REPO_ROOT / "docs" / "reference" / "damage-and-mitigation.md").read_text(encoding="utf-8")
+        section = text.split("## What each buff and debuff counts for in credited DPS", 1)[1].split("\n## ", 1)[0]
+        rows = [line for line in section.splitlines() if line.startswith("| ") and not line.startswith("| Effect")]
+        self.assertEqual(rows, [
+            f"| {effect.name} | {'the group' if effect.scope == 'group' else 'the enemy'} | {PARTS[effect.part]} "
+            f"| {_figure(effect, effect.value)} | {_figure(effect, effect.small)} "
+            f"| {'' if effect.says is None else f'{effect.says:,g}'} |" for effect in EFFECTS])
 
 
 class TestSources(unittest.TestCase):

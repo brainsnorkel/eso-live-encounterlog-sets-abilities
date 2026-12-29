@@ -49,7 +49,9 @@ too, and less what only looks like the effect:
 
 Four buffs whose own FADED line can go missing are followed by the shared
 id alone (effect_rules.SOURCE_IDS, issue #359): their sources' ids lose it
-far more often, so they name a copy and never stand for one (NAMING).
+far more often, so they name a copy and never stand for one (NAMING). The
+werewolf form's own Major Berserk, 267420, is whole and is followed too, as
+the app's rule for that buff does (issue #423).
 
 An id can change its meaning with a game version. 62800, a Templar
 passive's, was Minor Sorcery until 12.0 and has another name since; 62319
@@ -142,7 +144,7 @@ EFFECTS: tuple[Effect, ...] = (
     _factor("Powerful Assault", 1.0379, 1.0454, 307, "180", "61763 61771"),
     _factor("Pearlescent Ward", 1.0218, 1.0198, 180, "648", "171900 172621"),
     _factor("Major Slayer", 1.0723, 1.0785, 10, NAMED, "93109"),
-    _factor("Major Berserk", 1.0679, 1.0766, 10, NAMED, "61745"),
+    _factor("Major Berserk", 1.0679, 1.0766, 10, NAMED, "61745 267420"),
     _factor("Minor Berserk", 1.037, 1.0439, 5, NAMED,
             "61744 62636 80471 80481 114862 123323 150782 175655 196184 242718 243916 258640 267570"),
     # Two names each, and one buff: since 12.1 the game writes one name for
@@ -244,7 +246,7 @@ SHARED: frozenset[str] = frozenset(SOURCE_IDS) | frozenset((
 # without (15,110 of 22,396 lines had none in 100 logs)
 NAMING: dict[str, str] = {
     **{source: next(e.name for e in EFFECTS if shared in e.ids) for source, shared in SHARED_ID.items()
-       if source not in ("120013", "120015", "177886")},
+       if source not in ("120013", "120015", "177886", "267420")},
     "217522": "Minor Courage", "227600": "Minor Courage"}
 
 # Sets that add to the group's damage by making something else last longer:
