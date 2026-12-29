@@ -62,7 +62,7 @@ LICENSE_URL = f"{REPO_URL}/blob/main/LICENSE"
 
 TAGLINE = "Live fight summaries from Elder Scrolls Online encounter logs."
 NOTICE = ("An unofficial fan tool, not affiliated with or endorsed by ZeniMax. "
-          "The Elder Scrolls Online and its artwork are &copy; ZeniMax Online Studios.")
+          "The Elder Scrolls Online and its artwork are &copy; ZeniMax Media Inc.")
 
 # A line each: HTML, every project linked. The README's Credits section has
 # the same links (tests/unit/test_about.py)
@@ -98,7 +98,7 @@ CREDITS = (
     "The ESO community: documentation of the log format, and testing.",
 )
 GAME_ART = ("The ability icons, the trials' and arenas' art and the maps that come with this "
-            "app are taken from the game's files. They are &copy; ZeniMax Online Studios and "
+            "app are taken from the game's files. They are &copy; ZeniMax Media Inc. and "
             "are not the property of this application.")
 
 NO_DATA = "This build carries no dates for its game data."

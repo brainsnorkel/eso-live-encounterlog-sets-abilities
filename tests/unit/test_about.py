@@ -439,7 +439,7 @@ class TestCredits(unittest.TestCase):
         for page in (credits_html(), self._readme_credits()):
             for name in ('Solinur', 'Baertram', 'Scootworks', 'm00nyONE and seadotarley',
                          'sheumais', 'LunaCairu', 'Hyperioxes', 'SparkRip', 'CC-BY-SA 2.5',
-                         'ZeniMax Online Studios', 'not the property of this application'):
+                         'ZeniMax Media Inc.', 'not the property of this application'):
                 self.assertIn(name, page)
             # They come with the app; only the custom player icons are the user's own
             self.assertNotIn('your own game installation', page)
