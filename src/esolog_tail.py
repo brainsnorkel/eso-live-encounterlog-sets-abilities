@@ -690,9 +690,6 @@ class CombatEncounter:
         # The unit ids a player came back on in this fight, to the key of
         # their record in players (presence.py, rule 3)
         self.player_aliases: dict[str, str] = {}
-        # (player, castTrackId) -> the ability cast, of the casts that applied
-        # a buff or debuff of the fight's credit (_credit_fields)
-        self.credit_casts: dict[tuple[str, str], str] = {}
         # Whether a PLAYER_INFO came for anyone in this fight: only then does
         # its lack say that a player has left (_players_there)
         self.described: bool = False
@@ -5582,6 +5579,7 @@ class ESOLogAnalyzer(ListenerMixin):
         # Not before the end: this fight's casts are needed once more if it
         # turns out to carry on (see COMBAT_RESUME_MS)
         if not again:
+            self.casts.prune_before(enc.start_time)
             self.resources.prune_before(enc.start_time)
             self.events.prune_before(enc.start_time)
 
@@ -5624,9 +5622,6 @@ class ESOLogAnalyzer(ListenerMixin):
         # weighed by the damage dealt while they were up
         self._pen_crit_fields(entry, enc)
         if not again:
-            # Not before the credit: a debuff on the boss can be from a cast
-            # before the fight's line, whose skill it takes from there
-            self.casts.prune_before(enc.start_time)
             # The fight's first hits can be from before its line
             # (waiting_hits), and what was up for them may have ended before
             # it: kept for a build again (issue #528)
@@ -6010,19 +6005,15 @@ class ESOLogAnalyzer(ListenerMixin):
             return unit.owner_player.unit_id if unit is not None and unit.owner_player is not None else None
 
         def cast_of(player_id: str, track_id: str) -> tuple[str, str] | None:
-            # The casts from before the fight's line are gone when its entry
-            # is built again for the group fighting on (casts.prune_before)
-            ability_id = enc.credit_casts.get((player_id, track_id)) or self.casts.ability_of(player_id, track_id)
-            if ability_id is None:
-                return None
-            enc.credit_casts[player_id, track_id] = ability_id
-            name = self.ability_cache.get(ability_id) or self.log_parser.get_ability_name(ability_id)
+            ability_id = self.casts.ability_of(player_id, track_id)
+            name = ability_id and (self.ability_cache.get(ability_id) or self.log_parser.get_ability_name(ability_id))
             return (ability_id, name) if name else None
 
         players = {}
         try:
             entry.credit, players = credit.fight_fields(
-                self.pen_crit_tracker, entry.players, {unit for unit, info in units.items() if info[0] == 'boss'},
+                self.pen_crit_tracker, entry.players,
+                {unit: info[2] for unit, info in units.items() if info[0] == 'boss'},
                 enc.damage, entry.pen_crit, enc.record_id, caster_of, cast_of, self.game_version, permanent)
         except Exception:  # a figure must never cost the fight entry
             entry.credit = None

@@ -50,14 +50,28 @@ fill up armour and the rest. The source is told by the copy's id where one
 set or skill alone writes it, then by the cast that applied it, then by an
 id beside it that only names, then by what its caster had the effect from
 most in the fight. Only a copy with none of these goes by the effect's
-name. What a set gives its wearer at all times (pen_crit's *gives*) is the
-wearer's own, and a Trial dummy's own debuffs are nobody's.
+name. Where a player has one buff from two things at once, as from Saxhleel
+Champion and the Aggressive Horn that set it off, each has it for as long as
+its own id runs, and they share the time both do.
+
+Some of a player's own buffs have no line. What a set gives its wearer at all
+times is in a table (AT_ALL_TIMES). What a player had before the log or the
+fight began is in the PLAYER_INFO line, which names no caster: an id that
+only its holder ever puts on is theirs (OWN_ONLY), and Lucent Echoes is of
+who wears the set. Read as nobody's, a tank's Igneous Weapons had two to nine
+times the credit in the four fights of one log, for hits of players with
+Inspired Scholarship. A Trial dummy's own debuffs are nobody's.
 
 What is taken as it comes on average, because the log or the finished fight
 does not have it hit by hit:
 
 - time goes by the log's seconds, as the damage on each target does. A copy
-  counts in the seconds whose middle it covers;
+  counts in the seconds whose middle it covers, and one that ended with the
+  boss's death to the end of that second, since every hit in it came before;
+- a copy goes by its last application. Of a status effect that a skill and
+  something else keep up in turn the whole goes to the last: 4% of the time
+  of Concussed, 1% of Chilled. That moves credit between two rows of one
+  player, and the player's own is right;
 - a player's share of critical damage over the fight stands for each second;
 - the factors are the study's (credit_table), one for all players, and Touch
   of Z'en is worth 4.5 points;
@@ -71,14 +85,17 @@ Measured against a study that did the same hit by hit, with factors that
 follow each player's own buffs: 143 veteran boss fights of 22 split logs,
 versions 11.2 to 12.1. In the 113 trial fights the credit of a tank or
 healer who added over 1% (431 of them in all) is off by 4.8% of itself in the
-middle case and by 15.5% in one of ten; in the 87 where both also saw the
-same roles by 4.5% and 12.8%. In 23 fights of two to four players with the
-same roles it is 3.2% and 11.2%. Without rule 4's running times a trial
-version of this sum was off by 6.8% and 24.7%, because the tracker shows a
-replaced copy as ended. The study is no truth either: it missed that an
-Arcanist with Inspired Scholarship on a bar has Major Brutality and
-Sorcery at all times (id 183049), and gave a tank's Igneous Weapons credit
-for those hits.
+middle case and by 15.9% in one of ten; in the 87 where both also saw the
+same roles by 4.6% and 13.4%. Without rule 4's running times a trial version
+of this sum was off by 6.8% and 24.7%, because the tracker shows a replaced
+copy as ended.
+
+The study is no truth in one thing: it did not read the PLAYER_INFO lines, so
+it missed that an Arcanist with Inspired Scholarship on a bar has Major
+Brutality and Sorcery at all times, and gave Igneous Weapons and Molten
+Armaments credit for those hits. Without the sources of that buff the 113
+fights are off by 4.8% and 13.4%, and 23 fights of two to four players with
+the same roles by 2.5% and 9.9%; with them those are off by 2.8% and 38.5%.
 
 Speed. A fight has thousands of copies and far fewer different moments. So
 each effect's copies on a unit are swept once, in order of time, into a
@@ -91,13 +108,15 @@ states, and the prices are paid out to the sources at the end.
 from __future__ import annotations
 
 from bisect import bisect_left
-from collections.abc import Callable, Collection, Iterable
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from math import exp, expm1, log
+from types import MappingProxyType
 from typing import NamedTuple
 
 import pen_crit
 from credit_table import (
     ARMOUR,
+    AT_ALL_TIMES,
     CRIT,
     DAMAGE,
     EFFECTS,
@@ -105,6 +124,7 @@ from credit_table import (
     LENGTHENING,
     NAMING,
     NOT_TOLD_APART,
+    OWN_ONLY,
     RULE_PREFIX,
     SET,
     SHARED,
@@ -477,6 +497,7 @@ class _Beside:
     """The copies on one unit that say what an effect came from, by caster and
     in the order they began: (start, id, source, the end, the latest end so
     far)."""
+    __slots__ = ("by_caster",)
 
     def __init__(self, copies: Iterable[tuple[int, str, Source, float, str | None]]):
         self.by_caster: dict[str | None, list[tuple]] = {}
@@ -487,13 +508,34 @@ class _Beside:
     def last(self, caster: str | None, start: int, end: float) -> tuple | None:
         """The one of *caster*'s that began last of those up between *start*
         and *end*."""
+        return next(self.back(caster, start, end), None)
+
+    def back(self, caster: str | None, start: int, end: float) -> Iterator[tuple]:
+        """Those of *caster*'s that were up between *start* and *end*, the
+        one that began last first."""
         its = self.by_caster.get(caster, ())
         at = bisect_left(its, (end,))
         while at and its[at - 1][4] > start:
             at -= 1
             if its[at][3] > start:
-                return its[at]
-        return None
+                yield its[at]
+
+
+def _parted(copy: Copy, names: list[tuple]) -> Iterator[tuple[Copy, tuple]]:
+    """A shared id's *copy* with several *names* (_Beside.back) of different
+    sources, as a copy for each: for as long as that one ran, and to where
+    the next begins, or to the end, where none of them did."""
+    last = FOREVER if copy.end is None else copy.end
+    parts = [[max(name[0], copy.start), min(name[3], last), name] for name in reversed(names)]
+    parts[0][0] = copy.start
+    longest = parts[0]
+    for part in parts[1:]:
+        longest[1] = max(longest[1], part[0])
+        if part[1] >= longest[1]:
+            longest = part
+    longest[1] = last
+    for start, end, name in parts:
+        yield copy._replace(start=start, end=None if end == FOREVER else end), name
 
 
 def _name_copies(effect: int, copies: list[tuple], naming: list[tuple], known: dict, cast_of) -> list[tuple]:
@@ -502,12 +544,12 @@ def _name_copies(effect: int, copies: list[tuple], naming: list[tuple], known: d
     (copy, ability id, caster, source or None, that ability); *naming*: the
     copies there that only name, in the same form.
 
-    A shared id's copy goes by the last of these that began while it was up:
-    an id that only names, then a copy of the source's own by the same
-    caster. Without either it goes by what the caster had the effect from
-    most in the fight (*known*), then by its cast, and last by the effect.
-    One that such a copy of the source's own covers says nothing more and is
-    left out."""
+    A shared id's copy goes by the ids that only name and were up with it by
+    the same caster, each for its own time (_parted), then by the last copy
+    of a source's own there. Without either it goes by what the caster had
+    the effect from most in the fight (*known*), then by its cast, and last
+    by the effect. One that such a copy of the source's own covers says
+    nothing more and is left out."""
     named = _Beside((copy.start, ability_id, source, FOREVER if copy.end is None else copy.end, caster)
                     for copy, ability_id, caster, source, _icon in copies if source is not None)
     names = _Beside((copy.start, ability_id, source,
@@ -524,7 +566,11 @@ def _name_copies(effect: int, copies: list[tuple], naming: list[tuple], known: d
                 its_own = named.last(caster, copy.start, end)
                 if its_own is not None and its_own[0] <= copy.start and its_own[3] >= end:
                     continue
-                found = names.last(caster, copy.start, end) or its_own
+                beside = list(names.back(caster, copy.start, end))
+                if len({name[2] for name in beside}) > 1:
+                    out.extend((part, name[2], rank, name[1], caster, name[1]) for part, name in _parted(copy, beside))
+                    continue
+                found = beside[0] if beside else its_own
                 if found is not None:
                     _start, clock, source, *_rest = found
                     icon = clock
@@ -542,12 +588,16 @@ def _name_copies(effect: int, copies: list[tuple], naming: list[tuple], known: d
 def standing(tracker: EffectTracker, start_ms: int, end_ms: int, game_version: str,
              unit_of: Callable[[Copy], str | None], caster_of: Callable[[str], str | None],
              cast_of: Callable[[str, str], tuple[str, str] | None],
+             wearers: Mapping[str, Sequence[str]] = MappingProxyType({}),
+             gone: Mapping[str, int | None] = MappingProxyType({}),
              ) -> tuple[dict[str, list[Stand]], dict[str, list[Stand]]]:
     """The copies of the followed effects that were up between *start_ms* and
     *end_ms*, by unit: (on the players, on the bosses). *unit_of*: the unit a
     copy counts on, None for one that does not matter; *caster_of*: whose a
     unit's copies are, None for nobody known; *cast_of*: a player's cast by
-    its castTrackId, as (ability id, name).
+    its castTrackId, as (ability id, name); *wearers*: a set's name -> the
+    players who wear it; *gone*: a boss -> when it died, None for one that
+    did not.
 
     Where a copy ended as somebody else's of the same effect began on the
     unit, it is followed by a REPLACED one for the time it had left: from
@@ -566,12 +616,19 @@ def standing(tracker: EffectTracker, start_ms: int, end_ms: int, game_version: s
             continue
         if only_names:
             effect = INDEX[NAMING[ability_id]]
-        caster = caster_of(copy.source)
-        source, icon = _own_source(ability_id, caster, copy.cast, cast_of)
-        groups.setdefault((effect, unit), ([], []))[only_names].append((copy, ability_id, caster, source, icon))
-        if source is not None and caster is not None:
-            times = known.setdefault((caster, effect), {})
-            times[source] = times.get(source, 0) + (end_ms if copy.end is None else copy.end) - copy.start
+        casters: Sequence[str | None] = (caster_of(copy.source),)
+        if not copy.source and copy.kind in PLAYER_KINDS:
+            # A PLAYER_INFO line's, which names no caster
+            if ability_id in OWN_ONLY:
+                casters = (unit,)
+            elif ability_id in SOURCES:
+                casters = wearers.get(SOURCES[ability_id].name) or casters
+        for caster in casters:
+            source, icon = _own_source(ability_id, caster, copy.cast, cast_of)
+            groups.setdefault((effect, unit), ([], []))[only_names].append((copy, ability_id, caster, source, icon))
+            if source is not None and caster is not None:
+                times = known.setdefault((caster, effect), {})
+                times[source] = times.get(source, 0) + (end_ms if copy.end is None else copy.end) - copy.start
     on_players: dict[str, list[Stand]] = {}
     on_bosses: dict[str, list[Stand]] = {}
     for (effect, unit), (copies, naming) in groups.items():
@@ -579,10 +636,14 @@ def standing(tracker: EffectTracker, start_ms: int, end_ms: int, game_version: s
             continue
         stands = (on_players if EFFECTS[effect].scope == "group" else on_bosses).setdefault(unit, [])
         starts = sorted((copy.start, caster or "") for copy, _id, caster, _source, _icon in copies)
+        death = gone.get(unit)
         for copy, source, rank, clock, caster, icon in _name_copies(effect, copies, naming, known, cast_of):
             end = end_ms if copy.end is None else copy.end
+            died = death is not None and abs(end - death) <= SAME_MOMENT_MS
+            if died:
+                end = 1000 * (end // 1000 + 1)
             stands.append(Stand(effect, copy.start, end, caster, source, rank, icon))
-            if copy.end is None or caster is None:
+            if copy.end is None or died or caster is None:
                 continue
             until = copy.applied + running_ms(clock)
             if until <= copy.end + SAME_MOMENT_MS:
@@ -610,20 +671,25 @@ def _attacker(own: dict, fight: dict, share: float) -> Attacker:
     return Attacker(pen, crit, own.get("crit_cap") or pen_crit.CRIT_CAP, share)
 
 
-def _unlisted_sets(row: dict, listed: set[str]) -> list[dict]:
-    """The sets a player wears enough of that are not among the sources
-    *listed*, each with why: 'name' and 'why'. LENGTHENS: it makes others'
-    effects last longer, and its part is in their rows. NOT_SEEN: what it
-    gives was not up on anyone who hit a boss, or on a boss. NOT_TOLD: it
-    gives a buff or debuff counted here, and the log does not say when that
-    came from the set, so its part is in the row of the skill that set it
-    off or of the effect. NO_VALUE: the table has no figure for what it
-    does, or it is its wearer's alone and in their own damage."""
+def _worn(row: dict) -> list[str]:
+    """The sets a player wears enough of, a monster set's two among them."""
     worn = [name for _pieces, name, _mythic in row.get("sets") or ()]
     worn += [name for pieces, name in row.get("all_sets") or ()
              if pieces >= 2 and str((gear_set_db.get_set_info(name) or {}).get("set_type")).endswith("MONSTER")]
+    return list(dict.fromkeys(map(normal_set_name, worn)))
+
+
+def _unlisted_sets(worn: Iterable[str], listed: set[str]) -> list[dict]:
+    """The sets a player has on (*worn*) that are not among the sources
+    *listed*, each with why: 'name' and 'why'. LENGTHENS: it makes others'
+    effects last longer, and its part is in their rows. NOT_SEEN: what it
+    gives was not up on anybody else who hit a boss, or on a boss.
+    NOT_TOLD: it gives a buff or debuff counted here, and the log does not
+    say when that came from the set, so its part is in the row of the skill
+    that set it off or of the effect. NO_VALUE: the table has no figure for
+    what it does, or it is its wearer's alone and in their own damage."""
     out = []
-    for name in dict.fromkeys(map(normal_set_name, worn)):
+    for name in worn:
         if name not in listed:
             why = (LENGTHENS if name in LENGTHENING else NOT_SEEN if name in set_names() else
                    NOT_TOLD if name in NOT_TOLD_APART else NO_VALUE)
@@ -631,14 +697,15 @@ def _unlisted_sets(row: dict, listed: set[str]) -> list[dict]:
     return out
 
 
-def fight_fields(tracker: EffectTracker, rows: list[dict], bosses: Collection[str], damage: FightDamage,
+def fight_fields(tracker: EffectTracker, rows: list[dict], bosses: Mapping[str, int | None], damage: FightDamage,
                  fight: dict, record_of: Callable[[str], str],
                  caster_of: Callable[[str], str | None], cast_of: Callable[[str, str], tuple[str, str] | None],
                  game_version: str = "", permanent_debuffs: dict[str, list[str]] | None = None,
                  ) -> tuple[dict, dict[str, dict]]:
     """The fight's credit, for its entry: (the fight's, unit id -> a tank's
     or healer's). *rows*: the entry's players with their 'pen_crit' and
-    role; *bosses*: the boss units; *fight*: the entry's 'pen_crit';
+    role; *bosses*: the boss units and when each died, None for one that did
+    not; *fight*: the entry's 'pen_crit';
     *record_of*: the unit id a player's figures are kept under; *caster_of*
     and *cast_of* as for standing(); *permanent_debuffs*: what a Trial dummy
     keeps on itself, by unit.
@@ -649,12 +716,13 @@ def fight_fields(tracker: EffectTracker, rows: list[dict], bosses: Collection[st
     last, as the group's boss DPS in the app does (damage_stats.dps, a
     second at least: a boss hit once has a time of 0). A player's: 'own' (their
     hits without the others' buffs), 'credit' (the sum of their sources'),
-    'sources', the largest credit first, each {'name', 'kind'
-    (credit_table.KINDS, '' for a source the log does not tell),
-    'ability_id', 'effects' (their names, the largest first), 'covered' (the
-    share of the damage dealt while it was up), 'credit', 'loss'}, and
-    'sets', what else they wear (_unlisted_sets). All but 'covered' are
-    damage."""
+    'sources', what was up on somebody else or on a boss, the largest credit
+    first, each {'name', 'kind' (credit_table.KINDS, '' for a source the log
+    does not tell), 'ability_id', 'effects' (their names, the largest first,
+    also where they were worth nothing because the others had them
+    already), 'covered' (the share of the damage dealt while it was up),
+    'credit', 'loss'}, and 'sets', what else they wear (_unlisted_sets).
+    All but 'covered' are damage."""
     players = {row["unit_id"]: row for row in rows if not row.get("companion")}
     dealt = {}
     for who in players:
@@ -680,13 +748,17 @@ def fight_fields(tracker: EffectTracker, rows: list[dict], bosses: Collection[st
             return who if who in dealt else None
         return copy.target if copy.target in bosses else None
 
-    on_players, on_bosses = standing(tracker, start_ms - BEFORE_MS, end_ms, game_version, unit_of, caster_of, cast_of)
+    worn = {who: _worn(row) for who, row in players.items()}
+    wearers: dict[str, list[str]] = {}
+    for who, names in worn.items():
+        for name in names:
+            wearers.setdefault(name, []).append(who)
+    on_players, on_bosses = standing(
+        tracker, start_ms - BEFORE_MS, end_ms, game_version, unit_of, caster_of, cast_of, wearers, bosses)
     for who in dealt:
-        # The game writes no line for what a set gives its wearer at all times
-        for buff, set_name in ((players[who].get("pen_crit") or {}).get("gives") or {}).items():
-            if buff in INDEX:
-                on_players.setdefault(who, []).append(
-                    Stand(INDEX[buff], start_ms, end_ms, who, Source(set_name, SET), NAMED))
+        on_players.setdefault(who, []).extend(
+            Stand(INDEX[buff], start_ms, end_ms, who, Source(name, SET), NAMED)
+            for name in worn[who] for buff in AT_ALL_TIMES.get(name, ()))
     for boss, names in (permanent_debuffs or {}).items():
         on_bosses.setdefault(boss, []).extend(
             Stand(INDEX[name], start_ms, end_ms, None, Source(name, ""), NAMED) for name in names)
@@ -698,20 +770,24 @@ def fight_fields(tracker: EffectTracker, rows: list[dict], bosses: Collection[st
     shares = share_out(dealt, on_players, on_bosses, attackers, first, fight.get("cap") or pen_crit.PEN_CAP_INSTANCED,
                        fight.get("group_size") == "large")
     ability_ids: dict[tuple[str | None, Source], str] = {}
-    for stands in (*on_players.values(), *on_bosses.values()):
+    gave: dict[tuple[str | None, Source], set[int]] = {}  # to somebody else, or on a boss
+    for unit, stands in (*on_players.items(), *on_bosses.items()):
         for stand in stands:
+            if stand.caster != unit:
+                gave.setdefault((stand.caster, stand.source), set()).add(stand.effect)
             if stand.ability_id:
                 ability_ids.setdefault((stand.caster, stand.source), stand.ability_id)
     sources: dict[str, list[dict]] = {who: [] for who in first}
     for (caster, source), part in shares.parts.items():
-        if caster in first:
+        if caster in first and (caster, source) in gave:
+            effects = sorted(gave[caster, source], key=lambda e, its=part.effects: (-its.get(e, 0.0), e))
             sources[caster].append({
                 "name": source.name, "kind": source.kind, "ability_id": ability_ids.get((caster, source), ""),
-                "effects": [EFFECTS[effect].name for effect in sorted(part.effects, key=lambda e: (-part.effects[e], e))],
+                "effects": [EFFECTS[effect].name for effect in effects],
                 "covered": round(part.covered / total, 4), "credit": round(part.credit), "loss": round(part.loss)})
     out = {}
     for who, its in sources.items():
         its.sort(key=lambda source: (-source["credit"], -source["covered"], source["name"]))
         out[who] = {"own": round(shares.own.get(who, 0.0)), "credit": sum(source["credit"] for source in its),
-                    "sources": its, "sets": _unlisted_sets(players[who], {source["name"] for source in its})}
+                    "sources": its, "sets": _unlisted_sets(worn[who], {source["name"] for source in its})}
     return entry, out

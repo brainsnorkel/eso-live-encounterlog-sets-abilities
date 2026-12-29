@@ -292,17 +292,18 @@ class TestWhoseCopyAndFromWhat(unittest.TestCase):
         kind = "boss" if target == BOSS else "group"
         self.tracker.record(change, ability_id, target, "1", ms, kind, source_id=caster, cast_id=cast)
 
-    def stands(self, end=60000, version=""):
+    def stands(self, end=60000, version="", **more):
         """The copies on the boss and on the players, as (effect, start,
         end, caster, source's name, rank)."""
         on_players, on_bosses = credit.standing(
             self.tracker, 0, end, version,
             unit_of=lambda copy: copy.target if copy.target != "71" else None,
             caster_of=lambda unit: {"9": TANK, "71": None}.get(unit, unit or None),  # 9 is the tank's pet
-            cast_of=lambda caster, cast: self.CASTS.get((caster, cast)))
+            cast_of=lambda caster, cast: self.CASTS.get((caster, cast)), **more)
         self.units = {"players": sorted(on_players), "bosses": sorted(on_bosses)}
-        return sorted((EFFECTS[c.effect].name, c.start, c.end, c.caster, c.source.name, c.rank)
-                      for side in (on_players, on_bosses) for copies in side.values() for c in copies)
+        return sorted(((EFFECTS[c.effect].name, c.start, c.end, c.caster, c.source.name, c.rank)
+                       for side in (on_players, on_bosses) for copies in side.values() for c in copies),
+                      key=lambda stand: (*stand[:3], stand[3] or "", *stand[4:]))
 
     def test_a_sources_own_id_names_it(self):
         self.line(1000, "GAINED", "62485", TANK)
@@ -319,6 +320,46 @@ class TestWhoseCopyAndFromWhat(unittest.TestCase):
         self.line(1000, "GAINED", "159288", "")
         self.assertEqual([c[3:5] for c in self.stands()],
                          [(None, "Crimson Oath's Rive"), (None, "Crusher enchantment"), (TANK, "Pierce Armor")])
+
+    def test_a_buff_only_the_start_line_tells_of(self):
+        """A PLAYER_INFO line names no caster. An id that only its holder
+        puts on is theirs, a set that others give is of who wears it, and
+        any other is nobody's."""
+        self.tracker.seed(("183049", "220015", "61665"), DD, 1000, "group")
+        self.assertEqual([(c[0], c[3]) for c in self.stands()], [
+            ("Lucent Echoes", None), ("Major Brutality or Sorcery", None), ("Major Brutality or Sorcery", DD)])
+        self.assertEqual([c[3:5] for c in self.stands(wearers={"Lucent Echoes": [TANK, HEALER]})
+                          if c[0] == "Lucent Echoes"], [(TANK, "Lucent Echoes"), (HEALER, "Lucent Echoes")])
+
+    def test_two_things_that_give_a_buff_in_the_same_moment_have_their_own_times(self):
+        """A tank in Saxhleel Champion casts Aggressive Horn: both give Major
+        Force, and the shared id stands for as long as the longer one."""
+        for ability_id in ("154830", "40225", "61747"):
+            self.line(1000, "GAINED", ability_id, TANK, DD)
+        self.line(31000, "FADED", "61747", TANK, DD)
+        with patch.dict(credit_table._bundled_times(), {"154830": 28.0, "40225": 14.0}):
+            self.assertEqual(self.stands(), [
+                ("Major Force", 1000, 15000, TANK, "Aggressive Horn", BY_SHARED_ID),
+                ("Major Force", 1000, 31000, TANK, "Saxhleel Champion", BY_SHARED_ID)])
+
+    def test_a_time_neither_of_two_names_covers_goes_to_the_one_before(self):
+        for at, ability_id in ((1000, "40225"), (1000, "61747"), (20000, "154830")):
+            self.line(at, "GAINED", ability_id, TANK, DD)
+        with patch.dict(credit_table._bundled_times(), {"154830": 10.0, "40225": 14.0}):
+            self.assertEqual(self.stands(), [
+                ("Major Force", 1000, 20000, TANK, "Aggressive Horn", BY_SHARED_ID),
+                ("Major Force", 20000, 60000, TANK, "Saxhleel Champion", BY_SHARED_ID)])
+
+    def test_a_copy_that_ended_as_its_unit_died_counts_for_that_whole_second(self):
+        """Every hit of that second came before the death."""
+        self.line(1000, "GAINED", "62485", TANK)
+        self.line(1000, "GAINED", "17906", TANK)
+        self.line(9200, "FADED", "17906", TANK)
+        self.line(9410, "FADED", "62485", TANK)
+        for gone, end in ((9420, 10000), (None, 9410), (30000, 9410)):
+            with self.subTest(gone):
+                self.assertEqual({c[0]: c[2] for c in self.stands(gone={BOSS: gone})},
+                                 {"Crusher": 9200, "Major Breach": end})
 
     def test_the_cast_names_an_id_that_is_nobodys_alone(self):
         self.line(1000, "GAINED", "61665", DD, DD)  # a shared one, and no cast is known
@@ -455,7 +496,7 @@ class TestTheRecord(unittest.TestCase):
 
     def fields(self, rows, bosses=(BOSS,), fight=None, **more):
         return credit.fight_fields(
-            self.tracker, rows, set(bosses), self.damage, {**self.FIGHT, **(fight or {})},
+            self.tracker, rows, dict.fromkeys(bosses), self.damage, {**self.FIGHT, **(fight or {})},
             record_of=lambda unit: {"11": TANK}.get(unit, unit),
             caster_of=lambda unit: {"11": TANK}.get(unit, unit or None), cast_of=lambda _caster, _cast: None, **more)
 
@@ -511,10 +552,12 @@ class TestTheRecord(unittest.TestCase):
         self.hits(DD, 1000, range(10))
         self.up("76667", TANK)
         row = self.row(TANK, "T", ["Perfected Roar of Alkosh", "Jorvuld's Guidance", "Plague Doctor", "Lucent Echoes"],
-                       [(2, "Nunatak"), (1, "Symphony of Blades"), (2, "Puncturing Remedy"), (3, "Torug's Pact")])
+                       [(2, "Nunatak"), (1, "Symphony of Blades"), (2, "Puncturing Remedy"), (3, "Torug's Pact"),
+                        (2, "Nazaray")])
         self.assertEqual(self.fields([row, self.row(DD, "D")])[1][TANK]["sets"], [
             {"name": "Jorvuld's Guidance", "why": credit.LENGTHENS}, {"name": "Plague Doctor", "why": credit.NO_VALUE},
-            {"name": "Lucent Echoes", "why": credit.NOT_SEEN}, {"name": "Nunatak", "why": credit.NOT_SEEN}])
+            {"name": "Lucent Echoes", "why": credit.NOT_SEEN}, {"name": "Nunatak", "why": credit.NOT_SEEN},
+            {"name": "Nazaray", "why": credit.LENGTHENS}])
 
     def test_a_worn_set_whose_buff_the_log_does_not_name_says_so(self):
         """Phoenix Moth Theurge gives an ally Minor Courage and Minor Force,
@@ -559,12 +602,46 @@ class TestTheRecord(unittest.TestCase):
 
     def test_a_buff_a_set_gives_its_wearer_at_all_times_is_theirs(self):
         self.hits(DD, 1000, range(10), result="CRITICAL_DAMAGE")
-        self.up("61746", HEALER, DD)
+        for ability_id in ("61746", "62636", "76518", "175664"):  # Minor Force, Berserk, Major Brutality, Minor Courage
+            self.up(ability_id, HEALER, DD)
 
-        def credited(**own):
-            return self.fields([self.row(HEALER, "H"), self.row(DD, "D", **own)])[1][HEALER]["credit"]
-        self.assertGreater(credited(), 0)
-        self.assertEqual(credited(gives={"Minor Force": "Velothi Ur-Mage's Amulet"}), 0)
+        def credited(*sets, **more):
+            row = self.row(DD, "D", sets, **more)
+            return {effect for source in self.fields([self.row(HEALER, "H"), row])[1][HEALER]["sources"]
+                    for effect in source["effects"] if source["credit"]}
+        every = {"Minor Force", "Minor Berserk", "Major Brutality or Sorcery", "Minor Courage"}
+        self.assertEqual(credited(), every)
+        self.assertEqual(credited("Velothi Ur-Mage's Amulet"), every - {"Minor Force"})
+        self.assertEqual(credited("Rattlecage"), every - {"Major Brutality or Sorcery"})
+        self.assertEqual(credited(all_sets=[(2, "Slimecraw")]), every - {"Minor Berserk"})
+        self.assertEqual(credited(all_sets=[(1, "Slimecraw")]), every)
+        self.assertEqual(credited("Oakensoul Ring"), set())
+
+    def test_a_buff_known_from_the_start_line_is_its_holders_too(self):
+        """Inspired Scholarship's Major Brutality, up before the log began."""
+        self.hits(DD, 1000, range(10))
+        self.up("76518", TANK, DD)
+        self.tracker.seed(("183049",), DD, 0, "group")
+        [source] = self.fields([self.row(TANK, "T"), self.row(DD, "D")])[1][TANK]["sources"]
+        self.assertEqual((source["credit"], source["loss"], source["covered"]), (0, 0, 1.0))
+        self.assertEqual(source["effects"], ["Major Brutality or Sorcery"])  # what it gave, worth nothing here
+
+    def test_lucent_echoes_from_before_the_log_is_its_wearers(self):
+        self.hits(DD, 1000, range(10), result="CRITICAL_DAMAGE")
+        self.tracker.seed(("220015",), DD, 0, "group")
+        tank = self.fields([self.row(TANK, "T", ["Perfected Lucent Echoes"]), self.row(DD, "D")])[1][TANK]
+        self.assertEqual([s["name"] for s in tank["sources"]], ["Lucent Echoes"])
+        self.assertGreater(tank["credit"], 0)
+
+    def test_what_a_player_gave_nobody_else_has_no_row(self):
+        """It is in their own hits; a set of that kind is among the worn."""
+        self.hits(DD, 1000, range(10))
+        self.hits(TANK, 100, range(10))
+        self.up("61747", TANK, TANK)
+        self.up("62485", TANK)
+        tank = self.fields([self.row(TANK, "T", ["Oakensoul Ring"]), self.row(DD, "D")])[1][TANK]
+        self.assertEqual([s["name"] for s in tank["sources"]], ["Pierce Armor"])
+        self.assertEqual(tank["sets"], [{"name": "Oakensoul Ring", "why": credit.NO_VALUE}])
 
     def test_the_trial_dummys_own_debuffs_are_nobodys(self):
         self.hits(DD, 1000, range(10))
@@ -664,11 +741,28 @@ class TestInTheEngine(unittest.TestCase):
         lines = [line.replace("28500,", "9000,", 1) if ",81," in line else line for line in lines]
         lines.sort(key=lambda line: int(line.split(",", 1)[0]))
         fought_on = [hit(42000, 3, 500000, boss(800000)), "60000,HEALTH_REGEN,50," + _player(1)]
-        for more in ([], fought_on):
-            with self.subTest(fought_on=bool(more)):
-                [entry] = self.entries([*lines, *more])
+        blip = ["27600,BEGIN_COMBAT", hit(27700, 3, 10, boss()), "27800,END_COMBAT"]
+        for name, more in (("the fight", []), ("fought on", fought_on), ("a blip between", blip)):
+            with self.subTest(name):
+                entry = self.entries(sorted([*lines, *more], key=lambda line: int(line.split(",", 1)[0])))[-1]
                 self.assertEqual({(s["name"], s["kind"]) for s in self.tank(entry)["sources"]},
                                  {("Pierce Armor", SKILL), ("Inner Rage", SKILL), ("Elemental Drain", SKILL)})
+
+    def test_the_boss_dies_in_the_first_half_of_a_second(self):
+        lines = self.boss_fight("38450,UNIT_REMOVED,70")
+        [entry] = self.entries([line for line in lines if not line.startswith("39")])
+        self.assertEqual({s["name"]: s["covered"] for s in self.tank(entry)["sources"]},
+                         {"Pierce Armor": 1.0, "Inner Rage": 1.0})
+
+    def test_the_start_lines_buffs_are_read(self):
+        """Player 2's own Major Brutality against the tank's Igneous Weapons."""
+        lines = self.boss_fight(self.effect(28500, "GAINED", 76518, _player(1), _player(2)))
+        listed = [line.replace(",PLAYER_INFO,2,[45549],[1]", ",PLAYER_INFO,2,[45549,183049],[1,1]") for line in lines]
+        self.assertNotEqual(lines, listed)
+        credits = [{s["name"]: s["credit"] for s in self.tank(self.entries(its)[0])["sources"]}["Igneous Weapons"]
+                   for its in (lines, listed)]
+        self.assertGreater(credits[0], 0)
+        self.assertEqual(credits[1], 0)
 
     def test_the_role_is_the_one_the_row_shows(self):
         """A player's hits after the end can make the entry built again read

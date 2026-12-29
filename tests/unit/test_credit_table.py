@@ -123,10 +123,9 @@ class TestSources(unittest.TestCase):
     # Sets whose text has a buff or debuff of the table's that they do not
     # give to others: it is their wearer's alone, or they ask for it
     WEARERS = frozenset((
-        "Heem-Jas' Retribution", "Slimecraw", "Medusa", "Gryphon's Ferocity", "Tzogvin's Warband",
-        "Unchained Aggressor", "Sea-Serpent's Coil", "Oakensoul Ring", "Nix-Hound's Howl", "Velothi Ur-Mage's Amulet",
-        "Tharriker's Strike", "Monomyth Reforged", "Vykand's Soulfury", "Huntsman's Warmask", "The Ruckus",
-        "Dreugh King Slayer", "Rattlecage", "Armor of Truth", "Stuhn's Favor", "Frostbite", "Xanmeer Spellweaver"))
+        "Heem-Jas' Retribution", "Gryphon's Ferocity", "Tzogvin's Warband", "Unchained Aggressor",
+        "Sea-Serpent's Coil", "Nix-Hound's Howl", "Tharriker's Strike", "Monomyth Reforged", "Vykand's Soulfury",
+        "Huntsman's Warmask", "The Ruckus", "Armor of Truth", "Stuhn's Favor", "Frostbite", "Xanmeer Spellweaver"))
 
     def test_every_set_with_a_buff_of_the_tables_is_accounted_for(self):
         """By the texts, so that a set the game adds is found by the refresh
@@ -138,11 +137,27 @@ class TestSources(unittest.TestCase):
             else [effect.name])} | {"Sundered", "Concussion", "Concussed", "Chilled"}
         found = {normal_set_name(entry["name"]) for entry in sets.values()
                  if any(word in bonus["text"] for bonus in entry["bonuses"] for word in words)}
-        groups = credit_table.set_names(), frozenset(credit_table.NOT_TOLD_APART), self.WEARERS
+        groups = (credit_table.set_names(), frozenset(credit_table.NOT_TOLD_APART),
+                  frozenset(credit_table.AT_ALL_TIMES), self.WEARERS)
         self.assertEqual(found - frozenset().union(*groups), set())
-        self.assertLessEqual(groups[1] | groups[2], found)
+        self.assertLessEqual(frozenset().union(*groups[1:]), found)
         for one, other in combinations(groups, 2):
             self.assertEqual(one & other, set())
+
+    def test_what_a_set_gives_its_wearer_at_all_times_is_in_its_text(self):
+        """Every buff of the table's its text has and no other, and nothing
+        says 'at all times' that is not listed."""
+        sets = json.loads((REPO_ROOT / "data" / "sets" / "bonuses_en.json").read_text(encoding="utf-8"))["sets"]
+        buffs = {word: effect.name for effect in EFFECTS if effect.name.startswith(("Major ", "Minor "))
+                 for word in (f"{effect.name[:5]} {buff}" for buff in effect.name[6:].split(" or "))}
+        given = {}
+        for entry in sets.values():
+            for bonus in entry["bonuses"]:
+                if "at all times" in bonus["text"] or entry["name"] == "Oakensoul Ring":
+                    given.setdefault(entry["name"], set()).update(
+                        name for word, name in buffs.items() if word in bonus["text"])
+        self.assertEqual({name: set(its) for name, its in credit_table.AT_ALL_TIMES.items()},
+                         {name: its for name, its in given.items() if its})
 
     def test_the_sets_buffs_table_agrees(self):
         """data/sets/set_buffs.json finds a set behind a buff's id from the
@@ -251,6 +266,12 @@ class TestRunningTimes(unittest.TestCase):
         self.assertIn(credit_table, self_check.MODULES)
         self.assertIn("data/buffs/running_times.json",
                       [file for _name, file in _script("stamp_data_version").TABLES])
+
+    def test_every_debuff_with_a_source_of_its_own_has_a_time(self):
+        """Without one a copy that somebody else's replaced ends there."""
+        debuffs = {i for effect in EFFECTS if effect.scope == "enemies" for i in effect.ids} & set(SOURCES)
+        self.assertEqual({i for i in debuffs if not credit_table.running_ms(i)}, set())
+        self.assertEqual((credit_table.running_ms("163062"), credit_table.running_ms("108825")), (18000, 10000))
 
     def test_what_can_be_replaced_has_a_time(self):
         """Rule 4: a replaced copy keeps its credit for as long as it would
