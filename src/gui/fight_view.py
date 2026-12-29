@@ -24,7 +24,8 @@ are images the page asks for by URL, served by loadResource like the icons,
 and so are the pixelated stand-ins the Hide names switch puts in place of
 other players' names (``mask:`` URLs, see gui.name_mask) and the bars
 against the cap (``capbar:`` URLs, see gui.cap_bar), which the window gives
-the view before the page (set_cap_bars).
+the view before the page (set_cap_bars). The role icons are such images too
+(``role:`` URLs, see gui.role_icons).
 
 Design: a screen reader reads a QTextBrowser's text, where every image is
 U+FFFC; Qt keeps an image's alt attribute but never reads it out. So the
@@ -60,7 +61,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QTextBrowser, QTextEdit, QToolTip
 from shiboken6 import isValid
 
-from gui import instance_art, player_icons
+from gui import instance_art, player_icons, role_icons
 from gui.activity_render import activity_action_from_href, review_index_from_href
 from gui.cap_bar import BAR_SCHEME, CapBar, bar_image
 from gui.death_render import (
@@ -133,7 +134,8 @@ def _ring_color(url: QUrl) -> Optional[str]:
 
 def _glyph(url: QUrl, dpr: float):
     """The link glyph a glyph:<kind>?color=rrggbb&px=<n> URL asks for (see
-    gui.glyphs), drawn at device pixel ratio *dpr*; None for a bad URL."""
+    gui.glyphs), or the role icon a role:<letter> one does (gui.role_icons),
+    drawn at device pixel ratio *dpr*; None for a bad URL."""
     color = _query_color(url, "color")
     try:
         px = int(QUrlQuery(url).queryItemValue("px") or 0)
@@ -141,7 +143,8 @@ def _glyph(url: QUrl, dpr: float):
         return None
     if color is None or px <= 0:
         return None
-    return glyph_image(url.path(), color, px, dpr)
+    draw = role_icons.image if url.scheme() == role_icons.SCHEME else glyph_image
+    return draw(url.path(), color, px, dpr)
 
 
 class FightView(QTextBrowser):
@@ -910,7 +913,8 @@ class FightView(QTextBrowser):
             image = self.icons.image(name.path(), ring=_ring_color(name))
             if image is not None:
                 return image
-        if resource_type == QTextDocument.ImageResource and name.scheme() == GLYPH_SCHEME:
+        if (resource_type == QTextDocument.ImageResource
+                and name.scheme() in (GLYPH_SCHEME, role_icons.SCHEME)):
             image = _glyph(name, self.devicePixelRatioF())
             if image is not None:
                 return image

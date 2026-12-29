@@ -84,7 +84,7 @@ painted before the players' icons, which stand on the ground the trails lie
 on (paintEvent). A pile's badge hangs under its own players' icons and steps off
 the others' where that is near (layout). A moved badge's dashed line and dot
 are painted before the marks and the badges, and lie on no number; where they
-cross a badge's box they are painted once more on it, under its marks, so the
+cross a badge's box they are painted once more on it, under its players, so the
 box does not hide them (_paint_pile_line, _lines_across). And a name does not
 take the side of its mark where the canvas's edge pushes it back onto that
 mark (_place). No icon moves for any of it. Until the reader asks for this
@@ -124,11 +124,10 @@ and with adds off the picture then shows the few the reader follows.
 Piles. A group stands close, and a marker's radius grows with the text
 size (it must hold '12') while the canvas does not, so numbered players
 whose markers overlap by over a quarter (closer than PILE_SHARE radii)
-are drawn as one badge that lists them: each member's shape and number
-with a short bar of its health, at their mean place, with a dashed line to
-it when the badge had to move. The selected player is never piled, nor a
-ticked one. Over
-six boss fights this gathered 2 to 61% of the players' seconds at 100%
+are drawn as one badge that lists them, at their mean place, with a dashed
+line to it when the badge had to move. The selected player is never piled,
+nor a ticked one. Over six boss fights this gathered 2 to 61% of the
+players' seconds at 100%
 text (Chimera's split the most) and 32 to 90% at 200%, where unpiled
 numbers covered each other (the study's critique counted 18 to 82% piled
 at 200% with a tighter rule). Badges and labels keep off the players,
@@ -138,6 +137,24 @@ isometric view, where a piled player has an icon, a badge hangs under its
 own players' icons (_under) and, among the spots that cover no more of all
 those, takes one off the players' icons where that is at most
 BADGE_REACH_PX further (_avoid's *soft*).
+
+A player in a badge (#556, draw_member) is their role's icon
+(gui.role_icons), their number under it, a short bar of their health and,
+right under the bar, a line in the shield's colour as long as their damage
+shield is of their full health. Until then it was their mark's shape, the
+number in it, and the bar, with no word of the shield, which a player in a
+badge had 52% of the time. Six ways to show the icon were drawn over real
+moments and measured over three whole boss fights, and the maintainer chose
+the icon in the place of the shape. A raid's badge, twelve in two rows, is
+128 x 72 px at 100% text, 1.29 times what it was. With the icon over the
+shape it was 1.5 times as large and with the players set in groups by role
+1.44 times, and those two leapt aside more, 27.7 and 30.7 times a minute
+against 20.9 (positions_tilt has the count, and what the badge does now);
+with the icon beside the number a row of six was 182 px wide; and a number of
+two digits set in the icon's corner took a tenth out of a tank's or a
+healer's. The shield's line lies in the gap to the next row, so no badge is
+taller for it. A member's whole cell is theirs to click, and a badge stands on
+whole pixels of the screen (_put).
 
 A player with an icon of their own (gui.player_icons, issue #384) has it
 above their mark, as the raid addons draw it over a character's head: as
@@ -165,8 +182,9 @@ once the reader had tried 2 times in the game. A still icon at 4 times, 200%
 text and a pixel ratio of 2 is 256 px square, 262 KB, so a group's twelve
 fit the 16 MB cache; a moving one is kept small as at 3 times. At 3 times the size an icon is
 nine times the area, and 16 times at 4, so a press on one is a drag's until
-it is let go, and only then a click on its player. A piled player's badge has none:
-a second row made it half as tall again. In the isometric view a piled player
+it is let go, and only then a click on its player. Seen from above a piled
+player has none: a row of them in the badge made it half as tall again. In the
+isometric view a piled player
 has theirs over their own place, and the icons are see-through (ICON_OPACITY)
 and painted over the trails. None moves for a badge (icon_boxes): the badge,
 which is drawn over them, hangs under its own players' and steps off the
@@ -178,19 +196,25 @@ alone, and every mark is in neutral ink. The role hexes are the very
 hexes of health 'good', heal, health 'critical', damage and shield
 (measured: light T #1565c0 is the recap's shield, D #c62828 its critical
 health and damage), so a marker coloured by role would say 'DPS = critical
-health'. A player with a row in the fight table is a role shape (circle
-for damage, diamond for a healer, square for a tank) filled with the
-pane's text ink, holding the row's number in the Base colour (16.1:1
-light, 11.4:1 dark). The number font is the application font at 0.78,
-bold, in a radius of scaled_px(8): '12' needs 5.9 to 6.5 px at 100% text
+health'; a badge's role icons are in the ink for the same reason. A player
+with a row in the fight table is a role shape filled with the pane's text
+ink, holding the row's number in the Base colour (16.1:1 light, 11.4:1
+dark): a tank's shield and a healer's cross, their icons' own, and a circle
+for damage, since a sword holds no number (#556; the first two were a square
+and a diamond, which had to be learned). The number font is the application
+font at 0.78, bold, in a radius of scaled_px(8): '12' needs 5.9 to 6.5 px at 100% text
 and 12.2 to 14.1 px at 200%, and the radius is 8 and 16 px there. Health
 is the length of a ring arc clockwise from 12 o'clock, in the death
 recap's four health steps, over a decorative 13% track: the steps' closest
 pair under deuteranopia is CIEDE2000 2.2 (light), so the length carries the
-value and the colour only repeats it. Shield is a thin outer arc in the
-recap's shield colour, capped at a full turn of the maximum health. The
-nose shows facing in text ink at 75% (7.1:1), the heading taken modulo 2π
-with the facing vector (-sin h, -cos h), y down; it is facing, not travel
+value and the colour only repeats it. Shield is an outer arc in the
+recap's shield colour, capped at a full turn of the maximum health, 3 px
+wide and a pixel clear of the health's ring (shield_ring). At 2 px and
+touching the ring, as it was until #556, it read as the ring's own edge; of
+2, 2.5 and 3 px drawn side by side at their true size in both themes, 3 px is
+the one seen as an arc of its own. The selection's ring, which covers its
+outer pixel, leaves 2 px of it. The nose shows facing in text ink at 75%
+(7.1:1), the heading taken modulo 2π with the facing vector (-sin h, -cos h), y down; it is facing, not travel
 (the survey: players face their travel in under half their moving steps).
 
 Gaps in the log are marked, never faded. With text ink at 45% a number
@@ -198,10 +222,14 @@ on the body reads 3.36:1 (light) and a 30% body 2.12:1, under the app's
 4.5:1 and 3:1 floors, so: a unit whose last state is over STALE_MS old is
 hollow with a dashed outline; over LOST_MS, hollow and dotted with its
 number in muted ink (6.05:1 and 5.22:1); dead, it is hollow in muted ink
-with a cross in the recap's damage red under its number, which stays in
-full ink. Dead is health 0 (the rule the engine counts deaths by since
-#221), and for a player also a death the fight counts, from its moment
-until their health next rises (still_dead): the log can write a dead
+with a cross in the recap's damage red, a player's behind their shape
+(DEAD_CROSS), and its number stays in full ink. A tank's shield and a
+healer's cross have a thin whole outline in both steps, in the ink and then
+in the muted ink: dashed or dotted, at this size, each fell apart into loose
+strokes. In a badge an icon is hollow the same way, and a dead player's is
+grey over the red cross. Dead is health 0 (the rule the engine counts deaths
+by since #221), and for a player also a death the fight counts, from its
+moment until their health next rises (still_dead): the log can write a dead
 player's health above 0. A regeneration tick written in the death's own
 millisecond after the DIED line kept one player at 631 health for the 17 s
 they lay dead, and a mechanic's DIED line carries the health before the
@@ -258,7 +286,7 @@ from PySide6.QtWidgets import QSizePolicy, QSlider, QToolTip, QWidget
 
 from fight_locator import BOSS, COMPANION, ENEMY, GROUP, OTHER, PET, PLAYER, SELF
 from fight_reread import on_map
-from gui import player_icons
+from gui import player_icons, role_icons
 from gui import positions_tilt as tilt
 from gui import positions_trails as trails
 from gui import positions_walls as room_walls
@@ -335,8 +363,13 @@ BOSS_ROWS_MAX = 3      # the boss bars' lines at most (BossBars)
 RADIUS_PX = 8          # a player's body
 RING_GAP_PX = 3.5      # the health ring's radius past the body
 RING_WIDTH_PX = 2.5
-SHIELD_GAP_PX = 6.5
-SHIELD_WIDTH_PX = 1.5
+SHIELD_GAP_PX = 1      # the shield's arc past the health ring's outer edge (#556)
+SHIELD_WIDTH_PX = 3
+# What a label or a badge keeps off, past the body (_extent). A badge may
+# cover the last of the arc's 3 px (at 200% text 2.5 of 6): kept off all of it,
+# badges leapt 23.8 and 23.3 times a minute, the icons at 2 and 4 times, and
+# 13.8 seen from above, where they leap 22.4, 21.3 and 12.5 (positions_tilt)
+MARK_REACH_PX = 6.5
 NOSE_GAP_PX = 4.5
 NOSE_LENGTH_PX = 5
 NOSE_HALF_PX = 3.2
@@ -352,6 +385,11 @@ ICON_SIZES = (100, 150, 200, 300, 400)   # Show's sizes of it (#465), % of that;
 # icon's 0.65 (player_icons.MUTED_OPACITY) is in its picture already
 ICON_OPACITY = 0.7
 NUMBER_SCALE = 0.78    # the number's size against the application font
+NUMBER_RIM_PX = 2      # the clear rim of a number and an icon that lie on a line
+# How far a dead player's red cross reaches each way from the middle of their
+# mark, in radii of the body. It lies behind their shape: at this length as
+# much of its red is seen as when it was over a circle, 1.05 long
+DEAD_CROSS = 1.3
 BOSS_SCALE = 1.55      # a boss's hexagon against a player's body
 ADD_SCALE = 0.52
 SMALL_SCALE = 0.42     # pets, '+' marks
@@ -360,6 +398,15 @@ LOOSE_SCALE = 0.6
 # quarter, make a pile, drawn as one badge listing them, this many a row
 PILE_SHARE = 1.5
 PILE_PER_ROW = 6
+# A player in a badge (#556): their role's icon, as wide as a body, under it
+# their number and then, this far past the body, the bar of their health with
+# the line of their damage shield right under that. What is left to the next
+# player, beside and below
+PILE_BAR_PX = 9.5
+PILE_BAR_HEIGHT_PX = 3
+PILE_SHIELD_PX = 2
+PILE_GAP_PX = 4
+PILE_UNDER_PX = 8      # twice: the number's line, and the bar's
 TRACK_ALPHA = 0.13     # the health ring's track: decorative
 NOSE_ALPHA = 0.75
 GRID_ALPHA = 0.06      # the faint grid: decorative, a reference for movement, not a scale
@@ -961,18 +1008,22 @@ def note_text(note: Note, names=NO_MASK) -> str:
 # --------------------------------------------------------------- drawing --
 
 def role_path(cx: float, cy: float, r: float, role: str) -> QPainterPath:
-    """A player's body: a square for a tank, a diamond for a healer, a
-    circle for anyone else (the shape carries the role, not the colour)."""
-    path = QPainterPath()
+    """A player's body, which holds their number: a tank's shield (their
+    role's icon, grown), a healer's cross (theirs, the arms across broad
+    enough for two digits), a circle for anyone else. The shape carries the
+    role, not the colour. None reaches over 1.25 radii from the middle."""
     if role == "T":
-        k = r * 0.9
-        path.addRect(QRectF(cx - k, cy - k, 2 * k, 2 * k))
-    elif role == "H":
-        k = r * 1.25
-        path.addPolygon(QPolygonF([QPointF(cx, cy - k), QPointF(cx + k, cy), QPointF(cx, cy + k),
-                                   QPointF(cx - k, cy), QPointF(cx, cy - k)]))
-    else:
-        path.addEllipse(QPointF(cx, cy), r, r)
+        side = 2.528 * r
+        return role_icons.placed("T", cx - side / 2, cy - side * 7.9 / role_icons.GRID, side)
+    path = QPainterPath()
+    if role == "H":
+        # How far the arms reach, and half the breadth of those across and up
+        a, across, up = 1.08 * r, 0.54 * r, 0.4 * r
+        path.addRect(QRectF(cx - a, cy - across, 2 * a, 2 * across))
+        upright = QPainterPath()
+        upright.addRect(QRectF(cx - up, cy - a, 2 * up, 2 * a))
+        return path.united(upright)
+    path.addEllipse(QPointF(cx, cy), r, r)
     return path
 
 
@@ -1049,15 +1100,31 @@ def draw_cross(painter: QPainter, cx: float, cy: float, k: float, color, width: 
     painter.drawLine(QPointF(cx - k, cy + k), QPointF(cx + k, cy - k))
 
 
+# Round a number that lies on a line, NUMBER_RIM_PX of the surface: the number
+# drawn in its colour this many ways about its place
+_ROUND = tuple((math.cos(k * math.pi / 6), math.sin(k * math.pi / 6)) for k in range(12))
+
+
 def _draw_number(painter: QPainter, cx: float, cy: float, r: float, text: str, color,
                  halo=None) -> None:
+    """A marker's number about (*cx*, *cy*); *halo*: the colour of a rim that
+    keeps what is under it off its digits, None for none."""
     box = QRectF(cx - r * 1.6, cy - r, 3.2 * r, 2 * r)
     if halo is not None:
         painter.setPen(halo)
-        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-            painter.drawText(box.translated(dx, dy), Qt.AlignCenter, text)
+        rim = scaled_px(NUMBER_RIM_PX)
+        for dx, dy in _ROUND:
+            painter.drawText(box.translated(dx * rim, dy * rim), Qt.AlignCenter, text)
     painter.setPen(color)
     painter.drawText(box, Qt.AlignCenter, text)
+
+
+def shield_ring(r: float) -> tuple[float, float]:
+    """(the radius, the width) of the arc of a player's damage shield, clear
+    of their health ring by SHIELD_GAP_PX: the two are two at a glance."""
+    width = scaled_px(SHIELD_WIDTH_PX)
+    inner = r + scaled_px(RING_GAP_PX) + scaled_px(RING_WIDTH_PX) / 2 + scaled_px(SHIELD_GAP_PX)
+    return inner + width / 2, width
 
 
 def draw_player(painter: QPainter, colours: dict, cx: float, cy: float, r: float, role: str,
@@ -1073,8 +1140,7 @@ def draw_player(painter: QPainter, colours: dict, cx: float, cy: float, r: float
         draw_ring(painter, cx, cy, r + scaled_px(RING_GAP_PX), scaled_px(RING_WIDTH_PX), health,
                   health_color(colours, health), colours["track"])
         if shield > 0:
-            draw_ring(painter, cx, cy, r + scaled_px(SHIELD_GAP_PX), scaled_px(SHIELD_WIDTH_PX),
-                      min(1.0, shield), colours["shield"])
+            draw_ring(painter, cx, cy, *shield_ring(r), min(1.0, shield), colours["shield"])
     if look in (ALIVE, STALE) and heading is not None:
         draw_nose(painter, cx, cy, r + scaled_px(NOSE_GAP_PX), heading, scaled_px(NOSE_LENGTH_PX),
                   scaled_px(NOSE_HALF_PX), colours["nose"], turn)
@@ -1085,27 +1151,84 @@ def draw_player(painter: QPainter, colours: dict, cx: float, cy: float, r: float
     shape = role_path(cx, cy, r, role)
     painter.setFont(font)
     text = "" if number is None else str(number)
+    # In a tank's shield a little up, where it is broad: at the middle its
+    # foot took up to 3 px off the corners of two digits in a wide font
+    # (DejaVu Sans, 130 and 180 to 200% text)
+    line_y = cy - r / 8 if role == "T" else cy
     if look == ALIVE:
         painter.setPen(_pen(ink, 1.0))
         painter.setBrush(ink)
         painter.drawPath(shape)
-        _draw_number(painter, cx, cy, r, text, base)
+        _draw_number(painter, cx, line_y, r, text, base)
     elif look == DEAD:
+        # The cross behind their shape, as it is behind the icon in a badge.
+        # Over it, it filled the notches of a healer's cross, which was then
+        # a crossed box, and the rim that kept it off the number ate parts of
+        # the shield's and the cross's outlines
+        draw_cross(painter, cx, cy, r * DEAD_CROSS, colours["damage"], max(1.4, r * 0.18))
         painter.setPen(_pen(muted, width))
         painter.setBrush(base)
         painter.drawPath(shape)
-        draw_cross(painter, cx, cy, r * 1.05, colours["damage"], max(1.4, r * 0.18))
-        _draw_number(painter, cx, cy, r, text, ink, halo=base)
-    elif look == STALE:
-        painter.setPen(_pen(ink, width, Qt.DashLine))
+        _draw_number(painter, cx, line_y, r, text, ink)
+    else:   # STALE, in ink; LOST, muted
+        line = ink if look == STALE else muted
+        if role in ("T", "H"):   # broken up, a shield or a cross of this size is neither
+            painter.setPen(_pen(line, scaled_px(1)))
+        else:
+            painter.setPen(_pen(line, width, Qt.DashLine if look == STALE else Qt.DotLine))
         painter.setBrush(base)
         painter.drawPath(shape)
-        _draw_number(painter, cx, cy, r, text, ink)
-    else:  # LOST
-        painter.setPen(_pen(muted, width, Qt.DotLine))
+        _draw_number(painter, cx, line_y, r, text, line)
+
+
+def draw_member(painter: QPainter, colours: dict, cx: float, cy: float, r: float, role: str,
+                number, look: str, health: float | None, shield: float, font: QFont,
+                crossed: bool = False) -> None:
+    """A player in a badge (see the module), their role's icon about (*cx*,
+    *cy*): the icon, the number under it, the bar of their health and the
+    line of their damage shield. A role with no icon is a circle, as its mark
+    is. *health* and *shield*: draw_player's; *crossed*: another badge's line
+    runs through this one, and the icon and the number stand clear of it."""
+    ink, muted, base = colours["ink"], colours["muted"], colours["base"]
+    dead = look == DEAD
+
+    def icon(side: float) -> QPainterPath:
+        return (role_icons.placed(role, cx - side / 2, cy - side / 2, side)
+                or role_path(cx, cy, side * 0.4, role))
+    if dead:
+        # The cross under the icon, which is a little smaller: over it, one
+        # of its strokes ran along the sword and hid it
+        draw_cross(painter, cx, cy, r * 0.95, colours["damage"], max(1.4, r * 0.18))
+    shape = icon(2 * r * 13 / 16 if dead else 2 * r)
+    if dead or crossed:   # a wider rim round a dead one's left specks of the cross
+        painter.strokePath(shape, _pen(base, 2 * scaled_px(1 if dead else NUMBER_RIM_PX)))
+    if look in (ALIVE, DEAD):
+        painter.fillPath(shape, muted if dead else ink)
+    else:   # hollow, as a shield or a cross is on its own
+        line = scaled_px(1)
+        painter.setPen(_pen(ink if look == STALE else muted, line))
         painter.setBrush(base)
-        painter.drawPath(shape)
-        _draw_number(painter, cx, cy, r, text, muted)
+        painter.drawPath(icon(2 * r - line))
+    bar = QRectF(cx - r, cy + r + scaled_px(PILE_BAR_PX), 2 * r, max(2, scaled_px(PILE_BAR_HEIGHT_PX)))
+    # The digits midway between a shield's foot and the bar at every text
+    # size: a line of text has its digits a little under its own middle, and
+    # set by that middle they stood 1 px over the bar from 110 to 150% text
+    # and 3 to 5 under the icon
+    line = QFontMetricsF(font)
+    low = (line.ascent() - line.descent() - line.capHeight()) / 2
+    painter.setFont(font)
+    _draw_number(painter, cx, (cy + r * 7 / 8 + bar.top()) / 2 - low, r, "" if number is None else str(number),
+                 muted if look == LOST else ink, halo=base if crossed else None)
+    painter.fillRect(bar, colours["track"])
+    if look not in (ALIVE, STALE) or health is None:
+        return
+    share = max(0.0, min(1.0, health))
+    if share > 0:
+        painter.fillRect(QRectF(bar.left(), bar.top(), bar.width() * share, bar.height()),
+                         health_color(colours, share))
+    if shield > 0:
+        painter.fillRect(QRectF(bar.left(), bar.bottom(), max(1.0, bar.width() * min(1.0, shield)),
+                                scaled_px(PILE_SHIELD_PX)), colours["shield"])
 
 
 def draw_boss(painter: QPainter, colours: dict, cx: float, cy: float, r: float, look: str,
@@ -1222,6 +1345,10 @@ def marker_icon(mark: str, role: str, side: int, dark: bool, dpr: float = 1.0,
         painter.setPen(_pen(colours["boss"], 1.0))
         painter.setBrush(colours["boss"])
         painter.drawPath(hexagon_path(c, c, r * BOSS_SCALE))
+    elif mark == MARK_PLAYER and role in ("T", "H"):
+        # With no number to hold, the icon itself: the cross grown for one is
+        # a block at this size
+        painter.fillPath(role_icons.placed(role, 0, 0, side), colours["ink"])
     elif mark == MARK_PLAYER:
         r = side * 0.36
         painter.setPen(_pen(colours["ink"], 1.0))
@@ -1244,64 +1371,25 @@ def marker_icon(mark: str, role: str, side: int, dark: bool, dpr: float = 1.0,
     return image
 
 
-def _rect_path(x: float, y: float, w: float, h: float) -> QPainterPath:
-    path = QPainterPath()
-    path.addRect(QRectF(x, y, w, h))
-    return path
-
-
 def role_icon(role: str, side: int, dark: bool, dpr: float = 1.0, ink=None) -> QImage | None:
-    """The Role column's picture of a role (#446): a shield for a tank, a
-    cross for a healer, a sword for a damage dealer, drawn on a 16-unit
-    grid, *side* pixels square, in the ink or in *ink* (a colour name, a
-    selected row's); None for any other role. Placeholders the issue
-    chose until the art is settled: drawn, so they need no file and take
-    the text's colour in both themes and in high contrast. Cached for the
-    run, as marker_icon's are."""
-    if role not in ("T", "H", "D"):
-        return None
-    ink = QColor(ink).name() if ink is not None else None
-    key = ("role", role, side, bool(dark), round(dpr, 2), ink)
-    cached = _icons.get(key)
-    if cached is not None:
-        return cached
-    device = max(1, round(side * dpr))
-    image = QImage(device, device, QImage.Format_ARGB32_Premultiplied)
-    image.fill(Qt.transparent)
-    image.setDevicePixelRatio(dpr)
-    painter = QPainter(image)
-    painter.setRenderHint(QPainter.Antialiasing)
-    painter.scale(side / 16, side / 16)
-    path = QPainterPath()
-    if role == "T":
-        path.moveTo(8, 1)
-        path.lineTo(14, 3)
-        path.cubicTo(14, 9, 12, 13, 8, 15)
-        path.cubicTo(4, 13, 2, 9, 2, 3)
-        path.closeSubpath()
-    elif role == "H":
-        path = _rect_path(6, 2, 4, 12).united(_rect_path(2, 6, 12, 4))
-    else:
-        painter.translate(8, 8)
-        painter.rotate(45)
-        painter.translate(-8, -8)
-        path.moveTo(8, -1)
-        path.lineTo(9.6, 1.5)
-        path.lineTo(9.6, 10)
-        path.lineTo(6.4, 10)
-        path.lineTo(6.4, 1.5)
-        path.closeSubpath()
-        path = path.united(_rect_path(4, 10.6, 8, 1.8)).united(_rect_path(7.1, 12.4, 1.8, 4))
-    painter.fillPath(path, QColor(ink) if ink is not None else colors(dark)["ink"])
-    painter.end()
-    _icons[key] = image
-    return image
+    """The Role column's picture of a role (#446): its icon
+    (gui.role_icons), *side* pixels square, in the ink or in *ink* (a colour
+    name, a selected row's); None for a role that has none."""
+    return role_icons.image(role, ink if ink is not None else colors(dark)["ink"], side, dpr)
 
 
 _icons: dict = {}
 
 
 # ------------------------------------------------------------- the canvas --
+
+def _shares(state) -> tuple[float | None, float]:
+    """(the health, the damage shield) of a unit as shares of its maximum
+    health; (None, 0) where that is not known."""
+    if state.health_max <= 0:
+        return None, 0.0
+    return state.health / state.health_max, state.shield / state.health_max
+
 
 class Placed(NamedTuple):
     """A drawn unit on the canvas: the UnitAt, its centre, whether it was
@@ -1317,12 +1405,14 @@ class Pile(NamedTuple):
     """Numbered players whose markers overlap by over a quarter (closer
     than PILE_SHARE radii), drawn as one badge that lists them, so no
     number hides another: *members* (Placed, in number order), the
-    *centre* they stand round, the badge's *rect* and each member's
-    *cells* centre in it."""
+    *centre* they stand round, the badge's *rect*, and for each member the
+    middle of their icon in it (*cells*) and the box of all that is theirs,
+    the icon, the number and the bars (*boxes*), which a click finds."""
     members: tuple
     centre: QPointF
     rect: QRectF
     cells: tuple
+    boxes: tuple
 
 
 # The order units are drawn in, last on top: the selected unit is drawn
@@ -1819,7 +1909,7 @@ class PositionsCanvas(QWidget):
         marks alone send it: the icons stay where they are (icon_boxes),
         and a badge at its players' place lay on them (positions_tilt has
         the measures, and what a badge with no reach did). Seen from above
-        a badge is placed as it always was."""
+        a badge is placed as it always was, but on whole pixels (_put)."""
         placed = self.placed()
         if not placed:
             return [], []
@@ -1856,8 +1946,8 @@ class PositionsCanvas(QWidget):
         # their own place, a piled player's too, and no icon moves: the
         # badge does (_under, _avoid's *soft*)
         icons = self._icon_squares(placed) if groups and self._isometric else {}
-        pad, gap = scaled_px(4), scaled_px(4)
-        cell_w, cell_h = 2 * r + gap, 2 * r + scaled_px(8)
+        pad, gap = scaled_px(4), scaled_px(PILE_GAP_PX)
+        cell_w, cell_h = 2 * r + gap, 2 * r + 2 * scaled_px(PILE_UNDER_PX)
         for members in sorted(groups, key=lambda group: group[0].unit.number):
             cx = sum(m.point.x() for m in members) / len(members)
             cy = sum(m.point.y() for m in members) / len(members)
@@ -1870,11 +1960,25 @@ class PositionsCanvas(QWidget):
             else:
                 rect = self._avoid(rect, taken)
             taken.append(rect)
-            cells = tuple(QPointF(rect.left() + pad + (k % per_row) * cell_w + cell_w / 2,
-                                  rect.top() + pad + (k // per_row) * cell_h + r + 1)
+            boxes = tuple(QRectF(rect.left() + pad + (k % per_row) * cell_w,
+                                 rect.top() + pad + (k // per_row) * cell_h, cell_w, cell_h)
                           for k in range(len(members)))
-            piles.append(Pile(tuple(members), QPointF(cx, cy), rect, cells))
+            cells = tuple(QPointF(box.left() + gap // 2 + r, box.top() + 1 + r) for box in boxes)
+            piles.append(Pile(tuple(members), QPointF(cx, cy), rect, cells, boxes))
         return singles, piles
+
+    def _put(self, rect: QRectF) -> QRectF:
+        """*rect*, a badge's, kept inside the canvas and moved to the nearest
+        whole pixel of the screen. Text is drawn on whole pixels whatever
+        place it is given; icons and bars are not. Left at the part of a
+        pixel its players' middle has, a moving badge's numbers stood 6.6 to
+        7.5 px over the middle of their bars, by turns, and at 7 parts of 11
+        tried the straight edges of a healer's cross were smeared over two
+        rows of pixels (100% text, a pixel ratio of 1)."""
+        rect, ratio = QRectF(rect), self.devicePixelRatioF()
+        self._keep_inside(rect)
+        rect.moveTo(round(rect.left() * ratio) / ratio, round(rect.top() * ratio) / ratio)
+        return rect
 
     def _keep_inside(self, rect: QRectF) -> None:
         rect.moveLeft(min(max(rect.left(), 2), max(2, self.width() - rect.width() - 2)))
@@ -1917,13 +2021,13 @@ class PositionsCanvas(QWidget):
         of way and a part of one by its share. So a badge steps off an icon
         beside it, stays on the corner of one, and does not cross the group
         to clear an icon (positions_tilt has the measures of both numbers).
-        With no *soft* every figure is as it was, term for term: the areas
-        are still added by sum(), in the order they were. What a spot
-        covers and its way are worked out once and kept for the second
-        choice, and two boxes are intersected once, not twice (positions_tilt
-        has what that saved)."""
-        rect = QRectF(rect)
-        self._keep_inside(rect)
+        Every spot is put on whole pixels (_put) before it is weighed, so
+        that what is weighed is what is painted: put there afterwards, a
+        badge that had just cleared a mark could end half a pixel on it.
+        What a spot covers and its way are worked out once and kept for the
+        second choice, and two boxes are intersected once, not twice
+        (positions_tilt has what that saved)."""
+        rect = self._put(rect)
 
         def covered(box, others=taken):
             return sum(part.width() * part.height()
@@ -1940,9 +2044,7 @@ class PositionsCanvas(QWidget):
                     continue
                 for dx, dy in ((0, other.bottom() + gap - rect.top()), (0, other.top() - gap - rect.bottom()),
                                (other.right() + gap - rect.left(), 0), (other.left() - gap - rect.right(), 0)):
-                    spot = rect.translated(dx, dy)
-                    self._keep_inside(spot)
-                    out.append(spot)
+                    out.append(self._put(rect.translated(dx, dy)))
             return out
         centre = rect.center()
 
@@ -2161,8 +2263,8 @@ class PositionsCanvas(QWidget):
             if item.unit.key == selected and hits(item, item.point):
                 return item, False
         for pile in reversed(piles):
-            for member, cell in zip(pile.members, pile.cells):
-                if hits(member, cell):
+            for member, cell, box in zip(pile.members, pile.cells, pile.boxes):
+                if box.contains(point):
                     return member._replace(point=cell), False
             if pile.rect.contains(point):
                 return None, False
@@ -2358,11 +2460,13 @@ class PositionsCanvas(QWidget):
         return super().event(event)
 
     def tooltip_text(self, unit: UnitAt) -> str:
-        """A marker's hover: who, then how they are."""
+        """A marker's hover: who, their role in a word, then how they are."""
         name = self._names.text(unit.name) or "Unannounced unit"
         who = f"{unit.number} {name}" if unit.number is not None else name
         state = unit.state
         parts = [who]
+        if unit.mark == MARK_PLAYER and unit.role in role_icons.NAMES:
+            parts.append(role_icons.NAMES[unit.role])
         if state is not None and state.health_max > 0:
             parts.append(f"{share_text(state.health, state.health_max)} health")
         if unit.look == DEAD:
@@ -2585,12 +2689,13 @@ class PositionsCanvas(QWidget):
             whole, dead = unit.look in (ALIVE, STALE), unit.look == DEAD
             nose = None   # (its start from the mark's middle, its length, its half width)
             if unit.mark == MARK_PLAYER:
-                # A healer's diamond, or the ends of a dead one's cross
-                reach = r * (1.05 * math.sqrt(2) + 0.09) if dead else r * 1.25 + scaled_px(1)
+                # A tank's shield, or the ends of a dead player's red cross
+                reach = r * (DEAD_CROSS * math.sqrt(2) + 0.09) if dead else r * 1.25 + scaled_px(1)
                 if whole and state.health_max > 0:
                     reach = r + scaled_px(RING_GAP_PX) + scaled_px(RING_WIDTH_PX) / 2
                     if state.shield > 0:
-                        reach = r + scaled_px(SHIELD_GAP_PX) + scaled_px(SHIELD_WIDTH_PX) / 2
+                        radius, width = shield_ring(r)
+                        reach = radius + width / 2
                 if mine:
                     reach = r + scaled_px(SELECT_GAP_PX) + 1
                 nose = (r + scaled_px(NOSE_GAP_PX), scaled_px(NOSE_LENGTH_PX), scaled_px(NOSE_HALF_PX))
@@ -2631,11 +2736,10 @@ class PositionsCanvas(QWidget):
         unit, point = item.unit, item.point
         state = unit.state
         cx, cy = point.x(), point.y()
-        health = state.health / state.health_max if state.health_max > 0 else None
+        health, shield = _shares(state)
         heading = None if item.pinned else state.heading
         turn = self._turn()
         if unit.mark == MARK_PLAYER:
-            shield = state.shield / state.health_max if state.health_max > 0 else 0.0
             draw_player(painter, colours, cx, cy, r, unit.role, unit.number, unit.look, health,
                         shield, heading, number, selected, turn)
         elif unit.mark == MARK_BOSS:
@@ -2653,8 +2757,7 @@ class PositionsCanvas(QWidget):
 
     def _paint_pile(self, painter, colours, pile: Pile, r: float, number: QFont,
                     line: bool = True, across=()) -> None:
-        """A pile's badge: each member's marker and number as the canvas
-        draws them, with a short bar of its health under it, and (*line*) a
+        """A pile's badge: its members (draw_member), and (*line*) a
         dashed line to where they stand when the badge was moved off it. In
         the isometric view the lines are painted before this, under the
         marks and every badge (_paint_pile_line), and those that reach into
@@ -2674,18 +2777,10 @@ class PositionsCanvas(QWidget):
             for other in across:
                 self._paint_pile_line(painter, colours, other)
             painter.restore()
-        bar_h = max(2, scaled_px(3))
         for member, cell in zip(pile.members, pile.cells):
             unit = member.unit
-            draw_player(painter, colours, cell.x(), cell.y(), r, unit.role, unit.number, unit.look,
-                        None, 0.0, None, number)
-            state = unit.state
-            bar = QRectF(cell.x() - r, cell.y() + r + scaled_px(2), 2 * r, bar_h)
-            painter.fillRect(bar, colours["track"])
-            if unit.look in (ALIVE, STALE) and state.health_max > 0 and state.health > 0:
-                share = max(0.0, min(1.0, state.health / state.health_max))
-                painter.fillRect(QRectF(bar.left(), bar.top(), bar.width() * share, bar_h),
-                                 health_color(colours, share))
+            draw_member(painter, colours, cell.x(), cell.y(), r, unit.role, unit.number, unit.look,
+                        *_shares(unit.state), number, bool(across))
 
     def _paint_pile_line(self, painter, colours, pile: Pile) -> None:
         """The dashed line from where a pile's players stand to its badge,
@@ -2752,7 +2847,7 @@ class PositionsCanvas(QWidget):
     def _extent(self, item: Placed, r: float) -> QRectF:
         """The square a drawn unit's mark covers, its ring and nose
         included."""
-        reach = {MARK_PLAYER: r + scaled_px(SHIELD_GAP_PX) + 2,
+        reach = {MARK_PLAYER: r + scaled_px(MARK_REACH_PX) + 2,
                  MARK_BOSS: r * BOSS_SCALE + scaled_px(8)}.get(item.unit.mark, r * 0.8)
         return QRectF(item.point.x() - reach, item.point.y() - reach, 2 * reach, 2 * reach)
 

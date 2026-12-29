@@ -6,19 +6,19 @@ first death.
 Design: The deaths of a fight, together. The page opens with a summary line
 ('12 deaths of 12 players · first at 1:03 · the pull ended 27s after it ·
 12 dead at the end'), then one table of the deaths in time order: when, the
-player's role, the player, what killed them with its icon, from whom, and
-how long they stayed dead. Under it: what killed the group, each ability
-with its source and counted, a fall or lava among them (#184), and the
-share the pull's bosses dealt; each player's time dead in all, longest
-first, with its share of the fight; and last the companions' deaths, as a
-count, since the log keeps no recap of them. Each name links to that death
-on the player window's Deaths tab (death_render.recap_href), with a hover
-that says when and to what. A player the fight's table does not list (the
-pane's Also died) is listed like any other, with no role. A player the log
-gives no name, 'anon' or with a letter 'anon-a' (anon_names), has its row's
-class beside it, and in the time dead line its role too, as the opener's
-line has (fight_render): several anons would read as one, and a letter
-alone does not say who of the group it is.
+player's role as its icon (gui.role_icons, #556), the player, what killed
+them with its icon, from whom, and how long they stayed dead. Under it: what
+killed the group, each ability with its source and counted, a fall or lava
+among them (#184), and the share the pull's bosses dealt; each player's time
+dead in all, longest first, with its share of the fight; and last the
+companions' deaths, as a count, since the log keeps no recap of them. Each
+name links to that death on the player window's Deaths tab
+(death_render.recap_href), with a hover that says when and to what. A player
+the fight's table does not list (the pane's Also died) is listed like any
+other, with no role. A player the log gives no name, 'anon' or with a letter
+'anon-a' (anon_names), has its row's class beside it, and in the time dead
+line its role too, as the opener's line has (fight_render): several anons
+would read as one, and a letter alone does not say who of the group it is.
 
 How long one death kept the player down is known in two cases, and given
 only in those. A player's only death in the fight lasted their time dead
@@ -60,6 +60,7 @@ import html
 from collections import Counter
 
 from anon_names import is_anon
+from gui import player_icons, role_icons
 from gui.death_render import (
     _THEMES,
     ICON_PX,
@@ -165,12 +166,13 @@ def _summary(entry, deaths, at_end) -> str:
 
 
 def _table_html(entry, deaths, at_end, dark: bool, theme: dict, icons, names,
-                base_pt: float, e) -> tuple[str, bool]:
+                base_pt: float, e, line_px: int) -> tuple[str, bool]:
     """The deaths in time order, and whether a time dead is a dash."""
     # fight_render imports death_render, which this module imports: its
     # role colours, the pane's, are taken here
     from gui.fight_render import _theme as pane_theme
     roles = pane_theme(dark)["roles"]
+    side = player_icons.side_for(line_px)
     muted = theme["muted"]
     rows = {str(p.get("unit_id", "")): p for p in getattr(entry, "players", None) or []}
     head = (f"style='color:{muted};border-bottom-style:solid;"
@@ -194,8 +196,9 @@ def _table_html(entry, deaths, at_end, dark: bool, theme: dict, icons, names,
     for recap, unit_id, n, of in deaths:
         p = rows.get(unit_id)
         role = str(p.get("role") or "") if p else ""
-        role_html = (f"<span style='color:{roles.get(role, muted)}'>{e(role)}</span>"
-                     if role else "")
+        color = roles.get(role, muted)
+        role_icon = role_icons.icon_html(role, icons, side, color)
+        letter = f"<span style='color:{color}'>{e(role)}</span>" if role else ""
         # The name, through the Hide names mask, a link to this death on the
         # player window's Deaths tab that looks like plain text; an anon's
         # class after it, the role having its own column
@@ -231,7 +234,10 @@ def _table_html(entry, deaths, at_end, dark: bool, theme: dict, icons, names,
                     f'color:{link_color}">{when}</a>')
         cells = (
             (" align='right'", f"color:{muted};{nowrap}", when),
-            ("", nowrap, role_html),
+            # A role's icon, a little over the line, in a cell without the
+            # padding above and below it gives back
+            ("", nowrap + ("padding-top:0;padding-bottom:0;" if role_icon else ""),
+             role_icon or letter),
             ("", nowrap, link),
             (f" width='{scaled_px(ICON_PX)}'", "", icon),
             ("", "", e(str(recap.get("ability") or "unknown"))),
@@ -309,15 +315,17 @@ def _companions_html(entry, theme: dict, names, base_pt: float, e) -> str:
 
 
 def render_fight_deaths_html(entry, dark: bool = False, icons=None, base_pt: float = 9.0,
-                             names=None, text_color: str | None = None) -> str:
+                             names=None, text_color: str | None = None, line_px: int = 0) -> str:
     """Every death of the fight *entry* as HTML for the Deaths tab, with no
     header of its own (the tab is the fight's).
 
     icons: object with has(stem) -> bool (the fight view's IconCache); None
-    leaves the abilities as names. base_pt: the page's font size. names:
-    the Hide names mask (gui.name_mask). text_color: the page's own text
-    colour, which a hidden name is drawn in. The hover text for the names is
-    fight_deaths_tooltips().
+    leaves the abilities as names and the roles as letters. base_pt: the
+    page's font size. names: the Hide names mask (gui.name_mask).
+    text_color: the page's own text colour, which a hidden name is drawn
+    in. line_px: the height of a line, which the role icons' size follows
+    (0: worked out from base_pt). The hover text for the names is
+    fight_deaths_tooltips(), for the role icons role_icons.tooltips().
     """
     theme = dict(_THEMES[bool(dark)])
     if text_color:
@@ -331,7 +339,8 @@ def render_fight_deaths_html(entry, dark: bool = False, icons=None, base_pt: flo
         line = NO_PLAYER_DEATHS if companions else NO_DEATHS
         return f"<p style='margin:0;color:{muted}'>{line}</p>{companions}"
     at_end = _dead_at_end(entry)
-    table, dashed = _table_html(entry, deaths, at_end, dark, theme, icons, names, base_pt, e)
+    table, dashed = _table_html(entry, deaths, at_end, dark, theme, icons, names, base_pt, e,
+                                line_px or round(base_pt * 16 / 9))
     parts = [f"<p style='margin:0 0 6px 0'>{e(_summary(entry, deaths, at_end))}</p>", table]
     if dashed:
         parts.append(f"<p style='margin:2px 0 0 0;color:{muted};"
