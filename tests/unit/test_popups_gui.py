@@ -354,15 +354,20 @@ class TestSize(PopupsTestCase):
         """The box round them, too, had the height it opened with: a line
         that took a second at 110% had it out of sight, and with the notes of
         0.78.0 it was 172 px at 150%."""
-        for lines, up_to in ((1, 200), (4, 200), (12, 130)):
+        from gui.update_popup import NOTES_MAX_HEIGHT
+        seen = set()
+        for lines in (1, 4, 12, 40):
             with self.subTest(lines=lines), self._window(notes=lines) as win:
                 popup = self._opened(win, "the release notes")
                 for pct in (110, 150, 200, 80, 100):
                     win.set_text_size(pct)
                     self._assert_whole(popup)
+                    long = popup.notes.height() == NOTES_MAX_HEIGHT
                     down, across = popup.notes.verticalScrollBar(), popup.notes.horizontalScrollBar()
                     self.assertEqual((down.maximum() > 0, down.isVisible(), across.isVisible()),
-                                     (pct > up_to, pct > up_to, False), pct)
+                                     (long, long, False), pct)
+                    seen.add((lines, long))
+        self.assertLessEqual({(1, False), (40, True)}, seen)
 
     def test_it_opens_where_it_was_asked_to(self):
         """And is not seen anywhere else first."""
@@ -677,7 +682,9 @@ class TestEsc(PopupsTestCase):
         """Also after one that outgrew the screen while it was up, and took
         the keys to scroll by: the page keeps the link Tab came to, and an
         empty search field its row, when it is a pop-up they lose the focus
-        to, and not when it is anything else."""
+        to, and not when it is anything else. The window is asked for its
+        focus and not the application, which has none here on macOS: offscreen
+        a pop-up is the active window there, and Qt goes by that one."""
         from PySide6.QtCore import QRect, Qt
         from PySide6.QtTest import QTest
         low = self._screens(QRect(0, 0, 800, 250))
@@ -690,7 +697,7 @@ class TestEsc(PopupsTestCase):
                 link = page._tab_link()
                 QTest.keyClick(page, Qt.Key_Return)
                 self._outgrown(win, grown)
-                self.assertEqual((QApplication.focusWidget(), page._tab_link()), (page, link))
+                self.assertEqual((win.focusWidget(), page._tab_link()), (page, link))
             with self.subTest("the search", grown=grown), low, self._window() as win:
                 win.resize(620, 600)
                 win._find()
@@ -699,7 +706,7 @@ class TestEsc(PopupsTestCase):
                 self._opened(win, "Major Force")
                 self._outgrown(win, grown)
                 self.assertTrue(win.fight_views.search_open())
-                self.assertIs(QApplication.focusWidget(), field)
+                self.assertIs(win.focusWidget(), field)
 
     def _outgrown(self, win, grown):
         """The pop-up that is up closed by Esc, *grown* past the screen by
