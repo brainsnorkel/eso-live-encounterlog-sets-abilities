@@ -71,6 +71,7 @@ import damage_kinds
 import data_staleness
 import eso_sets
 import map_outlines
+import map_rooms
 import map_world
 import pen_crit
 import player_build
@@ -79,7 +80,7 @@ from gui import picture_readers
 
 # The modules whose loaders TABLES calls; forget_loaded() empties their caches
 MODULES = (ability_icons, build_issues, change_history, credit_table, damage_kinds, data_staleness,
-           eso_sets, map_outlines, map_world, pen_crit, player_build, set_text)
+           eso_sets, map_outlines, map_rooms, map_world, pen_crit, player_build, set_text)
 
 
 def _counted(table, unit: str) -> str:
@@ -135,6 +136,19 @@ def _map_shades() -> str:
     return _counted(pictures, "maps in grey")
 
 
+def _map_rooms() -> str:
+    """The boss rooms from the game's 3D models (issue #562): every room of
+    the table with both its pictures, WebP files by their first bytes."""
+    rooms = map_rooms.keys()
+    for key in rooms:
+        for view in ("flat", "tilted"):
+            with open(map_rooms.rooms_dir() / f"{key}-{view}.webp", "rb") as handle:
+                head = handle.read(12)
+            if head[:4] != b"RIFF" or head[8:] != b"WEBP":
+                raise ValueError(f"{key}-{view}.webp is not a WebP picture")
+    return _counted(rooms, "boss rooms")
+
+
 def _map_world() -> str:
     """Where the game's maps lie in its world (map_world), by one map: how
     wide Kyne's Aegis is."""
@@ -175,6 +189,7 @@ TABLES = (
     ("data/buffs/running_times.json", lambda: _counted(credit_table._bundled_times(), "running times")),
     ("data/client/map_world.json", _map_world),
     ("data/maps/outlines.json", _map_outlines),
+    ("data/maps/rooms.json", _map_rooms),
     ("data/maps/shades", _map_shades),
     ("data/skills/ability_targets.json", _target_kinds),
     ("data/skills/class_passives.json", lambda: _counted(eso_sets.class_passive_table(), "passives")),
