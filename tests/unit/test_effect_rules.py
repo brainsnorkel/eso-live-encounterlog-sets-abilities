@@ -962,7 +962,7 @@ class TestCopies(unittest.TestCase):
             t.record("FADED", "40254", "70", "1", 2000 + tick * 1000, "boss", source_id="5", cast_id="81")
         self.assertEqual(self._copies(t), [(1000, 4000, "70", "5", 3000, "81")])
 
-    def test_a_death_a_zone_and_a_stack_end_a_copy_the_same_way(self):
+    def test_a_death_and_a_zone_end_a_copy_as_its_faded_line_does(self):
         def ended(end):
             t = _tracker("X = 62775 on enemies\n")
             t.record("GAINED", "62775", "70", "1", 1000, "boss", source_id="5", cast_id="81")
@@ -971,9 +971,21 @@ class TestCopies(unittest.TestCase):
             return self._copies(t)[0]
         self.assertEqual(ended(lambda t: t.forget_unit("70", 5000)), (1000, 5000, "70", "5", 2000, "82"))
         self.assertEqual(ended(lambda t: t.zone_changed(5000)), (1000, 5000, "70", "5", 2000, "82"))
-        self.assertEqual(ended(lambda t: t.record("UPDATED", "62775", "70", "2", 5000, "boss",
-                                                  source_id="5", cast_id="83")),
-                         (1000, 5000, "70", "5", 2000, "82"))
+
+    def test_a_stack_change_ends_a_span_and_not_the_copy(self):
+        """Pearlescent Ward changes its count with every death and every
+        return, on each member in turn: the spans of one member do not
+        follow each other in the tracker's list, and are one copy here."""
+        t = _tracker("Ward = 172621 on group\n")
+        for ms, change, stacks in ((1000, "GAINED", "1"), (3000, "UPDATED", "2"), (6000, "UPDATED", "3"),
+                                   (8000, "FADED", "3"), (8020, "GAINED", "3"), (9000, "FADED", "3"),
+                                   (12000, "GAINED", "1")):
+            for target in ("2", "3"):
+                t.record(change, "172621", target, stacks, ms, "group", source_id="5", cast_id="81")
+        self.assertEqual(self._copies(t), [
+            (1000, 9000, "2", "5", 8020, "81"), (1000, 9000, "3", "5", 8020, "81"),
+            (12000, None, "2", "5", 12000, "81"), (12000, None, "3", "5", 12000, "81")])
+        self.assertEqual(len(t.spans_in(0, 0, 60000)), 10)
 
     def test_only_the_copies_of_the_rules_asked_for_that_reach_into_the_window(self):
         t = _tracker("A = 1 on enemies\nB = 2 on enemies\nC = 3 on enemies\n")

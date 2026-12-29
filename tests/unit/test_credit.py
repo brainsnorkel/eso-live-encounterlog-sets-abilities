@@ -158,6 +158,15 @@ class TestTheRules(unittest.TestCase):
         shares = share([up("Major Breach", TANK, rank=REPLACED), up("Major Breach", DD2, source=fissure)], first=())
         self.assertGiven(shares, Deep_Fissure=10 * gain)
 
+    def test_a_tanks_replaced_copy_is_still_their_own_on_their_own_hits(self):
+        """Credit is what a player adds to the others' hits: another tank's
+        copy took the place of theirs, and takes nothing from them."""
+        for gone, by in ((REPLACED, HEALER), (REPLACED, DD2), (REPLACED_SHARED, HEALER)):
+            shares = share([up("Major Breach", TANK, rank=gone), up("Major Breach", by, source=Source("X", SKILL))],
+                           damage={TANK: {BOSS: dict.fromkeys(range(10), 100)}})
+            self.assertAlmostEqual(shares.own[TANK], 1000)
+            self.assertGiven(shares)
+
     def test_the_shared_id_names_nobody_beside_the_sources_own(self):
         gain = 1000 * (1 - 1 / BREACH)
         shared = up("Major Breach", TANK, source=Source("Ransack", SKILL), rank=BY_SHARED_ID)
@@ -329,6 +338,17 @@ class TestWhoseCopyAndFromWhat(unittest.TestCase):
             ("Major Breach", 1000, 9500, TANK, "Pierce Armor", BY_SHARED_ID),
             ("Major Breach", 20000, 60000, TANK, "Pierce Armor", BY_SHARED_ID),
             ("Major Breach", 20000, 60000, HEALER, "Combat Prayer", BY_SHARED_ID)])
+
+    def test_a_shared_ids_copy_is_left_out_where_its_sources_own_was_up_all_along(self):
+        """It has nothing to say there, and there are thousands in a fight."""
+        for at, end, shared_end in ((1000, 9000, 9000), (20000, 29000, 30000)):
+            self.line(at, "GAINED", "62485", TANK)
+            self.line(at, "GAINED", "61743", TANK)
+            self.line(end, "FADED", "62485", TANK)
+            self.line(shared_end, "FADED", "61743", TANK)
+        self.assertEqual(self.stands(), [("Major Breach", 1000, 9000, TANK, "Pierce Armor", NAMED),
+                                         ("Major Breach", 20000, 29000, TANK, "Pierce Armor", NAMED),
+                                         ("Major Breach", 20000, 30000, TANK, "Pierce Armor", BY_SHARED_ID)])
 
     def test_an_id_that_only_names_does_so_while_its_time_runs(self):
         """Major Courage is up under the shared id alone (issue #359): the

@@ -1561,21 +1561,38 @@ class EffectTracker:
 
     def copies_in(self, indexes: Iterable[int], start_ms: int, end_ms: int) -> List[Copy]:
         """Every caster's copy under the rules at *indexes* that was up at
-        some moment between *start_ms* and *end_ms*, whole and not clipped,
-        in the order of the rules and of their starts. For a reader that
-        asks what a copy came from and how long it would still have run
-        (credit.py): the cast that last applied it, and when. All the rules
-        in one call, since a call each would go through every open copy
-        once per rule."""
+        some moment between *start_ms* and *end_ms*, not clipped, in the
+        order of the rules and of their starts. For a reader that asks what
+        a copy came from and how long it would still have run (credit.py):
+        the cast that last applied it, and when. All the rules in one call,
+        since a call each would go through every open copy once per rule.
+
+        A stack change ends a span and not the copy, and a span begun within
+        MERGE_GAP_MS of the last one's end goes on with it: _close joins
+        those only where no other unit's came between, as another member's
+        does for a set that has a copy on everybody."""
         wanted = set(indexes)
-        out = [Copy(index, span[0], span[1], *span[3:]) for index in wanted
-               for span in self._closed.get(index, ()) if span[1] > start_ms and span[0] < end_ms]
-        out.extend(Copy(index, start, None, target, kind, source, seen, cast)
-                   for (index, target, _aid), copies in self._open.items() if index in wanted
-                   for source, (start, _stacks, kind, cast, seen, _firm) in copies.items()
-                   if start < end_ms)
-        out.sort(key=lambda copy: copy[:2])
-        return out
+        spans = [(index, start, end, target, kind, source, seen, cast) for index in wanted
+                 for start, end, _stacks, target, kind, source, seen, cast in self._closed.get(index, ())
+                 if end > start_ms and start < end_ms]
+        spans.extend((index, start, None, target, kind, source, seen, cast)
+                     for (index, target, _aid), copies in self._open.items() if index in wanted
+                     for source, (start, _stacks, kind, cast, seen, _firm) in copies.items()
+                     if start < end_ms)
+        spans.sort(key=lambda span: span[:2])
+        out: List[tuple] = []
+        latest: Dict[tuple, int] = {}
+        for span in spans:
+            key = span[0], span[3], span[5]
+            at = latest.get(key)
+            if at is not None:
+                index, start, end = out[at][:3]
+                if end is not None and 0 <= span[1] - end <= MERGE_GAP_MS:
+                    out[at] = (index, start, *span[2:])
+                    continue
+            latest[key] = len(out)
+            out.append(span)
+        return [Copy(*span) for span in out]
 
     def seed(self, ability_ids, target_id: str, timestamp_ms: int,
              target_kind: Optional[str], source_id: str = "") -> None:
