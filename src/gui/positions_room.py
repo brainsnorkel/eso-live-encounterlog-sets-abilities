@@ -221,6 +221,8 @@ def _painted(greys: bytes, wide: int, colours: tuple) -> QImage:
     return stone
 
 
-# How much of each colour a kind of ground shows, 0 stone to 255 the floor
-_OTHER = bytes(round(255 - abs(2 * kind - 255)) for kind in range(256))
+# How solid each colour lies over the one before, for a kind of ground from 0,
+# stone, to 255, the floor: the other ground is whole from half way on, under
+# the floor, or the stone would show at the edge between those two
+_OTHER = bytes(min(255, 2 * kind) for kind in range(256))
 _FLOOR = bytes(max(0, 2 * kind - 255) for kind in range(256))
