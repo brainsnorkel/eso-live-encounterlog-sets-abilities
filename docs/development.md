@@ -143,7 +143,7 @@ python scripts/replay_compare.py D:\esologs\splits\260902204127-Dreadsail-Reef-v
   - *Where the values differ*: every difference of every log counted by its place in the entry, such as `players[].anon_letter` (whichever player of whichever fight), the commonest 25 places.
   - A block headed *For the pull request*: the two sides, the logs and fights compared, the fights that differ counted by field, and the replays run. Paste that block. The lines above it can hold players' names, so keep them out of a public pull request.
 - **A change that is meant to alter results** ends with exit status 1, as it should. Say in the pull request which fields were meant to change, and check that the block counts no other field and that the places are the ones the change is about.
-- **Exit status.** 0 when nothing differs, 1 when something differs or a replay failed, 2 when the comparison could not be made (no logs, no merge-base, a tree edited while its replays ran).
+- **Exit status.** 0 when nothing differs, 1 when something differs, a replay of the comparison failed or `--speed` flagged a loss on either of its lines, 2 when the comparison could not be made (no logs, no merge-base, a tree edited while its replays ran). A speed that was asked for and not measured leaves the status as it is, so read the line.
 - **The cache.** Each replay is kept in `build/replay-cache` of the main checkout, which every worktree shares and git ignores. Its key is everything the replay read: every file of the side's `src/` and `data/`, the Python version, the script itself, the machine's time zone (a fight's label is in local time), and the log's name, size, time and the bytes read of it. So a second run replays only the side that changed, and "before" is replayed once for every branch cut from the same commit. Leave `src/` and `data/` alone while a run replays the working tree: the tree is hashed again when its replays end, and if a file changed meanwhile the run keeps none of them and asks to be run again. A run removes the replays that no run has used for 14 days, and the folder can be deleted at any time. `--no-cache` replays everything and keeps nothing, and `--cache` names another folder.
 - **How long it takes.** One process for each log and side, as many at once as the machine has logical cores (`--jobs`), fewer while free memory is short. Measured on the maintainer's machine (12 cores, 24 threads, 32 GB, the logs on an NVMe disk). The slower figures were taken with the game open on the same machine:
 
@@ -154,6 +154,40 @@ python scripts/replay_compare.py D:\esologs\splits\260902204127-Dreadsail-Reef-v
   | Nothing to replay (both sides in the cache) | 2 s | 3 s |
 
   Each log's replay has a process of its own, so the quick set's time is that of its longest replay: the whole 572 MB log of the longest session (below), about 80 s. The 425 MB log kept for a bug (below) takes about 60 s beside it, and the other 51 parts of the set as picked are done in 10 s. The replays of one side of the full set are 384 MB in the cache. Two runs of one tree wrote the same bytes for every log.
+
+### The speed
+
+`--speed` times the engine once the comparison is done, and adds two lines to the block for the pull request (issue #522). It is not in the default run, since it needs about three minutes on a machine that does nothing else.
+
+```cmd
+python scripts/replay_compare.py --set quick --speed --logs D:\esologs\splits
+```
+
+**When to run it:**
+- For a change to what the engine does with every line: the parser, `process_log_entry` and what it calls for hits, effects, casts and health.
+- Before every release, with `--set full`.
+
+**What it does.** The seven logs of `tests/replay/speed.tsv` (187 MB) are replayed one at a time, each by three versions before the next log, in four rounds (the lines call the two times of a round a pair). The order changes with each round, so that "before" and "after" each go first equally often. The figure is the time of "after" over all seven logs, as so many times that of the other version: the median of the four rounds, with the least and the most.
+
+| Line | What it is held against | What it is for |
+|---|---|---|
+| `speed against before` | The change's own "before" | What this change costs |
+| `speed against v0.75.0` | One version that stays the same, `GUARD_SINCE` in `scripts/replay_speed.py` | What the changes since then cost together |
+
+The second line is there because the first misses a slow drift. Replays took 25% longer on 28 December 2026 than on 28 October, and no single step of that was over 8% (issue #520).
+
+**What the lines say:**
+- **LOSS**: "after" took over 10% longer in every round. When the rounds were also more than 10% apart, the line gives no figure, and the loss is there all the same. Find the cause (`scripts/replay_speed.py --by-type` and `--profile`), or say in the pull request why the loss is worth it.
+  - When only the line against v0.75.0 says it, the changes since then add up to the loss, and this one is not its cause by itself. Say so in the pull request, and open an issue for the loss if there is none. Every run ends with exit status 1 until the loss is mended or the fixed version is moved.
+- **no sure loss, over 10% in 3 of 4 pairs**: the median is over the limit, and not every round is. Run it again.
+- **no loss flagged**: read the figure all the same. A median of 1.08 is probably a real loss, and is under the limit. A real loss of 12% is flagged in fewer than half the runs, and one of 16% in nearly all of them (reckoned with rounds that vary by 2 to 3%).
+- **not measured**: the line gives the reason. *The timings were not steady* means that the rounds were more than 10% apart, and not all of them showed a loss: something else was using the machine. Run it again when it is quiet. The others are a timed replay that failed, a tree edited while it was timed, and a timing stopped with Ctrl+C. The comparison's own result stands in each case.
+
+The same code on both sides gave 1.012 (0.994 to 1.023) on a quiet machine, and 1.039 (0.967 to 1.053) with every core busy. The version of 28 October against that of 28 December gave 1.245 (1.221 to 1.260), which it flags. A run took 191 s on the quiet machine and 344 s on the busy one.
+
+Above the block, a line for each log gives its own two ratios, which says what kind of fight became slower. They vary more than the figure for all seven, and the heading says when they are rough. No busy overland log is among the seven, so time such a log by itself (`scripts/replay_speed.py --against`) for a change whose cost grows with the number of players around.
+
+**Moving the fixed version.** Change `GUARD_SINCE` only on purpose, in a pull request that says why: when a loss since then has been looked at and accepted, or when the engine has become faster and that is to be kept. Moving it with each release would hide the drift it is there to show.
 
 ### The quick set
 
@@ -393,7 +427,7 @@ Local tools, run by hand; each one's docstring has its usage.
 | `scripts/fault_table.py` | Puts the tailer, the splitter, the archiver, the settings, the review and the fight history through real faults in a scratch folder, and says what each did, what the player was told and what was lost (issue #390). |
 | `scripts/fuzz_engine.py` | Feeds the engine logs with damaged lines in them and names each place that raised or did not end (issue #390). |
 | `scripts/long_run.py` | Runs the window for hours on a growing log: memory, handles, threads, the longest stall of its thread, processor seconds a minute, what the app writes and its thread's time for each fight listed (issue #390, Windows). |
-| `scripts/replay_speed.py` | Times the engine on logs as a review or as an attach at start, each run in its own process: MB a second, peak memory, what it keeps, each fight's entry, bytes read and written; `--by-type`, `--profile`, and `--against` another version's `src` for a ratio (issue #390). |
+| `scripts/replay_speed.py` | Times the engine on logs as a review or as an attach at start, each run in its own process: MB a second, peak memory, what it keeps, each fight's entry, bytes read and written; `--by-type`, `--profile`, and `--against` another version's `src` for a ratio (issue #390). The replay check's `--speed` uses it (see [The speed](#the-speed)). |
 | `scripts/window_speed.py` | Times the window's start on a log, its longest stall, and showing the largest fight, each player-window tab and the positions window (issue #390). |
 | `scripts/list_speed.py` | Times one new fight on the fight list alone as it grows to thousands of fights, in blocks of a given size (issues #390, #496). |
 | `scripts/worst_case.py` | `survey`: the logs' largest sessions and fights and their fights a day, by counts; `scale`: each fight's time against the units present (issue #390). |
