@@ -1,10 +1,12 @@
 """The suite's rules for Python's garbage collector (tests/conftest.py):
 it never runs by itself, so never on an engine thread (issue #18), and the
 collections the suite does run leave out what was alive before the first
-test (issue #330)."""
+test (issue #330) and what each test file left (issue #519)."""
 
 import gc
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -85,6 +87,30 @@ def test_what_was_alive_before_the_first_test_is_left_out_of_the_collections():
     assert gc.get_freeze_count() > 0
     walked = gc.get_objects()
     assert not any(item is test_every_test_is_watched_for_it for item in walked)
+
+
+@pytest.mark.parametrize("after, done", [
+    ("test_one.py", []),                       # the same file goes on
+    ("test_two.py", ["collect", "freeze"]),    # garbage first, or it would be kept to the end
+    (None, ["collect", "freeze"]),
+])
+def test_what_a_file_leaves_is_left_out_once_its_last_test_is_over(monkeypatch, after, done):
+    did = []
+    around = conftest.pytest_runtest_protocol(SimpleNamespace(path=Path("test_one.py")),
+                                              after and SimpleNamespace(path=Path(after)))
+    next(around)
+    assert did == []  # the test and the teardowns are still to come
+    with monkeypatch.context() as patch, pytest.raises(StopIteration) as ended:
+        patch.setattr(gc, "collect", lambda: did.append("collect"))
+        patch.setattr(gc, "freeze", lambda: did.append("freeze"))
+        around.send(True)
+    assert ended.value.value is True and did == done
+
+
+def test_every_test_is_followed_by_that(request):
+    ours = [(impl.function, impl.wrapper)
+            for impl in request.config.hook.pytest_runtest_protocol.get_hookimpls() if impl.plugin is conftest]
+    assert ours == [(conftest.pytest_runtest_protocol, True)]
 
 
 class TestCaseObjects(unittest.TestCase):

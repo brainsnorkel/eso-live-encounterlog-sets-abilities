@@ -16,7 +16,7 @@ import io
 import json
 import re
 from pathlib import Path
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from typing import Dict, List, Optional, Tuple, Set
 from gear_set_database import gear_set_db
 from fight_history import FightHistory, FightHistoryEntry  # noqa: F401  FightHistory: the tests import it from here
@@ -63,6 +63,7 @@ import set_text
 import split_retention
 import trial_result
 import werewolf
+from unread_lines import UnreadLines, place
 from waiting_hits import FIGHT_ON_MS, GroupHit, WaitingHits, take_damage_figures
 
 
@@ -238,7 +239,7 @@ class PlayerInfo:
     """Stores information about a player character."""
 
     def __init__(self, unit_id: str, name: str, handle: str, class_id: str = None):
-        self.unit_id = unit_id  # Short unit ID from UNIT_ADDED
+        self.unit_id = unit_id  # From UNIT_ADDED
         self.name = name
         self.handle = handle
         self.class_id = class_id
@@ -262,7 +263,6 @@ class PlayerInfo:
         # client writes the log (the "self" scope of effect_rules)
         self.is_local: bool = False
         self.last_seen = 0
-        self.long_unit_ids: Set[str] = set()
         # Who the player is and when they were here (presence.py): the
         # character id from UNIT_ADDED, the game's isGroupedWithLocalPlayer
         # flag, the log time of the UNIT_ADDED that brought them into the
@@ -395,17 +395,6 @@ class PlayerInfo:
             if len(gear_item) >= 2:
                 slot = gear_item[0]
                 self.gear[slot] = gear_item
-
-    def add_long_unit_id(self, long_unit_id: str):
-        """Add a long unit ID that maps to this player."""
-        self.long_unit_ids.add(long_unit_id)
-
-
-    def has_unit_id(self, unit_id: str) -> bool:
-        """Check if this unit ID (short or long) belongs to this player."""
-        if unit_id == self.unit_id:
-            return not self.id_released
-        return unit_id in self.alias_ids or unit_id in self.long_unit_ids
 
     def is_anonymous(self) -> bool:
         """Whether the log gives this player neither a handle nor a name."""
@@ -692,7 +681,7 @@ class CombatEncounter:
     def __init__(self):
         self.start_time: int = 0
         self.end_time: int = 0
-        self.players: Dict[str, PlayerInfo] = {}  # Keyed by short unit ID
+        self.players: Dict[str, PlayerInfo] = {}  # Keyed by unit id
         # The unit ids a player came back on in this fight, to the key of
         # their record in players (presence.py, rule 3)
         self.player_aliases: dict[str, str] = {}
@@ -714,6 +703,10 @@ class CombatEncounter:
         # When the hits happened (the spans the dps figures divide by) and
         # each player's breakdown by ability and target (damage_stats)
         self.damage = FightDamage()
+        # The group's hits on a player's own hostile units, which are
+        # nobody's damage (group_enemy), for the damage window to name:
+        # row key -> the unit's name -> [damage, hits] (note_left_out_hit)
+        self.left_out: Dict[str, Dict[str, List[int]]] = {}
         # The group's hits from the moments before the line (waiting_hits):
         # taken at BEGIN_COMBAT, counted at END_COMBAT unless the fight is a
         # blip (see BLIP_MS); and the enemy records the fight's counted hits
@@ -806,12 +799,31 @@ class CombatEncounter:
 
     def player_of(self, unit_id: str) -> PlayerInfo | None:
         """The player whose unit *unit_id* is: their record's own id, or one
-        they came back on in this fight (presence.py). Not a long unit id."""
+        they came back on in this fight (presence.py).
+
+        Asked about once a line, so the answer must not take longer in a
+        larger group (test_player_lookup). Until issue #521 most callers
+        went through the players one by one: 1 microsecond a call among 12
+        players and 48 among 600, twice that for a unit that is no
+        player's, against 0.1 here among any number. A hit on a boss took
+        43 microseconds among 12 and 314 among 600; it takes 43 among
+        both. A trial log replays 6% faster, and an overland one, with 27
+        players listed on average, 15% faster (December 2026).
+
+        That lookup also matched a "long unit id", which was the character
+        id of UNIT_ADDED: 17 to 20 digits, where a unit id has at most 9,
+        and never the unit of a line. Over the 442 split logs, 188 million
+        lookups, the two gave the same answer every time. No unit id was
+        held by two players there; if one ever is, it is the player's who
+        got it last, no longer the one's who is listed first.
+        """
         player = self.players.get(unit_id)
         if player is not None and not player.id_released:
             return player
         key = self.player_aliases.get(unit_id)
-        return self.players.get(key) if key is not None else None
+        player = self.players.get(key) if key is not None else None
+        # The key may be a newcomer's by now, who never had this unit
+        return player if player is not None and unit_id in player.alias_ids else None
 
     def record_id(self, unit_id: str) -> str:
         """The key a unit's figures are kept under: its player's record for
@@ -830,11 +842,18 @@ class CombatEncounter:
 
     def alias_player(self, player: PlayerInfo, unit_id: str, timestamp_ms: int) -> None:
         """The same character back on a new unit id (presence.py, rule 3):
-        the id resolves to the record, which is no longer gone."""
+        the id resolves to the record, which is no longer gone. An id that
+        was another player's is theirs no longer, as when a monster gets
+        it (rule 2)."""
+        if self.player_of(unit_id) is not player:
+            self.release_player_id(unit_id, timestamp_ms)
         player.returned_at = timestamp_ms
         if unit_id != player.unit_id:
             player.alias_ids.add(unit_id)
             self.player_aliases[unit_id] = player.unit_id
+        else:
+            # Their own first id, which another may have had meanwhile
+            player.id_released = False
         player.latest_unit_id = unit_id
         player.left_at = None
 
@@ -846,13 +865,13 @@ class CombatEncounter:
             player.left_at = timestamp_ms
 
     def release_player_id(self, unit_id: str, timestamp_ms: int) -> None:
-        """A MONSTER added on a player's unit id (presence.py, rule 2): the
-        player is gone, and the id is no longer theirs."""
+        """A MONSTER added on a player's unit id (presence.py, rule 2), or
+        another player back on it: the id is no longer theirs, and they are
+        gone, unless they came back on another since."""
         player = self.player_of(unit_id)
         if player is None:
             return
-        if player.left_at is None:
-            player.left_at = timestamp_ms
+        self.player_left(unit_id, timestamp_ms)
         if unit_id == player.unit_id:
             player.id_released = True
         else:
@@ -936,7 +955,7 @@ class CombatEncounter:
         the pull. Pets were 0 to 8% of a group's damage per log. Earlier
         code guessed pets from EFFECT_CHANGED targets and never found one.
         """
-        owner = self.find_player_by_unit_id(owner_unit_id) if owner_unit_id != "0" else None
+        owner = self.player_of(owner_unit_id) if owner_unit_id != "0" else None
         if owner is not None:
             # Keyed by the owner's record, which an owner back on a new unit
             # id keeps (presence.py, rule 7)
@@ -1001,13 +1020,13 @@ class CombatEncounter:
     def is_friendly_unit(self, unit_id: str) -> bool:
         """Check if a unit ID belongs to a friendly player or their pet."""
         # Check if it's a known player
-        if self.find_player_by_unit_id(unit_id):
+        if self.player_of(unit_id):
             return True
         
-        # Check if it's a known pet of a friendly player
+        # Check if it's a known pet of a friendly player (by the key of the
+        # owner's record: their first unit id may be another's by now)
         if unit_id in self.pet_ownership:
-            owner_id = self.pet_ownership[unit_id]
-            return self.find_player_by_unit_id(owner_id) is not None
+            return self.pet_ownership[unit_id] in self.players
         
         # Note: Removed overly broad 1-50 fallback as it was filtering out legitimate hostile enemies
             
@@ -1048,21 +1067,9 @@ class CombatEncounter:
 
     def add_ability_use(self, unit_id: str, ability_name: str):
         """Record an ability use by a player (for tracking purposes only)."""
-        player = self.find_player_by_unit_id(unit_id)
+        player = self.player_of(unit_id)
         if player:
             self.abilities_used[player.unit_id].add(ability_name)
-
-    def find_player_by_unit_id(self, unit_id: str) -> Optional[PlayerInfo]:
-        """Find a player by either short or long unit ID."""
-        for player in self.players.values():
-            if player.has_unit_id(unit_id):
-                return player
-        return None
-
-    def associate_long_unit_id(self, short_unit_id: str, long_unit_id: str):
-        """Associate a long unit ID with a player's short unit ID."""
-        if short_unit_id in self.players:
-            self.players[short_unit_id].add_long_unit_id(long_unit_id)
 
     def taken_for(self, player_unit_id: str) -> TakenTally:
         """The player's tally of damage taken in this fight, started empty."""
@@ -1134,12 +1141,79 @@ class CombatEncounter:
                                  watch, also=owner)
             return area, (player, record, False)
         if as_pet is None:
-            as_pet = not player.has_unit_id(unit_id)
+            as_pet = self.player_of(unit_id) is not player
         self._credit_damage(player.unit_id, damage, to_boss)
         if timestamp is not None:
             self.damage.note(player.unit_id, timestamp, damage, result, str(ability_id),
                              as_pet, target_id, to_boss, damage_type, area, cast_key, watch)
         return area, (player, None, as_pet)
+
+    def note_left_out_hit(self, unit_id: str, name: str, damage: int, result: str,
+                          accrue_companions: bool = False) -> None:
+        """A hit by *unit_id* on a player's own hostile unit named *name*,
+        which is nobody's damage (group_enemy): kept on the rows that
+        add_damage_to_player would have credited it to, so that the damage
+        window can say what it left out.
+
+        Design: The Damage done tab names the hits it does not count
+        (issue #535). A player who watched their area damage land on a
+        Resonating Glyphic would look for it in the tab, and the group's
+        total is lower than another tool's that counts it. So the tab
+        says, under its targets, how much of the player's damage went on a
+        player's own unit, in how many hits and on what: one line, shown
+        only when there was such a hit. It is a line and no row of the
+        Targets table, because every figure in that table is a share of
+        the damage counted.
+
+        The tally is of every such hit from the fight's line on, and not
+        only until END_COMBAT: when the group fights on, or the game cut
+        the fight in two, the fight takes the group's hits since
+        (waiting_hits) and its entry is built again, with these too. A
+        pet's hit is on its owner's row, a companion's on its own row, and
+        on its owner's too with the setting that counts its damage there;
+        a shield's absorb is damage and no hit, as in the tables. A hit on
+        an enemy from the moments before a fight's line waits and counts in
+        that fight; a hit on a player's own unit from then does not go in
+        that fight's tally, though it is in the last fight's when the group
+        was still fighting on. No log has such a hit. The raw lines of the
+        full set (442 logs) hold 5,413 hits on such units, 58,028,413
+        damage, each on a Resonating Glyphic, and the tab's lines hold them
+        all: 317 fights in 43 logs, 2,034 rows, two of them a companion's.
+        Two of the hits came between the parts of a fight cut in two, 77
+        and 99 ms after END_COMBAT, and none as the group fought on.
+
+        A companion that turned hostile is not named, as its name holds its
+        owner's handle, which the Hide names mask hides on the companion's
+        row and not in this line (_note_own_unit_hit). The key is in a
+        player's damage record only when they have such a hit, so a fight
+        without one builds the entry it built before."""
+        player, record = self.hitter_of(unit_id)
+        if player is None and record is None:
+            return
+        if record is None:
+            keys = [player.unit_id]
+        else:
+            keys = [record.key]
+            if player is not None and accrue_companions:
+                keys.append(player.unit_id)
+        for key in keys:
+            row = self.left_out.setdefault(key, {}).setdefault(name, [0, 0])
+            row[0] += damage
+            if result != fight_events.SHIELDED:
+                row[1] += 1
+
+    def damage_snapshot(self, key: str, record, name_of, icon_of, unit_name_of) -> dict:
+        """The damage window's data for the row *key*: *record*'s snapshot
+        (damage_stats.PlayerDamage.snapshot), and under 'left_out' the hits
+        that were nobody's damage, largest first, [{'name', 'damage',
+        'hits'}], when the row has any (note_left_out_hit)."""
+        snapshot = record.snapshot(name_of, icon_of, unit_name_of, self.start_time)
+        left_out = [{'name': name, 'damage': damage, 'hits': hits}
+                    for name, (damage, hits) in self.left_out.get(key, {}).items()]
+        if left_out:
+            left_out.sort(key=lambda row: -row['damage'])
+            snapshot['left_out'] = left_out
+        return snapshot
 
     def read_hit(self, unit_id: str, cast_id: str, ability_id: str,
                  cast_index) -> tuple | None:
@@ -1152,7 +1226,7 @@ class CombatEncounter:
         if player is None and record is None:
             return None
         is_area, rule, _targets = area_of(cast_index, unit_id, cast_id, str(ability_id), True)
-        as_pet = False if record is not None else not player.has_unit_id(unit_id)
+        as_pet = record is None and self.player_of(unit_id) is not player
         return (is_area, rule), (player, record, as_pet)
 
     def hitter_of(self, unit_id: str
@@ -1160,11 +1234,11 @@ class CombatEncounter:
         """Whose a unit's damage is: (the player, or a pet's or companion's
         owner; the companion's record, or None), (None, None) for a unit
         that is neither."""
-        player = self.find_player_by_unit_id(unit_id)
+        player = self.player_of(unit_id)
         if player is not None or unit_id not in self.pet_ownership:
             return player, None
-        # A pet's damage is its owner's
-        return (self.find_player_by_unit_id(self.pet_ownership[unit_id]),
+        # A pet's damage is its owner's, by the key of their record
+        return (self.players.get(self.pet_ownership[unit_id]),
                 self.companions.get(self.companion_key(unit_id)))
 
     def _credit_damage(self, record_id: str, damage: int, to_boss: bool) -> None:
@@ -1179,17 +1253,17 @@ class CombatEncounter:
         companion's heal on a player is its own row's, its owner included;
         with *accrue_companions* it is the owner's too, unless it healed
         the owner (a self-heal for the owner)."""
-        source_player = self.find_player_by_unit_id(source_unit_id)
+        source_player = self.player_of(source_unit_id)
         companion = None
         if not source_player:
             # Check pet ownership
             if source_unit_id in self.pet_ownership:
                 owner_id = self.pet_ownership[source_unit_id]
-                source_player = self.find_player_by_unit_id(owner_id)
+                source_player = self.players.get(owner_id)
                 companion = self.companion_key(source_unit_id)
         if not source_player:
             return
-        target_player = self.find_player_by_unit_id(target_unit_id)
+        target_player = self.player_of(target_unit_id)
         if not target_player:
             return
         if companion is not None:
@@ -1256,13 +1330,80 @@ class CombatEncounter:
             if not up and record["empty_since"] is None:
                 record["empty_since"] = timestamp_ms
 
+    def group_enemy(self, unit_id: str) -> EnemyInfo | None:
+        """The unit *unit_id* when it is an enemy of the group, else None:
+        hostile, never a companion, and never a unit that had a player
+        owner. Every reading of "the group hit or met an enemy" asks
+        here: the damage figures, the fight's enemies (fight_units),
+        whether a fight carries on (ESOLogAnalyzer._note_enemy_hit), the
+        opener, and whether a combat met an enemy at all.
+
+        Design: A player's own unit is never an enemy (issue #535). The
+        log turns two kinds of the group's own units HOSTILE. A Resonating
+        Glyphic is added as its caster's NPC_ALLY and is HOSTILE within
+        60 ms, the same player still its owner, so that the group can hit
+        it: of its 150,000 health the group's hits take 105,000, and in
+        one log 17 of 18 were at 0 within 0.3 to 2.0 s. And a pet at its
+        end turns HOSTILE as its owner drops to 0, before its
+        UNIT_REMOVED. The opener had always left out a unit a player had
+        owned. The damage figures, the fight's enemies and the memory of
+        the enemies last hit asked only whether a unit was hostile, so
+        hits on a Glyphic were damage done, with a row of that name in
+        each hitter's targets. Measured over the 444 split logs of
+        January to December 2026 (39.6 GB, 11,410 combats): of 154.8
+        billion damage by the group on hostile units, 58.0 million was on
+        units a player had owned, every hit of it on a Resonating Glyphic
+        (5,413 hits in 332 combats of 43 logs, six trials and a dungeon).
+        The replay check's full set (442 logs, 10,521 fights) finds the
+        same 58,028,413 gone from 317 fights and no other damage changed:
+        0.05 to 2.1% of the group's damage in the 313 fights of a trial
+        group (median 0.3%), 0.8 to 3.1% in the 4 of a four-player group,
+        and up to 11.3% of one damage dealer's own (above 3% for 61 of
+        1,611). The amount is set by the skill and goes to whoever's area
+        damage lands in that second, so it is counted for nobody, as a hit
+        on a neutral unit is. It still tells the cast index that its cast
+        struck a second unit (damage_kinds), so a hit on an enemy by the
+        same cast stays area, across a fight's line too
+        (ESOLogAnalyzer._keep_own_unit_cast).
+
+        As one of a fight's enemies a Glyphic had also been one of the
+        pack that the effects' uptime and the penetration are measured on
+        (fight_units). Without it, in 134 of those fights every row on
+        the pack counts a mob fewer ("Taunt:24% on 4 of 9 mobs", which was
+        "22% on 4 of 10"): the Taunt row's uptime, a mean over the mobs,
+        is 0.3 to 13.5 points higher (median 3.6), and no other row's
+        uptime changed. The pack's weighted penetration is 4 to 427
+        higher in 146 fights (median 70). No figure on a boss changed. In
+        one fight the group's last hits were on a Glyphic, 3.5 s after
+        its last on an enemy: the time its dps is over (dps_time_s) is
+        that much shorter, and its dps 0.65% higher for it.
+
+        The owner is any player the log added, on whichever side: an
+        opponent's pet in a duel, Cyrodiil or a battleground is left out
+        as a group member's is, where it was an enemy until now. Nothing
+        measures that case. The app counts no hit on a hostile player
+        either, a combat with players alone met no enemy and is listed
+        only if a player dies in it, and of the 13,973 player units those
+        logs add every one is PLAYER_ALLY: none is HOSTILE, and none
+        turns HOSTILE.
+
+        The pets were one log's: 12 Cold-Flame Atronachs that turned
+        HOSTILE and died in the same millisecond, each then one of its
+        fight's enemies. A monster's death still asks only whether the
+        unit was hostile: what that leaves is the name of a fight in which
+        the group damaged no enemy, which can be such a pet's."""
+        enemy = self.enemies.get(unit_id)
+        if enemy is None or not enemy.is_hostile or enemy.is_companion or enemy.was_owned:
+            return None
+        return enemy
+
     def fight_units(self) -> Dict[str, tuple]:
         """What effect_rules measures a fight's rules on, unit id -> (kind,
         since_ms, gone_ms): the players ('self' or 'group') who were at the
         fight (PlayerInfo.was_there, once ESOLogAnalyzer._players_there has
         noted it: their number is the group's size), and the
-        hostiles the group hit in this fight ('boss' or 'enemy', by the
-        game's flag less boss_units' exceptions) with the log time each
+        enemies (group_enemy) the group hit in this fight ('boss' or 'enemy',
+        by the game's flag less boss_units' exceptions) with the log time each
         was added and the time it died
         or was removed, None when it was there throughout. Enemies carry
         over from fight to fight within a zone, so a boss that only stands
@@ -1273,8 +1414,8 @@ class CombatEncounter:
             if player.was_there:
                 units[unit_id] = ("self" if player.is_local else "group", None, None)
         for unit_id in self.enemy_damage:
-            enemy = self.enemies.get(unit_id)
-            if enemy is None or not enemy.is_hostile:
+            enemy = self.group_enemy(unit_id)
+            if enemy is None:
                 continue
             gone = [at for at in (enemy.died_at, enemy.removed_at) if at is not None]
             units[unit_id] = ("boss" if enemy.is_boss else "enemy", enemy.added_at,
@@ -1298,8 +1439,10 @@ class CombatEncounter:
                 absolute_timestamp = log_start_unix + (self.start_time / 1000)
                 dt = datetime.datetime.fromtimestamp(absolute_timestamp)
                 return dt.strftime("%Y-%m-%d %H:%M:%S")
-            except (ValueError, OSError):
-                pass
+            except (OverflowError, ValueError, OSError):
+                # A damaged BEGIN_LOG's date is none: raising here lost every
+                # fight of its session (issue #490)
+                return "Unknown Time"
         
         # Final fallback: treat as absolute timestamp (for backward compatibility)
         try:
@@ -1307,7 +1450,7 @@ class CombatEncounter:
             # Convert milliseconds to seconds and create datetime
             dt = datetime.datetime.fromtimestamp(self.start_time / 1000)
             return dt.strftime("%Y-%m-%d %H:%M:%S")
-        except (ValueError, OSError):
+        except (OverflowError, ValueError, OSError):
             return "Unknown Time"
 
 class ESOLogAnalyzer(ListenerMixin):
@@ -1418,6 +1561,9 @@ class ESOLogAnalyzer(ListenerMixin):
         # absorbed a hit (healing_sources); the group's are never trimmed
         self.effect_casters = healing_sources.EffectCasters(keep=self._in_own_group)
         # Death recaps: the last seconds before each player death
+        # The lines the engine could not take (issue #490): the loop that
+        # reads the log notes them, and shows them
+        self.unread = UnreadLines()
         self.death_recap_recorder = DeathRecapRecorder(
             self._resolve_recap_unit, self._resolve_recap_ability, self.cast_index)
         self.fight_death_recaps: List[dict] = []  # this fight's (reset with fight_deaths)
@@ -1460,6 +1606,11 @@ class ESOLogAnalyzer(ListenerMixin):
         # enemies of the last fight that took hits (waiting_hits, issue
         # #162): told of each fight boundary, as the opener is
         self.waiting_hits = WaitingHits()
+        # The casts that struck a player's own hostile unit outside a
+        # fight, of the last OPENER_WINDOW_MS, for the kinds index at the
+        # next fight's line (_keep_own_unit_cast): (time, source, cast,
+        # ability, target)
+        self._own_unit_casts: deque = deque()
         # When a line last passed between the group and an enemy, and the
         # combat that ended without one, with its start: not listed unless
         # a player dies as it ends (see _note_enemy_met)
@@ -1551,7 +1702,15 @@ class ESOLogAnalyzer(ListenerMixin):
                         
                     line = line.strip()
                     if line:
-                        entry = self.log_parser.parse_line(line)
+                        try:
+                            entry = self.log_parser.parse_line(line)
+                        except MemoryError:
+                            raise
+                        except Exception:
+                            # Not counted: the replay that follows meets the
+                            # line again (unread_lines). Until issue #490 it
+                            # stopped the monitor from being built at all
+                            continue
                         if entry:
                             entries.append(entry)
         except (IOError, UnicodeDecodeError) as e:
@@ -1697,10 +1856,10 @@ class ESOLogAnalyzer(ListenerMixin):
             if unit_type == "PLAYER":
                 name = entry.fields[8]  # Name is in field 8
                 handle = entry.fields[9]  # Handle is in field 9
-                long_unit_id = entry.fields[10] if len(entry.fields) > 10 else ""  # Long unit ID is in field 10
+                character_id = entry.fields[10] if len(entry.fields) > 10 else ""  # Character ID is in field 10
                 class_id = entry.fields[6]  # Class ID is in field 6
                 champion_points = int(entry.fields[12]) if len(entry.fields) > 12 and entry.fields[12].isdigit() else 0  # Champion Points is in field 12
-                self._note_scribing_identity(unit_id, entry.fields[3], long_unit_id)  # playerPerSessionId is in field 3
+                self._note_scribing_identity(unit_id, entry.fields[3], character_id)  # playerPerSessionId is in field 3
                 race_id = entry.fields[7]  # Race ID is in field 7
 
                 # Create encounter if it doesn't exist (UNIT_ADDED can happen before ZONE_CHANGED)
@@ -1718,7 +1877,7 @@ class ESOLogAnalyzer(ListenerMixin):
 
                     # The same character back in the zone is the same row
                     # (presence.py, rule 3)
-                    returning = enc.player_by_character(long_unit_id)
+                    returning = enc.player_by_character(character_id)
                     if returning is not None:
                         enc.alias_player(returning, unit_id, entry.timestamp)
                         added_player = returning
@@ -1726,11 +1885,11 @@ class ESOLogAnalyzer(ListenerMixin):
                         # Another character of a handle seen in this zone:
                         # the old character is gone (rule 4)
                         switched = False
-                        if clean_handle and long_unit_id and long_unit_id != "0":
-                            switched = self._zone_characters.get(clean_handle, long_unit_id) != long_unit_id
+                        if clean_handle and character_id and character_id != "0":
+                            switched = self._zone_characters.get(clean_handle, character_id) != character_id
                             for other in enc.players.values():
                                 if (other.handle == clean_handle and other.character_id
-                                        and other.character_id != long_unit_id):
+                                        and other.character_id != character_id):
                                     enc.player_left(other.latest_unit_id, entry.timestamp)
                         # Check if this is a returning player from session data
                         session_key = f"{clean_handle}+{clean_name}"
@@ -1747,8 +1906,8 @@ class ESOLogAnalyzer(ListenerMixin):
                             # A companion kept for this unit id is named
                             # after the player who has it now
                             enc.name_companions(unit_id)
-                    if clean_handle and long_unit_id and long_unit_id != "0":
-                        self._zone_characters[clean_handle] = long_unit_id
+                    if clean_handle and character_id and character_id != "0":
+                        self._zone_characters[clean_handle] = character_id
 
                     # Update session data
                     self._update_player_session(unit_id, clean_name, clean_handle, class_id=class_id, champion_points=champion_points)
@@ -1761,8 +1920,8 @@ class ESOLogAnalyzer(ListenerMixin):
                             added_player.champion_points = champion_points
                         added_player.is_local = len(entry.fields) > 2 and entry.fields[2] == "T"
                         added_player.grouped = len(entry.fields) > 15 and entry.fields[15] == "T"
-                        if long_unit_id and long_unit_id != "0":
-                            added_player.character_id = long_unit_id
+                        if character_id and character_id != "0":
+                            added_player.character_id = character_id
                         # Who they are for the logging session, and an
                         # anonymous group member's letter (anon_names)
                         added_player.session_id = entry.fields[3]
@@ -1772,10 +1931,6 @@ class ESOLogAnalyzer(ListenerMixin):
                         # the corpse they left as (issue #267)
                         self._zero_unit_back(returning, unit_id, entry.timestamp)
 
-                    # Associate the long unit ID with the player
-                    if long_unit_id and long_unit_id != "0":
-                        enc.associate_long_unit_id(unit_id, long_unit_id)
-            
             # Handle enemy units (MONSTER, NPC, etc.)
             elif unit_type in ["MONSTER", "NPC"]:
                 name = entry.fields[8] if len(entry.fields) > 8 else ""
@@ -2267,6 +2422,7 @@ class ESOLogAnalyzer(ListenerMixin):
             self._enemy_last_hit.clear()
             self._engaged_at_end = {}
             self.waiting_hits.reset()
+            self._own_unit_casts.clear()
             self.death_recap_recorder.reset()
             self.cast_index.reset()
             self.effect_casters.reset()
@@ -2445,6 +2601,7 @@ class ESOLogAnalyzer(ListenerMixin):
         # at END_COMBAT unless it is a blip (see BLIP_MS)
         if opened:
             self._open_hits_before_line(taken)
+            self._note_own_unit_casts(entry.timestamp)
 
 
     def _continues_last_fight(self, timestamp_ms: int) -> bool:
@@ -2608,6 +2765,53 @@ class ESOLogAnalyzer(ListenerMixin):
         if pending:
             enc.met_enemy = True
 
+    def _note_own_unit_hit(self, entry: ESOLogEntry, result: str, value: int, source_id: str,
+                           target_id: str, enemy: EnemyInfo) -> None:
+        """A hit of the group's on a hostile unit that is no enemy of the
+        group (CombatEncounter.group_enemy). It counts for nobody. Its cast
+        is kept for the next fight's line (_keep_own_unit_cast), and the hit
+        goes into the encounter's tally of what the damage window leaves out
+        (CombatEncounter.note_left_out_hit). After END_COMBAT too: an ended
+        encounter is read again only for a fight that takes the group's hits
+        since, as the group fights on, combat begins again (waiting_hits) or
+        a held combat is listed late (_list_held_fight). A unit with a handle
+        in its name is not named there, since the Hide names mask would not
+        hide it in that line: a companion that turned hostile
+        (companions.shown_name), also one that COMPANION_MONSTER_IDS does
+        not know yet, which keeps the log's name."""
+        if result in CAST_RESULTS:
+            self._keep_own_unit_cast(entry, source_id, target_id)
+        if "@" not in enemy.name:
+            self.current_encounter.note_left_out_hit(source_id, enemy.name, value, result,
+                                                     self.companion_accrual)
+
+    def _keep_own_unit_cast(self, entry: ESOLogEntry, source_id: str, target_id: str) -> None:
+        """A cast's hit on a player's own hostile unit
+        (CombatEncounter.group_enemy) outside a fight is kept for the next
+        fight's line, as a hit on an enemy waits for it (waiting_hits). The
+        line empties the kinds index and _note_own_unit_casts puts the cast
+        back, so the same cast's hit on an enemy after the line is still
+        area. In a fight the index has the hit already, and the next line
+        forgets it, as it does the cast of a hit that the fight counted."""
+        enc = self.current_encounter
+        if not enc.finalized and enc.located is not None:
+            return
+        kept = self._own_unit_casts
+        kept.append((entry.timestamp, source_id, entry.fields[5], entry.fields[6], target_id))
+        horizon = entry.timestamp - fight_opener.OPENER_WINDOW_MS
+        while kept[0][0] < horizon:
+            kept.popleft()
+
+    def _note_own_unit_casts(self, start_ms: int) -> None:
+        """At the line of the fight that begins at *start_ms*, after the
+        kinds index was emptied: the casts that struck a player's own
+        hostile unit in the last OPENER_WINDOW_MS, the moments a line takes
+        its waiting hits from, go back into it (_keep_own_unit_cast)."""
+        horizon = start_ms - fight_opener.OPENER_WINDOW_MS
+        for at, source_id, cast_id, ability_id, target_id in self._own_unit_casts:
+            if at >= horizon:
+                self.cast_index.note_hit(source_id, cast_id, ability_id, target_id)
+
     def _settle_hits_before_line(self, enc: CombatEncounter) -> None:
         """A listed fight of BLIP_MS or more, at its END_COMBAT or when a
         held combat is listed late, counts the hits it took at its line,
@@ -2646,6 +2850,16 @@ class ESOLogAnalyzer(ListenerMixin):
         it, and the frontends are told."""
         if not self.waiting_hits.stop():
             return
+        try:
+            self._take_fought_on()
+        except Exception as problem:
+            # The fight keeps what END_COMBAT gave it, and the line that
+            # brought this on, often the next fight's first, is still read
+            # (unread_lines)
+            self.unread.note_end(problem)
+
+    def _take_fought_on(self):
+        """_settle_fought_on's work, once the group has stopped."""
         entry, enc = self._last_fight_entry, self.current_encounter
         if entry is None or enc is None:
             return
@@ -2706,6 +2920,15 @@ class ESOLogAnalyzer(ListenerMixin):
         offset, self.line_offset = self.line_offset, self._last_line_offset
         try:
             self._close_open_fight(casts.line_time(last.original_line))
+        except Exception as problem:
+            # The new session's BEGIN_LOG, which brought this on, is still
+            # read: without it the session's fights would carry the crashed
+            # one's stamp and times (unread_lines)
+            self._fighting = False
+            if self.current_encounter is not None:
+                # Half ended, it is no fight of the new session either
+                self.current_encounter.finalized = True
+            self.unread.note_end(problem)
         finally:
             self.line_offset = offset
 
@@ -2762,11 +2985,10 @@ class ESOLogAnalyzer(ListenerMixin):
         fight the game cut in two from a new one (see _continues_last_fight)."""
         enc = self.current_encounter
         target_unit_id = entry.fields[17]
-        enemy = enc.enemies.get(target_unit_id)
-        if enemy is None or not enemy.is_hostile:
+        if enc.group_enemy(target_unit_id) is None:
             return
         source_unit_id = entry.fields[7]
-        if not (enc.find_player_by_unit_id(source_unit_id)
+        if not (enc.player_of(source_unit_id)
                 or source_unit_id in enc.pet_ownership):
             return
         # The target's health after the hit: "current/max"
@@ -2784,7 +3006,7 @@ class ESOLogAnalyzer(ListenerMixin):
         'current/max' health on the line: the fight it falls in met an
         enemy when it passed between the group (a player, a player's pet or
         companion) and an enemy (a hostile unit, never a companion or a
-        released pet, see _opener_enemy). The group's line on an enemy
+        released pet, see CombatEncounter.group_enemy). The group's line on an enemy
         counts whatever its result or value, but on a dead one only the kill
         (a hit above 0, or DIED_XP); an enemy's line on the group counts as
         the opener counts a monster's act (ENEMY_ACT_RESULTS): not from a
@@ -2823,12 +3045,12 @@ class ESOLogAnalyzer(ListenerMixin):
         if target_id == '*':
             return
         enc = self.current_encounter
-        if self._opener_enemy(enc, target_id) is not None:
+        if enc.group_enemy(target_id) is not None:
             met = (self._opener_side(enc, source_id) is not None
                    and (not self._zero_health(target_health) or result == 'DIED_XP'
                         or (result in DAMAGE_RESULTS and hit_value > 0)))
         else:
-            enemy = self._opener_enemy(enc, source_id)
+            enemy = enc.group_enemy(source_id)
             met = (enemy is not None and result in ENEMY_ACT_RESULTS
                    and self._opener_side(enc, target_id) is not None
                    and not self._zero_health(source_health)
@@ -2945,10 +3167,19 @@ class ESOLogAnalyzer(ListenerMixin):
 
 
     def get_absolute_timestamp(self, relative_timestamp_ms: int) -> Optional[int]:
-        """Convert a relative timestamp (milliseconds since logging began) to absolute Unix timestamp."""
+        """Convert a relative timestamp (milliseconds since logging began) to absolute Unix timestamp.
+        None when the log's start is unknown, or a damaged line makes it no
+        date (issue #490): a frontend that names a file or a key by it would
+        raise there, or give every fight of the session one key."""
         if self.log_start_unix_timestamp and relative_timestamp_ms >= 0:
-            # log_start_unix_timestamp is in seconds, relative_timestamp_ms is in milliseconds
-            return self.log_start_unix_timestamp + (relative_timestamp_ms / 1000)
+            import datetime
+            try:
+                # log_start_unix_timestamp is in seconds, relative_timestamp_ms is in milliseconds
+                absolute = self.log_start_unix_timestamp + (relative_timestamp_ms / 1000)
+                datetime.datetime.fromtimestamp(absolute)
+            except (OverflowError, ValueError, OSError):
+                return None
+            return absolute
         return None
 
     def get_absolute_timestamp_formatted(self, relative_timestamp_ms: int) -> str:
@@ -2959,7 +3190,7 @@ class ESOLogAnalyzer(ListenerMixin):
                 import datetime
                 dt = datetime.datetime.fromtimestamp(absolute_timestamp)
                 return dt.strftime("%Y-%m-%d %H:%M:%S")
-            except (ValueError, OSError):
+            except (OverflowError, ValueError, OSError):
                 pass
         return "Unknown Time"
 
@@ -3015,6 +3246,7 @@ class ESOLogAnalyzer(ListenerMixin):
         self._enemy_last_hit.clear()
         self._engaged_at_end = {}
         self.waiting_hits.reset()
+        self._own_unit_casts.clear()
         self._enemy_met_at = None
         self._held_fight = None
         self._listed_fight_entry = None
@@ -3441,8 +3673,8 @@ class ESOLogAnalyzer(ListenerMixin):
         if not self.current_encounter:
             return
 
-        # Find the player by unit ID (handles both short and long unit IDs)
-        player = self.current_encounter.find_player_by_unit_id(unit_id)
+        # Find the player by unit ID
+        player = self.current_encounter.player_of(unit_id)
 
         if not player:
             return
@@ -3593,7 +3825,7 @@ class ESOLogAnalyzer(ListenerMixin):
                     dying_unit_id = ""
                 dying_player = None
                 if combat_event_type != 'DIED_XP' and self.current_encounter:
-                    dying_player = self.current_encounter.find_player_by_unit_id(dying_unit_id)
+                    dying_player = self.current_encounter.player_of(dying_unit_id)
                 if dying_player:
                     self._record_player_death(dying_player, dying_unit_id, entry.timestamp,
                                               entry.fields)
@@ -3646,16 +3878,27 @@ class ESOLogAnalyzer(ListenerMixin):
                             enemy = self.current_encounter.enemies[target_unit_id]
                             if enemy.is_hostile:
                                 # Check if source is a player or player's pet
-                                if (self.current_encounter.find_player_by_unit_id(source_unit_id) or
+                                if (self.current_encounter.player_of(source_unit_id) or
                                     source_unit_id in self.current_encounter.pet_ownership):
                                     # The cast index tells area from single
-                                    # target for the kinds (damage_kinds)
+                                    # target for the kinds (damage_kinds),
+                                    # by every hostile unit a cast struck: a
+                                    # player's own too, which shows as well
+                                    # as an enemy that the cast is area
                                     if combat_event_type in CAST_RESULTS:
                                         self.cast_index.note_hit(
                                             source_unit_id, entry.fields[5], entry.fields[6],
                                             target_unit_id)
-                                    self._count_enemy_hit(entry, combat_event_type, hit_value,
-                                                          source_unit_id, target_unit_id, enemy)
+                                    # The hit counts on an enemy of the
+                                    # group; on a unit a player had owned it
+                                    # is nobody's (CombatEncounter.group_enemy)
+                                    if self.current_encounter.group_enemy(target_unit_id) is not None:
+                                        self._count_enemy_hit(entry, combat_event_type, hit_value,
+                                                              source_unit_id, target_unit_id, enemy)
+                                    else:
+                                        self._note_own_unit_hit(entry, combat_event_type,
+                                                                hit_value, source_unit_id,
+                                                                target_unit_id, enemy)
                 except (ValueError, IndexError):
                     pass  # Skip invalid damage values
 
@@ -3708,7 +3951,7 @@ class ESOLogAnalyzer(ListenerMixin):
         enc = self.current_encounter
         fields = entry.fields
         source_id = fields[7]
-        player_source = bool(enc.find_player_by_unit_id(source_id)
+        player_source = bool(enc.player_of(source_id)
                              or source_id in enc.pet_ownership)
         record = enc.record_id(target_id)
         tally = enc.taken_for(record)
@@ -4755,15 +4998,6 @@ class ESOLogAnalyzer(ListenerMixin):
         return fight_opener.Side(unit_id, 'pet', owner.unit_id, owner.unit_id,
                                  owner.get_display_name(), pet.name if pet is not None else "")
 
-    def _opener_enemy(self, enc: CombatEncounter, unit_id: str) -> EnemyInfo | None:
-        """A hostile unit that counts as an enemy, hit or acting: never a
-        companion, and never a unit that had a player owner (a pet released
-        at its end turns HOSTILE with owner 0)."""
-        enemy = enc.enemies.get(unit_id)
-        if enemy is None or not enemy.is_hostile or enemy.is_companion or enemy.was_owned:
-            return None
-        return enemy
-
     @staticmethod
     def _zero_health(health: str) -> bool:
         """A unit state's 'current/max' health reads 0 of more than 0."""
@@ -4779,7 +5013,7 @@ class ESOLogAnalyzer(ListenerMixin):
         if target_id == '*':
             return
         cast_time = casts.line_time(entry.original_line)
-        target = self._opener_enemy(enc, target_id)
+        target = enc.group_enemy(target_id)
         if target is not None:
             caster = self._opener_side(enc, caster_unit_id)
             if caster is not None:
@@ -4787,7 +5021,7 @@ class ESOLogAnalyzer(ListenerMixin):
                                              target_id, target.name, target,
                                              target_dead=self._zero_health(entry.fields[15]))
             return
-        monster = self._opener_enemy(enc, caster_unit_id)
+        monster = enc.group_enemy(caster_unit_id)
         if monster is not None:
             side = self._opener_side(enc, target_id)
             if side is not None:
@@ -4806,7 +5040,7 @@ class ESOLogAnalyzer(ListenerMixin):
         source_id, target_id = fields[7], fields[17]
         if target_id == '*':
             return
-        target = self._opener_enemy(enc, target_id)
+        target = enc.group_enemy(target_id)
         if target is not None:
             actor = self._opener_side(enc, source_id)
             if actor is not None:
@@ -4817,7 +5051,7 @@ class ESOLogAnalyzer(ListenerMixin):
                 self.opener.note_player_event(entry.timestamp, result, hit_value, fields[5],
                                               fields[6], actor, target_id, target.name, target)
             return
-        monster = self._opener_enemy(enc, source_id)
+        monster = enc.group_enemy(source_id)
         if monster is not None:
             side = self._opener_side(enc, target_id)
             if side is not None:
@@ -4829,7 +5063,7 @@ class ESOLogAnalyzer(ListenerMixin):
         """A player's display name for the opener line, as the fight ends:
         an anonymous member may have been named since the act."""
         enc = self.current_encounter
-        player = (enc.player_of(record_id) or enc.find_player_by_unit_id(record_id)) if enc else None
+        player = enc.player_of(record_id) if enc else None
         return player.get_display_name() if player is not None else fallback
 
     def _taunts_of(self, enc: CombatEncounter, unit_id: str) -> List[dict]:
@@ -5075,8 +5309,8 @@ class ESOLogAnalyzer(ListenerMixin):
                 'boss_pct': boss_pct,
                 # The damage window's data: totals, the spans, and the
                 # breakdowns by ability and by target (damage_stats)
-                'damage': record.snapshot(ability_name, ability_icon,
-                                          self._resolve_timeline_name, enc.start_time),
+                'damage': enc.damage_snapshot(player.unit_id, record, ability_name,
+                                              ability_icon, self._resolve_timeline_name),
                 'h': pool_health,
                 'm': pool_magicka,
                 's': pool_stamina,
@@ -5346,7 +5580,10 @@ class ESOLogAnalyzer(ListenerMixin):
         # weighed by the damage dealt while they were up
         self._pen_crit_fields(entry, enc)
         if not again:
-            self.pen_crit_tracker.prune_before(enc.start_time)
+            # The fight's first hits can be from before its line
+            # (waiting_hits), and what was up for them may have ended before
+            # it: kept for a build again (issue #528)
+            self.pen_crit_tracker.prune_before(enc.start_time - fight_opener.OPENER_WINDOW_MS)
 
         # A solo dungeon run's Misfortunes, from the logging player's
         # long-term effects (misfortunes.py, issue #70)
@@ -5627,8 +5864,8 @@ class ESOLogAnalyzer(ListenerMixin):
                 'boss_dps': figures.boss_dps(),
                 'dmg_pct': (dealt / total * 100) if total > 0 else 0,
                 'boss_pct': (boss / enc.boss_damage * 100) if enc.boss_damage > 0 else 0,
-                'damage': figures.snapshot(ability_name, ability_icon,
-                                           self._resolve_timeline_name, enc.start_time),
+                'damage': enc.damage_snapshot(key, figures, ability_name, ability_icon,
+                                              self._resolve_timeline_name),
                 'h': record.max_health, 'm': 0, 's': 0,
                 'healing': enc.player_healing.get(key, 0),
                 'deaths': enc.companion_deaths.get(key, 0),
@@ -5799,12 +6036,6 @@ class ESOLogAnalyzer(ListenerMixin):
 
         # Add player to current encounter with session data
         self.current_encounter.players[unit_id] = player
-
-        # Associate long unit ID if available
-        if hasattr(self.current_encounter, 'unit_id_mapping') and unit_id in self.current_encounter.unit_id_mapping:
-            long_unit_id = self.current_encounter.unit_id_mapping[unit_id]
-            if hasattr(self.current_encounter, 'associate_long_unit_id'):
-                self.current_encounter.associate_long_unit_id(unit_id, long_unit_id)
 
     def _cleanup_offline_players(self):
         """Clean up session data for players who are no longer in the current encounter."""
@@ -6026,6 +6257,10 @@ class LogSplitter:
         # is written again (issue #111): the monitor shows it in the window
         # (a full disk, a removed drive), where it was a diagnostic print
         self.write_error: Optional[str] = None
+        # The lines of this session the splitter raised on, and the first's
+        # exception and place (note_failure)
+        self.lost = 0
+        self.first_lost = ""
         self._batch_failed = False  # a write failed since the last flush
 
         # Ensure split directory exists
@@ -6134,6 +6369,7 @@ class LogSplitter:
         """Start a new encounter split file."""
         # Close any existing split file
         self.end_encounter()
+        self.lost, self.first_lost = 0, ""
         self.skip_current = False
         if self.disabled:
             return  # another instance of the app splits this folder
@@ -6579,6 +6815,19 @@ class LogSplitter:
                 if self.write_error is None:
                     self.write_error = f"could not write to {self.current_split_path}: {e}"
 
+    def note_failure(self, problem: Exception):
+        """A line the splitter could not take (issue #490). With the split
+        still open the lines after it are written, and what is missing is
+        missing for good, so the warning stays until the next session's
+        split; with none open, writing has stopped. The exception's own text
+        is not shown: it can hold a name (unread_lines)."""
+        if self.file_handle is None:
+            if self.write_error is None:
+                self.write_error = place(problem)
+            return
+        self.lost += 1
+        self.first_lost = self.first_lost or place(problem)
+
     def flush(self):
         """Push the lines written so far to the split file: the monitor's
         end of each batch of new lines, so a crash loses at most one poll's
@@ -6750,6 +6999,12 @@ class LogFileMonitor:
         self._first_line = None
         self._last_line = None
         self._split_warning = None  # the split failure last reported
+        self._unread_warning = None  # the unread lines last reported
+        if analyzer.unread.count:
+            # Another log read into the same analyzer: the count was the
+            # last one's
+            analyzer.unread.clear()
+            analyzer._notify('on_warning', 'lines', None)
         # Offsets in another file mean nothing in this one (fight_locator),
         # nor does its session: both are this file's once its BEGIN_LOG is
         # read, and a fight of a file whose BEGIN_LOG never is names none
@@ -6860,6 +7115,8 @@ class LogFileMonitor:
     def start_over(self) -> None:
         """Read the file from its start: another log took its place."""
         self.last_position = 0
+        self.analyzer.unread.clear()  # the last log's
+        self._report_unread()
         self._last_line = None
         self._first_line = None
 
@@ -6887,7 +7144,7 @@ class LogFileMonitor:
             split_dir = Path(self.log_splitter.split_dir)
             return (any(split_dir.glob(f"{stamp}*.log"))
                     or any(split_dir.glob(f"{stamp}*{split_retention.ZIP_SUFFIX}")))
-        except (OSError, ValueError):
+        except (OverflowError, OSError, ValueError):
             return False
 
     def _load_latest_session(self):
@@ -6925,6 +7182,7 @@ class LogFileMonitor:
             # was writing at the size taken above is read once, whole
             self.last_position = self._process_range(start, end)
             self._report_split_status()
+            self._report_unread()
         except Exception as exc:
             _console(f"Latest-session load failed: {exc}")
             try:
@@ -7003,15 +7261,19 @@ class LogFileMonitor:
                                for marker in self.PREAMBLE_EVENT_MARKERS):
                         continue
                     line = raw.decode('utf-8', errors='ignore').strip()
-                    entry = self.analyzer.log_parser.parse_line(line)
-                    if entry is not None:
-                        # The session's BEGIN_LOG is among these lines
-                        # (fight_locator)
-                        self.analyzer.line_offset = at
-                        self.analyzer.process_log_entry(entry)
+                    try:
+                        entry = self.analyzer.log_parser.parse_line(line)
+                        if entry is not None:
+                            # The session's BEGIN_LOG is among these lines
+                            # (fight_locator)
+                            self.analyzer.line_offset = at
+                            self.analyzer.process_log_entry(entry)
+                    except Exception as problem:
+                        self.analyzer.unread.note(problem, line)
             self.analyzer.line_offset = None
             self.last_position = position
             self._last_line = None  # not the line before it: cannot tell
+            self._report_unread()
         except Exception as exc:
             _console(f"Session preamble backfill failed: {exc}")
 
@@ -7128,11 +7390,7 @@ class LogFileMonitor:
 
                 line = line.strip()
                 if line:
-                    entry = self.analyzer.log_parser.parse_line(line)
-                    if entry:
-                        if self.log_splitter:
-                            self._handle_log_splitting(entry, line)
-                        self.analyzer.process_log_entry(entry)
+                    self._take_line(line)
                     line_count += 1
 
             self.last_position = f.tell()
@@ -7143,6 +7401,7 @@ class LogFileMonitor:
         if self.log_splitter:
             self.log_splitter.end_encounter()
 
+        self._report_unread()
         self.has_read_all = True
 
     def _process_new_lines(self, cancel_check=None):
@@ -7210,6 +7469,7 @@ class LogFileMonitor:
             self.last_position = position
             if last_raw is not None:
                 self._last_line = last_raw
+            self._report_unread()
         if new_lines:
             self._emit_log_status(position)
 
@@ -7218,18 +7478,50 @@ class LogFileMonitor:
         *offset*: the line's first byte in the file, for the fights'
         locators (fight_locator); None when the caller does not know it."""
         self.analyzer.line_offset = offset
-        entry = self.analyzer.log_parser.parse_line(line)
         offset_ms = parse_relative_ms(line)
         if offset_ms is not None:
             self.last_entry_offset_ms = offset_ms
-        if entry:
-            if self.log_splitter:
-                self._handle_log_splitting(entry, line)
-            self.analyzer.process_log_entry(entry)
-        elif self.log_splitter:
+        if not self._take_line(line) and self.log_splitter:
             # A line the parser rejects (an END_CAST with a cancel reason,
             # an OBJECT unit) is still the session's: the split keeps it
             self.log_splitter.write_log_line(line)
+
+    def _take_line(self, line: str) -> bool:
+        """Give *line* to the splitter and the engine; False when the parser
+        makes no entry of it, and so neither has had it. What a line raises
+        ends here: it is counted once and the next is read (unread_lines).
+        The splitter and the engine are guarded apart, so that a line one
+        of them cannot take is not kept from the other: what the splitter
+        raises costs the split, not the fights, and is the split's warning
+        (LogSplitter.write_error)."""
+        try:
+            entry = self.analyzer.log_parser.parse_line(line)
+        except Exception as problem:
+            self.analyzer.unread.note(problem, line)
+            return False
+        if not entry:
+            return False
+        if self.log_splitter:
+            try:
+                self._handle_log_splitting(entry, line)
+            except MemoryError:
+                raise
+            except Exception as problem:
+                self.log_splitter.note_failure(problem)
+        try:
+            self.analyzer.process_log_entry(entry)
+        except Exception as problem:
+            self.analyzer.unread.note(problem, line)
+        return True
+
+    def _report_unread(self):
+        """Tell listeners of the lines left out (issue #490), as an
+        'on_warning' from source 'lines' that lasts, whenever there are
+        more of them."""
+        message = self.analyzer.unread.message()
+        if message != self._unread_warning:
+            self._unread_warning = message
+            self.analyzer._notify('on_warning', 'lines', message)
 
     def _emit_log_status(self, size_bytes: int):
         """Notify listeners of the log's current freshness."""
@@ -7252,6 +7544,9 @@ class LogFileMonitor:
             message = f"Split file writing stopped: {splitter.write_error}"
         elif splitter is not None and splitter.name_error:
             message = f"Split file not named: {splitter.name_error}"  # issue #489
+        elif splitter is not None and splitter.lost:
+            lines = "1 line" if splitter.lost == 1 else f"{splitter.lost:,} lines"
+            message = f"Split file may lack {lines} (first: {splitter.first_lost})"
         if message == self._split_warning:
             return
         self._split_warning = message

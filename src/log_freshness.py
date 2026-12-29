@@ -28,19 +28,51 @@ DEFAULT_LOOKBACK_BYTES = 64 * 1024 * 1024
 _BEGIN_LOG_MARKER = b',BEGIN_LOG,'
 
 
+def _whole(text: str) -> Optional[int]:
+    """*text* as a whole number, None when it is none. A damaged line can
+    hold a digit int() refuses (a superscript, which isdigit() passes) or
+    more digits than it takes, and raising would leave the loop that reads
+    the log (issue #490)."""
+    if not text.isdecimal():
+        return None
+    try:
+        return int(text)
+    except ValueError:
+        return None
+
+
+def _status_at(log_path: Path, size_bytes: int, seconds: float) -> Optional[LogStatus]:
+    """The exact status for a last entry at *seconds* (Unix), None when a
+    damaged line makes that no date."""
+    try:
+        latest = datetime.fromtimestamp(seconds)
+    except (OverflowError, OSError, ValueError):
+        return None
+    return LogStatus(log_path=log_path, size_bytes=size_bytes,
+                     latest_entry_time=latest, source='exact')
+
+
+def _by_file_time(log_path: Path) -> LogStatus:
+    """The approximate status: the file's own time."""
+    try:
+        stat = log_path.stat()
+    except OSError:
+        return LogStatus(log_path=log_path, source='none')
+    return LogStatus(log_path=log_path, size_bytes=stat.st_size,
+                     latest_entry_time=datetime.fromtimestamp(stat.st_mtime),
+                     source='approximate')
+
+
 def parse_relative_ms(line: str) -> Optional[int]:
     """Extract the leading relative-millisecond offset from a log line."""
-    head = line.split(',', 1)[0].strip()
-    if head.isdigit():
-        return int(head)
-    return None
+    return _whole(line.split(',', 1)[0].strip())
 
 
 def parse_begin_log_epoch_ms(line: str) -> Optional[int]:
     """Extract the Unix epoch (ms) from a BEGIN_LOG line."""
     parts = line.split(',')
-    if len(parts) >= 3 and parts[1] == 'BEGIN_LOG' and parts[2].strip().isdigit():
-        return int(parts[2])
+    if len(parts) >= 3 and parts[1] == 'BEGIN_LOG':
+        return _whole(parts[2].strip())
     return None
 
 
@@ -147,9 +179,11 @@ def derive_log_freshness(log_path: Path,
     except OSError:
         return approximate
 
-    latest = datetime.fromtimestamp(epoch_ms / 1000.0 + offset_ms / 1000.0)
-    return LogStatus(log_path=log_path, size_bytes=size,
-                     latest_entry_time=latest, source='exact')
+    try:
+        seconds = epoch_ms / 1000.0 + offset_ms / 1000.0
+    except OverflowError:
+        return approximate
+    return _status_at(log_path, size, seconds) or approximate
 
 
 def status_from_tracking(log_path: Path, size_bytes: int,
@@ -161,6 +195,10 @@ def status_from_tracking(log_path: Path, size_bytes: int,
     """
     if begin_log_epoch_s is None or last_offset_ms is None:
         return derive_log_freshness(log_path)
-    latest = datetime.fromtimestamp(begin_log_epoch_s + last_offset_ms / 1000.0)
-    return LogStatus(log_path=Path(log_path), size_bytes=size_bytes,
-                     latest_entry_time=latest, source='exact')
+    try:
+        seconds = begin_log_epoch_s + last_offset_ms / 1000.0
+    except OverflowError:
+        return _by_file_time(Path(log_path))
+    # The file's own time, not derive_log_freshness: it would look back
+    # through the log at every poll to find the same impossible date
+    return _status_at(Path(log_path), size_bytes, seconds) or _by_file_time(Path(log_path))

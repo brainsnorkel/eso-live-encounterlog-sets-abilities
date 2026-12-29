@@ -43,26 +43,6 @@ class TestDamageAttribution(unittest.TestCase):
         self.assertIn("1", encounter.player_damage)
         self.assertEqual(encounter.player_damage["1"], 500)
     
-    def test_unit_id_matching(self):
-        """Test unit ID matching between short and long formats."""
-        encounter = CombatEncounter()
-        
-        # Add a player with short unit ID
-        encounter.add_player("1", "TestPlayer", "@testhandle", "117")
-        
-        # Associate long unit ID
-        encounter.associate_long_unit_id("1", "4021667")
-        
-        # Test finding player by short ID
-        player = encounter.find_player_by_unit_id("1")
-        self.assertIsNotNone(player)
-        self.assertEqual(player.unit_id, "1")
-        
-        # Test finding player by long ID
-        player = encounter.find_player_by_unit_id("4021667")
-        self.assertIsNotNone(player)
-        self.assertEqual(player.unit_id, "1")
-    
     def test_multiple_players_damage(self):
         """Test damage attribution with multiple players."""
         encounter = CombatEncounter()
@@ -188,18 +168,6 @@ class TestPlayerInfo(unittest.TestCase):
         self.assertEqual(player.max_health, 26000)
         self.assertEqual(player.max_magicka, 30000)  # Should keep higher value
         self.assertEqual(player.max_stamina, 29000)
-    
-    def test_unit_id_association(self):
-        """Test long unit ID association."""
-        player = PlayerInfo("1", "TestPlayer", "@testhandle", "117")
-        
-        # Add long unit ID
-        player.add_long_unit_id("4021667")
-        
-        # Test has_unit_id method
-        self.assertTrue(player.has_unit_id("1"))  # Short ID
-        self.assertTrue(player.has_unit_id("4021667"))  # Long ID
-        self.assertFalse(player.has_unit_id("999"))  # Unknown ID
     
     def test_class_name_mapping(self):
         """Test class name mapping."""

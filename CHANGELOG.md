@@ -2,6 +2,37 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.76.0] - 2026-12-29
+
+### Added
+- **The Damage done tab says what it did not count** (#535): a hit on the group's own Resonating Glyphic is nobody's damage, and a player who watched their area damage land on one would look for it in the tab. A line under the Targets table now names it, `Not counted: 105,000 in 3 hits on Resonating Glyphic`, for a player with such hits in the fight. It is left out with Boss targets only
+
+## [0.75.0] - 2026-12-29
+
+### Changed
+- **Logs open about a quarter faster** (#520): reading a log for review, and reading back the current one when the app starts, had grown slower as features were added since the end of October. Most of that time is won back, and no figure changes
+- **Logs with many players open faster** (#521): the time a line takes to read no longer grows with the number of players around you. A log from a busy overland zone opens about 15% faster, a trial about 6%, and no figure changes
+- **The Armour row is paler in the parts of a boss fight where the group was not hitting a boss**, so that the armour left on the boss is what you see first. Time on a second boss stays as it was
+
+## [0.74.0] - 2026-12-28
+
+### Changed
+- **The Crit damage and Armour rows of the buff timeline stand out more**: they are half as high again as the other rows, so a smaller change shows in them, and their labels are in full-strength text
+
+### Fixed
+- **Hits on the group's own Resonating Glyphic are no longer damage done** (#535): the game turns a Resonating Glyphic hostile so that the group can hit it, and the app counted those hits, 105,000 a Glyphic, as damage on an enemy. A fight with one read up to 2% higher for a trial group and up to 3% higher for a group of four, a player whose area damage caught most of them could read over 10% higher, and the Targets table had a row named Resonating Glyphic. A hit on a unit that a player owned now counts for nobody, and such a unit is not one of the fight's enemies: neither a Glyphic nor a pet that turns hostile as it expires. So the lines about a pack count one mob fewer (`on 4 of 9 mobs`, which was `of 10`), Taunt uptime on a pack reads a few points higher, and the pack's penetration a little higher. Damage on a boss, and every figure measured on a boss, are as they were
+- **The score banner capture never runs for longer than about 45 seconds**: with *Capture the trial completion banner* on, a completed trial in a log whose start time was damaged into a date far in the future could set off a capture that grabbed the screen once a second until the app closed, and no later banner was captured. Such a trial now starts no capture
+
+## [0.73.0] - 2026-12-28
+
+### Added
+- **One row for the group's critical damage** (#427): the buff timeline has a Crit damage row above Armour, which adds up what Major Force, Minor Force, Lucent Echoes, the Brittles and Elemental Catalyst gave the group's hits on the boss, second by second. A buff that only some players had counts for their share of the damage, so the row can read low while the buffs' own rows say 100%. Click it for what each source gave and how much of the damage was dealt at the cap already, with 155% as the cap of a Nightblade who has Above and Beyond. Solo fights do not have the row
+
+### Fixed
+- **The Armour row's pop-up fits the screen** (#427): its explanation was one line about 2,400 pixels long, and is now wrapped
+- **A damaged line in a log costs that line, not the review or the fight** (#490): a line cut short, or holding an impossible figure, could stop a whole review, leave an app opened mid-session with none of the session's fights, or lose the live fight. Such lines are now left out and the rest of the log is read. The app says how many there were, in the status bar for the live log and in the banner of a review. No log the game wrote whole is known to hold one
+- **Penetration and critical damage no longer read low when the group fights on after a fight's end** (#528): the Pen and crit tab, the `p:… cd:…` token and the timeline's Armour and Crit damage rows counted hits after the fight's logged end, and hits just before its start, as if no buff or debuff was up. One Yokeda Kai fight read 11,580 penetration from the group where it had 15,900. The hits of a fight's last part second, and those on a mob as it dies, now have the effects that were up too, so many short fights read a little higher. Uptimes are unchanged; an effect that was up only outside the fight's logged time is listed at 0% with its share of the damage
+
 ## [0.72.1] - 2026-12-21
 
 ### Fixed

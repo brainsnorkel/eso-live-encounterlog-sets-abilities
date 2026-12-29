@@ -176,6 +176,13 @@ class BurstTimingTests(unittest.TestCase):
         self.assertEqual(bc.burst_seconds(ended, now=ended + 40), 15)
         self.assertEqual(bc.burst_seconds(ended, now=ended + 80), 15)
 
+    def test_never_longer_than_from_a_line_just_written(self):
+        """A line cannot be read before it is written: a moment to come is a
+        clock put right since the log began, or a damaged date."""
+        ended = 1_762_000_000.0
+        self.assertEqual(bc.burst_seconds(ended, now=ended - 30), 45)
+        self.assertEqual(bc.burst_seconds(ended * 10, now=ended), 45)
+
 
 class CropTests(unittest.TestCase):
     def test_band_takes_the_title_and_pads(self):
@@ -954,6 +961,11 @@ class NamingTests(unittest.TestCase):
         self.assertEqual(target.time_text, "22:31")
         self.assertTrue(target.is_live(now=target.ended_epoch + bc.LIVE_WINDOW_S))
         self.assertFalse(target.is_live(now=target.ended_epoch + bc.LIVE_WINDOW_S + 1))
+        # Hours ahead of the clock is a clock put right since the log
+        # began; further ahead is a damaged date, of a log of any age
+        self.assertTrue(target.is_live(now=target.ended_epoch - 5 * 3600))
+        self.assertTrue(target.is_live(now=target.ended_epoch - bc.CLOCK_AHEAD_S))
+        self.assertFalse(target.is_live(now=target.ended_epoch - bc.CLOCK_AHEAD_S - 1))
 
     def test_target_from_result_uses_the_lines_moment_and_the_run_as_key(self):
         result = dict(RESULT, ended_epoch=1761999065.0)
@@ -1139,6 +1151,34 @@ class EngineEventTests(unittest.TestCase):
         target = BannerTarget.from_result(result)
         self.assertEqual(target.key, (12, 253117, 1351407))
         self.assertAlmostEqual(target.ended_epoch, result["ended_epoch"], places=3)
+
+    def test_a_start_with_a_digit_too_many_is_not_fresh(self):
+        """BEGIN_LOG's time with 14 digits is a date, five centuries from
+        now: every run of that log, however old, counted as fresh, and its
+        burst was to grab the screen each second until then."""
+        now = time.time()
+        for start, fresh in ((int(now * 1000), True), (int(now * 1000) * 10 + 7, False)):
+            listener = self._listener([
+                f'5,BEGIN_LOG,{start},15,"NA Megaserver","en","eso.live.12.1"',
+                '1000,ZONE_CHANGED,1121,"Sunspire",VETERAN',
+                '1033,END_TRIAL,12,1351407,T,253117,35000',
+            ])
+            target = BannerTarget.from_result(listener.of_kind("trial_result")[0][1])
+            self.assertEqual(target.is_live(now=now + 2), fresh, start)
+
+    def test_a_start_that_is_no_date_is_taken_as_now(self):
+        """With no moment to go by the run counts as fresh, as a live one
+        would otherwise be lost, and its burst is of the usual length."""
+        listener = self._listener([
+            f'5,BEGIN_LOG,{10 ** 17},15,"NA Megaserver","en","eso.live.12.1"',
+            '1000,ZONE_CHANGED,1121,"Sunspire",VETERAN',
+            '1033,END_TRIAL,12,1351407,T,253117,35000',
+        ])
+        result = listener.of_kind("trial_result")[0][1]
+        self.assertIsNone(result["ended_epoch"])
+        target = BannerTarget.from_result(result)
+        self.assertTrue(target.is_live())
+        self.assertLessEqual(bc.burst_seconds(target.ended_epoch), bc.BURST_UNTIL_S)
 
     def test_a_failed_run_sends_nothing(self):
         listener = self._listener([
@@ -1598,9 +1638,12 @@ class BannerInTheGuiTests(unittest.TestCase):
             finally:
                 win.close()
 
-    def test_the_burst_is_given_the_folder_for_its_best_grabs(self):
+    def _bursts_started(self, results):
+        """The choices folder each burst was given, for *results* reaching
+        one window in turn, and the folder the window's settings are in."""
         from gui import banner_burst
         made = []
+        folders = []
 
         class Burst:
             def __init__(self, target, folder, parent=None, log_path=None, choices_root=None):
@@ -1619,11 +1662,22 @@ class BannerInTheGuiTests(unittest.TestCase):
 
         def body(win, folder):
             win.config.set("banner.enabled", True)
+            folders.append(folder)
             with patch.object(banner_burst, "BannerBurst", Burst), patch.object(sys, "platform", "win32"):
-                win._on_trial_result({**RESULT, "ended_epoch": time.time()})
-            self.assertEqual(made, [folder / "banner-choices"])
+                for result in results:
+                    win._on_trial_result(result)
 
         self._with_window(body)
+        return made, folders[0]
+
+    def test_the_burst_is_given_the_folder_for_its_best_grabs(self):
+        made, folder = self._bursts_started([{**RESULT, "ended_epoch": time.time()}])
+        self.assertEqual(made, [folder / "banner-choices"])
+
+    def test_a_run_of_another_time_starts_no_burst(self):
+        now = time.time()
+        for ended in (now * 10, now - 3600):
+            self.assertEqual(self._bursts_started([{**RESULT, "ended_epoch": ended}])[0], [], ended)
 
 
 GAME_MONITOR = r"\\.\DISPLAY9"

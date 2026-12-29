@@ -383,6 +383,224 @@ class TestTimelineStrip(unittest.TestCase):
         self.strip.set_timeline(MINUTE, _sample() + tracked, dict(armour, intervals=[]))
         self.assertNotIn("Armour", self.strip._rows)
 
+    CRIT = {"name": "Crit damage", "label": "Crit damage +41%", "scope": "boss", "stacks_max": 75,
+            "window": [[20_000, 30_000], [45_000, 55_000]], "window_ms": [20_000, 55_000], "drawn_ms": 20_000,
+            "average": 41.4, "highest": 86, "weighted": 45.5,
+            "sources": [{"name": "Major Force", "average": 12.5, "full": 20, "damage_pct": 62},
+                        {"name": "Minor Brittle", "average": 10.0, "full": 10, "damage_pct": 100}],
+            "at_cap_pct": 60, "raised_cap": {"cap": 155, "players": 1, "damage_pct": 25},
+            "explain": "A full bar is 75 points.", "intervals": [
+                {"start_ms": 20_000, "end_ms": 30_000, "stacks": 26, "parts": "Major Force 16 of 20, Minor Brittle 10",
+                 "source": "", "target": ""},
+                {"start_ms": 45_000, "end_ms": 50_000, "stacks": 0, "parts": "", "source": "", "target": ""},
+                {"start_ms": 50_000, "end_ms": 55_000, "stacks": 86, "parts": "Major Force 20", "source": "",
+                 "target": ""}]}
+
+    def _tooltip_at(self, x, y):
+        from PySide6.QtCore import QEvent, QPoint
+        from PySide6.QtGui import QHelpEvent
+        from PySide6.QtWidgets import QToolTip
+        pos = QPoint(int(x), int(y))
+        self.assertTrue(self.strip.event(QHelpEvent(QEvent.ToolTip, pos, self.strip.mapToGlobal(pos))))
+        return QToolTip.text()
+
+    def test_the_crit_damage_row_is_drawn_by_height_above_the_armour_row(self):
+        """Issue #427: the critical damage the group added, a full bar the
+        way to the cap; blank where the group was not hitting the boss."""
+        armour = {"name": "Armour", "label": "Armour 18,200 · 0", "scope": "boss", "stacks_max": 18200,
+                  "intervals": [{"start_ms": 0, "end_ms": 60_000, "stacks": 0, "target": "Balorgh"}]}
+        self.strip.set_timeline(MINUTE, _sample(), armour, crit=self.CRIT)
+        self.assertEqual(self.strip._rows, ["Major Force", "Major Vulnerability", "Crit damage", "Armour"])
+        self.assertIn("Crit damage +41% boss", self.strip.accessible_text())
+        self.strip.show()
+        image = self.strip.grab().toImage()
+        rect = self.strip._row_rect(2)
+        color = self.strip.row_color("Crit damage").rgb()
+
+        def filled(ms):
+            x = int(self.strip._x_for_ms(ms))
+            return sum(1 for y in range(int(rect.top()), int(rect.bottom()) + 1) if image.pixel(x, y) == color)
+
+        self.assertEqual((filled(10_000), filled(40_000), filled(58_000)), (0, 0, 0))
+        self.assertTrue(2 <= filled(25_000) < rect.height(), filled(25_000))
+        self.assertLessEqual(filled(47_000), 1)
+        self.assertEqual(filled(52_000), int(rect.height()))  # 86 of 75 fills the bar and no more
+        self.assertNotEqual(color, self.strip.row_color("Armour").rgb())
+        # Without the series there is no row
+        self.strip.set_timeline(MINUTE, _sample(), armour)
+        self.assertNotIn("Crit damage", self.strip._rows)
+
+    def test_the_crit_damage_and_armour_rows_are_half_as_high_again(self):
+        """They sum the other rows up, and are to be seen first. The rows
+        keep their gaps, and the strip and its clicks go by the heights."""
+        from PySide6.QtCore import QPointF
+
+        from gui.timeline_strip import MARGIN, ROW_GAP, ROW_HEIGHT
+        armour = {"name": "Armour", "label": "Armour 18,200 · 0", "scope": "boss", "stacks_max": 18200,
+                  "intervals": [{"start_ms": 0, "end_ms": 60_000, "stacks": 0, "target": "Balorgh"}]}
+        self.strip.set_timeline(MINUTE, _sample(), armour, crit=self.CRIT)
+        rects = [self.strip._row_rect(row) for row in range(4)]
+        self.assertEqual([r.height() for r in rects], [ROW_HEIGHT, ROW_HEIGHT, 1.5 * ROW_HEIGHT, 1.5 * ROW_HEIGHT])
+        self.assertEqual(rects[0].top(), MARGIN)
+        self.assertEqual(rects[2].top() - rects[1].bottom(), ROW_GAP)
+        self.assertEqual(rects[3].top() - rects[2].bottom(), ROW_GAP)
+        self.assertEqual(self.strip._track_rect().bottom(), rects[3].bottom() + ROW_GAP)
+        for y, effect in ((rects[2].top(), "Crit damage"), (rects[2].bottom(), "Crit damage"),
+                          (rects[3].top(), "Armour"), (rects[3].bottom(), "Armour")):
+            self.assertEqual(self.strip._row_at(QPointF(10, y)), effect)
+            self.assertEqual(self.strip._label_at(QPointF(10, y))[0], self.strip._row_info[effect]["label"])
+        taller = self.strip.sizeHint().height()
+        # Without them the strip is as it was
+        self.strip.set_timeline(MINUTE, _sample())
+        self.assertEqual(taller - self.strip.sizeHint().height(), 2 * (1.5 * ROW_HEIGHT + ROW_GAP))
+
+    def test_the_crit_damage_and_armour_labels_are_in_the_panes_own_text_colour(self):
+        """The other rows' labels are fainter, and so are all scope words."""
+        from PySide6.QtGui import QColor, QPalette
+
+        from gui.timeline_strip import LABEL_WIDTH, SCOPE_WIDTH
+        armour = {"name": "Armour", "label": "Armour 18,200 · 0", "scope": "boss", "stacks_max": 18200,
+                  "intervals": [{"start_ms": 0, "end_ms": 60_000, "stacks": 0, "target": "Balorgh"}]}
+        for text, pane in (("#000000", "#ffffff"), ("#ffffff", "#1e1e1e")):
+            palette = QPalette()
+            palette.setColor(QPalette.WindowText, QColor(text))
+            palette.setColor(QPalette.Window, QColor(pane))
+            self.strip.setPalette(palette)
+            self.strip.setAutoFillBackground(True)
+            self.strip.set_timeline(MINUTE, _sample(), armour, crit=self.CRIT)
+            self.strip.show()
+            image = self.strip.grab().toImage()
+
+            def strongest(row, left, right):
+                """How far from the pane the strongest pixel of the text is."""
+                rect = self.strip._row_rect(row)
+                return max(abs(image.pixelColor(x, y).lightness() - QColor(pane).lightness())
+                           for x in range(left, right) for y in range(int(rect.top()), int(rect.bottom())))
+
+            labels = [strongest(row, 0, LABEL_WIDTH - 2) for row in range(4)]
+            scopes = [strongest(row, LABEL_WIDTH + 2, LABEL_WIDTH + SCOPE_WIDTH - 2) for row in range(4)]
+            self.assertGreater(min(labels[2:]), 1.3 * max(labels[:2]), (pane, labels))
+            self.assertGreater(min(labels[2:]), 1.3 * max(scopes), (pane, labels, scopes))
+
+    def test_a_rule_named_as_one_of_the_two_rows_looks_like_any_other(self):
+        from gui.timeline_strip import ROW_HEIGHT
+        rules = [_item(name, [{"start_ms": 0, "end_ms": 1_000, "source": "a", "target": "b"}])
+                 for name in ("Crit damage", "Armour")]
+        self.strip.set_timeline(MINUTE, rules)
+        self.assertEqual(self.strip._rows, ["Crit damage", "Armour"])
+        self.assertEqual([self.strip._row_rect(row).height() for row in (0, 1)], [ROW_HEIGHT, ROW_HEIGHT])
+        self.assertFalse(any(self.strip._is_sum_row(name) for name in self.strip._rows))
+
+    def test_the_armour_rows_cap_line_goes_by_the_rows_own_height(self):
+        """25,000 of 27,300: at 15 px 1.3 px under the row's top, and 5.8
+        under it if it were worked out from an ordinary row's ten."""
+        armour = {"name": "Armour", "label": "Armour 27,300 · 0", "scope": "boss", "stacks_max": 27300,
+                  "game_cap": 25000, "intervals": [{"start_ms": 0, "end_ms": 1, "stacks": 0, "target": "Balorgh"}]}
+        self.strip.set_timeline(MINUTE, _sample(), armour)
+        self.strip.show()
+        image = self.strip.grab().toImage()
+        rect = self.strip._row_rect(self.strip._rows.index("Armour"))
+        left, right = int(rect.left()) + 20, int(rect.right()) - 20
+
+        def colours(y):
+            return {image.pixel(x, y) for x in range(left, right)}
+
+        dashed = [y - int(rect.top()) for y in range(int(rect.top()), int(rect.bottom())) if len(colours(y)) > 1]
+        self.assertEqual(len(dashed), 1, dashed)
+        self.assertLessEqual(dashed[0], 2)
+
+    def test_placing_a_bar_does_not_add_up_the_rows(self):
+        """Each paint places every interval twice. With the rows added up
+        each time, a long trial fight took up to 4.6 times as long to draw."""
+        from unittest.mock import patch
+        self.strip.set_timeline(MINUTE, _sample(), crit=self.CRIT)
+        with patch.object(self.strip, "_row_height", side_effect=AssertionError):
+            self.assertEqual(self.strip._ms_for_x(self.strip._x_for_ms(30_000)), 30_000)
+
+    def test_the_first_debuff_rows_height_does_not_move_the_divider(self):
+        """With no debuff rule the Crit damage row is the first below it."""
+        self.strip.set_timeline(MINUTE, _sample()[:1], crit=self.CRIT)
+        self.assertEqual(self.strip._rows, ["Major Force", "Crit damage"])
+        above, below = self.strip._row_rect(0), self.strip._row_rect(1)
+        self.assertTrue(above.bottom() < self.strip._divider_y() < below.top())
+
+    def test_the_crit_damage_rows_hover_says_what_gave_it(self):
+        self.strip.set_timeline(MINUTE, _sample(), crit=self.CRIT)
+        self.strip.show()
+        y = self.strip._row_rect(2).center().y()
+
+        def hover(ms):
+            return self._tooltip_at(self.strip._x_for_ms(ms), y)
+
+        self.assertIn("+26% critical damage", hover(25_000))
+        self.assertIn("Major Force 16 of 20, Minor Brittle 10", hover(25_000))
+        self.assertIn("nothing from the group", hover(47_000))
+        self.assertIn("+86% critical damage", hover(52_000))
+        self.assertIn("the group was not hitting the boss", hover(40_000))
+        label = self._tooltip_at(20, y)
+        self.assertIn("Crit damage +41%", label)
+        self.assertIn("A full bar is 75 points", label)
+        self.strip.set_timeline(MINUTE, _sample(), crit=dict(self.CRIT, scope="mobs"))
+        self.assertIn("the group hit nothing", hover(40_000))
+
+    def test_the_crit_damage_rows_summary(self):
+        """The averages, what each source gave, and the share of the damage
+        at the players' own caps, Above and Beyond's holders named by number."""
+        self.strip.set_timeline(MINUTE, _sample(), crit=self.CRIT)
+        html = self.strip.summary_html("Crit damage")
+        self.assertIn("20s the group was hitting the boss", html)
+        self.assertIn("+41.4% on average, +86% at the highest", html)
+        self.assertIn("+45.5%", html)
+        for cell in ("Major Force", "+12.5", "20", "62%", "Minor Brittle", "+10.0", "100%"):
+            self.assertIn(cell, html)
+        self.assertIn("60% of the damage was dealt at the player's own critical damage cap", html)
+        self.assertIn("155% for the 1 player with Above and Beyond, who dealt 25% of it", html)
+        self.assertNotIn("Applied by", html)
+        # No Nightblade with it: the cap is everyone's. No damage known: neither line
+        self.strip.set_timeline(MINUTE, _sample(), crit=dict(self.CRIT, raised_cap=None))
+        self.assertNotIn("Above and Beyond", self.strip.summary_html("Crit damage"))
+        self.strip.set_timeline(MINUTE, _sample(), crit=dict(
+            self.CRIT, raised_cap=None, weighted=None, at_cap_pct=None, sources=[]))
+        html = self.strip.summary_html("Crit damage")
+        self.assertIn("+41.4% on average", html)
+        self.assertNotIn("cap", html.replace("A full bar is 75 points", ""))
+
+    def test_the_crit_damage_rows_summary_keeps_its_lines_apart_without_a_table(self):
+        """The table of the sources parts the lines above it from those
+        under it, and there is none when nothing gave the group any."""
+        for changes, line, under in (
+                ({"weighted": 0.0, "sources": []}, "does: +0.0%", "60% of the damage"),
+                ({"weighted": None, "at_cap_pct": None, "sources": []}, "+86% at the highest", "<i>A full bar")):
+            self.strip.set_timeline(MINUTE, _sample(), crit=dict(self.CRIT, **changes))
+            self.assertIn(f"{line}<br>{under}", self.strip.summary_html("Crit damage"))
+
+    def test_the_two_figures_pop_ups_wrap_their_explanation(self):
+        """The Armour row's was one line 2,400 px long; a rule's tables keep
+        their own width."""
+        from PySide6.QtCore import QPoint
+
+        from gui.text_size import scaled_px
+        from gui.timeline_strip import SUMMARY_WIDTH
+        long = "What the row counts and how it is weighed, said in full. " * 9
+        armour = {"name": "Armour", "label": "Armour 18,200 · 0", "scope": "boss", "stacks_max": 18200, "explain": long,
+                  "intervals": [{"start_ms": 0, "end_ms": 60_000, "stacks": 0, "target": "Balorgh"}]}
+        self.strip.set_timeline(MINUTE, _sample(), armour, crit=dict(self.CRIT, explain=long))
+        self.strip.show()
+        for effect in ("Crit damage", "Armour"):
+            popup = self.strip.show_summary(effect, QPoint(0, 0))
+            self.assertLessEqual(popup.width(), scaled_px(SUMMARY_WIDTH) + 20, effect)
+            self.assertGreaterEqual(popup.label.height(), popup.label.heightForWidth(popup.label.width()), effect)
+            popup.close()
+        popup = self.strip.show_summary("Major Force", QPoint(0, 0))
+        self.assertFalse(popup.label.wordWrap())
+        popup.close()
+
+    def test_a_rule_named_as_the_crit_damage_row_keeps_its_row(self):
+        mine = _item("Crit damage", [{"start_ms": 0, "end_ms": 60_000, "source": "@a", "target": "@b"}])
+        self.strip.set_timeline(MINUTE, [mine], crit=self.CRIT)
+        self.assertEqual(self.strip._rows, ["Crit damage"])
+        self.assertIn("Applied by", self.strip.summary_html("Crit damage"))
+
     def test_the_armour_row_is_blank_outside_its_window(self):
         """Issue #64: nothing is drawn before the first hit on the target,
         the hover there says so, and the summary names the window."""
@@ -434,8 +652,9 @@ class TestTimelineStrip(unittest.TestCase):
         reading on whatever the group hit, drawn paler; its hover names the
         unit and the summary gives the pack's figures beside the boss's."""
         from PySide6.QtCore import QEvent, QPoint
-        from PySide6.QtGui import QHelpEvent
+        from PySide6.QtGui import QColor, QHelpEvent
         from PySide6.QtWidgets import QToolTip
+        from gui.timeline_strip import FADED_OPACITY
         armour = {"name": "Armour", "estimate": 27300, "label": "Armour 27,300 · 9,189",
                   "scope": "boss", "stacks_max": 27300, "game_cap": 25000, "average_left": 9189,
                   "lowest_left": 0, "no_debuff_pct": 0, "target": "Balorgh",
@@ -471,6 +690,29 @@ class TestTimelineStrip(unittest.TestCase):
         self.assertNotIn(boss, pack_pixels)
         self.assertEqual(sum(1 for p in column(40_000) if p == boss), 0)
 
+        def strength(ms):
+            """How far the bar at *ms* is from the track to the row's colour."""
+            x, y = int(self.strip._x_for_ms(ms)), int(rect.bottom()) - 2
+            bar, full = (QColor(image.pixel(x, y)), self.strip.row_color("Armour"))
+            track = QColor(image.pixel(int(self.strip._x_for_ms(40_000)), y))
+            return (track.red() - bar.red()) / (track.red() - full.red())
+
+        # As pale as a boss row's time that does not count
+        self.assertAlmostEqual(strength(10_000), FADED_OPACITY, delta=0.02)
+        self.assertAlmostEqual(strength(25_000), FADED_OPACITY, delta=0.02)
+        # But not while the group was on another boss than the row's, time
+        # that the boss rows count
+        self.strip.set_timeline(MINUTE, _sample(), armour, window=[[20_000, 30_000], [45_000, 55_000]])
+        image = self.strip.grab().toImage()
+        self.assertAlmostEqual(strength(10_000), FADED_OPACITY, delta=0.02)
+        self.assertAlmostEqual(strength(25_000), 0.5, delta=0.02)
+        # A bar that crosses into that time changes at its edge
+        self.strip.set_timeline(MINUTE, _sample(), armour, window=[[12_000, 25_000], [45_000, 55_000]])
+        image = self.strip.grab().toImage()
+        for ms, expected in ((10_000, FADED_OPACITY), (15_000, 0.5), (22_000, 0.5), (28_000, FADED_OPACITY)):
+            self.assertAlmostEqual(strength(ms), expected, delta=0.02, msg=ms)
+        self.strip.set_timeline(MINUTE, _sample(), armour)
+
         def hover(ms):
             pos = QPoint(int(self.strip._x_for_ms(ms)), int(rect.center().y()))
             self.assertTrue(self.strip.event(QHelpEvent(QEvent.ToolTip, pos, self.strip.mapToGlobal(pos))))
@@ -496,6 +738,31 @@ class TestTimelineStrip(unittest.TestCase):
         html = self.strip.summary_html("Armour")
         self.assertIn("Read each second on the unit the group hit hardest, 3 units in all, from 5s to 30s", html)
         self.assertNotIn("The paler", html)
+        # With no boss reading to stand back from, it is not as pale
+        image = self.strip.grab().toImage()
+        self.assertAlmostEqual(strength(10_000), 0.5, delta=0.02)
+
+    def test_pale_bars_narrower_than_a_pixel_do_not_add_up(self):
+        """A second of a long pull is less than a pixel wide, and each bar at
+        least one: overlapping, two at 30% would read as one at 50%."""
+        from PySide6.QtGui import QColor
+        from gui.timeline_strip import FADED_OPACITY
+        length = 1_800_000
+        intervals = [{"start_ms": ms, "end_ms": ms + 1000, "stacks": 18200 - ms // 1000 % 2, "target": "Add",
+                      "pack": True} for ms in range(0, length // 2, 1000)]
+        armour = {"name": "Armour", "label": "Armour 18,200", "scope": "boss", "stacks_max": 18200,
+                  "pack_only": False, "intervals": intervals}
+        self.strip.set_timeline(length, _sample(), armour)
+        self.strip.show()
+        image = self.strip.grab().toImage()
+        rect = self.strip._row_rect(self.strip._rows.index("Armour"))
+        self.assertLess(rect.width(), length / 1000)
+        y = int(rect.center().y())
+        track = QColor(image.pixel(int(self.strip._x_for_ms(length * 3 // 4)), y)).red()
+        full = self.strip.row_color("Armour").red()
+        reds = {QColor(image.pixel(x, y)).red() for x in range(int(rect.left()) + 2, int(rect.center().x()) - 2)}
+        for red in reds:
+            self.assertAlmostEqual((track - red) / (track - full), FADED_OPACITY, delta=0.02)
 
     def test_help_event_shows_tooltip(self):
         """QHelpEvent path end-to-end (task 2.2)."""
@@ -1029,6 +1296,45 @@ class TestTrackedRows(unittest.TestCase):
         self.assertEqual(self.strip._painted_label("Major Force", force, metrics), "M.Force:33%")
         self.assertEqual(self.strip._label_at(QPointF(LABEL_WIDTH / 2, self.strip._row_rect(0).center().y())),
                          ("Major Force:33%", "group"))
+
+
+@unittest.skipUnless(HAVE_QT, 'PySide6 not installed')
+class TestInTheMainWindow(unittest.TestCase):
+
+    def test_a_groups_fight_has_the_crit_damage_row_with_the_settings_stars(self):
+        """Issue #427: the fight's series, its players' figures and the stars
+        Settings assumes all reach the row."""
+        import tempfile
+        from pathlib import Path
+
+        from build_session import SESSION, fights
+
+        from app_config import AppConfig
+        from gui.main_window import MainWindow
+        from pen_crit import crit_row
+        _ensure_app()
+        with tempfile.TemporaryDirectory() as tmp:
+            config = AppConfig(path=Path(tmp) / "config.json")
+            config.set("log_path", str(Path(tmp) / "Encounter.log"))
+            config.set("update.check_enabled", False)
+            config.set("pen_crit.backstabber", True)
+            win = MainWindow(config)
+            win.worker_thread.quit()
+            win.worker_thread.wait(3000)
+            try:
+                entry = fights(list(SESSION))[0]
+                # Players near enough to the cap that the star decides it
+                for player in entry.players:
+                    player["pen_crit"]["static_crit"] = [65.0, 65.0]
+                win._on_fight_completed(entry)
+                strip = win.timeline_strip
+                self.assertEqual(strip._rows[-2:], ["Crit damage", "Armour"])
+                shown = strip._row_info["Crit damage"]["crit"]
+                self.assertEqual(shown, crit_row(entry.pen_crit, entry.players, config.get("pen_crit")))
+                self.assertEqual(shown["at_cap_pct"], 100)
+                self.assertEqual(crit_row(entry.pen_crit, entry.players, {})["at_cap_pct"], 0)
+            finally:
+                win.close()
 
 
 if __name__ == '__main__':

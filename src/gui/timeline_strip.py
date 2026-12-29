@@ -64,9 +64,40 @@ are filled with a paler bar read each second on whatever hostile the group
 hit hardest then, the hover naming it, and in a fight without a boss that
 reading is the whole row in place of the one mob it followed; the label
 keeps the boss's figure in a boss fight and the click summary gives the
-pack's beside it. A unit whose armour is not the row's estimate (a solo
-dungeon's trash under its boss's 27,300) is drawn on the row's scale and
-the hover says so.
+pack's beside it. In a boss fight those bars are at 30% where the group was
+hitting no boss, the strength of a boss row's time that does not count
+(Chris, 2026-12-29: paler, once the row was taller). At the 50% they had,
+they were the larger part of the row in a fight spent mostly on adds, and
+drew the eye before the boss's; at 20% their heights were hard to make out
+against the track. They keep the 50% where the boss rows count the time, for
+the row follows one boss and the group was on another: of 36 s read off Count
+Ryelaz in one twins pull, 30 were on Zilyesset, while 20 fights with one boss
+had no such second. So does the row of a fight without a boss, which has no
+boss reading to stand back from. A unit whose armour is not the row's estimate
+(a solo dungeon's trash under its boss's 27,300) is drawn on the row's scale
+and the hover says so.
+
+The row above it, "Crit damage" (issue #427, pen_crit.crit_row), is a sum
+too: the critical damage the group's buffs and debuffs added each second to
+the hits landing in it, drawn by height, a full bar the 75 points from what
+every character has to the cap. It stands with the debuffs, though half of
+it is buffs, because it is measured as they are, over the time the group was
+hitting the boss, and is blank outside it. Its hover names what gave the
+moment's points and how much of each reached the hits, and its click summary
+gives what each source gave over the fight and the share of the damage dealt
+at the players' own caps. A player's own critical damage is not in it.
+
+These two rows are half as high again as the others (Chris, 2026-12-28):
+they matter most, being what the group's critical damage buffs and armour
+debuffs came to, and are to stand out. The height is also what they are read
+by. At ten pixels (100% text) a pixel was 7.5 points of critical damage and
+1,820 of an instance's armour, so Minor Brittle's 10 points moved the bar by
+little more than one; at fifteen a pixel is 5 points and 1,213. The two cost
+the Fight page under the strip ten pixels. Their labels are in the pane's own text colour, where the
+others' are fainter. Height alone did not bring the rows forward: in nine
+trial boss fights the bars filled 33 to 83% (critical damage) and 21 to 45%
+(armour) of their rows on average, often less than an ordinary bar's ten
+pixels.
 
 A row on the boss counts the time the group was hitting a boss alone
 (issue #422, effect_rules; set_timeline's *window*), and draws the rest of
@@ -95,6 +126,7 @@ from anon_names import ANON
 from effect_rules import DOTS_CAP
 from gui.death_render import events_from_href, events_href
 from effect_summary import matrix, summarise
+from pen_crit import CRIT_CAP
 from set_text import sets_behind
 from gui.name_mask import NO_MASK
 from gui.text_size import scale as text_scale, scaled_px
@@ -142,9 +174,17 @@ TRACKED_COLORS_LIGHT = [QColor("#ee4880"), QColor("#1c95a5"), QColor("#669331"),
 # lighter red on a dark one (keyed by whether the pane is dark)
 MISSING_COLORS = {False: QColor("#b71c1c"), True: QColor("#ef5350")}
 # The Armour row's bar: a blue-grey of its own, so the rules keep theirs;
-# its pack reading (issue #66) is the same colour at this opacity
+# its pack reading (issue #66) is the same colour at the first opacity in
+# the time the group was hitting no boss, and at the second while it was on
+# another boss than the row's and where the reading is the whole row
 ARMOUR_COLORS = {False: QColor("#546e7a"), True: QColor("#b0bec5")}
-ARMOUR_PACK_ALPHA = 0.5
+ARMOUR_PACK_ALPHA = 0.3
+ARMOUR_PACK_COUNTED_ALPHA = 0.5
+# How wide the text of the Armour and Crit damage rows' pop-ups runs, in
+# pixels at 100% text size
+SUMMARY_WIDTH = 520
+# The Crit damage row's bar (issue #427), keyed as ARMOUR_COLORS
+CRIT_COLORS = {False: QColor("#d84315"), True: QColor("#ff8f00")}
 
 # A boss row in the time the group was not hitting a boss, which its figures
 # leave out (issue #422): the track and the bars at this opacity
@@ -165,6 +205,9 @@ SPARSE_HATCH_STEP = 8
 # Pixel sizes at 100% text; each grows with a larger text size
 # (gui.text_size.scaled_px), so the labels painted in the rows still fit
 ROW_HEIGHT = 10
+# The Crit damage and Armour rows are half as high again: see the module's
+# docstring
+SUM_ROW_HEIGHT = 15
 ROW_GAP = 2
 AXIS_HEIGHT = 14
 LABEL_WIDTH = 120
@@ -355,7 +398,7 @@ class TimelineStrip(QWidget):
     # ---- data ----
 
     def set_timeline(self, duration_ms, tracked=None, armour=None, names=None,
-                     given=None, window=None, players=None) -> None:
+                     given=None, window=None, players=None, crit=None) -> None:
         """duration_ms: the fight's length (fight_ms); None or 0 to hide.
         tracked: the fight's tracked effects (FightHistoryEntry.tracked), a
         row for each that is shown, in their order; of two with one name the
@@ -374,7 +417,9 @@ class TimelineStrip(QWidget):
         fewer of them than were in the fight, and no more than
         SPARSE_RECEIVER_LIMIT, so that a solo or duo fight's buffs on
         everyone there are solid (issue #499). Without it, one on one or
-        two units is hatched whatever the group's size."""
+        two units is hatched whatever the group's size.
+        crit: the Crit damage row (pen_crit.crit_row), above the Armour
+        row, or None."""
         self._players = set(players) if players else None
         self._names = names or NO_MASK
         self._window = [[int(start), int(end)] for start, end in window or ()]
@@ -442,6 +487,15 @@ class TimelineStrip(QWidget):
                 info.update(fight_pct=fight_pct, each=kind == "each")
         buffs = [r for r in self._rows if self._row_info[r].get("scope") not in DEBUFF_SCOPES]
         debuffs = [r for r in self._rows if self._row_info[r].get("scope") in DEBUFF_SCOPES]
+        # The critical damage the group added, by height against the way from
+        # what every character has to the cap (issue #427)
+        if self._duration > 0 and crit and crit.get("intervals") and crit["name"] not in self._row_info:
+            name = crit["name"]
+            self._tracked[name] = crit
+            self._row_info[name] = {"uptime_pct": 100, "sparse": False, "label": crit["label"],
+                                    "scope": crit["scope"], "stacks_max": crit["stacks_max"],
+                                    "zero_level": True, "crit": crit}
+            debuffs.append(name)
         # The Armour row, last of all: the target's armour less the group's
         # debuffs, by height against the estimate (issue #55)
         if self._duration > 0 and armour and armour.get("intervals") and armour.get("stacks_max"):
@@ -490,8 +544,17 @@ class TimelineStrip(QWidget):
 
     def _rows_height(self) -> int:
         """The rows' height, the divider between buffs and debuffs included."""
-        return (len(self._rows) * (scaled_px(ROW_HEIGHT) + ROW_GAP)
+        return (sum(self._row_height(effect) + ROW_GAP for effect in self._rows)
                 + (DIVIDER_GAP if self._divider is not None else 0))
+
+    def _is_sum_row(self, effect: str) -> bool:
+        """Whether a row is the Crit damage or the Armour row, and not a rule
+        in Settings of the same name."""
+        info = self._row_info[effect]
+        return bool(info.get("crit") or info.get("armour"))
+
+    def _row_height(self, effect: str) -> int:
+        return scaled_px(SUM_ROW_HEIGHT if self._is_sum_row(effect) else ROW_HEIGHT)
 
     def sizeHint(self):
         from PySide6.QtCore import QSize
@@ -501,17 +564,21 @@ class TimelineStrip(QWidget):
         from PySide6.QtCore import QSize
         return QSize(200, self._strip_height())
 
-    def _track_rect(self) -> QRectF:
+    def _track_span(self) -> tuple:
+        """The track's left edge and its width. Apart from _track_rect, whose
+        height adds the rows up: every bar is placed by this at each paint."""
         left = scaled_px(LABEL_WIDTH) + scaled_px(SCOPE_WIDTH)
-        return QRectF(left, MARGIN,
-                      max(1, self.width() - left - MARGIN),
-                      self._rows_height())
+        return left, max(1, self.width() - left - MARGIN)
+
+    def _track_rect(self) -> QRectF:
+        left, width = self._track_span()
+        return QRectF(left, MARGIN, width, self._rows_height())
 
     def _row_rect(self, row: int) -> QRectF:
-        track = self._track_rect()
+        left, width = self._track_span()
         below = DIVIDER_GAP if self._divider is not None and row >= self._divider else 0
-        return QRectF(track.left(), MARGIN + row * (scaled_px(ROW_HEIGHT) + ROW_GAP) + below,
-                      track.width(), scaled_px(ROW_HEIGHT))
+        above = sum(self._row_height(effect) + ROW_GAP for effect in self._rows[:row])
+        return QRectF(left, MARGIN + above + below, width, self._row_height(self._rows[row]))
 
     def _divider_y(self):
         """The y of the line between the buff and the debuff rows, or None."""
@@ -521,15 +588,15 @@ class TimelineStrip(QWidget):
         return (above + self._row_rect(self._divider).top()) / 2
 
     def _x_for_ms(self, ms: int) -> float:
-        track = self._track_rect()
+        left, width = self._track_span()
         duration = self._duration
-        return track.left() + track.width() * min(max(ms, 0), duration) / duration
+        return left + width * min(max(ms, 0), duration) / duration
 
     def _ms_for_x(self, x: float):
-        track = self._track_rect()
-        if track.width() <= 0 or not self._duration:
+        left, width = self._track_span()
+        if not self._duration:
             return None
-        frac = (x - track.left()) / track.width()
+        frac = (x - left) / width
         if frac < 0 or frac > 1:
             return None
         return int(frac * self._duration)
@@ -567,7 +634,7 @@ class TimelineStrip(QWidget):
                 painter.setPen(missing_color)
                 painter.setFont(missing_font)
             else:
-                painter.setPen(dim)
+                painter.setPen(text_color if self._is_sum_row(effect) else dim)
                 painter.setFont(label_font)
             painter.drawText(QRectF(MARGIN, rect.top() - 1,
                                     scaled_px(LABEL_WIDTH) - 2 * MARGIN, rect.height() + 2),
@@ -581,10 +648,7 @@ class TimelineStrip(QWidget):
                              Qt.AlignLeft | Qt.AlignVCenter, info.get("scope", ""))
             # The time that does not count for a boss row is drawn faded
             if "fight_pct" in info:
-                counted = QRegion()
-                for start_ms, end_ms in self._window:
-                    x0, x1 = round(self._x_for_ms(start_ms)), round(self._x_for_ms(end_ms))
-                    counted += QRegion(x0, 0, max(1, x1 - x0), self.height())
+                counted = self._counted_region()
                 painter.save()
                 painter.setClipRegion(counted)
                 self._paint_bars(painter, rect, effect, info, track_bg)
@@ -628,6 +692,14 @@ class TimelineStrip(QWidget):
 
         painter.end()
 
+    def _counted_region(self) -> QRegion:
+        """The part of the strip in the time the group was hitting a boss."""
+        counted = QRegion()
+        for start_ms, end_ms in self._window:
+            x0, x1 = round(self._x_for_ms(start_ms)), round(self._x_for_ms(end_ms))
+            counted += QRegion(x0, 0, max(1, x1 - x0), self.height())
+        return counted
+
     def _paint_bars(self, painter, rect: QRectF, effect: str, info: dict, track_bg: QColor) -> None:
         """A row's track and, over it, the bars of its intervals: the union
         of the spans, cross-hatched, when the buff reached <=2 receivers and
@@ -643,10 +715,33 @@ class TimelineStrip(QWidget):
                                   QRectF(x0, rect.top(), max(1.0, x1 - x0), rect.height()),
                                   color, track_left)
             return
-        # The Armour row's pack reading is paler than its boss reading
-        pack_color = self.armour_pack_color() if info.get("armour") else color
-        for bar, pack in self._bars(rect, effect, info):
-            painter.fillRect(bar, pack_color if pack else color)
+        bars = list(self._bars(rect, effect, info))
+        pack_bars = [bar for bar, pack in bars if pack]
+        if pack_bars:
+            self._paint_pack(painter, pack_bars, bool(info["armour"].get("pack_only")))
+        for bar, pack in bars:
+            if not pack:
+                painter.fillRect(bar, color)
+
+    def _paint_pack(self, painter, bars: list, pack_only: bool) -> None:
+        """The Armour row's pack reading, paler than its boss reading, and
+        palest where the group was hitting no boss (the module's docstring).
+        The bars are filled in one go, as _paint_faded does: in a fight with
+        more seconds than the track has pixels they overlap, and two at 30%
+        would be as dark as one at 50%."""
+        path = QPainterPath()
+        path.setFillRule(Qt.WindingFill)
+        for bar in bars:
+            path.addRect(bar)
+        whole = QRegion(self.rect())
+        counted = whole if pack_only else self._counted_region()
+        painter.save()
+        for region, counts in ((counted, True), (whole - counted, False)):
+            if region.isEmpty():
+                continue
+            painter.setClipRegion(region)
+            painter.fillPath(path, self.armour_pack_color(counts))
+        painter.restore()
 
     def _paint_faded(self, painter, rect: QRectF, effect: str, info: dict, track_bg: QColor) -> None:
         """A boss row as the time that does not count shows it: the track
@@ -700,6 +795,8 @@ class TimelineStrip(QWidget):
         dark = self._dark()
         if info.get("armour"):
             return self.armour_color()
+        if info.get("crit"):
+            return CRIT_COLORS[dark]
         own = (EFFECT_COLORS if dark else EFFECT_COLORS_LIGHT).get(effect)
         colors = TRACKED_COLORS if dark else TRACKED_COLORS_LIGHT
         return own or colors[info.get("color_place", 0) % len(colors)]
@@ -709,12 +806,13 @@ class TimelineStrip(QWidget):
         dark = self.palette().color(self.backgroundRole()).lightness() < 128
         return ARMOUR_COLORS[dark]
 
-    def armour_pack_color(self) -> QColor:
-        """The pack reading's bar (issue #66): the row's colour at
-        ARMOUR_PACK_ALPHA, paler on either pane so the two readings are
-        told apart."""
+    def armour_pack_color(self, counts: bool) -> QColor:
+        """The pack reading's bar (issue #66): the row's colour, paler on
+        either pane so the two readings are told apart, at
+        ARMOUR_PACK_COUNTED_ALPHA in time that *counts* and at
+        ARMOUR_PACK_ALPHA in the rest."""
         color = QColor(self.armour_color())
-        color.setAlphaF(ARMOUR_PACK_ALPHA)
+        color.setAlphaF(ARMOUR_PACK_COUNTED_ALPHA if counts else ARMOUR_PACK_ALPHA)
         return color
 
     def _label_font(self) -> QFont:
@@ -765,6 +863,8 @@ class TimelineStrip(QWidget):
         info = self._row_info.get(effect, {})
         if info.get("armour"):
             return self._armour_summary(effect, info)
+        if info.get("crit"):
+            return self._crit_summary(effect, info["crit"])
         intervals = self._intervals(effect)
         duration = self._duration
         stacks = bool(info.get("stacks_max"))
@@ -915,6 +1015,48 @@ class TimelineStrip(QWidget):
         parts.append(f"<i>{escape(str(armour.get('explain') or ''), quote=False)}</i>")
         return "<br>".join(parts)
 
+    def _crit_summary(self, effect: str, crit: dict) -> str:
+        """The Crit damage row's pop-up (issue #427): the points the group
+        added over the time the row covers, by time and by damage, what each
+        source gave of them, and how much of the damage was dealt at the
+        cap already, each player held against their own."""
+        hitting = "the boss" if crit["scope"] == "boss" else "anything"
+        parts = [f"<b>{escape(crit['label'])}</b> ({escape(crit['scope'])})",
+                 (f"Over the {_fmt_tick(crit['drawn_ms'])} the group was hitting {hitting}: "
+                  f"+{crit['average']}% on average, +{crit['highest']}% at the highest")]
+        if crit["weighted"] is not None:
+            parts.append(f"Weighed by the damage dealt, as the Pen and crit tab does: +{crit['weighted']}%"
+                         + (", from" if crit["sources"] else ""))
+        rows = "".join(
+            f"<tr><td>{escape(source['name'])}</td><td align=right>&nbsp;+{source['average']}</td>"
+            f"<td align=right>&nbsp;of {source['full']}</td><td align=right>&nbsp;{source['damage_pct']}%</td></tr>"
+            for source in crit["sources"])
+        table = ("<table cellspacing=0 cellpadding=1><tr><th></th><th align=right>&nbsp;gave</th>"
+                 f"<th></th><th align=right>&nbsp;of the damage had it</th></tr>{rows}</table>" if rows else "")
+        end = []
+        if crit["at_cap_pct"] is not None:
+            raised = crit["raised_cap"]
+            caps = f"{CRIT_CAP}%"
+            if raised:
+                caps += (f"; {raised['cap']}% for the {raised['players']} player"
+                         f"{'s' if raised['players'] != 1 else ''} with Above and Beyond, who dealt "
+                         f"{raised['damage_pct']}% of it")
+            end.append(f"{crit['at_cap_pct']}% of the damage was dealt at the player's own critical damage "
+                       f"cap, where more adds nothing ({caps})")
+        end.append(f"<i>{escape(crit['explain'], quote=False)}</i>")
+        return "<br>".join(parts) + (table or "<br>") + "<br>".join(end)
+
+    def _crit_hover(self, effect: str, crit: dict, ms: int, hits: list) -> str:
+        """The Crit damage row's hover at *ms*: the points of that moment and
+        what gave them, or why the row is blank there."""
+        head = f"<b>{escape(effect)}</b> ({escape(crit['scope'])}) @ {_fmt_tick(ms)} &nbsp;·&nbsp; "
+        if not hits:
+            return head + ("the group was not hitting the boss" if crit["scope"] == "boss"
+                           else "the group hit nothing for this stretch")
+        if not hits[-1]["parts"]:
+            return head + "nothing from the group"
+        return head + f"+{hits[-1]['stacks']}% critical damage<br>{escape(hits[-1]['parts'], quote=False)}"
+
     def set_moment_links(self, on: bool) -> None:
         """Whether a pop-up opened on a moment of a row ends in a link to
         that moment's events (the Events tab, issue #214): on for a fight
@@ -931,7 +1073,8 @@ class TimelineStrip(QWidget):
         if at_ms is not None and self._moment_links:
             html += (f"<p style='margin:6px 0 0 0'><a href='{events_href(at_ms)}'>"
                      f"{MOMENT_LINK} {_fmt_tick(at_ms)}</a></p>")
-        popup = SummaryPopup(html, self)
+        info = self._row_info.get(effect, {})
+        popup = SummaryPopup(html, self, wrap=bool(info.get("armour") or info.get("crit")))
         popup.label.linkActivated.connect(self._on_popup_link)
         popup.adjustSize()
         popup.move(global_pos)
@@ -992,16 +1135,22 @@ class TimelineStrip(QWidget):
             if labelled:
                 label, scope = labelled
                 text = f"<b>{label}</b> ({scope})" if scope else f"<b>{label}</b>"
-                # The Armour row's label says where its estimate comes from
-                armour = self._row_info.get(self._row_at(pos) or "", {}).get("armour")
-                if armour and armour.get("explain"):
-                    text += f"<br>{escape(str(armour['explain']), quote=False)}"
+                # The Armour row's label says where its estimate comes from,
+                # and the Crit damage row's what is counted in it
+                info = self._row_info.get(self._row_at(pos) or "", {})
+                figure = info.get("armour") or info.get("crit")
+                if figure and figure.get("explain"):
+                    text += f"<br>{escape(str(figure['explain']), quote=False)}"
                 QToolTip.showText(ev.globalPos(), text + CLICK_HINT, self)
                 return True
             found = self._intervals_at(pos)
             if found:
                 effect, ms, hits = found
                 info = self._row_info.get(effect, {})
+                if info.get("crit"):
+                    QToolTip.showText(ev.globalPos(), self._crit_hover(effect, info["crit"], ms, hits)
+                                      + CLICK_HINT, self)
+                    return True
                 if hits and info.get("armour"):
                     # The armour left at that moment and the debuffs behind it
                     estimate = int(info["armour"].get("estimate") or info.get("stacks_max") or 0)
@@ -1076,7 +1225,9 @@ class SummaryPopup(QFrame):
     elsewhere or Esc and deletes itself when closed. It keeps no reference
     to the strip; Qt owns it through its parent."""
 
-    def __init__(self, html: str, parent=None):
+    def __init__(self, html: str, parent=None, wrap: bool = False):
+        """*wrap*: the text in lines of SUMMARY_WIDTH, for the Armour and
+        Crit damage rows' explanations; a rule's tables keep their width."""
         super().__init__(parent, Qt.Popup)
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.setFrameShape(QFrame.StyledPanel)
@@ -1088,6 +1239,9 @@ class SummaryPopup(QFrame):
         # followed by mouse or by Tab and Enter
         self.label.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.LinksAccessibleByMouse
                                            | Qt.LinksAccessibleByKeyboard)
+        if wrap:
+            self.label.setWordWrap(True)
+            self.label.setFixedWidth(scaled_px(SUMMARY_WIDTH))
         layout.addWidget(self.label)
 
     def keyPressEvent(self, ev):

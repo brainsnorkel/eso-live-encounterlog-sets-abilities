@@ -8,6 +8,7 @@ walls go all round the group."""
 
 import math
 import os
+import re
 import unittest
 from itertools import pairwise
 from unittest import mock
@@ -135,6 +136,51 @@ class TestRounding(unittest.TestCase):
             self.assertEqual((end.x(), end.y()), (start.x, start.y))
 
 
+_FAR = bytes(level > 3 for level in range(256))
+
+
+def _apart(one, two):
+    """Where two pictures of one size differ by more than three levels of a
+    colour: a row of bytes for each of theirs, 1 at such a pixel. Qt takes
+    the one from the other and a table marks the levels: asked a pixel at a
+    time in Python, a million a picture, this and _within were most of the
+    file's time (issue #519)."""
+    from PySide6.QtGui import QImage, QPainter
+    both = one.convertToFormat(QImage.Format_RGB32)
+    painter = QPainter(both)
+    painter.setCompositionMode(QPainter.CompositionMode_Difference)
+    painter.drawImage(0, 0, two.convertToFormat(QImage.Format_RGB32))
+    painter.end()
+    levels = bytes(both.constBits()).translate(_FAR)   # blue, green, red and a spare, no gap after a row
+    far = 0
+    for colour in range(3):
+        far |= int.from_bytes(levels[colour::4], "little")
+    pixels = far.to_bytes(len(levels) // 4, "little")
+    width = both.width()
+    return [pixels[at:at + width] for at in range(0, len(pixels), width)]
+
+
+def _marked(rows):
+    """The pixels marked in *rows* (_apart), as (x, y)."""
+    return {(at.start(), y) for y, row in enumerate(rows) for at in re.finditer(b"\1", row)}
+
+
+def _within(rows, reach):
+    """The pixels *reach* or less from one marked in *rows* (_apart), marked
+    in the same way. A row is moved and laid over another as one number."""
+    lines = [int.from_bytes(row, "little") for row in rows]
+    out = [0] * len(rows)
+    for dy in range(-reach, reach + 1):
+        side = math.isqrt(reach * reach - dy * dy)
+        for y in range(max(0, -dy), min(len(rows), len(rows) - dy)):
+            line = lines[y + dy]
+            if line:
+                for dx in range(-side, side + 1):
+                    out[y] |= line << 8 * dx if dx >= 0 else line >> -8 * dx
+    # What was moved out over a row's end is cut off
+    return [(line & (1 << 8 * len(row)) - 1).to_bytes(len(row), "little") for line, row in zip(out, rows)]
+
+
 class WallsTestCase(SmallMapTestCase):
 
     def setUp(self):
@@ -154,17 +200,52 @@ class WallsTestCase(SmallMapTestCase):
         each = image.bytesPerLine() // 4
         return [bits[y * each:y * each + width].tolist() for y in range(image.height())]
 
-    def _wall_pixels(self, canvas):
+    def _wall_rows(self, canvas):
         """Where the canvas differs with its walls and without them: by
         more than the level or two of a gap's soft edge on the grid."""
         walls = canvas.walls()
-        with_them = self._rows(canvas.grab().toImage())
+        with_them = canvas.grab().toImage()
         canvas.set_walls(None)
-        without = self._rows(canvas.grab().toImage())
+        without = canvas.grab().toImage()
         canvas.set_walls(walls)
-        return {(x, y) for y, (one, two) in enumerate(zip(with_them, without)) if one != two
-                for x, (a, b) in enumerate(zip(one, two))
-                if a != b and any(abs((a >> k & 255) - (b >> k & 255)) > 3 for k in (0, 8, 16))}
+        return _apart(with_them, without)
+
+    def _wall_pixels(self, canvas):
+        return _marked(self._wall_rows(canvas))
+
+
+class TestWithin(unittest.TestCase):
+
+    def test_it_is_the_distance_between_pixels(self):
+        """The same pixels as asking each one for its distance."""
+        walls = {(0, 0), (7, 3), (8, 3), (23, 6), (19, 11), (3, 11)}
+        rows = [bytes((x, y) in walls for x in range(24)) for y in range(12)]
+        for reach in (0, 1, 2, 4):
+            self.assertEqual(_marked(_within(rows, reach)),
+                             {(x, y) for y in range(12) for x in range(24)
+                              if any(math.hypot(x - a, y - b) <= reach for a, b in walls)})
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 not installed")
+class TestApart(unittest.TestCase):
+
+    def test_it_is_more_than_three_levels_of_any_one_colour(self):
+        """The same pixels as asking each one for its levels."""
+        from PySide6.QtGui import QColor, QImage
+        one, two = QImage(9, 7, QImage.Format_RGB32), QImage(9, 7, QImage.Format_RGB32)
+        colours = {}
+        for x in range(9):
+            for y in range(7):
+                # Each colour's step in turn, from none to eight levels, up and down
+                a = (100, 0, 250)
+                b = tuple(level + (x if level < 200 else -x) * (y % 3 == k) for k, level in enumerate(a))
+                colours[x, y] = (a, b) if y % 2 else (b, a)
+                one.setPixelColor(x, y, QColor(*colours[x, y][0]))
+                two.setPixelColor(x, y, QColor(*colours[x, y][1]))
+        want = {at for at, (a, b) in colours.items() if any(abs(p - q) > 3 for p, q in zip(a, b))}
+        self.assertEqual(len(want), 5 * 7)
+        self.assertEqual(_marked(_apart(one, two)), want)
+        self.assertEqual(_marked(_apart(one, one)), set())
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
@@ -311,7 +392,7 @@ class TestOnTheCanvas(WallsTestCase):
                 canvas.zoom_by(zoom)
                 canvas.pan_by(pan, 0)
                 canvas.set_walls(Walls(lattice(9 / canvas.transform()[0], canvas.visible_box())))
-                walls = self._wall_pixels(canvas)
+                walls = self._wall_rows(canvas)
                 singles, piles = canvas.layout()
                 marks = QImage(canvas.size(), QImage.Format_ARGB32_Premultiplied)
                 marks.fill(0)
@@ -329,17 +410,21 @@ class TestOnTheCanvas(WallsTestCase):
                                        number_font(canvas.font()))
                 painter.end()
                 gap = 2 * pct // 100            # GAP_PX is 3: one for the line's soft edge
-                near = [(dx, dy) for dx in range(-gap, gap + 1) for dy in range(-gap, gap + 1)
-                        if math.hypot(dx, dy) <= gap]
-                close = {(x, y) for y, row in enumerate(self._alpha(marks))
-                         for x, alpha in enumerate(row) if alpha > 40
-                         and any((x + dx, y + dy) in walls for dx, dy in near)}
+                alphas = self._alpha(marks)
+                self.assertEqual([len(row) for row in alphas], [len(row) for row in walls])
+                close = {(x, y) for y, (row, near) in enumerate(zip(alphas, _within(walls, gap)))
+                         if max(row) > 40 and any(near)
+                         for x, (alpha, by) in enumerate(zip(row, near)) if alpha > 40 and by}
                 self.assertEqual(close, set(), (pct, zoom, pan, look, t, unit))
                 # And none is kept far off: a wall is seen close to each mark
                 for item in singles:
                     reach = canvas.radius() * 1.8 + 18 * pct / 100
                     x, y = item.point.x(), item.point.y()
-                    self.assertTrue(any(math.hypot(px - x, py - y) < reach for px, py in walls),
+                    left, over = max(0, math.floor(x - reach)), math.ceil(x + reach) + 1
+                    self.assertTrue(any(math.hypot(px - x, py - y) < reach
+                                        for py in range(max(0, math.floor(y - reach)),
+                                                        min(len(walls), math.ceil(y + reach) + 1))
+                                        for px, wall in enumerate(walls[py][left:over], left) if wall),
                                     (pct, zoom, item.unit.key))
                 window.close()
         self.assertIn("pile", seen)
@@ -369,9 +454,9 @@ class TestOnTheCanvas(WallsTestCase):
         self.assertLess(off, BADGE_DOT_PX + 8)
 
     def _alpha(self, image):
-        width, bits = image.width(), memoryview(image.constBits()).cast("I")
-        each = image.bytesPerLine() // 4
-        return [[v >> 24 for v in bits[y * each:y * each + width]] for y in range(image.height())]
+        """The alpha of the image's pixels, a row of bytes each."""
+        bits, each = bytes(image.constBits()), image.bytesPerLine()
+        return [bits[y * each + 3:y * each + image.width() * 4:4] for y in range(image.height())]
 
     def test_the_grid_goes_on_under_a_mark(self):
         """Only the walls keep off: with walls that pass no mark, the

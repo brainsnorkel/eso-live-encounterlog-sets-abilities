@@ -29,7 +29,11 @@ class _HeldServer(http.server.ThreadingHTTPServer):
     beyond the gates given is not held."""
 
     def __init__(self):
-        super().__init__(('127.0.0.1', 0), _HeldReply)
+        # As it is made a server looks up this machine's full name, which it
+        # has no use for here. The first look-up of a run took 35 s on
+        # GitHub's macOS runners (issue #519)
+        with patch('socket.getfqdn', return_value='localhost'):
+            super().__init__(('127.0.0.1', 0), _HeldReply)
         self.gates = []
         self.last_quarter = threading.Event()
         self.last_quarter.set()
@@ -68,7 +72,9 @@ class TestUpdateInProgress(GuiTestCase):
         self.gate = threading.Event()
         self.server = _HeldServer()
         self.server.gates.append(self.gate)
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        # Looked at every 10 ms for the shutdown, which waits for the next look:
+        # the half second of the default was most of each test (issue #519)
+        threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         self.info = UpdateInfo(

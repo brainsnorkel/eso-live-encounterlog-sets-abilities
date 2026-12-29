@@ -525,6 +525,9 @@ class TestBossCopies(SmallMapTestCase):
         shown = set()
         for height in range(320, 720, 12):
             window = self._window(t=SECOND_AT - 300, size=(1120, height))
+            # Its place is asked here, not what it draws: 70 frames of the
+            # map at 34 heights were most of the test (issue #519)
+            window.canvas.setUpdatesEnabled(False)
             small, places, lines = window.small_map, set(), set()
 
             def look(window=window, small=small, places=places, lines=lines):

@@ -81,6 +81,23 @@ SHIELDED = "DAMAGE_SHIELDED"
 # Cyrodiil combat can name more than 65,535 units
 _RECORD = struct.Struct("<iBIIIIIiiiB")
 
+_INT32_MIN, _INT32_MAX, _UINT32_MAX = -(1 << 31), (1 << 31) - 1, (1 << 32) - 1
+
+
+def int32(value) -> int:
+    """*value* held to what a record's signed field takes. The game writes
+    nothing near the ends; a damaged line can, and it is met only as the
+    fight is packed, where raising would cost the whole fight (issue
+    #490)."""
+    return max(_INT32_MIN, min(_INT32_MAX, int(value)))
+
+
+def packed_id(ability_id: str) -> int:
+    """An ability id as a record holds it, 0 for one that is no id."""
+    number = int(ability_id) if ability_id.isdecimal() else 0
+    return number if number <= _UINT32_MAX else 0
+
+
 Event = namedtuple("Event", "t kind who who_key ability_id other other_key "
                             "value value2 value3 flags")
 
@@ -256,7 +273,10 @@ class EventRecorder:
         for shield_t, amount in self._shields.pop((target_key, fields[7], fields[5]), ()):
             if t - shield_t <= SHIELD_PAIR_MS:
                 absorbed += amount
-        health = _health(fields[18] if fields[17] != "*" else fields[8])
+        health_at = 18 if fields[17] != "*" else 8
+        if len(fields) <= health_at:
+            return  # a line cut short (issue #490)
+        health = _health(fields[health_at])
         if health is None:
             return
         size = hit + overflow + absorbed
@@ -311,9 +331,9 @@ class EventRecorder:
             ability_id = str(ability_id or "")
             if ability_id and ability_id not in abilities:
                 abilities[ability_id] = (ability_id, *ability(ability_id))
-            packed += _RECORD.pack(t - start, kind, ids[0], ids[1],
-                                   int(ability_id) if ability_id.isdigit() else 0,
-                                   ids[2], ids[3], int(value), int(value2), int(value3), flags)
+            packed += _RECORD.pack(int32(t - start), kind, ids[0], ids[1], packed_id(ability_id),
+                                   ids[2], ids[3], int32(value), int32(value2), int32(value3),
+                                   flags)
         return FightEvents(bytes(packed), tuple(strings), tuple(abilities.values()))
 
     def prune_before(self, timestamp: int) -> None:
