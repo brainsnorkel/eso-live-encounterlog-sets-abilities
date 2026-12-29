@@ -110,7 +110,7 @@ python -m pytest
   - Nothing else is checked. A test that itself hands a real log to the splitter or to the split clean-up, say, would still read it.
 - Every test begins with no modifier key held (`modifiers_let_go` in `tests/conftest.py`, issue #330). Qt keeps the modifiers named by the last key or mouse event for the whole app, so after `QTest.keyClick(widget, key, Qt.ShiftModifier)` Shift stays held, and the app reads that record (the positions window's step buttons do). The conftest lets go of what a test before, or a class's or module's set-up, left held. A test that needs a modifier held sends its own event.
 - With `pip install pytest` alone, the tests of the scripts that read the LibSets workbook are skipped: they need `openpyxl`, from `requirements-build.txt`, which CI installs with `requirements.txt`.
-- The tests of the map tracer itself (`tests/unit/test_extract_map_outlines.py`) are skipped without numpy and OpenCV, so CI skips them. After a change to `scripts/map_tracer/`, run that file where `requirements-maps.txt` is installed.
+- The tests of the map tracer itself (`tests/unit/test_extract_map_outlines.py`) are skipped without numpy and OpenCV, so CI skips them. After a change to `scripts/map_tracer/`, run that file where `requirements-maps.txt` is installed. So are most of those of the boss rooms (`tests/unit/test_extract_boss_rooms.py`): run that file there after a change to `scripts/boss_rooms/`.
 - `tests/integration/test_engine_golden.py` replays `tests/fixtures/golden_fight.log` and compares the fights and split files with `golden_fight_expected.json`. After a change that is meant to alter results, regenerate the expected file with `UPDATE_GOLDENS=1 python -m pytest tests/integration/test_engine_golden.py` and review its diff.
 - CI runs the suite, about 5,200 tests, on Python 3.14 on Windows, Linux and macOS, in one process.
 - The suite has a budget of 120 s in one process on the maintainer's machine (`SUITE_BUDGET_S` in `tests/conftest.py`, issue #519). A run of all of it ends with a line that says what it took, and names the ten slowest files when it is over. That line never fails the run, since a slower or a busy machine takes longer. Two things that have cost the most: a fixed `QTest.qWait` where the test could wait for the timer it means, and copying or hashing the 2,400 pictures of `data/` for a test that needs only the tables.
@@ -328,6 +328,16 @@ python scripts\extract_instance_art.py --sheet build\instance-art.png
 :: makes them all again after a change to scripts\map_tracer\shade.py
 pip install -r requirements-maps.txt
 python scripts\extract_map_outlines.py
+
+:: The trial bosses' rooms from the game's 3D models, for the ground of a
+:: replayed fight (same needs as the maps; UESP's extractor also brings the two
+:: libraries that read the models). First where players stood, from your split
+:: logs, then the pictures: one to two minutes a room and up to 3 GB of memory,
+:: so an hour or more for all of them. Name rooms to draw only those. A new
+:: trial's rooms each get a line in scripts\boss_rooms\rooms.py. The report says
+:: how many of the players' places lie on each room's floor; look at the pictures
+python scripts\extract_boss_rooms.py --places D:\esologs\splits
+python scripts\extract_boss_rooms.py
 
 :: Where the game's zones, maps and rooms lie in its world, which puts the raid
 :: addons' markers on the positions window's map (needs UESP's EsoExtractData;
