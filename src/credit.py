@@ -638,7 +638,8 @@ def fight_fields(tracker: EffectTracker, rows: list[dict], bosses: Collection[st
 
     The fight's: 'on' ('boss', or '' when no boss was hit, and then nobody
     has figures), 'damage' (the players' on the bosses) and 'ms' (the time
-    the group was hitting one, which the reader divides by). A player's:
+    the group was hitting one, which the reader divides by; 0 when every hit
+    on it fell outside the fight's own time, 1 fight of 2,820). A player's:
     'own' (their hits without the others' buffs), 'credit', 'sources', the
     largest credit first, each {'name', 'kind' (credit_table.KINDS, '' for a
     source the log does not tell), 'ability_id', 'effects' (their names, the
