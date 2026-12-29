@@ -3027,16 +3027,16 @@ class TestHeadings(IsoTestCase):
         return self._mark(canvas, painted(canvas, paint))
 
     def _as_drawn(self, canvas, mark, heading):
-        """The same mark by the drawing function itself, seen from above,
-        facing *heading*."""
+        """The same mark by the drawing functions themselves, seen from
+        above, facing *heading*."""
         from gui import positions_canvas as pc
         point, r, colours = canvas.placed()[0].point, canvas.radius(), canvas.colours()
         x, y = point.x(), point.y()
 
         def paint(painter):
             if mark == pc.MARK_PLAYER:
-                pc.draw_player(painter, colours, x, y, r, "D", 7, pc.ALIVE, 1.0, 0.0, heading,
-                               pc.number_font(canvas.font()))
+                pc.draw_rings(painter, colours, x, y, r, pc.ALIVE, 1.0, 0.0, heading)
+                pc.draw_body(painter, colours, x, y, r, "D", 7, pc.ALIVE, pc.number_font(canvas.font()))
             elif mark == pc.MARK_BOSS:
                 pc.draw_boss(painter, colours, x, y, r, pc.ALIVE, 1.0, heading)
             else:

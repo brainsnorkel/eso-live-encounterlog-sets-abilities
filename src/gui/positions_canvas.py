@@ -220,7 +220,9 @@ arc at 100% text. The nose shows facing in text ink at 75%
 (the survey: players face their travel in under half their moving steps).
 It ends where the arc does, and on the arc, as it is for 45% of the players on
 their own who have a shield, it was a patch of 2.3:1 on the blue (dark 1.5:1);
-so there it has a clear rim (NOSE_RIM_PX).
+so there it has a clear rim (NOSE_RIM_PX), and stands out a fifth more for it
+(609 of them in four fights, the median of their strongest pixels' CIELAB
+difference: 46 against 39, dark 36 against 29).
 
 What is round the players on their own is painted first, for all of them, and
 their bodies after that, each with a clear pixel round it (paintEvent). Painted
@@ -1186,20 +1188,13 @@ def select_ring(r: float) -> float:
     return radius + width / 2 + 1 + SELECT_WIDTH_PX / 2
 
 
-def draw_player(painter: QPainter, colours: dict, cx: float, cy: float, r: float, role: str,
-                number, look: str, health: float | None, shield: float, heading: float | None,
-                font: QFont, selected: bool = False, turn=None) -> None:
-    """A numbered player marker (see the module): its rings and its body."""
-    draw_rings(painter, colours, cx, cy, r, look, health, shield, heading, selected, turn)
-    draw_body(painter, colours, cx, cy, r, role, number, look, font)
-
-
 def draw_rings(painter: QPainter, colours: dict, cx: float, cy: float, r: float, look: str,
                health: float | None, shield: float, heading: float | None, selected: bool = False,
                turn=None) -> None:
-    """What is round a player's body: the health ring and the shield arc,
-    the nose, and the selection ring. *health* and *shield* are shares of
-    the maximum health (None: not known); *turn*: draw_nose's."""
+    """What is round a player's body (draw_body) on a mark of its own: the
+    health ring and the shield arc, the nose, and the selection ring.
+    *health* and *shield* are shares of the maximum health (None: not
+    known); *turn*: draw_nose's."""
     if look in (ALIVE, STALE):
         nose = (r + scaled_px(NOSE_GAP_PX), heading, scaled_px(NOSE_LENGTH_PX), scaled_px(NOSE_HALF_PX))
         if health is not None and shield > 0:
@@ -1265,7 +1260,7 @@ def draw_member(painter: QPainter, colours: dict, cx: float, cy: float, r: float
     """A player in a badge (see the module), their role's icon about (*cx*,
     *cy*): the icon, the number under it, the bar of their health and the
     line of their damage shield. A role with no icon is a circle, as its mark
-    is. *health* and *shield*: draw_player's; *crossed*: another badge's line
+    is. *health* and *shield*: draw_rings's; *crossed*: another badge's line
     runs through this one, and the icon and the number stand clear of it."""
     ink, muted, base = colours["ink"], colours["muted"], colours["base"]
     dead = look == DEAD

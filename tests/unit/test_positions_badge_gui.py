@@ -136,7 +136,8 @@ def digits_outside() -> list:
             body = role_path(cx, cy, r, role)
             for number in (*range(1, 13), 20, 24):
                 image, _colours, _middle, _r = case._drawn(role, number, health=None)
-                digits = [(x, y) for x in range(cx - 24, cx + 24) for y in range(cy - 24, cy + 24)
+                rows = [y for y in range(cy - 24, cy + 24) if image.copy(0, y, 120, 1) != bare.copy(0, y, 120, 1)]
+                digits = [(x, y) for y in rows for x in range(cx - 24, cx + 24)
                           if abs(image.pixelColor(x, y).lightness() - bare.pixelColor(x, y).lightness()) > 60]
                 seen += len(digits)
                 off = sum(not body.contains(QPointF(x + 0.5, y + 0.5)) for x, y in digits)
@@ -166,13 +167,14 @@ class TestInTheAppsFont(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen", QT_QPA_FONTDIR="C:/Windows/Fonts")
-        cls.seen = {}
-        for points in (9, 11):
-            done = subprocess.run([sys.executable, "-X", "utf8", "-c", _FONT_SCRIPT, str(ROOT), str(points)],
-                                  env=env, capture_output=True, text=True, timeout=180, check=False)
-            if done.returncode != 0:
-                raise AssertionError(done.stderr[-2000:])
-            cls.seen[points] = json.loads(done.stdout.strip().splitlines()[-1])
+        runs = {points: subprocess.Popen(
+            [sys.executable, "-X", "utf8", "-c", _FONT_SCRIPT, str(ROOT), str(points)], env=env,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for points in (9, 11)}   # side by side
+        said = {points: run.communicate(timeout=180) for points, run in runs.items()}
+        for points, run in runs.items():
+            if run.returncode != 0:
+                raise AssertionError(said[points][1][-2000:])
+        cls.seen = {points: json.loads(out.strip().splitlines()[-1]) for points, (out, _err) in said.items()}
 
     def test_icon_number_and_bar_never_touch_and_the_number_stands_midway(self):
         """At each text size every member is an icon, a number and a bar with
@@ -423,8 +425,9 @@ class TestAMark(BadgeTestCase):
         image.fill(QColor(under) if under else colours["base"])
         painter = QPainter(image)
         painter.setRenderHint(QPainter.Antialiasing)
-        pc.draw_player(painter, colours, 60.0, 60.0, r, role, number, look or pc.ALIVE, health, shield, heading,
-                       pc.number_font(QApplication.font()), selected)
+        pc.draw_rings(painter, colours, 60.0, 60.0, r, look or pc.ALIVE, health, shield, heading, selected)
+        pc.draw_body(painter, colours, 60.0, 60.0, r, role, number, look or pc.ALIVE,
+                     pc.number_font(QApplication.font()))
         painter.end()
         return image, colours, (60, 60), r
 
@@ -503,6 +506,7 @@ class TestAMark(BadgeTestCase):
         no rim."""
         from PySide6.QtGui import QColor
 
+        from gui import positions_canvas as pc
         from gui import text_size
         up, left = 0.0, math.pi / 2     # what it faces: 12 and 9 o'clock
         for percent, row, beside in ((100, 16, (-2, 1)), (200, 31, (-4, 3))):
@@ -514,8 +518,13 @@ class TestAMark(BadgeTestCase):
                 ink, page = colours["ink"], colours["base"]
                 point = QColor(*(round(0.75 * a + 0.25 * b) for a, b in zip(ink.getRgb()[:3], page.getRgb()[:3])))
                 self.assertTrue(alike(image.pixelColor(cx, cy - row + percent // 100), point, 40), (percent, dark))
-                # Inside the arc the mark is the one of a player with no shield
+                # Inside the arc the mark is the one of a player with no shield,
+                # whose ring of health the point hides no wider than it is
                 plain = self._drawn("D", 3, dark=dark, heading=up)[0]
+                bare = self._drawn("D", 3, dark=dark)[0]
+                hidden = [abs(x + 0.5 - cx) for x in range(120) for y in range(120)
+                          if plain.pixelColor(x, y) != bare.pixelColor(x, y)]
+                self.assertTrue(1 < max(hidden) < text_size.scaled_px(pc.NOSE_HALF_PX), (percent, dark))
                 reach = 13 * percent // 100 - 1
                 for x in range(cx - reach, cx + reach):
                     for y in range(cy - reach, cy + reach):
@@ -675,6 +684,21 @@ class TestOnTheCanvas(BadgeTestCase):
                     # 3 px wide, 15.5 px from the middle
                     whole = 2 * math.pi * 15.5 * 3 * shields[item.unit.number] / 100
                     self.assertTrue(0.6 * whole < arc < 1.05 * whole, (tilted, dark, item.unit.number, arc, whole))
+
+    def test_a_badge_no_line_crosses_is_painted_without_rims(self):
+        """They would show nothing on its plain ground, at the price of a
+        second stroke for each icon and number."""
+        from gui import positions_canvas as pc
+        real, crossed = pc.draw_member, []
+
+        def recorded(*args):
+            crossed.append(args[-1])
+            real(*args)
+        for tilted in (False, True):
+            canvas = self._canvas([player(n, 0.5, 0.5, role=ROLES[n % 3]) for n in (1, 2, 3)], tilted=tilted)
+            with mock.patch.object(pc, "draw_member", recorded):
+                canvas.grab()
+        self.assertEqual(crossed, [False] * 6)
 
     def _pair(self, apart, shields, numbers=(4, 7)):
         """A canvas seen from above with two players side by side, *apart*
