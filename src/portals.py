@@ -11,18 +11,18 @@ What is in the table, measured on the maintainer's logs (2026-12-30), with
 the reader that uses it (fight_reread):
 
 Z'Maja, Cloudrest, *Shadow World* twice. 108045 is on those who walk in, up to
-three at a time and some 40 s long. 104620 is on the one player she takes down
-herself, for 3 to 67 s. They are never on one player at once. Over eight logs
-the players with either dealt 5,785 hits to what is inside and 6 to anything
-else, 4 of them to her, while the others dealt some 290,000 outside and 7 to
-what is inside. They stood some 20 m from the others' middle, on a platform of
-40 m to each side.
+five at a time, and some 40 s long. 104620 is on the player she takes down
+herself, at times on a second, for 2 to 67 s. They are never on one player at
+once. Over eight logs the players with either dealt 5,785 hits to what is
+inside and 6 to anything else, 4 of them to her, while the others dealt some
+290,000 outside and 7 to what is inside. They stood some 20 m from the others'
+middle, on a platform of 40 m to each side.
 
 Nahviintaas, Sunspire, *Time Breach* (121216): three players for some 80 s. In
 one evening's 15 pulls 19,698 hits on what is inside and 12 on what is not, all
 in the first quarter of a second. Some 10 m from the others' middle.
 
-What was looked at and left out. Over 141 logs of every trial but the newest an
+What was looked at and left out. Over 141 logs of all fifteen trials an
 effect was sought whose holders hit other enemies than the rest did at the
 time. The others of that kind have their players somewhere else on the map,
 where a view shows them apart as it is: Carrion Portal (Ossein Cage, some

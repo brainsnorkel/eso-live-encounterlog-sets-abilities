@@ -219,7 +219,8 @@ shows the role's shape already, so the role is the column to give way.
 Above COMPACT_ABOVE the health is a share and the role its picture alone,
 its word in the hover and for a screen reader; Ctrl+C copies the words.
 The State column is as wide as the fight's longest cause, up to
-STATE_MOST (measured there).
+STATE_MOST (measured there). A living player in a boss's portal is 'in the
+portal' in place of 'alive' (#568; positions_canvas has their mark).
 
 Under the table, the panel (gui.positions_panel): the selected player's
 hits and heals in the same window, newest first, with the small map
@@ -481,6 +482,7 @@ from gui.positions_canvas import (
     FRIENDLY_MARKS,
     HIDDEN,
     ICON_SIZES,
+    IN_PORTAL,
     LEFT,
     LOST,
     MARK_ADD,
@@ -670,6 +672,8 @@ COMPACT_ABOVE = 1.5
 # random, 99.9% were to an ability of 24 characters or fewer, as this one
 # is; the two longer were Lesser Incandescent Destruction
 STATE_MOST = "Dead: Incandescent Destruction"
+# The State column holds this too in a fight with a boss's portal (#568)
+PORTAL_MOST = f"{IN_PORTAL}, last seen 88 s ago"
 # Most from is as wide as this, its share and an ability of 24 characters,
 # as long as 99.9% of the causes of death above; a longer one is cut short,
 # whole in the hover (#446)
@@ -842,7 +846,9 @@ def state_text(unit) -> str:
     whose death the fight counts (#446), 'last seen 12 s ago'
     (positions_canvas.age_words), 'not on this map' ('dead, not on this
     map'), 'left' or 'not in the log yet'. A cause of death wins over
-    'not on this map', which the line under the canvas says too."""
+    'not on this map', which the line under the canvas says too. A living
+    unit in a boss's portal (#568) is 'in the portal', and 'in the portal,
+    last seen 12 s ago'."""
     if unit.where == NOT_YET or unit.state is None:
         return "not in the log yet"
     if unit.where == LEFT:
@@ -854,8 +860,8 @@ def state_text(unit) -> str:
     if unit.look == DEAD:
         return "dead"
     if unit.look in (STALE, LOST):
-        return age_words(unit)
-    return "alive"
+        return f"{IN_PORTAL}, {age_words(unit)}" if unit.inside else age_words(unit)
+    return IN_PORTAL if unit.inside else "alive"
 
 
 DEAD_WORD = "Dead: "
@@ -1494,7 +1500,8 @@ def moment_summary(scene, start: int, end: int, trail: str = "", view: str = "",
                    ground: str = "", markers: str = "") -> str:
     """The moment in one line, in numbers, never names: '1:50.0 into the
     fight. Lord Falgravn 80%. 12 players, 11 alive. Lowest: 8 at 42%.'; in
-    the lead-in, '12 players, 3 alive, 9 not in the log yet'; then the
+    the lead-in, '12 players, 3 alive, 9 not in the log yet'; with some of the
+    living in a boss's portal, '12 players, 11 alive, 3 in the portal'; then the
     trail drawn, the view, the map and the addons' markers, when given
     (trail_words, view_words, map_words, markers_words)."""
     parts = [moment_words(scene.t, start, end)]
@@ -1514,6 +1521,9 @@ def moment_summary(scene, start: int, end: int, trail: str = "", view: str = "",
         words = f"{len(players)} players, {len(alive)} alive"
         if len(known) < len(players):
             words += f", {len(players) - len(known)} not in the log yet"
+        inside = sum(unit.inside for unit in alive)
+        if inside:
+            words += f", {inside} {IN_PORTAL}"
         parts.append(words)
         hurt = [unit for unit in alive if 0 < unit.state.health_max
                 and unit.state.health < unit.state.health_max]
@@ -3751,8 +3761,9 @@ class PositionsWindow(QDialog):
         icons = self.table.iconSize() != QSize(side, side) or faces
         if icons:
             self.table.setIconSize(QSize(side, side))
-        if icons or (fixed, causes) != self._fitted_for:
-            self._fitted_for = (fixed, causes)
+        wanted = (fixed, causes, self._has_portal())
+        if icons or wanted != self._fitted_for:
+            self._fitted_for = wanted
             self._fit_table()
             self._first_split()
         elif rows:
@@ -3911,11 +3922,19 @@ class PositionsWindow(QDialog):
         """The State column's width (#446): its template's or the fight's
         longest cause of death's, whichever is wider, and never wider than
         STATE_MOST, so that stepping the moment never moves the columns
-        and one long name does not take the canvas's room."""
+        and one long name does not take the canvas's room. In a fight with a
+        boss's portal (#568) there is room for the words of that too."""
         texts = [TEMPLATES[STATE_COL]] + [f"{DEAD_WORD}{death[3]}"
                                           for death in self._roster.deaths if death[3]]
-        widest = max(metrics.horizontalAdvance(text) for text in texts)
-        return min(widest, metrics.horizontalAdvance(STATE_MOST)) + pad
+        widest = min(max(metrics.horizontalAdvance(text) for text in texts),
+                     metrics.horizontalAdvance(STATE_MOST))
+        if self._has_portal():
+            widest = max(widest, metrics.horizontalAdvance(PORTAL_MOST))
+        return widest + pad
+
+    def _has_portal(self) -> bool:
+        """Whether anyone was in a boss's portal in this fight (#568)."""
+        return self._states is not None and bool(self._states.portal)
 
     def _fit_number(self, metrics, height: int) -> None:
         """The number column wide enough for its widest number beside the
