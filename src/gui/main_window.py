@@ -3619,7 +3619,7 @@ class MainWindow(QMainWindow):
         self.config.set("privacy.hide_names", self._hide_names)
         self.config.save()
         # Not QToolTip.hideText(), which leaves the text up 0.3 s more and
-        # does not see one that Windows is still fading in
+        # does not see one that Windows is still rolling out
         for window in QApplication.topLevelWidgets():
             if window.isVisible() and window.windowType() in (Qt.Popup, Qt.ToolTip):
                 window.close()

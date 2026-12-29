@@ -490,20 +490,41 @@ class TestTheWindows(HideNamesTestCase):
             self.assertTrue(win.hide_names_action.isChecked())
             self.assertIsNone(QApplication.activePopupWidget())
 
-    def test_a_flip_takes_a_hover_text_down(self):
-        """Qt leaves one up on a key press, for ten seconds and more. It goes
-        at once: QToolTip.hideText() would leave it 0.3 s more."""
+    def _hover(self, strip):
+        """Bring the hover text of the strip's first row up, as Qt does."""
         from PySide6.QtCore import QEvent, QPoint
         from PySide6.QtGui import QHelpEvent
         from PySide6.QtWidgets import QToolTip
+        pos = QPoint(int(strip._x_for_ms(15_000)), int(strip._row_rect(0).center().y()))
+        strip.event(QHelpEvent(QEvent.ToolTip, pos, strip.mapToGlobal(pos)))
+        self.assertIn("@friend → @me", QToolTip.text())
+
+    def test_a_flip_takes_a_hover_text_down(self):
+        """Qt leaves one up on a key press, for ten seconds and more. It goes
+        at once: QToolTip.hideText() would leave it 0.3 s more."""
+        from PySide6.QtWidgets import QToolTip
         with self._on_screen(_entry()) as win:
-            strip = win.timeline_strip
-            pos = QPoint(int(strip._x_for_ms(15_000)), int(strip._row_rect(0).center().y()))
-            strip.event(QHelpEvent(QEvent.ToolTip, pos, strip.mapToGlobal(pos)))
+            self._hover(win.timeline_strip)
             self.assertTrue(QToolTip.isVisible())
-            self.assertIn("@friend → @me", QToolTip.text())
             _press_hide_names(win)
             self.assertTrue(win.hide_names_action.isChecked())
+            self.assertFalse(QToolTip.isVisible(), QToolTip.text())
+
+    def test_a_flip_takes_down_a_hover_text_still_rolling_out(self):
+        """Windows rolls one out in 0.05 to 0.12 s, and Qt calls it visible
+        only then: QToolTip.hideText() would let it come up."""
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QToolTip
+        for effect in (Qt.UI_General, Qt.UI_AnimateTooltip):
+            self.addCleanup(QApplication.setEffectEnabled, effect, QApplication.isEffectEnabled(effect))
+            QApplication.setEffectEnabled(effect, True)
+        with self._on_screen(_entry()) as win:
+            self._hover(win.timeline_strip)
+            self.assertFalse(QToolTip.isVisible())
+            _press_hide_names(win)
+            self.assertTrue(win.hide_names_action.isChecked())
+            QTest.qWait(200)
             self.assertFalse(QToolTip.isVisible(), QToolTip.text())
 
     def test_a_new_text_size_leaves_a_popup_open(self):
