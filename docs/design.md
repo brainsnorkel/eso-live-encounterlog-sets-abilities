@@ -1928,7 +1928,7 @@ which needs its count in perfected pieces, so it keeps them
 
 ### set_entries
 
-*[src/gui/fight_render.py:1593](../src/gui/fight_render.py#L1593)*
+*[src/gui/fight_render.py:1595](../src/gui/fight_render.py#L1595)*
 
 Design: Perfected and normal pieces on the gear line. The log gives
 a perfected set and its normal version two set ids and two names, but
@@ -2188,7 +2188,7 @@ Chance". The bundled file keeps UESP's text as it came.
 
 ### set_hovers
 
-*[src/gui/fight_render.py:1691](../src/gui/fight_render.py#L1691)*
+*[src/gui/fight_render.py:1693](../src/gui/fight_render.py#L1693)*
 
 Design: A set link's hover. What each set link of one player
 carries, by the set's name as the link shows it (a set worn in both
@@ -3182,7 +3182,7 @@ or from a reply already on disk, such as the one the esobuild export keeps:
 
 ### _pen_crit_html
 
-*[src/gui/build_render.py:733](../src/gui/build_render.py#L733)*
+*[src/gui/build_render.py:779](../src/gui/build_render.py#L779)*
 
 The Penetration and Critical damage sections (pen_crit): the player's
 own rows and the assumed Champion Point rows, the fight's debuffs on
@@ -3315,7 +3315,7 @@ it, so the tab says both.
 
 ### _heading_html
 
-*[src/gui/build_render.py:557](../src/gui/build_render.py#L557)*
+*[src/gui/build_render.py:603](../src/gui/build_render.py#L603)*
 
 A section heading with its rule, as a one-cell table head: Qt rich
 text draws borders on table cells and never on a <p>, so the Damage
@@ -6983,7 +6983,7 @@ the engine's rows (damage_kinds) stay one per id.
 
 ### healing_token_parts
 
-*[src/gui/fight_render.py:1124](../src/gui/fight_render.py#L1124)*
+*[src/gui/fight_render.py:1126](../src/gui/fight_render.py#L1126)*
 
 ('4.1k', '46%'), the healing done a second of the fight and the
 share of the group's, for a row that shows the healing token: a player
@@ -7324,8 +7324,9 @@ Each tab is a FightView drawing one part of the five pages (build_render,
 damage_render, healing_render, taken_render and death_render, each with
 header=False), under
 two header rows the window draws itself: the previous player button, the
-player picker, the next player button and Boss targets only (shown on Damage
-done); then the fight line and Show in list. The order is the build window's
+player picker, the next player button and at the right end Boss targets only
+(shown on Damage done) or Copy as picture (on Build); then the fight line and
+Show in list. The order is the build window's
 (#143: gear, then what the player did with it, damage and then healing,
 the cap sections and Resources), then the damage taken side. The kinds of damage dealt moved from
 the build page to Damage done, beside the damage they sort, and the death
@@ -7357,6 +7358,15 @@ again when its tab is shown again, as it kept it between the four windows:
 Qt drops it as the tab widget hides the page (FightView.give_link_back).
 The window has no Close or default button, so Enter never closes it; Esc
 and the title bar's x hide it.
+
+Copy as picture (issue #553) copies the Build page as gui.page_picture draws
+it. It has the place of Boss targets only, since the two are never up
+together: in the row below, a long fight line would break in two for it; in
+the tab bar's corner the tabs would get scroll arrows. The page does not move
+as a tab brings it, because the row's height is made without it: in the style
+Qt has on Windows 10 it wants 24 px where the picker has 22, and on macOS one
+more than the picker. From the page it is about 28 presses of Tab away, most
+of them the page's links, so it has an Alt letter.
 
 It holds no reference to MainWindow: it asks for its fight to be shown in
 the list by a signal, and its pages' links are its own tab switches, but
@@ -7397,6 +7407,85 @@ to a reader who clicked a link to see it. A minimised window is put back
 up, since show(),
 raise_() and activateWindow() all leave it minimised (measured on Windows
 and X11).
+
+### src/gui/page_picture.py
+
+*[src/gui/page_picture.py:1](../src/gui/page_picture.py#L1)*
+
+A player's Build page as one picture, and the button that copies it: Copy as
+picture on the player window's Build tab (issue #553).
+
+Design: A build was shared as a screenshot of the window, which has only
+the part of the page on screen and does not say who it is, in which fight,
+or which app it came from. The picture is drawn for sharing: the whole page
+however far it is scrolled, under the two lines that name the player and
+the fight, which the window has in its picker and its fight line
+(build_render's header); the skills' names, which on screen only a hover
+gives, and what the marks on a bar mean, which only the user guide tells
+(render_build_html's picture=True); and at its foot a strip with the app's
+icon, its name and its home page.
+
+It is a page laid out for itself, since the one on screen has the window's
+width, scroll and text size. WIDTH is where the rows of the gear grid stand
+on one line in Segoe UI. As wide as the window's page, 868 px, with MARGIN on
+each side, a jewelry enchant such as 'Increase Physical Harm' took a second
+line in 225 of 336 builds; at 940 none did on 2,699 pages. Of all the names
+the app knows, three still do there: the poison 'Cloudy Gradual Ravage Health
+Poison IX' and two mythics that are not in the game yet. At 940 the same 225
+builds broke in Microsoft YaHei UI, Noto Sans, DejaVu Sans and Verdana, whose
+letters are wider, so there the page is wider too (_width).
+
+The letters are LETTER_PX high whatever the app's text size, so that a build
+gives one picture. The text size is set aside while the page is written
+(text_size.at_default), since the icons are sized from it and the page's
+margins are not: no scaling of a finished page gives the same picture. The
+letters are not hinted. Hinting rounds their places to whole pixels, which
+shows at SCALE and moves lines when the screen's own scale is another: one
+page was 1,476 px high at 100% and 1,478 at 150 and 200%.
+
+The page is a plain QTextDocument whose parent is the window's own Build
+page while it is laid out and painted. Qt asks a document's parent for the
+document's pictures, so the icons and the pixelated names are the page's
+own, and an address that is not the app's own gets the same blank
+(FightView.loadResource). A hidden name's blocks are then as the window's
+screen has them: one picture was a pixel taller at 125% than at 100%, and
+with its name shown the same. A second FightView would draw the same, but it
+is a whole widget for each press, and took 20 ms where this took 13.
+
+It is painted on a picture with an alpha channel, which is dropped last.
+Painted without one, Windows colours the edges of the letters for the
+stripes of a flat screen, and that is what would be posted: 96,024 of
+121,905 letter pixels of one picture were coloured, and none this way.
+Copied with one, the picture stands three pixels to the right in every
+program that reads the older bitmap format.
+
+The clipboard can refuse. While another program has it open, Qt tries three
+times within a third of a second, or once over remote desktop, and then
+only writes a warning. So the button looks whether the clipboard's data is
+the object it gave it (put_on_clipboard), and never says Copied otherwise.
+It also tries again for COPY_FOR_MS: before its first try Qt has dropped
+whatever the app copied last, so after one refusal the player would have
+neither copy. With the clipboard held for half a second, one try copied
+nothing 5 of 5 times, and these copied the picture 5 of 5. They are made
+from a timer because waiting in place could wait for itself: a program that
+is reading the app's last picture gets it from the app's event loop. During
+Qt's own three tries the app does stand still.
+
+What the app has put on the clipboard while a picture waited is what the
+player copied last, and ends the trying. A refusal leaves the app nothing
+there, so when it owns the clipboard at the next try, that has happened; a
+text that was refused as well goes unnoticed. The signal that the clipboard
+has changed does not tell it: the program that holds the clipboard may be
+writing a copy made before the press, and the player would get Could not copy
+for it. So a copy made in another program after that one let go is replaced
+by the picture when it comes before the next try, at most a fifth of a second
+later.
+
+A press does nothing while the button says Copied and the clipboard still
+holds that picture. A second copy only stands in its own way: a test
+program that read every form of the first picture kept the clipboard for up
+to 0.8 s, and a second press was refused meanwhile. Alt+C held down for a
+second made nine pictures, and makes one.
 
 ## The fight's tabs: Fight, Deaths, Events, DPS graph, Healing and Instance
 
@@ -8431,7 +8520,7 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:4069](../src/gui/main_window.py#L4069)*
+*[src/gui/main_window.py:4083](../src/gui/main_window.py#L4083)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
