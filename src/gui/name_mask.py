@@ -112,10 +112,17 @@ _WORD = re.compile(r"^[a-z_]{1,64}$")
 _HANDLE_IN_TEXT = re.compile(r"@[^\s,·()]+?(?:" + re.escape(NAME_SUFFIX) + r"|(?=[\s,·()]|$))")
 # A path's folders: from a drive, a UNC share or a root, folder by folder
 # (spaces and apostrophes allowed, as in 'Home PC' and "Kim O'Neil"),
-# never past a ';', ':' or a double quote; a folder ends in a slash, so a
-# quote closing a file name is never taken. A slash with a space after it,
-# as in '3 / 10', begins no path
-_FOLDERS = re.compile(r"(?:[A-Za-z]:[\\/]+|\\\\|(?<![\w.])/(?=\S))(?:[^\\/\r\n;:\"]*[\\/]+)*")
+# never past a ';', ':' or a double quote, nor past the '->' between a
+# rename's two files; a folder ends in a slash, so a quote closing a file
+# name is never taken. A drive with nothing after it is not cut: it names
+# nobody, and 'delete at once on C:\' needs it. A slash with a space after
+# it, as in '3 / 10', begins no path
+_FOLDERS = re.compile(r"(?:[A-Za-z]:(?![\\/'\",;:.)\]]*(?:\s|$))[\\/]+"
+                      r"|(?<![A-Za-z]:)\\\\"
+                      r"|(?<![\w.])/(?=\S))"
+                      r"(?:[^\\/\r\n;:\"<>|]*[\\/]+)*")
+# The folders the game makes in its own on the way to the log
+_THE_GAMES = frozenset(("live", "pts", "logs"))
 _KEY = secrets.token_bytes(16)  # per run: a stand-in never outlives the process
 
 _images: dict = {}
@@ -390,15 +397,18 @@ def from_game_folder(path) -> str:
     """*path*, where the log is looked for, from the game's own folder on,
     with the Documents folder it is in before it:
     ``Documents\\Elder Scrolls Online\\live\\Logs\\Encounter.log``. That names
-    nobody and still says where to look. For a log kept anywhere else it is
-    the file's name, since any of its folders can be somebody's name. To cut
-    the home folder off alone would not do: it leaves ``OneDrive - <company>``,
-    and a log under ``D:\\<name>`` is not in it."""
+    nobody and still says where to look. For a log kept anywhere else, a
+    folder of the reader's own below the game's included, it is the file's
+    name, since any of its folders can be somebody's name. To cut the home
+    folder off alone would not do: it leaves ``OneDrive - <company>``, and a
+    log under ``D:\\<name>`` is not in it."""
     path = Path(path)
     parts = [part.casefold() for part in path.parts]
     if GAME_FOLDER.casefold() not in parts:
         return path.name
     start = len(parts) - 1 - parts[::-1].index(GAME_FOLDER.casefold())
+    if not _THE_GAMES.issuperset(parts[start + 1:-1]):
+        return path.name
     if start and parts[start - 1] == "documents":
         start -= 1
     return str(Path(*path.parts[start:]))

@@ -2466,15 +2466,18 @@ class MainWindow(QMainWindow):
         log = self._known_log()
         self._activity = recent_activity.scan(self._archive_folder(log), self._split_folder(log))
 
-    def _show_empty_state(self, reason):
+    def _show_empty_state(self, reason, scan=True):
         """The pane while the fight list is empty: what the app is doing,
         when Encounter.log was last archived, and the Recent activity link
         with the newest archives and splits under it (gui.activity_render).
         The two folders are listed again at each redraw, so an archive just
         made is on the page; a listing is all it costs (the log is resolved
-        once, _known_log, and never by a search of the Logs folder)."""
+        once, _known_log, and never by a search of the Logs folder). Not
+        with *scan* off, for a path to be hidden: on a disk that is asleep
+        a listing takes seconds, with the path in view until it is done."""
         self._empty_reason = reason
-        self._scan_activity()
+        if scan:
+            self._scan_activity()
         self.fight_view.set_anchor_names({})
         self.fight_view.set_tooltips(activity_tooltips(self._activity, self._hide_names))
         self.fight_view.set_link_hover_color(link_color(self._dark))
@@ -3635,8 +3638,9 @@ class MainWindow(QMainWindow):
 
     def _shown_path(self, path) -> str:
         """*path* as the window shows it: under Hide names its name alone,
-        since its folder names the Windows user (issue #194)."""
-        return Path(path).name if self._hide_names else str(path)
+        since its folder names the Windows user (issue #194). A whole drive
+        has none, and is shown by its letter."""
+        return (Path(path).name or file_names_only(path)) if self._hide_names else str(path)
 
     def _shown_text(self, text) -> str:
         """*text*, an error or a job's report, as the window shows it: under
@@ -3660,7 +3664,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(self._shown_text(line), 8000)
         if self._empty_reason is not None:
             with self.fight_view.keeping_place():
-                self._show_empty_state(self._empty_reason)
+                self._show_empty_state(self._empty_reason, scan=False)
 
     def _review_banner_text(self) -> str:
         """The review banner's line and internal return link."""
@@ -3915,7 +3919,7 @@ class MainWindow(QMainWindow):
     def _on_banner_finished(self, path, message):
         burst = self._banner_burst
         self._banner_burst = None
-        self.statusBar().showMessage(message, 8000)
+        self.statusBar().showMessage(self._shown_text(message), 8000)
         if burst is None:
             return
         if path is not None:
