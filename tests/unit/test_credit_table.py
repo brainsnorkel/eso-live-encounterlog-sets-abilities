@@ -7,6 +7,7 @@ import importlib.util
 import json
 import sys
 import unittest
+from itertools import combinations
 from pathlib import Path
 
 import credit_table
@@ -26,6 +27,7 @@ from credit_table import (
     meanings,
 )
 from effect_rules import SOURCE_IDS
+from player_build import normal_set_name
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 VERSIONS = ("eso.live.11.2", "eso.live.11.3", "eso.live.12.0", "eso.live.12.1", "")
@@ -115,7 +117,32 @@ class TestSources(unittest.TestCase):
     def test_a_sets_name_is_the_games(self):
         sets = json.loads((REPO_ROOT / "data" / "sets" / "bonuses_en.json").read_text(encoding="utf-8"))["sets"]
         names = {entry["name"] for entry in sets.values()}
-        self.assertLessEqual(credit_table.set_names() | set(credit_table.LENGTHENING), names)
+        self.assertLessEqual(
+            credit_table.set_names() | set(credit_table.LENGTHENING) | set(credit_table.NOT_TOLD_APART), names)
+
+    # Sets whose text has a buff or debuff of the table's that they do not
+    # give to others: it is their wearer's alone, or they ask for it
+    WEARERS = frozenset((
+        "Heem-Jas' Retribution", "Slimecraw", "Medusa", "Gryphon's Ferocity", "Tzogvin's Warband",
+        "Unchained Aggressor", "Sea-Serpent's Coil", "Oakensoul Ring", "Nix-Hound's Howl", "Velothi Ur-Mage's Amulet",
+        "Tharriker's Strike", "Monomyth Reforged", "Vykand's Soulfury", "Huntsman's Warmask", "The Ruckus",
+        "Dreugh King Slayer", "Rattlecage", "Armor of Truth", "Stuhn's Favor", "Frostbite", "Xanmeer Spellweaver"))
+
+    def test_every_set_with_a_buff_of_the_tables_is_accounted_for(self):
+        """By the texts, so that a set the game adds is found by the refresh
+        after its patch: its buff has a row of its own (SOURCES), is not told
+        apart, or is not for others."""
+        sets = json.loads((REPO_ROOT / "data" / "sets" / "bonuses_en.json").read_text(encoding="utf-8"))["sets"]
+        words = {word for effect in EFFECTS for word in (
+            [f"{effect.name[:5]} {buff}" for buff in effect.name[6:].split(" or ")] if " or " in effect.name
+            else [effect.name])} | {"Sundered", "Concussion", "Concussed", "Chilled"}
+        found = {normal_set_name(entry["name"]) for entry in sets.values()
+                 if any(word in bonus["text"] for bonus in entry["bonuses"] for word in words)}
+        groups = credit_table.set_names(), frozenset(credit_table.NOT_TOLD_APART), self.WEARERS
+        self.assertEqual(found - frozenset().union(*groups), set())
+        self.assertLessEqual(groups[1] | groups[2], found)
+        for one, other in combinations(groups, 2):
+            self.assertEqual(one & other, set())
 
     def test_the_sets_buffs_table_agrees(self):
         """data/sets/set_buffs.json finds a set behind a buff's id from the

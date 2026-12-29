@@ -252,6 +252,20 @@ NAMING: dict[str, str] = {
 # Sets that add to the group's damage by making something else last longer:
 # what they lengthen has their part in its row
 LENGTHENING = ("Jorvuld's Guidance", "Serpent's Disdain")
+# Sets whose text gives others a buff or debuff of this table, or a status
+# effect with one, under an id that does not say so: no log of the
+# maintainer's has shown an id of the set's own. What they gave is counted, in
+# the row of the skill that set them off or of the effect; a set moves from
+# here to SOURCES once a log shows its id. A test goes through the texts
+# (data/sets/bonuses_en.json) for sets that are in neither
+NOT_TOLD_APART = (
+    "Crusader", "Wise Mage", "Sunderflame", "Noble's Conquest", "Twilight Remedy", "Hand of Mephala",
+    "Scavenging Demise", "Dragon's Defilement", "Grisly Gourmet", "Kynmarcher's Cruelty", "Stone's Accord",
+    "Pangrit Denmother", "Phoenix Moth Theurge", "The Saint and the Seducer", "Umbral Edge", "Lucilla's Windshield",
+    "Fledgling's Nest", "Coup De Gr\u00e2ce",
+    # A status effect: Sundered, Concussed or Chilled
+    "Concentrated Force", "Frozen Watcher", "Hrothgar's Chill", "Livewire", "Tarnished Nightmare",
+    "Aetheric Lancer", "Tools of the Trapmaster")
 
 RULE_PREFIX = "credit:"
 

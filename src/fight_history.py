@@ -120,8 +120,9 @@ class FightHistoryEntry:
         # without it
         self.pen_crit = None
         # Credited DPS (credit.fight_fields, issue #576): {'on' ('boss', or
-        # '' in a fight in which no boss was hit), 'damage', 'ms'}; a tank's
-        # or healer's figures are their row's 'credit', None on another's.
+        # '' in a fight in which no boss was hit), 'damage'}; a tank's or
+        # healer's figures are their row's 'credit', None on another's.
+        # Divided by boss_dps_time_s they are DPS.
         # None on an entry built without it
         self.credit = None
         # A solo dungeon run's Misfortunes, [name, text] each, as the logging

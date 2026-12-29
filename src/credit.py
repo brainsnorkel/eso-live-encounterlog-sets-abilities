@@ -104,6 +104,7 @@ from credit_table import (
     INDEX,
     LENGTHENING,
     NAMING,
+    NOT_TOLD_APART,
     RULE_PREFIX,
     SET,
     SHARED,
@@ -137,7 +138,7 @@ CREDITED_ROLES = ("T", "H")
 # picks there does not change the credit
 STARS = ("piercing", "fighting_finesse")
 # Why a set a player wears has no row of its own (_unlisted_sets)
-LENGTHENS, NO_VALUE, NOT_SEEN = "lengthens", "no value", "not seen"
+LENGTHENS, NO_VALUE, NOT_SEEN, NOT_TOLD = "lengthens", "no value", "not seen", "not told apart"
 BEFORE_MS = 10000  # copies this long before the first hit on a boss are read too: one could have been replaced since
 SAME_MOMENT_MS = 50  # the log writes one copy's end and the next one's start this close
 FOREVER = float("inf")
@@ -611,35 +612,43 @@ def _attacker(own: dict, fight: dict, share: float) -> Attacker:
 
 def _unlisted_sets(row: dict, listed: set[str]) -> list[dict]:
     """The sets a player wears enough of that are not among the sources
-    *listed*, each with why: 'name' and 'why' (LENGTHENS, NO_VALUE or
-    NOT_SEEN)."""
+    *listed*, each with why: 'name' and 'why'. LENGTHENS: it makes others'
+    effects last longer, and its part is in their rows. NOT_SEEN: what it
+    gives was not up on anyone who hit a boss, or on a boss. NOT_TOLD: it
+    gives a buff or debuff counted here, and the log does not say when that
+    came from the set, so its part is in the row of the skill that set it
+    off or of the effect. NO_VALUE: the table has no figure for what it
+    does, or it is its wearer's alone and in their own damage."""
     worn = [name for _pieces, name, _mythic in row.get("sets") or ()]
     worn += [name for pieces, name in row.get("all_sets") or ()
              if pieces >= 2 and str((gear_set_db.get_set_info(name) or {}).get("set_type")).endswith("MONSTER")]
     out = []
     for name in dict.fromkeys(map(normal_set_name, worn)):
         if name not in listed:
-            why = LENGTHENS if name in LENGTHENING else NOT_SEEN if name in set_names() else NO_VALUE
+            why = (LENGTHENS if name in LENGTHENING else NOT_SEEN if name in set_names() else
+                   NOT_TOLD if name in NOT_TOLD_APART else NO_VALUE)
             out.append({"name": name, "why": why})
     return out
 
 
 def fight_fields(tracker: EffectTracker, rows: list[dict], bosses: Collection[str], damage: FightDamage,
-                 hit_ms: list[list[int]], fight: dict, record_of: Callable[[str], str],
+                 fight: dict, record_of: Callable[[str], str],
                  caster_of: Callable[[str], str | None], cast_of: Callable[[str, str], tuple[str, str] | None],
                  game_version: str = "", permanent_debuffs: dict[str, list[str]] | None = None,
                  ) -> tuple[dict, dict[str, dict]]:
     """The fight's credit, for its entry: (the fight's, unit id -> a tank's
     or healer's). *rows*: the entry's players with their 'pen_crit' and
-    role; *bosses*: the boss units; *hit_ms*: the entry's boss_hit_window;
-    *fight*: the entry's 'pen_crit'; *record_of*: the unit id a player's
-    figures are kept under; *caster_of* and *cast_of* as for standing();
-    *permanent_debuffs*: what a Trial dummy keeps on itself, by unit.
+    role; *bosses*: the boss units; *fight*: the entry's 'pen_crit';
+    *record_of*: the unit id a player's figures are kept under; *caster_of*
+    and *cast_of* as for standing(); *permanent_debuffs*: what a Trial dummy
+    keeps on itself, by unit.
 
     The fight's: 'on' ('boss', or '' when no boss was hit, and then nobody
-    has figures), 'damage' (the players' on the bosses) and 'ms' (the time
-    the group was hitting one, which the reader divides by; 0 when every hit
-    on it fell outside the fight's own time, 1 fight of 2,820). A player's:
+    has figures) and 'damage' (the players' on the bosses). The time to
+    divide by for a DPS is the entry's boss_dps_time_s, the group's first
+    hit on a boss to its last: the figures of all players then add up to the
+    boss DPS the app shows for the group, less a companion's own hits. A
+    player's:
     'own' (their hits without the others' buffs), 'credit', 'sources', the
     largest credit first, each {'name', 'kind' (credit_table.KINDS, '' for a
     source the log does not tell), 'ability_id', 'effects' (their names, the
@@ -656,8 +665,8 @@ def fight_fields(tracker: EffectTracker, rows: list[dict], bosses: Collection[st
             dealt[who] = hit
     total = sum(sum(seconds.values()) for hit in dealt.values() for seconds in hit.values())
     if not total:
-        return {"on": "", "damage": 0, "ms": 0}, {}
-    entry = {"on": "boss", "damage": total, "ms": sum(end - start for start, end in hit_ms)}
+        return {"on": "", "damage": 0}, {}
+    entry = {"on": "boss", "damage": total}
     first = frozenset(who for who, row in players.items() if row.get("role") in CREDITED_ROLES)
     if not first:
         return entry, {}

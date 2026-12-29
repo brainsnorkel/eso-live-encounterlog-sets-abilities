@@ -455,7 +455,7 @@ class TestTheRecord(unittest.TestCase):
 
     def fields(self, rows, bosses=(BOSS,), fight=None, **more):
         return credit.fight_fields(
-            self.tracker, rows, set(bosses), self.damage, [[0, 10000]], {**self.FIGHT, **(fight or {})},
+            self.tracker, rows, set(bosses), self.damage, {**self.FIGHT, **(fight or {})},
             record_of=lambda unit: {"11": TANK}.get(unit, unit),
             caster_of=lambda unit: {"11": TANK}.get(unit, unit or None), cast_of=lambda _caster, _cast: None, **more)
 
@@ -466,7 +466,7 @@ class TestTheRecord(unittest.TestCase):
         self.up("62485", TANK, end=5000)
         self.up("17906", TANK)
         group, players = self.fields([self.row(TANK, "T"), self.row(DD, "D")])
-        self.assertEqual(group, {"on": "boss", "damage": 11000, "ms": 10000})
+        self.assertEqual(group, {"on": "boss", "damage": 11000})
         self.assertEqual(set(players), {TANK})
         tank = players[TANK]
         self.assertEqual(tank["own"], 1000)
@@ -499,13 +499,13 @@ class TestTheRecord(unittest.TestCase):
     def test_a_fight_without_a_boss_says_so(self):
         self.hits(DD, 1000, range(10), "71")
         rows = [self.row(TANK, "T"), self.row(DD, "D")]
-        self.assertEqual(self.fields(rows, bosses=()), ({"on": "", "damage": 0, "ms": 0}, {}))
-        self.assertEqual(self.fields(rows), ({"on": "", "damage": 0, "ms": 0}, {}))  # nobody hit it
+        self.assertEqual(self.fields(rows, bosses=()), ({"on": "", "damage": 0}, {}))
+        self.assertEqual(self.fields(rows), ({"on": "", "damage": 0}, {}))  # nobody hit it
 
     def test_without_a_tank_or_healer_there_is_nothing_to_work_out(self):
         self.hits(DD, 1000, range(10))
         with patch.object(credit, "standing", side_effect=AssertionError):
-            self.assertEqual(self.fields([self.row(DD, "D")]), ({"on": "boss", "damage": 10000, "ms": 10000}, {}))
+            self.assertEqual(self.fields([self.row(DD, "D")]), ({"on": "boss", "damage": 10000}, {}))
 
     def test_a_worn_set_without_a_row_says_why(self):
         self.hits(DD, 1000, range(10))
@@ -515,6 +515,17 @@ class TestTheRecord(unittest.TestCase):
         self.assertEqual(self.fields([row, self.row(DD, "D")])[1][TANK]["sets"], [
             {"name": "Jorvuld's Guidance", "why": credit.LENGTHENS}, {"name": "Plague Doctor", "why": credit.NO_VALUE},
             {"name": "Lucent Echoes", "why": credit.NOT_SEEN}, {"name": "Nunatak", "why": credit.NOT_SEEN}])
+
+    def test_a_worn_set_whose_buff_the_log_does_not_name_says_so(self):
+        """Phoenix Moth Theurge gives an ally Minor Courage and Minor Force,
+        under ids any source of the two may write."""
+        self.hits(DD, 1000, range(10))
+        self.up("147417", HEALER, DD)
+        row = self.row(HEALER, "H", ["Phoenix Moth Theurge", "Plague Doctor"])
+        figures = self.fields([row, self.row(DD, "D")])[1][HEALER]
+        self.assertEqual([(s["name"], s["kind"]) for s in figures["sources"]], [("Minor Courage", "")])
+        self.assertEqual(figures["sets"], [{"name": "Phoenix Moth Theurge", "why": credit.NOT_TOLD},
+                                           {"name": "Plague Doctor", "why": credit.NO_VALUE}])
 
     def test_a_player_back_on_a_new_unit_id_is_one_player(self):
         self.hits(DD, 1000, range(10))
@@ -592,8 +603,7 @@ class TestInTheEngine(unittest.TestCase):
     def test_a_tanks_debuffs_on_a_boss(self):
         """One by a cast, and one by the logging player's pet."""
         [entry] = self.entries(self.boss_fight())
-        self.assertEqual((entry.credit["on"], entry.credit["damage"]), ("boss", 1000000))
-        self.assertEqual(entry.credit["ms"], sum(end - start for start, end in entry.boss_hit_window))
+        self.assertEqual(entry.credit, {"on": "boss", "damage": 1000000})
         rows = {p["unit_id"]: p["credit"] for p in entry.players}
         self.assertEqual((rows["2"], rows["3"]), (None, None))
         self.assertEqual([(s["name"], s["ability_id"], s["effects"], s["covered"]) for s in rows["1"]["sources"]],
@@ -613,7 +623,7 @@ class TestInTheEngine(unittest.TestCase):
 
     def test_a_fight_without_a_boss_has_nobodys(self):
         [entry] = self.entries(TRASH_FIGHT)
-        self.assertEqual(entry.credit, {"on": "", "damage": 0, "ms": 0})
+        self.assertEqual(entry.credit, {"on": "", "damage": 0})
         self.assertEqual([p["credit"] for p in entry.players], [None] * 3)
 
     def test_the_hits_after_the_end_count_too(self):
@@ -623,6 +633,38 @@ class TestInTheEngine(unittest.TestCase):
         [before] = self.entries(self.boss_fight())
         self.assertEqual(entry.credit["damage"], 1500000)
         self.assertGreater(self.tank(entry)["credit"], self.tank(before)["credit"])
+        # The time a reader divides by goes on with them: the header's boss DPS
+        for one, seconds in ((before, 9.0), (entry, 13.0)):
+            self.assertEqual(one.boss_dps_time_s, seconds)
+            self.assertAlmostEqual(one.credit["damage"] / seconds, one.group_boss_dps)
+
+    def test_a_cast_before_the_fights_line_names_its_debuff(self):
+        """Elemental Drain and Inner Rage before BEGIN_COMBAT, one just
+        before and one long before, and in the entry built again too."""
+        lines = ['2600,ABILITY_INFO,39095,"Elemental Drain","/esoui/art/icons/y.dds",F,F',
+                 *self.boss_fight(f"27500,BEGIN_CAST,0,F,82,39095,{_player(1)},{boss()}",
+                                  self.effect(27500, "GAINED", 148803, _player(1), boss(), 82))]
+        lines = [line.replace("28500,", "9000,", 1) if ",81," in line else line for line in lines]
+        lines.sort(key=lambda line: int(line.split(",", 1)[0]))
+        fought_on = [hit(42000, 3, 500000, boss(800000)), "60000,HEALTH_REGEN,50," + _player(1)]
+        for more in ([], fought_on):
+            with self.subTest(fought_on=bool(more)):
+                [entry] = self.entries([*lines, *more])
+                self.assertEqual({(s["name"], s["kind"]) for s in self.tank(entry)["sources"]},
+                                 {("Pierce Armor", SKILL), ("Inner Rage", SKILL), ("Elemental Drain", SKILL)})
+
+    def test_the_role_is_the_one_the_row_shows(self):
+        """A player's hits after the end can make the entry built again read
+        another role from them than the row has."""
+        lines = [*self.boss_fight(), hit(42000, 1, 5000000, boss(800000)), "60000,HEALTH_REGEN,50," + _player(1)]
+        for first, then in ("HD", "DH"):
+            def role(player, player_damage=0, first=first, then=then, **_more):
+                return "D" if player.unit_id != "1" else then if player_damage else first
+            with self.subTest(first), patch("esolog_tail.infer_player_role", side_effect=role):
+                [entry] = Engine().feed(lines).fights
+                [row] = [p for p in entry.players if p["unit_id"] == "1"]
+                self.assertEqual((entry.credit["damage"], row["role"]), (6000000, first))
+                self.assertEqual(row["credit"] is not None, first == "H")
 
     def test_a_companions_debuff_is_nobodys(self):
         lines = self.boss_fight()
