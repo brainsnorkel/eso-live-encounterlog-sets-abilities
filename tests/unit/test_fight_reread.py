@@ -1274,11 +1274,29 @@ def test_a_player_inside_since_before_the_lines_counts_as_inside(tmp_path):
     assert [states.inside(states.track_of(unit), START + 500) for unit in (80, 81)] == [True, False]
 
 
+def test_an_enemy_hit_as_often_from_both_sides_is_not_inside(tmp_path):
+    hits = [hit(START + 2000 + k, st(k % 2 + 1), foe(80, 4000)) for k in range(4)]
+    states = in_portal(tmp_path, portal(START + 1000, 2), *hits)
+    assert not states.inside(states.track_of(80), START + 2000)
+
+
 def test_a_portal_in_the_zone_before_is_forgotten(tmp_path):
-    lines = opening() + [portal(START - 9500, 2), f"{START - 9000},ZONE_CHANGED,1051,\"Cloudrest\",VETERAN"]
+    """Read by time, from before the zone's line, as when an offset is off:
+    neither the portal there nor the hits in it are this fight's."""
+    lines = opening() + [portal(START - 9500, 2), hit(START - 9400, st(2), foe(70, 995000)),
+                         f"{START - 9000},ZONE_CHANGED,1051,\"Cloudrest\",VETERAN"]
     lines += [line.replace("1100,", f"{START - 8900},", 1).replace("1200,", f"{START - 8800},", 1)
               for line in opening()[3:7]]
-    lines += [f"{START},BEGIN_COMBAT", hit(START + 10, st(2), foe(70, 995000)), f"{END},END_COMBAT",
-              effect(END + 9000, st(1))]
+    lines += [f"{START},BEGIN_COMBAT", hit(START + 10, st(2), foe(70, 995000)),
+              portal(START + 2000, 2, "FADED"), f"{END},END_COMBAT", effect(END + 9000, st(1))]
     _log, path, fights = split_of(tmp_path, lines)
-    assert read(fights[0].locator, path).portal == {}
+    locator = fights[0].locator
+    by_offset = read(locator, path)
+    by_scan = read(locator._replace(begin_offset=locator.begin_offset + 5, zone_offset=None), path)
+    assert by_scan.found_by == "scan"
+    # Inside since before the lines: the zone's own line is the first of them
+    stay = {by_offset.track_of(2)._row: ((START - 9000, START + 2000),)}
+    for states in (by_offset, by_scan):
+        assert {row: spans for row, spans in states.portal.items() if row in stay} == stay
+        assert states.inside(states.track_of(70), START + 100)
+    assert by_scan.portal == by_offset.portal

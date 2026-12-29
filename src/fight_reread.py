@@ -127,9 +127,10 @@ inside. Measured on nine Cloudrest logs and two of Sunspire:
   Creeper no logged player hit was taken for one inside by that alone.
 - The count starts with the fight and not with the first portal. With the
   logger inside the log has no hit from outside, and one late hit on
-  Nahviintaas had three pulls take him for one of his own servants. It costs
-  nothing that can be measured: 27.7 s for 83 fights of three logs before,
-  27.9 s after.
+  Nahviintaas had three pulls take him for one of his own servants. The
+  portals add 2 to 4% to a read, most of it this count: 16.3 s for the 70
+  fights of three logs without them and 16.8 s with them, 44 ms at most for
+  one fight.
 - A hit is counted with how many portal lines its player had by then, and is
   judged when all are read: a player whose first line is the fade was inside
   from the start.
@@ -675,8 +676,6 @@ class _Extractor:
                 builders, unknown = self.builders, self.unknown = {}, {}
                 for column in hits:
                     del column[:]
-                portal_events.clear()
-                portal_hits.clear()
                 frame, first_ms = 0, t
             elif kind in (b"ZONE_CHANGED", b"BEGIN_LOG", b"END_LOG") and not (
                     kind == b"BEGIN_LOG" and self.lines == 0 and line is lines[0]):

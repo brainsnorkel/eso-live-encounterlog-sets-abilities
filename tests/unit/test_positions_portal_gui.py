@@ -6,6 +6,7 @@ pool on another unit's mark; badges that hold the players of one world; and
 the words of the table, the hover and the screen reader. Read off the pixels
 of a grab, at the offscreen platform's pixel ratio, 1."""
 
+import copy
 import math
 import os
 import sys
@@ -131,6 +132,21 @@ class TestThePool(IsoTestCase):
             for y in range(cy - half, cy + half + 1):
                 self.assertEqual(one.pixelColor(x, y), two.pixelColor(x, y))
 
+    def test_a_badge_keeps_off_it(self):
+        """The badge of two players beside one inside, whose pool their box
+        would lie on if it held its place."""
+        from PySide6.QtCore import QRectF
+
+        from gui.positions_canvas import MARK_PLAYER, portal_reach
+        canvas = self._canvas([player(1, 0.5, 0.5), player(2, 0.5, 0.5), within(player(3, 0.5, 0.59))],
+                              tilted=False)
+        (item,), (badge,) = canvas.layout()
+        reach = portal_reach(MARK_PLAYER, canvas.radius())
+        pool = QRectF(item.point.x() - reach, item.point.y() - reach, 2 * reach, 2 * reach)
+        in_place = badge.rect.translated(badge.centre - badge.rect.center())
+        self.assertTrue(in_place.intersects(pool))
+        self.assertFalse(badge.rect.intersects(pool))
+
     def test_no_wall_is_drawn_through_it(self):
         from PySide6.QtCore import QPointF
 
@@ -231,6 +247,18 @@ class TestTheWords(PositionsTestCase):
         self.assertGreaterEqual(width, QFontMetrics(window.table.font()).horizontalAdvance(PORTAL_MOST))
         window._go_to(IN + 500)
         self.assertEqual(window.table.columnWidth(STATE_COL), width)
+
+    def test_the_state_column_widens_when_a_read_brings_a_portal(self):
+        """The same rows and causes of death, and a portal among the lines
+        now read."""
+        from fight_reread import RereadEvent
+        from gui.positions_window import STATE_COL
+        window, before = self._window(load=False), copy.copy(self.states)
+        before.portal = {}
+        window.reread_done(RereadEvent("loaded", self.entry.locator, before))
+        width = window.table.columnWidth(STATE_COL)
+        window.reread_done(RereadEvent("loaded", self.entry.locator, self.states))
+        self.assertGreater(window.table.columnWidth(STATE_COL), width)
 
 
 if __name__ == "__main__":
