@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4499](../src/esolog_tail.py#L4499)*
+*[src/esolog_tail.py:4510](../src/esolog_tail.py#L4510)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every row of the timeline strip), and enemy health.
@@ -39,7 +39,7 @@ The game ends and restarts combat in the middle of a fight, most often when the 
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2607](../src/esolog_tail.py#L2607)*
+*[src/esolog_tail.py:2612](../src/esolog_tail.py#L2612)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -51,7 +51,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2638](../src/esolog_tail.py#L2638)*
+*[src/esolog_tail.py:2643](../src/esolog_tail.py#L2643)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -67,7 +67,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:3001](../src/esolog_tail.py#L3001)*
+*[src/esolog_tail.py:3006](../src/esolog_tail.py#L3006)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:7150](../src/esolog_tail.py#L7150)*
+*[src/esolog_tail.py:7162](../src/esolog_tail.py#L7162)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -5110,7 +5110,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:6133](../src/esolog_tail.py#L6133)*
+*[src/esolog_tail.py:6145](../src/esolog_tail.py#L6145)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -5282,10 +5282,12 @@ result (trial_result: vitality, score, time); and the blocks lie on
 alternate backgrounds, a faint band and none, so neighbours stand apart.
 
 A new block starts at a fight in another zone or at another difficulty
-than the fight before, or at the first fight after a completed run, even
-in the same zone. A wipe and a walk back in through the same door keep the
-block: the zone and difficulty are the same and no run was completed. The
-zone is told by its id (a solo dungeon shares its name with the group
+than the fight before, at the first fight after a completed run, even in
+the same zone, or at the first fight in a new instance of the same trial, as
+a group that starts again after a death makes one (fight_blocks). A wipe
+and a walk back in through the same door keep the block: the zone, the
+difficulty and the run are the same and no run was completed. The zone is
+told by its id (a solo dungeon shares its name with the group
 dungeon, pen_crit.zone_kind) and by its name only when the entry has none.
 
 Header and result rows are not enabled, so a click or a key never makes
@@ -6492,9 +6494,37 @@ reads the newest one for the pulls' 'Cut' and 'group went on'
 (session_recap). gui.fight_list's docstring has the design.
 
 A new block starts at a fight in another zone or at another difficulty
-than the fight before, or at the first fight after a completed run, even
-in the same zone. The zone is told by its id (a solo dungeon shares its
-name with the group dungeon) and by its name only when the entry has none.
+than the fight before, at the first fight after a completed run, even in
+the same zone, or at a fight in another run of the trial. The zone is told
+by its id (a solo dungeon shares its name with the group dungeon) and by
+its name only when the entry has none.
+
+A new instance of the same trial: a group that starts again after a death
+leaves and comes back into a new instance, in the same zone, at the same
+difficulty and with no run completed, and its evening was one block. The
+log does tell the instances apart, by the run's start in Unix ms, which the
+engine keeps on each fight (FightHistoryEntry.trial_run):
+
+```
+    TRIAL_INIT,12,F,F,0,0,F,0               entering an instance not begun
+    BEGIN_TRIAL,12,1797936463843            its timer starts
+    TRIAL_INIT,12,T,F,1797936463843,0,F,0   back into it, or a new session
+```
+
+Measured on the maintainer's splits (2026-12-29, 422 sessions with 245 runs
+of 17 trials and arenas). All 5,127 veteran fights in them came after a line
+that gave their run's start. Of the neighbouring fights in one trial with a
+zone change or a new session between them and no completed run, 35 pairs had
+two different starts, 25 of them in one session, on four Sunspire evenings:
+new instances, which were one block. The other 10 pairs, a relog or the log
+turned off and on, had the same start to the millisecond, their fights up to
+949 s apart: they stay one block. No pair had a start on one side only, and
+two such fights are not parted.
+
+A normal trial and a dungeon write none of these lines, so two visits in a
+row there are one block still, a new instance or not: 47 such pairs in the
+same splits, all in dungeons, 20 of them in one session. What else their
+lines show of a new instance has not been looked into.
 
 ## Fight history across sessions: the index of boss fights
 
@@ -6726,7 +6756,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:4048](../src/esolog_tail.py#L4048)*
+*[src/esolog_tail.py:4059](../src/esolog_tail.py#L4059)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -7608,8 +7638,8 @@ header row, run rows and their hover, a result row and Copy session.
 
 Design: The instance page. An instance is a block of the fight list
 (fight_blocks.blocks: the fights fought one after another in one zone at
-one difficulty, closed by a completed run, #129), taken anew at each
-drawing. The page reads, from the top:
+one difficulty and in one run of a trial, closed by a completed run, #129),
+taken anew at each drawing. The page reads, from the top:
 
 - **Heading**: the zone and difficulty, the time from the first fight's
   start to the last one's end, the fights, the group's size and the game
