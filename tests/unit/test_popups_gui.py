@@ -10,6 +10,8 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -78,9 +80,10 @@ class PopupsTestCase(unittest.TestCase):
         self.root = Path(tmp.name)
 
     @contextlib.contextmanager
-    def _window(self, *entries):
+    def _window(self, *entries, notes=40):
         """The main window shown and active, with *entries* in its list, the
-        last on the page, and a release on offer."""
+        last on the page, and a release on offer with so many lines of
+        *notes*."""
         from PySide6.QtTest import QTest
 
         from app_config import AppConfig
@@ -99,7 +102,7 @@ class PopupsTestCase(unittest.TestCase):
             _app.processEvents()  # the worker's startup signals, before the fights
             win._on_update_available(UpdateInfo(
                 version="9.9.9", tag="v9.9.9", installer_url="", installer_name="", published="2026-10-26T00:23:57Z",
-                notes="## What's Changed\n" + "* A change in a line of its own\n" * 40,
+                notes="## What's Changed\n" + "* A change in a line of its own\n" * notes,
                 page_url="https://example.invalid/releases/v9.9.9"))
             for entry in entries or (_entry(),):
                 win._on_fight_completed(entry)
@@ -128,13 +131,25 @@ class PopupsTestCase(unittest.TestCase):
         self.assertIsNotNone(popup, name)
         return popup
 
-    def _assert_whole(self, popup, scrolls=False):
-        """*popup* is on the screen, and each of its texts has the room it
-        needs and no more, with nothing drawn over it. *scrolls*: it is
-        higher than the screen, and its foot can be scrolled to."""
+    @staticmethod
+    def _screens(*areas):
+        """Screens of these *areas* for the pop-ups, the first the main one:
+        this platform has one, of 800 by 800."""
+        from PySide6.QtCore import QRect
+        screens = [SimpleNamespace(availableGeometry=lambda area=area: QRect(area)) for area in areas]
+        return mock.patch("gui.popup.QApplication", SimpleNamespace(
+            primaryScreen=lambda: screens[0],
+            screenAt=lambda pos: next((screen for screen in screens if screen.availableGeometry().contains(pos)), None)))
+
+    def _assert_whole(self, popup, scrolls=False, area=None):
+        """*popup* is on the screen, or in *area*, and each of its texts has
+        the room it needs and no more, with nothing drawn over it. *scrolls*:
+        it is higher than the screen, and its foot can be scrolled to."""
         from PySide6.QtWidgets import QLabel, QScrollArea
+
+        from gui.update_popup import NOTES_MAX_HEIGHT
         _app.processEvents()
-        area = popup.screen().availableGeometry()
+        area = area or popup.screen().availableGeometry()
         # Offscreen a window has an edge of 2 px of its own
         self.assertTrue(area.adjusted(-2, -2, 2, 2).contains(popup.geometry()), popup.geometry())
         parts = [part for part in popup.findChildren(QLabel) + popup.findChildren(QTextBrowser)
@@ -142,18 +157,20 @@ class PopupsTestCase(unittest.TestCase):
         parts.sort(key=lambda part: part.mapTo(popup, part.rect().topLeft()).y())
         foot = None
         for part in parts:
-            need = part.height()
             if isinstance(part, QLabel):
                 need = part.heightForWidth(part.width()) if part.wordWrap() else part.sizeHint().height()
+                self.assertEqual(part.height(), need)
+            elif part.height() != NOTES_MAX_HEIGHT:  # from where on the notes scroll
+                blank = part.height() - part.document().size().height()
+                self.assertTrue(0 <= blank < 2 * part.fontMetrics().lineSpacing(), blank)
             top = part.mapTo(popup, part.rect().topLeft()).y()
-            self.assertEqual(part.height(), need, type(part).__name__)
             self.assertTrue(foot is None or top >= foot, (type(part).__name__, top, foot))
             foot = top + part.height()
         end = foot + parts[-1].parentWidget().layout().contentsMargins().bottom() + popup.frameWidth()
         if (scroll := popup.findChild(QScrollArea)) is not None:
             self.assertEqual(scroll.horizontalScrollBar().maximum(), 0)
             down = scroll.verticalScrollBar()
-            self.assertEqual(down.maximum() > 0, scrolls, popup.geometry())
+            self.assertEqual((down.maximum() > 0, down.isVisible()), (scrolls, scrolls), popup.geometry())
             end -= down.maximum() - down.value()  # still below the edge
         self.assertEqual(end, popup.height())
 
@@ -213,6 +230,17 @@ class TestItsFight(PopupsTestCase):
         self._written_again(self.ROWS, players=one_less[:1])  # whom the group's named
         self._written_again((*self.ROWS, "a player's build issues"), group_issues=[])
 
+    def test_a_players_issues_link_to_the_set_they_name(self):
+        """Its words are made in one place for opening it and for closing
+        it, and that place has the links."""
+        from gui.main_window import esohub_set_url
+        page = esohub_set_url("Spell Power Cure")
+        self.assertTrue(page)
+        entry = _entry()
+        entry.players[1]["build_issues"] = [dict(FINDINGS[0], set="Spell Power Cure")]
+        with self._window(entry) as win:
+            self.assertIn(page, self._opened(win, "a player's build issues").label.text())
+
     def test_a_death_logged_late_leaves_it_open(self):
         self._written_again(self.OF_A_FIGHT, deaths=1)
 
@@ -225,6 +253,31 @@ class TestItsFight(PopupsTestCase):
             win._on_fight_completed(_entry())
             self.assertIs(win.history_list.current_entry(), picked)
             self.assertTrue(all(popup.isVisible() for popup in popups))
+
+    def test_a_reviews_stays_as_a_live_fight_ends(self):
+        """Which goes into the live list, behind the review."""
+        with self._window() as win:
+            win._on_review_loaded("a.log", [_entry(), _entry()])
+            popups = [self._opened(win, name) for name in self.OF_A_FIGHT]
+            win._on_fight_completed(_entry())
+            self.assertTrue(all(popup.isVisible() for popup in popups))
+            win.back_to_live_action.trigger()
+            self.assertFalse(any(popup.isVisible() for popup in popups))
+
+    def test_light_and_dark_close_it(self):
+        """Its text has the old one's colours: a link on the new background
+        could hardly be read. Windows can change by itself, at sunset."""
+        from PySide6.QtGui import QColor, QPalette
+        dark = QPalette()
+        for group in (QPalette.Active, QPalette.Inactive, QPalette.Disabled):
+            dark.setColor(group, QPalette.Window, QColor("#1e1e1e"))
+            dark.setColor(group, QPalette.WindowText, QColor("#eeeeee"))
+
+        def turn(win, _entry):
+            win.setPalette(dark)
+            win._on_theme_maybe_changed()
+            self.assertTrue(win._dark)
+        self._after(turn)
 
     def test_the_release_notes_stay(self):
         """They are of no fight."""
@@ -244,12 +297,11 @@ class TestSize(PopupsTestCase):
 
     def test_it_grows_and_shrinks_with_the_text(self):
         """Ctrl+= and Ctrl+0 work while one is up, and it is as if it had
-        been opened at the new size, where it was asked to. The release
-        notes keep the height of the notes themselves, which scroll."""
+        been opened at the new size, where it was asked to."""
         def popups(win):
             return {name: self._opened(win, name) for name in self.NAMES}
 
-        with self._window() as win:
+        with self._window(notes=4) as win:
             opened = popups(win)
             before = {name: popup.geometry() for name, popup in opened.items()}
             for pct in (110, 150, 130):
@@ -267,9 +319,50 @@ class TestSize(PopupsTestCase):
                     popup.close()
             win.set_text_size(130)
             for name, popup in popups(win).items():
+                # The space between two notes is made with them, at the size
+                # they were read at: 8 px less here
                 if name != "the release notes":
                     with self.subTest(name, opened_at=130):
                         self._assert_same(popup.geometry(), grown[name])
+
+    def test_no_scroll_bar_flashes_up_as_it_grows(self):
+        """The page and the frame grow in one go. The scroll area grew the
+        page before, and was painted once with both bars over the text."""
+        from PySide6.QtCore import QEvent, QObject
+        from PySide6.QtWidgets import QScrollArea
+
+        class Paints(QObject):
+            def eventFilter(self, watched, event):
+                if event.type() == QEvent.Paint:
+                    painted.append(any(bar.isVisible() for bar in bars))
+                return False
+
+        with self._window() as win:
+            for name in self.NAMES:
+                popup = self._opened(win, name)
+                scroll = popup.findChild(QScrollArea)
+                bars, painted, paints = (scroll.verticalScrollBar(), scroll.horizontalScrollBar()), [], Paints()
+                scroll.viewport().installEventFilter(paints)
+                for pct in (110, 130, 150, 100):
+                    win.set_text_size(pct)
+                    _app.processEvents()
+                self.assertIn(False, painted, name)
+                self.assertNotIn(True, painted, name)
+                popup.close()
+
+    def test_the_release_notes_scroll_only_when_they_are_long(self):
+        """The box round them, too, had the height it opened with: a line
+        that took a second at 110% had it out of sight, and with the notes of
+        0.78.0 it was 172 px at 150%."""
+        for lines, up_to in ((1, 200), (4, 200), (12, 130)):
+            with self.subTest(lines=lines), self._window(notes=lines) as win:
+                popup = self._opened(win, "the release notes")
+                for pct in (110, 150, 200, 80, 100):
+                    win.set_text_size(pct)
+                    self._assert_whole(popup)
+                    down, across = popup.notes.verticalScrollBar(), popup.notes.horizontalScrollBar()
+                    self.assertEqual((down.maximum() > 0, down.isVisible(), across.isVisible()),
+                                     (pct > up_to, pct > up_to, False), pct)
 
     def test_it_opens_where_it_was_asked_to(self):
         """And is not seen anywhere else first."""
@@ -295,7 +388,9 @@ class TestSize(PopupsTestCase):
                             _app.removeEventFilter(moves)
                         if pos == asked:
                             self.assertLessEqual((popup.pos() - pos).manhattanLength(), 4)
+                        first = popup.geometry()
                         self._assert_whole(popup)
+                        self._assert_same(popup.geometry(), first)
                         self.assertEqual([at for at in seen if at != popup.pos()], [])
                         popup.close()
 
@@ -315,6 +410,19 @@ class TestSize(PopupsTestCase):
                 _app.processEvents()
                 self._assert_same(popup.geometry(), before)
                 popup.close()
+
+    def test_it_stays_on_the_screen_it_was_asked_to_open_on(self):
+        """The game may be on the main one, and the app on another."""
+        from PySide6.QtCore import QRect
+        main, other = QRect(0, 0, 1280, 680), QRect(-1000, -300, 1000, 700)
+        with self._screens(main, other), self._window() as win:
+            for name in ("Major Force", "Armour", "a player's build issues", "the release notes"):
+                for area in (other, main):
+                    for pos in (area.topLeft(), area.center(), area.bottomRight()):
+                        with self.subTest(name, pos=pos):
+                            popup = self._opened(win, name, pos)
+                            self._assert_whole(popup, area=area)
+                            popup.close()
 
     def _long(self, reaches):
         """A pop-up of build issues whose text *reaches*(its height, the
@@ -340,8 +448,9 @@ class TestSize(PopupsTestCase):
     def test_one_higher_than_the_screen_scrolls(self):
         """By the wheel and the keys: a row's in a fight with 12 players is
         1,154 px high at 200%."""
-        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtCore import QPoint, QPointF, Qt
         from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QScrollArea
 
         from gui import text_size
         popup = self._long(lambda need, height: need > 1.5 * height)
@@ -349,6 +458,11 @@ class TestSize(PopupsTestCase):
         self._assert_whole(popup, scrolls=True)
         foot = popup.label.rect().bottomLeft()
         self.assertGreater(popup.label.mapTo(popup, foot).y(), popup.height())
+        down = popup.findChild(QScrollArea).verticalScrollBar()
+        for notches, there in ((-1, self.assertGreater), (1, self.assertEqual)):
+            QTest.wheelEvent(popup.windowHandle(), QPointF(50, 50), QPoint(0, 120 * notches))
+            _app.processEvents()
+            there(down.value(), 0)
         for _ in range(4):
             QTest.keyClick(popup.focusWidget() or popup, Qt.Key_PageDown)
         self.assertLess(popup.label.mapTo(popup, foot).y(), popup.height())
@@ -361,16 +475,165 @@ class TestSize(PopupsTestCase):
         QTest.keyClick(popup.label, Qt.Key_Escape)
         self.assertFalse(popup.isVisible())
 
+    def test_one_a_little_higher_than_the_screen_scrolls(self):
+        """The scroll area had its page a bar wider than the pop-up wants
+        it, saw that this takes a line less, and had no bar: the last lines
+        could not be reached."""
+        from PySide6.QtCore import QPoint, QRect
+
+        from gui.build_issues_popup import BuildIssuesPopup
+
+        def lines_less(popup, bar=14):
+            width = popup.label.width()
+            return popup.label.heightForWidth(width) - popup.label.heightForWidth(width + bar)
+
+        text = next(text for text in ("a " * times for times in range(80, 2000))
+                    if lines_less(BuildIssuesPopup(text)) > 0)
+        popup = BuildIssuesPopup(text)
+        line = lines_less(popup)
+        popup.show_at(QPoint(0, 0))
+        self._assert_whole(popup)
+        need = popup.height()
+        popup.close()
+        for over in (0, 1, line // 2, line, 2 * line):
+            area = QRect(0, 0, 800, need - over)
+            with self.subTest(over=over), self._screens(area):
+                popup = BuildIssuesPopup(text)
+                popup.show_at(QPoint(0, 0))
+                self._assert_whole(popup, scrolls=over > 0, area=area)
+                popup.close()
+
+    def test_one_wider_than_the_screen_scrolls_sideways(self):
+        """The Armour row's is 1,060 px wide at 200%. The bar for that is
+        under the last line, not over it."""
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QScrollArea
+
+        from gui.timeline_strip import SummaryPopup
+        popup = SummaryPopup("a line of a table " * 20)
+        self.addCleanup(popup.close)
+        popup.show_at(QPoint(0, 0))
+        _app.processEvents()
+        area, scroll = popup.screen().availableGeometry(), popup.findChild(QScrollArea)
+        self.assertGreater(popup.label.width(), area.width())
+        self.assertLessEqual(popup.width(), area.width())
+        self.assertEqual(scroll.verticalScrollBar().maximum(), 0)
+        QTest.keyClick(popup.focusWidget() or popup, Qt.Key_Right)
+        self.assertGreater(scroll.horizontalScrollBar().value(), 0)
+
+    def test_a_word_or_two_has_a_small_one(self):
+        """A scroll area is never lower than its bars' buttons need."""
+        from PySide6.QtCore import QPoint
+
+        from gui.timeline_strip import SummaryPopup
+        popup = SummaryPopup("0%")
+        self.addCleanup(popup.close)
+        popup.show_at(QPoint(0, 0))
+        self._assert_whole(popup)
+
+    def test_the_scroll_bar_has_the_room_it_takes(self):
+        """The bar's own width is asked, not the style's for any bar: that
+        one was 4 px too small on macOS offscreen, where Qt takes 72 dpi
+        for a bar it is not told of, and the text scrolled sideways."""
+        from PySide6.QtCore import QPoint
+        popup = self._long(lambda need, height: need > 1.5 * height)
+        popup.setStyleSheet("QScrollBar:vertical { width: 40px; }")
+        popup.show_at(QPoint(0, 0))
+        self._assert_whole(popup, scrolls=True)
+
     def test_the_scroll_area_is_not_seen(self):
         """The look of a pop-up is its frame's: Windows 11's paints one
-        lighter than a window, and a scroll area paints a window's."""
+        lighter than a window, and a scroll area paints a window's. Nor does
+        it take the first Tab, which goes to the text."""
+        from PySide6.QtCore import Qt
         from PySide6.QtWidgets import QFrame, QScrollArea
         with self._window() as win:
             for name in ("Major Force", "a player's build issues", "the release notes"):
-                scroll = self._opened(win, name).findChild(QScrollArea)
+                popup = self._opened(win, name)
+                self.assertEqual(popup.frameShape(), QFrame.StyledPanel)
+                scroll = popup.findChild(QScrollArea)
                 self.assertEqual(scroll.frameShape(), QFrame.NoFrame)
+                self.assertEqual(scroll.focusPolicy(), Qt.NoFocus)
                 for part in (scroll, scroll.viewport(), scroll.widget()):
                     self.assertFalse(part.autoFillBackground(), (name, part))
+
+
+class TestTab(PopupsTestCase):
+    """It goes from link to link of one text, which a scroll area takes for
+    one place: it showed the middle of the text at the first Tab, and stayed
+    there while the links went by above and below."""
+
+    def _line(self, popup, words):
+        """Where in *popup* the line of its text with *words* is: its top
+        and its foot, by the same text laid out once more."""
+        from PySide6.QtCore import QPoint
+        from PySide6.QtGui import QTextDocument
+        label, page = popup.label, QTextDocument()
+        page.setDefaultFont(label.font())
+        page.setDocumentMargin(0)
+        page.setHtml(label.text())
+        page.setTextWidth(label.width())
+        found = page.find(words)
+        block = found.block()
+        top = page.documentLayout().blockBoundingRect(block).top()  # lays it out
+        line = block.layout().lineForTextPosition(found.selectionStart() - block.position())
+        top = label.mapTo(popup, QPoint(0, round(top + line.y()))).y()
+        return top, top + round(line.height())
+
+    def test_a_link_it_comes_to_is_in_view(self):
+        """In the middle where it can be: what it belongs to is above it,
+        and at the foot of the screen its hover text would cover it."""
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QScrollArea
+
+        from gui.build_issues_popup import BuildIssuesPopup
+        from gui.timeline_strip import SummaryPopup
+        links = [f"link {nth}" for nth in range(1, 6)]
+        lines = _app.primaryScreen().availableGeometry().height() // 30  # two screens, in the five
+        html = "".join("<p>a rule</p><p>" + "a line<br>" * lines + f"<a href='https://example.invalid/{link[-1]}'>"
+                       f"{link}</a></p>" for link in links)
+        for make in (BuildIssuesPopup, SummaryPopup):
+            with self.subTest(make.__name__):
+                popup = make(html)
+                self.addCleanup(popup.close)
+                popup.show_at(QPoint(0, 0))
+                self._assert_whole(popup, scrolls=True)
+                down, middles = popup.findChild(QScrollArea).verticalScrollBar(), []
+                QTest.keyClick(popup.focusWidget(), Qt.Key_Tab)  # to the text, and no link of it
+                self.assertEqual((popup.focusWidget(), popup.label.selectedText()), (popup.label, ""))
+                self.assertEqual(down.value(), 0)
+                for key, reached in ((Qt.Key_Tab, links), (Qt.Key_Backtab, links[-2::-1])):
+                    for link in reached:
+                        was = down.value()
+                        QTest.keyClick(popup.label, key)
+                        self.assertEqual(popup.label.selectedText(), link)
+                        top, foot = self._line(popup, link)
+                        self.assertGreaterEqual(top, 0, link)
+                        self.assertLessEqual(foot, popup.height(), link)
+                        if down.value() not in (was, 0, down.maximum()):
+                            self.assertAlmostEqual((top + foot) / 2, popup.height() / 2, delta=3)
+                            middles.append(link)
+                self.assertGreaterEqual(len(middles), 2, "one on the way down and one up")
+
+    def test_it_does_not_scroll_a_text_whose_links_are_in_view(self):
+        """Nor when it leaves the last of them."""
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QScrollArea
+
+        from gui.build_issues_popup import BuildIssuesPopup
+        lines = _app.primaryScreen().availableGeometry().height() // 8
+        popup = BuildIssuesPopup("a line<br>" * 6 + "<a href='https://example.invalid/1'>one</a> and "
+                                 "<a href='https://example.invalid/2'>two</a>" + "<br>a line" * lines)
+        self.addCleanup(popup.close)
+        popup.show_at(QPoint(0, 0))
+        self._assert_whole(popup, scrolls=True)
+        down = popup.findChild(QScrollArea).verticalScrollBar()
+        for reached in ("", "one", "two", "", "one"):
+            QTest.keyClick(popup.focusWidget(), Qt.Key_Tab)
+            self.assertEqual((popup.label.selectedText(), down.value()), (reached, 0))
 
 
 class TestEsc(PopupsTestCase):
@@ -409,6 +672,52 @@ class TestEsc(PopupsTestCase):
                 QTest.keyClick(text, Qt.Key_Escape)
                 self.assertIsNone(QApplication.activePopupWidget())
                 self.assertEqual(win.search_field.text(), "force")
+
+    def test_what_had_the_focus_has_it_again(self):
+        """Also after one that outgrew the screen while it was up, and took
+        the keys to scroll by: the page keeps the link Tab came to, and an
+        empty search field its row, when it is a pop-up they lose the focus
+        to, and not when it is anything else."""
+        from PySide6.QtCore import QRect, Qt
+        from PySide6.QtTest import QTest
+        low = self._screens(QRect(0, 0, 800, 250))
+        for grown in (False, True):
+            with self.subTest("a link", grown=grown), low, self._window() as win:
+                page = win.fight_view
+                page.setFocus()
+                while "issues/2" not in (page._tab_link() or [""])[0]:
+                    QTest.keyClick(page, Qt.Key_Tab)
+                link = page._tab_link()
+                QTest.keyClick(page, Qt.Key_Return)
+                self._outgrown(win, grown)
+                self.assertEqual((QApplication.focusWidget(), page._tab_link()), (page, link))
+            with self.subTest("the search", grown=grown), low, self._window() as win:
+                win.resize(620, 600)
+                win._find()
+                field = win.search_field
+                self.assertTrue(win.fight_views.search_open())
+                self._opened(win, "Major Force")
+                self._outgrown(win, grown)
+                self.assertTrue(win.fight_views.search_open())
+                self.assertIs(QApplication.focusWidget(), field)
+
+    def _outgrown(self, win, grown):
+        """The pop-up that is up closed by Esc, *grown* past the screen by
+        then or not."""
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QScrollArea
+        popup = QApplication.activePopupWidget()
+        down = popup.findChild(QScrollArea).verticalScrollBar()
+        self.assertEqual(down.maximum(), 0)
+        if grown:
+            win.set_text_size(200)
+            _app.processEvents()
+            self.assertGreater(down.maximum(), 0)
+            QTest.keyClick(popup.focusWidget(), Qt.Key_Down)
+            self.assertGreater(down.value(), 0)
+        QTest.keyClick(popup, Qt.Key_Escape)
+        self.assertIsNone(QApplication.activePopupWidget())
 
     def test_the_windows_other_keys_go_on_working(self):
         from PySide6.QtCore import Qt

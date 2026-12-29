@@ -387,6 +387,7 @@ TOPICS = [
     ]),
     ("Pop-ups", [
         "src/gui/popup.py",
+        "src/gui/popup.py:PopupText",
         "src/gui/main_window.py:MainWindow._close_fight_popups",
     ]),
     ("The trial score banner", [

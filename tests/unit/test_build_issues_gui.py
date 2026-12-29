@@ -463,6 +463,10 @@ class TestPopup(IssuesGuiTestCase):
             self.assertIn('<b>Deadly Strike</b><br>(2) ', popup.current_tooltip)
             popup.label.focusNextPrevChild(True)   # the skill's link: no text
             self.assertEqual(popup.current_tooltip, '')
+            popup.label.focusNextPrevChild(False)
+            self.assertIn('<b>Deadly Strike</b>', popup.current_tooltip)
+            popup.label.focusNextPrevChild(False)  # off the first link
+            self.assertEqual((popup.label.selectedText(), popup.current_tooltip), ('', ''))
         finally:
             popup.close()
 

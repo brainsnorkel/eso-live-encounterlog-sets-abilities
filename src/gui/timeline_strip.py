@@ -20,8 +20,8 @@ it replaced.
 A single click on a row, label or bar, opens a pop-up summing the row up
 over the whole fight: who applied the effect and who had it (issue #19,
 effect_summary). It is a transient popup (gui.popup), closed by a click
-elsewhere, by Esc, and when the strip has something else to say of the
-row, another fight's or this one's (MainWindow._close_fight_popups).
+elsewhere, by Esc, and when another fight comes on the page or this one's
+row would now read otherwise (MainWindow._close_fight_popups).
 
 Buffs come first and debuffs after, with a divider between (issue #26),
 each side in the order of the rules in Settings.
@@ -119,7 +119,7 @@ from html import escape
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QRegion
-from PySide6.QtWidgets import QLabel, QToolTip, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QToolTip, QVBoxLayout, QWidget
 
 from anon_names import ANON
 from effect_rules import DOTS_CAP
@@ -128,7 +128,7 @@ from effect_summary import matrix, summarise
 from pen_crit import CRIT_CAP
 from set_text import sets_behind
 from gui.name_mask import NO_MASK
-from gui.popup import Popup
+from gui.popup import Popup, PopupText
 from gui.text_size import scale as text_scale, scaled_px
 
 # The colours of the effects with one of their own, by the rule's name, on a
@@ -1234,7 +1234,7 @@ class SummaryPopup(Popup):
         self._wrap = wrap
         layout = QVBoxLayout(self.page)
         layout.setContentsMargins(8, 6, 8, 6)
-        self.label = QLabel(html)
+        self.label = PopupText(html)
         self.label.setTextFormat(Qt.RichText)
         # Its text can be selected, and its link to the moment's events
         # followed by mouse or by Tab and Enter

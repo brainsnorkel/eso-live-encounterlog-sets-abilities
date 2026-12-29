@@ -5,41 +5,26 @@ Enter opened it from the keyboard (issue #196). The rules and the texts
 are the engine's (build_issues); fight_render.issues_html lays them out,
 and the build window shows the same HTML under its header.
 
-It is in the app's pop-up frame (gui.popup), and closes as well when the
-page has other findings to show, another fight's or this one's
-(MainWindow._close_fight_popups). The ESO-Hub links in it open in the
-system browser, and a set's link shows on hover the lines of the set the
-player has (fight_render.set_tooltips, issue #79).
+It is in the app's pop-up frame (gui.popup), and closes as well when
+another fight comes on the page or this one's findings would now read
+otherwise (MainWindow._close_fight_popups). The ESO-Hub links in it open
+in the system browser, and a set's link shows on hover the lines of the
+set the player has (fight_render.set_tooltips, issue #79).
 """
 
 import html as html_text
 import re
 
-from PySide6.QtCore import QPoint, QRect, Qt, Signal
+from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QCursor
-from PySide6.QtWidgets import QLabel, QToolTip, QVBoxLayout
+from PySide6.QtWidgets import QToolTip, QVBoxLayout
 
-from gui.popup import Popup
+from gui.popup import Popup, PopupText
 
 POPUP_WIDTH = 460  # wide enough for a rule's sentence or two per line
 
 
 _LINK_RE = re.compile(r'<a\s[^>]*href="([^"]*)"[^>]*>(.*?)</a>', re.DOTALL)
-
-
-class _LinkLabel(QLabel):
-    """A label that says which link Tab moved to: Qt reports a link the
-    pointer is over (linkHovered) and nothing for one the keyboard reaches,
-    so the popup's hover text would be the mouse's alone. link_reached
-    carries the link's text as the label selects it, '' when Tab left the
-    links."""
-
-    link_reached = Signal(str)
-
-    def focusNextPrevChild(self, forward: bool) -> bool:
-        moved = super().focusNextPrevChild(forward)
-        self.link_reached.emit(self.selectedText() if self.hasSelectedText() else "")
-        return moved
 
 
 class BuildIssuesPopup(Popup):
@@ -54,10 +39,10 @@ class BuildIssuesPopup(Popup):
         layout = QVBoxLayout(self.page)
         layout.setContentsMargins(10, 8, 10, 8)
         # A link's address by its text, to find the hover text of a link
-        # the keyboard reached (_LinkLabel gives the text, not the address)
+        # the keyboard reached (PopupText gives the text, not the address)
         self._href_of = {html_text.unescape(re.sub(r"<[^>]+>", "", text)): html_text.unescape(href)
                          for href, text in _LINK_RE.findall(html)}
-        self.label = _LinkLabel(html)
+        self.label = PopupText(html)
         self.label.setTextFormat(Qt.RichText)
         self.label.setWordWrap(True)
         self.label.setFixedWidth(POPUP_WIDTH)

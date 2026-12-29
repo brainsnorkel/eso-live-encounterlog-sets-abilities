@@ -512,6 +512,7 @@ class MainWindow(QMainWindow):
         if dark == self._dark:
             return
         self._dark = dark
+        self._close_fight_popups()
         # Re-render everything that bakes theme colors into its output
         self._refresh_freshness_label()
         self._refresh_warning_label()
@@ -2408,7 +2409,9 @@ class MainWindow(QMainWindow):
         (waiting_hits, 186 of 9,309 fights). That moves the figures of the
         Armour and Crit damage rows and not the fight's length, so what a
         pop-up says is compared with what it would say now. It stays if that
-        is the same, as after a late death, or at another text size.
+        is the same, as after a late death, or at another text size. When
+        Windows goes from light to dark, or back, all of them close: the text
+        has the colours of before, and its links could hardly be read.
 
         Closed and not made again: the new fight may have no such row, no
         such player and no such finding. A reader in the middle of one can

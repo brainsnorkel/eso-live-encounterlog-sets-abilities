@@ -64,10 +64,6 @@ class UpdateNotesPopup(Popup):
         # picture and web links only (gui.plain_text)
         self.notes.setDocument(notes_document((info.notes or "").strip() or NO_NOTES,
                                               self.notes))
-        # Height to fit the notes, scrolling past the cap
-        self.notes.document().setTextWidth(POPUP_WIDTH - 8)
-        height = int(self.notes.document().size().height()) + 8
-        self.notes.setFixedHeight(max(24, min(NOTES_MAX_HEIGHT, height)))
         layout.addWidget(self.notes)
 
         self.links = QLabel(
@@ -83,6 +79,19 @@ class UpdateNotesPopup(Popup):
         self.links.setTextInteractionFlags(Qt.TextBrowserInteraction)
         self.links.linkActivated.connect(self._on_link)
         layout.addWidget(self.links)
+
+    def _fit(self) -> None:
+        """The notes as high as they are at this text size, up to a cap from
+        where on they scroll. Below it there is no bar: one that came up as
+        the text grew leaves the lines less room, and so stayed. Measured on
+        a copy, as the notes' own document has the width of their box."""
+        page = self.notes.document().clone()
+        page.setTextWidth(POPUP_WIDTH - 8)
+        need = int(page.size().height()) + 8
+        self.notes.setVerticalScrollBarPolicy(
+            Qt.ScrollBarAsNeeded if need > NOTES_MAX_HEIGHT else Qt.ScrollBarAlwaysOff)
+        self.notes.setFixedHeight(max(24, min(NOTES_MAX_HEIGHT, need)))
+        super()._fit()
 
     def _on_link(self, href: str) -> None:
         if href == SKIP_HREF:
