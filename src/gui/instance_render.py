@@ -40,6 +40,10 @@ taken anew at each drawing. The page reads, from the top:
   agree. Under two or more pulls a line
   reads "Pulls: pull 1 (wipe 62%) · pull 2 (kill)", each pull a link to
   its last fight, whose verdict it names (the log can cut a pull in two).
+  A boss pulled in other instances of the evening too has a line "In all:
+  7 pulls in 7 instances, 2 kills, best of the others 9.3%" under its last
+  run here, the row the list has under the boss's latest pull
+  (evening_pulls), on the page of each instance it was pulled in.
   Each row holds a named anchor (run_anchor), numbered over every run of
   the block in order, where a click on the list's run row opens the page.
   It sits on the count of pulls, plain text: Qt hangs an empty named
@@ -107,9 +111,10 @@ sorted(), never in place.
 """
 
 import html
-from collections import Counter
+from collections import Counter, defaultdict
 
 import session_recap
+from evening_pulls import tally_counts, tally_text
 from fight_blocks import header_text
 from fight_index import fmt_dps, run_best_kill, short_version
 from gui import player_icons, role_icons
@@ -163,6 +168,7 @@ PLAYER_HEADINGS = ("Player", "Role", "Class", "Pulls", "Deaths", "Time dead")
 # Before a player's build issues, on the line under their row
 ISSUES_LEAD = f"{ISSUES_TITLE}:"
 PULLS_LEAD = "Pulls:"
+EVENING_LEAD = "In all:"
 FIRST_DEATHS_LEAD = "First deaths:"
 KILLERS_LEAD = "Killers:"
 # Of the pulls, where the players' table counts every fight: the page
@@ -501,9 +507,10 @@ def _head_row(headings, theme: dict, numeric=(), fit=(), gap=()) -> str:
     return "<tr>" + "".join(cells) + "</tr>"
 
 
-def _bosses_html(block_runs, index_of, theme: dict, e, fight_index) -> str:
-    """A row per run, each with its anchor, and a line of its pulls under a
-    run of two or more; '' for a block without a pull."""
+def _bosses_html(block_runs, index_of, theme: dict, e, fight_index, tallies=()) -> str:
+    """A row per run, each with its anchor, a line of its pulls under a
+    run of two or more, and under a boss's last run its count over the
+    evening when *tallies* have one; '' for a block without a pull."""
     if not block_runs:
         return ""
     muted = theme["muted"]
@@ -512,6 +519,12 @@ def _bosses_html(block_runs, index_of, theme: dict, e, fight_index) -> str:
     figures = ("Pulls", "Kill", "Boss dps", "Deaths")
     parts = ["<table cellpadding='3' cellspacing='0' width='99%' style='margin-top:6px'>",
              _head_row(BOSS_HEADINGS, theme, numeric=figures, fit=figures, gap=("Result",))]
+
+    def line_html(lead, content):
+        return (f"<tr><td colspan='{len(BOSS_HEADINGS)}' "
+                f"style='padding-left:14px;color:{muted}'>{lead} {content}</td></tr>")
+
+    evening = _under_runs(block_runs, tallies)
     for number, run in enumerate(block_runs, 1):
         last = run[-1]
         kill = dps = dash
@@ -533,11 +546,25 @@ def _bosses_html(block_runs, index_of, theme: dict, e, fight_index) -> str:
         parts.append("<tr>" + "".join(f"<td{attrs} valign='top' style='{style}'>{content}</td>"
                                       for attrs, style, content in cells) + "</tr>")
         if len(run) > 1:
-            parts.append(f"<tr><td colspan='{len(BOSS_HEADINGS)}' "
-                         f"style='padding-left:14px;color:{muted}'>{PULLS_LEAD} "
-                         f"{_pulls_html(run, index_of, theme, e)}</td></tr>")
+            parts.append(line_html(PULLS_LEAD, _pulls_html(run, index_of, theme, e)))
+        # Two bosses of the evening in one run (evening_pulls) are named
+        words = tally_text if len(evening[number]) > 1 else tally_counts
+        parts += [line_html(EVENING_LEAD, e(words(tally))) for tally in evening[number]]
     parts.append("</table>")
     return "".join(parts)
+
+
+def _under_runs(block_runs, tallies) -> dict:
+    """The number of a run, from 1, to those of *tallies* that go under it:
+    each under the last run of the block with a pull of its own."""
+    under = defaultdict(list)
+    for tally in tallies:
+        counted = {id(fight) for pull in tally for fight in pull}
+        numbers = [number for number, run in enumerate(block_runs, 1)
+                   if any(id(pull[-1]) in counted for pull in run)]
+        if numbers:
+            under[numbers[-1]].append(tally)
+    return under
 
 
 def _pulls_html(run, index_of, theme: dict, e) -> str:
@@ -713,7 +740,8 @@ def _players_html(players, index_of, shown, theme: dict, names, base_pt: float, 
 def render_instance_html(block, index_of, shown=None, dark: bool = False, icons=None,
                          base_pt: float = 9.0, names=None, text_color: str | None = None,
                          opens_list: bool = False, fight_index=None, split_files=None,
-                         hide_paths: bool = False, art_space: int = 0, line_px: int = 0) -> str:
+                         hide_paths: bool = False, art_space: int = 0, line_px: int = 0,
+                         tallies=()) -> str:
     """The instance *block* (fight_blocks.blocks: one instance's fights, in
     order) as HTML for the Instance tab (see the module).
 
@@ -732,7 +760,9 @@ def render_instance_html(block, index_of, shown=None, dark: bool = False, icons=
     none. split_files: the split logs of the instance's sessions, under its
     result (gui.fight_render.split_lines_html), and hide_paths, Hide names
     on, so they show by their names alone. art_space: px left above the
-    heading for the instance's art (issue #249), 0 for a page without. The
+    heading for the instance's art (issue #249), 0 for a page without.
+    tallies: the pulls counted over the instance's evening
+    (evening_pulls.tallies). The
     hover texts are instance_tooltips(), with split_tooltips() for the
     split logs."""
     theme = dict(_theme(dark))
@@ -749,7 +779,7 @@ def render_instance_html(block, index_of, shown=None, dark: bool = False, icons=
     return "".join((
         _heading_html(block, theme, e, base_pt, opens_list, art_space),
         _result_html(block, theme, e, split_files, hide_paths),
-        _bosses_html(block_runs, index_of, theme, e, fight_index),
+        _bosses_html(block_runs, index_of, theme, e, fight_index, tallies),
         _ended_html(block_pulls, theme, names, base_pt, e),
         _trash_html(block, theme, e),
         _misfortunes_html(block, theme, e),

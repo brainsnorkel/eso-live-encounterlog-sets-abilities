@@ -211,6 +211,7 @@ TOPICS = [
     ]),
     ("Kill or wipe, time dead, and a boss's pulls in a row", [
         "src/pull_outcome.py",
+        "src/evening_pulls.py",
     ]),
     ("The session recap: the fight list as text for Discord", [
         "src/session_recap.py",

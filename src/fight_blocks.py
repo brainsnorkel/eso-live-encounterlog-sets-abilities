@@ -37,7 +37,21 @@ same splits, all in dungeons, 20 of them in one session. What else their
 lines show of a new instance has not been looked into.
 """
 
+from datetime import datetime
+
+TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 DIFFICULTY_NAMES = {"VETERAN": "Veteran", "NORMAL": "Normal"}
+
+
+def start(entry) -> datetime | None:
+    """The fight's start as the list shows it: local wall-clock time, with
+    no zone to name; None for a fight fought before the log gave the time.
+    The session recap, the Instance tab and the evening's count of pulls
+    (evening_pulls) read it."""
+    try:
+        return datetime.strptime(str(entry.timestamp), TIME_FORMAT)  # noqa: DTZ007
+    except (TypeError, ValueError):
+        return None
 
 
 def difficulty_of(entry) -> str:
@@ -117,8 +131,8 @@ def fight_key(entry, earlier=()) -> tuple:
     neither the boss nor the pull's start (fight_index.line_key) is in
     the key, which then matches as the fight arrives. The zone id is ''
     on an entry from before it was kept."""
-    def start(fight):
+    def began(fight):
         return (str(getattr(fight, "timestamp", "") or ""),
                 str(getattr(fight, "zone_id", "") or ""))
-    first = start(entry)
-    return first + (sum(1 for fight in earlier if start(fight) == first),)
+    first = began(entry)
+    return first + (sum(1 for fight in earlier if began(fight) == first),)

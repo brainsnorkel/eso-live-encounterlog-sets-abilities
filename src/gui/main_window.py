@@ -34,7 +34,8 @@ from ability_icons import esohub_ability_url, esohub_script_url, esohub_set_url
 from app_config import AppConfig
 from app_startup import engine_settings
 from data_staleness import status_text, status_tooltip
-from fight_blocks import difficulty_of, fight_key
+from evening_pulls import evening_of, tallies
+from fight_blocks import block_key, difficulty_of, fight_key
 from group_issues import GROUP_KEY
 from fight_index import (
     FightIndex,
@@ -2881,6 +2882,15 @@ class MainWindow(QMainWindow):
         block = self.history_list.block_of(entry)
         return bool(block) and bool(self._instance_block) and block[0] is self._instance_block[0]
 
+    def _counted_with(self, entry) -> bool:
+        """Whether *entry* is a pull of the trial the Instance page shows
+        an instance of, both with their run known, so that the page's count
+        over the evening can hold it."""
+        block = self._instance_block
+        return bool(block and entry.pull and entry.trial_run
+                    and any(fight.trial_run for fight in block)
+                    and block_key(entry) == block_key(block[0]))
+
     def _draw_instance(self, entry):
         """The instance of *entry*, its block of the list, on the Instance
         page (gui.instance_render). The block is taken anew at each
@@ -2919,7 +2929,8 @@ class MainWindow(QMainWindow):
             opens_list=opens_list, fight_index=self.fight_index, split_files=split_files,
             hide_paths=self._hide_names,
             art_space=instance_art.STRIP_SPACE if art else 0,
-            line_px=QFontMetrics(view.font()).height())
+            line_px=QFontMetrics(view.font()).height(),
+            tallies=tallies(evening_of(fights, block)))
         view.set_art(art)
         view.setHtml(page)
         self._instance_split_files = split_files
@@ -2929,11 +2940,13 @@ class MainWindow(QMainWindow):
 
     def _instance_changed(self, entry):
         """*entry* changed in place, or came in, with another fight on
-        screen: if it is in the instance the Instance page shows, the page
-        is drawn again in place while it is on screen, the search going on
-        from its place, and else when it is next shown."""
+        screen: if it is in the instance the Instance page shows, or a pull
+        in another instance of that trial, which the page can count
+        (evening_pulls), the page is drawn again in place while it is on
+        screen, the search going on from its place, and else when it is
+        next shown."""
         shown = self.history_list.current_entry()
-        if shown is None or not self._same_instance(entry):
+        if shown is None or not (self._same_instance(entry) or self._counted_with(entry)):
             return
         view = self.instance_view
         if self.fight_tabs.currentWidget() is not view:
