@@ -456,6 +456,20 @@ def on_bars(ability_ids: Iterable[str], bars: Iterable[list],
     return found
 
 
+def bar_cast_from(ability_ids: Iterable[str], front: list | None, back: list | None,
+                  name_of: Callable[[str], str]) -> str | None:
+    """The one bar the casts *ability_ids* show in use, "front" or "back":
+    the bar holding a skill they cast that the other bar does not, matched
+    as on_bars does. None when they tell nothing (every skill cast is on
+    both bars, or on neither) or tell of both. For a player who cannot swap
+    weapons, under Oakensoul Ring (build_issues, issue #573)."""
+    on_front, on_back = (on_bars(ability_ids, (bar,), name_of) for bar in (front, back))
+    only_front, only_back = on_front - on_back, on_back - on_front
+    if bool(only_front) == bool(only_back):
+        return None
+    return "front" if only_front else "back"
+
+
 def cast_summary(counts: Counter, duration_s: float, present_pct: float | None = None,
                  kinds: tuple[tuple[str, frozenset], ...] = EXTRA_KINDS) -> dict:
     """The fight entry's 'casts' for a player: 'total', 'cpm' (casts per

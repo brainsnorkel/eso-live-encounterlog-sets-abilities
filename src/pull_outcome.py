@@ -174,7 +174,9 @@ until a kill. A run of two or more pulls gets a summary row: the pulls,
 the kill or the best pull, the wipes that keep ending in one band of
 WALL_BAND_PCT (WALL_MIN_WIPES or more, half of them in the band), and the
 median time between pulls; its hover adds the first death of each pull,
-the killers over the run and the players who spent longest dead.
+the killers over the run and the players who spent longest dead. The pulls
+of a boss over an evening of new instances, a block each, are counted
+together by evening_pulls.
 
 Known twins (issue #354, boss_encounters) carry an encounter_id resolved
 from monster ids. Their titles and runs use the same ordered pair even when
@@ -1156,6 +1158,18 @@ def _shares_boss(a: dict, b: dict) -> bool:
     return bool(set(a.get("bosses") or [a.get("boss")]) & set(b.get("bosses") or [b.get("boss")]))
 
 
+def same_boss(a: dict, b: dict) -> bool:
+    """Whether two pulls are of one boss wherever they were fought
+    (evening_pulls): the same known encounter, or each one's boss among the
+    other's. Sharing any boss, which joins two pulls that follow one another
+    (runs), asks too little of pulls an hour apart: a Cloudrest shade that
+    comes back in Z'Maja's fight would make that fight one of the shade's."""
+    if None not in (boss_encounters.from_pull(a), boss_encounters.from_pull(b)):
+        return _shares_boss(a, b)
+    return (a.get("boss") in (b.get("bosses") or [b.get("boss")])
+            and b.get("boss") in (a.get("bosses") or [a.get("boss")]))
+
+
 def pulls(entries) -> list:
     """The pulls among *entries*, in order: each the list of fights that
     make it (a pull the log cut in two is two fights)."""
@@ -1249,21 +1263,14 @@ def run_outcome_parts(run) -> list:
     if last.get("outcome") == KILL:
         parts.append(f"killed on pull {count}")
     else:
-        seen = [p for p in finals if p.get("health_left") is not None]
-        if seen:
-            best = min(seen, key=lambda p: p["health_left"])
-            whose = f"{best.get('boss')} " if run_encounter(run) is not None else ""
-            parts.append(f"best {whose}{health_text(best['health_left'])}")
+        best = best_text(run, finals)
+        if best:
+            parts.append(f"best {best}")
         if last.get("outcome") == UNSEEN and last.get("went_on"):
             parts.append(f"lost sight on pull {count}, {WENT_ON}")
-    wipes = [p.get("health_left") for p in finals
-             if p.get("outcome") == WIPE and p.get("health_left") is not None]
-    if len(wipes) >= WALL_MIN_WIPES:
-        band, inside = Counter(min(int(h // WALL_BAND_PCT), 100 // WALL_BAND_PCT - 1)
-                               for h in wipes).most_common(1)[0]
-        if inside * 2 >= len(wipes):
-            low = band * WALL_BAND_PCT
-            parts.append(f"{inside} wipes at {low} to {low + WALL_BAND_PCT}%")
+    wall = wall_text(finals)
+    if wall:
+        parts.append(wall)
     gaps = []
     for before, after in pairwise(run):
         end, start = _pull_of(before[-1]).get("end_s"), _pull_of(after[0]).get("start_s")
@@ -1272,6 +1279,34 @@ def run_outcome_parts(run) -> list:
     if gaps:
         parts.append(f"{clock(median(gaps))} between pulls")
     return parts
+
+
+def best_text(run, finals) -> str:
+    """The lowest health one of the pull records *finals* left the boss
+    at, '15%', of known twins with whose it is, 'Zilyesset 48%'; '' when
+    none has a health. *run*: the pulls they are of (run_encounter)."""
+    seen = [p for p in finals if p.get("health_left") is not None]
+    if not seen:
+        return ""
+    best = min(seen, key=lambda p: p["health_left"])
+    whose = f"{best.get('boss')} " if run_encounter(run) is not None else ""
+    return f"{whose}{health_text(best['health_left'])}"
+
+
+def wall_text(finals) -> str:
+    """'9 wipes at 80 to 90%' when WALL_MIN_WIPES or more of the pull
+    records *finals* are wipes and half of those or more ended in one band
+    of WALL_BAND_PCT; '' otherwise."""
+    wipes = [p.get("health_left") for p in finals
+             if p.get("outcome") == WIPE and p.get("health_left") is not None]
+    if len(wipes) < WALL_MIN_WIPES:
+        return ""
+    band, inside = Counter(min(int(h // WALL_BAND_PCT), 100 // WALL_BAND_PCT - 1)
+                           for h in wipes).most_common(1)[0]
+    if inside * 2 < len(wipes):
+        return ""
+    low = band * WALL_BAND_PCT
+    return f"{inside} wipes at {low} to {low + WALL_BAND_PCT}%"
 
 
 def what_ended(pulls) -> dict:

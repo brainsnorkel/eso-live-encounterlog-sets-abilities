@@ -211,6 +211,7 @@ TOPICS = [
     ]),
     ("Kill or wipe, time dead, and a boss's pulls in a row", [
         "src/pull_outcome.py",
+        "src/evening_pulls.py",
     ]),
     ("The session recap: the fight list as text for Discord", [
         "src/session_recap.py",
@@ -300,6 +301,7 @@ TOPICS = [
         "src/gui/positions_walls.py",
         "src/gui/positions_map.py",
         "src/gui/positions_tilt.py",
+        "src/gui/positions_stacks.py",
         "src/gui/main_window.py:MainWindow.show_moment",
     ]),
     ("The walls of the game's maps", [
@@ -397,6 +399,11 @@ TOPICS = [
     ]),
     ("The text size", [
         "src/gui/text_size.py",
+    ]),
+    ("Pop-ups", [
+        "src/gui/popup.py",
+        "src/gui/popup.py:PopupText",
+        "src/gui/main_window.py:MainWindow._close_fight_popups",
     ]),
     ("The trial score banner", [
         "src/banner_capture.py",

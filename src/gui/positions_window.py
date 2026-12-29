@@ -402,7 +402,6 @@ clearing once it has closed.
 
 from __future__ import annotations
 
-import re
 import time
 from itertools import pairwise
 from typing import NamedTuple
@@ -470,7 +469,7 @@ from gui.fight_render import ROLE_NAMES
 from gui.icon_cache import IconCache
 from gui.instance_strip import InstanceStrip, StripFight
 from gui.keys import key_text, on_row_activated, sequence
-from gui.name_mask import NO_MASK, NameMask
+from gui.name_mask import NO_MASK, NameMask, file_names_only
 from gui.plain_text import plain_tip
 from gui.positions_canvas import (
     BUTTON_ZOOM,
@@ -791,13 +790,6 @@ def header_line(entry, t: int | None = None) -> str:
     return " · ".join(part for part in parts if part)
 
 
-# A path's folders: from a drive, a UNC share or a root, folder by folder
-# (spaces and apostrophes allowed, as in 'Home PC' and "Kim O'Neil"),
-# never past a ';', ':' or a double quote; a folder ends in a slash, so a
-# quote closing a file name is never taken
-_FOLDERS = re.compile(r"(?:[A-Za-z]:[\\/]+|\\\\|(?<![\w.])/)(?:[^\\/\r\n;:\"]*[\\/]+)*")
-
-
 def _counted(names: list) -> list:
     """*names* in first-seen order, a repeated one once with its count
     ('Reef Guardian ×2'): a boss the game splits into copies would
@@ -806,12 +798,6 @@ def _counted(names: list) -> list:
     for name in names:
         counts[name] = counts.get(name, 0) + 1
     return [name if n == 1 else f"{name} ×{n}" for name, n in counts.items()]
-
-
-def file_names_only(text: str) -> str:
-    """*text* with every path cut to its file name: folders name the
-    Windows user, and the window shows no path."""
-    return _FOLDERS.sub("", str(text or ""))
 
 
 def window_mask(names, locator) -> NameMask:
