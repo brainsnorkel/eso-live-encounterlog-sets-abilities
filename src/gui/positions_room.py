@@ -29,10 +29,11 @@ how the floor is told) is a picture a floor. Rooms.at gives the moment's, so
 stepping back shows the floor the group was on then.
 
 The way to Xoryn is fourteen pictures that overlap, all in view when the whole
-of it is. At their full size they are 110 MB in colour, for a window that shows
-each some 150 pixels wide. So a picture is kept at the size it is drawn at, or
-up to twice that (_size), and what is kept has a limit (KEPT). Only a zoom past
-the next size, or a part of the way not seen before, reads a file again.
+of it is. At their full size they are 130 to 170 MB in colour, for a fitted
+view that draws each 80 to 370 pixels wide. So a picture is kept at the size it
+is drawn at, or up to twice that (_size), and what is kept has a limit (KEPT).
+Only a zoom past the next size, or a part of the way not seen before, reads a
+file again.
 
 The lines of the walls (positions_walls) are left out where a room is drawn:
 they come from the coarse map and would run beside the edges they stand for.

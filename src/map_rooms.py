@@ -20,10 +20,9 @@ A fight has the pictures of the rooms its players stood in, as a rule one. The
 Chimera's group splits over up to four at a time, and both Yokedas are fought
 at once in two courts. LEAST of the living players' places, one a second, have
 to lie in them: a pull that ran through half the trial keeps the grey map,
-because the pictures end where the rooms do. Of the 911 pulls with places in
-the maintainer's logs whose map has a room, 875 have it this way; 23 of the
-others are the fight on the way to Xoryn, which has no picture. The fitted
-view, which one runner widens, gave a room to 114 fewer.
+because the pictures end where the rooms do. All 911 pulls of the maintainer's
+logs that lasted and whose map has a room have it this way. The fitted view,
+which one runner widens, gave a room to 114 fewer when 875 had one.
 
 A room with floors one above another that the game shows on one map has a row
 for each, and all but the last say how the group gets to the next one:
