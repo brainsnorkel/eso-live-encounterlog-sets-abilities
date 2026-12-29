@@ -43,14 +43,24 @@ How long it stays: while the pointer is anywhere inside the shape drawn tight
 round all that is the stack's (around), so the way straight from any icon to
 any number in a badge never leaves it. There the prototype closed and opened
 again in 73% of tries. A click, another window in front and everything that
-changes the picture, a step or a zoom, put it away (PositionsCanvas.update). A
-click selects what it did before.
+changes the picture, a step or a zoom, put it away (PositionsCanvas.update), and
+so does the pointer on the zoom buttons, which lie in the canvas and take the
+pointer without a word to it (PositionsCanvas.eventFilter). A click selects what
+it did before.
+
+A unit that is not of the stack can stand inside that shape, a boss between the
+icons and the badge: the 14,258 ways measured below have 5,371 steps on one. Qt
+asks for a hover text again 20 ms after a move when one was up within 2 s, so
+answering it there closed the window on the way. So the pointer crosses such a
+unit with the icons up, and only a rest on it of its own, as long as a first
+one's (0.7 s), brings up its hover text, or the icons of its stack, instead.
 
 The words. A hover text on one of these players says who they are and how they
 are, and while the icons are up that would be lost. So they are the window's
-last line, for whoever is under the pointer, and change as it goes from one to
-the next; off all of them the last one's stay. The window is as wide as the
-longest of the stack's, so it does not change its size under the reader's eyes.
+last line, for whoever is under the pointer, of the stack or not, and change as
+it goes from one to the next; off all of them the last one's stay. The window is
+as wide as the longest of all who stand inside the shape, so it does not change
+its size under the reader's eyes.
 
 Whose icons: the canvas's own (icon_boxes, through player_icons' gate). So with
 Hide names on no other player's icon is in a stack, and one's own alone makes
@@ -74,7 +84,8 @@ canvas 627 x 711, the pointer on every icon of every stack:
     from the stack's nearest icon, 95 of 100    33 px   36 px   42 px
     and at most (under a badge)                 47 px   64 px   76 px
     ways from an icon to a number in a badge    2,965   4,724   6,569
-    closed on the way                           none    none    none
+    closed on the way, a hover asked for at
+    every step                                  none    none    none
     ==========================================  ======  ======  ======
 
 On pictures of 400 x 300 and 1300 x 600, on screens of 1920 x 1040 and 1366 x
@@ -82,8 +93,8 @@ On pictures of 400 x 300 and 1300 x 600, on screens of 1920 x 1040 and 1366 x
 whole and on the screen. It lies on a part of the stack on the small screen at
 200% text alone, where there is no other room: in 365 of 956 windows there.
 
-To open it takes 2.0 to 3.2 ms at the median and 7.9 ms in one of a hundred, a
-move of the pointer with it up 0.6 to 0.7 ms and 1.8 ms. Only then does the
+To open it takes 2.3 to 3.5 ms at the median and up to 7.9 ms in one of a
+hundred, a move of the pointer with it up 0.6 to 0.8 ms and 1.9 ms. Only then does the
 canvas follow the pointer at all.
 """
 

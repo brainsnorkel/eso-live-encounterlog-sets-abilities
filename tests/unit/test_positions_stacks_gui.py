@@ -233,6 +233,37 @@ class TestWhenItComesUp(StackTestCase):
         self.assertIsNone(canvas.stack_shown())
         self.assertEqual(QToolTip.text(), "Boss · 100% health")
 
+    def test_no_hover_text_comes_after_the_pointer_left_from_it(self):
+        from PySide6.QtCore import QEvent
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QApplication, QToolTip
+        canvas = self.boss_on_icons()
+        self.rest(canvas, canvas.point_of("1"))
+        self.move(canvas, canvas.point_of("Boss"))
+        self.assertTrue(canvas._elsewhere.isActive())
+        canvas._elsewhere.start(50)
+        QApplication.sendEvent(canvas, QEvent(QEvent.Leave))
+        self.assertIsNone(canvas.stack_shown())
+        QTest.qWait(200)
+        self.assertFalse(QToolTip.isVisible())
+
+    def test_the_window_has_room_for_its_words(self):
+        """As for those of the stack's own: it does not grow on the way."""
+        from PySide6.QtGui import QFontMetrics
+
+        from gui.positions_canvas import MARK_BOSS
+        self.icons(1, 2)
+        name = "Boss of a long name"
+        canvas = self.shown([player(1, 0.5, 0.5), player(2, 0.505, 0.5), unit(name, MARK_BOSS, 0.32, 0.32)],
+                            icon=400)
+        self.rest(canvas, canvas.point_of("1"))
+        tip = canvas._stack_tip
+        self.move(canvas, canvas.point_of(name))
+        line = f"{name} · 100% health"
+        self.assertEqual(tip.words[1], line)
+        room = canvas.screen().availableGeometry().width() - 2 * tip.words[0].left()
+        self.assertGreaterEqual(tip.words[0].width(), min(room, QFontMetrics(tip.font()).horizontalAdvance(line)))
+
     def test_a_stack_inside_another_ones_shape_comes_up_at_a_rest_too(self):
         self.icons(1, 2, 3, 4, 5)
         # 1, 2 and 3 a slanted chain of icons; 4 and 5 beside its middle
@@ -326,6 +357,13 @@ class TestHowLongItStays(StackTestCase):
         self.assertFalse(canvas._stack_tip.isVisible())
         self.assertFalse(canvas.hasMouseTracking())
         self.assertFalse(hull.containsPoint(canvas.point_of("5"), Qt.WindingFill))
+        # A hover text elsewhere, with no move seen on the way there
+        for far in (canvas.point_of("5"), _at(3, 3)):
+            self.rest(canvas, canvas.point_of("1"))
+            self.assertIsNotNone(canvas.stack_shown())
+            self.rest(canvas, far)
+            self.assertIsNone(canvas.stack_shown())
+            self.assertFalse(canvas._stack_tip.isVisible())
 
     def test_onto_the_zoom_buttons_it_goes(self):
         """They lie in the canvas, which is sent neither a Leave nor a move
