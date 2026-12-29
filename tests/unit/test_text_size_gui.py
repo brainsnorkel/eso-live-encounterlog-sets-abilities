@@ -85,6 +85,18 @@ class TestSteps(unittest.TestCase):
             text_size._pct = pct
             self.assertEqual(text_size.scaled_px(22), expected, pct)
 
+    def test_a_block_at_100(self):
+        """Within at_default() sizes are those of 100%; the size in force is
+        back after it, and after an error in it."""
+        from gui import text_size
+        text_size._pct = 150
+        with text_size.at_default():
+            self.assertEqual((text_size.percent(), text_size.scaled_px(22)), (100, 22))
+        self.assertEqual(text_size.percent(), 150)
+        with self.assertRaises(ValueError), text_size.at_default():
+            raise ValueError
+        self.assertEqual(text_size.percent(), 150)
+
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
 class TextSizeTestCase(unittest.TestCase):

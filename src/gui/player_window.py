@@ -16,8 +16,9 @@ Each tab is a FightView drawing one part of the five pages (build_render,
 damage_render, healing_render, taken_render and death_render, each with
 header=False), under
 two header rows the window draws itself: the previous player button, the
-player picker, the next player button and Boss targets only (shown on Damage
-done); then the fight line and Show in list. The order is the build window's
+player picker, the next player button and at the right end Boss targets only
+(shown on Damage done) or Copy as picture (on Build); then the fight line and
+Show in list. The order is the build window's
 (#143: gear, then what the player did with it, damage and then healing,
 the cap sections and Resources), then the damage taken side. The kinds of damage dealt moved from
 the build page to Damage done, beside the damage they sort, and the death
@@ -50,6 +51,13 @@ Qt drops it as the tab widget hides the page (FightView.give_link_back).
 The window has no Close or default button, so Enter never closes it; Esc
 and the title bar's x hide it.
 
+Copy as picture (issue #553) copies the Build page as gui.page_picture draws
+it. It has the place of Boss targets only, since the two are never up
+together and the page does not move as a tab brings one: in the row below, a
+long fight line would break in two for it; in the tab bar's corner the tabs
+would get scroll arrows. From the page it is about 28 presses of Tab away,
+most of them the page's links, so it has an Alt letter.
+
 It holds no reference to MainWindow: it asks for its fight to be shown in
 the list by a signal, and its pages' links are its own tab switches, but
 for a death's Positions and Events links and the This player's actions
@@ -59,6 +67,7 @@ are the main window's. The button is on for a player row whose casts the
 fight kept while the fight is in the list. It stores no lambda on a child.
 """
 
+import sys
 from html import escape
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
@@ -104,6 +113,7 @@ from gui.fight_view import FightView
 from gui.healing_render import render_healing_done_html
 from gui.keys import key_text, sequence
 from gui.name_mask import NO_MASK
+from gui.page_picture import CopyPictureButton, build_picture
 from gui.taken_render import HEALING_PART, TAKEN_PART, render_taken_html, taken_title
 from gui.window_place import bring_into_reach
 from pull_outcome import clock, fight_outcome_text
@@ -302,12 +312,15 @@ class PlayerWindow(QDialog):
         self.face = PlayerFace()
         self.boss_only = QCheckBox(BOSS_ONLY_LABEL)
         self.boss_only.toggled.connect(self._on_boss_only)
+        self.copy_button = CopyPictureButton()
+        self.copy_button.clicked.connect(self._on_copy_picture)
         players.addWidget(self.previous_player)
         players.addWidget(self.picker)
         players.addWidget(self.next_player)
         players.addWidget(self.face)
         players.addStretch(1)
         players.addWidget(self.boss_only)
+        players.addWidget(self.copy_button)
         layout.addLayout(players)
         # Second: the fight, full width, wrapped (unwrapped it set a 1,094 px
         # minimum at 200% text), and the button that selects it in the list
@@ -549,6 +562,7 @@ class PlayerWindow(QDialog):
         self.face.show_player(_player_name(entry, self._unit_id, NO_MASK), self._names, self._dark,
                               self.picker.sizeHint().height())
         self._fill_boss_only()
+        self._fill_copy()
         self._fill_actions()
         self._fill_title()
 
@@ -564,6 +578,16 @@ class PlayerWindow(QDialog):
             self.boss_only.setChecked(False)
             self.boss_only.blockSignals(False)
         self.boss_only.setVisible(has_boss and self.current_tab() == DAMAGE_TAB)
+
+    def _fill_copy(self) -> None:
+        """Copy as picture shows on Build, greyed with its reason for a
+        player whose build never reached the log (Also died), and is told
+        that the page is another, or drawn afresh."""
+        has_build = player_for(self._entry, self._unit_id) is not None
+        if not has_build and self.focusWidget() is self.copy_button:
+            self.picker.setFocus()  # as for the player buttons (_fill_header)
+        self.copy_button.page_changed(has_build)
+        self.copy_button.setVisible(self.current_tab() == BUILD_TAB)
 
     def _fill_title(self) -> None:
         """The title for the tab on screen, the build window's and the
@@ -722,6 +746,9 @@ class PlayerWindow(QDialog):
     # ---- tabs and players ----
 
     def _on_tab_changed(self, index: int) -> None:
+        # Asked before a header control goes with its tab: Qt hands its focus
+        # on, to the tab bar itself when the row below is greyed
+        on_the_bar = self.focusWidget() is self.tabs.tabBar()
         tab = TAB_KEYS[index]
         if self._entry is not None:
             same = self._drawn.get(tab) == (self._entry, self._unit_id)
@@ -732,12 +759,13 @@ class PlayerWindow(QDialog):
             if tab in self._dirty or not same:
                 self._draw(tab)
         self._fill_boss_only()
+        self._fill_copy()
         self._fill_title()
         # The window's focus goes into the new page, unless the reader is on
         # the tab bar, moving along it: Qt leaves it where it was, in the
         # picker say, where PgDn would change the player, or on the page
         # just hidden
-        if self.focusWidget() is not self.tabs.tabBar():
+        if not on_the_bar:
             self._views[tab].setFocus()
 
     def _go(self, tab: str, unit_id=None) -> None:
@@ -829,6 +857,19 @@ class PlayerWindow(QDialog):
             self._drawn[DAMAGE_TAB] = (self._entry, self._unit_id)
         else:
             self._dirty.add(DAMAGE_TAB)
+
+    def _on_copy_picture(self) -> None:
+        """The Build page on the clipboard as a picture. Whatever goes
+        wrong in the drawing, the button has to say that nothing was
+        copied, or the player pastes what was there before."""
+        if self._entry is None or self.copy_button.is_copied():
+            return
+        try:
+            picture = build_picture(self._views[BUILD_TAB], self._entry, self._unit_id, self._dark, self._names)
+        except Exception:  # noqa: BLE001  any at all: said on the button, and logged like one nobody caught
+            sys.excepthook(*sys.exc_info())
+            picture = None
+        self.copy_button.copy(picture)
 
     def _on_show_in_list(self) -> None:
         if self._entry is not None:

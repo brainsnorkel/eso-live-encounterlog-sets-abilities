@@ -1,0 +1,2 @@
+### Added
+- **Copy a player's build as a picture** (#553): **Copy as picture** (Alt+C), on the Build tab of a player's window, puts the whole page on the clipboard as one picture to paste into Discord, however far the page is scrolled. The player and the fight are at its top, the skills' names are beside their bars, the possible build issues are in it as on the page, and ESO Log Tail's name is at its foot. With Hide names on, the names are pixelated in it too

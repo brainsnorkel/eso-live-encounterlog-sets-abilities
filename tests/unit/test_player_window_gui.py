@@ -3,9 +3,9 @@
 for each pane link in place of the build, damage, damage taken and death
 recap windows. Which tab each link opens; the eight tabs and their Alt
 letters, each pressed twice; Ctrl+PgDn, Ctrl+Up and the player picker;
-tabs that do not apply; Boss targets only; Show in list; the fight
-changing in place and a Settings replay; a pen/crit save; the size; the
-focus; the teardown; the names a screen reader is given."""
+tabs that do not apply; Boss targets only; Copy as picture; Show in list;
+the fight changing in place and a Settings replay; a pen/crit save; the
+size; the focus; the teardown; the names a screen reader is given."""
 
 import os
 import tempfile
@@ -86,6 +86,18 @@ class PlayerWindowTestCase(unittest.TestCase):
         window.activateWindow()
         self.assertTrue(QTest.qWaitForWindowActive(window, 2000))
 
+    def _alone(self, entry, tab, unit="1", listed=True):
+        """A player window of its own: offscreen, a second top-level window
+        beside the main one never becomes the application's active window,
+        so the window's keys would never reach it."""
+        from gui.player_window import PlayerWindow
+        window = PlayerWindow()
+        self.addCleanup(window.deleteLater)
+        self.addCleanup(window.close)
+        window.open(entry, unit, tab, dark=False, listed=listed)
+        self._active(window)
+        return window
+
 
 class TestOneWindowForEveryLink(PlayerWindowTestCase):
 
@@ -149,18 +161,6 @@ class TestOneWindowForEveryLink(PlayerWindowTestCase):
 
 
 class TestKeys(PlayerWindowTestCase):
-    """On a window of its own: offscreen, a second top-level window beside
-    the main one never becomes the application's active window, so the
-    window's keys would never reach it."""
-
-    def _alone(self, entry, tab, unit="1"):
-        from gui.player_window import PlayerWindow
-        window = PlayerWindow()
-        self.addCleanup(window.deleteLater)
-        self.addCleanup(window.close)
-        window.open(entry, unit, tab, dark=False)
-        self._active(window)
-        return window
 
     def test_each_alt_letter_twice(self):
         """The tab labels' mnemonics, never shortcuts too: each pressed
@@ -402,6 +402,192 @@ class TestWhatTheTabsShow(PlayerWindowTestCase):
         self.assertEqual((window.current_tab(), window.unit_id), (HEALING_DONE_TAB, "2"))
         window.view(HEALING_DONE_TAB).anchorClicked.emit(QUrl("esolog:healing/2"))
         self.assertEqual((window.current_tab(), window.unit_id), (HEALING_TAB, "2"))
+
+
+class TestCopyAsPicture(PlayerWindowTestCase):
+    """The button on the Build tab (issue #553); what it says is tested on
+    its own in test_page_picture_gui, and so is the picture. The pictures
+    here are plain, each player's as wide as their number."""
+
+    def setUp(self):
+        super().setUp()
+        from PySide6.QtGui import QGuiApplication
+        QGuiApplication.clipboard().setText("what was there")
+        self.drawn = []
+
+    def _stand_in(self):
+        """A drawing that is quick to make and to know again."""
+        def draw(_view, entry, unit_id, dark, names):
+            from PySide6.QtGui import QImage
+            self.drawn.append((entry, unit_id, dark, names))
+            image = QImage(int(unit_id), 4, QImage.Format_RGB32)
+            image.fill(0)
+            return image
+        patcher = mock.patch("gui.player_window.build_picture", draw)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    @staticmethod
+    def _says(window):
+        return window.copy_button.text().replace("&", "")
+
+    def test_a_press_copies_the_page_on_screen(self):
+        """This player's, in the window's theme and under its Hide names
+        mask, whichever player it stepped to."""
+        from PySide6.QtGui import QGuiApplication
+
+        from gui.name_mask import NameMask
+        from gui.page_picture import build_picture
+        from gui.player_window import BUILD_TAB
+        entry = fights()[0]
+        window = self._alone(entry, BUILD_TAB)
+        hide = NameMask.for_entry(entry, True)
+        window.refresh(True, names=hide)
+        window.next_player.click()
+        window.copy_button.click()
+        self.assertEqual(self._says(window), "Copied")
+        copied = QGuiApplication.clipboard().image()
+        self.assertEqual(copied, build_picture(window.view(BUILD_TAB), entry, "2", True, hide))
+        window.refresh(False)
+        window.copy_button.click()
+        self.assertNotEqual(QGuiApplication.clipboard().image(), copied)
+
+    def test_it_shows_on_build_alone_and_moves_no_page(self):
+        from gui.player_window import BUILD_TAB, TAB_KEYS
+        window = self._alone(_damage_entry(), BUILD_TAB)
+        tops = set()
+        for index, key in enumerate(TAB_KEYS):
+            window.tabs.setCurrentIndex(index)
+            window.layout().activate()
+            self.assertEqual(window.copy_button.isVisible(), key == BUILD_TAB, key)
+            tops.add(window.tabs.y())
+        self.assertEqual(len(tops), 1, tops)
+
+    def test_greyed_with_the_reason_for_a_player_without_a_build(self):
+        from gui.build_render import NO_BUILD
+        from gui.player_window import BUILD_TAB
+        window = self._alone(_entry_with_deaths(), BUILD_TAB, unit="77")
+        self.assertEqual((window.copy_button.isEnabled(), window.copy_button.toolTip()), (False, NO_BUILD))
+        window.picker.setCurrentIndex(0)
+        self.assertTrue(window.copy_button.isEnabled())
+        self.assertNotEqual(window.copy_button.toolTip(), NO_BUILD)
+        # A companion has a page
+        self.assertTrue(self._alone(_taken_entry(), BUILD_TAB, unit="3").copy_button.isEnabled())
+
+    def test_alt_c_from_the_page_leaves_the_focus_there(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QApplication
+
+        from gui.player_window import BUILD_TAB
+        self._stand_in()
+        window = self._alone(fights()[0], BUILD_TAB)
+        QTest.keyClick(window.view(BUILD_TAB), Qt.Key_C, Qt.AltModifier)
+        # A button's mnemonic clicks it as a short animation
+        self.assertTrue(_wait_for(lambda: self._says(window) == "Copied"))
+        self.assertIs(QApplication.focusWidget(), window.view(BUILD_TAB))
+
+    def test_a_second_press(self):
+        """One picture for a double press; a new one when something else has
+        been copied since, though the button still says Copied."""
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QGuiApplication
+        from PySide6.QtTest import QTest
+
+        from gui.player_window import BUILD_TAB
+        self._stand_in()
+        clipboard = QGuiApplication.clipboard()
+        window = self._alone(fights()[0], BUILD_TAB)
+        window.copy_button.click()
+        window.copy_button.click()
+        self.assertEqual((len(self.drawn), self._says(window)), (1, "Copied"))
+        page = window.view(BUILD_TAB)
+        page.selectAll()
+        QTest.keyClick(page, Qt.Key_C, Qt.ControlModifier)
+        self.assertFalse(clipboard.mimeData().hasImage())
+        window.copy_button.click()
+        self.assertEqual((len(self.drawn), clipboard.image().width()), (2, 1))
+
+    def test_enter_copies_nothing(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+
+        from gui.player_window import BUILD_TAB
+        self._stand_in()
+        window = self._alone(fights()[0], BUILD_TAB)
+        for widget in (window.view(BUILD_TAB), window.picker, window.show_in_list):
+            widget.setFocus()
+            QTest.keyClick(widget, Qt.Key_Return)
+        self.assertEqual(self.drawn, [])
+        self.assertTrue(window.isVisible())
+
+    def test_copied_goes_with_the_page_it_was_said_of(self):
+        from gui.name_mask import NameMask
+        from gui.player_window import BUILD_TAB
+        self._stand_in()
+        entry = fights()[0]
+        window = self._alone(entry, BUILD_TAB)
+        for what, change in (
+                ("the next player", window.next_player.click),
+                ("another tab and back", lambda: (window._next_tab(), window._previous_tab())),
+                ("Hide names", lambda: window.refresh(False, names=NameMask.for_entry(entry, True))),
+                ("the theme", lambda: window.refresh(True)),
+                ("another fight", lambda: window.open(_entry_with_deaths(), "1", BUILD_TAB, dark=False))):
+            window.copy_button.click()
+            self.assertEqual(self._says(window), "Copied", what)
+            change()
+            self.assertEqual(self._says(window), "Copy as picture", what)
+
+    def test_an_error_in_the_drawing(self):
+        """Whatever it is, the button says nothing was copied, the error is
+        logged as any other, and the clipboard is as it was."""
+        import sys
+
+        from PySide6.QtGui import QGuiApplication
+
+        from gui.player_window import BUILD_TAB
+        window = self._alone(fights()[0], BUILD_TAB)
+        with mock.patch("gui.page_picture.render_build_html", side_effect=KeyError("gear")), \
+                mock.patch.object(sys, "excepthook") as logged:
+            window.copy_button.click()
+        self.assertEqual(self._says(window), "Could not copy")
+        self.assertEqual([call.args[0] for call in logged.call_args_list], [KeyError])
+        self.assertEqual(QGuiApplication.clipboard().text(), "what was there")
+
+    def test_the_focus_when_the_button_goes(self):
+        """Greyed, it hands the focus to the picker, as the player buttons
+        do; hidden with its tab, to the page, also with the fight not in the
+        list, whose two buttons in the row below are greyed: Qt would hand
+        it on to the tab bar, where a tab changed from is meant to keep it.
+        Boss targets only had the same fault."""
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QApplication
+
+        from gui.player_window import BUILD_TAB, DAMAGE_TAB, HEALING_DONE_TAB
+        window = self._alone(_entry_with_deaths(), BUILD_TAB, unit="2")
+        window.copy_button.setFocus()
+        window.next_player.click()
+        self.assertFalse(window.copy_button.isEnabled())
+        self.assertIs(window.focusWidget(), window.picker)
+        for listed in (True, False):
+            window = self._alone(_damage_entry(), BUILD_TAB, listed=listed)
+            window.copy_button.setFocus()
+            QTest.keyClick(window.copy_button, Qt.Key_PageDown, Qt.ControlModifier)
+            self.assertIs(QApplication.focusWidget(), window.view(DAMAGE_TAB), listed)
+            window.boss_only.setFocus()
+            QTest.keyClick(window.boss_only, Qt.Key_PageDown, Qt.ControlModifier)
+            self.assertIs(QApplication.focusWidget(), window.view(HEALING_DONE_TAB), listed)
+
+    def test_tab_reaches_it_between_the_player_and_the_fight(self):
+        from gui.player_window import BUILD_TAB
+        window = self._alone(fights()[0], BUILD_TAB)
+        order, widget = [], window.previous_player
+        for _ in range(200):
+            widget = widget.nextInFocusChain()
+            order.append(widget)
+        places = [order.index(widget) for widget in (window.next_player, window.copy_button, window.show_in_list)]
+        self.assertEqual(places, sorted(places))
 
 
 class TestTheWindowsFight(PlayerWindowTestCase):
@@ -790,6 +976,7 @@ class TestSizeAndTeardown(PlayerWindowTestCase):
         from gui.player_window import BUILD_TAB, PlayerWindow
         window = PlayerWindow()
         window.open(fights()[0], "1", BUILD_TAB, dark=False)
+        window.copy_button.click()
         freed = weakref.ref(window)
         window.deleteLater()
         del window

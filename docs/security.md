@@ -88,7 +88,7 @@ Left out, as belonging to someone already running programs as the player: the co
   - Zipping or deleting old splits: unfinished zips in the split folder are removed. Old splits are zipped, and a split is deleted outright once its zip reads back. Older ones are moved to the Recycle Bin.
   - Deleting the original log: it is deleted after it is archived.
 - **Registry.** Writes its value under the per-user Run key, for starting at login, and deletes it when that is turned off. Reads the Recycle Bin's settings and policies.
-- **Clipboard.** Writes the copies for Discord and plain text, a banner picture, a log's path and a positions list.
+- **Clipboard.** Writes the copies for Discord and plain text, a picture of a player's build, a banner picture, a log's path and a positions list.
 
 ## What stands in the way today
 

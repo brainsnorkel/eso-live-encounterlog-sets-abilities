@@ -5,6 +5,7 @@ Pytest configuration and shared fixtures for ESO analyzer tests.
 import contextlib
 import gc
 import importlib
+import sys
 import tempfile
 import time
 import unittest
@@ -319,6 +320,19 @@ def pytest_collection_finish(session):
         _made_again_for_its_run(item)
     gc.collect()
     gc.freeze()
+
+
+def pytest_sessionfinish():
+    """Clear the offscreen clipboard while Python is up. Offscreen, Qt frees
+    what was copied last only as the process ends, after Python has shut
+    down, and the data of a picture of a page is an object made in Python
+    (gui.page_picture.put_on_clipboard, issue #553): a run whose last copy
+    was one passed every test and then crashed. On the platforms people use
+    Qt frees it with the QApplication."""
+    gui = sys.modules.get("PySide6.QtGui")
+    app = gui and gui.QGuiApplication.instance()
+    if app is not None and app.platformName() == "offscreen":
+        app.clipboard().clear()
 
 
 @pytest.hookimpl(wrapper=True)
