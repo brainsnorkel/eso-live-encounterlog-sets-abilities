@@ -6,9 +6,35 @@ reads the newest one for the pulls' 'Cut' and 'group went on'
 (session_recap). gui.fight_list's docstring has the design.
 
 A new block starts at a fight in another zone or at another difficulty
-than the fight before, or at the first fight after a completed run, even
-in the same zone. The zone is told by its id (a solo dungeon shares its
-name with the group dungeon) and by its name only when the entry has none.
+than the fight before, at the first fight after a completed run, even in
+the same zone, or at a fight in another run of the trial. The zone is told
+by its id (a solo dungeon shares its name with the group dungeon) and by
+its name only when the entry has none.
+
+A new instance of the same trial: a group that starts again after a death
+leaves and comes back into a new instance, in the same zone, at the same
+difficulty and with no run completed, and its evening was one block. The
+log does tell the instances apart, by the run's start in Unix ms, which the
+engine keeps on each fight (FightHistoryEntry.trial_run):
+
+    TRIAL_INIT,12,F,F,0,0,F,0               entering an instance not begun
+    BEGIN_TRIAL,12,1797936463843            its timer starts
+    TRIAL_INIT,12,T,F,1797936463843,0,F,0   back into it, or a new session
+
+Measured on the maintainer's splits (2026-12-29, 422 sessions with 245 runs
+of 17 trials and arenas). All 5,127 veteran fights in them came after a line
+that gave their run's start. Of the neighbouring fights in one trial with a
+zone change or a new session between them and no completed run, 35 pairs had
+two different starts, 25 of them in one session, on four Sunspire evenings:
+new instances, which were one block. The other 10 pairs, a relog or the log
+turned off and on, had the same start to the millisecond, their fights up to
+949 s apart: they stay one block. No pair had a start on one side only, and
+two such fights are not parted.
+
+A normal trial and a dungeon write none of these lines, so two visits in a
+row there are one block still, a new instance or not: 47 such pairs in the
+same splits, all in dungeons, 20 of them in one session. What else their
+lines show of a new instance has not been looked into.
 """
 
 DIFFICULTY_NAMES = {"VETERAN": "Veteran", "NORMAL": "Normal"}
@@ -29,10 +55,18 @@ def block_key(entry) -> tuple:
     return zone, difficulty_of(entry)
 
 
+def other_run(previous, entry) -> bool:
+    """Whether the two fights are known to be in different runs of a trial,
+    and so in different instances of it (see the module)."""
+    before, now = (getattr(fight, "trial_run", "") for fight in (previous, entry))
+    return bool(before and now and before != now)
+
+
 def starts_block(previous, entry) -> bool:
     """Whether *entry* opens a block after *previous* (None: the first)."""
     return (previous is None or block_key(previous) != block_key(entry)
-            or bool(getattr(previous, "trial_result", None)))
+            or bool(getattr(previous, "trial_result", None))
+            or other_run(previous, entry))
 
 
 def header_text(entry) -> str:

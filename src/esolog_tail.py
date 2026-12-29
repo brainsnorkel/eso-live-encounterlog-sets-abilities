@@ -1484,6 +1484,9 @@ class ESOLogAnalyzer(ListenerMixin):
         # alone, its name being the group dungeon's (pen_crit.zone_kind)
         self.current_zone_id: str = ""
         self.current_difficulty: Optional[str] = None  # Track current difficulty
+        # The start of the trial's run in progress, Unix ms as the log
+        # writes it, '' for none known (fight_blocks, A new instance)
+        self.trial_run: str = ""
         self.zone_deaths: int = 0  # Track total deaths since entering current zone
         self.fight_deaths: int = 0  # Player deaths in the current fight (reset at BEGIN_COMBAT)
         self.subclass_analyzer = ESOSubclassAnalyzer()
@@ -2381,6 +2384,8 @@ class ESOLogAnalyzer(ListenerMixin):
             self.current_zone = zone_name
             self.current_zone_id = zone_id
             self.current_difficulty = difficulty
+            # Its run is told by the TRIAL_ lines that follow, if any
+            self.trial_run = ""
             self._notify('on_zone_changed', zone_name, difficulty)
 
             # Add this zone change to history for rewind functionality
@@ -3274,16 +3279,22 @@ class ESOLogAnalyzer(ListenerMixin):
         self._notify('on_data_check', self.data_check.check())
 
     def _handle_trial_init(self, entry: ESOLogEntry):
-        """TRIAL_INIT: the state of the instance's trial on entering it.
-        Nothing is kept: a completed=T here is a run finished before this
-        session or split, not one of its fights' (trial_result). It was
-        only printed for a terminal (issue #331)."""
+        """TRIAL_INIT: the state of the instance's trial on entering it. A
+        run in progress gives its start, by which its fights are known to
+        be of the instance the group was in before (fight_blocks). A
+        completed=T here is a run finished before this session or split,
+        not one of its fights' (trial_result), and gives no start."""
         # TRIAL_INIT format: timestamp,TRIAL_INIT,id,inProgress,completed,startTimeMS,durationMS,success,finalScore
+        # The parser hands the log's T on as 'True'
+        in_progress = len(entry.fields) > 3 and entry.fields[1] in ("T", "True")
+        self.trial_run = entry.fields[3] if in_progress and entry.fields[3] != "0" else ""
 
     def _handle_begin_trial(self, entry: ESOLogEntry):
-        """BEGIN_TRIAL: the trial's timer started. Nothing is kept (it was
-        only printed for a terminal, issue #331)."""
+        """BEGIN_TRIAL: the trial's timer started, and with it the run its
+        fights are in from here on (fight_blocks)."""
         # BEGIN_TRIAL format: timestamp,BEGIN_TRIAL,id,startTimeMS
+        if len(entry.fields) > 1:
+            self.trial_run = entry.fields[1]
 
     def _handle_end_trial(self, entry: ESOLogEntry):
         """END_TRIAL: the run's result (trial_result), for the fight it
@@ -5137,6 +5148,7 @@ class ESOLogAnalyzer(ListenerMixin):
         entry.zone_id = self.current_zone_id
         entry.difficulty = (self.current_difficulty or "").upper()
         entry.is_vet = entry.difficulty == "VETERAN"
+        entry.trial_run = self.trial_run
         # Its arc, cycle and stage in an Infinite Archive run, the run's as
         # the fight began (archive_run, issue #454)
         if archive_run.is_archive(entry.zone_id):
@@ -7045,7 +7057,7 @@ class LogFileMonitor:
     # replay; markers include the delimiting commas so they only match the
     # event-type field (checked within the line's leading bytes).
     PREAMBLE_EVENT_MARKERS = (
-        b',BEGIN_LOG,', b',ZONE_CHANGED,', b',MAP_CHANGED,', b',TRIAL_INIT,',
+        b',BEGIN_LOG,', b',ZONE_CHANGED,', b',MAP_CHANGED,', b',TRIAL_INIT,', b',BEGIN_TRIAL,',
         b',UNIT_ADDED,', b',UNIT_CHANGED,', b',PLAYER_INFO,',
         b',ABILITY_INFO,',
     )

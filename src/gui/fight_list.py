@@ -9,10 +9,12 @@ result (trial_result: vitality, score, time); and the blocks lie on
 alternate backgrounds, a faint band and none, so neighbours stand apart.
 
 A new block starts at a fight in another zone or at another difficulty
-than the fight before, or at the first fight after a completed run, even
-in the same zone. A wipe and a walk back in through the same door keep the
-block: the zone and difficulty are the same and no run was completed. The
-zone is told by its id (a solo dungeon shares its name with the group
+than the fight before, at the first fight after a completed run, even in
+the same zone, or at the first fight in a new instance of the same trial, as
+a group that starts again after a death makes one (fight_blocks). A wipe
+and a walk back in through the same door keep the block: the zone, the
+difficulty and the run are the same and no run was completed. The zone is
+told by its id (a solo dungeon shares its name with the group
 dungeon, pen_crit.zone_kind) and by its name only when the entry has none.
 
 Header and result rows are not enabled, so a click or a key never makes

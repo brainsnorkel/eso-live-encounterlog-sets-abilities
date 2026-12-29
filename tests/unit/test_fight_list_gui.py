@@ -32,7 +32,7 @@ RESULT = {'trial_id': 12, 'name': 'Sunspire', 'is_vet': True, 'duration_ms': 135
           'score': 253117, 'vitality': 35, 'vitality_max': 36}
 
 
-def _entry(boss, zone='Sunspire', zone_id='1121', difficulty='VETERAN', result=None):
+def _entry(boss, zone='Sunspire', zone_id='1121', difficulty='VETERAN', result=None, run=''):
     from fight_history import FightHistoryEntry
     entry = FightHistoryEntry()
     entry.boss_name = boss
@@ -44,6 +44,7 @@ def _entry(boss, zone='Sunspire', zone_id='1121', difficulty='VETERAN', result=N
     entry.duration_s = 100.0
     entry.group_dps = 150000.0
     entry.trial_result = result
+    entry.trial_run = run
     entry.players = [{
         'role': 'D', 'name': '@me', 'class_abbr': 'NB', 'dps': 1000.0, 'dmg_pct': 100.0,
         'h': 20000, 'm': 30000, 's': 15000, 'unit_id': '1', 'sets': [], 'all_sets': [],
@@ -64,6 +65,21 @@ class TestBlockRule(unittest.TestCase):
         self.assertTrue(starts_block(first, _entry('Iron Atronach', 'Craglorn', '888', 'NONE')))
         # A fresh run after a completed one, in the same zone
         self.assertTrue(starts_block(_entry('Nahviintaas', result=RESULT), _entry('Lokkestiiz')))
+
+    def test_another_run_of_a_trial_starts_a_block(self):
+        # A reset after a death: a new instance of the same trial
+        from fight_blocks import blocks, starts_block
+        first = _entry('Lokkestiiz', run='1797936463843')
+        self.assertTrue(starts_block(first, _entry('Lokkestiiz', run='1797936685828')))
+        self.assertFalse(starts_block(first, _entry('Lokkestiiz', run='1797936463843')))
+        # One whose run no line told is not known to be another run's
+        self.assertFalse(starts_block(first, _entry('Lokkestiiz')))
+        self.assertFalse(starts_block(_entry('Lokkestiiz'), first))
+        # An entry from before the run was kept
+        del first.trial_run
+        self.assertFalse(starts_block(first, _entry('Lokkestiiz', run='1797936685828')))
+        fights = [_entry('Lokkestiiz', run=run) for run in ('1', '1', '2', '3', '3')]
+        self.assertEqual([len(block) for block in blocks(fights)], [2, 1, 2])
 
     def test_the_zone_id_tells_zones_of_one_name_apart(self):
         # A solo dungeon has its group dungeon's name
@@ -138,6 +154,17 @@ class TestFightList(unittest.TestCase):
             if kind == 'fight':
                 self.assertNotIn('Sunspire', text)
                 self.assertNotIn('Craglorn', text)
+
+    def test_a_new_instance_has_its_own_header(self):
+        """Three resets of one evening's Sunspire, in one zone and at one
+        difficulty."""
+        fights = [_entry('Lokkestiiz', run=run) for run in ('1', '1', '2', '3')]
+        self.list.set_fights(fights)
+        self.assertEqual([kind for kind, _ in self._rows()], [
+            'header', 'fight', 'fight', 'header', 'fight', 'header', 'fight'])
+        self.assertEqual({text for kind, text in self._rows() if kind == 'header'},
+                         {'Sunspire · Veteran · 21 Oct'})
+        self.assertEqual(self.list.block_of(fights[1]), fights[:2])
 
     def test_the_header_dates_its_block(self):
         """The rows draw their time alone (test_fight_columns_gui); their
