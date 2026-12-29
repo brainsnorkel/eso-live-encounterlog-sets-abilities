@@ -1,2 +1,0 @@
-### Fixed
-- **A player with Oakensoul Ring no longer gets the `ⓘ` for a mistake on the bar they don't use** (#573): the ring stops them from swapping weapons, but Nirnhoned on an off-hand weapon, the same glyph on both weapons and Elemental Drain were pointed out on either bar, and a skill or an arena weapon on the wrong bar always on the front one. The app now sees which bar the player casts from, front or back, and judges only that one. In the maintainer's logs of 2026, 8% of ring wearers' fights had such a wrong issue, and most of those had no other
