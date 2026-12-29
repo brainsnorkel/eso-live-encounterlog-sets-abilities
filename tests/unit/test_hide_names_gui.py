@@ -490,6 +490,22 @@ class TestTheWindows(HideNamesTestCase):
             self.assertTrue(win.hide_names_action.isChecked())
             self.assertIsNone(QApplication.activePopupWidget())
 
+    def test_a_flip_closes_a_list_over_a_players_window(self):
+        """The key works in every window of the app, and a dropped-down list
+        closes as well: the loop asks for no window and names no class."""
+        from PySide6.QtCore import QUrl
+        with self._on_screen(_entry()) as win:
+            win.fight_view.anchorClicked.emit(QUrl("esolog:build/2"))
+            window = win._player_window
+            window.activateWindow()
+            _app.processEvents()
+            self.assertIs(QApplication.activeWindow(), window)
+            window.picker.showPopup()
+            _press_hide_names(QApplication.activePopupWidget())
+            self.assertTrue(win.hide_names_action.isChecked())
+            self.assertIsNone(QApplication.activePopupWidget())
+            self.assertTrue(window.isVisible())
+
     def _hover(self, strip):
         """Bring the hover text of the strip's first row up, as Qt does."""
         from PySide6.QtCore import QEvent, QPoint
@@ -500,8 +516,9 @@ class TestTheWindows(HideNamesTestCase):
         self.assertIn("@friend → @me", QToolTip.text())
 
     def test_a_flip_takes_a_hover_text_down(self):
-        """Qt leaves one up on a key press, for ten seconds and more. It goes
-        at once: QToolTip.hideText() would leave it 0.3 s more."""
+        """Except on macOS, Qt leaves one up on a key press, until ten seconds
+        or more after it came up. It goes at once: QToolTip.hideText() would
+        leave it 0.3 s more."""
         from PySide6.QtWidgets import QToolTip
         with self._on_screen(_entry()) as win:
             self._hover(win.timeline_strip)
