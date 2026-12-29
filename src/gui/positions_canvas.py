@@ -297,7 +297,17 @@ import math
 from bisect import bisect_left, bisect_right
 from typing import NamedTuple
 
-from PySide6.QtCore import QEvent, QLineF, QPoint, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import (
+    QEvent,
+    QLineF,
+    QPoint,
+    QPointF,
+    QRectF,
+    QSize,
+    Qt,
+    QTimer,
+    Signal,
+)
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -312,7 +322,7 @@ from PySide6.QtGui import (
     QPolygonF,
     QTransform,
 )
-from PySide6.QtWidgets import QSizePolicy, QSlider, QToolTip, QWidget
+from PySide6.QtWidgets import QSizePolicy, QSlider, QStyle, QToolTip, QWidget
 
 from fight_locator import BOSS, COMPANION, ENEMY, GROUP, OTHER, PET, PLAYER, SELF
 from fight_reread import on_map
@@ -1569,6 +1579,10 @@ class PositionsCanvas(QWidget):
         self._stack = None         # the positions_stacks.Stack whose icons are up in _stack_tip
         self._stack_tip = None     # positions_stacks.StackTip, once a stack was pointed at
         self._stack_ground = None  # where the pointer may go and leave it up
+        self._elsewhere = QTimer(self)    # it rests there on a unit that is not of the stack
+        self._elsewhere.setSingleShot(True)
+        self._elsewhere.timeout.connect(self._rest_elsewhere)
+        self._elsewhere_at = QPointF()
         self.setFocusPolicy(Qt.NoFocus)
         # Every paint fills the whole canvas first, so the window, the
         # splitter and the pane under it are not painted again with it at
@@ -1730,7 +1744,16 @@ class PositionsCanvas(QWidget):
         widget.setParent(self)
         self._overlay = widget
         self._place_overlay()
+        widget.installEventFilter(self)
         widget.show()
+
+    def eventFilter(self, watched, event) -> bool:
+        """The pointer is on the buttons: off a stack whose icons are up
+        (#555). They lie in the canvas, which is sent no Leave for it, and
+        no move of the pointer on them."""
+        if event.type() == QEvent.Enter:
+            self.close_stack()
+        return super().eventFilter(watched, event)
 
     def overlay_rect(self) -> QRectF | None:
         overlay = self._overlay
@@ -2577,68 +2600,93 @@ class PositionsCanvas(QWidget):
     def close_stack(self) -> None:
         if self._stack is not None:
             self._stack = self._stack_ground = None
+            self._elsewhere.stop()
             self.setMouseTracking(False)
             self._stack_tip.hide()
 
-    def _point_at_stack(self, pos: QPointF, on_screen: QPoint) -> bool:
-        """The pointer rests at *pos*: whether that is on a stack, whose
-        icons are then up, or on the way inside the one whose icons are."""
+    def _in_stack(self, pos: QPointF) -> bool:
+        """Whether a stack's icons are up and *pos* is in the shape round
+        all that is the stack's."""
+        return self.stack_shown() is not None and self._stack_ground.containsPoint(pos, Qt.WindingFill)
+
+    def _open_stack(self, pos: QPointF, on_screen: QPoint, item: Placed | None) -> bool:
+        """The pointer rests at *pos*, on the unit *item*: whether that is
+        on a stack, whose icons are then up."""
         if self._moving:
             return False
-        item = self.unit_at(pos)
-        shown = self.stack_shown()
         if item is None:
             found = next((stack for stack in self.stacks()
                           if any(badge.contains(pos) for badge in stack.badges)), None)
         else:
             found = next((stack for stack in self.stacks() if item.unit.key in stack.who()), None)
         if found is None:
-            if item is None and shown is not None and self._stack_ground.containsPoint(pos, Qt.WindingFill):
-                return True
-            self.close_stack()
             return False
-        if shown is not None and shown.who() == found.who():
-            return True   # mouseMoveEvent has said who
         QToolTip.hideText()
+        ground = stacks.around(found.boxes)
         if self._stack_tip is None:
             self._stack_tip = stacks.StackTip(self)
         # The pointer's screen: a window can stand on two
         area = (QGuiApplication.screenAt(on_screen) or self.screen()).availableGeometry()
+        # Of its players, and of whoever else the pointer can cross on the way
         words = [self.hover_words(unit) for unit, _face in found.members]
+        words += [self.hover_words(other.unit) for other in self.placed()
+                  if ground.containsPoint(other.point, Qt.WindingFill)]
         self._stack_tip.fill(found, self.hover_words(item.unit) if item is not None else "", words,
                              self.font(), self.colours(), area.width())
         corner = self.mapToGlobal(QPoint(0, 0))
         self._stack_tip.move(stacks.spot(self._stack_tip.size(),
                                          [box.translated(corner) for box in found.boxes],
                                          on_screen, area, scaled_px(stacks.AWAY_PX)))
-        self._stack, self._stack_ground = found, stacks.around(found.boxes)
+        self._stack, self._stack_ground = found, ground
         self.setMouseTracking(True)   # to see the pointer leave
         self._stack_tip.show()
         return True
 
     def _move_in_stack(self, pos: QPointF) -> None:
-        """The pointer went to *pos* with a stack's icons up: the words
-        are the player's there; off the stack the icons go."""
-        if self.stack_shown() is None or not self._stack_ground.containsPoint(pos, Qt.WindingFill):
+        """The pointer went to *pos* with a stack's icons up: off the
+        stack they go, and in it the words are the unit's there. One that is
+        not of the stack, a boss between the icons and the badge, has its own
+        hover once the pointer has rested on it as long as for a first one.
+        Qt asks for a hover 20 ms after a move when one was up a moment ago:
+        by that the icons went on the way to the badge, and came again."""
+        if not self._in_stack(pos):
             self.close_stack()
             return
         item = self.unit_at(pos)
-        if item is not None and item.unit.key in self._stack.who():
+        if item is not None:
             self._stack_tip.say(self.hover_words(item.unit))
+        if item is None or item.unit.key in self._stack.who():
+            self._elsewhere.stop()
+        else:
+            self._elsewhere_at = pos
+            self._elsewhere.start(self.style().styleHint(QStyle.SH_ToolTip_WakeUpDelay, None, self))
+
+    def _rest_elsewhere(self) -> None:
+        pos = self._elsewhere_at
+        self.close_stack()
+        self._hover(pos, self.mapToGlobal(pos.toPoint()))
+
+    def _hover(self, pos: QPointF, on_screen: QPoint) -> bool:
+        """The pointer rests at *pos*: whether there is something to say."""
+        if self._in_stack(pos):
+            return True     # _move_in_stack has the say
+        self.close_stack()
+        item = self.unit_at(pos)
+        if self._open_stack(pos, on_screen, item):
+            return True
+        if item is None:
+            QToolTip.hideText()
+            return False
+        QToolTip.showText(on_screen, self.tooltip_text(item.unit), self)
+        return True
 
     def event(self, event) -> bool:
         if self._stack is not None and event.type() in ENDS_STACK:
             self.close_stack()
         if event.type() == QEvent.ToolTip:
-            pos = QPointF(event.position() if hasattr(event, "position") else event.pos())
-            if self._point_at_stack(pos, event.globalPos()):
-                return True
-            item = self.unit_at(pos)
-            if item is None:
-                QToolTip.hideText()
+            if not self._hover(QPointF(event.position() if hasattr(event, "position") else event.pos()),
+                               event.globalPos()):
                 event.ignore()
-            else:
-                QToolTip.showText(event.globalPos(), self.tooltip_text(item.unit), self)
             return True
         return super().event(event)
 

@@ -204,18 +204,69 @@ class TestWhenItComesUp(StackTestCase):
 
     def test_another_unit_over_the_stack_keeps_its_own_hover_text(self):
         from PySide6.QtWidgets import QToolTip
+        canvas = self.boss_on_icons()
+        self.rest(canvas, canvas.point_of("Boss"))
+        self.assertIsNone(canvas.stack_shown())
+        self.assertEqual(QToolTip.text(), "Boss · 100% health")
 
+    def test_with_the_icons_up_it_has_it_after_a_rest_of_its_own(self):
+        """Not at the hover Qt asks for 20 ms after a move, when one was up
+        a moment ago: that comes to a pointer on its way."""
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QToolTip
+        canvas = self.boss_on_icons()
+        self.rest(canvas, canvas.point_of("1"))
+        self.assertEqual(self.numbers(canvas), [1, 2])
+        self.move(canvas, canvas.point_of("Boss"))
+        self.rest(canvas, canvas.point_of("Boss"))
+        self.assertEqual(self.numbers(canvas), [1, 2])
+        self.assertEqual(canvas._stack_tip.words[1], "Boss · 100% health")
+        # On again before it was a rest: the icons stay for good
+        self.move(canvas, canvas.point_of("1"))
+        self.assertFalse(canvas._elsewhere.isActive())
+        self.move(canvas, canvas.point_of("Boss"))
+        self.assertEqual(canvas._elsewhere.interval(), 700)
+        for _ in range(100):
+            if canvas.stack_shown() is None:
+                break
+            QTest.qWait(50)
+        self.assertIsNone(canvas.stack_shown())
+        self.assertEqual(QToolTip.text(), "Boss · 100% health")
+
+    def test_a_stack_inside_another_ones_shape_comes_up_at_a_rest_too(self):
+        self.icons(1, 2, 3, 4, 5)
+        # 1, 2 and 3 a slanted chain of icons; 4 and 5 beside its middle
+        canvas = self.shown([player(1, 0.4, 0.4), player(2, 0.5, 0.42), player(3, 0.6, 0.44),
+                             player(4, 0.62, 0.62), player(5, 0.625, 0.62)])
+        with mock.patch.object(canvas, "stacks", self.two_stacks(canvas)):
+            self.rest(canvas, canvas.point_of("1"))
+            self.assertEqual(self.numbers(canvas), [1, 2, 3])
+            self.move(canvas, canvas.point_of("4"))
+            self.rest(canvas, canvas.point_of("4"))
+            self.assertEqual(self.numbers(canvas), [1, 2, 3])
+            self.assertTrue(canvas._elsewhere.isActive())
+            canvas._elsewhere.timeout.emit()
+            self.assertEqual(self.numbers(canvas), [4, 5])
+            self.assertEqual(canvas._stack_tip.words[1], "4 @p4 · DPS · 100% health")
+
+    def two_stacks(self, canvas):
+        """The canvas's stacks made two: 4 and 5, and the rest, whose shape
+        holds the whole picture."""
+        from PySide6.QtCore import QRectF
+
+        from gui.positions_stacks import Stack
+        faces = {item.unit.key: (item.unit, face) for item, face, _box in canvas.icon_boxes()}
+        first = Stack(tuple(faces[key] for key in "123"), (), (QRectF(canvas.rect()),))
+        second = Stack(tuple(faces[key] for key in "45"), (), (self.squares(canvas)[4],))
+        return lambda: [first, second]
+
+    def boss_on_icons(self):
         from gui.positions_canvas import MARK_BOSS
         self.icons(1, 2)
         canvas = self.shown([player(1, 0.5, 0.5), player(2, 0.505, 0.5), unit("Boss", MARK_BOSS, 0.32, 0.32)],
                             icon=400)
-        boss = canvas.point_of("Boss")
-        self.assertTrue(self.squares(canvas)[1].contains(boss))
-        self.rest(canvas, self.squares(canvas)[1].topLeft() + _at(3, 3))
-        self.assertEqual(self.numbers(canvas), [1, 2])
-        self.rest(canvas, boss)
-        self.assertIsNone(canvas.stack_shown())
-        self.assertEqual(QToolTip.text(), "Boss · 100% health")
+        self.assertTrue(self.squares(canvas)[1].contains(canvas.point_of("Boss")))
+        return canvas
 
     def test_from_one_stack_to_the_next(self):
         self.icons(1, 2, 3, 4)
@@ -241,11 +292,17 @@ class TestHowLongItStays(StackTestCase):
         return canvas
 
     def test_all_the_way_from_each_icon_to_each_number(self):
-        canvas = self.up()
+        """A boss between them, on 4's icon and beside the badge: Qt asks
+        for a hover at each place, as it does 20 ms after a move."""
+        from gui.positions_canvas import MARK_BOSS
+        canvas = self.three()
+        canvas.set_scene(canvas.scene()._replace(units=(*canvas.scene().units,
+                                                        unit("Boss", MARK_BOSS, 0.45, 0.4))))
+        self.rest(canvas, canvas.point_of("1"))
         tip, calls = canvas._stack_tip, []
         ends = [canvas.point_of(key) for key in "1234"]
         starts = [box.center() for number, box in self.squares(canvas).items() if number != 5]
-        bare = 0
+        bare, said = 0, set()
         with mock.patch.object(tip, "hide", lambda: calls.append("hide")), \
                 mock.patch.object(tip, "show", lambda: calls.append("show")):
             for start in starts:
@@ -255,7 +312,9 @@ class TestHowLongItStays(StackTestCase):
                         self.move(canvas, at)
                         self.rest(canvas, at)
                         bare += not any(box.contains(at) for box in canvas.stack_shown().boxes)
+                        said.add(tip.words[1].split(" ")[0])
         self.assertEqual(calls, [])
+        self.assertEqual(said, {"1", "2", "3", "4", "Boss"})
         self.assertGreater(bare, 0)     # some of the way is over neither
 
     def test_off_the_stack_it_goes(self):
@@ -267,6 +326,23 @@ class TestHowLongItStays(StackTestCase):
         self.assertFalse(canvas._stack_tip.isVisible())
         self.assertFalse(canvas.hasMouseTracking())
         self.assertFalse(hull.containsPoint(canvas.point_of("5"), Qt.WindingFill))
+
+    def test_onto_the_zoom_buttons_it_goes(self):
+        """They lie in the canvas, which is sent neither a Leave nor a move
+        for a pointer that goes straight onto one."""
+        from PySide6.QtCore import QPoint
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QHBoxLayout, QPushButton, QWidget
+        canvas = self.three()
+        buttons = QWidget()
+        QHBoxLayout(buttons).addWidget(QPushButton("Fit"))
+        canvas.set_overlay(buttons)
+        on = canvas.point_of("1").toPoint()
+        QTest.mouseMove(canvas.windowHandle(), on)
+        self.rest(canvas, on)
+        self.assertEqual(self.numbers(canvas), [1, 2, 3, 4])
+        QTest.mouseMove(canvas.windowHandle(), buttons.mapTo(canvas, QPoint(buttons.width() // 2, buttons.height() // 2)))
+        self.assertIsNone(canvas.stack_shown())
 
     def test_what_changes_the_picture_or_takes_the_pointer_puts_it_away(self):
         from PySide6.QtCore import QEvent
