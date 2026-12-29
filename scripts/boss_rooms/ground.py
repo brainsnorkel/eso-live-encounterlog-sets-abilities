@@ -102,10 +102,11 @@ class Columns:
         return best
 
 
-def find(triangles, across, down, half: float, further: bool = False) -> Ground:
+def find(triangles, across, down, half: float, further: bool = False, heights=()) -> Ground:
     """The floor under the places (cells *across* and *down*) of a box of
     *triangles* counted from its middle. *further*: other levels may be floor
-    too, where many places are left off it."""
+    too, where many places are left off it. *heights*: those of the last
+    places, which are given by hand (rooms.py) and not at the box's."""
     columns = Columns(triangles, half)
     count, zero = columns.count, int(REACH / LAYER)
     floor, edge, cells = [-1] * count ** 2, deque(), down * count + across
@@ -125,8 +126,13 @@ def find(triangles, across, down, half: float, further: bool = False) -> Ground:
                                   (cell - count, y > 0), (cell + count, y < count - 1)):
                 if there and floor[beside] < 0:
                     seed(beside, floor[cell], step)
+    # What is given by hand first: under a disc in the air lies another surface
+    for cell, height in zip(cells[len(cells) - len(heights):].tolist(), heights):
+        seed(cell, zero + int(height / LAYER), int(SEEDS / LAYER))
+    flood()
     for cell in np.unique(cells).tolist():
-        seed(cell, zero, int(SEEDS / LAYER))
+        if floor[cell] < 0:
+            seed(cell, zero, int(SEEDS / LAYER))
     flood()
     levels = []
     # Where 3 places in 100 or more are left off the floor, and one height
@@ -250,14 +256,18 @@ def entered(models, ground: Ground, fights, half: float) -> list:
 
 def settle(client, room, places) -> tuple[Ground, set]:
     """(the room's floor, the names of the models left out), from its *places*
-    as rows of (x, z, the fight's number)."""
+    as rows of (x, z, the fight's number) and those the room has by hand, which
+    come after them, of the fight -1."""
     middle = np.array(room.middle, "f8")
+    also = [spot for spot in room.also if (abs(np.array(spot) - middle)[[0, 2]] < room.half).all()]
+    places = np.vstack([places, *([x, z, -1.0] for x, _y, z in also)])
+    heights = [y - middle[1] for _x, y, _z in also]
     across, down = (((places[:, n] - middle[axis] + room.half) / CELL).astype(int) for n, axis in ((0, 0), (1, 2)))
     fights = places[:, 2]
 
     def floor(out, further=False) -> Ground:
         triangles, _is_ground = client.surfaces(room.world, middle, room.half, REACH, REACH, {e.name for e in out})
-        return find(triangles - middle, across, down, room.half, further)
+        return find(triangles - middle, across, down, room.half, further, heights)
     first = ground = floor(())
     near = [model for model in client.placed(room.world)
             if (abs(np.array(model.at) - middle)[[0, 2]] < room.half * 1.4).all()]

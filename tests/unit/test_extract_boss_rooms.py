@@ -266,16 +266,25 @@ class TestThePicture(unittest.TestCase):
             x, y, _near = picture.Look.of(True, 1000).on_paper(np.array([700, 250, 550], "f4"), 1000)
             self.assertEqual(kind[int(y) // picture.FINER, int(x) // picture.FINER] < 100, stands, sight)
 
-    def test_floor_that_no_fight_came_to_can_be_given_by_hand(self):
-        from boss_rooms import ground, places
+    def test_floor_given_by_hand_has_the_height_given(self):
+        """A disc 12 m up that players stood on, with a surface under it at
+        the room's own height; one that nobody came to; one outside the box."""
+        from boss_rooms import ground
         hall = Hall()
-        hall.models = {"floor": slab(-900, 200, -900, 900, 0), "island": slab(400, 900, -900, 900, 0)}
-        here, far = stood((-500, 0)), int((600 + 1000) / ground.CELL)
-        for unseen, there in (((), False), (((600, 0),), True)):
-            spots = places.with_unseen(here, ARENA._replace(unseen=unseen))
-            self.assertEqual(len(spots), len(here) + len(unseen))
-            found, _without = ground.settle(hall, ARENA, spots)
-            self.assertEqual(not np.isnan(found.floor[80, far]), there, unseen)
+        hall.models = {"floor": slab(-900, 200, -900, 900, 0), "under": slab(400, 900, 0, 900, 20),
+                       "disc": slab(400, 900, 0, 900, 1200), "other": slab(400, 900, -900, -100, 300)}
+        spots = stood((-500, 0), (600, 500))
+
+        def heights(also):
+            found, _without = ground.settle(hall, ARENA._replace(also=also), spots)
+            self.assertEqual(len(found.across), len(spots) + len(also[:2]))
+            self.assertGreater(found.share(slice(len(spots))), 0.95)
+            return [float(found.floor[int((z + 1000) / ground.CELL), int((x + 1000) / ground.CELL)])
+                    for x, z in ((-500, 0), (600, 500), (600, -500))]
+        before, after = heights(()), heights(((620, 1210, 480), (620, 290, -480), (5000, 0, 0)))
+        for value, want in zip(before[:2] + after, (0, 20, 0, 1200, 300)):
+            self.assertAlmostEqual(value, want, delta=5)
+        self.assertTrue(np.isnan(before[2]))
 
     def test_a_cliff_fades_before_the_picture_ends(self):
         """Not in a straight line along its foot."""

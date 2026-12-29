@@ -131,7 +131,7 @@ def make(key: str, where: tuple) -> tuple:
     here, maps = places.of_room(pulls, room, floor, ways)
     stood, _maps = places.of_room(pulls, wide, floor, ways)
     game = client.Client(*where, {room.world})
-    found, without = ground.settle(game, wide, places.with_unseen(stood, room))
+    found, without = ground.settle(game, wide, stood)
     triangles, is_ground = game.surfaces(room.world, room.middle, room.half, 6000, 3000, without)
     sight = picture.PASSED if room.path or room.open else picture.IN_SIGHT
     drawn = picture.pictures(triangles - room.middle, is_ground, found, room.half, margin, sight)

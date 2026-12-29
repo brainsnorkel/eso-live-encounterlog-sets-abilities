@@ -27,7 +27,7 @@ Guardian's group keeps to a quarter of a ring 180 m across, and a picture of
 that quarter looked like a mistake (Chris, 2026-12-29). The game's own map
 shows how far a room goes. It shows six islands round the Shaper of Flesh, and
 in seven pulls players stood on five. The floor is found from where players
-stood, so the sixth is given by hand (*unseen*).
+stood, so the sixth is given by hand (*also*).
 
 Xoryn's hard mode is one fight from the terrace after Orphic's room to Xoryn's
 chamber, 650 m of rooms and passages, and all of it is drawn. One picture of
@@ -47,7 +47,9 @@ on the floor of the finished picture as well: 99.7% and 83.5% there.
 
 Opulent Ordeal is drawn the same way, as four squares: its arena and the
 grounds and platforms round it are 260 m across, and one picture had cut two
-platforms off that players go to in 9 of 20 pulls.
+platforms off that players go to in 9 of 20 pulls. North of the arena they
+jump from disc to disc to two platforms, all in the air, the lowest 23 m under
+the highest. A square has one height, so each of the 17 is given by hand too.
 """
 
 from typing import NamedTuple
@@ -65,10 +67,15 @@ class Room(NamedTuple):
     way: tuple = ()         # x and z of the stairs to it
     path: str = ""          # the squares with the same word here are one long way that a fight goes
     open: bool = False      # its floor is kept in sight far from the fight too (picture.PASSED)
-    unseen: tuple = ()      # x and z of floor that none of the logs' fights came to
+    also: tuple = ()        # x, y, z of floor to be found from there: at another height, or no fight came to it
 
 
 _OPULENT = ("Opulent Arid Varlet", "Opulent Knightshade", "Opulent Web Eater")
+_DISCS = ((40308, 36277, 38079), (42908, 35117, 40459), (46190, 34678, 42819), (46742, 35117, 41374),
+          (46903, 35453, 36242), (48241, 35929, 38509), (49941, 36510, 34598), (49959, 36415, 35751),
+          (50070, 34700, 41038), (51097, 34986, 35984), (51205, 34827, 37161), (52107, 34781, 37052),
+          (53177, 34813, 35915), (53699, 35184, 41233), (53974, 34234, 42814), (58231, 34845, 41298),
+          (60176, 36277, 38443))
 
 ROOMS = (
     # Aetherian Archive
@@ -133,15 +140,17 @@ ROOMS = (
     Room("maw-of-lorkhaj-vashai-skinrai", 725, 616, ("Vashai", "S'kinrai"), (79300, 45761, 146900), 3600),
     Room("maw-of-lorkhaj-zhajhassa", 725, 616, ("Zhaj'hassa the Forgotten",), (102500, 45942, 128200), 3200),
     # Opulent Ordeal
-    Room("opulent-ordeal-north-east", 1565, 1454, _OPULENT, (55900, 35000, 40300), 7200, path="opulent"),
-    Room("opulent-ordeal-north-west", 1565, 1454, _OPULENT, (43500, 35000, 40300), 7200, path="opulent"),
+    Room("opulent-ordeal-north-east", 1565, 1454, _OPULENT, (55900, 35000, 40300), 7200, path="opulent",
+         also=_DISCS),
+    Room("opulent-ordeal-north-west", 1565, 1454, _OPULENT, (43500, 35000, 40300), 7200, path="opulent",
+         also=_DISCS),
     Room("opulent-ordeal-south-east", 1565, 1454, _OPULENT, (55900, 34950, 53400), 7200, path="opulent"),
     Room("opulent-ordeal-south-west", 1565, 1454, _OPULENT, (43500, 34950, 53400), 7200, path="opulent"),
     # Ossein Cage
     Room("ossein-cage-jynorah-skorkhif", 1548, 1437, ("Jynorah", "Skorkhif"), (105700, 26153, 129800), 5500),
     Room("ossein-cage-kazpian", 1548, 1437, ("Overfiend Kazpian",), (53700, 35550, 199500), 11500),
     Room("ossein-cage-shaper", 1548, 1437, ("Shaper of Flesh",), (215000, 32920, 74900), 9200,
-         open=True, unseen=((220000, 80700),)),
+         open=True, also=((220000, 32920, 80700),)),
     # Rockgrove
     Room("rockgrove-ash-titan", 1263, 1151, ("Ash Titan",), (167800, 30500, 146800), 3600),
     Room("rockgrove-bahsei", 1263, 1151, ("Flame-Herald Bahsei",), (99900, 42750, 99600), 4000),
