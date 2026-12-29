@@ -357,9 +357,159 @@ jobs:
     - name: Smoke test the app
       run: python3 scripts/smoke_macos.py "app/ESO Log Tail.app/Contents/MacOS/esolog-gui"
 
+  # Sign what a release carries for Windows, as FlatMap IT Pty Ltd, with a
+  # certificate Azure Artifact Signing holds: no key and no password is here
+  # or on GitHub. The job asks GitHub for a token that says which repository
+  # and which environment it runs in, and Azure trades only that one for the
+  # right to sign.
+  #
+  # It is a job of its own because of that right. build-windows installs
+  # packages from PyPI and runs them, and one of those could sign anything
+  # with it (docs/security.md, T1). So nothing is installed from PyPI here,
+  # and nothing that was built is run: the app is unpacked, signed and packed
+  # again, and check-signed-windows runs it.
+  #
+  # The release-signing environment takes jobs of v* tags and of main only. A
+  # run started by hand on main signs as a release does and publishes
+  # nothing: the rehearsal. A pull request signs nothing.
+  sign-windows:
+    if: ${{ startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
+    needs: build-windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    environment: release-signing
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.build-windows.outputs.version }}
+    # Every action here is pinned to a commit: the right to sign belongs to
+    # the job, so each step of it could use it
+    steps:
+    # The guard needs the history
+    - name: Checkout code
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+
+    # As in the release job, but before anything is signed: a tag pushed by
+    # mistake would leave a signed installer behind that no release holds
+    - name: Check the tag
+      if: startsWith(github.ref, 'refs/tags/')
+      run: python scripts/release_guard.py $env:GITHUB_REF_NAME $env:GITHUB_SHA
+
+    - name: Download the unsigned app
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: esolog-tail-windows-portable
+        path: unsigned
+
+    # The portable zip is the bundle and the README. The installer brings the
+    # README itself, and its icon is made by a script that needs a package,
+    # so the bundle's copy of it is used
+    - name: Unpack it
+      run: |
+        Expand-Archive "unsigned\esolog-tail-windows-portable-$env:VERSION.zip" dist\esolog-gui
+        Remove-Item dist\esolog-gui\README.md
+        Copy-Item dist\esolog-gui\_internal\icon.ico icon.ico
+
+    - name: Sign in to Azure
+      uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+      with:
+        client-id: ${{ secrets.AZURE_CLIENT_ID }}
+        tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+        allow-no-subscriptions: true
+
+    # The certificates last three days. The time stamp is what keeps a
+    # signature good after that. No cache: the tools that sign would come
+    # from one that another job can write
+    - name: Sign the app
+      uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+      with:
+        endpoint: https://eus.codesigning.azure.net/
+        signing-account-name: flatmapit
+        certificate-profile-name: esologtail
+        files: ${{ github.workspace }}\dist\esolog-gui\esolog-gui.exe
+        file-digest: SHA256
+        timestamp-rfc3161: http://timestamp.acs.microsoft.com
+        timestamp-digest: SHA256
+        cache-dependencies: false
+
+    - name: Compile installer (Inno Setup)
+      run: iscc "/DAppVersion=$env:VERSION" installer\esolog-gui.iss
+
+    - name: Sign the installer
+      uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+      with:
+        endpoint: https://eus.codesigning.azure.net/
+        signing-account-name: flatmapit
+        certificate-profile-name: esologtail
+        files: ${{ github.workspace }}\dist\esolog-tail-windows-setup-${{ needs.build-windows.outputs.version }}.exe
+        file-digest: SHA256
+        timestamp-rfc3161: http://timestamp.acs.microsoft.com
+        timestamp-digest: SHA256
+        cache-dependencies: false
+
+    - name: Create portable zip
+      run: |
+        Copy-Item README.md dist\esolog-gui\
+        Compress-Archive -Path dist\esolog-gui\* -DestinationPath "dist\esolog-tail-windows-portable-$env:VERSION.zip"
+
+    # The files have the names of the unsigned ones, so the artifacts must
+    # not: the release job takes signed-windows-* and nothing else of Windows
+    - name: Upload the signed installer
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: signed-windows-setup
+        path: dist/esolog-tail-windows-setup-${{ needs.build-windows.outputs.version }}.exe
+        if-no-files-found: error
+
+    - name: Upload the signed portable zip
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: signed-windows-portable
+        path: dist/esolog-tail-windows-portable-${{ needs.build-windows.outputs.version }}.zip
+        if-no-files-found: error
+
+  # The files a release will carry, on a machine that has no right to sign:
+  # each signature, then the update check build-windows ran on the unsigned
+  # installer. Its last step also has the signed app read its own tables. It
+  # is skipped with sign-windows, and a release waits for it
+  check-signed-windows:
+    needs: [build-windows, sign-windows]
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.build-windows.outputs.version }}
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    # For the check's script; nothing is installed
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: '3.14'
+        check-latest: true
+
+    - name: Download the signed files
+      uses: actions/download-artifact@v8
+      with:
+        pattern: signed-windows-*
+        path: dist
+        merge-multiple: true
+
+    - name: Check the signatures
+      run: |
+        Expand-Archive "dist\esolog-tail-windows-portable-$env:VERSION.zip" dist\esolog-gui
+        .\scripts\check_signatures.ps1 "dist\esolog-tail-windows-setup-$env:VERSION.exe", dist\esolog-gui\esolog-gui.exe
+
+    - name: Check an update to the signed version leaves one version, whole
+      timeout-minutes: 20
+      run: python scripts/check_installer_update.py "dist\esolog-tail-windows-setup-$env:VERSION.exe" dist\esolog-gui
+
   release:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [build-windows, build-linux]
+    needs: [build-windows, sign-windows, check-signed-windows, build-linux]
     # Pinned: GitHub moves ubuntu-latest to Ubuntu 26 from 2026-10-19,
     # and a release must not change runner under us unannounced
     runs-on: ubuntu-24.04
@@ -379,11 +529,20 @@ jobs:
       id: guard
       run: python3 scripts/release_guard.py "$GITHUB_REF_NAME" "$GITHUB_SHA"
 
-    - name: Download build artifacts
+    # By name: build-windows leaves an installer and a zip that are not
+    # signed, under the same file names
+    - name: Download the signed Windows files
       uses: actions/download-artifact@v8
       with:
+        pattern: signed-windows-*
         path: dist
         merge-multiple: true
+
+    - name: Download the Linux tarball
+      uses: actions/download-artifact@v8
+      with:
+        name: esolog-tail-linux-x86_64
+        path: dist
 
     # Pinned to a commit: this step holds the token that publishes the
     # files the app's update check offers to users

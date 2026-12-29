@@ -30,13 +30,13 @@ Written 2026-12-14 against `main` 536c079, which is 24 commits after v0.59.0, th
 - a second repository of the same GitHub account, the account's own site, which holds the domain setting and is outside this repository's rules;
 - any mailbox that receives the password resets of those accounts. It is worth as much as they are.
 
-**What a build holds.** GitHub Actions stores no secret, variable or deploy key for this repository. Each job does hold its own token for as long as it runs: the release job's can write to the repository, the Pages job's can publish the home page, and the reminder job's can write issues.
+**What a build holds.** GitHub Actions stores no key or password for this repository: the two secrets of the `release-signing` environment name the Azure app that signs, and open nothing by themselves. Each job does hold its own token for as long as it runs: the release job's can write to the repository, the Pages job's can publish the home page, and the reminder job's can write issues. The `sign-windows` job can sign any file as the maintainer's company for as long as it runs.
 
 ## Who might try
 
 | | Who | What they write or control | Where it lands | Harms |
 |---|---|---|---|---|
-| T1 | **A poisoned package, action or tool**: one of the six packages in the requirements files or what those depend on, `pip` and `pytest`, one of the eight actions, the runner image and the Inno Setup on it, UESP's `EsoExtractData.exe` that four of the data scripts run (icons, art, the set names that ship, the esobuild.com bundle), and the coding agents' own tooling on the maintainer's machine | Code that runs on install, on import, as a step, or when a session starts | The job that builds the installer, and the maintainer's machine | A1 through A3; A4 |
+| T1 | **A poisoned package, action or tool**: one of the six packages in the requirements files or what those depend on, `pip` and `pytest`, one of the ten actions, the runner image and the Inno Setup on it, UESP's `EsoExtractData.exe` that four of the data scripts run (icons, art, the set names that ship, the esobuild.com bundle), and the coding agents' own tooling on the maintainer's machine | Code that runs on install, on import, as a step, or when a session starts | The job that builds the installer, and the maintainer's machine | A1 through A3; A4 |
 | T2 | **Text aimed at coding agents**, in a package, a web page, an issue, an addon's folder, a log, a pull request that changes `AGENTS.md`, `CLAUDE.md` or a skill, or a note an earlier session left for the next | Instructions an agent may take for the maintainer's | A session on the maintainer's machine | A4, then A3 and A2 |
 | T3 | **The maintainer's own agents, with nobody steering them wrong** | Pull requests, issue comments, releases | The public repository | A2, A3 |
 | T4 | **A stranger with a GitHub account** | Issues, comments, discussions, a fork's pull request and its title | An agent's reading (T2). CI, with a read-only token. Release notes, if the pull request is merged | A3, A4 |
@@ -91,6 +91,7 @@ Left out, as belonging to someone already running programs as the player: the co
 | A tag publishes only if it is a plain `vX.Y.Z`, names the version in the code and sits on `main`; every release is published as a beta | A release made by accident from the wrong place; a bad release reaching players on Stable, the default channel | Both run from the tagged commit's own copy of the workflow. A tag on a commit that changes the workflow or the guard publishes whatever that commit says, as Stable if it says so | `scripts/release_guard.py`, `.github/workflows/build-installers.yml` |
 | An update runs only if its size and SHA-256 match what GitHub gave (from v0.59.0) | A download cut short, or a file swapped on the way | Stable v0.53.0 has no such check and runs what it downloaded. A reply with no checksum is checked by size alone, and one with neither only against the length the server announces. A file replaced on the release passes, because GitHub replaces its checksum with it. A build that was bad from the start matches | `update_check.py`, `gui/update_poller.py` |
 | Build jobs have a read-only token; the action that publishes is pinned to a commit | A build step writing to the repository | The release job, whose token can write, also runs two actions that follow a major tag. So do the Pages and reminder jobs, with their tokens | `.github/workflows/` |
+| The Windows files of a release are signed, in a job that checks the tag first, installs nothing from PyPI and runs nothing that was built, and checked in another (after v0.76.0) | A file changed after it was signed, for whoever looks at its signature; a package using the build to sign something else | What was bad before it was signed is signed too. The app's updater does not look at the signature. Whoever can push a `v*` tag, or merge to `main` and start the workflow, can sign with a workflow of their own | `.github/workflows/build-installers.yml`, `scripts/check_signatures.ps1`, the `release-signing` environment |
 | A fork's pull request runs without secrets or a writing token, and a first-time contributor's run waits for approval | A stranger's code in CI | Once a run is approved, the stranger's code runs on a runner. It can use the network and the runner's time | `on: pull_request` in the workflows |
 | Secret scanning with push protection; private vulnerability reporting; Dependabot alerts | A token in a commit; a hole with no private way to report it; a package with a known hole going unnoticed | An alert only tells. Dependabot's own fixing pull requests are off, and an alert comes after a hole is known, not before | Repository settings |
 | The home page is published only from chosen branches | A page published from any other branch | A change merged to a chosen branch | The `github-pages` environment |
@@ -106,10 +107,10 @@ Left out, as belonging to someone already running programs as the player: the co
 Against T1 and T9, so that later work is not judged against guards that are not there. Issue #390 has the decisions taken on several of these.
 
 - **Packages.** The requirements are floors, with no lock file and no hashes. `pip` and `pytest` are installed with no floor at all, in the job that builds the installer.
-- **Actions.** Seven of the eight follow a major tag, and no setting requires a pin.
+- **Actions.** Seven of the ten follow a major tag, and no setting requires a pin. The one that publishes is pinned, and so is every action of the job that signs.
 - **Releasing.** Nothing restricts who creates a `v*` tag, `main` asks for no approval, and no hold stops the release job.
 - **After publishing.** A release's files can be replaced (immutable releases is off).
-- **Signing.** Nothing released is signed.
+- **Signing.** The Linux tarball is not signed, nor is any release up to v0.76.0. No macOS build is released.
 - **Identity.** GitHub cannot tell a session from the maintainer.
 - **The home page.** It redirects to HTTPS but sends no header that tells a browser to keep to it.
 

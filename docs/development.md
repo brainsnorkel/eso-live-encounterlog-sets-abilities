@@ -238,7 +238,7 @@ iscc /DAppVersion=<version> installer\esolog-gui.iss
 powershell Compress-Archive -Path dist\esolog-gui\* -DestinationPath dist\esolog-tail-windows-portable-<version>.zip
 ```
 
-`dist\esolog-gui\esolog-gui.exe` should open the main window. The installer is per-user (no administrator rights), registers in Apps & Features, and upgrades in place because its `AppId` never changes. Uninstalling leaves the user's config and archived logs. Nothing is code-signed, so SmartScreen shows "unknown publisher".
+`dist\esolog-gui\esolog-gui.exe` should open the main window. The installer is per-user (no administrator rights), registers in Apps & Features, and upgrades in place because its `AppId` never changes. Uninstalling leaves the user's config and archived logs. A build made here is not signed, so SmartScreen shows "unknown publisher"; CI signs what a release carries (see [Signing](#signing-the-windows-files)).
 
 Started with `ESOLOG_TAIL_SELF_CHECK=1` in its environment, the built app opens no window: it reads each table it bundles through its own loaders, prints a line per table, and exits with 0 when every one loaded or 1 when one did not (`src/self_check.py`, issue #237). A loader that cannot find its table reads it as empty and says nothing, so this is the only sign of a table the build lost. CI runs it on every build. In Git Bash: `ESOLOG_TAIL_SELF_CHECK=1 dist/esolog-gui/esolog-gui.exe`.
 
@@ -249,6 +249,20 @@ An update is one version or the other, never parts of both. Before it copies any
 A module that PyInstaller cannot find by following imports must be listed under `hiddenimports` in `esolog-tail.spec`, and a new data folder under `datas`, with an entry for each of its tables in `TABLES` in `src/self_check.py` (a unit test asks for one).
 
 On Linux the same PyInstaller command builds `dist/esolog-gui/`, which CI packs into the release tarball. Build on the oldest distribution you want to support, with Qt's X11 and Wayland libraries installed (the package list is in the workflow file): PyInstaller bundles the ones it finds.
+
+### Signing the Windows files
+
+CI signs the installer and `esolog-gui.exe` of every release as **FlatMap IT Pty Ltd**, with Azure Artifact Signing (the account `flatmapit` in East US, its certificate profile `esologtail`). The key stays with Azure. The `sign-windows` job of `.github/workflows/build-installers.yml` says why it is a job of its own, and `check-signed-windows` then checks both signatures and runs the update check on the signed installer. The release job takes only the signed files.
+
+GitHub and Azure are set up to trust each other, with no password stored on either side:
+
+- The repository's `release-signing` environment takes jobs of `v*` tags and of `main` only. It holds two secrets, `AZURE_CLIENT_ID` and `AZURE_TENANT_ID`, which name the Entra app `esolog-github-signing`. They are identifiers, not keys.
+- The app's federated credential accepts one subject: this repository, by name and by id, in that environment. The repository must therefore send the subject with the ids in it (`use_immutable_subject`): `gh api repos/{owner}/{repo}/actions/oidc/customization/sub` shows it.
+- The app has one role, *Artifact Signing Certificate Profile Signer*, on the signing account.
+
+To try the signing without a release, start the workflow on `main` by hand (`gh workflow run build-installers.yml --ref main`). It signs and checks as a release does and publishes nothing. Do so after a change to either job, since a pull request signs nothing.
+
+The company's identity validation in Azure expires in early 2029 and has to be renewed before then, on the account's *Identity validations* page. A signature made before that stays good, because it has a time stamp.
 
 ### macOS
 
@@ -435,6 +449,7 @@ Local tools, run by hand; each one's docstring has its usage.
 | `scripts/code_shape.py` | The shape of `src/`: code, docstring and comment lines, the longest functions and their branches and nesting, the largest classes, imports between the app's modules and their cycles, functions nothing or only tests refer to, and bodies repeated word for word. Its definitions are #328's, so its figures compare with that review's (issues #328 and #390). |
 | `scripts/maintenance_facts.py` | The project's upkeep outside the code: the tracked folders nothing uses and who names each script (`unused`), the remote branches and worktrees (`branches`), the open issues (`issues`), the merged pull requests' time to merge, their lists of choices and the on-open review's findings with how each was answered (`pulls`, `--choices` to print the lists), and what the build pins that has an end date (`calendar`). `issues` and `pulls` need the GitHub CLI (issue #390). |
 | `scripts/simulate_eso_logging.py` | Copies a log into another file a few lines at a time, as the game writes it, to try the tailing without playing. |
+| `scripts/check_signatures.ps1` | Fails unless each file given is signed by FlatMap IT Pty Ltd, with a time stamp, and Windows finds the signature good. CI runs it on a release's Windows files (see [Signing](#signing-the-windows-files)). |
 | `scripts/changelog_check.py` | The *Changelog* check `.github/workflows/changelog.yml` runs on each pull request (see [Releasing](#releasing)). |
 | `scripts/build_release_facts.py` | Prints what stands between a dependency and a release, read the same way each time: the actions each workflow job uses and whether each is pinned to a commit, the repository's rulesets and security settings, and a look back for what nobody asked for: a release file that arrived after its release was published, a tag built twice, a tag off `main`, an advisory for an action in use, recent commits that touch the build, and a download link on the home page that leaves this repository. With `--tag vX.Y.Z` it also prints what that tag's build installed and how old each package was on the day (issue #390; see [docs/security.md](security.md)). It changes nothing. Run it with the monthly dependency check and before a release. |
 
@@ -450,7 +465,7 @@ Every release is first a **beta**; a beta that has been used in real fights for 
 
 A fragment that reaches the release branch after the release commit (with a merge of `main`, which the branch needs before it can merge) would ship its change in this release and its note in the next. The *Changelog* check and `--tag` both refuse that; revert the release commit and run step 2 again.
 
-The tag runs `.github/workflows/build-installers.yml`: a Windows job (the tests, then the installer and the portable zip, once the built app has read all its bundled data) and a Linux job (the tests, then the tarball, after the same data check and a start-up smoke test under xvfb) side by side, then the release job, which needs both. The macOS jobs do not run for a tag. A failure in either build stops the release. A tag whose design notes lag the code fails at the start of the Linux build (`scripts/build_design_doc.py --check`). The release job first runs `scripts/release_guard.py`, which refuses a tag that is not `vX.Y.Z`, does not match the tagged commit's `src/version.py`, or is not on `main`; then it publishes the three files as a GitHub **pre-release**, with notes generated from the previous `v*` tag. A pre-release is never GitHub's latest release, so Stable users and the home page's buttons do not move.
+The tag runs `.github/workflows/build-installers.yml`: a Windows job (the tests, then the installer and the portable zip, once the built app has read all its bundled data) and a Linux job (the tests, then the tarball, after the same data check and a start-up smoke test under xvfb) side by side, then the two jobs that sign the Windows files and check them (see [Signing](#signing-the-windows-files)), then the release job, which needs them all. The macOS jobs do not run for a tag. A failure in any of them stops the release. A tag whose design notes lag the code fails at the start of the Linux build (`scripts/build_design_doc.py --check`). The release job first runs `scripts/release_guard.py`, which refuses a tag that is not `vX.Y.Z`, does not match the tagged commit's `src/version.py`, or is not on `main`; then it publishes the three files as a GitHub **pre-release**, with notes generated from the previous `v*` tag. A pre-release is never GitHub's latest release, so Stable users and the home page's buttons do not move.
 
 To run the workflow without releasing, push a branch and start it by hand (`gh workflow run build-installers.yml --ref <branch>`); the release job only runs for tags. Pull requests to `main` run the builds too.
 
