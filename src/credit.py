@@ -644,17 +644,16 @@ def fight_fields(tracker: EffectTracker, rows: list[dict], bosses: Collection[st
     keeps on itself, by unit.
 
     The fight's: 'on' ('boss', or '' when no boss was hit, and then nobody
-    has figures) and 'damage' (the players' on the bosses). The time to
-    divide by for a DPS is the entry's boss_dps_time_s, the group's first
-    hit on a boss to its last: the figures of all players then add up to the
-    boss DPS the app shows for the group, less a companion's own hits. A
-    player's:
-    'own' (their hits without the others' buffs), 'credit', 'sources', the
-    largest credit first, each {'name', 'kind' (credit_table.KINDS, '' for a
-    source the log does not tell), 'ability_id', 'effects' (their names, the
-    largest first), 'covered' (the share of the damage dealt while it was
-    up), 'credit', 'loss'}, and 'sets', what else they wear
-    (_unlisted_sets). All but 'covered' are damage."""
+    has figures) and 'damage' (the players' on the bosses). For a DPS, divide
+    by the entry's boss_dps_time_s, the group's first hit on a boss to its
+    last, as the group's boss DPS in the app does. A player's: 'own' (their
+    hits without the others' buffs), 'credit' (the sum of their sources'),
+    'sources', the largest credit first, each {'name', 'kind'
+    (credit_table.KINDS, '' for a source the log does not tell),
+    'ability_id', 'effects' (their names, the largest first), 'covered' (the
+    share of the damage dealt while it was up), 'credit', 'loss'}, and
+    'sets', what else they wear (_unlisted_sets). All but 'covered' are
+    damage."""
     players = {row["unit_id"]: row for row in rows if not row.get("companion")}
     dealt = {}
     for who in players:
