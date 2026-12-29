@@ -1470,7 +1470,12 @@ class TestAPictureNotOpened(PicturesTestCase):
 
 class TestPicturesReadOffTheUiThread(PicturesTestCase):
     """fetch() opens and decodes on the thread that reads the addons' files
-    and makes nothing of Qt; keep() takes it on the UI thread."""
+    and makes nothing of Qt; keep() takes it on the UI thread.
+
+    One of PATHS is red.dds in capitals. On Windows that is the same file
+    and read once, on Linux there is no such file, and on macOS the disk
+    finds it and the two spellings are read and kept apart, which costs a
+    reading and nothing else. So names are compared in small letters."""
 
     PATHS = ("Made/Icons/red.dds", "Made/Icons/white.dds", "made/icons/RED.DDS", "Made/Icons/rubbish.dds",
              "Made/Icons/none.dds", "esoui/art/icons/any.dds", "../outside.dds", "", 7, None)
@@ -1486,8 +1491,10 @@ class TestPicturesReadOffTheUiThread(PicturesTestCase):
         pm = self.pm
         (self.root / "outside.dds").write_bytes(plain(8, 8, lambda x, y: (255, 0, 0, 255)))
         fetched = self._fetched()
-        named = {Path(key).name: read for key, read in fetched.items()}
+        named = {Path(key).name.lower(): read for key, read in fetched.items()}
         self.assertEqual(sorted(named), ["red.dds", "rubbish.dds", "white.dds"])
+        if os.path.normcase("A") == "a":            # Windows: two spellings, one reading
+            self.assertEqual(len(fetched), 3)
         self.assertEqual(len(pm._arts), 0)          # nothing is kept by it: that is the UI thread's
         _state, red = named["red.dds"]
         self.assertIs(type(red), pm.Raw)
@@ -1514,11 +1521,12 @@ class TestPicturesReadOffTheUiThread(PicturesTestCase):
             self.assertEqual(self._fetched(), {})               # what is kept is not read again
             self._write("red.dds", plain(4, 4, lambda x, y: (0, 0, 255, 255)))
             again = self._fetched()
-            self.assertEqual([Path(key).name for key in again], ["red.dds"])
-            self.assertEqual(opened, ["red.dds"])
+            self.assertEqual({Path(key).name.lower() for key in again}, {"red.dds"})
+            self.assertEqual({name.lower() for name in opened}, {"red.dds"})
+            self.assertEqual(len(opened), len(again))           # once for each spelling the disk knows
             pm.keep(again)
             self.assertEqual(pm.picture(self.addons, "Made/Icons/red.dds").rgb, (0, 0, 255))
-            self.assertEqual(opened, ["red.dds"])
+            self.assertEqual(len(opened), len(again))
 
     def test_a_file_it_cannot_open_is_left_to_whoever_draws_it(self):
         real = Path.read_bytes

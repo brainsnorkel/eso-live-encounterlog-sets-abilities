@@ -8,6 +8,7 @@ its sets, its settings, its tables, its files and its textures, and the
 two functions a place is read out of. Nothing else is: the numbers, and
 every line of Lua around them, are written for these tests."""
 
+import itertools
 import os
 import random
 import sys
@@ -561,7 +562,9 @@ def test_a_setting_switches_a_set_off_and_its_rival_on(tmp_path):
 def test_the_rival_layouts_of_one_place_never_show_together(tmp_path):
     """Whatever is saved and whatever the difficulty: a setting chooses
     between two layouts of one place, and the difficulty between the
-    Chimera's three."""
+    Chimera's three. In each zone that has rivals, every way that its own
+    switches can stand is tried at every difficulty, with the other zones'
+    switches left to a die."""
     hard, vet, norm = ({f"SEChimera{level}{beast}" for beast in ("Gryphon", "Lion", "Wamasu")}
                        for level in ("HM", "Vet", "Norm"))
     rivals = (({"LokkBeam"}, {"SHLokkBeam"}), ({"YolWing", "YolHead"}, {"YolLeftWing", "YolLeftHead"}),
@@ -569,27 +572,28 @@ def test_the_rival_layouts_of_one_place_never_show_together(tmp_path):
               (hard, vet), (hard, norm), (vet, norm))
     difficulties = [{"veteran": veteran, "hard_mode": hard_mode}
                     for veteran in (None, True, False) for hard_mode in (None, True, False)]
+    contested = {group for pair in rivals for side in pair for group in side}
+    own: dict = {}      # the zone -> the switches its sets hang on
+    for rule in crutch.SETS.values():
+        own.setdefault(rule.zone, set()).update(path for path, _wanted in rule.wants)
+    zones = {rule.zone for rule in crutch.SETS.values() if rule.group in contested}
+    assert zones == {1121, 1427, 1478, 1548}
     switches = [path for path, default in crutch.DEFAULTS.items() if isinstance(default, bool)]
     dice = random.Random(7)
     seen: set = set()
     addons = install(tmp_path).addons      # one addon, read once: only what is saved differs
-    for run in range(60):
-        options: dict = {}
-        for path in switches:
-            block, key = path.rsplit(".", 1)
-            at = options
-            for part in block.split("."):
-                at = at.setdefault(part, {})
-            at[key] = dice.random() < 0.5
-        saved = tmp_path / str(run)
-        write(saved / "CrutchAlerts.lua", saved_file({"@someone": options}))
-        places = Places(addons, saved)
-        for difficulty in difficulties:
-            shown = {marker.group for marker in everywhere(places, SOMEONE, **difficulty)}
-            seen |= shown
-            for one, other in rivals:
-                assert not (shown & one and shown & other), (options, difficulty, shown)
-    assert all(seen & side for pair in rivals for side in pair)     # every one of them was there in some run
+    for zone in zones:
+        paths = sorted(own[zone])
+        for number, stand in enumerate(itertools.product((True, False), repeat=len(paths))):
+            values = {**{path: dice.random() < 0.5 for path in switches}, **dict(zip(paths, stand, strict=True))}
+            saved = tmp_path / f"{zone}-{number}"
+            write(saved / "CrutchAlerts.lua", saved_file({"@someone": options_of(values)}))
+            for difficulty in difficulties:
+                shown = groups(crutch.read(Places(addons, saved), zone, SOMEONE, **difficulty))
+                seen |= shown
+                for one, other in rivals:
+                    assert not (shown & one and shown & other), (values, difficulty, shown)
+    assert seen >= contested                            # each was there at some time
 
 
 def test_the_ossein_cage_layouts(tmp_path):
@@ -780,13 +784,20 @@ def options_of(values: dict) -> dict:
     return options
 
 
-def at_its_difficulty(tmp_path, name: str, values: dict):
+@pytest.fixture(scope="module")
+def addons(tmp_path_factory) -> Path:
+    """The made-up addon as it is, for the tests that change only what is
+    saved for it: written once, and nobody's to change."""
+    return install(tmp_path_factory.mktemp("crutch")).addons
+
+
+def at_its_difficulty(addons, saved, name: str, values: dict):
     """What read() gives in the zone of the set *name*, at the difficulty
-    the addon shows that set at, for an account with *values* saved."""
+    the addon shows that set at, for an account with *values* saved in the
+    folder *saved*, a new one each time: nothing held is of another's."""
     rule = crutch.SETS[name]
-    crutch.forget()
-    places = install(tmp_path, saved=saved_file({"@someone": options_of(values)}))
-    return crutch.read(places, rule.zone, SOMEONE, veteran=rule.veteran, hard_mode=rule.hard_mode)
+    write(saved / "CrutchAlerts.lua", saved_file({"@someone": options_of(values)}))
+    return crutch.read(Places(addons, saved), rule.zone, SOMEONE, veteran=rule.veteran, hard_mode=rule.hard_mode)
 
 
 # One name of each group of markers; the last, so OrphicNum's is one of veteran
@@ -794,13 +805,14 @@ ONE_OF_EACH = sorted({rule.group: name for name, rule in crutch.SETS.items()}.va
 
 
 @pytest.mark.parametrize("name", ONE_OF_EACH)
-def test_every_switch_of_a_set_takes_it_away(tmp_path, name):
+def test_every_switch_of_a_set_takes_it_away(addons, tmp_path, name):
     """Each setting a set hangs on, turned the other way by itself."""
     rule = crutch.SETS[name]
     wants = dict(rule.wants)
-    assert rule.group in groups(at_its_difficulty(tmp_path, name, wants))
+    assert rule.group in groups(at_its_difficulty(addons, tmp_path / "as wanted", name, wants))
     for path, wanted in wants.items():
-        assert rule.group not in groups(at_its_difficulty(tmp_path, name, {**wants, path: not wanted})), path
+        turned = at_its_difficulty(addons, tmp_path / path, name, {**wants, path: not wanted})
+        assert rule.group not in groups(turned), path
 
 
 # Each group's size setting, and how wide in cm its markers are with that
@@ -823,7 +835,7 @@ SIZES = {
 
 
 @pytest.mark.parametrize("name", [name for name in ONE_OF_EACH if crutch.SETS[name].size])
-def test_every_set_has_the_size_of_its_own_setting(tmp_path, name):
+def test_every_set_has_the_size_of_its_own_setting(addons, tmp_path, name):
     """Every other size setting is saved as 45, so a set that read its
     neighbour's would be 24, 27 or 54 cm wide."""
     rule = crutch.SETS[name]
@@ -832,12 +844,12 @@ def test_every_set_has_the_size_of_its_own_setting(tmp_path, name):
     others = {other: 45 for other, default in crutch.DEFAULTS.items() if type(default) is int}
     assert path in others and len(others) == 10
 
-    def widths(values) -> set:
-        found = at_its_difficulty(tmp_path, name, values)
+    def widths(folder: str, values) -> set:
+        found = at_its_difficulty(addons, tmp_path / folder, name, values)
         return {round(marker.size_cm, 6) for marker in found.markers if marker.group == rule.group}
 
-    assert widths({**wants, **others, path: 300}) == {wide}
-    assert widths(wants) == {untouched}
+    assert widths("300", {**wants, **others, path: 300}) == {wide}
+    assert widths("untouched", wants) == {untouched}
 
 
 def test_every_group_with_a_size_setting_is_in_the_table_above():
@@ -1245,11 +1257,13 @@ def test_nothing_raises_whatever_is_in_the_files(tmp_path):
                ("{" * 30_000).encode(), ('"' * 9999).encode(), b"--[[" * 5000, ("9" * 6000 + " = {").encode(),
                b'local data = {["LokkBeam1"] = {x = 1, y = 2, z = 3, texture = "\\0\\1\\255"}}',
                b"\xef\xbb\xbflocal data = {}", world_icons().encode("utf-16")]
-    for run, name in enumerate([*FILES, None]):
-        for number, content in enumerate(rubbish):
+    places = install(tmp_path, saved=saved_file({"@someone": {}}))
+    for name in (*FILES, None):
+        path = places.addons / "CrutchAlerts" / name if name else places.saved / "CrutchAlerts.lua"
+        whole = path.read_bytes()
+        for content in (*rubbish, whole):       # and the file put right again, for the next one's turn
             crutch.forget()
-            places = install(tmp_path / f"{run}-{number}", saved=saved_file({"@someone": {}}))
-            write(places.addons / "CrutchAlerts" / name if name else places.saved / "CrutchAlerts.lua", content)
+            write(path, content)
             for zone in (1121, 975, 1344, 1548):
                 found = crutch.read(places, zone, SOMEONE, veteran=True)
                 assert found.why in ("", NO_FILE, UNREADABLE, NOTHING_HERE) and bool(found.markers) != bool(found.why)
@@ -1369,7 +1383,11 @@ def test_an_addon_installed_later_is_found(tmp_path):
     assert groups(crutch.read(places, 1121, SOMEONE)) == YOL
 
 
-def test_no_more_than_a_few_files_are_held(tmp_path):
-    for run in range(crutch._KEPT):
+def test_no_more_than_a_few_files_are_held(tmp_path, monkeypatch):
+    assert crutch._KEPT == 64
+    monkeypatch.setattr(crutch, "_KEPT", 8)
+    most = 0
+    for run in range(8):
         crutch.read(install(tmp_path / str(run)), 1121, SOMEONE)
-        assert len(crutch._held) <= crutch._KEPT
+        most = max(most, len(crutch._held))
+    assert 1 < most <= 8
