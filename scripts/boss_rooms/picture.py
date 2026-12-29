@@ -26,6 +26,11 @@ the rest, and in both the whole a second time without its fading top: at 14.9
 m over Count Ryelaz's room lies a slab that could not be seen and had left
 black patches along the walls.
 
+A path drawn as several squares (rooms.py) needs more than its squares: a wall
+near the border of one would hide the floor of the next, which that square
+knows nothing about. So the floor is found MARGIN further out than is drawn.
+That is how far behind it the tallest wall hides the ground: TOP times 1.73.
+
 A picture is three greys, one under the other (gui/positions_room.py colours
 them): how lit, what it is (0 stone, half ground, full floor) and how solid.
 """
@@ -44,6 +49,7 @@ BRIGHTEST = 1.2             # the light that is white
 Q = 2 ** -0.5
 TALL = 0.866                # what a height keeps of its length in the tilted view
 QUALITY = 60                # of the WebP
+MARGIN = 2600               # cm of floor known about a square of a path
 
 
 class Look(NamedTuple):
@@ -126,10 +132,12 @@ def distance(empty, cell: float) -> np.ndarray:
 
 class Plan:
     """What the drawing asks about the floor, as grids over the box: *ground*
-    is what ground.py found."""
+    is what ground.py found. *shown*: half the side of the square to draw,
+    where the box is larger."""
 
-    def __init__(self, ground, half: float):
+    def __init__(self, ground, half: float, shown: float | None = None):
         self.half, self.count = half, len(ground.floor)
+        self.shown = shown or half
         self.cell = 2 * half / self.count
         missing = np.isnan(ground.floor)
         # The floor's own height, and away from it an ever smoother one: a
@@ -195,7 +203,7 @@ class Plan:
 
     def edge(self, x, z) -> np.ndarray:
         """1, and less over the last 4 m of the square."""
-        return np.clip((self.half - np.maximum(abs(x), abs(z))) / 400, 0, 1)
+        return np.clip((self.shown - np.maximum(abs(x), abs(z))) / 400, 0, 1)
 
 
 def cut_up(triangles, is_ground, most: float) -> tuple:
@@ -223,7 +231,7 @@ class Surfaces:
         triangles, is_ground = cut_up(triangles.astype("f4"), is_ground, 200)
         middle = triangles.mean(1)
         self._take(triangles, is_ground, middle, None, None,
-                   (abs(middle[:, [0, 2]]) < plan.half + 150).all(1))
+                   (abs(middle[:, [0, 2]]) < plan.shown + 150).all(1))
         normal = np.cross(self.corners[:, 1] - self.corners[:, 0], self.corners[:, 2] - self.corners[:, 0])
         size = np.linalg.norm(normal, axis=1)
         self._take(self.corners, self.is_ground, self.middle, normal / np.maximum(size, 1e-9)[:, None], None, size > 1e-3)
@@ -314,8 +322,8 @@ class Drawing:
 
     def __init__(self, surfaces: Surfaces, plan: Plan, look: Look):
         self.surfaces, self.plan, self.look = surfaces, plan, look
-        self.x, self.y, self.near = look.on_paper(surfaces.corners, plan.half)
-        self.ground = look.ground(plan.half)
+        self.x, self.y, self.near = look.on_paper(surfaces.corners, plan.shown)
+        self.ground = look.ground(plan.shown)
         self.in_sight = plan.between(plan.sight[look.tilted], *self.ground) > 0.5
         # A surface seen from behind is lit as from the front: the models' walls have one side
         side = np.sign(surfaces.normal @ look.eye)
@@ -395,10 +403,11 @@ class Drawing:
                           (kind * (1 - share) + 255 * share) * solid, solid]).astype("f4")
 
 
-def pictures(triangles, is_ground, ground, half: float) -> dict:
+def pictures(triangles, is_ground, ground, half: float, margin: float = 0) -> dict:
     """{tilted: (the picture's bytes, [pad, high] as map_rooms has them)} of
-    *triangles* counted from the box's middle."""
-    plan = Plan(ground, half)
+    *triangles* counted from the box's middle. *ground* reaches *margin*
+    further than the *half* that is drawn."""
+    plan = Plan(ground, half + margin, half)
     surfaces = Surfaces(triangles, is_ground, plan)
     made = {}
     for tilted in (False, True):

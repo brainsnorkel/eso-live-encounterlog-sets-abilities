@@ -282,6 +282,47 @@ class TestWhereItLies(RoomTestCase):
             self._painted(True, (300, 200, 60))
             self.assertEqual(painted.call_count, 2)
 
+    def test_kept_at_the_size_it_is_drawn_or_up_to_twice_that(self):
+        from gui.positions_room import _size
+        for full, wanted, size in ((2600, 3000, 2600), (2600, 2600, 2600), (2600, 1301, 2600), (2600, 1300, 1300),
+                                   (2600, 400, 650), (1629, 814, 814), (0, 100, 0), (80, 0, 40)):
+            self.assertEqual(_size(full, wanted), size, (full, wanted))
+
+    def test_drawn_small_it_is_kept_small_and_made_of_the_larger_one(self):
+        from gui import positions_room
+        layers(self.folder / "a-flat.webp", WIDE)
+        with mock.patch.object(positions_room, "_painted", wraps=positions_room._painted) as painted:
+            self._painted(False, (400, 0, 0))
+            image = self._painted(False, (50, 0, 0))            # 30 pixels wide
+            self.assertEqual(painted.call_count, 1)
+            self.assertEqual([kept.width() for kept in positions_room._kept.values()], [WIDE, WIDE // 2])
+            for x, y, what in ((0.35, 0.6, "stone"), (0.65, 0.6, "floor"), (0.3, 0.22, "void")):
+                self._is(image, x * 50, y * 50, what)
+            positions_room.forget()
+            self._painted(False, (50, 0, 0))
+            self._painted(False, (400, 0, 0))                   # a small one does not do for a large one
+            self.assertEqual(painted.call_count, 3)
+
+    def test_what_is_kept_has_a_limit_but_not_what_one_frame_needs(self):
+        from gui import positions_room
+        for key in "bcd":
+            layers(self.folder / f"{key}-flat.webp", WIDE)
+        rooms = [self.room._replace(key=key) for key in "abcd"]
+
+        def kept():
+            return [Path(key[1]).name[0] for key in positions_room._kept]
+        with mock.patch.object(positions_room, "KEPT", 2 * 4 * WIDE * WIDE):
+            for room in rooms:
+                self.found = [room]
+                self._painted(False, (400, 0, 0))
+            self.assertEqual(kept(), ["c", "d"])
+            self.found = rooms
+            with mock.patch.object(positions_room, "_painted", wraps=positions_room._painted) as painted:
+                for _ in range(3):
+                    self._painted(False, (400, 0, 0))
+                self.assertEqual(painted.call_count, 2)
+            self.assertEqual(kept(), ["a", "b", "c", "d"])
+
     def test_the_three_layers_in_one(self):
         """What a point is picks its colour, half way between two kinds half
         of each, and how solid it is how much of it there is."""

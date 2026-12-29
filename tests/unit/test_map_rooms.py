@@ -62,6 +62,19 @@ class TestWhichRoom(RoomsCase):
         self.assertEqual(self._keys("10", *[west] * 99, east), ["a", "b"])
         self.assertEqual(self._keys("10", *[west] * 200, *[east] * 100, north), ["a", "b"])
 
+    def test_a_fight_in_two_squares_of_a_path_has_the_whole_path(self):
+        """In three seconds through the middle one, and before it came to the
+        last; what lies on neither is still counted."""
+        self.table({"b": dict(ROW, path="way"), "z": ROW | {"maps": {"10": [0.8, 0.9, 0.8, 0.9]}},
+                    **{key: {"maps": {"10": [x, x + 0.2, 0.2, 0.4]}, "tilted": [0.1, 0.65], "path": "way"}
+                       for key, x in (("a", 0.0), ("c", 0.4), ("d", 0.6))}})
+        first, second, third, away = (0.1, 0.3), (0.3, 0.3), (0.5, 0.3), (0.5, 0.5)
+        self.assertEqual(self._keys("10", *[third] * 300, second, *[first] * 100), ["c", "a", "b", "d"])
+        self.assertEqual(self._keys("10", *[third] * 300, second), ["c"])
+        self.assertEqual(self._keys("10", *[third] * 50, *[first] * 30, *[away] * 20), [])
+        few = [place for place in ((0.1, 0.3), (0.3, 0.3), (0.7, 0.3)) for _ in range(3)]
+        self.assertEqual(self._keys("10", *[third] * 700, *[first] * 100, *few, *[away] * 85), ["c", "a", "b", "d"])
+
     def test_a_room_of_floors_is_its_first_one(self):
         way = {"10": [0.3, 0.32, 0.3, 0.32]}
         self.table({"top": ROW, "low": dict(ROW, next=["mid", way]), "mid": dict(ROW, next=["top", way]),

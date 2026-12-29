@@ -21,6 +21,19 @@ one another, and the log gives no height. How each was settled:
   and one of Kazpian's.
 
 With these heights 97 to 100% of the places lie on the floor of every room.
+
+A square holds the whole room, not only where players stood: the Reef
+Guardian's group keeps to a quarter of a ring 180 m across, and a picture of
+that quarter looked like a mistake (Chris, 2026-12-29). The game's own map
+shows how far a room goes.
+
+Xoryn's hard mode is one fight from the terrace after Orphic's room to Xoryn's
+chamber, 650 m of rooms and passages, and all of it is drawn. One picture of
+that would be coarser than the grey map's walls, so it is fourteen squares,
+the Count's room and Xoryn's among them. Each overlaps the next by 8 m or more
+and none ends in the middle of a room. The heights were followed along the
+floor from those two rooms: up 15 m to the caves on one side, and up 17 m to
+the passage before the last halls on the other.
 """
 
 from typing import NamedTuple
@@ -36,14 +49,15 @@ class Room(NamedTuple):
     maps: tuple = ()        # the log's maps that show it, where the zone's others show another floor
     next: str = ""          # the floor the group goes on to
     way: tuple = ()         # x and z of the stairs to it
+    path: str = ""          # the squares with the same word here are one long way that a fight goes
 
 
 ROOMS = (
     # Aetherian Archive
-    Room("aetherian-archive-mage", 638, 529, ("The Mage",), (127800, 39225, 182600), 2600),
-    Room("aetherian-archive-stone-atronach", 638, 529, ("Foundation Stone Atronach",), (98600, 12160, 94100), 3000),
-    Room("aetherian-archive-storm-atronach", 638, 529, ("Lightning Storm Atronach",), (90200, 13708, 82700), 3000),
-    Room("aetherian-archive-varlariel", 638, 529, ("Varlariel",), (92200, 13964, 136900), 2600),
+    Room("aetherian-archive-mage", 638, 529, ("The Mage",), (128000, 39225, 182450), 3300),
+    Room("aetherian-archive-stone-atronach", 638, 529, ("Foundation Stone Atronach",), (99200, 12160, 93350), 5300),
+    Room("aetherian-archive-storm-atronach", 638, 529, ("Lightning Storm Atronach",), (90800, 13708, 82250), 4200),
+    Room("aetherian-archive-varlariel", 638, 529, ("Varlariel",), (92500, 13964, 137300), 4700),
     # Asylum Sanctorium
     Room("asylum-sanctorium-olms", 1000, 888,
          ("Saint Olms the Just", "Saint Llothis the Pious", "Saint Felms the Bold"),
@@ -54,9 +68,9 @@ ROOMS = (
     Room("cloudrest-siroria", 1051, 939, ("Shade of Siroria", "Shade of Silaeda"), (152400, 30940, 90200), 3600),
     Room("cloudrest-zmaja", 1051, 939, ("Z'Maja",), (159900, 31450, 95400), 4000),
     # Dreadsail Reef
-    Room("dreadsail-reef-bow-breaker", 1344, 1233, ("Bow Breaker",), (62100, 36137, 46000), 4000),
+    Room("dreadsail-reef-bow-breaker", 1344, 1233, ("Bow Breaker",), (61900, 36137, 46800), 5400),
     Room("dreadsail-reef-lylanar-turlassil", 1344, 1233, ("Lylanar", "Turlassil"), (69600, 36098, 85200), 3600),
-    Room("dreadsail-reef-reef-guardian", 1344, 1233, ("Reef Guardian",), (170600, 39803, 85400), 6000, (2183, 2184)),
+    Room("dreadsail-reef-reef-guardian", 1344, 1233, ("Reef Guardian",), (172700, 39803, 82400), 10000, (2183, 2184)),
     Room("dreadsail-reef-sail-ripper", 1344, 1233, ("Sail Ripper",), (169300, 40725, 160000), 5000),
     Room("dreadsail-reef-taleria", 1344, 1233, ("Tideborn Taleria",), (169200, 36125, 30100), 4500),
     # Halls of Fabrication
@@ -68,7 +82,7 @@ ROOMS = (
     Room("halls-of-fabrication-triplets", 975, 864, ("Reactor", "Reclaimer", "Reducer"), (29700, 52950, 73100), 3200),
     # Hel Ra Citadel
     Room("hel-ra-citadel-ra-kotu", 636, 527, ("Ra Kotu",), (89800, 24601, 76000), 3000),
-    Room("hel-ra-citadel-warrior", 636, 527, ("The Warrior",), (96800, 36992, 92200), 4000),
+    Room("hel-ra-citadel-warrior", 636, 527, ("The Warrior",), (98300, 36992, 92600), 5500),
     Room("hel-ra-citadel-yokeda-east", 636, 527, ("Yokeda Kai", "Yokeda Rok'dun"), (86400, 28191, 93300), 3500),
     Room("hel-ra-citadel-yokeda-west", 636, 527, ("Yokeda Kai", "Yokeda Rok'dun"), (80400, 24681, 84600), 3500),
     # Kyne's Aegis
@@ -78,21 +92,35 @@ ROOMS = (
     Room("kynes-aegis-vrol", 1196, 1084, ("Captain Vrol",), (114100, 25775, 72400), 3000),
     Room("kynes-aegis-yandir", 1196, 1084, ("Yandir the Butcher",), (66000, 25282, 95100), 3500),
     # Lucent Citadel
-    Room("lucent-citadel-cavot-agnan", 1478, 1367, ("Cavot Agnan",), (99800, 14160, 114900), 3200),
+    Room("lucent-citadel-cavot-agnan", 1478, 1367, ("Cavot Agnan",), (99800, 14160, 114900), 5000),
     Room("lucent-citadel-orphic", 1478, 1367, ("Orphic Shattered Shard",), (149300, 22867, 87950), 4500),
-    Room("lucent-citadel-ryelaz-zilyesset", 1478, 1367, ("Count Ryelaz", "Zilyesset"), (125200, 33548, 130000), 4500),
-    Room("lucent-citadel-xoryn", 1478, 1367, ("Xoryn", "Defense Prism"), (138500, 34975, 164900), 3600),
+    Room("lucent-citadel-ryelaz-zilyesset", 1478, 1367, ("Count Ryelaz", "Zilyesset", "Defense Prism"),
+         (125200, 33548, 130000), 4500, path="xoryn"),
+    Room("lucent-citadel-xoryn", 1478, 1367, ("Xoryn", "Defense Prism"), (138500, 34975, 164900), 3600, path="xoryn"),
+    # ... and its hard mode: one fight from the first of these through the two above
+    Room("lucent-citadel-way-01", 1478, 1367, ("Defense Prism",), (149500, 35450, 105700), 4300, path="xoryn"),
+    Room("lucent-citadel-way-02", 1478, 1367, ("Defense Prism",), (148300, 35450, 112800), 4300, path="xoryn"),
+    Room("lucent-citadel-way-03", 1478, 1367, ("Defense Prism",), (138300, 35250, 115700), 7300, path="xoryn"),
+    Room("lucent-citadel-way-04", 1478, 1367, ("Defense Prism",), (128500, 33548, 122800), 4800, path="xoryn"),
+    Room("lucent-citadel-way-05", 1478, 1367, ("Defense Prism",), (131700, 33498, 134300), 4500, path="xoryn"),
+    Room("lucent-citadel-way-06", 1478, 1367, ("Defense Prism",), (136700, 34958, 142800), 5500, path="xoryn"),
+    Room("lucent-citadel-way-07", 1478, 1367, ("Defense Prism",), (147100, 35300, 141400), 6300, path="xoryn"),
+    Room("lucent-citadel-way-08", 1478, 1367, ("Defense Prism",), (155600, 35300, 138900), 5000, path="xoryn"),
+    Room("lucent-citadel-way-09", 1478, 1367, ("Defense Prism",), (153800, 34880, 147800), 5000, path="xoryn"),
+    Room("lucent-citadel-way-10", 1478, 1367, ("Defense Prism",), (153300, 34900, 155100), 4300, path="xoryn"),
+    Room("lucent-citadel-way-11", 1478, 1367, ("Defense Prism",), (145700, 34995, 158100), 4500, path="xoryn"),
+    Room("lucent-citadel-way-12", 1478, 1367, ("Defense Prism",), (138500, 34995, 158100), 4300, path="xoryn"),
     # Maw of Lorkhaj
-    Room("maw-of-lorkhaj-rakkhat", 725, 616, ("Rakkhat",), (49300, 61550, 188900), 3500),
+    Room("maw-of-lorkhaj-rakkhat", 725, 616, ("Rakkhat",), (50300, 61550, 188900), 4000),
     Room("maw-of-lorkhaj-vashai-skinrai", 725, 616, ("Vashai", "S'kinrai"), (79300, 45761, 146900), 3600),
     Room("maw-of-lorkhaj-zhajhassa", 725, 616, ("Zhaj'hassa the Forgotten",), (102500, 45942, 128200), 3200),
     # Opulent Ordeal
     Room("opulent-ordeal-arena", 1565, 1454, ("Opulent Arid Varlet", "Opulent Knightshade", "Opulent Web Eater"),
-         (49500, 34950, 49800), 5500),
+         (49500, 34950, 49800), 10500),
     # Ossein Cage
     Room("ossein-cage-jynorah-skorkhif", 1548, 1437, ("Jynorah", "Skorkhif"), (105700, 26153, 129800), 5500),
-    Room("ossein-cage-kazpian", 1548, 1437, ("Overfiend Kazpian",), (50200, 35550, 199500), 9500),
-    Room("ossein-cage-shaper", 1548, 1437, ("Shaper of Flesh",), (215000, 32920, 74000), 5000),
+    Room("ossein-cage-kazpian", 1548, 1437, ("Overfiend Kazpian",), (53700, 35550, 199500), 11500),
+    Room("ossein-cage-shaper", 1548, 1437, ("Shaper of Flesh",), (215000, 32920, 74000), 8500),
     # Rockgrove
     Room("rockgrove-ash-titan", 1263, 1151, ("Ash Titan",), (167800, 30500, 146800), 3600),
     Room("rockgrove-bahsei", 1263, 1151, ("Flame-Herald Bahsei",), (99900, 42750, 99600), 4000),
@@ -103,9 +131,9 @@ ROOMS = (
          (161100, 34500, 162000), 6500, (2005,), next="rockgrove-xalvakka-3", way=(156000, 166000)),
     Room("rockgrove-xalvakka-3", 1263, 1151, ("Xalvakka",), (161100, 38500, 162000), 6500, (2005,)),
     # Sanctum Ophidia
-    Room("sanctum-ophidia-mantikora", 639, 530, ("Possessed Mantikora",), (91900, 19393, 158500), 3000),
+    Room("sanctum-ophidia-mantikora", 639, 530, ("Possessed Mantikora",), (93100, 19393, 158200), 4800),
     Room("sanctum-ophidia-ozara", 639, 530, ("Ozara",), (125000, 23801, 97400), 3000),
-    Room("sanctum-ophidia-serpent", 639, 530, ("The Serpent",), (107600, 28750, 80700), 2600),
+    Room("sanctum-ophidia-serpent", 639, 530, ("The Serpent",), (107600, 28750, 80700), 5000),
     Room("sanctum-ophidia-stonebreaker", 639, 530, ("Stonebreaker",), (107200, 19523, 133400), 3500),
     # Sanity's Edge
     Room("sanitys-edge-ansuul", 1427, 1316, ("Ansuul the Tormentor",), (199900, 30199, 39400), 5000),

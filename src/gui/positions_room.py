@@ -28,6 +28,12 @@ and nothing between them. A room of several floors on one map (map_rooms says
 how the floor is told) is a picture a floor. Rooms.at gives the moment's, so
 stepping back shows the floor the group was on then.
 
+The way to Xoryn is fourteen pictures that overlap, all in view when the whole
+of it is. At their full size they are 110 MB in colour, for a window that shows
+each some 150 pixels wide. So a picture is kept at the size it is drawn at, or
+up to twice that (_size), and what is kept has a limit (KEPT). Only a zoom past
+the next size, or a part of the way not seen before, reads a file again.
+
 The lines of the walls (positions_walls) are left out where a room is drawn:
 they come from the coarse map and would run beside the edges they stand for.
 The small map keeps the grey map, since it shows the whole place.
@@ -37,10 +43,11 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from collections import OrderedDict
+from functools import lru_cache
 from typing import NamedTuple
 
-from PySide6.QtCore import QRectF
-from PySide6.QtGui import QColor, QImage, QPainter
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QColor, QImage, QImageReader, QPainter
 
 import map_rooms
 from fight_reread import PLAYER_KINDS
@@ -55,7 +62,7 @@ STONE = {False: ("#96928b", "#f0ede7"), True: ("#1a1918", "#847e74")}
 VOID = {False: 0.07, True: -0.30}
 FLOOR_TINT = {False: (0.985, 0.995, 1.0), True: (0.90, 0.99, 1.13)}
 GROUND_TINT = (0.92, 0.97, 1.08)      # ground that is not the floor: the stone, cooler
-KEPT = 4                              # coloured pictures, the last drawn: the Chimera's four rooms, 29 MB
+KEPT = 64_000_000                     # bytes of coloured pictures, the last drawn: four of the largest
 
 
 class Floors(NamedTuple):
@@ -145,16 +152,19 @@ class Room:
         painter.fillRect(area, tone(colours, VOID[bool(dark)]))
         painter.save()
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
+        dots, drawn = painter.device().devicePixelRatioF(), 0
         for room in self.rooms:
             whole = place(room, at, tilted)
             seen = area & whole
-            image = None if seen.isEmpty() else _coloured(room, tilted, colours, bool(dark))
+            image = None if seen.isEmpty() else _coloured(room, tilted, colours, bool(dark), whole.width() * dots)
             if image is None:
                 continue
+            drawn += 1
             wide, high = image.width() / whole.width(), image.height() / whole.height()
             painter.drawImage(seen, image, QRectF((seen.x() - whole.x()) * wide, (seen.y() - whole.y()) * high,
                                                   seen.width() * wide, seen.height() * high))
         painter.restore()
+        _drop(drawn)
 
 
 def place(room: map_rooms.Room, at, tilted: bool) -> QRectF:
@@ -173,27 +183,58 @@ _kept: OrderedDict = OrderedDict()
 
 def forget() -> None:
     _kept.clear()
+    _wide.cache_clear()
 
 
-def _coloured(room: map_rooms.Room, tilted: bool, colours: dict, dark: bool) -> QImage | None:
-    """The room's picture in the theme's colours; None when it cannot be read."""
-    key = (room.key, bool(tilted), dark, colours["base"].rgb(), colours["ink"].rgb())
+def _drop(drawn: int) -> None:
+    """The pictures over the limit, the longest unused first, but none of the
+    *drawn* last: they would be read again for every frame."""
+    size = sum(image.sizeInBytes() for image in _kept.values())
+    while size > KEPT and len(_kept) > drawn:
+        size -= _kept.popitem(last=False)[1].sizeInBytes()
+
+
+@lru_cache(maxsize=None)
+def _wide(path: str) -> int:
+    """How wide a picture is, from the head of its file: 0 for none."""
+    return max(0, QImageReader(path).size().width())
+
+
+def _size(full: int, wanted: float) -> int:
+    """The width to keep a picture of this *full* width at, to draw it as wide
+    as *wanted*: the full one, or halved as often as it stays wide enough."""
+    while full >= 2 * wanted and full > 64:
+        full //= 2
+    return full
+
+
+def _coloured(room: map_rooms.Room, tilted: bool, colours: dict, dark: bool, wanted: float) -> QImage | None:
+    """The room's picture in the theme's colours, to be drawn as wide as
+    *wanted*, in pixels of the screen; None when it cannot be read."""
+    path = str(room.picture(tilted))
+    full = _wide(path)
+    theme = (path, dark, colours["base"].rgb(), colours["ink"].rgb())
+    key = (_size(full, wanted), *theme)
     if key not in _kept:
-        layers = QImage(str(room.picture(tilted))).convertToFormat(QImage.Format_RGB32)
-        if layers.isNull() or layers.height() % 3:
-            return None
-        # One byte in four of a grey picture is its grey, in half the time of Qt's conversion
-        _kept[key] = _painted(bytes(layers.constBits())[::4], layers.width(), tables(colours, dark))
+        # A larger one that is kept saves the reading
+        image = next((image for (wide, *of), image in _kept.items() if tuple(of) == theme and wide > key[0]), None)
+        if image is None:
+            layers = QImage(path).convertToFormat(QImage.Format_RGB32)
+            if layers.isNull() or layers.height() % 3:
+                return None
+            # One byte in four of a grey picture is its grey, in half the time of Qt's conversion
+            image = _painted(bytes(layers.constBits())[::4], layers.width(), tables(colours, dark))
+        if key[0] < image.width():
+            image = image.scaledToWidth(key[0], Qt.SmoothTransformation)
+        _kept[key] = image
     _kept.move_to_end(key)
-    while len(_kept) > KEPT:
-        _kept.popitem(last=False)
     return _kept[key]
 
 
 def _painted(greys: bytes, wide: int, colours: tuple) -> QImage:
     """The three layers in one picture. With the reading of the file, the
-    largest room (2600 by 1584) takes 0.12 s, once a theme. Three passes of
-    Qt's own conversions, the way it was first done, took 0.20 s."""
+    largest room (2600 by 1584) takes 0.06 to 0.12 s, once a theme. Three
+    passes of Qt's own conversions, the way it was first done, took 0.20 s."""
     size = len(greys) // 3
     high = size // wide
     light, kind, solid = (greys[start:start + size] for start in range(0, 3 * size, size))

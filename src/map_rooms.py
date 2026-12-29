@@ -20,10 +20,10 @@ A fight has the pictures of the rooms its players stood in, as a rule one. The
 Chimera's group splits over up to four at a time, and both Yokedas are fought
 at once in two courts. LEAST of the living players' places, one a second, have
 to lie in them: a pull that ran through half the trial keeps the grey map,
-because the pictures end where the rooms do. Of the 945 pulls with places in
-the maintainer's logs whose map has a room, 874 have it this way; the others were
-mostly fought in places without a picture, such as the Spiral Descender's. By the
-fitted view, which one runner widens, it was 760.
+because the pictures end where the rooms do. Of the 911 pulls with places in
+the maintainer's logs whose map has a room, 875 have it this way; 23 of the
+others are the fight on the way to Xoryn, which has no picture. The fitted
+view, which one runner widens, gave a room to 114 fewer.
 
 A room with floors one above another that the game shows on one map has a row
 for each, and all but the last say how the group gets to the next one:
@@ -36,6 +36,16 @@ first floor by one tower and her second by another. The next floor is drawn
 from the moment half of the living players are at those stairs (HALF), and no
 floor comes back. In the ten pulls of the maintainer's logs that is 7 to 10 s
 after each of her two Escapes, and at no other time.
+
+A way that one fight goes from room to room, 650 m long in Xoryn's hard mode,
+is drawn as many squares, each overlapping the next, and their rows share a
+word:
+
+    "path": "xoryn"
+
+A fight in two of them has them all (rooms_of), so the way ahead is there from
+the start and a passage the group ran through in three seconds is no gap. One
+that stays in a single square, as Xoryn's own fight does, has that one.
 
 No Qt here, so self_check can read the table.
 """
@@ -61,6 +71,7 @@ class Room(NamedTuple):
     high: float
     next: str = ""          # the row of the floor the group goes on to
     way: tuple = ()         # the stairs to it, as box
+    path: str = ""          # shared by the squares of one long way
 
     def picture(self, tilted: bool) -> Path:
         return rooms_dir() / f"{self.key}-{'tilted' if tilted else 'flat'}.webp"
@@ -77,7 +88,8 @@ def rooms_dir() -> Path:
 def rooms_of(map_id, places: list) -> list:
     """The rooms on this map a fight was fought in, by where its living
     players were, *places* as (x, y): the one with the most of them first, and
-    of a room with floors the first floor. None when they hold too few."""
+    of a room with floors the first floor. Then the rest of a path of which it
+    used two. None when they hold too few."""
     rows = _table().get(str(map_id), ())
     above = {room.next for room in rows}
     rows = [room for room in rows if room.key not in above]
@@ -90,6 +102,10 @@ def rooms_of(map_id, places: list) -> list:
         used.append(most)
         rows.remove(most)
         left = rest
+    paths = [room.path for room in used if room.path]
+    ways = [room for room in rows if paths.count(room.path) > 1]
+    used += ways
+    left = [place for place in left if not any(_holds(room.box, place) for room in ways)]
     return used if len(places) - len(left) >= LEAST * len(places) else []
 
 
@@ -152,7 +168,8 @@ def _table() -> dict:
         for map_id, box in boxes.items():
             if pad >= 0 and high >= 0.5 + pad:
                 way = ways.get(map_id, ())
-                table.setdefault(map_id, []).append(Room(key, box, pad, high, str(after) if way else "", way))
+                table.setdefault(map_id, []).append(
+                    Room(key, box, pad, high, str(after) if way else "", way, str(row.get("path", ""))))
     return {map_id: tuple(rooms) for map_id, rooms in table.items()}
 
 

@@ -107,6 +107,8 @@ def row(room, maps, tilted: list) -> dict:
     made = {"maps": on_maps(room, maps), "tilted": tilted}
     if room.next:
         made["next"] = [room.next, {str(map_id): square(room, map_id, room.way, STAIRS) for map_id in sorted(maps)}]
+    if room.path:
+        made["path"] = room.path
     return made
 
 
@@ -120,11 +122,14 @@ def make(key: str, where: tuple) -> tuple:
     with open(PLACES, "rb") as handle:
         pulls = pickle.load(handle)     # written by this script on this machine
     floor, ways = ways_to(room, ROOMS)
-    stood, maps = places.of_room(pulls, room, floor, ways)
+    margin = picture.MARGIN if room.path else 0
+    wide = room._replace(half=room.half + margin)
+    _stood, maps = places.of_room(pulls, room, floor, ways)
+    stood, _maps = places.of_room(pulls, wide, floor, ways)
     game = client.Client(*where, {room.world})
-    found, without = ground.settle(game, room, stood)
+    found, without = ground.settle(game, wide, stood)
     triangles, is_ground = game.surfaces(room.world, room.middle, room.half, 6000, 3000, without)
-    drawn = picture.pictures(triangles - room.middle, is_ground, found, room.half)
+    drawn = picture.pictures(triangles - room.middle, is_ground, found, room.half, margin)
     files = {f"{key}-{'tilted' if tilted else 'flat'}.webp": data for tilted, (data, _shape) in drawn.items()}
     share = found.share()
     says = (f"{key}: {share:.1%} of {len(stood):,} places on the floor"

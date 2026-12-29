@@ -35,7 +35,7 @@ class TestTheTable(unittest.TestCase):
         for room in ROOMS:
             with self.subTest(room.key):
                 self.assertRegex(room.key, r"^[a-z0-9]+(-[a-z0-9]+)+$")
-                self.assertTrue(2000 <= room.half <= 10_000)
+                self.assertTrue(2000 <= room.half <= 12_000)
                 self.assertEqual(len(room.middle), 3)
                 self.assertTrue(room.bosses)
 
@@ -47,6 +47,20 @@ class TestTheTable(unittest.TestCase):
                 above = rooms[room.next]
                 self.assertEqual((above.zone, above.maps, above.half), (room.zone, room.maps, room.half))
                 self.assertGreater(above.middle[1], room.middle[1])
+
+    def test_the_squares_of_a_path_overlap_from_one_to_the_next(self):
+        """By 8 m, so that both fade out over the other: from the first
+        square every one is reached."""
+        for path in {room.path for room in ROOMS} - {""}:
+            left = [room for room in ROOMS if room.path == path]
+            self.assertEqual(len({(room.zone, room.world) for room in left}), 1)
+            reached = [left.pop()]
+            for room in reached:
+                near = [other for other in left if all(
+                    abs(room.middle[n] - other.middle[n]) <= room.half + other.half - 800 for n in (0, 2))]
+                reached += near
+                left = [other for other in left if other not in near]
+            self.assertEqual(left, [], path)
 
     def test_the_app_has_rooms_of_the_table_only(self):
         self.assertLessEqual(set(map_rooms.keys()), {room.key for room in ROOMS})
@@ -82,6 +96,8 @@ class TestWhatIsWritten(unittest.TestCase):
         with mock.patch.object(map_rooms, "rooms_file", return_value=self.table):
             room, = map_rooms.rooms_of(7, [(0.5, 0.5)])
         self.assertEqual((room.key, room.next, room.way), ("a-room", "b-room", (0.42, 0.68, 0.37, 0.63)))
+        with mock.patch.object(command.map_world, "place", side_effect=place):
+            self.assertEqual(command.row(ARENA._replace(path="way"), {7: 100}, [0.1, 0.65])["path"], "way")
 
     def test_new_rooms_come_beside_the_old_and_a_dropped_one_goes(self):
         for key in ("a-room", "b-room"):
@@ -213,6 +229,21 @@ class TestThePicture(unittest.TestCase):
                 self.assertGreater(solid[at(x, z)], 220, (tilted, x, z))
             self.assertLess(kind[at(0, 650)], 15, tilted)           # the wall's stub
             self.assertEqual(solid[at(-990, 990)], 0, tilted)       # nothing in the corner
+
+    def test_a_wall_is_cut_down_for_the_floor_past_the_square_s_border_too(self):
+        """That floor is in the next square of a path."""
+        from boss_rooms import ground, picture
+        hall = Hall()
+        hall.models = {"floor": slab(-800, 800, -800, 800, 0), "wall": block(-800, 800, -250, -200, 0, 500)}
+        spots, half = stood((-100, 100), (100, -500)), 300
+        for margin, stands in ((0, True), (700, False)):
+            wide = ARENA._replace(half=half + margin)
+            here = spots[(abs(spots[:, :2]) < wide.half).all(1)]
+            found, _without = ground.settle(hall, wide, here)
+            data, _shape = picture.pictures(*hall.surfaces(0, (0, 0, 0), half, 0, 0), found, half, margin)[True]
+            solid = np.split(cv2.imdecode(np.frombuffer(data, "u1"), cv2.IMREAD_GRAYSCALE), 3)[2]
+            x, y, _near = picture.Look.of(True, half).on_paper(np.array([-60.0, 300, -200]), half)
+            self.assertEqual(solid[int(y) // picture.FINER, int(x) // picture.FINER] > 30, stands, margin)
 
     def test_a_cliff_fades_before_the_picture_ends(self):
         """Not in a straight line along its foot."""
