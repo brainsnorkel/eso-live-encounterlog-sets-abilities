@@ -39,6 +39,15 @@ The anchors here (ability icons, scribed skills and their scripts, set names)
 use the same targets as the fight view, so fight_render.anchor_tooltips
 supplies this window's hover text as well. Colors are theme-aware like the
 rest of the fight pane.
+
+A picture of the page (gui.page_picture, issue #553) is read away from the
+window, by somebody who can point at nothing in it and has not read the user
+guide, so render_build_html's picture=True writes out what those two tell:
+the skills by name beside each bar, and in the small print what the figure
+under a skill is and what the ring round one means. The names cost no
+height: over 2,591 player pages of 18 logs none got taller, since a bar is as
+tall as two lines of them, and 79 of 5,254 bars needed the second. The
+window's own page stays without them.
 """
 
 import html
@@ -59,6 +68,7 @@ from player_build import (
     WEAPON_SLOTS, WEIGHT_LABELS, display_quality, enchant_label, level_label,
     quality_label, trait_label, weapon_type_label, weight_label,
 )
+from pull_outcome import clock, fight_outcome_text
 
 BAR_ICON_PX = 36  # ability icons in the window (the bundled PNGs are 64 px)
 MUNDUS_ICON_PX = 18
@@ -75,6 +85,9 @@ NO_COMPANION_SKILLS = "No companion skill was seen cast yet this session."
 POISON_NOTE = "weapon enchants on this bar do not fire while a poison is slotted"
 PIECES_NOTE = ("Pcs: pieces of the row's set that are active. Two numbers are "
                "front bar / back bar, for a set whose weapons sit on one bar only.")
+# What a picture's small print says after it (_picture_notes)
+CASTS_NOTE = "Under a skill: its casts in this fight."
+TAUNT_NOTE = "Ringed: the player taunted with it."
 UNKNOWN_WEIGHT = "unknown"  # in the armor tally, a piece the bundled table lacks
 CASTS_LABEL = "Other"  # the card's last row: the casts no slot holds
 # That row's kinds (casts.EXTRA_KINDS) as labelled there
@@ -191,11 +204,26 @@ def _pieces_text(row: dict) -> str:
     return f"{front}/{back}"
 
 
+def _fight_html(entry, theme, e, note: str = "") -> str:
+    """The line under a page's title: the boss, the zone, how the fight
+    ended, how long it was and when it began, the parts of the player
+    window's own fight line (player_window.fight_line); then *note*."""
+    vet = (f" <span style='color:{theme['vet']};font-weight:bold'>[VET]</span>"
+           if getattr(entry, "is_vet", False) else "")
+    boss = str(getattr(entry, "boss_name", "") or "")
+    zone = str(getattr(entry, "zone_name", "") or "")
+    parts = (e(boss), f"{e(zone)}{vet}" if zone else "", e(fight_outcome_text(entry, boss)),
+             clock(getattr(entry, "duration_s", 0)), e(str(getattr(entry, "timestamp", "") or "")), note)
+    return (f"<p style='margin:2px 0;color:{theme['muted']}'>"
+            f"{' · '.join(part for part in parts if part)}</p>")
+
+
 def _header_html(entry, p, theme, base_pt: float, e, names, text_color: str) -> str:
     """The title line: the handle in bold and, at the same size, the
     character name after it when the log gave both (issue #71; it was a
     muted fact until then); then race, class, champion points, role and
-    borrowed lines, muted. Both names follow the Hide names mask."""
+    borrowed lines, muted. Both names follow the Hide names mask. The fight
+    is the line under it."""
     muted = theme["muted"]
     name = _join(p.get("name", ""))
     character = str(p.get("character") or "")
@@ -204,13 +232,6 @@ def _header_html(entry, p, theme, base_pt: float, e, names, text_color: str) -> 
     cp = p.get("cp") or 0
     facts = [kind, f"CP {cp}" if cp else "", ROLE_NAMES.get(p.get("role"), ""),
              _subclass_text(p)]
-    vet = (f" <span style='color:{theme['vet']};font-weight:bold'>[VET]</span>"
-           if getattr(entry, "is_vet", False) else "")
-    zone = str(getattr(entry, "zone_name", "") or "")
-    fight = [e(str(getattr(entry, "boss_name", "") or "")),
-             f"{e(zone)}{vet}" if zone else "",
-             e(str(getattr(entry, "timestamp", "") or "")),
-             SNAPSHOT_NOTE]
     title_pt = base_pt * 1.3
     title = (f"<span style='font-size:{title_pt:.2f}pt;font-weight:bold'>"
              f"{names.html(name, text_color, title_pt, bold=True)}</span>")
@@ -221,8 +242,7 @@ def _header_html(entry, p, theme, base_pt: float, e, names, text_color: str) -> 
     return (f"<p style='margin:0'>{title}"
             f"&nbsp;&nbsp; <span style='color:{muted}'>"
             f"{' · '.join(e(fact) for fact in facts if fact)}</span></p>"
-            f"<p style='margin:2px 0;color:{muted}'>"
-            f"{' · '.join(part for part in fight if part)}</p>")
+            f"{_fight_html(entry, theme, e, SNAPSHOT_NOTE)}")
 
 
 def _facts_html(p, theme, e) -> str:
@@ -244,7 +264,7 @@ def _facts_html(p, theme, e) -> str:
 
 
 def _companion_html(entry, p, theme, icons, links, base_pt: float, e, names,
-                    text_color: str, header: bool = True) -> str:
+                    text_color: str, header: bool = True, picture: bool = False) -> str:
     """A companion's window (companions.py): its name, which names its
     owner, its level, the fight, and the skills it was seen casting this
     session with this fight's casts under each and its ultimate set apart,
@@ -253,26 +273,14 @@ def _companion_html(entry, p, theme, icons, links, base_pt: float, e, names,
     The log writes no bar, gear or perks for a companion, so there is
     nothing else of a build; render_build_html adds the kinds of its damage
     under it. header=False puts the facts line (_facts_html) where its name
-    and the fight are."""
+    and the fight are; *picture* names its skills beside their icons."""
     muted = theme["muted"]
     level = p.get("level") or 0
     facts = ["Companion", f"level {level}" if level else ""]
     title_pt = base_pt * 1.3
     title = (f"<span style='font-size:{title_pt:.2f}pt;font-weight:bold'>"
              f"{names.html(_join(p.get('name', '')), text_color, title_pt, bold=True)}</span>")
-    vet = (f" <span style='color:{theme['vet']};font-weight:bold'>[VET]</span>"
-           if getattr(entry, "is_vet", False) else "")
-    zone = str(getattr(entry, "zone_name", "") or "")
-    fight = [e(str(getattr(entry, "boss_name", "") or "")),
-             f"{e(zone)}{vet}" if zone else "",
-             e(str(getattr(entry, "timestamp", "") or ""))]
-    slots = p.get("front_bar_slots")
-    # Counts under the icons once the entry has them (casts.py)
-    if icons is not None and slots and any("casts" in slot for slot in slots):
-        bar = _counted_bar_html(slots, theme, icons, links, base_pt, e)
-    else:
-        bar = _bar_html(slots, p.get("front_bar"), icons, links, e, scaled_px(BAR_ICON_PX),
-                        taunt_color=theme["taunt"])
+    bar = _card_bar_html(p.get("front_bar_slots"), p.get("front_bar"), theme, icons, links, base_pt, e, picture)
     rows = [(label, body) for label, body in (("Skills", bar),
                                               (CASTS_LABEL, _extras_html(p, theme, base_pt, e)))
             if body]
@@ -290,7 +298,7 @@ def _companion_html(entry, p, theme, icons, links, base_pt: float, e, names,
                   f"{' · '.join(e(line) for line in after if line)}</p>" if any(after) else "")
     head = (f"<p style='margin:0'>{title}&nbsp;&nbsp; <span style='color:{muted}'>"
             f"{' · '.join(e(fact) for fact in facts if fact)}</span></p>"
-            f"<p style='margin:2px 0;color:{muted}'>{' · '.join(part for part in fight if part)}</p>"
+            f"{_fight_html(entry, theme, e)}"
             if header else _facts_html(p, theme, e))
     return (f"{head}<p style='margin:8px 0 6px 0;color:{muted}'>{COMPANION_NOTE}</p>"
             f"{no_skills}{card}{after_html}")
@@ -352,6 +360,29 @@ def _counted_bar_html(slots, theme, icons, links, base_pt: float, e) -> str:
     return f"<table cellpadding='1' cellspacing='0'><tr>{''.join(cells)}</tr></table>"
 
 
+def _counted(slots) -> bool:
+    """Whether a bar's slots carry the fight's casts: not on an entry built
+    before the counts (casts.py)."""
+    return any("casts" in slot for slot in slots or [])
+
+
+def _card_bar_html(slots, names, theme, icons, links, base_pt: float, e, picture: bool) -> str:
+    """One ability bar of the framed card, with counts under its icons
+    once the entry has them. For a *picture* the skills stand to its right
+    by name, in the bar's order and in small print, each name on one line;
+    a bar of names has them already."""
+    if icons is not None and _counted(slots):
+        bar = _counted_bar_html(slots, theme, icons, links, base_pt, e)
+    else:
+        bar = _bar_html(slots, names, icons, links, e, scaled_px(BAR_ICON_PX), taunt_color=theme["taunt"])
+    if not (picture and slots and icons is not None):
+        return bar
+    skills = " · ".join(e(str(slot.get("name", ""))).replace(" ", "&nbsp;") for slot in slots)
+    return (f"<table cellpadding='0' cellspacing='0'><tr><td valign='middle'>{bar}</td>"
+            f"<td valign='middle' style='padding-left:14px;color:{theme['detail']};"
+            f"font-size:{base_pt * 0.85:.2f}pt'>{skills}</td></tr></table>")
+
+
 def _extras_html(p, theme, base_pt: float, e) -> str:
     """'Light attacks 52 · Heavy attacks 0 · … · 168 casts, 105 per minute':
     the fight's casts no slot holds, by kind (a companion's own kinds for a
@@ -369,19 +400,17 @@ def _extras_html(p, theme, base_pt: float, e) -> str:
             f"{' · '.join(parts)}</span>")
 
 
-def _bars_html(p, theme, icons, links, script_links, base_pt: float, e) -> str:
+def _bars_html(p, theme, icons, links, script_links, base_pt: float, e, picture: bool = False) -> str:
     """Front bar above back bar in a framed card, then a werewolf's own bar
     when the player spent some of the fight in form, each slot with its
-    casts under it, then the casts no slot holds; under the card the
-    scribed skills with their scripts as the fight view lists them."""
+    casts under it and, for a *picture*, each bar's skills by name beside
+    it; then the casts no slot holds; under the card the scribed skills
+    with their scripts as the fight view lists them."""
     muted = theme["muted"]
     rows = []
 
     def bar_of(slots, names):
-        # Counts under the icons once the entry has them (casts.py)
-        if icons is not None and slots and any("casts" in slot for slot in slots):
-            return _counted_bar_html(slots, theme, icons, links, base_pt, e)
-        return _bar_html(slots, names, icons, links, e, scaled_px(BAR_ICON_PX), taunt_color=theme["taunt"])
+        return _card_bar_html(slots, names, theme, icons, links, base_pt, e, picture)
 
     for label, slots_key, names_key in (("Front", "front_bar_slots", "front_bar"),
                                         ("Back", "back_bar_slots", "back_bar")):
@@ -458,7 +487,23 @@ def _item_cells(row: dict, dark: bool, theme, set_links, text_color: str, e):
             if enchant else dash)
 
 
-def _gear_html(p, dark: bool, theme, set_links, text_color: str, base_pt: float, e) -> str:
+def _picture_notes(p) -> list:
+    """What a picture's small print says after PIECES_NOTE, and alone for a
+    player whose gear the log did not carry (7 of 2,591 pages): what the
+    figures under the skills are, on an entry that has them, and the ring,
+    when one of the player's skills has it (67 of 336 builds did)."""
+    slots = [slot for key in ("front_bar_slots", "back_bar_slots", "werewolf_bar_slots")
+             for slot in p.get(key) or []]
+    return ([CASTS_NOTE] if _counted(slots) else []) + (
+        [TAUNT_NOTE] if any(slot.get("taunt") for slot in slots) else [])
+
+
+def _small_print(notes: list, muted: str, small: str) -> str:
+    return f"<p style='margin:6px 0;color:{muted};{small}'>{' '.join(notes)}</p>" if notes else ""
+
+
+def _gear_html(p, dark: bool, theme, set_links, text_color: str, base_pt: float, e,
+               picture: bool = False) -> str:
     gear = {str(row.get("slot")): row for row in p.get("gear") or []}
     if set_links:
         # A row's set link is the player's own, as on their gear line: its
@@ -466,15 +511,16 @@ def _gear_html(p, dark: bool, theme, set_links, text_color: str, base_pt: float,
         hovers, pages = set_hovers(p), set_links
         set_links = lambda name: set_href(name, pages, hovers)
     muted = theme["muted"]
+    small = f"font-size:{base_pt * 0.85:.2f}pt"
+    notes = _picture_notes(p) if picture else []
     if not gear:
-        return f"<p style='margin:8px 0;color:{muted}'>{NO_GEAR}</p>"
+        return f"<p style='margin:8px 0;color:{muted}'>{NO_GEAR}</p>" + _small_print(notes, muted, small)
     under = _rule_css(dark)
     # Not 100% wide: Qt rounds percentage columns up to a pixel past the pane
     parts = ["<table cellpadding='3' cellspacing='0' width='99%'><tr>"]
     parts.extend(f"<td width='{width}%' align='{align}' style='color:{muted};{under}'>"
                  f"{title}</td>" for title, width, align in COLUMNS)
     parts.append("</tr>")
-    small = f"font-size:{base_pt * 0.85:.2f}pt"
     heading = f"padding-top:7px;color:{muted}"
     for group, slots in SLOT_GROUPS:
         # The armor heading carries the weights worn, from the Weight column on
@@ -505,7 +551,7 @@ def _gear_html(p, dark: bool, theme, set_links, text_color: str, base_pt: float,
                          + "".join(f"{td}{cell}</td>" for td, cell in zip(_CELLS, cells))
                          + "</tr>")
     parts.append("</table>")
-    parts.append(f"<p style='margin:6px 0;color:{muted};{small}'>{PIECES_NOTE}</p>")
+    parts.append(_small_print([PIECES_NOTE, *notes], muted, small))
     return "".join(parts)
 
 
@@ -944,7 +990,7 @@ def render_build_html(entry, unit_id, dark: bool = False, icons=None, links=None
                       set_links=None, script_links=None, base_pt: float = 9.0,
                       text_color: Optional[str] = None, pen_crit_options: Optional[dict] = None,
                       names=None, header: bool = True, part: str | None = None,
-                      bars: dict | None = None) -> str:
+                      bars: dict | None = None, picture: bool = False) -> str:
     """One player's build in a fight as HTML for the build window.
 
     icons: object with has(stem) -> bool (the view's IconCache); None draws
@@ -968,6 +1014,10 @@ def render_build_html(entry, unit_id, dark: bool = False, icons=None, links=None
     sections goes with the player's damage (damage_render.render_damage_html,
     dealt_kinds=True). With no part, the page has every section, as the
     build window shows them.
+
+    picture=True is for a picture of the page (gui.page_picture): what on
+    screen only a hover or the user guide tells is written out (see the
+    module notes).
     """
     theme = _theme(dark)
     names = names or NO_MASK
@@ -981,7 +1031,7 @@ def render_build_html(entry, unit_id, dark: bool = False, icons=None, links=None
             return ""
         # A companion's window: its skills, then the kinds of its damage
         # (damage_kinds), as the build window shows a player's
-        skills = _companion_html(entry, p, theme, icons, links, base_pt, e, names, text, header)
+        skills = _companion_html(entry, p, theme, icons, links, base_pt, e, names, text, header, picture)
         if part == BUILD_PART:
             return skills
         return skills + _damage_dealt_html(p, dark, dict(theme, text=text), base_pt, e)
@@ -995,9 +1045,9 @@ def render_build_html(entry, unit_id, dark: bool = False, icons=None, links=None
         _mundus_food_html(p, theme, icons, e),
         # The possible build issues the fight pane's (i) shows, repeated
         # here where the build is read (build_issues)
-        issues_html(p, dark, set_links, links, base_pt),
-        _bars_html(p, theme, icons, links, script_links, base_pt, e),
-        _gear_html(p, dark, theme, set_links, text, base_pt, e),
+        issues_html(p, dark, set_links, links, base_pt, picture),
+        _bars_html(p, theme, icons, links, script_links, base_pt, e, picture),
+        _gear_html(p, dark, theme, set_links, text, base_pt, e, picture),
     ))
     if part == BUILD_PART:
         return build
