@@ -934,5 +934,64 @@ class TestUnitsThatGo(unittest.TestCase):
                           (6000, 7000, "12")])
 
 
+class TestCopies(unittest.TestCase):
+    """copies_in: each caster's copy with the moment it was last applied and
+    the cast that did it, for a reader that needs to know what a copy came
+    from and how long it would still have run (credit.py, issue #576)."""
+
+    def _copies(self, t, start=0, end=60000):
+        return [(c.start, c.end, c.target, c.source, c.applied, c.cast)
+                for c in t.copies_in((0,), start, end)]
+
+    def test_a_finished_copy_keeps_when_it_was_last_applied_and_by_which_cast(self):
+        t = _tracker("Breach = 62775 on enemies\n")
+        t.record("GAINED", "62775", "70", "1", 1000, "boss", source_id="5", cast_id="81")
+        t.record("UPDATED", "62775", "70", "1", 9000, "boss", source_id="5", cast_id="82")
+        t.record("FADED", "62775", "70", "1", 12000, "boss", source_id="5", cast_id="82")
+        self.assertEqual(self._copies(t), [(1000, 12000, "70", "5", 9000, "82")])
+
+    def test_a_copy_still_up_has_no_end(self):
+        t = _tracker("Breach = 62775 on enemies\n")
+        t.record("GAINED", "62775", "70", "1", 1000, "boss", source_id="5", cast_id="81")
+        self.assertEqual(self._copies(t), [(1000, None, "70", "5", 1000, "81")])
+
+    def test_a_ground_skills_ticks_are_one_copy_last_applied_at_the_last(self):
+        t = _tracker("Caltrops = 40254 on enemies\n")
+        for tick in range(3):
+            t.record("GAINED", "40254", "70", "1", 1000 + tick * 1000, "boss", source_id="5", cast_id="81")
+            t.record("FADED", "40254", "70", "1", 2000 + tick * 1000, "boss", source_id="5", cast_id="81")
+        self.assertEqual(self._copies(t), [(1000, 4000, "70", "5", 3000, "81")])
+
+    def test_a_death_a_zone_and_a_stack_end_a_copy_the_same_way(self):
+        def ended(end):
+            t = _tracker("X = 62775 on enemies\n")
+            t.record("GAINED", "62775", "70", "1", 1000, "boss", source_id="5", cast_id="81")
+            t.record("UPDATED", "62775", "70", "1", 2000, "boss", source_id="5", cast_id="82")
+            end(t)
+            return self._copies(t)[0]
+        self.assertEqual(ended(lambda t: t.forget_unit("70", 5000)), (1000, 5000, "70", "5", 2000, "82"))
+        self.assertEqual(ended(lambda t: t.zone_changed(5000)), (1000, 5000, "70", "5", 2000, "82"))
+        self.assertEqual(ended(lambda t: t.record("UPDATED", "62775", "70", "2", 5000, "boss",
+                                                  source_id="5", cast_id="83")),
+                         (1000, 5000, "70", "5", 2000, "82"))
+
+    def test_only_the_copies_of_the_rules_asked_for_that_reach_into_the_window(self):
+        t = _tracker("A = 1 on enemies\nB = 2 on enemies\nC = 3 on enemies\n")
+        for ability_id, start, end in (("1", 1000, 2000), ("1", 8000, 9000), ("2", 1000, 9000), ("3", 1000, 9000)):
+            t.record("GAINED", ability_id, "70", "1", start, "boss", source_id="5", cast_id="81")
+            t.record("FADED", ability_id, "70", "1", end, "boss", source_id="5", cast_id="81")
+        self.assertEqual([(c.index, c.start) for c in t.copies_in((0, 2), 5000, 60000)], [(0, 8000), (2, 1000)])
+
+    def test_a_copy_its_source_had_ended_and_that_went_on_is_one_copy(self):
+        """SharedEnds puts such a copy back (issue #359)."""
+        t = _tracker("Courage = 109966 on group\n")
+        t.record("GAINED", "66902", "2", "1", 1000, "group", source_id="5", cast_id="81")
+        t.record("GAINED", "109966", "2", "1", 1000, "group", source_id="5", cast_id="81")
+        t.record("FADED", "66902", "2", "1", 4000, "group", source_id="5", cast_id="81")
+        t.record("UPDATED", "109966", "2", "1", 6000, "group", source_id="5", cast_id="82")
+        t.record("FADED", "109966", "2", "1", 9000, "group", source_id="5", cast_id="82")
+        self.assertEqual(self._copies(t), [(1000, 9000, "2", "5", 6000, "82")])
+
+
 if __name__ == '__main__':
     unittest.main()

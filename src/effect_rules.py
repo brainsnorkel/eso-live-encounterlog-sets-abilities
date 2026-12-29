@@ -451,7 +451,16 @@ of 1.5 to 2.9 with a peak of 3 in every fight.
 
 import re
 from dataclasses import dataclass
-from typing import Callable, Dict, FrozenSet, Iterable, List, Optional, Tuple
+from typing import (
+    Callable,
+    Dict,
+    FrozenSet,
+    Iterable,
+    List,
+    NamedTuple,
+    Optional,
+    Tuple,
+)
 
 
 class Interval:
@@ -1280,6 +1289,19 @@ def copy_change(copies: Dict[str, list], effect_type: str, source_id: str,
     return [], None
 
 
+class Copy(NamedTuple):
+    """One caster's copy of an effect on one unit (EffectTracker.copies_in),
+    in log milliseconds."""
+    index: int  # the rule's
+    start: int
+    end: Optional[int]  # None while it is up
+    target: str
+    kind: str
+    source: str  # the caster, "" when not known
+    applied: int  # when its caster last applied or refreshed it
+    cast: str  # the castTrackId of the line that did
+
+
 class EffectTracker:
     """Open and closed spans of each rule's effect on each unit in scope,
     with the stack count, the unit's kind and the caster, in raw log
@@ -1303,12 +1325,15 @@ class EffectTracker:
             for ability_id in rule.ids:
                 self._by_id.setdefault(ability_id, []).append(index)
         # (rule index, target id, ability id) -> {source_id: [start_ms,
-        # stacks, kind, seen_ms, firm]}, a copy per caster (copy_change)
+        # stacks, kind, cast, seen_ms, firm]}, a copy per caster
+        # (copy_change); cast is the castTrackId of the line that last
+        # applied it, at seen_ms
         self._open: Dict[tuple, Dict[str, list]] = {}
         self._shared_ends = SharedEnds()
         # ability id -> the longest a copy of it has lasted (copy_change)
         self._longest: Dict[str, int] = {}
-        # rule index -> [[start_ms, end_ms, stacks, target_id, kind, source_id], ...]
+        # rule index -> [[start_ms, end_ms, stacks, target_id, kind,
+        # source_id, seen_ms, cast], ...]
         self._closed: Dict[int, List[list]] = {}
         # unit id -> log ms it died or was removed (forget_unit)
         self._gone: Dict[str, int] = {}
@@ -1421,21 +1446,21 @@ class EffectTracker:
                 ending, opening = copy_change(copies, effect_type, source_id, timestamp_ms,
                                               self._longest, ability_id)
             for caster in ending:
-                start, held, kind, _seen, _firm = copies.pop(caster)
-                self._close(index, start, timestamp_ms, held, target_id, kind, caster)
+                start, held, kind, cast, seen, _firm = copies.pop(caster)
+                self._close(index, start, timestamp_ms, held, target_id, kind, caster, seen, cast)
             if opening == "refresh":
                 copy = copies[source_id]
                 if copy[1] != stacks:
                     # A stack change ends one span and starts the next
                     self._close(index, copy[0], timestamp_ms, copy[1], target_id,
-                                copy[2], source_id)
+                                copy[2], source_id, copy[4], copy[3])
                     copy[0], copy[1], copy[2] = timestamp_ms, stacks, target_kind
-                copy[3] = timestamp_ms
+                copy[3], copy[4] = cast_id or "", timestamp_ms
                 if effect_type == "GAINED" and source_id:
-                    copy[4] = True
+                    copy[5] = True
             elif opening is not None:
-                copies[source_id] = [timestamp_ms, stacks, target_kind, timestamp_ms,
-                                     opening == "firm"]
+                copies[source_id] = [timestamp_ms, stacks, target_kind, cast_id or "",
+                                     timestamp_ms, opening == "firm"]
             if copies:
                 self._open[key] = copies
             else:
@@ -1450,8 +1475,8 @@ class EffectTracker:
             copies = self._open.get(key, {})
             copy = self._shared_ends.source_faded(key, copies, source_id, timestamp_ms)
             if copy is not None:
-                start, stacks, kind, _seen, _firm = copy
-                self._close(index, start, timestamp_ms, stacks, target_id, kind, source_id)
+                start, stacks, kind, cast, seen, _firm = copy
+                self._close(index, start, timestamp_ms, stacks, target_id, kind, source_id, seen, cast)
                 if not copies:
                     del self._open[key]
 
@@ -1461,7 +1486,7 @@ class EffectTracker:
         stays one span."""
         spans = self._closed.get(index, [])
         for at in range(len(spans) - 1, -1, -1):
-            start, end, _stacks, target, _kind, source = spans[at]
+            start, end, _stacks, target, _kind, source, _seen, _cast = spans[at]
             if (end, target, source) == (copy[0], target_id, source_id):
                 copy[0] = start
                 del spans[at]
@@ -1476,8 +1501,8 @@ class EffectTracker:
         removal; a player's death is player_died."""
         unit_id = str(unit_id)
         for key in [key for key in self._open if key[1] == unit_id]:
-            for caster, (start, stacks, kind, _seen, _firm) in self._open.pop(key).items():
-                self._close(key[0], start, timestamp_ms, stacks, unit_id, kind, caster)
+            for caster, (start, stacks, kind, cast, seen, _firm) in self._open.pop(key).items():
+                self._close(key[0], start, timestamp_ms, stacks, unit_id, kind, caster, seen, cast)
         self._close_effects(timestamp_ms, unit_id)
         self._shared_ends.forget_unit(unit_id)
         self._gone.setdefault(unit_id, timestamp_ms)
@@ -1502,8 +1527,8 @@ class EffectTracker:
             copies = self._open[key]
             for caster in [caster for caster, copy in copies.items()
                            if copy[2] not in PLAYER_KINDS]:
-                start, stacks, kind, _seen, _firm = copies.pop(caster)
-                self._close(key[0], start, timestamp_ms, stacks, key[1], kind, caster)
+                start, stacks, kind, cast, seen, _firm = copies.pop(caster)
+                self._close(key[0], start, timestamp_ms, stacks, key[1], kind, caster, seen, cast)
             if not copies:
                 del self._open[key]
         self._close_effects(timestamp_ms)
@@ -1511,7 +1536,7 @@ class EffectTracker:
         self._gone.clear()
 
     def _close(self, index: int, start: int, end: int, stacks: int,
-               target_id: str, kind: str, source_id: str = "") -> None:
+               target_id: str, kind: str, source_id: str, seen: int, cast: str) -> None:
         if end <= start:
             return
         spans = self._closed.setdefault(index, [])
@@ -1521,17 +1546,36 @@ class EffectTracker:
                     and 0 <= start - last[1] <= MERGE_GAP_MS):
                 if last[5] == source_id:
                     last[1] = max(last[1], end)
+                    last[6], last[7] = seen, cast
                     return
                 # Another caster's recast within the gap: the gap is bridged
                 # as for one caster, and the new span is theirs
                 last[1] = start
-        spans.append([start, end, stacks, target_id, kind, source_id])
+        spans.append([start, end, stacks, target_id, kind, source_id, seen, cast])
 
     def spans_in(self, index: int, fight_start_ms: int, fight_end_ms: int) -> List[tuple]:
         """The spans of the rule at *index* clipped to a fight window:
         (start, end, stacks, target, kind, source), for a reader that does
         its own measuring (pen_crit)."""
         return self._window(index, fight_start_ms, fight_end_ms)
+
+    def copies_in(self, indexes: Iterable[int], start_ms: int, end_ms: int) -> List[Copy]:
+        """Every caster's copy under the rules at *indexes* that was up at
+        some moment between *start_ms* and *end_ms*, whole and not clipped,
+        in the order of the rules and of their starts. For a reader that
+        asks what a copy came from and how long it would still have run
+        (credit.py): the cast that last applied it, and when. All the rules
+        in one call, since a call each would go through every open copy
+        once per rule."""
+        wanted = set(indexes)
+        out = [Copy(index, span[0], span[1], *span[3:]) for index in wanted
+               for span in self._closed.get(index, ()) if span[1] > start_ms and span[0] < end_ms]
+        out.extend(Copy(index, start, None, target, kind, source, seen, cast)
+                   for (index, target, _aid), copies in self._open.items() if index in wanted
+                   for source, (start, _stacks, kind, cast, seen, _firm) in copies.items()
+                   if start < end_ms)
+        out.sort(key=lambda copy: copy[:2])
+        return out
 
     def seed(self, ability_ids, target_id: str, timestamp_ms: int,
              target_kind: Optional[str], source_id: str = "") -> None:
@@ -1552,7 +1596,7 @@ class EffectTracker:
                     continue
                 key = (index, target_id, ability_id)
                 if key not in self._open:
-                    self._open[key] = {str(source_id or ""): [timestamp_ms, 1, target_kind,
+                    self._open[key] = {str(source_id or ""): [timestamp_ms, 1, target_kind, "",
                                                               timestamp_ms, False]}
 
     def _window(self, index: int, fight_start_ms: int, fight_end_ms: int) -> List[tuple]:
@@ -1561,10 +1605,10 @@ class EffectTracker:
         spans = list(self._closed.get(index, []))
         for (ri, target, _aid), copies in self._open.items():
             if ri == index:
-                spans.extend([start, fight_end_ms, stacks, target, kind, source]
-                             for source, (start, stacks, kind, _seen, _firm) in copies.items())
+                spans.extend([start, fight_end_ms, stacks, target, kind, source, seen, cast]
+                             for source, (start, stacks, kind, cast, seen, _firm) in copies.items())
         clipped = [(max(s, fight_start_ms), min(e, fight_end_ms), stacks, target, kind, source)
-                   for s, e, stacks, target, kind, source in spans
+                   for s, e, stacks, target, kind, source, _seen, _cast in spans
                    if e > fight_start_ms and s < fight_end_ms]
         clipped.sort()
         return clipped
