@@ -130,14 +130,34 @@ class TestOneBoss(unittest.TestCase):
             "Shade of Silaeda: 2 pulls in 2 instances, 2 kills",
             "Z'Maja: 2 pulls in 2 instances, best 25%"])
 
-    def test_the_pulls_of_a_run_stay_together(self):
-        # What the instance's own run row counts as one boss's pulls
-        # (pull_outcome.runs), a boss's and the next with it on top
-        fights = [_fight(0, 1, _pull("Xoryn", "wipe", 80.0)),
-                  _fight(5, 1, _pull("Baron Rize", "wipe", 70.0, ["Baron Rize", "Xoryn"])),
-                  _fight(20, 2, _pull("Xoryn", "wipe", 30.0))]
-        self.assertEqual(len(tallies(evenings(fights)[0])), 1)
-        self.assertIn("3 pulls in 2 instances", _texts(fights)[0])
+    def test_a_run_that_holds_two_bosses_does_not_join_them(self):
+        # The shade's death was not seen, so its instance's run goes on into
+        # Z'Maja's pull (pull_outcome.runs). Whichever instance that was in,
+        # each boss keeps its own pulls
+        both = ["Z'Maja", "Shade of Silaeda"]
+        for odd in (1, 2, 3):
+            fights = []
+            for run in (1, 2, 3):
+                shade = ("unseen", 2.0) if run == odd else ("kill", 0.0)
+                fights += [_fight(run * 20, run, _pull("Shade of Silaeda", *shade)),
+                           _fight(run * 20 + 5, run, _pull("Z'Maja", "wipe", 40.0 + run, both))]
+            with self.subTest(odd=odd):
+                self.assertEqual(_texts(fights), [
+                    "Shade of Silaeda: 3 pulls in 3 instances, 2 kills, the other at 2.0%",
+                    "Z'Maja: 3 pulls in 3 instances, best 41%"])
+
+    def test_a_later_pull_shows_two_to_be_of_one_boss(self):
+        # The first pull ended before the second boss was hit, and the next
+        # had that one on top: neither names the other's boss as its own
+        both = ["Reactor", "Reducer"]
+        fights = [_fight(0, 1, _pull("Reactor", "wipe", 95.0)),
+                  _fight(20, 2, _pull("Reducer", "wipe", 20.0, both)),
+                  _fight(40, 3, _pull("Reactor", "wipe", 30.0, both))]
+        self.assertEqual(_texts(fights), [
+            "Reactor and Reducer: 3 pulls in 3 instances, best 20%"])
+        # Joined, the pulls are in the order they were fought
+        tally = tallies(evenings(fights)[0])[0]
+        self.assertEqual([pull[-1] for pull in tally], fights)
 
 
 class TestOneEvening(unittest.TestCase):
@@ -188,11 +208,16 @@ class TestOneEvening(unittest.TestCase):
         fights[1].timestamp = "Unknown Time"
         self.assertEqual(len(evenings(fights)), 1)
 
-    def test_the_evening_of_a_fight(self):
+    def test_the_evening_of_an_instance(self):
         fights = [_fight(0, 1), _fight(20, 2), _fight(600, 3)]
-        self.assertEqual(evening_of(fights, fights[1]), fights[:2])
-        self.assertEqual(evening_of(fights, fights[2]), fights[2:])
-        self.assertEqual(evening_of(fights, _fight(5, 0)), [])
+        self.assertEqual(evening_of(fights, fights[1:2]), fights[:2])
+        self.assertEqual(evening_of(fights, fights[2:]), fights[2:])
+        self.assertEqual(evening_of(fights, [_fight(5, 0)]), [])
+
+    def test_the_evening_of_an_instance_with_fights_of_no_known_run(self):
+        # The way back into a finished trial, listed with the new instance
+        fights = [_fight(0, 1), _fight(10, 0), _fight(20, 2), _fight(25, 0)]
+        self.assertEqual(evening_of(fights, fights[1:]), [fights[0], fights[2]])
 
 
 if __name__ == "__main__":

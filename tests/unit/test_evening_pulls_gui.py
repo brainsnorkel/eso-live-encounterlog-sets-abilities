@@ -205,6 +205,22 @@ class TestTheInstanceTab(InstanceTabTestCase):
         self.assertEqual(self._line(win),
                          "In all: 3 pulls in 3 instances, 1 kill, best of the others 15%")
 
+    def test_an_instance_that_begins_with_fights_of_no_known_run(self):
+        # Back in a finished trial the log gives no run, and those fights are
+        # listed with the new instance that follows
+        back, first = _fight(0, 1), _fight(5, 1, "Lokkestiiz", "wipe", 50.0)
+        back.trial_run = ""
+        win = self._window(back, first, _fight(20, 2, "Lokkestiiz", "wipe", 15.0))
+        win.history_list.select_entry(first)
+        self.assertEqual(win.history_list.block_of(first), [back, first])
+        win.fight_tabs.setCurrentWidget(win.instance_view)
+        self._settle()
+        self.assertEqual(self._line(win), "In all: 2 pulls in 2 instances, best 15%")
+        win._follow_live = False
+        win._on_fight_completed(_fight(30, 3, "Lokkestiiz", "wipe", 12.0))
+        self._settle()
+        self.assertEqual(self._line(win), "In all: 3 pulls in 3 instances, best 12%")
+
     def test_a_page_out_of_sight_counts_them_when_it_is_shown(self):
         first = _fight(0, 1, "Lokkestiiz", "wipe", 50.0)
         win = self._window(first)

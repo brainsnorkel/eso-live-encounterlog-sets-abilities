@@ -2841,7 +2841,8 @@ class MainWindow(QMainWindow):
         an instance of, both with their run known, so that the page's count
         over the evening can hold it."""
         block = self._instance_block
-        return bool(block and entry.pull and entry.trial_run and block[0].trial_run
+        return bool(block and entry.pull and entry.trial_run
+                    and any(fight.trial_run for fight in block)
                     and block_key(entry) == block_key(block[0]))
 
     def _draw_instance(self, entry):
@@ -2883,7 +2884,7 @@ class MainWindow(QMainWindow):
             hide_paths=self._hide_names,
             art_space=instance_art.STRIP_SPACE if art else 0,
             line_px=QFontMetrics(view.font()).height(),
-            tallies=tallies(evening_of(fights, block[-1])))
+            tallies=tallies(evening_of(fights, block)))
         view.set_art(art)
         view.setHtml(page)
         self._instance_split_files = split_files

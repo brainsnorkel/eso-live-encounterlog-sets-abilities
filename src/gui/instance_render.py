@@ -111,10 +111,10 @@ sorted(), never in place.
 """
 
 import html
-from collections import Counter
+from collections import Counter, defaultdict
 
 import session_recap
-from evening_pulls import tally_counts
+from evening_pulls import tally_counts, tally_text
 from fight_blocks import header_text
 from fight_index import fmt_dps, run_best_kill, short_version
 from gui import player_icons, role_icons
@@ -547,22 +547,23 @@ def _bosses_html(block_runs, index_of, theme: dict, e, fight_index, tallies=()) 
                                       for attrs, style, content in cells) + "</tr>")
         if len(run) > 1:
             parts.append(line_html(PULLS_LEAD, _pulls_html(run, index_of, theme, e)))
-        if number in evening:
-            parts.append(line_html(EVENING_LEAD, e(tally_counts(evening[number]))))
+        # Two bosses of the evening in one run (evening_pulls) are named
+        words = tally_text if len(evening[number]) > 1 else tally_counts
+        parts += [line_html(EVENING_LEAD, e(words(tally))) for tally in evening[number]]
     parts.append("</table>")
     return "".join(parts)
 
 
 def _under_runs(block_runs, tallies) -> dict:
-    """The number of a run, from 1, to the one of *tallies* that goes under
-    it: the last run of the block with a pull of the tally's."""
-    under = {}
+    """The number of a run, from 1, to those of *tallies* that go under it:
+    each under the last run of the block with a pull of its own."""
+    under = defaultdict(list)
     for tally in tallies:
         counted = {id(fight) for pull in tally for fight in pull}
         numbers = [number for number, run in enumerate(block_runs, 1)
-                   if id(run[-1][-1]) in counted]
+                   if any(id(pull[-1]) in counted for pull in run)]
         if numbers:
-            under[numbers[-1]] = tally
+            under[numbers[-1]].append(tally)
     return under
 
 

@@ -288,6 +288,26 @@ class TestSections(unittest.TestCase):
         self.assertEqual(text.count("In all:"), 1)  # the other bosses met here alone
         self.assertNotIn("In all:", _text(render_instance_html(block, index_of)))
 
+    def test_a_run_of_two_bosses_has_the_evening_of_each_by_name(self):
+        """A shade whose death the log did not show and Z'Maja after it are
+        one run of the instance, and two bosses of the evening."""
+        from evening_pulls import evenings, tallies
+        from gui.instance_render import render_instance_html
+        fights = []
+        for run, hour in enumerate((20, 21), 1):
+            shade = _pull("unseen", 2.0, "Shade of Silaeda", 0.0, 60.0)
+            zmaja = _pull("wipe", 40.0 + run, "Z'Maja", 100.0, 160.0)
+            zmaja["bosses"] = ["Z'Maja", "Shade of Silaeda"]
+            for minute, pull in ((0, shade), (5, zmaja)):
+                fights.append(_fight(pull["boss"], f"2026-11-04 {hour}:{minute:02d}:00", 60.0, pull,
+                                     players=_roster()))
+                fights[-1].trial_run = str(1797936463843 + run)
+        found = [tally for evening in evenings(fights) for tally in tallies(evening)]
+        _, index_of = _listed(fights)
+        text = _text(render_instance_html(fights[2:], index_of, tallies=found))
+        self.assertIn("In all: Shade of Silaeda: 2 pulls in 2 instances, best 2.0%", text)
+        self.assertIn("In all: Z'Maja: 2 pulls in 2 instances, best 41%", text)
+
     def test_the_kill_figures_are_the_copys(self):
         """A kill's time and dps on the page are what Copy this instance
         writes, a pull the log cut in two summed as the recap sums it, and a

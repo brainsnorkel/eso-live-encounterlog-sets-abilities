@@ -15,8 +15,13 @@ seven instances were seven lines that added up nowhere. Here they are one:
   completed run: the maintainer's reset nights begin with one.
 - **One boss** (pull_outcome.same_boss): not only pulls in a row, since a
   new instance's bosses all come again, and the pulls of Nahviintaas have a
-  Lokkestiiz and a Yolnahkriin between them. The pulls one instance counts
-  as a run stay together, so the evening never says fewer than it.
+  Lokkestiiz and a Yolnahkriin between them. Pulls are matched one by one,
+  and all that a match links are one boss's: a pull of Reactor that ended
+  before Reducer was hit and one with Reducer on top are, through a third
+  with both and Reactor on top. An instance's run is not taken whole: it goes
+  on at any boss the two pulls share, so a Cloudrest shade whose death the
+  log did not show and Z'Maja after it are one run, and would be one boss
+  here for the rest of the evening.
 - **A kill** does not end the count, as it ends a run. The line gives the
   kills and the best of the pulls that were none, then a band the wipes keep
   ending in, as a run's does. It has no time between pulls: that would be the
@@ -34,16 +39,20 @@ two blocks. The Infinite Archive writes no such start either, and a boss's
 name comes again there arcs later.
 
 Measured on the maintainer's logs (2026-12-29: 10,290 fights, 2,731 of them
-pulls). Between two visits to one trial at one difficulty on one day there
-were up to 2.5 h, then 3.5 h and more: a second sitting, an afternoon and
-its evening. EVENING_GAP_S lies between the two.
+pulls). The match was tried on every visit to a trial as if they were one
+evening, which asks more of it than any night does: 1,367 pulls in 17 trials
+and arenas. No two bosses came out as one, and one pull apart from its boss:
+Archwizard Twelvane's, which does not name the Chimera of the same fight.
+None of the 738 runs held two bosses. Between two visits to one trial at one
+difficulty on one day there were up to 2.5 h, then 3.5 h and more: a second
+sitting, an afternoon and its evening. EVENING_GAP_S lies between the two.
 """
 
 from datetime import timedelta
 from itertools import groupby
 
 from fight_blocks import block_key, start
-from pull_outcome import KILL, best_text, run_name, runs, same_boss, wall_text
+from pull_outcome import KILL, best_text, pulls, run_name, same_boss, wall_text
 
 EVENING_GAP_S = 3 * 3600
 
@@ -73,28 +82,29 @@ def evenings(entries) -> list:
     return out
 
 
-def evening_of(entries, entry) -> list:
-    """The evening of *entries* that holds the fight *entry*; [] for none."""
-    if not _run_of(entry):
-        return []
-    return next((evening for evening in evenings(entries)
-                 if any(fight is entry for fight in evening)), [])
+def evening_of(entries, block) -> list:
+    """The evening of *entries* that the instance *block* is of, the last
+    one with a fight of it; [] for none. Not every fight of a block need
+    have a known run: the way back into a finished trial has none, and is
+    listed with the new instance that follows."""
+    inside = {id(fight) for fight in block if _run_of(fight)}
+    return next((evening for evening in reversed(evenings(entries) if inside else [])
+                 if any(id(fight) in inside for fight in evening)), [])
 
 
 def tallies(evening) -> list:
     """The pulls of each boss pulled in two instances of *evening* or more,
     in order: lists of pulls as pull_outcome.runs gives them, so its
     run_name and run_details read them, by the boss's first pull."""
-    bosses = []
-    for _run, fights in groupby(evening, _run_of):
-        for run in runs(fights):
-            for tally in bosses:
-                if any(same_boss(one[-1].pull, other[-1].pull) for one in tally for other in run):
-                    tally.extend(run)
-                    break
-            else:
-                bosses.append(list(run))
-    return [tally for tally in bosses if instance_count(pull[-1] for pull in tally) > 1]
+    every = [pull for _run, fights in groupby(evening, _run_of) for pull in pulls(fights)]
+    bosses = []  # the places in *every* of each boss's pulls
+    for place, pull in enumerate(every):
+        same = [boss for boss in bosses
+                if any(same_boss(every[other][-1].pull, pull[-1].pull) for other in boss)]
+        bosses = [boss for boss in bosses if boss not in same]
+        bosses.append(sorted([place, *(other for boss in same for other in boss)]))
+    found = [[every[place] for place in boss] for boss in sorted(bosses)]
+    return [tally for tally in found if instance_count(pull[-1] for pull in tally) > 1]
 
 
 def instance_count(fights) -> int:
