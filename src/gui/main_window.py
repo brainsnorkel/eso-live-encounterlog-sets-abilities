@@ -21,7 +21,7 @@ from PySide6.QtGui import (
     QCursor, QShortcut, QTextCharFormat, QTextCursor,
 )
 from PySide6.QtWidgets import (
-    QFileDialog, QInputDialog, QLabel, QMainWindow, QMenu,
+    QApplication, QFileDialog, QInputDialog, QLabel, QMainWindow, QMenu,
     QMessageBox, QProgressBar, QSizePolicy, QSplitter,
     QTextEdit, QToolButton, QVBoxLayout, QWidget,
 )
@@ -3604,11 +3604,25 @@ class MainWindow(QMainWindow):
     def _toggle_hide_names(self, checked):
         """The toolbar button or Ctrl+H: the state is saved at once (the
         button shows it, so the next start holds no surprise) and the
-        fight on screen and every open window are redrawn with it."""
+        fight on screen and every open window are redrawn with it.
+
+        What is open over the windows is closed, whichever way the switch
+        goes (issue #560). A pop-up's words are made as it opens, and a hover
+        text's too, and the key works while one is up: the timeline's
+        pop-up went on naming the players over a page that hid them. Opened
+        again, it has the names as the switch now has them. Menus and
+        dropped-down lists go with them, so that a pop-up added later is
+        covered without a thought. Here and not in _refresh_names, which a
+        new text size runs too: the reader may want the pop-up bigger."""
         self._hide_names = bool(checked)
         self.history_list.hide_names = self._hide_names
         self.config.set("privacy.hide_names", self._hide_names)
         self.config.save()
+        # Not QToolTip.hideText(), which leaves the text up 0.3 s more and
+        # does not see one that Windows is still rolling out
+        for window in QApplication.topLevelWidgets():
+            if window.isVisible() and window.windowType() in (Qt.Popup, Qt.ToolTip):
+                window.close()
         self._refresh_names()
 
     def _shown_path(self, path) -> str:
