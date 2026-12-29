@@ -53,7 +53,8 @@ icons and the badge: the 14,258 ways measured below have 5,371 steps on one. Qt
 asks for a hover text again 20 ms after a move when one was up within 2 s, so
 answering it there closed the window on the way. So the pointer crosses such a
 unit with the icons up, and only a rest on it of its own, as long as a first
-one's (0.7 s), brings up its hover text, or the icons of its stack, instead.
+one's (0.7 s), brings up its hover text, or the icons of its stack, instead. So
+does a rest on another stack's badge, on its numbers or between them.
 
 The words. A hover text on one of these players says who they are and how they
 are, and while the icons are up that would be lost. So they are the window's

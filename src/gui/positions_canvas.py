@@ -1579,7 +1579,8 @@ class PositionsCanvas(QWidget):
         self._stack = None         # the positions_stacks.Stack whose icons are up in _stack_tip
         self._stack_tip = None     # positions_stacks.StackTip, once a stack was pointed at
         self._stack_ground = None  # where the pointer may go and leave it up
-        self._elsewhere = QTimer(self)    # it rests there on a unit that is not of the stack
+        self._other_badges = ()    # the badges of the picture's other stacks then
+        self._elsewhere = QTimer(self)    # it rests there on what is not of the stack
         self._elsewhere.setSingleShot(True)
         self._elsewhere.timeout.connect(self._rest_elsewhere)
         self._elsewhere_at = QPointF()
@@ -2614,11 +2615,11 @@ class PositionsCanvas(QWidget):
         on a stack, whose icons are then up."""
         if self._moving:
             return False
+        every = self.stacks()
         if item is None:
-            found = next((stack for stack in self.stacks()
-                          if any(badge.contains(pos) for badge in stack.badges)), None)
+            found = next((stack for stack in every if any(badge.contains(pos) for badge in stack.badges)), None)
         else:
-            found = next((stack for stack in self.stacks() if item.unit.key in stack.who()), None)
+            found = next((stack for stack in every if item.unit.key in stack.who()), None)
         if found is None:
             return False
         QToolTip.hideText()
@@ -2627,7 +2628,9 @@ class PositionsCanvas(QWidget):
             self._stack_tip = stacks.StackTip(self)
         # The pointer's screen: a window can stand on two
         area = (QGuiApplication.screenAt(on_screen) or self.screen()).availableGeometry()
-        # Of its players, and of whoever else the pointer can cross on the way
+        # Of its players, and of whoever else stands in the shape round them.
+        # One who stands beside it with their mark or icon reaching in is left
+        # out: words of theirs longer than all of these are cut short
         words = [self.hover_words(unit) for unit, _face in found.members]
         words += [self.hover_words(other.unit) for other in self.placed()
                   if ground.containsPoint(other.point, Qt.WindingFill)]
@@ -2638,6 +2641,7 @@ class PositionsCanvas(QWidget):
                                          [box.translated(corner) for box in found.boxes],
                                          on_screen, area, scaled_px(stacks.AWAY_PX)))
         self._stack, self._stack_ground = found, ground
+        self._other_badges = [badge for stack in every if stack is not found for badge in stack.badges]
         self.setMouseTracking(True)   # to see the pointer leave
         self._stack_tip.show()
         return True
@@ -2646,20 +2650,24 @@ class PositionsCanvas(QWidget):
         """The pointer went to *pos* with a stack's icons up: off the
         stack they go, and in it the words are the unit's there. One that is
         not of the stack, a boss between the icons and the badge, has its own
-        hover once the pointer has rested on it as long as for a first one.
+        hover once the pointer has rested on it as long as for a first one,
+        and so has another stack's badge, between its numbers too.
         Qt asks for a hover 20 ms after a move when one was up a moment ago:
         by that the icons went on the way to the badge, and came again."""
         if not self._in_stack(pos):
             self.close_stack()
             return
         item = self.unit_at(pos)
-        if item is not None:
-            self._stack_tip.say(self.hover_words(item.unit))
-        if item is None or item.unit.key in self._stack.who():
-            self._elsewhere.stop()
+        if item is None:
+            other = any(badge.contains(pos) for badge in self._other_badges)
         else:
+            self._stack_tip.say(self.hover_words(item.unit))
+            other = item.unit.key not in self._stack.who()
+        if other:
             self._elsewhere_at = pos
             self._elsewhere.start(self.style().styleHint(QStyle.SH_ToolTip_WakeUpDelay, None, self))
+        else:
+            self._elsewhere.stop()
 
     def _rest_elsewhere(self) -> None:
         pos = self._elsewhere_at

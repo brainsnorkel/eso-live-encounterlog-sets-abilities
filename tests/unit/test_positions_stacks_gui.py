@@ -280,6 +280,28 @@ class TestWhenItComesUp(StackTestCase):
             self.assertEqual(self.numbers(canvas), [4, 5])
             self.assertEqual(canvas._stack_tip.words[1], "4 @p4 · DPS · 100% health")
 
+    def test_so_does_one_whose_badge_is_rested_on_between_its_numbers(self):
+        self.icons(1, 2, 3, 4, 5)
+        canvas = self.shown([player(1, 0.4, 0.4), player(2, 0.5, 0.42), player(3, 0.6, 0.44),
+                             player(4, 0.62, 0.62), player(5, 0.625, 0.62)])
+        pile = next(pile for pile in canvas.piles() if pile.members[0].unit.number == 4)
+        edge = pile.rect.topLeft() + _at(1, 1)
+        self.assertIsNone(canvas.unit_at(edge))
+        first, second = self.two_stacks(canvas)()
+        second = second._replace(badges=(pile.rect,))
+        with mock.patch.object(canvas, "stacks", lambda: [first, second]):
+            self.rest(canvas, canvas.point_of("1"))
+            self.move(canvas, edge)
+            self.rest(canvas, edge)
+            self.assertEqual(self.numbers(canvas), [1, 2, 3])
+            self.assertTrue(canvas._elsewhere.isActive())
+            # On again, to where nothing is: no rest there
+            self.move(canvas, _at(3, 3))
+            self.assertFalse(canvas._elsewhere.isActive())
+            self.move(canvas, edge)
+            canvas._elsewhere.timeout.emit()
+            self.assertEqual(self.numbers(canvas), [4, 5])
+
     def two_stacks(self, canvas):
         """The canvas's stacks made two: 4 and 5, and the rest, whose shape
         holds the whole picture."""
