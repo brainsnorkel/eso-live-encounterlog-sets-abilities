@@ -225,8 +225,9 @@ so there it has a clear rim (NOSE_RIM_PX), and stands out a fifth more for it
 difference: 46 against 39, dark 36 against 29).
 
 What is round the players on their own is painted first, for all of them, and
-their bodies after that, each with a clear pixel round it (paintEvent). Painted
-one whole mark after another, the arc of one lay on the number of the next.
+their bodies after that, each with a clear pixel round it that ends at the
+player's own ring of health (paintEvent, draw_body). Painted one whole mark
+after another, the arc of one lay on the number of the next.
 How many of the players on their own had more than that share covered, over
 four fights, a moment each second: 12,273 seen from above, and in brackets
 10,744 in the isometric view (2026-12-29; 'one by one': whole marks, with the
@@ -236,8 +237,8 @@ wider arc):
     covered                           before #556  one by one   rings first
     ================================  ===========  ===========  ===========
     over half of the number           112  (98)    151 (138)      6   (0)
-    over a quarter of the health      206 (199)    280 (235)    659 (664)
-    over a quarter of the shield      218 (149)    239 (165)    485 (375)
+    over a quarter of the health      206 (199)    280 (235)    658 (664)
+    over a quarter of the shield      218 (149)    239 (165)    484 (375)
     ================================  ===========  ===========  ===========
 
 The number is what says who a player is, and a ring with a quarter of it
@@ -1181,6 +1182,11 @@ def shield_ring(r: float) -> tuple[float, float]:
     return inner + width / 2, width
 
 
+def health_ring_edge(r: float) -> float:
+    """The inner radius of the ring of health round a body of radius *r*."""
+    return r + scaled_px(RING_GAP_PX) - scaled_px(RING_WIDTH_PX) / 2
+
+
 def select_ring(r: float) -> float:
     """The radius of the ring round the selected player's mark: a pixel
     clear of their shield's arc."""
@@ -1227,8 +1233,16 @@ def draw_body(painter: QPainter, colours: dict, cx: float, cy: float, r: float, 
     line_y = cy - r / 8 if role == "T" else cy
     if look == ALIVE:
         # A clear pixel round it: with every ring under every body, two
-        # bodies that touch ran into one
+        # bodies that touch ran into one. It ends at the player's own ring of
+        # health, which the corners of a shield and of a cross come close to:
+        # whole, it hid over a third of that ring's width for 30 of 360
+        # degrees round a tank at 150% text and for 84 round a healer
+        inside, edge = QPainterPath(), health_ring_edge(r)
+        inside.addEllipse(QPointF(cx, cy), edge, edge)
+        painter.save()
+        painter.setClipPath(inside, Qt.IntersectClip)
         painter.strokePath(shape, _pen(base, 1 + 2 * scaled_px(1)))
+        painter.restore()
         painter.setPen(_pen(ink, 1.0))
         painter.setBrush(ink)
         painter.drawPath(shape)

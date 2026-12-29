@@ -412,19 +412,21 @@ class TestABadge(BadgeTestCase):
 class TestAMark(BadgeTestCase):
 
     def _drawn(self, role, number, look=None, health=1.0, shield=0.0, dark=False, heading=None,
-               selected=False, under=None):
+               selected=False, under=None, times=1):
         """A mark on its own on a page of the canvas's colour (*under*: of
-        another): (the picture, the colours, the middle, the radius)."""
+        another), drawn at *times* its size: (the picture, the colours, the
+        middle, the radius)."""
         from PySide6.QtGui import QColor, QImage, QPainter
         from PySide6.QtWidgets import QApplication
 
         from gui import positions_canvas as pc
         from gui.text_size import scaled_px
         colours, r = pc.colors(dark), float(scaled_px(pc.RADIUS_PX))
-        image = QImage(120, 120, QImage.Format_RGB32)
+        image = QImage(120 * times, 120 * times, QImage.Format_RGB32)
         image.fill(QColor(under) if under else colours["base"])
         painter = QPainter(image)
         painter.setRenderHint(QPainter.Antialiasing)
+        painter.scale(times, times)
         pc.draw_rings(painter, colours, 60.0, 60.0, r, look or pc.ALIVE, health, shield, heading, selected)
         pc.draw_body(painter, colours, 60.0, 60.0, r, role, number, look or pc.ALIVE,
                      pc.number_font(QApplication.font()))
@@ -476,6 +478,28 @@ class TestAMark(BadgeTestCase):
                              [14, 15, 16])
             self.assertEqual([x for x, shade in enumerate(across) if alike(shade, health, 12)], [11, 12])
             self.assertTrue(alike(across[13], colours["base"], 12), dark)
+
+    def test_a_full_ring_of_health_is_whole_round_every_mark(self):
+        """At no text size and nowhere on the ring does the body hide over a
+        fifth of its width: the clear rim round a body ends where the
+        player's own ring begins. (Where it went on, a shield's corners and a
+        cross's hid up to 74% of it, over a third for 84 of 360 degrees round
+        a healer at 150% text, and a full ring looked broken.)"""
+        from gui import positions_canvas as pc
+        from gui import text_size
+        from gui.text_size import scaled_px
+        for percent in SIZES:
+            text_size.apply(percent)
+            for role in (*ROLES, "U"):
+                image, colours, (cx, cy), r = self._drawn(role, None, times=4)
+                health, inner = pc.health_color(colours, 1.0), pc.health_ring_edge(r)
+                steps = range(1, 4 * scaled_px(pc.RING_WIDTH_PX))   # a quarter pixel each, inside its edges
+                for degrees in range(0, 360, 3):
+                    x, y = pc.facing(math.radians(degrees))
+                    hidden = sum(not alike(image.pixelColor(int(4 * cx + (4 * inner + k) * x),
+                                                            int(4 * cy + (4 * inner + k) * y)), health, 60)
+                                 for k in steps)
+                    self.assertLessEqual(hidden / len(steps), 0.2, (percent, role, degrees))
 
     def test_the_selected_players_arc_is_as_wide_as_anyones(self):
         """The selection's ring is a pixel clear of it at every text size,
@@ -700,13 +724,14 @@ class TestOnTheCanvas(BadgeTestCase):
                 canvas.grab()
         self.assertEqual(crossed, [False] * 6)
 
-    def _pair(self, apart, shields, numbers=(4, 7)):
-        """A canvas seen from above with two players side by side, *apart*
-        pixels from one another, the first of them painted first, and their
-        places on it."""
+    def _pair(self, apart, shields, numbers=(4, 7), role="D"):
+        """A canvas seen from above with two players of one role side by
+        side, *apart* pixels from one another, the first of them painted
+        first, and their places on it."""
         middle = self._canvas([player(1, 0.5, 0.5)], tilted=False)
         step = apart / middle.transform()[0]
-        canvas = self._canvas([player(n, 0.5 + k * step, 0.5) for k, n in enumerate(numbers)], tilted=False)
+        canvas = self._canvas([player(n, 0.5 + k * step, 0.5, role=role) for k, n in enumerate(numbers)],
+                              tilted=False)
         singles, piles = self._with_shields(canvas, shields).layout()
         self.assertEqual((len(singles), len(piles)), (2, 0))
         self.assertAlmostEqual(singles[1].point.x() - singles[0].point.x(), apart, places=3)
@@ -736,13 +761,15 @@ class TestOnTheCanvas(BadgeTestCase):
                 self.assertGreater(seen, 40, (apart, number))
 
     def test_two_bodies_that_touch_stay_two(self):
-        """The one painted later has a clear pixel round it."""
-        canvas, (first, second) = self._pair(14, {})
-        image, page = canvas.grab().toImage(), canvas.colours()["base"].lightness()
-        across = [abs(image.pixelColor(x, int(first.y())).lightness() - page)
-                  for x in range(int(first.x()), int(second.x()))]
-        clear = [k for k, far in enumerate(across) if far < 90]
-        self.assertTrue([k for k in clear if 3 <= k <= 6], across)
+        """The one painted later has a clear pixel round it, at the end of a
+        cross's arm too, which comes closest to the player's own ring."""
+        for role in ROLES:
+            canvas, (first, second) = self._pair(14, {}, role=role)
+            image, page = canvas.grab().toImage(), canvas.colours()["base"].lightness()
+            across = [abs(image.pixelColor(x, int(first.y())).lightness() - page)
+                      for x in range(int(first.x()), int(second.x()))]
+            clear = [k for k, far in enumerate(across) if far < 90]
+            self.assertTrue([k for k in clear if 3 <= k <= 6], (role, across))
 
 
 if __name__ == "__main__":
