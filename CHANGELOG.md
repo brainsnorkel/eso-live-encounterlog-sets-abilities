@@ -2,6 +2,11 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.81.0] - 2026-12-30
+
+### Added
+- **The fight replay shows the boss's room from the game's own 3D models** (#562): for nearly every trial boss, the picture under the marks is now the real room, with its floor, rocks, walls and columns, from above and in the isometric view, in place of the coarse grey map. It stays sharp as you zoom in. Walls that would hide the fight are cut down, and a fight that uses several rooms shows them all. Lucent Citadel's hard mode has its whole path, through the mini bosses' rooms to Xoryn's chamber. With Lord Falgravn and Xalvakka the picture changes with the floor. Other fights keep the grey map, and **Show** → **Map** still turns both off
+
 ## [0.80.0] - 2026-12-30
 
 ### Added
