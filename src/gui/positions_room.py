@@ -44,7 +44,6 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from collections import OrderedDict
-from functools import cache
 from typing import NamedTuple
 
 from PySide6.QtCore import QRectF, Qt
@@ -87,7 +86,7 @@ def ground(states, frame: int) -> Rooms | None:
     map_id = states.frames[frame].map_id
     if not map_rooms.has_rooms(map_id):
         return None
-    seconds, places = _players(states, frame)
+    seconds, places = _players(states, map_id)
     parts = []
     for room in map_rooms.rooms_of(map_id, [place for players in places for place in players]):
         floors = map_rooms.floors_of(room, map_id)
@@ -98,23 +97,47 @@ def ground(states, frame: int) -> Rooms | None:
     return Rooms(tuple(parts)) if parts else None
 
 
-def _players(states, frame: int) -> tuple:
+def _players(states, map_id) -> tuple:
     """The seconds of the fight, and at each where the living players are on
-    this map."""
+    this map.
+
+    By the map and not by the frame, because each MAP_CHANGED line begins a
+    frame, the same map's too: a frame's own seconds would send Xalvakka's
+    group back to her first floor when her map is named again. A map with no
+    second of the fight at all has one moment (_last_seen)."""
+    here = {number for number, frame in enumerate(states.frames) if frame.map_id == map_id}
     seconds = list(range(states.start_ms, states.end_ms + 1, 1000))
     places: list = [[] for _second in seconds]
-    for track in states.tracks:
-        if track.unit is None or track.unit.kind not in PLAYER_KINDS:
-            continue
+    for track in _player_tracks(states):
         # The columns once: each of a track's attributes is a new view
         ts, xs, ys, frames, seen = track.t, track.x, track.y, track.frame, track.seen
         health, most = track.health, track.health_max
         for place, second in zip(places, seconds):
             index = bisect_right(ts, second) - 1
-            if index >= 0 and frames[index] == frame and second - seen[index] <= map_rooms.SEEN_MS \
+            if index >= 0 and frames[index] in here and second - seen[index] <= map_rooms.SEEN_MS \
                     and not (0 < most[index] and health[index] <= 0):
                 place.append((xs[index], ys[index]))
-    return seconds, places
+    return (seconds, places) if any(places) else _last_seen(states, here)
+
+
+def _last_seen(states, here: set) -> tuple:
+    """The same for a map no whole second of the fight was on, *here* its
+    frames: the last time, and where the log last had each player there who
+    lived. The group comes to such a map right at the fight's end, as to Lord
+    Falgravn's third floor 0.3 to 0.5 s before it in three pulls of the
+    maintainer's logs, or was there only in the seconds before or after it."""
+    times, places = [], []
+    for track in _player_tracks(states):
+        frames = track.frame
+        index = next((index for index in reversed(range(len(frames))) if frames[index] in here), None)
+        if index is not None and not (0 < track.health_max[index] and track.health[index] <= 0):
+            times.append(track.t[index])
+            places.append((track.x[index], track.y[index]))
+    return ([max(times)], [places]) if times else ([], [])
+
+
+def _player_tracks(states) -> list:
+    return [track for track in states.tracks if track.unit is not None and track.unit.kind in PLAYER_KINDS]
 
 
 def _mix(low: QColor, high: QColor, share: float, tint=(1.0, 1.0, 1.0)) -> int:
@@ -184,7 +207,7 @@ _kept: OrderedDict = OrderedDict()
 
 def forget() -> None:
     _kept.clear()
-    _wide.cache_clear()
+    _widths.clear()
 
 
 def _drop(drawn: int) -> None:
@@ -195,10 +218,19 @@ def _drop(drawn: int) -> None:
         size -= _kept.popitem(last=False)[1].sizeInBytes()
 
 
-@cache
+_widths: dict = {}
+
+
 def _wide(path: str) -> int:
-    """How wide a picture is, from the head of its file: 0 for none."""
-    return max(0, QImageReader(path).size().width())
+    """How wide a picture is, from the head of its file. 0 when it cannot be
+    read, and then it is asked again at the next paint: a virus scanner or a
+    backup holds a file for a moment only."""
+    if path not in _widths:
+        wide = QImageReader(path).size().width()
+        if wide <= 0:
+            return 0
+        _widths[path] = wide
+    return _widths[path]
 
 
 def _size(full: int, wanted: float) -> int:
@@ -214,6 +246,8 @@ def _coloured(room: map_rooms.Room, tilted: bool, colours: dict, dark: bool, wan
     *wanted*, in pixels of the screen; None when it cannot be read."""
     path = str(room.picture(tilted))
     full = _wide(path)
+    if not full:
+        return None
     theme = (path, dark, colours["base"].rgb(), colours["ink"].rgb())
     key = (_size(full, wanted), *theme)
     if key not in _kept:

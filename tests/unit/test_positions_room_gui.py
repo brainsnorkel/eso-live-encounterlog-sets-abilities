@@ -101,8 +101,7 @@ class RoomTestCase(ShadeTestCase):
 
         def rooms_of(map_id, places):
             self.wanted.append(map_id)
-            self.assertTrue(places)
-            return self.found if self.on else []
+            return self.found if self.on and places else []
         self.on, self.found = True, [self.room]
         for patch in (mock.patch.object(map_rooms, "rooms_dir", return_value=self.folder),
                       mock.patch.object(map_rooms, "has_rooms", return_value=True),
@@ -193,23 +192,75 @@ class TestInTheWindow(RoomTestCase):
         window = self._window(t=ON_ARENA)
         self.assertEqual([room.key for room in window.canvas.shade().rooms], ["a", "b"])
 
-    def test_the_players_it_asks_about_are_the_living_ones_on_the_map(self):
+    def _track(self, unit=None, frame=0, x=0.5, health=10, health_max=10, t=(0,), seen=None):
+        """A player's, or *unit*'s, at a place for each of the times *t*;
+        *x* and *frame* one for all of them or one for each."""
         from fight_locator import SELF
-        from gui.positions_room import _players
-        unit = SimpleNamespace(kind=SELF)
+        many = len(t)
 
-        def track(unit=unit, frame=0, x=0.5, health=10, health_max=10, t=(0,), seen=(0,)):
-            many = len(t)
-            return SimpleNamespace(unit=unit, t=t, x=(x,) * many, y=(0.5,) * many, frame=(frame,) * many,
-                                   seen=seen, health=(health,) * many, health_max=(health_max,) * many)
-        states = SimpleNamespace(start_ms=0, end_ms=10_000, tracks=[
-            track(x=0.1), track(x=0.2, frame=1), track(x=0.3, health=0), track(x=0.4, health=0, health_max=0),
-            track(x=0.6, unit=None), track(x=0.7, unit=SimpleNamespace(kind="boss")), track(x=0.8, t=(3000,), seen=(3000,))])
-        seconds, places = _players(states, 0)
+        def each(value):
+            return value if isinstance(value, tuple) else (value,) * many
+        return SimpleNamespace(unit=unit or SimpleNamespace(kind=SELF), t=t, x=each(x), y=(0.5,) * many,
+                               frame=each(frame), seen=seen or t, health=(health,) * many,
+                               health_max=(health_max,) * many)
+
+    def _states(self, tracks, maps=("1", "2"), end_ms=10_000):
+        return SimpleNamespace(start_ms=0, end_ms=end_ms, tracks=tracks,
+                               frames=[SimpleNamespace(map_id=map_id) for map_id in maps])
+
+    def test_the_players_it_asks_about_are_the_living_ones_on_the_map(self):
+        from gui.positions_room import _players
+        nobody = self._track(x=0.6)
+        nobody.unit = None
+        states = self._states([
+            self._track(x=0.1), self._track(x=0.2, frame=1), self._track(x=0.3, health=0),
+            self._track(x=0.4, health=0, health_max=0), nobody,
+            self._track(x=0.7, unit=SimpleNamespace(kind="boss")), self._track(x=0.8, t=(3000,))])
+        seconds, places = _players(states, "1")
         self.assertEqual(seconds, list(range(0, 10_001, 1000)))
         self.assertEqual(places[0], [(0.1, 0.5), (0.4, 0.5)])       # no health read yet is not dead
         self.assertEqual(places[3], [(0.1, 0.5), (0.4, 0.5), (0.8, 0.5)])
         self.assertEqual(places[9], [(0.8, 0.5)])                   # the others not placed for 9 s
+
+    def test_a_map_named_again_goes_on_with_the_same_places(self):
+        """Each MAP_CHANGED line begins a frame, the same map's too."""
+        from gui.positions_room import _players
+        track = self._track(t=(0, 2000, 4000), frame=(0, 1, 2), x=(0.1, 0.2, 0.3))
+        states = self._states([track], maps=("1", "2", "1"), end_ms=5000)
+        _seconds, places = _players(states, "1")
+        self.assertEqual(places, [[(0.1, 0.5)], [(0.1, 0.5)], [], [], [(0.3, 0.5)], [(0.3, 0.5)]])
+
+    def test_a_floor_once_reached_stays_when_the_map_is_named_again(self):
+        """Xalvakka's stairs at 3 s, her map again at 5 s: still the second
+        floor, in both frames."""
+        from gui.positions_room import ground
+        layers(self.folder / "b-flat.webp", WIDE)
+        layers(self.folder / "b-tilted.webp", WIDE // 2 + 8)
+        floors = [self.room._replace(next="b", way=(0.0, 0.1, 0.4, 0.6)), self.room._replace(key="b")]
+        tracks = [self._track(t=(0, 3000, 4000, 5000), frame=(0, 0, 0, 1), x=(0.5, 0.05, 0.5, 0.5))
+                  for _ in range(3)]
+        states = self._states(tracks, maps=("1", "1"))
+        with mock.patch.object(map_rooms, "floors_of", return_value=floors):
+            for frame in (0, 1):
+                got = [ground(states, frame).at(t).rooms[0].key for t in (0, 2999, 3000, 9000)]
+                self.assertEqual(got, ["a", "a", "b", "b"], frame)
+
+    def test_a_map_the_fight_was_on_for_no_whole_second_has_its_room(self):
+        """Falgravn's third floor 443 ms before the end, or in the second
+        after it: where each living player was last on it says the room."""
+        from gui.positions_room import _players, ground
+        for changed in (9600, 10_300):
+            tracks = [self._track(t=(0, changed, changed + 50), frame=(0, 1, 1), x=(0.1, 0.2, 0.3)),
+                      self._track(t=(0, changed), frame=(0, 1), x=(0.1, 0.4), health=0),
+                      self._track(t=(0,), x=0.1)]
+            states = self._states(tracks, end_ms=9999 if changed < 10_000 else 10_000)
+            with self.subTest(changed):
+                self.assertEqual(_players(states, "2"), ([changed + 50], [[(0.3, 0.5)]]))
+                self.assertIsNotNone(ground(states, 1))
+
+    def test_a_map_nobody_was_seen_on_has_none(self):
+        from gui.positions_room import _players
+        self.assertEqual(_players(self._states([self._track()]), "2"), ([], []))
 
     def test_the_marks_are_where_they_were(self):
         window = self._window(t=ON_ARENA)
@@ -356,6 +407,16 @@ class TestWhereItLies(RoomTestCase):
     def test_a_picture_that_cannot_be_read_is_an_empty_ground(self):
         (self.folder / "a-flat.webp").write_bytes(b"<html>")
         self._is(self._painted(False, (400, 0, 0)), 280, 240, "void")
+
+    def test_a_picture_that_reads_again_is_back_at_the_next_paint(self):
+        """Something held the file for a moment."""
+        from gui import positions_room
+        whole = (self.folder / "a-flat.webp").read_bytes()
+        (self.folder / "a-flat.webp").write_bytes(b"")
+        self._is(self._painted(False, (400, 0, 0)), 280, 240, "void")
+        self.assertFalse(positions_room._kept)
+        (self.folder / "a-flat.webp").write_bytes(whole)
+        self._is(self._painted(False, (400, 0, 0)), 280, 240, "floor")
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
