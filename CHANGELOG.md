@@ -2,6 +2,25 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.79.0] - 2026-12-30
+
+### Added
+- **A boss's pulls are counted over a whole evening of resets.** On a night with a new instance after each death, a boss pulled in two instances or more has a line under its latest pull that counts them all: `Lokkestiiz: 7 pulls in 7 instances, 2 kills, best of the others 9.3%`. Hover it for the first deaths and the killers over all those pulls. The Instance tab has the same count under the boss, and Copy session ends the evening with a paragraph of them. It works for veteran trials and arenas; the log does not tell one visit to a normal trial or a dungeon from the next
+
+### Changed
+- **Roles are icons** (#556): a shield for a tank, a cross for a healer and a sword for a DPS, in the role's colour, stand where the letters T, H and D stood in the fight table and on the Healing, Deaths and Instance tabs. Hover an icon for the role's name, and search the fight for it by that name. Copied text keeps the letters, and so do a companion and a player whose role the app does not know
+- **Fight replay: players who share a box show their role and their damage shield** (#556): each player in the box is their role's icon with their number under it, the bar of their health, and right under the bar a blue line for their damage shield, which the box did not show before: as long as the bar when the shield is as large as their full health. A click anywhere on a player in the box selects them. The box is a little higher than it was
+- **Fight replay: a tank's mark is a shield and a healer's a cross** (#556), in place of a square and a diamond, and hovering a mark names the role. The blue arc of a damage shield is wider and stands clear of the ring of health, so the two are easy to tell apart
+
+### Fixed
+- **Fight replay: players who stand close keep their numbers readable** (#556): the health ring and the shield arc of one no longer run through the number of the next. Only the selected player still lies over the others
+- **A copied selection has the class names again** (#556): text selected on the Fight or Instance tab and copied had a blank for each class since its icon took the place of the name (#509)
+- **Hide names now hides the log's folder too** (#567): it is in your Windows user's own folder, so its path gives your user name. The page before the first fight still showed the path under *Expected at*, which now reads `Documents\Elder Scrolls Online\live\Logs\Encounter.log`, and in the hover text of a file under *Recent activity*. So did some messages, such as *No completed fights found in* and *Could not read*, the *Parsing* line for a zip with several logs, and the `⚠` warning in the status bar. With the switch on they name the file alone. Settings still shows the folders it uses
+- **A pop-up of the buff timeline closes with its fight** (#569): when the next fight ended it stayed, with the old figures over the new timeline, and its **Events around** link opened the new fight at the old one's time. It now closes when another fight comes on the page, or when the fight's own figures change after its end, and the `ⓘ` pop-ups of possible build issues do too. To go on reading one, pick the earlier fight in the list and open it again
+- **An open pop-up grows and shrinks with the text size** (#569): after Ctrl+= the last lines were cut off, which in the Armour and Crit damage rows' pop-ups took the link to the events with them. A row's pop-up now stays on the screen too when you click near its edge, and a pop-up that is higher than the screen scrolls, also to the link that Tab comes to
+- **Esc closes a pop-up while the cursor is in the search field** (#569): it cleared the search instead, and the pop-up of a timeline row or of the release notes stayed open
+- **A player with Oakensoul Ring no longer gets the `ⓘ` for a mistake on the bar they don't use** (#573): the ring stops them from swapping weapons, but Nirnhoned on an off-hand weapon, the same glyph on both weapons and Elemental Drain were pointed out on either bar, and a skill or an arena weapon on the wrong bar always on the front one. The app now sees which bar the player casts from, front or back, and judges only that one. In the maintainer's logs of 2026, 8% of ring wearers' fights had such a wrong issue, and most of those had no other
+
 ## [0.78.0] - 2026-12-29
 
 ### Added

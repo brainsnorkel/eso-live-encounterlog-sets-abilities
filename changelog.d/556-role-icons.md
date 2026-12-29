@@ -1,7 +1,0 @@
-### Changed
-- **Roles are icons** (#556): a shield for a tank, a cross for a healer and a sword for a DPS, in the role's colour, stand where the letters T, H and D stood in the fight table and on the Healing, Deaths and Instance tabs. Hover an icon for the role's name, and search the fight for it by that name. Copied text keeps the letters, and so do a companion and a player whose role the app does not know
-- **Fight replay: players who share a box show their role and their damage shield** (#556): each player in the box is their role's icon with their number under it, the bar of their health, and right under the bar a blue line for their damage shield, which the box did not show before: as long as the bar when the shield is as large as their full health. A click anywhere on a player in the box selects them. The box is a little higher than it was
-- **Fight replay: a tank's mark is a shield and a healer's a cross** (#556), in place of a square and a diamond, and hovering a mark names the role. The blue arc of a damage shield is wider and stands clear of the ring of health, so the two are easy to tell apart
-### Fixed
-- **Fight replay: players who stand close keep their numbers readable** (#556): the health ring and the shield arc of one no longer run through the number of the next. Only the selected player still lies over the others
-- **A copied selection has the class names again** (#556): text selected on the Fight or Instance tab and copied had a blank for each class since its icon took the place of the name (#509)

@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4510](../src/esolog_tail.py#L4510)*
+*[src/esolog_tail.py:4519](../src/esolog_tail.py#L4519)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every row of the timeline strip), and enemy health.
@@ -39,7 +39,7 @@ The game ends and restarts combat in the middle of a fight, most often when the 
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2612](../src/esolog_tail.py#L2612)*
+*[src/esolog_tail.py:2621](../src/esolog_tail.py#L2621)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -51,7 +51,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2643](../src/esolog_tail.py#L2643)*
+*[src/esolog_tail.py:2652](../src/esolog_tail.py#L2652)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -67,7 +67,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:3006](../src/esolog_tail.py#L3006)*
+*[src/esolog_tail.py:3015](../src/esolog_tail.py#L3015)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:7162](../src/esolog_tail.py#L7162)*
+*[src/esolog_tail.py:7184](../src/esolog_tail.py#L7184)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -499,7 +499,7 @@ backward BEGIN_LOG search is capped rather than unbounded.
 
 ### infer_player_role
 
-*[src/esolog_tail.py:432](../src/esolog_tail.py#L432)*
+*[src/esolog_tail.py:435](../src/esolog_tail.py#L435)*
 
 Infer player role (T/H/D) from resources, weapon and healing heuristics.
 
@@ -608,7 +608,7 @@ Returns:
 
 ### tank_sign
 
-*[src/build_issues.py:1169](../src/build_issues.py#L1169)*
+*[src/build_issues.py:1191](../src/build_issues.py#L1191)*
 
 What a build shows of a tank, for the role (esolog_tail.
 infer_player_role, issue #315): TANK_TOOLS when the player has something
@@ -1928,7 +1928,7 @@ which needs its count in perfected pieces, so it keeps them
 
 ### set_entries
 
-*[src/gui/fight_render.py:1595](../src/gui/fight_render.py#L1595)*
+*[src/gui/fight_render.py:1600](../src/gui/fight_render.py#L1600)*
 
 Design: Perfected and normal pieces on the gear line. The log gives
 a perfected set and its normal version two set ids and two names, but
@@ -2188,7 +2188,7 @@ Chance". The bundled file keeps UESP's text as it came.
 
 ### set_hovers
 
-*[src/gui/fight_render.py:1693](../src/gui/fight_render.py#L1693)*
+*[src/gui/fight_render.py:1698](../src/gui/fight_render.py#L1698)*
 
 Design: A set link's hover. What each set link of one player
 carries, by the set's name as the link shows it (a set worn in both
@@ -2213,7 +2213,7 @@ finding's set link, so all three show the same hover (issue #79).
 
 ### FightView._show_key_tip
 
-*[src/gui/fight_view.py:502](../src/gui/fight_view.py#L502)*
+*[src/gui/fight_view.py:553](../src/gui/fight_view.py#L553)*
 
 Design: Hover text from the keyboard. A link's hover text was the
 mouse's alone: Qt reports a hovered link (highlighted) and nothing
@@ -3381,9 +3381,9 @@ rule, player-fights / distinct characters in that survey:
   skill's line comes from the bundled weapon_skill_lines.json (UESP's
   player skill table, scripts/generate_weapon_skill_lines.py), or from the
   grimoire a scribed skill's icon names; the bar's line from the weapon
-  types of its two slots. The back bar under Oakensoul Ring (set 658; 55
-  more player-fights) is skipped, since the ring forbids swapping, and a
-  bar whose weapon the bundled table does not know is not judged.
+  types of its two slots. A bar whose weapon the bundled table does not
+  know is not judged, nor the one an Oakensoul Ring wearer never uses (55
+  more player-fights, on the back bar; see below).
 - **An arena weapon on a bar without its skill** (asked for by the
   maintainer on 2026-12-06; 831 of 42,938 bars in the 423 split logs of
   12 January to 6 December 2026, 9,753 fights counted once, 30 named
@@ -3401,11 +3401,12 @@ rule, player-fights / distinct characters in that survey:
   set is at two pieces on it (a staff or two-hander is two, a set's
   perfected and normal one-handers count together; one arena dagger
   beside another set's is one piece and no bonus), the bar's skills were
-  logged, and it is not the back bar under Oakensoul Ring (1,040 bars).
-  A bar holding another weapon line's skill is left out (116 bars, mostly
-  a Maelstrom greatsword or staff logged on a bar of the other weapon's
-  skills, which reads as gear and bars that disagree); the wrong-weapon
-  rule names that skill when it can read the bar's weapon. So is a bar
+  logged, and it is not the one an Oakensoul Ring wearer never uses (1,040
+  back bars were left out; see below). A bar holding another weapon line's
+  skill is left out (116 bars, mostly a Maelstrom greatsword or staff
+  logged on a bar of the other weapon's skills, which reads as gear and
+  bars that disagree); the wrong-weapon rule names that skill when it can
+  read the bar's weapon. So is a bar
   whose weapons are of another line than the set's (a weapon-and-shield
   set's one-handers dual wielded), where the skill cannot be cast at all,
   and the rule is off when the bundled table holds no base skills, since
@@ -3426,6 +3427,27 @@ rule, player-fights / distinct characters in that survey:
   morphs: Drain (ids 39095, 41559, 41563, 41567) applies Major Breach and
   Minor Magickasteal; Elemental Susceptibility applies Major Breach and
   the Burning, Chilled and Concussion status effects every 7.5 seconds.
+- **Under Oakensoul Ring, only the bar in use** (issue #573). The five
+  rules above that name a bar (off-hand Nirnhoned, the same glyph twice, a
+  weapon skill on another weapon's bar, an arena weapon without its skill,
+  Elemental Drain) judge one bar of a player wearing the ring (set 658),
+  since it forbids swapping weapons. The other bar is not always the back
+  one: in the 444 split logs of 12 January to 22 December 2026, 257 of the
+  278 wearers (counted once a log) cast from the front bar only and 12 from
+  the back bar only; the casts of 9 told nothing, and no one cast from
+  both. The bar in use is the one the fight's own casts tell
+  (casts.bar_cast_from), which they do in 90% of the wearers' 4,472 fights;
+  else the one an earlier fight of the session told, while the ring stayed
+  on (7%; BuildIssueTracker.oakensoul_bar); else the front bar (132 fights,
+  3%). The bar is kept per character, and forgotten when a PLAYER_INFO line
+  gives gear without the ring, whether or not that combat is listed; a line
+  with no gear is the game holding it back, and forgets nothing. A later fight told the bar of 71 of those 132, the front one in 69.
+  Judged on the front bar they have findings in 15 fights, 13 right and 2
+  wrong, so the rules do not keep silent until a cast has told. Before the
+  issue, off-hand Nirnhoned, the glyphs and Elemental Drain were judged on
+  both bars, and the other two rules on the front one, whichever was in
+  use: 359 of the fights had a finding on the bar not in use, and 320 of
+  them no other finding.
 - **A proc set that never fires** (Roar of Alkosh 12 / 3 and Roaring
   Opportunist 19 / 8 at the 60 s floor). Judged per logging session, not
   per fight: in fights of 90 s or more Alkosh fired for 112 of 117
@@ -3810,19 +3832,21 @@ pull tables, the weapon lines table. The checks themselves are code.
 
 ### BuildIssueTracker
 
-*[src/build_issues.py:1823](../src/build_issues.py#L1823)*
+*[src/build_issues.py:1851](../src/build_issues.py#L1851)*
 
 The rules judged over a logging session rather than a fight: the
 proc sets that never fire, a second copy of a group buff set or a
 second holder of a Champion Point star that added next to nothing
-(issue #172), and who has taunted (the heavy-armor rule's guard). Keyed
-by the engine's per-session player key; a fight is keyed by its start,
-so a fight the game cut in two and republished replaces its own record
-instead of counting twice. reset() at BEGIN_LOG.
+(issue #172), and who has taunted (the heavy-armor rule's guard). It
+also keeps the bar each Oakensoul Ring wearer uses, for the fights
+whose casts do not tell it (issue #573). Keyed by the engine's
+per-session player key; a fight is keyed by its start, so a fight the
+game cut in two and republished replaces its own record instead of
+counting twice. reset() at BEGIN_LOG.
 
 ### GroupBuffCredit
 
-*[src/build_issues.py:1340](../src/build_issues.py#L1340)*
+*[src/build_issues.py:1362](../src/build_issues.py#L1362)*
 
 Whose copy of a group buff set's buff each player had, over time
 (issue #172): the spans of GROUP_BUFF_EFFECT_IDS per (effect, source,
@@ -4513,7 +4537,7 @@ the intervals are the whole fight's either way.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1400](../src/esolog_tail.py#L1400)*
+*[src/esolog_tail.py:1403](../src/esolog_tail.py#L1403)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group') who were at the
@@ -4569,7 +4593,7 @@ The game puts one Taunt debuff on a taunted enemy whatever skill taunted, and wr
 
 ### mark_taunt_slots
 
-*[src/esolog_tail.py:576](../src/esolog_tail.py#L576)*
+*[src/esolog_tail.py:579](../src/esolog_tail.py#L579)*
 
 Put 'taunt': True on each bar slot the player taunted with: the slot
 whose ability id a taunt names, or, for a taunt logged under an id no
@@ -4744,7 +4768,7 @@ A hit on an enemy is written with one of several results, and the dps figures su
 
 ### CombatEncounter.group_enemy
 
-*[src/esolog_tail.py:1333](../src/esolog_tail.py#L1333)*
+*[src/esolog_tail.py:1336](../src/esolog_tail.py#L1336)*
 
 The unit *unit_id* when it is an enemy of the group, else None:
 hostile, never a companion, and never a unit that had a player
@@ -4810,7 +4834,7 @@ the group damaged no enemy, which can be such a pet's.
 
 ### CombatEncounter.note_left_out_hit
 
-*[src/esolog_tail.py:1151](../src/esolog_tail.py#L1151)*
+*[src/esolog_tail.py:1154](../src/esolog_tail.py#L1154)*
 
 A hit by *unit_id* on a player's own hostile unit named *name*,
 which is nobody's damage (group_enemy): kept on the rows that
@@ -5052,7 +5076,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:938](../src/esolog_tail.py#L938)*
+*[src/esolog_tail.py:941](../src/esolog_tail.py#L941)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -5075,7 +5099,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:1081](../src/esolog_tail.py#L1081)*
+*[src/esolog_tail.py:1084](../src/esolog_tail.py#L1084)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -5110,7 +5134,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:6145](../src/esolog_tail.py#L6145)*
+*[src/esolog_tail.py:6167](../src/esolog_tail.py#L6167)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -5335,6 +5359,20 @@ dead, names through the Hide names switch. Each new or updated fight
 redoes its block's run rows (_refresh_runs) from the block's own rows,
 so a run row moves down as the run grows and a refresh never walks the
 whole list.
+
+A boss's pulls over an evening of new instances (evening_pulls): a run ends
+with its block, so on a night of resets, an instance a death, the pulls of
+Lokkestiiz were added up nowhere. A boss pulled in two instances or more of
+an evening has a second kind of run row, 'Lokkestiiz: 7 pulls in 7
+instances, 2 kills, best of the others 9.3%', under its latest pull: where
+the reader of a live list looks, and where a run row would be. It moves on
+to the next instance as the boss is pulled there (_refresh_evenings), out of
+a block above, and the fights in view keep their place as it does. Under a
+pull that has a run row of its own it comes second. Its hover adds what
+ended all those pulls, as a run row's does. A click opens the instance it
+stands in, at that boss. It has no best earlier kill: the run row and the
+fight's own page give that, and a night's first kill would be an earlier one
+to the one row and not to the other.
 
 The cycles of an Infinite Archive run (issue #454; archive_run has what the
 log gives and how a fight's arc, cycle and stage are counted): a run is one
@@ -6025,7 +6063,7 @@ draws as no picture.
 
 ### FightView._icons_step
 
-*[src/gui/fight_view.py:1094](../src/gui/fight_view.py#L1094)*
+*[src/gui/fight_view.py:1146](../src/gui/fight_view.py#L1146)*
 
 Design: Players' icons move on a page. As the taunt marks do
 (_pulse_step): each moving icon whose frame is not the one last
@@ -6034,6 +6072,59 @@ The icons are one column, so that strip is all that is painted,
 and nothing is while no frame changed or the window is
 minimised. Three moving icons in a table of twelve cost about 1%
 of a core while the page is on screen (0.3 to 0.9 ms a step).
+
+## A player's role as an icon
+
+### src/gui/role_icons.py
+
+*[src/gui/role_icons.py:1](../src/gui/role_icons.py#L1)*
+
+Design: The role as an icon (issue #556). A player's role was a letter in the
+tables (T, H or D, in the role's colour) and, in the fight replay, the shape
+round their number: a square, a diamond or a circle. The letters and the
+shapes had to be learned. Three icons say it now: a shield for a tank, a cross
+for a healer, a sword for a damage dealer.
+
+Which surfaces: the lists where a reader looks for one player among many. The
+fight table, the Healing tab's ranking, the Deaths tab's and the Instance
+tab's tables have the icon where the letter stood, in the role's colour, as
+large as the class icon (gui.class_icons); the replay has it in its badge and
+its table, in the text's colour, and its marks take the shield's and the
+cross's shape (gui.positions_canvas says why neither is coloured there). Not
+in the pickers, in 'anon (T, DK)', in hover texts or in copies: a paste
+carries text alone, and keeps the letter, a selection's too
+(FightView.createMimeDataFromSelection).
+
+The letter stays wherever there is no icon: a companion's C, a role the app
+does not know (#323: a U), and a page drawn without the icon cache.
+
+The drawings are the app's own, on a grid of 16 units, filled with one
+colour. The game's role icons (esoui/art/tutorial/lfg_tank_up.dds and
+gamepad/gp_lfg_tank.dds, the healer's and the damage dealer's beside them)
+were looked at first. Measured at 16 px, the game's cut to their own edges
+first, as the share of the square that reaches 3:1 against the page, from the
+least of the three to the most (2026-12-29):
+
+```
+    ============================  ==================  ==================
+    set                           light (#ffffff)     dark (#2d2d2d)
+    ============================  ==================  ==================
+    drawn, in the role's colour   22% to 45%          20% to 45%
+    the game's, 32 px             34% to 56%          12% to 32%
+    the game's, 64 px             14% to 25%          21% to 43%
+    ============================  ==================  ==================
+```
+
+The game's lose their outline at 16 and 20 px, where the healer's is a blot;
+the drawn ones keep it, need no file, and take any colour.
+
+In a table the icon is a link that goes nowhere, as the class icon is: its
+hover names the role (tooltips), the view's search finds it by that name
+(find_names), which begins with the letter it took the place of, and its alt
+text is the name, which is what a screen reader hears
+(gui.fight_view.accessible_text). A page asks for it by an address, a tank's
+is role:T?color=1565c0&px=20, which FightView.loadResource answers from here
+(image): one picture per role, colour, size and ratio, kept for the session.
 
 ## Kill or wipe, time dead, and a boss's pulls in a row
 
@@ -6216,7 +6307,9 @@ until a kill. A run of two or more pulls gets a summary row: the pulls,
 the kill or the best pull, the wipes that keep ending in one band of
 WALL_BAND_PCT (WALL_MIN_WIPES or more, half of them in the band), and the
 median time between pulls; its hover adds the first death of each pull,
-the killers over the run and the players who spent longest dead.
+the killers over the run and the players who spent longest dead. The pulls
+of a boss over an evening of new instances, a block each, are counted
+together by evening_pulls.
 
 Known twins (issue #354, boss_encounters) carry an encounter_id resolved
 from monster ids. Their titles and runs use the same ordered pair even when
@@ -6404,6 +6497,60 @@ Shard 1. Two fights now continue the pull before them, whose health they
 begin at (and one player carried dead into such a fight is the 68 ms).
 35 pulls gained the new keys alone.
 
+### src/evening_pulls.py
+
+*[src/evening_pulls.py:1](../src/evening_pulls.py#L1)*
+
+A boss's pulls over an evening of new instances, counted together: for the
+fight list, the Instance tab and the session recap, with no Qt.
+
+A group that starts again after a death does so in a new instance, which is
+a block of its own in the list (fight_blocks). Its bosses' pulls in a row
+(pull_outcome.runs) end with the instance, so seven tries at Lokkestiiz in
+seven instances were seven lines that added up nowhere. Here they are one:
+
+```
+    Lokkestiiz: 7 pulls in 7 instances, 2 kills, best of the others 9.3%
+```
+
+- **An evening** is the listed fights of one trial or arena at one
+  difficulty, each begun within EVENING_GAP_S of the end of the one before.
+  Fights elsewhere in between do not end it, nor does midnight, nor a
+  completed run: the maintainer's reset nights begin with one.
+- **One boss** (pull_outcome.same_boss): not only pulls in a row, since a
+  new instance's bosses all come again, and the pulls of Nahviintaas have a
+  Lokkestiiz and a Yolnahkriin between them. Pulls are matched one by one,
+  and all that a match links are one boss's: a pull of Reactor that ended
+  before Reducer was hit and one with Reducer on top are, through a third
+  with both and Reactor on top. An instance's run is not taken whole: it goes
+  on at any boss the two pulls share, so a Cloudrest shade whose death the
+  log did not show and Z'Maja after it are one run, and would be one boss
+  here for the rest of the evening.
+- **A kill** does not end the count, as it ends a run. The line gives the
+  kills and the best of the pulls that were none, then a band the wipes keep
+  ending in, as a run's does. It has no time between pulls: that would be the
+  way back through the trial.
+- **Two instances or more**: a boss pulled in one has its run row for that.
+  Kills alone are counted too: a boss without the line was pulled in one
+  instance, whatever became of it.
+
+Instances are told by the start of the trial's run (FightHistoryEntry.
+trial_run), which the log gives for veteran trials and arenas alone. Normal
+trials and dungeons are left out: two visits in a row to one of them cannot
+be told from one (fight_blocks), so "in 2 instances" would be a guess. In
+the logs below, four runs of Coral Aerie, each boss killed in each, stand in
+two blocks. The Infinite Archive writes no such start either, and a boss's
+name comes again there arcs later.
+
+Measured on the maintainer's logs (2026-12-29: 10,290 fights, 2,731 of them
+pulls). The match was tried on every visit to a trial as if they were one
+evening, which asks more of it than any night does: 1,367 pulls in 17 trials
+and arenas. No two bosses came out as one, and one pull apart from its boss:
+Archwizard Twelvane's, which does not name the Chimera of the same fight.
+None of the 738 runs held two bosses. Between two visits to one trial at one
+difficulty on one day there were up to 2.5 h, then 3.5 h and more: a second
+sitting, an afternoon and its evening. EVENING_GAP_S lies between the two.
+
 ## The session recap: the fight list as text for Discord
 
 ### src/session_recap.py
@@ -6418,7 +6565,11 @@ instance block (fight_blocks) gets a heading with its zone, the time it
 spans and the group's size; under it, one line per boss's pulls in a row
 (pull_outcome.runs), in the order they were fought; then the trash, as a
 count and a time; then how many players had a possible build issue; then
-the run's result when the block completed a trial. A boss killed on the
+the run's result when the block completed a trial. After the last instance of
+an evening spent on one trial, the bosses pulled in two of its instances or
+more, each with its pulls, kills and deaths over all of them
+(evening_pulls): on a night of resets each instance's paragraph holds a pull
+or two, and the count is what the night was. A boss killed on the
 first pull is one line with the kill's time and boss dps. Two pulls or
 more are the run row's summary, the kill's time and dps after it, then
 the first two lines of its hover, the first deaths and the killers,
@@ -6756,7 +6907,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:4059](../src/esolog_tail.py#L4059)*
+*[src/esolog_tail.py:4068](../src/esolog_tail.py#L4068)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -6983,7 +7134,7 @@ the engine's rows (damage_kinds) stay one per id.
 
 ### healing_token_parts
 
-*[src/gui/fight_render.py:1126](../src/gui/fight_render.py#L1126)*
+*[src/gui/fight_render.py:1131](../src/gui/fight_render.py#L1131)*
 
 ('4.1k', '46%'), the healing done a second of the fight and the
 share of the group's, for a row that shows the healing token: a player
@@ -7268,9 +7419,10 @@ much of it overflowed, what the shields absorbed and whose they were.
   #275), over the fight time, pull to end. The share is of the players'
   healing done; the part that went to other players has a column of its
   own, since that is what tells a healer from a tank keeping themselves
-  up. Overheal is a share of the row's heals, never an amount: nine tenths
-  of all healing in a trial overflows, and the amounts would bury the
-  rest.
+  up. The role's icon stands before the name (gui.role_icons, #556), in a
+  column of its own as on the fight pane. Overheal is a share of the row's
+  heals, never an amount: nine tenths of all healing in a trial overflows,
+  and the amounts would bury the rest.
 - Shields are never added to the healing. A shield's absorb is credited to
   whoever cast the shield (healing_sources says how the log gives that),
   in a column of its own with the part absorbed for other players beside
@@ -7548,7 +7700,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:2075](../src/gui/main_window.py#L2075)*
+*[src/gui/main_window.py:2083](../src/gui/main_window.py#L2083)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -7668,19 +7820,19 @@ first death.
 Design: The deaths of a fight, together. The page opens with a summary line
 ('12 deaths of 12 players · first at 1:03 · the pull ended 27s after it ·
 12 dead at the end'), then one table of the deaths in time order: when, the
-player's role, the player, what killed them with its icon, from whom, and
-how long they stayed dead. Under it: what killed the group, each ability
-with its source and counted, a fall or lava among them (#184), and the
-share the pull's bosses dealt; each player's time dead in all, longest
-first, with its share of the fight; and last the companions' deaths, as a
-count, since the log keeps no recap of them. Each name links to that death
-on the player window's Deaths tab (death_render.recap_href), with a hover
-that says when and to what. A player the fight's table does not list (the
-pane's Also died) is listed like any other, with no role. A player the log
-gives no name, 'anon' or with a letter 'anon-a' (anon_names), has its row's
-class beside it, and in the time dead line its role too, as the opener's
-line has (fight_render): several anons would read as one, and a letter
-alone does not say who of the group it is.
+player's role as its icon (gui.role_icons, #556), the player, what killed
+them with its icon, from whom, and how long they stayed dead. Under it: what
+killed the group, each ability with its source and counted, a fall or lava
+among them (#184), and the share the pull's bosses dealt; each player's time
+dead in all, longest first, with its share of the fight; and last the
+companions' deaths, as a count, since the log keeps no recap of them. Each
+name links to that death on the player window's Deaths tab
+(death_render.recap_href), with a hover that says when and to what. A player
+the fight's table does not list (the pane's Also died) is listed like any
+other, with no role. A player the log gives no name, 'anon' or with a letter
+'anon-a' (anon_names), has its row's class beside it, and in the time dead
+line its role too, as the opener's line has (fight_render): several anons
+would read as one, and a letter alone does not say who of the group it is.
 
 How long one death kept the player down is known in two cases, and given
 only in those. A player's only death in the fight lasted their time dead
@@ -7762,6 +7914,10 @@ taken anew at each drawing. The page reads, from the top:
   agree. Under two or more pulls a line
   reads "Pulls: pull 1 (wipe 62%) · pull 2 (kill)", each pull a link to
   its last fight, whose verdict it names (the log can cut a pull in two).
+  A boss pulled in other instances of the evening too has a line "In all:
+  7 pulls in 7 instances, 2 kills, best of the others 9.3%" under its last
+  run here, the row the list has under the boss's latest pull
+  (evening_pulls), on the page of each instance it was pulled in.
   Each row holds a named anchor (run_anchor), numbered over every run of
   the block in order, where a click on the list's run row opens the page.
   It sits on the count of pulls, plain text: Qt hangs an empty named
@@ -8412,7 +8568,7 @@ began; none in that folder did (the latest ended at 23:46).
 
 ### split_lines_html
 
-*[src/gui/fight_render.py:243](../src/gui/fight_render.py#L243)*
+*[src/gui/fight_render.py:248](../src/gui/fight_render.py#L248)*
 
 Design: the split logs beside a run (issue #194). The result strip
 of the fight that completed a run, and the Instance tab under its
@@ -8461,7 +8617,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1662](../src/gui/main_window.py#L1662)*
+*[src/gui/main_window.py:1670](../src/gui/main_window.py#L1670)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -8520,13 +8676,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:4083](../src/gui/main_window.py#L4083)*
+*[src/gui/main_window.py:4177](../src/gui/main_window.py#L4177)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1468](../src/gui/main_window.py#L1468)*
+*[src/gui/main_window.py:1474](../src/gui/main_window.py#L1474)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -8572,13 +8728,13 @@ lacks.
 
 ### Steps after the page is laid out
 
-*[src/gui/fight_view.py:223](../src/gui/fight_view.py#L223)*
+*[src/gui/fight_view.py:252](../src/gui/fight_view.py#L252)*
 
 restore_scroll and open_at_anchor put the page where it should be now, and again in a step on the next pass of the event loop. Qt lays a page out in parts, the first in setHtml and the rest on its timer ticks after that step, and until it is done the bar's range is an estimate from the part laid out, short of the page's or past it. A scroll put back stops at the estimate, so a build window redrawn at or near its end landed up to 92 px short of where it was (97 of 940 redraws of real build pages, issue #196). So the place is held for HOLD_MS: each change of the bar's range puts the page there again, until it gets there, and the reader moving the page, with the wheel, a key, the bar, Tab or the in-fight search, ends the hold at once, so the page is never taken back from under them (release_place). The step runs on a single-shot timer the view owns, connected to the view's own method: deleted with the view, the timer never fires at a dead one, and the connection keeps nothing alive. The forms used before, QTimer.singleShot(0, ...) with a bound method (restore_scroll) or with a lambda holding the window (the build window's anchor scroll), raised "Internal C++ object already deleted" when the view was deleted first, and kept the view's Python wrapper, and the lambda the window's too, alive until then; QTimer.singleShot(0, view, method) does not raise but keeps the method, and so the wrapper, alive (all probed on PySide6 6.12.0). A new page drops the step and the hold of the one it replaces. A redraw of the page while the step is to run or the place is held, a second fight update in the same pass say, puts the page where they were to put it, not where its bar is meanwhile (keeping_place).
 
 ### FightView.keeping_place
 
-*[src/gui/fight_view.py:575](../src/gui/fight_view.py#L575)*
+*[src/gui/fight_view.py:626](../src/gui/fight_view.py#L626)*
 
 Redraw the page the reader is looking at inside the with block,
 and put it back where it was: at the bar's position, or, while the
@@ -9398,7 +9554,7 @@ painted before the players' icons, which stand on the ground the trails lie
 on (paintEvent). A pile's badge hangs under its own players' icons and steps off
 the others' where that is near (layout). A moved badge's dashed line and dot
 are painted before the marks and the badges, and lie on no number; where they
-cross a badge's box they are painted once more on it, under its marks, so the
+cross a badge's box they are painted once more on it, under its players, so the
 box does not hide them (_paint_pile_line, _lines_across). And a name does not
 take the side of its mark where the canvas's edge pushes it back onto that
 mark (_place). No icon moves for any of it. Until the reader asks for this
@@ -9438,11 +9594,10 @@ and with adds off the picture then shows the few the reader follows.
 Piles. A group stands close, and a marker's radius grows with the text
 size (it must hold '12') while the canvas does not, so numbered players
 whose markers overlap by over a quarter (closer than PILE_SHARE radii)
-are drawn as one badge that lists them: each member's shape and number
-with a short bar of its health, at their mean place, with a dashed line to
-it when the badge had to move. The selected player is never piled, nor a
-ticked one. Over
-six boss fights this gathered 2 to 61% of the players' seconds at 100%
+are drawn as one badge that lists them, at their mean place, with a dashed
+line to it when the badge had to move. The selected player is never piled,
+nor a ticked one. Over six boss fights this gathered 2 to 61% of the
+players' seconds at 100%
 text (Chimera's split the most) and 32 to 90% at 200%, where unpiled
 numbers covered each other (the study's critique counted 18 to 82% piled
 at 200% with a tighter rule). Badges and labels keep off the players,
@@ -9452,6 +9607,24 @@ isometric view, where a piled player has an icon, a badge hangs under its
 own players' icons (_under) and, among the spots that cover no more of all
 those, takes one off the players' icons where that is at most
 BADGE_REACH_PX further (_avoid's *soft*).
+
+A player in a badge (#556, draw_member) is their role's icon
+(gui.role_icons), their number under it, a short bar of their health and,
+right under the bar, a line in the shield's colour as long as their damage
+shield is of their full health. Until then it was their mark's shape, the
+number in it, and the bar, with no word of the shield, which a player in a
+badge had 52% of the time. Six ways to show the icon were drawn over real
+moments and measured over three whole boss fights, and the maintainer chose
+the icon in the place of the shape. A raid's badge, twelve in two rows, is
+128 x 72 px at 100% text, 1.29 times what it was. With the icon over the
+shape it was 1.5 times as large and with the players set in groups by role
+1.44 times, and a badge of that size leapt aside more often (positions_tilt
+has what this one does);
+with the icon beside the number a row of six was 182 px wide; and a number of
+two digits set in the icon's corner took a tenth out of a tank's or a
+healer's. The shield's line lies in the gap to the next row, so no badge is
+taller for it. A member's whole cell is theirs to click, and a badge stands on
+whole pixels of the screen (_put).
 
 A player with an icon of their own (gui.player_icons, issue #384) has it
 above their mark, as the raid addons draw it over a character's head: as
@@ -9479,8 +9652,9 @@ once the reader had tried 2 times in the game. A still icon at 4 times, 200%
 text and a pixel ratio of 2 is 256 px square, 262 KB, so a group's twelve
 fit the 16 MB cache; a moving one is kept small as at 3 times. At 3 times the size an icon is
 nine times the area, and 16 times at 4, so a press on one is a drag's until
-it is let go, and only then a click on its player. A piled player's badge has none:
-a second row made it half as tall again. In the isometric view a piled player
+it is let go, and only then a click on its player. Seen from above a piled
+player has none: a row of them in the badge made it half as tall again. In the
+isometric view a piled player
 has theirs over their own place, and the icons are see-through (ICON_OPACITY)
 and painted over the trails. None moves for a badge (icon_boxes): the badge,
 which is drawn over them, hangs under its own players' and steps off the
@@ -9492,30 +9666,69 @@ alone, and every mark is in neutral ink. The role hexes are the very
 hexes of health 'good', heal, health 'critical', damage and shield
 (measured: light T #1565c0 is the recap's shield, D #c62828 its critical
 health and damage), so a marker coloured by role would say 'DPS = critical
-health'. A player with a row in the fight table is a role shape (circle
-for damage, diamond for a healer, square for a tank) filled with the
-pane's text ink, holding the row's number in the Base colour (16.1:1
-light, 11.4:1 dark). The number font is the application font at 0.78,
-bold, in a radius of scaled_px(8): '12' needs 5.9 to 6.5 px at 100% text
+health'; a badge's role icons are in the ink for the same reason. A player
+with a row in the fight table is a role shape filled with the pane's text
+ink, holding the row's number in the Base colour (16.1:1 light, 11.4:1
+dark): a tank's shield, their icon's own, a healer's cross, its arms broader
+than their icon's, and a circle for damage, since a sword holds no number
+(#556; the first two were a square and a diamond, which had to be learned).
+The number font is the application
+font at 0.78, bold, in a radius of scaled_px(8): '12' needs 5.9 to 6.5 px at 100% text
 and 12.2 to 14.1 px at 200%, and the radius is 8 and 16 px there. Health
 is the length of a ring arc clockwise from 12 o'clock, in the death
 recap's four health steps, over a decorative 13% track: the steps' closest
 pair under deuteranopia is CIEDE2000 2.2 (light), so the length carries the
-value and the colour only repeats it. Shield is a thin outer arc in the
-recap's shield colour, capped at a full turn of the maximum health. The
-nose shows facing in text ink at 75% (7.1:1), the heading taken modulo 2π
-with the facing vector (-sin h, -cos h), y down; it is facing, not travel
+value and the colour only repeats it. Shield is an outer arc in the
+recap's shield colour, capped at a full turn of the maximum health, 3 px
+wide and a pixel clear of the health's ring (shield_ring). At 2 px and
+touching the ring, as it was until #556, it read as the ring's own edge; of
+2, 2.5 and 3 px drawn side by side at their true size in both themes, 3 px is
+the one seen as an arc of its own. The selection's ring runs a pixel clear of
+it (select_ring): where it was, 9 px past the body, it took a third of the
+arc at 100% text. The nose shows facing in text ink at 75%
+(7.1:1), the heading taken modulo 2π with the facing vector (-sin h, -cos h), y down; it is facing, not travel
 (the survey: players face their travel in under half their moving steps).
+It ends where the arc does, and on the arc, as it is for 45% of the players on
+their own who have a shield, it was a patch of 2.3:1 on the blue (dark 1.5:1);
+so there it has a clear rim (NOSE_RIM_PX), and stands out a fifth more for it
+(609 of them in four fights, the median of their strongest pixels' CIELAB
+difference: 46 against 39, dark 36 against 29).
+
+What is round the players on their own is painted first, for all of them, and
+their bodies after that, each with a clear pixel round it that ends at the
+player's own ring of health (paintEvent, draw_body). Painted one whole mark
+after another, the arc of one lay on the number of the next.
+How many of the players on their own had more than that share covered, over
+four fights, a moment each second: 12,273 seen from above, and in brackets
+10,744 in the isometric view (2026-12-29; 'one by one': whole marks, with the
+wider arc):
+
+```
+    ================================  ===========  ===========  ===========
+    covered                           before #556  one by one   rings first
+    ================================  ===========  ===========  ===========
+    over half of the number           112  (98)    151 (138)      6   (0)
+    over a quarter of the health      206 (199)    280 (235)    658 (664)
+    over a quarter of the shield      218 (149)    239 (165)    484 (375)
+    ================================  ===========  ===========  ===========
+```
+
+The number is what says who a player is, and a ring with a quarter of it
+hidden still has its colour and, most often, its end.
 
 Gaps in the log are marked, never faded. With text ink at 45% a number
 on the body reads 3.36:1 (light) and a 30% body 2.12:1, under the app's
 4.5:1 and 3:1 floors, so: a unit whose last state is over STALE_MS old is
 hollow with a dashed outline; over LOST_MS, hollow and dotted with its
 number in muted ink (6.05:1 and 5.22:1); dead, it is hollow in muted ink
-with a cross in the recap's damage red under its number, which stays in
-full ink. Dead is health 0 (the rule the engine counts deaths by since
-#221), and for a player also a death the fight counts, from its moment
-until their health next rises (still_dead): the log can write a dead
+with a cross in the recap's damage red, a player's behind their shape
+(DEAD_CROSS), and its number stays in full ink. A tank's shield and a
+healer's cross have a thin whole outline in both steps, in the ink and then
+in the muted ink: dashed or dotted, at this size, each fell apart into loose
+strokes. In a badge an icon is hollow the same way, and a dead player's is
+grey over the red cross. Dead is health 0 (the rule the engine counts deaths
+by since #221), and for a player also a death the fight counts, from its
+moment until their health next rises (still_dead): the log can write a dead
 player's health above 0. A regeneration tick written in the death's own
 millisecond after the DIED line kept one player at 631 health for the 17 s
 they lay dead, and a mechanic's DIED line carries the health before the
@@ -10040,7 +10253,7 @@ steps off an icon that is well into it where a short step does it, stays on
 the corner of one, lies on an icon before it lies on a mark, and does not go
 far for an icon: where clearing one is past its reach, it is drawn over it.
 Seen from above, where a piled player has no icon, a badge is placed as it
-always was.
+always was, but for the whole pixels it stands on in both views (_put).
 
 The reach is there for the leaps. The rule was first built without one, an
 icon weighed by its square pixels (12 to a pixel of way), and a badge then
@@ -10148,7 +10361,7 @@ of them, 5.2% and 5.6% (at 2 times 11 of Lokkestiiz's 550, 40 of Yolnahkriin's
 519 and 38 of Nahviintaas's 646). A dot at the edge of another badge, its line
 gone under that badge, read as that badge's own. So what reaches into a
 badge's box is painted once more on the box, cut to it, before the box's own
-marks and bars (positions_canvas._lines_across): the other badges' lines and
+players (positions_canvas._lines_across): the other badges' lines and
 dots, and a badge's own dot where its players' place is a pixel or two outside
 it. Now under 6 px of the tie is seen in 3 and 2 of the moved badges (0.17%
 and 0.12%: at 2 times 1, 2 and none), the dot is over half hidden in 5.4% and
@@ -10158,6 +10371,20 @@ mean, 80% before. What stays hidden lies under a mark or the bar of its
 health, which is the point. The second pass costs a mean 0.01 ms of a repaint:
 0.04 ms in the fifth of the moments that have such a box (23 and 24 of 108, at
 most 0.18 ms), and nothing in the others.
+
+All of that is of the badge as it was until issue #556, 32 px high with one
+row of players and 56 with two. With the role's icon over the number and the
+line of the damage shield (positions_canvas has them) it is 40 and 72 px high,
+and goes aside a little more. Over the same three fights, the old badge and
+the new one counted in one way, the icons at 2 and 4 times: a badge leapt over
+100 px 19.3 and 17.1 times a minute and does 22.4 and 21.3 times (seen from
+above 9.3 and 12.5); its way from its players' place was a mean 40.7 and 39.3
+px and is 45.4 and 44.7; badges covered 0.78% of the picture and cover 0.99%
+(0.53% and 0.66%), and of a player's icon a mean 2.63 and 3.27% and now 2.59
+and 3.49%. At 200% text, the icons at 4 times, 61.7 leaps a minute are 68.3.
+Cells 18 px wide in the place of 20 leapt 19.1 and 19.5 times a minute; that
+was not taken, for a shorter bar of health and icons nearer one another than
+in the picture the maintainer chose.
 
 The fit. Seen from above the view is fitted to a box: the middle 96% of the
 players' and bosses' places over the fight along each of the map's two axes,
@@ -10385,7 +10612,7 @@ with the ground, to half its width up the screen.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:3093](../src/gui/main_window.py#L3093)*
+*[src/gui/main_window.py:3161](../src/gui/main_window.py#L3161)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -12430,7 +12657,7 @@ canvas has pixels.
 
 ### logger_of
 
-*[src/gui/positions_window.py:1286](../src/gui/positions_window.py#L1286)*
+*[src/gui/positions_window.py:1272](../src/gui/positions_window.py#L1272)*
 
 Who logged the fight *entry*: the logging player's character name
 and the account's handle, None for a fight with no logging player.
@@ -12459,7 +12686,7 @@ Markers is greyed and says so (MARKERS_NO_LOGGER).
 
 ### PositionsWindow._ask_markers
 
-*[src/gui/positions_window.py:3001](../src/gui/positions_window.py#L3001)*
+*[src/gui/positions_window.py:2987](../src/gui/positions_window.py#L2987)*
 
 Ask for the markers of the fight shown: the ticked addons', or
 *every* addon's, for the menu. The addons of an asking not answered
@@ -12552,7 +12779,7 @@ under OneDrive.
 
 ### PositionsWindow._ready_markers
 
-*[src/gui/positions_window.py:2968](../src/gui/positions_window.py#L2968)*
+*[src/gui/positions_window.py:2954](../src/gui/positions_window.py#L2954)*
 
 Every map of the fight worked out now: when the markers come and
 when the fight's lines do, so that no frame of a fight played
@@ -12576,7 +12803,7 @@ its shape until a later reading has it (positions_markers.picture).
 
 ### MainWindow._build_marker_reads
 
-*[src/gui/main_window.py:1103](../src/gui/main_window.py#L1103)*
+*[src/gui/main_window.py:1108](../src/gui/main_window.py#L1108)*
 
 The runner and the bridge the raid addons' markers are read by.
 
@@ -12597,7 +12824,7 @@ freed off the UI thread.
 
 ### markers_menu_words
 
-*[src/gui/positions_window.py:1397](../src/gui/positions_window.py#L1397)*
+*[src/gui/positions_window.py:1383](../src/gui/positions_window.py#L1383)*
 
 What Show's Markers says of itself, as its entry's hover and as the
 menu's description: MARKERS_MENU_TIP alone while no greyed item has a
@@ -12751,13 +12978,15 @@ activity link closes them, and the choice is kept for the session.
 
 Each group's heading counts the files and their bytes on disk rather than
 naming the folder: "how much" is what a worried reader wants, and the full
-path is on each file's hover. A link to a file carries its place in
-activity_paths, never the path: a path put in an href comes back through
-QUrl with its percent-encoding undone here and there, and the window holds
-the list the page was drawn from anyway. Clicking one runs Open log for
-review on it, the toolbar action's own path, so a zipped split or an
-archive streams from its zip and a large log is outlined and the reader
-asked first.
+path is on each file's hover. Under Hide names (*hide_paths*) the hover has
+the file's name alone, and where the log is looked for is said without the
+folders that name the Windows user (gui.name_mask, issue #567). A link to
+a file carries its place in activity_paths, never the path: a path put in
+an href comes back through QUrl with its percent-encoding undone here and
+there, and the window holds the list the page was drawn from anyway.
+Clicking one runs Open log for review on it, the toolbar action's own path,
+so a zipped split or an archive streams from its zip and a large log is
+outlined and the reader asked first.
 
 With no log and the app's own archive to explain it, the first line says
 so in the words of the setting that did it (*Delete Encounter.log after a
@@ -12951,9 +13180,8 @@ offer, and an unchanged reply brings none back.
 
 The ⓘ popup beside the Update button: the release on offer, its date, its
 notes as GitHub publishes them, links to the release page and the
-changelog, and the way to skip the version. A Qt.Popup frame like
-BuildIssuesPopup: it closes on a click elsewhere or Esc and deletes itself,
-and nothing keeps a reference to it.
+changelog, and the way to skip the version, in the app's pop-up frame
+(gui.popup).
 
 The notes are GitHub's generated release notes (one line per pull request
 with its link, and a compare link), rendered from markdown; the
@@ -13408,7 +13636,7 @@ fight view steps through to make a taunt mark pulse (issue #12).
 
 ### FightView._pulse_step
 
-*[src/gui/fight_view.py:1000](../src/gui/fight_view.py#L1000)*
+*[src/gui/fight_view.py:1052](../src/gui/fight_view.py#L1052)*
 
 Design: Taunt marks pulse. A QTextBrowser page cannot animate, but
 the document asks for an image's resource each time it paints, and
@@ -13500,6 +13728,16 @@ The page asks for the image by URL, ``mask:<word>?color=rrggbb&pt=<n>&b=<0|1>``
 for the run by its parameters, as the link glyphs are (see gui.glyphs).
 The word is lower-case letters and underscores for spaces, so the URL
 needs no escaping and a malformed one is refused.
+
+A folder names somebody too: the log is in the Windows user's own
+(``C:\Users\<name>\Documents\...``), and so are the splits and the archives
+beside it. With the switch on the window shows a file by its name alone
+(issue #194), in an error's words as well, since an OSError's end with the
+file's whole path (file_names_only, issue #567). One place needs more than
+the name: the page before the first fight tells a new player where the log
+is looked for, and gets the path from the game's own folder on
+(from_game_folder). Settings' folder fields, the system's file dialogs and
+the split log's *copy path* keep the whole path, which is what they are for.
 
 ## Text from outside the app: never read as markup
 
@@ -13629,7 +13867,14 @@ are images the page asks for by URL, served by loadResource like the icons,
 and so are the pixelated stand-ins the Hide names switch puts in place of
 other players' names (``mask:`` URLs, see gui.name_mask) and the bars
 against the cap (``capbar:`` URLs, see gui.cap_bar), which the window gives
-the view before the page (set_cap_bars).
+the view before the page (set_cap_bars). The role icons are such images too
+(``role:`` URLs, see gui.role_icons).
+
+An image is no text, and other programs cannot load its address. So a
+selection taken off the page (the context menu's Copy, Ctrl+Insert, a drag)
+has the letter of each role icon and the word of each class icon in its place
+(createMimeDataFromSelection): what the icon took the place of on the page
+(issues #556 and #509).
 
 Design: a screen reader reads a QTextBrowser's text, where every image is
 U+FFFC; Qt keeps an image's alt attribute but never reads it out. So the
@@ -13652,7 +13897,7 @@ a strip left behind.
 
 ### FightView._show_hover_cue
 
-*[src/gui/fight_view.py:842](../src/gui/fight_view.py#L842)*
+*[src/gui/fight_view.py:893](../src/gui/fight_view.py#L893)*
 
 Design: the hover cue. Underline the hovered player name or dps
 figure in the link color; any other target, or none, clears the cue.
@@ -13761,6 +14006,88 @@ it, so straight after it every view still reports the old font, and a page
 rendered then from its view's font comes out at the old size (the
 Settings path did just that: Save, redraw, old size). apply() delivers the
 posted font changes before it returns.
+
+## Pop-ups
+
+### src/gui/popup.py
+
+*[src/gui/popup.py:1](../src/gui/popup.py#L1)*
+
+The frame of the app's pop-ups: a row's of the buff timeline
+(timeline_strip.SummaryPopup), a player's and the group's possible build
+issues (build_issues_popup) and a release's notes (update_popup). A pop-up
+lays its parts out in ``page``.
+
+It is a Qt.Popup: it closes on a click elsewhere or Esc, and deletes itself
+then. Nothing keeps a reference to one, Qt owning it through its parent, so
+Python never frees it off the UI thread; main_window looks an open one up
+among its children.
+
+Until issue #569 each was sized once, as it opened, and had an Esc of its
+own. Both went wrong with what the reader does while one is up.
+
+Ctrl+= works then, and the words grew in a box that did not. Qt pushes a
+window up to its layout's least size and no further, and wrapped text gives a
+least height far below what it needs: at 110% the Armour row's had 150 of the
+176 px it needed, and the first line to go was its last, the link to the
+moment's events. So the frame is fitted again at a new text size, each time
+from the point it was opened at, so that it goes back there as the text gets
+smaller. It is sized by hand because QWidget.adjustSize makes no window
+higher than two thirds of the screen: a player's two findings, opened at 200%
+on a screen 800 px high, lost their last line.
+
+The page is in a scroll area for the pop-up that is higher than the screen.
+A row's in a fight with 12 players, three of them casting, is 626 px high at
+100% and 1,154 at 200%, and a full HD screen scaled to 150% has 672 above the
+taskbar. The page gets its size here and not from the scroll area
+(widgetResizable), which would have it as wide as itself, a scroll bar wider
+than the text asks for. Where the text then takes a line less, the area sees
+no need for a bar: 7 of 321 pop-ups higher than a screen of 680 px were cut
+off, with no way to their last lines.
+
+Esc went to the search field when the cursor was there, where a click on the
+timeline leaves it. The field clears itself by a shortcut (fight_tabs), and Qt
+looks for a shortcut before it hands the key to a pop-up: the first Esc threw
+the search away, and the pop-up stayed however often it was pressed. Before
+that Qt asks the widget the key is for whether it wants it for itself
+(ShortcutOverride). Saying yes is how its menus get theirs, and holds against
+a shortcut added later as well.
+
+### PopupText
+
+*[src/gui/popup.py:56](../src/gui/popup.py#L56)*
+
+A pop-up's text, where Tab goes from link to link. Qt tells nobody
+which one it came to: link_reached does, with the text of the link, ''
+when Tab left them. And a scroll area shows the widget that has the
+focus, which is all of the text: in a pop-up higher than the screen the
+first Tab went to the middle of it, and the links after that went by out
+of sight. So the text says where the focus is within it.
+
+### MainWindow._close_fight_popups
+
+*[src/gui/main_window.py:2409](../src/gui/main_window.py#L2409)*
+
+Close the pop-up of a timeline row or of build issues that was
+opened on the fight before, now that *entry* is on the page, or none
+(issue #569). A click elsewhere closes one, but the page changes with
+no click: the next fight ends while the list follows the log, a
+review has loaded, a Settings replay empties the list. The pop-up
+stayed with the last fight's figures, and its link, which gives a
+moment and no fight, opened the new one's events there.
+
+The same fight can be written again as well, when the game had cut it
+in two and it goes on, or the group fights on after its end
+(waiting_hits, 186 of 9,309 fights). That moves the figures of the
+Armour and Crit damage rows and not the fight's length, so what a
+pop-up says is compared with what it would say now. It stays if that
+is the same, as after a late death, or at another text size. When
+Windows goes from light to dark, or back, all of them close: the text
+has the colours of before, and its links could hardly be read.
+
+Closed and not made again: the new fight may have no such row, no
+such player and no such finding. A reader in the middle of one can
+pick the earlier fight and open it again.
 
 ## The trial score banner
 
