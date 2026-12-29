@@ -10,7 +10,17 @@ one another, and the log gives no height. How each was settled:
 - by the only surface under the fight's places, for most of the others;
 - where two would do, by the group's way in before the first pull and out
   after the last: Nahviintaas is fought on the upper of two round floors that
-  lie 25 m apart, and the fight's places alone fit both.
+  lie 25 m apart, and the fight's places alone fit both. The Mantikora's floor
+  has the gate and the passage the group used, and the one 170 m over it has
+  neither. The places outside Rakkhat's pulls all fit the walled court and not
+  the roof 23 m up;
+- by what stands on the floor, which players go round: the Serpent's places
+  keep clear of it on this floor and 8.5% are in it on the next, and the
+  Archcustodian's keep to its corridors;
+- the other surface is a ceiling, seen from its lower side: the Warrior, Ozara
+  and one of Kazpian's.
+
+With these heights 97 to 100% of the places lie on the floor of every room.
 """
 
 from typing import NamedTuple
