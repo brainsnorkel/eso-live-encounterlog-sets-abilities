@@ -294,7 +294,8 @@ def _bundled_times() -> dict[str, float]:
 def running_ms(ability_id: str) -> int:
     """How long a copy under *ability_id* runs after its last application
     when nothing ends it (scripts/generate_effect_times.py), 0 when not
-    known: such a copy ends with its line."""
+    known, or when it stands for as long as something is worn: such a copy
+    ends with its line."""
     return round(1000 * _bundled_times().get(ability_id, 0.0))
 
 

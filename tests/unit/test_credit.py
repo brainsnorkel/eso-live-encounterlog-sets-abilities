@@ -363,6 +363,15 @@ class TestWhoseCopyAndFromWhat(unittest.TestCase):
                 ("Major Courage", 1000, 4000, HEALER, "Spell Power Cure", BY_SHARED_ID),
                 ("Major Courage", 30000, 60000, HEALER, "Vestment of Olorime", BY_SHARED_ID)])
 
+    def test_an_id_without_a_time_of_its_own_names_until_its_line(self):
+        self.assertEqual(credit_table.running_ms("267420"), 0)
+        self.line(1000, "GAINED", "62195", HEALER, DD)  # what the healer had it from longest
+        self.line(35000, "FADED", "62195", HEALER, DD)
+        self.line(40000, "GAINED", "267420", HEALER, DD)
+        self.line(45000, "GAINED", "61745", HEALER, DD)
+        with patch.dict(credit_table.SOURCES, {"267420": Source("A set", SET)}):
+            self.assertEqual(self.stands(), [("Major Berserk", 45000, 60000, HEALER, "A set", BY_SHARED_ID)])
+
     def test_an_id_means_what_it_did_in_the_logs_version(self):
         self.line(1000, "GAINED", "62320", DD, DD)
         self.assertEqual([c[0] for c in self.stands(version="eso.live.12.0")], ["Minor Savagery or Prophecy"])

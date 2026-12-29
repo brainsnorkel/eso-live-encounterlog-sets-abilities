@@ -29,6 +29,12 @@ ten near the 90th percentile, which is then no time the game gives: Glacial
 Colossus (42% at 17 s), Pestilent Colossus (66% at 12) and Tundra's Maw (71%
 at 2) lose the FADED line of some copies.
 
+No time is written where it comes out over LONGEST_S. The longest the game
+gives any of these is a minute; what reads as two to twenty stands while a
+skill is on a bar, a set is worn or its wearer is near (Inspired
+Scholarship's Major Brutality, Pearlescent Ward, the Trial dummy's own),
+so a copy that ended has nothing left to run.
+
 It also lists the ids that carry the name of an effect of the table and
 that the table does not know, with how many of their lines were on a
 player or a hostile. After a patch those are the first to look at: a new
@@ -62,6 +68,7 @@ SAME_MOMENT_MS = 50
 DEATH_MS = (100, 1500)  # an end this long before a death, or after it, is the death's
 MIN_COPIES = 5
 COMMONEST_SHARE, LATE_SHARE = 0.4, 0.1
+LONGEST_S = 65
 FEW_LINES = 100  # ids the table lacks with fewer lines than this are only counted
 METHOD = ("90th percentile of the time from a copy's last application to its own end, or the commonest second "
           "where four in ten end there and few near that (scripts/generate_effect_times.py)")
@@ -109,7 +116,8 @@ def own_ends(lines: list[tuple], deaths: Iterable[int], out: dict[str, list[int]
 
 
 def running_time(runs: list[int]) -> float | None:
-    """The seconds a copy runs, from the *runs* own_ends found, None for too few."""
+    """The seconds a copy runs, from the *runs* own_ends found; None for too
+    few of them, and for a buff with no time of its own (LONGEST_S)."""
     if len(runs) < MIN_COPIES:
         return None
     runs = sorted(runs)
@@ -120,7 +128,7 @@ def running_time(runs: list[int]) -> float | None:
     if copies >= COMMONEST_SHARE * len(runs) and near < LATE_SHARE * len(runs):
         there = [run for run in runs if round(run / 1000) == second]
         late = there[len(there) // 2]
-    return round(late / 1000, 1)
+    return round(late / 1000, 1) if late <= 1000 * LONGEST_S else None
 
 
 def read_log(lines: Iterable[str]) -> tuple[dict[str, list[int]], Counter]:

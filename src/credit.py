@@ -1,5 +1,91 @@
 """
-Credited DPS: what each buff and debuff added to the others' hits.
+Credited DPS: what each tank's and healer's sets and skills added to the
+others' hits on the bosses (issues #572 and #576). Engine side, no Qt.
+
+Design. A tank with Major Breach, Crusher and Lucent Echoes up makes every
+hit of the group larger, and their own DPS shows none of it. After a boss
+fight this module splits the group's damage on the bosses into what each
+player's hits would have been without the others' buffs (*own*) and what
+each buff and debuff added to the hits of others (*credit*, given to who
+brought it). A player's credited DPS is their own hits plus their credit.
+Over the whole group the two add up to the damage dealt: nothing counts
+twice and nothing is left over. For now only the players the app shows as
+tanks and healers get a record (CREDITED_ROLES), but the sum works out
+everybody's.
+
+Two figures stand beside each other for each source, since they answer two
+questions. Credit is the source's part of what all the buffs added
+together. *Loss* is how much less the others would have dealt without this
+one thing, all else as it was. Losses do not add up. Of two players with
+Major Breach on the boss neither is a loss, since the other's is still
+there, and a debuff that comes on top of armour already gone has some
+credit and little loss.
+
+The formula is the one in docs/reference/damage-and-mitigation.md: what is
+left of the target's armour, the critical damage up to the player's cap,
+the damage taken, and a factor for each buff to the damage done or to weapon
+and spell damage. A hit's gain is shared by four rules:
+
+1. What a player brings to their own hits is theirs, whoever else has it up.
+2. The rest is split by the size of each effect: between the parts of the
+   formula by the logarithm of their factors, so that two effects of the same
+   factor get the same whatever the order they are thought of in, and inside
+   armour, critical damage and damage taken by points.
+3. Where armour or critical damage runs out, or damage taken adds up, the
+   player's own points go first, then the tanks' and healers', then the
+   damage dealers'. Where a tank or healer and a damage dealer have the same
+   debuff up it is the tank's or healer's, since bringing it is their part
+   of the group's work.
+4. The game keeps one copy of many debuffs, the newest. So a damage dealer
+   whose skill puts Major Breach on the boss again and again takes the place
+   of the tank's. A tank's or healer's copy that somebody else's replaced
+   keeps its credit for as long as it would have run (credit_table.
+   running_ms from its last application), on the hits where some copy of the
+   effect does stand. Two tanks or healers with one effect share it evenly.
+
+Whose a copy is and what it came from (standing): a pet's copy is its
+owner's. A companion's is nobody's, because its damage has a row of its own,
+and neither is one of a caster the log does not name; such copies still
+fill up armour and the rest. The source is told by the copy's id where one
+set or skill alone writes it, then by the cast that applied it, then by an
+id beside it that only names, then by what its caster had the effect from
+most in the fight. Only a copy with none of these goes by the effect's
+name. What a set gives its wearer at all times (pen_crit's *gives*) is the
+wearer's own, and a Trial dummy's own debuffs are nobody's.
+
+What is taken as it comes on average, because the log or the finished fight
+does not have it hit by hit:
+
+- time goes by the log's seconds, as the damage on each target does. A copy
+  counts in the seconds whose middle it covers;
+- a player's share of critical damage over the fight stands for each second;
+- the factors are the study's (credit_table), one for all players, and Touch
+  of Z'en is worth 4.5 points;
+- a player's own penetration and critical damage are the Pen and crit tab's
+  for the front bar with the default stars. What a reader picks in Settings
+  does not change the credit;
+- Crusher is the Infused one with Torug's Pact, 2,108, whatever the caster's
+  weapon says.
+
+Measured against a study that did the same hit by hit, with factors that
+follow each player's own buffs: 143 veteran boss fights of 22 split logs,
+versions 11.2 to 12.1. In the 113 trial fights the credit of a tank or
+healer who added over 1% (431 of them in all) is off by 4.8% of itself in the
+middle case and by 15.5% in one of ten; in the 87 where both also saw the
+same roles by 4.5% and 12.8%. In 23 fights of two to four players with the
+same roles it is 3.2% and 11.2%. Without rule 4's running times a trial
+version of this sum was off by 6.8% and 24.7%, because the tracker shows a
+replaced copy as ended. The study is no truth either: it missed that an
+Arcanist with Inspired Scholarship on a bar has Major Brutality and
+Sorcery at all times (id 183049), and gave a tank's Igneous Weapons credit
+for those hits.
+
+Speed. A fight has thousands of copies and far fewer different moments. So
+each effect's copies on a unit are swept once, in order of time, into a
+number for how the effect stood (_form); a second is the set of those
+numbers, the same sets come back again and again, and each is worked out
+once (_State). A hit then only adds its damage and six prices to two
+states, and the prices are paid out to the sources at the end.
 """
 
 from __future__ import annotations
@@ -424,7 +510,8 @@ def _name_copies(effect: int, copies: list[tuple], naming: list[tuple], known: d
     named = _Beside((copy.start, ability_id, source, FOREVER if copy.end is None else copy.end, caster)
                     for copy, ability_id, caster, source, _icon in copies if source is not None)
     names = _Beside((copy.start, ability_id, source,
-                     min(FOREVER if copy.end is None else copy.end, copy.applied + running_ms(ability_id)), caster)
+                     min(FOREVER if copy.end is None else copy.end,
+                         copy.applied + (running_ms(ability_id) or FOREVER)), caster)
                     for copy, ability_id, caster, source, _icon in naming if source is not None)
     out = []
     for copy, ability_id, caster, source, icon in copies:

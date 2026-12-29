@@ -189,6 +189,12 @@ class TestMeasuringTheTimes(unittest.TestCase):
         # Copies whose end the log lost stretch it to no time at all (Glacial Colossus)
         self.assertEqual(self.times.running_time([17000] * 12 + [30000 + 5000 * n for n in range(8)]), 17.0)
 
+    def test_a_buff_that_stands_while_something_is_worn_has_no_time(self):
+        """Inspired Scholarship's Major Brutality stands as long as the skill
+        is on a bar: a replaced copy of it must not run on for minutes."""
+        self.assertIsNone(self.times.running_time([60000 * n for n in range(1, 21)]))
+        self.assertLessEqual(max(credit_table._bundled_times().values()), 65)
+
 
 class TestRunningTimes(unittest.TestCase):
 
