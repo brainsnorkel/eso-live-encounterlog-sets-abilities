@@ -101,6 +101,7 @@ import re
 import shlex
 import subprocess
 import sys
+import urllib.parse
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -123,7 +124,7 @@ _USES_RE = re.compile(r"""^\s*(?:-\s*)?uses:\s*["']?([^\s#"']+)""")
 _PIP_RE = re.compile(r"\b(?:pip3?|uv\s+pip)\s+install\b")
 _SPEC_RE = re.compile(r"[<>=!~]")
 _NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*(?:\[[^\]]*\])?")
-_SCRIPT_RE = re.compile(r"scripts/[\w./-]+\.py")
+_SCRIPT_RE = re.compile(r"scripts[\\/][\w.\\/-]+\.(?:py|ps1)\b")
 # pip options whose value is the next word, so that the value is not read
 # as a package
 _VALUE_OPTIONS = frozenset((
@@ -289,8 +290,9 @@ def unversioned_installs(text: str) -> list:
 
 def workflow_scripts(text: str) -> list:
     """The repository's own scripts a workflow names, so that a change to
-    one counts as a change to the build."""
-    return sorted(set(_SCRIPT_RE.findall(text)))
+    one counts as a change to the build. Python's and PowerShell's, written
+    with either slash, since the Windows jobs use both."""
+    return sorted({name.replace("\\", "/") for name in _SCRIPT_RE.findall(text)})
 
 
 def requirements(text: str) -> list:
@@ -716,6 +718,12 @@ def report_settings(out) -> None:
         kinds = [r.get("type") for r in env.get("protection_rules") or []]
         out(f"  {env.get('name')}: rules {kinds or 'none'}; "
             f"branch policy {json.dumps(env.get('deployment_branch_policy'), sort_keys=True)}")
+        path = f"{base}/environments/{urllib.parse.quote(str(env.get('name')), safe='')}"
+        if (env.get("deployment_branch_policy") or {}).get("custom_branch_policies"):
+            refs = (gh_json(f"{path}/deployment-branch-policies?per_page=100") or {}).get("branch_policies")
+            out("    open to: " + (", ".join(f"{ref.get('type')} {ref.get('name')}" for ref in refs) or "nothing"
+                                   if isinstance(refs, list) else NOT_READ))
+        out(f"    secrets {_count(f'{path}/secrets')}, variables {_count(f'{path}/variables')}")
     out("Counts: " + ", ".join(f"{label} {_count(f'{base}/{path}')}" for label, path in (
         ("collaborators", "collaborators"), ("deploy keys", "keys"), ("webhooks", "hooks"),
         ("actions secrets", "actions/secrets"), ("actions variables", "actions/variables"))))

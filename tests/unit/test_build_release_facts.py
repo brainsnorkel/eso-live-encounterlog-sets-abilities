@@ -203,6 +203,11 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(facts.workflow_scripts(text),
                          ['scripts/build_site.py', 'scripts/release_guard.py'])
 
+    def test_a_script_of_powershell_and_one_named_with_backslashes(self):
+        text = _job_line('.\\scripts\\check_signatures.ps1 a.exe; python scripts\\sub\\one.py')
+        self.assertEqual(facts.workflow_scripts(text),
+                         ['scripts/check_signatures.ps1', 'scripts/sub/one.py'])
+
     def test_requirements_lines(self):
         text = '# a comment\nPillow>=13.0.0\n\nSend2Trash>=2.1.0; sys_platform != "win32"  # note\n'
         self.assertEqual(facts.requirements(text), [
@@ -276,6 +281,7 @@ class RepositoryWorkflowTests(unittest.TestCase):
         paths = facts.build_paths()
         for expected in ('scripts/release_guard.py', 'scripts/build_site.py',
                          'scripts/changelog_check.py', 'scripts/build_release_facts.py',
+                         'scripts/check_signatures.ps1',
                          '.github', 'AGENTS.md', 'requirements.txt'):
             self.assertIn(expected, paths)
 
@@ -494,6 +500,26 @@ class NotReadTests(unittest.TestCase):
         self.assertIn('Rulesets: none', lines)
         self.assertIn('Environments: none', lines)
         self.assertIn('  secret_scanning: enabled', lines)
+
+    def test_what_an_environment_is_open_to_and_what_it_holds(self):
+        """The secrets of an environment are not among the repository's."""
+        environment = f'repos/{facts.REPO}/environments/release-signing'
+        replies = {f'repos/{facts.REPO}': {'visibility': 'public'},
+                   f'repos/{facts.REPO}/environments': {'environments': [
+                       {'name': 'release-signing', 'protection_rules': [{'type': 'branch_policy'}],
+                        'deployment_branch_policy': {'custom_branch_policies': True}},
+                       {'name': 'open to all', 'deployment_branch_policy': None}]},
+                   f'{environment}/deployment-branch-policies?per_page=100': {'branch_policies': [
+                       {'type': 'tag', 'name': 'v*'}, {'type': 'branch', 'name': 'main'}]},
+                   f'{environment}/secrets?per_page=1': {'total_count': 2, 'secrets': [{}]}}
+        with _stubbed(gh=_nothing, gh_json=replies.get):
+            lines = _printed(facts.report_settings)
+        at = lines.index('    open to: tag v*, branch main')
+        self.assertEqual(lines[at + 1], '    secrets 2, variables not read')
+        self.assertEqual(lines[at + 3], '    secrets not read, variables not read')
+        del replies[f'{environment}/deployment-branch-policies?per_page=100']
+        with _stubbed(gh=_nothing, gh_json=replies.get):
+            self.assertIn('    open to: not read', _printed(facts.report_settings))
 
     def test_a_ruleset_whose_rules_could_not_be_read(self):
         replies = {f'repos/{facts.REPO}': {'visibility': 'public'},

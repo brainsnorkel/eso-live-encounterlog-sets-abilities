@@ -89,16 +89,28 @@ class TestOnlyTheSigningJobCanSign(unittest.TestCase):
             self.assertEqual("secrets.AZURE_" in job, signs, name)
 
     def test_the_signing_job_installs_and_runs_nothing_from_outside(self):
+        """Of Python it runs the tag's guard alone, which needs no package."""
         job = _job("sign-windows")
-        for word in ("pip", "python", "PyInstaller", "SELF_CHECK", "check_installer"):
+        for word in ("pip", "PyInstaller", "SELF_CHECK", "check_installer"):
             self.assertNotIn(word, job)
+        self.assertEqual(re.findall(r"python \S+", job), ["python scripts/release_guard.py"])
         self.assertEqual(job.count("cache-dependencies: false"), 2)
 
-    def test_the_actions_that_sign_are_pinned_to_a_commit(self):
-        signing = [use for use in facts.workflow_uses(_workflow()) if use[1].startswith("azure/")]
-        self.assertEqual({use[0] for use in signing}, {"sign-windows"})
-        self.assertEqual(len(signing), 3)
-        self.assertTrue(all(use[3] for use in signing), signing)
+    def test_every_action_of_the_signing_job_is_pinned_to_a_commit(self):
+        """The right to sign is the job's, so any step of it could use it."""
+        uses = facts.workflow_uses(_workflow())
+        signing = [use for use in uses if use[0] == "sign-windows"]
+        self.assertEqual([use for use in signing if not use[3]], [])
+        self.assertEqual([use[1] for use in signing if use[1].startswith("azure/")],
+                         ["azure/login", "azure/artifact-signing-action", "azure/artifact-signing-action"])
+        self.assertEqual({use[0] for use in uses if use[1].startswith("azure/")}, {"sign-windows"})
+
+    def test_a_tag_is_checked_before_the_job_can_sign(self):
+        job = _job("sign-windows")
+        guard = job.index("run: python scripts/release_guard.py $env:GITHUB_REF_NAME $env:GITHUB_SHA")
+        self.assertLess(guard, job.index("uses: azure/login@"))
+        self.assertIn("if: startsWith(github.ref, 'refs/tags/')\n", job[:guard])
+        self.assertIn("fetch-depth: 0\n", job[:guard])
 
     def test_a_pull_request_signs_nothing(self):
         condition = re.search(r"if: \$\{\{ (.*) \}\}", _job("sign-windows")).group(1)

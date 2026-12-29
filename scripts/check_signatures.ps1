@@ -39,4 +39,6 @@ foreach ($file in $Path) {
         $faults += "${file}: the signature has no time stamp"
     }
 }
-if ($faults) { throw ($faults -join "`n") }
+# On lines of their own: PowerShell wraps and colours the text of an error
+$faults
+if ($faults) { throw "$($faults.Count) fault(s) in the signatures, listed above" }
