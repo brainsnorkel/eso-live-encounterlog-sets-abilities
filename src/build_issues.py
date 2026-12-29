@@ -113,7 +113,10 @@ rule, player-fights / distinct characters in that survey:
   issue, off-hand Nirnhoned, the glyphs and Elemental Drain were judged on
   both bars, and the other two rules on the front one, whichever was in
   use: 359 of the fights had a finding on the bar not in use, and 320 of
-  them no other finding.
+  them no other finding. The two rules on a tank's taunt and tools (below)
+  read that one bar as well, and name it, as the role does (issue #584;
+  build_in_use, tank_sign and esolog_tail.infer_player_role, which has the
+  measures).
 - **A proc set that never fires** (Roar of Alkosh 12 / 3 and Roaring
   Opportunist 19 / 8 at the 60 s floor). Judged per logging session, not
   per fight: in fights of 90 s or more Alkosh fired for 112 of 117
@@ -841,22 +844,30 @@ ARENA_OUTCOME = " As slotted, the set's two-piece bonus does nothing."
 ARENA_ELSEWHERE_COPY = (
     "; {slotted} is on the {other} bar, whose own copy of the set gives it the bonus there")
 ARENA_OUTCOME_COPY = " The {bar} bar's copy adds nothing."
-TANK_TITLE = "Tank with no taunt or pull on either bar"
+TANK_TITLE = "Tank with no taunt or pull on {where}"
 # What the two tank rules looked for on the bars, as both findings say it
-_NO_TAUNT_OR_PULL = (
-    "neither bar holds a taunt (Puncture, Inner Fire or Runic Jolt and their morphs, "
-    "Destructive Clench on an ice staff, a scribed skill with the Taunt focus) or a pull "
-    "(Chains of Flame and its morphs, Silver Leash, Frozen Gate and its morphs, a scribed "
-    "skill with the Pull focus)")
+_TAUNT = (
+    "taunt (Puncture, Inner Fire or Runic Jolt and their morphs, Destructive Clench on an "
+    "ice staff, a scribed skill with the Taunt focus)")
+_PULL = (
+    "pull (Chains of Flame and its morphs, Silver Leash, Frozen Gate and its morphs, a "
+    "scribed skill with the Pull focus)")
+_NO_TAUNT_OR_PULL = f"neither bar holds a {_TAUNT} or a {_PULL}"
+_NO_TOOLS = (
+    f"{_NO_TAUNT_OR_PULL}, neither holds a one-hand weapon and shield or an ice staff")
+# The same of the one bar a wearer of Oakensoul Ring has (issue #584)
+_ONE_BAR = "the {bar} bar, the one Oakensoul Ring keeps them on, holds "
+_NO_TAUNT_OR_PULL_ON_ONE = f"{_ONE_BAR}no {_TAUNT} and no {_PULL}"
+_NO_TOOLS_ON_ONE = (
+    f"{_ONE_BAR}no {_TAUNT}, no {_PULL}, no one-hand weapon and shield and no ice staff")
 TANK_DETAIL = (
     "This player reads as a tank: health is the largest pool, they hold {gear}, and they "
-    "dealt {share} of an equal share of the group's damage. Yet " + _NO_TAUNT_OR_PULL + ", "
-    "and no taunt of theirs was logged this session, so nothing holds the boss on them.")
+    "dealt {share} of an equal share of the group's damage. Yet {missing}, and no taunt of "
+    "theirs was logged this session, so nothing holds the boss on them.")
 TANK_DOUBT_TITLE = "Is this a tank? No taunt, pull, shield or ice staff"
 TANK_DOUBT_DETAIL = (
     "This player reads as a tank: health is their largest pool{armor}. "
-    "Yet " + _NO_TAUNT_OR_PULL + ", neither holds a one-hand weapon and shield or an ice "
-    "staff, and no taunt of theirs was logged this session.{reads}")
+    "Yet {missing}, and no taunt of theirs was logged this session.{reads}")
 # The armor that made a tank of them (tank_sign's TANK_ARMOR), named in the
 # question; nothing for a tank read from the slotted skills. The sentence
 # says what the player reads as and not why, since health alone no longer
@@ -1115,6 +1126,29 @@ def wears_oakensoul(gear: Dict[str, List[str]]) -> bool:
     return any(len(item) > 6 and str(item[6]) == OAKENSOUL_SET_ID for item in gear.values())
 
 
+def bars_in_use(gear: dict[str, list[str]], oakensoul_bar: str | None = None) -> tuple:
+    """The rows of BARS the player can use: both, or under Oakensoul Ring,
+    which forbids swapping weapons, the one *oakensoul_bar* names ("front"
+    or "back"; None, nothing has told it, is the front one)."""
+    if not wears_oakensoul(gear):
+        return BARS
+    return tuple(bar for bar in BARS if bar[0] == (oakensoul_bar or "front"))
+
+
+def build_in_use(gear: dict[str, list[str]] | None, front_slots: list[dict] | None,
+                 back_slots: list[dict] | None, oakensoul_bar: str | None = None,
+                 ) -> tuple[dict[str, list[str]], list[dict], list[dict]]:
+    """The gear and the two bars less what Oakensoul Ring keeps its wearer
+    from (bars_in_use): the other bar's weapons are out of the gear and its
+    skills are []. Without the ring, all of it."""
+    gear = gear or {}
+    used = {bar for bar, _main_slot, _off_slot in bars_in_use(gear, oakensoul_bar)}
+    unused = {slot for bar, *slots in BARS if bar not in used for slot in slots}
+    return ({slot: item for slot, item in gear.items() if slot not in unused},
+            list(front_slots or []) if "front" in used else [],
+            list(back_slots or []) if "back" in used else [])
+
+
 def slayer_sets(gear: Dict[str, List[str]]) -> Set[str]:
     """The SLAYER_SETS ids this build has at three or more active pieces on
     either bar: each is a Minor Slayer source, on that bar at least. A set's
@@ -1191,7 +1225,8 @@ def tank_gear(gear: Dict[str, List[str]], weights: Optional[Dict[str, str]] = No
 def tank_sign(gear: dict[str, list[str]] | None, front_slots: list[dict] | None,
               back_slots: list[dict] | None, taunted: bool = False,
               weights: dict[str, str] | None = None,
-              types: dict[str, str] | None = None) -> str | None:
+              types: dict[str, str] | None = None,
+              oakensoul_bar: str | None = None) -> str | None:
     """What a build shows of a tank, for the role (esolog_tail.
     infer_player_role, issue #315): TANK_TOOLS when the player has something
     that holds a boss, which is a taunt of theirs logged this session
@@ -1228,12 +1263,17 @@ def tank_sign(gear: dict[str, list[str]] | None, front_slots: list[dict] | None,
     heavy pieces of such a set with none of the tools, who reads as a
     damage dealer until the table knows the set. The weapon's gate stays:
     an ice staff is a tool by itself, and no line in the logs held a main
-    hand the table lacks."""
-    gear = gear or {}
-    if (taunted or taunts_and_pulls(gear, front_slots, back_slots, types)
-            or tank_weapon(gear, types)):
+    hand the table lacks.
+
+    Under Oakensoul Ring the skills and weapons are those of the bar in use
+    (*oakensoul_bar*, as in structural_findings; issue #584), the unknown
+    weapon's gate too. The gates of no gear and no bars are asked of the
+    whole build, since they ask whether the log holds it: an empty bar in
+    use beside a filled one is a bar without a tool."""
+    held, front, back = build_in_use(gear, front_slots, back_slots, oakensoul_bar)
+    if taunted or taunts_and_pulls(held, front, back, types) or tank_weapon(held, types):
         return TANK_TOOLS
-    if not gear or not (front_slots or back_slots) or _unread_weapon(gear, types):
+    if not gear or not (front_slots or back_slots) or _unread_weapon(held, types):
         return None
     if heavy_pieces(gear, weights) >= TANK_HEAVY_PIECES:
         return TANK_ARMOR
@@ -1506,7 +1546,9 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
     of two or more and for the health pool. *oakensoul_bar* is the bar in
     use, "front" or "back", of a player who wears Oakensoul Ring (see the
     module notes; without the ring it is not read), None when nothing has
-    told it: the front bar then. *set_name_of* names a set id (the bundled
+    told it: the front bar then. The two rules on a tank read their skills
+    and weapons from that bar alone, and say nothing when the log does not
+    hold its skills. *set_name_of* names a set id (the bundled
     set data by default); *weights*, *types* and *skills* override the
     bundled tables for tests.
     """
@@ -1514,8 +1556,7 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
     findings: List[dict] = []
     oakensoul = wears_oakensoul(gear)
     # The bars the rules on one bar judge: both, or the one the ring leaves
-    judged = ([bar for bar in BARS if bar[0] == (oakensoul_bar or "front")]
-              if oakensoul else BARS)
+    judged = bars_in_use(gear, oakensoul_bar)
     bar_slots = {"front": front_slots or [], "back": back_slots or []}
 
     for bar, _main_slot, off_slot in judged:
@@ -1561,21 +1602,29 @@ def structural_findings(gear: Dict[str, List[str]], front_slots: Optional[List[d
     # group, the question whether this is a tank at all. Such a player
     # reads as a tank only in five heavy pieces or more (tank_sign, issue
     # #315), and the question names them
-    if (role == "T" and not taunted and (front_slots or back_slots)
-            and not taunts_and_pulls(gear, front_slots, back_slots, types)):
-        gear_sign = tank_gear(gear, weights, types)
-        staff = _has_restoration_staff(gear, types)
+    held, front, back = build_in_use(gear, front_slots, back_slots, oakensoul_bar)
+    if (role == "T" and not taunted and (front or back)
+            and not taunts_and_pulls(held, front, back, types)):
+        gear_sign = tank_gear(held, weights, types)
+        staff = _has_restoration_staff(held, types)
+        one_bar = judged[0][0] if oakensoul else ""
         if (gear_sign and damage_ratio is not None and damage_ratio <= TANK_DAMAGE_RATIO
                 and not out_heals and not staff):
+            missing = _NO_TAUNT_OR_PULL_ON_ONE if one_bar else _NO_TAUNT_OR_PULL
             findings.append(_finding(
-                "tank-no-taunt", TANK_TITLE,
-                TANK_DETAIL.format(gear=gear_sign, share=f"{damage_ratio:.0%}")))
+                "tank-no-taunt",
+                TANK_TITLE.format(where=f"the {one_bar} bar" if one_bar else "either bar"),
+                TANK_DETAIL.format(gear=gear_sign, share=f"{damage_ratio:.0%}",
+                                   missing=missing.format(bar=one_bar))))
         elif (health_largest and (group or 0) >= TANK_DOUBT_MIN_GROUP and gear
-              and not tank_weapon(gear, types) and not _unread_weapon(gear, types)):
+              and not tank_weapon(held, types) and not _unread_weapon(held, types)):
             heavy = heavy_pieces(gear, weights)
+            missing = _NO_TOOLS_ON_ONE if one_bar else _NO_TOOLS
             findings.append(_finding(
-                "tank-in-doubt", TANK_DOUBT_TITLE,
+                "tank-in-doubt",
+                TANK_DOUBT_TITLE + (f" on the {one_bar} bar" if one_bar else ""),
                 TANK_DOUBT_DETAIL.format(
+                    missing=missing.format(bar=one_bar),
                     armor=(TANK_DOUBT_ARMOR.format(heavy=heavy)
                            if heavy >= TANK_HEAVY_PIECES else ""),
                     reads=_reads_as(staff, out_heals, damage_ratio))))
