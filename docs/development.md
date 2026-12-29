@@ -299,7 +299,9 @@ First see what the update broke. `scripts/check_data_staleness.py` reads a folde
 python scripts\check_data_staleness.py --workers 12
 ```
 
-The app bundles game data that goes stale when the game changes. Each table has a script in `scripts/` that rebuilds it:
+The app bundles game data that goes stale when the game changes. ZeniMax owns the game's files, including the source models its maps and meshes are made from, and the [MIT License](../LICENSE) does not cover them or their art: the [README](../README.md#license) links the terms that apply.
+
+Each table has a script in `scripts/` that rebuilds it:
 
 ```cmd
 :: Ability and death-recap icons from your installed game (needs UESP's
