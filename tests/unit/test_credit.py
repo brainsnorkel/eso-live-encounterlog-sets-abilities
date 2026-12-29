@@ -17,7 +17,15 @@ from credit import BY_SHARED_ID, NAMED, REPLACED, REPLACED_SHARED, Attacker, Sta
 from credit_table import EFFECTS, INDEX, SET, SKILL, Source
 from damage_stats import FightDamage
 from effect_rules import EffectTracker
-from tests.unit.test_hits_before_line import TRASH_FIGHT, Engine, _player, _unit, boss, fight, hit
+from tests.unit.test_hits_before_line import (
+    TRASH_FIGHT,
+    Engine,
+    _player,
+    _unit,
+    boss,
+    fight,
+    hit,
+)
 
 TANK, HEALER, DD, DD2 = "1", "2", "3", "4"
 BOSS = "70"
@@ -27,10 +35,10 @@ class TestCriticalShare(unittest.TestCase):
 
     def test_the_critical_damage_on_the_bosses_is_kept(self):
         fight = FightDamage()
-        for result, hit, boss in (("DAMAGE", 100, True), ("CRITICAL_DAMAGE", 250, True),
-                                  ("DOT_TICK_CRITICAL", 50, True), ("DOT_TICK", 30, True),
-                                  ("DAMAGE_SHIELDED", 7, True), ("CRITICAL_DAMAGE", 1000, False)):
-            fight.note("1", 5000, hit, result, "9", False, "70" if boss else "71", boss)
+        for result, damage, on_boss in (("DAMAGE", 100, True), ("CRITICAL_DAMAGE", 250, True),
+                                        ("DOT_TICK_CRITICAL", 50, True), ("DOT_TICK", 30, True),
+                                        ("DAMAGE_SHIELDED", 7, True), ("CRITICAL_DAMAGE", 1000, False)):
+            fight.note("1", 5000, damage, result, "9", False, "70" if on_boss else "71", on_boss)
         self.assertEqual((fight.player("1").boss_damage, fight.player("1").boss_crit_damage), (437, 300))
         self.assertEqual(fight.player("2").boss_crit_damage, 0)
 
