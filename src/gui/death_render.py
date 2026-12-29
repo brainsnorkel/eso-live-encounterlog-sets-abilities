@@ -68,8 +68,8 @@ FIGHT_DEATHS_TIP = f"Click for every death of the fight, on the Deaths tab ({key
 # is put in time order and numbers the later ones afresh, and the rows of
 # other kinds to come (the fight's events) link a moment too
 POSITIONS_HREF = "esolog:positions/"
-# The fight header's Positions: the window at the fight's first death, that
-# player selected, else at its start (fight_moment)
+# The fight header's Replay fight: the window at the fight's start, nobody
+# selected (issue #591; at the first death until then)
 FIGHT_POSITIONS_HREF = "esolog:positions/fight"
 FIGHT_REPLAY_LABEL = "Replay fight"
 DEATH_REPLAY_LABEL = "Replay here"
@@ -275,22 +275,6 @@ def positions_from_href(href: str) -> tuple[str, int] | None:
     return unit_key, int(ms)
 
 
-def fight_moment(entry) -> tuple[int, str | None]:
-    """Where the fight header's Positions opens (issue #214): (ms into the
-    fight, the unit to select). At the fight's first death, the player who
-    died selected, as the decision on the replay design's U8 has it: the
-    lead-in before the pull is an empty picture, and the first death is
-    what a reader of a wipe looks for first. With no death, the fight's
-    start, nobody selected. The first by time, the engine's order at the
-    same moment, as the Deaths tab lists them."""
-    recaps = getattr(entry, "death_recaps", None) or []
-    if not recaps:
-        return 0, None
-    _ms, _index, first = min((int(recap.get("time_ms") or 0), index, recap)
-                             for index, recap in enumerate(recaps))
-    return int(first.get("time_ms") or 0), str(first.get("unit_id", "")) or None
-
-
 def death_positions_tooltips(entry) -> dict[str, str]:
     """Hover text per death's Replay here link (the Deaths tab's rows and the
     player window's recap headings: one href per death, the same on both);
@@ -308,15 +292,12 @@ def death_positions_tooltips(entry) -> dict[str, str]:
 
 
 def fight_positions_tooltips(entry) -> dict[str, str]:
-    """The fight header's Replay fight hover: where it opens (fight_moment);
-    {} for a fight with no link. No player is named."""
+    """The fight header's Replay fight hover: where it opens; {} for a
+    fight with no link."""
     if not positions_known(entry):
         return {}
-    ms, unit_key = fight_moment(entry)
-    where = (f"at the first death, {_clock(ms)} into the fight" if unit_key is not None
-             else "as the fight began")
     return {FIGHT_POSITIONS_HREF: (f"<b>{FIGHT_REPLAY_LABEL}</b><br>"
-                                   f"<span style='font-size:85%'>Paused {where}</span>")}
+                                   "<span style='font-size:85%'>Paused as the fight began</span>")}
 
 
 def deaths_by_unit(entry) -> Dict[str, List[dict]]:

@@ -310,6 +310,8 @@ TAKEN_GLYPH = "taken"
 # After the header's Deaths N, which opens the fight's Deaths tab: the
 # skull, drawn as an image so a screen reader is given its words (#206)
 DEATHS_GLYPH = "deaths"
+# Before the header's Replay fight: a play button (#591)
+PLAY_GLYPH = "play"
 # + the player's unit id: the healing received line of their damage taken
 # page, which opens its own page, the table by healer (issue #196)
 HEALING_HREF = "esolog:healing/"
@@ -330,7 +332,8 @@ ISSUES_GLYPH_LINE = 1.3
 GROUP_ISSUES_ALT = "possible group issues"
 TITLE_SCALE = 1.3  # the fight's title against the pane's font
 # What a screen reader says for each glyph (its alt text; FightView reads
-# alt text out in place of the image, issue #77)
+# alt text out in place of the image, issue #77). The play button has none:
+# the words beside it, Replay fight, say all of it
 GLYPH_ALT = {GRAPH_GLYPH: "DPS graph", BREAKDOWN_GLYPH: "damage breakdown",
              TAKEN_GLYPH: "damage taken", ISSUES_GLYPH: "possible build issues",
              DEATHS_GLYPH: "Deaths tab"}
@@ -885,19 +888,25 @@ def _deaths_link(entry, theme: dict, px: int) -> str:
             f'Deaths {deaths}&nbsp;{glyph_html(DEATHS_GLYPH, theme["link"], px)}</a>')
 
 
-def _positions_link(entry, theme: dict) -> str:
-    """The header's Positions, after Deaths N (issue #214): where everyone
-    stood, in the positions window, at the fight's first death with that
-    player selected, else as the fight began (death_render.fight_moment).
-    Only for a fight whose lines can be read again (positions_known); a
-    fight with no death has it too, its start being a moment like any
-    other. A word in the link colour rather than a glyph: it is the only
-    plain word in the muted line that is a link, so the colour says so,
-    and a word needs no alt text for a screen reader."""
+def _positions_link(entry, theme: dict, px: int) -> str:
+    """The header's Replay fight, after Deaths N (issue #214): the
+    positions window as the fight began, nobody selected, paused. Only for
+    a fight whose lines can be read again (positions_known).
+
+    It opened at the fight's first death until #591. A replay is watched
+    from its start, and the first death is one press of Death ▶ away; a
+    death's own Replay here still opens at that death.
+
+    Words in the link colour, since nothing else in the muted line is a
+    link in plain words, after a play button of *px* pixels in the same
+    colour (#591), so they read as something to play. The button is in the
+    link, so it is clicked and hovered with the words; the no-break spaces
+    keep all of it on one line when the header wraps."""
     if not positions_known(entry):
         return ""
+    label = FIGHT_REPLAY_LABEL.replace(" ", "&nbsp;")
     return (f' · <a href="{FIGHT_POSITIONS_HREF}" style="text-decoration:none;'
-            f'color:{theme["link"]}">{FIGHT_REPLAY_LABEL}</a>')
+            f'color:{theme["link"]}">{glyph_html(PLAY_GLYPH, theme["link"], px)}&nbsp;{label}</a>')
 
 
 def _dps_time_text(seconds: float) -> str:
@@ -1910,7 +1919,7 @@ def render_html(entry, detailed: bool, dark: bool = False,
              f" · {gdps}"
              f"{subline_zone}"
              f" · {e(str(entry.timestamp))}"
-             f" · {_deaths_link(entry, theme, px)}{_positions_link(entry, theme)}")
+             f" · {_deaths_link(entry, theme, px)}{_positions_link(entry, theme, px)}")
     # The fight that completed a trial: the run's result in a strip across
     # the top, framed like a build card (trial_result)
     result = getattr(entry, "trial_result", None)

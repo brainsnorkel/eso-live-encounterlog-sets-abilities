@@ -2,8 +2,8 @@
 """The positions window's wiring (issue #214), offscreen: the links to it
 and what the main window does for it. A Positions link on each row of the
 Deaths tab, in each death's heading in the player window, and in the fight
-header (the first death, else the start), each opening the one window at
-its moment with its unit selected; the read through the real runner and
+header (the fight's start), each opening the one window at its moment, a
+death's with its unit selected; the read through the real runner and
 the bridge, from a split the test writes, with the places worked out from
 the folders set; a fight cut in two read again, and no other update; a
 Settings replay re-binding the window; the window's own links back; the
@@ -454,21 +454,21 @@ class WiringTests:
         page.anchorClicked.emit(QUrl(positions_href("2", 5000)))
         self.assertEqual(win._positions_window.opened, [(entry, entry.locator.start_ms + 5000, "2")])
 
-    def test_the_header_opens_at_the_first_death_or_the_start(self):
-        """The fight header's Positions, after Deaths N: the first death by
-        time, that player selected; with no death, the fight's start and
-        nobody selected. Its hover says which."""
+    def test_the_header_opens_at_the_start_whoever_died(self):
+        """The fight header's Replay fight, after Deaths N: the fight's
+        start, nobody selected, in a fight with deaths and in one with none
+        (#591). Its hover says so, and names no death."""
         from PySide6.QtCore import QUrl
 
         from gui.death_render import FIGHT_POSITIONS_HREF
         entry = self._fight()
         win = self._window(entry)
         self.assertIn("Deaths 2 Deaths tab · Replay fight", win.fight_view.accessible_text())
-        self.assertIn("Paused at the first death, 0:05 into the fight",
-                      win.fight_view._tooltips[FIGHT_POSITIONS_HREF])
+        self.assertIn("Paused as the fight began", win.fight_view._tooltips[FIGHT_POSITIONS_HREF])
+        self.assertNotIn("death", win.fight_view._tooltips[FIGHT_POSITIONS_HREF])
         win.fight_view.anchorClicked.emit(QUrl(FIGHT_POSITIONS_HREF))
         window = win._positions_window
-        self.assertEqual(window.opened[-1], (entry, entry.locator.start_ms + 5000, "2"))
+        self.assertEqual(window.opened[-1], (entry, entry.locator.start_ms, None))
         calm = self._fight()
         calm.death_recaps, calm.deaths = [], 0
         win._on_fight_completed(calm)
@@ -476,6 +476,42 @@ class WiringTests:
         self.assertIn("as the fight began", win.fight_view._tooltips[FIGHT_POSITIONS_HREF])
         win.fight_view.anchorClicked.emit(QUrl(FIGHT_POSITIONS_HREF))
         self.assertEqual(window.opened[-1], (calm, calm.locator.start_ms, None))
+
+    def test_a_play_button_stands_before_replay_fight(self):
+        """The play glyph is in Replay fight's own link, before the words
+        and on their line however the header wraps (no-break spaces); a
+        screen reader hears the words alone (#591)."""
+        from gui.death_render import FIGHT_POSITIONS_HREF
+        win = self._window(self._fight())
+        view = win.fight_view
+        images, words = [], ""
+        block = view.document().begin()
+        while block.isValid():
+            it = block.begin()
+            while not it.atEnd():
+                fmt = it.fragment().charFormat()
+                if fmt.anchorHref() == FIGHT_POSITIONS_HREF:
+                    if fmt.isImageFormat():
+                        self.assertEqual(words, "")
+                        images.append(fmt.toImageFormat().name())
+                    else:
+                        words += it.fragment().text()
+                it += 1
+            block = block.next()
+        self.assertEqual(len(images), 1)
+        self.assertTrue(images[0].startswith("glyph:play?"), images[0])
+        self.assertEqual(words, "\u00a0Replay\u00a0fight")
+        self.assertIn("Deaths tab · Replay fight", view.accessible_text())
+
+    def test_the_play_button_grows_with_the_text(self):
+        """Its size follows the pane's font, as the skull's beside it does."""
+        import re
+
+        from gui.fight_render import render_html
+        entry = self._fight()
+        sizes = [int(re.search(r"glyph:play\?color=\w+&amp;px=(\d+)",
+                               render_html(entry, base_pt=pt)).group(1)) for pt in (9, 18)]
+        self.assertEqual(sizes, [13, 26])
 
     def test_no_link_for_a_fight_without_a_locator(self):
         """A fight with no locator, or one whose session is not known, has
@@ -796,9 +832,9 @@ class WiringTests:
 
     def test_the_windows_steps_go_through_the_list(self):
         """◀ and ▶ open the fight before and after the window's
-        in the list where Replay fight opens it (its first death, that
-        player selected; else its start), on into the next instance and
-        past a fight with no replay; there is none past an end, and the
+        in the list where Replay fight opens it (its start, nobody
+        selected, #591), on into the next instance and past a fight with
+        no replay; there is none past an end, and the
         window is told so. The list keeps its own selection."""
         first, bare, second = self._fight(), self._fight(), self._fight()
         bare.locator = bare.locator._replace(session_epoch_ms=None)
@@ -816,7 +852,7 @@ class WiringTests:
         window.fight_step_requested.emit(1)
         self.assertEqual(len(window.opened), 2)
         window.fight_step_requested.emit(-1)
-        self.assertEqual(window.opened[-1], (first, first.locator.start_ms + 5000, "2"))
+        self.assertEqual(window.opened[-1], (first, first.locator.start_ms, None))
         self.assertEqual(window.steps_given[-1], (False, True))
 
     def test_the_steps_follow_the_list_and_a_new_fight_moves_nothing(self):
@@ -1010,7 +1046,7 @@ class WiringTests:
                          summary_line(first, death_cue=True, issue_cue=True, zone=False))
         self.assertIn("Elsewhere", groups[1][0])
         window.fight_picked.emit(other)
-        self.assertEqual(window.opened[-1], (other, other.locator.start_ms + 5000, "2"))
+        self.assertEqual(window.opened[-1], (other, other.locator.start_ms, None))
         window.fight_picked.emit(bare)  # no replay: nothing opens
         self.assertIs(window.opened[-1][0], other)
 
