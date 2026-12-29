@@ -37,8 +37,8 @@ floor comes back. In the ten pulls of the maintainer's logs that is 7 to 10 s
 after each of her two Escapes, and at no other time.
 
 A way that one fight goes from room to room, 650 m long in Xoryn's hard mode,
-is drawn as many squares, each overlapping the next, and their rows share a
-word:
+is drawn as many squares, each overlapping the next, and so is the one place
+too wide for a single sharp picture, Opulent Ordeal. Their rows share a word:
 
     "path": "xoryn"
 

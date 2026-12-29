@@ -17,7 +17,7 @@ Design: pictures made here, not models in the app (issue #562). A room is one
 to four hundred thousand triangles, and reading them takes two libraries that
 come with UESP's extractor and are not ours to pass on. So the maintainer's
 machine draws each room once from above and once in the tilt of the isometric
-view, as flat pictures of 20 to 390 KB, and the app only lays them under the
+view, as flat pictures of 20 to 330 KB, and the app only lays them under the
 marks. Reading the player's own game files instead is a study of its own
 (#563).
 
