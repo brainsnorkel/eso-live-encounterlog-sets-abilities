@@ -12,7 +12,11 @@ Some models are not there for the game. Players run through banners, light and
 the wreck of a gate that has long fallen, and the file has nothing that tells
 those apart from a wall. The places do: a model that players were *seen
 inside* is left out (WALKED_THROUGH). One rule for every room, and no list by
-hand. A model that carries the floor itself goes back.
+hand. A model that carries the floor itself goes back: when the places in it
+are no more on the floor without it, or when more than 50 square metres of
+floor go with it (MOST_GROUND). Players walk through a part of one model on
+Kazpian's southern island, and the rest of it is 232 square metres of the
+island. In the other rooms no model that is left out takes more than 27.
 """
 
 from collections import Counter, deque
@@ -32,6 +36,7 @@ SEEDS = 150                 # a place is set on a surface this near the room's h
 # many places, of this many fights (or of all, where the room has fewer), as
 # many for its size as this share of the mean of all ground that was used
 WALKED_THROUGH = (20, 3, 0.25)
+MOST_GROUND = 50            # square metres of floor that may go with it
 KNEE, HEAD = 40, 250        # over the floor: what of a model stands in a player's way
 
 
@@ -165,13 +170,14 @@ class Entered(NamedTuple):
     fights: int
     density: float          # of the places in it, the mean of all ground that was used being 1
     cells: np.ndarray       # that it covers
+    own: np.ndarray         # where it has ground of its own at the floor's height
 
     def left_out(self, fights: int) -> bool:
         places, most, density = WALKED_THROUGH
         return self.places >= places and self.fights >= min(most, max(1, fights)) and self.density >= density
 
 
-def footprint(triangles, half: float, count: int) -> tuple | None:
+def footprint(triangles, half: float, count: int, hollow: int = 120_000) -> tuple | None:
     """What a model covers, as (the first cell across and down, the cells);
     the inside of a hollow post, up to 12 square metres, with it."""
     flat = (triangles[:, :, [0, 2]] + half) / CELL
@@ -186,10 +192,24 @@ def footprint(triangles, half: float, count: int) -> tuple | None:
     many, label, stats, _middles = cv2.connectedComponentsWithStats(1 - covered)
     for n in range(1, many):
         x, y, wide, tall, cells = stats[n]
-        if (cells * CELL ** 2 < 120_000 and x > 0 and y > 0
+        if (cells * CELL ** 2 < hollow and x > 0 and y > 0
                 and x + wide < covered.shape[1] and y + tall < covered.shape[0]):
             covered[label == n] = 1
     return low, covered
+
+
+def cells_of(foot: tuple | None, count: int) -> np.ndarray:
+    if foot is None:
+        return np.zeros(0, int)
+    (left, up), covered = foot
+    rows, columns = np.nonzero(covered)
+    return (rows + up) * count + columns + left
+
+
+def level_ones(triangles) -> np.ndarray:
+    """Which of them one could stand on."""
+    normal = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
+    return abs(normal[:, 1]) > 0.6 * np.maximum(np.linalg.norm(normal, axis=1), 1e-9)
 
 
 def entered(models, ground: Ground, fights, half: float) -> list:
@@ -221,9 +241,10 @@ def entered(models, ground: Ground, fights, half: float) -> list:
         x, y = ground.across - left, ground.down - up
         inside = (x >= 0) & (x < deep.shape[1]) & (y >= 0) & (y < deep.shape[0])
         inside[inside] = deep[y[inside], x[inside]] > 0
-        rows, columns = np.nonzero(covered)
+        at_floor = level_ones(triangles) & (abs(triangles[:, :, 1].mean(1) - level) < 60)
+        own = footprint(triangles[at_floor], half, count, 0) if at_floor.any() else None
         found.append(Entered(name, places, len(np.unique(fights[inside])), places / size / mean,
-                             (rows + up) * count + columns + left))
+                             cells_of(foot, count), cells_of(own, count)))
     return found
 
 
@@ -247,10 +268,14 @@ def settle(client, room, places) -> tuple[Ground, set]:
         ground = floor(out)
     cells = down * len(ground.floor) + across
     while out:
-        # One that carries the floor: its own places are no more on the floor without it
-        def carries(model: Entered, ground=ground) -> bool:
+        # One that carries the floor: its own places are no more on the floor
+        # without it, or too much of the floor is gone where it had ground
+        gone = (np.isnan(ground.floor) & ~np.isnan(first.floor)).ravel()
+
+        def carries(model: Entered, ground=ground, gone=gone) -> bool:
             its = np.isin(cells, model.cells)
-            return ground.share(its) <= first.share(its)
+            return (ground.share(its) <= first.share(its)
+                    or gone[model.own].sum() * CELL ** 2 > MOST_GROUND * 10_000)
         left = [model for model in out if not carries(model)]
         if len(left) == len(out):
             if ground.share() >= first.share():

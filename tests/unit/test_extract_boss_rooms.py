@@ -164,6 +164,19 @@ class TestTheFloor(unittest.TestCase):
         self.assertEqual({name[0] for name in without}, {"banner"})
         self.assertGreater(found.share(), 0.95)
 
+    def test_what_carries_much_of_the_floor_stays(self):
+        """The players in the banner stand on the floor under it either way,
+        but the east of the hall is the banner's too."""
+        from boss_rooms import ground
+        for wide, stays in ((300, False), (600, True)):         # 33 and 66 square metres
+            hall = Hall()
+            del hall.models["step"]
+            hall.models["floor"] = slab(-800, 800 - wide, -500, 800, 0)
+            hall.models["banner"] = np.concatenate([hall.models["banner"], slab(800 - wide, 800, -500, 800, 0)])
+            found, without = ground.settle(hall, ARENA, stood((-500, 0), (0, 0)))
+            self.assertEqual(without == set(), stays, wide)
+            self.assertEqual(np.isnan(found.floor[int(1000 / ground.CELL), int(1700 / ground.CELL)]), not stays, wide)
+
     def test_a_few_places_of_one_fight_leave_nothing_out(self):
         from boss_rooms import ground
         places = np.concatenate([stood((-500, 0)), stood((0, 0), fights=1)])
