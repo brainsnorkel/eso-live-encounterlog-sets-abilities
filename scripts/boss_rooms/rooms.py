@@ -59,8 +59,8 @@ ROOMS = (
     # Aetherian Archive
     Room("aetherian-archive-mage", 638, 529, ("The Mage",), (128000, 39225, 182450), 3300),
     Room("aetherian-archive-stone-atronach", 638, 529, ("Foundation Stone Atronach",), (99200, 12160, 93350), 5300),
-    Room("aetherian-archive-storm-atronach", 638, 529, ("Lightning Storm Atronach",), (90800, 13708, 82250), 4200),
-    Room("aetherian-archive-varlariel", 638, 529, ("Varlariel",), (92500, 13964, 137300), 4700),
+    Room("aetherian-archive-storm-atronach", 638, 529, ("Lightning Storm Atronach",), (89400, 13708, 82350), 5300),
+    Room("aetherian-archive-varlariel", 638, 529, ("Varlariel",), (93300, 13964, 137700), 5300),
     # Asylum Sanctorium
     Room("asylum-sanctorium-olms", 1000, 888,
          ("Saint Olms the Just", "Saint Llothis the Pious", "Saint Felms the Bold"),
@@ -85,7 +85,7 @@ ROOMS = (
     Room("halls-of-fabrication-triplets", 975, 864, ("Reactor", "Reclaimer", "Reducer"), (29700, 52950, 73100), 3200),
     # Hel Ra Citadel
     Room("hel-ra-citadel-ra-kotu", 636, 527, ("Ra Kotu",), (89800, 24601, 76000), 3000),
-    Room("hel-ra-citadel-warrior", 636, 527, ("The Warrior",), (98300, 36992, 92600), 5500),
+    Room("hel-ra-citadel-warrior", 636, 527, ("The Warrior",), (98700, 36992, 93100), 8500),
     Room("hel-ra-citadel-yokeda-east", 636, 527, ("Yokeda Kai", "Yokeda Rok'dun"), (86400, 28191, 93300), 3500),
     Room("hel-ra-citadel-yokeda-west", 636, 527, ("Yokeda Kai", "Yokeda Rok'dun"), (80400, 24681, 84600), 3500),
     # Kyne's Aegis
@@ -123,7 +123,7 @@ ROOMS = (
     # Ossein Cage
     Room("ossein-cage-jynorah-skorkhif", 1548, 1437, ("Jynorah", "Skorkhif"), (105700, 26153, 129800), 5500),
     Room("ossein-cage-kazpian", 1548, 1437, ("Overfiend Kazpian",), (53700, 35550, 199500), 11500),
-    Room("ossein-cage-shaper", 1548, 1437, ("Shaper of Flesh",), (215000, 32920, 74000), 8500),
+    Room("ossein-cage-shaper", 1548, 1437, ("Shaper of Flesh",), (215000, 32920, 74900), 9200),
     # Rockgrove
     Room("rockgrove-ash-titan", 1263, 1151, ("Ash Titan",), (167800, 30500, 146800), 3600),
     Room("rockgrove-bahsei", 1263, 1151, ("Flame-Herald Bahsei",), (99900, 42750, 99600), 4000),
@@ -136,7 +136,7 @@ ROOMS = (
     # Sanctum Ophidia
     Room("sanctum-ophidia-mantikora", 639, 530, ("Possessed Mantikora",), (93100, 19393, 158200), 4800),
     Room("sanctum-ophidia-ozara", 639, 530, ("Ozara",), (125000, 23801, 97400), 3000),
-    Room("sanctum-ophidia-serpent", 639, 530, ("The Serpent",), (107600, 28750, 80700), 5000),
+    Room("sanctum-ophidia-serpent", 639, 530, ("The Serpent",), (107500, 28750, 81600), 6600),
     Room("sanctum-ophidia-stonebreaker", 639, 530, ("Stonebreaker",), (107200, 19523, 133400), 3500),
     # Sanity's Edge
     Room("sanitys-edge-ansuul", 1427, 1316, ("Ansuul the Tormentor",), (199900, 30199, 39400), 5000),
