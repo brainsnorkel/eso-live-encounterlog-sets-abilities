@@ -513,6 +513,37 @@ class TestTheSearch(FightTabsTestCase):
             self.assertLessEqual(max(abs(colour.red() - want.red()), abs(colour.green() - want.green()),
                                      abs(colour.blue() - want.blue())), 3, colour.name())
 
+    def test_the_play_button_is_a_disc_with_a_triangle_cut_out(self):
+        """Replay fight's button (#591): a disc in the colour asked for, and
+        in it a clear triangle that points right, at every size the text
+        settings give and on a scaled display."""
+        from PySide6.QtGui import QColor
+
+        from gui.fight_render import PLAY_GLYPH
+        from gui.glyphs import glyph_image
+        want = QColor("#1a73e8")
+
+        def clear(image, x):
+            """How much of column *x* is clear inside the disc."""
+            column = [image.pixelColor(x, y).alphaF() for y in range(image.height())]
+            inked = [y for y, alpha in enumerate(column) if alpha > 0.5]
+            return sum(1 - alpha for alpha in column[inked[0]:inked[-1] + 1])
+
+        for px, dpr in ((10, 1.0), (13, 1.0), (13, 1.5), (26, 1.0), (26, 2.0)):
+            with self.subTest(px=px, dpr=dpr):
+                image = glyph_image(PLAY_GLYPH, "#1a73e8", px, dpr)
+                self.assertIsNotNone(image)
+                size = image.width()
+                middle = size // 2
+                self.assertEqual(image.pixelColor(0, 0).alpha(), 0)
+                self.assertLess(image.pixelColor(middle, middle).alphaF(), 0.2)
+                edge = image.pixelColor(round(size * 0.18), middle)
+                self.assertGreater(edge.alphaF(), 0.8)
+                self.assertLessEqual(max(abs(edge.red() - want.red()), abs(edge.green() - want.green()),
+                                         abs(edge.blue() - want.blue())), 3, edge.name())
+                self.assertGreater(clear(image, round(size * 0.42)),
+                                   clear(image, round(size * 0.58)) + 0.5)
+
     def test_the_tabs_cost_the_windows_least_height_no_more_than_their_bar(self):
         """The window's least height with a fight shown is no more than its
         least with none (the bar hidden) and the bar's height, and the pane
