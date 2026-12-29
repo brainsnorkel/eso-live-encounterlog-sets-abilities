@@ -2521,7 +2521,7 @@ that need it.
 
 ### picture_formats
 
-*[src/self_check.py:214](../src/self_check.py#L214)*
+*[src/self_check.py:229](../src/self_check.py#L229)*
 
 (passed, what was found): whether this build's Qt reads the picture
 formats of a build's own readers and no other, and holds no plugin a
@@ -9155,8 +9155,10 @@ number, never by name.
 
 The map under the marks. The canvas draws the game's map of the place in
 flat grey (#438, positions_shade has the reasons) and its walls as lines on it
-(#418, positions_walls has the rules). Both are settled once for each map of
-the fight, as the small map below is, and one switch turns all three off.
+(#418, positions_walls has the rules), or, for a pull in a trial boss's room
+that has one, the room from the game's 3D models (#562, positions_room). They
+are settled once for each map of the fight, as the small map below is, and one
+switch turns all of them off.
 
 The small map (#417, positions_map has the rules). Under the table, in the
 room its players' and bosses' rows leave, the walls of the whole place with
@@ -9524,7 +9526,8 @@ towards where it stands, and a unit that would be under the view's
 buttons is pinned just above them the same way. There is no scale or height.
 Under everything lies the game's map of the place in flat grey, where it has
 one (#438, positions_shade), and on that the walls of the room (#418;
-positions_walls has the rules for when).
+positions_walls has the rules for when). A trial boss's room has a picture
+made from the game's 3D models in their place (#562, positions_room).
 
 The reader's view (#241). The wheel zooms at the pointer, a drag on no
 mark pans (a press that moves under DRAG_SLOP_PX is a click), a
@@ -9990,6 +9993,50 @@ its pixels to one of the map's, on the paper's tone; a paint stretches the part
 in view of that upright picture, as the flat view does with its own. Turned at
 every paint instead, the repaint took twice as long (positions_tilt has the
 figures). Only the TILTED_KEPT maps drawn last keep a tilted picture.
+
+### src/gui/positions_room.py
+
+*[src/gui/positions_room.py:1](../src/gui/positions_room.py#L1)*
+
+The ground of a boss's room as the game's 3D models have it (issue #562): under
+the marks of the positions canvas in place of the grey map (positions_shade),
+in a fight whose room has a picture (map_rooms).
+
+Design: The room itself, quiet where the fight is. On the map of a whole trial
+a boss's room is some 30 pixels wide, and the walls traced from it say little
+more than that there is a room. The game's models have its true shape: the
+edge of the floor, the rocks and pillars on it, and the cliffs, walls and
+columns round it. scripts/extract_boss_rooms.py draws them once from above and
+once in the isometric view's tilt, and says how.
+
+The floor a group stands on keeps to the range of the grey map
+(positions_shade.ENDS), so marks, rings and muted words read on it as they do
+there. What stands or falls away round it has more light and shade (STONE),
+because hardly anyone stands there: on the lightest of it a name has 3.3:1 and
+a mark as little as 1.4:1. The floor is cool and the stone warm, a little,
+so the two part at a glance and not by lightness alone.
+
+A picture is three grey ones under each other, all of one size: how lit each
+point is, what it is (0 stone, half ground that is not the room's floor, full
+the floor) and how solid it is, 0 where there is nothing. The colours are put
+on here, once for a theme, with tables and Qt's own compositing: the app has no
+numpy. So one picture serves both themes and the palette's own surface.
+
+A fight in several rooms at once has them all, each where it lies on the map,
+and nothing between them. A room of several floors on one map (map_rooms says
+how the floor is told) is a picture a floor. Rooms.at gives the moment's, so
+stepping back shows the floor the group was on then.
+
+The way to Xoryn is fourteen pictures that overlap, all in view when the whole
+of it is. At their full size they are 130 to 170 MB in colour, for a fitted
+view that draws each 80 to 370 pixels wide. So a picture is kept at the size it
+is drawn at, or up to twice that (_size), and what is kept has a limit (KEPT).
+Only a zoom past the next size, or a part of the way not seen before, reads a
+file again.
+
+The lines of the walls (positions_walls) are left out where a room is drawn:
+they come from the coarse map and would run beside the edges they stand for.
+The small map keeps the grey map, since it shows the whole place.
 
 ### src/gui/positions_walls.py
 
@@ -10943,6 +10990,283 @@ It is kept at SIZE and as WebP at QUALITY, 6 KB a map. A boss's room can be 30
 pixels wide in the art itself, so a larger picture shows little more there.
 The app gives the greys their colours (gui/positions_shade.py), so one file
 serves both themes.
+
+## The trial bosses' rooms, from the game's 3D models
+
+### src/map_rooms.py
+
+*[src/map_rooms.py:1](../src/map_rooms.py#L1)*
+
+Which boss rooms have a picture made from the game's 3D models (issue #562),
+and where on its map each lies.
+
+data/maps/rooms.json is written by scripts/extract_boss_rooms.py on the
+maintainer's machine, with two pictures a room beside it in data/maps/rooms:
+the room seen from above and in the isometric view's tilt. A row is
+
+```
+    "sunspire-lokkestiiz": {"maps": {"1649": [x0, x1, y0, y1]},
+                            "tilted": [pad, high]}
+```
+
+*maps*: the room's square on each map the game shows for it, in shares of the
+map, the unit of the log's places. *tilted*: where the square's diamond lies
+on the tilted picture, both in shares of the picture's width: what is above
+the diamond, for the walls and columns that stand behind the floor, and how
+high the whole picture is. The diamond itself is as wide as the picture and
+half as high.
+
+A fight has the pictures of the rooms its players stood in, as a rule one. The
+Chimera's group splits over up to four at a time, and both Yokedas are fought
+at once in two courts. LEAST of the living players' places, one a second, have
+to lie in them: a pull that ran through half the trial keeps the grey map,
+because the pictures end where the rooms do. All 911 pulls of the maintainer's
+logs that lasted and whose map has a room have it this way. The fitted view,
+which one runner widens, gave a room to 114 fewer when 875 had one.
+
+A room with floors one above another that the game shows on one map has a row
+for each, and all but the last say how the group gets to the next one:
+
+```
+    "next": ["rockgrove-xalvakka-2", {"2005": [x0, x1, y0, y1]}]
+```
+
+the next floor's row, and the square of the stairs on the way to it. The log
+gives no height, but the way there is a place: Xalvakka's group leaves her
+first floor by one tower and her second by another. The next floor is drawn
+from the moment half of the living players are at those stairs (HALF), and no
+floor comes back. In the ten pulls of the maintainer's logs that is 7 to 10 s
+after each of her two Escapes, and at no other time.
+
+A way that one fight goes from room to room, 650 m long in Xoryn's hard mode,
+is drawn as many squares, each overlapping the next, and so is the one place
+too wide for a single sharp picture, Opulent Ordeal. Their rows share a word:
+
+```
+    "path": "xoryn"
+```
+
+A fight in two of them has them all (rooms_of), so the way ahead is there from
+the start and a passage the group ran through in three seconds is no gap. One
+that stays in a single square, as Xoryn's own fight does, has that one.
+
+No Qt here, so self_check can read the table.
+
+### scripts/extract_boss_rooms.py
+
+*[scripts/extract_boss_rooms.py:1](../scripts/extract_boss_rooms.py#L1)*
+
+Draw the rooms of the trial bosses from the installed game's 3D models, for
+the ground of a replayed fight: data/maps/rooms.json and the two pictures of
+each room in data/maps/rooms/ (src/map_rooms.py reads them, and says what a
+row is).
+
+```
+    python scripts/extract_boss_rooms.py --places D:/esologs/splits
+                                                    where players stood, from these logs
+    python scripts/extract_boss_rooms.py            every room
+    python scripts/extract_boss_rooms.py sunspire-lokkestiiz kynes-aegis-vrol
+                                                    these rooms
+    python scripts/extract_boss_rooms.py --look build/look sunspire-lokkestiiz
+                                                    try-outs beside the app's
+```
+
+Design: pictures made here, not models in the app (issue #562). A room is one
+to four hundred thousand triangles, and reading them takes two libraries that
+come with UESP's extractor and are not ours to pass on. So the maintainer's
+machine draws each room once from above and once in the tilt of the isometric
+view, as flat pictures of 20 to 330 KB, and the app only lays them under the
+marks. Reading the player's own game files instead is a study of its own
+(#563).
+
+ZeniMax Media Inc. and its licensors own the models and what is drawn from
+them. The README says so and links the game's terms, and none of the models
+is in the app or in this repository.
+
+How a room is made. The parts are in scripts/boss_rooms/, each with its
+reasons:
+
+- places.py reads where players stood in the boss fights of the logs, which
+  is all that is known of what is floor. It keeps no name and no handle. The
+  file it writes stays in build/.
+- client.py reads the surfaces about the room from the game's files.
+- ground.py finds the floor from those places, and leaves out the models that
+  players walk through.
+- picture.py draws what is left, flattened to the plane of the marks and with
+  nothing that would hide the fight.
+
+A new room gets a line in boss_rooms/rooms.py: the square it is in, which holds
+the whole room and not only where the fight was, and the height of its floor.
+After a patch, run the rooms it changed again and look at the pictures. The
+report says for each room how many of the places lie on its floor, and how
+many of those in the square lie on the floor of the picture. Under 95%
+something is wrong: the height, or a second floor the group climbs to.
+
+Needs what extract_ability_icons.py needs, whose helpers this script uses, and
+numpy and OpenCV at the versions in requirements-maps.txt. Most rooms take one
+to four minutes and 2 to 5 GB of memory, the widest ten of each. With more at
+a time than the memory holds, all take many times as long. The game folder is
+only read.
+
+### scripts/boss_rooms/rooms.py
+
+*[scripts/boss_rooms/rooms.py:1](../scripts/boss_rooms/rooms.py#L1)*
+
+The rooms: every place in a trial where the maintainer's logs hold a boss
+fight, and where it is in the game's world.
+
+What a row has to say, because no file does: the square of the room, by where
+the boss was fought, and the height of its floor. Some rooms lie right above
+one another, and the log gives no height. How each was settled:
+
+- by the markers of raid addons, which keep the height (addon_markers.py), for
+  the rooms that have some;
+- by the only surface under the fight's places, for most of the others;
+- where two would do, by the group's way in before the first pull and out
+  after the last: Nahviintaas is fought on the upper of two round floors that
+  lie 25 m apart, and the fight's places alone fit both. The Mantikora's floor
+  has the gate and the passage the group used, and the one 170 m over it has
+  neither. The places outside Rakkhat's pulls all fit the walled court and not
+  the roof 23 m up;
+- by what stands on the floor, which players go round: the Serpent's places
+  keep clear of it on this floor and 8.5% are in it on the next, and the
+  Archcustodian's keep to its corridors;
+- the other surface is a ceiling, seen from its lower side: the Warrior, Ozara
+  and one of Kazpian's.
+
+With these heights 97 to 100% of the places lie on the floor of every room.
+
+A square holds the whole room, not only where players stood: the Reef
+Guardian's group keeps to a quarter of a ring 180 m across, and a picture of
+that quarter looked like a mistake (Chris, 2026-12-29). The game's own map
+shows how far a room goes. It shows six islands round the Shaper of Flesh, and
+in seven pulls players stood on five. The floor is found from where players
+stood, so the sixth is given by hand (*also*).
+
+Xoryn's hard mode is one fight from the terrace after Orphic's room to Xoryn's
+chamber, 650 m of rooms and passages, and all of it is drawn. One picture of
+that would be coarser than the grey map's walls, so it is fourteen squares,
+the Count's room and Xoryn's among them. Each overlaps the next by 8 m or more
+and none ends in the middle of a room. The heights were followed along the
+floor from those two rooms: up 15 m to the caves on one side, and up 17 m to
+the passage before the last halls on the other.
+
+A square with a ramp in it can be given the height of either end, and one of
+the two is wrong. From the top of way-06's the search for the floor does not
+come down (63% of the places against 93%), and then takes the tunnel's walls
+for something players walk through. From the foot of way-07's it goes on into
+the hollow under the ramp's end, and the gate the group fights in was drawn as
+stone. That hollow counts as floor too, so the report has the places that lie
+on the floor of the finished picture as well: 99.7% and 83.5% there.
+
+Opulent Ordeal is drawn the same way, as four squares: its arena and the
+grounds and platforms round it are 260 m across, and one picture had cut two
+platforms off that players go to in 9 of 20 pulls. North of the arena they
+jump from disc to disc to two platforms, all in the air, the lowest 23 m under
+the highest. A square has one height, so each of the 17 is given by hand too.
+
+### scripts/boss_rooms/client.py
+
+*[scripts/boss_rooms/client.py:1](../scripts/boss_rooms/client.py#L1)*
+
+The surfaces of a trial's rooms as triangles, read from the installed game.
+
+What the client's files hold, found by reading them (#562). eso.mnf lists every
+file with two numbers. Of a world's files the first is 0x40000000 with the
+world's number and a layer in its low 28 bits, and the second the cell, x in
+the high half: a world is cut into cells of 100 m. Layer 21 is a cell's list
+of the models that stand in it, 96 bytes each, and layer 1 its ground, a grid
+of 65 by 65 heights. A model's file has 0 for the first number and the model's
+own for the second.
+
+A model is a Granny file, and nearly every file is packed with Oodle. Both are
+read by the libraries that come with EsoExtractData, from its folder. They are
+not ours to pass on, so nothing of them is in this repository.
+
+Everything here is in the game's own centimetres, x east, y up, z south.
+
+### scripts/boss_rooms/places.py
+
+*[scripts/boss_rooms/places.py:1](../scripts/boss_rooms/places.py#L1)*
+
+Where players stood in the boss fights of the maintainer's logs.
+
+The rooms are found with them: the floor is what can be reached from these
+places on foot, and a model that many of them lie inside is one players walk
+through (ground.py). What is kept is a place, its moment, the map and the
+fight's number. No name, handle or unit id is, but for the bosses'. The file
+stays on the maintainer's machine all the same (build/boss-rooms/).
+
+A fight here is all between BEGIN_COMBAT and END_COMBAT, from the first hit on
+a boss to the last. It is filed under the boss that was fought the longest.
+
+### scripts/boss_rooms/ground.py
+
+*[scripts/boss_rooms/ground.py:1](../scripts/boss_rooms/ground.py#L1)*
+
+A room's floor: where a player can stand, found from where players stood.
+
+The log has no heights, and the game's files do not say what is floor. So the
+places of the fights are set on the surfaces near a height given for each room
+(rooms.py), and the floor grows from there, cell by cell of 12.5 cm: to every
+neighbour with a surface that faces up, at most 55 cm higher or lower, and
+with nothing in the way between 60 cm and 1.7 m over it. In nearly every room
+96 to 100% of the places lie on the floor that comes out.
+
+Some models are not there for the game. Players run through banners, light and
+the wreck of a gate that has long fallen, and the file has nothing that tells
+those apart from a wall. The places do: a model that players were *seen
+inside* is left out (WALKED_THROUGH). One rule for every room, and no list by
+hand. A model that carries the floor itself goes back: when the places in it
+are no more on the floor without it, or when more than 50 square metres of
+floor go with it (MOST_GROUND). Players walk through a part of one model on
+Kazpian's southern island, and the rest of it is 232 square metres of the
+island. In the other rooms no model that is left out takes more than 27.
+
+### scripts/boss_rooms/picture.py
+
+*[scripts/boss_rooms/picture.py:1](../scripts/boss_rooms/picture.py#L1)*
+
+A room's two pictures from its triangles: from above, and in the tilt of the
+app's isometric view.
+
+Heights. The marks of a replay lie in one plane, because the log gives no
+height, and the floor of a room does not: it has steps, and dips by a metre or
+two. So every surface is lowered by the height the floor has below it. The
+floor becomes flat, and what a player stands on is where the player's mark is.
+
+What is in front is settled for each pixel by itself, with a depth buffer. The
+first try drew whole triangles from back to front, and the walls had saw teeth
+where two models meet (Chris, 2026-12-29).
+
+What is left out, so that the fight can be seen: nothing stands higher than
+STUB over the floor where the ground seen through that pixel is floor of the
+room, within 9 m of a place where a player stood. A near wall ends as a level
+stub along the floor's edge. What stands behind the floor is whole.
+
+What fades: scenery, over the last 3 m of its reach from the floor, 11 m; its
+foot, 9 to 15 m below the floor; its top; and all at the edge of the square.
+The tilted picture ends some 8 m below the square's near corner, and over the
+last 3 m of that the scenery fades too, or cliffs would end in a straight line.
+What is fading would still hide what stands behind it. So in the tilted
+picture the scenery within 5.5 m of the floor is drawn a second time beneath
+the rest, and in both the whole a second time without its fading top: at 14.9
+m over Count Ryelaz's room lies a slab that could not be seen and had left
+black patches along the walls.
+
+A path drawn as several squares (rooms.py) needs more than its squares: a wall
+near the border of one would hide the floor of the next, which that square
+knows nothing about. So the floor is found MARGIN further out than is drawn.
+That is how far behind it the tallest wall hides the ground: TOP times 1.73.
+
+Where a group only passed, or the fight kept to one part of a wide room, 9 m
+about the places is too little: a group that cuts across the corner of a hall
+was not near the rest of it, which left half the hall under its vault, and the
+trees before Varlariel hid a terrace. So on a path, and in the rooms rooms.py
+calls *open*, the floor is kept in sight within PASSED of the places.
+
+A picture is three greys, one under the other (gui/positions_room.py colours
+them): how lit, what it is (0 stone, half ground, full floor) and how solid.
 
 ## Markers that addons place in the world: what Elms Markers, M0R Markers and Breadcrumbs save
 
@@ -12766,7 +13090,7 @@ canvas has pixels.
 
 ### logger_of
 
-*[src/gui/positions_window.py:1272](../src/gui/positions_window.py#L1272)*
+*[src/gui/positions_window.py:1280](../src/gui/positions_window.py#L1280)*
 
 Who logged the fight *entry*: the logging player's character name
 and the account's handle, None for a fight with no logging player.
@@ -12795,7 +13119,7 @@ Markers is greyed and says so (MARKERS_NO_LOGGER).
 
 ### PositionsWindow._ask_markers
 
-*[src/gui/positions_window.py:2987](../src/gui/positions_window.py#L2987)*
+*[src/gui/positions_window.py:3001](../src/gui/positions_window.py#L3001)*
 
 Ask for the markers of the fight shown: the ticked addons', or
 *every* addon's, for the menu. The addons of an asking not answered
@@ -12888,7 +13212,7 @@ under OneDrive.
 
 ### PositionsWindow._ready_markers
 
-*[src/gui/positions_window.py:2954](../src/gui/positions_window.py#L2954)*
+*[src/gui/positions_window.py:2968](../src/gui/positions_window.py#L2968)*
 
 Every map of the fight worked out now: when the markers come and
 when the fight's lines do, so that no frame of a fight played
@@ -12933,7 +13257,7 @@ freed off the UI thread.
 
 ### markers_menu_words
 
-*[src/gui/positions_window.py:1383](../src/gui/positions_window.py#L1383)*
+*[src/gui/positions_window.py:1391](../src/gui/positions_window.py#L1391)*
 
 What Show's Markers says of itself, as its entry's hover and as the
 menu's description: MARKERS_MENU_TIP alone while no greyed item has a
