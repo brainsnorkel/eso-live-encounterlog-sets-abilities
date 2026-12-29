@@ -33,7 +33,10 @@ that would be coarser than the grey map's walls, so it is fourteen squares,
 the Count's room and Xoryn's among them. Each overlaps the next by 8 m or more
 and none ends in the middle of a room. The heights were followed along the
 floor from those two rooms: up 15 m to the caves on one side, and up 17 m to
-the passage before the last halls on the other.
+the passage before the last halls on the other. A square with a ramp in it has
+the height of the ramp's foot: from its top the search for the floor does not
+come down (way-06, 63% of the places against 93%), and then takes the tunnel's
+walls for something players walk through.
 """
 
 from typing import NamedTuple
@@ -103,7 +106,7 @@ ROOMS = (
     Room("lucent-citadel-way-03", 1478, 1367, ("Defense Prism",), (138300, 35250, 115700), 7300, path="xoryn"),
     Room("lucent-citadel-way-04", 1478, 1367, ("Defense Prism",), (128500, 33548, 122800), 4800, path="xoryn"),
     Room("lucent-citadel-way-05", 1478, 1367, ("Defense Prism",), (131700, 33498, 134300), 4500, path="xoryn"),
-    Room("lucent-citadel-way-06", 1478, 1367, ("Defense Prism",), (136700, 34958, 142800), 5500, path="xoryn"),
+    Room("lucent-citadel-way-06", 1478, 1367, ("Defense Prism",), (136700, 33498, 142800), 5500, path="xoryn"),
     Room("lucent-citadel-way-07", 1478, 1367, ("Defense Prism",), (147100, 35300, 141400), 6300, path="xoryn"),
     Room("lucent-citadel-way-08", 1478, 1367, ("Defense Prism",), (155600, 35300, 138900), 5000, path="xoryn"),
     Room("lucent-citadel-way-09", 1478, 1367, ("Defense Prism",), (153800, 34880, 147800), 5000, path="xoryn"),
