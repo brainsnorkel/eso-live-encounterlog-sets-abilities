@@ -158,6 +158,12 @@ def of_room(pulls: dict, room, floor: int = 0, ways=()) -> tuple[np.ndarray, dic
     return np.concatenate(rows), dict(maps)
 
 
+def with_unseen(stood: np.ndarray, room) -> np.ndarray:
+    """The places in a room, and after them those where its floor is known to
+    be though no fight of these logs came there (rooms.py), of the fight -1."""
+    return np.vstack([stood, *([x, z, -1.0] for x, z in room.unseen)])
+
+
 def _climbs(places: np.ndarray, ways) -> list:
     """When the group is at each of the stairs in turn: the first 2 s in which
     half the places lie within 13 m of them."""

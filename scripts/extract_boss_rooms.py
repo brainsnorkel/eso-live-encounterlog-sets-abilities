@@ -124,15 +124,17 @@ def make(key: str, where: tuple) -> tuple:
     with open(PLACES, "rb") as handle:
         pulls = pickle.load(handle)     # written by this script on this machine
     floor, ways = ways_to(room, ROOMS)
-    wide = room._replace(half=room.half + (picture.MARGIN if room.path else 0))
+    margin = picture.MARGIN if room.path else 0
+    wide = room._replace(half=room.half + margin)
     _stood, maps = places.of_room(pulls, room, floor, ways)
     stood, _maps = places.of_room(pulls, wide, floor, ways)
     game = client.Client(*where, {room.world})
-    found, without = ground.settle(game, wide, stood)
+    found, without = ground.settle(game, wide, places.with_unseen(stood, room))
     triangles, is_ground = game.surfaces(room.world, room.middle, room.half, 6000, 3000, without)
-    drawn = picture.pictures(triangles - room.middle, is_ground, found, room.half, bool(room.path))
+    sight = picture.PASSED if room.path or room.open else picture.IN_SIGHT
+    drawn = picture.pictures(triangles - room.middle, is_ground, found, room.half, margin, sight)
     files = {f"{key}-{'tilted' if tilted else 'flat'}.webp": data for tilted, (data, _shape) in drawn.items()}
-    share = found.share()
+    share = found.share(slice(len(stood)))
     says = (f"{key}: {share:.1%} of {len(stood):,} places on the floor"
             + ("" if share >= GOOD else "  <-- LOOK AT IT")
             + (f", {len(without)} models left out" if without else "")

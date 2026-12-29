@@ -30,9 +30,12 @@ A path drawn as several squares (rooms.py) needs more than its squares: a wall
 near the border of one would hide the floor of the next, which that square
 knows nothing about. So the floor is found MARGIN further out than is drawn.
 That is how far behind it the tallest wall hides the ground: TOP times 1.73.
-And a group that cuts across the corner of a hall was not near the rest of it,
-which would leave half the hall under its vault. So on a path the floor is kept
-in sight within PASSED of the places, and not 9 m.
+
+Where a group only passed, or the fight kept to one part of a wide room, 9 m
+about the places is too little: a group that cuts across the corner of a hall
+was not near the rest of it, which left half the hall under its vault, and the
+trees before Varlariel hid a terrace. So on a path, and in the rooms rooms.py
+calls *open*, the floor is kept in sight within PASSED of the places.
 
 A picture is three greys, one under the other (gui/positions_room.py colours
 them): how lit, what it is (0 stone, half ground, full floor) and how solid.
@@ -53,8 +56,8 @@ Q = 2 ** -0.5
 TALL = 0.866                # what a height keeps of its length in the tilted view
 QUALITY = 60                # of the WebP
 IN_SIGHT = 900              # cm about a player's place where nothing hides the floor
-MARGIN = 2600               # of a path's squares: cm of floor known about each,
-PASSED = 2500               # and in place of IN_SIGHT
+PASSED = 2500               # the same on a path and in an open room
+MARGIN = 2600               # of a path's squares: cm of floor known about each
 
 
 class Look(NamedTuple):
@@ -408,11 +411,12 @@ class Drawing:
                           (kind * (1 - share) + 255 * share) * solid, solid]).astype("f4")
 
 
-def pictures(triangles, is_ground, ground, half: float, path: bool = False) -> dict:
+def pictures(triangles, is_ground, ground, half: float, margin: float = 0, sight: float = IN_SIGHT) -> dict:
     """{tilted: (the picture's bytes, [pad, high] as map_rooms has them)} of
-    *triangles* counted from the box's middle. For a square of a *path*
-    *ground* reaches MARGIN further than the *half* that is drawn."""
-    plan = Plan(ground, half + MARGIN, half, PASSED) if path else Plan(ground, half)
+    *triangles* counted from the box's middle. *ground* reaches *margin*
+    further than the *half* that is drawn, and is kept in *sight* so far from
+    the places."""
+    plan = Plan(ground, half + margin, half, sight)
     surfaces = Surfaces(triangles, is_ground, plan)
     made = {}
     for tilted in (False, True):

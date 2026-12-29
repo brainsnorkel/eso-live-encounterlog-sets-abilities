@@ -236,14 +236,43 @@ class TestThePicture(unittest.TestCase):
         hall = Hall()
         hall.models = {"floor": slab(-800, 800, -800, 800, 0), "wall": block(-800, 800, -250, -200, 0, 500)}
         spots, half = stood((-100, 100), (100, -500)), 300
-        for path, stands in ((False, True), (True, False)):
-            wide = ARENA._replace(half=half + (picture.MARGIN if path else 0))
+        for margin, stands in ((0, True), (picture.MARGIN, False)):
+            wide = ARENA._replace(half=half + margin)
             here = spots[(abs(spots[:, :2]) < wide.half).all(1)]
             found, _without = ground.settle(hall, wide, here)
-            data, _shape = picture.pictures(*hall.surfaces(0, (0, 0, 0), half, 0, 0), found, half, path)[True]
-            solid = np.split(cv2.imdecode(np.frombuffer(data, "u1"), cv2.IMREAD_GRAYSCALE), 3)[2]
-            x, y, _near = picture.Look.of(True, half).on_paper(np.array([-60.0, 300, -200]), half)
-            self.assertEqual(solid[int(y) // picture.FINER, int(x) // picture.FINER] > 30, stands, path)
+            data, _shape = picture.pictures(*hall.surfaces(0, (0, 0, 0), half, 0, 0), found, half, margin)[True]
+            self.assertEqual(self._solid(data, (-60, 300, -200), half) > 30, stands, margin)
+
+    def _solid(self, data, spot, half):
+        """How solid the tilted picture is at a place of the room."""
+        from boss_rooms import picture
+        solid = np.split(cv2.imdecode(np.frombuffer(data, "u1"), cv2.IMREAD_GRAYSCALE), 3)[2]
+        x, y, _near = picture.Look.of(True, half).on_paper(np.array(spot, "f4"), half)
+        return solid[int(y) // picture.FINER, int(x) // picture.FINER]
+
+    def test_in_an_open_room_no_wall_hides_floor_far_from_the_fight(self):
+        """The wall hides floor 14 to 22 m from the only fight. The ground of
+        the picture is the same either way, so the wall's own grey tells."""
+        from boss_rooms import ground, picture
+        hall = Hall()
+        hall.models = {"floor": slab(-950, 950, -950, 950, 0), "wall": block(500, 950, 500, 550, 0, 500)}
+        found, _without = ground.settle(hall, ARENA, stood((-800, -800)))
+        for sight, stands in ((picture.IN_SIGHT, True), (picture.PASSED, False)):
+            data, _shape = picture.pictures(*hall.surfaces(0, (0, 0, 0), 1000, 0, 0), found, 1000, sight=sight)[True]
+            kind = np.split(cv2.imdecode(np.frombuffer(data, "u1"), cv2.IMREAD_GRAYSCALE), 3)[1]
+            x, y, _near = picture.Look.of(True, 1000).on_paper(np.array([700, 250, 550], "f4"), 1000)
+            self.assertEqual(kind[int(y) // picture.FINER, int(x) // picture.FINER] < 100, stands, sight)
+
+    def test_floor_that_no_fight_came_to_can_be_given_by_hand(self):
+        from boss_rooms import ground, places
+        hall = Hall()
+        hall.models = {"floor": slab(-900, 200, -900, 900, 0), "island": slab(400, 900, -900, 900, 0)}
+        here, far = stood((-500, 0)), int((600 + 1000) / ground.CELL)
+        for unseen, there in (((), False), (((600, 0),), True)):
+            spots = places.with_unseen(here, ARENA._replace(unseen=unseen))
+            self.assertEqual(len(spots), len(here) + len(unseen))
+            found, _without = ground.settle(hall, ARENA, spots)
+            self.assertEqual(not np.isnan(found.floor[80, far]), there, unseen)
 
     def test_a_cliff_fades_before_the_picture_ends(self):
         """Not in a straight line along its foot."""

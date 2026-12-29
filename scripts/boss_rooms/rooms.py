@@ -25,7 +25,9 @@ With these heights 97 to 100% of the places lie on the floor of every room.
 A square holds the whole room, not only where players stood: the Reef
 Guardian's group keeps to a quarter of a ring 180 m across, and a picture of
 that quarter looked like a mistake (Chris, 2026-12-29). The game's own map
-shows how far a room goes.
+shows how far a room goes. It shows six islands round the Shaper of Flesh, and
+in seven pulls players stood on five. The floor is found from where players
+stood, so the sixth is given by hand (*unseen*).
 
 Xoryn's hard mode is one fight from the terrace after Orphic's room to Xoryn's
 chamber, 650 m of rooms and passages, and all of it is drawn. One picture of
@@ -53,6 +55,8 @@ class Room(NamedTuple):
     next: str = ""          # the floor the group goes on to
     way: tuple = ()         # x and z of the stairs to it
     path: str = ""          # the squares with the same word here are one long way that a fight goes
+    open: bool = False      # its floor is kept in sight far from the fight too (picture.PASSED)
+    unseen: tuple = ()      # x and z of floor that none of the logs' fights came to
 
 
 ROOMS = (
@@ -60,7 +64,7 @@ ROOMS = (
     Room("aetherian-archive-mage", 638, 529, ("The Mage",), (128000, 39225, 182450), 3300),
     Room("aetherian-archive-stone-atronach", 638, 529, ("Foundation Stone Atronach",), (99200, 12160, 93350), 5300),
     Room("aetherian-archive-storm-atronach", 638, 529, ("Lightning Storm Atronach",), (89400, 13708, 82350), 5300),
-    Room("aetherian-archive-varlariel", 638, 529, ("Varlariel",), (93300, 13964, 137700), 5300),
+    Room("aetherian-archive-varlariel", 638, 529, ("Varlariel",), (93300, 13964, 137700), 5300, open=True),
     # Asylum Sanctorium
     Room("asylum-sanctorium-olms", 1000, 888,
          ("Saint Olms the Just", "Saint Llothis the Pious", "Saint Felms the Bold"),
@@ -123,7 +127,8 @@ ROOMS = (
     # Ossein Cage
     Room("ossein-cage-jynorah-skorkhif", 1548, 1437, ("Jynorah", "Skorkhif"), (105700, 26153, 129800), 5500),
     Room("ossein-cage-kazpian", 1548, 1437, ("Overfiend Kazpian",), (53700, 35550, 199500), 11500),
-    Room("ossein-cage-shaper", 1548, 1437, ("Shaper of Flesh",), (215000, 32920, 74900), 9200),
+    Room("ossein-cage-shaper", 1548, 1437, ("Shaper of Flesh",), (215000, 32920, 74900), 9200,
+         open=True, unseen=((220000, 80700),)),
     # Rockgrove
     Room("rockgrove-ash-titan", 1263, 1151, ("Ash Titan",), (167800, 30500, 146800), 3600),
     Room("rockgrove-bahsei", 1263, 1151, ("Flame-Herald Bahsei",), (99900, 42750, 99600), 4000),
