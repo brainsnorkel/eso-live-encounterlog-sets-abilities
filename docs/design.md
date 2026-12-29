@@ -2521,7 +2521,7 @@ that need it.
 
 ### picture_formats
 
-*[src/self_check.py:205](../src/self_check.py#L205)*
+*[src/self_check.py:214](../src/self_check.py#L214)*
 
 (passed, what was found): whether this build's Qt reads the picture
 formats of a build's own readers and no other, and holds no plugin a
@@ -4529,7 +4529,7 @@ it has to have been hit.
 
 ### AppConfig.reload
 
-*[src/app_config.py:163](../src/app_config.py#L163)*
+*[src/app_config.py:168](../src/app_config.py#L168)*
 
 Read the file over DEFAULTS. A rules text saved before the uptime
 line's group buffs and taunt became rules (tracking.version absent,
@@ -7429,7 +7429,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:1919](../src/gui/main_window.py#L1919)*
+*[src/gui/main_window.py:2075](../src/gui/main_window.py#L2075)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -8342,7 +8342,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1506](../src/gui/main_window.py#L1506)*
+*[src/gui/main_window.py:1662](../src/gui/main_window.py#L1662)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -8401,13 +8401,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:3889](../src/gui/main_window.py#L3889)*
+*[src/gui/main_window.py:4069](../src/gui/main_window.py#L4069)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1312](../src/gui/main_window.py#L1312)*
+*[src/gui/main_window.py:1468](../src/gui/main_window.py#L1468)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -8885,15 +8885,51 @@ The small map (#417, positions_map has the rules). Under the table, in the
 room its players' and bosses' rows leave, the walls of the whole place with
 a rectangle where the canvas looks. The window works out one for each map of
 the fight, when its states come to that map, and gives it the canvas's view
-at every frame. Show's Map turns it off and on; unlike Show's other
-choices it is saved, by the main window (outline_changed), since a reader
-who wants none wants none the next day either.
+at every frame. Show's Map turns it off and on, and that choice is saved, by
+the main window (outline_changed), since a reader who wants none wants none
+the next day either. The kinds of unit that Show picks are not saved.
 
-The players' icons' size (#465) is Show's other saved choice
+The players' icons' size (#465) is Show's second saved choice
 (icon_size_changed), for the same reason: how well a reader sees them is the
 same the next day. It is the picture's alone. It is a menu of its own within
 Show, which is long enough, and is off while no icon is shown: with no
 LibCustomIcons, with Settings' icons off or in high contrast.
+
+The isometric view (positions_tilt has the design) is Show's third saved
+choice (isometric_changed), an item straight after Map, off in a new install.
+The view is the canvas's: the window turns it on there, gives the small map
+the slanted area the canvas then shows (_mark_view), and puts 'Isometric
+view, north to the upper right' before the view's other words in the
+description: nothing else tells a reader who cannot see the picture where
+north is. Off, the description is word for word what it was. The reader's
+zoom is kept, and the place in the middle of the picture, zoomed or moved;
+the fitted view becomes the other view's fitted one, and where the view
+follows the group it keeps its way from the group's middle instead (the
+canvas's set_isometric has the three cases). Playing plays on. The item has
+no key (Show's other choices have none), and the picture changes at once,
+with nothing gliding between the two views: only Play moves the picture (the
+guide's Accessibility, under Motion).
+
+The raid addons' markers (#532, positions_markers has the design) are Show's
+fourth saved choice (markers_changed): a menu of its own straight after
+Isometric view, a switch for each addon, all off in a new install. The
+window knows the fight and does not open the files that hold the markers, so
+it asks for the fight's markers (markers_wanted; _ask_markers has when, and
+what a reading costs) and is told (markers_read): the main window has them
+read on a thread of its own. What it is told it keeps for the fight shown,
+and it hands the canvas the markers of the moment's map at every frame, which
+is two look-ups: a map's are worked out once (positions_markers.Layer). An item is
+greyed while its addon has no markers for the fight, and its hover says
+why (marker_item); its tick is kept, so an addon ticked once is drawn in
+every zone it has markers in. The keys do not land on a greyed item, so the
+menu's own entry says the greyed ones' reasons too, as its hover and as the
+menu's description (markers_menu_words), and Show asks about every addon as
+it opens, so that the entry has them before Markers is opened. The canvas's
+description names the markers in the picture
+('Markers: 14 from Elms Markers, 6 from Crutch Alerts'), and only when there
+are some: with none it is word for word what it was. It counts them by the
+view, as it does the walls (positions_markers.Shown.in_view), and an item's
+hover counts them by the zone and the map shown.
 
 What it draws comes from two places. The fight entry gives the numbers,
 the roles and the deaths: a player's number is the place of their row in
@@ -8902,7 +8938,7 @@ fight changes in place, since the engine can re-rank the rows; a death's
 moment is the locator's start plus the recap's time into the fight, in
 the log's own clock (ms since BEGIN_LOG). The states come from re-reading
 the fight from disk (fight_reread), which the main window runs on its own
-thread and hands in through reread_done; the window never reads a file or
+thread and hands in through reread_done; the window never reads a log or
 starts a thread. It holds the states while shown: a 12-player boss
 fight's are a median 609 KB and 2.2 MB at most (fight_reread), dropped on
 hide (Esc gives a dialog no close event, only a hide) and read again at
@@ -9218,18 +9254,40 @@ mark pans (a press that moves under DRAG_SLOP_PX is a click), a
 double-click on no mark fits again, and the window's three buttons in the
 canvas's bottom right corner (−, +, Fit) do the same from the keyboard:
 not the top, where the notes of the deaths near the moment run. The
-view is a zoom and a shift of the box's centre in map units, applied in
-transform, the one place the box becomes pixels, so the marks, the piles,
+view is a zoom and a shift of the box's centre in map units (in the
+isometric view, of the middle of the bounds it is fitted to), applied in
+projection, the one place the map becomes pixels, so the marks, the piles,
 the labels, the hit test, the grid and the trails all follow it. Marks
 keep their size: zooming in spreads them and breaks the piles up. It is
 kept while stepping, playing and selecting, and fitted again by Fit, by
 another fight read and whenever the picture's map frame changes (a map
 change, or a unit selected on another map: the picture shows the
 selected unit's map). Under the follow, the shift
-rides along with the group's box.
+rides along with the group's box (in the isometric view with the bounds of
+the moment, and a switch between the two views leaves it as it stands;
+elsewhere a switch keeps the place in the canvas's middle, and the fitted
+view fitted: set_isometric).
+
+Show's Isometric view (set_isometric; positions_tilt has the design, the
+measures and what it costs) tilts the ground. The grey map, the grid, the
+walls and the trails are drawn through the tilt; the marks, the badges, the
+names, the icons and the pins stay upright on the places it gives them, the
+marks of a kind and the icons far to near. Five things are its own. It is
+fitted to where the group stands along the tilted screen's two axes, not to
+the box of the view from above (box_of's bounds, projection). The trails are
+painted before the players' icons, which stand on the ground the trails lie
+on (paintEvent). A pile's badge hangs under its own players' icons and steps off
+the others' where that is near (layout). A moved badge's dashed line and dot
+are painted before the marks and the badges, and lie on no number; where they
+cross a badge's box they are painted once more on it, under its marks, so the
+box does not hide them (_paint_pile_line, _lines_across). And a name does not
+take the side of its mark where the canvas's edge pushes it back onto that
+mark (_place). No icon moves for any of it. Until the reader asks for this
+view the canvas works out every figure as it did before there was one.
 
 Trails (#246) are drawn over the grid and under the notes, the badges,
-the labels and the marks: the selected unit's last 10 s by default, from
+the labels and the marks (over the players' icons seen from above, under
+them in the isometric view): the selected unit's last 10 s by default, from
 positions_trails (whose notes have the rules and the measures), clipped to
 where marks may stand. The badges and the selected unit's label keep off
 the trail's newest TRAIL_HEAD_RADII radii where the canvas has room, as
@@ -9270,14 +9328,19 @@ text (Chimera's split the most) and 32 to 90% at 200%, where unpiled
 numbers covered each other (the study's critique counted 18 to 82% piled
 at 200% with a tighter rule). Badges and labels keep off the players,
 bosses, notes and other badges where the canvas has room (_avoid), and
-cover least where it has none; a boss's name is never hidden.
+cover least where it has none; a boss's name is never hidden. In the
+isometric view, where a piled player has an icon, a badge hangs under its
+own players' icons (_under) and, among the spots that cover no more of all
+those, takes one off the players' icons where that is at most
+BADGE_REACH_PX further (_avoid's *soft*).
 
 A player with an icon of their own (gui.player_icons, issue #384) has it
 above their mark, as the raid addons draw it over a character's head: as
 wide as the body, below the mark only where the top of the canvas would cut
 it. The mark itself is untouched, since its number is the key to the table.
-The icon is under everything but the grid and nothing keeps off it, so no
-label or badge moves for it, and a click finds it after every mark. At 20 px
+Seen from above the icon is under everything but the ground, the walls and
+the addons' markers, and nothing keeps off it, so no label or badge moves for
+it; in both views a click finds it after every mark. At 20 px
 instead of 16 the faces competed with the marks, and one lying between two
 players read as the wrong one's more easily. So 16 is the size until the
 reader picks a bigger one in Show (ICON_SIZES, #465), which grows the icon
@@ -9298,8 +9361,12 @@ text and a pixel ratio of 2 is 256 px square, 262 KB, so a group's twelve
 fit the 16 MB cache; a moving one is kept small as at 3 times. At 3 times the size an icon is
 nine times the area, and 16 times at 4, so a press on one is a drag's until
 it is let go, and only then a click on its player. A piled player's badge has none:
-a second row made it half as tall again. Icons move only while the fight
-plays, on the frames that play it.
+a second row made it half as tall again. In the isometric view a piled player
+has theirs over their own place, and the icons are see-through (ICON_OPACITY)
+and painted over the trails. None moves for a badge (icon_boxes): the badge,
+which is drawn over them, hangs under its own players' and steps off the
+others' where that is near. No name keeps off an icon in either view. Icons
+move only while the fight plays, on the frames that play it.
 
 Meaning rides on shape, number, arc length and stroke, never on colour
 alone, and every mark is in neutral ink. The role hexes are the very
@@ -9474,6 +9541,12 @@ only the reader moves (the guide's Motion note holds), and the faint grid
 moves with it, so a pan is seen as one. A box round the moment is fitted
 as the whole fight's is (positions_canvas.box_of) to the places sampled
 once a second, so a lone unit far off is pinned to the edge, not followed.
+The isometric view follows alike: box_of gives the same places' bounds
+along the tilted screen's two axes with the box (positions_tilt.Fit), and
+those are eased and stepped between two seconds as the box is, edge by
+edge. Whether a frame is followed is asked of the boxes alone, one answer
+for both views, and the boxes are to the last digit what they were before
+the bounds rode with them.
 
 ### src/gui/positions_ticks.py
 
@@ -9575,6 +9648,13 @@ the part in view is stretched. Reading one takes 1.3 ms and colouring it 0.5 ms.
 A repaint of the canvas takes 0.3 ms longer with it, and 3 ms at 1407 x 1123 and
 device pixel ratio 2.
 
+In the isometric view (positions_tilt) the map's square is a diamond. The
+coloured picture is turned into it once for a theme and kept, at TILT_SHARP of
+its pixels to one of the map's, on the paper's tone; a paint stretches the part
+in view of that upright picture, as the flat view does with its own. Turned at
+every paint instead, the repaint took twice as long (positions_tilt has the
+figures). Only the TILTED_KEPT maps drawn last keep a tilted picture.
+
 ### src/gui/positions_walls.py
 
 *[src/gui/positions_walls.py:1](../src/gui/positions_walls.py#L1)*
@@ -9631,6 +9711,10 @@ so two pieces of a wall that meet do not make a darker dot. The gaps are made
 by painting the ground and the grid again over the marks' places. On the
 study's heaviest fights all this adds 1.3 to 1.6 ms to a frame of playback of
 4 to 9 ms, and 2 to 3.5 ms to a repaint at 1407 x 1123 and device pixel ratio 2.
+In the isometric view (positions_tilt) the walls lie on the tilted ground, in a
+line as wide as seen from above, and the gaps are made the other way: the
+walls' own stroke is cut to the canvas less the gaps, since the grid's slanted
+lines painted again under the gaps took 13 ms.
 
 Zoomed in, the art's coarse steps turn angular. Once the map is drawn over
 ROUNDED_FROM pixels wide, 3 times its art's 768, the corners are cut twice
@@ -9680,6 +9764,20 @@ With seven units ticked, the seventh's trail and name there have a violet near
 it (CIEDE2000 6.4 in the light theme, 11.2 in the dark). Those are lines on the
 canvas, and this is a filled rectangle on another picture.
 
+The small map itself is always seen from above, north up. In the canvas's
+isometric view (positions_tilt) the part of the map the canvas shows is a
+rectangle turned half a right angle, and that slanted shape is the mark
+(set_view's quad, shape): the upright rectangle round it holds places the
+canvas does not show, half its area at the least. It keeps
+the rectangle's rules: spread from its middle to MARK_LEAST_PX, and cut at the
+picture's edge. Where the reader drags past the edge and the cut leaves less
+than MARK_LEAST_PX either way, the mark is a square of MARK_LEAST_PX that
+stays at the edge, at the point nearest to the slanted area. The upright
+rectangle of the area's bounds was drawn there first, and marked much more
+than the canvas showed: 959 px2 on a small map of 200 px where 84 px2 were in
+view, one drag after the slanted shape had marked 157, and 584 px2 with
+nothing in view.
+
 Where it goes (TableSide). Under the table, not in a corner of the canvas:
 on 8 of the study's 38 fights no corner stayed free of marks. Since the
 panel of the selected player's hits came under the table (#446), the
@@ -9714,9 +9812,461 @@ reads its walls: 1 ms at the median, 2.4 at most over 190 maps.
 To a screen reader it has a name and a description: the map's name from the
 log, and that the rectangle marks the fight. It takes no focus and no click.
 
+### src/gui/positions_tilt.py
+
+*[src/gui/positions_tilt.py:1](../src/gui/positions_tilt.py#L1)*
+
+The isometric view of the positions canvas: how a place on the map becomes a
+place on the screen, flat or tilted. No Qt here: the canvas
+(positions_canvas), the grey map (positions_shade), the walls
+(positions_walls) and the small map (positions_map) draw with what this module
+works out.
+
+Design: The ground tilted, everything on it upright. A player's icon at 2 to 4
+times its size (positions_canvas.ICON_SIZES) is up to 64 px wide at 100% text,
+and a group stands close: seen from above, the icons cover each other and the
+room. Show's Isometric view turns the ground and leaves what stands on it
+upright, as the game's own camera does, so that an icon stands above the mark
+at its player's feet and the icons of a group lie behind one another, not on
+top of one another. It is off until the reader asks for it, and with it off
+every figure here is the flat view's own, to the last digit (the tests hold the
+flat arithmetic against the old lines).
+
+The projection is the classic 2:1 isometric one: the map turned 45 degrees,
+north to the upper right, and then half as high. A place p, in shares of the
+map, is drawn at offset + LINEAR x (scale x p), with LINEAR = ((c, -c),
+(c/2, c/2)) and c = cos 45 degrees: east goes down and right, south down and
+left, north up and right, west up and left. It is one fixed matrix. The zoom,
+a drag and the view that follows the group change the scale and the offset
+alone, so a direction on the map is the same direction on the screen at every
+moment, and the reader's north does not turn. The log has no height, so
+nothing is raised: only the ground is tilted. A step along the map's axes is
+0.79 as long on the screen as in the flat view at the same scale, and a square
+of the map is a diamond twice as wide as it is high.
+
+On the ground, through the projection: the grey map, the grid, the walls and
+the trails. Upright, with only the place they stand on projected: the marks,
+the piles' badges, the names, the icons and the arrow of a unit pinned to the
+edge. A mark is as large and as round as in the flat view, since
+its number is the key to the table. A heading (a mark's nose, an add's point,
+the wall's gap for a nose) is turned with the ground and made one long again
+(turned): a nose pointing north points up and right.
+
+Far to near. With no height, what stands lower on the screen is nearer. The
+kinds keep their order (positions_canvas._DRAW_ORDER: a ticked boss stays
+under the players who stand on it), and within the canvas's own rules for a
+kind the marks are drawn from the top of the screen down. The icons too, and a
+click walks them from the nearest back, so the icon drawn on top is the one a
+click finds.
+
+Icons see-through, over the trails, and one for everyone. In this view every
+drawn player with a number and an icon has the icon, the players inside a pile
+as well, each above their own place: a pile's badge is where the group stands,
+and its icons say who is in it. The icons are painted at positions_canvas.ICON_OPACITY of their
+strength, so the icon behind another and the ground under both show through;
+the selected player's is painted last, in full. Marks, numbers and names are
+never faded (positions_canvas: a number on a body at 45% read 3.36:1). The
+painter's opacity round each drawImage costs next to nothing: twelve icons of
+64 px took 0.33 ms opaque and 0.38 ms see-through.
+
+The trails lie on the ground and the icons stand on it, so here the trails are
+painted first and the icons over them (seen from above the icons are painted
+first, as they were before there was this view). The other way round the
+trails took the icons away: with every player's trail drawn, a mean 31% of an
+icon's square was under a trail at 2 times the size and 27% at 4 times for
+the whole fight's trails, and up to 99% of one; 11% and 9% for the last 30 s,
+and 5% and 4% for the last 10 s (three boss fights of a real Sunspire log, a
+moment a second as played, 5,719 icons, the canvas 627 x 711). Under an icon a
+trail shows at the 30% the icon lets through, and not at all under the
+selected player's. It is the same paint in another order and costs nothing.
+
+No icon moves for a badge: the badge moves. A badge is drawn over the icons,
+and at its players' mean place it stood among them, so it covered the foot of
+some of their icons, and most of each when twelve players stood on one spot.
+Lifting every icon that a badge touched onto the top of that badge was tried
+and taken out. Measured on three boss fights of a real Sunspire log (12
+players, seven with icons, the canvas 545 x 631, a minute of each in 50 ms
+steps, the icons at 1, 2 and 4 times): with the lift, the icon of a player
+standing alone was on another group's badge, away from their own mark, in 28
+to 55% of the moments, and an icon leapt over 20 px further than its mark moved
+269 to 439 times a minute, as badges formed, broke up and changed side. It
+also set a pile's icons at one height, on one another: from the highest to the
+lowest of a pile's icons was a median 0 to 5 px. With every icon over its own
+place there is no such leap, a lone icon was on another's badge in 0 to 4% of
+the moments, and a pile's icons span a median 6 to 16 px. What that left to
+the badge at its players' place: a mean 10 to 53% of a piled player's icon
+under one, by the fight and the size, and 0 to 31% of those icons wholly under
+one (none at 4 times). And to the crowd: 6 to 8%, 13 to 25% and 25 to 44% of
+the icons at 1, 2 and 4 times over three quarters covered by nearer icons
+(with the lift 9 to 13%, 18 to 29% and 33 to 51%); the crowd is as it was.
+
+So the badge keeps off the icons, where that is near
+(positions_canvas.layout). It hangs under its own players' icons: straight
+down from their place until its top is a pixel under the foot of the lowest of
+their icons (_under). An icon's foot is ICON_GAP_PX past the body over its
+player's place, so a badge hung this far still holds its players' place, and
+has no line to it, unless one of them stands a body's radius and that gap
+lower on the screen than their middle (most badges have a line all the same,
+in both views, for the marks they keep off: the figures are below). And where
+a badge has to move aside, off a mark, a boss, another badge, a note or the
+view's buttons, it is first sent where those alone send it, as it always was
+and as strictly (_avoid). Then the players' icons are weighed (_avoid's
+*soft*): among that spot and the spots beside a mark or an icon that lie at
+most positions_canvas.BADGE_REACH_PX (40 px at 100% text) further from where
+the badge hung, it takes the one that covers least of the marks, so never more
+than that first spot, and of those the one with the least way to go and the
+least icon under it, a whole icon under the badge counted as
+BADGE_ICON_WAY_PX (85) pixels of way and a part of one by its share. So it
+steps off an icon that is well into it where a short step does it, stays on
+the corner of one, lies on an icon before it lies on a mark, and does not go
+far for an icon: where clearing one is past its reach, it is drawn over it.
+Seen from above, where a piled player has no icon, a badge is placed as it
+always was.
+
+The reach is there for the leaps. The rule was first built without one, an
+icon weighed by its square pixels (12 to a pixel of way), and a badge then
+crossed the group to clear an icon, and back when the icons had moved a
+little. Measured over the same three fights whole (16,314 moments 50 ms apart
+as played, the canvas 627 x 711, the view fitted, the icons at 1, 2 and 4
+times), a leap being a badge that went that much further in one step than its
+players' place did. With the badge at its place and the view fitted by its
+box's corners (both fits are below) a badge leapt over 100 px 13.3 times a
+minute, over 150 px 1.2 times, and 225 px at the longest. With the view fitted
+to the places and no rule for the icons: 14.3 times, 1.2 times and 210 px.
+With that first rule, at the three sizes: over 100 px 14.8, 24.3 and 35.9
+times a minute, over 150 px 1.0, 2.8 and 10.4 times, and 213, 296 and 296 px.
+It grew with the icons because a larger icon weighed more; weighed by its
+share an icon weighs the same at every size. So weighed, and with a reach of
+16, 24, 32 and 40 px and with none, a badge leapt over 100 px 11.6, 12.5 and
+10.8 times a minute at the three sizes (16 px); 13.2, 14.1 and 11.9 (24);
+14.1, 16.0 and 14.1 (32); 15.7, 19.8 and 17.7 (40); 21.7, 23.9 and 24.6
+(none). The reach is 40 px: set for the icons' sake, a choice with its price.
+The price is the leaps, and a little more way and line (below). 24 px is the
+furthest of the five at which a badge leaps over 100 px no more often than
+with no rule for the icons at all, at each size; at 40 px it leaps so more
+often at each, 15.7, 19.8 and 17.7 times a minute against 14.3, over 150 px
+1.2, 1.0 and 1.9 times against 1.2, and 237, 197 and 189 px at the longest
+against 210 (at 24 px 0.9, 0.6 and 1.2 times, and 186, 185 and 182 px). More
+of them come in pairs, there and mostly back: of the leaps over 100 px in the
+13.6 minutes 60, 82 and 81 followed another of the same badge within a second
+(41, 43 and 39 at 24 px; 51 with no rule). What it buys is the icons: the squares of a
+badge's own players under it, in squares a moment at the three sizes, were
+0.24, 0.23 and 0.15 (16 px); 0.17, 0.17 and 0.12 (24); 0.14, 0.13 and 0.09
+(32); 0.10, 0.08 and 0.06 (40); 0.03, 0.03 and 0.02 (none); and other players'
+0.23, 0.31 and 0.29; 0.13, 0.24 and 0.25; 0.10, 0.16 and 0.20; 0.08, 0.10 and
+0.17; 0.03, 0.05 and 0.09. The weight, 85 px, is what a whole icon at 2 times
+weighed under the first rule (32 x 32 px at 12 to the pixel). It moves little
+beside the reach: at 40, 85 and 170 px, with the reach of 40 px, a badge leapt
+over 100 px 14.7, 17.1 and 15.4 times a minute at the three sizes; 15.7, 19.8
+and 17.7; 16.0, 20.1 and 19.1; and other players' squares under badges were
+0.09, 0.13 and 0.20; 0.08, 0.10 and 0.17; 0.08, 0.10 and 0.15.
+
+What it gains, the same fights measured the same way, the icons at 2 and 4
+times: the icons' squares under badges, counted in squares a moment. Of the
+badge's own players: 0.68 and 0.55 with the badge at its place and the view
+fitted by its box's corners, 0.48 and 0.33 with the badge there and the view
+fitted to the places, and 0.08 and 0.06 now. Of other players: 0.61 and 0.55,
+0.47 and 0.43, and 0.10 and 0.17 now (seen from above 0.21 and 0.18). In the
+finished picture, pixel by pixel, with the fit and the badge's rule together:
+a mean 0.23 and 0.19 of an icon's square was under a badge, a mark or a name,
+and 0.071 and 0.065 is; the icon showed more strongly than any other on 0.61
+and 0.51 of its square, and does on 0.755 and 0.619; and of the seven icons
+4.0 and 3.0 a moment had 60% of their square to themselves, and 5.1 and 3.95
+have. What is left is the crowd's own: 0.17 and 0.32 of an icon's square is
+under another icon (0.16 and 0.30 before, and with a reach of 24 px: the icons
+stand where they stood with that, and what a badge no longer covers of an icon
+that lies under another is counted here).
+
+What it costs is the badge's way from its players' place: a mean 36 px before
+(32 seen from above, 33 with the fit and no rule for the icons), and 41 and 39
+px now (38 and 37 with a reach of 24 px), at most 147 px before and 156 and
+154 now; 73% of the badges did not hold their players' place before (70% seen
+from above), and 73% and 71% now; the line of a moved badge crossed a mark in
+5.1% of the badges before and does in 7.0% and 7.9% (5.8% and 6.3% with a
+reach of 24 px). No badge is kept off the adds, as before: one lay on some of
+an add's mark 6,206 and 6,422 times in the 16,314 moments (6,154 and 6,247
+with a reach of 24 px). And the leaps over 20 px: a badge went that much further
+than its players moved 104 times a minute before, 98 with the fit and no rule
+for the icons, and 102 and 103 now (75 seen from above): the rule for the
+icons is about 5 of them a minute. A number in a badge leapt so 877 times a
+minute before, and 808 and 800 times now (530 seen from above). That fall is
+the fit's, which leaves fewer players in a badge, and not the rule's: by
+another count of the same leaps, with the fit in both, 802 times a minute with
+no rule for the icons and 830 and 823 with it, and of those between a player's
+own mark and a badge 249, and 261 and 254. A badge lay on a player's mark in
+0.18% of the badges before, where the canvas had no room, and in 0.05% and
+0.06% now (0.12% seen from above).
+
+The three fights together hide what one of them does. A badge's leaps over 20
+px a minute, before and now at 2 times: Lokkestiiz 104 and 97, Nahviintaas
+104 and 93, and Yolnahkriin, where the group stands closest, 104 and 127. That
+is the fit's doing and not the icons': with the fit and no rule for them 90,
+88 and 128 (seen from above 85, 45 and 114). Over 100 px the rule for the
+icons adds to each: Lokkestiiz 12.9 before and 21.1 now, Yolnahkriin 18.3 and
+28.2, Nahviintaas 10.9 and 14.0 (with the fit and no rule 13.1, 22.3 and 10.7;
+with a reach of 24 px 15.7, 21.7 and 8.5). And a number in a badge, over 20
+px, before and now at 2 and 4 times: Lokkestiiz 970, and 831 and 837;
+Yolnahkriin 994, and 1,110 and 1,088; Nahviintaas 737, and 621 and 610.
+
+A moved badge's line and dot go under the marks. Seen from above each badge
+paints its dashed line, and the dot at its players' place, with itself: over
+the marks and over the badges before it. Here the groups stand closer on the
+screen, and with the icons at 2 times one badge's dot lay where a number of
+another badge is in 7.6% of Yolnahkriin's moments, and in 0.9% and 2.4% of
+Lokkestiiz's and Nahviintaas's (seen from above 3.1%, 0.5% and 0.6%); its line
+crossed one in 6.5%, 1.3% and 2.7% (3.1%, 1.1% and 0.4%), and the number of a
+player drawn alone in 7.4%, 3.6% and 3.7% (5.3%, 4.1% and 1.7%). So in this
+view every moved badge's line and dot are painted before the marks and the
+badges (positions_canvas._paint_pile_line): they lie where they lay, and no
+number is under one.
+
+A badge's box is painted over them too, and painted there alone the tie was
+lost under it. Pixel by pixel, a moment every 500 ms of the three fights,
+1,715 moved badges at 2 times and 1,655 at 4: the line ran under another
+badge's box in 13.5% and 14.0% of them, the dot was over half hidden in 13.1%
+and 14.3%, and under 6 px of line and dot together could be seen in 89 and 93
+of them, 5.2% and 5.6% (at 2 times 11 of Lokkestiiz's 550, 40 of Yolnahkriin's
+519 and 38 of Nahviintaas's 646). A dot at the edge of another badge, its line
+gone under that badge, read as that badge's own. So what reaches into a
+badge's box is painted once more on the box, cut to it, before the box's own
+marks and bars (positions_canvas._lines_across): the other badges' lines and
+dots, and a badge's own dot where its players' place is a pixel or two outside
+it. Now under 6 px of the tie is seen in 3 and 2 of the moved badges (0.17%
+and 0.12%: at 2 times 1, 2 and none), the dot is over half hidden in 5.4% and
+5.6%, and of the 1,416 lines of 6 px or more at 2 times under 6 px was seen of
+119 and is of 13 (at 4 times of 9 of 1,323); 87% of such a line is seen at the
+mean, 80% before. What stays hidden lies under a mark or the bar of its
+health, which is the point. The second pass costs a mean 0.01 ms of a repaint:
+0.04 ms in the fifth of the moments that have such a box (23 and 24 of 108, at
+most 0.18 ms), and nothing in the others.
+
+The fit. Seen from above the view is fitted to a box: the middle 96% of the
+players' and bosses' places over the fight along each of the map's two axes,
+padded (positions_canvas.box_of). The box, the boxes of the view that follows
+and the piles are worked out as before, in the map's own axes and in pixels,
+and seen from above the view fitted to them is what it was, term for term
+(fit). This
+view was first fitted to the bounds of that box's four corners on the screen
+(corner_bounds). That holds everything in the box and a good deal more: a box
+upright on the map is a diamond on the screen, its far corners are places
+nobody stands at, and a square box needs 1.41 times its side across. So the
+group was drawn smaller here than seen from above, in the view whose icons
+need the most room. Measured on three boss fights of a real Sunspire log (12
+players, 16,314 moments 50 ms apart as played, the canvas 627 x 711, the view
+fitted): the ground was drawn at 9,447 px to a map's side against 12,831 seen
+from above, a player's nearest other player was a mean 22 px away against 42,
+and 5.6 of the 12 players were in a pile's badge against 3.1.
+
+It is now fitted to where the group stands along the screen's own two axes
+(bounds_of): the same trimming, positions_canvas.FIT_LOW to FIT_HIGH, of the
+places across the screen (x - y) and up and down it (x + y, drawn half as
+high), padded by positions_canvas.TILT_PAD of the longer side as it lies on
+the ground, half as much up and down as across, since a step up the screen is
+drawn half as long as the same step across. fit_bounds holds those bounds
+whole and in the middle of the canvas, at the largest scale that does. Nothing
+is moved down to make room for the icons: their room over the group is the
+pad's. The bounds go wherever the box goes, as a field beside it (Fit): the
+fitted view's, and a moment's in the view that follows the group, eased and
+stepped edge by edge with its box (positions_trails.FollowView). They are not
+hung on the box's own tuple: a tuple made again from a box's four numbers, as
+the view that follows makes one at every step, would have dropped them without
+a word, and the view would have gone back to the corners. A box that comes
+with no bounds (a scene made with a box alone) is fitted by its corners.
+
+The pad is 0.2 and not the box's 0.12 by one measure: how often a player is
+out of the fitted picture, pinned to its edge with an arrow. The trimming
+leaves one place in fifty outside at each end of each axis and the pad brings
+most of them back in. Seen from above a player was pinned in 1.35% of the moments of
+the three fights (none on Lokkestiiz, 5.5% on Yolnahkriin, 0.1% on
+Nahviintaas); fitted by the corners, in none. Fitted to the places with a pad
+of 0.12, 0.16, 0.17, 0.18, 0.19 and 0.2: in 4.4%, 2.3%, 0.8%, 0.2%, 0.06% and
+none, and on Nahviintaas alone in 9.6%, 5.4%, 1.9%, 0.4%, 0.14% and none
+(Yolnahkriin none at any of them, Lokkestiiz 1.0% at 0.12 and none above). 0.2
+is the least pad tried at which no fight has a player pinned more often than
+seen from above. With it the ground is drawn at 12,327 px to a map's side
+(9,447 by the corners, 12,831 seen from above), a player's nearest other
+player is a mean 29 px away (22, 42) and 4.6 players are in a badge (5.6,
+3.1). A boss is out of the picture in 39% of the moments (33% by the corners,
+43% seen from above), and the fights differ: on Lokkestiiz in 49% (33% by the
+corners, 58% seen from above), on Yolnahkriin in 2% (1%, 3%) and on
+Nahviintaas in 53% (52%, 53%). The pad was chosen by the players, on this
+canvas. On a wide canvas the view from above gains more than this one, and a
+boss is out more often here than there: on Lokkestiiz in 58% of the moments
+against 50% at 900 x 500 and against 45% at 1400 x 700 (a moment every 200 ms;
+Yolnahkriin 2% against 2% and 1%, Nahviintaas 53% against 52% at both). A
+player is pinned no more often here than seen from above on any of the three
+fights at any of six sizes from 420 x 700 to 1407 x 1123: at most in 1.0% of
+the moments, on Nahviintaas at the two wide ones, against 3.6%. The padded
+bounds fill the canvas one way at least. A group in a line up the screen has
+no width of its own, only the pad's, 0.57 of its padded height: on a canvas
+narrower than that the pad is what fills the width (seen from above the same,
+from 0.19).
+
+Other fights do not all agree. The same pad on 27 more boss fights of four
+other logs (Lucent Citadel, Sanity's Edge, Kyne's Aegis and Ossein Cage; a
+moment every 250 ms, the same canvas): a player was pinned in fewer moments
+here than seen from above in 22 of them, in as many in 2, and in more in 3,
+one pull of Ruinach, 7.4% against 0.7%, and two of Exarchanic Yaseyla, 2.1%
+against 1.0% and 3.2% against 1.3%. By the log, seen from above and here:
+23.0% and 19.2%, 1.2% and 2.7%, 29.5% and 18.4%, 16.0% and 13.0%. And in a
+fight the view follows, Jone's Gale-Claw of the Sunspire log: in 6.0% of the
+moments seen from above, in 1.9% here, and in none by the corners.
+
+Two things at the canvas's edges come with this fit, which brings the
+outermost of the group nearer to them than the corners did. A big icon is kept
+whole inside the canvas (positions_canvas._icon_of), so beside the canvas's
+side it stands off the middle of its mark, and slides as its player walks
+there: at 4 times an icon's middle was at most 52.6 px from its player's place
+against 51.5 px by the corners (51 px is where it stands), and slid at most
+2.1 px in a step of 50 ms; at 2 times not at all. It is a slide and no leap,
+the same rule in both views, and is left as it is. And a boss's name: a name
+takes the first side of its unit where it covers nothing
+(positions_canvas._place), and the unit itself was never counted, since a box
+beside it is clear of it. But a side the canvas's edge pushes back in lies on
+the unit, and passed for free: fitted to the places, a boss's name lay on the
+boss's own mark in 4.6% of the names of the three fights (10.2% on Lokkestiiz)
+against 1.3% by the corners. In this view the unit is counted now and such a
+side is passed over: no name lies on its own boss in the three fights. Seen
+from above the names are placed as they were, this too: 6.5% of them lie on
+their own boss there (15.9% on Lokkestiiz, none on Yolnahkriin, 2.6% on
+Nahviintaas).
+
+The zoom, the drag and the switch. The wheel and the drag go through the
+inverse (map_of, offset): the place under the pointer stays under it. The
+canvas keeps the reader's view as a zoom, the scale that many times the fitted
+one, and a shift, the way on the map from the fit's own middle (the box's
+centre seen from above, middle_of the bounds here) to the place in the middle
+of the canvas. The two fits no longer share a middle (when both had the box's
+centre for theirs, the shift was kept as it stood at a switch, and that held
+the place in the canvas's middle), so a switch between the views does one of
+three things with the shift (positions_canvas.set_isometric); the zoom's
+factor is kept in each.
+
+A view the reader has moved keeps the place in the middle of the canvas: the
+shift moves by the way between the two middles. The fitted view becomes the
+other view's fitted one. Fitted is a zoom of 1 and a shift under
+positions_canvas.SHIFT_NONE, which the other view has as none at all: it was
+at first a shift of exactly nothing, and that missed a view zoomed in and out
+with the wheel at the pointer, which leaves about 1e-17 of the map in the
+shift and was 36 px off the fitted picture after the switch on the Gale-Claw
+fight.
+
+A view only zoomed, with the buttons, stands on its fit's middle, and wants
+two things of the switch: the place in the middle of the canvas, like any
+view, and the fitted picture when it is zoomed out again, since the reader
+never moved it. Three rules were built. As a moved view's, its shift changed
+by the way between the middles and kept: the place stayed, and zoomed out
+again the view was 33, 11 and 40 px off the fitted picture on the three
+fights. Taken to the other fit's middle instead: zoomed out it was the fitted
+picture, but at the switch the place in the canvas's middle went by those 33,
+11 and 40 px times the zoom, 74, 24 and 89 px at two presses of + (2.25
+times) and 251, 82 and 302 px at five (7.6 times; half the canvas is 313 px).
+Now the place is kept, and the shift that keeps it is held as the switch's
+own and no move of the reader's (positions_canvas.zoom_by): a zoom that lands
+on 1 with that shift still in place drops it. On the three fights, a moment
+every 3 s, at two to five presses of +: the place in the middle is 0.0 px off
+after the switch at every zoom, and one, three and five presses of +, the
+switch and as many of - end on the fitted picture, with no shift at all. A
+drag, or a zoom at the pointer, after the switch makes the shift the
+reader's; Fit forgets it. What is in the picture still changes with the
+view, which shows other ground round the same place: of the players in the
+picture before the switch 4%, none and 2% were out of it after at 2.25 times
+and 30%, 35% and 11% at 7.6 times (taken to the other middle 5%, 1% and 3%,
+and 22%, 40% and 19%).
+
+And where the fit is the moment's own, in the view that follows the group
+(positions_canvas.Scene.moving), the shift is left as it stands. There it is
+the way from the group's middle as the view has it, and the way between the
+two fits' middles is another at every moment: carried over at one moment it
+stayed in the shift, and the group left the picture as the fight played. On
+the Gale-Claw fight (the canvas 320 x 641, zoomed 2.25 times, Isometric view
+ticked at one moment and unticked at a later one, 21 pairs of moments) the
+view from above was over 20 px off the one never switched in 14 of the pairs,
+by up to 256 px, with 11 of the 12 players out of the canvas; it is the same
+picture now in all 21. What the switch itself does there is move the place in
+the canvas's middle by the way between the two middles of that moment, once.
+That is the price: on that fight (627 x 711, a moment every 3 s, the view
+zoomed with the buttons) by up to 82 px at 2.25 times, 122 px at 3.4, 184 px
+at 5.1 and 275 px at 7.6, and of the players in the picture before the switch
+14%, 18%, 25% and 25% were out of it after (6%, 15%, 6% and 25% when the shift
+was carried over, the rule that lost the group as the fight played).
+
+Switched back with nothing moved in between and the same fit, the shift is the
+very one it was, to the last digit, so the view from above is the picture it
+was. The part of the map the
+canvas shows is a slanted rectangle (quad). Its bounds in the map's axes
+(map_bounds) are what the trails' chunks and the walls' pieces are left out
+by. They hold more than is shown, so what the words say is in the picture, the
+walls and the addons' markers, is asked along the screen's own axes instead
+(positions_walls.Walls.in_view, positions_markers.Shown.in_view); the small
+map marks the slanted shape itself. All of them read the projection, whatever
+it was fitted to.
+
+What it costs: up to about 3 ms a repaint, and at a pixel ratio of 2 often
+nothing. Measured offscreen, the whole canvas painted flat and tilted in turn,
+medians. A made-up moment (12 players with icons at 4 times, 10 adds) on the
+grey map and walls of three rooms of two of the shipped maps, 60 rounds, four
+times over: at 1000 x 760 and device pixel ratio 1, 2.8 to 5.3 ms flat and 0.8
+to 2.6 ms more tilted; at 1407 x 1123 and ratio 2, 7.9 to 14.2 ms flat, and
+tilted from 0.4 ms less to 3.0 ms more. The same with a boss on the map of
+a Dreadsail Reef boss room (three rounds of 200 and of 80): 3.2 ms flat and
+3.9 to 4.0 ms tilted at ratio 1, and 12.2 to 13.3 ms flat and 11.5 to 12.3 ms
+tilted at ratio 2. With 70 more adds on it (93 marks), 5.7 and 7.8 ms at
+ratio 1 and 17.3 and 16.9 ms at ratio 2: the path of the canvas less the
+marks' gaps takes 2.3 to 2.6 ms to work out there, and the flat view's second
+pass over the ground is saved. On three boss fights of a real Sunspire log
+(12 players, seven icons at 4 times, 1000 x 760, four rounds of 50, twice):
+2.3 to 2.8 ms flat and 2.7 to 4.1 ms tilted at ratio 1, and 4.4 to 5.6 ms flat
+and 4.3 to 6.7 ms tilted at ratio 2. With every player's trail of the whole
+fight drawn there at ratio 1, 5.1 to 12.3 ms flat and 5.4 to 10.0 ms tilted: a
+trail costs the same on the tilted ground. The fit to the places and the badge
+that keeps off the icons came later and cost about half a millisecond of the
+tilted repaint: on the same three fights (627 x 711, ratio 1, seven icons at 2
+and 4 times, 12 moments of each fight, the median of 15 repaints, both timed
+side by side, in six runs) 3.1 to 3.9 ms against 2.6 to 3.3 ms before them,
+1.12 to 1.24 times as long in a run. The last two of the six had the lines
+painted once more on the badges' boxes and the lighter _avoid below, 1.17 to
+1.20 times; timed in turn with the tree before those two, three rounds each,
+a repaint took 3.04 to 3.16 ms with them and 3.05 to 3.13 ms without. The
+layout is the smaller part of that. Timed as a repaint has it, once, and its
+result handed on to the icons' squares (the median of 40 timings at each of
+those moments at 2 times, three runs of the tree before the fit and six of
+this one): 0.32 to 0.34 ms and 0.05 ms for the squares, against 0.19 to 0.20
+ms and 0.07 ms before, so 0.11 to 0.13 ms more. The icons' squares
+are worked out once more, for the badges to keep off, and each badge that has
+to move tries the spots beside the icons it covers as well. (The layout took
+0.36 to 0.38 ms until _avoid kept what each spot covers and its way for the
+second choice, and intersected two boxes once and not twice: the same badge
+in every one of the 20,184 of four fights' moments, seen from above and here
+at three sizes of the icons, and 38 pictures of both views the same to the
+byte.) The harness's own figure for the two, 0.73 to 0.83 ms against 0.47 to
+0.49 ms, asks for the squares with no layout to go by, and so times the
+layout twice. The rest is the picture's and not the rule's: fitted to the
+places, 13.2 marks are painted on their own in a repaint of those moments
+against 11.7; and it is the runs' own spread, which is as wide as the
+difference. All of that was timed with a reach of 24 px. What 40 px adds is
+too little to time: the two in turn at each of those moments (the median of 40
+timings, three rounds at 2 times and three at 4), a repaint took 3.3 to 3.7 ms
+with 40 px and 3.2 to 3.7 ms with 24, and a moment's layout a median 0.002 to
+0.006 ms more.
+
+Four things keep it there. The grey map is tilted once for a map and theme
+and kept (positions_shade): turned at each paint it took 12.8 to 13.1 ms at
+1407 x 1123 and ratio 2, kept 5.2 to 5.3 ms, as the flat view's own. The walls
+keep off the marks by a clip on their own stroke (the canvas less the gaps),
+1.6 to 2.5 ms at 1000 x 760 and ratio 1: painting the ground and the grid
+again under the gaps, as the flat view does in 0.6 to 0.7 ms, took 14 to 17 ms
+there, 13 of them the grid's slanted lines under the gaps' clip (at ratio 2
+the two ways took the same, 3 to 4 ms). The grid's lines are not smoothed
+(positions_canvas._paint_tilted_grid): smoothed they took 2.6 to 7.2 ms of a
+repaint at 1407 x 1123 and ratio 2, plain 0.5 to 1.1 ms, and the whole tilted
+repaint 2.2 to 7.7 ms more than the flat one. And the pens stay cosmetic, as
+wide on the screen as they say, where a plain pen through the tilt is squeezed
+with the ground, to half its width up the screen.
+
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:2937](../src/gui/main_window.py#L2937)*
+*[src/gui/main_window.py:3093](../src/gui/main_window.py#L3093)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -9938,6 +10488,2077 @@ It is kept at SIZE and as WebP at QUALITY, 6 KB a map. A boss's room can be 30
 pixels wide in the art itself, so a larger picture shows little more there.
 The app gives the greys their colours (gui/positions_shade.py), so one file
 serves both themes.
+
+## Markers that addons place in the world: what Elms Markers, M0R Markers and Breadcrumbs save
+
+### src/addon_markers.py
+
+*[src/addon_markers.py:1](../src/addon_markers.py#L1)*
+
+Markers that addons place in the world, as the Fight replay draws them.
+
+Raid groups mark where to stand with addons: Elms Markers and M0R Markers
+put icons on the ground, Breadcrumbs draws lines, Crutch Alerts shows the
+places a mechanic is taken to. Each keeps them in its own form. This module
+holds the one form the replay draws, :class:`Marker`, whatever addon a
+marker came from.
+
+Every one of those addons stores a place as the game's raw world position
+in centimetres: x grows east, z grows south and y is the height. All but
+Crutch Alerts keep the zone's id with it; crutch_markers (SETS) says which
+zone each of that addon's sets belongs to. The encounter log has only shares
+of a map and no height, so a marker is turned into a place on the picture by
+:mod:`map_world`, not here.
+
+### addons_folder
+
+*[src/addon_markers.py:176](../src/addon_markers.py#L176)*
+
+The game's AddOns folder the markers are read from, None when there
+is none.
+
+Design: Which of the game's folders the markers come from. The same
+folders are tried, in the same order, as for the players' icons
+(addon_folder): the one chosen in Settings and then no other, the one
+beside the live log, and live\AddOns under the system's Documents.
+Of the last two the first that holds markers is taken, else the first
+there is. A folder holds markers when one of the four addons is
+installed in it or has saved a file beside it: what Elms Markers saved
+outlives the addon, and the maintainer's machine has a second AddOns
+folder with one old addon in it, left under Documents when Windows
+moved that folder to OneDrive. A choice in Settings may be the AddOns
+folder, the folder above it or an addon's own folder, as
+addon_folder.find reads it.
+
+The tests' guard is on this function (tests/conftest.py,
+_no_real_addons): in a test, a folder outside the test's own is not
+found.
+
+### read
+
+*[src/addon_markers.py:250](../src/addon_markers.py#L250)*
+
+The markers *source* has for the zone *zone_id*, as the character
+who logged the fight had them, or why there are none. It asks the disk
+whether the files have changed each time, so it is for a fight being
+shown and not for each frame of one. *veteran* and *hard_mode* are the
+fight's difficulty, None for what the caller does not know. Only
+Crutch Alerts' sets hang on them: crutch_markers.read says how, and
+crutch_markers.hard_mode works the second out of the log.
+
+Design: Whose markers the replay shows. Elms Markers and Breadcrumbs
+save per character (ZO_SavedVars:NewCharacterIdSettings), and one
+player's characters hold different sets for one zone. In the
+maintainer's ElmsMarkers.lua of 2026-12-22, 7 of 26 characters have
+markers in Kyne's Aegis, in 5 different sets. Merged they are 152
+markers with 92 pairs less than 3 m apart, which no character ever saw.
+The maintainer decided (2026-12-28) that the replay shows the logging
+character's markers: what was on the screen during the fight.
+
+The character's table is found by the character's name and account.
+The game keeps a character's data under an id of its own, which is
+not the id the log gives a character (Logger), and writes the name
+beside it as '$LastCharacterName', in some languages with '^' and the
+name's gender after it, which is not compared. So the tables with the
+logger's name are looked for, and of them those under the logger's own
+account are taken. One under another account is another character: a
+name is one character's within a megaserver only, and a friend's log
+may be by one with the name of the reader's own. The name decides by
+itself only where the log gives no account, or no account is written
+above the table. Measured 2026-12-28: 15 of the 16 characters that
+logged the maintainer's 444 split logs are in the saved files by their
+name, each under the account its log names.
+
+A name is not always one character. Under one account that
+ElmsMarkers.lua has one name twice, under two ids, both without
+markers, which is what a character deleted and made again would
+leave. Nothing in the log says which of two such tables logged. Where
+they hold the same for the zone, that is shown. Where they differ, in
+a marker, in a setting the markers are drawn by, or because one has
+markers and the other none, nothing is shown and the reason is
+SAME_NAME: which of the two logged is never guessed. Someone who plays
+both megaservers under one name has two tables too, in the one file.
+Of those the log does say which (BEGIN_LOG names the megaserver), but
+the file does not: the ids may tell them apart, and every one in the
+maintainer's files is of the one megaserver, so that could not be
+checked, and a wrong guess draws the other character's markers. That
+is SAME_NAME as well. A character with no table has NOTHING_HERE, as
+has one with no markers in this zone, a Logger without a name, and a
+character renamed since the log was made, whose table carries the new
+name.
+
+Elms Markers and Breadcrumbs each have a switch of their own, saved
+for each character ('enabled'). It is not followed. The file has it as
+it was at the last logout and not as it was in the fight, so someone
+who turns the markers off after a raid would lose what was on the
+screen in it, and whoever ticks the addon in the replay asks to see
+its markers. All 26 and 22 characters of the maintainer's two files
+have it on.
+
+M0R Markers saves for the whole installation, so its markers are the
+same for every character: the profile it has loaded for the zone.
+Crutch Alerts' positions are in the addon's own files, which
+crutch_markers reads, and that has the reason SWITCHED_OFF besides.
+
+What is read is the file as the game last wrote it, at a logout or a
+/reloadui: markers placed since then are not in it. Whatever is wrong
+with a file, the answer is a Found and never an error: these are other
+programs' files.
+
+### _book
+
+*[src/addon_markers.py:360](../src/addon_markers.py#L360)*
+
+(what *source* has saved, ''), or (None, why there is nothing).
+
+Design: A saved file is read once. The game writes a saved-variables
+file whole, at logout and at /reloadui, and not while the game is
+played. So what was made of a file is kept, and the file is read again
+only when its size or its time of change is another. The disk is asked
+for those two before the file is opened, so a file caught half written
+is refused once and read again when the game has finished it. A zone's
+markers are made from what is kept: for the 246 KB of the maintainer's
+ElmsMarkers.lua the first reading takes 9 ms and each later asking
+0.1 ms (2026-12-28, best of 7 and of 30).
+
+The file must be in the SavedVariables folder itself and no link
+(player_icon_book.inside), of at most MAX_SAVED bytes by the disk's
+word before it is opened, and tables of the game's writing with at
+most MAX_VALUES values (lua_tables). Anything else is UNREADABLE.
+
+A file that is there and could not be opened is UNREADABLE for that
+asking only and is not kept: another program had it, as a sync client
+may (the maintainer's game folders are under OneDrive), and it is
+asked for again the next time. Kept, it stayed unreadable until the
+game wrote the file again, as the review of this module found with a
+file locked for a moment.
+
+### src/lua_tables.py
+
+*[src/lua_tables.py:1](../src/lua_tables.py#L1)*
+
+The tables an addon saves, read from the game's SavedVariables files as
+data. No Lua is run.
+
+Design: Reading a saved-variables file. The game keeps what an addon saves
+in <user folder>\live\SavedVariables\<Addon>.lua, written again at each
+logout and /reloadui. The file is Lua source, and the game loads it by
+running it. This app does not: the file is another program's, any addon can
+write to it, and a line of Lua can do anything. It is read as text instead,
+and only the one shape the game writes is taken:
+
+```
+    ElmsMarkersSavedVariables =
+    {
+        ["Default"] =
+        {
+            ["@someone"] =
+            {
+                ["8796093000000001"] =
+                {
+                    ["version"] = 7,
+                    ["positions"] =
+                    {
+                        [1196] =
+                        {
+                            [2] =
+                            {
+                                [4] = 13,
+                                [1] = 50000,
+```
+
+A name, an equals sign and a value, where a value is a string, a number,
+true, false, nil or a table of values under string or number keys
+('["name"] =', "[12] =", "name =", or no key for a list's next item).
+Strings take Lua 5.1's escapes, the decimal ones too ("\195\169" is the
+two bytes of an é), numbers a minus, a point, an exponent or 0x, and
+comments of both kinds are stepped over. Anything else is refused with a
+LuaTableError and nothing is returned: a function, a call, a name used as a
+value, a long string in [[ ]], arithmetic. So is a number that is not
+finite (the game writes one as inf or nan, and 1e999 reads as one), a table
+more than MAX_DEPTH deep, more than MAX_ITEMS values in all, and a file
+over MAX_FILE, which is asked for before it is read. True or false as a key
+is refused too, because Python would take them for the keys 1 and 0: none
+of the 169 files in the maintainer's SavedVariables folder has one. A file
+the disk will not give, because it is not there or another program holds
+it, is refused with a LuaFileError: a LuaTableError that says nothing of
+what the file holds, so a caller that keeps what it read asks again.
+
+A table is a dict. A list is one too, with the keys 1 to n: the game writes
+a list in hash order and with holes where an item was taken out, so in the
+maintainer's ElmsMarkers.lua of 2026-12-22 every marker's four items are
+written [4], [1], [2], [3], a zone's markers start at [16], and two zones
+have fewer markers than their highest number. array() gives a list's items
+in order. A value of nil is left out, as Lua leaves it.
+
+The reader is one loop over one pattern and never calls itself, so the
+depth of a file costs it nothing before MAX_DEPTH refuses it. Measured on
+2026-12-28 (Python 3.13, best of 7): the maintainer's ElmsMarkers.lua,
+246 KB and 6,812 lines, takes 7 ms; the Breadcrumbs.lua beside it, 158 KB,
+4 ms; a made-up file of 4.3 MB in the same shape, with 84,676 values, 105 ms
+in two runs' middle, and 16.9 MB of the same 0.42 s. The app reads the marker
+addons' files on a thread of their own all the same
+(gui.main_window.MainWindow._build_marker_reads). Both real files come out as
+the same tables as from the reader the study of the addons used.
+
+only names the one table wanted. The others are stepped over by their
+braces and quotes without being read, which also means that little of what
+is wrong in them is found: a function or a call inside one is passed over,
+while a long string, something that does not end, or a name given neither a
+plain value nor a table still refuses the file. The reading stops at the end
+of the one named.
+
+### decode_elms
+
+*[src/addon_markers.py:544](../src/addon_markers.py#L544)*
+
+The markers of an Elms Markers share string, of every zone it names.
+*addons* is the game's AddOns folder, for the pictures; *size* the
+character's "Icon size" setting.
+
+Design: Elms Markers. Version 3.1.0 by bitrock keeps a marker as four
+numbers, the raw world x, y and z in centimetres and an icon number:
+
+```
+    positions[<zone id>][<n>] = { [1] = x, [2] = y, [3] = z, [4] = icon }
+```
+
+in SavedVariables\ElmsMarkers.lua, per character. Its share string is
+the same four after the zone, entry after entry with nothing between:
+
+```
+    /1196//50000,20000,60000,1//1196//51250,20010,61500,13/
+```
+
+The string is read with the addon's own pattern, so an entry with a
+sign, a point or a space in it is no entry, and what stands between
+entries is passed over. The addon keeps only the string of the zone
+the player stands in, and it was empty in all 26 character tables
+measured, so the saved markers are read from the positions.
+
+What the maintainer's file of 2026-12-22 (878 markers, 10 characters
+with some) showed, and the reader does about it:
+
+- A marker's four items are written [4], [1], [2], [3] and a zone's
+  markers out of order: the game writes tables in hash order. They are
+  read by key.
+- Two zone tables have holes (46 numbers for 45 markers, 11 for 4):
+  removing a marker empties its slot. The numbers present are taken in
+  their order.
+- 166 markers repeat another of the same character exactly: the
+  addon's import appends without looking. A repeat is dropped.
+- Two markers have the icons 487 and 4267 in the zones 483 and 7373,
+  which do not exist, with x and z near 1,104,700 and y a hundred
+  times that. They look like the addon's group share decoding three
+  nearly equal numbers; in the game an unknown icon has no picture, so
+  such a marker is never seen and never tidied away. A marker whose
+  icon the addon has no picture for is dropped.
+
+The icons. The addon names a picture for each number in a table of its
+Lua, ElmsMarkers.iconData, and 32 of the 71 are files of another addon,
+OdySupportIcons. Neither addon states a licence, so the app ships no
+picture and no copy of the table: the table is read from the installed
+addon, line by line as text, the way the players' icons are
+(player_icon_book), and a marker's picture is the path it names there.
+The path keeps the addon's spelling, 'elmsmarkers/icons/1.dds' for a
+folder named ElmsMarkers, so whoever opens it has to look without
+regard to case, and through player_icon_book.inside. With the addon
+not installed, or a path that leaves the AddOns folder, a marker has
+no picture. Every marker also carries a shape, a colour and a text of
+the app's own to draw then, from what each of the 71 pictures shows
+(_ELMS_LOOKS): a white digit or small letter, an arrow, a green tag, a
+coloured square or diamond, some with MT, OT or a digit on them. A
+number past 71 that a later version's table names gets its picture and
+a plain circle.
+
+The size. A marker has none of its own. The addon draws every marker
+of a character at that character's "Icon size" setting over 64, times
+OdySupportIcons' own size (128 when untouched), as an upright picture
+that always faces the camera with its bottom edge on the point, and
+OdySupportIcons scales a picture by 1000 over its distance in
+centimetres, which keeps its size in the world. At 10 m that is 128
+of the screen's 1,920 units, and with the game's field of view near
+80 degrees across the screen shows 16.6 m there: about 1.1 m
+(ELMS_SIZE_CM). This is arithmetic, not a measurement in the game, and
+OdySupportIcons' own size setting is not read: for whoever moved that
+slider, 32 to 256, a marker is a quarter to twice as large in the game
+as here. Its place is right either way.
+
+### decode_m0r
+
+*[src/addon_markers.py:724](../src/addon_markers.py#L724)*
+
+The markers of an M0R Markers string, which is both what the addon
+shares and what it saves a profile as. *addons* is the game's AddOns
+folder, for the pictures; *scale* the addon's size multiplier for all
+markers; *group* the profile's name.
+
+Design: M0R Markers. Version 2.2.3 by M0R_Gaming writes all the
+markers of a zone as one string (its main.lua, MM.compressLoaded and
+MM.decompressString):
+
+```
+    <zone]time]minX:minY:minZ]sizes]pitches]yaws]colours]textures]positions>
+```
+
+The zone and the time are decimal. The three least values are the
+smallest x, y and z of the set in hex, raw world centimetres, and
+positions is 'dx:dy:dz:text' for each marker, in hex from those, with
+commas between. A marker's number is its place in that list, from 1,
+and each of the five lists before it is 'value:1,2,3;value:4', the
+markers a value is for:
+
+- sizes: metres across, 1 when a marker is in no list;
+- pitches and yaws: whole degrees, for a marker fixed in the world. A
+  marker in neither list stands and faces the camera;
+- colours: rrggbb, or aarrggbb when the marker is see-through, as the
+  game's ZO_ColorDef writes one. White when in no list;
+- textures: a texture's path, or ^ and the number of one the addon has
+  a list of. A marker in no list is its text alone.
+
+In a text a new line is written as a backslash and an n, and the five
+signs the string is cut at (: , ] ; >) as U+E000 to U+E004. A marker
+whose three numbers are no hex keeps its place in the count and is not
+shown, and a number past the end of the list is passed over, where the
+addon would stop with an error.
+
+Height. The addon draws a marker about its middle, so the y of one
+that stands is half its size above the ground: its presets for Sanity's
+Edge are 50 cm above Crutch Alerts' places for the same spots, at a
+size of 1 m. A standing marker's y is lowered by half its size here,
+and one that is pitched by that times the cosine of its pitch, which
+is nothing for one lying flat (-90 or 90) and all of it for one fixed
+upright (0). A marker pitched more than 45 degrees is flat. Of the
+1,140 markers of the addon's 35 presets, 922 face the camera, 199 lie
+flat (190 at -90, 9 at 90), 13 are fixed upright at 0 and 6 lean, at
+29 or 45 degrees, and count as standing.
+
+The turn. A marker that lies is turned by its yaw, against the clock as
+seen from above and with its top to the north at 0. That is the
+addon's own sum: it gives the pitch and the yaw to the game's
+SetTransformRotation, and for a marker that faces the camera it works
+them out as 0 for one who looks north, 90 for one who looks west and
+a pitch of -90 for one who looks straight down (its util3d.lua). One
+pitched up, at 90, shows its back, so its top is to the south: half a
+turn more. (It is the other way round from left to right as well,
+which is not drawn: none of the addon's shapes shows it.) The turn is
+the whole meaning of a chevron on the ground. The presets have 39 in 5
+layouts, 37 of them turned, and in 'vAS 8 Lanes' 24 point along their
+eight lanes. Before the turn was read all 24 pointed down the map,
+101 to 165 degrees off (the second review of #550). A text on a marker
+that lies is not turned with it: it is drawn the way the viewer reads.
+A marker that is turned and not pitched (11 of the presets') faces the
+viewer like the rest.
+
+Texts. The game's own marks in a text are taken out, a colour's start
+and end (|cRRGGBB and |r) and a picture's (|t...|t): a Marker has one
+colour, and the replay draws plain text. 15 of the presets' texts have
+such marks. A text keeps its new lines and its blanks (73 have a new
+line), which the presets use to shift a text off its marker.
+
+Textures. The numbers 1 to 6 are a circle, a hexagon, a square, a
+diamond, an octagon and a chevron, for which the app has shapes of its
+own when the addon's pictures are not at hand, and 7 is blank, for a
+text alone. 8 to 21 are pictures: a photograph and
+the game's own icons for the alliances, the roles and the classes. The
+path of each is read from the list in the installed addon's Lua
+(MM.builtInTextureList), like Elms Markers' icons and for the same
+reason: no licence is stated. Without the addon, such a marker is a
+circle in its colour with its text.
+
+Checked on 2026-12-28 against two other ports of the addon's decoder,
+written for the study before this one: the 35 presets decode to the
+same 1,140 markers, place for place, with the same sizes and colours,
+43 of them see-through, and the same texts but for the marks taken out
+of 15.
+
+### _m0r_book
+
+*[src/addon_markers.py:960](../src/addon_markers.py#L960)*
+
+M0R Markers' profiles from the tables of its saved file.
+
+Design: M0R Markers' saved profiles. The addon keeps, for the whole
+installation and not per character,
+
+```
+    Profiles[<zone id>][<profile name>] = { [1] = "<1000]17...", [2] = "..." }
+    loadedProfile[<zone id>] = <profile name>
+```
+
+where a profile is its string cut into pieces of 1,900 bytes, at
+most ten, and the zone's markers in the game are those of the profile
+loadedProfile names, 'Default' when it names none (its main.lua,
+MM.saveIcons). The pieces are joined in the order of their numbers.
+The cut can fall inside a letter of two bytes or more, an accented or
+a Cyrillic one, or the stand-in for a ':' (decode_m0r). So the bytes
+are kept as they are read and made letters once the pieces are one
+(_mended). Made letters piece by piece, a label over a cut had two or
+three marks for a letter: tried with made-up profiles cut at every
+1,900 bytes, at 58 of 241 cuts for a Cyrillic label and at 13 of 210
+for 'Étage'.
+The addon can show several profiles at once, which it does not save:
+the one it names is shown here. Its size multiplier for all markers,
+globalMult, is saved beside the profiles and applied.
+
+The addon was not installed on the maintainer's machine, so no real
+file was read: by the addon's source the table is
+M0RMarkersSavedMarkers in SavedVariables\M0RMarkers.lua, with the
+profiles under 'Default', '$InstallationWide' and '$AccountWide' on a
+computer and under the account's name on a console, and an older
+table, Markers, that the addon moves them out of. So the table that
+holds 'Profiles' is looked for (_holders) in M0RMarkersSavedMarkers
+and then in the file's other tables, and of several the one under
+'$InstallationWide' is taken, else the first.
+
+### decode_breadcrumbs
+
+*[src/addon_markers.py:1030](../src/addon_markers.py#L1030)*
+
+The lines of a Breadcrumbs share string. *width* and *alpha* are
+the character's "Line width" and "Line opacity" settings.
+
+Design: Breadcrumbs. Version 1.11 by TheMrPancake keeps a line as its
+two ends in raw world centimetres and a colour,
+
+```
+    savedLines[<zone id>][<n>] = { x1, y1, z1, x2, y2, z2,
+                                   colour = { r, g, b }, texture = 1..4 }
+```
+
+under the names x1 to z2, in SavedVariables\Breadcrumbs.lua, per
+character. The colour is three numbers from 0 to 1. A line without one
+is drawn in the character's own, the colour beside savedLines, and
+white where that is none either (its AddLineToPool). A circle, a
+polygon and a recorded path are saved as their lines. The addon makes an empty table for every zone the character
+walks into: the maintainer's file of 2026-12-22 has 22 characters,
+801 zone tables and lines in 6 of them, 129 lines in all.
+
+A line has no width and no see-through of its own. The addon draws
+every line of a character "Line width" over 20 metres wide, 6 when
+untouched and so 30 cm (its Draw.lua gives the same call the line's
+length in metres), at the character's "Line opacity". The line's
+style, texture, is plain, fading or dotted and has no place in a
+Marker.
+
+The share string is numbers in hex with a semicolon after each, the
+last too (its Encoding.lua):
+
+```
+    zone;minX;minY;minZ; colours;RRGGBB;.. points;dx;dy;dz;.. lines;colour;point;point;..
+```
+
+a count before each list, a point as its distance from the three
+least values, and a line as the number of its colour and of its two
+points, from 1. The addon writes a line's colour number in decimal
+and reads it in hex, so a string with ten colours or more does not
+come back as it went: it is read here as the addon reads it. A string
+that ends early, holds something that is no hex or names a point it
+does not have is no lines at all, as in the game, where the import
+stops with an error. What follows the last line is not read, there
+or here.
+
+A colour's share becomes a byte by rounding down, as the addon does it
+for the string, so that a saved line and the same line shared are one
+colour: orange, 0.5 of green, is 7F both ways.
+
+## Markers that addons place in the world: Crutch Alerts
+
+### src/crutch_markers.py
+
+*[src/crutch_markers.py:1](../src/crutch_markers.py#L1)*
+
+Crutch Alerts' position markers, read from the copy of the addon the user
+has installed: where a raid stands for a mechanic, as the addon shows it.
+
+Design: Crutch Alerts' markers. Crutch Alerts, by Kyzeragon, has no markers
+of the user's. Every place it marks is a number in its own Lua, and its
+saved variables hold switches and sizes only (checked: the one x and y keys
+in them are places of its panels on the screen). So the places are read
+from the installed addon each time, and nothing of it is in the app: no
+licence is stated for it, several layouts are credited there to other
+players, and a copy would go stale at the addon's next update. With no
+addon installed there are no markers.
+
+No Lua is run. The places are in two tables of icons/WorldIcons.lua, read
+as text by a small reader of Lua's table form (read_table): comments,
+keys written bare or in brackets, tables in tables, strings and numbers.
+True, false and nil are read as such, and one number over another
+(183/255) as the number it makes. A value that is anything else, a name
+such as C.RED, a call or a function, is kept as the text it was written
+with (Opaque) and never worked out. An icon's size is such a value: a
+function that reads a setting.
+
+```
+    local data = {
+        ["Name1"] = {x = 1, y = 2, z = 3, texture = "...dds", size = Getter},
+    }
+    local iconGroups = {
+        ["Group"] = {size = Getter, icons = {
+            {x = 1, y = 2, z = 3, texture = "...dds", color = C.RED, text = "N"},
+        }},
+    }
+```
+
+x, y and z are the game's raw world centimetres, with y the height of the
+ground: the addon lifts an upright icon by half its size itself. Three
+sets are outside the two tables, in the file of their zone, and are read
+from there: the ground circle of the Halls of Fabrication's triplets (the
+numbers a function falls back on), the two places of Dreadsail Reef's
+brands (a table) and the word "Exit" in Ossein Cage (a call's numbers,
+whose height is the word's middle and is lowered by half its size, since a
+Marker's height is the ground's). The files are the
+ones the addon's manifest loads, found by name: of the 106 Lua files in
+the installed folder 8 are ones the manifest does not name
+(zones/trials/Sunspire.lua beside zones/trials/sunspire/Sunspire.lua),
+which the game never reads.
+
+Measured on version 2.30.0 as installed: 60 names in the first table and
+16 groups of 118 icons in the second, 182 places with the three sets
+outside them, and every one the same to the centimetre as in the study
+made of the addon by hand. The five files read have 92 KB together and
+5,100 words in the largest; they take 15 to 30 ms the first time, and
+after that a call asks the disk for their times and sizes alone, about
+2 ms. forget() drops what is held.
+
+The tables name no zone and no boss. Which set belongs where is in the
+zone's own code, which switches a set on for one boss, and a setting
+chooses between rival layouts of one place. That code is not read: it is
+Lua that runs, not a table. So SETS here says it, by the addon's names of
+its sets: the zone, the settings that must be on or off, the setting the
+size comes from, and the difficulty where the addon looks at it. DEFAULTS
+has what the addon takes for a setting nobody changed. SETS was written
+from the zone files and icons/WorldIcons.lua of 2.30.0 and DEFAULTS from
+its main/CrutchAlerts.lua, and both **must be looked at when the addon
+adds a set or a setting**: a set SETS does not know is not shown, since
+nothing says where it belongs. unknown_sets() lists those, missing_sets()
+the sets known here that are read from the installed addon no more,
+missing_healths() the boss healths of HARD_MODE_HEALTH it has no more, and
+changed_defaults() the settings whose default the installed addon has
+changed, for a look on patch day (scripts/check_addon_markers.py).
+
+Only the places a raid stands by are in SETS. Left out: the eight "Sphere"
+places no code shows (LEFT_OUT), the seasonal hidden presents, the points
+that are only measured from and never drawn (the Maw of Lorkhaj's pads,
+Taleria's platform) and the strips of Storm Breath, which are telegraphs
+of a moment.
+
+What is shown: every set of the fight's zone that the settings and the
+fight's difficulty leave on. The boss and the phase are not applied. A set
+sits in its own boss's room, so the map decides: map_world turns a place
+into a share of a map and drops what is off the map or on another floor.
+
+The difficulty does not part that way. The layouts of the Chimera's three
+rooms for hard mode, veteran and normal lie over each other (the second
+glyph of hard mode is the first of normal), four of the Orphic mirrors are
+there on veteran only, and so are Xoryn's Tempest and, on hard mode alone,
+Lokkestiiz's places. The addon shows one layout, and so does read(), by
+its *veteran* and *hard_mode*. Given all together, which is what this
+module did first, the Chimera's rooms hold 36 numbers, 21 of them within
+3 m of another number (the installed 2.30.0, 2026-12-28).
+
+Veteran is on the log's ZONE_CHANGED line. Hard mode is not, and the addon
+does not ask the game for it either: it compares the first boss's greatest
+health with a number, and the log has every unit's greatest health.
+HARD_MODE_HEALTH has the two numbers and hard_mode() the answer for a
+fight. Of the maintainer's split logs (2026-12-28), 21 of the 42 veteran
+ones of Sunspire hold Lokkestiiz's hard-mode health. None of the 16 of
+Sanity's Edge holds the Chimera's, and 14 hold half of it, which the addon
+takes for veteran. A difficulty the caller does not know is taken for
+veteran, as 169 of the 185 logs of the seven zones are, and for not hard
+mode: so a set of hard mode alone is shown only to a caller that says hard
+mode, and no two layouts of one spot are ever given together.
+
+The settings are the account's, the one that logged the fight
+(Logger.handle), from the Options in the addon's saved variables, which
+lua_tables reads; an account that is not there has the defaults, as it
+would in the game, and so has everyone when there is no file. The addon
+can keep one table for every account instead (installationWide), which is
+then the one read. A file that is there and does not read, held by
+another program or half written, is UNREADABLE and no markers: at the
+defaults, which it was at first, a set the account had switched off was
+drawn and of two rival layouts the other one, with nothing to say so (the
+second review of #550). It lasts until the game has written the file, or
+the other program has let it go.
+
+A zone with sets that the settings or the difficulty leave none of is
+SWITCHED_OFF and not NOTHING_HERE. With nothing changed in the addon that
+is Ossein Cage, whose 59 places are off until its user turns them on.
+
+An icon is drawn as the addon does where the Marker can say it: standing
+unless the account's "flat" is on (an icon with text that says faceCamera
+stands always), as wide as the size setting times the getter's factor
+divided by 1.5 (the default of 150 gives 90 cm), and as see-through as
+placedPositioning.opacity (0.8). A text that has no picture is half as
+wide as that: the addon writes an icon's text at half the icon's size, and
+a Marker that is a text alone is as wide as its font is high. So the
+Chimera's numbers, on icons of 180 cm that show nothing else, are 90 cm.
+Drawn at 180 a 1 was 1.3 m high where the addon's is 0.64. In the
+isometric view they stand on the ground as every upright marker does; in
+the game such a text hangs in the middle of its icon, 45 cm higher. The
+addon's pictures are not the app's to ship, so a marker has a shape, a
+colour and a text of the app's own, worked out from the texture's name
+(glyph): the addon's textures are diamonds in four colours with a digit,
+a circle, a square and chevrons. The path is given too, for a window that
+draws the user's own file.
+
+Every file is someone else's: a path stays inside the AddOns folder by
+player_icon_book's rules, the path of a picture that a marker carries too
+(a texture named //server/share/x.dds or ../../x.dds is a marker without a
+picture), a file is at most MAX_FILE long (asked for
+before it is read), tables are at most MAX_DEPTH deep, a number that is
+not finite is no number, and what cannot be read is no markers and never
+an error.
+
+## Markers that addons place in the world: from the world to the log's map
+
+### src/map_world.py
+
+*[src/map_world.py:1](../src/map_world.py#L1)*
+
+Where a place in the game's world lies on a map of the log.
+
+An addon keeps a marker as a zone's id and the game's raw world position in
+centimetres: x grows east, z grows south and y is the height
+(addon_markers.Marker). The encounter log gives a place as a share of the
+map its MAP_CHANGED line names, 0 to 1 from the map's left and top edge,
+and no height. This module turns the first into the second.
+
+Design: a world position on the log's map. The game's client has the two
+tables the sum needs, and scripts/extract_map_world.py copies them into
+data/client/map_world.json after a patch (it says where they are and how
+they are read), with a third, of the rooms the game moves, which is
+further down. The two are in one unit, in which the map of Tamriel is
+2,500,000 wide:
+
+- a zone has two scales, the units in one centimetre east and in one
+  centimetre south, and an origin, where its world's (0, 0) lies;
+- a map has a width, a height and the place of its left top corner.
+
+So, for a marker at x and z in a zone, on a map:
+
+```
+    share across = (zone origin east  + x * zone scale east  - map left) / map width
+    share down   = (zone origin south + z * zone scale south - map top)  / map height
+```
+
+and a map is ``width / scale / 100`` metres across. Nothing is turned or
+mirrored: east in the world is right on the map and south is down. The two
+ways are kept apart, because 33 of the 1,103 zones have unlike scales and
+12 of the 2,648 maps are not square.
+
+The map is asked for by the id on the MAP_CHANGED line, never by its
+texture: 130 textures belong to several maps, and in 55 of them the maps
+differ in size or place. The zone is the marker's own. The tables do not
+say which zone a map is of, so the caller asks only about markers of the
+zone the fight is in.
+
+What was measured, on the client of 12.1.7 and the maintainer's logs and
+saved markers (2026-12-28), with this module:
+
+- Places with a known answer. The middle of three boss rooms that Crutch
+  Alerts has as a world position, against the middle of where that boss
+  stood in a log: 0.11, 0.36 and 0.73 m apart, on maps 1,077, 263 and
+  709 m across. Maw of Lorkhaj's six cleansing pads, against the six units
+  the log has there: 0.04 to 0.22 m, on a map 523 m across.
+- A change of map. A player the log places within 1.5 s before a change of
+  map and again within 1.5 s after it should be at one place in the world
+  by both maps. Over 23 kinds of change in four trials, with 6 to 131 such
+  players each, the middle gap is 3 to 6 cm in 12 kinds, 0.2 to 1.0 m in 7
+  and 2.6 to 5.9 m in 4, where a door carries the player: three of those
+  four give 3 cm to 1.0 m the other way round.
+- A whole zone's markers. Of the markers the maintainer saved with Elms
+  Markers, those within 1.5 m of where a player stood in a log of the
+  zone: 141 of 152 in Kyne's Aegis, 121 of 130 in Lucent Citadel, 50 of 54
+  in Sanity's Edge, 13 of 13 in Maw of Lorkhaj and 36 of 55 in Dreadsail
+  Reef, with all 8 ends of the lines saved there with Breadcrumbs. Of the
+  places in M0R Markers' own layouts, read with addon_markers.decode_m0r:
+  81 of 84 in Kyne's Aegis and 65 of 68 in Lucent Citadel (44 to 69 and 28
+  to 52 when moved 10 m). This is a coarse test, which shows only that
+  nothing is turned, mirrored or tens of metres off: moved 3 m in any of
+  eight directions the first three counts of saved markers are still 130
+  to 138, 111 to 117 and 45 to 51, and in Dreadsail Reef 125 of the 625
+  moves of up to 12 m each way count more than no move. Counting the
+  players' places within 1 m of a saved marker instead, no move is the
+  best of the 625 in Kyne's Aegis alone (16th to 236th in the other four).
+
+A log's place has four decimals, which is 3 to 12 cm on maps 263 to
+1,180 m across: a marker cannot be placed closer than that.
+
+Floors. Where maps of one zone lie over the same ground at different
+heights, the table gives each the heights its ground lies between, and
+on_map leaves out a marker that is not between them. Two rooms have them:
+Lord Falgravn's three floors in Kyne's Aegis, and the Reef Guardian's room
+and the cave under it in Dreadsail Reef. The generating script says on
+what evidence, and which other places it knows of and has none for. A map
+without them takes a marker of any height.
+
+Rooms the game moves. The client has a third table: 447 records, each a
+zone, a box in the zone's world, two heights, an offset, a scale and, in
+196 of them, a map. The file has the 421 that are of a zone: 192 name a
+map, in 81 zones, and 229 name none, in 40. A room in such a box is kept
+apart from its zone's ground. An addon is given the place in the box, the
+raw one, and keeps that. The log, and the zone's other maps, have it at
+
+```
+    offset + the box's lower corner + (raw - the box's lower corner) * scale
+```
+
+east and south each with its own offset and scale (77 of the 421 have
+scales more than a hundredth apart). The map a room names is in the raw
+frame: on it the sums at the top hold as they are. That is so where the
+room's box lies on that map, as it does for 191 of the 192. The other
+room names a map of the ground it is drawn on, and is read as a room that
+names no map (further down). So place() gives, for a marker and a map:
+
+- in a room, on the map that room names: the sums at the top;
+- in a room that names another map: no place, for the room is not on that
+  map;
+- in a room that names no map: the marker moved as above, and then the
+  sums, on whatever map is asked about;
+- in no room: the sums, as before;
+- and on a map that a room names, a marker that is not in that room is
+  first brought into the room's frame, by the room's move the other way
+  round. That goes for a marker in a room with no map as well, after its
+  own move.
+
+A marker is in a room when the box holds its x and z, edges included, and
+its height is one of the room's.
+
+What that rests on (2026-12-28, the client of 12.1.7 and 444 logs, with
+391,319,143 places, of the units each log had introduced, on 322 maps of 96
+zones):
+
+- The move. A unit the log places within 1.5 s before a change of map and
+  within 1.5 s after it should be at one place. By the two tables alone
+  and then with the room's move, the median gap is: in Kyne's Aegis, from
+  the main map to the top floor of Lord Falgravn's room, 711.5 m and
+  0.37 m (443 units); in Falkreath Hold 110 m and 0.58 m into its room (28
+  units) and 110 m and 0.06 m out of it (21); on Tempest Island 278 to
+  517 m and 0.04 to 5.1 m (16 units over six kinds of change); in zone
+  1261, from map 1887 to map 1940, 4,000 m and 0.11 m (1 unit), and 1.0 m
+  with the move the other way (4).
+- The corner. Turning the scale about the box's higher corner, its middle
+  or the zone's (0, 0) instead gives 15.8, 7.7 and 19.7 m in Kyne's Aegis
+  and 58 to 1,828 m on Tempest Island. In The Cauldron the logs' 549,113
+  places on the map are all inside the ten rooms' moved boxes with the
+  lower corner, 418,890, 536,296 and 72,389 of them with the other three,
+  410,572 with the offset and no scale, and none with no move or with the
+  move the other way round.
+- A spot in both frames. Code's Combat Alerts notes one spot of Lord
+  Falgravn's room as the raw position and as the game's own. The room is
+  three records with one box, one for each floor's map, whose offsets are
+  40 cm apart. The move of the first gives the game's position to the
+  centimetre and the other two do not, though the spot is on the middle
+  floor, the second record's: the game moves a place by the first on
+  every floor. Here a place in a room is not moved on the room's own map,
+  which is to move it by that map's record (see the floors' corners,
+  further down).
+- A room's own map. The log's places lie on a grid of whole units. On the
+  eight own maps the logs have enough places on (596 to 598, 1322, 1806 to
+  1808 and 2200) the grid has floor(the map's width * the room's scale)
+  steps each way, 510 by 511 for a map 460 wide, and not the table's
+  width: the unit is the moved frame's and the place is the raw one, in
+  that unit. With the table's rows as they are, the units above land the
+  0.06 to 0.58 m given there. Map 1773 has no change of map in the logs
+  and maps 1773 and 1940 are too wide for the grid to show.
+  scripts/check_map_world.py tests seven of the eight after a patch, and
+  one side of the eighth, map 2200, whose other side has 99 different
+  values of the 100 the check asks for.
+- A map the room's box lies on. By the two tables, the part of the
+  smaller of a room's box and the square of the map it names that lies on
+  the other is 0.80 or more for 191 of the 192 rooms, 0.99 or more for
+  167 of them, and nothing for one. Room 367 of Crimson Cove (zone 138)
+  names map 2700, which has the picture and the row of the dungeon's map
+  990: the box lies wholly off both, and the box moved lies wholly on
+  both. So that map is in the moved frame, as the zone's ground is.
+  HarvestMap, an addon the maintainer has, saves the raw position of
+  each thing it finds with the picture of the map it was found on. It
+  has 15 under that picture, none of them in the room: all 15 are on map
+  2700 by the two tables as they are and none when brought into the
+  room's frame. A map is therefore a room's own when a half or more of
+  the smaller of the two lies on the other (OWN), and room 367 is moved
+  onto both maps as a room with no map is. No log here has zone 138.
+- Rooms with no map. Nine zones of the logs have such rooms and one has
+  places in them, The Cauldron: ten rooms, 1.17 to 1.46 times as large on
+  the map and 1,355 to 1,758 m from their boxes. Of its 549,238 places in
+  three logs, 549,113 are on the map and every one of those is inside a
+  moved box, which they fill to its edges. By the two tables alone the
+  boxes lie 1.27 to 2.31 map widths across, off the map. The grid in a
+  moved box is of the map's whole units, so the game rounds after the
+  move, and the grid says nothing of the scale. None of the 1,711 places
+  in the marker files looked at is in a room with no map.
+- Raw positions with a known answer. HarvestMap's saved file has 15,385
+  positions in 209 zones, and 3,226 of the older ones also have the place
+  LibGPS gave on the map of Tamriel. 24 are in a room with no map, in ten
+  rooms of four zones. Ten of them are The Cauldron's, saved under its
+  map's picture: none is on that map by the two tables alone and all ten
+  are by place(). Five have a place on the map of Tamriel, in rooms 1,
+  12, 87, 88 and 96 of zones 584, 643 and 1161: place() puts them 0.3 to
+  1.4 m from it and the two tables alone 1,138 to 2,184 m. Three of
+  those rooms have a scale other than 1, and turning it about another
+  corner gives 218 to 2,542 m.
+- A room on a map that is not its own. 105 of those 1,711 places are in a
+  room that has a map, all in Lord Falgravn's: 68 saved with Elms Markers,
+  9 in Crutch Alerts' files (the eight it marks there and one of its
+  seasonal presents, which the app leaves out) and 28 of M0R Markers'
+  layouts. The two tables alone had them off the main map's left edge, so
+  they were not drawn there before either. Moved, they would lie on ground
+  that is in use for itself: the log has 395,942 of the main map's
+  26,243,916 places there, 18,361 of them within 3 s of a change to or from
+  a floor, 133,284 more than 30 s from any, and 68,427 not a player's.
+- Ground on a room's own map. The log goes on naming a floor's map for a
+  player outside the room. Of the 8,074 places it gives a player outside
+  the room's box on the top floor's map, 5,612 are on the main map when
+  brought back by the room's move, 4,512 of them within 1.5 m of where a
+  player stood there. Read as they are, 804 are on the main map and none
+  is that near a player's place. So a place outside the room is in the
+  moved frame on that map too, which is the last line of the list.
+- The ground a room is drawn on. On a floor's map the ground of the main
+  map that Lord Falgravn's room is drawn on (the 395,942 places above)
+  has the place the room's own position has: two positions, one place. A
+  marker saved on that ground, where the square of the top floor's map
+  holds it, is drawn on that map, whose floor takes every height from
+  181 m. That is where the log has a player who stands there while the
+  floor's map is named (the line above). None of the 1,711 places is
+  such a marker: the nearest is 6.9 m off that square.
+
+Nothing that was drawn moved. For those 1,711 places on every map of their
+zone that the logs have, 7,746 pairs, on_map() gives what it gave before
+the rooms were read, 1,794 places. place() differs in 567 pairs, all in
+Kyne's Aegis, and on_map() gives none of them a place before or after: the
+105 places in the room have none on the main map now, and the other 154
+are moved 6.2 to 8.5 map widths on each of the three floors' maps. Two of
+those, at a height of 250 m, now lie on the square of the bottom floor's
+map, whose floor ends at 111 m.
+
+What stays open:
+
+- The floors' corners. The places' grid gives the three floors' corners in
+  the moved frame to the unit, and they are not where the move puts the
+  table's: the rows as they are put a place 0.33, 0.28 and 0.34 m off at
+  the middle of the three maps. Units that change floor land a median 0.33
+  to 0.65 m apart (six kinds of change, 15 to 804 units), and 0.01 to
+  0.25 m with the corners read from the grid. Those are one room's
+  figures with no rule for the next room, and are not applied.
+- Heights. 71 of the 421 rooms have a height on one side or on both. They
+  are read as a floor's are, from the lower up to the higher, with 0 for
+  no end: two pairs of rooms with one box and one move name the maps of
+  two floors, and their heights meet (0 to 2,180 and 2,180 to 3,265; 0 to
+  13,200 and 13,200 to 18,000). Four rooms lie between heights 13 to
+  214 cm apart. HarvestMap's positions test it in one place, zone 849,
+  where the boxes of three and of four rooms at different heights hold
+  one position: the position at 65.5 m was saved under the map of the
+  room from 57 to 80.9 m, and the one at 24.3 m under the map of the
+  room that ends at 30.5 m. The logs have places in one room with a
+  height, Falkreath Hold's, which ends at 222 m, and a log gives no height
+  to test it by. No marker looked at is in such a room.
+- Maps that lie on the box of a room with no map. By the two tables, 47
+  maps that no room names hold a half or more of such a room's box and
+  less than half of the box moved: 163 pairs, of 81 rooms in 16 zones.
+  Maps 1912 and 1913 are little more than the box of rooms 122 and 123
+  of zone 1208 (0.95 and 0.97 of the box is on the map, and is 0.97 and
+  all of it), and The Cauldron's nine older maps (1960 to 1968) each
+  hold the box of one or more of its ten rooms. A marker in such a room
+  is moved on these maps as on any other and so is off them, where the
+  two tables alone had it on them: HarvestMap's six positions of 2021
+  under three of The Cauldron's older maps were on those maps and are
+  not now. Whether the game has such a map in the raw frame today is not
+  known. The map table names no room for any of them, and no log of the
+  444 has one of them in the zone of such a room (seven are maps of theirs
+  in other zones); they have The Cauldron on map 2042 alone.
+- Boxes that share ground: 101 pairs of rooms of one zone, in 27 zones. A
+  marker in several is in the smallest box, and among rooms of one size in
+  the one that names the map asked about. Ten groups of rooms have one
+  box: seven are told apart by the maps they name, as Lord Falgravn's
+  three, two by their heights, and one is the same row twice, with no
+  map. In 21 of the 24 pairs of a room with no map and a room with one,
+  the first is drawn wholly inside the second, a room within a room. Not
+  tested on a log.
+- A marker's size. A room with no map is drawn larger or smaller than it
+  is. Its markers are put in the right place at the size the map's own
+  scale gives them: metres_across() is the map's.
+
+What it cannot do. A zone, a map or a room newer than the table has no
+row. A zone or a map gives None until the script is run again, and a new
+room's markers are placed as its zone's ground.
+
+The file is the app's own, read once and kept. A file that is missing gives
+None for every place and is asked for again the next time; one that is not
+what the script writes gives None from then on, and a row that is not four
+numbers is a zone or a map the app does not know. A room's row that is not
+its twelve numbers is left out alone, and a file with no rooms moves none.
+This module does not import Qt, so self_check can read the table with it.
+
+### scripts/extract_map_world.py
+
+*[scripts/extract_map_world.py:1](../scripts/extract_map_world.py#L1)*
+
+Read from the installed game where its zones and its maps lie in its world,
+so that the app can put on a map what an addon keeps as a place in the
+world: data/client/map_world.json (src/map_world.py reads it and has the
+sums).
+
+```
+    python scripts/extract_map_world.py           read the client, write the file
+    python scripts/extract_map_world.py --pairs   and list every pair of maps that lie over one another
+                                                  and have no floors
+```
+
+Design: places in the world, from the client's own tables. An addon keeps a
+marker as a zone's id and the game's world position in centimetres. The
+encounter log gives a place as a share of the map its MAP_CHANGED line
+names. Three of the tables in archive 0 of depot\eso.mnf join the two:
+
+- the zone table: for each zone, how many units one centimetre of its
+  world is, east and south, and where its world's (0, 0) lies in those
+  units;
+- the map table: for each map, its width, its height and its left top
+  corner in the same units. In them the map of Tamriel, map 27, is
+  2,500,000 wide and starts at (0, -350,000). LibGPS, the library addons
+  convert map places with, has the same width as its
+  DEFAULT_TAMRIEL_SIZE;
+- the table of rooms: for each room the game keeps apart from its zone's
+  ground, the zone, the room's box in the zone's world, how far and at
+  what scale the game moves what is in it and, for some, the map that is
+  the room's own (further down).
+
+Every zone and every map that the extractor reads goes into the file,
+whatever it is a map of, and every room of a zone: on the client of
+December 2026 (12.1.7) 1,103 zones, 2,648 maps and 421 rooms, in 164 KB,
+where a list of the maps wanted would have to be kept by hand. That is not
+all the client has: it holds a second, larger copy of each table, which
+the extractor cannot read (the second trap below). Four of the maps have
+no size (1853, 2630, 2650 and 2863) and the app takes them for maps it
+does not know. The texture
+names stay out: the app asks by the map's id, because 130 textures belong
+to several maps and in 55 of them the maps differ in size or place.
+
+Finding the tables. The archive holds 475 tables the extractor can read and
+names none of them, so a table is known by what is in it and not by a
+number: the map table is the one with a map of the texture tamriel/Tamriel,
+the zone table the one where nine records in ten hold a zone's four
+numbers (zone_row), and the table of rooms the one where nine in ten are a
+room's (room_row): 81 bytes, with a box whose corners are in order and two
+scales between a thousandth and a thousand. All 447 of its records are,
+and 3 of the 2,110 records of the three other tables whose records are 81
+bytes long. Each is looked for first where it was last seen, its FileIndex
+in the client's file table (LAST_SEEN: 0x32, 0x48 and 0x12f on the client
+of 12.1.7), which takes one extractor run of 3 s for each, and the whole
+run 14 to 21 s. A table that is not there is looked for in the whole archive,
+and the report then names the number to put in LAST_SEEN: such a run took
+46 s and 3.2 GB of temporary files when there were two tables to find.
+With three, and the rooms' number put wrong on purpose, it took 61 s in
+one run and 148 s in another, on a machine busy with other work, named
+0x12f and wrote the same file, byte for byte. Of the 474 tables of up to 16 MB exactly one
+passes each of the three tests; the one longer table is not read (all
+measured 2026-12-28).
+
+Two traps in the file table:
+
+- The extractor's -s and -e count the files of archive 0 in the order they
+  lie in it (the Offset column), not by the Index column, and not by the
+  Index plus a constant, which is what holds in the archives of pictures
+  (extract_ability_icons.calibrate_offset). The file that comes out is
+  named by its Index, and its content is checked in any case.
+- Each number has two rows of records. The extractor writes one of them as
+  a table and the other as a file it cannot read (.dat): Index 78 and
+  1,295,766 for the zones. The later is asked for first, and the other
+  only when that one does not give the table. The two are not one table
+  twice. The row after each lists its records, in 30 bytes and 8 more for
+  each: 8,854, 21,214 and 3,606 bytes for the three tables that are read,
+  which is their 1,103 zones, 2,648 maps and 447
+  rooms. By the same sum the copies that are not read have 1,372, 2,722
+  and 479 records: 269 zones, 74 maps and 32 rooms more. What those are
+  cannot be said, nor whether the rows that both have agree. No map of
+  the maintainer's 444 logs is missing from the file
+  (scripts/check_map_world.py), and a marker in a room that only the
+  other copy has would be placed as ground. Every run prints the counts
+  (tell_copies), so that a patch that moves them apart is seen.
+
+The layout, found by looking at the bytes. A table as the extractor writes
+it with --extractsubfile combined is sixteen bytes (fa fa eb eb, a version,
+the count of records, the table's kind) and then, for each record, its
+length twice, its packed length and that many bytes of zlib. Whole numbers
+are big-endian. A map's record has the length of its texture name at byte
+25, the name, a zero byte, four bytes, then width, height, left and top,
+and its parent map's id 30 bytes after the name. A zone's record holds the
+number 1, the two scales as little-endian floats, the two origins as signed
+whole numbers and the numbers 5 and 50 (ZONE_MARK), at a place that moves
+with the names before it, so the record is searched for them. Both layouts
+had been worked out twice before, in two studies whose scripts did not see
+each other's. This script agrees with both on every one of the 1,103 zones
+and on every map each of them read, 2,648 and 2,643. A room's record is 81
+bytes: its id, 21 bytes that are not read, then from byte 25 the zone's
+id, the box's lower and higher x and its lower and higher z, two heights
+and the offsets east, up and south, all signed whole numbers, three
+scales as little-endian floats at byte 65 and the map's id at byte 77.
+That layout was worked out once before, by a review of this script, and
+room_row agrees with it on every field of the 447 records.
+
+Rooms the game moves (the third table). Of its 447 records, 421 are of a
+zone, 192 of them naming a map, and go into the file as twelve numbers
+each. The other 26 are of zone 0, three of them with a box of no size, and
+stay out. No record names a zone or a map that the other two
+tables do not have: one that did would be left out and listed in the
+report. The offset and the scale of the height are not kept, since the log
+has no height: the offset is not nought in 23 of the 447 records (21 of
+the 421 of a zone) and the scale is not 1 in 16, and 0 in eight of those,
+which is why a record is not known by it. Nor are the 21 bytes after the id, the last four of which
+look like the time the record was made. Two heights are kept: 71 of the
+421 rooms have one or both, and two pairs of rooms with one box and one
+move are told apart by them and by the map each names. src/map_world.py
+has the sums, what they were measured on and what is not tested.
+
+Floors that lie over one another (FLOORS). The log has no height. Where
+maps of one zone lie over the same ground at different heights, a marker's
+east and south alone put it on each of them, so the file gives such a map
+the heights its ground lies between, and the app draws a marker there only
+when it is between them. A row is added only on evidence, which is written
+here. Two rooms have rows: Lord Falgravn's in Kyne's Aegis, and the Reef
+Guardian's in Dreadsail Reef, further down. Lord Falgravn's room has three
+floors (maps 1806, 1807 and 1808, which are 92, 102 and 115 m across and
+lie on one another). Measured 2026-12-28 on the maintainer's saved markers
+and logs:
+
+- The 68 markers saved in that room lie at three heights: 216.7 to 217.2 m
+  (44 of them), 145.7 m (10) and 70.7 to 77.1 m (14), with 71 and 69 m of
+  nothing between them.
+- The client calls the three maps' pictures Floor001, Floor002 and
+  Floor003, and a fight goes through them in that order: in 34 logs the
+  map changes inside a fight from 1806 to 1807 51 times and from 1807 to
+  1808 45 times (from 1806 to 1808 16 times, from 1808 to 1806 25 times,
+  from 1808 to 1807 once and from 1807 to 1806 never).
+- The first is the top: map 1806. All 44 markers of that height lie within
+  1 m of where a player stood on 1806, in three logs; 27 of them do on
+  1807 and 26 on 1808. It is also the map a group arrives on: all 31
+  changes from the trial's main map are to 1806.
+- The second is the middle: map 1807. Crutch Alerts has eight places it
+  calls the second floor, all at 145.7 m. On 1807 a tenth of the players'
+  places in the log are within 1 m of a saved marker of that height
+  (10.3%, against 5.7% on 1806 and 2.8% on 1808), and the middle of the
+  boss's places there is 1.7 m from where Crutch Alerts has the main tank
+  on the second floor (5.8 m on 1806 and 8.5 m on 1808).
+- That leaves the lowest for the third, map 1808. The players' places in
+  the three logs looked at do not show it by themselves: the six markers in
+  the middle of that height have 6.2% of them within 1 m on 1808 and 12.4%
+  on 1807, and the other eight stand in a ring 35 to 38 m out, where no
+  player stood within 2 m on any of the three maps. All 444 logs together
+  do: the six have 5.0% on 1808, 3.1% on 1807 and 2.4% on 1806, and a
+  player stood within 2 m of five of the eight on 1808, of one on 1807 and
+  of none on 1806.
+
+The floors are cut half way between those heights, at 181 m and 111 m. The
+top floor takes everything above and the bottom one everything below, so a
+marker hung in the air over the top floor is still on it. With them each
+of the 68 markers and of the eight places is on one map only.
+
+The map table has a number of its own on those three maps, 103, 104 and
+105, which looks like the floor and is not: it is the id of the map's
+record in the table of rooms. 215 maps have a number there, 20 bytes from
+the record's end. For 193 of them the room of that id names the map back,
+19 have 1 or 256, which is something else, and 3 (maps 108, 2021 and 2082)
+have a number that is no room's. The other way round, 196 rooms name a
+map, no two the same one, and three of those maps (1344, 1747 and 2475) do
+not name the room. The file takes a room's map from the room's record
+alone.
+
+The three maps' sizes are right, and are not to be mended by the places of
+a log. Those lie on a grid of 510 by 511, 567 by 569 and 638 by 640 steps
+where the table has the maps 460, 512 and 576 wide, as if it were a tenth
+too small. The grid is in the frame the room is moved to, 1.1087 and 1.112
+times as large: its steps are the whole part of the map's width times the
+room's scale (460 * 1.1087 is 510.0 and 460 * 1.1120 is 511.5), as they
+are on the five other maps of a room that the logs have enough places on.
+A marker is kept in the frame before the move, where the table's sizes
+hold. Tried on 443 units the log has on the main map and within 1.5 s on
+the top floor, a median 25.1 m from its middle: with the table's rows they
+are a median 0.37 m from where the log has them (a quarter of them within
+0.34 m and three quarters within 0.42 m), and with rows fitted to the grid
+2.71 m (1.92 and 4.30 m).
+
+Dreadsail Reef's two. The Reef Guardian's room and the cave under it are
+maps 2183 and 2184, whose pictures the client calls b2 and b2under: one
+square 269 m across, their corners 0.4 m apart, and a fight goes from each
+to the other (11 and 9 changes inside a fight in two logs). Measured
+2026-12-28:
+
+- The maintainer's 13 markers there are all at 398.0 m, and all are on the
+  ground of 2183: each is within 2.3 m of one of the 119,600 places that
+  four logs give a player on that map, 12 of them within 1.5 m. On 2184,
+  with 15,371 places in two logs, six are within 0.7 m and the other seven
+  are 7.5 to 39.8 m from any place a player stood.
+- Another addon has to tell the two grounds apart in the game and does it
+  by the player's height: Qcell's Dreadsail Reef Helper (2.0.3) draws its
+  line at 370 m and notes the room at 390 to 400 m and the cave at 360 m.
+  The six places it keeps for the room, at 401 m, are within 1.1 m of a
+  player's place on 2183; on 2184 four of them are 6.8 to 41 m from any.
+- Its six places in the cave, at 361 m, do not tell the maps apart by
+  themselves: four are within 0.7 m of a player's place on 2183 and three
+  within 0.6 m on 2184. That 2184 is the lower ground rests on its
+  picture's name and on that addon's line.
+
+So the room is cut from the cave at 370 m, 28 m under the markers and 9 m
+over the cave's places. Before these rows every marker there was drawn on
+both maps, seven of the 13 on 2184 where no player stood in the two logs
+looked at.
+
+What has no row for want of evidence: every other pair the report counts,
+and pairs that overlap by less than it asks for, as Asylum Sanctorium's
+atrium and its upper level do (1391 and 1392: 82% of the second is on the
+first; found by the second review of #550). A marker on one of those shows
+on both maps, until somebody finds at what height the one ground ends and
+the other begins.
+
+The report of pairs. So that the next such place is noticed, the script
+finds the maps that lie over one another: two maps with one parent map, or
+a map and its parent, not of the same texture, where nine tenths of the
+smaller lie on the larger and the smaller has a quarter of its area or
+more. That is how stacked floors look in the table, and so do rooms drawn
+twice. A map with a small map of one of its rooms is not counted, nor are
+neighbours whose squares only touch: of the 322 maps in the maintainer's
+logs, 168 pairs of one zone share some ground. On the client of 12.1.7 the
+rule finds 944 pairs, 940 of them without floors. Eight of those are
+between two maps of the maintainer's logs: Aetherian Archive's middle and
+bottom (645 and 646), two of Red Petal Bastion's inside maps (2046 and
+2097), Dragonstar Arena's ninth round and its crypt (691 and 681), and five
+among the maps of Elden Hollow and Elden Root, Fungal Grotto and Crypt of
+Hearts. A run lists the pairs without floors that have a map that is new or
+has moved since the file was written, and --pairs lists all 940.
+
+The file is one line for a zone, a map, a floor or a room, sorted by id, so
+that a patch shows as the rows it changed. Its date is that of the last
+change to a row; the client's version is that of the client last read. A
+second run on one client writes the same bytes. The game
+folder is only read. Needs what extract_ability_icons.py needs, whose
+helpers this script uses, and nothing else.
+
+### scripts/check_map_world.py
+
+*[scripts/check_map_world.py:1](../scripts/check_map_world.py#L1)*
+
+Check the sizes of the maps in data/client/map_world.json against real
+logs: a local tool, run after a game patch, once
+scripts/extract_map_world.py has written the table again.
+
+```
+    python -X utf8 scripts/check_map_world.py [<folder | logs.tsv | log> ...]
+        [--workers 12] [--table FILE] [--list]
+```
+
+With no log named, the app's split folder is read (its setting). A folder
+gives every *.log in it; a .tsv lists logs (the path in the last column,
+'#' lines skipped), as check_fight_reread.py reads one. The logs are read by
+--workers processes, each log by one of them, the maps are judged by as
+many, and zipped splits are not read. --table checks another file than the
+bundled one, and --list prints a line for every map of the logs. Nothing is
+written, and only counts, zone ids, map ids and game versions are printed,
+never a name.
+
+Design: the grid a map's places lie on. The log gives a unit's place as a
+share of the map its MAP_CHANGED line names, with four decimals. The game
+works that share out from a position in whole units of the map table, the
+unit in which the map of Tamriel is 2,500,000 wide (src/map_world.py):
+
+```
+    share = (the position in whole units - the map's left edge) / the map's width
+```
+
+So the shares one map has in the logs lie on a grid with as many steps as
+the map is wide, and a size is checked without a place whose answer is
+known. For the shares x of one side and a size w, the mean of
+exp(2 pi i x w) is 1 when the grid has w steps, and near 0 for another w.
+The four decimals blur a true grid to sin(a) / a, with a = pi w / 10,000:
+0.90 for a side of 2,500 steps and 0.64 for one of 5,000. A side's
+strength here is the real part of that mean over what a true grid gives,
+so about 1 for the table's size when it is right. The real part and not
+the mean's size, because the map's edge is itself on a whole unit: a grid
+of the right step that starts between two units is no pass. The mean says
+how far off a size is and finds the size the logs suggest. What a side is
+tested on is the grid's lines as four decimals write them
+(written_share).
+
+On a map that a room names (map_world, "Rooms the game moves") the grid is
+in the frame the room is moved to. It has the whole part of the map's
+width times the room's scale east steps across, and of its height times
+the scale south down: 510 by 511 for map 1806, a floor of Lord Falgravn's
+room, which the table has 460 wide. That is what is tested there, so a
+room's scale is
+checked with its map's size. A room that names no map leaves its zone's
+maps as they are: its places are on the map's own grid.
+
+The verdicts, for each map of a zone that the logs have places on:
+
+- ok: both sides have the values their size needs, and neither is
+  contradicted;
+- fails: a side is contradicted. The lines say why, and give the size the
+  logs suggest for that side (suggested() says how it is found), or say
+  that they give none;
+- not testable, too wide: a side has more than WIDEST (8,500) steps. A
+  true grid's mean is 0.17 there and falls to 0 at 10,000 steps, where a
+  step is one ten-thousandth and every place is on the grid;
+- not testable, too few places: a side has fewer different values than
+  its size needs. That is FEWEST (100) up to 5,800 steps: a hundred
+  values next to one another tell a size 1% off
+  (tests/unit/test_check_map_world.py), and fewer tell less. A wider
+  side needs more, 600 at 7,500 steps (needed() says why);
+- not in the table: the logs name a map the table has no size for.
+
+A side with FEWEST values or more is contradicted in one of four ways
+(asked):
+
+- under EXACT (0.99) of its values are written lines of the table's
+  grid. This and not the mean is the test: written_share() has a right
+  size the mean fails and wrong sizes it passes;
+- they are, and are all lines of a whole part of that grid as well, a
+  half or a third: the table has a whole multiple of the size
+  (whole_part);
+- the grid has more than 5,000 steps and the values are lines of the
+  grid of 10,000 less: four decimals give the two one mean
+  (off_the_lesser);
+- the side is too wide to test, and yet its values lie on a grid.
+
+A map that cannot be tested is asked too, each side that has FEWEST
+values: a wrong size in the table may be what made the map too wide, or
+made it need more values than it has. It fails when a side is
+contradicted, and is not testable when none is.
+
+Only the different values of a side count, not how often each was
+written, so a unit that stands still weighs as one place. A place more
+than half a map off the map's edge is left out, and so is a unit the log
+puts at 0, 0, which is how it writes a unit that has no place.
+
+What the test cannot see:
+
+- a size next to the true one, where the places are in the corner the
+  map's edges start from: the lines of 5,000 and of 5,001 steps are
+  written alike for the first quarter of the side;
+- 10,000 less the true size where too few lines tell the two: next to
+  5,000 steps (a grid of 5,015 has 30 lines that the one of 4,985 has
+  not), and at 5,040, 5,200 and 6,000 (off_the_lesser);
+- any wrong size on a side with fewer than FEWEST values, and a wrong
+  size over WIDEST on a side that is truly that wide;
+- where the map lies, beyond its edge being on a whole unit, and the
+  zone's centimetres to a unit: map_world's docstring has the places
+  those were measured on.
+
+A strength has no upper bound here, and a right size is not always 1.
+Where the steps divide 10,000 evenly every place is written exactly, so
+the mean is 1 and the strength is 1 over what a true grid gives: 1.11
+for a side of 2,500 steps, pi / 2 for one of 5,000. At a simple part of
+10,000 the rounding is uneven all along the side: 4,000 steps give 0.86.
+And next to a size that divides evenly it drifts slowly along the side,
+so that a part of the side gives more or less than the whole: of 4,999
+steps the first fifth gives 1.19, the middle three fifths 0.87 and all
+of them 1.00. The weakest side measured, 0.92, has 4,985 steps.
+
+Each client is judged by itself. A log's BEGIN_LOG line names the game's
+version, and a map is judged by the logs of the newest version that have
+enough of its places: a map the game changed is then not failed by the
+logs from before. The report says how many maps were judged by which
+version's logs. A map that fails on logs older than the table's client
+may only have changed since: play it, or give it a line in KNOWN with
+the reason.
+
+Measured 2026-12-28 on the maintainer's 444 split logs (39.6 GB, clients
+11.2 to 12.1) against the table of the client of 12.1.7, with this
+script:
+
+- The whole folder is read, with no cap on a log's lines or on a zone's
+  logs: 393,150,266 places on 322 maps of 96 zones, in 35 to 82 s over
+  ten runs with 12 workers on 24 processors, the slowest with other work
+  on the machine, and judged in 13 to 26 s by as many. One
+  worker read 12 of the logs, 1.0 GB, in 10 s, and one processor asks
+  the sides that are too wide for a grid in 102 s.
+- 200 maps could be tested and all 200 pass, 7 of them a room's own at
+  the room's scale: 106 by the logs of 12.1, 72 by those of 12.0 and 22
+  by those of 11.3. Of the 347,937 values of their 400 sides 8 are no
+  written line of the table's grid, and the lowest share of a side is
+  0.996. At a size a tenth or 1% larger or smaller no side has EXACT.
+  The sides have a strength of 0.92 to 1.14, the 30 of more than 6,000
+  steps, on 15 maps, 0.96 to 1.14, and all of them at a size a tenth
+  larger or smaller -0.23 to 0.11.
+- 122 could not be: 85 are too wide, 77 of them over 10,000 steps, and
+  37 have too few places, one of them a room's own and 8 with a side
+  over 6,000 steps. 141 of their sides have FEWEST values or more and
+  were asked, 126 of them over WIDEST: nothing contradicts one. No log
+  names a map the table lacks.
+- The rooms' scales are tested with the sizes. Six of the seven own maps
+  have a scale other than 1: at the table's own size 1.9% to 59.8% of a
+  side's values are written lines, and at the size times the scale all
+  are. And it is the whole part of that: with one step more, 10.3% at
+  the most are, on the seven. An eighth own map, 2200, has 130 values on
+  one side and 99 on the other, one too few: the one side is asked, and
+  all its values are lines at the room's scale.
+- It can fail. Against the table as it was before the rooms were read
+  those six maps fail, and map 2200 by its one side, and the exit status
+  is 1. The logs give the six 1,886 by 1,886, 1,983 by 2,027, 3,195 by
+  3,153, 510 by 511, 567 by 569 and 638 by 640 steps, and that side of
+  map 2200 1,274, which is what the rooms give now.
+- A wrong size was given to one map at a time, both sides, for each of
+  the 200 that pass. A tenth or 1% more or less, a half, twice and three
+  times the size: all 200 fail. A thousandth more or less, one or two
+  steps more: every map whose grid that changes fails, 185, 198 and
+  199. 10,000 less the size: 199 fail, and the other has 4,985 steps.
+  Each side that fails is given its right size but one: suggested()
+  gives 5,369 for the 188 values of a side of 5,371 steps. It does on
+  the right table too, where it gives the table's own size for the 399
+  other sides that pass.
+- main() exits 1 on a wrong size that makes a map too wide to test, with
+  these places: map 1805 (5,901 steps) at twice its size, and map 685
+  (8,252 steps) a tenth larger, each fail with the right size named.
+
+The exit status is 1 when a map fails that is not in KNOWN, when a line
+of KNOWN no longer fails, when no map could be tested at all, and when a
+log could not be read, which may be the log with the map that fails;
+else 0.
+
+### needed
+
+*[scripts/check_map_world.py:348](../scripts/check_map_world.py#L348)*
+
+The different values a side of *steps* steps needs before it is
+judged, *least* or more. The wider the side, the more the four
+decimals move a place off its line, and the more the strength of a
+right size is spread about 1: over n values by the square root of
+v / n, where v is the mean of cos squared over the rounding,
+1/2 + sin(2 a) / (4 a), over the true grid's mean squared, less 1. A
+side needs values enough for PASS to lie SPREADS of that under 1:
+FEWEST up to 5,800 steps, 117 at 6,000, 600 at 7,500 and 2,432 at
+WIDEST. A wrong size needs fewer to stay under PASS: its mean is
+spread 1 / sqrt(2 n) about 0.
+
+Tried on made-up grids of 3,001, 5,901, 7,499 and 8,251 steps, 400
+draws each of just the values needed, on lines taken at random: the
+strength was spread by 0.014 at the first and 0.073 at the others,
+the rule giving 0.014 and 0.075, and the lowest of the 1,600 was
+0.71.
+
+### written_share
+
+*[scripts/check_map_world.py:248](../scripts/check_map_world.py#L248)*
+
+The share of *values* that a grid of *steps* steps writes: a value
+is written when the nearest line of the grid, as a share of the map
+with four decimals, is that value. A line just half-way between two
+values counts for both.
+
+Design: the test of a side is its written lines, not its mean. A side
+is on the table's grid when EXACT (0.99) of its values are written
+lines of it, whatever its strength. The mean fails either way:
+
+- A right size can be weak. The mean takes the rounding for even,
+  and next to a size that divides 10,000 evenly it is not. Made-up
+  grids of every size from 2,900 to 6,000 steps were tried, a hundred
+  lines in a row begun at every fiftieth line: 34 sizes have such a
+  run with a strength under PASS, 3,332 to 3,335 (0.62 at the least)
+  and 4,985 to 5,015 but for 5,000 (0.05 at the least, for 4,999 and
+  5,001). A group that fought in one corner of such a map would fail
+  a right size by its mean.
+- A wrong size can be strong. In the maintainer's logs map 1846
+  (2,341 steps) has a strength of 0.76 to 0.80 at 2,339 and at 2,343
+  steps, with 60.7% to 64.5% of its values on those grids. And the
+  three maps of 5,254 and 5,371 steps have 0.86 to 0.91 at 10,000
+  less their size, with 86.1% to 90.6% on it.
+
+Measured 2026-12-28 on the 400 sides that pass in the maintainer's
+logs: of their 347,937 values 8 are not written lines of the table's
+grid, 392 sides have none such and the lowest share is 0.996. At a
+size 1% or a tenth off, the same sides have the share chance gives,
+the steps over 10,000, give or take 0.10: under EXACT for every size
+up to WIDEST. The mean is still worked out: it says how far off a
+wrong size is, and suggested() looks for a size with it.
+
+### whole_part
+
+*[scripts/check_map_world.py:286](../scripts/check_map_world.py#L286)*
+
+The smallest whole part of *steps* (a half, a third and so on, of
+LEAST steps or more) whose grid writes EXACT of *values* too; None
+when no part does. Every line of a grid is a line of the grid with
+twice or three times the steps, so a table that gave a side a whole
+multiple of its true size has all its values on its grid. But then
+they are all on every k-th line, and the places of a real fight are
+not: a right side has about 1 / k of its values on such a part.
+
+Measured 2026-12-28 on the maintainer's logs: none of the 400 sides
+that pass has a whole part that writes them, nor has any of the 15
+sides of the maps with too few places that are asked.
+
+### off_the_lesser
+
+*[scripts/check_map_world.py:304](../scripts/check_map_world.py#L304)*
+
+(how many of *values* are no written line of the grid of 10,000
+less *steps* steps, how many a grid of *steps* steps is due to have).
+
+Design: telling a size from 10,000 less it. Every written line of a
+grid of w steps, w under 5,000, is a written line of the grid of
+10,000 - w steps too (tried for every w from 20 to 4,999, and it
+follows from the sums: the line's rounding error is carried over
+times w / (10,000 - w), which is under 1). So a table that gave a
+side 10,000 less its true size would have every value on its grid,
+and the mean is the same for both. What tells the two is the lines
+the larger grid has more: about 2 - 10,000 / w of the lines of a
+grid of more than 5,000 steps are no line of the lesser one, spread
+evenly along the side (2 of 5,002 at 5,001 steps, 742 of 5,372 at
+5,371, 7,000 of 8,501 at 8,500). They are counted here, line by
+line, and the values are due their share. A side over 5,000 steps
+that is due DUE (20) or more such values and has a tenth of that or
+fewer is on the lesser grid, not on the table's. A tenth and not
+none, because a side has a stray value now and then (written_share).
+The other way round, a true size over 5,000 and a table that says
+10,000 less, written_share() tells, but for a true size of up to 5,025
+steps, under 1% of whose lines are no line of the lesser grid, and for
+5,040, 5,200 and 6,000, which have none such.
+
+Counted and not worked out, because a line just half-way between two
+values counts for both, and the lesser grid then has more values
+than lines. At 6,000 steps that is all the difference: the lines of
+4,000 steps are 2.5 apart, and its values are just those of 6,000.
+Nothing is due there, nor at 5,008, 5,040 and 5,200, and the two sizes
+are not told apart.
+
+Measured 2026-12-28 on the maintainer's logs: the 52 sides of more
+than 5,000 steps that pass have 25 to 2,409 such values where 26.0 to
+2,401.3 are due, 0.89 to 1.12 of what is due, and the 12 such sides
+with FEWEST values or more on maps with too few places 112 to 1,793
+where 117.4 to 1,807.1 are due, 0.95 to 1.01 of it.
+
+### suggested
+
+*[scripts/check_map_world.py:372](../scripts/check_map_world.py#L372)*
+
+The size the logs suggest for a side: the smallest whole number of
+steps from LEAST to WIDEST with a strength of LIKE or more, or the
+strongest of the sizes just after it; None when there is none. The
+smallest, because twice the true size is as strong. The sizes just
+after it, because places that fill a small part of the map are nearly
+as strong a few steps to either side of the true size: as many steps
+are looked at as the map is times as wide as that part.
+
+Four decimals cannot tell a grid of w steps from one of 10,000 - w:
+the two give the same mean. What can is how close two places lie. A
+grid of more than 5,000 steps has lines one ten-thousandth apart and a
+smaller one never has, so sizes over 5,000 are looked through first
+when two of the values are that close, and last when none are. The
+size is looked for with SAMPLE of the values or more, evenly taken,
+and no further than the size that many values are enough for
+(needed).
+
+## Markers that addons place in the world: on the Fight replay
+
+### src/gui/positions_markers.py
+
+*[src/gui/positions_markers.py:1](../src/gui/positions_markers.py#L1)*
+
+The raid addons' markers on the positions canvas (issue #532): which of a
+fight's markers lie on the map of the moment, how large each is there, and
+how the canvas paints them, flat and in the isometric view (positions_tilt).
+
+```
+    layer = Layer({source: its markers}, the fight's zone, the AddOns folder)
+    canvas.set_markers(layer.on_map(the moment's map id))
+```
+
+Design: An addon's markers, under the fight. Elms Markers, M0R Markers,
+Breadcrumbs and Crutch Alerts put signs on the ground of a boss's room: where
+each player stands, where the group stacks, a line not to cross. The replay
+draws those the user has (addon_markers reads them) under the units, so that a
+pull can be read against the plan. They are off until Show's Markers switches
+a source on. With none on no Layer is made and the canvas is handed nothing:
+it paints what it painted before, to the pixel, and no file of the game's
+folders is opened until Show itself is, whose Markers then says which addons
+have markers for the fight (PositionsWindow._ask_markers has when the files
+are read). Nothing of an addon is shipped: the shapes are the app's own, and
+a picture is read from the user's own AddOns folder.
+
+Where. A marker is a place in the world, and a moment is on one map
+(MapFrame.map_id). map_world turns the one into shares of the other: an icon
+is drawn where map_world.on_map puts it, inside the map's edges and on its
+floor, and not at all otherwise. A line is drawn when both its ends are on the
+map's floor and some part of it is inside the edges; the rest of it is cut one
+map side past them (REACH), so that a line ten rooms long is no ten-room line
+on the screen. A map the log did not name, or one map_world has no row for,
+has no markers. All of that is worked out once for a map (Layer.on_map keeps
+the Shown) and is plain numbers after: a moment converts nothing.
+
+How large. To the world's scale: map_world.metres_across says how many metres
+the map is, so a marker of 2 m is as wide as 2 m of the room, and a line as
+wide as it is in the game. What would be too small to read is not drawn
+smaller: an icon that stands, or has a text or a picture, is LEAST_PX wide at
+least, the width of a player's body, and its text TEXT_LEAST_PX at least (the
+number on a body is 9.4); an icon that lies and says nothing is a dot of
+DOT_PX; a line and a ring's stroke are HAIR_PX. A coloured picture with its
+marker's sign in it, a blue diamond with a 2, is SIGNED_PX at least: the
+sign is a part of the picture and is no text the app can keep at
+TEXT_LEAST_PX (signed has how high it is). All of these grow with the app's
+text size. A size that is no number is the least, and the widest is MOST_CM.
+
+Flat and tilted. From above every marker has its middle on its place. In the
+isometric view a marker that lies on the ground (Marker.flat, a ring, a line)
+goes through the projection: a circle is an ellipse twice as wide as it is
+high, a line is half as wide where it runs across the screen. One that stands
+is upright, as large as from above, with its foot on its place, and they are
+painted far to near, as the icons are. The arrow and the chevron point down,
+at that place.
+
+A marker that lies keeps the way its addon turned it (Marker.turn, which M0R
+Markers alone gives), in both views, its picture with it. Its text stays
+upright, to be read. In the isometric view the turn comes first and the ground
+tilts it after. It says something where a shape has a direction: of the 35
+sets of markers M0R Markers comes with, five have chevrons on the ground, 39 of
+them, which show a lane or a way to go, and 37 of those are turned. The six
+shapes of its own textures stand in them as the app's outlines do, so 0 is the
+same way up in both (compared 2026-12-29). A turned circle is the same circle,
+and one look of it is kept (_spot).
+
+Under everything that moves. The canvas paints the ground, the walls, then
+the markers, then the players' icons and the trails (tilted, the trails and
+then the icons), the notes and the units. A marker is a part of the room: it
+is never over a unit, a badge or a name, and it takes no part in the fit, the
+click, the piles, the trails or the small map. Among themselves: the shapes
+that lie and are wider than SPRITE_MOST of the screen's pixels, the lines, the
+other icons that lie, those that stand.
+
+The look. Each shape (addon_markers.SHAPES) in the marker's colour with its
+own see-through, the text on it; for NONE the text alone, which is what Elms
+Markers' digits are. A text on a shape is not see-through with it: a faint
+shape's label is still read. A marker must be read on the grey map and on the
+paper of both themes, whatever its colour, and white digits are the commonest
+of them, so each has an edge outside its shape, 1 px wide, and 0.8 to 1.25 px
+round a letter by its size: DARK round a colour whose luminance is EDGE_AT or
+more, LIGHT round a darker one. At that line a colour reads 3:1 or better by
+itself on one theme's ground and by its edge on the other's (the light map's
+tones are 0.745 and more, the dark map's 0.037 and less). A see-through
+marker's edge is as see-through as it is, and none of it lies under the fill,
+where it would show (_made, _rim, _round). Measured on what is painted, a
+digit of the least size: a
+white one on the light map's lightest tone, which is the paper, #ffffff, has
+its edge at 17.4:1 to the ground and 17.1:1 to its own ink; on the dark map's
+lightest tone, #363636, its ink is 12.1:1 to the ground. The worst colour is
+a mid grey, 128: 3.1:1 on #363636 and 13.2:1 by its edge on #e0e0e0. The edge
+is chosen by the marker alone, so a marker looks the same in both themes.
+Those are the app's own letters; an addon's picture has its edge by the
+colour it is read by, which for a plain one is its ink (_stamp, with what
+Elms Markers' own digits measure).
+
+An addon's own picture. Where Marker.picture names a .dds file under the
+user's AddOns folder it is drawn in place of the shape. The path is as the
+addon writes it, which need not be as the disk spells it (picture_file), and
+goes through player_icon_book.inside, which refuses one that leaves the folder
+or passes a link. The file is read and decoded once and kept until the file
+changes; never while the canvas paints. The thread that reads the addons'
+saved files reads the pictures of what it found as well (fetch) and the UI
+thread keeps them (keep); one that was not read there is read when its map is
+first worked out. A file that is there and cannot be opened just now is not
+kept as no picture: its marker has its shape, and the thread asks for the file
+again at its next reading (picture). The
+game's own art is not on the disk, and that, a file over PICTURE_MOST_BYTES, a
+picture over PICTURE_MOST_SIDE a side, one that is no texture dds_texture
+reads and one with nothing to see all leave the shape. On the maintainer's
+installed addons, read and not kept: Elms Markers has 39 pictures, all DXT5,
+of 64 to 128 px a side and 5 to 22 KB, decoded in 1.0 ms (64 px) to 4.2 ms
+(128 px); Crutch Alerts has 33, thirty of them 64 px, one of 256 px (16.6 ms)
+and one of 512 px (65.3 ms), which the cap leaves out with Breadcrumbs' four
+of 512 px (65.8 ms each). M0R Markers was not installed. A picture with no
+colour of its own (38 of Elms Markers' 39, white digits and letters; 6 of
+Crutch Alerts' 32, plain shapes) is tinted with the marker's colour, as the
+game tints a texture; one with colours is drawn as it is. Each has the edge.
+A marker's text is written on a plain picture of a shape, and not on a
+coloured one or on the picture of a marker that is a text alone: those show
+their sign themselves (writes).
+
+Hide names. A marker's text is the user's own label and is drawn as it is.
+With Hide names on (gui/name_mask) a text that holds the name or the handle of
+a player of the fight, or a longer word of one, is left out, and its shape
+stays. It is the whole text that is asked about, not the part of it that is
+drawn (names_a_player, with what it does not know).
+
+The cost. A repaint may cost about 1 ms more with a hundred markers than with
+none. Measured offscreen on a made-up room 70 m wide with twelve players, a
+boss, six adds, the grey map and the walls, and a hundred markers (30 white
+digits, 30 shapes with and without a text, 20 shapes of 2 m on the ground, two
+rings of 8 m, 18 lines), the median of 80 to 200 repaints, six rounds:
+
+```
+    canvas               view    without          a hundred more, the view kept
+    1000 x 760           flat    2.9 to 3.5 ms    0.19 to 0.32 ms
+    1000 x 760           tilted  3.7 to 4.3 ms    0.15 to 0.26 ms
+    1407 x 1123, ratio 2 flat    11.5 to 14.4 ms  0.79 to 1.26 ms
+    1407 x 1123, ratio 2 tilted  10.8 to 12.3 ms  0.47 to 0.81 ms
+```
+
+It goes by how many of the screen's pixels the markers cover, so by the ratio
+and by how near the view is, and a nearer view at ratio 2 is over the 1 ms.
+The same hundred, 2026-12-28, in rooms of 70 and of 40 m with twelve players
+and no map or walls, the canvas told its ratio, the median of 40 repaints,
+the middle five of seven rounds and their median:
+
+```
+    canvas               room  view    px a metre  a hundred more, the view kept
+    1000 x 760           70 m  flat    10.3        0.23 to 0.27 ms (0.27)
+    1000 x 760           70 m  tilted   9.7        0.08 to 0.27 ms (0.14)
+    1000 x 760           40 m  flat    18.0        0.09 to 1.00 ms (0.25)
+    1000 x 760           40 m  tilted  17.0        0.21 to 0.43 ms (0.28)
+    1407 x 1123, ratio 2 70 m  flat    15.5        0.67 to 1.32 ms (0.77)
+    1407 x 1123, ratio 2 70 m  tilted  13.8        0.23 to 1.19 ms (0.39)
+    1407 x 1123, ratio 2 40 m  flat    27.1        1.27 to 1.63 ms (1.57)
+    1407 x 1123, ratio 2 40 m  tilted  24.2        0.50 to 1.88 ms (0.82)
+```
+
+A repaint without markers took 1.1 to 1.9 ms there at 1000 x 760 and 3.6 to
+7.4 ms at ratio 2. Run three times more while the machine was busy with other
+work, the last two rows were 1.4 to 1.9 and 0.8 to 1.1 ms over a repaint of
+6.8 to 9.2 ms. Kinds of marker by themselves in the room of 40 m at ratio 2,
+from above: eighteen lines 0.83 ms and sixty 2.0 ms, eighty digits 0.23 ms,
+the two rings 0.33 ms, twenty shapes of 2 m on the ground 0.24 ms.
+
+Three things keep it there. Each marker's look is drawn once and kept as a
+small picture (sprite), by what it shows and how many of the screen's pixels
+it is wide: 80 of them are painted in 0.05 ms, and in 0.10 to 0.14 ms at
+ratio 2. A marker that is off the canvas has no picture made, and the
+pictures a view shows are kept whatever they hold together (_trim). What is
+painted for a view, and where, is a list kept until the view changes
+(Shown.listed, made in 0.2 ms). And nothing that Qt paints slowly is painted
+at each repaint, which were two things, both measured at 1407 x 1123 and
+ratio 2. Lines with round ends: eighteen of them took 2.5 to 5.1 ms by every
+way tried, a path, a pen on the ground or on the screen, and 0.17 ms as plain
+lines with flat or square ends, so a line has square ends, and its edge is a
+wider line under it, or four thin lines round one that is see-through. And
+the path of a large shape: a ring 400 px wide took 1.0 ms with its edge, and
+0.06 ms as a picture painted by itself. So a shape
+that lies and is wider than SPRITE_MOST of the screen's pixels is a path only
+at the first repaint of a view; when the same view is painted again each such
+shape is a picture of what it covers (_flat, with what one picture round them
+all cost; the hundred's two rings, 322 px wide in the first table's room: 0.8
+ms as paths, and all the hundred 0.6 to 0.7 ms flat and 0.4 ms tilted with
+them as pictures, which took 1.1 to 1.3 ms to make). A drag is another view at
+each repaint and pays for the paths and the list: in the second table's rooms
+0.5 to 0.7 ms more at 1000 x 760, and from above at ratio 2 1.2 ms in the
+room of 70 m and 3.1 ms in the one of 40 m, where the rings are 433 px wide.
+A zoom makes the markers' pictures anew as well, 0.5 to 0.8 ms and 4.4 to 7.5
+ms in the first table's room.
+
+The lines stay lines, and the layer is not kept as one picture. The lines
+are half of the cost in the room of 40 m, about 0.04 ms each at ratio 2, and
+they lie all over the room, so one kept picture of them is a picture of the
+canvas nearly. A picture is not free: Qt goes over every pixel of it, the
+empty ones too. One of the canvas at ratio 2 is 25 MB and took 0.9 to 1.2 ms
+of the processor's time to paint when it was empty and 2.2 to 2.7 ms with
+eighteen lines in it; with the smooth hint that paint() sets Qt spreads the
+work over threads, 1.0 to 1.3 ms by the clock for more of the processor's.
+Tried 2026-12-28 on the hundred in the room of 40 m at ratio 2, the three
+ways in turn, by the processor's time over 200 repaints, seven rounds: 2.0 ms
+more than no markers as it is built, 3.1 ms with the lines as one picture of
+23 MB, 4.2 ms with the whole layer as one picture of the canvas; tilted 1.3,
+1.8 and 3.5 ms. By the clock the whole layer as one picture was 2.0 and 2.3
+ms against 1.7 and 1.9 ms as built in two runs, tilted 2.0 and 2.4 against
+1.0 and 1.2, and 0.8 against 2.0 ms in a third while the machine was busy
+with other work; at 1000 x 760 0.4 ms as one picture of 3 MB and 0.1 to 0.4
+ms as built. That is no gain to count on, for 25 MB held.
+
+Nothing in the paint path can raise. What a marker holds is checked when its
+map is worked out (a size that is no number, a colour that is none, a text of
+any length, a shape the app does not know), a view of numbers that are none
+paints nothing, and paint() catches what is left, keeps it (Shown.fault) and
+paints nothing: an error under an open painter ends the app. It is kept
+without its traceback, which holds the painter: kept with it, the painter
+outlived its repaint and the tests' run ended at the next collection.
+
+### names_a_player
+
+*[src/gui/positions_markers.py:452](../src/gui/positions_markers.py#L452)*
+
+Whether a marker's text, *label* (one_line), holds a name that the Hide
+names mask *names* hides: a handle, or the character's name of a player
+of the fight other than the logging one.
+
+Design: A marker's text under Hide names. A text is the user's own
+label ('Stack', 'MT') and is drawn as it is. One that names a player of
+the fight is left out whole when Hide names is on, with its shape left:
+blocks in the place of the name would be longer than the shape, and a
+picture taken to show a pull should name nobody. The mask is asked
+about the whole text on one line, before it is cut for drawing
+(said): asked about what is drawn, a name that the 24th letter or the
+end of a line cut in two was no name to it and was drawn, 'Off tank:
+Marisande of…' for a made-up player called Marisande of the Vale.
+Then the text is looked through again the way a person types a label
+and the log does not write a name, against the names and handles the
+mask hides and without regard to capitals: for each of them whole, a
+handle without its @, and for each word of theirs of NAME_LEAST letters
+or more, all of it wherever it stands, inside another word too. So
+'marisande of the vale', 'Madeuphandle MT', 'Marisande' alone,
+'MTMarisande2' and, for a made-up Ayla, 'MTAyla' are left out.
+
+What it does not know stays in the picture: a shorter part of a name
+('Bram' for a made-up Bram of the Vale), a nickname, and a player who
+is not in this fight. The guide says so, and that M0R Markers, the
+one addon of the four with a text of the user's own, can be unticked
+for such a picture.
+
+The cost is a label that is a part of a player's name by chance: with
+a player called Healer Jo in the fight, 'Healer 2' is left out while
+Hide names is on. Measured 2026-12-29 with the 169 different texts of
+the 35 sets M0R Markers comes with, against the players of 111 of the
+maintainer's logs (2,097 names and handles): of the 18,759 pairs of a
+text and a log the whole names left out none, wherever they stood,
+words of five letters or more 18, in 10 logs, and words of four or
+more 85, in 33. Shorter words as whole words besides left out 568, in
+55 logs. A whole name was looked for as words of its own alone at
+first, which kept the 193 of them that have no word of five letters
+in the picture once a letter or a number touched them.
+
+Those names and handles are the mask's own list of them
+(NameMask.hidden), which is all this asks of a mask besides active and
+text_in. A mask of another kind that has no such list is asked through
+text_in alone.
+
+### signed
+
+*[src/gui/positions_markers.py:1140](../src/gui/positions_markers.py#L1140)*
+
+Whether a marker's picture has the marker's sign as a part of it: a
+coloured picture of a marker that has a text, as a blue diamond with a
+2 on it. Such a one is SIGNED_PX wide at least.
+
+Measured 2026-12-28 on the maintainer's installed addons: the sign is
+0.34 to 0.36 of the height of Elms Markers' eighteen such pictures and
+0.41 to 0.42 of Crutch Alerts' fourteen. At LEAST_PX, 16, that is a
+digit 5.5 to 6.8 px high; at 20 it is 6.9 to 8.4 px.
+
+### _stamp
+
+*[src/gui/positions_markers.py:910](../src/gui/positions_markers.py#L910)*
+
+The picture as large as fits *wide* by *high* of the screen's pixels,
+tinted if it is plain, with an edge of *edge* pixels round what it
+shows, in the middle of a picture that much larger on every side.
+
+The edge is chosen by the colour the picture is read by (edge_of): a
+coloured picture's mean, and a plain one's ink in its tint (Art.ink).
+By its mean a plain picture was a coin's toss: Elms Markers' white
+digits have a dark line of their own round them, the mean of all a digit
+shows had a luminance of 0.203 to 0.275 across 1 to 12 and i, on both
+sides of EDGE_AT, and so 2, 3, 7 and i had the light edge and their
+neighbours the dark one. A white digit with a white edge is not read on
+the light map, and on the dark map it had a white line round its own
+dark one. By their ink, 0.55 to 0.97, all 39 plain signs have the dark
+edge.
+
+Measured 2026-12-28 on the addon's pictures as drawn 16 px wide, the
+best contrast of any pixel to the ground and the pixels at 3:1 or
+better. On the paper, #ffffff, the four were 2.0 to 7.3:1 with 0 to 15
+px and are 18.3 to 19.4:1 with 53 to 99 px, as all 39 are (17.8 to
+19.8:1, 47 to 156 px); on the light map's #f2f2f2 they were 1.8 to
+6.6:1 and are 16.3 to 17.4:1. On the dark map's #363636 every sign is
+12.0 to 12.1:1 either way; the four had 84 to 141 px at 3:1 with their
+white line and have 22 to 45, as the others have (22 to 70).
+
+### _trim
+
+*[src/gui/positions_markers.py:1098](../src/gui/positions_markers.py#L1098)*
+
+The kept pictures brought back under SPRITES_BYTES, the longest
+unused first, and never one of *shown*, the keys of those a view shows.
+
+Design: A view keeps the pictures it shows. Zoomed in, each marker's
+picture is as large as SPRITE_MOST allows, a quarter of a megabyte, and
+a map's different looks together hold more than SPRITES_BYTES: 52 looks
+are 11.8 MB at two of the screen's pixels to one. With the cap alone a
+picture was made for every marker of the map, on the canvas or off it,
+and each one made let go of one that the same repaint or the next
+needed. Measured 2026-12-28 with 120 made-up markers of 52 looks, two
+of them on the canvas, at 1407 x 1123 and two of the screen's pixels to
+one, zoomed in 11.6 times: every step of a drag made 104 pictures anew
+and took 75 to 84 ms, where the canvas without markers took 12 to 13
+(in the isometric view 66 pictures, and 47 to 49 ms against 9 to 10).
+
+So a picture is made only for a marker that is on the canvas (extent
+says where it would be, and draws nothing), and the cap takes nothing
+that the view just worked out shows. What a view shows may so hold more
+than the cap for as long as it is the view. The list a view keeps
+(Shown.listed) holds those pictures in any case, so the cap never freed
+them: it had them made again. The same steps now make none anew and
+take 9.1 to 10.4 ms against 8.7 to 10.0 without markers (6.1 to 6.8
+against 5.5 to 5.7 in the isometric view).
+
+### _flat
+
+*[src/gui/positions_markers.py:1356](../src/gui/positions_markers.py#L1356)*
+
+*items* with their paths, which come first, as pictures of what
+they cover of a canvas *width* by *height*; as they are when the
+pictures would hold more than LAYER_BYTES.
+
+A picture costs by what it covers, the part with no ink too, so the
+paths are not one picture with one box round them all. Measured
+2026-12-28 at 1407 x 1123 and two of the screen's pixels to one, in a
+room of 40 m (27 px a metre), a repaint of a view kept, the median of
+seven rounds: two rings of 8 m in opposite corners of the room were one
+picture of 15.3 MB and cost 0.73 ms more than no markers; as a picture
+each, of 0.8 MB, 0.33 ms (0.74 and 0.18 ms in the isometric view). Two
+of 16 m: 1.03 ms as one picture of 15.3 MB, 0.87 ms as two of 3.1 MB.
+A shape as wide as the room costs what it covers either way: one ring
+of 40 m is 18.9 MB and 1.9 ms.
+
+Paths that follow one another share a picture when the box round both
+is no larger than their own two boxes together, as a shape's edge and
+its fill are, and shapes that lie over one another: painted in their
+order, as they were. Pictures that would hold more than LAYER_BYTES
+together are one picture after all, which holds no more than the
+canvas has pixels.
+
+### logger_of
+
+*[src/gui/positions_window.py:1286](../src/gui/positions_window.py#L1286)*
+
+Who logged the fight *entry*: the logging player's character name
+and the account's handle, None for a fight with no logging player.
+
+Design: Who logged a fight, for its markers. The replay shows the
+markers of the character who logged the fight (addon_markers.read has
+why), and the readers find that character by its name and the
+account's handle. Both are on the logging player's UNIT_ADDED line,
+which the engine keeps with every fight it builds, a live one and one
+of a reviewed log alike, in two places. One is the fight's locator: its
+unit of kind SELF has the name the fight shows and the character's
+name (fight_locator.unit_table). The other is the entry's player_names,
+in the row with is_local. The locator's is taken, since its units are
+the ones the replay draws, and player_names' for an entry with no
+locator. The name a fight shows is the handle where the log has one
+and the character's name where it has none, so it is the handle only
+when it begins with '@'.
+
+Measured 2026-12-28 on 20 of the maintainer's split logs, one of each
+of 20 zones, 727 MB and 542 fights: every fight has one unit of kind
+SELF, with a handle and a character's name, and its player_names row
+says the same. A fight with none would be one whose log never wrote
+the logging player's line. Whose markers to show is then not known:
+nothing is read for it and none are drawn, and each item of Show's
+Markers is greyed and says so (MARKERS_NO_LOGGER).
+
+### PositionsWindow._ask_markers
+
+*[src/gui/positions_window.py:3001](../src/gui/positions_window.py#L3001)*
+
+Ask for the markers of the fight shown: the ticked addons', or
+*every* addon's, for the menu. The addons of an asking not answered
+yet are asked for again with them, since its answer will be
+dropped. Then the menu's items and its entry are filled: what the
+entry says of an addon depends on whether it is being asked about
+(_fill_marker_items).
+
+Design: When the addons' files are read, and on which thread. The
+window asks at four moments and never at a frame: when a fight is
+opened in it (and once more when its states say another difficulty,
+which is hard mode, in the two zones where a set of Crutch Alerts
+hangs on it), when the reader ticks an addon, when Settings is
+saved, and when Show or its Markers is about to be shown. At an
+open, at a tick and after Settings it asks for the ticked addons
+alone, so with none ticked and Show never opened nothing of the
+game's folders is opened. As Show opens, and as Markers does, it
+asks for all four: an item is greyed by whether its addon has
+markers for the fight, which only the files say, and what the game
+wrote at a /reloadui since is picked up there.
+
+Show asks, and not Markers alone, because the Markers entry says
+why its greyed items are greyed (markers_menu_words), and a reader
+meets that entry in Show. The answer comes through the event loop,
+after the menu that asked is on the screen. Tried 2026-12-29 with
+the asking left to Markers' own opening, a fight opened with no
+addon ticked and an answer given from the event loop: the entry
+said 'Looking for markers from ...' of all four addons from the
+moment the fight was opened, with no asking made, and the
+description the menu had at its Show event, which is what goes
+out to a screen reader with the opening menu, was those four
+sentences at the first open and the reasons only from the second.
+With Show asking, the answer is in before a reader gets down to
+Markers (a reading takes the milliseconds below, and Markers is
+the eighth item of Show), so the entry and the opening menu have
+the reasons the first time. A reader quicker than the first
+reading finds the four looked for, which is then true. The cost
+is that the four addons' files are read each time Show is opened,
+for a reader who never looks at Markers too: off this thread, and
+in a few milliseconds once the files are kept. Markers still asks
+as it opens, a moment after Show did, so that its items are right
+for a menu opened by itself: one more of the short readings
+below.
+
+The reading is not done here. Measured 2026-12-28 on the
+maintainer's folders, under OneDrive, with Elms Markers,
+Breadcrumbs and Crutch Alerts installed and M0R Markers not, for a
+zone where the character has 57 markers of Elms Markers and 8 of
+Crutch Alerts: the four addons take 37.5 to 47.7 ms the first time,
+when nothing is kept of the files yet (seven rounds: Elms Markers
+15 ms, Breadcrumbs 5 ms, Crutch Alerts 18.5 ms), and 3.5 ms at the
+median after that (50 rounds, 4.4 ms at most), with 0.2 ms more to
+find the folders. The first reading is over the 30 ms the UI thread
+was given for it, and a file the game has written since is read in
+full again. So the window asks (markers_wanted), the main window has
+the files read on a thread of its own, as it has a fight's lines
+read (MainWindow._build_marker_reads), and answers with
+markers_read. The window stays one that starts no thread and opens
+none of those files, but for a picture whose file has changed since
+the thread read it (positions_markers.picture), and a test answers
+it from a folder of its own (read_markers).
+
+An answer is for the asking it carries. A newer asking, another
+fight and a hide each make an older answer one that is dropped, so
+no fight is drawn with another fight's markers. Until its own
+answer comes a fight shows the markers kept for it, or none; the
+menu's items say what is known as it opens and are filled again
+when the answer comes, a few milliseconds later.
+
+### fetch
+
+*[src/gui/positions_markers.py:838](../src/gui/positions_markers.py#L838)*
+
+The pictures that the paths *paths* name in the AddOns folder and
+that are not kept yet, read from the disk: {the file: (its time and
+size, a Raw, None for what is no picture, or UNOPENED for a file that
+could not be opened just now)}. This is for the thread that reads the
+addons' saved files: it opens and decodes, the slow part, and makes
+nothing of Qt. keep() takes what it read on the UI thread. A file it
+could not open is asked for again at the next call (picture has why
+not before).
+
+Measured 2026-12-28 on the maintainer's installed addons, nine rounds
+with nothing kept: 20 of Elms Markers' pictures took 35 ms at the median
+here and 52 at most, and keep() then 2.4 ms on the UI thread, where
+picture() had taken 42 ms, and 53 at most, to read them itself. What is
+left to the UI thread besides is picture() asking the disk for each
+file's time and size as a map is worked out: 9.5 ms for the twenty,
+under OneDrive.
+
+### PositionsWindow._ready_markers
+
+*[src/gui/positions_window.py:2968](../src/gui/positions_window.py#L2968)*
+
+Every map of the fight worked out now: when the markers come and
+when the fight's lines do, so that no frame of a fight played
+across a map's change does it. Measured 2026-12-28 with the
+maintainer's markers of 18 zones: a map shown for the first time
+takes 12 ms at the median and 53 ms at most while its pictures are
+not kept yet (the slowest has 20), and 2.5 ms at the median once
+they are (positions_markers.Layer.on_map, which keeps a map's).
+
+The 53 ms was the pictures opened and decoded here, on the UI
+thread, which was given 30 ms, and the folder is under OneDrive,
+where a file takes as long as the disk does. So the thread that
+reads the addons' saved files reads the pictures of what it found
+as well (read_markers), and markers_read keeps them before a map
+is worked out. For twenty of Elms Markers' pictures that leaves
+the UI thread 2.4 ms to keep them and 9.5 ms here, to ask the disk
+for each file's time and size, where there were 42
+(positions_markers.fetch has the figures). A picture whose file
+could not be opened there is not tried here either: its marker has
+its shape until a later reading has it (positions_markers.picture).
+
+### MainWindow._build_marker_reads
+
+*[src/gui/main_window.py:1103](../src/gui/main_window.py#L1103)*
+
+The runner and the bridge the raid addons' markers are read by.
+
+Design: A thread of their own for the addons' markers. The
+positions window asks for them, and the files are read on
+'marker-read' (_MarkerReads): not on the UI thread
+(gui.positions_window.PositionsWindow._ask_markers has what a
+reading costs), and not on 'fight-reread', since a fight's lines
+are still being read when its markers are first asked for and a
+request there cancels the read running. The thread is started at
+the first asking, so not at all for a reader who shows no markers
+and never opens the replay's Show. It is the one thread that calls
+addon_markers.read, which keeps what it read of a file between
+calls and is not made for two threads at once. As with a fight's
+lines (_build_reread) the thread holds no Qt object and tells
+through a QObject that lives here, so nothing of Qt is made or
+freed off the UI thread.
+
+### markers_menu_words
+
+*[src/gui/positions_window.py:1397](../src/gui/positions_window.py#L1397)*
+
+What Show's Markers says of itself, as its entry's hover and as the
+menu's description: MARKERS_MENU_TIP alone while no greyed item has a
+reason to give, else that sentence and then why each greyed item is
+greyed. *greyed*: (the addon's name on screen, its item's hover) for
+each greyed item whose reason is known, in the menu's order
+(marker_item; PositionsWindow._fill_marker_items has which item is
+passed over). With *lines* each reason has a line of its own and no
+full stop, for the hover; without, they are sentences one after
+another, for the description.
+
+Design: A greyed addon's reason, without a mouse. An addon's item is
+greyed while the addon has nothing to draw, and its hover says why.
+That hover is the mouse's alone. Qt shows a menu's hover where the
+pointer rests, and the keys do not land on a greyed item in the style
+the app is installed with (windows11) or in the tests' (Fusion): both
+answer 0 to SH_Menu_AllowActiveAndDisabled, where windowsvista and
+Windows answer 1. Tried 2026-12-28 with PySide6 6.12.1 on a menu of
+this shape: with one item on, Down pressed six times stayed on it, and
+with none on it landed on nothing. A screen reader is no better off:
+asked for a menu item's description, Qt's accessibility gives nothing,
+whatever hover the item has. It gives the item's name.
+
+So the reasons are said one step up, where the keys do go: Down
+reaches Markers in Show and Right opens it, with every item greyed
+too. They are on the entry's hover, and they are the description of
+the menu itself, which is what Qt hands a screen reader for the
+sub-menu: the entry's own child there. The items stay as they were
+decided: named by the addon's name alone, greyed with the tick kept,
+the reason in the hover.
+
+What another program is handed was looked at with Windows UI
+Automation, 2026-12-29, on this window in the windows11 style, the
+keys sent to its menus as a reader presses them, and an asking
+answered from the event loop. When Down lands on Markers the focus
+goes to an item named 'Markers' whose help text and full description
+are both empty. After Right, with every item greyed, no item takes
+the focus and no focus event comes; the one event is that a menu
+opened, and that menu's full description is the description given
+here, the reasons at the first open too. So the reasons reach a
+screen reader with the opening menu and not on the entry before it,
+and what the menu has at that moment is what goes out: on a bare
+menu of this shape no event was seen when the description changed
+afterwards (nor when the name did, so that says little). This is why
+Show asks about the addons as it opens, and not Markers alone
+(PositionsWindow._ask_markers).
+
+The words are the items' own, with one kind left out: an addon that
+nothing was read for and that is not being asked about is not spoken
+of, where its item says it is looked for
+(PositionsWindow._fill_marker_items). A reason that names its addon
+is said as it is. One that names none is the same for every addon it greys
+(no fight, a fight that does not say who logged it, no AddOns folder)
+and is said once, after their names, and not four times over: 'Elms
+Markers, M0R Markers, Breadcrumbs, Crutch Alerts: No fight is shown'.
+Every reason is a sentence of this module with an addon's name put
+in, and no player's name or folder's path is in one, so Hide names
+has no bearing on them.
+
+The hover has a line for each reason, under the sentence. Qt wraps a
+plain hover only once it is wider than the screen (tried the same day
+on the offscreen platform, whose screen is 800 px wide: a hover of
+2,496 px was wrapped, one of 780 px was not), and as one line the
+words are long. Measured in the hover's font on Windows, Segoe UI
+9 pt: 1,085 px with one addon installed of the four, 1,210 px while
+the four are looked for, and 1,909 px for four long reasons at once
+(two addons with two characters of one name, one not installed, one
+whose files do not read). A line each, those three are 353, 353 and
+511 px wide, and the widest hover there is has 713 px: the fight that
+does not say who logged it, after the four names. The description
+stays one run of sentences, which a voice reads as such.
+
+What this does not give: a reader who uses the keys and no screen
+reader still sees no hover, since Qt shows none for a key. The fight
+pane shows a link's hover when Tab lands on the link
+(gui.fight_view, 'Hover text from the keyboard'); nothing of the
+kind is built for a menu's entry. And what a screen reader says of
+the description as the sub-menu opens was not tried with one: it is
+handed over, as above, and whether it is spoken is the screen
+reader's doing.
 
 ## Before the first fight: the archive line and recent activity
 

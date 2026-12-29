@@ -2,6 +2,15 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.77.0] - 2026-12-29
+
+### Added
+- **Fight replay: an isometric view** (#531): **Show** → **Isometric view** tilts the picture, as if seen from an angle and not from above, with north to the upper right. The map, its walls and the trails lie on the tilted ground; the marks, the names and players' custom icons stand upright on it. The icons are partly see-through there, a nearer one drawn over a farther one and the selected player's solid, and players who share one box have theirs too, so icons at 2 to 4 times their size hide less of each other and of the room. The small map stays north up and marks the slanted area the picture shows. It is off to begin with, and the choice is saved
+- **Fight replay: your raid addons' markers** (#532): **Show** → **Markers** draws the markers that Elms Markers, M0R Markers, Breadcrumbs and Crutch Alerts place in the world, under the units, each addon a switch of its own. Elms Markers' and Breadcrumbs' are the ones of the character who logged the fight, M0R Markers' the set saved on this computer, and Crutch Alerts' the places that come with the addon. They are read from the game's own folders, Crutch Alerts' from the addon itself and the others as the game last saved them (at a logout or a `/reloadui`), and they follow the map as the fight moves from one to the next. An addon with no markers for the fight's zone is greyed out and its hover says why, as does the hover of **Markers** itself, which is also what a screen reader is given as that menu's description. What a screen reader reads of the picture, and **Ctrl+C**, say how many are in it and from which addon. With **Hide names** on, a label that names a player of the fight is left out. All are off to begin with, and the choice is saved
+
+### Security
+- **The Windows installer and app are now signed**: Windows names their publisher as FlatMap IT Pty Ltd, the maintainer's company, where it used to say "unknown publisher". SmartScreen may still warn about a new version until enough people have downloaded it
+
 ## [0.76.0] - 2026-12-29
 
 ### Added
