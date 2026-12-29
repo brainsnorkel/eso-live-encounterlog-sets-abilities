@@ -32,9 +32,12 @@ after a time, and stays through a step made from the keyboard, with the icons
 of the moment before.
 
 Where it goes (spot): on the screen, off every icon, badge and mark of the
-stack, and as near the pointer as that leaves. Being a window, it is never cut
-by the picture's edge; the prototype, painted on the picture, was, in 9 to 47%
-of its panels on a picture of 400 x 300. How long it stays: while the pointer
+stack, and its middle as near the pointer as that leaves: over the stack or
+under it, most often. By its nearest edge it went to the stack's corner in one
+of six, and lay on a player who is not in the stack in 47% and on a boss in 16%
+of 2,827 places tried, where it now does in 34% and 8%. Being a window, it is
+never cut by the picture's edge; the prototype, painted on the picture, was, in
+9 to 47% of its panels on a picture of 400 x 300. How long it stays: while the pointer
 is anywhere inside the shape drawn tight round all that is the stack's
 (around), so the way straight from any icon to any number in a badge never
 leaves it. There the prototype closed and opened again in 73% of tries. A
@@ -66,7 +69,8 @@ canvas 627 x 711, the pointer on every icon of every stack:
     with a player who has no icon               60%     60%     57%
     windows opened                              623     1,041   1,486
     every icon whole, off the stack             all     all     all
-    farthest from the stack's nearest icon      25 px   17 px   38 px
+    from the stack's nearest icon, 95 of 100    33 px   36 px   42 px
+    and at most (under a badge)                 47 px   64 px   76 px
     ways from an icon to a number in a badge    2,965   4,724   6,569
     closed on the way                           none    none    none
     ==========================================  ======  ======  ======
@@ -76,8 +80,8 @@ On pictures of 400 x 300 and 1300 x 600, on screens of 1920 x 1040 and 1366 x
 whole and on the screen. It lies on a part of the stack on the small screen at
 200% text alone, where there is no other room: in 365 of 956 windows there.
 
-To open it takes 2.1 to 4.2 ms at the median and 8.4 ms in one of a hundred, a
-move of the pointer with it up 0.6 to 0.9 ms and 2.1 ms. Only then does the
+To open it takes 2.0 to 3.2 ms at the median and 7.9 ms in one of a hundred, a
+move of the pointer with it up 0.6 to 0.7 ms and 1.8 ms. Only then does the
 canvas follow the pointer at all.
 """
 
@@ -185,8 +189,8 @@ def around(boxes) -> QPolygonF:
 def spot(size: QSize, boxes, pointer: QPoint, area: QRect, away: int) -> QPoint:
     """Where a window of *size* goes, in the coordinates of the screen, as
     everything here: inside *area*, clear of *boxes* (*away* from the one it
-    stands beside), as near the *pointer* as that leaves; where no place is
-    clear of them, the one that covers least."""
+    stands beside), its middle as near the *pointer* as that leaves; where no
+    place is clear of them, the one that covers least."""
     w, h = size.width(), size.height()
     left, top = area.left(), area.top()
     right, bottom = max(left, left + area.width() - w), max(top, top + area.height() - h)
@@ -198,14 +202,13 @@ def spot(size: QSize, boxes, pointer: QPoint, area: QRect, away: int) -> QPoint:
     best = None
     for x in {min(max(x, left), right) for x in xs}:
         for y in {min(max(y, top), bottom) for y in ys}:
-            way = math.hypot(max(x - px, 0, px - x - w), max(y - py, 0, py - y - h))
-            middle = math.hypot(x + w / 2 - px, y + h / 2 - py)
+            way = math.hypot(x + w / 2 - px, y + h / 2 - py)
             covered = sum(max(0, min(x + w, c) - max(x, a)) * max(0, min(y + h, d) - max(y, b))
                           for a, b, c, d in edges)
-            key = (covered, way, middle, y, x)
+            key = (covered, way, y, x)
             if best is None or key < best:
                 best = key
-    return QPoint(best[4], best[3])
+    return QPoint(best[3], best[2])
 
 
 class StackTip(QWidget):

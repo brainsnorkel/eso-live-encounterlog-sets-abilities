@@ -355,8 +355,12 @@ class TestTheWindow(StackTestCase):
                 tip = self.opened(count)
                 image = tip.grab().toImage()
                 self.assertEqual([number for *_rest, number in tip.cells], [str(n + 1) for n in range(count)], case)
+                # Six a row, as a badge has them, or what the screen has room for
+                gap = text_size.scaled_px(8)
+                room = (tip.screen().availableGeometry().width() - gap) // (text_size.scaled_px(48) + gap)
+                columns = min(count, 6, room)
                 self.assertEqual([len({getattr(square, side)() for square, *_rest in tip.cells})
-                                  for side in ("left", "top")], [min(count, 6), (count + 5) // 6], case)
+                                  for side in ("left", "top")], [columns, -(-count // columns)], case)
                 boxes = [box for square, _face, under, _number in tip.cells for box in (square, under)]
                 boxes += [tip.words[0]]
                 for k, box in enumerate(boxes):
@@ -369,7 +373,7 @@ class TestTheWindow(StackTestCase):
                     # Solid from corner to corner, and no other icon on it
                     for corner in (square.topLeft() + _whole(1, 1), square.center(),
                                    square.bottomRight() - _whole(1, 1)):
-                        self.assertEqual(image.pixelColor(corner).getRgb()[:3], hue, case)
+                        self.assertEqual(_colour(image, corner.x(), corner.y()).getRgb()[:3], hue, case)
                     self.assertTrue(_inked(image, under), case)
                 self.assertTrue(_inked(image, tip.words[0]), case)
 
@@ -393,14 +397,15 @@ class TestTheWindow(StackTestCase):
         tip = canvas._stack_tip
         self.assertEqual(tip.words[1], "1 @p1 · DPS · 100% health")
         line = "2 @p2 · Healer · 0% health · dead"
-        self.assertGreaterEqual(tip.words[0].width(), QFontMetrics(tip.font()).horizontalAdvance(line))
+        room = canvas.screen().availableGeometry().width() - 2 * tip.words[0].left()
+        self.assertGreaterEqual(tip.words[0].width(), min(room, QFontMetrics(tip.font()).horizontalAdvance(line)))
 
     def test_as_narrow_as_the_screen(self):
         """More rows and cut words, never a window wider than it may be."""
         from gui.positions_stacks import Stack, StackTip
         tip = self.opened(12, icons=range(1, 8))
         canvas_members = Stack(tuple((player(n, 0, 0), face) for n, face in enumerate(
-            [face for _square, face, _under, _number in tip.cells] + [None] * 5, start=1)), (), ())
+            [face for _square, face, _under, _number in tip.cells] + [None] * 30, start=1)), (), ())
         narrow = StackTip()
         self.addCleanup(narrow.deleteLater)
         narrow.fill(canvas_members, "x" * 200, ["x" * 200], tip.font(), tip._colours, 200)
@@ -470,8 +475,8 @@ class TestWhereItGoes(StackTestCase):
         self.assertEqual(self.spot((200, 100), [icon, badge], (500, 485)), (400, 496))
 
     def test_beside_it_at_the_edges_of_the_screen(self):
-        # At the top there is no room over the icon, and the badge is under it
-        self.assertEqual(self.spot((200, 100), [(480, 0, 40, 40), (440, 50, 120, 40)], (500, 10)), (234, 0))
+        # At the top there is no room over the icon: under the badge
+        self.assertEqual(self.spot((200, 100), [(480, 0, 40, 40), (440, 50, 120, 40)], (500, 10)), (400, 96))
         # A low screen: beside the stack, not on it
         x, _y = self.spot((200, 100), [(480, 60, 40, 40), (440, 110, 120, 40)], (500, 80), (0, 0, 1000, 200))
         self.assertIn(x, (440 - 6 - 200, 480 - 6 - 200, 560 + 6, 520 + 6))
@@ -547,9 +552,15 @@ def _follow():
     return follow_of(0, False)
 
 
+def _colour(image, x, y):
+    """The picture's at a place of the window, whatever the screen's scale."""
+    ratio = image.devicePixelRatio()
+    return image.pixelColor(int((x + 0.5) * ratio), int((y + 0.5) * ratio))
+
+
 def _inked(image, box):
     """Whether something is written in *box* of the window's picture."""
-    return any(image.pixelColor(x, y).lightness() < 140
+    return any(_colour(image, x, y).lightness() < 140
                for x in range(box.left(), box.right()) for y in range(box.top(), box.bottom()))
 
 
