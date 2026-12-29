@@ -3976,7 +3976,11 @@ class PositionsWindow(QDialog):
         """The death a step of *direction* goes to: from the death on
         screen (the moment's, its player selected) the one before or
         after it, deaths at one moment in turn; else the nearest before
-        or after the moment. Each death is taken at the moment it is
+        or after the moment. With nobody selected, a death at the very
+        moment is the next one: Replay fight opens at the fight's start
+        (#591), and a player who died at its line or before it has a death
+        there. With someone else selected it is one the reader has seen,
+        and Next goes on. Each death is taken at the moment it is
         shown at: one counted past the range's end (a death read from
         health 0 settled at the next fight) is shown at the end, and is
         still on screen there, not a death to go to again."""
@@ -3989,7 +3993,8 @@ class PositionsWindow(QDialog):
             index = here + (1 if direction > 0 else -1)
             return index if 0 <= index < len(moments) else None
         if direction > 0:
-            return next((i for i, at in enumerate(moments) if at > self._t), None)
+            unseen = self._t if self._selected is None else self._t + 1
+            return next((i for i, at in enumerate(moments) if at >= unseen), None)
         return next((i for i in range(len(moments) - 1, -1, -1) if moments[i] < self._t), None)
 
     def _death_step(self, direction: int) -> None:
