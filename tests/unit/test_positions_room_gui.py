@@ -155,6 +155,15 @@ class TestInTheWindow(RoomTestCase):
         window._go_to(ON_ARENA)
         self.assertEqual(len(self.wanted), len(set(self.wanted)))
 
+    def test_the_same_rooms_again_change_nothing(self):
+        """An update closes the window of a stack of icons (#555)."""
+        window = self._window(t=ON_ARENA)
+        with mock.patch.object(window.canvas, "update") as painted:
+            window.refresh_map()
+            painted.assert_not_called()
+            window.canvas.set_shade(None)
+            painted.assert_called_once()
+
     def test_a_room_of_two_floors_has_the_moment_s(self):
         """Going back shows the floor the group was on then."""
         layers(self.folder / "b-flat.webp", WIDE)

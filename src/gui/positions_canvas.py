@@ -1706,8 +1706,9 @@ class PositionsCanvas(QWidget):
     def set_shade(self, shade) -> None:
         """The grey map (positions_shade.Shade) or the boss's room
         (positions_room.Room) drawn under everything, None for the bare
-        surface."""
-        if shade is not self._shade:
+        surface. The same rooms come as another object at every moment, and
+        an update would close a stack's window (update)."""
+        if shade != self._shade:
             self._shade = shade
             self.update()
 
