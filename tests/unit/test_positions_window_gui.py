@@ -431,7 +431,7 @@ class TestTheMoment(PositionsTestCase):
         padded by 12% of the longer side; the canvas keeps one scale."""
         from gui.positions_canvas import FIT_PAD, MIN_SIDE, box_of, fit_boxes
         xs = [0.0] + [0.4] * 49 + [0.6] * 49 + [1.0]
-        x0, x1, y0, y1 = box_of(xs, [0.5] * 100)
+        x0, x1, y0, y1 = box_of(xs, [0.5] * 100).box
         pad = FIT_PAD * 0.2
         self.assertAlmostEqual(x0, 0.4 - pad)
         self.assertAlmostEqual(x1, 0.6 + pad)
@@ -442,7 +442,7 @@ class TestTheMoment(PositionsTestCase):
         self.assertEqual(set(boxes), {0, 1})
         # Frame 0's box is of frame 0's places: the tank's (0.2, 0.2) in
         # frame 1, and its far place, are outside it
-        bx0, bx1, by0, by1 = boxes[0]
+        bx0, bx1, by0, by1 = boxes[0].box
         self.assertFalse(bx0 <= 0.2 <= bx1 and by0 <= 0.2 <= by1)
         self.assertTrue(bx0 <= 0.45 <= bx1 and by0 <= 0.55 <= by1)
         window = self._window()
@@ -493,11 +493,13 @@ class TestTheMoment(PositionsTestCase):
                  and u.key != "82@1200"}
         self.assertEqual(where, {MARK_ADD: DRAWN, MARK_PET: HIDDEN, MARK_UNKNOWN: HIDDEN,
                                  MARK_OTHER: HIDDEN})
-        # The units, the small map (#417), then the trail's section (#246): its lengths, then
+        # The units, the small map (#417), the isometric view and the addons'
+        # markers (#532), then the trail's section (#246): its lengths, then
         # whose; then the ticks' one item (#302)
         self.assertEqual([a.text() for a in window.show_menu.actions() if not a.isSeparator()],
                          ["Adds", "Pets", "Companions", "Unannounced units", "Other units",
-                          "Map", "Player icon size", "No trail", "Trail: last 10 s", "Trail: last 30 s",
+                          "Map", "Isometric view", "Markers", "Player icon size",
+                          "No trail", "Trail: last 10 s", "Trail: last 30 s",
                           "Trail: whole fight so far", "Trail of the selected unit",
                           "Trails of every player", "Friendly trails only",
                           "Enemy trails only", "Untick everyone here"])
@@ -1814,6 +1816,43 @@ class TestAccessible(PositionsTestCase):
         from PySide6.QtCore import Qt
         self.assertEqual(window.canvas.focusPolicy(), Qt.NoFocus)
 
+    def test_the_isometric_view_is_said_with_where_north_points_and_only_when_on(self):
+        """Before the view's other words, to the canvas and the table alike,
+        and in what Ctrl+C copies; off again, the description is the one it
+        was, to the letter."""
+        from gui.positions_window import view_words
+        window = self._window(hide=False)
+        off = ("0:06.0 into the fight. Test Boss 95%. 3 players, 2 alive. "
+               "No trail: 1 has not moved in the last 10 s. Map: Floor.")
+        self.assertEqual(window.canvas.accessibleDescription(), off)
+        window.isometric_action.trigger()
+        on = ("0:06.0 into the fight. Test Boss 95%. 3 players, 2 alive. "
+              "No trail: 1 has not moved in the last 10 s. "
+              "Isometric view, north to the upper right. Map: Floor.")
+        self.assertEqual(window.canvas.accessibleDescription(), on)
+        self.assertEqual(window.table.accessibleDescription(), on)
+        self.assertIn(on, window.moment_text())
+        window.zoom_in()
+        self.assertIn("Isometric view, north to the upper right. Zoomed in 1.5x. Map: Floor.",
+                      window.canvas.accessibleDescription())
+        window.fit_view()
+        window._go_to(TANK_DEATH - 500)     # a step says it again
+        self.assertIn("Isometric view, north to the upper right.",
+                      window.canvas.accessibleDescription())
+        window._go_to(DEATH)
+        window.isometric_action.trigger()
+        self.assertEqual(window.canvas.accessibleDescription(), off)
+        self.assertEqual(window.table.accessibleDescription(), off)
+        # The words alone: first, and none of them seen from above
+        self.assertEqual(view_words(True, 2.0, False, tilted=True),
+                         "Isometric view, north to the upper right. View follows the group. "
+                         "Zoomed in 2.0x")
+        self.assertEqual(view_words(False, 1.0, True, tilted=True),
+                         "Isometric view, north to the upper right")
+        self.assertEqual(view_words(False, 1.0, True), "")
+        self.assertEqual(view_words(True, 2.0, False),
+                         "View follows the group. Zoomed in 2.0x")
+
     def test_the_lowest_is_named_by_number(self):
         from gui.positions_window import moment_summary
         window = self._window(t=START + 4500, unit=None)
@@ -2060,6 +2099,35 @@ class TestTheGuide(unittest.TestCase):
                       "**Ctrl+C** still copies them", "The time on each row of the [Deaths tab]",
                       f"over the last {RATE_WINDOW_S} whole seconds", "`Dead: Grievous Pulse`"):
             self.assertIn(words, guide)
+
+    def test_shows_isometric_view(self):
+        """Where Show's choices are listed, after Map as in the menu, in two
+        sentences: what is tilted and what stays upright, where north
+        points, what it does to the icons, and that it is saved."""
+        from gui.positions_window import (
+            ICON_MENU,
+            ISOMETRIC_ITEM,
+            ISOMETRIC_WORDS,
+            MARKERS_MENU,
+            OUTLINE_ITEM,
+        )
+        guide = self._section("docs/user-guide.md", "\n## Positions\n")
+        show = next(line for line in guide.splitlines() if line.startswith("- **Show** picks"))
+        north = ISOMETRIC_WORDS.split(", ")[1]
+        self.assertEqual(north, "north to the upper right")
+        for words in (f"**{ISOMETRIC_ITEM}** tilts the picture", f"with {north}",
+                      "the map, its walls and the trails lie on the tilted ground",
+                      "the marks, names and icons stand upright on it",
+                      "partly see-through",
+                      "players who share one box have theirs too",
+                      "it is off to begin with, and the choice is saved"):
+            self.assertIn(words, show)
+        self.assertLess(show.index(f"**{OUTLINE_ITEM}** is"), show.index(f"**{ISOMETRIC_ITEM}** tilts"))
+        self.assertLess(show.index(f"**{ISOMETRIC_ITEM}** tilts"), show.index(f"**{ICON_MENU}** makes"))
+        # Up to Markers, the menu's next (#532, test_positions_markers_window_gui)
+        about = show[show.index(f"**{ISOMETRIC_ITEM}** tilts"):show.index(f"**{MARKERS_MENU}** draws")]
+        self.assertEqual(about.count(". "), 2)
+        self.assertEqual(show.count(f"**{ISOMETRIC_ITEM}**"), 1)
 
 
 # ----------------------------------------------- bosses added again --

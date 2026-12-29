@@ -48,6 +48,7 @@ The engine knows nothing about Qt. It reads log lines, tracks the fight, and rep
 | `gear_set_database.py`, `gear_set_data.py` | Gear set lookups. `gear_set_data.py` is generated; do not edit it. |
 | `ability_icons.py` | Icon file names and ESO-Hub link lookups. |
 | `map_outlines.py` | The walls of one of the game's maps as lines, by the map's texture path, from `data/maps/outlines.json`, and the file of its flat grey picture, from `data/maps/shades/`, for the positions window. |
+| `map_world.py`, `addon_markers.py`, `crutch_markers.py`, `lua_tables.py` | The raid addons' markers for the positions window: what Elms Markers, M0R Markers and Breadcrumbs saved, read from the game's SavedVariables files as data (`lua_tables.py`), and the places Crutch Alerts shows, read from the installed addon, with no Lua run; and where a place in the game's world lies on the log's map, from `data/client/map_world.json`. |
 | `log_archiver.py`, `log_freshness.py` | Archiving an oversized log; the "Last entry" indicator. |
 | `update_check.py`, `autostart.py` | The GitHub release check on the Stable or Beta channel; the start-at-login toggle. |
 | `change_history.py`, `gui/changes_dialog.py` | The bundled `CHANGELOG.md` read into its newest releases, each entry as a headline or in full, and the Recent changes window that About opens on them. |
@@ -69,7 +70,7 @@ The engine knows nothing about Qt. It reads log lines, tracks the fight, and rep
 | `gui/main_window.py`, `gui/fight_list.py`, `gui/fight_columns.py`, `gui/fight_tabs.py`, `gui/fight_view.py`, `gui/events_tab.py`, `gui/dps_graph.py`, `gui/settings_dialog.py`, `gui/examples_dialog.py` | The main window: the fight list in instance blocks, its rows in columns, the fight's tabs (Fight, Deaths, Events, DPS graph, Healing, Instance) with the search in their corner, the page view the Fight, Deaths, Healing and Instance tabs share, and its dialogs, the example tracked-effect rules picker among them. |
 | `gui/fight_render.py`, `gui/summary_render.py`, `gui/fight_deaths_render.py`, `gui/group_healing_render.py`, `gui/instance_render.py`, `gui/activity_render.py` | HTML and plain text for the main window's Fight, Deaths, Healing and Instance tabs, for the summary under a solo or duo fight, and for the pane before the first fight. They take fight data and return strings, so they are tested without a window. |
 | `gui/player_window.py`, `gui/build_render.py`, `gui/damage_render.py`, `gui/healing_render.py`, `gui/taken_render.py`, `gui/death_render.py`, `gui/cap_bar.py`, `gui/build_issues_popup.py` | A player's window, a tab for each of their pages, and the HTML for a build, a player's damage, their healing done, their damage taken and a death recap, tested the same way; the bars against the cap on the Pen and crit tab; the ⓘ popup of a player's possible build issues. |
-| `gui/positions_window.py`, `gui/positions_canvas.py`, `gui/positions_trails.py`, `gui/positions_ticks.py`, `gui/positions_shade.py`, `gui/positions_walls.py`, `gui/positions_map.py` | The positions window: a fight from above at one moment, held still or played back, beside a table of the same units; the trails, the ticked units that keep a trail in a colour of their own, the game's map in flat grey and the walls of the room under the marks, and the small map under the table. |
+| `gui/positions_window.py`, `gui/positions_canvas.py`, `gui/positions_trails.py`, `gui/positions_ticks.py`, `gui/positions_shade.py`, `gui/positions_walls.py`, `gui/positions_map.py`, `gui/positions_tilt.py`, `gui/positions_markers.py` | The positions window: a fight from above at one moment, held still or played back, beside a table of the same units; the trails, the ticked units that keep a trail in a colour of their own, the game's map in flat grey and the walls of the room under the marks, the small map under the table, the isometric view's projection, and the raid addons' markers drawn under the units. |
 | `gui/window_place.py` | Puts the positions window and the player window back on a screen that is there when a link opens one whose monitor went away or got smaller |
 | `gui/timeline_strip.py`, `gui/icon_cache.py`, `gui/instance_art.py`, `gui/glyphs.py`, `gui/name_mask.py`, `gui/text_size.py`, `gui/banner_burst.py`, `gui/banner_choice_dialog.py` | The buff timeline strip, the icon cache, the trials' and arenas' art on the fight list's headers and the Instance tab, the small glyphs after the clickable figures, Hide names, the app-wide text size, the GUI side of the banner capture, and the window to choose a banner in. |
 | `gui/picture_readers.py` | Which of Qt's picture readers a build keeps (ICO, JPEG and WebP beside Qt's own PNG) and the formats it may read. The spec and `self_check.py` read it; no window does. |
@@ -325,6 +326,25 @@ python scripts\extract_instance_art.py --sheet build\instance-art.png
 pip install -r requirements-maps.txt
 python scripts\extract_map_outlines.py
 
+:: Where the game's zones, maps and rooms lie in its world, which puts the raid
+:: addons' markers on the positions window's map (needs UESP's EsoExtractData;
+:: about 15 to 20 seconds, or one to two and a half minutes with 3 GB of temporary
+:: files when the client has moved a table). Then hold the table's map sizes
+:: against your split logs (no client; the app's split folder, or name one; one
+:: to two minutes for 40 GB with 12 workers). It lists each map whose size the
+:: logs contradict, with the size they give, and exits 1 when there is one or
+:: when a log could not be read
+python scripts\extract_map_world.py
+python -X utf8 scripts\check_map_world.py
+
+:: What the app's tables do not know of the raid marker addons installed here:
+:: a version another than a reader was written for, an Elms Markers icon or M0R
+:: Markers texture number past the app's, a Crutch Alerts set with no rule, one
+:: the app knows that is read no more, a boss health for hard mode that is
+:: another, or a default that has changed. No client and no logs, under a
+:: second; exits 1 when there is something. Run it after an addon's update too
+python -X utf8 scripts\check_addon_markers.py
+
 :: ESO-Hub skill, set and scribing link maps, from ESO-Hub's sitemaps (network access)
 python scripts\generate_esohub_links.py
 
@@ -435,6 +455,9 @@ Local tools, run by hand; each one's docstring has its usage.
 |---|---|
 | `scripts/check_fight_reread.py` | Checks the fight re-reader (`fight_reread.py`) against the engine on real split logs. Run it after any change to the engine's identity rules, the fight locator or the log format. |
 | `scripts/dedupe_splits.py` | Moves byte-identical copies of split logs, which versions before 0.19.0 wrote, to the Recycle Bin (issue #85). |
+| `scripts/extract_map_world.py` | Reads from the installed game where its zones, maps and rooms lie in its world, and writes `data/client/map_world.json`, which `map_world.py` puts an addon's marker on the log's map with (issue #532). Run it after a patch; `--pairs` lists the maps that lie over one another and have no floors. |
+| `scripts/check_map_world.py` | Holds the map sizes and the rooms' scales of that table against real split logs: a map's places in a log lie on a grid with as many steps as the map is wide, so a wrong size shows without a place whose answer is known. Each map is ok, fails with the size the logs give, or cannot be tested (too wide, too few places), and one that cannot be tested fails all the same when a side with 100 values or more contradicts its size; it exits 1 on a map that fails and on a log it could not read (issue #532). Run it after the extract. |
+| `scripts/check_addon_markers.py` | Lists what the hand-written tables of `addon_markers.py` and `crutch_markers.py` do not know of the marker addons installed here: another version, icon or texture numbers past the app's, Crutch Alerts sets with no rule, sets the app knows that are read no more, boss healths for hard mode that are others and defaults that changed. It reads the AddOns folder, and the app's settings to find it when none is named, and exits 1 when there is something (issue #532). Run it after one of the four addons updates. |
 | `scripts/survey_fight_opener.py`, `scripts/survey_masteries.py` | Replay a folder of logs through the engine and count who opens fights (issue #159), and which Class Masteries the fight pane shows (issue #149, for `generate_class_passives.MASTERIES_TAKEN`). |
 | `scripts/check_fight_rules.py` | Holds every fight of a set of logs to 26 rules that are true whatever the right figures are: no uptime over 100%, the rows' damage adds up, nobody is dead longer than the fight (issue #390). It reads the replay check's cache, so after a replay check no log is read again. |
 | `scripts/check_live_against_review.py` | Reads logs as the app does while the game writes them, from the start and joined half way, and compares every fight with a review of the same log, and the splits' bytes with the log's (issue #390). |

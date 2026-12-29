@@ -108,6 +108,12 @@ only the reader moves (the guide's Motion note holds), and the faint grid
 moves with it, so a pan is seen as one. A box round the moment is fitted
 as the whole fight's is (positions_canvas.box_of) to the places sampled
 once a second, so a lone unit far off is pinned to the edge, not followed.
+The isometric view follows alike: box_of gives the same places' bounds
+along the tilted screen's two axes with the box (positions_tilt.Fit), and
+those are eased and stepped between two seconds as the box is, edge by
+edge. Whether a frame is followed is asked of the boxes alone, one answer
+for both views, and the boxes are to the last digit what they were before
+the bounds rode with them.
 """
 
 from __future__ import annotations
@@ -120,6 +126,7 @@ from PySide6.QtCore import QRectF
 from PySide6.QtGui import QPainterPath
 
 from fight_reread import on_map
+from gui.positions_tilt import Fit
 
 # The trail's lengths (ms), as Show offers them
 TRAIL_OFF = 0
@@ -442,14 +449,19 @@ def width_of(band: int, widest: float, thinnest: float) -> float:
 # ------------------------------------------------------ the following view --
 
 class FollowView:
-    """The boxes of a fight's moments in the map frames where the view
-    follows the group (see the module): per frame, one box a second over
-    the fight, eased; box_at gives the box of any moment, None where the
-    frame's box holds still."""
+    """What the view is fitted to at a fight's moments in the map frames
+    where it follows the group (see the module): per frame, one fit a second
+    over the fight, eased; box_at gives the fit of any moment, None where
+    the frame's fit holds still. A fit is a positions_tilt.Fit, as *box_of*
+    gives one for places and *boxes* holds the whole fight's by frame: the
+    box the view from above shows and the bounds the isometric view shows,
+    each eased edge by edge, so the two views follow the group alike.
+    Whether a frame is followed is one answer for both, from the boxes."""
 
     def __init__(self, states, boxes: dict, box_of, kinds):
         self._times: dict = {}   # frame -> sorted seconds (ms)
         self._boxes: dict = {}   # frame -> eased boxes, one per time
+        self._bounds: dict = {}  # frame -> the isometric view's eased bounds, one per time
         self.gains: dict = {}    # frame -> the median gain measured
         start, end = states.start_ms, states.end_ms
         if end <= start:
@@ -479,8 +491,9 @@ class FollowView:
             whole = boxes.get(frame)
             if whole is None:
                 continue
+            whole = whole.box
             side = max(whole[1] - whole[0], whole[3] - whole[2])
-            times, raw = [], []
+            times, fits = [], []
             for k in sorted(by_second):
                 xs, ys = [], []
                 for kk in range(k - reach, k + reach + 1):
@@ -490,9 +503,10 @@ class FollowView:
                 if len(xs) < FOLLOW_LEAST:
                     continue
                 times.append(seconds[k])
-                raw.append(box_of(xs, ys))
-            if not raw:
+                fits.append(box_of(xs, ys))
+            if not fits:
                 continue
+            raw = [fit.box for fit in fits]
             gains = sorted(side / max(b[1] - b[0], b[3] - b[2]) for b in raw)
             gain = gains[len(gains) // 2]
             self.gains[frame] = gain
@@ -500,6 +514,8 @@ class FollowView:
                 continue
             self._times[frame] = times
             self._boxes[frame] = _eased(times, raw)
+            if all(fit.bounds is not None for fit in fits):
+                self._bounds[frame] = _eased(times, [fit.bounds for fit in fits])
 
     def follows(self, frame: int) -> bool:
         return frame in self._boxes
@@ -511,24 +527,29 @@ class FollowView:
         return sides[len(sides) // 2] if sides else None
 
     def box_at(self, frame: int, t: int):
-        """The box of the moment *t* in *frame*, between the eased boxes
-        of the seconds either side; None where the view holds still."""
+        """The fit (positions_tilt.Fit) of the moment *t* in *frame*: its
+        box, and the isometric view's bounds, each between the eased ones of
+        the seconds either side; None where the view holds still."""
         times = self._times.get(frame)
         if not times:
             return None
-        boxes = self._boxes[frame]
         j = bisect_right(times, t)
-        if j == 0:
-            return boxes[0]
-        if j >= len(times):
-            return boxes[-1]
-        a, b = times[j - 1], times[j]
-        share = (t - a) / (b - a) if b > a else 0.0
-        return tuple(p + (q - p) * share for p, q in zip(boxes[j - 1], boxes[j]))
+
+        def between(edges):
+            if j == 0:
+                return edges[0]
+            if j >= len(times):
+                return edges[-1]
+            a, b = times[j - 1], times[j]
+            share = (t - a) / (b - a) if b > a else 0.0
+            return tuple(p + (q - p) * share for p, q in zip(edges[j - 1], edges[j]))
+        bounds = self._bounds.get(frame)
+        return Fit(between(self._boxes[frame]), None if bounds is None else between(bounds))
 
 
 def _eased(times, boxes) -> list:
-    """Each box's edges averaged over the boxes within EASE_MS of it."""
+    """Each box's edges averaged over the boxes within EASE_MS of it (a
+    box, or the isometric view's bounds: four edges either way)."""
     out = []
     lo = 0
     hi = 0

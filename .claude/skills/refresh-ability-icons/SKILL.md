@@ -44,7 +44,7 @@ The encounter log names each ability's icon (`ABILITY_INFO ... "/esoui/art/icons
 
 4. Spot-check one added icon visually (open the PNG) and make sure `data/icons/abilities/manifest.json` records the new eso.mnf modification date.
 
-5. Refresh the trials' and arenas' art in the same sitting (under a minute, same extractor and game files), before the stamp of step 7, which dates it:
+5. Refresh the trials' and arenas' art in the same sitting (under a minute, same extractor and game files), before the stamp of step 8, which dates it:
 
    ```cmd
    python scripts\extract_instance_art.py --sheet build\instance-art.png
@@ -67,7 +67,19 @@ The encounter log names each ability's icon (`ABILITY_INFO ... "/esoui/art/icons
    - Look through the pictures it names, `build\map-outlines\<date and time>\changes-*.jpg`: each map's art, its outline before and its outline now (on its grey picture when it has one), with the kind it was traced as. Look for a floor plan on parchment traced as `painted`, a landscape traced as `plan`, and an outline with nothing in it. For either of the first two, give the map a line in the script's `SORTED` table with the kind it is and run again: only that map is traced. Leave other flaws as they are; no outline is corrected by hand.
    - Read its report. On every run five maps "could not be extracted and have none" (the extractor cannot reach them) and two "lack some of their tiles". A map that "kept its old outline" because it could not be extracted, failed or came back without a wall is asked again at the next run, and makes the script exit 1. One that came back without a wall is in the pictures, marked NO WALLS FOUND: if its art truly has none, take its line out of `data/maps/outlines.json` and run again.
 
-7. Stamp the bundle, so `data/version.json` carries the new manifests' and the outlines' dates and the game version the icons came from (the unit tests fail until it does; any later run of an extraction script that changed something needs the stamp again):
+7. Read again where the game's zones, maps and rooms lie in its world, also before the stamp, and hold the result against real logs. The table puts the raid addons' markers on the Fight replay's map (same extractor and game files; about 15 to 20 seconds, or one to two and a half minutes with 3 GB of temporary files when the client has moved a table):
+
+   ```cmd
+   python scripts\extract_map_world.py
+   python -X utf8 scripts\check_map_world.py
+   python -X utf8 scripts\check_addon_markers.py
+   ```
+
+   - The first rewrites `data/client/map_world.json`. Read its report: when a table was not where it was last seen, it names the number to put in the script's `LAST_SEEN`.
+   - The second needs no client. It reads the app's split folder (or the folder, list or log named; one to two minutes for 40 GB with 12 workers), counts the maps whose size in the table agrees with the logs and those that cannot be tested (too wide, too few places), and lists each that fails, with the size the logs give; `--list` gives a line for every map. It exits 1 when a map fails. A map is judged by the logs of the newest game version that has enough of its places, so play a map the patch changed before trusting an "ok" from older logs, and do not give a failing map a line in `KNOWN` without the reason and the evidence.
+   - The third needs neither. It reads the installed marker addons (Elms Markers, M0R Markers, Breadcrumbs, Crutch Alerts) and exits 1 when one has a version another than its reader in `src/addon_markers.py` or `src/crutch_markers.py` was written for, an icon or texture number past the app's, a set with no rule, one the app knows that is read no more, a boss health for hard mode that is another, or a default that changed. Each line it marks names what to look at; it is worth running after an addon's update too, patch or not.
+
+8. Stamp the bundle, so `data/version.json` carries the new manifests', the outlines' and the map table's dates and the game version the icons came from (the unit tests fail until it does; any later run of an extraction script that changed something needs the stamp again):
 
    ```cmd
    python scripts\stamp_data_version.py --log "%USERPROFILE%\OneDrive\Documents\Elder Scrolls Online\live\Logs\Encounter.log"
@@ -75,7 +87,7 @@ The encounter log names each ability's icon (`ABILITY_INFO ... "/esoui/art/icons
 
    `--log` reads the version from the log's last `BEGIN_LOG` line, so use a log written by the patched client; `--game-version eso.live.12.2` names it directly.
 
-8. Commit `data/icons/abilities/` (PNGs + manifest.json), `data/art/instances/`, `data/maps/outlines.json`, `data/maps/shades/`, `data/client/map_art.json` and `data/version.json` together with a `changelog.d/` fragment naming the ESO update, and the PyInstaller spec must keep bundling `data/icons/abilities`, `data/art/instances` and `data/maps` (see `datas` in `esolog-tail.spec`).
+9. Commit `data/icons/abilities/` (PNGs + manifest.json), `data/art/instances/`, `data/maps/outlines.json`, `data/maps/shades/`, `data/client/map_art.json`, `data/client/map_world.json` and `data/version.json` together with a `changelog.d/` fragment naming the ESO update, and the PyInstaller spec must keep bundling `data/icons/abilities`, `data/art/instances`, `data/maps` and `data/client/map_world.json` (see `datas` in `esolog-tail.spec`).
 
 **Notes**
 

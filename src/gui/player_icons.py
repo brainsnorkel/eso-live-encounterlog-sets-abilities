@@ -58,6 +58,7 @@ from PySide6.QtCore import QRectF, QStandardPaths, Qt
 from PySide6.QtGui import QColor, QImage, QPainter
 
 import addon_folder
+import addon_markers
 import player_icon_book
 from gui.instance_art import high_contrast
 from player_icon_book import ADDON, Icon, IconBook
@@ -131,13 +132,25 @@ def set_still(on: bool) -> None:
 def report(chosen: str = "", log=None) -> str:
     """What Settings says of the addon a save would use: found, with its
     version and how many players it has icons for, and where; or what there
-    is instead. Changes nothing."""
+    is instead. Changes nothing.
+
+    The folder is where the raid addons' markers are looked for too
+    (addon_markers), and a reader may have chosen it for those alone. So one
+    chosen without this addon and with some of theirs is not called a wrong
+    one: told to clear the field, the reader lost the markers again. They
+    are asked of the folder the markers are read from, which is the one
+    above where a marker addon's own folder was chosen."""
     found = addon_folder.find(ADDON, chosen or None, log or None, documents())
     if found.addons is None:
         return ("The game's AddOns folder was not found, so no icons are shown. "
                 "Choose it with Browse.")
     if found.addon is None:
         if found.how == addon_folder.CHOSEN:
+            markers = addon_markers.addons_folder(chosen) or found.addons
+            held = [addon_markers.SOURCE_NAMES[source] for source in addon_markers.held_in(markers)]
+            if held:
+                return (f"No {ADDON} in this folder, so no icons are shown. Found for the Fight "
+                        f"replay's markers: {', '.join(held)}.")
             return (f"No {ADDON} in this folder, so no icons are shown. Clear the field to "
                     "go back to the folder the app finds itself.")
         return f"{ADDON} is not installed, so no icons are shown. Looked in\n{_wrapped(found.addons)}"
@@ -237,8 +250,9 @@ def _decoded(_generation: int, icon: Icon, number: int) -> QImage:
 def _sample(image: QImage) -> list:
     """The picture as (red, green, blue, alpha) at _SAMPLE px a side, its
     proportions not kept: the shares asked of it are of its own area."""
-    small = image.scaled(_SAMPLE, _SAMPLE, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-    data = bytes(small.convertToFormat(QImage.Format_RGBA8888).constBits())
+    small = image.scaled(_SAMPLE, _SAMPLE, Qt.IgnoreAspectRatio,
+                         Qt.SmoothTransformation).convertToFormat(QImage.Format_RGBA8888)
+    data = bytes(small.constBits())   # of an image that is held: a view does not hold it
     return [data[i:i + 4] for i in range(0, len(data), 4)]
 
 

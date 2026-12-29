@@ -532,7 +532,8 @@ class TestInTheWindow(WallsTestCase):
                 return True
 
             def box_at(self, frame, t):
-                return AWAY
+                from gui.positions_tilt import Fit
+                return Fit(AWAY)
 
             def usual_side(self, frame):
                 return 0.2
@@ -607,16 +608,42 @@ class TestInTheWindow(WallsTestCase):
         self.assertTrue(canvas.accessibleDescription().endswith("Map: Arena, its walls drawn."))
 
     def test_in_view(self):
+        from gui.positions_tilt import Projection
         from gui.positions_walls import Walls
-        box = (0.4, 0.6, 0.4, 0.6)
+        view = Projection(1000.0, -400.0, -400.0)       # 0.4 to 0.6 each way on a canvas of 200 px
         for wall, seen in ((((0.0, 0.5), (1.0, 0.5)), True),    # through it, its ends outside
                            (((0.3, 0.45), (0.45, 0.3)), False),   # past a corner
                            (((0.35, 0.5), (0.5, 0.35)), True),    # across that corner
                            (((0.45, 0.45), (0.46, 0.46)), True),  # inside
                            (((0.7, 0.0), (0.7, 1.0)), False),
                            (((0.5, 0.5), (0.5, 0.5)), True)):
-            self.assertEqual(Walls((wall,)).in_view(box), seen, wall)
-        self.assertFalse(Walls((((0.0, 0.5), (1.0, 0.5)),)).in_view(None))
+            self.assertEqual(Walls((wall,)).in_view(view, 200, 200), seen, wall)
+        self.assertFalse(Walls((((0.0, 0.5), (1.0, 0.5)),)).in_view(None, 200, 200))
+
+    def test_in_view_is_what_the_canvas_shows_of_a_wall_in_both_views(self):
+        """Against the wall walked in small steps through the projection."""
+        import random
+        from itertools import pairwise
+
+        from gui.positions_tilt import Projection
+        from gui.positions_walls import Walls
+        rng, wide, high, told = random.Random(418), 300, 200, {}
+        for tilted in (False, True):
+            view = Projection(700.0, -210.0, -260.0, tilted)
+            for _ in range(400):
+                wall = tuple((rng.uniform(0.0, 1.4), rng.uniform(0.0, 1.4)) for _point in range(rng.choice((2, 3))))
+                inside = near = False
+                for (ax, ay), (bx, by) in pairwise(wall):
+                    for k in range(501):
+                        x, y = view.point(ax + (bx - ax) * k / 500, ay + (by - ay) * k / 500)
+                        inside |= 0 <= x <= wide and 0 <= y <= high
+                        near |= -2 <= x <= wide + 2 and -2 <= y <= high + 2
+                seen = Walls((wall,)).in_view(view, wide, high)
+                self.assertTrue(seen or not inside, (tilted, wall))
+                self.assertTrue(near or not seen, (tilted, wall))
+                told[tilted, seen] = told.get((tilted, seen), 0) + 1
+        self.assertEqual(len(told), 4)
+        self.assertGreater(min(told.values()), 60)
 
     def test_a_map_with_no_name_is_not_told(self):
         from gui.positions_window import map_words

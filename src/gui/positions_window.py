@@ -92,15 +92,51 @@ The small map (#417, positions_map has the rules). Under the table, in the
 room its players' and bosses' rows leave, the walls of the whole place with
 a rectangle where the canvas looks. The window works out one for each map of
 the fight, when its states come to that map, and gives it the canvas's view
-at every frame. Show's Map turns it off and on; unlike Show's other
-choices it is saved, by the main window (outline_changed), since a reader
-who wants none wants none the next day either.
+at every frame. Show's Map turns it off and on, and that choice is saved, by
+the main window (outline_changed), since a reader who wants none wants none
+the next day either. The kinds of unit that Show picks are not saved.
 
-The players' icons' size (#465) is Show's other saved choice
+The players' icons' size (#465) is Show's second saved choice
 (icon_size_changed), for the same reason: how well a reader sees them is the
 same the next day. It is the picture's alone. It is a menu of its own within
 Show, which is long enough, and is off while no icon is shown: with no
 LibCustomIcons, with Settings' icons off or in high contrast.
+
+The isometric view (positions_tilt has the design) is Show's third saved
+choice (isometric_changed), an item straight after Map, off in a new install.
+The view is the canvas's: the window turns it on there, gives the small map
+the slanted area the canvas then shows (_mark_view), and puts 'Isometric
+view, north to the upper right' before the view's other words in the
+description: nothing else tells a reader who cannot see the picture where
+north is. Off, the description is word for word what it was. The reader's
+zoom is kept, and the place in the middle of the picture, zoomed or moved;
+the fitted view becomes the other view's fitted one, and where the view
+follows the group it keeps its way from the group's middle instead (the
+canvas's set_isometric has the three cases). Playing plays on. The item has
+no key (Show's other choices have none), and the picture changes at once,
+with nothing gliding between the two views: only Play moves the picture (the
+guide's Accessibility, under Motion).
+
+The raid addons' markers (#532, positions_markers has the design) are Show's
+fourth saved choice (markers_changed): a menu of its own straight after
+Isometric view, a switch for each addon, all off in a new install. The
+window knows the fight and does not open the files that hold the markers, so
+it asks for the fight's markers (markers_wanted; _ask_markers has when, and
+what a reading costs) and is told (markers_read): the main window has them
+read on a thread of its own. What it is told it keeps for the fight shown,
+and it hands the canvas the markers of the moment's map at every frame, which
+is two look-ups: a map's are worked out once (positions_markers.Layer). An item is
+greyed while its addon has no markers for the fight, and its hover says
+why (marker_item); its tick is kept, so an addon ticked once is drawn in
+every zone it has markers in. The keys do not land on a greyed item, so the
+menu's own entry says the greyed ones' reasons too, as its hover and as the
+menu's description (markers_menu_words), and Show asks about every addon as
+it opens, so that the entry has them before Markers is opened. The canvas's
+description names the markers in the picture
+('Markers: 14 from Elms Markers, 6 from Crutch Alerts'), and only when there
+are some: with none it is word for word what it was. It counts them by the
+view, as it does the walls (positions_markers.Shown.in_view), and an item's
+hover counts them by the zone and the map shown.
 
 What it draws comes from two places. The fight entry gives the numbers,
 the roles and the deaths: a player's number is the place of their row in
@@ -109,7 +145,7 @@ fight changes in place, since the engine can re-rank the rows; a death's
 moment is the locator's start plus the recap's time into the fight, in
 the log's own clock (ms since BEGIN_LOG). The states come from re-reading
 the fight from disk (fight_reread), which the main window runs on its own
-thread and hands in through reread_done; the window never reads a file or
+thread and hands in through reread_done; the window never reads a log or
 starts a thread. It holds the states while shown: a 12-player boss
 fight's are a median 609 KB and 2.2 MB at most (fight_reread), dropped on
 hide (Esc gives a dialog no close event, only a hide) and read again at
@@ -367,6 +403,7 @@ from __future__ import annotations
 import re
 import time
 from itertools import pairwise
+from typing import NamedTuple
 
 from PySide6.QtCore import (
     QAbstractTableModel,
@@ -412,10 +449,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+import addon_markers
+import crutch_markers
 import map_outlines
 from anon_names import is_anon
-from fight_locator import LEAD_MS, SELF, TAIL_MS
-from gui import player_icons, positions_shade, text_size
+from fight_locator import BOSS, ENEMY, LEAD_MS, SELF, TAIL_MS
+from gui import player_icons, positions_markers, positions_shade, text_size
 from gui import positions_ticks as ticks
 from gui import positions_trails as trails
 from gui.fight_columns import short_dps
@@ -546,6 +585,50 @@ ICON_ITEMS = tuple((size, "Normal" if size == 100 else f"{size / 100:g} times") 
 OUTLINE_ITEM = "Map"
 OUTLINE_TIP = ("The map of the place under the marks, in grey with its walls, and a small map of "
                "all of it under the table")
+# Show's isometric view (positions_tilt), and what the description says of it
+ISOMETRIC_ITEM = "Isometric view"
+ISOMETRIC_TIP = ("The picture tilted, north to the upper right, with players' custom icons "
+                 "see-through, so big ones hide less")
+ISOMETRIC_WORDS = "Isometric view, north to the upper right"
+# Show's Markers (#532): the raid addons' markers under the units, an item
+# for each addon by its own name (addon_markers.SOURCE_NAMES), and what an
+# item's hover says: how many markers it has, or why it is greyed
+# (marker_item)
+MARKERS_MENU = "Markers"
+MARKERS_MENU_TIP = "The markers your addons place in the world, drawn under the units"
+MARKERS_COUNT = "{count} in this zone"
+MARKERS_ON_MAP = ", {count} on the map shown"
+MARKERS_NO_FIGHT = "No fight is shown"
+MARKERS_NO_LOGGER = "This fight does not say who logged it, so whose markers to show is not known"
+MARKERS_LOOKING = "Looking for markers from {addon}"
+# One for each of addon_markers.Found's reasons. Two addons' markers are not
+# one character's, so theirs say nothing of 'this character', which would
+# send a reader to look on another one: M0R Markers saves for the whole
+# installation (MARKERS_WHY_M0R), and Crutch Alerts saves no marker at all,
+# its places being in the installed addon's own files (MARKERS_WHY_OWN)
+MARKERS_WHY = {
+    addon_markers.NO_FOLDER: "The game's AddOns folder was not found: see Settings, Display, Player icons",
+    addon_markers.NO_FILE: "{addon} has saved no markers, or is not installed",
+    addon_markers.UNREADABLE: "What {addon} saved could not be read",
+    addon_markers.NOTHING_HERE: "{addon} has no markers for this character in this zone",
+    addon_markers.SAME_NAME: "{addon} holds different markers here for two characters of this name, "
+                             "so neither's are shown",
+    addon_markers.SWITCHED_OFF: "The markers {addon} has for this zone are switched off in its settings, "
+                                "or are for another difficulty",
+}
+MARKERS_NONE_HERE = "{addon} has no markers in this zone"
+MARKERS_WHY_M0R = {addon_markers.NOTHING_HERE: MARKERS_NONE_HERE}
+MARKERS_WHY_OWN = {
+    addon_markers.NO_FILE: "{addon} is not installed",
+    addon_markers.UNREADABLE: "The files of {addon} could not be read",
+    addon_markers.NOTHING_HERE: MARKERS_NONE_HERE,
+}
+MARKERS_WHY_FOR = {addon_markers.M0R: MARKERS_WHY_M0R, addon_markers.CRUTCH: MARKERS_WHY_OWN}
+# On the menu's own entry, after MARKERS_MENU_TIP (markers_menu_words): a
+# greyed item's reason that names no addon, after the addons it is the reason of
+MARKERS_WHY_OF = "{addons}: {why}"
+MARKERS_WORDS = "Markers: {}"
+MARKERS_FROM = "{count} from {addon}"
 SHOW_TIP = "What the canvas draws: which units, and the trail ({})"
 # Ticks (#302): the checkbox's hover, and Show's item that unticks the
 # fight's units
@@ -1103,10 +1186,11 @@ def trail_words_short(length: int, whose: str) -> str:
     return f"{who} {length_words(length)}"
 
 
-def view_words(follows: bool, zoom: float, fitted: bool) -> str:
+def view_words(follows: bool, zoom: float, fitted: bool, tilted: bool = False) -> str:
     """The reader's view in words (#241): 'View follows the group',
-    'Zoomed in 2.5x', 'View moved'; '' for the fitted box held still."""
-    parts = []
+    'Zoomed in 2.5x', 'View moved'; '' for the fitted box held still.
+    *tilted*: Show's Isometric view is on, said first (ISOMETRIC_WORDS)."""
+    parts = [ISOMETRIC_WORDS] if tilted else []
     if follows:
         parts.append("View follows the group")
     # Within 5% of the fitted scale (a fine-step wheel's way back) it is
@@ -1126,13 +1210,299 @@ def map_words(name: str, walls: bool) -> str:
     return f"Map: {name}{', its walls drawn' if walls else ''}" if name else ""
 
 
+# ------------------------------------- the raid addons' markers (#532) --
+
+class MarkersFight(NamedTuple):
+    """What a fight's markers are read for: its zone's id as the log
+    writes it, who logged it (an addon_markers.Logger, None for a fight
+    that does not say), and its difficulty, *veteran* and *hard_mode*,
+    each None where it is not known."""
+    zone_id: str
+    logger: addon_markers.Logger | None
+    veteran: bool | None
+    hard_mode: bool | None
+
+
+class MarkersAsk(NamedTuple):
+    """The window asking for a fight's markers: the addons to read
+    (*sources*, in addon_markers.SOURCES' order) and the fight. Whoever
+    answers calls find() with what says where the game's folders are, on a
+    thread that is not the UI's, and gives what comes back to
+    PositionsWindow.markers_read: the main window does, which so needs to
+    know nothing of this module but that."""
+    sources: tuple
+    fight: MarkersFight
+
+    def find(self, chosen="", log=None, documents="") -> MarkersRead:
+        """The answer, from the game's folders of the log in use
+        (find_markers)."""
+        return find_markers(self, chosen, log, documents)
+
+
+class MarkersRead(NamedTuple):
+    """The answer to a MarkersAsk: the *ask* itself, by which the window
+    drops an answer it no longer waits for; the game's AddOns folder, where
+    the markers' pictures are (None when it was not found); what each
+    addon asked for has, {source: addon_markers.Found}; and the pictures
+    those markers name that were not kept yet, read from that folder
+    (positions_markers.fetch; {} when there was none to read), None from
+    a reading that failed."""
+    ask: MarkersAsk
+    addons: object
+    found: dict
+    pictures: dict | None = None
+
+
+def read_markers(ask: MarkersAsk, places) -> MarkersRead:
+    """The answer to *ask* from the game's folders *places*
+    (addon_markers.Places). This opens files, so it is not for the UI
+    thread (PositionsWindow._ask_markers has the figures): it makes no Qt
+    object, and whatever the files hold it answers (addon_markers.read).
+    The pictures the markers name are read here too
+    (PositionsWindow._ready_markers has why)."""
+    fight = ask.fight
+    found = {source: addon_markers.read(source, places, fight.zone_id, fight.logger,
+                                        veteran=fight.veteran, hard_mode=fight.hard_mode)
+             for source in ask.sources}
+    named = [marker.picture for one in found.values() for marker in one.markers if marker.picture]
+    return MarkersRead(ask, places.addons, found, positions_markers.fetch(places.addons, named))
+
+
+def find_markers(ask: MarkersAsk, chosen="", log=None, documents="") -> MarkersRead:
+    """read_markers in the game's folders of the log in use: *chosen* is
+    Settings' AddOns folder, *log* the live Encounter.log and *documents*
+    the system's Documents folder (addon_markers.places has how the
+    folders are found, the same way as for the players' icons). An answer
+    comes whatever goes wrong: this is what the main window's thread runs,
+    and a window that was never answered would say it is still looking."""
+    try:
+        return read_markers(ask, addon_markers.places(chosen or None, log or None,
+                                                      documents or None))
+    except Exception:  # noqa: BLE001  other programs' files, on a thread of its own
+        unread = addon_markers.Found(why=addon_markers.UNREADABLE)
+        return MarkersRead(ask, None, dict.fromkeys(ask.sources, unread))
+
+
+def logger_of(entry) -> addon_markers.Logger | None:
+    """Who logged the fight *entry*: the logging player's character name
+    and the account's handle, None for a fight with no logging player.
+
+    Design: Who logged a fight, for its markers. The replay shows the
+    markers of the character who logged the fight (addon_markers.read has
+    why), and the readers find that character by its name and the
+    account's handle. Both are on the logging player's UNIT_ADDED line,
+    which the engine keeps with every fight it builds, a live one and one
+    of a reviewed log alike, in two places. One is the fight's locator: its
+    unit of kind SELF has the name the fight shows and the character's
+    name (fight_locator.unit_table). The other is the entry's player_names,
+    in the row with is_local. The locator's is taken, since its units are
+    the ones the replay draws, and player_names' for an entry with no
+    locator. The name a fight shows is the handle where the log has one
+    and the character's name where it has none, so it is the handle only
+    when it begins with '@'.
+
+    Measured 2026-12-28 on 20 of the maintainer's split logs, one of each
+    of 20 zones, 727 MB and 542 fights: every fight has one unit of kind
+    SELF, with a handle and a character's name, and its player_names row
+    says the same. A fight with none would be one whose log never wrote
+    the logging player's line. Whose markers to show is then not known:
+    nothing is read for it and none are drawn, and each item of Show's
+    Markers is greyed and says so (MARKERS_NO_LOGGER)."""
+    locator = getattr(entry, "locator", None)
+    for unit in getattr(locator, "units", None) or ():
+        if unit.kind == SELF:
+            return _logger(unit.name, unit.character)
+    for row in getattr(entry, "player_names", None) or ():
+        if row.get("is_local"):
+            return _logger(row.get("name"), row.get("character"))
+    return None
+
+
+def _logger(name, character) -> addon_markers.Logger:
+    name = str(name or "")
+    return addon_markers.Logger(character=str(character or ""),
+                                handle=name if name.startswith("@") else "")
+
+
+def veteran_of(entry) -> bool | None:
+    """Whether the fight *entry* was at veteran difficulty, by its zone's
+    line in the log ('VETERAN' or 'NORMAL'); None for a zone with no
+    difficulty ('NONE') and for an entry that does not say."""
+    return {"VETERAN": True, "NORMAL": False}.get(str(getattr(entry, "difficulty", "") or ""))
+
+
+_HOSTILE = (BOSS, ENEMY)
+
+
+def healths_of(states) -> tuple:
+    """The greatest health of each hostile unit in a fight's states
+    (fight_reread.FightStates), its bosses and its adds, for
+    crutch_markers.hard_mode: a boss's health on hard mode is one of them.
+    Measured with that call on 59 boss fights of 20 real logs, of up to
+    151 units: 0.02 ms at the median and 0.2 ms at most."""
+    return tuple(max(track.health_max) for track in states.tracks
+                 if track.unit is not None and track.unit.kind in _HOSTILE and len(track))
+
+
+def marker_ticks(stored) -> dict:
+    """Show's Markers from the settings' value: {source: whether the
+    addon's markers are drawn}, for each of addon_markers.SOURCES. Only
+    True is on. A value that is no dict (a file edited by hand) is every
+    addon off, and a key that is no addon's is passed over."""
+    given = stored if isinstance(stored, dict) else {}
+    return {source: given.get(source) is True for source in addon_markers.SOURCES}
+
+
+def _markers_counted(count: int) -> str:
+    return f"{count} marker{'' if count == 1 else 's'}"
+
+
+def marker_item(source: str, fight, found, chart=None) -> tuple:
+    """(whether an addon's item of Show's Markers can be ticked, its
+    hover), for the addon *source*, the fight shown (a MarkersFight, None
+    for none) and what was read for it (*found*, an addon_markers.Found,
+    None while nothing has been). The item is on when the addon has markers
+    for the fight; its hover then says how many, and how many of them are
+    on the map of the moment (*chart*, the map's id; None with no
+    picture). Else it is greyed and the hover says why, in one sentence
+    for each of Found's reasons (MARKERS_WHY), in the addon's own words
+    where it has some (MARKERS_WHY_FOR); a reason not known reads as the
+    addon having none here."""
+    addon = addon_markers.SOURCE_NAMES.get(source, source)
+    if fight is None:
+        return False, MARKERS_NO_FIGHT
+    if fight.logger is None:
+        return False, MARKERS_NO_LOGGER
+    if found is None:
+        return False, MARKERS_LOOKING.format(addon=addon)
+    if not found.markers:
+        own = MARKERS_WHY_FOR.get(source, {})
+        why = (own.get(found.why) or MARKERS_WHY.get(found.why) or own.get(addon_markers.NOTHING_HERE)
+               or MARKERS_WHY[addon_markers.NOTHING_HERE])
+        return False, why.format(addon=addon)
+    words = MARKERS_COUNT.format(count=_markers_counted(len(found.markers)))
+    if chart is not None:
+        here = len(positions_markers.spots(found.markers, fight.zone_id, chart, source))
+        words += MARKERS_ON_MAP.format(count=here or "none")
+    return True, words
+
+
+def _unread(fight, found) -> bool:
+    """Whether marker_item says of an addon that it is looked for: a fight
+    that says who logged it, and nothing read for the addon (*found* is
+    None)."""
+    return fight is not None and fight.logger is not None and found is None
+
+
+def markers_menu_words(greyed, lines: bool = False) -> str:
+    """What Show's Markers says of itself, as its entry's hover and as the
+    menu's description: MARKERS_MENU_TIP alone while no greyed item has a
+    reason to give, else that sentence and then why each greyed item is
+    greyed. *greyed*: (the addon's name on screen, its item's hover) for
+    each greyed item whose reason is known, in the menu's order
+    (marker_item; PositionsWindow._fill_marker_items has which item is
+    passed over). With *lines* each reason has a line of its own and no
+    full stop, for the hover; without, they are sentences one after
+    another, for the description.
+
+    Design: A greyed addon's reason, without a mouse. An addon's item is
+    greyed while the addon has nothing to draw, and its hover says why.
+    That hover is the mouse's alone. Qt shows a menu's hover where the
+    pointer rests, and the keys do not land on a greyed item in the style
+    the app is installed with (windows11) or in the tests' (Fusion): both
+    answer 0 to SH_Menu_AllowActiveAndDisabled, where windowsvista and
+    Windows answer 1. Tried 2026-12-28 with PySide6 6.12.1 on a menu of
+    this shape: with one item on, Down pressed six times stayed on it, and
+    with none on it landed on nothing. A screen reader is no better off:
+    asked for a menu item's description, Qt's accessibility gives nothing,
+    whatever hover the item has. It gives the item's name.
+
+    So the reasons are said one step up, where the keys do go: Down
+    reaches Markers in Show and Right opens it, with every item greyed
+    too. They are on the entry's hover, and they are the description of
+    the menu itself, which is what Qt hands a screen reader for the
+    sub-menu: the entry's own child there. The items stay as they were
+    decided: named by the addon's name alone, greyed with the tick kept,
+    the reason in the hover.
+
+    What another program is handed was looked at with Windows UI
+    Automation, 2026-12-29, on this window in the windows11 style, the
+    keys sent to its menus as a reader presses them, and an asking
+    answered from the event loop. When Down lands on Markers the focus
+    goes to an item named 'Markers' whose help text and full description
+    are both empty. After Right, with every item greyed, no item takes
+    the focus and no focus event comes; the one event is that a menu
+    opened, and that menu's full description is the description given
+    here, the reasons at the first open too. So the reasons reach a
+    screen reader with the opening menu and not on the entry before it,
+    and what the menu has at that moment is what goes out: on a bare
+    menu of this shape no event was seen when the description changed
+    afterwards (nor when the name did, so that says little). This is why
+    Show asks about the addons as it opens, and not Markers alone
+    (PositionsWindow._ask_markers).
+
+    The words are the items' own, with one kind left out: an addon that
+    nothing was read for and that is not being asked about is not spoken
+    of, where its item says it is looked for
+    (PositionsWindow._fill_marker_items). A reason that names its addon
+    is said as it is. One that names none is the same for every addon it greys
+    (no fight, a fight that does not say who logged it, no AddOns folder)
+    and is said once, after their names, and not four times over: 'Elms
+    Markers, M0R Markers, Breadcrumbs, Crutch Alerts: No fight is shown'.
+    Every reason is a sentence of this module with an addon's name put
+    in, and no player's name or folder's path is in one, so Hide names
+    has no bearing on them.
+
+    The hover has a line for each reason, under the sentence. Qt wraps a
+    plain hover only once it is wider than the screen (tried the same day
+    on the offscreen platform, whose screen is 800 px wide: a hover of
+    2,496 px was wrapped, one of 780 px was not), and as one line the
+    words are long. Measured in the hover's font on Windows, Segoe UI
+    9 pt: 1,085 px with one addon installed of the four, 1,210 px while
+    the four are looked for, and 1,909 px for four long reasons at once
+    (two addons with two characters of one name, one not installed, one
+    whose files do not read). A line each, those three are 353, 353 and
+    511 px wide, and the widest hover there is has 713 px: the fight that
+    does not say who logged it, after the four names. The description
+    stays one run of sentences, which a voice reads as such.
+
+    What this does not give: a reader who uses the keys and no screen
+    reader still sees no hover, since Qt shows none for a key. The fight
+    pane shows a link's hover when Tab lands on the link
+    (gui.fight_view, 'Hover text from the keyboard'); nothing of the
+    kind is built for a menu's entry. And what a screen reader says of
+    the description as the sub-menu opens was not tried with one: it is
+    handed over, as above, and whether it is spoken is the screen
+    reader's doing."""
+    said: dict = {}     # a reason: the addons it is said after, none where it names its own
+    for addon, why in greyed:
+        named = said.setdefault(why, [])
+        if addon not in why:
+            named.append(addon)
+    reasons = [MARKERS_WHY_OF.format(addons=", ".join(addons), why=why) if addons else why
+               for why, addons in said.items()]
+    if lines or not reasons:
+        return "\n".join((MARKERS_MENU_TIP, *reasons))
+    return ". ".join((MARKERS_MENU_TIP, *reasons)) + "."
+
+
+def markers_words(counts) -> str:
+    """The addons' markers in the picture at the moment, for the
+    description: 'Markers: 14 from Elms Markers, 6 from Crutch Alerts'; ''
+    with none. *counts*: {source: how many are in the picture}
+    (positions_markers.Shown.in_view)."""
+    parts = [MARKERS_FROM.format(count=count, addon=addon_markers.SOURCE_NAMES.get(source, source))
+             for source, count in (counts or {}).items() if count]
+    return MARKERS_WORDS.format(", ".join(parts)) if parts else ""
+
+
 def moment_summary(scene, start: int, end: int, trail: str = "", view: str = "",
-                   ground: str = "") -> str:
+                   ground: str = "", markers: str = "") -> str:
     """The moment in one line, in numbers, never names: '1:50.0 into the
     fight. Lord Falgravn 80%. 12 players, 11 alive. Lowest: 8 at 42%.'; in
     the lead-in, '12 players, 3 alive, 9 not in the log yet'; then the
-    trail drawn, the view and the map, when given (trail_words, view_words,
-    map_words)."""
+    trail drawn, the view, the map and the addons' markers, when given
+    (trail_words, view_words, map_words, markers_words)."""
     parts = [moment_words(scene.t, start, end)]
     for unit in boss_rows(scene.units):
         state = unit.state
@@ -1157,7 +1527,7 @@ def moment_summary(scene, start: int, end: int, trail: str = "", view: str = "",
             low = min(hurt, key=lambda u: (u.state.health / u.state.health_max, u.number))
             parts.append(f"Lowest: {low.number} at "
                          f"{share_text(low.state.health, low.state.health_max)}")
-    parts += [words for words in (trail, view, ground) if words]
+    parts += [words for words in (trail, view, ground, markers) if words]
     return ". ".join(parts) + "."
 
 
@@ -1553,6 +1923,14 @@ class PositionsWindow(QDialog):
     # Show's Player icon size, at the reader's click, as the settings keep
     # it (one of ICON_SIZES): the main window saves it (#465)
     icon_size_changed = Signal(int)
+    # Show's Isometric view, at the reader's click: the main window saves it
+    isometric_changed = Signal(bool)
+    # Show's Markers, at the reader's click, as the settings keep them
+    # ({source: bool}): the main window saves them (#532). And the fight's
+    # markers asked for (a MarkersAsk), which the main window has read and
+    # answers with markers_read
+    markers_changed = Signal(object)
+    markers_wanted = Signal(object)
     # Other fights (#452, see the module): a step to the fight before (-1)
     # or after (1) the window's in the fight list; the picker opening,
     # which the main window answers at once with set_fight_choices; and
@@ -1620,6 +1998,19 @@ class PositionsWindow(QDialog):
         # map frame -> (positions_map.Place or None, positions_walls.Walls or
         # None) (#417, #418)
         self._places: dict = {}
+        # The raid addons' markers (#532, see the module): Show's ticks; the
+        # fight the markers kept are of (a MarkersFight) and what each addon
+        # read has for it (source -> addon_markers.Found); the AddOns folder
+        # their pictures are in; the Layer of the ticked ones; the asking
+        # not answered yet; and (the states, their fight's hard mode)
+        self._marker_ticks = marker_ticks(None)
+        self._marker_fight = None
+        self._marker_found: dict = {}
+        self._marker_addons = None
+        self._marker_layer = None
+        self._marker_ask = None
+        self._marker_chart = None
+        self._hard = (None, None)
 
         layout = QVBoxLayout(self)
         header = QHBoxLayout()
@@ -1775,6 +2166,32 @@ class PositionsWindow(QDialog):
         self.outline_action.setChecked(True)
         self.outline_action.setToolTip(OUTLINE_TIP)
         self.outline_action.triggered.connect(self._on_outline)
+        self.isometric_action = self.show_menu.addAction(ISOMETRIC_ITEM)
+        self.isometric_action.setCheckable(True)
+        self.isometric_action.setChecked(False)
+        self.isometric_action.setToolTip(ISOMETRIC_TIP)
+        self.isometric_action.triggered.connect(self._on_isometric)
+        # The raid addons' markers (#532): an item for each addon, its
+        # source in its data, read by one bound method for the menu; filled
+        # as the menu opens, when the files are asked about again. The
+        # entry's hover and the menu's description are filled with the
+        # items: they say why the greyed ones are (markers_menu_words). The
+        # entry is met in Show, so Show asks about the files as it opens
+        # too (_on_markers_menu)
+        self.markers_menu = self.show_menu.addMenu(MARKERS_MENU)
+        self.markers_menu.setAccessibleName(MARKERS_MENU)
+        self.markers_menu.menuAction().setToolTip(MARKERS_MENU_TIP)
+        self.markers_menu.setToolTipsVisible(True)
+        self._marker_actions = {}
+        for source in addon_markers.SOURCES:
+            action = self.markers_menu.addAction(_menu_text(addon_markers.SOURCE_NAMES[source]))
+            action.setCheckable(True)
+            action.setData(source)
+            self._marker_actions[source] = action
+        self.markers_menu.triggered.connect(self._on_marker_picked)
+        self.markers_menu.aboutToShow.connect(self._on_markers_menu)
+        self.show_menu.aboutToShow.connect(self._on_markers_menu)
+        self._fill_marker_items()
         self.icon_menu = self.show_menu.addMenu(ICON_MENU)
         self.icon_menu.menuAction().setToolTip(ICON_MENU_TIP)
         self._icon_size = ICON_SIZES[0]
@@ -1976,6 +2393,8 @@ class PositionsWindow(QDialog):
         elif not self.has_states_for(locator):
             self._drop_states(READING)
         self._bind()
+        # The ticked addons' markers asked for at each open (#532)
+        self._follow_markers(again=True)
         self._t = int(t_ms)
         self._selected = str(unit_key) if unit_key else None
         self.replayed_label.setVisible(False)
@@ -2018,6 +2437,8 @@ class PositionsWindow(QDialog):
         else:
             self._drop_states(_with_reason(FAILED, event.error))
         self._bind()
+        # The states say whether the fight was on hard mode (#532)
+        self._follow_markers()
         self._draw()
         self._play_when_ready = play and self._states is not None
         self._play_if_ready()
@@ -2064,6 +2485,7 @@ class PositionsWindow(QDialog):
         self._bind()
         self.replayed_label.setVisible(False)
         if self.isVisible():
+            self._follow_markers()
             self._draw()
 
     def mark_replayed(self) -> None:
@@ -2363,7 +2785,8 @@ class PositionsWindow(QDialog):
     def _fill_map(self) -> None:
         """The grey map, the walls and the small map of the moment's map, worked
         out once a fight and map; none with Map off, when no file is read
-        either."""
+        either. And the addons' markers of that map, which are not Map's:
+        they are drawn with Map off too (_show_markers)."""
         scene = self._scene
         place = walls = shade = None
         before = self.small_map.place()
@@ -2372,7 +2795,10 @@ class PositionsWindow(QDialog):
             if frame not in self._places:
                 frames = self._states.frames
                 texture = frames[frame].texture if 0 <= frame < len(frames) else ""
-                fitted, lines = self._boxes.get(frame), map_outlines.walls(texture)
+                # The frame's box seen from above, in both views: what the
+                # fight covers of the map does not change with the tilt
+                fit, lines = self._boxes.get(frame), map_outlines.walls(texture)
+                fitted = fit.box if fit is not None else None
                 if positions_shade.enabled():
                     shade = positions_shade.read(map_outlines.shade_file(texture))
                 place = place_of(texture, fitted, self._follow.usual_side(frame), shade)
@@ -2386,14 +2812,358 @@ class PositionsWindow(QDialog):
                 place, walls, shade = self._places[frame]
         self.canvas.set_shade(shade)
         self.canvas.set_walls(walls)
+        self._show_markers()
         self.small_map.set_place(place, scene.frame_name if scene is not None else "")
         if place is not before:
             self.table_side.arrange()
         self._mark_view()
 
     def _mark_view(self) -> None:
-        """The small map's rectangle where the canvas looks."""
-        self.small_map.set_view(self.canvas.visible_box())
+        """The small map's rectangle where the canvas looks; in the isometric
+        view, the slanted area it shows."""
+        canvas = self.canvas
+        self.small_map.set_view(canvas.visible_box(),
+                                canvas.visible_quad() if canvas.isometric() else None)
+
+    # ---- the isometric view (positions_tilt, see the module) ----
+
+    def isometric(self) -> bool:
+        """Whether Show's Isometric view is on."""
+        return self.isometric_action.isChecked()
+
+    def set_isometric(self, on: bool) -> None:
+        """Isometric view as the settings have it (the main window's, at
+        the window's making); nothing is told back."""
+        self.isometric_action.setChecked(bool(on))
+        self._tilt()
+
+    def _on_isometric(self, on: bool) -> None:
+        self._tilt()
+        self.isometric_changed.emit(bool(on))
+
+    def _tilt(self) -> None:
+        """The canvas in Show's view, the small map's mark with it, and,
+        held still, what a reader reads (while playing, the next describing
+        frame says it). The reader's zoom is kept, and the place in the
+        middle of the picture, or the fitted view, or in a fight whose view
+        follows the group the way from the group's middle (the canvas's
+        set_isometric has which, and why). Playing plays on: no moment
+        moves."""
+        self.canvas.set_isometric(self.isometric())
+        self._mark_view()
+        if not self._playing:
+            self._describe()
+
+    # ---- the raid addons' markers (#532, see the module) ----
+
+    def markers(self) -> dict:
+        """Show's Markers: {source: whether the addon's item is ticked}."""
+        return dict(self._marker_ticks)
+
+    def set_markers(self, stored) -> None:
+        """Markers as the settings have them (the main window's, at the
+        window's making; marker_ticks reads the value); nothing is told
+        back."""
+        self._marker_ticks = marker_ticks(stored)
+        for source, action in self._marker_actions.items():
+            action.setChecked(self._marker_ticks[source])
+        self._set_layer()
+        self._ask_markers()
+
+    def reread_markers(self) -> None:
+        """The ticked addons' markers asked for again: Settings may name
+        another AddOns folder."""
+        self._ask_markers()
+
+    def markers_found(self) -> dict:
+        """What was read for the fight shown, {source: addon_markers.Found},
+        for the tests."""
+        return dict(self._marker_found)
+
+    def markers_awaited(self) -> tuple:
+        """The addons of the asking not answered yet, () with none: the
+        ones being looked for, which is what the Markers entry may say of
+        an addon nothing was read for (_fill_marker_items)."""
+        return self._marker_ask.sources if self._marker_ask is not None else ()
+
+    def markers_read(self, read) -> None:
+        """The markers the window asked for (a MarkersRead), from the main
+        window: taken when they answer its last asking, else dropped, as
+        the answer for a fight no longer shown is. Playing plays on: no
+        moment moves."""
+        ask = getattr(read, "ask", None)
+        if ask is None or ask is not self._marker_ask:
+            return
+        self._marker_ask = None
+        self._marker_addons = read.addons
+        positions_markers.keep(getattr(read, "pictures", None))
+        for source, found in read.found.items():
+            if source in self._marker_ticks and isinstance(found, addon_markers.Found):
+                self._marker_found[source] = found
+        self._set_layer()
+
+    def _on_marker_picked(self, action) -> None:
+        """The reader ticked or unticked an addon: drawn, or not, from what
+        is kept of it; saved by the main window; and, ticked, read again."""
+        source = action.data()
+        if source not in self._marker_ticks:
+            return
+        self._marker_ticks[source] = action.isChecked()
+        self._set_layer()
+        self.markers_changed.emit(self.markers())
+        if self._marker_ticks[source]:
+            self._ask_markers()
+
+    def _on_markers_menu(self) -> None:
+        """Show is about to be shown, or its Markers: every addon is asked
+        about, and the items and the entry say what is known of each until
+        the answer comes (_ask_markers has why Show asks as well)."""
+        self._ask_markers(every=True)
+
+    def _markers_fight(self):
+        """What the markers of the fight shown are read for; None with no
+        fight."""
+        entry = self._entry
+        if entry is None:
+            return None
+        zone = str(getattr(entry, "zone_id", "") or "")
+        states = self._states
+        if states is not None and self._hard[0] is not states:
+            self._hard = (states, crutch_markers.hard_mode(zone, healths_of(states)))
+        return MarkersFight(zone, logger_of(entry), veteran_of(entry),
+                            self._hard[1] if states is not None else None)
+
+    def _follow_markers(self, again: bool = False) -> None:
+        """The markers follow the fight shown. Another fight's are let go at
+        once, as are the same fight's when its states say another
+        difficulty: no fight is drawn with markers read for another. The
+        ticked addons' are then asked for, and *again* at each open of a
+        fight (_ask_markers).
+
+        With Show's Markers open at that moment every addon is asked for,
+        as when it opened: its items are for the fight shown, and with the
+        ticked ones alone the others stayed greyed at 'Looking for markers
+        from ...' with nothing looked for, until the menu was opened again.
+        That was the ordinary first use where hard mode hangs on the
+        fight's lines: a fight opened, the menu opened before the lines
+        were in, and what the menu had read dropped when they came. The
+        same with Show itself open, where the Markers entry says the
+        greyed addons' reasons (markers_menu_words): asked for the ticked
+        ones alone, it would have none to say of the others until Show
+        was opened again.
+
+        Nothing is described here: the moment of the fight is drawn after
+        this, and words of the scene before against this fight's clock
+        would be read out for nothing."""
+        fight = self._markers_fight()
+        other = fight != self._marker_fight
+        if other:
+            self._marker_fight, self._marker_found = fight, {}
+            self._marker_addons = self._marker_ask = None
+            self._set_layer(describe=False)
+        if other or again:
+            self._ask_markers(every=self.show_menu.isVisible() or self.markers_menu.isVisible())
+        self._ready_markers()  # the fight's lines may be in now, with its maps
+
+    def _ready_markers(self) -> None:
+        """Every map of the fight worked out now: when the markers come and
+        when the fight's lines do, so that no frame of a fight played
+        across a map's change does it. Measured 2026-12-28 with the
+        maintainer's markers of 18 zones: a map shown for the first time
+        takes 12 ms at the median and 53 ms at most while its pictures are
+        not kept yet (the slowest has 20), and 2.5 ms at the median once
+        they are (positions_markers.Layer.on_map, which keeps a map's).
+
+        The 53 ms was the pictures opened and decoded here, on the UI
+        thread, which was given 30 ms, and the folder is under OneDrive,
+        where a file takes as long as the disk does. So the thread that
+        reads the addons' saved files reads the pictures of what it found
+        as well (read_markers), and markers_read keeps them before a map
+        is worked out. For twenty of Elms Markers' pictures that leaves
+        the UI thread 2.4 ms to keep them and 9.5 ms here, to ask the disk
+        for each file's time and size, where there were 42
+        (positions_markers.fetch has the figures). A picture whose file
+        could not be opened there is not tried here either: its marker has
+        its shape until a later reading has it (positions_markers.picture)."""
+        layer, states = self._marker_layer, self._states
+        if layer is None or states is None:
+            return
+        for chart in dict.fromkeys(frame.map_id for frame in states.frames):
+            layer.on_map(chart)
+
+    def _forget_markers(self) -> None:
+        """Nothing kept of a fight's markers, and no answer waited for: the
+        window is hidden."""
+        self._marker_fight, self._marker_found = None, {}
+        self._marker_addons = self._marker_ask = self._marker_layer = None
+        self._fill_marker_items()
+
+    def _ask_markers(self, every: bool = False) -> None:
+        """Ask for the markers of the fight shown: the ticked addons', or
+        *every* addon's, for the menu. The addons of an asking not answered
+        yet are asked for again with them, since its answer will be
+        dropped. Then the menu's items and its entry are filled: what the
+        entry says of an addon depends on whether it is being asked about
+        (_fill_marker_items).
+
+        Design: When the addons' files are read, and on which thread. The
+        window asks at four moments and never at a frame: when a fight is
+        opened in it (and once more when its states say another difficulty,
+        which is hard mode, in the two zones where a set of Crutch Alerts
+        hangs on it), when the reader ticks an addon, when Settings is
+        saved, and when Show or its Markers is about to be shown. At an
+        open, at a tick and after Settings it asks for the ticked addons
+        alone, so with none ticked and Show never opened nothing of the
+        game's folders is opened. As Show opens, and as Markers does, it
+        asks for all four: an item is greyed by whether its addon has
+        markers for the fight, which only the files say, and what the game
+        wrote at a /reloadui since is picked up there.
+
+        Show asks, and not Markers alone, because the Markers entry says
+        why its greyed items are greyed (markers_menu_words), and a reader
+        meets that entry in Show. The answer comes through the event loop,
+        after the menu that asked is on the screen. Tried 2026-12-29 with
+        the asking left to Markers' own opening, a fight opened with no
+        addon ticked and an answer given from the event loop: the entry
+        said 'Looking for markers from ...' of all four addons from the
+        moment the fight was opened, with no asking made, and the
+        description the menu had at its Show event, which is what goes
+        out to a screen reader with the opening menu, was those four
+        sentences at the first open and the reasons only from the second.
+        With Show asking, the answer is in before a reader gets down to
+        Markers (a reading takes the milliseconds below, and Markers is
+        the eighth item of Show), so the entry and the opening menu have
+        the reasons the first time. A reader quicker than the first
+        reading finds the four looked for, which is then true. The cost
+        is that the four addons' files are read each time Show is opened,
+        for a reader who never looks at Markers too: off this thread, and
+        in a few milliseconds once the files are kept. Markers still asks
+        as it opens, a moment after Show did, so that its items are right
+        for a menu opened by itself: one more of the short readings
+        below.
+
+        The reading is not done here. Measured 2026-12-28 on the
+        maintainer's folders, under OneDrive, with Elms Markers,
+        Breadcrumbs and Crutch Alerts installed and M0R Markers not, for a
+        zone where the character has 57 markers of Elms Markers and 8 of
+        Crutch Alerts: the four addons take 37.5 to 47.7 ms the first time,
+        when nothing is kept of the files yet (seven rounds: Elms Markers
+        15 ms, Breadcrumbs 5 ms, Crutch Alerts 18.5 ms), and 3.5 ms at the
+        median after that (50 rounds, 4.4 ms at most), with 0.2 ms more to
+        find the folders. The first reading is over the 30 ms the UI thread
+        was given for it, and a file the game has written since is read in
+        full again. So the window asks (markers_wanted), the main window has
+        the files read on a thread of its own, as it has a fight's lines
+        read (MainWindow._build_marker_reads), and answers with
+        markers_read. The window stays one that starts no thread and opens
+        none of those files, but for a picture whose file has changed since
+        the thread read it (positions_markers.picture), and a test answers
+        it from a folder of its own (read_markers).
+
+        An answer is for the asking it carries. A newer asking, another
+        fight and a hide each make an older answer one that is dropped, so
+        no fight is drawn with another fight's markers. Until its own
+        answer comes a fight shows the markers kept for it, or none; the
+        menu's items say what is known as it opens and are filled again
+        when the answer comes, a few milliseconds later."""
+        fight = self._marker_fight
+        if fight is not None and fight.logger is not None:
+            waited = self._marker_ask.sources if self._marker_ask is not None else ()
+            sources = tuple(source for source in addon_markers.SOURCES
+                            if every or self._marker_ticks[source] or source in waited)
+            if sources:
+                ask = self._marker_ask = MarkersAsk(sources, fight)
+                self.markers_wanted.emit(ask)
+        self._fill_marker_items()
+
+    def _set_layer(self, describe: bool = True) -> None:
+        """The ticked addons' markers as the canvas draws them, from what
+        is kept: a new Layer only when the one held will not do
+        (Layer.holds: other markers, another AddOns folder, or a picture
+        that could not be opened, which is then asked for again; a reading
+        that found the same keeps what was worked out), the menu's items,
+        the canvas and, held still, what a reader reads (not with
+        *describe* off: _follow_markers has why)."""
+        fight = self._marker_fight
+        shown = {source: self._marker_found[source].markers for source in addon_markers.SOURCES
+                 if self._marker_ticks[source] and source in self._marker_found
+                 and self._marker_found[source].markers}
+        layer = self._marker_layer
+        if fight is None or not shown:
+            layer = None
+        elif layer is None or not layer.holds(shown, fight.zone_id, self._marker_addons):
+            layer = positions_markers.Layer(shown, fight.zone_id, self._marker_addons)
+        self._marker_layer = layer
+        self._ready_markers()
+        self._fill_marker_items()
+        before = self.canvas.markers()
+        self._show_markers()
+        if describe and self.canvas.markers() is not before and not self._playing:
+            self._describe()
+
+    def _map_shown(self):
+        """The id of the map the moment is on, None with no picture."""
+        scene, states = self._scene, self._states
+        if scene is None or states is None or not 0 <= scene.frame < len(states.frames):
+            return None
+        return states.frames[scene.frame].map_id
+
+    def _show_markers(self) -> None:
+        """The canvas given the markers of the moment's map, or none. At a
+        frame this is two look-ups: the fight's maps are worked out
+        before (_ready_markers) and the Layer keeps them, so no file is
+        asked about. Measured on the tests' fight with 60 made-up markers
+        of two addons on its two maps: 0.001 ms at the median of 5,000
+        calls, 0.1 ms at most.
+
+        An item's hover counts the markers 'on the map shown', so with
+        Show's Markers up as the moment goes to another map (playing does
+        it, and so does the next fight opened) the items are filled again:
+        they kept the count of the map before until the menu was opened
+        once more."""
+        chart, layer = self._map_shown(), self._marker_layer
+        self.canvas.set_markers(layer.on_map(chart) if layer is not None and chart is not None
+                                else None)
+        if chart != self._marker_chart:
+            self._marker_chart = chart
+            if self.markers_menu.isVisible():
+                self._fill_marker_items()
+
+    def _fill_marker_items(self) -> None:
+        """Each addon's item on or greyed, with its hover (marker_item);
+        its tick is left as it is. Then the menu's own entry, which says
+        why the greyed ones are, for a reader without a mouse
+        (markers_menu_words): as its hover, and as the menu's description.
+        This is the one place an item is greyed, and it is called after
+        every change of the fight, of what was read for it and of the
+        asking under way (_ask_markers ends with it), so the entry is
+        never a step behind its items.
+
+        The entry leaves out one kind of greyed item: an addon nothing was
+        read for that is not being asked about either. Its item says
+        'Looking for markers from ...', which is true by the time anyone
+        can see the item, since its menu asks as it opens. The entry is in
+        Show, in sight before that, and there the same words were false
+        (_ask_markers has what was seen). Such an addon is passed over,
+        and with nothing else greyed the entry is its usual sentence. An
+        addon in the asking under way is being looked for, and is said to
+        be."""
+        chart, fight, asked = self._map_shown(), self._marker_fight, self.markers_awaited()
+        greyed = []
+        for source, action in self._marker_actions.items():
+            found = self._marker_found.get(source)
+            on, tip = marker_item(source, fight, found, chart)
+            if action.isEnabled() != on:
+                action.setEnabled(on)
+            if action.toolTip() != tip:
+                action.setToolTip(tip)
+            if not on and (source in asked or not _unread(fight, found)):
+                greyed.append((addon_markers.SOURCE_NAMES.get(source, source), tip))
+        hover, words = markers_menu_words(greyed, lines=True), markers_menu_words(greyed)
+        if self.markers_menu.menuAction().toolTip() != hover:
+            self.markers_menu.menuAction().setToolTip(hover)
+        if self.markers_menu.accessibleDescription() != words:
+            self.markers_menu.setAccessibleDescription(words)
 
     # ---- ticks (#302, see the module) ----
 
@@ -2680,6 +3450,7 @@ class PositionsWindow(QDialog):
         self._follow = None
         self._places = {}
         self._view_frame = None
+        self._hard = (None, None)
         self.canvas.set_trails(None, self._trail_length, self._trail_whose, 0)
         self._followed = {}
         self.canvas.set_followed({})
@@ -2711,6 +3482,7 @@ class PositionsWindow(QDialog):
             if not self.has_states_for(locator):
                 self._drop_states(READING if locator is not None else NO_LOCATOR)
         self._bind()
+        self._follow_markers()
         self._draw()
 
     def _span(self):
@@ -2900,12 +3672,19 @@ class PositionsWindow(QDialog):
                               trail_words(self._scene, self._trail_length, self._trail_whose, moved,
                                           [who for who in ticked if who]),
                               view_words(self.follows(), self.canvas.zoom(),
-                                         self.canvas.view_is_fitted()),
-                              map_words(self._scene.frame_name, self._walls_in_view()))
+                                         self.canvas.view_is_fitted(), self.canvas.isometric()),
+                              map_words(self._scene.frame_name, self._walls_in_view()),
+                              markers_words(self._markers_in_view()))
 
     def _walls_in_view(self) -> bool:
-        walls = self.canvas.walls()
-        return walls is not None and walls.in_view(self.canvas.visible_box())
+        canvas, walls = self.canvas, self.canvas.walls()
+        return walls is not None and walls.in_view(canvas.projection(), canvas.width(), canvas.height())
+
+    def _markers_in_view(self) -> dict:
+        """{source: how many of its markers are in the picture}."""
+        canvas, shown = self.canvas, self.canvas.markers()
+        return {} if shown is None else shown.in_view(canvas.projection(), canvas.width(),
+                                                      canvas.height(), self._names)
 
     def _describe(self) -> None:
         """What a reader reads of the canvas and the table, again."""
@@ -3360,6 +4139,7 @@ class PositionsWindow(QDialog):
         self._drop_states("")
         self._scene = None
         self.canvas.set_message("")
+        self._forget_markers()  # an answer still to come is dropped (#532)
         self._fill_map()
         self.model.set_units([])
         self.panel.show_nothing()

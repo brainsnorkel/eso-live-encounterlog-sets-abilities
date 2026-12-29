@@ -457,8 +457,9 @@ class TestInTheWindow(SmallMapTestCase):
                 return True
 
             def box_at(self, frame, t):
+                from gui.positions_tilt import Fit
                 x = 0.3 + (t - ON_ARENA) / 1e5
-                return (x, x + 0.1, 0.4, 0.5)
+                return Fit((x, x + 0.1, 0.4, 0.5))
 
             def usual_side(self, frame):
                 return 0.1
@@ -471,10 +472,11 @@ class TestInTheWindow(SmallMapTestCase):
     def test_the_window_compares_the_groups_usual_view(self):
         """The whole fight's box is most of the arena: the group's usual
         view decides."""
+        from gui.positions_tilt import Fit
         from gui.positions_trails import FollowView
         for usual, shown in ((None, False), (0.2, True), (0.9, False)):
             with self.subTest(usual=usual),                     mock.patch("gui.positions_window.fit_boxes",
-                               lambda states: {0: (0.05, 0.95, 0.05, 0.95)}),                     mock.patch.object(FollowView, "usual_side", lambda view, frame, side=usual: side):
+                               lambda states: {0: Fit((0.05, 0.95, 0.05, 0.95))}),                     mock.patch.object(FollowView, "usual_side", lambda view, frame, side=usual: side):
                 self.assertEqual(self._places(self._window(t=ON_ARENA))[1] is not None, shown)
 
     def test_a_file_held_for_a_moment_is_asked_again(self):

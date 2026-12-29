@@ -45,6 +45,7 @@ TABLES = (
     ("Ability icons (game client)", "data/icons/abilities/manifest.json"),
     ("Trial and arena art (game client)", "data/art/instances/manifest.json"),
     ("Map outlines (game client)", "data/maps/outlines.json"),
+    ("Map sizes and places (game client)", "data/client/map_world.json"),
     ("Class passives and masteries (UESP)", "data/skills/class_passives.json"),
     ("Weapon skill lines (UESP)", "data/skills/weapon_skill_lines.json"),
     ("Skill target kinds (UESP)", "data/skills/ability_targets.json"),

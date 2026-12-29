@@ -70,6 +70,7 @@ import damage_kinds
 import data_staleness
 import eso_sets
 import map_outlines
+import map_world
 import pen_crit
 import player_build
 import set_text
@@ -77,7 +78,7 @@ from gui import picture_readers
 
 # The modules whose loaders TABLES calls; forget_loaded() empties their caches
 MODULES = (ability_icons, build_issues, change_history, damage_kinds, data_staleness,
-           eso_sets, map_outlines, pen_crit, player_build, set_text)
+           eso_sets, map_outlines, map_world, pen_crit, player_build, set_text)
 
 
 def _counted(table, unit: str) -> str:
@@ -133,6 +134,13 @@ def _map_shades() -> str:
     return _counted(pictures, "maps in grey")
 
 
+def _map_world() -> str:
+    """Where the game's maps lie in its world (map_world), by one map: how
+    wide Kyne's Aegis is."""
+    size = map_world.metres_across(1196, 1805)
+    return f"Kyne's Aegis {size[0]:,.0f} m across" if size else ""
+
+
 def _data_version() -> str:
     """The game version the bundled data was stamped with."""
     version = data_staleness.bundle_version().get("game_version")
@@ -163,6 +171,7 @@ TABLES = (
     ("data/items/weapon_types.json", lambda: _counted(player_build._bundled_weapon_types(),
                                                       "weapons and shields")),
     ("data/buffs/food_drink.json", lambda: _counted(player_build.food_table(), "food and drink buffs")),
+    ("data/client/map_world.json", _map_world),
     ("data/maps/outlines.json", _map_outlines),
     ("data/maps/shades", _map_shades),
     ("data/skills/ability_targets.json", _target_kinds),

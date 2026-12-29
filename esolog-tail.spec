@@ -96,6 +96,10 @@ a = Analysis(
 if not os.path.exists('data/version.json'):
     raise SystemExit('data/version.json is missing: run scripts/stamp_data_version.py')
 a.datas += [('data/version.json', 'data/version.json', 'DATA')]
+# Where the game's zones and maps lie in its world (src/map_world.py,
+# scripts/extract_map_world.py), for an addon's markers on the Fight replay.
+# The one file of data/client the app reads: the rest there is the scripts'
+a.datas += [('data/client/map_world.json', 'data/client/map_world.json', 'DATA')]
 # The picture readers the app does not use (src/gui/picture_readers.py, issue
 # #390). PyInstaller collects every reader of the Qt on this machine, and
 # the excludes above do not stop it: they name modules, not plugins. The

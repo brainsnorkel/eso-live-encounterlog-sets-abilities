@@ -808,11 +808,67 @@ class TestSettings(Icons, unittest.TestCase):
         install(self.root / "live" / "AddOns")
         self.assertIn("could not be read", self._said(self._dialog(live_log=log)))
 
+    def test_a_folder_chosen_for_the_markers_is_not_called_a_wrong_one(self):
+        """The raid addons' markers are looked for in the same folder. Told to
+        clear the field, a reader without LibCustomIcons lost them again."""
+        live = self.root / "live"
+        (live / "AddOns" / "M0RMarkers").mkdir(parents=True)
+        (live / "SavedVariables").mkdir()
+        self.config.set("addons.dir", str(live / "AddOns"))
+        none = ("No LibCustomIcons in this folder, so no icons are shown. Clear the field to go back to the "
+                "folder the app finds itself.")
+        self.assertEqual(self._said(self._dialog()), none)          # a folder of that name is no addon yet
+        (live / "AddOns" / "M0RMarkers" / "M0RMarkers.txt").write_text("## Title: M0R", encoding="utf-8")
+        self.assertEqual(self._said(self._dialog()),
+                         "No LibCustomIcons in this folder, so no icons are shown. Found for the Fight replay's "
+                         "markers: M0R Markers.")
+        (live / "SavedVariables" / "ElmsMarkers.lua").write_text("ElmsMarkersSavedVariables = { }", encoding="utf-8")
+        said = self._said(self._dialog())
+        self.assertTrue(said.endswith("Found for the Fight replay's markers: Elms Markers, M0R Markers."), said)
+        # The folder above it and an addon's own folder mean the same one, as the markers' reader takes them
+        for chosen in (live, live / "AddOns" / "M0RMarkers"):
+            self.config.set("addons.dir", str(chosen))
+            self.assertEqual(self._said(self._dialog()), said)
+        self.config.set("addons.dir", str(live / "AddOns"))
+        # With the icons' addon there it says what it always said
+        install(live / "AddOns", still={"@me": solid(RED)})
+        self.assertTrue(self._said(self._dialog()).startswith("Found LibCustomIcons 2026-11-30, with icons for 1 players"))
+
     def test_looking_changes_nothing_shown(self):
         icons = self.use(still={"@me": solid(RED)})
         state = icons.state()
         self._dialog()
         self.assertEqual(icons.state(), state)
+
+    def test_the_folder_s_help_names_the_markers_and_both_folders_read(self):
+        """The AddOns folder is where the raid addons' markers are found as
+        well (issue #532), by the same field (addon_markers.places), and
+        they are saved in the folder beside it. The help under the field
+        says both, by the window's own title and the folder's own name, to
+        the eye and, as the field's and the box's description, to a screen
+        reader."""
+        from PySide6.QtWidgets import QLabel
+
+        import addon_markers
+        from gui import positions_window, settings_dialog
+        text = settings_dialog.PLAYER_ICONS_HELP
+        self.assertIn("The AddOns folder is where the app looks for the addon, and for the raid "
+                      f"addons whose markers the {positions_window.TITLE} draws.", text)
+        self.assertTrue(text.endswith(f"The app only reads that folder and the {addon_markers.SAVED} "
+                                      "folder beside it."))
+        self.assertNotIn("only reads this folder", text)   # which named one folder of the two
+        # What is said of the icons alone was moved in front of the folder's
+        # part, whole: who sees whose icon under Hide names, and high contrast
+        self.assertIn(" While names are hidden, only your own icon shows. Off while the system is set to "
+                      "high contrast. The AddOns folder is where", text)
+        # One window, one name: its title, where the icons are listed too
+        self.assertTrue(text.startswith("Beside players' names in the fight table, the Instance tab, the player "
+                                        f"window and the {positions_window.TITLE}. "))
+        self.assertNotIn("positions window", text)
+        dialog = self._dialog()
+        self.assertEqual([label.text() for label in dialog.findChildren(QLabel)].count(text), 1)
+        for control in (dialog.addons_dir.edit, dialog.player_icons):
+            self.assertIn(text, control.accessibleDescription())
 
 
 class TestAbout(unittest.TestCase):
