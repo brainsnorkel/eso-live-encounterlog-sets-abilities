@@ -283,18 +283,26 @@ def _ratios(values: list[float]) -> str:
 
 def in_turn(trees: list, logs: list, pairs: int, say=lambda text: None) -> list[list[list[float]]]:
     """The seconds of every run, by tree, pair and log: each log is read by
-    each of the src folders *trees* before the next log, and the order of
-    the trees turns round with each pair. So a slow spell of the machine
-    meets all of them, and none is always the first."""
+    each of the src folders *trees* before the next log, so a slow spell of
+    the machine meets all of them."""
     seconds = [[[] for _ in range(pairs)] for _ in trees]
-    order = list(range(len(trees)))
     for pair in range(pairs):
         for log in logs:
-            for side in order:
+            for side in order_of(list(range(len(trees))), pair):
                 seconds[side][pair].append(run(log, "review", trees[side])["wall"])
-        order.reverse()
         say(f"timed: pair {pair + 1} of {pairs}")
     return seconds
+
+
+def order_of(trees: list, pair: int) -> list:
+    """The order in which *trees* read each log of the pair numbered *pair*
+    from 0. The last two are the change's before and after: they are always
+    next to each other, each goes first in every other pair, and over four
+    pairs each has had the same places among the three."""
+    held, two = trees[:-2], trees[-2:]
+    if pair % 2:
+        two = two[::-1]
+    return held + two if pair % 4 in (0, 3) else two + held
 
 
 def ratios(later: list[list[float]], earlier: list[list[float]]) -> list[float]:
@@ -312,10 +320,10 @@ def finding(pairs: list[float]) -> str:
     the last pair."""
     if min(pairs) > GUARD_LIMIT:
         return "loss"
-    return "unsteady" if _apart(pairs) else "none"
+    return "unsteady" if apart(pairs) else "none"
 
 
-def _apart(pairs: list[float]) -> bool:
+def apart(pairs: list[float]) -> bool:
     """Whether the pairs are too far apart to give a figure."""
     return max(pairs) > min(pairs) * GUARD_LIMIT
 
@@ -325,8 +333,14 @@ def finding_line(against: str, pairs: list[float]) -> str:
     found = finding(pairs)
     if found == "unsteady":
         return f"speed against {against} not measured: the timings were not steady"
-    said = f"LOSS, over {100 * (GUARD_LIMIT - 1):.0f}% in every pair" if found == "loss" else "no loss flagged"
-    if _apart(pairs):
+    limit, over = f"over {100 * (GUARD_LIMIT - 1):.0f}%", sum(ratio > GUARD_LIMIT for ratio in pairs)
+    if found == "loss":
+        said = f"LOSS, {limit} in every pair"
+    elif statistics.median(pairs) > GUARD_LIMIT:
+        said = f"no sure loss, {limit} in {over} of {len(pairs)} pairs"
+    else:
+        said = "no loss flagged"
+    if apart(pairs):
         return f"speed against {against}: {said}; how much was not measured, since the timings were not steady"
     return (f"speed against {against}: {said}, x{statistics.median(pairs):.3f} the time "
             f"({min(pairs):.3f} to {max(pairs):.3f}, {len(pairs)} pairs)")

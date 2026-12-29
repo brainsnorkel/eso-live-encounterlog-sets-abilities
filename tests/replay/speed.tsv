@@ -1,5 +1,5 @@
 # The logs that replay_compare.py --speed times (issue #522): the quick set's
-# whole logs of 6 to 118 MB, 7 logs, 187 MB, picked on 2026-12-29.
+# whole logs of 6 to 113 MB, 7 logs, 187 MB, picked on 2026-12-29.
 # In number and size they match the seven whose noise the performance review
 # measured (issue #390), which it did not name.
 # Keep them as they are when the quick set is picked again: a figure means
