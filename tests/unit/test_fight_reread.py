@@ -1173,3 +1173,112 @@ def test_a_players_hits_build_the_engines_death_recap(tmp_path):
         tuple(row[f] for f in fields) for row in recap["events"]]
     assert [row["kind"] for row in mine] == ["damage", "heal", "damage", "damage"]
     assert mine[2]["absorbed"] == 4000
+
+
+# ---------------------------------------------------- the portals (#568) --
+
+WORLD = 108045      # Shadow World, Z'Maja's
+
+
+def portal(t, unit, how="GAINED", ability=WORLD, target=None):
+    """The portal's effect on *unit*, or by it on *target*."""
+    return f"{t},EFFECT_CHANGED,{how},1,{t},{ability},{st(unit)},{st(target) if target else '*'}"
+
+
+def in_portal(tmp_path, *lines):
+    """A fight of three players, two enemies of one name and a boss with
+    these lines in it, read."""
+    body = [effect(START - 9000, st(1)), f"{START},BEGIN_COMBAT",
+            hit(START + 1, st(2), foe(70, 995000)), effect(START + 2, foe(80, 5000)),
+            effect(START + 3, foe(81, 5000)), effect(START + 4, st(3))]
+    timed = sorted(lines, key=lambda line: int(line.split(",", 1)[0]))
+    lead = [line for line in timed if int(line.split(",", 1)[0]) < START]
+    lines = opening() + body[:1] + lead + body[1:] + timed[len(lead):] + [
+        f"{END},END_COMBAT", effect(END + 800, st(1)), effect(END + 9000, st(1))]
+    _log, path, fights = split_of(tmp_path, lines)
+    return read(fights[0].locator, path)
+
+
+def stay(states, unit, since, until):
+    """That *unit* is inside from *since* up to *until* and not a ms longer."""
+    track = states.track_of(unit)
+    assert [states.inside(track, t) for t in (since - 1, since, until - 1, until)] == [False, True, True, False]
+
+
+def test_a_player_is_in_a_portal_from_the_gain_to_the_fade(tmp_path):
+    states = in_portal(tmp_path, portal(START + 1000, 2), portal(START + 5000, 2, "FADED"),
+                       portal(START + 7000, 2), portal(START + 8000, 2, "FADED"))
+    stay(states, 2, START + 1000, START + 5000)
+    stay(states, 2, START + 7000, START + 8000)
+    assert not any(states.inside(states.track_of(1), t) for t in range(START, END, 500))
+
+
+def test_a_gain_written_twice_is_one_stay(tmp_path):
+    states = in_portal(tmp_path, portal(START + 1000, 2), portal(START + 1000, 2),
+                       portal(START + 3000, 2, "UPDATED"), portal(START + 5000, 2, "FADED"),
+                       portal(START + 5000, 2, "FADED"))
+    stay(states, 2, START + 1000, START + 5000)
+
+
+def test_the_effect_put_on_another_player_is_theirs(tmp_path):
+    states = in_portal(tmp_path, portal(START + 1000, 70, ability=104620, target=3),
+                       portal(START + 4000, 70, "FADED", ability=104620, target=3))
+    stay(states, 3, START + 1000, START + 4000)
+    assert list(states.portal) == [states.track_of(3)._row]
+
+
+def test_a_stay_that_began_before_the_lines_or_outlasts_them(tmp_path):
+    states = in_portal(tmp_path, portal(START + 4000, 2, "FADED"), portal(START + 6000, 3))
+    assert states.inside(states.track_of(2), states.range_start_ms)
+    assert not states.inside(states.track_of(2), START + 4000)
+    assert states.inside(states.track_of(3), END + TAIL_MS)
+
+
+def test_another_effect_is_no_portal(tmp_path):
+    states = in_portal(tmp_path, portal(START + 1000, 2, ability=61744))
+    assert states.portal == {}
+
+
+def test_an_enemy_only_those_inside_fight_is_inside_with_them(tmp_path):
+    """Two of one name, one in each world; the boss has a stray hit from
+    inside, as at the moment of going in."""
+    fights = [hit(START + 2000 + 100 * k, st(2), foe(80, 4000 - k)) for k in range(4)]
+    fights += [hit(START + 2050 + 100 * k, st(1), foe(81, 4000 - k)) for k in range(4)]
+    fights += [hit(START + 2070, st(2), foe(70, 990000))]
+    fights += [hit(START + 2071 + k, st(3), foe(70, 990000)) for k in range(3)]
+    states = in_portal(tmp_path, portal(START + 1000, 2), *fights, portal(START + 6000, 2, "FADED"))
+    assert [states.inside(states.track_of(unit), START + 3000) for unit in (80, 81, 70)] == [True, False, False]
+    assert states.inside(states.track_of(80), START + 3) and states.inside(states.track_of(80), END)
+
+
+def test_the_boss_fought_before_the_portal_is_not_inside(tmp_path):
+    """With the logger inside no hit from outside is in the log: the boss's
+    one late hit from inside is all it has from then on."""
+    before = [hit(START + 100 + k, st(1), foe(70, 990000)) for k in range(3)]
+    states = in_portal(tmp_path, *before, portal(START + 1000, 2),
+                       hit(START + 1010, st(2), foe(70, 980000)), hit(START + 2000, st(2), foe(80, 4000)))
+    assert [states.inside(states.track_of(unit), START + 3000) for unit in (70, 80)] == [False, True]
+
+
+def test_what_an_enemy_outside_left_on_a_player_says_nothing_of_it(tmp_path):
+    ticks = [hit(START + 1100 + 500 * k, foe(80, 4000), st(2)) for k in range(6)]
+    states = in_portal(tmp_path, portal(START + 1000, 2), *ticks)
+    assert states.inside(states.track_of(2), START + 3000)
+    assert not states.inside(states.track_of(80), START + 3000)
+
+
+def test_a_player_inside_since_before_the_lines_counts_as_inside(tmp_path):
+    hits = [hit(START + 100 + k, st(2), foe(80, 4000)) for k in range(4)]
+    states = in_portal(tmp_path, *hits, portal(START + 1000, 2, "FADED"),
+                       hit(START + 1100, st(2), foe(81, 4000)))
+    assert [states.inside(states.track_of(unit), START + 500) for unit in (80, 81)] == [True, False]
+
+
+def test_a_portal_in_the_zone_before_is_forgotten(tmp_path):
+    lines = opening() + [portal(START - 9500, 2), f"{START - 9000},ZONE_CHANGED,1051,\"Cloudrest\",VETERAN"]
+    lines += [line.replace("1100,", f"{START - 8900},", 1).replace("1200,", f"{START - 8800},", 1)
+              for line in opening()[3:7]]
+    lines += [f"{START},BEGIN_COMBAT", hit(START + 10, st(2), foe(70, 995000)), f"{END},END_COMBAT",
+              effect(END + 9000, st(1))]
+    _log, path, fights = split_of(tmp_path, lines)
+    assert read(fights[0].locator, path).portal == {}

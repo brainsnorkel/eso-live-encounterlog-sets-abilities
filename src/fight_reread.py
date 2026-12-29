@@ -114,6 +114,26 @@ The entry named all 13,419 abilities met, the 30 first met in the tail,
 after the entry was built, among them. The 784,125 hits took 40 MB beside
 137 MB of states, 51 bytes a hit, about 100 KB a fight.
 
+The portals (issue #568, portals). An EFFECT_CHANGED line of an effect
+that puts a player in a boss's portal is kept as when each player's row was
+inside (FightStates.inside). For the enemies the log has no such line. The
+players' hits on each enemy are counted, those of a player who is inside
+apart from the rest, and an enemy with more of the first is inside too, for as
+long as it is there. An enemy no player in the log hits is not said to be
+inside. Measured on nine Cloudrest logs and two of Sunspire:
+
+- The enemies' hits on players say it worse. What an enemy outside left on a
+  player ticks on for some seconds after they went in, and a Nocturnal
+  Creeper no logged player hit was taken for one inside by that alone.
+- The count starts with the fight and not with the first portal. With the
+  logger inside the log has no hit from outside, and one late hit on
+  Nahviintaas had three pulls take him for one of his own servants. It costs
+  nothing that can be measured: 27.7 s for 83 fights of three logs before,
+  27.9 s after.
+- A hit is counted with how many portal lines its player had by then, and is
+  judged when all are read: a player whose first line is the fade was inside
+  from the start.
+
 Measured on the 21-split sample (846 MB, 545 fights;
 scripts/check_fight_reread.py). The offsets held in all 545 fights, and
 with every offset spoiled by 13 bytes all 545 were found by time with
@@ -152,15 +172,19 @@ import zipfile
 import zlib
 from array import array
 from bisect import bisect_left, bisect_right
+from collections import Counter
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
 import log_open
+import portals
 import session_splits
-from death_recap import RECAP_RESULTS
+from death_recap import KILLING_HIT_RESULTS, RECAP_RESULTS
 from eso_log_structures import plain_line
 from fight_locator import (
+    BOSS,
+    ENEMY,
     GROUP,
     LEAD_MS,
     PLAYER,
@@ -213,6 +237,9 @@ NOT_KNOWN = "session not known (no BEGIN_LOG seen)"
 _FOREVER = 1 << 62
 _ZERO = b"0.0000"
 _LEAD, _FIGHT, _TAIL = LEAD, FIGHT, TAIL = 0, 1, 2
+_PORTALS = frozenset(b"%d" % ability for ability in portals.PORTALS)
+_FOES = frozenset({BOSS, ENEMY})
+_DAMAGE = frozenset(result.encode("ascii") for result in KILLING_HIT_RESULTS)
 
 # One state of a track, a row of STATE_COLUMNS
 State = NamedTuple("State", [(name, float if code == "f" else int)
@@ -351,13 +378,15 @@ class FightStates:
     *source*: the file read; *range_start_ms*: the time of the range's
     first line; *tail_seen*: whether the read ended at the tail's end
     rather than the bytes'; *hits*: the hits and heals on its players
-    (Hits)."""
+    (Hits); *portal*: when each row was in a boss's portal, {row: ((from,
+    to), ...)}, for an enemy inside its whole time (see the module)."""
 
     def __init__(self, locator, table, tracks, columns, frames, **about):
         self.locator, self.start_ms, self.end_ms = locator, locator.start_ms, locator.end_ms
         self.tracks, self.frames = tuple(tracks), tuple(frames)
         self.found_by = self.source = self.range_start_ms = self.tail_seen = self.hits = None
         self.lines = self.skipped = self.bytes_read = 0
+        self.portal: dict = {}
         self.__dict__.update(about)
         self._table, self._columns = table, columns
         self._by_row = {track._row: track for track in self.tracks if track._row >= 0}
@@ -379,6 +408,10 @@ class FightStates:
         held = [(since, index) for since, _until, index in self._table.rows.get(uid, ())
                 if index in self._by_row]
         return self._by_row[max(held)[1]] if held else self._unknown.get(uid)
+
+    def inside(self, track: Track, t_ms: int) -> bool:
+        """Whether the unit of *track* is in a boss's portal at *t_ms*."""
+        return any(since <= t_ms < until for since, until in self.portal.get(track._row, ()))
 
     def moment(self, t_ms: int) -> list[tuple[Track, State, int]]:
         """(track, its last state at or before *t_ms*, the ms since a line
@@ -498,6 +531,11 @@ class _Extractor:
         self.damage_types: dict[bytes, int] = {}
         self.players = frozenset(index for index, unit in enumerate(locator.units)
                                  if unit.kind in PLAYER_KINDS)
+        # Who the portals' effects are put on and taken off, and the hits of
+        # each player on each enemy, by how many of those lines came before
+        self.portal_events: dict[int, list] = {}
+        self.portal_hits: Counter = Counter()
+        self.foes = frozenset(index for index, unit in enumerate(locator.units) if unit.kind in _FOES)
 
     def feed(self, data: bytes) -> bool:
         """The whole lines in *data*; False once the range is over."""
@@ -510,6 +548,7 @@ class _Extractor:
         start_ms, stop_after = self.locator.start_ms, self.locator.end_ms + TAIL_MS
         lines = data.splitlines()
         hits, players, damage_types = self.hits, self.players, self.damage_types
+        portal_events, portal_hits, foes = self.portal_events, self.portal_hits, self.foes
 
         def index_of(uid, t):
             hit = None if uid in tail_added else single.get(uid)
@@ -540,6 +579,17 @@ class _Extractor:
                 return
             for column, value in zip(hits, values):
                 column.append(value)
+
+        def portal(t, parts):
+            uid = parts[16] if parts[16] != b"*" else parts[6]
+            index = index_of(uid, t)
+            if index in players:
+                portal_events.setdefault(index, []).append((t, parts[2] != b"FADED"))
+
+        def across(t, source, target):
+            player, foe = index_of(source, t), index_of(target, t)
+            if player in players and foe in foes:
+                portal_hits[foe, player, len(portal_events.get(player, ()))] += 1
 
         def state(t, parts, at):
             uid = parts[at]
@@ -587,7 +637,11 @@ class _Extractor:
                 code = _HIT_CODES.get(parts[2]) if len(parts) >= 20 else None
                 if code is not None:
                     on_player(t, parts, code)
+                if len(parts) >= 29 and parts[2] in _DAMAGE and parts[19] != b"*":
+                    across(t, parts[9], parts[19])
             elif kind == b"EFFECT_CHANGED" or kind == b"BEGIN_CAST":
+                if len(parts) >= 17 and parts[5] in _PORTALS and kind == b"EFFECT_CHANGED":
+                    portal(t, parts)
                 if len(parts) >= 16:
                     state(t, parts, 6)
                 if len(parts) >= 26 and parts[16] != b"*":
@@ -621,6 +675,8 @@ class _Extractor:
                 builders, unknown = self.builders, self.unknown = {}, {}
                 for column in hits:
                     del column[:]
+                portal_events.clear()
+                portal_hits.clear()
                 frame, first_ms = 0, t
             elif kind in (b"ZONE_CHANGED", b"BEGIN_LOG", b"END_LOG") and not (
                     kind == b"BEGIN_LOG" and self.lines == 0 and line is lines[0]):
@@ -648,6 +704,18 @@ class _Extractor:
             types[code] = name.decode("ascii", "replace")
         return Hits(frozen, by_target, tuple(types))
 
+    def _portal(self) -> dict:
+        """When each row was in a boss's portal (see the module)."""
+        if not self.portal_events:
+            return {}
+        first, last = self.range_start_ms or 0, self.locator.end_ms + TAIL_MS + 1
+        found = {row: portals.stays(events, first, last) for row, events in self.portal_events.items()}
+        balance: Counter = Counter()   # an enemy's hits from inside less those from outside
+        for (foe, player, before), hits in self.portal_hits.items():
+            balance[foe] += hits if portals.on_after(self.portal_events.get(player, ()), before) else -hits
+        found.update((foe, ((first, last),)) for foe, more in balance.items() if more > 0)
+        return found
+
     def finish(self, **about) -> FightStates:
         """The states read, frozen."""
         columns = {name: array(code) for name, code in STATE_COLUMNS}
@@ -668,7 +736,7 @@ class _Extractor:
                   for name, column in columns.items()}
         return FightStates(self.locator, self.table,
                            [Track(*track[:3], frozen, *track[3:]) for track in tracks],
-                           frozen, self.frames, hits=self._hits(),
+                           frozen, self.frames, hits=self._hits(), portal=self._portal(),
                            range_start_ms=self.range_start_ms,
                            tail_seen=self.tail_seen, lines=self.lines, skipped=self.skipped,
                            **about)
