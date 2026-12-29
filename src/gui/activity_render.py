@@ -17,13 +17,15 @@ activity link closes them, and the choice is kept for the session.
 
 Each group's heading counts the files and their bytes on disk rather than
 naming the folder: "how much" is what a worried reader wants, and the full
-path is on each file's hover. A link to a file carries its place in
-activity_paths, never the path: a path put in an href comes back through
-QUrl with its percent-encoding undone here and there, and the window holds
-the list the page was drawn from anyway. Clicking one runs Open log for
-review on it, the toolbar action's own path, so a zipped split or an
-archive streams from its zip and a large log is outlined and the reader
-asked first.
+path is on each file's hover. Under Hide names (*hide_paths*) the hover has
+the file's name alone, and where the log is looked for is said without the
+folders that name the Windows user (gui.name_mask, issue #567). A link to
+a file carries its place in activity_paths, never the path: a path put in
+an href comes back through QUrl with its percent-encoding undone here and
+there, and the window holds the list the page was drawn from anyway.
+Clicking one runs Open log for review on it, the toolbar action's own path,
+so a zipped split or an archive streams from its zip and a large log is
+outlined and the reader asked first.
 
 With no log and the app's own archive to explain it, the first line says
 so in the words of the setting that did it (*Delete Encounter.log after a
@@ -41,6 +43,7 @@ import html
 from pathlib import Path
 
 from gui.fight_render import link_color
+from gui.name_mask import from_game_folder
 from recent_activity import (
     ArchiveFile,
     RecentActivity,
@@ -95,11 +98,12 @@ def activity_action_from_href(href: str) -> str | None:
     return None
 
 
-def activity_tooltips(activity: RecentActivity | None) -> dict:
-    """Hover text per link: the file's full path, and what a click does."""
+def activity_tooltips(activity: RecentActivity | None, hide_paths: bool = False) -> dict:
+    """Hover text per link: the file's full path, or with *hide_paths* its
+    name, and what a click does."""
     tooltips = {}
     for index, path in enumerate(activity_paths(activity)):
-        tooltips[f"{REVIEW_HREF}{index}"] = f"Open {path} for review"
+        tooltips[f"{REVIEW_HREF}{index}"] = f"Open {path.name if hide_paths else path} for review"
     tooltips[f"{ACTIVITY_HREF}show"] = "Show the newest archives and split logs, each a click from a review"
     tooltips[f"{ACTIVITY_HREF}hide"] = "Close the lists"
     return tooltips
@@ -218,13 +222,15 @@ def _lists_html(activity: RecentActivity, dark: bool) -> str:
 
 def empty_state_html(reason: str, activity: RecentActivity | None, *, dark: bool,
                      text_color: str = "", deleted_archive=None,
-                     expected: str = "", show_activity: bool = OPEN_AT_FIRST) -> str:
+                     expected: str = "", show_activity: bool = OPEN_AT_FIRST,
+                     hide_paths: bool = False) -> str:
     """The pane's page while the fight list is empty (see the module). The
     page goes inside the pane's muted placeholder, so the first line takes
     the pane's own *text_color* when given. *deleted_archive* is the
     archive whose completion deleted the log this session, if any;
     *expected* is where the log is looked for, shown with the logging
-    advice while there is none."""
+    advice while there is none; *hide_paths*: Hide names is on (see the
+    module)."""
     link = link_color(dark)
     opening = html.escape(first_line(reason, activity, deleted_archive))
     parts = [f"<p style='color:{text_color}'>{opening}</p>" if text_color else f"<p>{opening}</p>"]
@@ -233,6 +239,8 @@ def empty_state_html(reason: str, activity: RecentActivity | None, *, dark: bool
         parts.append(f"<p>{html.escape(archived)}</p>")
     advice = []
     if reason == "waiting":
+        if hide_paths:
+            expected = from_game_folder(expected)
         where = html.escape(expected or "known ESO log locations")
         advice = [f"<p>Expected at:<br><code>{where}</code></p>", f"<p>{_LOGGING_ADVICE}</p>"]
     explained = reason == "waiting" and explaining_archive(activity, deleted_archive) is not None
