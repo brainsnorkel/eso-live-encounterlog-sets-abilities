@@ -105,7 +105,9 @@ rule, player-fights / distinct characters in that survey:
   (casts.bar_cast_from), which they do in 90% of the wearers' 4,472 fights;
   else the one an earlier fight of the session told, while the ring stayed
   on (7%; BuildIssueTracker.oakensoul_bar); else the front bar (132 fights,
-  3%). A later fight told the bar of 71 of those 132, the front one in 69.
+  3%). The bar is kept per character, and forgotten when a PLAYER_INFO line
+  gives gear without the ring, whether or not that combat is listed; a line
+  with no gear is the game holding it back, and forgets nothing. A later fight told the bar of 71 of those 132, the front one in 69.
   Judged on the front bar they have findings in 15 fights, 13 right and 2
   wrong, so the rules do not keep silent until a cast has told. Before the
   issue, off-hand Nirnhoned, the glyphs and Elemental Drain were judged on
@@ -1861,7 +1863,7 @@ class BuildIssueTracker:
         # (player key, set id) -> {fight start ms: (long enough, fired)}
         self._fights: Dict[Tuple[str, str], Dict[int, Tuple[bool, bool]]] = {}
         self._taunters: set[str] = set()
-        # Oakensoul Ring wearer's key -> the bar their casts last told
+        # Character wearing Oakensoul Ring -> the bar their casts last told
         self._oakensoul_bars: dict[str, str] = {}
         # Fights with two or more full wearers of a group buff set: set name
         # -> {fight start ms: (long enough, {player key: (credited ms,
@@ -2026,21 +2028,24 @@ class BuildIssueTracker:
     def has_taunted(self, player_key: str) -> bool:
         return player_key in self._taunters
 
-    def note_oakensoul_bar(self, player_key: str, worn: bool, bar: str | None) -> None:
-        """A fight ended: whether the player wore Oakensoul Ring in it, and
-        the bar its casts told ("front", "back", or None when they told
-        nothing, which leaves what an earlier fight told). The bar in use
-        can change only while the ring is off, so a fight without it
-        forgets the bar."""
-        if not worn:
-            self._oakensoul_bars.pop(player_key, None)
-        elif bar:
-            self._oakensoul_bars[player_key] = bar
+    def note_oakensoul_bar(self, character: str, bar: str | None) -> None:
+        """A fight with Oakensoul Ring on ended: the bar its casts told
+        ("front", "back", or None when they told nothing, which leaves what
+        an earlier fight told). *character* is the log's character id, a
+        player's characters each having a bar of their own; for an anonymous
+        player, who has none in the log, it is the player key."""
+        if bar:
+            self._oakensoul_bars[character] = bar
 
-    def oakensoul_bar(self, player_key: str) -> str | None:
+    def forget_oakensoul_bar(self, character: str) -> None:
+        """The character's gear was listed without the ring, and only while
+        it is off can the bar in use change."""
+        self._oakensoul_bars.pop(character, None)
+
+    def oakensoul_bar(self, character: str) -> str | None:
         """The bar an Oakensoul Ring wearer uses, as the casts of this fight
         or of the last one that told it have it; None when none has."""
-        return self._oakensoul_bars.get(player_key)
+        return self._oakensoul_bars.get(character)
 
     def note_fight(self, player_key: str, fight_start_ms: int, duration_s: float,
                    worn: Iterable[str], fired: Iterable[str]) -> None:

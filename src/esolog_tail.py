@@ -294,6 +294,9 @@ class PlayerInfo:
         # started, and they are listed in the fights they take part in
         # (presence.py, "A member the game gives no bars for")
         self.bars_withheld: bool = False
+        # The game wrote a werewolf bar in place of one of the bars held,
+        # which is dropped: that bar is unknown, not empty (werewolf.py)
+        self.bar_replaced: bool = False
 
         # Resource tracking: the highest values read in the fight, on the
         # player's casts made outside the ultimates that swell them
@@ -2289,8 +2292,14 @@ class ESOLogAnalyzer(ListenerMixin):
                     player.set_equipped_abilities(equipped_ability_names)
                     player.set_front_back_bar_abilities(front_bar_abilities, back_bar_abilities,
                                                         front_bar_slots, back_bar_slots)
+                    player.bar_replaced = any(map(werewolf.is_werewolf_bar, (
+                        player_info.champion_points, player_info.additional_data)))
                 if line_replaces(player_info.gear_data, player.gear):
                     player.set_gear(player_info.gear_data)
+                # The ring is off, and may be so in a combat that is not
+                # listed: the bar in use under it can change (issue #573)
+                if player_info.gear_data and not wears_oakensoul(player.gear):
+                    self.build_issues.forget_oakensoul_bar(player.character_id or player_key)
                 # The food and drink effects on the player as combat starts,
                 # for the rule on a meal that runs out (build_issues). The
                 # game writes a meal's fade as it lets go of a member, and
@@ -5433,13 +5442,13 @@ class ESOLogAnalyzer(ListenerMixin):
                     player_key, enc.start_time, duration, worn,
                     fired_proc_sets(worn, enc.proc_effects.get(player.unit_id, ())))
                 # The bar an Oakensoul Ring wearer casts from, which the
-                # rules on one bar judge alone (issue #573)
-                ring, ring_bar = wears_oakensoul(player.gear), None
-                if ring:
-                    ring_bar = casts.bar_cast_from(
-                        cast_counts, entry.players[-1]['front_bar_slots'],
-                        entry.players[-1]['back_bar_slots'], ability_name)
-                self.build_issues.note_oakensoul_bar(player_key, ring, ring_bar)
+                # rules on one bar judge alone (issue #573). With one of the
+                # bars unknown, a cast on the other may be from either
+                if wears_oakensoul(player.gear) and not player.bar_replaced:
+                    self.build_issues.note_oakensoul_bar(
+                        player.character_id or player_key,
+                        casts.bar_cast_from(cast_counts, entry.players[-1]['front_bar_slots'],
+                                            entry.players[-1]['back_bar_slots'], ability_name))
             # The tank rule reads the player's damage against an equal share
             # of the group's, and whether they healed others for more than
             # they dealt (a healer whose largest pool is health)
@@ -5457,7 +5466,8 @@ class ESOLogAnalyzer(ListenerMixin):
                                     health_largest=(
                                         pool_health > 0 and pool_health >= max(
                                             pool_magicka, pool_stamina)),
-                                    oakensoul_bar=self.build_issues.oakensoul_bar(player_key))
+                                    oakensoul_bar=self.build_issues.oakensoul_bar(
+                                        player.character_id or player_key))
                 + self.build_issues.findings(player_key, worn))
             # The rules on a meal: none at combat start, or one that ran out
             # (build_issues); not judged when the food table could not load

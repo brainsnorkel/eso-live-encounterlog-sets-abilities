@@ -1369,21 +1369,24 @@ class TestTracker(unittest.TestCase):
         """Issue #573."""
         tracker = BuildIssueTracker()
         self.assertIsNone(tracker.oakensoul_bar('p1'))
-        tracker.note_oakensoul_bar('p1', True, 'back')
+        tracker.note_oakensoul_bar('p1', 'back')
         self.assertEqual(tracker.oakensoul_bar('p1'), 'back')
         self.assertIsNone(tracker.oakensoul_bar('p2'))
-        tracker.note_oakensoul_bar('p1', True, None)  # a fight whose casts tell nothing
+        tracker.note_oakensoul_bar('p1', None)  # a fight whose casts tell nothing
         self.assertEqual(tracker.oakensoul_bar('p1'), 'back')
-        tracker.note_oakensoul_bar('p1', True, 'front')
+        tracker.note_oakensoul_bar('p1', 'front')
         self.assertEqual(tracker.oakensoul_bar('p1'), 'front')
-        # The bar can change only with the ring off, so a fight without it forgets
-        tracker.note_oakensoul_bar('p1', False, None)
+        # The bar can change only with the ring off, so gear without it forgets
+        tracker.note_oakensoul_bar('p2', 'back')
+        tracker.forget_oakensoul_bar('p1')
+        tracker.forget_oakensoul_bar('p3')  # none to forget
+        self.assertEqual(tracker.oakensoul_bar('p2'), 'back')
         self.assertIsNone(tracker.oakensoul_bar('p1'))
 
     def test_the_bar_goes_with_the_session_and_with_a_unit_id_handed_on(self):
         tracker = BuildIssueTracker()
         for key in ('p1', 'unit:7'):
-            tracker.note_oakensoul_bar(key, True, 'back')
+            tracker.note_oakensoul_bar(key, 'back')
         tracker.retire_players('unit:')
         self.assertIsNone(tracker.oakensoul_bar('unit:7'))
         self.assertEqual(tracker.oakensoul_bar('p1'), 'back')
@@ -1647,24 +1650,32 @@ class TestEngine(unittest.TestCase):
     FRONT_ISSUE, BACK_ISSUE = ['nirnhoned-off-hand'], ['wrong-weapon']
     ON_FRONT, ON_BACK, ON_BOTH = '12345', '38788', '555'
 
-    def _ring_fight(self, begin, end, *ability_ids, ring=True, gear=True, begun=False):
-        """A fight of player 1's in which they cast *ability_ids*; without
-        *gear* their line has none, and *begun* leaves BEGIN_COMBAT out."""
+    def _ring_fight(self, begin, end, *ability_ids, ring=True, gear=True, begun=False,
+                    unit=1, bars='[12345,555],[38788,555]', enemy=True):
+        """A fight of player *unit*'s in which they cast *ability_ids*;
+        without *gear* their line has none, *begun* leaves BEGIN_COMBAT out,
+        and without an *enemy* the combat is not listed."""
         worn = NIRN_GEAR
         if ring:
             worn = worn[:-1] + ',[' + ','.join(
                 _item('RING1', '187658', 'JEWELRY_ARCANE', OAKENSOUL_SET_ID)) + ']]'
         lines = [] if begun else [f'{begin},BEGIN_COMBAT']
-        lines.append(f'{begin + 1},PLAYER_INFO,1,{FED},{worn if gear else "[]"},'
-                     '[12345,555],[38788,555]')
+        lines.append(f'{begin + 1},PLAYER_INFO,{unit},{FED},{worn if gear else "[]"},{bars}')
         for n, ability_id in enumerate(ability_ids):
             at = begin + 100 + n
-            lines.append(f'{at},BEGIN_CAST,0,F,{at},{ability_id},{_unit(1, stamina=30000)},{BOSS}')
-        return lines + [_hit(begin + 1000, 1, 90000, stamina=30000), f'{end},END_COMBAT']
+            lines.append(f'{at},BEGIN_CAST,0,F,{at},{ability_id},{_unit(unit, stamina=30000)},{BOSS}')
+        if enemy:
+            lines.append(_hit(begin + 1000, unit, 90000, stamina=30000))
+        return lines + [f'{end},END_COMBAT']
 
     def _ring_issues(self, *fights):
-        return [[f['rule'] for f in self._players(entry)['@nirn']['build_issues']]
-                for entry in _fights(_session(*fights))]
+        """The rules found per fight, on the one player with a build in it."""
+        found = []
+        on_both = [f'2600,ABILITY_INFO,{self.ON_BOTH},"On Both","/esoui/art/icons/ability_mage_065.dds",F,F']
+        for entry in _fights(_session(on_both, *fights)):
+            [row] = [player for player in entry.players if not player.get('no_build')]
+            found.append([finding['rule'] for finding in row['build_issues']])
+        return found
 
     def test_only_the_bar_a_ring_wearer_casts_from_is_judged(self):
         self.assertEqual(self._ring_issues(self._ring_fight(10000, 30000, self.ON_FRONT)),
@@ -1688,6 +1699,63 @@ class TestEngine(unittest.TestCase):
         # A line with no gear is the game holding it back, not the ring off
         withheld = self._ring_fight(50000, 70000, self.ON_BOTH, gear=False)
         self.assertEqual(self._ring_issues(told, withheld, again)[-1], self.BACK_ISSUE)
+
+    def test_the_ring_off_in_a_combat_that_is_not_listed_forgets_the_bar(self):
+        """No enemy met, so no entry, but the line showed the build."""
+        told = self._ring_fight(10000, 30000, self.ON_BACK)
+        silent = self._ring_fight(90000, 110000, self.ON_BOTH)
+        for ring, then in ((False, self.FRONT_ISSUE), (True, self.BACK_ISSUE)):
+            with self.subTest(ring=ring):
+                unlisted = self._ring_fight(50000, 55000, ring=ring, enemy=False)
+                self.assertEqual(self._ring_issues(told, unlisted, silent), [self.BACK_ISSUE, then])
+
+    def test_an_anonymous_ring_wearers_line_with_no_gear_keeps_the_bar(self):
+        """The log gives them no name to keep their gear by over a zone
+        change, so the first line there can leave it unknown."""
+        def anon(ts, unit):
+            return f'{ts},UNIT_ADDED,{unit},PLAYER,F,9,0,F,1,3,"","",0,50,122,0,PLAYER_ALLY,T'
+        self.assertEqual(self._ring_issues(
+            [anon(3000, 8)], self._ring_fight(10000, 30000, self.ON_BACK, unit=8),
+            ['40000,ZONE_CHANGED,1055,"Scalecaller Peak",VETERAN', anon(41000, 9),
+             '41000,UNIT_ADDED,70,MONSTER,F,0,105634,T,0,0,"Test Boss","",0,50,160,0,HOSTILE,F'],
+            self._ring_fight(50000, 70000, self.ON_BOTH, unit=9, gear=False),
+            self._ring_fight(90000, 110000, self.ON_BOTH, unit=9))[-1], self.BACK_ISSUE)
+
+    def test_each_character_of_a_ring_wearer_has_a_bar(self):
+        """A player's id for the session stays the same on another
+        character, who can use the other bar, also when they change in the
+        middle of a fight; and the first character's bar is still known."""
+        def character(ts, unit, name, character_id):
+            return (f'{ts},UNIT_ADDED,{unit},PLAYER,T,1,0,F,3,4,"{name}","@nirn",{character_id},'
+                    '50,3224,0,PLAYER_ALLY,T')
+        told = self._ring_fight(10000, 30000, self.ON_BACK)
+        second = [character(35000, 8, 'Second', 1003)]
+        others = self._ring_fight(50000, 70000, self.ON_BOTH, unit=8)
+        self.assertEqual(self._ring_issues(told, second, others,
+                                           [character(80000, 9, 'Stabby', 1001)],
+                                           self._ring_fight(90000, 110000, self.ON_BOTH, unit=9)),
+                         [self.BACK_ISSUE, self.FRONT_ISSUE, self.BACK_ISSUE])
+        during = told[:-1] + [character(25000, 8, 'Second', 1003)] + told[-1:]
+        self.assertEqual(self._ring_issues(during, others), [self.BACK_ISSUE, self.FRONT_ISSUE])
+
+    def test_a_werewolf_bar_in_place_of_a_ring_wearers_bar_tells_nothing(self):
+        """The bar is dropped unread, so a cast on the other one may have
+        come from either, and the bar an earlier fight told is kept. A bar
+        with nothing on it is known, and a cast tells the other."""
+        wolf = '[32632,137156,39105,137184,39104]'
+        silent = self._ring_fight(90000, 110000, self.ON_BOTH)
+        for told, issue, bars in ((self.ON_FRONT, self.FRONT_ISSUE, f'{wolf},[38788,555]'),
+                                  (self.ON_BACK, self.BACK_ISSUE, f'[12345,555],{wolf}')):
+            with self.subTest(bars=bars):
+                replaced = self._ring_fight(50000, 70000, self.ON_BOTH, bars=bars)
+                # Also while the game holds the bars back, and those stay
+                withheld = self._ring_fight(75000, 85000, self.ON_BOTH, bars='[],[]')
+                found = self._ring_issues(self._ring_fight(10000, 30000, told),
+                                          replaced, withheld, silent)
+                self.assertEqual([found[0], found[-1]], [issue, issue])
+        self.assertEqual(self._ring_issues(
+            self._ring_fight(50000, 70000, self.ON_BOTH, bars='[],[38788,555]'), silent),
+            [self.BACK_ISSUE, self.BACK_ISSUE])
 
     def test_a_ring_wearers_fight_the_game_cut_in_two_is_one(self):
         """The casts of both halves tell, whichever half they are in, and
