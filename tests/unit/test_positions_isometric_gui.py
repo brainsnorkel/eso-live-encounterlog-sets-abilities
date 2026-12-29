@@ -2009,8 +2009,9 @@ class TestTheIcons(Icons, IsoTestCase):
                 self.assertTrue(all(whole.contains(box) for box in boxes.values()))
 
     def test_a_hover_on_a_piled_players_icon_names_that_player(self):
-        """What a click finds, a hover tells: the tooltip is asked for where
-        the pointer is, on an icon as on a mark."""
+        """What a click finds, a hover tells, on an icon as on a mark: here,
+        of icons that lie on one another, in the last line of the window that
+        shows each of them (#555, test_positions_stacks_gui)."""
         from PySide6.QtCore import QEvent, QPoint
         from PySide6.QtGui import QHelpEvent
 
@@ -2025,10 +2026,11 @@ class TestTheIcons(Icons, IsoTestCase):
                                hideText=lambda: shown.append(None))
         with mock.patch.object(pc, "QToolTip", tips):
             canvas.event(QHelpEvent(QEvent.ToolTip, at, canvas.mapToGlobal(at)))
+            self.assertIn("3", canvas.stack_shown().who())
+            self.assertTrue(canvas._stack_tip.words[1].startswith("3 "), canvas._stack_tip.words[1])
             canvas.event(QHelpEvent(QEvent.ToolTip, QPoint(5, 5), canvas.mapToGlobal(QPoint(5, 5))))
-        self.assertEqual(len(shown), 2)
-        self.assertTrue(shown[0].startswith("3 "), shown[0])
-        self.assertIsNone(shown[1])
+        self.assertIsNone(canvas.stack_shown())
+        self.assertEqual(shown, [None, None])   # Qt's own is put away both times
 
 
 def one_by_one(areas) -> float:

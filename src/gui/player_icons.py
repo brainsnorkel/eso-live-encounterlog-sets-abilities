@@ -7,7 +7,9 @@ picture over their character's head in the game, and people know their group
 by it. The app shows it where a reader looks for one player among many: the
 fight table, the Instance tab's players, the positions window's canvas and
 table, and the player window's header. Not in sentences, chips, hover texts
-or copies, nor beside abilities, where a face reads as one more ability.
+or copies, nor beside abilities, where a face reads as one more ability. (The
+one hover with icons in it is there for them: a stack of them pointed at on
+the canvas, positions_stacks.)
 
 Every surface asks one gate, icon_for, and lays itself out by its answer
 alone. A column, a gap or a timer that came from anything else would tell a

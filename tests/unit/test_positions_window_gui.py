@@ -2101,9 +2101,10 @@ class TestTheGuide(unittest.TestCase):
             self.assertIn(words, guide)
 
     def test_shows_isometric_view(self):
-        """Where Show's choices are listed, after Map as in the menu, in two
-        sentences: what is tilted and what stays upright, where north
-        points, what it does to the icons, and that it is saved."""
+        """Where Show's choices are listed, after Map as in the menu, in
+        three sentences: what is tilted and what stays upright, where north
+        points, what it does to the icons, and that it is saved; then how to
+        see a stack of them one by one (#555)."""
         from gui.positions_window import (
             ICON_MENU,
             ISOMETRIC_ITEM,
@@ -2120,13 +2121,15 @@ class TestTheGuide(unittest.TestCase):
                       "the marks, names and icons stand upright on it",
                       "partly see-through",
                       "players who share one box have theirs too",
-                      "it is off to begin with, and the choice is saved"):
+                      "it is off to begin with, and the choice is saved",
+                      "paused in that view, rest the pointer on icons that lie on one another",
+                      "each icon whole over its player's number"):
             self.assertIn(words, show)
         self.assertLess(show.index(f"**{OUTLINE_ITEM}** is"), show.index(f"**{ISOMETRIC_ITEM}** tilts"))
         self.assertLess(show.index(f"**{ISOMETRIC_ITEM}** tilts"), show.index(f"**{ICON_MENU}** makes"))
         # Up to Markers, the menu's next (#532, test_positions_markers_window_gui)
         about = show[show.index(f"**{ISOMETRIC_ITEM}** tilts"):show.index(f"**{MARKERS_MENU}** draws")]
-        self.assertEqual(about.count(". "), 2)
+        self.assertEqual(about.count(". "), 3)
         self.assertEqual(show.count(f"**{ISOMETRIC_ITEM}**"), 1)
 
 
