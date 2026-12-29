@@ -783,12 +783,14 @@ def pen_crit_tooltips(entry, options=None) -> dict:
 
 
 def issues_html(p, dark: bool = False, set_links=None, links=None,
-                base_pt: float = 9.0) -> str:
+                base_pt: float = 9.0, picture: bool = False) -> str:
     """A player's possible build issues as HTML: the heading, then each
     finding's title in bold over the rule behind it, with an ESO-Hub link
     for the set or skill it names when the maps know the page, and for a
     Champion Point star the page the finding carries ('star_url'). '' for a
-    player without findings. Shown in the (i) popup and the build window."""
+    player without findings. Shown in the (i) popup and the build window,
+    and in a *picture* of its page (gui.page_picture) without that link too:
+    nobody can follow one there."""
     findings = (p or {}).get("build_issues") or []
     if not findings:
         return ""
@@ -809,21 +811,21 @@ def issues_html(p, dark: bool = False, set_links=None, links=None,
             if url:
                 extras.append(f'<a href="{e(url, quote=True)}" style="color:{theme["link"]}">'
                               f'{e(name)} on ESO-Hub</a>')
-        rows.append(_finding_row(finding, theme, extras, base_pt))
+        rows.append(_finding_row(finding, theme, extras, base_pt, star_link=not picture))
     return (f"<p style='margin:6px 0 2px 0'><b>{ISSUES_TITLE}</b></p>"
             f"<table cellpadding='2' cellspacing='0'>{''.join(rows)}</table>")
 
 
 def _finding_row(finding: dict, theme: dict, extras: list, base_pt: float,
-                 who: str = "") -> str:
+                 who: str = "", star_link: bool = True) -> str:
     """One finding of a player's or the group's as a table row: the (i),
     the title in bold over the rule behind it, then *who* (HTML: the
-    players it names) and the links in *extras* with the Champion Point
-    star's ESO-Hub page the finding carries ('star_url')."""
+    players it names) and the links in *extras*, with *star_link* the
+    Champion Point star's ESO-Hub page the finding carries ('star_url')."""
     e = html.escape
     extras = list(extras)
     star, star_url = str(finding.get("star") or ""), str(finding.get("star_url") or "")
-    if star and star_url:
+    if star_link and star and star_url:
         extras.append(f'<a href="{e(star_url, quote=True)}" style="color:{theme["link"]}">'
                       f'{e(star)} on ESO-Hub</a>')
     small = f"font-size:{base_pt * 0.85:.2f}pt"

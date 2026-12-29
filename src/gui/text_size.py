@@ -24,6 +24,7 @@ posted font changes before it returns.
 """
 
 import sys
+from contextlib import contextmanager
 
 MIN_PCT = 80
 MAX_PCT = 200
@@ -58,6 +59,19 @@ def scale() -> float:
 def scaled_px(px: int) -> int:
     """*px*, a size chosen at 100%, at the text size in force."""
     return round(px * scale())
+
+
+@contextmanager
+def at_default():
+    """Sizes are those at 100% within this block, whatever the text size in
+    force: for a page drawn to one size, like the picture of a build
+    (gui.page_picture). The application's font is left alone."""
+    global _pct
+    kept, _pct = _pct, DEFAULT_PCT
+    try:
+        yield
+    finally:
+        _pct = kept
 
 
 def step(pct: int, direction: int) -> int:
