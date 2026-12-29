@@ -70,6 +70,16 @@ def _entry():
     return entry
 
 
+def _shown(view) -> dict:
+    """Shows *view*, wide enough for every line in any font, and gives what
+    a page takes of its font. (One that is not shown lays nothing out: every
+    page in it is 0 high.)"""
+    from PySide6.QtGui import QFontMetrics
+    view.resize(4000, 600)
+    view.show()
+    return {"base_pt": view.font().pointSizeF(), "line_px": QFontMetrics(view.font()).height()}
+
+
 def _row_of(page: str, name: str) -> str:
     """The <tr> of the fight table that names *name*."""
     for row in re.findall(r"<tr>.*?</tr>", page, re.DOTALL):
@@ -148,10 +158,10 @@ class FightTableTestCase(unittest.TestCase):
         from gui.icon_cache import IconCache
         self.icons = IconCache()
 
-    def _page(self, dark=False, icons="cache"):
+    def _page(self, dark=False, icons="cache", **more):
         from gui.fight_render import render_html
         return render_html(_entry(), False, dark=dark,
-                           icons=self.icons if icons == "cache" else icons)
+                           icons=self.icons if icons == "cache" else icons, **more)
 
     def test_each_player_row_has_its_class_icon_and_not_the_word(self):
         page = self._page()
@@ -217,9 +227,10 @@ class FightTableTestCase(unittest.TestCase):
         heights = []
         for icons in (self.icons, None):
             view = FightView(icons=self.icons)
-            view.resize(900, 600)
-            view.setHtml(self._page(icons=icons))
+            view.setHtml(self._page(icons=icons, **_shown(view)))
+            _ensure_app().processEvents()
             heights.append(view.document().documentLayout().documentSize().height())
+        self.assertGreater(heights[1], 100)
         self.assertLessEqual(heights[0], heights[1])
         self.assertIn("padding-top:0;padding-bottom:0", _row_of(self._page(), "@dualwield"))
 
@@ -273,10 +284,11 @@ class InstanceTableTestCase(unittest.TestCase):
         heights = []
         for icons in (IconCache(), None):
             view = FightView()
-            view.resize(900, 600)
             view.setHtml(render_instance_html(block, lambda fight: None, shown=block[0],
-                                              icons=icons))
+                                              icons=icons, **_shown(view)))
+            _ensure_app().processEvents()
             heights.append(view.document().documentLayout().documentSize().height())
+        self.assertGreater(heights[1], 100)
         self.assertLessEqual(heights[0], heights[1])
 
 

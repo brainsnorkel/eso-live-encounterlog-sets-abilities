@@ -83,11 +83,11 @@ class TestThePage(unittest.TestCase):
         self.assertLess(text.index("@templar"), text.index("@third"))
         # 10,000 healed in 30 s; 94% of the players' 10,600; 2,000 of their
         # 12,000 overflowed; 9,000 on others; shields 4,500, 4,000 for others
-        self.assertEqual(_cells(page, "@templar")[2:],
+        self.assertEqual(_cells(page, "@templar")[3:],
                          ["333", "10,000", "94%", "17%", "9,000", "4,500", "4,000"])
         self.assertEqual(_cells(page, "@templar")[0], "1")
         # Only on themselves: counted, with nothing to others
-        self.assertEqual(_cells(page, "@third")[2:], ["20", "600", "6%", "40%", "–", "300", "–"])
+        self.assertEqual(_cells(page, "@third")[3:], ["20", "600", "6%", "40%", "–", "300", "–"])
         # Nobody healed or shielded by the logging player: no row for them
         self.assertNotIn("@brainsnorkel", text)
         self.assertNotIn("Other sources", text)
@@ -95,7 +95,7 @@ class TestThePage(unittest.TestCase):
     def test_the_groups_line_is_the_headlines_figures(self):
         from gui.group_healing_render import GROUP_ROW, render_group_healing_html
         page = render_group_healing_html(_page_fight())
-        self.assertEqual(_cells(page, f">{GROUP_ROW}<")[2:],
+        self.assertEqual(_cells(page, f">{GROUP_ROW}<")[3:],
                          ["353", "10,600", "", "18%", "9,000", "4,800", "4,000"])
 
     def test_a_name_links_to_that_players_healing_done_tab(self):
@@ -132,9 +132,9 @@ class TestThePage(unittest.TestCase):
         text = self._text(page)
         self.assertIn("anon-a (Templar)", text)
         self.assertIn("anon (Sorc)", text)
-        # Each one's own row, by its link
-        self.assertEqual(_cells(page, healing_done_href("2"))[1], "H anon-a (Templar)")
-        self.assertEqual(_cells(page, healing_done_href("3"))[1], "D anon (Sorc)")
+        # Each one's own row, by its link: the role, then the name
+        self.assertEqual(_cells(page, healing_done_href("2"))[1:3], ["H", "anon-a (Templar)"])
+        self.assertEqual(_cells(page, healing_done_href("3"))[1:3], ["D", "anon (Sorc)"])
         self.assertEqual(_cells(page, "Mending Light")[-1],
                          "anon-a (Templar) 92% · anon (Sorc) 8%")
         tips = group_healing_tooltips(entry)
@@ -192,7 +192,7 @@ class TestThePage(unittest.TestCase):
         self.assertIn("&lt;1%", page)
         self.assertNotIn("<1%", page)
         self.assertIn("<1%", self._text(page))
-        self.assertEqual(_cells(page, "@brainsnorkel")[4], "<1%")
+        self.assertEqual(_cells(page, "@brainsnorkel")[5], "<1%")
 
     def test_what_has_no_row_is_other_sources_and_the_whole_still_adds_up(self):
         from gui.group_healing_render import (
@@ -202,11 +202,11 @@ class TestThePage(unittest.TestCase):
         )
         page = render_group_healing_html(_page_fight(
             heal(16000, _player(4), _player(1), 400, 100), before=[STRANGER]))
-        self.assertEqual(_cells(page, f">{OTHER_SOURCES}<")[2:],
+        self.assertEqual(_cells(page, f">{OTHER_SOURCES}<")[3:],
                          ["13", "400", "–", "20%", "400", "–", "–"])
-        self.assertEqual(_cells(page, ">Group<")[3], "11,000")
+        self.assertEqual(_cells(page, ">Group<")[4], "11,000")
         # The stranger is no part of the players' figure the shares are of
-        self.assertEqual(_cells(page, "@templar")[4], "94%")
+        self.assertEqual(_cells(page, "@templar")[5], "94%")
         text = self._text(page)
         self.assertIn(OTHER_NOTE, text)
         self.assertIn("@templar 88% · @third 8% · other sources 5%", text)
@@ -219,16 +219,16 @@ class TestThePage(unittest.TestCase):
         entry = _page_fight(*lines, before=before)
         page = render_group_healing_html(entry)
         cells = _cells(page, COMPANION_MARK)
-        self.assertEqual(cells[1], f"@brainsnorkel's Companion {COMPANION_MARK}")
-        self.assertEqual(cells[2:], ["83", "2,500", "–", "0%", "2,500", "–", "–"])
+        self.assertEqual(cells[1:3], ["", f"@brainsnorkel's Companion {COMPANION_MARK}"])
+        self.assertEqual(cells[3:], ["83", "2,500", "–", "0%", "2,500", "–", "–"])
         companion = next(p for p in entry.players if p.get("companion"))
         self.assertNotIn(f"healingdone/{companion['unit_id']}", page)
         # Not in the players' figure: the healer's share is as without it
-        self.assertEqual(_cells(page, "@templar")[4], "94%")
+        self.assertEqual(_cells(page, "@templar")[5], "94%")
         # Accrued to its owner: the owner's row, and none of its own
         page = render_group_healing_html(_page_fight(*lines, before=before, accrue=True))
-        self.assertNotIn(COMPANION_MARK, _cells(page, "@brainsnorkel")[1])
-        self.assertEqual(_cells(page, "@brainsnorkel")[2:4], ["83", "2,500"])
+        self.assertNotIn(COMPANION_MARK, _cells(page, "@brainsnorkel")[2])
+        self.assertEqual(_cells(page, "@brainsnorkel")[3:5], ["83", "2,500"])
         self.assertIn("Companion Balm (companion)", self._text(page))
 
     def test_hide_names_masks_the_rows_the_casters_and_the_hover(self):

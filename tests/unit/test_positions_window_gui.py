@@ -2094,7 +2094,7 @@ class TestTheGuide(unittest.TestCase):
         guide = self._section("docs/user-guide.md", "\n## Positions\n")
         for words in ("share one box", "a short bar of their health",
                       "held at the picture's edge", "not the way it faces",
-                      f"for {FORGET_MS // 1000} seconds", f"a cross for {DEAD_ADD_MS // 1000} seconds",
+                      f"for {FORGET_MS // 1000} seconds", f"a red × for {DEAD_ADD_MS // 1000} seconds",
                       f"above {round(COMPACT_ABOVE * 100)}% it gives health as a share alone",
                       "**Ctrl+C** still copies them", "The time on each row of the [Deaths tab]",
                       f"over the last {RATE_WINDOW_S} whole seconds", "`Dead: Grievous Pulse`"):

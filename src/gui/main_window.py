@@ -46,7 +46,7 @@ from fight_index import (
     player_history,
     player_history_text,
 )
-from gui import class_icons, instance_art, player_icons, summary_render, text_size
+from gui import class_icons, instance_art, player_icons, role_icons, summary_render, text_size
 from gui.activity_render import (
     OPEN_AT_FIRST, activity_paths, activity_tooltips, empty_state_html, status_text as empty_status_text,
 )
@@ -2154,7 +2154,9 @@ class MainWindow(QMainWindow):
         tooltips.update(mastery_tooltips(entry))
         tooltips.update(pen_crit_tooltips(entry, pen_crit_options))
         tooltips.update(misfortunes_tooltips(entry))
-        # The class icons' names (gui.class_icons, issue #509)
+        # The names of the role and class icons (gui.role_icons, issue #556;
+        # gui.class_icons, issue #509)
+        tooltips.update(role_icons.tooltips())
         tooltips.update(class_icons.tooltips())
         # The header's Positions, where it opens (issue #214)
         tooltips.update(fight_positions_tooltips(entry))
@@ -2170,9 +2172,11 @@ class MainWindow(QMainWindow):
                 entry, links=esohub_ability_url, set_links=esohub_set_url,
                 script_links=esohub_script_url))
             self.fight_view.set_anchor_names(
-                {**anchor_names(entry, links=esohub_ability_url), **class_icons.find_names()})
+                {**anchor_names(entry, links=esohub_ability_url), **role_icons.find_names(),
+                 **class_icons.find_names()})
         else:
-            self.fight_view.set_anchor_names(class_icons.find_names())
+            self.fight_view.set_anchor_names(
+                {**role_icons.find_names(), **class_icons.find_names()})
         self.fight_view.set_tooltips(tooltips)
         # A hovered name is underlined in the theme's link color; unhovered
         # it keeps the pane's own text color
@@ -2759,10 +2763,12 @@ class MainWindow(QMainWindow):
         view = self.deaths_view
         names = self._names_for(entry)
         view.set_link_hover_color(link_color(self._dark))
-        view.set_tooltips(fight_deaths_tooltips(entry, names))
+        view.set_tooltips({**fight_deaths_tooltips(entry, names), **role_icons.tooltips()})
+        view.set_anchor_names(role_icons.find_names())
         view.setHtml(render_fight_deaths_html(
             entry, dark=self._dark, icons=view.icons, base_pt=view.font().pointSizeF(),
-            names=names, text_color=view.palette().color(QPalette.Text).name()))
+            names=names, text_color=view.palette().color(QPalette.Text).name(),
+            line_px=QFontMetrics(view.font()).height()))
         self._deaths_entry = entry
         self._deaths_dirty = False
 
@@ -2772,10 +2778,12 @@ class MainWindow(QMainWindow):
         view = self.healing_view
         names = self._names_for(entry)
         view.set_link_hover_color(link_color(self._dark))
-        view.set_tooltips(group_healing_tooltips(entry, names))
+        view.set_tooltips({**group_healing_tooltips(entry, names), **role_icons.tooltips()})
+        view.set_anchor_names(role_icons.find_names())
         view.setHtml(render_group_healing_html(
             entry, dark=self._dark, icons=view.icons, base_pt=view.font().pointSizeF(),
-            names=names, text_color=view.palette().color(QPalette.Text).name()))
+            names=names, text_color=view.palette().color(QPalette.Text).name(),
+            line_px=QFontMetrics(view.font()).height()))
         self._healing_entry = entry
         self._healing_dirty = False
 
@@ -2858,10 +2866,11 @@ class MainWindow(QMainWindow):
         split_files = self._split_files(block)
         tips = instance_tooltips(block, index_of, shown=entry, names=names)
         tips.update(split_tooltips(split_files))
+        tips.update(role_icons.tooltips())
         tips.update(class_icons.tooltips())
         view.set_link_hover_color(link_color(self._dark))
         view.set_tooltips(tips)
-        view.set_anchor_names(class_icons.find_names())
+        view.set_anchor_names({**role_icons.find_names(), **class_icons.find_names()})
         # The instance's art across the top of the page, when its zone has
         # any and the setting is on (issue #249). The page is made first:
         # the asking is for the very next page set, and one left standing
