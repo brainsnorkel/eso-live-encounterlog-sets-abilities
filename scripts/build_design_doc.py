@@ -309,6 +309,11 @@ TOPICS = [
     ("The trial bosses' rooms, from the game's 3D models", [
         "src/map_rooms.py",
         "scripts/extract_boss_rooms.py",
+        "scripts/boss_rooms/rooms.py",
+        "scripts/boss_rooms/client.py",
+        "scripts/boss_rooms/places.py",
+        "scripts/boss_rooms/ground.py",
+        "scripts/boss_rooms/picture.py",
     ]),
     ("Markers that addons place in the world: what Elms Markers, M0R Markers and Breadcrumbs save", [
         "src/addon_markers.py",

@@ -282,6 +282,27 @@ class TestWhereItLies(RoomTestCase):
             self._painted(True, (300, 200, 60))
             self.assertEqual(painted.call_count, 2)
 
+    def test_the_three_layers_in_one(self):
+        """What a point is picks its colour, half way between two kinds half
+        of each, and how solid it is how much of it there is."""
+        from gui.positions_room import _painted
+        floor, other, stone = 0x0A1420, 0x64C832, 0xF0B43C
+        light, wide = 7, 5                              # an odd width: no bytes to fill the lines
+        tables = tuple([0x123456] * light + [colour] + [0x123456] * (255 - light) for colour in (floor, other, stone))
+        kinds = (0, 64, 128, 191, 255)
+        image = _painted(bytes([light] * wide * 2 + list(kinds) * 2 + [255] * wide + [128] * wide), wide, tables)
+        self.assertEqual((image.width(), image.height()), (wide, 2))
+
+        def half(one, two):
+            return sum(((one >> shift & 255) + (two >> shift & 255)) // 2 << shift for shift in (0, 8, 16))
+        wanted = (stone, half(stone, other), other, half(other, floor), floor)
+        for y, solid in ((0, 255), (1, 128)):
+            for x, want in enumerate(wanted):
+                got = image.pixelColor(x, y)
+                self.assertEqual(got.alpha(), solid)
+                for shift, part in ((16, got.red()), (8, got.green()), (0, got.blue())):
+                    self.assertAlmostEqual(part, want >> shift & 255, delta=3, msg=(x, y, shift))
+
     def test_a_picture_that_cannot_be_read_is_an_empty_ground(self):
         (self.folder / "a-flat.webp").write_bytes(b"<html>")
         self._is(self._painted(False, (400, 0, 0)), 280, 240, "void")
