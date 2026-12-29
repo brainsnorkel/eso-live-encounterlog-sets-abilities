@@ -236,14 +236,14 @@ class TestThePicture(unittest.TestCase):
         hall = Hall()
         hall.models = {"floor": slab(-800, 800, -800, 800, 0), "wall": block(-800, 800, -250, -200, 0, 500)}
         spots, half = stood((-100, 100), (100, -500)), 300
-        for margin, stands in ((0, True), (700, False)):
-            wide = ARENA._replace(half=half + margin)
+        for path, stands in ((False, True), (True, False)):
+            wide = ARENA._replace(half=half + (picture.MARGIN if path else 0))
             here = spots[(abs(spots[:, :2]) < wide.half).all(1)]
             found, _without = ground.settle(hall, wide, here)
-            data, _shape = picture.pictures(*hall.surfaces(0, (0, 0, 0), half, 0, 0), found, half, margin)[True]
+            data, _shape = picture.pictures(*hall.surfaces(0, (0, 0, 0), half, 0, 0), found, half, path)[True]
             solid = np.split(cv2.imdecode(np.frombuffer(data, "u1"), cv2.IMREAD_GRAYSCALE), 3)[2]
             x, y, _near = picture.Look.of(True, half).on_paper(np.array([-60.0, 300, -200]), half)
-            self.assertEqual(solid[int(y) // picture.FINER, int(x) // picture.FINER] > 30, stands, margin)
+            self.assertEqual(solid[int(y) // picture.FINER, int(x) // picture.FINER] > 30, stands, path)
 
     def test_a_cliff_fades_before_the_picture_ends(self):
         """Not in a straight line along its foot."""

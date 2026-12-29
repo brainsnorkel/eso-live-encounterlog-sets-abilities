@@ -30,6 +30,9 @@ A path drawn as several squares (rooms.py) needs more than its squares: a wall
 near the border of one would hide the floor of the next, which that square
 knows nothing about. So the floor is found MARGIN further out than is drawn.
 That is how far behind it the tallest wall hides the ground: TOP times 1.73.
+And a group that cuts across the corner of a hall was not near the rest of it,
+which would leave half the hall under its vault. So on a path the floor is kept
+in sight within PASSED of the places, and not 9 m.
 
 A picture is three greys, one under the other (gui/positions_room.py colours
 them): how lit, what it is (0 stone, half ground, full floor) and how solid.
@@ -49,7 +52,9 @@ BRIGHTEST = 1.2             # the light that is white
 Q = 2 ** -0.5
 TALL = 0.866                # what a height keeps of its length in the tilted view
 QUALITY = 60                # of the WebP
-MARGIN = 2600               # cm of floor known about a square of a path
+IN_SIGHT = 900              # cm about a player's place where nothing hides the floor
+MARGIN = 2600               # of a path's squares: cm of floor known about each,
+PASSED = 2500               # and in place of IN_SIGHT
 
 
 class Look(NamedTuple):
@@ -133,9 +138,10 @@ def distance(empty, cell: float) -> np.ndarray:
 class Plan:
     """What the drawing asks about the floor, as grids over the box: *ground*
     is what ground.py found. *shown*: half the side of the square to draw,
-    where the box is larger."""
+    where the box is larger. *sight*: how far from a player's place the floor
+    is kept in sight."""
 
-    def __init__(self, ground, half: float, shown: float | None = None):
+    def __init__(self, ground, half: float, shown: float | None = None, sight: float = IN_SIGHT):
         self.half, self.count = half, len(ground.floor)
         self.shown = shown or half
         self.cell = 2 * half / self.count
@@ -150,14 +156,13 @@ class Plan:
         self.soft = blurred(floor.astype("f4"), 1.6)
         self.floor = floor > 0
         self.reach = distance(~self.floor, self.cell).astype("f4")
-        # The floor to keep in sight: what lies within 9 m of a player's
-        # place, its narrow gaps closed
+        # The floor to keep in sight, its narrow gaps closed
         nobody = np.ones_like(floor)
         nobody[ground.down, ground.across] = 0
         away = distance(nobody, self.cell)
-        fought = cv2.morphologyEx((self.floor & (away < 900)).astype("u1"), cv2.MORPH_CLOSE,
+        fought = cv2.morphologyEx((self.floor & (away < sight)).astype("u1"), cv2.MORPH_CLOSE,
                                   cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17)))
-        beside = (self.reach < 250) & (away < 1200)     # from above a leaning wall hides more than its foot
+        beside = (self.reach < 250) & (away < sight + 300)     # from above a leaning wall hides more than its foot
         self.sight = {True: blurred(fought.astype("f4"), 4),
                       False: blurred((fought.astype(bool) | beside).astype("f4"), 4)}
         self.slope = self._slope()
@@ -403,11 +408,11 @@ class Drawing:
                           (kind * (1 - share) + 255 * share) * solid, solid]).astype("f4")
 
 
-def pictures(triangles, is_ground, ground, half: float, margin: float = 0) -> dict:
+def pictures(triangles, is_ground, ground, half: float, path: bool = False) -> dict:
     """{tilted: (the picture's bytes, [pad, high] as map_rooms has them)} of
-    *triangles* counted from the box's middle. *ground* reaches *margin*
-    further than the *half* that is drawn."""
-    plan = Plan(ground, half + margin, half)
+    *triangles* counted from the box's middle. For a square of a *path*
+    *ground* reaches MARGIN further than the *half* that is drawn."""
+    plan = Plan(ground, half + MARGIN, half, PASSED) if path else Plan(ground, half)
     surfaces = Surfaces(triangles, is_ground, plan)
     made = {}
     for tilted in (False, True):

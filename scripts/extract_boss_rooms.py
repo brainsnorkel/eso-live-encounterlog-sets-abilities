@@ -17,7 +17,7 @@ Design: pictures made here, not models in the app (issue #562). A room is one
 to four hundred thousand triangles, and reading them takes two libraries that
 come with UESP's extractor and are not ours to pass on. So the maintainer's
 machine draws each room once from above and once in the tilt of the isometric
-view, as flat pictures of 20 to 150 KB, and the app only lays them under the
+view, as flat pictures of 20 to 220 KB, and the app only lays them under the
 marks. Reading the player's own game files instead is a study of its own
 (#563).
 
@@ -37,15 +37,17 @@ reasons:
 - picture.py draws what is left, flattened to the plane of the marks and with
   nothing that would hide the fight.
 
-A new room gets a line in boss_rooms/rooms.py: the square it is in and the
-height of its floor. After a patch, run the rooms it changed again and look at
-the pictures. The report says for each room how many of the places lie on its
-floor. Under 95% something is wrong: the height, or a second floor the group
-climbs to.
+A new room gets a line in boss_rooms/rooms.py: the square it is in, which holds
+the whole room and not only where the fight was, and the height of its floor.
+After a patch, run the rooms it changed again and look at the pictures. The
+report says for each room how many of the places lie on its floor. Under 95%
+something is wrong: the height, or a second floor the group climbs to.
 
 Needs what extract_ability_icons.py needs, whose helpers this script uses, and
-numpy and OpenCV at the versions in requirements-maps.txt. A room takes one to
-two minutes and up to 3 GB of memory. The game folder is only read.
+numpy and OpenCV at the versions in requirements-maps.txt. Most rooms take one
+to four minutes and 2 to 5 GB of memory, the widest ten of each. With more at
+a time than the memory holds, all take many times as long. The game folder is
+only read.
 """
 
 import argparse
@@ -122,14 +124,13 @@ def make(key: str, where: tuple) -> tuple:
     with open(PLACES, "rb") as handle:
         pulls = pickle.load(handle)     # written by this script on this machine
     floor, ways = ways_to(room, ROOMS)
-    margin = picture.MARGIN if room.path else 0
-    wide = room._replace(half=room.half + margin)
+    wide = room._replace(half=room.half + (picture.MARGIN if room.path else 0))
     _stood, maps = places.of_room(pulls, room, floor, ways)
     stood, _maps = places.of_room(pulls, wide, floor, ways)
     game = client.Client(*where, {room.world})
     found, without = ground.settle(game, wide, stood)
     triangles, is_ground = game.surfaces(room.world, room.middle, room.half, 6000, 3000, without)
-    drawn = picture.pictures(triangles - room.middle, is_ground, found, room.half, margin)
+    drawn = picture.pictures(triangles - room.middle, is_ground, found, room.half, bool(room.path))
     files = {f"{key}-{'tilted' if tilted else 'flat'}.webp": data for tilted, (data, _shape) in drawn.items()}
     share = found.share()
     says = (f"{key}: {share:.1%} of {len(stood):,} places on the floor"
@@ -191,7 +192,7 @@ def main(argv=None) -> int:
     parser.add_argument("rooms", nargs="*", metavar="ROOM", help="only these rooms, by their key in boss_rooms/rooms.py")
     parser.add_argument("--places", type=Path, metavar="FOLDER", help="read where players stood from the logs in FOLDER")
     parser.add_argument("--look", type=Path, metavar="FOLDER", help="write to FOLDER instead of the app's data")
-    parser.add_argument("--jobs", type=int, default=2, help="rooms at a time (2); each takes up to 3 GB")
+    parser.add_argument("--jobs", type=int, default=2, help="rooms at a time (2); each takes 2 to 10 GB")
     parser.add_argument("--eso-dir", default="", help="ESO install folder (contains depot\\eso.mnf)")
     parser.add_argument("--extractor", default="", help="path to EsoExtractData.exe")
     args = parser.parse_args(argv)

@@ -332,8 +332,8 @@ python scripts\extract_map_outlines.py
 :: The trial bosses' rooms from the game's 3D models, for the ground of a
 :: replayed fight (same needs as the maps; UESP's extractor also brings the two
 :: libraries that read the models). First where players stood, from your split
-:: logs, then the pictures: one to two minutes a room and up to 3 GB of memory,
-:: so an hour or more for all of them. Name rooms to draw only those. A new
+:: logs, then the pictures: one to ten minutes a room and 2 to 10 GB of memory,
+:: so two hours or so for all of them. Name rooms to draw only those. A new
 :: trial's rooms each get a line in scripts\boss_rooms\rooms.py. The report says
 :: how many of the players' places lie on each room's floor; look at the pictures
 python scripts\extract_boss_rooms.py --places D:\esologs\splits
