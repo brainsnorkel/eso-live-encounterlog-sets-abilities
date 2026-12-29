@@ -132,10 +132,13 @@ def address(path: Path) -> str:
 
 
 def red_pixels(widget) -> int:
-    from PySide6.QtGui import QColor
     for _ in range(5):
         _app.processEvents()
-    image = widget.grab().toImage()
+    return red_in(widget.grab().toImage())
+
+
+def red_in(image) -> int:
+    from PySide6.QtGui import QColor
     count = 0
     for y in range(0, image.height(), 2):
         for x in range(0, image.width(), 2):
@@ -770,6 +773,21 @@ class TestAPagesPictures(OutsideTextCase):
                 (f"<table><tr><td style=\"background-image:url('{address(picture)}')\" "
                  "width=80 height=80>cell</td></tr></table>")):
             self.assertEqual(red_pixels(self._view(html)), 0, html)
+
+    def test_nor_by_the_picture_of_a_page(self):
+        """Copy as picture (gui.page_picture) lays the page out anew, in a
+        document whose pictures the view is asked for."""
+        from gui.name_mask import NO_MASK
+        from gui.page_picture import build_picture
+        from tests.unit.test_build_window_gui import _entry as build_entry
+        picture = red_picture(self.root)
+        view = self._view("<p>a page</p>")
+        for src in (address(picture), picture.as_posix(), str(picture)):
+            with mock.patch("gui.page_picture.render_build_html",
+                            return_value=f"<p>before <img src='{src}'> after</p>"):
+                drawn = build_picture(view, build_entry(), "1", False, NO_MASK)
+            self.assertGreater(drawn.width(), 0)
+            self.assertEqual(red_in(drawn), 0, src)
 
     def test_the_apps_own_pictures_are_still_served(self):
         from PySide6.QtCore import QUrl
