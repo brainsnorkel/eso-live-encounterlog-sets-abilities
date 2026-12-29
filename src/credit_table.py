@@ -65,7 +65,6 @@ where the log does not say which passive it was.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from functools import lru_cache
 from typing import NamedTuple
 
@@ -302,9 +301,3 @@ def running_ms(ability_id: str) -> int:
 def set_names() -> frozenset[str]:
     """The sets with a row of their own in SOURCES."""
     return frozenset(source.name for source in SOURCES.values() if source.kind == SET)
-
-
-def ids_of(names: Iterable[str]) -> frozenset[str]:
-    """Every id of the effects *names*."""
-    wanted = set(names)
-    return frozenset(i for effect in EFFECTS if effect.name in wanted for i in effect.ids)

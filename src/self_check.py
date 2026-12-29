@@ -66,6 +66,7 @@ import sys
 import ability_icons
 import build_issues
 import change_history
+import credit_table
 import damage_kinds
 import data_staleness
 import eso_sets
@@ -77,7 +78,7 @@ import set_text
 from gui import picture_readers
 
 # The modules whose loaders TABLES calls; forget_loaded() empties their caches
-MODULES = (ability_icons, build_issues, change_history, damage_kinds, data_staleness,
+MODULES = (ability_icons, build_issues, change_history, credit_table, damage_kinds, data_staleness,
            eso_sets, map_outlines, map_world, pen_crit, player_build, set_text)
 
 
@@ -171,6 +172,7 @@ TABLES = (
     ("data/items/weapon_types.json", lambda: _counted(player_build._bundled_weapon_types(),
                                                       "weapons and shields")),
     ("data/buffs/food_drink.json", lambda: _counted(player_build.food_table(), "food and drink buffs")),
+    ("data/buffs/running_times.json", lambda: _counted(credit_table._bundled_times(), "running times")),
     ("data/client/map_world.json", _map_world),
     ("data/maps/outlines.json", _map_outlines),
     ("data/maps/shades", _map_shades),

@@ -11,6 +11,7 @@ from pathlib import Path
 
 import credit_table
 import pen_crit
+import self_check
 from credit_table import (
     BY_HAND,
     CRIT,
@@ -190,6 +191,14 @@ class TestMeasuringTheTimes(unittest.TestCase):
 
 
 class TestRunningTimes(unittest.TestCase):
+
+    def test_the_bundle_is_checked_for_them_and_about_dates_them(self):
+        """Without the table every replaced copy would end at once, and
+        nothing else would say so."""
+        self.assertIn("data/buffs/running_times.json", [path for path, _probe in self_check.TABLES])
+        self.assertIn(credit_table, self_check.MODULES)
+        self.assertIn("data/buffs/running_times.json",
+                      [file for _name, file in _script("stamp_data_version").TABLES])
 
     def test_what_can_be_replaced_has_a_time(self):
         """Rule 4: a replaced copy keeps its credit for as long as it would
