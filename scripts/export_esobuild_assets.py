@@ -129,7 +129,7 @@ MUNDUS_PAGE_RE = re.compile(r"^https://eso-hub\.com(/en/mundus-stones/([^/]+))/?
 REQUEST_PAUSE_S = 5
 MAX_SOURCE_AGE = timedelta(hours=24)
 
-LICENSING = ("Icons (c) ZeniMax Online Studios, extracted from the user's client for display only. "
+LICENSING = ("Icons (c) ZeniMax Media Inc., extracted from the user's client for display only. "
              "Ability and set text from UESP (CC-BY-SA 2.5). Set ids from LibSets by Baertram.")
 
 # The site's contract, checked by --check-fixtures: its 21 class skill lines
