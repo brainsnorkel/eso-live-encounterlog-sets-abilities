@@ -273,6 +273,21 @@ class TestSections(unittest.TestCase):
         rows = _table(self._render(night), "Boss")
         self.assertEqual(rows[1], ["Lokkestiiz", "1", "wipe 62%", "–", "–", "3"])
 
+    def test_a_boss_pulled_in_other_instances_of_the_evening(self):
+        from evening_pulls import evenings, tallies
+        from gui.instance_render import render_instance_html
+        earlier = _fight("Lokkestiiz", "2026-11-04 19:30:00", 90.0,
+                         _pull("wipe", 9.3, "Lokkestiiz", 100.0, 190.0), players=_roster())
+        block = _night()
+        for fight in [earlier, *block]:
+            fight.trial_run = "1797936463843" if fight is earlier else "1797936685828"
+        found = [tally for evening in evenings([earlier, *block]) for tally in tallies(evening)]
+        _, index_of = _listed(block)
+        text = _text(render_instance_html(block, index_of, tallies=found))
+        self.assertIn("In all: 3 pulls in 2 instances, 1 kill, best of the others 9.3%", text)
+        self.assertEqual(text.count("In all:"), 1)  # the other bosses met here alone
+        self.assertNotIn("In all:", _text(render_instance_html(block, index_of)))
+
     def test_the_kill_figures_are_the_copys(self):
         """A kill's time and dps on the page are what Copy this instance
         writes, a pull the log cut in two summed as the recap sums it, and a

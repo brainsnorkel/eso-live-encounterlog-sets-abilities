@@ -63,6 +63,20 @@ redoes its block's run rows (_refresh_runs) from the block's own rows,
 so a run row moves down as the run grows and a refresh never walks the
 whole list.
 
+A boss's pulls over an evening of new instances (evening_pulls): a run ends
+with its block, so on a night of resets, an instance a death, the pulls of
+Lokkestiiz were added up nowhere. A boss pulled in two instances or more of
+an evening has a second kind of run row, 'Lokkestiiz: 7 pulls in 7
+instances, 2 kills, best of the others 9.3%', under its latest pull: where
+the reader of a live list looks, and where a run row would be. It moves on
+to the next instance as the boss is pulled there (_refresh_evenings), out of
+a block above, and the fights in view keep their place as it does. Under a
+pull that has a run row of its own it comes second. Its hover adds what
+ended all those pulls, as a run row's does. A click opens the instance it
+stands in, at that boss. It has no best earlier kill: the run row and the
+fight's own page give that, and a night's first kill would be an earlier one
+to the one row and not to the other.
+
 The cycles of an Infinite Archive run (issue #454; archive_run has what the
 log gives and how a fight's arc, cycle and stage are counted): a run is one
 block of short fights, 69 at the median and 216 at most in the maintainer's
@@ -216,7 +230,8 @@ from PySide6.QtWidgets import (
 )
 
 from archive_run import NO_PLACE_TEXT, cycle_of, cycle_text, place_of
-from fight_blocks import header_text, starts_block
+from evening_pulls import evenings, tallies, tally_text
+from fight_blocks import block_key, header_text, starts_block
 from fight_index import fmt_dps, run_best_kill
 from gui import banner_thumb, instance_art
 from gui.fight_columns import (
@@ -245,8 +260,10 @@ from trial_result import result_text
 # row), the row's kind, the block's number, on a run row the run
 # (pull_outcome.runs), on a header row its block's zone id, '' for none, on
 # a fight row what it says in each column (fight_columns.Cells), its date
-# and the cycle it is listed in (cycle_key), and on a result row the path of
-# the run's saved score banner, '' for none
+# and the cycle it is listed in (cycle_key), on a result row the path of
+# the run's saved score banner, '' for none, and on a run row that counts a
+# boss's pulls over the evening those pulls (evening_pulls.tallies), its run
+# being the one of its own block
 ENTRY_ROLE = Qt.UserRole
 KIND_ROLE = Qt.UserRole + 1
 BLOCK_ROLE = Qt.UserRole + 2
@@ -256,6 +273,7 @@ CELLS_ROLE = Qt.UserRole + 5
 DATE_ROLE = Qt.UserRole + 6
 BANNER_ROLE = Qt.UserRole + 7
 CYCLE_ROLE = Qt.UserRole + 8
+TALLY_ROLE = Qt.UserRole + 9
 
 HEADER, FIGHT, RESULT, RUN, CYCLE = "header", "fight", "result", "run", "cycle"
 
@@ -340,11 +358,18 @@ def run_tooltip(run, hide_names: bool = False, line: str = "") -> str:
     return "\n".join([line or run_summary(run)] + run_details(run, names, longest_dead=True))
 
 
-def run_description(run) -> str:
-    """What a screen reader hears for a run row: the summary, the first
-    deaths and the killers, naming no player."""
+def run_description(run, line: str = "") -> str:
+    """What a screen reader hears for a run row: its *line*, or without one
+    the summary, the first deaths and the killers, naming no player."""
     entries = [fight for pull in run for fight in pull]
-    return ". ".join([run_summary(run)] + run_details(run, NameMask.for_entries(entries, True)))
+    return ". ".join([line or run_summary(run)]
+                     + run_details(run, NameMask.for_entries(entries, True)))
+
+
+def tally_of(item) -> list:
+    """The pulls a run row's *item* sums up: the evening's on a row that
+    counts those, else its block's run."""
+    return item.data(TALLY_ROLE) or item.data(RUN_ROLE)
 
 
 def result_row_text(entry) -> str:
@@ -738,6 +763,7 @@ class FightList(QListWidget):
         # redone without a pass over the whole list
         self._block_items: dict[int, list] = {}
         self._block_runs: dict[int, list] = {}
+        self._evening_rows: dict[tuple, list] = {}  # by the blocks' block_key
         self._block_cycles: dict[int, list] = {}
         self._block_headers: dict[int, QListWidgetItem] = {}
         self._block_dates: dict[int, dict] = {}
@@ -778,6 +804,7 @@ class FightList(QListWidget):
         self._block = -1
         self._block_items = {}
         self._block_runs = {}
+        self._evening_rows = {}
         self._block_cycles = {}
         self._block_headers = {}
         self._block_dates = {}
@@ -818,6 +845,7 @@ class FightList(QListWidget):
             self._batch = False
         for block in self._block_items:
             self._refresh_runs(block)
+        self._refresh_evenings()
 
     def add_fight(self, entry) -> int:
         """Add *entry* under the last fight, with a header when it opens a
@@ -840,8 +868,11 @@ class FightList(QListWidget):
         self._block_items.setdefault(self._block, []).append(item)
         self._track_date(entry, self._block, item)
         if not self._batch:
-            # A run row above it can move down under it
+            # A run row above it can move down under it, and an evening's
+            # out of an earlier block
             self._refresh_runs(self._block)
+            if getattr(entry, "pull", None):
+                self._refresh_evenings(block_key(entry))
         return self.row(item)
 
     def update_fight(self, entry):
@@ -878,6 +909,7 @@ class FightList(QListWidget):
                 self._add_row(RESULT, result_row_text(entry), at=below, block=block,
                               banner=banner_of(entry))
         self._refresh_runs(block)
+        self._refresh_evenings(block_key(entry))
         if at_foot and self.viewport().underMouse():
             self._foot_due = self.verticalScrollBar().value()
         elif at_foot:
@@ -939,6 +971,46 @@ class FightList(QListWidget):
             made.append(item)
         if made:
             self._block_runs[block] = made
+
+    def _refresh_evenings(self, trial=None):
+        """The rows that count a boss's pulls over an evening's instances
+        anew (evening_pulls), each under the boss's latest pull and its
+        block's own run row: those of the blocks of *trial* (their
+        block_key), or with None every one."""
+        gone = [item for key in ([trial] if trial else list(self._evening_rows))
+                for item in self._evening_rows.pop(key, [])]
+        # A row can leave a block above the fights in view, which stay put.
+        # Asked of a list on screen alone: asking lays the rows out, too
+        # early for one still being filled
+        top = self.itemAt(0, 0) if gone and self.isVisible() else None
+        while top is not None and top in gone:
+            top = self.item(self.row(top) + 1)
+        was = self.visualItemRect(top).top() if top is not None else 0
+        for item in gone:
+            self.takeItem(self.row(item))
+        items = {id(item.data(ENTRY_ROLE)): item for block in self._block_items.values()
+                 if trial in (None, block_key(block[0].data(ENTRY_ROLE))) for item in block}
+        for evening in evenings([item.data(ENTRY_ROLE) for item in items.values()]):
+            for tally in tallies(evening):
+                last = tally[-1][-1]
+                block = items[id(last)].data(BLOCK_ROLE)
+                run = next(run for run in runs([item.data(ENTRY_ROLE)
+                                                for item in self._block_items[block]])
+                           if any(fight is last for pull in run for fight in pull))
+                at = self.row(items[id(last)]) + 1
+                if self.item(at) is not None and self.item(at).data(KIND_ROLE) == RUN:
+                    at += 1
+                line = tally_text(tally)
+                item = self._add_row(RUN, line, at=at, block=block)
+                item.setData(RUN_ROLE, run)
+                item.setData(TALLY_ROLE, tally)
+                item.setData(Qt.AccessibleDescriptionRole,
+                             f"{run_description(tally, line)}. {INSTANCE_DESCRIPTION}")
+                self._evening_rows.setdefault(block_key(last), []).append(item)
+        moved = self.visualItemRect(top).top() - was if top is not None else 0
+        if moved:
+            bar = self.verticalScrollBar()
+            bar.setValue(bar.value() + moved)
 
     def _refresh_cycles(self, block):
         """The block's cycle rows anew, each above the first fight of its
@@ -1413,7 +1485,7 @@ class FightList(QListWidget):
             # who spent longest dead (pull_outcome), and what a click opens
             band = self.visualItemRect(item)
             text = plain_tip(
-                f"{run_tooltip(item.data(RUN_ROLE), self.hide_names, item.text())}\n"
+                f"{run_tooltip(tally_of(item), self.hide_names, item.text())}\n"
                 f"{INSTANCE_CUE}")
         elif self._on_banner(item, pos):
             band = self.banner_rect(item)
