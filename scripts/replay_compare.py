@@ -59,8 +59,18 @@ The logs
     that is still growing, both sides read the bytes it had when the run
     began.
 
-Exit status: 0 when nothing differs, 1 when something does or a replay
-failed, 2 when the comparison could not be made.
+The speed (--speed, issue #522)
+    Once the comparison is done, the seven logs of tests/replay/speed.tsv
+    are timed, one replay at a time: by "before", by "after", and by the
+    one version that speed is held against (replay_speed.GUARD_SINCE). A
+    change is seldom slow enough to be told from noise by itself: replays
+    took 25% longer on 28 December 2026 than on 28 October, in steps of 8%
+    and less. The second figure is the one that adds such steps up.
+
+Exit status: 0 when nothing differs, 1 when something does, a replay of
+the comparison failed or --speed flagged a loss on either line, 2 when the
+comparison could not be made. A speed that was asked for and not measured
+does not change it: the line in the report says so.
 """
 import argparse
 import array
@@ -79,6 +89,7 @@ import os
 import pathlib
 import re
 import shutil
+import statistics
 import subprocess
 import sys
 import tarfile
@@ -871,12 +882,80 @@ def refuse_cache_by(parts: list[LogPart], cache: pathlib.Path) -> None:
                             "written in a log's folder: name another folder with --cache")
 
 
+def speed_logs(folder: pathlib.Path) -> list[LogPart]:
+    """The logs --speed times, each looked for and checked as the quick
+    set's are."""
+    import replay_speed
+    parts = read_manifest(replay_speed.GUARD_LOGS, folder)
+    for part in parts:
+        if zipfile.is_zipfile(part.path):
+            raise CannotCompare(f"{part.path.name} is zipped: unpack it to time it")
+    return parts
+
+
+@dataclasses.dataclass
+class Speed:
+    """What --speed found: the lines for the pull request, a line for each
+    log, whether one of the first is a loss, whether those of the logs are
+    rough, and the replays timed with their seconds."""
+    lines: list[str]
+    by_log: list[str] = dataclasses.field(default_factory=list)
+    loss: bool = False
+    rough: bool = False
+    timed: int = 0
+    seconds: float = 0.0
+
+
+def _changed(side: Side) -> bool:
+    """Whether the side's tree is another than when its key was taken, or
+    is not there to be read."""
+    try:
+        return tree_key(side.tree) != side.key
+    except (CannotCompare, OSError):
+        return True
+
+
+def time_sides(sides: list[Side], held: Side, logs: list[pathlib.Path], say=lambda text: None) -> Speed:
+    """Time *logs* on the two sides and on the version *held* against. What
+    goes wrong here, and a timing stopped with Ctrl+C, is said in the line
+    for the pull request and never raised: the comparison before it can
+    have taken a quarter of an hour, and it stands."""
+    import replay_speed
+    before, after = sides
+    # A branch cut from the version held against has it as its "before"
+    timed = [before, after] if held.tree == before.tree else [held, before, after]
+    started = time.monotonic()
+    try:
+        seconds = replay_speed.in_turn([side.tree / "src" for side in timed], logs, replay_speed.GUARD_PAIRS, say)
+        changed = any(_changed(side) for side in timed)
+    except KeyboardInterrupt:
+        return Speed(["speed not measured: the timing was stopped"])
+    except Exception as problem:  # noqa: BLE001 - whatever it is, the comparison stands
+        print(f"replay_compare: {problem}", file=sys.stderr)
+        return Speed(["speed not measured: a timed replay failed"])
+    if changed:
+        return Speed(["speed not measured: a tree changed while it was timed"])
+    held_seconds, before_seconds, after_seconds = seconds[0], seconds[-2], seconds[-1]
+    against = {"before": before_seconds, f"{held.label}, the version held against": held_seconds}
+    found = {name: replay_speed.ratios(after_seconds, other) for name, other in against.items()}
+    by_log = []
+    for index, log in enumerate(logs):
+        each = [statistics.median(ones[index] / others[index] for ones, others in zip(after_seconds, other, strict=True))
+                for other in against.values()]
+        by_log.append("  ".join(f"x{ratio:.3f}" for ratio in each) + f"  {log.name}")
+    return Speed([replay_speed.finding_line(name, pairs) for name, pairs in found.items()], by_log,
+                 loss=any(replay_speed.finding(pairs) == "loss" for pairs in found.values()),
+                 rough=any(replay_speed.apart(pairs) for pairs in found.values()),
+                 timed=len(timed) * len(logs) * replay_speed.GUARD_PAIRS, seconds=time.monotonic() - started)
+
+
 def report(results: list[LogResult], sides: list[Side], counts: Counts, seconds: float,
-           shown: int | None = SHOWN_FIGHTS, what: str = "") -> str:
+           shown: int | None = SHOWN_FIGHTS, what: str = "", speed: Speed | None = None) -> str:
     """The run as text: each log that differs with its fights and fields,
     the places the values differ in, then the lines for a pull request.
     Values are given for the first *shown* differing fights of each log
-    (None: for all). *what* names the logs compared."""
+    (None: for all). *what* names the logs compared, *speed* what --speed
+    found."""
     fights = sum(result.fights for result in results)
     differing = [result for result in results if result.differs]
     fight_count = sum(len(result.differing) for result in differing)
@@ -907,7 +986,11 @@ def report(results: list[LogResult], sides: list[Side], counts: Counts, seconds:
         out.extend(f"  {count:>7}  {place}" for place, count in places.most_common(SHOWN_PLACES))
         if len(places) > SHOWN_PLACES:
             out.append(f"  ... and {len(places) - SHOWN_PLACES} more places")
-    if differing:
+    if speed is not None and speed.by_log:
+        out.append("The time of after, as so many times that of before and of the version held against, by log"
+                   + (" (rough: the timings were not steady):" if speed.rough else ":"))
+        out.extend(f"  {line}" for line in speed.by_log)
+    if out:
         out.append("")
     out.append("For the pull request (no name of a player is in these lines):")
     out.append(f"  replay_compare: before {sides[0].label} ({sides[0].key[:12]}), "
@@ -924,7 +1007,10 @@ def report(results: list[LogResult], sides: list[Side], counts: Counts, seconds:
     other = [result for result in differing if not result.differing and not result.failed]
     if other:
         out.append(f"  {len(other)} logs differ in their events or counts only")
-    out.append(f"  {counts.replayed} replays run, {counts.from_cache} from the cache, {seconds:.0f} s")
+    if speed is not None:
+        out.extend(f"  {line}" for line in speed.lines)
+    out.append(f"  {counts.replayed} replays run, {counts.from_cache} from the cache, {seconds:.0f} s"
+               + (f"; then {speed.timed} timed in {speed.seconds:.0f} s" if speed is not None and speed.timed else ""))
     return "\n".join(out)
 
 
@@ -947,6 +1033,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-values", action="store_true", help="name the fields that differ without their values")
     parser.add_argument("--all-values", action="store_true", help="give the values for every fight that differs, "
                         f"not for the first {SHOWN_FIGHTS} of each log")
+    parser.add_argument("--speed", action="store_true", help="time seven logs as well, before and after the change and "
+                        "on the version speed is held against, and flag a loss (about 3 minutes, on a quiet machine)")
     parser.add_argument("--quiet", action="store_true", help="no progress lines")
     args = parser.parse_args(argv)
     started = time.monotonic()
@@ -970,11 +1058,12 @@ def main(argv: list[str] | None = None) -> int:
                 raise CannotCompare(f"{MANIFEST.relative_to(ROOT).as_posix()} is not there: no set has been picked")
             if not parts:
                 raise CannotCompare(f"no logs in {folder}")
+        to_time = speed_logs(logs_folder(args.logs)) if args.speed else []
 
         if args.no_cache:
             kept = pathlib.Path(tempfile.mkdtemp(prefix="replay-compare-"))
         cache = kept or args.cache or default_cache()
-        refuse_cache_by(parts, cache)
+        refuse_cache_by(parts + to_time, cache)
         if args.before:
             before = Side(str(args.before), args.before.resolve())
         else:
@@ -984,6 +1073,10 @@ def main(argv: list[str] | None = None) -> int:
         sides = [before, after]
         before.key = tree_key(before.tree)
         after.key = before.key if after.tree == before.tree else tree_key(after.tree)
+        if args.speed:
+            import replay_speed
+            held = Side(replay_speed.GUARD_SINCE, export_tree(replay_speed.GUARD_SINCE, cache))
+            held.key = tree_key(held.tree)
         megabytes = sum(part.read for part in parts) / 2 ** 20
         what = f"{'--set ' + args.set if not args.logs_named else 'named'} ({megabytes:.0f} MB)"
         say(f"before: {before.label}, after: {after.label}; {len(parts)} logs, {megabytes:.0f} MB each side")
@@ -995,9 +1088,11 @@ def main(argv: list[str] | None = None) -> int:
             removed = prune(cache)
             if removed:
                 say(f"{removed} replays and trees that no run had used for {KEPT_DAYS} days removed from the cache")
+        seconds = time.monotonic() - started
+        speed = time_sides(sides, held, [part.path for part in to_time], say) if args.speed else None
         shown = 0 if args.no_values else None if args.all_values else SHOWN_FIGHTS
-        print(report(results, sides, counts, time.monotonic() - started, shown=shown, what=what))
-        return 1 if any(result.differs for result in results) else 0
+        print(report(results, sides, counts, seconds, shown=shown, what=what, speed=speed))
+        return 1 if any(result.differs for result in results) or (speed is not None and speed.loss) else 0
     except CannotCompare as problem:
         print(f"replay_compare: {problem}", file=sys.stderr)
         return 2
