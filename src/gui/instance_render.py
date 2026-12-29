@@ -112,7 +112,7 @@ from collections import Counter
 import session_recap
 from fight_blocks import header_text
 from fight_index import fmt_dps, run_best_kill, short_version
-from gui import player_icons
+from gui import player_icons, role_icons
 from gui.class_icons import icon_html as class_icon_html
 from gui.fight_render import (
     ISSUES_TITLE,
@@ -649,8 +649,8 @@ def _players_html(players, index_of, shown, theme: dict, names, base_pt: float, 
                   line_px: int = 0, dark: bool = False, icons=None) -> str:
     """The players' table (see the module), a player's build issues on a
     line of their own under their row; '' with none. icons: the view's
-    IconCache, for the Class column's icons (gui.class_icons); None keeps
-    the class words."""
+    IconCache, for the Role and Class columns' icons (gui.role_icons,
+    gui.class_icons); None keeps the letters and the class words."""
     if not players:
         return ""
     muted, text = theme["muted"], theme["text"]
@@ -677,15 +677,18 @@ def _players_html(players, index_of, shown, theme: dict, names, base_pt: float, 
             href = e(player_href(place[0], place[1]), quote=True)
             name = f'<a href="{href}" style="text-decoration:none;color:{text}">{name}</a>'
         role = player["role"]
-        role_html = f"<span style='color:{roles.get(role, muted)}'>{e(role)}</span>" if role else ""
+        color = roles.get(role, muted)
         dead = (e(clock(player["dead_ms"] / 1000)) if player["dead_ms"] > 0
                 else f"<span style='color:{muted}'>{DASH}</span>")
-        # The class's icon (gui.class_icons), a little over the line, in
-        # a cell without the padding above and below it gives back
+        # The role's icon (gui.role_icons) and the class's (gui.class_icons),
+        # a little over the line, each in a cell without the padding above
+        # and below it gives back
+        role_icon = role_icons.icon_html(role, icons, side, color)
+        letter = f"<span style='color:{color}'>{e(role)}</span>" if role else ""
         class_icon = class_icon_html(player["class"], icons, side, dark)
         cells = (
             ("", nowrap, name),
-            ("", nowrap, role_html),
+            ("", nowrap + (flush if role_icon else ""), role_icon or letter),
             ("", nowrap + (flush if class_icon else ""), class_icon or e(player["class"])),
             (figure, FIGURE, str(player["pulls"])),
             (figure, FIGURE, str(player["deaths"])),
@@ -718,7 +721,8 @@ def render_instance_html(block, index_of, shown=None, dark: bool = False, icons=
     from, which the links carry; None leaves that fight unlinked. shown:
     the fight on screen, whose players' names open it. icons: taken as
     every page renderer takes it: the page names abilities in words, and
-    draws only the class icons of its players' table (gui.class_icons).
+    draws only the role and class icons of its players' table
+    (gui.role_icons, gui.class_icons).
     base_pt: the page's font size. names: the Hide names mask
     (gui.name_mask). text_color: the page's own text colour, which a name
     and a hidden name are drawn in. opens_list: the block opens the live

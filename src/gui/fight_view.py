@@ -24,7 +24,14 @@ are images the page asks for by URL, served by loadResource like the icons,
 and so are the pixelated stand-ins the Hide names switch puts in place of
 other players' names (``mask:`` URLs, see gui.name_mask) and the bars
 against the cap (``capbar:`` URLs, see gui.cap_bar), which the window gives
-the view before the page (set_cap_bars).
+the view before the page (set_cap_bars). The role icons are such images too
+(``role:`` URLs, see gui.role_icons).
+
+An image is no text, and other programs cannot load its address. So a
+selection taken off the page (the context menu's Copy, Ctrl+Insert, a drag)
+has the letter of each role icon and the word of each class icon in its place
+(createMimeDataFromSelection): what the icon took the place of on the page
+(issues #556 and #509).
 
 Design: a screen reader reads a QTextBrowser's text, where every image is
 U+FFFC; Qt keeps an image's alt attribute but never reads it out. So the
@@ -52,7 +59,7 @@ import weakref
 from contextlib import contextmanager
 from typing import Callable, Dict, List, Optional
 
-from PySide6.QtCore import QEvent, QRect, Qt, QTimer, QUrl, QUrlQuery, Signal
+from PySide6.QtCore import QEvent, QMimeData, QRect, Qt, QTimer, QUrl, QUrlQuery, Signal
 from PySide6.QtGui import (
     QColor, QCursor, QDesktopServices, QPainter, QPalette, QTextCharFormat, QTextCursor,
     QTextDocument, QTextFormat,
@@ -60,7 +67,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QTextBrowser, QTextEdit, QToolTip
 from shiboken6 import isValid
 
-from gui import instance_art, player_icons
+from gui import class_icons, instance_art, player_icons, role_icons
 from gui.activity_render import activity_action_from_href, review_index_from_href
 from gui.cap_bar import BAR_SCHEME, CapBar, bar_image
 from gui.death_render import (
@@ -93,6 +100,8 @@ _RINGED = re.compile(rf'{ICON_SCHEME}:[^"?]+\?{_RING_QUERY}=[0-9A-Fa-f]{{6}}')
 PULSE_INTERVAL_MS = 150  # a glow cycle is PULSE_STEPS of these: about a breath
 HOLD_MS = 500  # how long a place put back is held while Qt lays the page out (see __init__)
 _ALT_PROPERTY = getattr(QTextFormat.Property, "ImageAltText", 0x5002)  # an <img>'s alt
+# The links whose picture took the place of what follows in the address: 'T', 'DK'
+_WORD_HREFS = (role_icons.ROLE_HREF, class_icons.CLASS_HREF)
 _reduce_motion = False  # Settings → Display → Reduce motion
 # Every view, for set_reduce_motion: some may be a closed window's, deleted by
 # Qt and not yet collected by Python
@@ -133,7 +142,8 @@ def _ring_color(url: QUrl) -> Optional[str]:
 
 def _glyph(url: QUrl, dpr: float):
     """The link glyph a glyph:<kind>?color=rrggbb&px=<n> URL asks for (see
-    gui.glyphs), drawn at device pixel ratio *dpr*; None for a bad URL."""
+    gui.glyphs), or the role icon a role:<letter> one does (gui.role_icons),
+    drawn at device pixel ratio *dpr*; None for a bad URL."""
     color = _query_color(url, "color")
     try:
         px = int(QUrlQuery(url).queryItemValue("px") or 0)
@@ -141,7 +151,26 @@ def _glyph(url: QUrl, dpr: float):
         return None
     if color is None or px <= 0:
         return None
+    if url.scheme() == role_icons.SCHEME:
+        return role_icons.image(url.path(), color, px, dpr, _query_color(url, "on"))
     return glyph_image(url.path(), color, px, dpr)
+
+
+def _found(selection: QTextEdit.ExtraSelection) -> QTextEdit.ExtraSelection:
+    """A search's highlight, a role icon's drawn anew in its two colours.
+    Qt lays a highlight over a picture, half see-through, and under the
+    search's amber an icon in its role's colour came to 1.8:1 to 2.1:1 (dark
+    1.2:1 to 1.5:1)."""
+    look = selection.cursor.charFormat()
+    url = QUrl(look.toImageFormat().name()) if look.isImageFormat() else QUrl()
+    if url.scheme() == role_icons.SCHEME:
+        ink, ground = selection.format.foreground().color(), selection.format.background().color()
+        drawn = QTextCharFormat()   # with no background, which Qt would lay over it
+        drawn.setForeground(ink)
+        drawn.setProperty(QTextFormat.Property.ImageName, role_icons.address(
+            url.path(), ink.name(), int(QUrlQuery(url).queryItemValue("px")), ground.name()))
+        selection.format = drawn
+    return selection
 
 
 class FightView(QTextBrowser):
@@ -319,8 +348,30 @@ class FightView(QTextBrowser):
     def set_search_selections(self, selections) -> None:
         """The in-fight search's highlights. They are applied together with
         the hover cue: use this rather than setExtraSelections."""
-        self._search_selections = list(selections or [])
+        self._search_selections = [_found(selection) for selection in selections or []]
         self._apply_selections()
+
+    def createMimeDataFromSelection(self) -> QMimeData:
+        """The selection as another program gets it, each role or class
+        icon as the letter or word it took the place of (see the module)."""
+        page = QTextDocument()
+        QTextCursor(page).insertFragment(self.textCursor().selection())
+        picture, changed = page.find("\ufffc"), False
+        while not picture.isNull():
+            href = picture.charFormat().anchorHref()
+            word = next((href[len(h):] for h in _WORD_HREFS if href.startswith(h)), "")
+            if word:
+                picture.insertText(word, QTextCharFormat())
+                changed = True
+            picture = page.find("\ufffc", picture)
+        if not changed:
+            return super().createMimeDataFromSelection()
+        everything = QTextCursor(page)
+        everything.select(QTextCursor.Document)
+        data = QMimeData()
+        data.setText(everything.selection().toPlainText())
+        data.setHtml(everything.selection().toHtml())
+        return data
 
     def setHtml(self, text: str) -> None:
         self._hide_key_tip()  # its link is going with the page
@@ -910,7 +961,8 @@ class FightView(QTextBrowser):
             image = self.icons.image(name.path(), ring=_ring_color(name))
             if image is not None:
                 return image
-        if resource_type == QTextDocument.ImageResource and name.scheme() == GLYPH_SCHEME:
+        if (resource_type == QTextDocument.ImageResource
+                and name.scheme() in (GLYPH_SCHEME, role_icons.SCHEME)):
             image = _glyph(name, self.devicePixelRatioF())
             if image is not None:
                 return image

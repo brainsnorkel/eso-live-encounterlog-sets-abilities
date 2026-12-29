@@ -46,7 +46,7 @@ from fight_index import (
     player_history,
     player_history_text,
 )
-from gui import class_icons, instance_art, player_icons, summary_render, text_size
+from gui import class_icons, instance_art, player_icons, role_icons, summary_render, text_size
 from gui.activity_render import (
     OPEN_AT_FIRST, activity_paths, activity_tooltips, empty_state_html, status_text as empty_status_text,
 )
@@ -78,7 +78,7 @@ from gui.fight_view import FightView, set_reduce_motion
 from gui.group_healing_render import group_healing_tooltips, render_group_healing_html
 from gui.instance_render import instance_tooltips, render_instance_html, run_anchor
 from gui.keys import key_text, sequence
-from gui.name_mask import DiscordMask, NameMask
+from gui.name_mask import DiscordMask, NameMask, file_names_only
 from gui.plain_text import plain_tip
 from gui.player_window import (
     BUILD_TAB, DAMAGE_TAB, DEATHS_TAB, HEALING_DONE_TAB, PEN_CRIT_TAB, TAKEN_TAB, PlayerWindow,
@@ -974,7 +974,8 @@ class MainWindow(QMainWindow):
         try:
             settings = split_retention.settings_from_config(self.config)
         except Exception as exc:
-            self.statusBar().showMessage(f"Split log retention skipped: {exc}", 15000)
+            self.statusBar().showMessage(
+                f"Split log retention skipped: {self._shown_text(exc)}", 15000)
             return
         bridge = weakref.ref(self._retention_bridge)
 
@@ -1006,10 +1007,12 @@ class MainWindow(QMainWindow):
                              f"{split_retention.format_bytes(event.saved)} saved")
             text = "; ".join(parts) or "No split logs changed"
             if event.skipped:
-                text += f"; {len(event.skipped)} left as they were: {event.skipped[0]}"
+                text += (f"; {len(event.skipped)} left as they were: "
+                         f"{self._shown_text(event.skipped[0])}")
             self.statusBar().showMessage(text, 30000)
         elif event.kind == "failed":
-            self.statusBar().showMessage(f"Tidying split logs failed: {event.reason}", 30000)
+            self.statusBar().showMessage(
+                f"Tidying split logs failed: {self._shown_text(event.reason)}", 30000)
 
     # ---- review (gui/review_runner.py, issue #107) ----
 
@@ -1187,7 +1190,7 @@ class MainWindow(QMainWindow):
         try:
             size = log_size(Path(path), member or None)
         except (OSError, ValueError) as exc:
-            QMessageBox.warning(self, "Review", f"Could not read {path}: {exc}")
+            QMessageBox.warning(self, "Review", self._could_not_read(path, exc))
             return
         self._set_review_busy(True)
         if size > review_load.LARGE_REVIEW_BYTES:
@@ -1226,7 +1229,8 @@ class MainWindow(QMainWindow):
             self.statusBar().clearMessage()
             what = "build the fight history from" if self._backfilling else "review"
             QMessageBox.warning(self, "Review",
-                                f"Could not {what} {event.path}:\n{event.reason}")
+                                f"Could not {what} {self._shown_path(event.path)}:\n"
+                                f"{self._shown_text(event.reason)}")
         self._backfilling = False
 
     # ---- the fight history's backfill (fight_index, issue #170) ----
@@ -1568,7 +1572,8 @@ class MainWindow(QMainWindow):
                 self._show_empty_state(self._empty_reason)
         elif event.kind in ("skipped", "failed"):
             self.progress_bar.setVisible(False)
-            self.statusBar().showMessage(f"Archive {event.kind}: {event.reason}", 15000)
+            self.statusBar().showMessage(
+                f"Archive {event.kind}: {self._shown_text(event.reason)}", 15000)
 
     @Slot(str, int, int)
     def _on_parse_progress(self, label, done, total):
@@ -1576,6 +1581,7 @@ class MainWindow(QMainWindow):
 
         total == 0 -> indeterminate busy marquee; done >= total > 0 -> done.
         """
+        label = self._shown_text(label)
         if total > 0 and done >= total:
             self.progress_bar.setVisible(False)
             # Only clear our own label: a completion message (e.g. "Loaded
@@ -1596,7 +1602,7 @@ class MainWindow(QMainWindow):
     @Slot(str)
     def _on_diagnostic(self, message):
         # Low-priority: transient status message only
-        self.statusBar().showMessage(message, 4000)
+        self.statusBar().showMessage(self._shown_text(message), 4000)
 
     @Slot(str, object)
     def _on_warning(self, source, message):
@@ -1610,8 +1616,8 @@ class MainWindow(QMainWindow):
     def _refresh_warning_label(self):
         # A line left out lasts as long as the log is read, so it comes last:
         # a full disk after it must not be cut off the label (issue #490)
-        text = "; ".join(self._warnings[source] for source in
-                         sorted(self._warnings, key=lambda source: source == 'lines'))
+        text = self._shown_text("; ".join(self._warnings[source] for source in
+                                          sorted(self._warnings, key=lambda source: source == 'lines')))
         # The label is kept short; the hover has the whole text
         self.warning_label.setText(f"⚠ {text[:90]}…" if len(text) > 90 else f"⚠ {text}")
         self.warning_label.setToolTip(plain_tip(text))
@@ -1855,7 +1861,7 @@ class MainWindow(QMainWindow):
         self.statusBar().clearMessage()  # replaces the persistent "Loading…"
         if not fights:
             QMessageBox.information(self, "Review",
-                                    f"No completed fights found in\n{path}"
+                                    f"No completed fights found in\n{self._shown_path(path)}"
                                     + (f"\n\n{unread}" if unread else ""))
             return
         self._review_unread = unread
@@ -2150,7 +2156,9 @@ class MainWindow(QMainWindow):
         tooltips.update(mastery_tooltips(entry))
         tooltips.update(pen_crit_tooltips(entry, pen_crit_options))
         tooltips.update(misfortunes_tooltips(entry))
-        # The class icons' names (gui.class_icons, issue #509)
+        # The names of the role and class icons (gui.role_icons, issue #556;
+        # gui.class_icons, issue #509)
+        tooltips.update(role_icons.tooltips())
         tooltips.update(class_icons.tooltips())
         # The header's Positions, where it opens (issue #214)
         tooltips.update(fight_positions_tooltips(entry))
@@ -2166,9 +2174,11 @@ class MainWindow(QMainWindow):
                 entry, links=esohub_ability_url, set_links=esohub_set_url,
                 script_links=esohub_script_url))
             self.fight_view.set_anchor_names(
-                {**anchor_names(entry, links=esohub_ability_url), **class_icons.find_names()})
+                {**anchor_names(entry, links=esohub_ability_url), **role_icons.find_names(),
+                 **class_icons.find_names()})
         else:
-            self.fight_view.set_anchor_names(class_icons.find_names())
+            self.fight_view.set_anchor_names(
+                {**role_icons.find_names(), **class_icons.find_names()})
         self.fight_view.set_tooltips(tooltips)
         # A hovered name is underlined in the theme's link color; unhovered
         # it keeps the pane's own text color
@@ -2496,23 +2506,27 @@ class MainWindow(QMainWindow):
         log = self._known_log()
         self._activity = recent_activity.scan(self._archive_folder(log), self._split_folder(log))
 
-    def _show_empty_state(self, reason):
+    def _show_empty_state(self, reason, scan=True):
         """The pane while the fight list is empty: what the app is doing,
         when Encounter.log was last archived, and the Recent activity link
         with the newest archives and splits under it (gui.activity_render).
         The two folders are listed again at each redraw, so an archive just
         made is on the page; a listing is all it costs (the log is resolved
-        once, _known_log, and never by a search of the Logs folder)."""
+        once, _known_log, and never by a search of the Logs folder). Not
+        with *scan* off, for a path to be hidden: on a disk that is asleep
+        a listing takes seconds, with the path in view until it is done."""
         self._empty_reason = reason
-        self._scan_activity()
+        if scan:
+            self._scan_activity()
         self.fight_view.set_anchor_names({})
-        self.fight_view.set_tooltips(activity_tooltips(self._activity))
+        self.fight_view.set_tooltips(activity_tooltips(self._activity, self._hide_names))
         self.fight_view.set_link_hover_color(link_color(self._dark))
         self._show_placeholder(empty_state_html(
             reason, self._activity, dark=self._dark,
             text_color=self.fight_view.palette().color(QPalette.Text).name(),
             deleted_archive=self._archive_that_deleted_log,
-            expected=self._empty_expected, show_activity=self._activity_open))
+            expected=self._empty_expected, show_activity=self._activity_open,
+            hide_paths=self._hide_names))
         self._refresh_freshness_label()  # the bar's text follows the page
 
     @Slot(str)
@@ -2785,10 +2799,12 @@ class MainWindow(QMainWindow):
         view = self.deaths_view
         names = self._names_for(entry)
         view.set_link_hover_color(link_color(self._dark))
-        view.set_tooltips(fight_deaths_tooltips(entry, names))
+        view.set_tooltips({**fight_deaths_tooltips(entry, names), **role_icons.tooltips()})
+        view.set_anchor_names(role_icons.find_names())
         view.setHtml(render_fight_deaths_html(
             entry, dark=self._dark, icons=view.icons, base_pt=view.font().pointSizeF(),
-            names=names, text_color=view.palette().color(QPalette.Text).name()))
+            names=names, text_color=view.palette().color(QPalette.Text).name(),
+            line_px=QFontMetrics(view.font()).height()))
         self._deaths_entry = entry
         self._deaths_dirty = False
 
@@ -2798,10 +2814,12 @@ class MainWindow(QMainWindow):
         view = self.healing_view
         names = self._names_for(entry)
         view.set_link_hover_color(link_color(self._dark))
-        view.set_tooltips(group_healing_tooltips(entry, names))
+        view.set_tooltips({**group_healing_tooltips(entry, names), **role_icons.tooltips()})
+        view.set_anchor_names(role_icons.find_names())
         view.setHtml(render_group_healing_html(
             entry, dark=self._dark, icons=view.icons, base_pt=view.font().pointSizeF(),
-            names=names, text_color=view.palette().color(QPalette.Text).name()))
+            names=names, text_color=view.palette().color(QPalette.Text).name(),
+            line_px=QFontMetrics(view.font()).height()))
         self._healing_entry = entry
         self._healing_dirty = False
 
@@ -2884,10 +2902,11 @@ class MainWindow(QMainWindow):
         split_files = self._split_files(block)
         tips = instance_tooltips(block, index_of, shown=entry, names=names)
         tips.update(split_tooltips(split_files))
+        tips.update(role_icons.tooltips())
         tips.update(class_icons.tooltips())
         view.set_link_hover_color(link_color(self._dark))
         view.set_tooltips(tips)
-        view.set_anchor_names(class_icons.find_names())
+        view.set_anchor_names({**role_icons.find_names(), **class_icons.find_names()})
         # The instance's art across the top of the page, when its zone has
         # any and the setting is on (issue #249). The page is made first:
         # the asking is for the very next page set, and one left standing
@@ -3660,11 +3679,37 @@ class MainWindow(QMainWindow):
             if window.isVisible() and window.windowType() in (Qt.Popup, Qt.ToolTip):
                 window.close()
         self._refresh_names()
+        self._refresh_paths()
 
     def _shown_path(self, path) -> str:
         """*path* as the window shows it: under Hide names its name alone,
-        since its folder names the Windows user (issue #194)."""
-        return Path(path).name if self._hide_names else str(path)
+        since its folder names the Windows user (issue #194). A whole drive
+        has none, and is shown by its letter."""
+        return (Path(path).name or file_names_only(path)) if self._hide_names else str(path)
+
+    def _shown_text(self, text) -> str:
+        """*text*, an error or a job's report, as the window shows it: under
+        Hide names each path in it is its file name. An error's own words
+        end with the file's whole path, so _shown_path on the path a message
+        names is not enough (issue #567)."""
+        return file_names_only(text) if self._hide_names else str(text)
+
+    def _could_not_read(self, path, exc) -> str:
+        """The message box's words for a log that could not be opened."""
+        return f"Could not read {self._shown_path(path)}: {self._shown_text(exc)}"
+
+    def _refresh_paths(self):
+        """What names a folder and is no fight's, drawn again at a flip of
+        Hide names (issue #567): the lasting warning, the page before the
+        first fight, and a status bar line that is still up ("Monitoring …"
+        for 8 seconds after the start), which cannot be made whole again."""
+        self._refresh_warning_label()
+        line = self.statusBar().currentMessage()
+        if line != self._shown_text(line):
+            self.statusBar().showMessage(self._shown_text(line), 8000)
+        if self._empty_reason is not None:
+            with self.fight_view.keeping_place():
+                self._show_empty_state(self._empty_reason, scan=False)
 
     def _review_banner_text(self) -> str:
         """The review banner's line and internal return link."""
@@ -3919,7 +3964,7 @@ class MainWindow(QMainWindow):
     def _on_banner_finished(self, path, message):
         burst = self._banner_burst
         self._banner_burst = None
-        self.statusBar().showMessage(message, 8000)
+        self.statusBar().showMessage(self._shown_text(message), 8000)
         if burst is None:
             return
         if path is not None:
@@ -4219,7 +4264,7 @@ class MainWindow(QMainWindow):
             try:
                 members = log_members(Path(path))
             except (OSError, ValueError) as exc:
-                QMessageBox.warning(self, "Review", f"Could not read {path}: {exc}")
+                QMessageBox.warning(self, "Review", self._could_not_read(path, exc))
                 return
             if not members:
                 QMessageBox.information(self, "Review",
