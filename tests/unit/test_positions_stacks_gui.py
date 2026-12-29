@@ -288,7 +288,7 @@ class TestWhenItComesUp(StackTestCase):
         edge = pile.rect.topLeft() + _at(1, 1)
         self.assertIsNone(canvas.unit_at(edge))
         first, second = self.two_stacks(canvas)()
-        second = second._replace(badges=(pile.rect,))
+        second = second._replace(badges=(pile.rect,), boxes=(*second.boxes, pile.rect))
         with mock.patch.object(canvas, "stacks", lambda: [first, second]):
             self.rest(canvas, canvas.point_of("1"))
             self.move(canvas, edge)
@@ -301,6 +301,10 @@ class TestWhenItComesUp(StackTestCase):
             self.move(canvas, edge)
             canvas._elsewhere.timeout.emit()
             self.assertEqual(self.numbers(canvas), [4, 5])
+            # Its own badge now: nothing is to come up in place of its icons
+            self.move(canvas, edge + _at(1, 0))
+            self.assertEqual(self.numbers(canvas), [4, 5])
+            self.assertFalse(canvas._elsewhere.isActive())
 
     def two_stacks(self, canvas):
         """The canvas's stacks made two: 4 and 5, and the rest, whose shape
