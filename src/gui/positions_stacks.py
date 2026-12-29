@@ -37,12 +37,14 @@ under it, most often. By its nearest edge it went to the stack's corner in one
 of six, and lay on a player who is not in the stack in 47% and on a boss in 16%
 of 2,827 places tried, where it now does in 34% and 8%. Being a window, it is
 never cut by the picture's edge; the prototype, painted on the picture, was, in
-9 to 47% of its panels on a picture of 400 x 300. How long it stays: while the pointer
-is anywhere inside the shape drawn tight round all that is the stack's
-(around), so the way straight from any icon to any number in a badge never
-leaves it. There the prototype closed and opened again in 73% of tries. A
-click, the wheel, another window in front and everything that changes the
-picture put it away (PositionsCanvas.update); a click selects what it did.
+9 to 47% of its panels on a picture of 400 x 300.
+
+How long it stays: while the pointer is anywhere inside the shape drawn tight
+round all that is the stack's (around), so the way straight from any icon to
+any number in a badge never leaves it. There the prototype closed and opened
+again in 73% of tries. A click, another window in front and everything that
+changes the picture, a step or a zoom, put it away (PositionsCanvas.update). A
+click selects what it did before.
 
 The words. A hover text on one of these players says who they are and how they
 are, and while the icons are up that would be lost. So they are the window's
