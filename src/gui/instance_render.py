@@ -5,8 +5,8 @@ header row, run rows and their hover, a result row and Copy session.
 
 Design: The instance page. An instance is a block of the fight list
 (fight_blocks.blocks: the fights fought one after another in one zone at
-one difficulty, closed by a completed run, #129), taken anew at each
-drawing. The page reads, from the top:
+one difficulty and in one run of a trial, closed by a completed run, #129),
+taken anew at each drawing. The page reads, from the top:
 
 - **Heading**: the zone and difficulty, the time from the first fight's
   start to the last one's end, the fights, the group's size and the game

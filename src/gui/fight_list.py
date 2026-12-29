@@ -9,10 +9,12 @@ result (trial_result: vitality, score, time); and the blocks lie on
 alternate backgrounds, a faint band and none, so neighbours stand apart.
 
 A new block starts at a fight in another zone or at another difficulty
-than the fight before, or at the first fight after a completed run, even
-in the same zone. A wipe and a walk back in through the same door keep the
-block: the zone and difficulty are the same and no run was completed. The
-zone is told by its id (a solo dungeon shares its name with the group
+than the fight before, at the first fight after a completed run, even in
+the same zone, or at the first fight in a new instance of the same trial, as
+a group that starts again after a death makes one (fight_blocks). A wipe
+and a walk back in through the same door keep the block: the zone, the
+difficulty and the run are the same and no run was completed. The zone is
+told by its id (a solo dungeon shares its name with the group
 dungeon, pen_crit.zone_kind) and by its name only when the entry has none.
 
 Header and result rows are not enabled, so a click or a key never makes
@@ -189,6 +191,7 @@ the list's top, and the Up key into the block above left the selected fight
 wholly under it, so the list scrolls on by as much (scrollTo).
 """
 
+from collections import Counter
 from datetime import datetime
 
 from PySide6.QtCore import QEvent, QModelIndex, QPoint, QRect, QSize, Qt, QTimer, Signal
@@ -988,11 +991,20 @@ class FightList(QListWidget):
         return [self.item(row).data(ENTRY_ROLE) for row in self._fight_rows()]
 
     def fight_groups(self) -> list:
-        """The listed fights by block, in the list's order: (the words of
-        the block's header, [its fights]) each, as the positions window's
-        picker lists them (#452)."""
-        return [(self._block_headers[block].text(), [item.data(ENTRY_ROLE) for item in items])
-                for block, items in self._block_items.items() if items]
+        """The listed fights by block, in the list's order: (its title,
+        [its fights]) each, as the positions window's picker lists them
+        (#452). The title is the words of the block's header. The picker
+        shows no fight beside it, so where several blocks have the same
+        words, an evening's new instances of one trial, each has the time
+        its first fight began as well."""
+        groups = [(self._block_headers[block].text(), [item.data(ENTRY_ROLE) for item in items])
+                  for block, items in self._block_items.items() if items]
+        shared = Counter(title for title, _fights in groups)
+        out = []
+        for title, fights in groups:
+            start = fight_datetime(fights[0].timestamp) if shared[title] > 1 else None
+            out.append((f"{title} · from {start:%H:%M}" if start else title, fights))
+        return out
 
     def fight_item(self, index):
         """The row item of the *index*-th fight (0 first), or None."""

@@ -16,7 +16,7 @@ class FightHistoryEntry:
                  'damage_series', 'pen_crit', 'player_names', 'misfortunes',
                  'zone_id', 'difficulty', 'pull', 'time_dead', 'banner_path', 'banner_choices', 'game_version',
                  'session_stamp', 'locator', 'events', 'casts', 'healing', 'group_issues',
-                 'boss_hit_window', 'archive', 'hit_abilities', 'log_stopped']
+                 'boss_hit_window', 'archive', 'hit_abilities', 'log_stopped', 'trial_run']
 
     def __init__(self):
         self.timestamp = ""
@@ -78,6 +78,12 @@ class FightHistoryEntry:
         # trial_id, name, is_vet, duration_ms, score, vitality, vitality_max
         # (see trial_result.from_end_trial); None for any other fight
         self.trial_result = None
+        # Which run of a trial or an arena the fight was in: the run's start
+        # in Unix ms as the log writes it, a string (BEGIN_TRIAL, or
+        # TRIAL_INIT on coming back into it), by which the fight list tells
+        # a new instance from a walk back in (fight_blocks). '' where the
+        # log gives none: a normal run, a dungeon, the open world
+        self.trial_run = ""
         # The run's score banner saved from the screen (banner_capture,
         # issue #167): a Path, set by the GUI when captured or found
         self.banner_path = None
