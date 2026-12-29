@@ -41,13 +41,13 @@ supplies this window's hover text as well. Colors are theme-aware like the
 rest of the fight pane.
 
 A picture of the page (gui.page_picture, issue #553) is read away from the
-window, by somebody who can point at nothing in it, so render_build_html's
-picture=True writes out what the hovers say there: the skills by name beside
-each bar, and in the small print what the figure under a skill is and what
-the ring round one means. The names cost no height: over 2,591 player pages
-of 18 logs none got taller, since a bar is as tall as two lines of them, and
-79 of 5,254 bars needed the second. The window's own page stays without
-them.
+window, by somebody who can point at nothing in it and has not read the user
+guide, so render_build_html's picture=True writes out what those two tell:
+the skills by name beside each bar, and in the small print what the figure
+under a skill is and what the ring round one means. The names cost no
+height: over 2,591 player pages of 18 logs none got taller, since a bar is as
+tall as two lines of them, and 79 of 5,254 bars needed the second. The
+window's own page stays without them.
 """
 
 import html
@@ -487,15 +487,19 @@ def _item_cells(row: dict, dark: bool, theme, set_links, text_color: str, e):
             if enchant else dash)
 
 
-def _picture_notes(p) -> str:
-    """What a picture's small print says after PIECES_NOTE: what the
+def _picture_notes(p) -> list:
+    """What a picture's small print says after PIECES_NOTE, and alone for a
+    player whose gear the log did not carry (7 of 2,591 pages): what the
     figures under the skills are, on an entry that has them, and the ring,
     when one of the player's skills has it (67 of 336 builds did)."""
     slots = [slot for key in ("front_bar_slots", "back_bar_slots", "werewolf_bar_slots")
              for slot in p.get(key) or []]
-    notes = (CASTS_NOTE if _counted(slots) else "",
-             TAUNT_NOTE if any(slot.get("taunt") for slot in slots) else "")
-    return "".join(f" {note}" for note in notes if note)
+    return ([CASTS_NOTE] if _counted(slots) else []) + (
+        [TAUNT_NOTE] if any(slot.get("taunt") for slot in slots) else [])
+
+
+def _small_print(notes: list, muted: str, small: str) -> str:
+    return f"<p style='margin:6px 0;color:{muted};{small}'>{' '.join(notes)}</p>" if notes else ""
 
 
 def _gear_html(p, dark: bool, theme, set_links, text_color: str, base_pt: float, e,
@@ -507,15 +511,16 @@ def _gear_html(p, dark: bool, theme, set_links, text_color: str, base_pt: float,
         hovers, pages = set_hovers(p), set_links
         set_links = lambda name: set_href(name, pages, hovers)
     muted = theme["muted"]
+    small = f"font-size:{base_pt * 0.85:.2f}pt"
+    notes = _picture_notes(p) if picture else []
     if not gear:
-        return f"<p style='margin:8px 0;color:{muted}'>{NO_GEAR}</p>"
+        return f"<p style='margin:8px 0;color:{muted}'>{NO_GEAR}</p>" + _small_print(notes, muted, small)
     under = _rule_css(dark)
     # Not 100% wide: Qt rounds percentage columns up to a pixel past the pane
     parts = ["<table cellpadding='3' cellspacing='0' width='99%'><tr>"]
     parts.extend(f"<td width='{width}%' align='{align}' style='color:{muted};{under}'>"
                  f"{title}</td>" for title, width, align in COLUMNS)
     parts.append("</tr>")
-    small = f"font-size:{base_pt * 0.85:.2f}pt"
     heading = f"padding-top:7px;color:{muted}"
     for group, slots in SLOT_GROUPS:
         # The armor heading carries the weights worn, from the Weight column on
@@ -546,8 +551,7 @@ def _gear_html(p, dark: bool, theme, set_links, text_color: str, base_pt: float,
                          + "".join(f"{td}{cell}</td>" for td, cell in zip(_CELLS, cells))
                          + "</tr>")
     parts.append("</table>")
-    parts.append(f"<p style='margin:6px 0;color:{muted};{small}'>{PIECES_NOTE}"
-                 f"{_picture_notes(p) if picture else ''}</p>")
+    parts.append(_small_print([PIECES_NOTE, *notes], muted, small))
     return "".join(parts)
 
 
@@ -1011,8 +1015,9 @@ def render_build_html(entry, unit_id, dark: bool = False, icons=None, links=None
     dealt_kinds=True). With no part, the page has every section, as the
     build window shows them.
 
-    picture=True is for a picture of the page (gui.page_picture): what the
-    window's hovers say is written out (see the module notes).
+    picture=True is for a picture of the page (gui.page_picture): what on
+    screen only a hover or the user guide tells is written out (see the
+    module notes).
     """
     theme = _theme(dark)
     names = names or NO_MASK
@@ -1040,7 +1045,7 @@ def render_build_html(entry, unit_id, dark: bool = False, icons=None, links=None
         _mundus_food_html(p, theme, icons, e),
         # The possible build issues the fight pane's (i) shows, repeated
         # here where the build is read (build_issues)
-        issues_html(p, dark, set_links, links, base_pt),
+        issues_html(p, dark, set_links, links, base_pt, picture),
         _bars_html(p, theme, icons, links, script_links, base_pt, e, picture),
         _gear_html(p, dark, theme, set_links, text, base_pt, e, picture),
     ))

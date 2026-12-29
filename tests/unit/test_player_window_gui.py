@@ -453,15 +453,26 @@ class TestCopyAsPicture(PlayerWindowTestCase):
         self.assertNotEqual(QGuiApplication.clipboard().image(), copied)
 
     def test_it_shows_on_build_alone_and_moves_no_page(self):
+        """Also where it would be the tallest thing in its row, as in the
+        styles of Windows 10 and macOS: with letters twice as large here."""
         from gui.player_window import BUILD_TAB, TAB_KEYS
-        window = self._alone(_damage_entry(), BUILD_TAB)
-        tops = set()
-        for index, key in enumerate(TAB_KEYS):
-            window.tabs.setCurrentIndex(index)
-            window.layout().activate()
-            self.assertEqual(window.copy_button.isVisible(), key == BUILD_TAB, key)
-            tops.add(window.tabs.y())
-        self.assertEqual(len(tops), 1, tops)
+        for times in (1, 2):
+            window = self._alone(_damage_entry(), BUILD_TAB)
+            button = window.copy_button
+            font = button.font()
+            font.setPointSizeF(font.pointSizeF() * times)
+            button.setFont(font)
+            if times > 1:
+                self.assertGreater(button.sizeHint().height(), window.picker.height())
+            tops = set()
+            for index, key in enumerate(TAB_KEYS):
+                window.tabs.setCurrentIndex(index)
+                window.layout().activate()
+                self.assertEqual(button.isVisible(), key == BUILD_TAB, key)
+                tops.add(window.tabs.y())
+                if key == BUILD_TAB:
+                    self.assertGreaterEqual(button.height(), window.boss_only.fontMetrics().height())
+            self.assertEqual(len(tops), 1, (times, tops))
 
     def test_greyed_with_the_reason_for_a_player_without_a_build(self):
         from gui.build_render import NO_BUILD
@@ -538,6 +549,56 @@ class TestCopyAsPicture(PlayerWindowTestCase):
             change()
             self.assertEqual(self._says(window), "Copy as picture", what)
 
+    def test_could_not_copy_stays_while_the_page_is_the_same_players(self):
+        """What would be pasted is not that page, whatever the reader looks
+        at in between and however often the page is drawn again."""
+        from gui.name_mask import NameMask
+        from gui.player_window import BUILD_TAB
+        self._stand_in()
+        entry = fights()[0]
+        window = self._alone(entry, BUILD_TAB)
+        window.copy_button.copy(None)
+        for what, change in (
+                ("another tab and back", lambda: (window._next_tab(), window._previous_tab())),
+                ("Hide names", lambda: window.refresh(False, names=NameMask.for_entry(entry, True))),
+                ("the theme", lambda: window.refresh(True)),
+                ("an update of the fight", lambda: (window.entry_updated(entry, True), _app.processEvents()))):
+            change()
+            self.assertEqual(self._says(window), "Could not copy", what)
+        window.next_player.click()
+        self.assertEqual(self._says(window), "Copy as picture", "another player")
+        window.copy_button.copy(None)
+        window.open(fights()[0], window.unit_id, BUILD_TAB, dark=False)
+        self.assertEqual(self._says(window), "Copy as picture", "the same player in another fight")
+
+    def test_hide_names_while_a_picture_still_waits_for_the_clipboard(self):
+        """The picture has the names the reader has just hidden: it is not
+        copied after that, and the button says so, also when the window was
+        closed meanwhile. Nothing else takes a waiting picture back."""
+        from gui.name_mask import NO_MASK, NameMask
+        from gui.player_window import BUILD_TAB
+        self._stand_in()
+        entry = fights()[0]
+        hide = NameMask.for_entry(entry, True)
+        for closed in (False, True):
+            window = self._alone(entry, BUILD_TAB)
+            button = window.copy_button
+            with mock.patch("gui.page_picture.put_on_clipboard", return_value=None):
+                button.click()
+                if closed:
+                    window.hide()
+                window.refresh(True)
+                window.refresh(False, names=NO_MASK)
+                self.assertTrue(button._again.isActive(), closed)
+                window.refresh(False, names=hide)
+                self.assertFalse(button._again.isActive(), closed)
+                self.assertEqual(self._says(window), "Could not copy", closed)
+                # Hidden in the picture already: it may go on waiting
+                button.click()
+                window.refresh(False, names=NameMask.for_entry(entry, True))
+                window.refresh(False, names=NO_MASK)
+                self.assertTrue(button._again.isActive(), closed)
+
     def test_an_error_in_the_drawing(self):
         """Whatever it is, the button says nothing was copied, the error is
         logged as any other, and the clipboard is as it was."""
@@ -567,6 +628,8 @@ class TestCopyAsPicture(PlayerWindowTestCase):
         from gui.player_window import BUILD_TAB, DAMAGE_TAB, HEALING_DONE_TAB
         window = self._alone(_entry_with_deaths(), BUILD_TAB, unit="2")
         window.copy_button.setFocus()
+        window.refresh(True)
+        self.assertIs(window.focusWidget(), window.copy_button)  # the same page drawn afresh
         window.next_player.click()
         self.assertFalse(window.copy_button.isEnabled())
         self.assertIs(window.focusWidget(), window.picker)
@@ -580,14 +643,35 @@ class TestCopyAsPicture(PlayerWindowTestCase):
             self.assertIs(QApplication.focusWidget(), window.view(HEALING_DONE_TAB), listed)
 
     def test_tab_reaches_it_between_the_player_and_the_fight(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from PySide6.QtWidgets import QApplication
+
         from gui.player_window import BUILD_TAB
         window = self._alone(fights()[0], BUILD_TAB)
-        order, widget = [], window.previous_player
-        for _ in range(200):
-            widget = widget.nextInFocusChain()
-            order.append(widget)
-        places = [order.index(widget) for widget in (window.next_player, window.copy_button, window.show_in_list)]
-        self.assertEqual(places, sorted(places))
+        window.next_player.setFocus()
+        for expected in (window.copy_button, window.show_in_list):
+            QTest.keyClick(QApplication.focusWidget(), Qt.Key_Tab)
+            self.assertIs(QApplication.focusWidget(), expected)
+
+    def test_all_the_tab_shows_is_in_the_picture(self):
+        """But for the links, which nobody can follow there: the tab and
+        the picture ask for the page each on its own."""
+        from PySide6.QtGui import QTextDocument
+
+        from gui.name_mask import NO_MASK
+        from gui.page_picture import lay_out
+        from gui.player_window import BUILD_TAB
+        entry = fights()[0]
+        for unit in ("1", "2"):
+            view = self._alone(entry, BUILD_TAB, unit=unit).view(BUILD_TAB)
+            page = QTextDocument(view)
+            lay_out(page, view, entry, unit, False, NO_MASK)
+            page.setParent(None)
+            shown, copied = (text.replace("\u00a0", " ") for text in (view.toPlainText(), page.toPlainText()))
+            parts = [part for line in shown.splitlines() for part in line.split(" · ") if part.strip()]
+            self.assertGreater(len(parts), 60)
+            self.assertEqual([part for part in parts if part not in copied and "ESO-Hub" not in part], [])
 
 
 class TestTheWindowsFight(PlayerWindowTestCase):

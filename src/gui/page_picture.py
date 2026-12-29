@@ -7,17 +7,20 @@ the part of the page on screen and does not say who it is, in which fight,
 or which app it came from. The picture is drawn for sharing: the whole page
 however far it is scrolled, under the two lines that name the player and
 the fight, which the window has in its picker and its fight line
-(build_render's header); what the window's hovers say, written out
+(build_render's header); the skills' names, which on screen only a hover
+gives, and what the marks on a bar mean, which only the user guide tells
 (render_build_html's picture=True); and at its foot a strip with the app's
 icon, its name and its home page.
 
 It is a page laid out for itself, since the one on screen has the window's
-width, scroll and text size. WIDTH is where no row of the gear grid takes a
-second line in Segoe UI: at the 868 px a page has in a window as it opens, a
-jewelry enchant such as 'Increase Physical Harm' does so in 225 of 336
-builds, and at 940 none did on 2,699 pages. At 940 the same 225 did in
-Microsoft YaHei UI, Noto Sans, DejaVu Sans and Verdana, whose letters are
-wider, so there the page is wider too (_width).
+width, scroll and text size. WIDTH is where the rows of the gear grid stand
+on one line in Segoe UI. As wide as the window's page, 868 px, with MARGIN on
+each side, a jewelry enchant such as 'Increase Physical Harm' took a second
+line in 225 of 336 builds; at 940 none did on 2,699 pages. Of all the names
+the app knows, three still do there: the poison 'Cloudy Gradual Ravage Health
+Poison IX' and two mythics that are not in the game yet. At 940 the same 225
+builds broke in Microsoft YaHei UI, Noto Sans, DejaVu Sans and Verdana, whose
+letters are wider, so there the page is wider too (_width).
 
 The letters are LETTER_PX high whatever the app's text size, so that a build
 gives one picture. The text size is set aside while the page is written
@@ -52,7 +55,18 @@ whatever the app copied last, so after one refusal the player would have
 neither copy. With the clipboard held for half a second, one try copied
 nothing 5 of 5 times, and these copied the picture 5 of 5. They are made
 from a timer because waiting in place could wait for itself: a program that
-is reading the app's last picture gets it from the app's event loop.
+is reading the app's last picture gets it from the app's event loop. During
+Qt's own three tries the app does stand still.
+
+What the app has put on the clipboard while a picture waited is what the
+player copied last, and ends the trying. A refusal leaves the app nothing
+there, so when it owns the clipboard at the next try, that has happened; a
+text that was refused as well goes unnoticed. The signal that the clipboard
+has changed does not tell it: the program that holds the clipboard may be
+writing a copy made before the press, and the player would get Could not copy
+for it. So a copy made in another program after that one let go is replaced
+by the picture when it comes before the next try, at most a fifth of a second
+later.
 
 A press does nothing while the button says Copied and the clipboard still
 holds that picture. A second copy only stands in its own way: a test
@@ -86,6 +100,7 @@ from gui import text_size
 from gui.build_render import BUILD_PART, COLUMNS, NO_BUILD, render_build_html
 from gui.fight_render import _theme
 from gui.keys import key_text
+from player_build import ENCHANT_LABELS
 
 # In the page's own pixels; the picture has SCALE as many, for the places
 # that enlarge it (Discord's zoom, a large screen)
@@ -94,14 +109,12 @@ MARGIN, LETTER_PX = 16, 12
 STRIP_PX, LOGO_PX, NAME_PX = 40, 24, 17
 APP_NAME = "ESO Log Tail"
 HOME_PAGE = "xop.co/eso-live-encounterlog-sets-abilities"
-# What needs the page's width: the longest text of the grid's Enchant column
-LONGEST_ENCHANT = "Decrease Physical Harm"
 
 # The button's label and what it says in its place, all with one Alt letter
 COPY_LABEL, COPIED_LABEL, NOT_COPIED_LABEL = "&Copy as picture", "&Copied", "&Could not copy"
-COPY_TIP = ("Copy this whole page as one picture to paste into Discord, with the player's name "
-            f"and the fight at its top ({key_text('Alt+C')})")
-HELD_TIP = "Another program was using the clipboard: press again"
+COPY_TIP = ("Copy this whole page as one picture to paste into Discord, with the fight and, unless Hide names "
+            f"hides it, the player's name at its top ({key_text('Alt+C')})")
+HELD_TIP = "Another program was using the clipboard: copy it again"
 NO_PICTURE_TIP = "The picture could not be made"
 COPIED_MS = 2000  # how long it says Copied; Could not copy stays
 AGAIN_MS, COPY_FOR_MS = 100, 1000  # between two tries at the clipboard, and for how long
@@ -112,7 +125,8 @@ def _width(font: QFont) -> int:
     the longest enchant takes to stand on one line, with 6 px of padding and
     4 for Qt's rounding of the columns."""
     share = next(width for title, width, _align in COLUMNS if title == "Enchant") / 100
-    need = QFontMetricsF(font).horizontalAdvance(LONGEST_ENCHANT) + 10
+    letters = QFontMetricsF(font)
+    need = max(letters.horizontalAdvance(label) for label in ENCHANT_LABELS.values()) + 10
     return max(WIDTH, math.ceil(need / share) + 2 * MARGIN)
 
 
@@ -228,25 +242,32 @@ class CopyPictureButton(QPushButton):
         self._picture = None  # the one the clipboard has not taken yet
         self._give_up = 0.0  # when to stop offering it
         self._given = None  # what the clipboard took last
-        self._same_page = True  # whether the page is still the one of the press
+        self._page = None  # the page on screen, as the window tells one from another
+        self._same_page = True  # whether it is still as it was at the press
         self._again = QTimer(self)
         self._again.setSingleShot(True)
         self._again.setInterval(AGAIN_MS)
-        self._again.timeout.connect(self._offer)
+        self._again.timeout.connect(self._offer_again)
         self._copied = QTimer(self)
         self._copied.setSingleShot(True)
         self._copied.setInterval(COPIED_MS)
         self._copied.timeout.connect(self._ready)
 
-    def page_changed(self, has_build: bool) -> None:
-        """Another page, or the same one drawn afresh: what the button says
-        was about the last. *has_build*: whether the log gave a build for
-        the player; without one there is no page to copy. A picture the
-        clipboard has not taken yet is still offered."""
+    def page_changed(self, page, has_build: bool) -> None:
+        """*page*, the fight and the player, is on screen: another page than
+        before, or the same one drawn afresh. Copied was said of what was
+        there before. Could not copy is about the clipboard, and stays while
+        the page is the same player's, or a tab opened within the second it
+        tries for would hide that it failed. A picture the clipboard has not
+        taken yet is still offered. *has_build*: whether the log gave a
+        build for the player; without one there is no page to copy."""
+        failed = page == self._page and self.text() == NOT_COPIED_LABEL
+        self._page = page
         self._same_page = False
         self._has_build = has_build
         self.setEnabled(has_build)
-        self._ready()
+        if not failed:
+            self._ready()
 
     def is_copied(self) -> bool:
         """Whether the page is on the clipboard already: the button says so
@@ -266,34 +287,52 @@ class CopyPictureButton(QPushButton):
         self._give_up = time.monotonic() + COPY_FOR_MS / 1000
         self._offer()
 
+    def withdraw(self) -> None:
+        """Offer a picture that still waits for the clipboard no more, and
+        say so: the names in it have been hidden since the press
+        (PlayerWindow.refresh)."""
+        if self._again.isActive():
+            self._again.stop()
+            self._refused()
+
+    def _offer_again(self) -> None:
+        if QGuiApplication.clipboard().ownsClipboard():
+            self._refused()  # something else was copied in the app since
+        else:
+            self._offer()
+
     def _offer(self) -> None:
         given = put_on_clipboard(self._picture)
         if given is None and time.monotonic() < self._give_up:
             self._again.start()
             return
-        self._picture = None
         if given is None:
-            # Whatever page is up now: what would be pasted is not the picture
-            self._say(NOT_COPIED_LABEL, HELD_TIP)
+            self._refused()
             return
+        self._picture = None
         self._given = given
         if self._same_page:
             self._say(COPIED_LABEL)
             self._copied.start()
 
+    def _refused(self) -> None:
+        """Whatever page is up now: what would be pasted is not the picture."""
+        self._picture = None
+        self._say(NOT_COPIED_LABEL, HELD_TIP)
+
     def _say(self, label: str, reason: str = "") -> None:
         """*label* in place of the button's own, at least as wide, and with
-        the *reason* of a failure as its hover. A screen reader is told: on
-        Windows it hears of a button's new name only while the button has
-        the focus, which it has not after Alt+C from the page."""
+        the *reason* of a failure as its hover. A screen reader is told what
+        Windows does not tell it: a button's new name while the focus is
+        elsewhere, as after Alt+C from the page, and a new hover at all."""
         self.setMinimumWidth(self.width())
         self.setText(label)
         if reason:
             self.setToolTip(reason)
-        if not self.hasFocus():
-            word = label.replace("&", "")
-            QAccessible.updateAccessibility(
-                QAccessibleAnnouncementEvent(self, f"{word}. {reason}" if reason else word))
+        word = label.replace("&", "")
+        told = reason if self.hasFocus() else f"{word}. {reason}" if reason else word
+        if told:
+            QAccessible.updateAccessibility(QAccessibleAnnouncementEvent(self, told))
 
     def _ready(self) -> None:
         self._copied.stop()

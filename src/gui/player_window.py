@@ -53,10 +53,12 @@ and the title bar's x hide it.
 
 Copy as picture (issue #553) copies the Build page as gui.page_picture draws
 it. It has the place of Boss targets only, since the two are never up
-together and the page does not move as a tab brings one: in the row below, a
-long fight line would break in two for it; in the tab bar's corner the tabs
-would get scroll arrows. From the page it is about 28 presses of Tab away,
-most of them the page's links, so it has an Alt letter.
+together: in the row below, a long fight line would break in two for it; in
+the tab bar's corner the tabs would get scroll arrows. The page does not move
+as a tab brings it, because the row's height is made without it: in the style
+Qt has on Windows 10 it wants 24 px where the picker has 22, and on macOS one
+more than the picker. From the page it is about 28 presses of Tab away, most
+of them the page's links, so it has an Alt letter.
 
 It holds no reference to MainWindow: it asks for its fight to be shown in
 the list by a signal, and its pages' links are its own tab switches, but
@@ -313,6 +315,7 @@ class PlayerWindow(QDialog):
         self.boss_only = QCheckBox(BOSS_ONLY_LABEL)
         self.boss_only.toggled.connect(self._on_boss_only)
         self.copy_button = CopyPictureButton()
+        self.copy_button.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Ignored)  # no say in the row's height
         self.copy_button.clicked.connect(self._on_copy_picture)
         players.addWidget(self.previous_player)
         players.addWidget(self.picker)
@@ -320,7 +323,7 @@ class PlayerWindow(QDialog):
         players.addWidget(self.face)
         players.addStretch(1)
         players.addWidget(self.boss_only)
-        players.addWidget(self.copy_button)
+        players.addWidget(self.copy_button, 0, Qt.AlignVCenter)
         layout.addLayout(players)
         # Second: the fight, full width, wrapped (unwrapped it set a 1,094 px
         # minimum at 200% text), and the button that selects it in the list
@@ -455,6 +458,8 @@ class PlayerWindow(QDialog):
         window is hidden, until it is shown."""
         self._dark = dark
         if names is not None:
+            if names.active and not self._names.active:
+                self.copy_button.withdraw()  # a picture with the names
             self._names = names
         self._dirty = set(TAB_KEYS)
         # A hidden window is left alone: the next link to it fills it anew
@@ -582,11 +587,11 @@ class PlayerWindow(QDialog):
     def _fill_copy(self) -> None:
         """Copy as picture shows on Build, greyed with its reason for a
         player whose build never reached the log (Also died), and is told
-        that the page is another, or drawn afresh."""
+        which page is up, another or the same one drawn afresh."""
         has_build = player_for(self._entry, self._unit_id) is not None
         if not has_build and self.focusWidget() is self.copy_button:
             self.picker.setFocus()  # as for the player buttons (_fill_header)
-        self.copy_button.page_changed(has_build)
+        self.copy_button.page_changed((self._entry, self._unit_id), has_build)
         self.copy_button.setVisible(self.current_tab() == BUILD_TAB)
 
     def _fill_title(self) -> None:
