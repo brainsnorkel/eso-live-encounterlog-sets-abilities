@@ -123,9 +123,10 @@ def _players(states, map_id) -> tuple:
 def _last_seen(states, here: set) -> tuple:
     """The same for a map no whole second of the fight was on, *here* its
     frames: the last time, and where the log last had each player there who
-    lived. The group comes to such a map right at the fight's end, as to Lord
-    Falgravn's third floor 0.3 to 0.5 s before it in three pulls of the
-    maintainer's logs, or was there only in the seconds before or after it."""
+    lived. The log changes to such a map right before the fight's end, or in
+    the seconds before or after it. In the maintainer's logs combat ends 0.3 to
+    0.5 s after the change to Lord Falgravn's third floor three times, but the
+    app joins each of those to the combat that follows."""
     times, places = [], []
     for track in _player_tracks(states):
         frames = track.frame
