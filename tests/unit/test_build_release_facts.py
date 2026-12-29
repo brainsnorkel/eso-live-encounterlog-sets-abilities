@@ -253,7 +253,8 @@ class RepositoryWorkflowTests(unittest.TestCase):
         text = (REPO_ROOT / '.github' / 'workflows' / facts.RELEASE_WORKFLOW).read_text(
             encoding='utf-8')
         self.assertEqual(set(facts.workflow_jobs(text)),
-                         {'build-windows', 'build-linux', 'build-macos', 'smoke-macos', 'release'})
+                         {'build-windows', 'build-linux', 'build-macos', 'smoke-macos',
+                          'sign-windows', 'check-signed-windows', 'release'})
 
     def test_the_action_that_publishes_a_release_is_pinned_to_a_commit(self):
         # It holds the token that publishes what the update check offers
