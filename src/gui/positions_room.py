@@ -13,7 +13,8 @@ once in the isometric view's tilt, and says how.
 The floor a group stands on keeps to the range of the grey map
 (positions_shade.ENDS), so marks, rings and muted words read on it as they do
 there. What stands or falls away round it has more light and shade (STONE),
-because no one stands there. The floor is cool and the stone warm, a little,
+because hardly anyone stands there: on the lightest of it a name has 3.3:1 and
+a mark as little as 1.4:1. The floor is cool and the stone warm, a little,
 so the two part at a glance and not by lightness alone.
 
 A picture is three grey ones under each other, all of one size: how lit each
