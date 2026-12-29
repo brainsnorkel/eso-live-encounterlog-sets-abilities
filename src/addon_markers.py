@@ -6,10 +6,12 @@ places a mechanic is taken to. Each keeps them in its own form. This module
 holds the one form the replay draws, :class:`Marker`, whatever addon a
 marker came from.
 
-Every one of those addons stores a place as the zone's id and the game's
-raw world position in centimetres: x grows east, z grows south and y is the
-height. The encounter log has only shares of a map and no height, so a
-marker is turned into a place on the picture by :mod:`map_world`, not here.
+Every one of those addons stores a place as the game's raw world position
+in centimetres: x grows east, z grows south and y is the height. All but
+Crutch Alerts keep the zone's id with it; crutch_markers (SETS) says which
+zone each of that addon's sets belongs to. The encounter log has only shares
+of a map and no height, so a marker is turned into a place on the picture by
+:mod:`map_world`, not here.
 """
 
 from __future__ import annotations
@@ -76,11 +78,12 @@ class Marker(NamedTuple):
     width, 0 for a hairline). ``flat`` says the icon lies on the ground;
     otherwise it stands and faces the viewer. ``rgba`` is 0 to 255 each,
     with the addon's own see-through. ``picture`` is a texture path as the
-    addon writes it, to be looked for in the user's own AddOns folder or
-    the game's art and never shipped with the app; ``shape`` then says what
-    to draw when it cannot be found. ``group`` is the set the marker
-    belongs to where the addon has sets (a Crutch Alerts icon group, an
-    M0R Markers profile).
+    addon writes it, but for capitals and a first slash, to be looked for
+    in the user's own AddOns folder and never shipped with the app;
+    ``shape`` then says what to draw when no picture is read there, as for
+    the game's own art, which is not on the disk. ``group`` is the set the
+    marker belongs to where the addon has sets (a Crutch Alerts icon group,
+    an M0R Markers profile).
     """
 
     source: str
@@ -103,7 +106,8 @@ class Places(NamedTuple):
     """The game's two folders the markers are read from, or None for one
     that was not found: ``AddOns`` (Crutch Alerts' own files, and the
     pictures of the others) and ``SavedVariables`` beside it (what Elms
-    Markers, M0R Markers and Breadcrumbs save)."""
+    Markers, M0R Markers and Breadcrumbs save, and Crutch Alerts'
+    settings)."""
 
     addons: Path | None
     saved: Path | None
@@ -121,7 +125,7 @@ class Logger(NamedTuple):
     ``character_id`` is the id on that line. No reader uses it: it is not
     the key the game saves a character's data under. Measured 2026-12-28:
     the 16 characters that logged the maintainer's 444 split logs have ids
-    of 19 or 20 digits, the 26 and 22 keys of his ElmsMarkers.lua and
+    of 19 or 20 digits, the 26 and 22 keys of the saved ElmsMarkers.lua and
     Breadcrumbs.lua have 16, and no id is a key, holds one in its digits,
     or shares its low 32 bits or its bytes turned round with one."""
 
@@ -262,18 +266,18 @@ def read(source: str, places: Places, zone_id: int, logger: Logger, *,
     logger's name are looked for, and of them those under the logger's own
     account are taken; where the account has none, those of any account.
     Measured 2026-12-28: 15 of the 16 characters that logged the
-    maintainer's 444 split logs are in his saved files by their name, each
+    maintainer's 444 split logs are in the saved files by their name, each
     under the account its log names.
 
-    A name is not always one character. Under one account his
+    A name is not always one character. Under one account that
     ElmsMarkers.lua has one name twice, under two ids, both without
     markers, which is what a character deleted and made again would
     leave. Nothing in the log says which of two such tables logged. Where
     they hold the same for the zone, that is shown. Where they differ, in
     a marker, in a setting the markers are drawn by, or because one has
     markers and the other none, nothing is shown and the reason is
-    SAME_NAME: another character's markers are never shown in the place
-    of the logger's. A character with no table has NOTHING_HERE, as has
+    SAME_NAME: which of the two logged is never guessed. A character with
+    no table has NOTHING_HERE, as has
     one with no markers in this zone, a Logger without a name, and a
     character renamed since the log was made, whose table carries the new
     name.
@@ -427,7 +431,9 @@ class _Character(NamedTuple):
 
 def _characters(tables: dict, source: str, holds: str, row, settings) -> list | None:
     """The characters of a file that saves per character, each with its
-    rows under *holds*; None when the addon's table is not in the file."""
+    rows under *holds*; None when the addon's table is not in the file.
+    *row* makes one of an item and the character's table, and *settings*
+    what the markers are drawn by of that table."""
     root = tables.get(_SAVED_TABLES[source])
     if not isinstance(root, dict):
         return None
@@ -436,7 +442,8 @@ def _characters(tables: dict, source: str, holds: str, row, settings) -> list | 
         zones = {}
         for zone, items in table[holds].items():
             zone = _whole(zone)
-            rows = tuple(filter(None, map(row, lua_tables.array(items)))) if zone is not None else ()
+            rows = (tuple(filter(None, (row(item, table) for item in lua_tables.array(items))))
+                    if zone is not None else ())
             if rows:
                 zones[zone] = rows[:MAX_MARKERS]
         name = table.get("$LastCharacterName")
@@ -592,7 +599,7 @@ def _elms(places: Places, zone_id: int, logger: Logger) -> Found:
 
 
 def _elms_book(tables: dict) -> list | None:
-    def row(marker) -> tuple | None:
+    def row(marker, _character) -> tuple | None:
         return _elms_row(marker.get(n) for n in (1, 2, 3, 4)) if isinstance(marker, dict) else None
 
     def settings(table: dict) -> tuple:
@@ -739,8 +746,9 @@ def decode_m0r(text: str, addons: Path | None = None, scale: float = 1.0,
     line), which the presets use to shift a text off its marker.
 
     Textures. The numbers 1 to 6 are a circle, a hexagon, a square, a
-    diamond, an octagon and a chevron, which the app draws itself, and 7
-    is blank, for a text alone. 8 to 21 are pictures: a photograph and
+    diamond, an octagon and a chevron, for which the app has shapes of its
+    own when the addon's pictures are not at hand, and 7 is blank, for a
+    text alone. 8 to 21 are pictures: a photograph and
     the game's own icons for the alliances, the roles and the classes. The
     path of each is read from the list in the installed addon's Lua
     (MM.builtInTextureList), like Elms Markers' icons and for the same
@@ -964,9 +972,10 @@ def decode_breadcrumbs(text: str, width: float = BREADCRUMBS_WIDTH, alpha: float
                                        colour = { r, g, b }, texture = 1..4 }
 
     under the names x1 to z2, in SavedVariables\\Breadcrumbs.lua, per
-    character. The colour is three numbers from 0 to 1, white when a line
-    has none. A circle, a polygon and a recorded path are saved as their
-    lines. The addon makes an empty table for every zone the character
+    character. The colour is three numbers from 0 to 1. A line without one
+    is drawn in the character's own, the colour beside savedLines, and
+    white where that is none either (its AddLineToPool). A circle, a
+    polygon and a recorded path are saved as their lines. The addon makes an empty table for every zone the character
     walks into: the maintainer's file of 2026-12-22 has 22 characters,
     801 zone tables and lines in 6 of them, 129 lines in all.
 
@@ -1019,7 +1028,8 @@ def decode_breadcrumbs(text: str, width: float = BREADCRUMBS_WIDTH, alpha: float
             return ()
         ends = _place(*(least + more for point in (first, second)
                         for least, more in zip(origin, points[3 * point - 3:3 * point])))
-        # A colour number the string has no colour for: the default, white
+        # A colour number the string has no colour for. The addon saves such a
+        # line without one, and white is a character's own until it is changed
         rgb = colours[colour - 1] if 0 < colour <= len(colours) else 0xFFFFFF
         if ends is not None:
             rows.append((zone, (*ends, (min(rgb >> 16, 255), rgb >> 8 & 255, rgb & 255))))
@@ -1041,18 +1051,23 @@ def _breadcrumbs_book(tables: dict) -> list | None:
     return _characters(tables, BREADCRUMBS, "savedLines", _breadcrumbs_row, settings)
 
 
-def _breadcrumbs_row(line) -> tuple | None:
-    """(x1, y1, z1, x2, y2, z2, (red, green, blue)) of one saved line."""
+def _breadcrumbs_row(line, character: dict) -> tuple | None:
+    """(x1, y1, z1, x2, y2, z2, (red, green, blue)) of one saved line of a
+    *character*, whose own colour a line without one is drawn in."""
     if not isinstance(line, dict):
         return None
     ends = _place(*(line.get(name) for name in ("x1", "y1", "z1", "x2", "y2", "z2")))
     if ends is None:
         return None
-    colour = line.get("colour")
+    return (*ends, _rgb(line.get("colour")) or _rgb(character.get("colour")) or (255, 255, 255))
+
+
+def _rgb(colour) -> tuple | None:
+    """The bytes of a colour's three shares, None for what is no colour."""
     shares = [colour.get(n) for n in (1, 2, 3)] if isinstance(colour, dict) else []
     if not shares or any(type(share) not in (int, float) for share in shares):
-        return (*ends, (255, 255, 255))
-    return (*ends, tuple(int(_between(share, 0.0, 1.0, 1.0) * 255) for share in shares))
+        return None
+    return tuple(int(_between(share, 0.0, 1.0, 1.0) * 255) for share in shares)
 
 
 def _line_markers(rows, width: float = BREADCRUMBS_WIDTH, alpha: float = 1.0) -> tuple:
@@ -1091,9 +1106,10 @@ def _installed_pictures(addons: Path | None, source: str) -> dict:
     (decode_elms) and M0R Markers' textures (decode_m0r). The addon's Lua
     is read as lines of text, never run, and again only when the manifest
     or a file it lists has changed (player_icon_book.stamp). The paths are
-    as written: picture_path says which of them a marker may carry. When
-    one of the files is there and cannot be opened, there are no pictures
-    for this asking and nothing is kept (_book has why)."""
+    as written, but M0R Markers' are in small letters, as the addon looks
+    them up: picture_path says which of them a marker may carry. When one
+    of the files is there and cannot be opened, there are no pictures for
+    this asking and nothing is kept (_book has why)."""
     if addons is None:
         return {}
     folder = addons / ADDON_FOLDERS[source]
@@ -1103,7 +1119,7 @@ def _installed_pictures(addons: Path | None, source: str) -> dict:
     key = ("installed", source, str(folder))
     kept = _kept.get(key)
     if kept is None or kept.stamp != stamp:
-        _in_addons.cache_clear()
+        ask_paths_again()
         try:
             pictures = _read_installed(folder, source)
         except _Held:
@@ -1197,11 +1213,18 @@ def picture_path(addons: Path | None, path: str) -> str:
 
 @functools.lru_cache(maxsize=2048)
 def _in_addons(addons: Path, path: str) -> bool:
-    """Asked once for each path, and again when the addon's files have
-    changed: every asking is a visit to the disk for each folder in the
-    path, 0.5 ms a path in the maintainer's AddOns folder, which OneDrive
-    keeps."""
+    """Asked once for each path, and again when an addon's files have
+    changed (ask_paths_again): every asking is a visit to the disk for
+    each folder in the path, 0.5 ms a path in the maintainer's AddOns
+    folder, which OneDrive keeps."""
     return player_icon_book.inside(addons, path) is not None
+
+
+def ask_paths_again() -> None:
+    """Drop the kept answers of _in_addons. Whoever reads an addon's files
+    calls it when they have changed: a path refused for a link stayed
+    refused after the link was gone, where the reader did not."""
+    _in_addons.cache_clear()
 
 
 _READERS = {ELMS: _elms, M0R: _m0r, BREADCRUMBS: _breadcrumbs}

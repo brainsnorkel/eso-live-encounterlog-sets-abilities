@@ -1101,8 +1101,9 @@ class TestWhenTheFilesAreRead(MarkersWindowTestCase):
         self.assertEqual(self._counts(window), {ELMS: 1})
 
     def test_an_asking_not_answered_yet_is_asked_again_with_the_next(self):
-        """The menu's four, then a tick before their answer: the newer
-        asking is for all four still, since the older answer is dropped."""
+        """The menu's four, then a save of Settings before their answer: the
+        newer asking is for all four still, since the older answer is
+        dropped."""
         window = self._made({ELMS: True})
         self.answering = False
         self._open(window)

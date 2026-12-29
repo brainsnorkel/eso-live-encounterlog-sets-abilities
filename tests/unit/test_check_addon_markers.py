@@ -302,7 +302,7 @@ def test_an_icon_number_past_the_apps_is_listed(tmp_path):
     text, status = text_of(addons)
     assert status == 1 and text.endswith("1 unknown: the lines marked")
     assert ("  icon numbers past addon_markers.ELMS_ICONS (71) in its table, 5: 72 to 74, 80, 1500. The replay draws "
-            "such a marker as a plain circle with the addon's picture   <-- unknown") in text
+            "the addon's picture for such a marker, or a plain circle when that cannot be read   <-- unknown") in text
 
 
 def test_an_icon_number_the_table_names_no_more_is_listed(tmp_path):
@@ -413,8 +413,8 @@ def test_the_made_up_addon_has_every_set_the_module_knows(tmp_path):
 @pytest.mark.parametrize("renamed, lost", [({"singles": "places"}, SINGLES), ({"groups": "groupsOfIcons"}, GROUPS)])
 def test_a_table_of_the_icons_under_another_name_is_listed(tmp_path, renamed, lost):
     """crutch_markers takes a table it does not find for an empty one, and
-    the other still reads: unknown_sets has nothing to say, and most of the
-    addon's sets are gone from the replay."""
+    the other still reads: unknown_sets has nothing to say, and every set of
+    the table that is not found is gone from the replay."""
     addons = tmp_path / "AddOns"
     install_crutch(addons, icons=crutch_icons(**renamed))
     assert crutch_markers.unknown_sets(addon_markers.Places(addons, None)) == ()

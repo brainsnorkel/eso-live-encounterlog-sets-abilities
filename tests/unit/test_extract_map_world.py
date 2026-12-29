@@ -657,13 +657,13 @@ class TestReport(unittest.TestCase):
     def test_the_rooms_of_a_first_run(self):
         look, said = self._rooms_told(ROOM_ROWS, more=3)
         self.assertFalse(look)
-        self.assertEqual(said, "5 rooms in the client, 2 of them with a zone and a box, 1 with a map of their own\n")
+        self.assertEqual(said, "5 rooms in the client, 2 of them with a zone and a box, 1 naming a map\n")
         self.assertEqual(self._rooms_told(ROOM_ROWS, before={}, more=3)[1], said)   # a file with no rooms yet
 
     def test_the_rooms_of_a_run_that_finds_nothing_new(self):
         look, said = self._rooms_told(ROOM_ROWS, ROOM_ROWS)
         self.assertFalse(look)
-        self.assertEqual(said, "2 rooms in the client, 2 of them with a zone and a box, 1 with a map of their own"
+        self.assertEqual(said, "2 rooms in the client, 2 of them with a zone and a box, 1 naming a map"
                                ": 0 rooms new or changed, 0 gone\n")
 
     def test_rooms_that_are_new_have_changed_or_have_gone(self):
@@ -733,7 +733,7 @@ class TestRun(unittest.TestCase):
         self.assertEqual(len(FakeClient.maps), 2 + len(world.FLOORS))
         self.assertIn(f"10 zones and {len(FakeClient.maps)} maps in the client eso.live.12.1.7\n", said)
         self.assertEqual(data["rooms"], {str(key): list(row) for key, row in ROOM_ROWS.items()})
-        self.assertIn("4 rooms in the client, 2 of them with a zone and a box, 1 with a map of their own\n", said)
+        self.assertIn("4 rooms in the client, 2 of them with a zone and a box, 1 naming a map\n", said)
         self.assertEqual(list(data), ["generated", "client", "zones", "maps", "floors", "rooms"])
         # The copy of each table that is not read is counted next to the one that is
         self.assertIn("the table of zones: 10 records read, and the client's copies of it have 10 and 13\n", said)

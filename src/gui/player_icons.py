@@ -237,8 +237,9 @@ def _decoded(_generation: int, icon: Icon, number: int) -> QImage:
 def _sample(image: QImage) -> list:
     """The picture as (red, green, blue, alpha) at _SAMPLE px a side, its
     proportions not kept: the shares asked of it are of its own area."""
-    small = image.scaled(_SAMPLE, _SAMPLE, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-    data = bytes(small.convertToFormat(QImage.Format_RGBA8888).constBits())
+    small = image.scaled(_SAMPLE, _SAMPLE, Qt.IgnoreAspectRatio,
+                         Qt.SmoothTransformation).convertToFormat(QImage.Format_RGBA8888)
+    data = bytes(small.constBits())   # of an image that is held: a view does not hold it
     return [data[i:i + 4] for i in range(0, len(data), 4)]
 
 

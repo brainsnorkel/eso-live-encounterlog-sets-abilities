@@ -383,8 +383,8 @@ def test_two_characters_of_one_name_drawn_by_other_settings_differ(game):
 
 
 def test_the_characters_table_is_looked_for_not_taken_from_a_fixed_path(game):
-    """One level more or less above the characters, as another call of the
-    addon to the game would write it."""
+    """One level more above the characters, or none at all, as another call
+    of the addon to the game would write it."""
     mine = {MINE: character({1196: {1: marker(1, 2, 3, 1)}})}
     save(game, "ElmsMarkers", ElmsMarkersSavedVariables={"Default": {"@someone": {"NA Megaserver": mine}}})
     assert places_of(am.read(ELMS, game, 1196, ME)) == [(1, 2, 3)]
@@ -417,7 +417,7 @@ def segment(zone: int, ends, rgba=(255, 255, 255, 255), size_cm: float = 30.0) -
 def test_breadcrumbs_lines_with_their_colours(game):
     """A line is its two ends and a colour of three shares from 0 to 1;
     its style (texture) and the keys a recorded path leaves are passed
-    over, and a line with no colour is white."""
+    over, and a line with no colour has the character's own."""
     hundreds = {zone: {} for zone in range(2, 400)}
     no_colour = line(7, 8, 9, 10, 11, 12)
     del no_colour["colour"]
@@ -434,6 +434,12 @@ def test_breadcrumbs_lines_with_their_colours(game):
         segment(1344, (1, 2, 3, 4, 5, 6), (0, 255, 254, 255)),
     ))
     assert am.read(BREADCRUMBS, game, 200, ME) == Found(why=NOTHING_HERE)  # one of the empty zone tables
+    for own, drawn in (({1: 0, 2: 0.5, 3: 1}, (0, 127, 255, 255)), ({1: 0, 2: 0, 3: 0}, (0, 0, 0, 255)),
+                       ({1: 1, 2: 1}, (255, 255, 255, 255)), ("red", (255, 255, 255, 255))):  # white: no colour
+        breadcrumbs(game, {ME.handle: {MINE: crumbs({1344: {
+            1: no_colour, 2: line(1, 2, 3, 4, 5, 6, (0, 1, 0))}}, colour=own)}})
+        am.forget()
+        assert [m.rgba for m in am.read(BREADCRUMBS, game, 1344, ME).markers] == [drawn, (0, 255, 0, 255)]
 
 
 @pytest.mark.parametrize("row", [
@@ -999,7 +1005,8 @@ def test_the_manifest_is_read_at_each_asking_that_finds_markers_and_the_lua_once
 def test_the_security_page_gives_each_limit_as_the_code_has_it():
     """docs/security.md, What the app takes in: the limits the marker
     addons' files are read within, each beside the constant that holds
-    it, so that a change of one is a change of the page."""
+    it, so that a change of one is a change of the page. A picture's own
+    are in test_positions_markers_gui, beside the module that has them."""
     import crutch_markers
     import lua_tables
     import player_icon_book

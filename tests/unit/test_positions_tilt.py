@@ -165,8 +165,8 @@ class TestTilted(unittest.TestCase):
             corners = [view.point(x, y) for x in (x0, x1) for y in (y0, y1)]
             self.assertEqual((left, right), (min(x for x, _y in corners), max(x for x, _y in corners)))
             self.assertEqual((top, bottom), (min(y for _x, y in corners), max(y for _x, y in corners)))
-            # West and east are the box's left and right, north and south its
-            # top and bottom
+            # The south-west and north-east corners are the box's left and
+            # right, the north-west and south-east ones its top and bottom
             self.assertEqual((left, top), (view.point(x0, y1)[0], view.point(x0, y0)[1]))
             self.assertEqual((right, bottom), (view.point(x1, y0)[0], view.point(x1, y1)[1]))
 

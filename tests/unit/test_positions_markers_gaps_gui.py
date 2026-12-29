@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """What no test of the raid addons' markers (issue #532) failed on when it was
-undone, found with mutants on a copy: the markers too large to keep as a
-picture each, a map that is not square, the markers of another character or
-another difficulty in the same zone, the pictures' folder on its way to the
-canvas, and where the main window looks for the game.
+undone, found with mutants on a copy: the markers wider than SPRITE_MOST, a
+map that is not square, the markers of another character or another
+difficulty in the same zone, the pictures' folder on its way to the canvas,
+and where the main window looks for the game.
 
 Everything is made up, as in the files the helpers come from
 (test_positions_markers, _gui, _window_gui, test_positions_wiring_gui)."""
@@ -56,7 +56,7 @@ from tests.unit.test_positions_wiring_gui import WiringTestCase, _pump
 LONG = 79       # test_positions_markers.WORLD's map of 200 m by 100 m
 
 
-# ------------------------------------- markers too large to keep as pictures --
+# ------------------------------------------- markers wider than SPRITE_MOST --
 
 class TestLargeMarkers(MarkersTestCase):
     """Wider than SPRITE_MOST of the screen's pixels: painted another way

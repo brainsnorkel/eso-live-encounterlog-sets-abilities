@@ -57,8 +57,8 @@ from map_outlines import SHADE_PAPER
 # the surface, below 0 that of black; light, dark
 ENDS = {False: (0.14, 0.07, 0.0), True: (-0.42, 0.0, 0.048)}
 # The picture kept for the isometric view (Shade._tilted): its pixels to one of
-# the map's picture along the map's sides, and how many maps keep one, the last
-# drawn. A 448 px map's is 1268 x 634 px, 3.2 MB
+# the map's picture straight across the screen (half as many up and down), and
+# how many maps keep one, the last drawn. A 448 px map's is 1268 x 634 px, 3.2 MB
 TILT_SHARP = 2
 TILTED_KEPT = 2
 
@@ -103,8 +103,8 @@ class Shade:
         """(the coloured picture through the isometric view's tilt, how wide
         and how high the map is on it): made once for a theme and kept, on
         the paper's tone, which the canvas has round the map. TILT_SHARP of
-        its pixels to one of the picture's along the map's sides, so the
-        turn loses none of it."""
+        its pixels to one of the picture's straight across the screen and
+        half as many up and down it, so the turn loses next to none of it."""
         image, paper = self._coloured(colours, dark)
         key = self._drawn[0]
         if self._slanted[0] != key:

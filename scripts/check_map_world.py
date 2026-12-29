@@ -8,12 +8,12 @@ scripts/extract_map_world.py has written the table again.
 
 With no log named, the app's split folder is read (its setting). A folder
 gives every *.log in it; a .tsv lists logs (the path in the last column,
-'#' lines skipped), as check_fight_reread.py reads one. Each log is read in
-a process of its own, at most --workers at a time, the maps are judged by
-as many, and zipped splits are
-not read. --table checks another file than the bundled one, and --list
-prints a line for every map of the logs. Nothing is written, and only
-counts, zone ids, map ids and game versions are printed, never a name.
+'#' lines skipped), as check_fight_reread.py reads one. The logs are read by
+--workers processes, each log by one of them, the maps are judged by as
+many, and zipped splits are not read. --table checks another file than the
+bundled one, and --list prints a line for every map of the logs. Nothing is
+written, and only counts, zone ids, map ids and game versions are printed,
+never a name.
 
 Design: the grid a map's places lie on. The log gives a unit's place as a
 share of the map its MAP_CHANGED line names, with four decimals. The game
@@ -93,7 +93,7 @@ What the test cannot see:
   written alike for the first quarter of the side;
 - 10,000 less the true size where too few lines tell the two: next to
   5,000 steps (a grid of 5,015 has 30 lines that the one of 4,985 has
-  not), and at 6,000 (off_the_lesser);
+  not), and at 5,040, 5,200 and 6,000 (off_the_lesser);
 - any wrong size on a side with fewer than FEWEST values, and a wrong
   size over WIDEST on a side that is truly that wide;
 - where the map lies, beyond its edge being on a whole unit, and the
@@ -125,7 +125,7 @@ script:
 - The whole folder is read, with no cap on a log's lines or on a zone's
   logs: 393,150,266 places on 322 maps of 96 zones, in 35 to 82 s over
   ten runs with 12 workers on 24 processors, the slowest with other work
-  on the machine, and judged in 13 to 26 s by the same workers. One
+  on the machine, and judged in 13 to 26 s by as many. One
   worker read 12 of the logs, 1.0 GB, in 10 s, and one processor asks
   the sides that are too wide for a grid in 102 s.
 - 200 maps could be tested and all 200 pass, 7 of them a room's own at
@@ -321,13 +321,16 @@ def off_the_lesser(values, steps: int) -> tuple[int, float]:
     fewer is on the lesser grid, not on the table's. A tenth and not
     none, because a side has a stray value now and then (written_share).
     The other way round, a true size over 5,000 and a table that says
-    10,000 less, written_share() tells.
+    10,000 less, written_share() tells, but for a true size of up to 5,025
+    steps, under 1% of whose lines are no line of the lesser grid, and for
+    5,040, 5,200 and 6,000, which have none such.
 
     Counted and not worked out, because a line just half-way between two
     values counts for both, and the lesser grid then has more values
     than lines. At 6,000 steps that is all the difference: the lines of
     4,000 steps are 2.5 apart, and its values are just those of 6,000.
-    Nothing is due there, and the two sizes are not told apart.
+    Nothing is due there, nor at 5,008, 5,040 and 5,200, and the two sizes
+    are not told apart.
 
     Measured 2026-12-28 on the maintainer's logs: the 52 sides of more
     than 5,000 steps that pass have 25 to 2,409 such values where 26.0 to

@@ -7,6 +7,7 @@ sums).
 
     python scripts/extract_map_world.py           read the client, write the file
     python scripts/extract_map_world.py --pairs   and list every pair of maps that lie over one another
+                                                  and have no floors
 
 Design: places in the world, from the client's own tables. An addon keeps a
 marker as a zone's id and the game's world position in centimetres. The
@@ -66,10 +67,11 @@ Two traps in the file table:
   named by its Index, and its content is checked in any case.
 - Each number has two rows of records. The extractor writes one of them as
   a table and the other as a file it cannot read (.dat): Index 78 and
-  1,295,766 for the zones. Both are asked for, the later first. The two
-  are not one table twice. The row after each lists its records, in 30
-  bytes and 8 more for each: 8,854, 21,214 and 3,606 bytes for the three
-  tables that are read, which is their 1,103 zones, 2,648 maps and 447
+  1,295,766 for the zones. The later is asked for first, and the other
+  only when that one does not give the table. The two are not one table
+  twice. The row after each lists its records, in 30 bytes and 8 more for
+  each: 8,854, 21,214 and 3,606 bytes for the three tables that are read,
+  which is their 1,103 zones, 2,648 maps and 447
   rooms. By the same sum the copies that are not read have 1,372, 2,722
   and 479 records: 269 zones, 74 maps and 32 rooms more. What those are
   cannot be said, nor whether the rows that both have agree. No map of
@@ -84,7 +86,7 @@ the count of records, the table's kind) and then, for each record, its
 length twice, its packed length and that many bytes of zlib. Whole numbers
 are big-endian. A map's record has the length of its texture name at byte
 25, the name, a zero byte, four bytes, then width, height, left and top,
-and its parent map's id 25 bytes after the name. A zone's record holds the
+and its parent map's id 30 bytes after the name. A zone's record holds the
 number 1, the two scales as little-endian floats, the two origins as signed
 whole numbers and the numbers 5 and 50 (ZONE_MARK), at a place that moves
 with the names before it, so the record is searched for them. Both layouts
@@ -99,9 +101,9 @@ That layout was worked out once before, by a review of this script, and
 room_row agrees with it on every field of the 447 records.
 
 Rooms the game moves (the third table). Of its 447 records, 421 are of a
-zone, 192 of them with a map of their own, and go into the file as twelve
-numbers each. The other 26 are of zone 0, three of them with a box of no
-size, and stay out. No record names a zone or a map that the other two
+zone, 192 of them naming a map, and go into the file as twelve numbers
+each. The other 26 are of zone 0, three of them with a box of no size, and
+stay out. No record names a zone or a map that the other two
 tables do not have: one that did would be left out and listed in the
 report. The offset and the scale of the height are not kept, since the log
 has no height: the offset is not nought in 23 of the 447 records (21 of
@@ -141,11 +143,14 @@ and logs:
   (10.3%, against 5.7% on 1806 and 2.8% on 1808), and the middle of the
   boss's places there is 1.7 m from where Crutch Alerts has the main tank
   on the second floor (5.8 m on 1806 and 8.5 m on 1808).
-- That leaves the lowest for the third, map 1808. The players' places do
-  not show it by themselves: the six markers in the middle of that height
-  have 6.2% of them within 1 m on 1808 and 12.4% on 1807, and the other
-  eight stand in a ring 35 to 38 m out, where no player stood within 2 m
-  on any of the three maps.
+- That leaves the lowest for the third, map 1808. The players' places in
+  the three logs looked at do not show it by themselves: the six markers in
+  the middle of that height have 6.2% of them within 1 m on 1808 and 12.4%
+  on 1807, and the other eight stand in a ring 35 to 38 m out, where no
+  player stood within 2 m on any of the three maps. All 444 logs together
+  do: the six have 5.0% on 1808, 3.1% on 1807 and 2.4% on 1806, and a
+  player stood within 2 m of five of the eight on 1808, of one on 1807 and
+  of none on 1806.
 
 The floors are cut half way between those heights, at 181 m and 111 m. The
 top floor takes everything above and the bottom one everything below, so a
@@ -183,7 +188,7 @@ to the other (11 and 9 changes inside a fight in two logs). Measured
 2026-12-28:
 
 - The maintainer's 13 markers there are all at 398.0 m, and all are on the
-  ground of 2183: each is within 2.3 m of one of the 119,600 places his
+  ground of 2183: each is within 2.3 m of one of the 119,600 places that
   four logs give a player on that map, 12 of them within 1.5 m. On 2184,
   with 15,371 places in two logs, six are within 0.7 m and the other seven
   are 7.5 to 39.8 m from any place a player stood.
@@ -199,7 +204,8 @@ to the other (11 and 9 changes inside a fight in two logs). Measured
 
 So the room is cut from the cave at 370 m, 28 m under the markers and 9 m
 over the cave's places. Before these rows every marker there was drawn on
-both maps, seven of the 13 on 2184 where no player ever stood.
+both maps, seven of the 13 on 2184 where no player stood in the two logs
+looked at.
 
 What has no row for want of evidence: every other pair the report counts.
 A marker on one of those shows on both maps, until somebody finds at what
@@ -216,10 +222,10 @@ logs, 168 pairs of one zone share some ground. On the client of 12.1.7 the
 rule finds 944 pairs, 940 of them without floors. Eight of those are
 between two maps of the maintainer's logs: Aetherian Archive's middle and
 bottom (645 and 646), two of Red Petal Bastion's inside maps (2046 and
-2097), Dragonstar Arena's ninth round and its crypt (681 and 691), and five
+2097), Dragonstar Arena's ninth round and its crypt (691 and 681), and five
 among the maps of Elden Hollow and Elden Root, Fungal Grotto and Crypt of
-Hearts. A run lists the pairs with a map that is new or has moved since the
-file was written, and --pairs lists them all.
+Hearts. A run lists the pairs without floors that have a map that is new or
+has moved since the file was written, and --pairs lists all 940.
 
 The file is one line for a zone, a map, a floor or a room, sorted by id, so
 that a patch shows as the rows it changed. Its date is that of the last
@@ -567,8 +573,9 @@ class Client:
 
 
 def client_version(eso_dir: Path) -> str:
-    """The client's version as a log names it, 'eso.live.12.1.7', from the
-    client's own record of its data (depot/_databuild/databuild.stamp, as
+    """The client's version in the form a log names one, with the third
+    number that a log leaves out, 'eso.live.12.1.7', from the client's own
+    record of its data (depot/_databuild/databuild.stamp, as
     export_esobuild_assets.read_databuild reads it); '' when it has none."""
     try:
         lines = (eso_dir / "depot" / "_databuild" / "databuild.stamp").read_text(
@@ -657,7 +664,7 @@ def tell_rooms(rooms: dict, kept: dict, unread: list, lost: list, before: dict) 
     fresh = sum(1 for key, row in kept.items() if was.get(str(key)) != list(row))
     gone = len(set(was) - {str(key) for key in kept})
     log(f"{len(rooms) + len(unread):,} rooms in the client, {len(kept):,} of them with a zone and a box, "
-        f"{sum(1 for row in kept.values() if row[1]):,} with a map of their own"
+        f"{sum(1 for row in kept.values() if row[1]):,} naming a map"
         + (f": {fresh:,} rooms new or changed, {gone:,} gone" if was else ""))
     for ids, what in ((sorted(unread), "room records could not be read"),
                       (sorted(lost), "rooms have a zone or a map that is not in the client and are left out")):
@@ -720,7 +727,8 @@ def tell(zones: dict, unread: list, maps: dict, before: dict, client: str, every
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--pairs", action="store_true", help="list every pair of maps that lie over one another")
+    parser.add_argument("--pairs", action="store_true",
+                        help="list every pair of maps that lie over one another and have no floors")
     parser.add_argument("--eso-dir", default="", help="ESO install folder (contains depot\\eso.mnf)")
     parser.add_argument("--extractor", default="", help="path to EsoExtractData.exe")
     parser.add_argument("--out", default=str(OUT), help=f"the file to write (default {OUT})")

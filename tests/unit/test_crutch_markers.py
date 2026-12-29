@@ -95,7 +95,7 @@ end
 
 
 def world_icons(more_data: str = "", more_groups: str = "") -> str:
-    """A WorldIcons.lua with every name of SETS and invented places: the
+    """A WorldIcons.lua with every name of SETS that is read from it and invented places: the
     n-th single icon at (1000 + n, 500, 2000 + n), the n-th group's four
     icons from (5000 + 10 n, 600, 7000 + 10 n)."""
     out = [HEAD, "local data = {", "    -- A made-up layout"]
@@ -572,6 +572,7 @@ def test_the_rival_layouts_of_one_place_never_show_together(tmp_path):
     switches = [path for path, default in crutch.DEFAULTS.items() if isinstance(default, bool)]
     dice = random.Random(7)
     seen: set = set()
+    addons = install(tmp_path).addons      # one addon, read once: only what is saved differs
     for run in range(60):
         options: dict = {}
         for path in switches:
@@ -580,8 +581,9 @@ def test_the_rival_layouts_of_one_place_never_show_together(tmp_path):
             for part in block.split("."):
                 at = at.setdefault(part, {})
             at[key] = dice.random() < 0.5
-        crutch.forget()
-        places = install(tmp_path / str(run), saved=saved_file({"@someone": options}))
+        saved = tmp_path / str(run)
+        write(saved / "CrutchAlerts.lua", saved_file({"@someone": options}))
+        places = Places(addons, saved)
         for difficulty in difficulties:
             shown = {marker.group for marker in everywhere(places, SOMEONE, **difficulty)}
             seen |= shown
@@ -664,7 +666,7 @@ def test_the_saved_sizes_the_flat_switch_and_the_see_through(tmp_path):
     ring = crutch.read(places, 975, SOMEONE).markers[-1]
     assert (ring.flat, ring.rgba[3]) == (True, 255)                    # a share of 1 at most
     brand = crutch.read(places, 1344, SOMEONE).markers[0]
-    assert (brand.flat, brand.rgba[3]) == (False, 0)
+    assert (brand.flat, brand.rgba[3]) == (False, 255)                 # solid whatever is saved, as in the game
     assert all(m.flat for m in crutch.read(places, 1121, SOMEONE).markers)
 
 
@@ -899,6 +901,26 @@ def test_a_texture_in_the_addons_folder_or_of_the_game_keeps_its_path(tmp_path, 
     assert pictures == {91: "CrutchAlerts/assets/shape/diamond_red_2.dds",
                         94: "esoui/art/made/up/picture.dds",          # as the other readers give the game's art
                         97: ""}                                       # through a link: not followed
+
+
+def test_a_picture_once_refused_is_asked_for_again_when_the_addons_files_change(tmp_path, monkeypatch):
+    """The answer about a path is kept while the files stay the same: the
+    disk is not asked at every reading."""
+    def wing(z: int) -> str:
+        places = install(tmp_path, icons__WorldIcons=world_icons(
+            f'    ["YolWing2"] = {{x = 91, y = 92, z = {z}, texture = "CrutchAlerts/assets/made_up.dds"}},'))
+        (marker,) = [m for m in crutch.read(places, 1121, SOMEONE).markers if m.x == 91]
+        assert marker.z == z
+        return marker.picture
+
+    is_link = player_icon_book._is_link
+    linked = tmp_path / "AddOns" / "CrutchAlerts" / "assets"
+    with monkeypatch.context() as patched:
+        patched.setattr(player_icon_book, "_is_link", lambda path: Path(path) == linked or is_link(path))
+        assert wing(93) == ""
+    places = Places(tmp_path / "AddOns", tmp_path / "SavedVariables")
+    assert [m.picture for m in crutch.read(places, 1121, SOMEONE).markers if m.x == 91] == [""]
+    assert wing(9_300) == "CrutchAlerts/assets/made_up.dds"           # another length: another file to the disk
 
 
 # ------------------------------------------------------------- the glyphs --

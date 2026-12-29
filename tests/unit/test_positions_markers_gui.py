@@ -330,7 +330,7 @@ class TestRing(MarkersTestCase):
         self.assertAlmostEqual((top + bottom) / 2, west.y(), delta=1.5)
 
     def test_tilted_it_is_an_ellipse_twice_as_wide_as_high(self):
-        # The two ends of the ring that are furthest apart on the screen: north-west and south-east
+        # The two ends of the ring that are furthest apart on the screen: south-west and north-east
         reach = 0.15 * C
         canvas, (left, top, right, bottom), west, east = self._ring(
             True, ((0.5 - reach, 0.5 + reach), (0.5 + reach, 0.5 - reach)))
@@ -445,7 +445,7 @@ class TestHowLarge(MarkersTestCase):
         return right - left, bottom - top
 
     def test_to_the_world_s_scale(self):
-        """A square of 20 m on a map of 100 m is a fifth of the map's side,
+        """A circle of 20 m on a map of 100 m is a fifth of the map's side,
         at the fit and zoomed."""
         for zoom in (1.0, 2.0, 0.5):
             with self.subTest(zoom=zoom):
@@ -1215,6 +1215,14 @@ class TestPictures(PicturesTestCase):
             self.assertIsNone(self.pm.picture(folder, "Made/Icons/red.dds"))
         self.assertIsNotNone(self.pm.picture(self.addons, "Made/Icons/red.dds"))
 
+    def test_the_security_page_gives_a_picture_s_limits_as_the_code_has_them(self):
+        """docs/security.md, What the app takes in: beside the limits of the
+        files themselves (test_addon_markers)."""
+        page = (Path(__file__).resolve().parents[2] / "docs" / "security.md").read_text(encoding="utf-8")
+        self.assertIn("A `.dds` inside the AddOns folder, reached through no link in it, of at most 1 MB and "
+                      "256 px a side.", page)
+        self.assertEqual((self.pm.PICTURE_MOST_BYTES, self.pm.PICTURE_MOST_SIDE), (1024 * 1024, 256))
+
     def test_a_path_spelled_as_the_addon_spells_it(self):
         """The game does not mind the case of a path; a disk may. Each part
         is taken as the disk has it, when the disk has it once."""
@@ -1901,6 +1909,31 @@ class TestKept(MarkersTestCase):
                     self.assertLessEqual(apart(first, second), 2)
                     self.assertIsNone(shown.fault)
 
+    def test_a_large_see_through_shape_has_the_edge_of_a_small_one(self):
+        """All of it outside the shape, at a view's first repaint and as a
+        picture after. The half of it under the fill showed through, so a
+        shape past SPRITE_MOST had an edge twice as thick."""
+        faint = (*AMBER[:3], 150)       # a red of 246 over the white paper, and its dark edge one of 120
+        for tilted in (False, True):
+            for shape in (am.SQUARE, am.RING, am.CIRCLE, am.HEXAGON, am.DIAMOND, am.ARROW, am.PICTURE):
+                with self.subTest(tilted=tilted, shape=shape):
+                    small, large = [], []
+                    for px, seen in ((self.pm.SPRITE_MOST - 16, small), (self.pm.SPRITE_MOST + 40, large)):
+                        canvas = self._canvas(size=(1200, 900), tilted=tilted)
+                        shown = self._shown([icon(0.5, 0.5, shape, faint, flat=True,
+                                                  size=px / self._side(canvas, 1.0) * 10_000)])
+                        canvas.set_markers(shown)
+                        x, y = canvas.projection().point(0.5, 0.5)
+                        for _repaint in range(2):
+                            image = grab(canvas)
+                            # How dark the way up from its middle is, to past its upper side
+                            seen.append(sum(max(0, 240 - rgb(image, x + 7, y - up)[0])
+                                            for up in range(round(px * 0.75))))
+                        self.assertIsNone(shown.fault)
+                    for dark in large:
+                        self.assertLess(dark, 1.15 * small[0])
+                        self.assertGreater(dark, 0.7 * small[0])
+
     def test_sharp_on_a_screen_of_two_pixels_to_one(self):
         """A marker's picture is made in the screen's own pixels."""
         from PySide6.QtGui import QImage
@@ -1912,7 +1945,7 @@ class TestKept(MarkersTestCase):
         canvas.render(image)
         px, py = canvas.projection().point(0.5, 0.5)
         half = self._side(canvas, 0.2) * 0.46
-        # Its side is one screen pixel sharp: red half a canvas pixel inside it, the edge just outside
+        # Its side is one screen pixel sharp: amber half a canvas pixel inside it, the edge just outside
         y = round(py * 2)
         inside, outside = round((px + half) * 2) - 2, round((px + half) * 2) + 1
         self.assertColour(rgb(image, inside, y), AMBER)

@@ -17,8 +17,9 @@ of its addon. This says where the installed addons have moved on:
   Breadcrumbs' manifest has none, so where there is none it is the first
   ``version = "..."`` in the Lua files the manifest lists;
 - Elms Markers: the icon numbers its own table names past
-  addon_markers.ELMS_ICONS, which the app draws as a plain circle, and the
-  numbers up to it that the table names no more;
+  addon_markers.ELMS_ICONS, which the app draws as the addon's picture, or
+  as a plain circle when that cannot be read, and the numbers up to it that
+  the table names no more;
 - M0R Markers: the same for its texture numbers and M0R_TEXTURES;
 - Crutch Alerts: the sets with no rule (crutch_markers.unknown_sets), which
   the app does not show, the sets of SETS and LEFT_OUT that are not read
@@ -33,13 +34,13 @@ its log, then Documents. --addons names it instead, as Settings would.
 Nothing is written, nothing of an addon is run, and the saved variables
 are not read: a character's markers have no part in this.
 
-The numbers of a table are asked of the app's own readers. A string with
-a marker for every number from 1 to 9,999, the most a key of the table is
-read with, goes through decode_elms or decode_m0r, and a number is the
-table's when its marker comes back with a picture, or comes back at all
-past the numbers the app knows. So what is listed is what the replay
-would draw, and no second reader of the addon's Lua can drift from the
-first.
+The numbers of a table are asked of the app's own readers. Strings that
+between them have a marker for every number from 1 to 9,999, the most a key
+of the table is read with, go through decode_elms or decode_m0r, and a
+number is the table's when its marker comes back with a picture or, past
+the numbers the app knows, with a shape at all. So what is listed is what
+the replay would draw, and no second reader of the addon's Lua can drift
+from the first.
 
 An addon that is not installed is said to be, and is not a failure: the
 maintainer has three of the four. The exit status is 1 when a version is
@@ -50,15 +51,16 @@ at the reader named, bring its table up to date, and name the new version
 in its docstring.
 
 What it cannot see: an icon of a group of Crutch Alerts that reads no
-more while the group has others that do (the count of places falls, and
-nothing else says so), a set kept in a table of a new name, a change in
-what an icon number shows, and a change in how an addon saves. For those
-the version is the only sign.
+more while the group has others that do (the count of places falls only if
+the group is shown at the defaults and at veteran without hard mode, and
+nothing else says so), a new set kept anywhere but in that addon's two
+tables of icons, a change in what an icon number shows, and a change in how
+an addon saves. For those the version is the only sign.
 
 Run 2026-12-28 on the maintainer's AddOns folder: Elms Markers 3.1.0, its
 table naming the 71 numbers and no other; Breadcrumbs 1.11, from its Lua;
 Crutch Alerts 2.30.0, no set without a rule, each of the 79 names of SETS
-(71) and LEFT_OUT (8) read from it, the 31 defaults as written, 57 places
+(71) and LEFT_OUT (8) read from it, the 30 defaults as written, 57 places
 in 6 of the 7 zones at those defaults; M0R Markers not installed. Exit
 status 0, in 0.3 to 0.5 s. On a scratch copy of that Crutch Alerts with
 the first table of its icons under another name, 60 of the 79 are listed
@@ -100,7 +102,8 @@ READERS = {
     ELMS: ("addon_markers.decode_elms", "ELMS_ICONS and _ELMS_LOOKS, what each picture shows"),
     M0R: ("addon_markers.decode_m0r", "the string's form, M0R_TEXTURES and _M0R_SHAPES"),
     BREADCRUMBS: ("addon_markers.decode_breadcrumbs", "the saved lines and the share string"),
-    CRUTCH: ("crutch_markers", "SETS, DEFAULTS and HARD_MODE_HEALTH, from the addon's zone files"),
+    CRUTCH: ("crutch_markers", ("SETS and HARD_MODE_HEALTH, from the addon's zone files (a set's size from its "
+                                "icons/WorldIcons.lua), and DEFAULTS, from its main/CrutchAlerts.lua")),
 }
 # The numbers the app knows of each table, and the table's name in the addon
 TABLES = {
@@ -253,8 +256,8 @@ def _table_lines(source: str, addons: Path) -> list:
     past, gone = named - known, known - named
     if past:
         lines.append(_unknown(f"  {what} numbers past addon_markers.{constant} ({limit}) in its table, ",
-                              f"{len(past):,}: {_spans(past)}. The replay draws such a marker as a plain circle ",
-                              "with the addon's picture"))
+                              f"{len(past):,}: {_spans(past)}. The replay draws the addon's picture for such a ",
+                              "marker, or a plain circle when that cannot be read"))
     if gone:
         lines.append(_unknown(f"  {what} numbers of the {limit} the app knows that are not in its table, or have ",
                               f"no picture there, {len(gone):,}: {_spans(gone)}"))

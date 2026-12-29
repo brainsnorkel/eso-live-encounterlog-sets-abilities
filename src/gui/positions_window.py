@@ -92,11 +92,11 @@ The small map (#417, positions_map has the rules). Under the table, in the
 room its players' and bosses' rows leave, the walls of the whole place with
 a rectangle where the canvas looks. The window works out one for each map of
 the fight, when its states come to that map, and gives it the canvas's view
-at every frame. Show's Map turns it off and on; unlike Show's other
-choices it is saved, by the main window (outline_changed), since a reader
-who wants none wants none the next day either.
+at every frame. Show's Map turns it off and on, and that choice is saved, by
+the main window (outline_changed), since a reader who wants none wants none
+the next day either. The kinds of unit that Show picks are not saved.
 
-The players' icons' size (#465) is Show's other saved choice
+The players' icons' size (#465) is Show's second saved choice
 (icon_size_changed), for the same reason: how well a reader sees them is the
 same the next day. It is the picture's alone. It is a menu of its own within
 Show, which is long enough, and is off while no icon is shown: with no
@@ -120,12 +120,12 @@ guide's Accessibility, under Motion).
 The raid addons' markers (#532, positions_markers has the design) are Show's
 fourth saved choice (markers_changed): a menu of its own straight after
 Isometric view, a switch for each addon, all off in a new install. The
-window knows the fight and never opens a file, so it asks for the fight's
-markers (markers_wanted; _ask_markers has when, and what a reading costs)
-and is told (markers_read): the main window has them read on a thread of
-its own. What it is told it keeps for the fight shown, and it hands the
-canvas the markers of the moment's map at every frame, which is two
-look-ups: a map's are worked out once (positions_markers.Layer). An item is
+window knows the fight and does not open the files that hold the markers, so
+it asks for the fight's markers (markers_wanted; _ask_markers has when, and
+what a reading costs) and is told (markers_read): the main window has them
+read on a thread of its own. What it is told it keeps for the fight shown,
+and it hands the canvas the markers of the moment's map at every frame, which
+is two look-ups: a map's are worked out once (positions_markers.Layer). An item is
 greyed while its addon has no markers for the fight, and its hover says
 why (marker_item); its tick is kept, so an addon ticked once is drawn in
 every zone it has markers in. The keys do not land on a greyed item, so the
@@ -143,7 +143,7 @@ fight changes in place, since the engine can re-rank the rows; a death's
 moment is the locator's start plus the recap's time into the fight, in
 the log's own clock (ms since BEGIN_LOG). The states come from re-reading
 the fight from disk (fight_reread), which the main window runs on its own
-thread and hands in through reread_done; the window never reads a file or
+thread and hands in through reread_done; the window never reads a log or
 starts a thread. It holds the states while shown: a 12-player boss
 fight's are a median 609 KB and 2.2 MB at most (fight_reread), dropped on
 hide (Esc gives a dialog no close event, only a hide) and read again at
@@ -1240,8 +1240,9 @@ class MarkersRead(NamedTuple):
     drops an answer it no longer waits for; the game's AddOns folder, where
     the markers' pictures are (None when it was not found); what each
     addon asked for has, {source: addon_markers.Found}; and the pictures
-    those markers name, read from that folder
-    (positions_markers.fetch), None for none."""
+    those markers name that were not kept yet, read from that folder
+    (positions_markers.fetch; {} when there was none to read), None from
+    a reading that failed."""
     ask: MarkersAsk
     addons: object
     found: dict
@@ -2974,10 +2975,11 @@ class PositionsWindow(QDialog):
         where a file takes as long as the disk does. So the thread that
         reads the addons' saved files reads the pictures of what it found
         as well (read_markers), and markers_read keeps them before a map
-        is worked out: for twenty of Elms Markers' pictures 2.4 ms is left
-        here where there were 42 (positions_markers.fetch has the
-        figures). A picture not read there, its file held just then, is
-        read here as before."""
+        is worked out. For twenty of Elms Markers' pictures that leaves
+        the UI thread 2.4 ms to keep them and 9.5 ms here, to ask the disk
+        for each file's time and size, where there were 42
+        (positions_markers.fetch has the figures). A picture not read
+        there, its file held just then, is read here as before."""
         layer, states = self._marker_layer, self._states
         if layer is None or states is None:
             return
@@ -3048,9 +3050,10 @@ class PositionsWindow(QDialog):
         full again. So the window asks (markers_wanted), the main window has
         the files read on a thread of its own, as it has a fight's lines
         read (MainWindow._build_marker_reads), and answers with
-        markers_read. The window stays one that opens no file and starts
-        no thread, and a test answers it from a folder of its own
-        (find_markers).
+        markers_read. The window stays one that starts no thread and opens
+        none of those files, but for a picture that was not read there
+        (_ready_markers), and a test answers it from a folder of its own
+        (read_markers).
 
         An answer is for the asking it carries. A newer asking, another
         fight and a hide each make an older answer one that is dropped, so
@@ -3070,10 +3073,12 @@ class PositionsWindow(QDialog):
 
     def _set_layer(self, describe: bool = True) -> None:
         """The ticked addons' markers as the canvas draws them, from what
-        is kept: a new Layer only when they are others than the one held
-        (a reading that found the same keeps what was worked out), the
-        menu's items, the canvas and, held still, what a reader reads
-        (not with *describe* off: _follow_markers has why)."""
+        is kept: a new Layer only when the one held will not do
+        (Layer.holds: other markers, another AddOns folder, or a picture
+        that could not be opened, which is then asked for again; a reading
+        that found the same keeps what was worked out), the menu's items,
+        the canvas and, held still, what a reader reads (not with
+        *describe* off: _follow_markers has why)."""
         fight = self._marker_fight
         shown = {source: self._marker_found[source].markers for source in addon_markers.SOURCES
                  if self._marker_ticks[source] and source in self._marker_found

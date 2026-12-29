@@ -13,10 +13,12 @@ addon installed there are no markers.
 
 No Lua is run. The places are in two tables of icons/WorldIcons.lua, read
 as text by a small reader of Lua's table form (read_table): comments,
-keys written bare or in brackets, tables in tables, strings and numbers. A
-value that is anything else, a name such as C.RED, a call or a function,
-is kept as the text it was written with (Opaque) and never worked out. An
-icon's size is such a value: a function that reads a setting.
+keys written bare or in brackets, tables in tables, strings and numbers.
+True, false and nil are read as such, and one number over another
+(183/255) as the number it makes. A value that is anything else, a name
+such as C.RED, a call or a function, is kept as the text it was written
+with (Opaque) and never worked out. An icon's size is such a value: a
+function that reads a setting.
 
     local data = {
         ["Name1"] = {x = 1, y = 2, z = 3, texture = "...dds", size = Getter},
@@ -36,7 +38,7 @@ brands (a table) and the word "Exit" in Ossein Cage (a call's numbers,
 whose height is the word's middle and is lowered by half its size, since a
 Marker's height is the ground's). The files are the
 ones the addon's manifest loads, found by name: of the 106 Lua files in
-the installed folder 22 are older ones the manifest names no more
+the installed folder 8 are ones the manifest does not name
 (zones/trials/Sunspire.lua beside zones/trials/sunspire/Sunspire.lua),
 which the game never reads.
 
@@ -54,11 +56,12 @@ chooses between rival layouts of one place. That code is not read: it is
 Lua that runs, not a table. So SETS here says it, by the addon's names of
 its sets: the zone, the settings that must be on or off, the setting the
 size comes from, and the difficulty where the addon looks at it. DEFAULTS
-has what the addon takes for a setting nobody changed. Both were written
-from the zone files of 2.30.0 and **must be looked at when the addon adds
-a set or a setting**: a set SETS does not know is not shown, since nothing
-says where it belongs. unknown_sets() lists those, missing_sets() the sets
-known here that are read from the installed addon no more, and
+has what the addon takes for a setting nobody changed. SETS was written
+from the zone files and icons/WorldIcons.lua of 2.30.0 and DEFAULTS from
+its main/CrutchAlerts.lua, and both **must be looked at when the addon
+adds a set or a setting**: a set SETS does not know is not shown, since
+nothing says where it belongs. unknown_sets() lists those, missing_sets()
+the sets known here that are read from the installed addon no more, and
 changed_defaults() the settings whose default the installed addon has
 changed, for a look on patch day (scripts/check_addon_markers.py).
 
@@ -90,7 +93,7 @@ fight. Of the maintainer's split logs (2026-12-28), 21 of the 42 veteran
 ones of Sunspire hold Lokkestiiz's hard-mode health. None of the 16 of
 Sanity's Edge holds the Chimera's, and 14 hold half of it, which the addon
 takes for veteran. A difficulty the caller does not know is taken for
-veteran, as 169 of his 185 logs of the seven zones are, and for not hard
+veteran, as 169 of the 185 logs of the seven zones are, and for not hard
 mode: so a set of hard mode alone is shown only to a caller that says hard
 mode, and no two layouts of one spot are ever given together.
 
@@ -148,6 +151,7 @@ from addon_markers import (
     Logger,
     Marker,
     Places,
+    ask_paths_again,
     picture_path,
 )
 from player_icon_book import inside
@@ -172,7 +176,6 @@ _KEPT = 64                  # files held read
 
 # The settings an icon's see-through comes from, by how the addon draws it
 POSITIONING = "drawing.placedPositioning.opacity"
-PLACED_ICON = "drawing.placedIcon.opacity"
 ORIENTED = "drawing.placedOriented.opacity"
 FLAT = "drawing.placedPositioning.flat"
 
@@ -181,7 +184,6 @@ FLAT = "drawing.placedPositioning.flat"
 DEFAULTS = {
     POSITIONING: 0.8,
     FLAT: False,
-    PLACED_ICON: 1.0,
     ORIENTED: 0.6,
     "sunspire.showLokkIcons": True,
     "sunspire.lokkIconsSoloHeal": False,
@@ -720,15 +722,17 @@ def _brand_spots(text: str) -> tuple:
     """zones/trials/dreadsailreef/DreadsailReef.lua: where a pair with
     matching brands stacks, its table BRAND_SPOTS. The addon puts one of
     the game's own pictures there, 1.5 m across and magenta, facing the
-    camera and as see-through as its placed icons. The numbers are this
-    module's: the addon's two icons are alike."""
+    camera and solid: its CreatePlacedIcon works out the see-through set
+    for placed icons (drawing.placedIcon.opacity) and then hands the
+    colour on without it. The numbers are this module's: the addon's two
+    icons are alike."""
     spots = _table(text, _tokens(text), "BRAND_SPOTS") or {}
     icons = []
     for key in sorted(key for key in spots if isinstance(key, int)):
         place = _place(spots[key])
         if place is not None:
             icons.append(_Icon(*place, "/esoui/art/actionbar/stateoverlay_vulnerable.dds", str(key),
-                               (1.0, 0.0, 1.0), False, 150.0, PLACED_ICON, CIRCLE))
+                               (1.0, 0.0, 1.0, 1.0), False, 150.0, shape=CIRCLE))
     return tuple(icons)
 
 
@@ -762,8 +766,10 @@ def _default_options(text: str) -> dict:
 
 
 def _listed(text: str) -> dict:
-    """The Lua files a manifest loads, each by its name without folders in
-    small letters: the first of a name, as the game loads a file once."""
+    """The Lua files a manifest loads, but for a line with $(language) in
+    it, each by its name without folders in small letters: the first of a
+    name where two folders have one (default.lua in 2.30.0, which is not
+    read here)."""
     files: dict = {}
     for line in text.lstrip("\ufeff").splitlines():
         line = line.strip()
@@ -781,14 +787,15 @@ class _Read(NamedTuple):
     why: str = ""
 
 
-_held: dict = {}    # a file's path: (its time and size, what it read as)
+_held: dict = {}    # (a file's path, the function that read it): (its time and size, what it read as)
 
 
 def _load(path: Path | None, parse) -> _Read:
     """*parse* of the text of the file at *path*, read again only when its
-    size or its time has changed. What does not read as expected is held
-    too, and not tried again until the file changes. A file another
-    program holds is not: it is asked for again the next time."""
+    size or its time has changed, and the pictures' paths are then asked
+    about again too. What does not read as expected is held as well, and
+    not tried again until the file changes. A file another program holds
+    is not: it is asked for again the next time."""
     try:
         at = path.stat() if path is not None else None
     except OSError:
@@ -799,6 +806,7 @@ def _load(path: Path | None, parse) -> _Read:
     held = _held.get(key)
     if held is not None and held[0] == stamp:
         return held[1]
+    ask_paths_again()
     if at.st_size > MAX_FILE:
         read = _Read(why=UNREADABLE)
     else:
@@ -986,8 +994,10 @@ def _marker(icon: _Icon, rule: Rule, options: dict, addons: Path) -> Marker:
     a marker may carry one (addon_markers.picture_path): a path that
     leaves the AddOns folder is dropped, as the other readers drop it, and
     the game's own art is given without its first slash, as theirs is.
-    The shape, the colour and the text come from the texture's name
-    whatever becomes of the path."""
+    The shape, the colour and the text do not hang on that path: the
+    shape and the text are the icon's own where it has one, else the
+    texture's name gives them (glyph), and the colour is the name's, else
+    the icon's tint, else white."""
     shape, named, digit = glyph(icon.texture)
     alpha = icon.colour[3] if len(icon.colour) == 4 else _setting(options, icon.opacity)
     if named is None:

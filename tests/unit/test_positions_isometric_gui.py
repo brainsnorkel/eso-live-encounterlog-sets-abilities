@@ -328,8 +328,8 @@ class TestTheSwitch(IsoTestCase):
         self.assertEqual(repr(canvas.layout()), layout)
 
     def test_the_transform_is_three_numbers_in_both_views(self):
-        """What the tests and the window unpack; tilted, they are the
-        projection's own."""
+        """What the tests unpack, and the canvas hands to the grey map and
+        the walls; tilted, they are the projection's own."""
         canvas = self._canvas([player(1, 0.5, 0.5)])
         scale, ox, oy = canvas.transform()
         view = canvas.projection()
@@ -389,16 +389,16 @@ class TestTheView(IsoTestCase):
         0.4 C long on the ground both ways, so the pad is 0.08 C across and
         half of it down: bounds 0.56 C by 0.28 C. A canvas 600 by 400 is
         less than twice as wide as high inside its margins, so across
-        decides: the west and east corners stand a seventh of the room in
-        from the margins, and the north and south ones 1 / 5.6 of the room's
+        decides: the left and right corners stand a seventh of the room in
+        from the margins, and the top and bottom ones 1 / 5.6 of the room's
         width over and under the middle (at 100% text, at 100 and 500 across
         and 100 and 300 down)."""
-        corners = {"west": (0.5, 0.7), "north": (0.5, 0.5), "east": (0.7, 0.5), "south": (0.7, 0.7)}
+        corners = {"left": (0.5, 0.7), "top": (0.5, 0.5), "right": (0.7, 0.5), "bottom": (0.7, 0.7)}
         canvas = self._group(list(corners.values()) * 2)
         margin = canvas.margin()
         room = 600 - 2 * margin
-        want = {"west": (margin + room / 7, 200.0), "east": (600 - margin - room / 7, 200.0),
-                "north": (300.0, 200 - room / 5.6), "south": (300.0, 200 + room / 5.6)}
+        want = {"left": (margin + room / 7, 200.0), "right": (600 - margin - room / 7, 200.0),
+                "top": (300.0, 200 - room / 5.6), "bottom": (300.0, 200 + room / 5.6)}
         for item in canvas.placed():
             where = next(name for name, place in corners.items()
                          if place == (item.unit.state.x, item.unit.state.y))
@@ -737,11 +737,12 @@ class TestTheView(IsoTestCase):
         either view. A view only zoomed stands on its fit's middle: the
         switch keeps the place that is in the middle of the canvas, as it
         does for a moved view, and does not take the view to the other
-        fit's middle, 50 px away here and that many times the zoom on the
-        screen. Switched back it is the very view it was. The shift that
-        keeps the place is the switch's and no move of the reader's: zoomed
-        back to 1 the view is the fitted view of the view switched to, to
-        the last digit, with no shift at all."""
+        fit's middle, 50 px away in the isometric view (103 px seen from
+        above) and that many times the zoom on the screen. Switched back it
+        is the very view it was. The shift that keeps the place is the
+        switch's and no move of the reader's: zoomed back to 1 the view is
+        the fitted view of the view switched to, to the last digit, with no
+        shift at all."""
         from gui import positions_canvas as pc
         for tilted in (False, True):
             for presses in (1, 2, 5, -1):
@@ -761,7 +762,8 @@ class TestTheView(IsoTestCase):
                     self.assertEqual(canvas.zoom(), zoom)
                     for got, want in zip(canvas.projection().point(*middle), (300, 200)):
                         self.assertAlmostEqual(got, want, places=6)
-                    # This fit's own middle is 50 px from there at a zoom of 1, as this view draws the ground
+                    # This fit's own middle is 50 px from there at a zoom of 1
+                    # in the isometric view, 103 px seen from above
                     far = canvas.projection().point(*canvas._fit_middle())
                     self.assertGreater(math.hypot(far[0] - 300, far[1] - 200), 40 * zoom)
                     canvas.set_isometric(tilted)
@@ -834,7 +836,8 @@ class TestTheView(IsoTestCase):
                 self.assertEqual(canvas.zoom(), 1.0)
                 self.assertGreater(math.hypot(*canvas.shift()), 0.005)
                 self.assertNotEqual(canvas.transform(), self._fitted(canvas))
-            # The place the switch kept, 50 px from this fit's middle
+            # The place the switch kept, 50 px from this fit's middle in the
+            # isometric view, 103 px seen from above
             canvas = self._group(LOPSIDED, tilted=tilted)
             canvas.zoom_by(pc.BUTTON_ZOOM)
             canvas.set_isometric(not tilted)
@@ -1006,11 +1009,12 @@ class TestTheViewThatFollows(IsoTestCase):
     def test_a_moved_view_that_follows_keeps_its_shift_across_the_switch(self):
         """The reader's zoom and shift ride along with the group's fit, of
         this view or the other, and the two fits' middles lie another way
-        apart at each moment (0.1 of the map in the first here, nothing in
-        the second). So the switch leaves the shift as it stands: a shift
-        changed by that way at one moment stayed off by it at the next, and
-        the group left the picture. Switched back at a later moment, the
-        view from above is the one of a canvas that was never switched."""
+        apart at each moment (0.1 of the map along each of its axes in the
+        first here, nothing in the second). So the switch leaves the shift
+        as it stands: a shift changed by that way at one moment stayed off
+        by it at the next, and the group left the picture. Switched back at
+        a later moment, the view from above is the one of a canvas that was
+        never switched."""
         from PySide6.QtCore import QPointF
 
         from gui import positions_tilt as tilt
@@ -1533,8 +1537,9 @@ class TestTheIcons(Icons, IsoTestCase):
         self.assertEqual([item.unit.key for item, _face, _box in flat.icon_boxes()], ["4"])
 
     def _crowd(self, tilted, at=(0.5, 0.5), size=(400, 400)):
-        """Eight players on one spot, whose badge has two rows and stands
-        where they do, the selected ninth among them, and a tenth apart."""
+        """Eight players on one spot, whose badge has two rows and moves
+        aside for the mark of the selected ninth among them, and a tenth
+        apart."""
         self.use(still={f"@p{n}": solid((RED, GREEN, BLUE)[n % 3]) for n in range(1, 11)})
         x, y = at
         units = [player(n, x + 0.004 * n, y - 0.003 * n) for n in range(1, 9)]
@@ -1825,7 +1830,7 @@ class TestTheIcons(Icons, IsoTestCase):
         from gui.text_size import scaled_px
         for size, foot, further in ((100, 63, 18.2), (200, 79, 34.2), (400, 111, 66.2)):
             under = size < 400          # under the icons is within its reach
-            # A wide canvas: the map's north corner is at its top margin
+            # A wide canvas: the map's north-west corner is at its top margin
             canvas = self._crowd(True, at=(0.02, 0.05), size=(500, 220))
             canvas.set_icon_size(size)
             singles, (pile,) = canvas.layout()
@@ -2079,10 +2084,11 @@ class TestTheBadge(Icons, IsoTestCase):
         return [QRectF(*four) for four in numbers]
 
     def test_it_takes_the_free_spot_that_is_off_the_icons(self):
-        """A mark under the badge, and four spots beside it, each 33 px
-        away. With an icon under the first of them, below, the badge goes to
-        the next, above; without the icon, or with no word of it, below, as
-        it always did."""
+        """A mark under the badge, and four spots beside it: the one below is
+        the nearest, 29 px away, then the two at its sides, 33 px, then the
+        one above, 37 px. With an icon under the spot below, the badge goes
+        to the next, on the right; without the icon, or with no word of it,
+        below, as it always did."""
         from PySide6.QtCore import QRectF
 
         from gui import positions_canvas as pc
@@ -3316,8 +3322,8 @@ def area_of(points) -> float:
 class TestTheSmallMapsMarkAtTheEdge(IsoTestCase):
     """The picture dragged off the place: the slanted mark is cut at the
     small map's edge, and where too little of it is left, a square of the
-    least size stays at the edge. It never marks more than the canvas
-    shows."""
+    least size stays at the edge. The slanted shape never marks more here
+    than the canvas shows; the square does."""
 
     def _small(self, size):
         from gui import positions_map as pm
@@ -3457,7 +3463,8 @@ class TestTheGreyMap(ShadeTestCase):
         self.assertIs(kept[0], kept[1])
         self.assertIsNot(kept[1], kept[2])
         self.assertIs(kept[2], kept[3])
-        # Twice the map's picture along its sides: wider by 2 x sqrt(2)
+        # Two pixels to one of the map's straight across, one up and down:
+        # 2 x sqrt(2) times as wide, sqrt(2) times as high
         self.assertEqual(kept[0].width(), math.ceil(2 * math.sqrt(2) * SIDE))
         self.assertEqual(kept[0].height(), math.ceil(math.sqrt(2) * SIDE))
 
@@ -3640,8 +3647,8 @@ class TestTheWalls(WallsTestCase):
 
 
 def grid_seen(case, canvas) -> None:
-    """Each of the grid's lines in the canvas's view has its pixels: at every
-    point of a line in the picture, clear of the crossings and of the marks,
+    """Each of the grid's lines in the canvas's view has its pixels: half way
+    between each two crossings of a line in the picture, clear of the marks,
     the picture with the grid is not the one without."""
     from gui.positions_canvas import GRID_STEPS
     from gui.text_size import scaled_px

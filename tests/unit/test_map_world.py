@@ -192,7 +192,7 @@ class TestMeasured(Bundle):
         self.assertPlace(map_world.place(KYNE, TOP, there[0], 0, there[1]), (0.5, 0.5))
 
     def test_rooms_with_no_map_are_put_where_the_game_draws_them(self):
-        """Castle Thorn's ten rooms: the middle of each box is on the
+        """The Cauldron's ten rooms: the middle of each box is on the
         dungeon's one map, where the two tables alone have every one of
         them off its edge, and the way back gives the box's middle."""
         zone, chart = 1229, 2042
@@ -830,7 +830,7 @@ class TestFiles(Bundle):
                 self.assertPlace(map_world.world(7, 70, 0.25, 0.3), (2500, 3000))
 
     def test_a_room_of_a_zone_or_a_map_the_file_does_not_have(self):
-        """It is read and never asked for."""
+        """It is read, and a place in it is on no map."""
         self._with_rooms(json.dumps({"1": [9] + GOOD_ROOM[1:], "2": [7, 99] + GOOD_ROOM[2:]}))
         self.assertEqual(sorted(map_world._table().rooms), [7, 9])
         self.assertIsNone(map_world.place(9, 70, 30_500, 0, 30_500))
@@ -977,8 +977,11 @@ class TestShipped(unittest.TestCase):
             self.assertEqual(map_world.place(zone, TAMRIEL, 0, 0, 0) is None, in_a_room, zone)
             self.assertIsNotNone(map_world.world(zone, TAMRIEL, 0.5, 0.5), zone)
 
-    def test_every_room_s_middle_has_a_place_on_its_own_map_or_its_zone_s_first(self):
-        """No row of the rooms makes a sum fail, either way."""
+    def test_no_room_s_row_makes_a_sum_fail(self):
+        """Each room's middle on its own map and on Tamriel's: a place, or
+        none, and no error; and the way back from the room's own map. The
+        place need not be on the map's square: three rooms of zone 1502
+        have one box, larger than the maps they name."""
         table = map_world._table()
         for zone, rooms in table.rooms.items():
             for room in rooms:

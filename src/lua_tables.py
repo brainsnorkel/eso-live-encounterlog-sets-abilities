@@ -54,16 +54,19 @@ in order. A value of nil is left out, as Lua leaves it.
 The reader is one loop over one pattern and never calls itself, so the
 depth of a file costs it nothing before MAX_DEPTH refuses it. Measured on
 2026-12-28 (Python 3.13, best of 7): the maintainer's ElmsMarkers.lua,
-246 KB and 6,812 lines, takes 7 ms; his Breadcrumbs.lua, 158 KB, 4 ms; a
-made-up file of 4.3 MB in the same shape, with 84,676 values, 105 ms in
-two runs' middle. So the files of the marker addons are read where they
-are wanted, on the UI thread, and a caller that reads larger ones should
-not: 16.9 MB of the same takes 0.42 s. Both real files come out as the
-same tables as from the reader the study of the addons used.
+246 KB and 6,812 lines, takes 7 ms; the Breadcrumbs.lua beside it, 158 KB,
+4 ms; a made-up file of 4.3 MB in the same shape, with 84,676 values, 105 ms
+in two runs' middle, and 16.9 MB of the same 0.42 s. The app reads the marker
+addons' files on a thread of their own all the same
+(gui.main_window.MainWindow._build_marker_reads). Both real files come out as
+the same tables as from the reader the study of the addons used.
 
 only names the one table wanted. The others are stepped over by their
-braces and quotes without being read, which also means that what is wrong
-in them is not found, and the reading stops at the end of the one named.
+braces and quotes without being read, which also means that little of what
+is wrong in them is found: a function or a call inside one is passed over,
+while a long string, something that does not end, or a name given neither a
+plain value nor a table still refuses the file. The reading stops at the end
+of the one named.
 """
 
 from __future__ import annotations
@@ -79,8 +82,9 @@ MAX_ITEMS = 500_000          # values in all; a 4 MB file in the game's shape ha
 
 class LuaTableError(ValueError):
     """What is refused: a file that is not the tables the game writes, or
-    is past a limit, or cannot be read. Its text names a line and never
-    quotes the file, which holds people's names."""
+    is past a limit, or cannot be read. Its text names the line that is
+    refused, where there is one, and never quotes the file, which holds
+    people's names."""
 
 
 class LuaFileError(LuaTableError):

@@ -29,8 +29,8 @@ of the map is a diamond twice as wide as it is high.
 
 On the ground, through the projection: the grey map, the grid, the walls and
 the trails. Upright, with only the place they stand on projected: the marks,
-the piles' badges, the names, the notes, the icons and the arrow of a unit
-pinned to the edge. A mark is as large and as round as in the flat view, since
+the piles' badges, the names, the icons and the arrow of a unit pinned to the
+edge. A mark is as large and as round as in the flat view, since
 its number is the key to the table. A heading (a mark's nose, an add's point,
 the wall's gap for a nose) is turned with the ground and made one long again
 (turned): a nose pointing north points up and right.
@@ -43,9 +43,9 @@ click walks them from the nearest back, so the icon drawn on top is the one a
 click finds.
 
 Icons see-through, over the trails, and one for everyone. In this view every
-drawn player with an icon has it, the players inside a pile as well, each above
-their own place: a pile's badge is where the group stands, and its icons say
-who is in it. The icons are painted at positions_canvas.ICON_OPACITY of their
+drawn player with a number and an icon has the icon, the players inside a pile
+as well, each above their own place: a pile's badge is where the group stands,
+and its icons say who is in it. The icons are painted at positions_canvas.ICON_OPACITY of their
 strength, so the icon behind another and the ground under both show through;
 the selected player's is painted last, in full. Marks, numbers and names are
 never faded (positions_canvas: a number on a body at 45% read 3.36:1). The
@@ -258,8 +258,8 @@ with no bounds (a scene made with a box alone) is fitted by its corners.
 
 The pad is 0.2 and not the box's 0.12 by one measure: how often a player is
 out of the fitted picture, pinned to its edge with an arrow. The trimming
-leaves one place in fifty outside along each axis and the pad brings most of
-them back in. Seen from above a player was pinned in 1.35% of the moments of
+leaves one place in fifty outside at each end of each axis and the pad brings
+most of them back in. Seen from above a player was pinned in 1.35% of the moments of
 the three fights (none on Lokkestiiz, 5.5% on Yolnahkriin, 0.1% on
 Nahviintaas); fitted by the corners, in none. Fitted to the places with a pad
 of 0.12, 0.16, 0.17, 0.18, 0.19 and 0.2: in 4.4%, 2.3%, 0.8%, 0.2%, 0.06% and

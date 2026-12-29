@@ -1375,8 +1375,9 @@ class MainWindow(QMainWindow):
             self._reread_bridge.event.disconnect(self._on_reread_event)
         except (RuntimeError, TypeError):
             pass
-        # The same for the raid addons' markers being read (#532): a
-        # reading is a few files, 48 ms at the most measured
+        # The same for the raid addons' markers being read (#532): a reading
+        # is the addons' files, 48 ms at the most measured, and the pictures
+        # their markers name, 52 ms at the most for twenty
         self._marker_reads_closed = True
         self._marker_reads.close(REREAD_CLOSE_S)
         try:

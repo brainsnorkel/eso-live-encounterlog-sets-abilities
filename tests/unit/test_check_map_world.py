@@ -391,6 +391,13 @@ def test_the_values_due_off_the_lesser_grid():
     across = grid(6000, range(1200, 4800))
     assert check.off_the_lesser(across, 6000) == (0, 0.0) and check.written_share(across, 4000) == 1.0
     assert check.judge(table({7: (6000, 800)}), 3, 7, {NEW: [across, down, 1, 3600]}).what == check.OK
+    # Nor at three sizes more of all from 5,001 to 8,500, whichever of the two the table has
+    for steps in (5008, 5040, 5200):
+        whole = grid(steps, range(steps + 1))
+        assert check.off_the_lesser(whole, steps) == (0, 0.0), steps
+        assert check.written_share(whole, 10_000 - steps) == 1.0, steps
+    assert check.written_share(grid(5025, range(5026)), 4975) >= check.EXACT       # nor next to 5,000
+    assert check.written_share(grid(5026, range(5027)), 4974) < check.EXACT
     # At 7,600 a sixth of them are, and that is in what is due
     off, due = check.off_the_lesser(grid(7600, range(7601)), 7600)
     assert (off, due) == (4800, 4800.0) and 7601 * (2 - 10_000 / 7600) == pytest.approx(5201, abs=1)

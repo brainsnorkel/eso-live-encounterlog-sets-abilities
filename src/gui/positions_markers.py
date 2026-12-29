@@ -49,22 +49,26 @@ painted far to near, as the icons are. The arrow and the chevron point down,
 at that place.
 
 Under everything that moves. The canvas paints the ground, the walls, then
-the markers, then the players' icons, the trails, the notes and the units. A
-marker is a part of the room: it is never over a unit, a badge or a name, and
-it takes no part in the fit, the click, the piles, the trails or the small
-map. Among themselves: the shapes that lie and are too large to keep as a
-picture, the lines, the other icons that lie, those that stand.
+the markers, then the players' icons and the trails (tilted, the trails and
+then the icons), the notes and the units. A marker is a part of the room: it
+is never over a unit, a badge or a name, and it takes no part in the fit, the
+click, the piles, the trails or the small map. Among themselves: the shapes
+that lie and are wider than SPRITE_MOST of the screen's pixels, the lines, the
+other icons that lie, those that stand.
 
 The look. Each shape (addon_markers.SHAPES) in the marker's colour with its
 own see-through, the text on it; for NONE the text alone, which is what Elms
 Markers' digits are. A text on a shape is not see-through with it: a faint
 shape's label is still read. A marker must be read on the grey map and on the
 paper of both themes, whatever its colour, and white digits are the commonest
-of them, so each has an edge, 1 px wide and outside its shape: DARK round a
-colour whose luminance is EDGE_AT or more, LIGHT round a darker one. At that
-line a colour reads 3:1 or better by itself on one theme's ground and by its
-edge on the other's (the light map's tones are 0.745 and more, the dark map's
-0.037 and less). Measured on what is painted, a digit of the least size: a
+of them, so each has an edge outside its shape, 1 px wide, and 0.8 to 1.25 px
+round a letter by its size: DARK round a colour whose luminance is EDGE_AT or
+more, LIGHT round a darker one. At that line a colour reads 3:1 or better by
+itself on one theme's ground and by its edge on the other's (the light map's
+tones are 0.745 and more, the dark map's 0.037 and less). A see-through
+marker's edge is as see-through as it is, and none of it lies under the fill,
+where it would show (_made, _rim, _round). Measured on what is painted, a
+digit of the least size: a
 white one on the light map's lightest tone, which is the paper, #ffffff, has
 its edge at 17.4:1 to the ground and 17.1:1 to its own ink; on the dark map's
 lightest tone, #363636, its ink is 12.1:1 to the ground. The worst colour is
@@ -150,8 +154,9 @@ at each repaint, which were two things, both measured at 1407 x 1123 and
 ratio 2. Lines with round ends: eighteen of them took 2.5 to 5.1 ms by every
 way tried, a path, a pen on the ground or on the screen, and 0.17 ms as plain
 lines with flat or square ends, so a line has square ends, and its edge is a
-wider line under it. And the path of a large shape: a ring 400 px wide took
-1.0 ms with its edge, and 0.06 ms as a picture painted by itself. So a shape
+wider line under it, or four thin lines round one that is see-through. And
+the path of a large shape: a ring 400 px wide took 1.0 ms with its edge, and
+0.06 ms as a picture painted by itself. So a shape
 that lies and is wider than SPRITE_MOST of the screen's pixels is a path only
 at the first repaint of a view; when the same view is painted again each such
 shape is a picture of what it covers (_flat, with what one picture round them
@@ -211,6 +216,7 @@ from PySide6.QtGui import (
     QImage,
     QPainter,
     QPainterPath,
+    QPainterPathStroker,
     QPen,
     QPolygonF,
     QTransform,
@@ -277,7 +283,7 @@ INK_AT = 0.3           # a shape at least this light has its text in the dark in
 
 # ---- what is kept ----
 SPRITE_MOST = 256      # px a side, the screen's own, of a marker kept as a picture
-LAYER_BYTES = 32 * 1024 * 1024     # the most the picture of a view's larger shapes holds
+LAYER_BYTES = 32 * 1024 * 1024     # the most the pictures of a view's larger shapes hold together
 LABEL_MOST = 96        # and of the font of a text kept apart from its shape; larger ones are stretched
 SPRITES_BYTES = 8 * 1024 * 1024
 PICTURE_MOST_SIDE = 256            # px a side of an addon's picture that is decoded
@@ -286,7 +292,7 @@ PICTURES_KEPT = 128
 REF_PX = 64            # the font size a text's outline is made at, then scaled
 LEADING = 1.12
 
-_LABEL = "label"       # a text alone at a font size given: the text of a shape too large to keep
+_LABEL = "label"       # a text alone at a font size given: that of a shape wider than SPRITE_MOST
 _NO_PEN, _NO_BRUSH = QPen(Qt.NoPen), QBrush(Qt.NoBrush)
 _IMAGE, _SHAPE, _LINES = 0, 1, 2   # what the canvas is given to paint (Shown.listed)
 # What the isometric view's ground keeps of an area seen from above: a half
@@ -547,8 +553,10 @@ class Layer:
 
     def on_map(self, map_id) -> Shown:
         """What lies on the map *map_id* (the id of the moment's MapFrame):
-        the same Shown each time. Its pictures are opened here, the first
-        time, and never while the canvas paints."""
+        the same Shown each time. Its pictures are looked for here, the
+        first time, and never while the canvas paints: those the reading
+        thread read are kept by then (fetch, keep), and only one that is
+        not kept is opened here."""
         key = str(map_id)
         shown = self._maps.get(key)
         if shown is None:
@@ -753,8 +761,9 @@ def _inked(raw: Raw | None, serial: int) -> Art | None:
         return None   # Qt reads as many bytes as the size says, whatever it was given
     image = QImage(raw.pixels, raw.wide, raw.high, 4 * raw.wide,
                    QImage.Format_RGBA8888).convertToFormat(QImage.Format_ARGB32_Premultiplied)
-    small = image.scaled(16, 16, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-    data = bytes(small.convertToFormat(QImage.Format_RGBA8888).constBits())
+    small = image.scaled(16, 16, Qt.IgnoreAspectRatio,
+                         Qt.SmoothTransformation).convertToFormat(QImage.Format_RGBA8888)
+    data = bytes(small.constBits())   # of an image that is held: a view does not hold it
     seen = [data[at:at + 3] for at in range(0, len(data), 4) if data[at + 3] >= 32]
     if not seen:
         return None   # nothing to see: the shape says more
@@ -846,7 +855,7 @@ def _stamp(art: Art, rgb, wide: int, high: int, edge: int) -> QImage:
     sides of EDGE_AT, and so 2, 3, 7 and i had the light edge and their
     neighbours the dark one. A white digit with a white edge is not read on
     the light map, and on the dark map it had a white line round its own
-    dark one. By their ink, 0.57 to 0.97, all 39 plain signs have the dark
+    dark one. By their ink, 0.55 to 0.97, all 39 plain signs have the dark
     edge.
 
     Measured 2026-12-28 on the addon's pictures as drawn 16 px wide, the
@@ -1242,6 +1251,21 @@ def _line_pen(colour: QColor, width: float) -> QPen:
     return pen
 
 
+@lru_cache(maxsize=64)
+def _rim(shape: str, w: float, h: float, slanted: bool, stroke: float, edge: float) -> QPainterPath:
+    """The edge of a large see-through shape *w* by *h* px, its middle at
+    (0, 0), as an area *edge* wide that is all outside the shape. An opaque
+    shape's edge is a line twice as wide under its fill (_made); a
+    see-through fill showed that line's inner half, so the edge of a ring
+    260 px wide was 2 px thick and that of one 254 px wide, which is a
+    kept picture, 1 px. Kept, since a drag asks for the same one at each
+    repaint: a ring's took 0.6 to 0.9 ms to work out and any other
+    shape's 0.01 to 0.5 (2026-12-29, 260 and 900 px wide, on a busy
+    machine)."""
+    body = _turn(w, h, slanted).map(outline(shape, stroke))
+    return QPainterPathStroker(_edge_pen(QColor(*DARK), 2 * edge)).createStroke(body).subtracted(body)
+
+
 def _round(ax: float, ay: float, bx: float, by: float, wide: float, edge: float) -> list:
     """The four lines, each *edge* wide and drawn with square ends, that
     edge a line *wide* wide from (ax, ay) to (bx, by) whose own ends are
@@ -1440,11 +1464,11 @@ class Shown:
     def listed(self, view, width: float, height: float, ratio: float, font: QFont,
                names=NO_MASK) -> tuple:
         """What paint() draws for a view, in order: the shapes that lie and
-        are too large to keep as a picture each, the lines' edges and the
-        lines, the other icons that lie, then those that stand, in the
-        isometric view far to near. Each is (_IMAGE, where, the picture,
-        None), (_SHAPE, a path on the canvas, its pen, its brush) or
-        (_LINES, a list of lines on the canvas, their pen, None). Kept
+        are wider than SPRITE_MOST of the screen's pixels, the lines' edges
+        and the lines, the other icons that lie, then those that stand, in
+        the isometric view far to near. Each is (_IMAGE, where, the
+        picture, None), (_SHAPE, a path on the canvas, its pen, its brush)
+        or (_LINES, a list of lines on the canvas, their pen, None). Kept
         until the view, the size, the text size, the font or the mask is
         another.
 
@@ -1530,10 +1554,15 @@ class Shown:
             elif spot.shape != NONE:
                 reach = max(w, h)
                 if not (px - reach > width or py - reach > height or px + reach < 0 or py + reach < 0):
-                    body = _turn(w, h, tilted).map(outline(spot.shape, ring_stroke(mean, k, tilted)))
+                    stroke, thick = ring_stroke(mean, k, tilted), EDGE_PX * k
+                    body = _turn(w, h, tilted).map(outline(spot.shape, stroke))
                     body.translate(px, py)
                     edge = QColor(*edge_of(spot.rgba), spot.rgba[3])
-                    large.append((_SHAPE, body, _edge_pen(edge, 2 * EDGE_PX * k), _NO_BRUSH))
+                    if spot.rgba[3] >= 255:
+                        large.append((_SHAPE, body, _edge_pen(edge, 2 * thick), _NO_BRUSH))
+                    else:   # what of that line is outside the shape: the rest would show through it
+                        rim = _rim(spot.shape, w, h, tilted, stroke, thick).translated(px, py)
+                        large.append((_SHAPE, rim, _NO_PEN, QBrush(edge)))
                     large.append((_SHAPE, body, _NO_PEN, QBrush(QColor(*spot.rgba))))
             if writes(spot.shape, text, art):
                 # Its text upright over it, as large as on a small one, and whole

@@ -104,7 +104,8 @@ A marker is in a room when the box holds its x and z, edges included, and
 its height is one of the room's.
 
 What that rests on (2026-12-28, the client of 12.1.7 and 444 logs, with
-391,319,143 places on 322 maps of 96 zones):
+391,319,143 places, of the units each log had introduced, on 322 maps of 96
+zones):
 
 - The move. A unit the log places within 1.5 s before a change of map and
   within 1.5 s after it should be at one place. By the two tables alone
@@ -117,7 +118,7 @@ What that rests on (2026-12-28, the client of 12.1.7 and 444 logs, with
   with the move the other way (4).
 - The corner. Turning the scale about the box's higher corner, its middle
   or the zone's (0, 0) instead gives 15.8, 7.7 and 19.7 m in Kyne's Aegis
-  and 58 to 1,828 m on Tempest Island. In Castle Thorn the logs' 549,113
+  and 58 to 1,828 m on Tempest Island. In The Cauldron the logs' 549,113
   places on the map are all inside the ten rooms' moved boxes with the
   lower corner, 418,890, 536,296 and 72,389 of them with the other three,
   410,572 with the offset and no scale, and none with no move or with the
@@ -157,7 +158,7 @@ What that rests on (2026-12-28, the client of 12.1.7 and 444 logs, with
   the smaller of the two lies on the other (OWN), and room 367 is moved
   onto both maps as a room with no map is. No log here has zone 138.
 - Rooms with no map. Nine zones of the logs have such rooms and one has
-  places in them, Castle Thorn: ten rooms, 1.17 to 1.46 times as large on
+  places in them, The Cauldron: ten rooms, 1.17 to 1.46 times as large on
   the map and 1,355 to 1,758 m from their boxes. Of its 549,238 places in
   three logs, 549,113 are on the map and every one of those is inside a
   moved box, which they fill to its edges. By the two tables alone the
@@ -168,7 +169,7 @@ What that rests on (2026-12-28, the client of 12.1.7 and 444 logs, with
 - Raw positions with a known answer. HarvestMap's saved file has 15,385
   positions in 209 zones, and 3,226 of the older ones also have the place
   LibGPS gave on the map of Tamriel. 24 are in a room with no map, in ten
-  rooms of four zones. Ten of them are Castle Thorn's, saved under its
+  rooms of four zones. Ten of them are The Cauldron's, saved under its
   map's picture: none is on that map by the two tables alone and all ten
   are by place(). Five have a place on the map of Tamriel, in rooms 1,
   12, 87, 88 and 96 of zones 584, 643 and 1161: place() puts them 0.3 to
@@ -177,12 +178,13 @@ What that rests on (2026-12-28, the client of 12.1.7 and 444 logs, with
   corner gives 218 to 2,542 m.
 - A room on a map that is not its own. 105 of those 1,711 places are in a
   room that has a map, all in Lord Falgravn's: 68 saved with Elms Markers,
-  9 of Crutch Alerts and 28 of M0R Markers' layouts. The two tables alone
-  had them off the main map's left edge, so they were not drawn there
-  before either. Moved, they would lie on ground that is in use for
-  itself: the log has 395,942 of the main map's 26,243,916 places there,
-  18,361 of them within 3 s of a change to or from a floor, 133,284 more
-  than 30 s from any, and 68,427 not a player's.
+  9 in Crutch Alerts' files (the eight it marks there and one of its
+  seasonal presents, which the app leaves out) and 28 of M0R Markers'
+  layouts. The two tables alone had them off the main map's left edge, so
+  they were not drawn there before either. Moved, they would lie on ground
+  that is in use for itself: the log has 395,942 of the main map's
+  26,243,916 places there, 18,361 of them within 3 s of a change to or from
+  a floor, 133,284 more than 30 s from any, and 68,427 not a player's.
 - Ground on a room's own map. The log goes on naming a floor's map for a
   player outside the room. Of the 8,074 places it gives a player outside
   the room's box on the top floor's map, 5,612 are on the main map when
@@ -226,21 +228,23 @@ What stays open:
   where the boxes of three and of four rooms at different heights hold
   one position: the position at 65.5 m was saved under the map of the
   room from 57 to 80.9 m, and the one at 24.3 m under the map of the
-  room that ends at 30.5 m. No log and no marker looked at is in a room
-  with heights.
+  room that ends at 30.5 m. The logs have places in one room with a
+  height, Falkreath Hold's, which ends at 222 m, and a log gives no height
+  to test it by. No marker looked at is in such a room.
 - Maps that lie on the box of a room with no map. By the two tables, 47
   maps that no room names hold a half or more of such a room's box and
   less than half of the box moved: 163 pairs, of 81 rooms in 16 zones.
   Maps 1912 and 1913 are little more than the box of rooms 122 and 123
   of zone 1208 (0.95 and 0.97 of the box is on the map, and is 0.97 and
-  all of it), and Castle Thorn's nine older maps (1960 to 1968) each
+  all of it), and The Cauldron's nine older maps (1960 to 1968) each
   hold the box of one or more of its ten rooms. A marker in such a room
   is moved on these maps as on any other and so is off them, where the
   two tables alone had it on them: HarvestMap's six positions of 2021
-  under three of Castle Thorn's older maps were on those maps and are
+  under three of The Cauldron's older maps were on those maps and are
   not now. Whether the game has such a map in the raw frame today is not
-  known. The map table names no room for any of them, and none is a map
-  of the 444 logs, which have Castle Thorn on map 2042 alone.
+  known. The map table names no room for any of them, and no log of the
+  444 has one of them in the zone of such a room (seven are maps of theirs
+  in other zones); they have The Cauldron on map 2042 alone.
 - Boxes that share ground: 101 pairs of rooms of one zone, in 27 zones. A
   marker in several is in the smallest box, and among rooms of one size in
   the one that names the map asked about. Ten groups of rooms have one

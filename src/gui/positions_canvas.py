@@ -61,7 +61,7 @@ canvas's bottom right corner (−, +, Fit) do the same from the keyboard:
 not the top, where the notes of the deaths near the moment run. The
 view is a zoom and a shift of the box's centre in map units (in the
 isometric view, of the middle of the bounds it is fitted to), applied in
-transform, the one place the box becomes pixels, so the marks, the piles,
+projection, the one place the map becomes pixels, so the marks, the piles,
 the labels, the hit test, the grid and the trails all follow it. Marks
 keep their size: zooming in spreads them and breaks the piles up. It is
 kept while stepping, playing and selecting, and fitted again by Fit, by
@@ -76,12 +76,12 @@ view fitted: set_isometric).
 Show's Isometric view (set_isometric; positions_tilt has the design, the
 measures and what it costs) tilts the ground. The grey map, the grid, the
 walls and the trails are drawn through the tilt; the marks, the badges, the
-names, the notes, the icons and the pins stay upright on the places it gives
-them, far to near within a kind. Five things are its own. It is fitted to
-where the group stands along the tilted screen's two axes, not to the box of
-the view from above (box_of's bounds, projection). The trails are painted
-before the players' icons, which stand on the ground the trails lie on
-(paintEvent). A pile's badge hangs under its own players' icons and steps off
+names, the icons and the pins stay upright on the places it gives them, the
+marks of a kind and the icons far to near. Five things are its own. It is
+fitted to where the group stands along the tilted screen's two axes, not to
+the box of the view from above (box_of's bounds, projection). The trails are
+painted before the players' icons, which stand on the ground the trails lie
+on (paintEvent). A pile's badge hangs under its own players' icons and steps off
 the others' where that is near (layout). A moved badge's dashed line and dot
 are painted before the marks and the badges, and lie on no number; where they
 cross a badge's box they are painted once more on it, under its marks, so the
@@ -143,9 +143,9 @@ A player with an icon of their own (gui.player_icons, issue #384) has it
 above their mark, as the raid addons draw it over a character's head: as
 wide as the body, below the mark only where the top of the canvas would cut
 it. The mark itself is untouched, since its number is the key to the table.
-Seen from above the icon is under everything but the grid and nothing keeps
-off it, so no label or badge moves for it; in both views a click finds it
-after every mark. At 20 px
+Seen from above the icon is under everything but the ground, the walls and
+the addons' markers, and nothing keeps off it, so no label or badge moves for
+it; in both views a click finds it after every mark. At 20 px
 instead of 16 the faces competed with the marks, and one lying between two
 players read as the wrong one's more easily. So 16 is the size until the
 reader picks a bigger one in Show (ICON_SIZES, #465), which grows the icon
@@ -1337,11 +1337,11 @@ class PositionsCanvas(QWidget):
     screen reader. A click on a marker asks for that unit (unit_clicked,
     its selection key). The wheel zooms at the pointer and a drag on the
     canvas pans (#241): the reader's view, kept until reset_view, a zoom
-    and the shift of the box's centre in map units, applied in transform
-    to the scene's box (in the isometric view, in projection to the
-    scene's bounds, the shift from their middle), so the marks, the piles,
-    the labels, the hit test, the grid and the trails all follow it;
-    view_changed tells the window."""
+    and the shift of the box's centre in map units, applied in projection
+    to the scene's box (in the isometric view, to the scene's bounds, the
+    shift from their middle), so the marks, the piles, the labels, the hit
+    test, the grid and the trails all follow it; view_changed tells the
+    window."""
 
     unit_clicked = Signal(str)
     view_changed = Signal()
@@ -1370,8 +1370,9 @@ class PositionsCanvas(QWidget):
         self._moving = False       # whether the players' icons move: while the fight plays
         self._icon_size = ICON_SIZES[0]   # the players' icons', one of ICON_SIZES
         self._isometric = False    # Show's Isometric view (positions_tilt): the ground tilted
-        # A moved view's last switch of that view (set_isometric): (the shift it
-        # left, what the scene was fitted to, the shift before it)
+        # The last switch of the view, where it changed the shift
+        # (set_isometric): (the shift it left, what the scene was fitted to,
+        # the shift before it). None where it left the shift as it was
         self._switched = None
         # The shift the last switch gave a view that stood on its fit's
         # middle, zoomed: the way to the place it had in the middle, and no
@@ -2407,8 +2408,9 @@ class PositionsCanvas(QWidget):
             self._paint_trails(painter, colours)
             self._paint_icons(painter, singles, piles)
         else:
-            # The players' icons under everything but the grid and the walls:
-            # they are never what the picture is read by
+            # The players' icons under everything but the ground, the walls
+            # and the addons' markers: they are never what the picture is
+            # read by
             self._paint_icons(painter, singles, piles)
             # Over the grid, under the notes, the labels, the badges and the marks
             self._paint_trails(painter, colours)
