@@ -32,8 +32,10 @@ everybody who gives the buff and under one of its source's own (Major
 Breach 61743 beside Pierce Armor's 62485). Both are followed: the shared
 one is up while the buff is, the other one names what gave it. An id
 listed here is one that a line put on a player (or, for a debuff, on a
-hostile) in 187 of the maintainer's split logs, less what only looks like
-the effect:
+hostile) in the maintainer's split logs, 443 of 2026 in the end
+(generate_effect_times.py lists what is missing), less what is on its own
+caster alone or rarer than a hundred lines, since the shared id has those
+too, and less what only looks like the effect:
 
 - the caster-less 120015, 120008, 177885, 120013 and 177886, which carry
   the names of Major Courage and others and another value (group_issues.py
@@ -105,7 +107,8 @@ def _factor(name: str, large: float, small: float, says: float | None, where: st
 
 EFFECTS: tuple[Effect, ...] = (
     _points("Major Breach", "enemies", ARMOUR, NAMED,
-            "36972 40254 48946 61743 62474 62485 62775 62787 85362 103628 108951 117818 120010 213286"),
+            "34386 36972 36980 40254 48946 53881 61743 62474 62485 62775 62787 85362 103628 108951 117818 120010"
+            " 137321 213286"),
     _points("Minor Breach", "enemies", ARMOUR, NAMED,
             "61742 120019 146908 148803 175667 185910 186479 190180 230694"),
     _points("Crusher", "enemies", ARMOUR, BY_HAND, "17906 120007"),
@@ -117,19 +120,20 @@ EFFECTS: tuple[Effect, ...] = (
     _points("Exploitation", "group", ARMOUR, BY_HAND, "62319 62320"),
     _points("Major Force", "group", CRIT, NAMED, "61747"),
     _points("Minor Force", "group", CRIT, NAMED,
-            "61746 68628 68632 85611 103521 103708 103712 116775 188427 214863"),
+            "61746 68628 68632 85611 103521 103708 103712 116775 176852 188427 214863"),
     _points("Lucent Echoes", "group", CRIT, "768", "220015"),
     _points("Major Brittle", "enemies", CRIT, NAMED, "145977 167681 263825"),
-    _points("Minor Brittle", "enemies", CRIT, BY_HAND, "145975 146697 148977 184986"),
+    _points("Minor Brittle", "enemies", CRIT, BY_HAND, "145975 146697 148977 184986 259326"),
     _points("Flame Weakness", "enemies", CRIT, "516", "142610"),
     _points("Frost Weakness", "enemies", CRIT, "516", "142652"),
     _points("Shock Weakness", "enemies", CRIT, "516", "142653"),
     # The Trial dummy's own three weaknesses in one
     _points("Elemental Catalyst", "enemies", CRIT, "516", "181606", says=5),
     _points("Major Vulnerability", "enemies", TAKEN, NAMED,
-            "106754 122389 122397 148976 167061 176815 195242 248789", value=10),
+            "106754 122177 122389 122397 148976 167061 176815 195242 248789", value=10),
     _points("Minor Vulnerability", "enemies", TAKEN, NAMED,
-            "42062 68359 79717 81519 120030 124804 124806 130173 183271 186754 228115 228118", value=5),
+            "42062 68359 79717 81519 120030 124804 124806 130155 130168 130173 183271 186754 191299 228104 228115"
+            " 228118", value=5),
     # 1 point for each damage over time effect of the wearer's, up to 5: the
     # middle fight of the study's had 4.5. Counting them needs their ticks
     _points("Touch of Z'en", "enemies", TAKEN, "455", "126597", value=4.5, says=5),
@@ -205,7 +209,8 @@ SOURCES: dict[str, Source] = {
         "Corpseburster": "230694", "Magma Incarnate": "159310 159341 159352 159356", "Tremorscale": "80866",
         "Crimson Oath's Rive": "159288", "Roar of Alkosh": "76667", "Z'en's Redress": "126597",
         "Elemental Catalyst": "142610 142652 142653", "Infallible Mage": "81519", "Kinras's Wrath": "150757 150782",
-        "Stonehulk Domination": "248789"}),
+        "Stonehulk Domination": "248789", "Glittering Goad": "259326", "Grave Inevitability": "176852",
+        "Night Mother's Gaze": "34386"}),
     **_named(ENCHANTMENT, {"Crusher enchantment": "17906"}),
     **_named(SKILL, {
         "Aggressive Horn": "40224 40225 94800", "Combat Prayer": "62636", "Razor Caltrops": "40254",

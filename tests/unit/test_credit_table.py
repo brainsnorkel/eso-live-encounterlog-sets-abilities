@@ -183,8 +183,10 @@ class TestMeasuringTheTimes(unittest.TestCase):
     def test_the_time_is_a_late_one_or_the_commonest(self):
         self.assertIsNone(self.times.running_time([1000] * 4))
         self.assertEqual(self.times.running_time([3000] * 2 + [8000, 9000] + [15100] * 6), 15.1)
-        # Copies whose end the log lost stretch it (Glacial Colossus)
-        self.assertEqual(self.times.running_time([17000] * 6 + [40000, 50000, 60000, 70000]), 17.0)
+        # Four in ten longer by a set (Jorvuld's Guidance) are a time of its own
+        self.assertEqual(self.times.running_time([10000] * 12 + [14000] * 8), 14.0)
+        # Copies whose end the log lost stretch it to no time at all (Glacial Colossus)
+        self.assertEqual(self.times.running_time([17000] * 12 + [30000 + 5000 * n for n in range(8)]), 17.0)
 
 
 class TestRunningTimes(unittest.TestCase):

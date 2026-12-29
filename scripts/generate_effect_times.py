@@ -20,19 +20,23 @@ is a copy replaced, a new cast, or the next tick of a skill on the ground
 an end each would make it run 1 s instead of 4). Not one within 50 ms
 after somebody else's application, for the same reason, and not one around
 the unit's death. The time is the 90th percentile of the runs left, since
-more things cut a copy short than stretch it: a target out of reach, a
-buff that ends with its area. It is the commonest whole second instead
-where at least a quarter of the copies end there and the 90th percentile
-is well past it: for Glacial Colossus, Pestilent Colossus and Tundra's Maw,
-whose FADED line goes missing on some copies, 42, 68 and 71% did, and no
-other id reached 10%.
+more things cut a copy short than stretch it (a target out of reach, a
+buff that ends with its area), and what does stretch it is worn often
+enough to count: 74% of Combat Prayer's copies ran 10 s and 24% ran 14,
+from healers in Jorvuld's Guidance. It is the commonest whole second
+instead where at least four copies in ten end there and fewer than one in
+ten near the 90th percentile, which is then no time the game gives: Glacial
+Colossus (42% at 17 s), Pestilent Colossus (66% at 12) and Tundra's Maw (71%
+at 2) lose the FADED line of some copies.
 
 It also lists the ids that carry the name of an effect of the table and
 that the table does not know, with how many of their lines were on a
 player or a hostile. After a patch those are the first to look at: a new
 set or skill that gives Major Courage, say. Add the ones that are the
 effect to EFFECTS, and to SOURCES if they are of one source, or to LEFT_OUT
-below. Then run this again, and stamp the date with stamp_data_version.py.
+below. An id seen under two names is left out by itself: a scribed skill's
+ids go by its script. Then run this again, and stamp the date with
+stamp_data_version.py.
 """
 
 import argparse
@@ -57,9 +61,10 @@ OUT_PATH = REPO_ROOT / "data" / "buffs" / "running_times.json"
 SAME_MOMENT_MS = 50
 DEATH_MS = (100, 1500)  # an end this long before a death, or after it, is the death's
 MIN_COPIES = 5
-COMMONEST_SHARE, COMMONEST_BELOW = 0.25, 0.8
+COMMONEST_SHARE, LATE_SHARE = 0.4, 0.1
+FEW_LINES = 100  # ids the table lacks with fewer lines than this are only counted
 METHOD = ("90th percentile of the time from a copy's last application to its own end, or the commonest second "
-          "where a quarter of the copies end well before that (scripts/generate_effect_times.py)")
+          "where four in ten end there and few near that (scripts/generate_effect_times.py)")
 DEATHS = ("DIED", "DIED_XP", "KILLING_BLOW")
 # The game's names of the effects that go by another in the table
 GAME_NAMES = {"Major Brutality or Sorcery": ("Major Brutality", "Major Sorcery"),
@@ -69,8 +74,12 @@ GAME_NAMES = {"Major Brutality or Sorcery": ("Major Brutality", "Major Sorcery")
 # Ids with an effect's name that are not the effect (credit_table's docstring)
 LEFT_OUT = frozenset((
     "120008", "120013", "120015", "177885", "177886",  # caster-less, another value
-    "220061", "217699", "227082",  # on their caster alone: the set or script in use
-    "227069", "227070", "231753", "218988",  # a scribed skill's, named after its script
+    "220061", "163359", "217699", "227082",  # on their caster alone: the set or script in use
+    "227069", "227070", "231753", "218988", "216945", "217790",  # a scribed skill's, named after its script
+    "227066", "227073", "227085", "227087", "227088", "227089", "227092", "227110", "227111", "227112",
+    "227113", "227120", "227121", "227122", "227123", "227124", "227030",
+    "80865",  # Tremorscale's hit, beside its debuff
+    "265933",  # the Trial dummy's Major Sorcery, beside its Major Brutality
     "31389", "45181"))  # the passive called Exploitation
 
 
@@ -105,8 +114,10 @@ def running_time(runs: list[int]) -> float | None:
         return None
     runs = sorted(runs)
     late = runs[math.ceil(0.9 * len(runs)) - 1]
-    second, copies = Counter(round(run / 1000) for run in runs).most_common(1)[0]
-    if copies >= COMMONEST_SHARE * len(runs) and second * 1000 < COMMONEST_BELOW * late:
+    ends = Counter(round(run / 1000) for run in runs)
+    second, copies = ends.most_common(1)[0]
+    near = sum(ends[round(late / 1000) + step] for step in (-1, 0, 1))
+    if copies >= COMMONEST_SHARE * len(runs) and near < LATE_SHARE * len(runs):
         there = [run for run in runs if round(run / 1000) == second]
         late = there[len(there) // 2]
     return round(late / 1000, 1)
@@ -215,9 +226,13 @@ def main(argv=None) -> int:
     effect_of = {i: effect.name for effect in EFFECTS for i in effect.ids} | NAMING
     for ability_id in sorted(times, key=lambda i: (effect_of[i], int(i))):
         print(f"{ability_id:>7} {effect_of[ability_id]:30} {times[ability_id]:7.1f} s  of {len(runs[ability_id])} copies")
-    print("With an effect's name and not in the table:" if unknown else "No id with an effect's name is missing.")
-    for (ability_id, name), lines in unknown.most_common():
-        print(f"{ability_id:>7} {name:30} {lines} lines")
+    names = Counter(ability_id for ability_id, _name in unknown)
+    lacking = [(i, name, lines) for (i, name), lines in unknown.most_common() if names[i] == 1]
+    print("With an effect's name and not in the table:")
+    for ability_id, name, lines in lacking:
+        if lines >= FEW_LINES:
+            print(f"{ability_id:>7} {name:30} {lines} lines")
+    print(f"and {sum(lines < FEW_LINES for _id, _name, lines in lacking)} with fewer than {FEW_LINES} lines")
     args.out.write_text(render(times, datetime.now(timezone.utc).isoformat(timespec="seconds"),
                                f"{len(logs)} split logs, {sum(map(len, runs.values()))} copies"), encoding="utf-8")
     print(f"Wrote {args.out}: {len(times)} ids")

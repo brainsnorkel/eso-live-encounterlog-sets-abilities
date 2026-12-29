@@ -561,8 +561,9 @@ class TestInTheEngine(unittest.TestCase):
     def test_the_share_of_critical_damage_is_the_players(self):
         lines = self.boss_fight(self.effect(28500, "GAINED", 61747, _player(1), _player(2)))
         [force] = [source for source in self.tank(self.entries(lines)[0])["sources"] if source["name"] == "Major Force"]
-        # 5 of the 10 hits were critical, at the base 50% and Major Force's 20
-        self.assertAlmostEqual(force["loss"], 500000 * 20 / 170, delta=2)
+        # 5 of the 10 hits were critical, at the base 50%, Major Force's 20 and,
+        # in a group of three, Fighting Finesse's 8
+        self.assertAlmostEqual(force["loss"], 500000 * 20 / 178, delta=2)
 
     def test_a_fight_without_a_boss_has_nobodys(self):
         [entry] = self.entries(TRASH_FIGHT)
