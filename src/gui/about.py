@@ -98,7 +98,8 @@ CREDITS = (
     "The ESO community: documentation of the log format, and testing.",
 )
 GAME_ART = ("The ability icons, the trials' and arenas' art and the maps that come with this "
-            "app are taken from the game's files. They are &copy; ZeniMax Media Inc. and "
+            "app are taken from the game's files, and the pictures of the trial bosses' rooms "
+            "are drawn from its 3D models. They are &copy; ZeniMax Media Inc. and "
             "are not the property of this application.")
 
 NO_DATA = "This build carries no dates for its game data."

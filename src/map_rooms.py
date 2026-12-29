@@ -16,9 +16,26 @@ the diamond, for the walls and columns that stand behind the floor, and how
 high the whole picture is. The diamond itself is as wide as the picture and
 half as high.
 
-A fight has the room's picture when its fitted view lies on the room (LEAST of
-it). A pull that ran through half the trial does not, and keeps the grey map:
-the pictures end where the room does.
+A fight has the pictures of the rooms its players stood in, as a rule one. The
+Chimera's group splits over up to four at a time, and both Yokedas are fought
+at once in two courts. LEAST of the living players' places, one a second, have
+to lie in them: a pull that ran through half the trial keeps the grey map,
+because the pictures end where the rooms do. Of the 945 pulls with places in
+the maintainer's logs whose map has a room, 874 have it this way; the others were
+mostly fought in places without a picture, such as the Spiral Descender's. By the
+fitted view, which one runner widens, it was 760.
+
+A room with floors one above another that the game shows on one map has a row
+for each, and all but the last say how the group gets to the next one:
+
+    "next": ["rockgrove-xalvakka-2", {"2005": [x0, x1, y0, y1]}]
+
+the next floor's row, and the square of the stairs on the way to it. The log
+gives no height, but the way there is a place: Xalvakka's group leaves her
+first floor by one tower and her second by another. The next floor is drawn
+from the moment half of the living players are at those stairs (HALF), and no
+floor comes back. In the ten pulls of the maintainer's logs that is 7 to 10 s
+after each of her two Escapes, and at no other time.
 
 No Qt here, so self_check can read the table.
 """
@@ -30,7 +47,11 @@ from typing import NamedTuple
 
 import ability_icons
 
-LEAST = 0.9     # of the fight's fitted box that must lie in the room's square
+LEAST = 0.9     # of the living players' places that must lie in the rooms
+A_ROOM = 0.01   # of the places a room has to hold to be one the fight used
+HALF = 0.5      # of the living players at the stairs: the group is on the next floor
+SEEN_MS = 8000  # a player the log has not placed for this long is not counted
+FEWEST = 3      # players to count at a moment, or it says nothing
 
 
 class Room(NamedTuple):
@@ -38,6 +59,8 @@ class Room(NamedTuple):
     box: tuple          # (x0, x1, y0, y1) on the map asked about
     pad: float
     high: float
+    next: str = ""          # the row of the floor the group goes on to
+    way: tuple = ()         # the stairs to it, as box
 
     def picture(self, tilted: bool) -> Path:
         return rooms_dir() / f"{self.key}-{'tilted' if tilted else 'flat'}.webp"
@@ -51,25 +74,56 @@ def rooms_dir() -> Path:
     return ability_icons.bundle_root() / "data" / "maps" / "rooms"
 
 
-def room_of(map_id, fitted) -> Room | None:
-    """The room a fight with this *fitted* box (x0, x1, y0, y1) on this map
-    was fought in, the one that holds most of the box; None for no room."""
-    if fitted is None:
-        return None
-    best = max(((_held(fitted, room.box), room) for room in _table().get(str(map_id), ())),
-               key=lambda pair: pair[0], default=(0.0, None))
-    return best[1] if best[0] >= LEAST else None
+def rooms_of(map_id, places: list) -> list:
+    """The rooms on this map a fight was fought in, by where its living
+    players were, *places* as (x, y): the one with the most of them first, and
+    of a room with floors the first floor. None when they hold too few."""
+    rows = _table().get(str(map_id), ())
+    above = {room.next for room in rows}
+    rows = [room for room in rows if room.key not in above]
+    left, used = list(places), []
+    while left and rows:
+        most = max(rows, key=lambda room: sum(_holds(room.box, place) for place in left))
+        rest = [place for place in left if not _holds(most.box, place)]
+        if len(left) - len(rest) < max(1, A_ROOM * len(places)):
+            break
+        used.append(most)
+        rows.remove(most)
+        left = rest
+    return used if len(places) - len(left) >= LEAST * len(places) else []
 
 
-def _held(inner, outer) -> float:
-    """The share of the box *inner* that lies in *outer*."""
-    share = 1.0
-    for low, high, start, end in ((*inner[:2], *outer[:2]), (*inner[2:], *outer[2:])):
-        if high <= low:
-            share *= 1.0 if start <= low <= end else 0.0
-        else:
-            share *= max(0.0, min(high, end) - max(low, start)) / (high - low)
-    return share
+def has_rooms(map_id) -> bool:
+    return str(map_id) in _table()
+
+
+def floors_of(room: Room, map_id) -> list:
+    """The floors of a room, the first one first: itself alone for most."""
+    rows = {row.key: row for row in _table().get(str(map_id), ())}
+    out = [room]
+    while out[-1].next in rows and rows[out[-1].next] not in out:
+        out.append(rows[out[-1].next])
+    return out
+
+
+def floor_times(floors: list, seconds: list, places: list) -> list:
+    """When the group comes to each floor but the first: a time for each floor
+    it came to. *places*: for each of these *seconds* (in ms, rising) where the
+    living players are, as (x, y)."""
+    times, at = [], 0
+    for second, players in zip(seconds, places):
+        if at + 1 >= len(floors):
+            break
+        there = sum(_holds(floors[at].way, place) for place in players)
+        if len(players) >= FEWEST and there >= HALF * len(players):
+            times.append(second)
+            at += 1
+    return times
+
+
+def _holds(box, place) -> bool:
+    x0, x1, y0, y1 = box
+    return x0 <= place[0] <= x1 and y0 <= place[1] <= y1
 
 
 def keys() -> list:
@@ -90,11 +144,21 @@ def _table() -> dict:
     for key, row in (data.items() if isinstance(data, dict) else ()):
         try:
             pad, high = (float(value) for value in row["tilted"])
-            boxes = {str(map_id): tuple(float(value) for value in box)
-                     for map_id, box in row["maps"].items()}
+            boxes = _boxes(row["maps"])
+            after, ways = row.get("next") or ("", {})
+            ways = _boxes(ways)
         except (KeyError, TypeError, ValueError, AttributeError):
             continue
         for map_id, box in boxes.items():
-            if len(box) == 4 and box[0] < box[1] and box[2] < box[3] and pad >= 0 and high >= 0.5 + pad:
-                table.setdefault(map_id, []).append(Room(key, box, pad, high))
+            if pad >= 0 and high >= 0.5 + pad:
+                way = ways.get(map_id, ())
+                table.setdefault(map_id, []).append(Room(key, box, pad, high, str(after) if way else "", way))
     return {map_id: tuple(rooms) for map_id, rooms in table.items()}
+
+
+def _boxes(by_map: dict) -> dict:
+    """{map id: (x0, x1, y0, y1)} of the boxes that are one; ValueError when
+    a number is none."""
+    boxes = {str(map_id): tuple(float(value) for value in box) for map_id, box in by_map.items()}
+    return {map_id: box for map_id, box in boxes.items()
+            if len(box) == 4 and box[0] < box[1] and box[2] < box[3]}

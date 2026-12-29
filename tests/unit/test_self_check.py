@@ -155,7 +155,7 @@ class TestSelfCheck(unittest.TestCase):
         rooms, table = self.tmp / "data" / "maps" / "rooms", "data/maps/rooms.json"
         self.assertRegex(self._run()[1], rf"(?m)^ok     {table}: \d+ boss rooms$")
         _bundle(self.tmp)
-        picture = sorted(rooms.glob("*-tilted.webp"))[0]
+        picture = min(rooms.glob("*-tilted.webp"))
         picture.write_bytes(b"<html>not a picture</html>")
         self.assertIn(f"FAILED {table}: ValueError: {picture.name} is not a WebP picture", self._run(self.tmp)[1])
         picture.unlink()

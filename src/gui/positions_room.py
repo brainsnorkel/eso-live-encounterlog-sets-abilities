@@ -22,6 +22,11 @@ the floor) and how solid it is, 0 where there is nothing. The colours are put
 on here, once for a theme, with tables and Qt's own compositing: the app has no
 numpy. So one picture serves both themes and the palette's own surface.
 
+A fight in several rooms at once has them all, each where it lies on the map,
+and nothing between them. A room of several floors on one map (map_rooms says
+how the floor is told) is a picture a floor. Rooms.at gives the moment's, so
+stepping back shows the floor the group was on then.
+
 The lines of the walls (positions_walls) are left out where a room is drawn:
 they come from the coarse map and would run beside the edges they stand for.
 The small map keeps the grey map, since it shows the whole place.
@@ -29,12 +34,15 @@ The small map keeps the grey map, since it shows the whole place.
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections import OrderedDict
+from typing import NamedTuple
 
 from PySide6.QtCore import QRectF
 from PySide6.QtGui import QColor, QImage, QPainter
 
 import map_rooms
+from fight_reread import PLAYER_KINDS
 from gui import positions_tilt as tilt
 from gui.positions_shade import tone
 
@@ -46,14 +54,58 @@ STONE = {False: ("#96928b", "#f0ede7"), True: ("#1a1918", "#847e74")}
 VOID = {False: 0.07, True: -0.30}
 FLOOR_TINT = {False: (0.985, 0.995, 1.0), True: (0.90, 0.99, 1.13)}
 GROUND_TINT = (0.92, 0.97, 1.08)      # ground that is not the floor: the stone, cooler
-KEPT = 2                              # coloured pictures, the last drawn: a room in both views, 19 MB
+KEPT = 4                              # coloured pictures, the last drawn: the Chimera's four rooms, 29 MB
 
 
-def ground(map_id, fitted) -> Room | None:
-    """The room to draw a fight with this fitted box on, None for none."""
-    room = map_rooms.room_of(map_id, fitted)
-    return Room(room) if room is not None and room.picture(False).is_file() \
-        and room.picture(True).is_file() else None
+class Floors(NamedTuple):
+    """The floors of one room, and when the group came to each but the first."""
+    rooms: tuple
+    times: tuple = ()
+
+
+class Rooms(NamedTuple):
+    """The rooms a fight was fought in, the furthest from the isometric view's
+    eye first: a nearer one's walls stand before it."""
+    parts: tuple
+
+    def at(self, t: int) -> Room:
+        return Room(tuple(part.rooms[bisect_right(part.times, t)] for part in self.parts))
+
+
+def ground(states, frame: int) -> Rooms | None:
+    """The rooms to draw a fight on in the map *frame* of its *states*, None
+    for none."""
+    map_id = states.frames[frame].map_id
+    if not map_rooms.has_rooms(map_id):
+        return None
+    seconds, places = _players(states, frame)
+    parts = []
+    for room in map_rooms.rooms_of(map_id, [place for players in places for place in players]):
+        floors = map_rooms.floors_of(room, map_id)
+        if not all(floor.picture(tilted).is_file() for floor in floors for tilted in (False, True)):
+            return None
+        parts.append(Floors(tuple(floors), tuple(map_rooms.floor_times(floors, seconds, places))))
+    parts.sort(key=lambda part: sum(part.rooms[0].box))
+    return Rooms(tuple(parts)) if parts else None
+
+
+def _players(states, frame: int) -> tuple:
+    """The seconds of the fight, and at each where the living players are on
+    this map."""
+    seconds = list(range(states.start_ms, states.end_ms + 1, 1000))
+    places: list = [[] for _second in seconds]
+    for track in states.tracks:
+        if track.unit is None or track.unit.kind not in PLAYER_KINDS:
+            continue
+        # The columns once: each of a track's attributes is a new view
+        ts, xs, ys, frames, seen = track.t, track.x, track.y, track.frame, track.seen
+        health, most = track.health, track.health_max
+        for place, second in zip(places, seconds):
+            index = bisect_right(ts, second) - 1
+            if index >= 0 and frames[index] == frame and second - seen[index] <= map_rooms.SEEN_MS \
+                    and not (0 < most[index] and health[index] <= 0):
+                place.append((xs[index], ys[index]))
+    return seconds, places
 
 
 def _mix(low: QColor, high: QColor, share: float, tint=(1.0, 1.0, 1.0)) -> int:
@@ -73,45 +125,46 @@ def tables(colours: dict, dark: bool) -> tuple:
 
 
 class Room:
-    """One room, with the interface of positions_shade.Shade."""
+    """What a fight's rooms are at one moment, drawn in this order, with the
+    interface of positions_shade.Shade."""
 
-    def __init__(self, room: map_rooms.Room):
-        self.room = room
+    def __init__(self, rooms: tuple):
+        self.rooms = rooms
 
     def __eq__(self, other) -> bool:
-        return isinstance(other, Room) and other.room == self.room
+        return isinstance(other, Room) and other.rooms == self.rooms
 
     def __hash__(self) -> int:
-        return hash(self.room)
+        return hash(self.rooms)
 
     def paint(self, painter: QPainter, colours: dict, dark: bool, at, size,
               tilted: bool = False) -> None:
         """Over the whole of a widget of this *size*, as Shade.paint."""
         area = QRectF(0, 0, size.width(), size.height())
         painter.fillRect(area, tone(colours, VOID[bool(dark)]))
-        image = _coloured(self.room, tilted, colours, bool(dark))
-        if image is None:
-            return
-        whole = self.place(at, tilted)
-        seen = area & whole
-        if seen.isEmpty():
-            return
-        wide, high = image.width() / whole.width(), image.height() / whole.height()
         painter.save()
         painter.setRenderHint(QPainter.SmoothPixmapTransform)
-        painter.drawImage(seen, image, QRectF((seen.x() - whole.x()) * wide, (seen.y() - whole.y()) * high,
-                                              seen.width() * wide, seen.height() * high))
+        for room in self.rooms:
+            whole = place(room, at, tilted)
+            seen = area & whole
+            image = None if seen.isEmpty() else _coloured(room, tilted, colours, bool(dark))
+            if image is None:
+                continue
+            wide, high = image.width() / whole.width(), image.height() / whole.height()
+            painter.drawImage(seen, image, QRectF((seen.x() - whole.x()) * wide, (seen.y() - whole.y()) * high,
+                                                  seen.width() * wide, seen.height() * high))
         painter.restore()
 
-    def place(self, at, tilted: bool) -> QRectF:
-        """Where the whole picture lies on the widget."""
-        scale, ox, oy = at
-        x0, x1, y0, y1 = self.room.box
-        if not tilted:
-            return QRectF(ox + x0 * scale, oy + y0 * scale, (x1 - x0) * scale, (y1 - y0) * scale)
-        left, right, top, _bottom = tilt.Projection(scale, ox, oy, True).bounds(self.room.box)
-        wide = right - left
-        return QRectF(left, top - self.room.pad * wide, wide, self.room.high * wide)
+
+def place(room: map_rooms.Room, at, tilted: bool) -> QRectF:
+    """Where the whole of a room's picture lies on the widget."""
+    scale, ox, oy = at
+    x0, x1, y0, y1 = room.box
+    if not tilted:
+        return QRectF(ox + x0 * scale, oy + y0 * scale, (x1 - x0) * scale, (y1 - y0) * scale)
+    left, right, top, _bottom = tilt.Projection(scale, ox, oy, True).bounds(room.box)
+    wide = right - left
+    return QRectF(left, top - room.pad * wide, wide, room.high * wide)
 
 
 _kept: OrderedDict = OrderedDict()

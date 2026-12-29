@@ -293,6 +293,7 @@ TOPICS = [
         "src/gui/positions_trails.py",
         "src/gui/positions_ticks.py",
         "src/gui/positions_shade.py",
+        "src/gui/positions_room.py",
         "src/gui/positions_walls.py",
         "src/gui/positions_map.py",
         "src/gui/positions_tilt.py",
@@ -304,6 +305,10 @@ TOPICS = [
         "scripts/map_tracer/__init__.py",
         "scripts/map_tracer/parchment.py",
         "scripts/map_tracer/shade.py",
+    ]),
+    ("The trial bosses' rooms, from the game's 3D models", [
+        "src/map_rooms.py",
+        "scripts/extract_boss_rooms.py",
     ]),
     ("Markers that addons place in the world: what Elms Markers, M0R Markers and Breadcrumbs save", [
         "src/addon_markers.py",

@@ -11,6 +11,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -18,7 +19,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import map_rooms
 from tests.unit.test_gui import HAVE_QT
 from tests.unit.test_positions_map_gui import ON_ARENA, ON_FLOOR
-from tests.unit.test_positions_shade_gui import THEMES, ShadeTestCase, in_theme
+from tests.unit.test_positions_shade_gui import THEMES, ShadeTestCase
 
 BOX = (0.2, 0.8, 0.2, 0.8)
 WIDE = 80
@@ -98,12 +99,14 @@ class RoomTestCase(ShadeTestCase):
         self.room = map_rooms.Room("a", BOX, 8 / WIDE, 0.6)
         self.wanted = []
 
-        def room_of(map_id, fitted):
+        def rooms_of(map_id, places):
             self.wanted.append(map_id)
-            return self.room if fitted is not None and len(self.wanted) and self.on else None
-        self.on = True
+            self.assertTrue(places)
+            return self.found if self.on else []
+        self.on, self.found = True, [self.room]
         for patch in (mock.patch.object(map_rooms, "rooms_dir", return_value=self.folder),
-                      mock.patch.object(map_rooms, "room_of", side_effect=room_of)):
+                      mock.patch.object(map_rooms, "has_rooms", return_value=True),
+                      mock.patch.object(map_rooms, "rooms_of", side_effect=rooms_of)):
             patch.start()
             self.addCleanup(patch.stop)
         positions_room.forget()
@@ -152,6 +155,53 @@ class TestInTheWindow(RoomTestCase):
         window._go_to(ON_ARENA)
         self.assertEqual(len(self.wanted), len(set(self.wanted)))
 
+    def test_a_room_of_two_floors_has_the_moment_s(self):
+        """Going back shows the floor the group was on then."""
+        layers(self.folder / "b-flat.webp", WIDE)
+        layers(self.folder / "b-tilted.webp", WIDE // 2 + 8)
+        way = (0.0, 0.1, 0.0, 0.1)
+        floors = [self.room._replace(next="b", way=way), self.room._replace(key="b")]
+        with mock.patch.object(map_rooms, "floors_of", return_value=floors), \
+                mock.patch.object(map_rooms, "floor_times", return_value=[ON_ARENA + 1000]) as told:
+            window = self._window(t=ON_ARENA)
+            self.assertEqual(window.canvas.shade().rooms[0].key, "a")
+            window._go_to(ON_ARENA + 999)
+            self.assertEqual(window.canvas.shade().rooms[0].key, "a")
+            window._go_to(ON_ARENA + 1000)
+            self.assertEqual(window.canvas.shade().rooms[0].key, "b")
+            window._go_to(ON_ARENA)
+            self.assertEqual(window.canvas.shade().rooms[0].key, "a")
+            asked, seconds, places = told.call_args_list[0].args
+        self.assertEqual(asked, floors)
+        self.assertEqual(len(seconds), len(places))
+        self.assertTrue(any(places))
+
+    def test_a_fight_in_two_rooms_has_both_the_further_first(self):
+        near = self.room._replace(key="b", box=(0.5, 0.9, 0.5, 0.9))
+        for view in ("flat", "tilted"):
+            layers(self.folder / f"b-{view}.webp", WIDE if view == "flat" else WIDE // 2 + 8)
+        self.found = [near, self.room]
+        window = self._window(t=ON_ARENA)
+        self.assertEqual([room.key for room in window.canvas.shade().rooms], ["a", "b"])
+
+    def test_the_players_it_asks_about_are_the_living_ones_on_the_map(self):
+        from fight_locator import SELF
+        from gui.positions_room import _players
+        unit = SimpleNamespace(kind=SELF)
+
+        def track(unit=unit, frame=0, x=0.5, health=10, health_max=10, t=(0,), seen=(0,)):
+            many = len(t)
+            return SimpleNamespace(unit=unit, t=t, x=(x,) * many, y=(0.5,) * many, frame=(frame,) * many,
+                                   seen=seen, health=(health,) * many, health_max=(health_max,) * many)
+        states = SimpleNamespace(start_ms=0, end_ms=10_000, tracks=[
+            track(x=0.1), track(x=0.2, frame=1), track(x=0.3, health=0), track(x=0.4, health=0, health_max=0),
+            track(x=0.6, unit=None), track(x=0.7, unit=SimpleNamespace(kind="boss")), track(x=0.8, t=(3000,), seen=(3000,))])
+        seconds, places = _players(states, 0)
+        self.assertEqual(seconds, list(range(0, 10_001, 1000)))
+        self.assertEqual(places[0], [(0.1, 0.5), (0.4, 0.5)])       # no health read yet is not dead
+        self.assertEqual(places[3], [(0.1, 0.5), (0.4, 0.5), (0.8, 0.5)])
+        self.assertEqual(places[9], [(0.8, 0.5)])                   # the others not placed for 9 s
+
     def test_the_marks_are_where_they_were(self):
         window = self._window(t=ON_ARENA)
         for tilted in (False, True):
@@ -177,7 +227,7 @@ class TestWhereItLies(RoomTestCase):
         self.colours = colors(False, QColor("#ffffff"))
         image = QImage(side, side, QImage.Format_RGB32)
         painter = QPainter(image)
-        Room(self.room).paint(painter, self.colours, False, at, QSize(side, side), tilted)
+        Room(tuple(self.found)).paint(painter, self.colours, False, at, QSize(side, side), tilted)
         painter.end()
         return image
 
@@ -203,10 +253,10 @@ class TestWhereItLies(RoomTestCase):
         """The picture's width is the diamond's, and its foot the diamond's
         foot, with the walls' room above it."""
         from gui import positions_tilt as tilt
-        from gui.positions_room import Room
+        from gui.positions_room import place
         at = (300, 200, 60)
         left, right, top, bottom = tilt.Projection(*at, True).bounds(BOX)
-        whole = Room(self.room).place(at, True)
+        whole = place(self.room, at, True)
         self.assertAlmostEqual(whole.left(), left)
         self.assertAlmostEqual(whole.right(), right)
         self.assertAlmostEqual(whole.top(), top - (right - left) * 8 / WIDE)
@@ -215,6 +265,13 @@ class TestWhereItLies(RoomTestCase):
         middle = (top + bottom) / 2 + 20
         self._is(image, left + (right - left) * 0.3, middle, "stone")
         self._is(image, left + (right - left) * 0.7, middle, "floor")
+
+    def test_two_rooms_lie_each_in_its_place(self):
+        self.found = [self.room._replace(box=(0.0, 0.4, 0.2, 0.6)), self.room._replace(box=(0.6, 1.0, 0.4, 0.8))]
+        image = self._painted(False, (400, 0, 0))
+        for x, y, what in ((0.1, 0.5, "stone"), (0.3, 0.5, "floor"), (0.5, 0.5, "void"),
+                           (0.7, 0.7, "stone"), (0.9, 0.7, "floor"), (0.9, 0.3, "void")):
+            self._is(image, x * 400, y * 400, what)
 
     def test_coloured_once_for_a_theme(self):
         from gui import positions_room
