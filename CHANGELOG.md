@@ -2,6 +2,18 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.78.0] - 2026-12-29
+
+### Added
+- **Copy a player's build as a picture** (#553): **Copy as picture** (Alt+C), on the Build tab of a player's window, puts the whole page on the clipboard as one picture to paste into Discord, however far the page is scrolled. The player and the fight are at its top, the skills' names are beside their bars, the possible build issues are in it as on the page, and ESO Log Tail's name is at its foot. With Hide names on, the names are pixelated in it too
+
+### Changed
+- **About names ZeniMax Media Inc. as the holder of the game's copyright** (#564), as ZeniMax's own pages do, where it said ZeniMax Online Studios. The README says so too, and links the game's End User License Agreement and Terms of Service
+
+### Fixed
+- **Ctrl+PgDn from Boss targets only goes on into the new page** (#553): in a player's window whose fight was no longer in the fight list, changing the tab from that box left the keyboard on the row of tabs, where the arrow keys change the tab. They now scroll the new page, as they did while the fight was listed
+- **Hide names no longer leaves names in an open pop-up** (#560): a pop-up of the buff timeline that was open when you pressed Ctrl+H went on showing the players' names while the window hid them. So did the group's `ⓘ` pop-up, and a hover text under the mouse, which stays up for ten seconds or more. The switch now closes them, and opened again they have the names hidden
+
 ## [0.77.1] - 2026-12-29
 
 ### Fixed
