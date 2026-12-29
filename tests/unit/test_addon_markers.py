@@ -185,11 +185,14 @@ def test_which_of_the_four_addons_a_folder_holds_markers_of(game):
 def test_no_test_finds_folders_outside_its_own():
     """The guard of tests/conftest.py (_no_real_addons): a folder that is
     not under the tests' temporary folders is not found, so a test that
-    forgets to name a folder of its own reads nothing of the game's."""
-    assert am.addons_folder.__wrapped__(chosen=REPO) == REPO
-    assert am.addons_folder(chosen=REPO) is None
-    assert am.places(chosen=REPO) == Places(None, None)
-    assert am.places(documents=REPO.parent) == Places(None, None)
+    forgets to name a folder of its own reads nothing of the game's. The
+    drive's root is such a folder wherever the checkout is, which can be
+    under the temporary one itself."""
+    root = Path(REPO.anchor)
+    assert am.addons_folder.__wrapped__(chosen=root) == root
+    assert am.addons_folder(chosen=root) is None
+    assert am.places(chosen=root) == Places(None, None)
+    assert am.places(documents=root) == Places(None, None)
 
 
 # ----------------------------------------------------------- Elms Markers --
@@ -283,7 +286,9 @@ def test_every_elms_marker_has_the_characters_one_size(game, setting, size_cm):
 @pytest.mark.parametrize(("number", "shape", "rgba", "text"), [
     (1, am.NONE, am.WHITE, "1"), (12, am.NONE, am.WHITE, "12"), (13, am.ARROW, am.WHITE, ""),
     (14, am.CHEVRON, (0, 182, 118, 255), ""), (15, am.SQUARE, (0, 3, 220, 255), ""),
-    (18, am.SQUARE, (220, 97, 0, 255), "OT"), (21, am.SQUARE, (155, 0, 0, 255), "MT"),
+    (16, am.SQUARE, (0, 149, 7, 255), ""), (17, am.SQUARE, (220, 97, 0, 255), ""),
+    (18, am.SQUARE, (220, 97, 0, 255), "OT"), (19, am.SQUARE, (220, 0, 191, 255), ""),
+    (20, am.SQUARE, (155, 0, 0, 255), ""), (21, am.SQUARE, (155, 0, 0, 255), "MT"),
     (22, am.SQUARE, (217, 177, 0, 255), ""), (23, am.DIAMOND, (0, 3, 220, 255), ""),
     (24, am.DIAMOND, (0, 3, 220, 255), "1"), (27, am.DIAMOND, (0, 3, 220, 255), "4"),
     (28, am.DIAMOND, (0, 149, 7, 255), ""), (37, am.DIAMOND, (220, 97, 0, 255), "4"),
@@ -602,6 +607,7 @@ def test_how_an_m0r_marker_stands_or_lies(pitch, yaw, flat, lowered):
     ("-90:1", "0:1", 0.0), ("-90:1", "", 0.0), ("-90:1", "90:1", 90.0), ("-60:1", "239:1", 239.0),
     ("-90:1", "-30:1", 330.0), ("-90:1", "450:1", 90.0), ("-90:1", "round:1", 0.0), ("-90:1", "12.5:1", 12.5),
     ("90:1", "0:1", 180.0), ("90:1", "", 180.0), ("90:1", "200:1", 20.0),        # its back is seen
+    ("270:1", "0:1", 0.0), ("-270:1", "0:1", 180.0), ("450:1", "0:1", 180.0),    # the same three, by another number
     ("", "45:1", 0.0), ("0:1", "45:1", 0.0), ("29:1", "45:1", 0.0),              # one that stands faces the viewer
 ])
 def test_how_far_an_m0r_marker_on_the_ground_is_turned(pitch, yaw, turn):
@@ -758,11 +764,14 @@ def test_an_m0r_letter_that_a_cut_falls_in_is_whole_again(game, label):
 
 
 def test_bytes_of_an_m0r_file_that_are_no_letter_are_a_mark_that_says_so(game):
+    """In a label, and in a profile's name, by which the one loaded is
+    still found."""
     save(game, "M0RMarkers", M0RMarkersSavedMarkers={"Default": {"$InstallationWide": {"$AccountWide": {
-        "Profiles": {1000: {"Default": {1: "<1000]1]0:0:0]]]]]]0:0:0:a?b>"}}}}}}})
+        "loadedProfile": {1000: "Pull a?b"},
+        "Profiles": {1000: {"Pull a?b": {1: "<1000]1]0:0:0]]]]]]0:0:0:a?b>"}}}}}}})
     path = game.saved / "M0RMarkers.lua"
     path.write_bytes(path.read_bytes().replace(b"a?b", b"a\xc3b"))
-    assert [m.text for m in am.read(M0R, game, 1000, ME).markers] == ["a\ufffdb"]
+    assert [(m.text, m.group) for m in am.read(M0R, game, 1000, ME).markers] == [("a\ufffdb", "Pull a\ufffdb")]
 
 
 def test_an_m0r_profile_whose_string_is_for_another_zone_loads_nothing(game):

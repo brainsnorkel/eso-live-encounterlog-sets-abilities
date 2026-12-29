@@ -885,9 +885,11 @@ def _m0r_marker(zone: int, placed: _Placed, addons, pictures: dict, scale: float
     if place is None:
         return None
     shape, picture = _m0r_look(placed.texture, addons, pictures)
-    # One that stands faces the viewer however it is turned; one pitched up shows its back
+    # One that stands faces the viewer however it is turned; one pitched up shows its back.
+    # Up is told by the sine: the addon's editor takes 270 for -90
     flat = placed.pitch is not None and standing < _LYING
-    turn = (placed.yaw + (180.0 if placed.pitch > 0 else 0.0)) % 360.0 if flat else 0.0
+    back = flat and math.sin(math.radians(placed.pitch)) > 0
+    turn = (placed.yaw + (180.0 if back else 0.0)) % 360.0 if flat else 0.0
     return Marker(M0R, zone, ICON, *place, size_cm=placed.size * 100.0 * scale, flat=flat,
                   shape=shape, rgba=placed.rgba, text=placed.text, picture=picture, group=group,
                   turn=turn)

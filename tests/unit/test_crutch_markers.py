@@ -9,6 +9,7 @@ two functions a place is read out of. Nothing else is: the numbers, and
 every line of Lua around them, are written for these tests."""
 
 import itertools
+import math
 import os
 import random
 import sys
@@ -708,6 +709,8 @@ def test_a_setting_saved_as_another_kind_of_value_is_the_default(tmp_path):
     found = crutch.read(places, 1121, SOMEONE, hard_mode=True)
     assert groups(found) == LOKK
     assert all((m.size_cm, m.flat, m.rgba[3]) == (pytest.approx(90), False, 204) for m in found.markers)
+    for odd in (math.inf, -math.inf, math.nan):
+        assert crutch._setting({"sunspire": {"lokkIconsSize": odd}}, "sunspire.lokkIconsSize") == 150
 
 
 def test_the_saved_sizes_the_flat_switch_and_the_see_through(tmp_path):
@@ -762,6 +765,10 @@ def test_one_table_for_every_account_is_read_when_the_account_asks_for_it(tmp_pa
     crutch.forget()
     write(places.saved / "CrutchAlerts.lua", saved_file(
         {"@someone": {"installationWide": True, "sunspire": {"showYolIcons": False}}}))    # asked for, not there
+    assert groups(crutch.read(places, 1121, SOMEONE, hard_mode=True)) == {"LokkBeam"}
+    crutch.forget()
+    write(places.saved / "CrutchAlerts.lua", saved_file(
+        {"@someone": {"installationWide": True, "sunspire": {"showYolIcons": False}}}, {}))    # there, with nothing in it
     assert groups(crutch.read(places, 1121, SOMEONE, hard_mode=True)) == {"LokkBeam"}
 
 

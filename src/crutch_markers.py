@@ -122,7 +122,9 @@ placedPositioning.opacity (0.8). A text that has no picture is half as
 wide as that: the addon writes an icon's text at half the icon's size, and
 a Marker that is a text alone is as wide as its font is high. So the
 Chimera's numbers, on icons of 180 cm that show nothing else, are 90 cm.
-Drawn at 180 a 1 was 1.3 m high where the addon's is 0.64. The
+Drawn at 180 a 1 was 1.3 m high where the addon's is 0.64. In the
+isometric view they stand on the ground as every upright marker does; in
+the game such a text hangs in the middle of its icon, 45 cm higher. The
 addon's pictures are not the app's to ship, so a marker has a shape, a
 colour and a text of the app's own, worked out from the texture's name
 (glyph): the addon's textures are diamonds in four colours with a digit,

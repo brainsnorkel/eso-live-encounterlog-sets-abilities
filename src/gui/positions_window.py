@@ -3684,7 +3684,7 @@ class PositionsWindow(QDialog):
         """{source: how many of its markers are in the picture}."""
         canvas, shown = self.canvas, self.canvas.markers()
         return {} if shown is None else shown.in_view(canvas.projection(), canvas.width(),
-                                                      canvas.height())
+                                                      canvas.height(), self._names)
 
     def _describe(self) -> None:
         """What a reader reads of the canvas and the table, again."""

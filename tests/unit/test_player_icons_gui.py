@@ -825,6 +825,11 @@ class TestSettings(Icons, unittest.TestCase):
         (live / "SavedVariables" / "ElmsMarkers.lua").write_text("ElmsMarkersSavedVariables = { }", encoding="utf-8")
         said = self._said(self._dialog())
         self.assertTrue(said.endswith("Found for the Fight replay's markers: Elms Markers, M0R Markers."), said)
+        # The folder above it and an addon's own folder mean the same one, as the markers' reader takes them
+        for chosen in (live, live / "AddOns" / "M0RMarkers"):
+            self.config.set("addons.dir", str(chosen))
+            self.assertEqual(self._said(self._dialog()), said)
+        self.config.set("addons.dir", str(live / "AddOns"))
         # With the icons' addon there it says what it always said
         install(live / "AddOns", still={"@me": solid(RED)})
         self.assertTrue(self._said(self._dialog()).startswith("Found LibCustomIcons 2026-11-30, with icons for 1 players"))

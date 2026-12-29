@@ -39,6 +39,7 @@ from tests.unit.test_positions_markers_gui import (
     PicturesTestCase,
     box_of,
     changed,
+    digest,
     grab,
     rgb,
     rows_of,
@@ -250,6 +251,20 @@ class TestLargePictures(PicturesTestCase):
         self.assertAlmostEqual(right - left, side * 2 * C, delta=6.0)
         self.assertAlmostEqual(bottom - top, side * C, delta=6.0)
 
+    def test_one_over_the_edge_is_counted_by_its_square(self):
+        """For the words (Shown.in_view): the picture of a marker that is a
+        text alone has no shape to go by."""
+        for tilted in (False, True):
+            canvas = self._canvas(box=(0.35, 0.65, 0.35, 0.65), size=(300, 200), tilted=tilted)
+            view, across, down = canvas.projection(), canvas.width(), canvas.height()
+            for past, there in ((40, True), (80, False)):       # its middle past the edge, half of it 60 px
+                marker = icon(*view.map_of(across + past, down / 2), am.NONE, BLUE, "2",
+                              size=120.0 / view.scale * 10_000, picture="Made/Icons/red.dds")
+                image, bare, shown = self._drawn(canvas, [marker], addons=self.addons)
+                self.assertEqual(len(shown.spots), 1)
+                self.assertEqual((image != bare, shown.in_view(view, across, down)),
+                                 (there, {ELMS: 1} if there else {}), (tilted, past))
+
     def test_a_picture_that_lies_is_never_smaller_than_can_be_read(self):
         canvas = self._canvas(theme=(True, "#1e1e1e", "#2d2d2d"))      # where a red picture's light edge is seen
         image, bare, _shown = self._drawn(
@@ -354,6 +369,20 @@ class TestItsParts(MarkersTestCase):
 
     def test_a_hexagon_has_six_corners_and_an_octagon_eight(self):
         self.assertEqual([self.pm.outline(shape).elementCount() - 1 for shape in (am.HEXAGON, am.OCTAGON)], [6, 8])
+
+    def test_a_kept_picture_is_for_one_text_size(self):
+        """After a change of the app's text size a marker's edge and letters
+        are those of a fresh start at that size."""
+        markers = [icon(0.5, 0.5, am.SQUARE, BLUE, "MT", size=2000.0), icon(0.3, 0.5, am.NONE, RED, "2", size=1500.0)]
+        canvas = self._canvas()
+        canvas.set_markers(self._shown(markers))
+        before = digest(grab(canvas))
+        with mock.patch.object(self.pm, "text_scale", lambda: 1.5):
+            after = digest(grab(canvas))
+            self.pm.forget()
+            canvas.set_markers(self._shown(markers))
+            self.assertEqual(digest(grab(canvas)), after)
+        self.assertNotEqual(after, before)
 
     def test_the_lines_of_a_text_stand_clear_of_one_another(self):
         from PySide6.QtWidgets import QApplication

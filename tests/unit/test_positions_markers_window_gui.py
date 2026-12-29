@@ -1763,6 +1763,19 @@ class TestTheWords(MarkersWindowTestCase):
         self.assertNotIn("Markers", window.moment_text())
         self.assertEqual(self._counts(window), {ELMS: 4})
 
+    def test_a_text_that_hide_names_leaves_out_is_not_among_them(self):
+        """A marker that is a text alone is not in the picture when the text
+        names a player: the words go by the mask the canvas has."""
+        from gui.name_mask import NameMask
+        other = next(row["name"] for row in self.entry.player_names
+                     if row["name"] and row["name"] != ME.handle).removeprefix("@")
+        self.found = {M0R: Found((made(M0R), made(M0R, 4600.0)._replace(shape=am.NONE, text=f"MT{other}2")))}
+        window = self._shown({M0R: True})
+        self.assertEqual(self._told(window), "Markers: 2 from M0R Markers")
+        for hide, told in ((True, "Markers: 1 from M0R Markers"), (False, "Markers: 2 from M0R Markers")):
+            window.rebind(self.entry, NameMask.for_entry(self.entry, hide))
+            self.assertEqual(self._told(window), told)
+
     def test_the_words_alone(self):
         from gui.positions_window import markers_words
         self.assertEqual(markers_words({ELMS: 14, CRUTCH: 6}), "Markers: 14 from Elms Markers, 6 from Crutch Alerts")
@@ -1823,7 +1836,7 @@ class TestTheGuideAndTheChangelog(unittest.TestCase):
                        "that menu's description"),
                       "All are off to begin with, and the choice is saved"):
             self.assertIn(words, about)
-        self.assertEqual(about.count(". "), 7)
+        self.assertEqual(about.count(". "), 8)
         # Whose they are, addon by addon: only two of the four keep them for each character
         whose = about[about.index("Elms Markers and Breadcrumbs keep"):about.index("They are read as")]
         self.assertIn("Elms Markers and Breadcrumbs keep markers for each character, and the ones shown are those "
@@ -1834,6 +1847,8 @@ class TestTheGuideAndTheChangelog(unittest.TestCase):
         for words in ("for the account that logged the fight, or by its own defaults for an account not in that file",
                       "An addon ticked here shows its markers even while it is switched off in the game",
                       "drawn without the icon size set in OdySupportIcons",
+                      "drawn for the whole fight, also those the addon shows in one phase of it only",
+                      "the small map has no markers",
                       "An addon with no markers for the fight's zone, or with those switched off in its settings"):
             self.assertIn(words, about)
         # Floors over one another: the two rooms whose heights the map table has, and what is drawn elsewhere

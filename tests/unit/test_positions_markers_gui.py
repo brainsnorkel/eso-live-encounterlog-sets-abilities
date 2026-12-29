@@ -780,9 +780,8 @@ class TestInView(MarkersTestCase):
 
     def test_what_is_counted_is_what_is_painted(self):
         """Each marker painted alone, in views seen from above and tilted,
-        fitted, zoomed in and zoomed out: counted when it paints. One at the
-        very edge of the picture may be painted in part and not counted, and
-        is passed over here."""
+        fitted, zoomed in and zoomed out: counted when it paints. Those at
+        the very edge of the picture are the next test's."""
         rng = random.Random(532)
         markers = [icon(rng.random(), rng.random(), size=100.0, flat=n % 3 == 0) for n in range(24)]
         markers += [line((0.0, 0.5), (1.0, 0.52)),          # through it, both its ends outside
@@ -809,12 +808,71 @@ class TestInView(MarkersTestCase):
         self.assertEqual(len(told), 8, told)            # both answers, for both kinds, in both views
         self.assertGreater(min(count for (_tilted, kind, _painted), count in told.items() if kind == am.ICON), 9)
 
+    def test_a_shape_over_the_edge_is_counted_by_what_of_it_is_there(self):
+        """Wide and small ones on their way over the edges and a corner of the
+        picture, lying, turned and standing, from above and tilted: counted
+        when they paint a few pixels in, and not when they paint nothing.
+        A ring round the whole picture, seen from above, paints nothing in
+        it."""
+        told = {}
+        for tilted in (False, True):
+            canvas = self._canvas(box=(0.35, 0.65, 0.35, 0.65), size=(200, 200), tilted=tilted)
+            view, across, down = canvas.projection(), canvas.width(), canvas.height()
+            canvas.set_markers(None)
+            bare = grab(canvas)
+            for shape, size, flat, turn in ((am.CIRCLE, 4790.0, True, 0.0), (am.RING, 9000.0, True, 0.0),
+                                            (am.RING, 3000.0, True, 0.0),
+                                            (am.CHEVRON, 3000.0, True, 30.0), (am.DIAMOND, 2500.0, False, 0.0),
+                                            (am.SQUARE, 100.0, False, 0.0), (am.SQUARE, 100.0, True, 45.0)):
+                half = max(8.0, size / 20_000 * view.scale)     # px, from its middle to its side
+                for past in (None, -0.1, 0.4, 0.8, 1.15, 1.5):  # how far its middle is past the edge, in halves
+                    for way in ((1, 0), (0, -1), (-1, 1)):
+                        at = [side / 2 + (step * (side / 2 + past * half) if past is not None else 0)
+                              for step, side in zip(way, (across, down), strict=True)]
+                        marker = icon(*view.map_of(*at), shape, size=size, flat=flat, turn=turn)
+                        shown = self._shown([marker])
+                        if not shown.spots:     # past the edge of the map as well
+                            continue
+                        canvas.set_markers(shown)
+                        points = changed(grab(canvas), bare)
+                        deep = any(4 <= x < across - 4 and 4 <= y < down - 4 for x, y in points)
+                        counted = self._in_view(canvas, shown) == {am.ELMS: 1}
+                        if deep or not points:
+                            self.assertEqual(counted, deep, (tilted, shape, size, flat, at))
+                            told[tilted, size > 100, deep] = told.get((tilted, size > 100, deep), 0) + 1
+                        if past is None and (shape, size, tilted) == (am.RING, 9000.0, False):
+                            self.assertEqual((counted, points), (False, []))
+        self.assertEqual(len(told), 8, told)            # both answers, wide and small, in both views
+        # One of M0R Markers' own circles, its middle outside: it covers more than half of the picture
+        canvas = self._canvas(box=(0.35, 0.65, 0.35, 0.65), size=(500, 500))
+        shown = self._shown([icon(0.68, 0.5, size=4790.0, flat=True)])
+        self.assertGreater(canvas.projection().point(0.68, 0.5)[0], 500)
+        self.assertEqual(self._in_view(canvas, shown), {am.ELMS: 1})
+
+    def test_a_text_that_hide_names_leaves_out_is_not_counted(self):
+        """A marker that is a text alone is nothing without it; one on a
+        shape keeps its shape. A text alone goes by its middle."""
+        from gui.name_mask import NameMask
+        mask = NameMask(True, hidden=("@someone",))
+        canvas = self._canvas()
+        view = canvas.projection()
+        shown = self._shown([icon(0.5, 0.5, am.NONE, WHITE, "Someone MT"), icon(0.4, 0.5, am.NONE, WHITE, "Stack"),
+                             icon(0.3, 0.5, am.SQUARE, RED, "Someone MT")])
+        self.assertEqual(shown.in_view(view, 600, 400), {am.ELMS: 3})
+        self.assertEqual(shown.in_view(view, 600, 400, mask), {am.ELMS: 2})
+        self.assertEqual(shown.in_view(view, 600, 400, NameMask(False, hidden=("@someone",))), {am.ELMS: 3})
+        for flat in (False, True):                       # nothing at all to paint
+            shown = self._shown([icon(0.5, 0.5, am.NONE, WHITE, "", flat=flat)])
+            self.assertEqual(shown.in_view(view, 600, 400), {})
+        x = view.map_of(603, 200)[0]
+        self.assertEqual(self._shown([icon(x, 0.5, am.NONE, WHITE, "Stack")]).in_view(view, 600, 400), {})
+
     def test_the_slanted_area_and_not_its_bounds(self):
         """In the isometric view the box of the map round what is shown holds
         places that are not shown: nothing there is counted."""
         canvas = self._canvas(box=(0.35, 0.65, 0.35, 0.65), size=(500, 500), tilted=True)
         x0, x1, y0, y1 = canvas.visible_box()
-        corners = [icon(x, y) for x in (x0 + 0.03, x1 - 0.03) for y in (y0 + 0.03, y1 - 0.03)]
+        corners = [icon(x, y, size=100.0) for x in (x0 + 0.03, x1 - 0.03) for y in (y0 + 0.03, y1 - 0.03)]
         shown = self._shown([*corners, icon((x0 + x1) / 2, (y0 + y1) / 2)])
         self.assertEqual(len(shown.spots), 5)
         self.assertEqual(self._in_view(canvas, shown), {am.ELMS: 1})
@@ -825,6 +883,8 @@ class TestInView(MarkersTestCase):
         self.assertEqual(list(self._in_view(canvas, shown).items()), [(am.ELMS, 2), (am.CRUTCH, 1)])
         self.assertEqual(shown.in_view(None, 600, 400), {})
         self.assertEqual(shown.in_view(canvas.projection(), 0, 400), {})
+        for scale in (math.nan, math.inf, 0.0):          # a view that nothing is painted in
+            self.assertEqual(shown.in_view(canvas.projection()._replace(scale=scale), 600, 400), {})
         self.assertEqual(self.pm.Shown().in_view(canvas.projection(), 600, 400), {})
 
 
@@ -1246,9 +1306,9 @@ class TestHideNamesTheWholeLabel(MarkersTestCase):
 
     def test_a_word_of_a_name_is_looked_for_from_five_letters(self):
         """The way a raid leader writes a label: a first name, a handle
-        without its number, a role stuck to it. A shorter word is looked
-        for as a whole name alone, or 'the' and 'of' would find a name in
-        most labels."""
+        without its number, a role stuck to it. A name with no word of five
+        letters is looked for whole, wherever it stands too: its shorter
+        words alone, 'the' and 'of', would find a name in most labels."""
         from gui.name_mask import NameMask
         pm = self.pm
         self.assertEqual(pm.NAME_LEAST, 5)
@@ -1256,8 +1316,14 @@ class TestHideNamesTheWholeLabel(MarkersTestCase):
         for text in ("Bramm", "bramm 2", "MTBramm", "BRAMM_OT", "upton", "Upton99", "2Upton", "édélie", "ÉDÉLIE left",
                      "Ayla", "ayla MT", "Marisol", "Bramm\nleft"):
             self.assertTrue(pm.names_a_player(pm.one_line(text), mask), text)
-        for text in ("Vale", "of the", "Made", "99x", "Bram", "Ayla2", "Ana", "Edelie", "Stack left", "B r a m m"):
+        for text in ("Vale", "of the", "Made", "99x", "Bram", "Ana", "Edelie", "Stack left", "B r a m m"):
             self.assertFalse(pm.names_a_player(pm.one_line(text), mask), text)
+        short = NameMask(True, hidden=("Ayla", "Dro'zel", "@ab12cd", "Jo of Fell"))
+        for text in ("Ayla2", "2ayla", "MTAyla", "MT_Ayla", "MTDro'zel", "dro'zel2", "MTab12cd", "AB12CD2", "@ab12cd",
+                     "2Jo of Fell", "jo\nof fell"):
+            self.assertTrue(pm.names_a_player(pm.one_line(text), short), text)
+        for text in ("Ayl", "Dro", "zel", "ab12", "Jo", "of", "Fell", "Stack"):
+            self.assertFalse(pm.names_a_player(pm.one_line(text), short), text)
 
     def test_the_names_looked_for_are_the_mask_s_own_list_of_them(self):
         """NameMask.hidden, and nothing the mask keeps to itself: a mask of

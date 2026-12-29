@@ -465,11 +465,11 @@ def names_a_player(label: str, names) -> bool:
     Marisande of…' for a made-up player called Marisande of the Vale.
     Then the text is looked through again the way a person types a label
     and the log does not write a name, against the names and handles the
-    mask hides and without regard to capitals: for each of them as whole
-    words, a handle without its @, and for each word of theirs of
-    NAME_LEAST letters or more wherever it stands, inside another word
-    too. So 'marisande of the vale', 'Madeuphandle MT', 'Marisande' alone
-    and 'MTMarisande2' are left out.
+    mask hides and without regard to capitals: for each of them whole, a
+    handle without its @, and for each word of theirs of NAME_LEAST letters
+    or more, all of it wherever it stands, inside another word too. So
+    'marisande of the vale', 'Madeuphandle MT', 'Marisande' alone,
+    'MTMarisande2' and, for a made-up Ayla, 'MTAyla' are left out.
 
     What it does not know stays in the picture: a shorter part of a name
     ('Bram' for a made-up Bram of the Vale), a nickname, and a player who
@@ -482,9 +482,12 @@ def names_a_player(label: str, names) -> bool:
     Hide names is on. Measured 2026-12-29 with the 169 different texts of
     the 35 sets M0R Markers comes with, against the players of 111 of the
     maintainer's logs (2,097 names and handles): of the 18,759 pairs of a
-    text and a log the whole names left out none, words of five letters
-    or more 18, in 10 logs, and words of four or more 85, in 33. Shorter
-    words as whole words besides left out 568, in 55 logs.
+    text and a log the whole names left out none, wherever they stood,
+    words of five letters or more 18, in 10 logs, and words of four or
+    more 85, in 33. Shorter words as whole words besides left out 568, in
+    55 logs. A whole name was looked for as words of its own alone at
+    first, which kept the 193 of them that have no word of five letters
+    in the picture once a letter or a number touched them.
 
     Those names and handles are the mask's own list of them
     (NameMask.hidden), which is all this asks of a mask besides active and
@@ -500,16 +503,14 @@ def names_a_player(label: str, names) -> bool:
 
 @lru_cache(maxsize=8)
 def _hidden_words(hidden: frozenset):
-    """What finds a name of *hidden* in a text, whatever its capitals: as
-    whole words, a handle without its @, or by a word of it of NAME_LEAST
-    letters or more, anywhere; None with no name to find."""
-    bodies = sorted({str(name).removeprefix("@").strip() for name in hidden} - {""}, key=len, reverse=True)
-    if not bodies:
-        return None
-    ways = [r"(?<![\w@])(?:" + "|".join(map(re.escape, bodies)) + r")(?!\w)"]
-    ways += sorted({word for body in bodies for word in re.findall(r"[^\W\d_]+", body)
-                    if len(word) >= NAME_LEAST})     # letters alone: nothing in them to escape
-    return re.compile("|".join(ways), re.IGNORECASE)
+    """What finds a name of *hidden* in a text, whatever its capitals and
+    wherever it stands: a word of it of NAME_LEAST letters or more, or,
+    where it has none, all of it, a handle without its @; None with no
+    name to find."""
+    ways: set = set()
+    for body in {str(name).removeprefix("@").strip() for name in hidden} - {""}:
+        ways.update([word for word in re.findall(r"[^\W\d_]+", body) if len(word) >= NAME_LEAST] or [body])
+    return re.compile("|".join(map(re.escape, sorted(ways))), re.IGNORECASE) if ways else None
 
 
 def _whole(value) -> int | None:
@@ -1442,6 +1443,11 @@ def _pictured(box: QRectF, paths: list, ratio: float):
 
 # ----------------------------------------------- what the canvas is given --
 
+def _sound(view) -> bool:
+    """Whether a projection's numbers can be drawn with."""
+    return all(map(math.isfinite, (view.scale, view.ox, view.oy))) and view.scale > 0
+
+
 class Shown:
     """The markers on one map, as the canvas paints them (see the module).
     *spots* is each of them and *counts* how many each source has here,
@@ -1484,25 +1490,48 @@ class Shown:
     def __bool__(self) -> bool:
         return bool(self.spots)
 
-    def in_view(self, view, width: float, height: float) -> dict:
+    def in_view(self, view, width: float, height: float, names=NO_MASK) -> dict:
         """How many of each source's markers are in the picture of a canvas
-        *width* by *height* whose projection is *view*, {source: number}:
-        an icon whose place is, and a line any part of which is.
+        *width* by *height* whose projection is *view*, under the Hide names
+        mask *names*, {source: number}: an icon or a line any part of which
+        is there, and a text alone whose middle is.
 
         For the window's words, which gave *counts* at first. A map covers
         a whole trial's rooms, or a floor of them, and a fight is in one:
         of 14 boss fights of three real logs the words had 24 or 48
         markers in 13, where none was painted in six and at most 22 in
-        the rest. A marker is counted by its place, so one at the very
-        edge may be painted in part and not counted."""
+        the rest.
+
+        An icon is asked for by its shape, as large and as far turned as it
+        is drawn. By its middle alone, as it was next, one of three circles
+        of 43 to 48 m of M0R Markers' own covered 15% of the picture of a
+        real fight and the words had no marker."""
+        if view is None or not (width > 0 and height > 0) or not _sound(view):
+            return {}
+        k, canvas = text_scale(), QRectF(0.0, 0.0, width, height)
+
         def seen(spot: Spot) -> bool:
             ax, ay = view.point(spot.x, spot.y)
-            if spot.kind != LINE:
-                return 0 <= ax <= width and 0 <= ay <= height
-            bx, by = view.point(spot.x2, spot.y2)
-            return clipped((ax / width, ay / height), (bx / width, by / height), 0.0, 1.0) is not None
-        if view is None or not (width > 0 and height > 0):
-            return {}
+            if spot.kind == LINE:
+                bx, by = view.point(spot.x2, spot.y2)
+                return clipped((ax / width, ay / height), (bx / width, by / height), 0.0, 1.0) is not None
+            art, text, w, h = self._drawn(spot, view.scale, k, names)
+            slanted = bool(view.tilted and spot.lies)
+            if view.tilted and not spot.lies:
+                ay -= h / 2
+            if art is None and spot.shape == NONE:
+                return bool(text) and 0 <= ax <= width and 0 <= ay <= height
+            reach = math.hypot(w, h) / 2
+            if ax + reach < 0 or ax - reach > width or ay + reach < 0 or ay - reach > height:
+                return False
+            if reach <= ax <= width - reach and reach <= ay <= height - reach:
+                return True
+            body = QPainterPath()
+            if art is not None:
+                body.addRect(QRectF(-0.5, -0.5, 1.0, 1.0))
+            else:
+                body = outline(spot.shape, ring_stroke(math.sqrt(w * h), k, slanted))
+            return _turn(w, h, slanted, spot.turn).map(body).translated(ax, ay).intersects(canvas)
         return _counted(spot.source for spot in self.spots if seen(spot))
 
     def art(self, spot: Spot) -> Art | None:
@@ -1522,6 +1551,23 @@ class Shown:
         if label not in kept:
             kept[label] = names_a_player(label, names)
         return "" if kept[label] else spot.text
+
+    def _drawn(self, spot: Spot, scale: float, k: float, names) -> tuple:
+        """(its picture, its text, how wide, how high) an icon is drawn on
+        a map *scale* px a side: its size in the world, and at least what
+        the module says for one of its kind."""
+        art, text = self.art(spot), self.text(spot, names)
+        least = (SIGNED_PX if signed(spot.text, art) else LEAST_PX) * k
+        if not spot.lies:
+            side = max(least, spot.size * scale)
+            return art, text, side, side
+        if not text and art is None:
+            least = DOT_PX * k
+        w, h = spot.wide * scale, spot.high * scale
+        mean = math.sqrt(w * h)
+        if mean < least:
+            w, h = (w * least / mean, h * least / mean) if mean > 0 else (least, least)
+        return art, text, w, h
 
     def paint(self, painter: QPainter, view, size, ratio: float, font: QFont, names=NO_MASK) -> None:
         """Drawn on a canvas of this *size* whose projection is *view*
@@ -1584,8 +1630,7 @@ class Shown:
         """What listed() keeps. The markers' kept pictures that it shows
         are held while it works and after it (_trim)."""
         global _held
-        scale = view.scale
-        if not (all(map(math.isfinite, (scale, view.ox, view.oy))) and scale > 0):
+        if not _sound(view):
             return []
         _held = shown = set()
         try:
@@ -1598,7 +1643,7 @@ class Shown:
         scale, tilted = view.scale, bool(view.tilted)
         large: list = []
         items = self._list_lines(view, width, height, k)
-        least, with_sign, dot, most = LEAST_PX * k, SIGNED_PX * k, DOT_PX * k, SPRITE_MOST
+        most = SPRITE_MOST
 
         def snapped(value: float) -> float:
             return round(value * ratio) / ratio
@@ -1626,14 +1671,7 @@ class Shown:
 
         for spot in self._lying:
             px, py = view.point(spot.x, spot.y)
-            art, text = self.art(spot), self.text(spot, names)
-            w, h = spot.wide * scale, spot.high * scale
-            floor = dot
-            if text or art is not None:
-                floor = with_sign if signed(spot.text, art) else least
-            mean = math.sqrt(w * h)
-            if mean < floor:
-                w, h = (w * floor / mean, h * floor / mean) if mean > 0 else (floor, floor)
+            art, text, w, h = self._drawn(spot, scale, k, names)
             wide, high = max(1, round(w * ratio)), max(1, round(h * ratio))
             if max(wide, high) <= most:
                 put(spot.shape, spot.rgba, text, art, wide, high, tilted, px, py, turned=spot.turn)
@@ -1645,7 +1683,7 @@ class Shown:
             elif spot.shape != NONE:
                 reach = max(w, h)
                 if not (px - reach > width or py - reach > height or px + reach < 0 or py + reach < 0):
-                    stroke, thick = ring_stroke(mean, k, tilted), EDGE_PX * k
+                    stroke, thick = ring_stroke(math.sqrt(w * h), k, tilted), EDGE_PX * k
                     body = _turn(w, h, tilted, spot.turn).map(outline(spot.shape, stroke))
                     body.translate(px, py)
                     edge = QColor(*edge_of(spot.rgba), spot.rgba[3])
@@ -1663,14 +1701,13 @@ class Shown:
                 put(_LABEL, ink, text, None, round(size / grown), 1, False, px, py, grown)
         for spot in (self._far_to_near if tilted else self._standing):
             px, py = view.point(spot.x, spot.y)
-            art = self.art(spot)
-            side = max(with_sign if signed(spot.text, art) else least, spot.size * scale)
+            art, text, side, _high = self._drawn(spot, scale, k, names)
             wide = max(1, round(side * ratio))
             grown = 1.0
             if wide > most:
                 grown, wide = wide / most, most
             # Upright on its place in the isometric view, its middle on it from above
-            put(spot.shape, spot.rgba, self.text(spot, names), art, wide, wide, False,
+            put(spot.shape, spot.rgba, text, art, wide, wide, False,
                 px, py - (wide * grown / ratio / 2 if tilted else 0.0), grown)
         return large + items
 
