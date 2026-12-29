@@ -95,7 +95,7 @@ a badge has to move aside, off a mark, a boss, another badge, a note or the
 view's buttons, it is first sent where those alone send it, as it always was
 and as strictly (_avoid). Then the players' icons are weighed (_avoid's
 *soft*): among that spot and the spots beside a mark or an icon that lie at
-most positions_canvas.BADGE_REACH_PX (24 px at 100% text) further from where
+most positions_canvas.BADGE_REACH_PX (40 px at 100% text) further from where
 the badge hung, it takes the one that covers least of the marks, so never more
 than that first spot, and of those the one with the least way to go and the
 least icon under it, a whole icon under the badge counted as
@@ -123,95 +123,105 @@ share an icon weighs the same at every size. So weighed, and with a reach of
 16, 24, 32 and 40 px and with none, a badge leapt over 100 px 11.6, 12.5 and
 10.8 times a minute at the three sizes (16 px); 13.2, 14.1 and 11.9 (24);
 14.1, 16.0 and 14.1 (32); 15.7, 19.8 and 17.7 (40); 21.7, 23.9 and 24.6
-(none). 24 px is the furthest of them at which it leaps over 100 px no more
-often than with no rule for the icons at all, at each size; at 2 times that is
-still 0.8 a minute more than by the corners. What a shorter reach gives up is
-the icons: the squares of a badge's own players under it, in squares a moment
-at the three sizes, were 0.24, 0.23 and 0.15 (16 px); 0.17, 0.17 and 0.12
-(24); 0.14, 0.13 and 0.09 (32); 0.10, 0.08 and 0.06 (40); 0.03, 0.03 and 0.02
-(none); and other players' 0.23, 0.31 and 0.29; 0.13, 0.24 and 0.25; 0.10,
-0.16 and 0.20; 0.08, 0.10 and 0.17; 0.03, 0.05 and 0.09. The weight, 85 px,
-is what a whole icon at 2 times weighed under the first rule (32 x 32 px at 12
-to the pixel). It moves little beside the reach: at 40, 85 and 170 px, with a
-reach of 40 px, a badge leapt over 100 px 14.6, 17.2 and 16.1 times a minute
-at the three sizes; 15.7, 20.0 and 18.4; 16.0, 20.3 and 19.9; and other
-players' squares under badges were 0.09, 0.13 and 0.20; 0.08, 0.10 and 0.17;
-0.08, 0.10 and 0.15 (measured a step earlier, when the marks' own spot was
-picked among the icons' spots too: hence 20.0 and 18.4 here and 19.8 and 17.7
-above).
+(none). The reach is 40 px: set for the icons' sake, a choice with its price.
+The price is the leaps, and a little more way and line (below). 24 px is the
+furthest of the five at which a badge leaps over 100 px no more often than
+with no rule for the icons at all, at each size; at 40 px it leaps so more
+often at each, 15.7, 19.8 and 17.7 times a minute against 14.3, over 150 px
+1.2, 1.0 and 1.9 times against 1.2, and 237, 197 and 189 px at the longest
+against 210 (at 24 px 0.9, 0.6 and 1.2 times, and 186, 185 and 182 px). More
+of them come in pairs, there and mostly back: of the leaps over 100 px in the
+13.6 minutes 60, 82 and 81 followed another of the same badge within a second
+(41, 43 and 39 at 24 px; 51 with no rule). What it buys is the icons: the squares of a
+badge's own players under it, in squares a moment at the three sizes, were
+0.24, 0.23 and 0.15 (16 px); 0.17, 0.17 and 0.12 (24); 0.14, 0.13 and 0.09
+(32); 0.10, 0.08 and 0.06 (40); 0.03, 0.03 and 0.02 (none); and other players'
+0.23, 0.31 and 0.29; 0.13, 0.24 and 0.25; 0.10, 0.16 and 0.20; 0.08, 0.10 and
+0.17; 0.03, 0.05 and 0.09. The weight, 85 px, is what a whole icon at 2 times
+weighed under the first rule (32 x 32 px at 12 to the pixel). It moves little
+beside the reach: at 40, 85 and 170 px, with the reach of 40 px, a badge leapt
+over 100 px 14.7, 17.1 and 15.4 times a minute at the three sizes; 15.7, 19.8
+and 17.7; 16.0, 20.1 and 19.1; and other players' squares under badges were
+0.09, 0.13 and 0.20; 0.08, 0.10 and 0.17; 0.08, 0.10 and 0.15.
 
 What it gains, the same fights measured the same way, the icons at 2 and 4
 times: the icons' squares under badges, counted in squares a moment. Of the
 badge's own players: 0.68 and 0.55 with the badge at its place and the view
 fitted by its box's corners, 0.48 and 0.33 with the badge there and the view
-fitted to the places, and 0.17 and 0.12 now. Of other players: 0.61 and 0.55,
-0.47 and 0.43, and 0.24 and 0.25 now (seen from above 0.21 and 0.18). In the
+fitted to the places, and 0.08 and 0.06 now. Of other players: 0.61 and 0.55,
+0.47 and 0.43, and 0.10 and 0.17 now (seen from above 0.21 and 0.18). In the
 finished picture, pixel by pixel, with the fit and the badge's rule together:
 a mean 0.23 and 0.19 of an icon's square was under a badge, a mark or a name,
-and 0.10 and 0.08 is; the icon showed more strongly than any other on 0.61 and
-0.51 of its square, and does on 0.74 and 0.61; and of the seven icons 4.0 and
-3.0 a moment had 60% of their square to themselves, and 4.95 and 3.9 have.
-What is left is the crowd's own: 0.16 and 0.30 of an icon's square is under
-another icon, as before.
+and 0.071 and 0.065 is; the icon showed more strongly than any other on 0.61
+and 0.51 of its square, and does on 0.755 and 0.619; and of the seven icons
+4.0 and 3.0 a moment had 60% of their square to themselves, and 5.1 and 3.95
+have. What is left is the crowd's own: 0.17 and 0.32 of an icon's square is
+under another icon (0.16 and 0.30 before, and with a reach of 24 px: the icons
+stand where they stood with that, and what a badge no longer covers of an icon
+that lies under another is counted here).
 
 What it costs is the badge's way from its players' place: a mean 36 px before
-(32 seen from above, 34 with the fit and no rule for the icons), and 38 and 37
-px now, at most 147 px before and 154 now; 73% of the badges did not hold
-their players' place before (70% seen from above), and 71% and 70% now; the
-line of a moved badge crossed a mark in 5.1% of the badges before and does in
-5.8% and 6.3%. And the leaps over 20 px: a badge went that much further than
-its players moved 104 times a minute before, 98 with the fit and no rule for
-the icons, and 103 now at each size (75 seen from above): the rule for the
-icons is 5 to 6 of them a minute. A number in a badge leapt so 877 times a
-minute before, and 800 and 790 times now (530 seen from above). That fall is
+(32 seen from above, 33 with the fit and no rule for the icons), and 41 and 39
+px now (38 and 37 with a reach of 24 px), at most 147 px before and 156 and
+154 now; 73% of the badges did not hold their players' place before (70% seen
+from above), and 73% and 71% now; the line of a moved badge crossed a mark in
+5.1% of the badges before and does in 7.0% and 7.9% (5.8% and 6.3% with a
+reach of 24 px). No badge is kept off the adds, as before: one lay on some of
+an add's mark 6,206 and 6,422 times in the 16,314 moments (6,154 and 6,247
+with a reach of 24 px). And the leaps over 20 px: a badge went that much further
+than its players moved 104 times a minute before, 98 with the fit and no rule
+for the icons, and 102 and 103 now (75 seen from above): the rule for the
+icons is about 5 of them a minute. A number in a badge leapt so 877 times a
+minute before, and 808 and 800 times now (530 seen from above). That fall is
 the fit's, which leaves fewer players in a badge, and not the rule's: by
 another count of the same leaps, with the fit in both, 802 times a minute with
-no rule for the icons and 823 and 815 with it, and of those between a player's
-own mark and a badge 249, and 255 and 252. A badge lay on a player's mark in
-0.18% of the badges before, where the canvas had no room, and in 0.07% now
-(0.12% seen from above).
+no rule for the icons and 830 and 823 with it, and of those between a player's
+own mark and a badge 249, and 261 and 254. A badge lay on a player's mark in
+0.18% of the badges before, where the canvas had no room, and in 0.05% and
+0.06% now (0.12% seen from above).
 
 The three fights together hide what one of them does. A badge's leaps over 20
-px a minute, before and now at 2 times: Lokkestiiz 104 and 100, Nahviintaas
-104 and 91, and Yolnahkriin, where the group stands closest, 104 and 130. That
+px a minute, before and now at 2 times: Lokkestiiz 104 and 97, Nahviintaas
+104 and 93, and Yolnahkriin, where the group stands closest, 104 and 127. That
 is the fit's doing and not the icons': with the fit and no rule for them 90,
-88 and 128 (seen from above 85, 45 and 114). Over 100 px: Lokkestiiz 12.9
-before and 15.7 now, Yolnahkriin 18.3 and 21.7, Nahviintaas 10.9 and 8.5 (with
-the fit and no rule 13.1, 22.3 and 10.7). And a number in a badge, over 20 px,
-before and now at 2 and 4 times: Lokkestiiz 970, and 834 and 820; Yolnahkriin
-994, and 1,093 and 1,077; Nahviintaas 737, and 609 and 606.
+88 and 128 (seen from above 85, 45 and 114). Over 100 px the rule for the
+icons adds to each: Lokkestiiz 12.9 before and 21.1 now, Yolnahkriin 18.3 and
+28.2, Nahviintaas 10.9 and 14.0 (with the fit and no rule 13.1, 22.3 and 10.7;
+with a reach of 24 px 15.7, 21.7 and 8.5). And a number in a badge, over 20
+px, before and now at 2 and 4 times: Lokkestiiz 970, and 831 and 837;
+Yolnahkriin 994, and 1,110 and 1,088; Nahviintaas 737, and 621 and 610.
 
 A moved badge's line and dot go under the marks. Seen from above each badge
 paints its dashed line, and the dot at its players' place, with itself: over
 the marks and over the badges before it. Here the groups stand closer on the
-screen, and one badge's dot lay where a number of another badge is in 7.7% of
-Yolnahkriin's moments, and in 1.3% and 2.0% of Lokkestiiz's and Nahviintaas's
-(seen from above 3.1%, 0.5% and 0.6%); its line crossed one in 6.4%, 1.7% and
-2.4% (3.1%, 1.1% and 0.4%), and the number of a player drawn alone in 7.9%,
-2.3% and 2.9% (5.3%, 4.1% and 1.7%). So in this view every moved badge's line
-and dot are painted before the marks and the badges
-(positions_canvas._paint_pile_line): they lie where they lay, and no number is
-under one.
+screen, and with the icons at 2 times one badge's dot lay where a number of
+another badge is in 7.6% of Yolnahkriin's moments, and in 0.9% and 2.4% of
+Lokkestiiz's and Nahviintaas's (seen from above 3.1%, 0.5% and 0.6%); its line
+crossed one in 6.5%, 1.3% and 2.7% (3.1%, 1.1% and 0.4%), and the number of a
+player drawn alone in 7.4%, 3.6% and 3.7% (5.3%, 4.1% and 1.7%). So in this
+view every moved badge's line and dot are painted before the marks and the
+badges (positions_canvas._paint_pile_line): they lie where they lay, and no
+number is under one.
 
 A badge's box is painted over them too, and painted there alone the tie was
 lost under it. Pixel by pixel, a moment every 500 ms of the three fights,
-1,673 moved badges at 2 times and 1,643 at 4: the line ran under another
-badge's box in 14.3% and 13.9% of them, the dot was over half hidden in 15.0%
-and 14.5%, and under 6 px of line and dot together could be seen in 100 of
-them at each size, 6% (at 2 times 12 of Lokkestiiz's 531, 42 of Yolnahkriin's
-513 and 46 of Nahviintaas's 629). A dot at the edge of another badge, its line
+1,715 moved badges at 2 times and 1,655 at 4: the line ran under another
+badge's box in 13.5% and 14.0% of them, the dot was over half hidden in 13.1%
+and 14.3%, and under 6 px of line and dot together could be seen in 89 and 93
+of them, 5.2% and 5.6% (at 2 times 11 of Lokkestiiz's 550, 40 of Yolnahkriin's
+519 and 38 of Nahviintaas's 646). A dot at the edge of another badge, its line
 gone under that badge, read as that badge's own. So what reaches into a
 badge's box is painted once more on the box, cut to it, before the box's own
 marks and bars (positions_canvas._lines_across): the other badges' lines and
 dots, and a badge's own dot where its players' place is a pixel or two outside
-it. Now under 6 px of the tie is seen in 2 of the moved badges at each size
-(0.12%: 1, 1 and none), the dot is over half hidden in 5.8% and 5.7%, and of
-the 1,313 lines of 6 px or more at 2 times under 6 px was seen of 124 and is
-of 13 (at 4 times of 10 of 1,276); 87% of such a line is seen at the mean,
-79% before. What stays hidden lies under a mark or the bar of its health,
-which is the point. The second pass costs a mean 0.014 ms of a repaint: 0.04
-ms in the quarter of the moments that have such a box (26 and 23 of 108, at
-most 0.11 ms), and nothing in the others.
+it. Now under 6 px of the tie is seen in 3 and 2 of the moved badges (0.17%
+and 0.12%: at 2 times 1, 2 and none), the dot is over half hidden in 5.4% and
+5.6%, and of the 1,416 lines of 6 px or more at 2 times under 6 px was seen of
+119 and is of 13 (at 4 times of 9 of 1,323); 87% of such a line is seen at the
+mean, 80% before. What stays hidden lies under a mark or the bar of its
+health, which is the point. The second pass costs a mean 0.01 ms of a repaint:
+0.04 ms in the fifth of the moments that have such a box (23 and 24 of 108, at
+most 0.18 ms), and nothing in the others.
 
 The fit. Seen from above the view is fitted to a box: the middle 96% of the
 players' and bosses' places over the fight along each of the map's two axes,
@@ -414,7 +424,11 @@ byte.) The harness's own figure for the two, 0.73 to 0.83 ms against 0.47 to
 layout twice. The rest is the picture's and not the rule's: fitted to the
 places, 13.2 marks are painted on their own in a repaint of those moments
 against 11.7; and it is the runs' own spread, which is as wide as the
-difference.
+difference. All of that was timed with a reach of 24 px. What 40 px adds is
+too little to time: the two in turn at each of those moments (the median of 40
+timings, three rounds at 2 times and three at 4), a repaint took 3.3 to 3.7 ms
+with 40 px and 3.2 to 3.7 ms with 24, and a moment's layout a median 0.002 to
+0.006 ms more.
 
 Four things keep it there. The grey map is tilted once for a map and theme
 and kept (positions_shade): turned at each paint it took 12.8 to 13.1 ms at

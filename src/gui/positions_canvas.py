@@ -383,10 +383,10 @@ BADGE_DOT_PX = 2.5     # the dot where the players of a badge that moved aside s
 # of the icons
 BADGE_ICON_WAY_PX = 85
 # And it goes at most this many pixels further for the icons than the marks
-# alone would have sent it, at 100% text: the furthest of those tried at
-# which a badge leapt over 100 px no more often than with no rule for the
-# icons at all, at each of three sizes of them
-BADGE_REACH_PX = 24
+# alone would have sent it, at 100% text. Set for the icons' sake, at a
+# price: a badge leaps over 100 px more often than with no rule for the
+# icons at all (positions_tilt has both, at each of three sizes of them)
+BADGE_REACH_PX = 40
 # A trail's widths (positions_trails): the selected unit's from its mark's
 # ring width at its newest to this at its oldest, Every player's thinner;
 # a gap's or a jump's dashes and dots never thinner than GAP_LEAST_PX

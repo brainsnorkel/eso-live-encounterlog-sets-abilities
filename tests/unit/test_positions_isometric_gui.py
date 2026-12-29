@@ -1669,49 +1669,96 @@ class TestTheIcons(Icons, IsoTestCase):
     def test_a_badge_steps_off_an_icon_that_is_well_into_it(self):
         """The same icon 16 px into the badge: a quarter of it, which weighs
         as 21 px of way, more than the 19 px of the step aside. The badge
-        steps off it, beside it, and stays off its own players' icons."""
+        steps off it, beside it, and stays off its own players' icons. And
+        24 px into the badge, over half of the icon, 48 px of way and more:
+        that step is 27 px, the 24, the 3 px kept clear and the part of a
+        pixel from the icon's whole pixels to the badge's edge. It is
+        within BADGE_REACH_PX, and the badge takes it too (with a reach of
+        24 px it stayed on that icon)."""
         from gui.text_size import scaled_px
-        canvas, hung, square = self._poked(16)
-        (pile,) = canvas.layout()[1]
-        self.assertNotEqual(pile.rect, hung)
-        for item, _face, box in canvas.icon_boxes():
-            self.assertFalse(box.intersects(pile.rect), item.unit.key)
-        # Beside the icon, at the height it hung at
-        self.assertEqual(pile.rect.top(), hung.top())
-        self.assertAlmostEqual(pile.rect.right(), square.left() - scaled_px(3), places=6)
-        self.assertTrue(19 < hung.left() - pile.rect.left() < 19.5)
+        for bite in (16, 24):
+            canvas, hung, square = self._poked(bite)
+            (pile,) = canvas.layout()[1]
+            self.assertNotEqual(pile.rect, hung)
+            for item, _face, box in canvas.icon_boxes():
+                self.assertFalse(box.intersects(pile.rect), (bite, item.unit.key))
+            # Beside the icon, at the height it hung at
+            self.assertEqual(pile.rect.top(), hung.top())
+            self.assertAlmostEqual(pile.rect.right(), square.left() - scaled_px(3), places=6)
+            self.assertTrue(bite + 3 < hung.left() - pile.rect.left() < bite + 3.5, bite)
+            both = hung & square
+            self.assertEqual(both.width() * both.height() > square.width() * square.height() / 2, bite == 24)
+
+    def _beside_eight(self, across):
+        """Eight players close together, whose badge has two rows and hangs
+        under their icons, and a ninth whose icon at 4 times stands over the
+        whole height of that badge's right end, *across* px into its width
+        and the part of a pixel from there to the badge's edge: (the
+        canvas, the badge's box with the ninth far off, the ninth's icon's
+        square). The ninth's mark is under their icon, clear of the
+        badge."""
+        from PySide6.QtCore import QRectF
+
+        from gui import positions_canvas as pc
+        from gui.text_size import scaled_px
+        self.use(still={f"@p{n}": solid((RED, GREEN, BLUE)[n % 3]) for n in range(1, 10)})
+        eight = [player(n, 0.5 + 0.004 * n, 0.5 - 0.003 * n) for n in range(1, 9)]
+        alone = self._canvas([*eight, player(9, 0.9, 0.2)], size=(400, 400))
+        alone.set_icon_size(400)
+        (pile,) = alone.layout()[1]
+        hung, side = pile.rect, round(pc.ICON_RADII * alone.radius() * 400 / 100)
+        gap = alone.radius() + scaled_px(pc.ICON_GAP_PX)
+        left, top = math.floor(hung.right()) - across, math.floor(hung.top())
+        place = alone.projection().map_of(left + side / 2, top + side + gap)
+        canvas = self._canvas([*eight, player(9, *place)], size=(400, 400))
+        canvas.set_icon_size(400)
+        square = next(box for item, _face, box in canvas.icon_boxes() if item.unit.key == "9")
+        self.assertEqual(square, QRectF(left, top, side, side))
+        return canvas, hung, square
 
     def test_a_badge_does_not_go_far_for_an_icon(self):
-        """The same icon 24 px into the badge, over half of it: the step
-        aside is 27 px, further than BADGE_REACH_PX. The badge stays with
-        its players, painted over the icon, and takes the click there. The
-        furthest step it does take is 23 px, for an icon 20 px in."""
+        """A badge of eight, two rows, 128 px by 56, and a ninth player's
+        icon at 4 times, 64 px a side, over the whole height of its right
+        end. With 36 px of the badge's width on the icon, and the part of a
+        pixel from the icon's whole pixels to the badge's edge, half the
+        icon is under the badge: 36 x 56 of its 64 x 64 is 0.49, which
+        weighs as 42 px of way, and that part of a pixel makes it more. The
+        step aside is those 36 px, the part of a pixel and the 3 px kept
+        clear: over 39 px and under 40, BADGE_REACH_PX. The badge takes it.
+        With 37 px on the icon the step is over 40 px, past its reach,
+        though that much of the icon weighs as 43 px and more. The badge
+        stays with its players, painted over the icon, and takes the click
+        there."""
         from PySide6.QtCore import QPointF
 
         from gui import positions_canvas as pc
         from gui.text_size import scaled_px
-        self.assertEqual(pc.BADGE_REACH_PX, 24)
-        canvas, hung, square = self._poked(24)
-        (pile,) = canvas.layout()[1]
-        self.assertEqual(pile.rect, hung)
-        both = pile.rect & square
-        self.assertGreater(both.width() * both.height(), square.width() * square.height() / 2)
-        # What is found there is the badge's: a mark in it or nothing, not the icon
-        found, by_icon = canvas._found_at(QPointF(both.center()))
-        self.assertFalse(by_icon)
-        self.assertIn(found.unit.key if found else None, (None, "1", "2", "3"))
-        self.assertTrue(pile.rect.contains(pile.centre))
-        steps = {}
-        for bite in (20, 22):
-            canvas, hung, square = self._poked(bite)
-            (pile,) = canvas.layout()[1]
-            steps[bite] = hung.left() - pile.rect.left()
-            self.assertEqual(pile.rect.top(), hung.top())
+        self.assertEqual(pc.BADGE_REACH_PX, 40)
+        for across in (36, 37):
+            canvas, hung, square = self._beside_eight(across)
+            singles, (pile,) = canvas.layout()
+            self.assertEqual(len(pile.members), 8)
+            self.assertEqual((hung.width(), hung.height()), (128, 56))
+            both = hung & square
+            self.assertAlmostEqual(both.height(), 56, places=6)
+            self.assertTrue(across < both.width() < across + 1, across)
+            weight = pc.BADGE_ICON_WAY_PX * both.width() * both.height() / (64 * 64)
             aside = hung.right() - (square.left() - scaled_px(3))
-            self.assertTrue(bite + 3 < aside < bite + 3.5, bite)
-            self.assertEqual(aside <= scaled_px(pc.BADGE_REACH_PX), bite == 20)
-            self.assertAlmostEqual(steps[bite], aside if bite == 20 else 0.0, places=6)
-        self.assertTrue(23 < steps[20] < 23.5)
+            self.assertTrue(across + 3 < aside < across + 4 and aside < weight < aside + 4, across)
+            # The ninth's own mark is under the badge's foot: nothing but the icon is in its way
+            (ninth,) = [item for item in singles if item.unit.key == "9"]
+            self.assertGreater(canvas._extent(ninth, canvas.radius()).top(), hung.bottom())
+            if across == 36:
+                self.assertEqual(pile.rect, hung.translated(-aside, 0))
+                for item, _face, box in canvas.icon_boxes():
+                    self.assertFalse(box.intersects(pile.rect), item.unit.key)
+                continue
+            self.assertEqual(pile.rect, hung)
+            self.assertTrue(pile.rect.contains(pile.centre))
+            # What is found there is the badge's: a mark in it or nothing, not the icon
+            found, by_icon = canvas._found_at(QPointF(both.center()))
+            self.assertFalse(by_icon)
+            self.assertIn(found.unit.key if found else None, (None, *"12345678"))
 
     def test_a_nearer_players_icon_stays_over_their_own_mark(self):
         """One player nearer than a group, their big icon reaching up to
@@ -1756,17 +1803,28 @@ class TestTheIcons(Icons, IsoTestCase):
     def test_at_the_canvass_top_an_icon_goes_under_its_mark(self):
         """Where an icon has no room over its mark it goes under the mark,
         as seen from above, a badge there or none. The badge is not hung
-        under icons that stand under their marks. It keeps off them where
-        that is near: under small ones, 18.2 px further than the selected
-        player's mark alone sends it. That mark's foot is at 44.8 px and
-        sends the badge 3 px under it, to 47.8; seven of the icons, 16 px a
-        side, end at 63 px and two at 64, and 3 px under the seven the
-        badge is clear of all nine, at 66. Clear of big ones (64 px a side,
-        down to 111 and 112) is 66 px on, past its reach: it stays where
-        the marks alone send it, painted over them."""
+        under icons that stand under their marks: round its players' place
+        it is kept inside the canvas, its top at 2 px, on the selected
+        player's mark. That mark's foot is at 44.8 px and sends the badge 3
+        px under it, to 47.8: 45.8 px down, and onto all nine icons. Clear
+        of them is 3 px under the feet of seven of them (two end a pixel
+        lower). Under icons 16 px a side, which end at 63 px, that is at
+        66, and under icons of 32 px, down to 79, at 82: 18.2 and 34.2 px
+        further than the mark alone sends the badge, within its reach, and
+        it goes there. Under icons of 64 px, down to 111, it is at 114,
+        66.2 px further and past its reach. Within it there is the spot
+        beside the selected player's mark, against the canvas's top: 83.3
+        px to the side (half the badge, half the mark, the 3 px kept clear
+        and the third of a pixel between the two middles), 37.5 px further
+        than the 45.8. There the badge has the top corners of the nine
+        icons under it, under half of one icon in all, where under the mark
+        it had over 7.8 icons: it goes there."""
+        from PySide6.QtCore import QRectF
+
         from gui import positions_canvas as pc
         from gui.text_size import scaled_px
-        for size, clear in ((100, True), (400, False)):
+        for size, foot, further in ((100, 63, 18.2), (200, 79, 34.2), (400, 111, 66.2)):
+            under = size < 400          # under the icons is within its reach
             # A wide canvas: the map's north corner is at its top margin
             canvas = self._crowd(True, at=(0.02, 0.05), size=(500, 220))
             canvas.set_icon_size(size)
@@ -1780,21 +1838,45 @@ class TestTheIcons(Icons, IsoTestCase):
                 self.assertLess(item.point.y() - gap - side, 0, key)
                 self.assertEqual((box.x(), box.y()), (round(item.point.x() - side / 2),
                                                       round(item.point.y() + gap)), key)
-                self.assertEqual(box.intersects(pile.rect), not clear, (size, key))
+                self.assertEqual(box.intersects(pile.rect), not under, (size, key))
                 self.assertTrue(box.intersects(by_marks.rect), (size, key))
-            mark = canvas._extent(next(item for item in singles if item.unit.key == "9"), canvas.radius())
+            chosen = next(item for item in singles if item.unit.key == "9")
+            mark = canvas._extent(chosen, canvas.radius())
             self.assertAlmostEqual(mark.bottom(), 44.8, places=6)
+            self.assertLess(pile.centre.y() - 56 / 2, 2)
+            self.assertEqual((by_marks.rect.width(), by_marks.rect.height()), (128, 56))
             self.assertAlmostEqual(by_marks.rect.top(), mark.bottom() + scaled_px(3), places=6)
+            self.assertAlmostEqual(by_marks.rect.top() - 2, 45.8, places=6)
             feet = sorted(boxes[key][1].bottom() for key in "123456789")
-            self.assertEqual((feet[0], feet[6], feet[7], feet[8]),
-                             (63, 63, 64, 64) if clear else (111, 111, 112, 112))
-            if clear:
+            self.assertEqual((feet[0], feet[6], feet[7], feet[8]), (foot, foot, foot + 1, foot + 1))
+            self.assertAlmostEqual(feet[0] + scaled_px(3) - by_marks.rect.top(), further, places=6)
+            if under:
                 self.assertEqual(pile.rect.top(), feet[0] + scaled_px(3))
-                self.assertAlmostEqual(pile.rect.top() - by_marks.rect.top(), 18.2, places=6)
-            else:
-                self.assertAlmostEqual(feet[0] + scaled_px(3) - by_marks.rect.top(), 66.2, places=6)
-                self.assertEqual(pile.rect.top(), by_marks.rect.top())
-            self.assertEqual(pile.rect.left(), by_marks.rect.left())
+                self.assertEqual(pile.rect.left(), by_marks.rect.left())
+                continue
+            # Beside the selected player's mark, on its left, against the canvas's top
+            beside = QRectF(mark.left() - scaled_px(3) - 128, 2, 128, 56)
+            aside = by_marks.rect.left() - beside.left()
+            self.assertAlmostEqual(aside, 64 + 16 + 3 + pile.centre.x() - chosen.point.x(), places=6)
+            self.assertTrue(83 < aside < 83.5 and 37 < aside - 45.8 < 38)
+            self.assertAlmostEqual(pile.rect.left(), beside.left(), places=6)
+            self.assertEqual((pile.rect.top(), pile.rect.width(), pile.rect.height()), (2, 128, 56))
+            self.assertFalse(pile.rect.intersects(mark))
+
+            def icons_under(rect, boxes=boxes, side=side):
+                return sum((rect & box).width() * (rect & box).height() / (side * side)
+                           for _item, box in (boxes[key] for key in "123456789"))
+            # At most 18 px by 11 of each icon there, 0.05 of it
+            self.assertTrue(0.25 < icons_under(beside) < 9 * 18 * 11 / (64 * 64) < 0.5)
+            self.assertGreater(icons_under(by_marks.rect), 7.8)
+            # The like spot on the mark's right is two thirds of a pixel
+            # nearer and has a little more of the icons under it: more in
+            # all, a whole icon weighed as BADGE_ICON_WAY_PX of way
+            right = QRectF(mark.right() + scaled_px(3), 2, 128, 56)
+            way = right.left() - by_marks.rect.left()
+            self.assertTrue(82.5 < way < aside)
+            self.assertLess(aside + pc.BADGE_ICON_WAY_PX * icons_under(beside),
+                            way + pc.BADGE_ICON_WAY_PX * icons_under(right))
 
     def test_seen_from_above_an_icon_stays_where_it_was_badge_or_none(self):
         from gui import positions_canvas as pc
@@ -2005,7 +2087,7 @@ class TestTheBadge(Icons, IsoTestCase):
 
         from gui import positions_canvas as pc
         from gui.text_size import scaled_px
-        self.assertEqual((pc.BADGE_ICON_WAY_PX, pc.BADGE_REACH_PX), (85, 24))
+        self.assertEqual((pc.BADGE_ICON_WAY_PX, pc.BADGE_REACH_PX), (85, 40))
         canvas, gap = self._canvas([], size=(600, 400)), scaled_px(3)
         # The mark a little high in the badge: the spot below it is the
         # nearest (26 px and the gap), then the two beside it (30 px and
@@ -2053,10 +2135,21 @@ class TestTheBadge(Icons, IsoTestCase):
 
     def test_it_goes_no_further_than_its_reach_for_an_icon(self):
         """A wide mark under the badge: the spot below is 29 px away, the
-        ones beside it 73, the one above 52 or 54 by the mark's height. With
-        an icon over the whole of the spot below, the badge goes above where
-        that is under BADGE_REACH_PX further (23 px), and stays below, on
-        the icon, where it is over (25 px)."""
+        ones beside it 73, the one above 69 or 70 by the mark's height. An
+        icon 50 px a side lies over the whole of the spot below, 0.64 of
+        the icon, which weighs as 54 px of way: 83 with the 29, more than
+        the way up. The badge goes above where that is BADGE_REACH_PX
+        further than below (40 px: 69 less 29), and stays below, on the
+        icon, where it is 41. The spots beside the icon are no way out: the
+        one under it is 77 px away and the other three lie on the mark.
+
+        And with nothing but an icon in its way, over the whole height of
+        the badge's right end: 37 px of the badge's width is 0.59 of the
+        icon, 50 px of way, and the step off it is those 37 px and the 3
+        kept clear, 40. The badge takes it. With 38 px on the icon the step
+        is 41 px, and the badge stays, though that much of the icon weighs
+        as 52 px (over and under the icon are 48 px away, past it 55 and
+        more)."""
         from PySide6.QtCore import QRectF
 
         from gui import positions_canvas as pc
@@ -2066,18 +2159,25 @@ class TestTheBadge(Icons, IsoTestCase):
         for percent in (100, 200):
             text_size.apply(percent)
             k, gap = percent // 100, text_size.scaled_px(3)
-            self.assertEqual((gap, text_size.scaled_px(pc.BADGE_REACH_PX)), (3 * k, 24 * k))
+            self.assertEqual((gap, text_size.scaled_px(pc.BADGE_REACH_PX)), (3 * k, 40 * k))
             canvas = self._canvas([], size=(600 * k, 400 * k))
             rect, below = QRectF(280 * k, 180 * k, 40 * k, 40 * k), QRectF(280 * k, 209 * k, 40 * k, 40 * k)
-            icon = self._boxes((270 * k, 203 * k, 60 * k, 60 * k))
+            icon = self._boxes((275 * k, 204 * k, 50 * k, 50 * k))
             self.assertTrue(icon[0].contains(below))
-            for top, further in ((171, 23), (169, 25)):
+            for top, further in ((154, 40), (153, 41)):
                 mark = self._boxes((250 * k, top * k, 100 * k, (206 - top) * k))
                 above = QRectF(280 * k, (top - 3 - 40) * k, 40 * k, 40 * k)
                 self.assertEqual(canvas._avoid(rect, mark), below)
                 self.assertEqual(rect.top() - above.top() - (below.top() - rect.top()), further * k)
-                self.assertEqual(canvas._avoid(rect, mark, icon), above if further == 23 else below,
+                self.assertEqual(canvas._avoid(rect, mark, icon), above if further == 40 else below,
                                  (percent, top))
+            for left, aside in ((283, 40), (282, 41)):
+                icon = self._boxes((left * k, 175 * k, 50 * k, 50 * k))
+                both = rect & icon[0]
+                self.assertEqual((both.width(), both.height()), ((aside - 3) * k, 40 * k))
+                self.assertEqual(rect.right() - (icon[0].left() - gap), aside * k)
+                self.assertEqual(canvas._avoid(rect, [], icon),
+                                 rect.translated(-aside * k, 0) if aside == 40 else rect, (percent, left))
 
     def test_it_lies_on_an_icon_before_it_lies_on_a_mark(self):
         """Marks, another badge, a note or the buttons on three sides and an
@@ -2097,7 +2197,7 @@ class TestTheBadge(Icons, IsoTestCase):
         # 21 px to the left, for 18 px by 40 px of an icon 50 px wide
         icon = self._boxes((302, 175, 50, 50))
         self.assertEqual(canvas._avoid(rect, [], icon), QRectF(302 - gap - 40, 180, 40, 40))
-        # Not 33 px, for a third of a larger one: that is past its reach
+        # Not 33 px, for a third of a larger one: that weighs as 28 px of way
         self.assertEqual(canvas._avoid(rect, [], self._boxes((290, 170, 60, 60))), rect)
 
     def test_where_no_spot_is_free_it_takes_the_one_that_covers_least_of_the_marks(self):
