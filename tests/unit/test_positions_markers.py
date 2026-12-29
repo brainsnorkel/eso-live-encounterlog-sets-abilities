@@ -55,10 +55,10 @@ def made_world(case, table=None) -> None:
 
 
 def icon(x, y, shape=am.CIRCLE, rgba=RED, text="", size=1000.0, flat=False, picture="", source=am.ELMS,
-         height=0.0, zone=ZONE):
+         height=0.0, zone=ZONE, turn=0.0):
     """A marker at the share (x, y) of map 77."""
     return Marker(source, zone, am.ICON, x * 10_000, height, y * 10_000, size_cm=size, flat=flat,
-                  shape=shape, rgba=rgba, text=text, picture=picture)
+                  shape=shape, rgba=rgba, text=text, picture=picture, turn=turn)
 
 
 def line(first, last, rgba=RED, width=100.0, heights=(0.0, 0.0), zone=ZONE):

@@ -33,6 +33,7 @@ from addon_markers import (
     PICTURE,
     RING,
     SQUARE,
+    SWITCHED_OFF,
     UNREADABLE,
     Logger,
     Places,
@@ -453,7 +454,7 @@ def test_the_sets_of_a_zone_with_nothing_saved(tmp_path):
         1478: {"CavotSpawn", "OrphicDirections", "OrphicDirectionsVet", "Tempest"},
         1548: set(),
     }
-    assert crutch.read(places, 1548, SOMEONE).why == NOTHING_HERE
+    assert crutch.read(places, 1548, SOMEONE).why == SWITCHED_OFF       # it has sets there, off by default
     # a caller that knows nothing of the fight is given what one that says veteran is
     for zone in sorted(crutch.ZONES):
         assert crutch.read(places, zone, SOMEONE) == crutch.read(places, zone, SOMEONE, veteran=True, hard_mode=False)
@@ -555,8 +556,25 @@ def test_a_setting_switches_a_set_off_and_its_rival_on(tmp_path):
     }))
     assert groups(crutch.read(places, 1121, SOMEONE, hard_mode=True)) == {"SHLokkBeam", "YolLeftWing", "YolLeftHead"}
     assert groups(crutch.read(places, 1121, SOMEONE)) == {"YolLeftWing", "YolLeftHead"}
-    assert crutch.read(places, 1121, Logger(handle="@another"), hard_mode=True).why == NOTHING_HERE
+    assert crutch.read(places, 1121, Logger(handle="@another"), hard_mode=True).why == SWITCHED_OFF
     assert groups(crutch.read(places, 1121, STRANGER, hard_mode=True)) == LOKK
+
+
+def test_why_a_zone_has_none_tells_switched_off_from_none_there(tmp_path):
+    """By the settings, and by the difficulty where each set of the zone
+    hangs on one. A zone the addon has nothing for, and one whose only set
+    is not read from it, have nothing here."""
+    off = {"sanitysedge": {"showAnsuulIcon": False}, "dreadsailreef": {"stackBrands": False}}
+    places = install(tmp_path, saved=saved_file({"@someone": off}), zones__trials__osseincage__Twins="\n",
+                     icons__WorldIcons=world_icons().replace('["SEChimera', '["Gone').replace('["OC', '["Gone'))
+    assert crutch.read(places, 1427, SOMEONE) == ((), SWITCHED_OFF)
+    assert crutch.read(places, 1344, SOMEONE) == ((), SWITCHED_OFF)
+    assert crutch.read(places, 1548, SOMEONE) == ((), NOTHING_HERE)     # its sets are not in this copy
+    assert crutch.read(places, 1000, SOMEONE) == ((), NOTHING_HERE)     # no set belongs there
+    crutch.forget()
+    hard = install(tmp_path / "hard", icons__WorldIcons=world_icons().replace('["Yol', '["Gone'))
+    assert crutch.read(hard, 1121, SOMEONE) == ((), SWITCHED_OFF)       # Lokkestiiz's, of hard mode alone
+    assert groups(crutch.read(hard, 1121, SOMEONE, hard_mode=True)) == {"LokkBeam"}
 
 
 def test_the_rival_layouts_of_one_place_never_show_together(tmp_path):
@@ -631,13 +649,56 @@ def test_the_defaults_apply_where_nothing_is_saved_for_the_account(tmp_path):
     assert shown(Logger(handle="@ANOTHER")) == LOKK         # looked up as written
     assert shown(SOMEONE, Places(places.addons, None)) == LOKK                  # no folder of saves
     assert shown(SOMEONE, Places(places.addons, tmp_path / "none")) == LOKK
-    for broken in ("CrutchAlertsSavedVariables = GetThem()\n", "\x00\x01 not a table", b"\xff\xfe\x00{",
-                   'CrutchAlertsSavedVariables =\n{\n    ["Default"] = "words",\n}\n',
-                   saved_file({"@someone": {"sunspire": "words", "drawing": 5}}),
-                   'CrutchAlertsSavedVariables =\n{\n    ["Default"] = \n    {\n        ["@someone"] = 4,\n    },\n}\n'):
+    for nothing in ("", 'CrutchAlertsSavedVariables =\n{\n    ["Default"] = "words",\n}\n',
+                    saved_file({"@someone": {"sunspire": "words", "drawing": 5}}),
+                    'CrutchAlertsSavedVariables =\n{\n    ["Default"] = \n    {\n        ["@someone"] = 4,\n    },\n}\n'):
         crutch.forget()
-        write(places.saved / "CrutchAlerts.lua", broken)
-        assert shown(SOMEONE) == LOKK, broken
+        write(places.saved / "CrutchAlerts.lua", nothing)
+        assert shown(SOMEONE) == LOKK, nothing
+
+
+def test_settings_that_do_not_read_are_unreadable_and_not_the_defaults(tmp_path):
+    """At the defaults a set the account has switched off was drawn, with
+    nothing to say so. The file half written, as it is caught while the
+    game writes it, and what is no table."""
+    off = saved_file({"@someone": {"sunspire": {"showYolIcons": False}}})
+    places = install(tmp_path, saved=off)
+    path = places.saved / "CrutchAlerts.lua"
+    assert crutch.read(places, 1121, SOMEONE) == ((), SWITCHED_OFF)
+    for broken in (off[:len(off) // 2], "CrutchAlertsSavedVariables = GetThem()\n", "\x00\x01 not a table",
+                   b"\xff\xfe\x00{"):
+        crutch.forget()
+        write(path, broken)
+        assert crutch.read(places, 1121, SOMEONE) == ((), UNREADABLE), broken
+        assert groups(crutch.read(places, 1121, Logger())) == YOL      # nobody's settings are asked for
+    crutch.forget()
+    write(path, off)
+    assert crutch.read(places, 1121, SOMEONE) == ((), SWITCHED_OFF)
+
+
+def test_the_table_of_every_account_that_does_not_read_is_missed_only_when_it_is_asked_for(tmp_path):
+    broken = "CrutchAlertsInstallationWide = GetThem()\n"
+    places = install(tmp_path, saved=saved_file(
+        {"@someone": {"installationWide": True}, "@another": {"installationWide": False}}) + broken)
+    assert crutch.read(places, 1121, SOMEONE) == ((), UNREADABLE)
+    assert groups(crutch.read(places, 1121, Logger(handle="@another"))) == YOL
+
+
+def test_settings_another_program_holds_are_asked_for_again(tmp_path, monkeypatch):
+    places = install(tmp_path, saved=saved_file({"@someone": {"sunspire": {"yolLeftIcons": True}}}))
+    path = places.saved / "CrutchAlerts.lua"
+    read_bytes = Path.read_bytes
+    held = [True]
+
+    def busy(self):
+        if held[0] and self == path:
+            raise PermissionError("another program has it")
+        return read_bytes(self)
+
+    monkeypatch.setattr(Path, "read_bytes", busy)
+    assert crutch.read(places, 1121, SOMEONE) == ((), UNREADABLE)       # and not the other layout
+    held[0] = False                                         # the file itself has not changed
+    assert groups(crutch.read(places, 1121, SOMEONE)) == {"YolLeftWing", "YolLeftHead"}
 
 
 def test_a_setting_saved_as_another_kind_of_value_is_the_default(tmp_path):
@@ -662,7 +723,7 @@ def test_the_saved_sizes_the_flat_switch_and_the_see_through(tmp_path):
     assert sizes["CavotSpawn"] == 1                                    # never nothing
     assert sizes["SEChimeraVetLion"] == crutch.MAX_SIZE                # nor past the most
     others = [m.size_cm for m in everywhere(places) if m.group.startswith("SEChimera")]
-    assert len(others) == 12 and all(size == pytest.approx(180) for size in others)
+    assert others == pytest.approx([180, 180, 90, 180] * 3)            # the third is a text alone
 
     plain, lettered, number, flat_letter = crutch.read(places, 975, SOMEONE).markers[:4]
     assert (plain.flat, lettered.flat, number.flat, flat_letter.flat) == (True, False, False, True)
@@ -748,7 +809,8 @@ def test_hard_mode_is_the_boss_health_the_addon_looks_for():
     """Made-up healths but for the two the module holds, which are the
     game's: what the addon compares the first boss's health with."""
     lokkestiiz, chimera = crutch.HARD_MODE_HEALTH[1121], crutch.HARD_MODE_HEALTH[1427]
-    assert crutch.HARD_MODE_HEALTH.keys() == {1121, 1427} and lokkestiiz != chimera
+    # Written out: with another digit no fight there would be hard mode, and nothing would say so
+    assert crutch.HARD_MODE_HEALTH == {1121: 97_025_800, 1427: 93_144_792}
     assert crutch.hard_mode(1121, [4_000_000, lokkestiiz, 51_000]) is True
     assert crutch.hard_mode("1121", (lokkestiiz,)) is True                 # the zone as the log writes it
     assert crutch.hard_mode(1121, iter([lokkestiiz])) is True
@@ -846,10 +908,24 @@ def test_every_set_has_the_size_of_its_own_setting(addons, tmp_path, name):
 
     def widths(folder: str, values) -> set:
         found = at_its_difficulty(addons, tmp_path / folder, name, values)
-        return {round(marker.size_cm, 6) for marker in found.markers if marker.group == rule.group}
+        return {round(marker.size_cm, 6) for marker in found.markers
+                if marker.group == rule.group and marker.picture}
 
     assert widths("300", {**wants, **others, path: 300}) == {wide}
     assert widths("untouched", wants) == {untouched}
+
+
+def test_a_text_without_a_picture_is_half_as_wide_as_its_icon(addons, tmp_path):
+    """The addon writes a text at half its icon's size, and a marker that
+    is a text alone is as wide as its font is high. The Chimera's numbers
+    are such texts: 90 cm on icons of 180, that show nothing else."""
+    for folder, values, widths in (("untouched", {}, [180, 180, 90, 180]),
+                                   ("300", {"sanitysedge.chimeraIconsSize": 300}, [360, 360, 180, 360])):
+        found = at_its_difficulty(addons, tmp_path / folder, "SEChimeraVetLion", values)
+        lion = [marker for marker in found.markers if marker.group == "SEChimeraVetLion"]
+        assert [(marker.text, bool(marker.picture)) for marker in lion] == [
+            ("2", True), ("Q1", True), ("3", False), ("S", True)]
+        assert [marker.size_cm for marker in lion] == pytest.approx(widths)
 
 
 def test_every_group_with_a_size_setting_is_in_the_table_above():
@@ -859,10 +935,10 @@ def test_every_group_with_a_size_setting_is_in_the_table_above():
 
 def test_a_saved_file_that_is_a_link_is_not_read(tmp_path, monkeypatch):
     """Where a link leads is not asked (player_icon_book.inside): the
-    settings are then the defaults, as with no file."""
+    settings are there and are not read."""
     off = saved_file({"@someone": options_of({"kynesaegis.showFalgravnIcons": False})})
     places = install(tmp_path, saved=off)
-    assert crutch.read(places, 1196, SOMEONE).why == NOTHING_HERE          # read: the set is switched off
+    assert crutch.read(places, 1196, SOMEONE).why == SWITCHED_OFF          # read
     crutch.forget()
     link = places.saved / "CrutchAlerts.lua"
     elsewhere = tmp_path / "elsewhere.lua"
@@ -878,7 +954,7 @@ def test_a_saved_file_that_is_a_link_is_not_read(tmp_path, monkeypatch):
     opened = []
     read_bytes = Path.read_bytes
     monkeypatch.setattr(Path, "read_bytes", lambda self: opened.append(self) or read_bytes(self))
-    assert groups(crutch.read(places, 1196, SOMEONE)) == {"Falgravn2ndFloor"}
+    assert crutch.read(places, 1196, SOMEONE) == ((), UNREADABLE)
     assert opened and link not in opened and elsewhere not in opened
 
 
@@ -1085,6 +1161,25 @@ def test_with_no_addon_to_read_every_set_is_missing(tmp_path):
     assert EVERY_NAME == tuple(sorted(EVERY_NAME)) and len(set(EVERY_NAME)) == len(EVERY_NAME)
 
 
+def test_a_boss_health_the_addon_compares_with_no_more_is_missing(tmp_path):
+    lokkestiiz, chimera = crutch.HARD_MODE_HEALTH[1121], crutch.HARD_MODE_HEALTH[1427]
+    both = f"local HEALTH = {lokkestiiz}\nlocal function IsHard(most)\n    return most == {chimera}\nend\n"
+    for name, text, missing in (
+            ("both", both, ()),
+            ("neither", "", (1121, 1427)),
+            ("another", both.replace(str(lokkestiiz), str(lokkestiiz + 1)), (1121,)),
+            ("comments", f"-- once {lokkestiiz}\n--[[ {lokkestiiz} ]]\nlocal HEALTH = {chimera}\n", (1121,)),
+            ("longer", f"local HEALTH = {lokkestiiz}0\nlocal OTHER = {chimera}\n", (1121,)),
+            ("a string", f'local HEALTH = {lokkestiiz}\nlocal WORDS = "{chimera}"\n', (1427,))):
+        places = install(tmp_path / name, zones__trials__HallsOfFabrication=FABRICATION + text)
+        assert crutch.missing_healths(places) == missing, name
+    # In a file the manifest does not load, as an older one an update leaves behind; and with no addon to read
+    places = install(tmp_path / "left behind")
+    write(places.addons / "CrutchAlerts" / "zones" / "trials" / "Older.lua", both)
+    for nothing in (places, None, Places(None, None), Places(tmp_path / "nowhere", None)):
+        assert crutch.missing_healths(nothing) == (1121, 1427)
+
+
 def test_a_default_the_addon_has_changed_is_listed(tmp_path):
     assert crutch.changed_defaults(install(tmp_path / "same")) == {}
     places = install(tmp_path / "changed", main__CrutchAlerts=default_options(
@@ -1266,9 +1361,11 @@ def test_nothing_raises_whatever_is_in_the_files(tmp_path):
             write(path, content)
             for zone in (1121, 975, 1344, 1548):
                 found = crutch.read(places, zone, SOMEONE, veteran=True)
-                assert found.why in ("", NO_FILE, UNREADABLE, NOTHING_HERE) and bool(found.markers) != bool(found.why)
+                assert found.why in ("", NO_FILE, UNREADABLE, NOTHING_HERE, SWITCHED_OFF)
+                assert bool(found.markers) != bool(found.why)
             assert isinstance(crutch.unknown_sets(places), tuple)
             assert isinstance(crutch.missing_sets(places), tuple)
+            assert isinstance(crutch.missing_healths(places), tuple)
             assert isinstance(crutch.changed_defaults(places), dict)
 
 
@@ -1281,13 +1378,13 @@ def test_what_no_one_foresaw_is_unreadable_and_no_error(tmp_path, monkeypatch):
     assert crutch.read(places, 1121, SOMEONE) == ((), UNREADABLE)
 
 
-def test_a_folder_where_a_file_should_be_is_no_file(tmp_path):
+def test_a_folder_where_a_file_should_be_is_unreadable(tmp_path):
     places = install(tmp_path, icons__WorldIcons=None)
     (places.addons / "CrutchAlerts" / "icons" / "WorldIcons.lua").mkdir(parents=True)
     assert crutch.read(places, 1121, SOMEONE) == ((), UNREADABLE)
     other = install(tmp_path / "other")
     (other.saved / "CrutchAlerts.lua").mkdir()
-    assert groups(crutch.read(other, 1121, SOMEONE)) == YOL
+    assert crutch.read(other, 1121, SOMEONE) == ((), UNREADABLE)
 
 
 # ------------------------------------------------- read again when changed --

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """What no test of the raid addons' markers (issue #532) failed on when it was
-undone, found with mutants on a copy: the markers wider than SPRITE_MOST, a
-map that is not square, the markers of another character or another
-difficulty in the same zone, the pictures' folder on its way to the canvas,
-and where the main window looks for the game.
+undone, found with mutants on a copy: the markers wider than SPRITE_MOST, how
+a marker looks on a scaled display, a picture's dark and see-through parts and
+one that is not square, the edge of a slanted line, a map that is not square,
+the markers of another character or another difficulty in the same zone, the
+pictures' folder on its way to the canvas, and where the main window looks for
+the game.
 
 Everything is made up, as in the files the helpers come from
 (test_positions_markers, _gui, _window_gui, test_positions_wiring_gui)."""
@@ -39,6 +41,7 @@ from tests.unit.test_positions_markers_gui import (
     changed,
     grab,
     rgb,
+    rows_of,
 )
 from tests.unit.test_positions_markers_window_gui import (
     KEY,
@@ -160,6 +163,77 @@ class TestLargeMarkers(MarkersTestCase):
                     px, py = view.point(0.5, 0.5)
                     self.assertColour(rgb(image, px, py - (self._side(canvas, 0.04) / 2 if tilted else 0)), RED)
 
+    def test_what_is_painted_as_a_path_is_smoothed_whatever_painter_is_given(self):
+        """A line always is one, and a large shape at a view's first repaint:
+        a slanted or round edge has more tones than the two it lies between.
+        The canvas's own painter smooths already, so this one is a bare one,
+        and it is handed back as it came."""
+        from PySide6.QtGui import QImage, QPainter
+        canvas = self._canvas(size=(900, 700))
+        for marker in (line((0.2, 0.3), (0.8, 0.5), RED, width=200.0),
+                       icon(0.5, 0.5, am.CIRCLE, RED, size=8000.0, flat=True)):
+            shown = self._shown([marker])
+            for repaint in (1, 2):
+                with self.subTest(shape=marker.shape, repaint=repaint):
+                    image = QImage(900, 700, QImage.Format_RGB32)
+                    image.fill(0xFFFFFFFF)
+                    painter = QPainter(image)
+                    shown.paint(painter, canvas.projection(), canvas.size(), 1.0, canvas.font())
+                    self.assertFalse(painter.testRenderHint(QPainter.Antialiasing))
+                    painter.end()
+                    self.assertIsNone(shown.fault)
+                    self.assertGreater(len({tone for row in rows_of(image) for tone in row}), 12)
+
+
+# ------------------------------------------------- on a display of any scale --
+
+class TestAtAnyPixelRatio(MarkersTestCase):
+    """The offscreen platform has one pixel of the screen to one of the
+    canvas's, so each picture here is painted at a ratio that is said."""
+
+    def _at(self, canvas, ratio, markers) -> tuple:
+        """The canvas at *ratio* of the screen's pixels to one of its own:
+        with the markers, and without."""
+        from PySide6.QtGui import QImage
+        pictures = []
+        with mock.patch.object(canvas, "devicePixelRatioF", lambda: ratio):
+            for shown in (self._shown(markers), None):
+                canvas.set_markers(shown)
+                image = QImage(round(canvas.width() * ratio), round(canvas.height() * ratio), QImage.Format_RGB32)
+                image.setDevicePixelRatio(ratio)
+                canvas.render(image)
+                pictures.append(image)
+                self.assertIsNone(shown and shown.fault)
+        return tuple(pictures)
+
+    def _box(self, one, other, ratio) -> list:
+        """Where two of them differ, in the canvas's own pixels."""
+        return [side / ratio for side in box_of(changed(one, other))]
+
+    def test_a_marker_has_one_size_and_one_place(self):
+        for tilted in (False, True):
+            for flat in (False, True):
+                canvas = self._canvas(tilted=tilted)
+                marker = [icon(0.5, 0.5, am.SQUARE, AMBER, size=2000.0, flat=flat)]
+                wanted = self._box(*self._at(canvas, 1.0, marker), 1.0)
+                for ratio in (1.5, 2.0):
+                    with self.subTest(tilted=tilted, flat=flat, ratio=ratio):
+                        self.assertBox(self._box(*self._at(canvas, ratio, marker), ratio), wanted, slack=1.5)
+
+    def test_the_text_of_a_large_shape_has_one_size(self):
+        canvas = self._canvas(size=(1200, 900))
+        self.assertGreater(self._side(canvas, 0.9), self.pm.SPRITE_MOST)
+
+        def letters(ratio):
+            written, bald = (self._at(canvas, ratio, [icon(0.5, 0.5, am.CIRCLE, RED, text, size=9000.0, flat=True)])[0]
+                             for text in ("MT", ""))
+            return self._box(written, bald, ratio)
+        wanted = letters(1.0)
+        self.assertGreater(wanted[3] - wanted[1], 60)
+        for ratio in (1.5, 2.0):
+            with self.subTest(ratio=ratio):
+                self.assertBox(letters(ratio), wanted, slack=10.0)      # its edge grows a little with the ratio
+
 
 class TestLargePictures(PicturesTestCase):
 
@@ -196,6 +270,42 @@ class TestLargePictures(PicturesTestCase):
         self.assertGreater(self.pm.luminance(rgb(image, px + half + 0.5, py)), 0.4)
 
 
+class TestAPicturesParts(PicturesTestCase):
+
+    def test_a_tint_leaves_its_dark_parts_dark_and_its_see_through_parts_clear(self):
+        """Half of the addons' icons are white shapes with black lines on
+        nothing: the tint takes the white, and only that."""
+        def disc(x, y):
+            far = math.hypot(x - 15.5, y - 15.5)
+            return (0, 0, 0, 255) if far < 5 else (255, 255, 255, 255 if far < 15 else 0)
+        path = self._write("disc.dds", plain(32, 32, disc))
+        canvas = self._canvas()
+        px, py = canvas.projection().point(0.5, 0.5)
+        half = self._side(canvas, 0.3) / 2
+        for alpha in (255, 128):        # a marker that is see-through as a whole, too
+            with self.subTest(alpha=alpha):
+                image, bare, _shown = self._drawn(
+                    canvas, [icon(0.5, 0.5, am.CIRCLE, (255, 0, 0, alpha), size=3000.0, picture=path)],
+                    addons=self.addons)
+                paper = rgb(bare, px, py)
+                for across, whole in ((0.0, (0, 0, 0)), (0.65, (255, 0, 0))):
+                    wanted = [c * alpha / 255 + p * (1 - alpha / 255) for c, p in zip(whole, paper, strict=True)]
+                    self.assertColour(rgb(image, px + half * across, py), wanted, slack=6)
+                self.assertEqual(rgb(image, px + half * 0.85, py + half * 0.85), rgb(bare, px + half * 0.85, py + half * 0.85))
+
+    def test_one_that_is_not_square_keeps_its_shape_about_its_place(self):
+        path = self._write("oblong.dds", plain(32, 16, lambda x, y: (255, 0, 0, 255) if x < 16 else (0, 0, 255, 255)))
+        canvas = self._canvas()
+        px, py = canvas.projection().point(0.5, 0.5)
+        half = self._side(canvas, 0.3) / 2
+        image, bare, _shown = self._drawn(
+            canvas, [icon(0.5, 0.5, am.CIRCLE, RED, size=3000.0, picture=path)], addons=self.addons)
+        self.assertColour(rgb(image, px - half * 0.8, py), (255, 0, 0))
+        self.assertColour(rgb(image, px + half * 0.8, py), (0, 0, 255))
+        self.assertBox(box_of(changed(image, bare)),
+                       (px - half - 1, py - half / 2 - 1, px + half + 1, py + half / 2 + 1))
+
+
 class TestALink(PicturesTestCase):
 
     def test_a_path_found_by_the_listing_is_held_to_the_folder_too(self):
@@ -219,6 +329,57 @@ class TestALink(PicturesTestCase):
         with mock.patch.object(self.pm, "_spelled", lambda folder, name: "Linked/one.dds"):
             self.assertIsNone(self.pm.picture_file(self.addons, "another/one.dds"))
         self.assertIsNone(self.pm.picture_file(self.addons, "Linked/one.dds"))
+
+
+class TestItsParts(MarkersTestCase):
+
+    def test_a_see_through_line_has_its_edge_on_both_sides_and_ends_whatever_its_direction(self):
+        """The edge is lines of their own beside it, since under it they
+        would show through: laid by its direction, on the ground as it lies."""
+        faint = (240, 180, 40, 128)
+        for tilted in (False, True):
+            canvas = self._canvas(tilted=tilted)
+            view = canvas.projection()
+            for end in ((0.7, 0.5), (0.65, 0.65), (0.5, 0.7), (0.35, 0.65)):
+                image, _bare, _shown = self._drawn(canvas, [line((0.5, 0.5), end, faint, width=400.0)])
+                (ax, ay), (bx, by) = view.point(0.5, 0.5), view.point(*end)
+                long = math.hypot(bx - ax, by - ay)
+                dx, dy, mx, my = (bx - ax) / long, (by - ay) / long, (ax + bx) / 2, (ay + by) / 2
+                inside = self.pm.luminance(rgb(image, mx, my))
+                for name, x, y, ux, uy in (("one side", mx, my, -dy, dx), ("the other", mx, my, dy, -dx),
+                                           ("its start", ax, ay, -dx, -dy), ("its end", bx, by, dx, dy)):
+                    with self.subTest(tilted=tilted, end=end, where=name):
+                        way = [self.pm.luminance(rgb(image, x + ux * far / 2, y + uy * far / 2)) for far in range(60)]
+                        self.assertLess(min(way), inside - 0.05)        # darker than the line, and than the paper
+
+    def test_a_hexagon_has_six_corners_and_an_octagon_eight(self):
+        self.assertEqual([self.pm.outline(shape).elementCount() - 1 for shape in (am.HEXAGON, am.OCTAGON)], [6, 8])
+
+    def test_the_lines_of_a_text_stand_clear_of_one_another(self):
+        from PySide6.QtWidgets import QApplication
+        family = QApplication.font().family()
+
+        def high(text):
+            return self.pm._words(text, family).boundingRect().height()
+        self.assertGreaterEqual(high("M\nM"), high("M") + self.pm.REF_PX)
+        self.assertGreaterEqual(high("M\nM\nM"), high("M") + 2 * self.pm.REF_PX)
+
+    def test_it_stays_on_its_place_as_the_picture_is_dragged(self):
+        for tilted in (False, True):
+            with self.subTest(tilted=tilted):
+                canvas = self._canvas(tilted=tilted)
+                self._drawn(canvas, [icon(0.5, 0.5, am.CIRCLE, RED, size=800.0, flat=True)])
+                before = canvas.projection().point(0.5, 0.5)
+                canvas.pan_by(90, 40)
+                px, py = canvas.projection().point(0.5, 0.5)
+                self.assertEqual((round(px - before[0]), round(py - before[1])), (90, 40))
+                image, shown = grab(canvas), canvas.markers()
+                canvas.set_markers(None)
+                left, top, right, bottom = box_of(changed(image, grab(canvas)))
+                canvas.set_markers(shown)
+                self.assertColour(rgb(image, px, py), RED)
+                self.assertAlmostEqual((left + right) / 2, px, delta=1.5)
+                self.assertAlmostEqual((top + bottom) / 2, py, delta=1.5)
 
 
 class TestOtherSizes(MarkersTestCase):

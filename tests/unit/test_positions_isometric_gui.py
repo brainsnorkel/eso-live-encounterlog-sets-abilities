@@ -3295,6 +3295,24 @@ class TestTheSmallMap(SmallMapTestCase):
         self.assertGreater(small.shape().count(), 4)        # cut at the picture's edge
         self.assertFalse(small.grab().isNull())
 
+    def test_the_least_mark_is_round_the_place_the_picture_shows(self):
+        """Zoomed in past its least size the mark is grown about its middle,
+        slanted and upright: grown from a corner it stood beside the place."""
+        window, canvas, small = self._tilted(32)
+        scale, ox, oy = small.transform()
+        for tilted in (True, False):
+            canvas.set_isometric(tilted)
+            if tilted:
+                self._mark(window)
+                middle = small.shape().boundingRect().center()
+            else:
+                small.set_view(canvas.visible_box())
+                self.assertIsNone(small.shape())
+                middle = small.mark().center()
+            x, y = canvas.projection().map_of(canvas.width() / 2, canvas.height() / 2)
+            self.assertAlmostEqual(middle.x(), ox + x * scale, places=3)
+            self.assertAlmostEqual(middle.y(), oy + y * scale, places=3)
+
     def test_painted_again_only_when_the_mark_moves(self):
         _window, canvas, small = self._tilted()
         box, quad = canvas.visible_box(), canvas.visible_quad()
@@ -3628,9 +3646,10 @@ class TestTheWalls(WallsTestCase):
         self.assertGreaterEqual(len({what[0] for what in seen if what != "pile"}), 3)
 
     def test_the_reader_is_told_of_the_walls_in_the_tilted_view(self):
-        """By the bounds of the slanted area: a wall there is told, and one
+        """By the slanted area the canvas shows: a wall in it is told. One
         that the flat view at the same three numbers would show, and this
-        one does not, is not."""
+        one does not, is not, and neither is one in the corners of the box
+        of the map round that area, which the canvas does not show."""
         from gui.positions_walls import Walls
         window = self._window(t=ON_ARENA)
         canvas = window.canvas
@@ -3639,7 +3658,9 @@ class TestTheWalls(WallsTestCase):
         x0, x1, y0, y1 = canvas.visible_box()
         flat = canvas.projection()._replace(tilted=False).map_bounds(canvas.width(), canvas.height())
         self.assertFalse(flat[0] < (x0 + x1) / 2 < flat[1] and flat[2] < (y0 + y1) / 2 < flat[3])
-        for place, told in ((((x0 + x1) / 2, (y0 + y1) / 2), True),
+        in_a_corner = [((x0 + (x1 - x0) * across, y0 + (y1 - y0) * down), False)
+                       for across in (0.03, 0.97) for down in (0.03, 0.97)]
+        for place, told in ((((x0 + x1) / 2, (y0 + y1) / 2), True), *in_a_corner,
                             (((flat[0] + flat[1]) / 2, (flat[2] + flat[3]) / 2), False)):
             canvas.set_walls(Walls(((place, (place[0] + 1e-4, place[1])),)))
             window._describe()
@@ -3716,6 +3737,14 @@ class TestTheGrid(IsoTestCase):
         canvas.zoom_by(2)
         canvas.pan_by(90, -60)
         grid_seen(self, canvas)
+
+    def test_every_line_both_ways_in_a_view_fitted_to_a_room(self):
+        """As a fight's is: no edge of the map is in the picture, and the
+        lines of each way start at another number than the other's."""
+        for box in ((0.45, 0.55, 0.45, 0.55), (0.75, 0.85, 0.1, 0.2), (0.1, 0.2, 0.75, 0.85)):
+            with self.subTest(box=box):
+                unit = player(1, (box[0] + box[1]) / 2, (box[2] + box[3]) / 2)
+                grid_seen(self, self._canvas([unit], box=box, size=(500, 360)))
 
     def test_its_lines_are_not_smoothed(self):
         """A line two pixels across to one up is drawn in whole pixels of one

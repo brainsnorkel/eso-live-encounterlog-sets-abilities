@@ -1254,6 +1254,34 @@ class WiringTests:
         with self.assertRaises(RuntimeError):
             win._marker_reads.request(lambda: None, lambda read: None)
 
+    def test_a_reading_that_hangs_does_not_keep_the_app_open(self):
+        """A folder under a sync, or on a disk that is gone, may take its
+        time: the close waits REREAD_CLOSE_S for the thread, no longer."""
+        import threading
+        import time
+        entry = self._fight()
+        win = self._window(entry)
+        win.show_moment(entry, entry.locator.start_ms, None)
+        begun, let_go, ask = threading.Event(), threading.Event(), types.SimpleNamespace()
+        self.addCleanup(let_go.set)
+
+        def find(chosen, log, documents):
+            begun.set()
+            let_go.wait(30.0)
+            return types.SimpleNamespace(ask=ask, addons=None, found={}, said="late")
+        ask.find = find
+        win._positions_window.markers_wanted.emit(ask)
+        self.assertTrue(begun.wait(10.0))
+        thread, at = win._marker_reads._thread, time.monotonic()
+        win.close()
+        self.assertLess(time.monotonic() - at, 10.0)
+        self.assertTrue(thread.is_alive())          # still reading: it was not waited for
+        let_go.set()
+        thread.join(10.0)
+        self.assertFalse(thread.is_alive())
+        _app.processEvents()
+        self.assertEqual(win._positions_window.markers_answers, [])
+
     def test_a_markers_notify_after_the_bridge_is_gone_raises_nothing(self):
         import shiboken6
         win = self._window(self._fight())

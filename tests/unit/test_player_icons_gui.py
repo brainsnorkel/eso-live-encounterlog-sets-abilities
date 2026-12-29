@@ -808,6 +808,27 @@ class TestSettings(Icons, unittest.TestCase):
         install(self.root / "live" / "AddOns")
         self.assertIn("could not be read", self._said(self._dialog(live_log=log)))
 
+    def test_a_folder_chosen_for_the_markers_is_not_called_a_wrong_one(self):
+        """The raid addons' markers are looked for in the same folder. Told to
+        clear the field, a reader without LibCustomIcons lost them again."""
+        live = self.root / "live"
+        (live / "AddOns" / "M0RMarkers").mkdir(parents=True)
+        (live / "SavedVariables").mkdir()
+        self.config.set("addons.dir", str(live / "AddOns"))
+        none = ("No LibCustomIcons in this folder, so no icons are shown. Clear the field to go back to the "
+                "folder the app finds itself.")
+        self.assertEqual(self._said(self._dialog()), none)          # a folder of that name is no addon yet
+        (live / "AddOns" / "M0RMarkers" / "M0RMarkers.txt").write_text("## Title: M0R", encoding="utf-8")
+        self.assertEqual(self._said(self._dialog()),
+                         "No LibCustomIcons in this folder, so no icons are shown. Found for the Fight replay's "
+                         "markers: M0R Markers.")
+        (live / "SavedVariables" / "ElmsMarkers.lua").write_text("ElmsMarkersSavedVariables = { }", encoding="utf-8")
+        said = self._said(self._dialog())
+        self.assertTrue(said.endswith("Found for the Fight replay's markers: Elms Markers, M0R Markers."), said)
+        # With the icons' addon there it says what it always said
+        install(live / "AddOns", still={"@me": solid(RED)})
+        self.assertTrue(self._said(self._dialog()).startswith("Found LibCustomIcons 2026-11-30, with icons for 1 players"))
+
     def test_looking_changes_nothing_shown(self):
         icons = self.use(still={"@me": solid(RED)})
         state = icons.state()

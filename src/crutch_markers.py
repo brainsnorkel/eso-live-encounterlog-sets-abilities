@@ -61,7 +61,8 @@ from the zone files and icons/WorldIcons.lua of 2.30.0 and DEFAULTS from
 its main/CrutchAlerts.lua, and both **must be looked at when the addon
 adds a set or a setting**: a set SETS does not know is not shown, since
 nothing says where it belongs. unknown_sets() lists those, missing_sets()
-the sets known here that are read from the installed addon no more, and
+the sets known here that are read from the installed addon no more,
+missing_healths() the boss healths of HARD_MODE_HEALTH it has no more, and
 changed_defaults() the settings whose default the installed addon has
 changed, for a look on patch day (scripts/check_addon_markers.py).
 
@@ -100,15 +101,28 @@ mode, and no two layouts of one spot are ever given together.
 The settings are the account's, the one that logged the fight
 (Logger.handle), from the Options in the addon's saved variables, which
 lua_tables reads; an account that is not there has the defaults, as it
-would in the game, and so has everyone when the file does not read. The
-addon can keep one table for every account instead (installationWide),
-which is then the one read.
+would in the game, and so has everyone when there is no file. The addon
+can keep one table for every account instead (installationWide), which is
+then the one read. A file that is there and does not read, held by
+another program or half written, is UNREADABLE and no markers: at the
+defaults, which it was at first, a set the account had switched off was
+drawn and of two rival layouts the other one, with nothing to say so (the
+second review of #550). It lasts until the game has written the file, or
+the other program has let it go.
+
+A zone with sets that the settings or the difficulty leave none of is
+SWITCHED_OFF and not NOTHING_HERE. With nothing changed in the addon that
+is Ossein Cage, whose 59 places are off until its user turns them on.
 
 An icon is drawn as the addon does where the Marker can say it: standing
 unless the account's "flat" is on (an icon with text that says faceCamera
 stands always), as wide as the size setting times the getter's factor
-divided by 1.5 (the default of 150 gives 90 cm; the Chimera's numbers are
-180 cm), and as see-through as placedPositioning.opacity (0.8). The
+divided by 1.5 (the default of 150 gives 90 cm), and as see-through as
+placedPositioning.opacity (0.8). A text that has no picture is half as
+wide as that: the addon writes an icon's text at half the icon's size, and
+a Marker that is a text alone is as wide as its font is high. So the
+Chimera's numbers, on icons of 180 cm that show nothing else, are 90 cm.
+Drawn at 180 a 1 was 1.3 m high where the addon's is 0.64. The
 addon's pictures are not the app's to ship, so a marker has a shape, a
 colour and a text of the app's own, worked out from the texture's name
 (glyph): the addon's textures are diamonds in four colours with a digit,
@@ -146,6 +160,7 @@ from addon_markers import (
     PICTURE,
     RING,
     SQUARE,
+    SWITCHED_OFF,
     UNREADABLE,
     Found,
     Logger,
@@ -327,7 +342,8 @@ ZONES = frozenset(rule.zone for rule in SETS.values())
 # The greatest health of the boss whose hard mode decides a set, by zone:
 # Lokkestiiz in Sunspire and the Chimera in Sanity's Edge. These are the
 # numbers the addon's zone files compare the first boss's health with
-# (2.30.0), to be looked at with SETS; the module says what the logs hold
+# (2.30.0), to be looked at with SETS (missing_healths says when they are
+# others); the module says what the logs hold
 HARD_MODE_HEALTH = {1121: 97_025_800, 1427: 93_144_792}
 
 
@@ -739,10 +755,12 @@ def _brand_spots(text: str) -> tuple:
 def _labels(text: str) -> tuple:
     """zones/trials/osseincage/Twins.lua: a word hung in the world by
     ``CreateSpaceLabel("Exit", x, y, z, fontSize, ...)``, white and not
-    see-through. The size is twice the font's: the addon gives the text of
-    an icon half the icon's size. The call's height is the word's middle
-    and not the ground, so it is lowered by half that size, as a Marker
-    has it: what draws a standing marker lifts it by as much again."""
+    see-through. The size is twice the font's, since a text of more than
+    two letters is drawn smaller than its marker is wide
+    (positions_markers.text_px): the font of 120 cm is 144 there. The
+    call's height is the word's middle and not the ground, so it is
+    lowered by half that size, as a Marker has it: what draws a standing
+    marker lifts it by as much again."""
     tokens = _tokens(text)
     icons = []
     shape = (OP, "("), STRING, (OP, ","), NUMBER, (OP, ","), NUMBER, (OP, ","), NUMBER, (OP, ","), NUMBER
@@ -875,21 +893,28 @@ def _tinted(icon: _Icon, colours: dict) -> _Icon:
 # ----------------------------------------------------------- the settings --
 
 def _saved_tables(saved: Path | None) -> dict:
-    """The tables of the addon's saved variables, {} when there are none
-    to read."""
-    path = inside(Path(saved), SAVED_FILE) if saved is not None else None
-    return _load(path, _saved_text).value or {}
+    """The tables of the addon's saved variables, {} with no file there;
+    _Bad for a file that is there and is not given or does not read (the
+    module has why), a link among them, which is not followed."""
+    if saved is None:
+        return {}
+    path = inside(Path(saved), SAVED_FILE)
+    read = _load(path, _saved_text)
+    if path is None or read.why == UNREADABLE:
+        raise _Bad("the settings cannot be read")
+    return read.value or {}
 
 
 def _saved_text(text: str) -> dict:
     """The two tables the settings can be in, each read by itself
-    (lua_tables), so that one that does not read leaves the other."""
+    (lua_tables), so that one that does not read leaves the other: that
+    one is None here."""
     tables: dict = {}
     for name in (SAVED_TABLE, SHARED_TABLE):
         try:
             tables.update(lua_tables.parse(text, name))
         except lua_tables.LuaTableError:
-            pass
+            tables[name] = None
     return tables
 
 
@@ -902,13 +927,23 @@ def _within(table, *keys):
 def _options(saved: Path | None, handle: str) -> dict:
     """The Options of the account *handle* as saved, {} for an account that
     has none: the defaults then apply. An account that keeps the addon's
-    one table for every account has that table."""
+    one table for every account has that table. _Bad when the one that is
+    asked for is there and does not read."""
     tables = _saved_tables(saved) if handle else {}
-    options = _within(tables, SAVED_TABLE, "Default", handle, "$AccountWide", "Options")
-    shared = tables.get(SHARED_TABLE)
-    if options.get("installationWide") is True and isinstance(shared, dict) and shared:
-        return shared
+    options = _within(_told(tables, SAVED_TABLE), "Default", handle, "$AccountWide", "Options")
+    if options.get("installationWide") is True:
+        shared = _told(tables, SHARED_TABLE)
+        if isinstance(shared, dict) and shared:
+            return shared
     return options
+
+
+def _told(tables: dict, name: str):
+    """The saved table of that name, {} for none."""
+    table = tables.get(name, {})
+    if table is None:
+        raise _Bad("the settings do not read")
+    return table
 
 
 def _setting(options: dict, path: str):
@@ -1005,7 +1040,8 @@ def _marker(icon: _Icon, rule: Rule, options: dict, addons: Path) -> Marker:
     size = icon.size_cm
     if not size and rule.size:
         path, factor = rule.size
-        size = _setting(options, path) * factor / 1.5
+        # A text without a picture is as wide as its font is high: half the icon (the module)
+        size = _setting(options, path) * factor / 1.5 * (1.0 if icon.texture else 0.5)
     return Marker(
         source=CRUTCH, zone_id=rule.zone, kind=ICON, x=icon.x, y=icon.y, z=icon.z,
         size_cm=min(MAX_SIZE, max(1.0, size)),
@@ -1048,14 +1084,13 @@ def read(places: Places, zone_id, logger: Logger, *, veteran: bool | None = None
         options = _options(places.saved, getattr(logger, "handle", "") or "")
         veteran = True if veteran is None else bool(veteran)
         hard = veteran and bool(hard_mode)
-        markers = []
-        for name, icons in book.value:
-            rule = SETS.get(name)
-            if rule is not None and rule.zone == zone and _shown(rule, options, veteran, hard):
-                markers += [_marker(icon, rule, options, addons) for icon in icons]
+        here = [(SETS[name], icons) for name, icons in book.value
+                if name in SETS and SETS[name].zone == zone]
+        markers = [_marker(icon, rule, options, addons) for rule, icons in here
+                   if _shown(rule, options, veteran, hard) for icon in icons]
     except (OSError, ValueError, TypeError, ArithmeticError, LookupError):
         return Found(why=UNREADABLE)  # a shape no one foresaw is a file that cannot be read
-    return Found(tuple(markers)) if markers else Found(why=NOTHING_HERE)
+    return Found(tuple(markers)) if markers else Found(why=SWITCHED_OFF if here else NOTHING_HERE)
 
 
 def forget() -> None:
@@ -1098,6 +1133,29 @@ def missing_sets(places: Places) -> tuple:
     book = _book(Path(places.addons)) if places is not None and places.addons is not None else _Read()
     read = {name for name, _icons in book.value or ()}
     return tuple(sorted((set(SETS) | LEFT_OUT) - read))
+
+
+def missing_healths(places: Places) -> tuple:
+    """The zones of HARD_MODE_HEALTH whose number no file of the installed
+    addon has any more, sorted. The addon then compares the boss's health
+    with another, as after a patch that changed it, and here every fight
+    there would be taken for one that is not hard mode, with nothing to say
+    so. A number in a comment is not one the addon compares with: 2.30.0
+    notes Lokkestiiz's of an earlier patch in one. For a look on patch day,
+    as missing_sets, and like it every zone when there is no addon to read:
+    it reads the Lua files the manifest loads (84 in 2.30.0, 0.2 s)."""
+    left = dict(HARD_MODE_HEALTH)
+    addons = Path(places.addons) if places is not None and places.addons is not None else None
+    listed = (_installed(addons).value or {}) if addons is not None else {}
+    for name in listed:
+        written = _addon_file(addons, listed, name, _numbers).value or ()
+        left = {zone: health for zone, health in left.items() if health not in written}
+    return tuple(sorted(left))
+
+
+def _numbers(text: str) -> frozenset:
+    """The numbers of a file of the addon's, but for those in its comments."""
+    return frozenset(_number(word[1]) for word in _tokens(text) if word[0] == NUMBER)
 
 
 def changed_defaults(places: Places) -> dict:

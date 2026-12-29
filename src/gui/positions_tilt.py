@@ -379,8 +379,11 @@ very one it was, to the last digit, so the view from above is the picture it
 was. The part of the map the
 canvas shows is a slanted rectangle (quad). Its bounds in the map's axes
 (map_bounds) are what the trails' chunks and the walls' pieces are left out
-by, and what the reader is told of walls by; the small map marks the slanted
-shape itself. All of them read the projection, whatever it was fitted to.
+by. They hold more than is shown, so what the words say is in the picture, the
+walls and the addons' markers, is asked along the screen's own axes instead
+(positions_walls.Walls.in_view, positions_markers.Shown.in_view); the small
+map marks the slanted shape itself. All of them read the projection, whatever
+it was fitted to.
 
 What it costs: up to about 3 ms a repaint, and at a pixel ratio of 2 often
 nothing. Measured offscreen, the whole canvas painted flat and tilted in turn,

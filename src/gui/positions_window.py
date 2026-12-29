@@ -132,9 +132,11 @@ every zone it has markers in. The keys do not land on a greyed item, so the
 menu's own entry says the greyed ones' reasons too, as its hover and as the
 menu's description (markers_menu_words), and Show asks about every addon as
 it opens, so that the entry has them before Markers is opened. The canvas's
-description names the markers drawn
-('Markers: 14 from Elms Markers, 6 from Crutch Alerts'), and only when some
-are on the map shown: with none it is word for word what it was.
+description names the markers in the picture
+('Markers: 14 from Elms Markers, 6 from Crutch Alerts'), and only when there
+are some: with none it is word for word what it was. It counts them by the
+view, as it does the walls (positions_markers.Shown.in_view), and an item's
+hover counts them by the zone and the map shown.
 
 What it draws comes from two places. The fight entry gives the numbers,
 the roles and the deaths: a player's number is the place of their row in
@@ -611,6 +613,8 @@ MARKERS_WHY = {
     addon_markers.NOTHING_HERE: "{addon} has no markers for this character in this zone",
     addon_markers.SAME_NAME: "{addon} holds different markers here for two characters of this name, "
                              "so neither's are shown",
+    addon_markers.SWITCHED_OFF: "The markers {addon} has for this zone are switched off in its settings, "
+                                "or are for another difficulty",
 }
 MARKERS_NONE_HERE = "{addon} has no markers in this zone"
 MARKERS_WHY_M0R = {addon_markers.NOTHING_HERE: MARKERS_NONE_HERE}
@@ -1483,10 +1487,10 @@ def markers_menu_words(greyed, lines: bool = False) -> str:
 
 
 def markers_words(counts) -> str:
-    """The addons' markers drawn at the moment, for the description:
-    'Markers: 14 from Elms Markers, 6 from Crutch Alerts'; '' with none on
-    the map shown. *counts*: {source: how many are drawn}
-    (positions_markers.Shown.counts)."""
+    """The addons' markers in the picture at the moment, for the
+    description: 'Markers: 14 from Elms Markers, 6 from Crutch Alerts'; ''
+    with none. *counts*: {source: how many are in the picture}
+    (positions_markers.Shown.in_view)."""
     parts = [MARKERS_FROM.format(count=count, addon=addon_markers.SOURCE_NAMES.get(source, source))
              for source, count in (counts or {}).items() if count]
     return MARKERS_WORDS.format(", ".join(parts)) if parts else ""
@@ -2978,8 +2982,9 @@ class PositionsWindow(QDialog):
         is worked out. For twenty of Elms Markers' pictures that leaves
         the UI thread 2.4 ms to keep them and 9.5 ms here, to ask the disk
         for each file's time and size, where there were 42
-        (positions_markers.fetch has the figures). A picture not read
-        there, its file held just then, is read here as before."""
+        (positions_markers.fetch has the figures). A picture whose file
+        could not be opened there is not tried here either: its marker has
+        its shape until a later reading has it (positions_markers.picture)."""
         layer, states = self._marker_layer, self._states
         if layer is None or states is None:
             return
@@ -3051,9 +3056,9 @@ class PositionsWindow(QDialog):
         the files read on a thread of its own, as it has a fight's lines
         read (MainWindow._build_marker_reads), and answers with
         markers_read. The window stays one that starts no thread and opens
-        none of those files, but for a picture that was not read there
-        (_ready_markers), and a test answers it from a folder of its own
-        (read_markers).
+        none of those files, but for a picture whose file has changed since
+        the thread read it (positions_markers.picture), and a test answers
+        it from a folder of its own (read_markers).
 
         An answer is for the asking it carries. A newer asking, another
         fight and a hide each make an older answer one that is dropped, so
@@ -3663,18 +3668,23 @@ class PositionsWindow(QDialog):
         ticked = [ticked_who(unit) for unit in self._scene.units
                   if unit.key in self._followed and unit.key != selected and unit.where == DRAWN
                   and (off or unit.key in lined)]
-        drawn_here = self.canvas.markers()
         return moment_summary(self._scene, start, end,
                               trail_words(self._scene, self._trail_length, self._trail_whose, moved,
                                           [who for who in ticked if who]),
                               view_words(self.follows(), self.canvas.zoom(),
                                          self.canvas.view_is_fitted(), self.canvas.isometric()),
                               map_words(self._scene.frame_name, self._walls_in_view()),
-                              markers_words(drawn_here.counts if drawn_here is not None else None))
+                              markers_words(self._markers_in_view()))
 
     def _walls_in_view(self) -> bool:
-        walls = self.canvas.walls()
-        return walls is not None and walls.in_view(self.canvas.visible_box())
+        canvas, walls = self.canvas, self.canvas.walls()
+        return walls is not None and walls.in_view(canvas.projection(), canvas.width(), canvas.height())
+
+    def _markers_in_view(self) -> dict:
+        """{source: how many of its markers are in the picture}."""
+        canvas, shown = self.canvas, self.canvas.markers()
+        return {} if shown is None else shown.in_view(canvas.projection(), canvas.width(),
+                                                      canvas.height())
 
     def _describe(self) -> None:
         """What a reader reads of the canvas and the table, again."""

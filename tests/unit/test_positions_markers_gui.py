@@ -13,6 +13,7 @@ markers, the names and the pictures are made up (test_positions_markers)."""
 import hashlib
 import math
 import os
+import random
 import sys
 import tempfile
 import threading
@@ -306,6 +307,134 @@ class TestEachShape(MarkersTestCase):
         self.assertGreater(right - left, self._side(canvas, 0.1))
         self.assertEqual(digest(bare), digest(grab(self._canvas())))
 
+
+class TestTurned(MarkersTestCase):
+    """A marker that lies is turned on the ground as its addon has it:
+    against the clock as seen from above, 0 the way its shape is drawn, a
+    chevron's point to the south."""
+    AT = (0.45, 0.5)
+    TURNS = (0.0, 30.0, 90.0, 180.0, 239.0, 270.0)
+
+    def _on_screen(self, canvas, size, turn):
+        """Where a place of the shape's square (one wide, y down) is on the
+        canvas: turned on the map, then through the view as any place is."""
+        cos, sin = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+
+        def to_screen(ux, uy):
+            east, south = ux * cos + uy * sin, uy * cos - ux * sin
+            return canvas.projection().point(self.AT[0] + east * size / 10_000, self.AT[1] + south * size / 10_000)
+        return to_screen
+
+    def _check(self, image, bare, shape, rgba, to_screen, turn):
+        for spot in INSIDE[shape]:
+            self.assertColour(rgb(image, *to_screen(*spot)), rgba)
+        for spot in OUTSIDE[shape]:
+            at = to_screen(*spot)
+            self.assertEqual(rgb(image, *at), rgb(bare, *at), (shape, turn, spot))
+
+    def test_a_chevron_points_the_way_its_addon_turned_it(self):
+        for tilted in (False, True):
+            for turn, way in ((0.0, (0, 1)), (90.0, (1, 0)), (180.0, (0, -1)), (270.0, (-1, 0))):
+                with self.subTest(tilted=tilted, turn=turn):
+                    canvas = self._canvas(tilted=tilted)
+                    image, bare, _shown = self._drawn(
+                        canvas, [icon(*self.AT, am.CHEVRON, AMBER, size=3000.0, flat=True, turn=turn)])
+                    self._check(image, bare, am.CHEVRON, AMBER, self._on_screen(canvas, 3000.0, turn), turn)
+                    # Its point: to the south at 0, the east at 90, the north at 180, the west at 270
+                    tip = [0.3 * step * 3000.0 / 10_000 for step in way]
+                    at = canvas.projection().point(self.AT[0] + tip[0], self.AT[1] + tip[1])
+                    self.assertColour(rgb(image, *at), AMBER)
+                    behind = canvas.projection().point(self.AT[0] - tip[0], self.AT[1] - tip[1])
+                    self.assertEqual(rgb(image, *behind), rgb(bare, *behind))
+
+    def test_every_shape_at_every_turn(self):
+        for tilted in (False, True):
+            canvas = self._canvas(tilted=tilted)
+            for shape in INSIDE:
+                for turn in self.TURNS:
+                    with self.subTest(shape=shape, turn=turn, tilted=tilted):
+                        marker = icon(*self.AT, shape, AMBER, size=3000.0, flat=True, turn=turn)
+                        image, bare, _shown = self._drawn(canvas, [marker])
+                        self._check(image, bare, shape, AMBER, self._on_screen(canvas, 3000.0, turn), turn)
+
+    def test_a_large_shape_too_whole_and_see_through_at_each_repaint(self):
+        """Wider than SPRITE_MOST a shape is a path, and a see-through one's
+        edge a path of its own; at the second repaint both are a picture."""
+        for tilted in (False, True):
+            canvas = self._canvas(tilted=tilted, size=(900, 700))
+            for turn in (90.0, 239.0):
+                for alpha in (255, 128):
+                    with self.subTest(tilted=tilted, turn=turn, alpha=alpha):
+                        rgba = (*AMBER[:3], alpha)
+                        shown = self._shown([icon(*self.AT, am.CHEVRON, rgba, size=6000.0, flat=True, turn=turn)])
+                        canvas.set_markers(None)
+                        bare = grab(canvas)
+                        self.assertGreater(self._side(canvas, 0.6), self.pm.SPRITE_MOST)
+                        canvas.set_markers(shown)
+                        to_screen = self._on_screen(canvas, 6000.0, turn)
+                        for _repaint in range(2):
+                            image = grab(canvas)
+                            for spot in INSIDE[am.CHEVRON]:
+                                at = to_screen(*spot)
+                                under = rgb(bare, *at)
+                                share = alpha / 255
+                                self.assertColour(rgb(image, *at), [round(a * share + b * (1 - share)) for a, b in
+                                                                    zip(AMBER[:3], under)], slack=3)
+                            for spot in OUTSIDE[am.CHEVRON]:
+                                at = to_screen(*spot)
+                                self.assertEqual(rgb(image, *at), rgb(bare, *at))
+                            # Its edge is round the turned shape too, and nowhere else
+                            box = box_of(changed(image, bare))
+                            ends = [to_screen(*corner) for corner in
+                                    ((-0.5, -0.45), (0.0, 0.05), (0.5, -0.45), (0.5, -0.05), (0.0, 0.5), (-0.5, -0.05))]
+                            xs, ys = [x for x, _y in ends], [y for _x, y in ends]
+                            self.assertBox(box, (min(xs) - 1, min(ys) - 1, max(xs) + 1, max(ys) + 1), slack=3.0)
+
+    def test_two_of_one_shape_turned_two_ways_are_two_looks(self):
+        """Kept apart (sprite's key), and one look kept of the same turn."""
+        canvas = self._canvas()
+        markers = [icon(0.2, 0.5, am.CHEVRON, AMBER, size=1500.0, flat=True, turn=0.0),
+                   icon(0.5, 0.5, am.CHEVRON, AMBER, size=1500.0, flat=True, turn=180.0),
+                   icon(0.8, 0.5, am.CHEVRON, AMBER, size=1500.0, flat=True, turn=540.0)]
+        image, bare, _shown = self._drawn(canvas, markers)
+        self.assertEqual(len(self.pm._sprites), 2)
+        for (x, y), point in (((0.2, 0.5), 1), ((0.5, 0.5), -1), ((0.8, 0.5), -1)):
+            tip = canvas.projection().point(x, y + point * 0.3 * 0.15)
+            behind = canvas.projection().point(x, y - point * 0.3 * 0.15)
+            self.assertColour(rgb(image, *tip), AMBER)
+            self.assertEqual(rgb(image, *behind), rgb(bare, *behind))
+
+    def test_its_text_stays_upright(self):
+        """A square turned a quarter is the same square, so with the text
+        turned as well the two pictures would not be the same."""
+        for tilted in (False, True):
+            for size in (3000.0, 9000.0):       # a kept picture, and a path with its text over it
+                with self.subTest(tilted=tilted, size=size):
+                    canvas = self._canvas(tilted=tilted)
+                    images = [self._drawn(canvas, [icon(*self.AT, am.SQUARE, RED, "F", size=size, flat=True, turn=turn)])[0]
+                              for turn in (0.0, 90.0)]
+                    self.assertLessEqual(apart(*images), 40)        # a corner's pixel, by rounding
+                    self.assertLess(len(changed(*images)), 30)
+                    no_text = self._drawn(canvas, [icon(*self.AT, am.SQUARE, RED, "", size=size, flat=True)])[0]
+                    self.assertGreater(len(changed(images[0], no_text)), 60)
+
+    def test_where_no_turn_shows_none_is_kept(self):
+        for marker, turn in ((icon(0.5, 0.5, am.CHEVRON, flat=True, turn=45.0), 45.0),
+                             (icon(0.5, 0.5, am.CHEVRON, turn=45.0), 0.0),              # one that stands
+                             (icon(0.5, 0.5, am.CIRCLE, flat=True, turn=45.0), 0.0),
+                             (icon(0.5, 0.5, am.RING, flat=True, turn=45.0), 0.0),
+                             (icon(0.5, 0.5, am.NONE, text="1", flat=True, turn=45.0), 0.0),
+                             (icon(0.5, 0.5, am.CIRCLE, flat=True, turn=45.0, picture="a/b.dds"), 45.0),
+                             (icon(0.5, 0.5, am.NONE, flat=True, turn=45.0, picture="a/b.dds"), 45.0),
+                             (icon(0.5, 0.5, am.CHEVRON, flat=True, turn=-90), 270.0),
+                             (icon(0.5, 0.5, am.CHEVRON, flat=True, turn=math.nan), 0.0),
+                             (icon(0.5, 0.5, am.CHEVRON, flat=True, turn=math.inf), 0.0),
+                             (icon(0.5, 0.5, am.CHEVRON, flat=True, turn=None), 0.0),
+                             (icon(0.5, 0.5, am.CHEVRON, flat=True, turn="45"), 0.0)):
+            self.assertEqual(self._shown([marker]).spots[0].turn, turn, marker)
+
+
+# ---------------------------------------------------------------- the ring --
 
 class TestRing(MarkersTestCase):
     """A ring of 30 m round (0.5, 0.5) of a map of 100 m, and two players
@@ -643,6 +772,62 @@ class TestLines(MarkersTestCase):
 
 # ------------------------------------------------ on the map, on the floor --
 
+class TestInView(MarkersTestCase):
+    """How many of the map's markers are in the picture, for the words."""
+
+    def _in_view(self, canvas, shown):
+        return shown.in_view(canvas.projection(), canvas.width(), canvas.height())
+
+    def test_what_is_counted_is_what_is_painted(self):
+        """Each marker painted alone, in views seen from above and tilted,
+        fitted, zoomed in and zoomed out: counted when it paints. One at the
+        very edge of the picture may be painted in part and not counted, and
+        is passed over here."""
+        rng = random.Random(532)
+        markers = [icon(rng.random(), rng.random(), size=100.0, flat=n % 3 == 0) for n in range(24)]
+        markers += [line((0.0, 0.5), (1.0, 0.52)),          # through it, both its ends outside
+                    line((0.0, 0.02), (1.0, 0.05)), line((0.48, 0.46), (0.5, 0.47))]
+        told = {}
+        for tilted in (False, True):
+            canvas = self._canvas(box=(0.35, 0.65, 0.35, 0.65), size=(500, 500), tilted=tilted)
+            for zoom in (1.0, 3.0, 0.5):
+                canvas.reset_view()
+                canvas.zoom_by(zoom)
+                canvas.set_markers(None)
+                bare = digest(grab(canvas))
+                for marker in markers:
+                    x, y = canvas.projection().point(marker.x / 10_000, marker.z / 10_000)
+                    if marker.kind == am.ICON and min(abs(x), abs(x - 500), abs(y), abs(y - 500)) < 24:
+                        continue
+                    shown = self._shown([marker])
+                    canvas.set_markers(shown)
+                    painted = digest(grab(canvas)) != bare
+                    self.assertEqual(self._in_view(canvas, shown), {am.ELMS: 1} if painted else {},
+                                     (tilted, zoom, marker))
+                    key = (tilted, marker.kind, painted)
+                    told[key] = told.get(key, 0) + 1
+        self.assertEqual(len(told), 8, told)            # both answers, for both kinds, in both views
+        self.assertGreater(min(count for (_tilted, kind, _painted), count in told.items() if kind == am.ICON), 9)
+
+    def test_the_slanted_area_and_not_its_bounds(self):
+        """In the isometric view the box of the map round what is shown holds
+        places that are not shown: nothing there is counted."""
+        canvas = self._canvas(box=(0.35, 0.65, 0.35, 0.65), size=(500, 500), tilted=True)
+        x0, x1, y0, y1 = canvas.visible_box()
+        corners = [icon(x, y) for x in (x0 + 0.03, x1 - 0.03) for y in (y0 + 0.03, y1 - 0.03)]
+        shown = self._shown([*corners, icon((x0 + x1) / 2, (y0 + y1) / 2)])
+        self.assertEqual(len(shown.spots), 5)
+        self.assertEqual(self._in_view(canvas, shown), {am.ELMS: 1})
+
+    def test_the_addons_in_their_order_and_none_without_a_view(self):
+        canvas = self._canvas()
+        shown = self.pm.Layer({am.CRUTCH: [icon(0.5, 0.5)], am.ELMS: [icon(0.4, 0.5), icon(0.3, 0.5)]}, ZONE).on_map(MAP)
+        self.assertEqual(list(self._in_view(canvas, shown).items()), [(am.ELMS, 2), (am.CRUTCH, 1)])
+        self.assertEqual(shown.in_view(None, 600, 400), {})
+        self.assertEqual(shown.in_view(canvas.projection(), 0, 400), {})
+        self.assertEqual(self.pm.Shown().in_view(canvas.projection(), 600, 400), {})
+
+
 class TestOnTheMap(MarkersTestCase):
 
     def test_an_icon_off_the_map_or_on_another_floor_paints_nothing(self):
@@ -975,6 +1160,17 @@ class TestHideNames(MarkersTestCase):
         plain_text = [icon(0.5, 0.5, am.SQUARE, RED, "Stack", size=4000.0)]
         self.assertEqual(digest(self._drawn(hidden, plain_text)[0]), digest(self._drawn(open_canvas, plain_text)[0]))
 
+    def test_a_name_the_mask_learns_of_later_is_left_out_from_then_on(self):
+        """A fight followed live has a player who joins, and the next pull of
+        the same zone keeps the markers it has: the answer kept for one mask
+        is not another's."""
+        from gui.name_mask import NameMask
+        shown = self._shown([icon(0.5, 0.5, am.NONE, WHITE, "A Character")])
+        spot = shown.spots[0]
+        self.assertEqual(shown.text(spot, NameMask(True)), "A Character")
+        self.assertEqual(shown.text(spot, NameMask(True, hidden=("A Character",))), "")
+        self.assertEqual(shown.text(spot, NameMask(True)), "A Character")
+
     def test_switched_on_while_shown(self):
         canvas = self._canvas()
         image, bare, shown = self._drawn(canvas, [icon(0.5, 0.5, am.NONE, WHITE, "@someone", size=3000.0)])
@@ -995,9 +1191,11 @@ class TestHideNamesTheWholeLabel(MarkersTestCase):
              "A Character Of\nSome Length",                      # over the end of a line
              "a character of some length",                       # in small letters
              "A CHARACTER OF SOME LENGTH",
-             "Someone MT", "someone", "to SOMEONE now")          # the handle without its @
-    # None of these names a player: a kept name, a part of a name, a longer word
-    OPEN = ("Stack", "MT", "@me", "My Character", "Someones", "A Character", "Some Length here", "awesomeone")
+             "Someone MT", "someone", "to SOMEONE now",          # the handle without its @
+             "A Character", "length", "MTsomeone2", "Someones",  # a longer word of a name, wherever it stands
+             "My Character")                                     # which costs a label that shares one
+    # What names nobody, a kept handle, and what is not known for a name: its shorter words alone
+    OPEN = ("Stack", "MT", "@me", "Some of it", "Charact", "leng")
 
     def _mask(self):
         from gui.name_mask import NameMask
@@ -1024,7 +1222,7 @@ class TestHideNamesTheWholeLabel(MarkersTestCase):
             with self.subTest(text=text):
                 image = self._drawn(hidden, [icon(0.5, 0.5, am.SQUARE, RED, text, size=4000.0)])[0]
                 self.assertEqual(digest(image), no_text)
-        written = self._drawn(hidden, [icon(0.5, 0.5, am.SQUARE, RED, "Someones", size=4000.0)])[0]
+        written = self._drawn(hidden, [icon(0.5, 0.5, am.SQUARE, RED, "Some of it", size=4000.0)])[0]
         self.assertNotEqual(digest(written), no_text)
 
     def test_what_is_asked_of_the_mask(self):
@@ -1036,15 +1234,30 @@ class TestHideNamesTheWholeLabel(MarkersTestCase):
         self.assertFalse(pm.names_a_player("", mask))
         self.assertFalse(pm.names_a_player("Stack", NameMask(True)))            # a mask that hides nobody
         # A name with what a pattern would read as its own signs is looked for as it is written
-        odd = NameMask(True, hidden=("Dot.Star (the) First", "@plus+one"))
-        self.assertTrue(pm.names_a_player("dot.star (the) first", odd))
+        odd = NameMask(True, hidden=("Dot.Star (the) Elk", "@plus+one"))
+        self.assertTrue(pm.names_a_player("dot.star (the) elk", odd))
         self.assertTrue(pm.names_a_player("Plus+One left", odd))
-        self.assertFalse(pm.names_a_player("DotXStar (the) First", odd))
+        self.assertFalse(pm.names_a_player("DotXStar (the) Elk", odd))
         # Another kind of mask, with no names to look through: what it says of the text alone
         other = types.SimpleNamespace(active=True, text_in=lambda text: text.replace("Somebody", "####"))
         self.assertEqual([pm.names_a_player(text, other) for text in ("Somebody", "somebody")], [True, False])
         self.assertEqual(pm.one_line(" Off  tank:\n\tA\x00Character \n"), "Off tank: A Character")
         self.assertEqual(pm.one_line(None), "")
+
+    def test_a_word_of_a_name_is_looked_for_from_five_letters(self):
+        """The way a raid leader writes a label: a first name, a handle
+        without its number, a role stuck to it. A shorter word is looked
+        for as a whole name alone, or 'the' and 'of' would find a name in
+        most labels."""
+        from gui.name_mask import NameMask
+        pm = self.pm
+        self.assertEqual(pm.NAME_LEAST, 5)
+        mask = NameMask(True, hidden=("Bramm of the Vale", "@Made_Upton99x", "Édélie", "Ayla", "Ana-Marisol"))
+        for text in ("Bramm", "bramm 2", "MTBramm", "BRAMM_OT", "upton", "Upton99", "2Upton", "édélie", "ÉDÉLIE left",
+                     "Ayla", "ayla MT", "Marisol", "Bramm\nleft"):
+            self.assertTrue(pm.names_a_player(pm.one_line(text), mask), text)
+        for text in ("Vale", "of the", "Made", "99x", "Bram", "Ayla2", "Ana", "Edelie", "Stack left", "B r a m m"):
+            self.assertFalse(pm.names_a_player(pm.one_line(text), mask), text)
 
     def test_the_names_looked_for_are_the_mask_s_own_list_of_them(self):
         """NameMask.hidden, and nothing the mask keeps to itself: a mask of
@@ -1054,7 +1267,7 @@ class TestHideNamesTheWholeLabel(MarkersTestCase):
         from gui.name_mask import NameMask
         pm, mask = self.pm, self._mask()
         self.assertEqual(mask.hidden, {"A Character Of Some Length", "@someone"})
-        texts = ("Someone MT", "a character of some length", "Stack", "Someones")
+        texts = ("Someone MT", "a character of some length", "Stack", "Some of it")
 
         def double(**more):
             return types.SimpleNamespace(active=True, text_in=lambda text: text, **more)
@@ -1145,6 +1358,25 @@ class TestPictures(PicturesTestCase):
         self.assertAlmostEqual(right - left, side * 2 * C + 2, delta=4.0)      # a square's diamond
         self.assertAlmostEqual(bottom - top, side * C + 2, delta=4.0)
 
+    def test_a_picture_that_lies_is_turned_with_its_marker(self):
+        """Its upper half red and its lower blue: turned a quarter against
+        the clock the red is to the west. Small, and stretched."""
+        self._write("halves.dds", plain(16, 16, lambda x, y: (255, 0, 0, 255) if y < 8 else (0, 0, 255, 255)))
+        for tilted in (False, True):
+            for size in (2000.0, 9000.0):
+                for turn, red_way in ((0.0, (0, -1)), (90.0, (-1, 0)), (180.0, (0, 1)), (270.0, (1, 0))):
+                    with self.subTest(tilted=tilted, size=size, turn=turn):
+                        canvas = self._canvas(tilted=tilted, size=(900, 700))
+                        image, _bare, shown = self._drawn(canvas, [icon(
+                            0.5, 0.5, am.SQUARE, WHITE, size=size, flat=True, picture="Made/Icons/halves.dds", turn=turn)],
+                            addons=self.addons)
+                        self.assertIsNotNone(shown.art(shown.spots[0]))
+                        way = [0.25 * size / 10_000 * step for step in red_way]
+                        red = canvas.projection().point(0.5 + way[0], 0.5 + way[1])
+                        blue = canvas.projection().point(0.5 - way[0], 0.5 - way[1])
+                        self.assertColour(rgb(image, *red), (255, 0, 0), slack=6)
+                        self.assertColour(rgb(image, *blue), (0, 0, 255), slack=6)
+
     def test_a_plain_picture_is_tinted_with_the_marker_s_colour(self):
         canvas = self._canvas()
         px, py = canvas.projection().point(0.5, 0.5)
@@ -1192,12 +1424,14 @@ class TestPictures(PicturesTestCase):
         self._write("cut.dds", plain(8, 8, lambda x, y: (255, 0, 0, 255))[:150])
         self._write("head.dds", header(8, 8))
         self._write("wide.dds", plain(self.pm.PICTURE_MOST_SIDE + 4, 2, lambda x, y: (255, 0, 0, 255)))
+        self._write("tall.dds", plain(2, self.pm.PICTURE_MOST_SIDE + 4, lambda x, y: (255, 0, 0, 255)))
         self._write("heavy.dds", plain(8, 8, lambda x, y: (255, 0, 0, 255)) + bytes(self.pm.PICTURE_MOST_BYTES))
         self._write("empty.dds", b"")
         (self.art / "folder.dds").mkdir()
         paths = ["esoui/art/icons/mapkey/mapkey_groupboss.dds", "Made/Icons/none.dds", "Made/Icons/rubbish.dds",
                  "Made/Icons/clear.dds", "Made/Icons/red.png", "Made/Icons/cut.dds", "Made/Icons/head.dds",
-                 "Made/Icons/wide.dds", "Made/Icons/heavy.dds", "Made/Icons/empty.dds", "Made/Icons/folder.dds",
+                 "Made/Icons/wide.dds", "Made/Icons/tall.dds", "Made/Icons/heavy.dds", "Made/Icons/empty.dds",
+                 "Made/Icons/folder.dds",
                  "../outside.dds", "Made/../../outside.dds", "Made/Icons/../../../outside.dds",
                  str(self.root / "outside.dds"), "/outside.dds", "\\\\server\\share\\x.dds", "C:outside.dds",
                  "Made/Icons/red.dds\x00.png", "Made/Icons/red.dds/", "", ".dds", "Made/Icons", "CON.dds",
@@ -1528,18 +1762,46 @@ class TestPicturesReadOffTheUiThread(PicturesTestCase):
             self.assertEqual(pm.picture(self.addons, "Made/Icons/red.dds").rgb, (0, 0, 255))
             self.assertEqual(len(opened), len(again))
 
-    def test_a_file_it_cannot_open_is_left_to_whoever_draws_it(self):
-        real = Path.read_bytes
+    def test_a_file_it_cannot_open_is_tried_again_there_and_not_by_whoever_draws_it(self):
+        """On the UI thread it was tried once for each map and at each
+        opening of Show, and a disk slow to say no held the window up."""
+        pm, real, red = self.pm, Path.read_bytes, "Made/Icons/red.dds"
+        held, tried = [1], []
 
         def read_bytes(path):
-            if Path(path).name.lower() == "red.dds":
+            if held and Path(path).name.lower() == "red.dds":
+                tried.append(threading.current_thread() is threading.main_thread())
                 raise PermissionError(13, "another program has it")
             return real(path)
         with mock.patch.object(Path, "read_bytes", read_bytes):
             fetched = self._fetched()
-        self.assertEqual(sorted(Path(key).name for key in fetched), ["rubbish.dds", "white.dds"])
-        self.pm.keep(fetched)
-        self.assertIsNotNone(self.pm.picture(self.addons, "Made/Icons/red.dds"))
+            told = {Path(key).name.lower(): raw for key, (_state, raw) in fetched.items()}
+            self.assertEqual(told["red.dds"], pm.UNOPENED)
+            pm.keep(fetched)
+            for _map in range(2):
+                shown = self._shown([icon(0.5, 0.5, picture=red)], addons=self.addons)
+                self.assertTrue(shown.unread)
+                self.assertIsNone(shown.art(shown.spots[0]))
+            self.assertEqual(set(tried), {False})           # tried, and never on this thread
+            del held[:]
+            self.assertIsNone(pm.picture(self.addons, red))         # until the thread has had it again
+            pm.keep(self._fetched())
+            self.assertFalse(self._shown([icon(0.5, 0.5, picture=red)], addons=self.addons).unread)
+            self.assertEqual(pm.picture(self.addons, red).rgb, (255, 0, 0))
+            pm._arts.clear()        # as others push it out in time: read once, nothing is held against it
+            self.assertEqual(pm.picture(self.addons, red).rgb, (255, 0, 0))
+
+    def test_a_file_that_could_not_be_opened_and_is_another_since_is_read(self):
+        pm, red = self.pm, "Made/Icons/red.dds"
+        _file, key, state = pm._file_state(self.addons, red)
+        pm.keep({key: (state, pm.UNOPENED)})
+        self.assertIsNone(pm.picture(self.addons, red))
+        self._write("red.dds", plain(4, 4, lambda x, y: (0, 0, 255, 255)))
+        self.assertEqual(pm.picture(self.addons, red).rgb, (0, 0, 255))
+        pm.keep({key: (pm._file_state(self.addons, red)[2], pm.UNOPENED)})      # what is kept stays kept
+        self.assertEqual(pm.picture(self.addons, red).rgb, (0, 0, 255))
+        pm.forget()
+        self.assertEqual(pm.picture(self.addons, red).rgb, (0, 0, 255))         # and nothing is held against it
 
     def test_what_is_no_reading_is_passed_over(self):
         pm = self.pm
@@ -1577,6 +1839,8 @@ class TestNonsense(PicturesTestCase):
             icon(0.1, 0.8, am.RING, size=math.nan, flat=True), icon(0.1, 0.9, am.NONE, text="7", size=0, flat=True),
             line((0.1, 0.1), (0.1, 0.1)), line((-50.0, 0.5), (50.0, 0.5), width=1e30),
             line((0.2, 0.9), (0.9, 0.2), width=math.nan), line((0.2, 0.9), (0.9, 0.2), width=-3),
+            icon(0.2, 0.8, am.CHEVRON, flat=True, turn=math.nan), icon(0.3, 0.8, am.CHEVRON, flat=True, turn="north"),
+            icon(0.4, 0.8, am.ARROW, size=1e30, flat=True, turn=-1e300), icon(0.5, 0.8, am.SQUARE, size=0, flat=True, turn=30),
             line((1e15, 0.5), (0.5, 0.5)), Marker(am.BREADCRUMBS, ZONE, am.LINE, 5000.0, 0.0, 5000.0, end=None),
             Marker(am.BREADCRUMBS, ZONE, am.LINE, 5000.0, 0.0, 5000.0, end=(math.nan, 0.0, 0.0)),
             Marker(am.ELMS, ZONE, "blob", 5000.0, 0.0, 5000.0), "junk", None, 7,
@@ -1787,6 +2051,18 @@ class TestKept(MarkersTestCase):
             grab(canvas)
             self.assertEqual(shown._listed[2][0][0], self.pm._SHAPE)
             self.assertIsNone(shown.fault)
+
+    def test_on_a_screen_of_another_scale_each_is_made_anew(self):
+        """The window moved to a screen of 200% with nothing else changed: a
+        kept picture and a large shape's are as sharp as that screen."""
+        from PySide6.QtGui import QImage
+        canvas = self._canvas()
+        shown = self._shown([icon(0.5, 0.5, am.SQUARE, RED, "1"), icon(0.5, 0.5, size=10_000.0, flat=True)])
+        for ratio in (1.0, 2.0, 1.0):
+            for _repaint in range(2):       # at the second the large shape is a picture too
+                items = shown.listed(canvas.projection(), 600, 400, ratio, canvas.font())
+            pictures = [part for item in items for part in item if isinstance(part, QImage)]
+            self.assertEqual([picture.devicePixelRatio() for picture in pictures], [ratio, ratio])
 
     def test_the_kept_pictures_have_a_cap(self):
         with mock.patch.object(self.pm, "SPRITES_BYTES", 40_000):

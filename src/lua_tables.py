@@ -144,11 +144,14 @@ _TOP, _VALUE, _FIELD, _AFTER, _EQ, _KEY, _RB = range(7)
 
 
 def read(path, only: str | None = None, *, max_file: int = MAX_FILE,
-         max_depth: int = MAX_DEPTH, max_items: int = MAX_ITEMS) -> dict:
+         max_depth: int = MAX_DEPTH, max_items: int = MAX_ITEMS, errors: str = "replace") -> dict:
     """The tables of the file at *path* by their names (see parse). A file
     over *max_file* is refused by its size on the disk, unread, and one
     that cannot be read is refused like one that is no table, with a
-    LuaFileError: the disk's refusal, which may not last."""
+    LuaFileError: the disk's refusal, which may not last. *errors* is what
+    becomes of bytes that are no UTF-8: a mark that says so, or, with
+    'surrogateescape', the bytes kept, for a caller that puts strings
+    together again which the game cut in the middle of a letter."""
     try:
         size = os.stat(path).st_size
     except (OSError, ValueError) as error:
@@ -162,17 +165,17 @@ def read(path, only: str | None = None, *, max_file: int = MAX_FILE,
             data = handle.read(size)
     except (OSError, ValueError) as error:
         raise LuaFileError(f"the file cannot be read ({type(error).__name__})") from None
-    return parse(data.decode("utf-8", errors="replace"), only,
-                 max_depth=max_depth, max_items=max_items)
+    return parse(data.decode("utf-8", errors=errors), only,
+                 max_depth=max_depth, max_items=max_items, errors=errors)
 
 
 def parse(text: str, only: str | None = None, *, max_depth: int = MAX_DEPTH,
-          max_items: int = MAX_ITEMS) -> dict:
+          max_items: int = MAX_ITEMS, errors: str = "replace") -> dict:
     """The values *text* gives names to, as {name: value}: a table is a
     dict, a string a str, a number an int or a float, and nil is left out.
     With *only*, that one name's value alone, {} when the text has no such
     name. Raises LuaTableError for anything the game does not write (see
-    the module)."""
+    the module). *errors* as in read."""
     out: dict = {}
     stack: list = []  # the tables around the one being read, each with its list's length so far
     table = None      # the one being read; None between the named values
@@ -279,7 +282,7 @@ def parse(text: str, only: str | None = None, *, max_depth: int = MAX_DEPTH,
                 raise _refused(text, start, "a word that is no value: a function, a call or a name")
             value = _WORDS[word]
         elif kind == "q":
-            value, pos = _string(text, found.start("q"))
+            value, pos = _string(text, found.start("q"), errors)
         elif kind == "x":
             value = int(found.group("x"), 16)
         elif kind == "end":
@@ -327,7 +330,7 @@ def _name(text: str, start: int, name: str) -> str:
     return name
 
 
-def _string(text: str, start: int) -> tuple[str, int]:
+def _string(text: str, start: int, errors: str = "replace") -> tuple[str, int]:
     """(the string that opens at *start*, where it ends). A backslash and
     up to three digits is one byte, so that two or three of them make one
     letter of UTF-8, and a backslash before any other letter is Lua 5.1's:
@@ -348,8 +351,8 @@ def _string(text: str, start: int) -> tuple[str, int]:
         letter = escape.group(2)
         return b"\n" if letter is None else _ESCAPES.get(letter, letter)
 
-    data = _ESCAPE.sub(byte, raw.encode("utf-8", errors="replace"))
-    return data.decode("utf-8", errors="replace"), found.end()
+    data = _ESCAPE.sub(byte, raw.encode("utf-8", errors=errors))
+    return data.decode("utf-8", errors=errors), found.end()
 
 
 def _after_comment(text: str, pos: int) -> int:

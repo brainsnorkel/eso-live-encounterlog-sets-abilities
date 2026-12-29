@@ -120,11 +120,18 @@ def crutch_icons(*more: str, singles: str = "data", groups: str = "iconGroups", 
 
 
 def crutch_zones(circle: str = "EnableTripletsCircle", spots: str = "BRAND_SPOTS",
-                 label: str = "CreateSpaceLabel") -> dict:
+                 label: str = "CreateSpaceLabel", healths=None) -> dict:
     """The three zone files crutch_markers reads a set from, by the path the
     manifest lists each under: the function, the table and the call it looks
-    for under the names given, and made-up numbers in them."""
+    for under the names given, and made-up numbers in them. And one with the
+    boss healths the addon tells hard mode by: *healths* by zone, those of
+    HARD_MODE_HEALTH when None."""
+    healths = crutch_markers.HARD_MODE_HEALTH if healths is None else healths
     return {
+        "zones/trials/Bosses.lua": "\n".join([
+            "local function IsHardMode(most)", *(
+                f"    if most == {health} then return true end -- of zone {zone}" for zone, health in healths.items()),
+            "end", ""]),
         "zones/trials/HallsOfFabrication.lua": "\n".join([
             f"local function {circle}(x, y, z, radius)", "    x = x or 5000", "    y = y or 500", "    z = z or 6000",
             "    radius = radius or 5", "    return x, y, z, radius", "end", ""]),
@@ -218,6 +225,7 @@ def test_all_as_the_tables_have_it_is_no_failure(tmp_path):
     assert "its table names the 21 texture numbers the app knows, 1 to 21, and no other" in text
     assert f"no set without a rule: SETS has {len(crutch_markers.SETS)}" in text
     assert "  every one of those sets was read from the addon\n" in text
+    assert "  the 2 boss healths of crutch_markers.HARD_MODE_HEALTH are in its files\n" in text
     assert f"the {len(crutch_markers.DEFAULTS)} defaults of crutch_markers.DEFAULTS are the addon's" in text
     assert re.search(r"  [0-9]+ places in [1-9] of the [0-9]+ zones the rules name", text)
 
@@ -350,6 +358,20 @@ def test_a_set_with_no_rule_is_listed(tmp_path):
     assert ("  sets with no rule in crutch_markers.SETS, which the replay does not show, 2: MadeUpThing1, MadeUpGroup"
             "   <-- unknown") in text
     assert "defaults of crutch_markers.DEFAULTS are the addon's" in text
+
+
+def test_a_boss_health_that_is_another_now_is_listed(tmp_path):
+    """As after a patch that changed the boss: the addon's new version has
+    the new number, and the replay would take no fight for hard mode."""
+    addons = tmp_path / "AddOns"
+    zone, health = min(crutch_markers.HARD_MODE_HEALTH.items())
+    install_crutch(addons, zones=crutch_zones(healths={**crutch_markers.HARD_MODE_HEALTH, zone: health + 1_000}))
+    text, status = text_of(addons)
+    assert status == 1 and text.endswith("1 unknown: the lines marked")
+    assert ("  boss healths of crutch_markers.HARD_MODE_HEALTH that none of its files has, by which the replay knows "
+            f"hard mode, 1: zone {zone}'s {health:,}. Look at what the zone's file compares the first boss's health "
+            "with   <-- unknown") in text
+    assert "defaults of crutch_markers.DEFAULTS are the addon's" in text     # the rest is still looked at
 
 
 def test_a_default_that_is_another_is_listed(tmp_path):

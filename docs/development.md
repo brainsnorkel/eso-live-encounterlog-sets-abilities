@@ -340,9 +340,9 @@ python -X utf8 scripts\check_map_world.py
 :: What the app's tables do not know of the raid marker addons installed here:
 :: a version another than a reader was written for, an Elms Markers icon or M0R
 :: Markers texture number past the app's, a Crutch Alerts set with no rule, one
-:: the app knows that is read no more, or a default that has changed. No client
-:: and no logs, under a second; exits 1 when there is something. Run it after
-:: an addon's update too
+:: the app knows that is read no more, a boss health for hard mode that is
+:: another, or a default that has changed. No client and no logs, under a
+:: second; exits 1 when there is something. Run it after an addon's update too
 python -X utf8 scripts\check_addon_markers.py
 
 :: ESO-Hub skill, set and scribing link maps, from ESO-Hub's sitemaps (network access)
@@ -457,7 +457,7 @@ Local tools, run by hand; each one's docstring has its usage.
 | `scripts/dedupe_splits.py` | Moves byte-identical copies of split logs, which versions before 0.19.0 wrote, to the Recycle Bin (issue #85). |
 | `scripts/extract_map_world.py` | Reads from the installed game where its zones, maps and rooms lie in its world, and writes `data/client/map_world.json`, which `map_world.py` puts an addon's marker on the log's map with (issue #532). Run it after a patch; `--pairs` lists the maps that lie over one another and have no floors. |
 | `scripts/check_map_world.py` | Holds the map sizes and the rooms' scales of that table against real split logs: a map's places in a log lie on a grid with as many steps as the map is wide, so a wrong size shows without a place whose answer is known. Each map is ok, fails with the size the logs give, or cannot be tested (too wide, too few places), and one that cannot be tested fails all the same when a side with 100 values or more contradicts its size; it exits 1 on a map that fails and on a log it could not read (issue #532). Run it after the extract. |
-| `scripts/check_addon_markers.py` | Lists what the hand-written tables of `addon_markers.py` and `crutch_markers.py` do not know of the marker addons installed here: another version, icon or texture numbers past the app's, Crutch Alerts sets with no rule, sets the app knows that are read no more and defaults that changed. It reads the AddOns folder, and the app's settings to find it when none is named, and exits 1 when there is something (issue #532). Run it after one of the four addons updates. |
+| `scripts/check_addon_markers.py` | Lists what the hand-written tables of `addon_markers.py` and `crutch_markers.py` do not know of the marker addons installed here: another version, icon or texture numbers past the app's, Crutch Alerts sets with no rule, sets the app knows that are read no more, boss healths for hard mode that are others and defaults that changed. It reads the AddOns folder, and the app's settings to find it when none is named, and exits 1 when there is something (issue #532). Run it after one of the four addons updates. |
 | `scripts/survey_fight_opener.py`, `scripts/survey_masteries.py` | Replay a folder of logs through the engine and count who opens fights (issue #159), and which Class Masteries the fight pane shows (issue #149, for `generate_class_passives.MASTERIES_TAKEN`). |
 | `scripts/check_fight_rules.py` | Holds every fight of a set of logs to 26 rules that are true whatever the right figures are: no uptime over 100%, the rows' damage adds up, nobody is dead longer than the fight (issue #390). It reads the replay check's cache, so after a replay check no log is read again. |
 | `scripts/check_live_against_review.py` | Reads logs as the app does while the game writes them, from the start and joined half way, and compares every fight with a review of the same log, and the splits' bytes with the log's (issue #390). |

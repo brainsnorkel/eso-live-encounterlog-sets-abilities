@@ -76,7 +76,9 @@ class Marker(NamedTuple):
 
     ``size_cm`` is how wide an icon is in the world (a line's is its
     width, 0 for a hairline). ``flat`` says the icon lies on the ground;
-    otherwise it stands and faces the viewer. ``rgba`` is 0 to 255 each,
+    otherwise it stands and faces the viewer. ``turn`` is how far one that
+    lies is turned there, in degrees against the clock as seen from above:
+    at 0 its top is to the north. ``rgba`` is 0 to 255 each,
     with the addon's own see-through. ``picture`` is a texture path as the
     addon writes it, but for capitals and a first slash, to be looked for
     in the user's own AddOns folder and never shipped with the app;
@@ -100,6 +102,7 @@ class Marker(NamedTuple):
     text: str = ""
     picture: str = ""
     group: str = ""
+    turn: float = 0.0
 
 
 class Places(NamedTuple):
@@ -139,6 +142,7 @@ NO_FOLDER = "no_folder"        # the game's folders were not found
 NO_FILE = "no_file"            # the addon has saved nothing, or is not installed
 UNREADABLE = "unreadable"      # its file could not be read as expected
 NOTHING_HERE = "nothing_here"  # nothing for this zone and character
+SWITCHED_OFF = "switched_off"  # it has some here: its settings or the difficulty leave none on
 SAME_NAME = "same_name"        # two characters of the logger's name have other markers here
 
 
@@ -200,7 +204,7 @@ def addons_folder(chosen=None, log=None, documents=None) -> Path | None:
     first = None
     for folder, _how in addon_folder.candidates(log, documents):
         if _is_dir(folder):
-            if _holds_markers(folder):
+            if held_in(folder):
                 return folder
             first = first or folder
     return first
@@ -219,15 +223,19 @@ def places(chosen=None, log=None, documents=None) -> Places:
     return Places(addons, saved if _is_dir(saved) else None)
 
 
-def _holds_markers(addons: Path) -> bool:
-    for name in ADDON_FOLDERS.values():
+def held_in(addons: Path) -> tuple:
+    """Those of the four addons (SOURCES) that the AddOns folder *addons*
+    holds markers of: installed in it, or with a saved file beside it."""
+    found = []
+    for source in SOURCES:
+        name = ADDON_FOLDERS[source]
         try:
             if (addon_folder.manifest_of(addons / name) is not None
                     or (addons.parent / SAVED / (name + ".lua")).is_file()):
-                return True
+                found.append(source)
         except (OSError, ValueError):
             pass
-    return False
+    return tuple(found)
 
 
 def _is_dir(path: Path) -> bool:
@@ -264,10 +272,13 @@ def read(source: str, places: Places, zone_id: int, logger: Logger, *,
     beside it as '$LastCharacterName', in some languages with '^' and the
     name's gender after it, which is not compared. So the tables with the
     logger's name are looked for, and of them those under the logger's own
-    account are taken; where the account has none, those of any account.
-    Measured 2026-12-28: 15 of the 16 characters that logged the
-    maintainer's 444 split logs are in the saved files by their name, each
-    under the account its log names.
+    account are taken. One under another account is another character: a
+    name is one character's within a megaserver only, and a friend's log
+    may be by one with the name of the reader's own. The name decides by
+    itself only where the log gives no account, or no account is written
+    above the table. Measured 2026-12-28: 15 of the 16 characters that
+    logged the maintainer's 444 split logs are in the saved files by their
+    name, each under the account its log names.
 
     A name is not always one character. Under one account that
     ElmsMarkers.lua has one name twice, under two ids, both without
@@ -276,16 +287,29 @@ def read(source: str, places: Places, zone_id: int, logger: Logger, *,
     they hold the same for the zone, that is shown. Where they differ, in
     a marker, in a setting the markers are drawn by, or because one has
     markers and the other none, nothing is shown and the reason is
-    SAME_NAME: which of the two logged is never guessed. A character with
-    no table has NOTHING_HERE, as has
-    one with no markers in this zone, a Logger without a name, and a
+    SAME_NAME: which of the two logged is never guessed. Someone who plays
+    both megaservers under one name has two tables too, in the one file.
+    Of those the log does say which (BEGIN_LOG names the megaserver), but
+    the file does not: the ids may tell them apart, and every one in the
+    maintainer's files is of the one megaserver, so that could not be
+    checked, and a wrong guess draws the other character's markers. That
+    is SAME_NAME as well. A character with no table has NOTHING_HERE, as
+    has one with no markers in this zone, a Logger without a name, and a
     character renamed since the log was made, whose table carries the new
     name.
+
+    Elms Markers and Breadcrumbs each have a switch of their own, saved
+    for each character ('enabled'). It is not followed. The file has it as
+    it was at the last logout and not as it was in the fight, so someone
+    who turns the markers off after a raid would lose what was on the
+    screen in it, and whoever ticks the addon in the replay asks to see
+    its markers. All 26 and 22 characters of the maintainer's two files
+    have it on.
 
     M0R Markers saves for the whole installation, so its markers are the
     same for every character: the profile it has loaded for the zone.
     Crutch Alerts' positions are in the addon's own files, which
-    crutch_markers reads.
+    crutch_markers reads, and that has the reason SWITCHED_OFF besides.
 
     What is read is the file as the game last wrote it, at a logout or a
     /reloadui: markers placed since then are not in it. Whatever is wrong
@@ -384,11 +408,12 @@ def _read_saved(path: Path, source: str):
     """What the saved file at *path* holds for *source*, None when it is
     not what the addon saves. Elms Markers' and Breadcrumbs' files have
     one table each; M0R Markers' has three, and an older one may hold the
-    profiles. A file the disk would not give is a lua_tables.LuaFileError,
-    left to the caller."""
-    only = None if source == M0R else _SAVED_TABLES[source]
+    profiles. Its strings are cut into pieces between any two bytes, so
+    the bytes of a letter cut in two are kept (_m0r_book). A file the disk
+    would not give is a lua_tables.LuaFileError, left to the caller."""
+    only, errors = (None, "surrogateescape") if source == M0R else (_SAVED_TABLES[source], "replace")
     try:
-        tables = lua_tables.read(path, only, max_file=MAX_SAVED, max_items=MAX_VALUES)
+        tables = lua_tables.read(path, only, max_file=MAX_SAVED, max_items=MAX_VALUES, errors=errors)
     except lua_tables.LuaFileError:
         raise
     except lua_tables.LuaTableError:
@@ -420,8 +445,9 @@ def _holders(table, key: str, depth: int = _LOOK_DEPTH, path: tuple = ()) -> lis
 class _Character(NamedTuple):
     """One character's part of a saved file: the *key* it is under (the
     game's own id of the character, which is not the log's), the *account*
-    above it, the *name* the game wrote beside it, the addon's *settings*
-    that the markers are drawn by, and the rows of each zone."""
+    above it (the nearest key with an @, '' where there is none), the
+    *name* the game wrote beside it, the addon's *settings* that the
+    markers are drawn by, and the rows of each zone."""
     key: str
     account: str
     name: str
@@ -447,8 +473,8 @@ def _characters(tables: dict, source: str, holds: str, row, settings) -> list | 
             if rows:
                 zones[zone] = rows[:MAX_MARKERS]
         name = table.get("$LastCharacterName")
-        people.append(_Character(str(path[-1]) if path else "",
-                                 str(path[-2]) if len(path) > 1 else "",
+        account = next((key for key in map(str, reversed(path[:-1])) if key.startswith("@")), "")
+        people.append(_Character(str(path[-1]) if path else "", account,
                                  _bare(name) if isinstance(name, str) else "",
                                  settings(table), zones))
     return people
@@ -470,11 +496,13 @@ def _rows(places: Places, source: str, zone_id: int, logger: Logger) -> tuple:
 
 
 def _mine(people: list, logger: Logger) -> list:
-    """The parts that may be the logging character's: those of its name,
-    under its own account where the account has one of that name (read)."""
+    """The parts that may be the logging character's: those of its name
+    under its own account, else those that do not say whose they are, or
+    all of them where the log does not say it (read)."""
     name = _bare(logger.character)
     same = [one for one in people if name and one.name == name]
-    return [one for one in same if one.account == logger.handle] or same
+    return ([one for one in same if one.account == logger.handle]
+            or [one for one in same if not (one.account and logger.handle)])
 
 
 def _bare(name: str) -> str:
@@ -578,7 +606,9 @@ def decode_elms(text: str, addons: Path | None = None, size: float = ELMS_SIZE) 
     of the screen's 1,920 units, and with the game's field of view near
     80 degrees across the screen shows 16.6 m there: about 1.1 m
     (ELMS_SIZE_CM). This is arithmetic, not a measurement in the game, and
-    OdySupportIcons' own size setting is not read.
+    OdySupportIcons' own size setting is not read: for whoever moved that
+    slider, 32 to 256, a marker is a quarter to twice as large in the game
+    as here. Its place is right either way.
     """
     rows = []
     for entry in _ELMS_ENTRY.finditer(text[:MAX_STRING] if isinstance(text, str) else ""):
@@ -684,11 +714,11 @@ _DECIMAL = re.compile(r"-?(?:[0-9]{1,9}(?:\.[0-9]{0,9})?|\.[0-9]{1,9})")
 
 class _Placed:
     """One marker of an M0R Markers string while its parts are gathered."""
-    __slots__ = ("pitch", "rgba", "size", "text", "texture", "x", "y", "z")
+    __slots__ = ("pitch", "rgba", "size", "text", "texture", "x", "y", "yaw", "z")
 
     def __init__(self, x: int, y: int, z: int, text: str):
         self.x, self.y, self.z, self.text = x, y, z, text
-        self.size, self.rgba, self.texture, self.pitch = 1.0, WHITE, None, None
+        self.size, self.rgba, self.texture, self.pitch, self.yaw = 1.0, WHITE, None, None, 0.0
 
 
 def decode_m0r(text: str, addons: Path | None = None, scale: float = 1.0,
@@ -734,10 +764,24 @@ def decode_m0r(text: str, addons: Path | None = None, scale: float = 1.0,
     upright (0). A marker pitched more than 45 degrees is flat. Of the
     1,140 markers of the addon's 35 presets, 922 face the camera, 199 lie
     flat (190 at -90, 9 at 90), 13 are fixed upright at 0 and 6 lean, at
-    29 or 45 degrees, and count as standing. A marker's yaw has no place in
-    a Marker and is not read, so a flat marker's text is drawn the way the
-    viewer reads and not the way it was turned, and one that is turned
-    and not pitched (11 of the presets') faces the viewer like the rest.
+    29 or 45 degrees, and count as standing.
+
+    The turn. A marker that lies is turned by its yaw, against the clock as
+    seen from above and with its top to the north at 0. That is the
+    addon's own sum: it gives the pitch and the yaw to the game's
+    SetTransformRotation, and for a marker that faces the camera it works
+    them out as 0 for one who looks north, 90 for one who looks west and
+    a pitch of -90 for one who looks straight down (its util3d.lua). One
+    pitched up, at 90, shows its back, so its top is to the south: half a
+    turn more. (It is the other way round from left to right as well,
+    which is not drawn: none of the addon's shapes shows it.) The turn is
+    the whole meaning of a chevron on the ground. The presets have 39 in 5
+    layouts, 37 of them turned, and in 'vAS 8 Lanes' 24 point along their
+    eight lanes. Before the turn was read all 24 pointed down the map,
+    101 to 165 degrees off (the second review of #550). A text on a marker
+    that lies is not turned with it: it is drawn the way the viewer reads.
+    A marker that is turned and not pitched (11 of the presets') faces the
+    viewer like the rest.
 
     Texts. The game's own marks in a text are taken out, a colour's start
     and end (|cRRGGBB and |r) and a picture's (|t...|t): a Marker has one
@@ -764,7 +808,7 @@ def decode_m0r(text: str, addons: Path | None = None, scale: float = 1.0,
     parts = _m0r_parts(text)
     if parts is None:
         return ()
-    zone, _time, least, sizes, pitches, _yaws, colours, textures, positions = parts
+    zone, _time, least, sizes, pitches, yaws, colours, textures, positions = parts
     origin = [_hex(part) for part in least.split(":")]
     if not _DIGITS.fullmatch(zone) or len(origin) != 3 or None in origin:
         return ()
@@ -797,7 +841,11 @@ def decode_m0r(text: str, addons: Path | None = None, scale: float = 1.0,
         if pitch is not None:
             for marker in markers:
                 marker.pitch = pitch
-    # The yaws are not read: a marker turned and not pitched stands, as one in no list does
+    for value, markers in _numbered(yaws, placed):
+        yaw = _decimal(value)
+        if yaw is not None:
+            for marker in markers:
+                marker.yaw = yaw
     pictures = _installed_pictures(addons, M0R)
     scale = _between(scale, 0.1, 2.0, 1.0)  # the range of the addon's slider
     found = (_m0r_marker(int(zone), marker, addons, pictures, scale, str(group))
@@ -837,9 +885,12 @@ def _m0r_marker(zone: int, placed: _Placed, addons, pictures: dict, scale: float
     if place is None:
         return None
     shape, picture = _m0r_look(placed.texture, addons, pictures)
-    return Marker(M0R, zone, ICON, *place, size_cm=placed.size * 100.0 * scale,
-                  flat=placed.pitch is not None and standing < _LYING, shape=shape,
-                  rgba=placed.rgba, text=placed.text, picture=picture, group=group)
+    # One that stands faces the viewer however it is turned; one pitched up shows its back
+    flat = placed.pitch is not None and standing < _LYING
+    turn = (placed.yaw + (180.0 if placed.pitch > 0 else 0.0)) % 360.0 if flat else 0.0
+    return Marker(M0R, zone, ICON, *place, size_cm=placed.size * 100.0 * scale, flat=flat,
+                  shape=shape, rgba=placed.rgba, text=placed.text, picture=picture, group=group,
+                  turn=turn)
 
 
 def _m0r_look(texture: str | None, addons, pictures: dict) -> tuple:
@@ -913,10 +964,17 @@ def _m0r_book(tables: dict) -> _Profiles | None:
         Profiles[<zone id>][<profile name>] = { [1] = "<1000]17...", [2] = "..." }
         loadedProfile[<zone id>] = <profile name>
 
-    where a profile is its string cut into pieces of 1,900 letters, at
+    where a profile is its string cut into pieces of 1,900 bytes, at
     most ten, and the zone's markers in the game are those of the profile
     loadedProfile names, 'Default' when it names none (its main.lua,
     MM.saveIcons). The pieces are joined in the order of their numbers.
+    The cut can fall inside a letter of two bytes or more, an accented or
+    a Cyrillic one, or the stand-in for a ':' (decode_m0r). So the bytes
+    are kept as they are read and made letters once the pieces are one
+    (_mended). Made letters piece by piece, a label over a cut had two or
+    three marks for a letter: tried with made-up profiles cut at every
+    1,900 bytes, at 58 of 241 cuts for a Cyrillic label and at 13 of 210
+    for 'Étage'.
     The addon can show several profiles at once, which it does not save:
     the one it names is shown here. Its size multiplier for all markers,
     globalMult, is saved beside the profiles and applied.
@@ -946,13 +1004,19 @@ def _m0r_book(tables: dict) -> _Profiles | None:
             pieces = lua_tables.array(pieces)
             if (isinstance(profile, str) and pieces and all(type(piece) is str for piece in pieces)
                     and sum(map(len, pieces)) <= MAX_STRING):
-                zones.setdefault(_whole(zone), {})[profile] = "".join(pieces)
+                zones.setdefault(_whole(zone), {})[_mended(profile)] = _mended("".join(pieces))
     loaded = {}
     names = table.get("loadedProfile")
     for zone, profile in names.items() if isinstance(names, dict) else ():
         if _whole(zone) is not None and isinstance(profile, str):
-            loaded[_whole(zone)] = profile
+            loaded[_whole(zone)] = _mended(profile)
     return _Profiles(zones, loaded, _between(table.get("globalMult"), 0.1, 2.0, 1.0))
+
+
+def _mended(text: str) -> str:
+    """*text* with the bytes that were kept as they are (lua_tables.read,
+    'surrogateescape') read as letters, and a mark for what is none."""
+    return text.encode("utf-8", errors="surrogateescape").decode("utf-8", errors="replace")
 
 
 # ------------------------------------------------------------ Breadcrumbs --

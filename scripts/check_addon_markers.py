@@ -23,8 +23,10 @@ of its addon. This says where the installed addons have moved on:
 - M0R Markers: the same for its texture numbers and M0R_TEXTURES;
 - Crutch Alerts: the sets with no rule (crutch_markers.unknown_sets), which
   the app does not show, the sets of SETS and LEFT_OUT that are not read
-  from the addon any more (crutch_markers.missing_sets), and the settings
-  whose default is another (changed_defaults). Also whether its tables
+  from the addon any more (crutch_markers.missing_sets), the zones whose
+  hard mode is told by a boss health that none of its files has any more
+  (missing_healths), and the settings whose default is another
+  (changed_defaults). Also whether its tables
   read at all, and whether its defaults were found: changed_defaults
   gives none for a file it cannot find them in.
 
@@ -62,7 +64,8 @@ table naming the 71 numbers and no other; Breadcrumbs 1.11, from its Lua;
 Crutch Alerts 2.30.0, no set without a rule, each of the 79 names of SETS
 (71) and LEFT_OUT (8) read from it, the 30 defaults as written, 57 places
 in 6 of the 7 zones at those defaults; M0R Markers not installed. Exit
-status 0, in 0.3 to 0.5 s. On a scratch copy of that Crutch Alerts with
+status 0, in 0.3 to 0.5 s; the same the day after, 0.5 s with the two boss
+healths looked for in the 84 files, both there. On a scratch copy of that Crutch Alerts with
 the first table of its icons under another name, 60 of the 79 are listed
 as not read and 39 places are left; with the second, 16 and 21; with
 EnableTripletsCircle under another name, the one set and 56. The status
@@ -307,6 +310,15 @@ def _crutch_lines(addons: Path) -> list:
                               "table or the function they are read from has another name"))
     else:
         lines.append(_known("  every one of those sets was read from the addon"))
+    moved = crutch_markers.missing_healths(places)
+    if moved:
+        lines.append(_unknown("  boss healths of crutch_markers.HARD_MODE_HEALTH that none of its files has, by which ",
+                              f"the replay knows hard mode, {len(moved):,}: ",
+                              _some(f"zone {zone}'s {crutch_markers.HARD_MODE_HEALTH[zone]:,}" for zone in moved),
+                              ". Look at what the zone's file compares the first boss's health with"))
+    else:
+        lines.append(_known(f"  the {len(crutch_markers.HARD_MODE_HEALTH)} boss healths of ",
+                            "crutch_markers.HARD_MODE_HEALTH are in its files"))
     if not _has_defaults(addons):
         return [*lines, _unknown("  its defaults were not found: no table defaultOptions in the ",
                                  "CrutchAlerts.lua its manifest lists")]

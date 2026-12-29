@@ -16,6 +16,7 @@ once, with what read_markers finds in those folders, as the main window does
 from its thread (test_positions_wiring_gui has that)."""
 
 import copy
+import re
 import tempfile
 import types
 import unittest
@@ -24,6 +25,7 @@ from unittest import mock
 
 import addon_markers as am
 import crutch_markers
+import map_world
 from addon_markers import BREADCRUMBS, CRUTCH, ELMS, M0R, Found, Logger, Marker, Places
 from tests.unit.dds_files import plain
 from tests.unit.test_addon_markers import breadcrumbs, character, crumbs, elms, marker
@@ -219,6 +221,8 @@ class TestTheMenu(MarkersWindowTestCase):
             am.NOTHING_HERE: "{addon} has no markers for this character in this zone",
             am.SAME_NAME: "{addon} holds different markers here for two characters of this name, "
                           "so neither's are shown",
+            am.SWITCHED_OFF: "The markers {addon} has for this zone are switched off in its settings, "
+                             "or are for another difficulty",
         }
         # Two addons' markers are not one character's: M0R Markers saves for
         # the whole installation, and Crutch Alerts saves no markers, they
@@ -239,7 +243,8 @@ class TestTheMenu(MarkersWindowTestCase):
                     self.assertFalse(item.isEnabled())
                     self.assertEqual(item.toolTip(), wanted.format(addon=NAMES[source]))
                     self.assertEqual(item.toolTip().count(". "), 0)
-        self.assertEqual(set(said), {am.NO_FOLDER, am.NO_FILE, am.UNREADABLE, am.NOTHING_HERE, am.SAME_NAME})
+        self.assertEqual(set(said), {am.NO_FOLDER, am.NO_FILE, am.UNREADABLE, am.NOTHING_HERE, am.SAME_NAME,
+                                     am.SWITCHED_OFF})
 
     def test_only_the_addons_that_save_for_each_character_speak_of_this_character(self):
         """'for this character' sends a reader to look on another one:
@@ -482,7 +487,7 @@ class TestTheEntrySaysWhy(MarkersWindowTestCase):
 
     def test_all_greyed_for_each_reason_in_the_items_own_words(self):
         window = self._shown()
-        for why in (am.NO_FILE, am.UNREADABLE, am.NOTHING_HERE, am.SAME_NAME, "something new"):
+        for why in (am.NO_FILE, am.UNREADABLE, am.NOTHING_HERE, am.SAME_NAME, am.SWITCHED_OFF, "something new"):
             with self.subTest(why=why):
                 self.found = dict.fromkeys(am.SOURCES, Found(why=why))
                 self._menu(window)
@@ -821,7 +826,7 @@ class TestTheEntrySaysWhy(MarkersWindowTestCase):
             self._menu(window)
             said[hide].append(self._says(window))
             self.assertIn("Elms Markers holds different markers here for two characters of this name", said[hide][-1])
-            for why in (am.NO_FOLDER, am.NO_FILE, am.UNREADABLE, am.NOTHING_HERE):
+            for why in (am.NO_FOLDER, am.NO_FILE, am.UNREADABLE, am.NOTHING_HERE, am.SWITCHED_OFF):
                 self.found = dict.fromkeys(am.SOURCES, Found(why=why))
                 self._menu(window)
                 said[hide].append(self._says(window))
@@ -1138,6 +1143,22 @@ class TestWhenTheFilesAreRead(MarkersWindowTestCase):
         self.assertEqual(len(self.asked), 2)
         self.assertEqual(self._counts(window), {ELMS: 1})
 
+    def test_a_window_the_system_minimised_keeps_them(self):
+        """It keeps the fight and its moment, so its markers too: let go
+        they were missing after a restore, which opens no fight anew."""
+        from PySide6.QtGui import QHideEvent
+        self._saved(on_arena())
+        window = self._shown({ELMS: True})
+        shown = window.canvas.markers()
+
+        class Minimised(QHideEvent):
+            def spontaneous(self):
+                return True
+        window.hideEvent(Minimised())
+        self.assertIn(ELMS, window.markers_found())
+        self.assertIs(window.canvas.markers(), shown)
+        self.assertEqual(self._pixel(window), BLUE)
+
     def test_a_reading_that_fails_is_an_answer_all_the_same(self):
         from gui.positions_window import MarkersAsk, MarkersFight, find_markers
 
@@ -1181,7 +1202,7 @@ class TestTheFightShown(MarkersWindowTestCase):
         self.assertEqual(len(self.asked), 1)
 
     def test_playing_across_the_maps_change(self):
-        self._saved(on_arena(), on_floor(), on_floor(0.3, 0.3))
+        self._saved(on_arena(), on_floor(0.2, 0.2), on_floor(0.25, 0.25))
         window = self._shown({ELMS: True}, t=MAP_AT - 400)
         self.assertEqual(self._counts(window), {ELMS: 1})
         window._wall_ms = lambda: 0.0
@@ -1705,13 +1726,42 @@ class TestTheWords(MarkersWindowTestCase):
         self.assertEqual(window.canvas.accessibleDescription(), said)
 
     def test_only_what_is_on_the_map_shown(self):
-        self.found = {ELMS: Found((made(ELMS), made(ELMS, 55_000.0), made(ELMS, 56_000.0))),
-                      BREADCRUMBS: Found((made(BREADCRUMBS, 55_000.0),))}
+        self.found = {ELMS: Found((made(ELMS), made(ELMS, 52_000.0, 2000.0), made(ELMS, 52_500.0, 2500.0))),
+                      BREADCRUMBS: Found((made(BREADCRUMBS, 52_000.0, 2500.0),))}
         window = self._shown({ELMS: True, BREADCRUMBS: True})
         self.assertTrue(window.canvas.accessibleDescription().endswith("Markers: 1 from Elms Markers."))
         window._go_to(ON_FLOOR)
         self.assertTrue(window.canvas.accessibleDescription().endswith(
             "Markers: 2 from Elms Markers, 1 from Breadcrumbs."))
+
+    def _told(self, window):
+        said = re.search(r"Markers: [^.]*", window.canvas.accessibleDescription())
+        return said.group(0) if said else ""
+
+    def test_only_what_is_in_the_picture(self):
+        """A map has more than the fight's room. The words follow the view, as
+        they do for the walls, in the isometric one by the slanted area it
+        shows; the item's hover has the map's."""
+        self._saved(on_arena(), on_arena(0.6, 0.6), on_arena(0.2, 0.8), on_arena(0.7, 0.25))
+        window = self._shown({ELMS: True})
+        canvas = window.canvas
+        self.assertEqual(self._told(window), "Markers: 2 from Elms Markers")
+        self.assertIn("Markers: 2 from Elms Markers.", window.moment_text())
+        self._menu(window)
+        self.assertEqual(self._item(window, ELMS).toolTip(), "4 markers in this zone, 4 on the map shown")
+        window.isometric_action.trigger()
+        x0, x1, y0, y1 = canvas.visible_box()
+        self.assertTrue(x0 < 0.2 and 0.7 < x1 and y0 < 0.25 and 0.8 < y1)      # all four are in the bounds
+        self.assertEqual(self._told(window), "Markers: 2 from Elms Markers")
+        for _press in range(6):
+            window.zoom_out_button.click()
+        self.assertEqual(self._told(window), "Markers: 4 from Elms Markers")
+        window.fit_view()
+        self.assertEqual(self._told(window), "Markers: 2 from Elms Markers")
+        canvas.zoom_by(30, canvas.point_of(TANK))       # in on a unit with no marker near it
+        self.assertEqual(self._told(window), "")
+        self.assertNotIn("Markers", window.moment_text())
+        self.assertEqual(self._counts(window), {ELMS: 4})
 
     def test_the_words_alone(self):
         from gui.positions_window import markers_words
@@ -1773,17 +1823,43 @@ class TestTheGuideAndTheChangelog(unittest.TestCase):
                        "that menu's description"),
                       "All are off to begin with, and the choice is saved"):
             self.assertIn(words, about)
-        self.assertEqual(about.count(". "), 4)
+        self.assertEqual(about.count(". "), 7)
         # Whose they are, addon by addon: only two of the four keep them for each character
         whose = about[about.index("Elms Markers and Breadcrumbs keep"):about.index("They are read as")]
         self.assertIn("Elms Markers and Breadcrumbs keep markers for each character, and the ones shown are those "
                       "of the character who logged the fight", whose)
         self.assertIn("M0R Markers keeps one set on this computer, shown whoever logged the fight", whose)
         self.assertIn("Crutch Alerts' places come with the addon", whose)
+        # What a reader may take for a fault: whose settings, the addon's own switch, and a size not read
+        for words in ("for the account that logged the fight, or by its own defaults for an account not in that file",
+                      "An addon ticked here shows its markers even while it is switched off in the game",
+                      "drawn without the icon size set in OdySupportIcons",
+                      "An addon with no markers for the fight's zone, or with those switched off in its settings"):
+            self.assertIn(words, about)
+        # Floors over one another: the two rooms whose heights the map table has, and what is drawn elsewhere
+        self.assertIn("Where one floor lies over another, a marker is drawn on the map of each", about)
+        self.assertIn("Lord Falgravn's three floors and of the Reef Guardian's room and the cave under it, and there "
+                      "a marker is on its own floor alone", about)
+        self.assertEqual(sorted(map_world._table().floors), [1806, 1807, 1808, 2183, 2184])
         self.assertLess(show.index(f"**{ISOMETRIC_ITEM}** tilts"), show.index(f"**{MARKERS_MENU}** draws"))
         self.assertEqual(show.count(f"**{MARKERS_MENU}**"), 1)
         for name in am.SOURCE_NAMES.values():
             self.assertIn(name, about)
+
+    def test_the_guide_says_which_labels_hide_names_leaves_out(self):
+        """Under Hiding other players' names, with the rule's own number, what
+        is not known for a name, and the way out."""
+        from gui import positions_markers
+        self.assertEqual(positions_markers.NAME_LEAST, 5)
+        guide = (self.ROOT / "docs" / "user-guide.md").read_text(encoding="utf-8")
+        part = guide[guide.index("\n## Hiding other players' names"):guide.index("\n## Settings")]
+        about = next(line for line in part.splitlines() if line.startswith("- **Your raid addons' markers**"))
+        for words in ("a word of five letters or more of either, is left out and its shape stays",
+                      "a shorter part of a name, a nickname or a player who is not in the fight",
+                      f"untick **{am.SOURCE_NAMES[M0R]}**"):
+            self.assertIn(words, about)
+        page = (self.ROOT / "docs" / "security.md").read_text(encoding="utf-8")
+        self.assertIn("or a word of five letters or more of one", page)
 
     def test_the_guide_s_addons_folder_entry_speaks_of_the_markers_too(self):
         """A greyed item sends the reader to Settings, Display, Player

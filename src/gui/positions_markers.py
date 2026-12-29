@@ -48,6 +48,16 @@ is upright, as large as from above, with its foot on its place, and they are
 painted far to near, as the icons are. The arrow and the chevron point down,
 at that place.
 
+A marker that lies keeps the way its addon turned it (Marker.turn, which M0R
+Markers alone gives), in both views, its picture with it. Its text stays
+upright, to be read. In the isometric view the turn comes first and the ground
+tilts it after. It says something where a shape has a direction: of the 35
+sets of markers M0R Markers comes with, five have chevrons on the ground, 39 of
+them, which show a lane or a way to go, and 37 of those are turned. The six
+shapes of its own textures stand in them as the app's outlines do, so 0 is the
+same way up in both (compared 2026-12-29). A turned circle is the same circle,
+and one look of it is kept (_spot).
+
 Under everything that moves. The canvas paints the ground, the walls, then
 the markers, then the players' icons and the trails (tilted, the trails and
 then the icons), the notes and the units. A marker is a part of the room: it
@@ -87,7 +97,8 @@ changes; never while the canvas paints. The thread that reads the addons'
 saved files reads the pictures of what it found as well (fetch) and the UI
 thread keeps them (keep); one that was not read there is read when its map is
 first worked out. A file that is there and cannot be opened just now is not
-kept as no picture: it is asked for again at the next reading (picture). The
+kept as no picture: its marker has its shape, and the thread asks for the file
+again at its next reading (picture). The
 game's own art is not on the disk, and that, a file over PICTURE_MOST_BYTES, a
 picture over PICTURE_MOST_SIDE a side, one that is no texture dds_texture
 reads and one with nothing to see all leave the shape. On the maintainer's
@@ -105,8 +116,9 @@ their sign themselves (writes).
 
 Hide names. A marker's text is the user's own label and is drawn as it is.
 With Hide names on (gui/name_mask) a text that holds the name or the handle of
-a player of the fight is left out, and its shape stays. It is the whole text
-that is asked about, not the part of it that is drawn (names_a_player).
+a player of the fight, or a longer word of one, is left out, and its shape
+stays. It is the whole text that is asked about, not the part of it that is
+drawn (names_a_player, with what it does not know).
 
 The cost. A repaint may cost about 1 ms more with a hundred markers than with
 none. Measured offscreen on a made-up room 70 m wide with twelve players, a
@@ -257,6 +269,7 @@ LINES_MOST = 3         # lines of a marker's text that are drawn
 LETTERS_MOST = 24      # letters of one line; a longer one ends in an ellipsis
 TEXT_READ = 4096       # letters of a text that are looked at
 PATH_MOST = 200        # letters of a picture's path (addon_markers.picture_path)
+NAME_LEAST = 5         # letters of a word of a hidden name that a text may not hold (names_a_player)
 
 # ---- how large, in the canvas's pixels at 100% text ----
 LEAST_PX = 16          # an icon that stands, has a text or is a picture: as wide as a player's body
@@ -310,7 +323,9 @@ class Spot(NamedTuple):
     Marker's, checked: a shape of addon_markers.SHAPES, four whole numbers of
     0 to 255, a text of at most LINES_MOST short lines. *label* is the
     marker's text before it was cut to those lines, on one line: what the
-    Hide names mask is asked about (names_a_player)."""
+    Hide names mask is asked about (names_a_player). *turn* is how far one
+    that lies is turned on the ground, 0 to 360 degrees against the clock
+    as seen from above, and 0 where no turn shows."""
     source: str
     kind: str
     x: float
@@ -325,6 +340,7 @@ class Spot(NamedTuple):
     text: str
     picture: str
     label: str = ""
+    turn: float = 0.0
 
     @property
     def size(self) -> float:
@@ -380,8 +396,11 @@ def _spot(marker, zone: int, map_id, across, source) -> Spot | None:
     shape = marker.shape if isinstance(marker.shape, str) and marker.shape in SHAPES else CIRCLE
     picture = marker.picture
     picture = picture if isinstance(picture, str) and 0 < len(picture) <= PATH_MOST else ""
+    # Without a picture a circle looks the same however it is turned, and a text alone is not turned
+    shows = bool(marker.flat) and (bool(picture) or shape not in (CIRCLE, RING, NONE))
     return Spot(source, ICON, *place, *place, wide, high, bool(marker.flat) or shape == RING,
-                shape, rgba, said(marker.text), picture, one_line(marker.text))
+                shape, rgba, said(marker.text), picture, one_line(marker.text),
+                _turned(marker.turn) if shows else 0.0)
 
 
 def clipped(first, last, low: float, high: float):
@@ -445,12 +464,27 @@ def names_a_player(label: str, names) -> bool:
     end of a line cut in two was no name to it and was drawn, 'Off tank:
     Marisande of…' for a made-up player called Marisande of the Vale.
     Then the text is looked through again the way a person types a label
-    and the log does not write a name: without regard to capitals, and
-    for a handle without its @, each as whole words, against the names
-    and handles the mask hides. So 'marisande of the vale' and
-    'Madeuphandle MT' are left out too. The cost is a label that is a
-    player's name by chance: with a player called Stack in the fight,
-    'Stack' is left out while Hide names is on.
+    and the log does not write a name, against the names and handles the
+    mask hides and without regard to capitals: for each of them as whole
+    words, a handle without its @, and for each word of theirs of
+    NAME_LEAST letters or more wherever it stands, inside another word
+    too. So 'marisande of the vale', 'Madeuphandle MT', 'Marisande' alone
+    and 'MTMarisande2' are left out.
+
+    What it does not know stays in the picture: a shorter part of a name
+    ('Bram' for a made-up Bram of the Vale), a nickname, and a player who
+    is not in this fight. The guide says so, and that M0R Markers, the
+    one addon of the four with a text of the user's own, can be unticked
+    for such a picture.
+
+    The cost is a label that is a part of a player's name by chance: with
+    a player called Healer Jo in the fight, 'Healer 2' is left out while
+    Hide names is on. Measured 2026-12-29 with the 169 different texts of
+    the 35 sets M0R Markers comes with, against the players of 111 of the
+    maintainer's logs (2,097 names and handles): of the 18,759 pairs of a
+    text and a log the whole names left out none, words of five letters
+    or more 18, in 10 logs, and words of four or more 85, in 33. Shorter
+    words as whole words besides left out 568, in 55 logs.
 
     Those names and handles are the mask's own list of them
     (NameMask.hidden), which is all this asks of a mask besides active and
@@ -466,12 +500,16 @@ def names_a_player(label: str, names) -> bool:
 
 @lru_cache(maxsize=8)
 def _hidden_words(hidden: frozenset):
-    """What finds a name of *hidden* in a text as whole words, whatever its
-    capitals, a handle without its @; None with no name to find."""
+    """What finds a name of *hidden* in a text, whatever its capitals: as
+    whole words, a handle without its @, or by a word of it of NAME_LEAST
+    letters or more, anywhere; None with no name to find."""
     bodies = sorted({str(name).removeprefix("@").strip() for name in hidden} - {""}, key=len, reverse=True)
     if not bodies:
         return None
-    return re.compile(r"(?<![\w@])(?:" + "|".join(map(re.escape, bodies)) + r")(?!\w)", re.IGNORECASE)
+    ways = [r"(?<![\w@])(?:" + "|".join(map(re.escape, bodies)) + r")(?!\w)"]
+    ways += sorted({word for body in bodies for word in re.findall(r"[^\W\d_]+", body)
+                    if len(word) >= NAME_LEAST})     # letters alone: nothing in them to escape
+    return re.compile("|".join(ways), re.IGNORECASE)
 
 
 def _whole(value) -> int | None:
@@ -480,6 +518,12 @@ def _whole(value) -> int | None:
     if type(value) is str and value.isascii() and value.isdigit() and len(value) <= 9:
         return int(value)
     return value if type(value) is int else None
+
+
+def _turned(value) -> float:
+    """How far a marker is turned, from 0 to under 360 degrees; 0 for what
+    is no number."""
+    return float(value) % 360.0 if type(value) in (int, float) and math.isfinite(value) else 0.0
 
 
 def _size(value) -> float:
@@ -620,6 +664,8 @@ _arts: OrderedDict = OrderedDict()   # the file -> (its time and size, Art or No
 # What a file that is no picture raises on the way. A file that cannot be
 # opened raises OSError, which is another matter: it may open the next time
 _NO_PICTURE = (ValueError, struct.error, IndexError, OverflowError, MemoryError)
+UNOPENED = "unopened"                # what fetch() has of a file it could not open
+_refused: dict = {}                  # the file -> its time and size as fetch() could not open it
 _serial = 0
 _unopened = 0    # how many times a picture's file could not be opened (picture)
 
@@ -679,10 +725,17 @@ def picture(addons, path: str) -> Art | None:
 
     A file that is there and cannot be opened just now is another matter:
     another program holds it for a moment, as a sync of the folder does.
-    Nothing is kept of that, so the next asking opens the file again, and
-    it is counted (_unopened), by which a map knows that one of its
-    pictures is still to come (Shown.unread). Kept as 'no picture', the
-    marker stayed a plain shape until the app was started again."""
+    That is not kept as 'no picture', by which the marker stayed a plain
+    shape until the app was started again. It is counted (_unopened), so
+    that a map knows one of its pictures is still to come (Shown.unread),
+    and the file is asked for again. By whom hangs on who met it. One that
+    the thread reading the addons' files could not open (fetch) is not
+    tried here, on the UI thread, while the file is the same: it is tried
+    there at the next reading. It was tried here as well at first, once
+    for each map of the fight and again at each opening of Show, and a
+    disk that takes its time to say no would have held the window up each
+    time. (Files another program held were refused at once, 7 ms for
+    twenty; one made to take 0.3 s stood the window still for 6 s.)"""
     global _unopened
     try:
         found = _file_state(addons, path)
@@ -691,6 +744,9 @@ def picture(addons, path: str) -> Art | None:
         file, key, state = found
         kept = _arts.get(key)
         if kept is None or kept[0] != state:
+            if _refused.get(key) == state:
+                _unopened += 1
+                return None
             try:
                 art = _read(file, _next_serial())
             except _NO_PICTURE:
@@ -781,11 +837,12 @@ def _mean(pixels: list) -> tuple:
 def fetch(addons, paths) -> dict:
     """The pictures that the paths *paths* name in the AddOns folder and
     that are not kept yet, read from the disk: {the file: (its time and
-    size, a Raw or None for what is no picture)}. This is for the thread
-    that reads the addons' saved files: it opens and decodes, the slow
-    part, and makes nothing of Qt. keep() takes what it read on the UI
-    thread. A file that cannot be opened just now is left out, and so is
-    asked for again by whoever draws it.
+    size, a Raw, None for what is no picture, or UNOPENED for a file that
+    could not be opened just now)}. This is for the thread that reads the
+    addons' saved files: it opens and decodes, the slow part, and makes
+    nothing of Qt. keep() takes what it read on the UI thread. A file it
+    could not open is asked for again at the next call (picture has why
+    not before).
 
     Measured 2026-12-28 on the maintainer's installed addons, nine rounds
     with nothing kept: 20 of Elms Markers' pictures took 35 ms at the median
@@ -808,6 +865,8 @@ def fetch(addons, paths) -> dict:
                 out[key] = (state, _load(file))
             except _NO_PICTURE:
                 out[key] = (state, None)
+            except OSError:
+                out[key] = (state, UNOPENED)
         except (OSError, *_NO_PICTURE):
             continue
     return out
@@ -815,12 +874,17 @@ def fetch(addons, paths) -> dict:
 
 def keep(fetched) -> None:
     """What fetch() read, kept as picture() keeps what it reads itself, so
-    that picture() finds it and opens no file. On the UI thread."""
+    that picture() finds it and opens no file; and which files it could not
+    open. On the UI thread."""
     if not isinstance(fetched, dict):
         return
     for key, read in fetched.items():
         try:
             state, raw = read
+            if raw == UNOPENED:
+                _refused[key] = state
+                continue
+            _refused.pop(key, None)
             kept = _arts.get(key)
             if kept is None or kept[0] != state:
                 _kept(key, state, _inked(raw, _next_serial()))
@@ -998,6 +1062,7 @@ def forget() -> None:
     when it is next asked for."""
     global _sprite_bytes
     _arts.clear()
+    _refused.clear()
     _sprites.clear()
     _sprite_bytes = 0
     _words.cache_clear()
@@ -1005,24 +1070,24 @@ def forget() -> None:
 
 
 def sprite(shape: str, rgba: tuple, text: str, art: Art | None, wide: int, high: int,
-           slanted: bool, ratio: float, k: float, family: str) -> Sprite | None:
+           slanted: bool, ratio: float, k: float, family: str, turned: float = 0.0) -> Sprite | None:
     """A marker's look *wide* by *high* of the screen's pixels (*ratio* of
-    them to one of the canvas's), kept: its shape or its picture, with its
-    text, upright or, *slanted*, lying on the tilted ground. None for a
-    marker with nothing to show.
+    them to one of the canvas's), kept: its shape or its picture, *turned*
+    that far (Spot.turn), with its text, upright or, *slanted*, lying on
+    the tilted ground. None for a marker with nothing to show.
 
     The kept ones hold SPRITES_BYTES at most, the longest unused let go
     first, with one exception: while a view is worked out (Shown.listed)
     none is let go, and after it none that the view shows (_trim)."""
     global _sprite_bytes
     key = (shape, rgba, text, art.serial if art is not None else 0, wide, high, slanted, ratio, k,
-           family)
+           family, turned)
     if _held is not None:
         _held.add(key)
     if key in _sprites:
         _sprites.move_to_end(key)
         return _sprites[key]
-    made = _sprites[key] = _made(shape, rgba, text, art, wide, high, slanted, ratio, k, family)
+    made = _sprites[key] = _made(shape, rgba, text, art, wide, high, slanted, ratio, k, family, turned)
     _sprite_bytes += made.image.sizeInBytes() if made is not None else 0
     if _held is None:
         _trim((key,))
@@ -1102,14 +1167,15 @@ class _Laid(NamedTuple):
     down: int
 
 
-def _laid(shape, text, pictured, wide, high, slanted, ratio, k, family) -> _Laid | None:
+def _laid(shape, text, pictured, wide, high, slanted, ratio, k, family, turned) -> _Laid | None:
     """The parts of a marker's look *wide* by *high* of the screen's
     pixels; *text* is the text written on it, '' for none, and *pictured*
-    whether an addon's picture stands for its shape. None for a marker with
-    nothing to show."""
+    whether an addon's picture stands for its shape. *turned* turns the
+    shape or the picture and not the text. None for a marker with nothing
+    to show."""
     w, h = wide / ratio, high / ratio
     side = math.sqrt(w * h)
-    turn = _turn(w, h, slanted)
+    turn = _turn(w, h, slanted, turned)
     edge = EDGE_PX * k
     body = room = words = None
     halo, rim = 0, 0.0
@@ -1137,15 +1203,15 @@ def _laid(shape, text, pictured, wide, high, slanted, ratio, k, family) -> _Laid
 
 
 @lru_cache(maxsize=4096)
-def _extent(shape, text, pictured, wide, high, slanted, ratio, k, family) -> tuple | None:
-    laid = _laid(shape, text, pictured, wide, high, slanted, ratio, k, family)
+def _extent(shape, text, pictured, wide, high, slanted, ratio, k, family, turned) -> tuple | None:
+    laid = _laid(shape, text, pictured, wide, high, slanted, ratio, k, family, turned)
     if laid is None:
         return None
     return -laid.left / ratio, -laid.top / ratio, laid.across / ratio, laid.down / ratio
 
 
 def extent(shape: str, text: str, art: Art | None, wide: int, high: int, slanted: bool,
-           ratio: float, k: float, family: str) -> tuple | None:
+           ratio: float, k: float, family: str, turned: float = 0.0) -> tuple | None:
     """Where sprite() has the same marker's picture, with nothing drawn:
     (ox, oy, wide, high) as a Sprite has them, None for a marker with
     nothing to show. Kept, as numbers alone: what a view asks for each
@@ -1153,13 +1219,13 @@ def extent(shape: str, text: str, art: Art | None, wide: int, high: int, slanted
     costs a look-up."""
     art = None if shape == _LABEL else art
     return _extent(shape, text if writes(shape, text, art) else "", art is not None, wide, high,
-                   slanted, ratio, k, family)
+                   slanted, ratio, k, family, turned)
 
 
-def _made(shape, rgba, text, art, wide, high, slanted, ratio, k, family) -> Sprite | None:
+def _made(shape, rgba, text, art, wide, high, slanted, ratio, k, family, turned) -> Sprite | None:
     art = None if shape == _LABEL else art
     laid = _laid(shape, text if writes(shape, text, art) else "", art is not None, wide, high,
-                 slanted, ratio, k, family)
+                 slanted, ratio, k, family, turned)
     if laid is None:
         return None
     turn, body, room, halo, words, rim, left, top, across, down = laid
@@ -1229,13 +1295,15 @@ def ring_stroke(side: float, k: float, slanted: bool = False) -> float:
     return max(RING_SHARE, HAIR_PX * k * (2 if slanted else 1) / max(side, 1e-6))
 
 
-def _turn(w: float, h: float, slanted: bool) -> QTransform:
+def _turn(w: float, h: float, slanted: bool, turned: float = 0.0) -> QTransform:
     """What makes a shape one wide *w* by *h* px: seen from above, or lying
-    on the isometric view's ground (positions_tilt.LINEAR)."""
-    if not slanted:
-        return QTransform(w, 0.0, 0.0, h, 0.0, 0.0)
+    on the isometric view's ground (positions_tilt.LINEAR). *turned*
+    degrees against the clock, it is turned first, on the ground."""
     c = tilt.C
-    return QTransform(c * w, c / 2 * w, -c * h, c / 2 * h, 0.0, 0.0)
+    ground = (QTransform(c * w, c / 2 * w, -c * h, c / 2 * h, 0.0, 0.0) if slanted
+              else QTransform(w, 0.0, 0.0, h, 0.0, 0.0))
+    # y is down here, so what turns with the clock on the screen is Qt's plus
+    return QTransform().rotate(-turned) * ground if turned else ground
 
 
 def _edge_pen(colour: QColor, width: float) -> QPen:
@@ -1252,7 +1320,8 @@ def _line_pen(colour: QColor, width: float) -> QPen:
 
 
 @lru_cache(maxsize=64)
-def _rim(shape: str, w: float, h: float, slanted: bool, stroke: float, edge: float) -> QPainterPath:
+def _rim(shape: str, w: float, h: float, slanted: bool, stroke: float, edge: float,
+         turned: float = 0.0) -> QPainterPath:
     """The edge of a large see-through shape *w* by *h* px, its middle at
     (0, 0), as an area *edge* wide that is all outside the shape. An opaque
     shape's edge is a line twice as wide under its fill (_made); a
@@ -1262,7 +1331,7 @@ def _rim(shape: str, w: float, h: float, slanted: bool, stroke: float, edge: flo
     repaint: a ring's took 0.6 to 0.9 ms to work out and any other
     shape's 0.01 to 0.5 (2026-12-29, 260 and 900 px wide, on a busy
     machine)."""
-    body = _turn(w, h, slanted).map(outline(shape, stroke))
+    body = _turn(w, h, slanted, turned).map(outline(shape, stroke))
     return QPainterPathStroker(_edge_pen(QColor(*DARK), 2 * edge)).createStroke(body).subtracted(body)
 
 
@@ -1376,7 +1445,7 @@ def _pictured(box: QRectF, paths: list, ratio: float):
 class Shown:
     """The markers on one map, as the canvas paints them (see the module).
     *spots* is each of them and *counts* how many each source has here,
-    {source: number}, for the window's words. An empty one is false.
+    {source: number}, in a view or not (in_view). An empty one is false.
 
     paint() is the one thing the canvas calls. What it draws is worked out
     by listed() for a view and kept for as long as the view is the same;
@@ -1414,6 +1483,27 @@ class Shown:
 
     def __bool__(self) -> bool:
         return bool(self.spots)
+
+    def in_view(self, view, width: float, height: float) -> dict:
+        """How many of each source's markers are in the picture of a canvas
+        *width* by *height* whose projection is *view*, {source: number}:
+        an icon whose place is, and a line any part of which is.
+
+        For the window's words, which gave *counts* at first. A map covers
+        a whole trial's rooms, or a floor of them, and a fight is in one:
+        of 14 boss fights of three real logs the words had 24 or 48
+        markers in 13, where none was painted in six and at most 22 in
+        the rest. A marker is counted by its place, so one at the very
+        edge may be painted in part and not counted."""
+        def seen(spot: Spot) -> bool:
+            ax, ay = view.point(spot.x, spot.y)
+            if spot.kind != LINE:
+                return 0 <= ax <= width and 0 <= ay <= height
+            bx, by = view.point(spot.x2, spot.y2)
+            return clipped((ax / width, ay / height), (bx / width, by / height), 0.0, 1.0) is not None
+        if view is None or not (width > 0 and height > 0):
+            return {}
+        return _counted(spot.source for spot in self.spots if seen(spot))
 
     def art(self, spot: Spot) -> Art | None:
         """The picture drawn for *spot*, None when it is drawn as its shape."""
@@ -1513,18 +1603,19 @@ class Shown:
         def snapped(value: float) -> float:
             return round(value * ratio) / ratio
 
-        def put(shape, rgba, text, art, wide, high, slanted, cx, cy, grown: float = 1.0) -> None:
+        def put(shape, rgba, text, art, wide, high, slanted, cx, cy, grown: float = 1.0,
+                turned: float = 0.0) -> None:
             """The marker's kept picture (sprite) with its shape's middle
             at (cx, cy), *grown* times as large as it is kept. One that is
             outside the canvas is not painted, and no picture is made of
             it: where it would be is asked first (extent)."""
-            box = extent(shape, text, art, wide, high, slanted, ratio, k, family)
+            box = extent(shape, text, art, wide, high, slanted, ratio, k, family, turned)
             if box is None:
                 return
             left, top = cx - box[0] * grown, cy - box[1] * grown
             if left > width or top > height or left + box[2] * grown < 0 or top + box[3] * grown < 0:
                 return
-            made = sprite(shape, rgba, text, art, wide, high, slanted, ratio, k, family)
+            made = sprite(shape, rgba, text, art, wide, high, slanted, ratio, k, family, turned)
             if made is None:
                 return
             if grown == 1.0:
@@ -1545,23 +1636,23 @@ class Shown:
                 w, h = (w * floor / mean, h * floor / mean) if mean > 0 else (floor, floor)
             wide, high = max(1, round(w * ratio)), max(1, round(h * ratio))
             if max(wide, high) <= most:
-                put(spot.shape, spot.rgba, text, art, wide, high, tilted, px, py)
+                put(spot.shape, spot.rgba, text, art, wide, high, tilted, px, py, turned=spot.turn)
                 continue
             if art is not None:   # the picture, kept small and stretched over its place
                 grown = max(wide, high) / most
                 put(spot.shape, spot.rgba, "", art, max(1, round(wide / grown)),
-                    max(1, round(high / grown)), tilted, px, py, grown)
+                    max(1, round(high / grown)), tilted, px, py, grown, spot.turn)
             elif spot.shape != NONE:
                 reach = max(w, h)
                 if not (px - reach > width or py - reach > height or px + reach < 0 or py + reach < 0):
                     stroke, thick = ring_stroke(mean, k, tilted), EDGE_PX * k
-                    body = _turn(w, h, tilted).map(outline(spot.shape, stroke))
+                    body = _turn(w, h, tilted, spot.turn).map(outline(spot.shape, stroke))
                     body.translate(px, py)
                     edge = QColor(*edge_of(spot.rgba), spot.rgba[3])
                     if spot.rgba[3] >= 255:
                         large.append((_SHAPE, body, _edge_pen(edge, 2 * thick), _NO_BRUSH))
                     else:   # what of that line is outside the shape: the rest would show through it
-                        rim = _rim(spot.shape, w, h, tilted, stroke, thick).translated(px, py)
+                        rim = _rim(spot.shape, w, h, tilted, stroke, thick, spot.turn).translated(px, py)
                         large.append((_SHAPE, rim, _NO_PEN, QBrush(edge)))
                     large.append((_SHAPE, body, _NO_PEN, QBrush(QColor(*spot.rgba))))
             if writes(spot.shape, text, art):

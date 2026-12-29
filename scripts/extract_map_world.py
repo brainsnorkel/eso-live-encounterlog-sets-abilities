@@ -207,9 +207,12 @@ over the cave's places. Before these rows every marker there was drawn on
 both maps, seven of the 13 on 2184 where no player stood in the two logs
 looked at.
 
-What has no row for want of evidence: every other pair the report counts.
-A marker on one of those shows on both maps, until somebody finds at what
-height the one ground ends and the other begins.
+What has no row for want of evidence: every other pair the report counts,
+and pairs that overlap by less than it asks for, as Asylum Sanctorium's
+atrium and its upper level do (1391 and 1392: 82% of the second is on the
+first; found by the second review of #550). A marker on one of those shows
+on both maps, until somebody finds at what height the one ground ends and
+the other begins.
 
 The report of pairs. So that the next such place is noticed, the script
 finds the maps that lie over one another: two maps with one parent map, or

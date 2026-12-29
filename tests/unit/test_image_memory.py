@@ -6,9 +6,14 @@ as in small.convertToFormat(...).constBits(), the memory is given back before
 it is read. On Linux its first 16 bytes are written over by then: in 2,000 of
 2,000 readings of a picture of 16 px a side (Qt 6.11.2 and 6.12.1, 2026-12-29),
 and in none of 2,000 on Windows. So 4 of the 256 pixels by which a marker's
-picture or a player's is judged were none of the picture's, and a marker's
-picture with nothing to see passed for one with a colour. The tests of those
-pictures fail there on Linux alone; this one fails everywhere.
+picture is judged were none of the picture's, and one with nothing to see
+passed for one with a colour. The tests of those pictures fail there on Linux
+alone; this one fails everywhere.
+
+A player's icon was read the same way and was never misread: of 5,669 icons
+read on Linux (9,163 pictures) none was. Its picture is in the format asked for
+before the call, and an image converted to the format it has shares the memory
+of the one that is held. That is luck, not a rule, so it is held as well.
 """
 import ast
 from pathlib import Path

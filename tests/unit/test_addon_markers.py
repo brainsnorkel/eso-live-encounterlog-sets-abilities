@@ -171,6 +171,17 @@ def test_of_the_log_and_documents_the_first_that_holds_markers_is_taken(game, tm
     assert am.places(log=log, documents=documents) == game
 
 
+def test_which_of_the_four_addons_a_folder_holds_markers_of(game):
+    assert am.held_in(game.addons) == ()
+    install(game.addons, "CrutchAlerts", manifest=".addon")
+    (game.saved / "ElmsMarkers.lua").write_text("ElmsMarkersSavedVariables = { }")
+    assert am.held_in(game.addons) == (ELMS, am.CRUTCH)     # installed, or with something saved: in SOURCES' order
+    install(game.addons, "ElmsMarkers")
+    install(game.addons, "AnotherAddon")
+    assert am.held_in(game.addons) == (ELMS, am.CRUTCH)
+    assert am.held_in(game.addons / "gone") == ()
+
+
 def test_no_test_finds_folders_outside_its_own():
     """The guard of tests/conftest.py (_no_real_addons): a folder that is
     not under the tests' temporary folders is not found, so a test that
@@ -340,10 +351,35 @@ def test_an_unknown_character_has_nothing_here(game, logger):
     assert am.read(ELMS, game, 1196, logger) == Found(why=NOTHING_HERE)
 
 
-def test_the_character_is_found_under_any_account(game):
-    elms(game, {"@first": {OTHER: character({1196: {1: marker(9, 9, 9, 1)}}, name="Someone Else")},
-                "@second": {MINE: character({1196: {1: marker(1, 2, 3, 1)}})}})
-    assert places_of(am.read(ELMS, game, 1196, ME)) == [(1, 2, 3)]
+@pytest.mark.parametrize("source", [ELMS, BREADCRUMBS])
+def test_a_namesake_under_another_account_is_another_character(game, source):
+    """A friend's log by a character with the name of one of the reader's:
+    the reader's markers are not the logger's. The name alone decides only
+    where the log gives no account."""
+    others = {"@first": {OTHER: "Someone Else"}, "@second": {MINE: "A Character"}}
+    if source == ELMS:
+        elms(game, {account: {key: character({1196: {1: marker(1, 2, 3, 1)}}, name=name)
+                              for key, name in people.items()} for account, people in others.items()})
+    else:
+        breadcrumbs(game, {account: {key: crumbs({1196: {1: line(1, 2, 3, 4, 5, 6)}}, name=name)
+                                     for key, name in people.items()} for account, people in others.items()})
+    assert am.read(source, game, 1196, ME) == Found(why=NOTHING_HERE)           # @someone is not in the file
+    assert am.read(source, game, 1196, ME._replace(handle="@first")) == Found(why=NOTHING_HERE)
+    assert places_of(am.read(source, game, 1196, ME._replace(handle="@second"))) == [(1, 2, 3)]
+    assert places_of(am.read(source, game, 1196, ME._replace(handle=""))) == [(1, 2, 3)]
+
+
+@pytest.mark.parametrize("source", [ELMS, BREADCRUMBS])
+def test_markers_are_shown_for_a_character_whose_addon_is_switched_off(game, source):
+    """The file has the switch as it was at the last logout, not as it was
+    in the fight, and the reader ticked the addon (read)."""
+    if source == ELMS:
+        row = character({1196: {1: marker(1, 2, 3, 1)}})
+        elms(game, {ME.handle: {MINE: {**row, "enabled": False}}})
+    else:
+        row = crumbs({1196: {1: line(1, 2, 3, 4, 5, 6)}})
+        breadcrumbs(game, {ME.handle: {MINE: {**row, "enabled": False}}})
+    assert places_of(am.read(source, game, 1196, ME)) == [(1, 2, 3)]
 
 
 def test_of_two_tables_that_fit_the_loggers_own_account_is_taken(game):
@@ -351,9 +387,9 @@ def test_of_two_tables_that_fit_the_loggers_own_account_is_taken(game):
                 "@second": {THIRD: character({1196: {1: marker(1, 2, 3, 1)}}, name="Same Name")}})
     assert places_of(am.read(ELMS, game, 1196, Logger("", "Same Name", "@second"))) == [(1, 2, 3)]
     assert places_of(am.read(ELMS, game, 1196, Logger("", "Same Name", "@first"))) == [(9, 9, 9)]
-    # neither account is the logger's: which of the two logged cannot be told
+    # with no account in the log, which of the two logged cannot be told; with another, neither did
     assert am.read(ELMS, game, 1196, Logger("", "Same Name")) == Found(why=SAME_NAME)
-    assert am.read(ELMS, game, 1196, Logger("", "Same Name", "@third")) == Found(why=SAME_NAME)
+    assert am.read(ELMS, game, 1196, Logger("", "Same Name", "@third")) == Found(why=NOTHING_HERE)
 
 
 def test_two_characters_of_one_name_and_account_show_only_what_both_hold(game):
@@ -388,8 +424,9 @@ def test_the_characters_table_is_looked_for_not_taken_from_a_fixed_path(game):
     mine = {MINE: character({1196: {1: marker(1, 2, 3, 1)}})}
     save(game, "ElmsMarkers", ElmsMarkersSavedVariables={"Default": {"@someone": {"NA Megaserver": mine}}})
     assert places_of(am.read(ELMS, game, 1196, ME)) == [(1, 2, 3)]
+    assert am.read(ELMS, game, 1196, ME._replace(handle="@other")) == Found(why=NOTHING_HERE)
     am.forget()
-    save(game, "ElmsMarkers", ElmsMarkersSavedVariables=mine)
+    save(game, "ElmsMarkers", ElmsMarkersSavedVariables=mine)       # no account is named: the name decides
     assert places_of(am.read(ELMS, game, 1196, ME)) == [(1, 2, 3)]
 
 
@@ -514,7 +551,7 @@ def five(addons: bool = False, group: str = "", scale: float = 1.0) -> tuple:
     return (
         icon(M0R, 1000, 100000, 60000, 120000, size_cm=100.0 * scale, shape=am.NONE, text="A", group=group),
         icon(M0R, 1000, 100100, 60000, 120200, size_cm=250.0 * scale, flat=True, shape=am.CIRCLE,
-             rgba=(255, 0, 0, 128), text="B: b,];>", group=group),
+             rgba=(255, 0, 0, 128), text="B: b,];>", group=group, turn=45.0),
         icon(M0R, 1000, 100200, 60075, 120300, size_cm=50.0 * scale, shape=am.NONE, rgba=(0, 255, 0, 255),
              group=group),
         icon(M0R, 1000, 100300, 60000, 120400, size_cm=100.0 * scale, shape=am.CIRCLE, text="two\nlines",
@@ -559,6 +596,23 @@ def test_how_an_m0r_marker_stands_or_lies(pitch, yaw, flat, lowered):
     assert found.flat is flat
     assert found.y == pytest.approx(1000.0 - lowered, abs=0.01)
     assert (found.x, found.z, found.size_cm) == (0.0, 0.0, 200.0)
+
+
+@pytest.mark.parametrize(("pitch", "yaw", "turn"), [
+    ("-90:1", "0:1", 0.0), ("-90:1", "", 0.0), ("-90:1", "90:1", 90.0), ("-60:1", "239:1", 239.0),
+    ("-90:1", "-30:1", 330.0), ("-90:1", "450:1", 90.0), ("-90:1", "round:1", 0.0), ("-90:1", "12.5:1", 12.5),
+    ("90:1", "0:1", 180.0), ("90:1", "", 180.0), ("90:1", "200:1", 20.0),        # its back is seen
+    ("", "45:1", 0.0), ("0:1", "45:1", 0.0), ("29:1", "45:1", 0.0),              # one that stands faces the viewer
+])
+def test_how_far_an_m0r_marker_on_the_ground_is_turned(pitch, yaw, turn):
+    """By its yaw, against the clock as seen from above, 0 with its top to
+    the north: the addon gives both to SetTransformRotation."""
+    assert am.decode_m0r(f"<1000]1]0:0:0]]{pitch}]{yaw}]]^6:1]0:0:0:>")[0].turn == turn
+
+
+def test_each_m0r_marker_has_its_own_turn():
+    found = am.decode_m0r("<1000]1]0:0:0]]-90:1,2,3]0:1;180:3;101:2]]^6:1,2,3]0:0:0:,1:0:0:,2:0:0:>")
+    assert [marker.turn for marker in found] == [0.0, 101.0, 180.0]
 
 
 @pytest.mark.parametrize(("texture", "shape"), [
@@ -682,6 +736,33 @@ def test_an_m0r_profile_longer_than_any_string_is_not_kept(game):
     assert why == "" and sorted(book.zones[1000]) == ["At the most", "Other"]
     assert len(book.zones[1000]["At the most"]) == am.MAX_STRING
     assert am.read(M0R, game, 1000, ME) == Found(why=NOTHING_HERE)
+
+
+@pytest.mark.parametrize("label", ["Étage", "Зона", "1\ue0002", "MT", "back\\\\slash É"])
+def test_an_m0r_letter_that_a_cut_falls_in_is_whole_again(game, label):
+    """The addon cuts its string every 1,900 bytes, whatever stands there.
+    Cut here at each byte of the string in turn, in the text the game
+    writes; the profile's name has such letters too."""
+    string = f"<1000]1]0:0:0]]]]]]0:0:0:{label},1:0:0:next>".encode()
+    head = ('M0RMarkersSavedMarkers =\n{\n["Default"] =\n{\n["$InstallationWide"] =\n{\n["$AccountWide"] =\n{\n'
+            '["loadedProfile"] =\n{\n[1000] = "Übung",\n},\n["Profiles"] =\n{\n[1000] =\n{\n["Übung"] =\n{\n')
+    said = label.replace("\ue000", ":").replace("\\\\", "\\")
+    for at in range(1, len(string)):
+        if string[at - 1:at] == b"\\":
+            continue        # the game writes a backslash as two, and never half of them
+        cut = b'[1] = "' + string[:at] + b'",\n[2] = "' + string[at:] + b'",\n'
+        am.forget()
+        (game.saved / "M0RMarkers.lua").write_bytes(head.encode() + cut + b"},\n},\n},\n},\n},\n},\n}\n")
+        found = am.read(M0R, game, 1000, ME)
+        assert [(m.text, m.group) for m in found.markers] == [(said, "Übung"), ("next", "Übung")], at
+
+
+def test_bytes_of_an_m0r_file_that_are_no_letter_are_a_mark_that_says_so(game):
+    save(game, "M0RMarkers", M0RMarkersSavedMarkers={"Default": {"$InstallationWide": {"$AccountWide": {
+        "Profiles": {1000: {"Default": {1: "<1000]1]0:0:0]]]]]]0:0:0:a?b>"}}}}}}})
+    path = game.saved / "M0RMarkers.lua"
+    path.write_bytes(path.read_bytes().replace(b"a?b", b"a\xc3b"))
+    assert [m.text for m in am.read(M0R, game, 1000, ME).markers] == ["a\ufffdb"]
 
 
 def test_an_m0r_profile_whose_string_is_for_another_zone_loads_nothing(game):
