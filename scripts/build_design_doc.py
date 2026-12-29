@@ -206,6 +206,9 @@ TOPICS = [
         "src/dds_texture.py",
         "src/gui/fight_view.py:FightView._icons_step",
     ]),
+    ("A player's role as an icon", [
+        "src/gui/role_icons.py",
+    ]),
     ("Kill or wipe, time dead, and a boss's pulls in a row", [
         "src/pull_outcome.py",
     ]),

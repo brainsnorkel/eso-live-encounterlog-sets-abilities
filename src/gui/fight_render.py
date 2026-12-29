@@ -47,6 +47,11 @@ a link to a popup of those findings (group_issues_html), each with the rule
 behind it and the players it names, under the Hide names mask; hovering it
 lists their titles. The fight list's mark and its hover count them too.
 
+A row begins with the player's role and class, an icon each in a column of
+their own (gui.role_icons, issue #556; gui.class_icons, issue #509), the
+role's in its colour. A companion has a 'C' there, and a role the app does
+not know its letter. The plain-text copy has the letter and the class's word.
+
 A player's name is a link to their build window (see build_render): it looks
 like the plain bold name it replaces, and the fight view underlines it in the
 theme's link color while the pointer is over it. Their dps figure is the same
@@ -122,7 +127,7 @@ from eso_sets import likely_masteries, masteries_never_logged
 from fight_opener import PlayerName, opener_parts
 from gear_set_database import gear_set_db
 from group_issues import GROUP_ISSUES_TITLE, GROUP_KEY
-from gui import player_icons
+from gui import player_icons, role_icons
 from gui.class_icons import icon_html as class_icon_html
 from gui.death_render import (
     FIGHT_DEATHS_HREF,
@@ -148,7 +153,7 @@ from pull_outcome import (
 from scribing import scribed_label, slot_label
 from trial_result import result_text
 
-ROLE_NAMES = {"T": "Tank", "H": "Healer", "D": "DPS", "C": "Companion"}
+ROLE_NAMES = {**role_icons.NAMES, "C": "Companion"}
 COMPANION_INDENT = "↳ "  # before a companion's name, under its owner's row (companions.py)
 NBSP = "\u00a0"  # between the words of a borrowed skill line's name, so a wrap falls between lines
 # Beside a player who left during the fight, whose row is greyed, and one
@@ -1958,10 +1963,10 @@ def render_html(entry, detailed: bool, dark: bool = False,
     # (gui.player_icons, issue #384); no column when nobody has one to show
     faces = player_icons.cells(entry.players, names, issues_glyph_px(base_pt, line_px), dark)
     # The game's class icons, in a column of their own after the role
-    # letter (gui.class_icons, issue #509), each in place of the class
-    # word; no column when none can be drawn
-    class_px = player_icons.side_for(issues_glyph_px(base_pt, line_px))
-    classes = [class_icon_html(_join(p.get("class_abbr", "")), icons, class_px, dark)
+    # (gui.class_icons, issue #509), each in place of the class word; no
+    # column when none can be drawn. The role's icon is as large
+    icon_px = player_icons.side_for(issues_glyph_px(base_pt, line_px))
+    classes = [class_icon_html(_join(p.get("class_abbr", "")), icons, icon_px, dark)
                for p in entry.players]
     if not any(classes):
         classes = None
@@ -2064,14 +2069,24 @@ def render_html(entry, detailed: bool, dark: bool = False,
                     f'style="text-decoration:none;color:{muted}">'
                     f'{e(heal).replace(" ", "&nbsp;")}</a>')
         pct_style = f" style='color:{muted}'" if left else ""
-        # No padding above or below: the icon is a little over the line,
-        # and the padding it gives back keeps the row no taller
-        class_cell = (f"<td valign='top' width='{class_px}' "
+        # The role: its icon in its colour (gui.role_icons, issue #556), or
+        # the letter where it has none, in the middle of the icons' column.
+        # No padding above or below this icon and the class's: each is a
+        # little over the line, and the padding it gives back keeps the row
+        # no taller. Nor at this one's sides, which goes to the names: with
+        # it a name line more wrapped in the window as it first opens, and
+        # the detailed page of 13 real group fights was mostly 27 px longer
+        # than with the letter, where it is 11 px (0 to 37) now
+        role_icon = role_icons.icon_html(role, icons, icon_px, color)
+        centred = " align='center'" if icons is not None else ""
+        role_cell = (f"<td valign='top' width='{icon_px}' style='padding:0'>{role_icon}</td>"
+                     if role_icon
+                     else f"<td{centred} style='color:{color};font-weight:bold'>{role}</td>")
+        class_cell = (f"<td valign='top' width='{icon_px}' "
                       f"style='padding-left:0;padding-top:0;padding-bottom:0'>"
                       f"{class_icon}</td>" if classes else "")
         class_span = "" if class_icon else f" <span style='color:{muted}'>{class_abbr}</span>"
-        row = (f"<tr><td style='color:{color};font-weight:bold'>{role}</td>"
-               f"{class_cell}{faces[place] if faces else ''}"
+        row = (f"<tr>{role_cell}{class_cell}{faces[place] if faces else ''}"
                f"<td><b>{name}</b>{class_span}"
                f"{subclass_html}{recap_html}{taken_cue}</td>"
                f"<td align='right'>{dps}</td>"
@@ -2124,8 +2139,8 @@ def render_html(entry, detailed: bool, dark: bool = False,
             gear = (f"<span style='font-size:{base_pt * UNDER_BARS_SCALE:.2f}pt'>"
                     f"{sets}</span>"
                     if sets else "")
-            # The card spans every column after the role letter's, the
-            # class and custom icon columns included when the table has them
+            # The card spans every column after the role's, the class and
+            # custom icon columns included when the table has them
             detail = (f"<tr><td></td><td colspan='{5 + bool(faces) + bool(classes)}' "
                       f"style='color:{detail_color};padding-top:0'>"
                       f"{card}"

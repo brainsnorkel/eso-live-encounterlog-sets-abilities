@@ -3,7 +3,7 @@ Design: The class beside the name (issue #509). A player's class was a
 muted word after their name ('DK', 'Sorc'), which drifted with the name's
 length, so twelve rows had to be read one by one to find the healer's
 class or count the Arcanists. The game's own class icon, in a column of
-its own after the role letter, lines the classes up where the eye can run
+its own after the role, lines the classes up where the eye can run
 down them, and the word goes from the screen.
 
 Which surfaces: the tables where a reader looks for one player among many,
