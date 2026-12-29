@@ -6,6 +6,7 @@ timeline strip's hover and pop-up, the clipboard copy, the toolbar action
 with Ctrl+H and the Settings box; and the character name beside the handle
 and in the handle's hover (issue #71)."""
 
+import contextlib
 import os
 import re
 import sys
@@ -425,6 +426,97 @@ class TestTheWindows(HideNamesTestCase):
             self.assertIn("@friend", strip.summary_html("Major Force"))
         finally:
             win.close()
+
+    @contextlib.contextmanager
+    def _on_screen(self, entry):
+        """A window with *entry* on it, shown and active, as the key needs
+        it: the action is the main window's."""
+        from PySide6.QtTest import QTest
+        win = self._window()
+        try:
+            win.show()
+            win.activateWindow()
+            self.assertTrue(QTest.qWaitForWindowActive(win, 2000))
+            _app.processEvents()  # the worker's startup signals, before the fight
+            win._on_fight_completed(entry)
+            win.history_list.select_fight(0)
+            yield win
+        finally:
+            win.close()
+
+    def _closed_by_the_key(self, win, open_popup):
+        """The pop-up that *open_popup* opens has the names as the switch
+        has them, and the key pressed over it closes it, whichever way the
+        switch goes."""
+        for hide in (True, False):
+            open_popup()
+            popup = QApplication.activePopupWidget()
+            self.assertIn("@friend" if hide else FRIEND, popup.label.text())
+            _press_hide_names(popup)
+            self.assertEqual(win.hide_names_action.isChecked(), hide)
+            self.assertIsNone(QApplication.activePopupWidget())
+
+    def test_a_flip_closes_the_timelines_popup(self):
+        """Its text is made as it opens, so one that was open went on naming
+        the players over a page that hid them (issue #560)."""
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        with self._on_screen(_entry()) as win:
+            strip = win.timeline_strip
+            row = strip._row_rect(strip._rows.index("Major Force")).center().toPoint()
+            self._closed_by_the_key(win, lambda: QTest.mouseClick(strip, Qt.LeftButton, pos=row))
+
+    def test_a_flip_closes_the_groups_issues_popup(self):
+        from group_issues import GROUP_KEY
+        entry = _entry()
+        entry.group_issues = [{"rule": "x", "title": "Two players slot one star", "detail": "Why.",
+                               "who_label": "Slotted by", "who": [["1", ""], ["2", ""]]}]
+        with self._on_screen(entry) as win:
+            self._closed_by_the_key(win, lambda: win.fight_view.issues_requested.emit(GROUP_KEY))
+
+    def test_a_flip_closes_a_popup_under_a_menu(self):
+        """A right click on a pop-up's text brings the text's own menu up
+        over it, and the key is pressed at the menu."""
+        from PySide6.QtCore import QPoint
+        from PySide6.QtGui import QContextMenuEvent
+        from PySide6.QtWidgets import QMenu
+        with self._on_screen(_entry()) as win:
+            label = win.timeline_strip.show_summary("Major Force", win.mapToGlobal(QPoint(0, 0))).label
+            at = label.rect().center()
+            QApplication.sendEvent(label, QContextMenuEvent(QContextMenuEvent.Mouse, at, label.mapToGlobal(at)))
+            menu = QApplication.activePopupWidget()
+            self.assertIsInstance(menu, QMenu)
+            _press_hide_names(menu)
+            self.assertTrue(win.hide_names_action.isChecked())
+            self.assertIsNone(QApplication.activePopupWidget())
+
+    def test_a_flip_takes_a_hover_text_down(self):
+        """Qt leaves one up on a key press, for ten seconds and more. It goes
+        at once: QToolTip.hideText() would leave it 0.3 s more."""
+        from PySide6.QtCore import QEvent, QPoint
+        from PySide6.QtGui import QHelpEvent
+        from PySide6.QtWidgets import QToolTip
+        with self._on_screen(_entry()) as win:
+            strip = win.timeline_strip
+            pos = QPoint(int(strip._x_for_ms(15_000)), int(strip._row_rect(0).center().y()))
+            strip.event(QHelpEvent(QEvent.ToolTip, pos, strip.mapToGlobal(pos)))
+            self.assertTrue(QToolTip.isVisible())
+            self.assertIn("@friend → @me", QToolTip.text())
+            _press_hide_names(win)
+            self.assertTrue(win.hide_names_action.isChecked())
+            self.assertFalse(QToolTip.isVisible(), QToolTip.text())
+
+    def test_a_new_text_size_leaves_a_popup_open(self):
+        """It draws the names again as a flip does (_refresh_names), but the
+        reader may want the pop-up itself bigger."""
+        from PySide6.QtCore import QPoint
+        with self._on_screen(_entry()) as win:
+            popup = win.timeline_strip.show_summary("Major Force", win.mapToGlobal(QPoint(0, 0)))
+            try:
+                win.set_text_size(110)
+                self.assertIs(QApplication.activePopupWidget(), popup)
+            finally:
+                win.set_text_size(100)
 
     def test_the_graphs_hover_names_the_curves_as_the_legend_does(self):
         series = [[2.0, 1000], [3.0, 1000], [4.0, 1000]]
