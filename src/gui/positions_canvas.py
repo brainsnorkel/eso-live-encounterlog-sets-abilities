@@ -52,7 +52,8 @@ towards where it stands, and a unit that would be under the view's
 buttons is pinned just above them the same way. There is no scale or height.
 Under everything lies the game's map of the place in flat grey, where it has
 one (#438, positions_shade), and on that the walls of the room (#418;
-positions_walls has the rules for when).
+positions_walls has the rules for when). A trial boss's room has a picture
+made from the game's 3D models in their place (#562, positions_room).
 
 The reader's view (#241). The wheel zooms at the pointer, a drag on no
 mark pans (a press that moves under DRAG_SLOP_PX is a click), a
@@ -1703,9 +1704,11 @@ class PositionsCanvas(QWidget):
             self.update()
 
     def set_shade(self, shade) -> None:
-        """The grey map drawn under everything (positions_shade.Shade), None
-        for the bare surface."""
-        if shade is not self._shade:
+        """The grey map (positions_shade.Shade) or the boss's room
+        (positions_room.Room) drawn under everything, None for the bare
+        surface. The same rooms come as another object at every moment, and
+        an update would close a stack's window (update)."""
+        if shade != self._shade:
             self._shade = shade
             self.update()
 
