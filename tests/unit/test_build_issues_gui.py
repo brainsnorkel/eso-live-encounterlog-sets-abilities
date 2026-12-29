@@ -308,6 +308,11 @@ class TestCue(IssuesGuiTestCase):
         self.assertIn('Roar of Alkosh on ESO-Hub', html)
         self.assertIn(f'<a href="{DRAIN_URL}"', html)
         self.assertEqual(html.count('on ESO-Hub'), 2)
+        # In a pop-up the links are small beside its own font, whatever that
+        # is; a page names the size it is drawn at (issue #581)
+        self.assertEqual((html.count('<small>'), html.count('font-size')), (2, 0))
+        page = issues_html(p, set_links=_set_links, links=_links, base_pt=12.0)
+        self.assertEqual((page.count('<small>'), page.count("<span style='font-size:10.20pt'>")), (0, 2))
         # Without the maps, no links; without findings, nothing
         self.assertNotIn('ESO-Hub', issues_html(p))
         self.assertEqual(issues_html({'build_issues': []}), '')
