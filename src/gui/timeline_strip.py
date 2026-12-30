@@ -109,6 +109,24 @@ count, and the click summary gives both figures. The red of a missing row
 goes by the whole fight, so a debuff that was up only while the boss was
 away reads 0% without it.
 
+On the DPS graph tab (issue #599) a second strip stands over or under the
+chart, so that a burst can be read against the windows it was meant for. It
+has no time axis of its own there (share_axis): it asks the chart where a
+second is, each time it paints, instead of being told when that changes. The
+chart's plot moves with the window's width, the text size, the fight and the
+group fighting on after the fight's end, and a strip a few pixels out would
+show a burst beside its window and not in it. For the same reason the chart's
+ticks, its crosshair and the moment marked on it are drawn down the rows, and
+a pointer over the rows moves the chart's crosshair. When the group fought on,
+the chart is longer than the fight: the rows end where the fight did, and what
+is after it is blank, for the effects were not followed there. The label
+column is as wide as the chart leaves it: in a narrow tab the word for whose
+effect it is goes, and the hover over the label still says it.
+
+A chart's crosshair moves with the pointer, and each move paints the rows
+again. So only the columns the line left and came to are painted, and the
+bars outside them are passed over (_bars).
+
 Deliberately tiny: it must never crowd the fight summary. Hidden entirely
 when no rule has a row.
 """
@@ -118,7 +136,7 @@ import re
 from html import escape
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QRegion
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPalette, QPen, QRegion
 from PySide6.QtWidgets import QToolTip, QVBoxLayout, QWidget
 
 from anon_names import ANON
@@ -223,6 +241,11 @@ MARGIN = 4
 # both have rows
 DEBUFF_SCOPES = {"boss", "enemies", "mobs"}
 DIVIDER_GAP = 5
+
+# With a chart's time axis: the strength of its ticks behind the rows, the
+# chart's own (gui.dps_graph), and the time painted when all of it is
+CHART_GRID_ALPHA = 0.12
+EVERYWHERE = (-math.inf, math.inf)
 
 # After a caster's figures in the pop-up: the set their share came from
 FROM_SETS = "· from {sets}"
@@ -389,16 +412,28 @@ class TimelineStrip(QWidget):
         self._names = NO_MASK  # the Hide names mask for the hover and the pop-ups
         self._given = {}       # caster -> the set-buff ids they gave (set_timeline)
         self._players = None   # the fight's players' names, or None: not known
+        self._every_row = []   # the rows of the fight, those hidden too
+        self._chart = None     # the chart whose time axis it has (share_axis)
+        self._lines_drawn = []  # where the chart's lines are painted, x
+        self._exposed = EVERYWHERE  # the time being painted, ms (paintEvent)
         self.setVisible(False)
         self.setCursor(Qt.PointingHandCursor)
         # A painted widget is an empty one to a screen reader: its rows are
         # given as text (issue #77, accessible_text)
         self.setAccessibleName("Buff timeline")
 
+    def share_axis(self, chart) -> None:
+        """Stand over or under *chart* (gui.dps_graph.DpsGraph) and have its
+        time axis, ticks, crosshair and marked moment for good (the module's
+        docstring). Both have their left edge at the same x."""
+        self._chart = chart
+        self.setMouseTracking(True)
+        chart.lines_moved.connect(self._on_lines_moved)
+
     # ---- data ----
 
     def set_timeline(self, duration_ms, tracked=None, armour=None, names=None,
-                     given=None, window=None, players=None, crit=None) -> None:
+                     given=None, window=None, players=None, crit=None, hidden=()) -> None:
         """duration_ms: the fight's length (fight_ms); None or 0 to hide.
         tracked: the fight's tracked effects (FightHistoryEntry.tracked), a
         row for each that is shown, in their order; of two with one name the
@@ -419,7 +454,9 @@ class TimelineStrip(QWidget):
         everyone there are solid (issue #499). Without it, one on one or
         two units is hatched whatever the group's size.
         crit: the Crit damage row (pen_crit.crit_row), above the Armour
-        row, or None."""
+        row, or None.
+        hidden: the names of rows not to draw. every_row still has them, and
+        the others keep the colours they have beside them."""
         self._players = set(players) if players else None
         self._names = names or NO_MASK
         self._window = [[int(start), int(end)] for start, end in window or ()]
@@ -512,12 +549,24 @@ class TimelineStrip(QWidget):
                     "armour": armour,
                 }
                 debuffs.append(name)
+        self._every_row = buffs + debuffs
+        buffs, debuffs = ([r for r in side if r not in hidden] for side in (buffs, debuffs))
         self._rows = buffs + debuffs
         self._divider = len(buffs) if buffs and debuffs else None
         self.setAccessibleDescription(self.accessible_text())
         self.setVisible(bool(self._rows))
         self.updateGeometry()
         self.update()
+
+    @property
+    def rows(self) -> list:
+        """The names of the rows drawn, from the top."""
+        return list(self._rows)
+
+    @property
+    def every_row(self) -> list:
+        """The names of the fight's rows, from the top, hidden ones too."""
+        return list(self._every_row)
 
     def accessible_text(self) -> str:
         """Each row as a screen reader should hear it, one per line: its
@@ -540,7 +589,8 @@ class TimelineStrip(QWidget):
     def _strip_height(self) -> int:
         if not self._rows:
             return 0
-        return MARGIN + self._rows_height() + scaled_px(AXIS_HEIGHT) + MARGIN
+        axis = 0 if self._chart is not None else scaled_px(AXIS_HEIGHT)
+        return MARGIN + self._rows_height() + axis + MARGIN
 
     def _rows_height(self) -> int:
         """The rows' height, the divider between buffs and debuffs included."""
@@ -564,9 +614,23 @@ class TimelineStrip(QWidget):
         from PySide6.QtCore import QSize
         return QSize(200, self._strip_height())
 
+    def _columns(self) -> tuple:
+        """The widths of the label column and of the scope word's: under a
+        chart that leaves them less than their own, the label has it all."""
+        label, scope = scaled_px(LABEL_WIDTH), scaled_px(SCOPE_WIDTH)
+        if self._chart is None:
+            return label, scope
+        left = int(self._chart.time_axis()[0])
+        return (label, scope) if left >= label + scope else (left, 0)
+
     def _track_span(self) -> tuple:
         """The track's left edge and its width. Apart from _track_rect, whose
-        height adds the rows up: every bar is placed by this at each paint."""
+        height adds the rows up: every bar is placed by this at each paint.
+        With a chart's axis it is the fight's part of the plot."""
+        if self._chart is not None:
+            left, width, seconds = self._chart.time_axis()
+            part = min(1.0, self._duration / (seconds * 1000)) if seconds > 0 else 1.0
+            return left, max(1, width * part)
         left = scaled_px(LABEL_WIDTH) + scaled_px(SCOPE_WIDTH)
         return left, max(1, self.width() - left - MARGIN)
 
@@ -622,6 +686,13 @@ class TimelineStrip(QWidget):
         missing_color = self.missing_color()
 
         duration = self._duration
+        label_width, scope_width = self._columns()
+        # The time in what is to be painted, two pixels to spare on a side
+        left, width = self._track_span()
+        self._exposed = tuple((x - left) * duration / width
+                              for x in (event.rect().left() - 2, event.rect().right() + 2))
+        if self._chart is not None:
+            self._paint_chart_ticks(painter, text_color)
 
         for row, effect in enumerate(self._rows):
             rect = self._row_rect(row)
@@ -637,15 +708,16 @@ class TimelineStrip(QWidget):
                 painter.setPen(text_color if self._is_sum_row(effect) else dim)
                 painter.setFont(label_font)
             painter.drawText(QRectF(MARGIN, rect.top() - 1,
-                                    scaled_px(LABEL_WIDTH) - 2 * MARGIN, rect.height() + 2),
+                                    label_width - 2 * MARGIN, rect.height() + 2),
                              Qt.AlignRight | Qt.AlignVCenter,
                              self._painted_label(effect, info, painter.fontMetrics()))
             painter.setPen(dim)
             painter.setFont(label_font)
             # Whose effect this row is
-            painter.drawText(QRectF(scaled_px(LABEL_WIDTH) + 2, rect.top() - 1,
-                                    scaled_px(SCOPE_WIDTH) - 4, rect.height() + 2),
-                             Qt.AlignLeft | Qt.AlignVCenter, info.get("scope", ""))
+            if scope_width:
+                painter.drawText(QRectF(label_width + 2, rect.top() - 1,
+                                        scope_width - 4, rect.height() + 2),
+                                 Qt.AlignLeft | Qt.AlignVCenter, info.get("scope", ""))
             # The time that does not count for a boss row is drawn faded
             if "fight_pct" in info:
                 counted = self._counted_region()
@@ -674,7 +746,16 @@ class TimelineStrip(QWidget):
             painter.drawLine(int(MARGIN), int(divider_y),
                              int(self._track_rect().right()), int(divider_y))
 
-        # Axis with tick marks
+        self._exposed = EVERYWHERE
+        if self._chart is not None:
+            self._paint_chart_lines(painter, dim)
+        else:
+            self._paint_axis(painter, dim)
+        painter.end()
+
+    def _paint_axis(self, painter, dim: QColor) -> None:
+        """The strip's own time axis, with tick marks."""
+        duration = self._duration
         track = self._track_rect()
         axis_y = track.bottom() + 2
         painter.setPen(dim)
@@ -690,7 +771,67 @@ class TimelineStrip(QWidget):
                              Qt.AlignHCenter | Qt.AlignTop, _fmt_tick(ms))
             ms += step
 
-        painter.end()
+    # ---- a chart's time axis (share_axis) ----
+
+    def _chart_x(self, second: float) -> float:
+        """Where the chart has *second*; what is off it, at that edge."""
+        left, width, seconds = self._chart.time_axis()
+        return left + (width * min(max(second, 0.0), seconds) / seconds if seconds > 0 else 0.0)
+
+    def _paint_chart_ticks(self, painter, text_color: QColor) -> None:
+        """The chart's time ticks, hairlines behind the rows as they are
+        behind its lines."""
+        seconds = self._chart.time_axis()[2]
+        step = self._chart.tick_step_ms()
+        grid = QColor(text_color)
+        grid.setAlphaF(CHART_GRID_ALPHA)
+        painter.setPen(QPen(grid, 1))
+        ms = 0
+        while ms <= seconds * 1000:
+            x = self._chart_x(ms / 1000)
+            painter.drawLine(QPointF(x, 0), QPointF(x, self.height()))
+            ms += step
+
+    def _paint_chart_lines(self, painter, dim: QColor) -> None:
+        """The moment marked on the chart and its crosshair, as it draws
+        them, over the rows."""
+        self._lines_drawn = []
+        for second, color, wide in self._chart_lines(dim):
+            x = self._chart_x(second)
+            painter.setPen(QPen(color, wide))
+            painter.drawLine(QPointF(x, 0), QPointF(x, self.height()))
+            self._lines_drawn.append(x)
+
+    def _chart_lines(self, dim: QColor) -> list:
+        """(second, colour, width) of the lines the chart has now."""
+        lines = []
+        if self._chart.cursor is not None:
+            lines.append((self._chart.cursor[0], self.palette().color(QPalette.Highlight), 2))
+        if self._chart.hover_second is not None:
+            lines.append((float(self._chart.hover_second), dim, 1))
+        return lines
+
+    def _on_lines_moved(self) -> None:
+        """The chart's crosshair or marked moment moved: the columns the
+        lines were in and those they are in now are painted again."""
+        if not self._rows:
+            return
+        now = [self._chart_x(second) for second, _color, _wide in self._chart_lines(QColor())]
+        for x in self._lines_drawn + now:
+            self.update(int(x) - 2, 0, 5, self.height())
+
+    def mouseMoveEvent(self, ev):
+        """The chart's crosshair goes where the pointer is over the rows."""
+        if self._chart is not None:
+            self._chart.set_hover(self._chart.second_at(ev.position().x()))
+        super().mouseMoveEvent(ev)
+
+    def leaveEvent(self, ev):
+        if self._chart is not None:
+            self._chart.set_hover(None)
+        super().leaveEvent(ev)
+
+    # ---- the rows' bars ----
 
     def _counted_region(self) -> QRegion:
         """The part of the strip in the time the group was hitting a boss."""
@@ -710,6 +851,8 @@ class TimelineStrip(QWidget):
         if info.get("sparse"):
             track_left = self._track_rect().left()
             for start_ms, end_ms in merged_spans(self._intervals(effect)):
+                if end_ms < self._exposed[0] or start_ms > self._exposed[1]:
+                    continue
                 x0, x1 = self._x_for_ms(start_ms), self._x_for_ms(end_ms)
                 paint_sparse_span(painter,
                                   QRectF(x0, rect.top(), max(1.0, x1 - x0), rect.height()),
@@ -758,9 +901,14 @@ class TimelineStrip(QWidget):
     def _bars(self, rect: QRectF, effect: str, info: dict):
         """Each interval of a row as (its bar in *rect*, whether it is the
         Armour row's pack reading); a stacking rule's bar is as high as its
-        count over the peak."""
+        count over the peak. While painting, those in what is painted: the
+        chart's crosshair has a few pixels of the rows painted at each move,
+        and a boss fight's rows have thousands of intervals."""
         stacks_max = info.get("stacks_max", 0)
+        first, last = self._exposed
         for interval in self._intervals(effect):
+            if interval["end_ms"] < first or interval["start_ms"] > last:
+                continue
             x0 = self._x_for_ms(interval["start_ms"])
             x1 = self._x_for_ms(interval["end_ms"])
             height = rect.height()
@@ -833,15 +981,14 @@ class TimelineStrip(QWidget):
         label = self._full_label(effect, info)
         if effect in EFFECT_SHORT:
             label = EFFECT_SHORT[effect] + label.removeprefix(effect)
-        return metrics.elidedText(label, Qt.ElideRight, int(scaled_px(LABEL_WIDTH) - 2 * MARGIN))
+        return metrics.elidedText(label, Qt.ElideRight, int(self._columns()[0] - 2 * MARGIN))
 
     def _label_at(self, pos):
         """(whole label, scope word) of the row whose label or scope word
         is under *pos*, or None."""
         for row, effect in enumerate(self._rows):
             rect = self._row_rect(row)
-            band = QRectF(0, rect.top() - 1, scaled_px(LABEL_WIDTH) + scaled_px(SCOPE_WIDTH),
-                          rect.height() + 2)
+            band = QRectF(0, rect.top() - 1, sum(self._columns()), rect.height() + 2)
             if band.contains(pos):
                 info = self._row_info.get(effect, {})
                 return self._full_label(effect, info), info.get("scope", "")

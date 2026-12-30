@@ -281,6 +281,8 @@ POSITIONS_ICON_SIZE_KEY = "positions.icon_size"
 POSITIONS_ISOMETRIC_KEY = "positions.isometric"
 # And its Markers, by the addon (issue #532): gui.positions_markers.CONFIG_KEY
 POSITIONS_MARKERS_KEY = "positions.markers"
+# The buff timeline beside the DPS graph, its place and its rows (issue #599)
+GRAPH_KEY = "graph"
 
 
 def _decode_state(text) -> "QByteArray | None":
@@ -795,6 +797,10 @@ class MainWindow(QMainWindow):
         # A double-click on the chart: the events around that moment
         self.dps_panel.moment_requested.connect(self._show_graph_moment)
         self.dps_panel.set_colorblind(bool(self.config.get("display.colorblind_graph", False)))
+        # The buff timeline over or under the chart (issue #599)
+        self.dps_panel.set_timeline_settings(self.config.get(GRAPH_KEY))
+        self.dps_panel.timeline_changed.connect(self._save_graph_timeline)
+        self.dps_panel.strip.moment_requested.connect(self._show_events_around)
         self.fight_views.add_tab(self.dps_panel, "DPS &graph")
         # The group's healing and shields by who gave them
         # (gui.group_healing_render): a name opens that player's Healing
@@ -2118,23 +2124,13 @@ class MainWindow(QMainWindow):
         self._follow_live = (self._review_fights is None
                              and bool(fights) and entry is fights[-1])
         # The Settings' assumed Champion Point rows and cap, read at render
-        # time (pen_crit): the row tokens, their hover text and the strip's
-        # Armour row follow them, and the share of the damage at the cap in
-        # its Crit damage row's summary
+        # time (pen_crit): the row tokens and their hover text follow them
         pen_crit_options = self.config.get("pen_crit") or {}
         # The Hide names mask for this fight: the identity unless the
         # switch is on (gui.name_mask)
         names = self._names_for(entry)
         self.timeline_strip.set_moment_links(events_known(entry))
-        self.timeline_strip.set_timeline(
-            fight_ms(entry), getattr(entry, 'tracked', None),
-            armour_row(getattr(entry, 'pen_crit', None), pen_crit_options), names=names,
-            # The sets' own buff ids each player had up (set_text, issue #79)
-            given=given_by_caster(entry.players),
-            window=getattr(entry, 'boss_hit_window', None),
-            # Whom a group buff is measured against before it is hatched
-            players=players_in_fight(getattr(entry, 'player_names', None)),
-            crit=crit_row(getattr(entry, 'pen_crit', None), entry.players, pen_crit_options))
+        self.timeline_strip.set_timeline(**self._buff_timeline(entry, names))
         self._close_fight_popups(entry)
         # Ability icons replace names in the detail view; the hover text, the
         # ESO-Hub link and the searchable name of each icon come from the
@@ -2245,6 +2241,23 @@ class MainWindow(QMainWindow):
         if others:
             self._mark_pages()
         self._apply_search(search_from=search_from)
+
+    def _buff_timeline(self, entry, names) -> dict:
+        """What the buff timeline of *entry* takes (TimelineStrip.set_timeline),
+        on the Fight tab and beside the DPS graph (issue #599). The Settings'
+        assumed Champion Point rows and cap are read here: the Armour row
+        follows them, and the share of the damage at the cap in the Crit
+        damage row's summary."""
+        pen_crit, options = getattr(entry, 'pen_crit', None), self.config.get("pen_crit") or {}
+        return {
+            "duration_ms": fight_ms(entry), "tracked": getattr(entry, 'tracked', None),
+            "armour": armour_row(pen_crit, options), "names": names,
+            # The sets' own buff ids each player had up (set_text, issue #79)
+            "given": given_by_caster(entry.players),
+            "window": getattr(entry, 'boss_hit_window', None),
+            # Whom a group buff is measured against before it is hatched
+            "players": players_in_fight(getattr(entry, 'player_names', None)),
+            "crit": crit_row(pen_crit, entry.players, options)}
 
     def _draw_fight_page(self, entry, page, names, text_color):
         """Put the Fight page on its pane and, in Detail view, under it the
@@ -3131,8 +3144,16 @@ class MainWindow(QMainWindow):
     def _draw_graph(self, entry):
         """The DPS graph tab on *entry*: in place, the legend keeping its
         place, when it shows that fight already (gui.dps_graph)."""
-        self.dps_panel.draw(entry, self._dark, names=self._names_for(entry))
+        names = self._names_for(entry)
+        self.dps_panel.draw(entry, self._dark, names=names)
+        self.dps_panel.show_buffs(self._buff_timeline(entry, names), events_known(entry))
         self._graph_dirty = False
+
+    def _save_graph_timeline(self, chosen: dict) -> None:
+        """The buff timeline's place or rows beside the DPS graph, saved at
+        the click (issue #599)."""
+        self.config.set(GRAPH_KEY, chosen)
+        self.config.save()
 
     def _show_fight_deaths(self):
         """The fight header's Deaths N: the Deaths tab."""
