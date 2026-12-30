@@ -7732,6 +7732,8 @@ class LogFileMonitor:
             status = derive_log_freshness(self.log_file)
         except Exception:
             return
+        # The next batch may hold blank lines only, which say nothing of it
+        self.log_ended = status.ended
         # Seed the session epoch when attaching mid-file (tail-only mode) so
         # per-batch freshness stays exact without re-scanning the file.
         if self.analyzer.log_start_unix_timestamp is None and status.source == 'exact':

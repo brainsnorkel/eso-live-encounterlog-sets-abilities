@@ -21,10 +21,13 @@ not logging. Whether an addon turns logging off and on at a loading screen is
 not known: these logs show none that took longer than those 4.
 
 The other way round nothing is certain: a game that crashed wrote no
-END_LOG, and a player who stands in a house for half an hour with logging on
-may leave the log as still as one that is off. So a log that just stopped is
-told as what is seen, "Nothing new for 34m", and the page before the first
-fight asks whether logging is on.
+END_LOG, and a player who stands about with logging on leaves the log as
+still as one that is off. In 245 of those sessions a log fell silent for
+more than 5 minutes 7 times and for 15.1 at the longest. So after
+QUIET_SECONDS, twice that, a log that just stopped is told as what is seen,
+"Nothing new for 34m", and the page before the first fight asks whether
+logging is on. It does not say to type /encounterlog there without a word
+of warning: the same command turns logging off when it is on.
 
 The bar and the page before the first fight are all that say it. An addon
 that logs only chosen content (Easy Stalking) turns logging off many times
@@ -44,13 +47,13 @@ QUIET_SECONDS = 30 * 60
 # How long END_LOG has been the newest line before the bar says so (see the module)
 OFF_SECONDS = 10
 
-LIVE, IDLE, QUIET, OFF = "live", "idle", "quiet", "off"
+LIVE, IDLE, QUIET, OFF, EMPTY = "live", "idle", "quiet", "off", "empty"
 
 
 @dataclass(frozen=True)
 class LogState:
-    """What is known of the log now: *kind* (LIVE, IDLE, QUIET or OFF), the
-    time of its newest entry, whether that is the file's time and not the
+    """What is known of the log now: *kind* (LIVE, IDLE, QUIET, OFF or, for a
+    log without a line in it, EMPTY), the time of its newest entry, whether that is the file's time and not the
     entry's own, and its age in seconds."""
     kind: str
     latest: datetime
@@ -58,13 +61,26 @@ class LogState:
     age: float
 
 
+def _seconds_between(earlier: datetime, now: datetime) -> float:
+    """Counted in UTC: by the clock on the wall, an hour is gone or there
+    twice when summer time begins or ends, and the bar would call a log live
+    that stopped 45 minutes ago. By the wall for a date the system cannot
+    count, such as 1 January 1970 on Windows, which a damaged line can give."""
+    try:
+        return now.timestamp() - earlier.timestamp()
+    except (OSError, OverflowError, ValueError):
+        return (now - earlier).total_seconds()
+
+
 def log_state(status, now: datetime) -> LogState | None:
     """The state of the log behind *status* (engine_events.LogStatus), None
     with no log or nothing known of it."""
     if status is None or status.latest_entry_time is None:
         return None
-    age = (now - status.latest_entry_time).total_seconds()
-    if status.ended and age >= OFF_SECONDS:
+    age = _seconds_between(status.latest_entry_time, now)
+    if status.source == "approximate" and status.size_bytes == 0:
+        kind = EMPTY
+    elif status.ended and age >= OFF_SECONDS:
         kind = OFF
     elif age < LIVE_SECONDS:
         # An END_LOG this young is not called live: it may be the end
@@ -90,6 +106,8 @@ def bar_text(state: LogState, now: datetime) -> str:
     for the two common kinds of colour blindness."""
     if state.kind == OFF:
         return f"Logging is off in the game since {_moment(state, now, seconds=False)}"
+    if state.kind == EMPTY:
+        return "Encounter.log is empty"
     last = f"last entry {_moment(state, now, seconds=True)}"
     if state.kind == QUIET:
         return f"Nothing new for {age_text(state.age)} · {last}"
@@ -106,6 +124,8 @@ def page_line(state: LogState | None) -> str:
     if state.kind == OFF:
         return (f"Encounter logging is off in the game: the log ends at "
                 f"{'~' if state.approximate else ''}{format_when(state.latest)}.")
+    if state.kind == EMPTY and state.age >= QUIET_SECONDS:
+        return "Encounter.log is empty. Is logging on in the game?"
     if state.kind == QUIET:
         # Since when, and not for how long: the page stays as it is while
         # it is read

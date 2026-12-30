@@ -106,14 +106,19 @@ _STOPPED_ADVICE = (
 _TOOLBAR_NOTE = "Older files: Open log for review… on the toolbar."
 
 
-def _logging_advice(reason: str, dark: bool) -> str:
+def _logging_advice(reason: str, dark: bool, may_be_on: bool = False) -> str:
     """How to turn logging on, as HTML: for a log that is not there
-    ('waiting') and for one the game is not writing."""
+    ('waiting') and for one the game is not writing. *may_be_on*: the log
+    just stopped, so logging can be on, and the game's command turns it off
+    then."""
     def link(href, words):
         return f"<a href='{href}' style='color:{link_color(dark)}'>{words}</a>"
     then = ("Monitoring starts automatically when the file appears." if reason == "waiting" else
             "This page changes as soon as the game writes to the log again.")
-    return (f"Enable encounter logging in ESO (/encounterlog), or install an "
+    how = ("If it is off, type /encounterlog in the game's chat; if it is on, do not: the same "
+           "command turns it off. Or install" if may_be_on else
+           "Enable encounter logging in ESO (/encounterlog), or install")
+    return (f"{how} an "
             f"addon that turns it on for you, one or the other but not both: "
             f"{link(ALWAYS_LOGGING_URL, 'Always Logging')} (from GitHub) "
             f"or {link(EASY_STALKING_URL, 'Easy Stalking')} (ESOUI or Minion). {then}</p>"
@@ -281,7 +286,7 @@ def empty_state_html(reason: str, activity: RecentActivity | None, *, dark: bool
                      text_color: str = "", deleted_archive=None,
                      expected: str = "", show_activity: bool = OPEN_AT_FIRST,
                      hide_paths: bool = False, settings_folder: str = "",
-                     not_written: str = "", places=()) -> str:
+                     not_written: str = "", may_be_on: bool = False, places=()) -> str:
     """The pane's page while the fight list is empty (see the module). The
     page goes inside the pane's muted placeholder, so the first line takes
     the pane's own *text_color* when given. *deleted_archive* is the
@@ -289,8 +294,9 @@ def empty_state_html(reason: str, activity: RecentActivity | None, *, dark: bool
     *expected* is where the log is looked for, shown with the logging
     advice while there is none; *hide_paths*: Hide names is on (see the
     module); *settings_folder* has config.json and crash.log, for
-    'stopped'; *not_written* is first_line's; *places*: the folders the log
-    was looked for in, named when none of them is there (*expected* is '')."""
+    'stopped'; *not_written* is first_line's, and *may_be_on* that logging
+    can be on all the same (_logging_advice); *places*: where the log
+    was looked for, named when none of them is there (*expected* is '')."""
     link = link_color(dark)
     opening = html.escape(first_line(reason, activity, deleted_archive, not_written))
     parts = [f"<p style='color:{text_color}'>{opening}</p>" if text_color else f"<p>{opening}</p>"]
@@ -310,7 +316,7 @@ def empty_state_html(reason: str, activity: RecentActivity | None, *, dark: bool
         advice = [f"<p>{words}:<br><code>{where}</code></p>",
                   f"<p>{_logging_advice(reason, dark)}</p>"]
     elif not_written and reason in ("monitoring", "back"):
-        advice = [f"<p>{_logging_advice(reason, dark)}</p>"]
+        advice = [f"<p>{_logging_advice(reason, dark, may_be_on)}</p>"]
     elif reason == "stopped":
         advice = [f"<p>{_STOPPED_ADVICE}</p>"]
         if settings_folder and not hide_paths:

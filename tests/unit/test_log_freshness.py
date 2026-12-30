@@ -187,8 +187,24 @@ class TestTheGameStoppedLogging(unittest.TestCase):
             analyzer = ESOLogAnalyzer()
             recorder = RecordingListener()
             analyzer.add_listener(recorder)
-            LogFileMonitor(analyzer, log, read_all_then_tail=False)
+            monitor = LogFileMonitor(analyzer, log, read_all_then_tail=False)
             self.assertTrue(recorder.of_kind('log_status')[-1][1].ended)
+            # A batch of blank lines alone says nothing of it
+            with open(log, 'a', encoding='utf-8') as f:
+                f.write('\n')
+            said = len(recorder.of_kind('log_status'))
+            monitor._process_new_lines()
+            self.assertGreater(len(recorder.of_kind('log_status')), said)
+            self.assertTrue(recorder.of_kind('log_status')[-1][1].ended)
+
+    def test_an_impossible_time_does_not_take_it_away(self):
+        with tempfile.TemporaryDirectory() as td:
+            log = Path(td) / 'Encounter.log'
+            log.write_text('x\n', encoding='utf-8')
+            for offset in (10 ** 400, 10 ** 20):  # no number of seconds, no date
+                with self.subTest(offset=len(str(offset))):
+                    status = status_from_tracking(log, 2, EPOCH_MS // 1000, offset, True)
+                    self.assertEqual((status.source, status.ended), ('approximate', True))
 
 
 class TestMonitorEmitsStatus(unittest.TestCase):

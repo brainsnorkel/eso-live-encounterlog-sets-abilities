@@ -2,10 +2,13 @@
 game is not writing (gui.log_state, issue #635)."""
 
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -21,8 +24,11 @@ from engine_events import LogStatus
 NOW = datetime(2026, 12, 31, 21, 30, 0)
 
 
-def _status(ago, ended=False, source="exact", now=NOW):
-    return LogStatus(log_path=Path("x.log"), size_bytes=1, latest_entry_time=now - ago,
+SRC = Path(__file__).resolve().parents[2] / "src"
+
+
+def _status(ago, ended=False, source="exact", now=NOW, size=1):
+    return LogStatus(log_path=Path("x.log"), size_bytes=size, latest_entry_time=now - ago,
                      source=source, ended=ended)
 
 
@@ -71,6 +77,37 @@ class TestTheWords(unittest.TestCase):
         self.assertEqual(self._page(timedelta(days=13)),
                          "Nothing new in Encounter.log since 18 Dec 2026, 21:30. "
                          "Is logging on in the game?")
+
+    def test_a_time_of_the_file_is_marked_on_the_page_too(self):
+        self.assertIn("ends at ~31 Dec 2026, 21:14",
+                      self._page(timedelta(minutes=16), ended=True, source="approximate"))
+        self.assertIn("since ~31 Dec 2026, 20:30", self._page(timedelta(hours=1), source="approximate"))
+
+    def test_an_empty_log_is_not_called_live(self):
+        empty = {"source": "approximate", "size": 0}
+        self.assertEqual(self._bar(timedelta(seconds=2), **empty), "Encounter.log is empty")
+        self.assertEqual(self._page(timedelta(seconds=2), **empty), "")
+        self.assertEqual(self._page(timedelta(hours=1), **empty),
+                         "Encounter.log is empty. Is logging on in the game?")
+
+    def test_the_hour_that_the_clocks_change_counts_as_it_passed(self):
+        # In a process of its own: a zone is read as Python starts. 1 November
+        # 2026, 06:00 UTC: from 02:00 back to 01:00; 8 March, 07:00: on to 03:00
+        code = """if True:
+            import sys
+            from datetime import datetime
+            from engine_events import LogStatus
+            from gui.log_state import log_state
+            for ends, minutes, ended in ((1793512800, 20, True), (1793512800, 45, False),
+                                         (1772953200, 0.1, False)):
+                said = datetime.fromtimestamp(ends - 4)
+                now = datetime.fromtimestamp(ends - 4 + minutes * 60)
+                state = log_state(LogStatus(None, 1, said, "exact", ended), now)
+                print(state.kind, round(state.age))
+            """
+        done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60,
+                              env={**os.environ, "TZ": "EST5EDT", "PYTHONPATH": str(SRC)})
+        self.assertEqual(done.stdout.split("\n")[:3], ["off 1200", "quiet 2700", "live 6"], done.stderr)
 
     def test_no_log_has_no_state(self):
         from gui.log_state import log_state, page_line
@@ -149,6 +186,30 @@ class TestTheWindow(unittest.TestCase):
         self.assertIn("Encounter logging is off in the game: the log ends at ", page)
         self.assertNotIn("Back to live monitoring", page)
         self.assertIn("/encounterlog", page)
+        # And takes it back, as the first page does
+        self._say(timedelta(seconds=0))
+        self.assertIn("Back to live monitoring", self.win._last_placeholder)
+
+    def test_a_log_that_just_stopped_is_not_told_to_switch(self):
+        # /encounterlog turns logging off when it is on
+        self._say(timedelta(hours=2))
+        self.win._on_monitoring_started(str(self.log))
+        self.assertIn("if it is on, do not: the same command turns it off", self.win._last_placeholder)
+        self._say(timedelta(hours=2), ended=True)
+        self.assertNotIn("if it is on", self.win._last_placeholder)
+        self.assertIn("Enable encounter logging in ESO (/encounterlog)", self.win._last_placeholder)
+
+    def test_following_the_log_lists_no_folder_and_keeps_the_place(self):
+        # A listing takes seconds on a disk that is asleep
+        self._say(timedelta(seconds=1))
+        self.win._on_monitoring_started(str(self.log))
+        with mock.patch.object(self.win, "_scan_activity") as listed, \
+                mock.patch.object(self.win.fight_view, "keeping_place",
+                                  wraps=self.win.fight_view.keeping_place) as kept:
+            self._say(timedelta(hours=2), ended=True)
+        self.assertIn("Encounter logging is off", self.win._last_placeholder)
+        listed.assert_not_called()
+        kept.assert_called_once_with()
 
     def test_a_fight_on_the_pane_stays(self):
         self.win._show_placeholder("a fight")
@@ -181,6 +242,15 @@ class TestTheWindow(unittest.TestCase):
         self.assertIn("Looked for in:", page)
         self.assertIn(str(Path("Documents", "Elder Scrolls Online", "live", "Logs")), page)
         self.assertNotIn(str(Path.home()), page)
+
+    def test_two_places_that_read_the_same_are_named_once_under_hide_names(self):
+        from gui.activity_render import empty_state_html
+        game = Path("Documents", "Elder Scrolls Online", "live", "Logs", "Encounter.log")
+        places = [Path("/home/somebody/.wine") / game, Path("/home/somebody/steam") / game,
+                  Path("/home/somebody/.wine/client/Logs/Encounter.log")]
+        page = empty_state_html("waiting", None, dark=False, hide_paths=True, places=places)
+        self.assertIn(f"<code>{game}</code>", page)
+        self.assertNotIn("somebody", page)
 
 
 if __name__ == "__main__":

@@ -80,7 +80,7 @@ from gui.fight_view import FightView, set_reduce_motion
 from gui.group_healing_render import group_healing_tooltips, render_group_healing_html
 from gui.instance_render import instance_tooltips, render_instance_html, run_anchor
 from gui.keys import key_text, sequence
-from gui.log_state import IDLE, LIVE, OFF, QUIET, bar_text, log_state, page_line
+from gui.log_state import EMPTY, IDLE, LIVE, OFF, QUIET, bar_text, log_state, page_line
 from gui.name_mask import DiscordMask, NameMask, file_names_only
 from gui.plain_text import plain_tip
 from gui.player_window import (
@@ -122,7 +122,7 @@ _STATE_COLORS = {
     False: {"live": "#2e7d32", "idle": None, "stale": "#aa5600", "none": "#c62828"},
 }
 # The colour of each state of the log (gui.log_state)
-_LOG_COLORS = {LIVE: "live", IDLE: "idle", QUIET: "stale", OFF: "stale"}
+_LOG_COLORS = {LIVE: "live", IDLE: "idle", EMPTY: "idle", QUIET: "stale", OFF: "stale"}
 
 
 # Windows updates through its installer; other platforms have none, so an
@@ -2635,7 +2635,8 @@ class MainWindow(QMainWindow):
         with *scan* off, for a path to be hidden: on a disk that is asleep
         a listing takes seconds, with the path in view until it is done."""
         self._empty_reason = reason
-        self._not_written = page_line(log_state(self._last_status, datetime.now()))
+        state = log_state(self._last_status, datetime.now())
+        self._not_written = page_line(state)
         if scan:
             self._scan_activity()
         self.fight_view.set_anchor_names({})
@@ -2648,7 +2649,8 @@ class MainWindow(QMainWindow):
             expected=self._empty_expected, show_activity=self._activity_open,
             hide_paths=self._hide_names,
             settings_folder=str(self.config.path.parent),
-            not_written=self._not_written, places=log_places()))
+            not_written=self._not_written,
+            may_be_on=state is not None and state.kind != OFF, places=log_places()))
         self._refresh_freshness_label()  # the bar's text follows the page
 
     @Slot(str)
