@@ -88,6 +88,8 @@ _OPULENT = ("Opulent Arid Varlet", "Opulent Knightshade", "Opulent Web Eater")
 # The middle of what the squares of Xoryn's path have by themselves (medians of
 # the floor and of all else): their floors are 35 to 44, a step at each seam
 _XORYN = ((37, 39), (38, 24))
+# ... and of Opulent Ordeal's: 63 to 69, and 37 in the south-east
+_ARENA = ((57, 49), (59, 27))
 _DISCS = ((40308, 36277, 38079), (42908, 35117, 40459), (46190, 34678, 42819), (46742, 35117, 41374),
           (46903, 35453, 36242), (48241, 35929, 38509), (49941, 36510, 34598), (49959, 36415, 35751),
           (50070, 34700, 41038), (51097, 34986, 35984), (51205, 34827, 37161), (52107, 34781, 37052),
@@ -157,12 +159,12 @@ ROOMS = (
     Room("maw-of-lorkhaj-vashai-skinrai", 725, 616, ("Vashai", "S'kinrai"), (79300, 45761, 146900), 3600),
     Room("maw-of-lorkhaj-zhajhassa", 725, 616, ("Zhaj'hassa the Forgotten",), (102500, 45942, 128200), 3200),
     # Opulent Ordeal
-    Room("opulent-ordeal-north-east", 1565, 1454, _OPULENT, (55900, 35000, 40300), 7200, path="opulent",
+    Room("opulent-ordeal-north-east", 1565, 1454, _OPULENT, (55900, 35000, 40300), 7200, path="opulent", tone=_ARENA,
          also=_DISCS),
-    Room("opulent-ordeal-north-west", 1565, 1454, _OPULENT, (43500, 35000, 40300), 7200, path="opulent",
+    Room("opulent-ordeal-north-west", 1565, 1454, _OPULENT, (43500, 35000, 40300), 7200, path="opulent", tone=_ARENA,
          also=_DISCS),
-    Room("opulent-ordeal-south-east", 1565, 1454, _OPULENT, (55900, 34950, 53400), 7200, path="opulent"),
-    Room("opulent-ordeal-south-west", 1565, 1454, _OPULENT, (43500, 34950, 53400), 7200, path="opulent"),
+    Room("opulent-ordeal-south-east", 1565, 1454, _OPULENT, (55900, 34950, 53400), 7200, path="opulent", tone=_ARENA),
+    Room("opulent-ordeal-south-west", 1565, 1454, _OPULENT, (43500, 34950, 53400), 7200, path="opulent", tone=_ARENA),
     # Ossein Cage
     Room("ossein-cage-jynorah-skorkhif", 1548, 1437, ("Jynorah", "Skorkhif"), (105700, 26153, 129800), 5500),
     Room("ossein-cage-kazpian", 1548, 1437, ("Overfiend Kazpian",), (53700, 35550, 199500), 11500),
