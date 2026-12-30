@@ -453,6 +453,9 @@ class TestCredits(unittest.TestCase):
         from gui.about import credits_html
         home = HOME_PAGE.read_text(encoding='utf-8')
         for page in (credits_html(), self._readme_credits(), home[home.index('<footer>'):]):
+            # The whole address, up to what ends a link in HTML or Markdown
+            self.assertEqual(re.findall(r'''[^'"(]*flatmapit[^'")]*''', page),
+                             ['https://flatmapit.com'])
             sponsor = page.index('https://flatmapit.com')
             self.assertLess(sponsor, page.index('ZeniMax'))
             self.assertLess(sponsor, page.index('https://eso-hub.com'))
