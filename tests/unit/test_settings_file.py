@@ -818,6 +818,9 @@ class TestTheWindow(_Folder):
         log.write_bytes(FIXTURE.read_bytes())
         config.data["log_path"] = str(log)
         config.data["update"]["check_enabled"] = False
+        if config.data["split"]["dir"]:
+            # The engine writes this log's split there: not into a real D:/splits
+            config.data["split"]["dir"] = str(self.folder / "splits")
         window = MainWindow(config)
         self.addCleanup(window.close)
         return window

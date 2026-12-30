@@ -215,19 +215,20 @@ class TestTheSearch(FightTabsTestCase):
 
     def test_the_search_goes_on_where_it_was_on_a_page_drawn_while_hidden(self):
         """Review of #205. On Deaths at the third match, the Fight tab
-        shown and Hide names flipped, which draws the fight again: back on
-        Deaths, the cursor is at the third match. On Fight at a later
-        match, Deaths shown and a pen/crit Save made: back on Fight, still
-        that match. With Deaths on screen a new fight comes: back on Fight,
-        its first match."""
+        shown and Hide names turned off, which draws the fight again (turned
+        on, it empties the search): back on Deaths, the cursor is at the
+        third match. On Fight at a later match, Deaths shown and a pen/crit
+        Save made: back on Fight, still that match. With Deaths on screen a
+        new fight comes: back on Fight, its first match."""
         win = self._window(_entry_with_deaths())
+        win.hide_names_action.setChecked(True)
         win.fight_tabs.setCurrentWidget(win.deaths_view)
         at = self._search(win, "Sharpfang", steps=2)
         starts = [match.selectionStart() for match in win._search_matches()]
         self.assertGreaterEqual(len(starts), 3)
         self.assertEqual(at, starts[2])
         win.fight_tabs.setCurrentIndex(0)
-        win.hide_names_action.setChecked(True)
+        win.hide_names_action.setChecked(False)
         win.fight_tabs.setCurrentWidget(win.deaths_view)
         self.assertEqual(win.deaths_view.textCursor().position(),
                          [match.selectionStart() for match in win._search_matches()][2])
@@ -245,6 +246,75 @@ class TestTheSearch(FightTabsTestCase):
         win.fight_tabs.setCurrentIndex(0)
         self.assertEqual(win.fight_view.textCursor().position(),
                          win._search_matches()[0].selectionStart())
+
+    def _is_forgotten(self, win):
+        """The search is empty, uncounted, and stays empty at Ctrl+Z."""
+        field = win.search_field
+        self.assertEqual((field.text(), win.search_count.text(), field.isUndoAvailable()),
+                         ("", "", False))
+        field.undo()
+        self.assertEqual(field.text(), "")
+
+    def test_hide_names_empties_the_search(self):
+        """A name typed into the field stood in plain letters above a page
+        of blocks (issue #636). By the key and by the box in Settings, on
+        each tab, the graph's too, where the field is greyed out."""
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        win = self._window(_entry_with_deaths())
+        for index in range(win.fight_tabs.count()):
+            for way in ("the key", "Settings"):
+                with self.subTest(tab=win.fight_tabs.tabText(index), way=way):
+                    win.fight_tabs.setCurrentIndex(0)
+                    win.search_field.setFocus()
+                    QTest.keyClicks(win.search_field, "@brains")
+                    self.assertTrue(win.search_field.isUndoAvailable())
+                    self.assertTrue(win.search_count.text())
+                    win.fight_tabs.setCurrentIndex(index)
+                    if way == "the key":
+                        self._key(win, Qt.Key_H, Qt.ControlModifier)
+                    else:
+                        win.config.set("privacy.hide_names", True)
+                        win._apply_privacy_settings()
+                    self.assertTrue(win.hide_names_action.isChecked())
+                    self._is_forgotten(win)
+                    win.fight_tabs.setCurrentIndex(0)
+                    self._is_forgotten(win)
+                    win.hide_names_action.setChecked(False)
+                    self.assertEqual(win.search_field.text(), "")  # it is not brought back
+
+    def test_names_shown_again_leave_a_search_alone(self):
+        win = self._window(_entry_with_deaths())
+        win.hide_names_action.setChecked(True)
+        self._search(win, "Sharpfang")
+        count = win.search_count.text()
+        win.hide_names_action.setChecked(False)
+        self.assertEqual((win.search_field.text(), win.search_count.text()), ("Sharpfang", count))
+
+    def test_hide_names_empties_the_search_out_on_its_row(self):
+        """At a large text size the field has a row of its own while it is
+        in use: emptied with the focus elsewhere it goes, and the Find
+        button is back; emptied under the cursor it stays for the next
+        search."""
+        win = self._window(_entry_with_deaths())
+        win.set_text_size(200)
+        win.resize(win.minimumSizeHint().width(), 720)
+        self._settle()
+        views = win.fight_views
+        self.assertTrue(views.is_compact())
+        for cursor_in_it in (False, True):
+            with self.subTest(cursor_in_it=cursor_in_it):
+                win.hide_names_action.setChecked(False)
+                win._find()
+                win.search_field.setText("@brains")
+                if not cursor_in_it:
+                    win.fight_view.setFocus()
+                self.assertTrue(views.search_open())
+                win.hide_names_action.setChecked(True)
+                self._is_forgotten(win)
+                self.assertEqual(views.search_open(), cursor_in_it)
+                self.assertEqual(win.search_field.isVisible(), cursor_in_it)
+                self.assertEqual(views.find_button.isVisible(), not cursor_in_it)
 
     def test_a_pen_crit_save_keeps_the_search_on_deaths(self):
         """A pen/crit Save with Deaths on screen draws the fight again in

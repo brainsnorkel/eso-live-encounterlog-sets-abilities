@@ -370,6 +370,15 @@ class FightViews(QWidget):
         elif self.search_open():
             self._close_search(focus=True)
 
+    def forget_search(self) -> None:
+        """The search emptied for good, as names are hidden (issue #636):
+        setText, since after clear() Ctrl+Z in the field gives the text
+        back. Out on its row and not in use, the field goes too: it is
+        hidden as the focus leaves it empty, and here the focus had left."""
+        self.search_field.setText("")
+        if self.search_open() and self.search_field is not self.window().focusWidget():
+            self._close_search(focus=False)
+
     def _close_search(self, focus: bool) -> None:
         self._open = False
         if focus and self._shown:

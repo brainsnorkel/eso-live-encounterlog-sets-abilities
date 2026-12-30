@@ -3818,8 +3818,16 @@ class MainWindow(QMainWindow):
         again, it has the names as the switch now has them. Menus and
         dropped-down lists go with them, so that a pop-up added later is
         covered without a thought. Here and not in _refresh_names, which a
-        new text size runs too: the reader may want the pop-up bigger."""
+        new text size runs too: the reader may want the pop-up bigger.
+
+        The search is emptied as the names are hidden (issue #636): a player
+        looked up by name stood in plain letters above a page of blocks, in
+        the picture too. Whatever was typed, since a nickname or half a
+        handle cannot be told from a skill's name, and that is soon typed
+        again. Not with the switch going off, which gives nobody away."""
         self._hide_names = bool(checked)
+        if self._hide_names:
+            self.fight_views.forget_search()
         self.history_list.hide_names = self._hide_names
         self.config.set("privacy.hide_names", self._hide_names)
         self.config.save()
