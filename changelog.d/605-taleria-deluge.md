@@ -1,2 +1,0 @@
-### Added
-- **Who exploded with Taleria's Deluge** (#605): in a fight with Tideborn Taleria the `ⓘ` after a player's name now says when Deluge exploded on them near others, how many it hit and how many died of it. The log never says whose explosion a hit is from, so the app works it out from where everybody stood, and names nobody when it could be one of two. The fight replay shows each explosion as a blue circle on the ground, 19 m each way, with the player's name, for 10 seconds. It is in the app's own window only, not in what you copy for others
