@@ -343,6 +343,29 @@ class TestEngine(unittest.TestCase):
         self.assertEqual(len(crusher), 1)
         self.assertEqual(crusher[0]["who"], [["5", "Defending Dagger, front bar"]])
 
+    def test_crusher_under_oakensoul_ring_is_from_the_bar_in_use(self):
+        """Issue #585: a Defending dagger on the front bar and an Infused one
+        on the back. Without the ring the Infused one stands for the player,
+        and with it until a cast has told the bar."""
+        weapons = (_weapon('MAIN_HAND', '200834', 'WEAPON_DEFENDING', 'REDUCE_ARMOR'),
+                   _weapon('BACKUP_MAIN', '200834', 'WEAPON_INFUSED', 'REDUCE_ARMOR'))
+        ring = ['RING1', '187658', 'T', '16', 'JEWELRY_ARCANE', 'LEGENDARY', '658', 'INCREASE_HEALTH',
+                'T', '16', 'LEGENDARY']
+
+        def crusher(cast, *items):
+            lines = [line.replace('[12345],[12345]', '[777,12345],[888,12345]') if ',PLAYER_INFO,5,' in line else line
+                     for line in _session(courage=True, breach=True, crusher_gear=_gear(*items))]
+            at = lines.index(next(line for line in lines if ',BEGIN_CAST,' in line and ',12345,5,' in line))
+            lines[at] = lines[at].replace(',4021667,12345,', f',4021700,{cast},')
+            lines[2:2] = [f'1500,ABILITY_INFO,{n},"{name}","/esoui/art/icons/ability_mage_001.dds",F,F'
+                          for n, name in ((777, 'Front Skill'), (888, 'Back Skill'))]
+            entries = session_fights(lines)
+            return [f["who"] for f in entries[0].group_issues if f["rule"] == "group-crusher-not-infused"]
+        self.assertEqual(crusher(777, *weapons, ring), [[["5", "Defending Dagger, front bar"]]])
+        self.assertEqual(crusher(888, *weapons, ring), [])
+        self.assertEqual(crusher(12345, *weapons, ring), [])
+        self.assertEqual(crusher(777, *weapons), [])
+
     def test_torugs_pact_behind_a_defending_glyph_is_no_finding(self):
         _entry, found = self._found(courage=True, breach=True, crusher_gear=TORUGS_CRUSHER)
         self.assertEqual([f["rule"] for f in found], ["group-second-star"])

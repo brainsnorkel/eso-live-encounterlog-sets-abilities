@@ -162,6 +162,9 @@ class CapBar:
         self.cap = float(figures["cap"])
         self.effective = float(figures["effective"])
         self.average = float(figures["average"])
+        # The one whose build Own is: the front one, or under Oakensoul Ring
+        # the one in use (issue #585)
+        self.weapon_bar = str(figures.get("bar") or "front")
         self.dark = bool(dark)
         self.width = fitted(width)
         self.base_pt = float(base_pt)
@@ -208,9 +211,10 @@ class CapBar:
         if segment["group"] in ("base", "own"):
             parts = ", ".join(f"{name}{f' ({ASSUMED_MARK})' if assumed else ''} {self._number(part)}"
                               for name, part, assumed in segment.get("parts") or [])
-            kind = ("the front bar's build" if segment["group"] == "own" else
-                    "every character and the front bar's build" if parts else "every character")
-            # Own is the front bar's figure, counted for every second whichever bar was up
+            build = f"the {self.weapon_bar} bar's build"
+            kind = (build if segment["group"] == "own" else
+                    f"every character and {build}" if parts else "every character")
+            # Own is one bar's figure, counted for every second whichever bar was up
             held = "all fight" if segment["group"] == "base" and not parts else "counted all fight"
             return segment["name"], kind, [f"{value} {held}"] + ([parts] if parts else [])
         of_what = self._debuff_time if segment["group"] == "debuff" else "the fight"

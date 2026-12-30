@@ -30,16 +30,27 @@ Velothi's 1,650, Order's Wrath's 8%, Malacath's -50%), a Sharpened weapon,
 and the weapon kinds and armor weights from the bundled item tables. A
 value that depends on the bar (weapons, slotted abilities, set pieces with
 a two-handed weapon) is kept per bar, so a total reads "14,095 / 11,121"
-when the bars differ. A conditional bonus (Sul-Xan's 12% after a soul,
-Stuhn's 5,312 against Off Balance, Dismember's 3,271 while a Grave Lord
-ability is active) is listed with its condition and never added. A set
-that gives a buff at all times (Medusa's or Velothi's Minor Force) is
-credited with that buff for the whole fight: the game writes neither a
-GAINED line nor a PLAYER_INFO entry for a mythic's permanent buff (four
-trial logs: Velothi's aura 193447 on 917 PLAYER_INFO rows, Minor Force
-61746 on none), so measuring it would read the other Minor Force sources
-alone. A set that gives a buff under a condition (Tzogvin's at ten stacks)
-is named as a possible source, and the buff measured like any other.
+when the bars differ. Oakensoul Ring forbids swapping weapons, so its
+wearer has the values of the one bar they use, in both places of each pair
+(issue #585; build_issues has the bar, from the casts). In 444 split logs
+of 2026, 12 of the 278 players with the ring, each counted once for each
+log, played on the back bar; the front bar's values, which every reader
+took before, made their effective penetration 584 to 1,638 too high in 32
+fights and 335 to 3,720 too low in 17. The Crushing glyphs of ring wearers
+bear the bar out: one on the bar in use put Crusher on an enemy in all 43
+fights with such a glyph, one on the other bar in none of 23. So what a
+wearer puts on an enemy is read from the bar in use too (the engine's
+_gear_behind_effects), though none of them had a glyph on both. A
+conditional bonus (Sul-Xan's 12% after a soul, Stuhn's 5,312 against Off
+Balance, Dismember's 3,271 while a Grave Lord ability is active) is listed
+with its condition and never added. A set that gives a buff at all times
+(Medusa's or Velothi's Minor Force) is credited with that buff for the
+whole fight: the game writes neither a GAINED line nor a PLAYER_INFO entry
+for a mythic's permanent buff (four trial logs: Velothi's aura 193447 on
+917 PLAYER_INFO rows, Minor Force 61746 on none), so measuring it would
+read the other Minor Force sources alone. A set that gives a buff under a
+condition (Tzogvin's at ten stacks) is named as a possible source, and the
+buff measured like any other.
 
 The group's part is what was on the target and on the player during the
 fight, valued as Combat Metrics values the same debuffs (its StatDebuffs
@@ -302,7 +313,7 @@ those fights in game version 12.1 had a holder, and they dealt a median of
 """
 
 import math
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from functools import lru_cache
 
 from data_staleness import parse_game_version
@@ -370,6 +381,7 @@ TORUGS_FACTOR = 1.45
 FORCE_OF_NATURE_PER_EFFECT = 660  # Combat Metrics' value per unique status effect
 FRONT, BACK = 0, 1
 BAR_NAMES = ("front", "back")
+WEAPON_SLOT_BAR = {"MAIN_HAND": FRONT, "OFF_HAND": FRONT, "BACKUP_MAIN": BACK, "BACKUP_OFF": BACK}
 
 # Champion Point stars the log cannot show (see the module docstring): the
 # renderer adds them from the Settings. 'group_sizes' says in which group
@@ -658,7 +670,8 @@ def player_rows(gear: dict[str, list[str]], effect_ids: Iterable[str],
                 front_bar: Iterable[str], back_bar: Iterable[str],
                 set_table: dict[str, dict] | None = None,
                 weight_of: Callable[[str], str] | None = None,
-                kind_of: Callable[[str], str] | None = None) -> dict:
+                kind_of: Callable[[str], str] | None = None,
+                only_bar: str | None = None) -> dict:
     """What the player's own build gives, from their PLAYER_INFO line.
 
     Returns {'rows': [...], 'static_pen': [front, back], 'static_crit':
@@ -666,8 +679,29 @@ def player_rows(gear: dict[str, list[str]], effect_ids: Iterable[str],
     'gives': {buff name: the set that gives it at all times}}. The static
     sums leave out rows with a condition ('when') and rows measured as a
     buff ('measured'). The lookups default to the bundled tables; tests
-    pass their own."""
-    gear = gear or {}
+    pass their own.
+
+    *only_bar* is the one bar ("front" or "back") a player can use who
+    cannot swap weapons (Oakensoul Ring, issue #585; build_issues.only_bar).
+    What the other bar holds is left out then, and each [front, back] pair
+    has the one bar's value in both places: a reader that takes the front
+    one is right for either bar, and one that shows both shows one figure.
+    The result has it too, as 'only_bar', for the texts that name the bar."""
+    one = BAR_NAMES.index(only_bar) if only_bar else None
+    gear = {slot: item for slot, item in (gear or {}).items()
+            if one is None or WEAPON_SLOT_BAR.get(slot, one) == one}
+    on_bars = " on the bars" if one is None else f" on the {only_bar} bar"
+
+    def in_use(values: Sequence) -> list:
+        """A [front, back] pair, or the one bar's value in both places."""
+        return list(values) if one is None else _pair(values[one])
+
+    def counted(counts: Sequence, name: str, several: str) -> str:
+        """'2/0 axes', or for the one bar '2 axes'."""
+        if one is None:
+            return f"{counts[FRONT]}/{counts[BACK]} {several}"
+        return f"{counts[one]} {name if counts[one] == 1 else several}"
+
     effect_ids = {str(e) for e in effect_ids or ()}
     table = set_offense_table() if set_table is None else set_table
     weight_of = weight_of or armor_weight
@@ -703,10 +737,10 @@ def player_rows(gear: dict[str, list[str]], effect_ids: Iterable[str],
             crit_pair = _pair(crit * count) if crit else None
         elif per in ("herald", "animal"):
             line = "Herald of the Tome" if per == "herald" else "Animal Companions"
-            counts = [_slotted(names, line) for names in bar_names]
+            counts = in_use([_slotted(names, line) for names in bar_names])
             if not any(counts):
                 continue
-            note = f"{counts[FRONT]}/{counts[BACK]} {line} abilities on the bars"
+            note = counted(counts, f"{line} ability", f"{line} abilities") + on_bars
             pen_pair = [pen * c for c in counts] if pen else None
             crit_pair = [crit * c for c in counts] if crit else None
         elif per in ("one_handed", "two_handed"):
@@ -719,14 +753,16 @@ def player_rows(gear: dict[str, list[str]], effect_ids: Iterable[str],
                     elif per == "two_handed" and two:
                         axes[bar] += kind == "battle_axe"
                         maces[bar] += kind == "maul"
+            axes, maces = in_use(axes), in_use(maces)
             if not any(axes) and not any(maces):
                 continue
+            two_handed = per == "two_handed"
             parts = []
             if any(axes):
-                parts.append(f"{axes[FRONT]}/{axes[BACK]} {'battle axe' if per == 'two_handed' else 'axes'}")
+                parts.append(counted(axes, *(("battle axe", "battle axe") if two_handed else ("axe", "axes"))))
             if any(maces):
-                parts.append(f"{maces[FRONT]}/{maces[BACK]} {'maul' if per == 'two_handed' else 'maces'}")
-            note = ", ".join(parts) + " on the bars"
+                parts.append(counted(maces, *(("maul", "maul") if two_handed else ("mace", "maces"))))
+            note = ", ".join(parts) + on_bars
             pen_pair = [pen * m for m in maces] if any(maces) else None
             crit_pair = [crit * a for a in axes] if any(axes) else None
         else:
@@ -752,6 +788,7 @@ def player_rows(gear: dict[str, list[str]], effect_ids: Iterable[str],
     for _set_id, entry, pieces in table_sets_worn(gear, table):
         front_n = pieces[FRONT] or 0
         back_n = pieces[BACK] if pieces[BACK] is not None else front_n
+        front_n, back_n = in_use((front_n, back_n))
         for bonus in entry.get("bonuses") or []:
             need = int(bonus.get("pieces") or 0)
             active = [front_n >= need, back_n >= need]
@@ -788,7 +825,7 @@ def player_rows(gear: dict[str, list[str]], effect_ids: Iterable[str],
                 pen = [0, 0]
                 pen[bar] = value
                 rows.append(_row("Sharpened", f"Weapon trait, {weapon_type_label(kind) or 'weapon'} ({BAR_NAMES[bar]} bar)",
-                                 "trait", pen, None, "gold trait value"))
+                                 "trait", in_use(pen), None, "gold trait value"))
 
     static_pen = [0, 0]
     static_crit = [0.0, 0.0]
@@ -802,7 +839,8 @@ def player_rows(gear: dict[str, list[str]], effect_ids: Iterable[str],
                 static_crit[bar] += row["crit"][bar]
     return {"rows": rows, "static_pen": static_pen,
             "static_crit": [round(c, 1) for c in static_crit],
-            "crit_cap": crit_cap, "divines": divines, "weights": weights, "gives": gives}
+            "crit_cap": crit_cap, "divines": divines, "weights": weights, "gives": gives,
+            **({"only_bar": only_bar} if only_bar else {})}
 
 
 def crusher_weapons(gear: dict[str, list[str]], kind_of: Callable[[str], str] | None = None) -> list[dict]:
@@ -1859,8 +1897,9 @@ def player_totals(player_pc: dict | None, fight_pc: dict | None,
     assumed Champion Point rows, the static sums per bar with them added,
     the caps, Force of Nature's per-effect value, and the effective figures
     over the player's damage ('pen' and 'crit', see effective_pen and
-    effective_crit, computed on the front bar's static part). None when the
-    entry carries no figures at all (one built before them)."""
+    effective_crit, computed on the front bar's static part, which under
+    Oakensoul Ring is the bar in use's: player_rows). None when the entry
+    carries no figures at all (one built before them)."""
     data = player_pc or {}
     group = fight_pc or {}
     if not data and not group:
@@ -1899,13 +1938,15 @@ CAP_BAR_LEAST = {"pen": 0.5, "crit": 0.05}
 def cap_bar(player_pc: dict | None, fight_pc: dict | None, totals: dict | None, stat: str) -> dict | None:
     """The figures of one section's bar against its cap (issue #367),
     *stat* 'pen' or 'crit' and *totals* player_totals' of the same player:
-    {'segments', 'cap', 'effective', 'average'}, None without damage to
-    weigh by or on an entry built before the sources were kept.
+    {'segments', 'cap', 'effective', 'average', 'bar'}, the last the bar of
+    the player's own part ("front" or "back"); None without damage to weigh
+    by or on an entry built before the sources were kept.
 
     The segments run from zero to the average: every character's base
     (critical damage alone), the buffs on the player, the target's debuffs,
     Force of Nature where Settings assumes it, then the player's own part on
-    the front bar, which the effective figure is computed on. Each is
+    the front bar, which the effective figure is computed on (the bar in use
+    under Oakensoul Ring: player_rows). Each is
     {'name', 'group' ('base', 'own', 'buff' or 'debuff'), 'value'}; a buff's
     or a debuff's has 'full' (what it gives while up), 'uptime_pct',
     'damage_pct', 'via' and 'casters' too, Force of Nature's 'each' and
@@ -1949,7 +1990,8 @@ def cap_bar(player_pc: dict | None, fight_pc: dict | None, totals: dict | None, 
     if own > 0:
         segments.append({"name": "Own", "group": "own", "value": own, "parts": parts})
     return {"segments": segments, "cap": totals["cap" if stat == "pen" else "crit_cap"],
-            "effective": totals[stat]["effective"], "average": totals[stat]["average"]}
+            "effective": totals[stat]["effective"], "average": totals[stat]["average"],
+            "bar": data.get("only_bar") or BAR_NAMES[FRONT]}
 
 
 def cap_shares(player_pc: dict | None, fight_pc: dict | None, options: dict | None) -> dict | None:
