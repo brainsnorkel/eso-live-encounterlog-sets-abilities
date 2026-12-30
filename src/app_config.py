@@ -46,7 +46,7 @@ that read one:
   archive (MARKER), which a job goes by: at 0, all of the log is new since.
 
 A file that is no settings file. One comma too many, or a file cut short, and
-up to 0.85.0 every setting was at its default without a word, and the close
+up to 0.85.1 every setting was at its default without a word, and the close
 wrote the defaults over the file: the log's path, the rules and the folders
 were gone. Now it is kept beside itself, as config.json.bad-<time>, before
 anything is written, and the window says so (AppConfig.unread). A file with
