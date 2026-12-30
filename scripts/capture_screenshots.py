@@ -2,7 +2,14 @@
 """Capture the screenshots the user guide and README show, from the real app
 drawn offscreen over a log file.
 
-    python scripts/capture_screenshots.py --log path/to/split.log --hide-names
+    python scripts/capture_screenshots.py --log path/to/split.log --hide-names --out some/folder
+
+Look at every picture before copying it into docs/screencaps/, which the
+repository publishes: --hide-names covers every player but the one who wrote
+the log. Without it the script does not write there, unless the log is the
+fixture, whose players are made up (issue #637). The pictures of Settings
+and of a review show made-up folders, since a real one can name the
+machine's user.
 
 The log is read, never written: the run uses a scratch config of its own
 (split files and archiving off, no update check), so the user's settings are
@@ -74,7 +81,16 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+FIXTURE = ROOT / "tests" / "fixtures" / "golden_fight.log"
+PICTURES = ROOT / "docs" / "screencaps"
 SIZE = (1400, 880)
+
+# What the pictures show for folders of the machine they are taken on, whose
+# real paths can hold its user's name (issue #637)
+SHOWN_LOG = r"C:\Users\You\Documents\Elder Scrolls Online\live\Logs\Encounter.log"
+SHOWN_SPLITS = r"D:\esologs\splits"
+SHOWN_ADDON = ("Found LibCustomIcons, with icons for 1,000 players, in\n"
+               r"C:\Users\You\Documents\Elder Scrolls Online\live\AddOns\LibCustomIcons")
 
 # The fights of the fight list's own pictures, made up, block by block: boss
 # or mob, how it ended (KILL, the health a wipe left the boss at, or TRASH),
@@ -173,11 +189,20 @@ def fight_list_pictures(out):
     picture("fight-list-dark.png", 480, 5)
 
 
+def names_in_repository(log, out, hidden):
+    """Why these pictures may not be written, '' when they may: a real
+    log's players would stand by name in a folder of the repository."""
+    if hidden or log.resolve() == FIXTURE or not out.resolve().is_relative_to(ROOT):
+        return ""
+    return ("the pictures would show the players of that log by name, in a folder of the "
+            "repository: add --hide-names, or --out with a folder outside it")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--log", default=str(ROOT / "tests" / "fixtures" / "golden_fight.log"),
+    parser.add_argument("--log", default=str(FIXTURE),
                         help="encounter log or split file to show (read only)")
-    parser.add_argument("--out", default=str(ROOT / "docs" / "screencaps"),
+    parser.add_argument("--out", default=str(PICTURES),
                         help="folder for the PNG files")
     parser.add_argument("--boss", default="",
                         help="select the first fight whose boss name contains this (default: the longest fight)")
@@ -199,6 +224,9 @@ def main():
                              "app's look, over made-up fights (Windows; no log is read)")
     args = parser.parse_args()
     out = Path(args.out)
+    refused = names_in_repository(Path(args.log), out, args.hide_names or args.fight_list)
+    if refused:
+        sys.exit(refused)
     out.mkdir(parents=True, exist_ok=True)
     if args.fight_list:
         fight_list_pictures(out)
@@ -533,8 +561,15 @@ def main():
     dialog.threshold.setValue(1024)
     # And as a user has it, on
     dialog.player_icons.setChecked(True)
+    # The boxes only, once more: the folders of this machine, in the fields
+    # and in what the app says it found (SHOWN_LOG)
+    dialog.log_row.edit.setText(SHOWN_LOG)
+    dialog.log_row.edit.setCursorPosition(0)  # from its start, where it is cut
+    if args.split_dir:
+        dialog.split_dir.edit.setText(SHOWN_SPLITS)
     dialog.show()
-    pump(1)
+    pump(1)  # the page looks for the addon again after a change (LOOK_AGAIN_MS)
+    dialog.addons_status.setText(SHOWN_ADDON)
     # One picture per page, the dialog at its natural size (its tallest
     # page's, 579 px at 100%, under the 800 px virtual screen's cap)
     from gui.settings_dialog import PAGES
@@ -555,7 +590,7 @@ def main():
     pump(0.5)
 
     # Review mode: the same fights as a reviewed file
-    win._on_review_loaded(str(log), list(fights))
+    win._on_review_loaded(str(Path(SHOWN_SPLITS) / log.name), list(fights))
     win.history_list.select_fight(row)
     pump(1)
     save(win, "review-mode.png")
