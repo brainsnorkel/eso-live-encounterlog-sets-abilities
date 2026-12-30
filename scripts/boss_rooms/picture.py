@@ -7,6 +7,11 @@ height, and the floor of a room does not: it has steps, and dips by a metre or
 two. So every surface is lowered by the height the floor has below it. The
 floor becomes flat, and what a player stands on is where the player's mark is.
 
+The floor that counts is the ground one sees, which is not everywhere the one
+that ground.py found (*seen_ground*). Vashai and S'kinrai's players walk on a
+sheet nobody sees, some 60 cm over the ground, and in the tilted picture that
+ground lay 1.7 times as far to the south-east of the marks.
+
 What is in front is settled for each pixel by itself, with a depth buffer. The
 first try drew whole triangles from back to front, and the walls had saw teeth
 where two models meet (Chris, 2026-12-29).
@@ -80,16 +85,22 @@ import cv2
 import numpy as np
 
 from boss_rooms.granny import HOLES, OUT, OVER, PAINT, PLACE, SECOND, SKIN
+from boss_rooms.ground import nearest
 from boss_rooms.skins import Spots
 
 PIXELS = 0.16           # a centimetre of the ground, in the width of the tilted picture
 WIDEST, LEAST = 2600, 1200
 FINER = 2               # drawn this much larger, then shrunk: smooth edges
 TOP, FOOT = 1500, -1500     # cm from the floor
-UNDERFOOT = -200            # what is drawn no lower than this under the floor walked on is the floor
+LOW, UNDERFOOT = 60, -200   # what is drawn between these heights over the floor walked on is the floor
+OFF, OFF_LEAST = 20, 10     # the ground seen is not where players stand: more than this over or under,
+OFF_WIDE = 200              # over a patch at least so wide, which goes on as far as it is the second,
+OFF_STOOD = 0.01            # has this share of the players' places on it,
+OFF_FULL = 0.5              # and is off itself in this share of it, or it is a grating
 FAR, NEAR = 1100, 550       # reach of the scenery from the floor
 THROUGH = 0.4               # a hole, where a texture's alpha is less
 SOLID = 0.4                 # what lies over nothing is there from this alpha on
+FAINT, MOSTLY = 0.1, 0.5    # what lies over others is not there up to the one, and as high as it from the other on
 LUMA = np.array([0.299, 0.587, 0.114], "f4")
 MOST = 6                    # times the median: the brightest a picture tells apart
 STRONGEST = 2               # times the brightness: the most a colour has of red, green or blue
@@ -182,6 +193,102 @@ def blurred(grid, by: float) -> np.ndarray:
 def distance(empty, cell: float) -> np.ndarray:
     """From each cell to the nearest one that is not *empty*, in cm."""
     return cv2.distanceTransform(empty.astype("u1"), cv2.DIST_L2, 5) * cell
+
+
+def seen_ground(ground, dressed, half: float, skins, path: bool = False):
+    """*ground* with its floor at the height of the ground that is seen. The
+    same *ground* where the two are nowhere apart.
+
+    ground.py looks for what players can stand on, seen or not. Over the
+    ground may lie a sheet that is not drawn. And under paving or a low
+    platform the ground goes on, and of the two the search takes the one
+    nearer to the floor beside it, which is the lower. Of the 72 rooms 34 have
+    such ground where players stood (#630). It is lower than the floor found
+    under nearly all of the places in Vashai and S'kinrai's room (59 cm, the
+    median) and in Ryelaz and Zilyesset's (51), 71% in Yaseyla's (49) and 61%
+    in the square of the way that leads to Ryelaz' (46). It is higher in the
+    others, by 17 to 47 cm: under nearly all of the places in the Celestial
+    Mage's (25) and Lylanar and Turlassil's (23), and half in the Shaper's (32).
+
+    What is seen is the highest surface that faces up in each cell, from
+    UNDERFOOT to LOW over the floor found, where its texture is no hole. Mist
+    and webs, laid OVER others, count only close to the floor and where they
+    hide most of it, and only the uppermost, as in the picture. A gap, a step's rim and a rock's foot have other heights
+    too: what counts is wider than those (OFF_WIDE) and was stood on
+    (OFF_STOOD). Without the latter the floor would follow the rock under the
+    lava round Yolnahkriin's terrace, 1.3 m down over 2,466 square metres,
+    where 16 of the places are.
+
+    A patch is taken whole, or the drawing would have a crack in level ground.
+    Lylanar's deck lies 19 to 26 cm over the floor found, and its planks have
+    slits between them: with one limit, and the slits left open, a third of it
+    was raised and the rest not. A grating is no deck: its bars are less than
+    half of it (OFF_FULL), and most of what is seen is the ground between
+    them. Of 145 patches 5 are such, 21 to 43% full; the others are 52% or
+    more. So that no crack comes between two pictures, one place is enough on
+    a *path*, whose squares overlap: the same patch has 1% of the places in one
+    square and less in the next. Where two squares show the same floor, their
+    heights differed by more than 12 cm under 19% of the places on the way to
+    Xoryn and 7% of Opulent Ordeal's; now 4 and 2%.
+
+    Checked on the pictures alone: the grain of the floor in the tilted one,
+    laid flat, against that in the one from above, where no height moves
+    anything. In windows of 5 m Vashai's was 96 cm off, the median, and is 4."""
+    count = len(ground.floor)
+    cell = 2 * half / count
+    places = dressed.corners[:, :, PLACE]
+    normal = np.cross(places[:, 1] - places[:, 0], places[:, 2] - places[:, 0])
+    level = abs(normal[:, 1]) > 0.55 * np.maximum(np.linalg.norm(normal, axis=1), 1e-3)
+    corners, which = dressed.corners[level], dressed.which[level]
+    x, z = ((corners[:, :, n] + half) / cell for n in (0, 2))
+    height, floor = corners[:, :, 1], ground.floor.ravel()
+    worn = Worn(dressed.materials, which, corners, sizes_of(corners, which), np.stack([x, z], 2), skins)
+
+    def highest(some, clear: float) -> Front:
+        """Of these triangles, where they hide more than *clear*."""
+        def there(which, u, v, pixel, tall, _near) -> np.ndarray:
+            here = tall > floor[pixel] + UNDERFOOT
+            here[here] = worn.alpha(some[which[here]], u[here], v[here]) > clear
+            return here
+        found = in_front(x[some], z[some], height[some], height[some], ground.floor + LOW, there)
+        return found._replace(which=np.append(some, -1)[found.which])
+    found, laid = highest(np.nonzero(~worn.over)[0], THROUGH), highest(np.nonzero(worn.over)[0], FAINT)
+    # As Drawing.scenery() has it: of what is laid over others the nearest alone
+    at = np.nonzero((laid.which >= 0) & (laid.height < floor + 25) & ((found.which < 0) | (laid.height > found.height - 5)))[0]
+    at = at[worn.alpha(laid.which[at], laid.u[at], laid.v[at]) > MOSTLY]
+    found.which[at], found.height[at] = laid.which[at], laid.height[at]
+    drawn = (found.which >= 0).reshape(count, count)
+    under = np.where(drawn, ground.floor - found.height.reshape(count, count), 0).astype("f4")
+    wide = round(OFF_WIDE / cell) | 1
+    piece = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (wide, wide))
+
+    def closed(off) -> np.ndarray:
+        """With its gaps under half a metre: a deck is planks and slits."""
+        return cv2.morphologyEx(off.astype("u1"), cv2.MORPH_CLOSE, np.ones((5, 5), "u1"))
+
+    def patches(off) -> np.ndarray:
+        return cv2.morphologyEx(closed(off), cv2.MORPH_OPEN, piece)
+    lower, least = np.zeros_like(under), 1 if path else OFF_STOOD * len(ground.down)
+    # Each way by itself: beside a platform lies the drop from its edge
+    for way in (1, -1):
+        by = way * under
+        many, label = cv2.connectedComponents(patches(by > OFF_LEAST))
+        stood = np.bincount(label[ground.down, ground.across], minlength=many)
+        far = np.bincount(label[patches(by > OFF) > 0], minlength=many)
+        full = np.bincount(label[by > OFF_LEAST], minlength=many) / np.maximum(np.bincount(label[drawn], minlength=many), 1)
+        off = [n for n in range(1, many) if far[n] and stood[n] >= least and full[n] >= OFF_FULL]
+        # To the patch's own edge, whose corners the round piece leaves out,
+        # and not past it, where the two are one, nor into the next patch
+        taken = np.isin(label, off)
+        there = (cv2.dilate(taken.astype("u1"), piece) > 0) & (taken | (label == 0))
+        known = there & (by > OFF_LEAST / 2)
+        share = known.astype("f4")
+        much = blurred(by * share, 3) / np.maximum(blurred(share, 3), 1e-3)     # not each flagstone
+        lower = np.where(there & (closed(known) | ~drawn), way * much, lower)
+    if not lower.any():
+        return ground
+    floor = (ground.floor - lower).astype("f4")
+    return ground._replace(floor=floor, near=nearest(floor))
 
 
 class Plan:
@@ -285,6 +392,12 @@ def size_of(corners, columns) -> np.ndarray:
     return abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0])
 
 
+def sizes_of(corners, which) -> np.ndarray:
+    """(n, 2): the size of each triangle on its two textures, or on the
+    ground's."""
+    return np.stack([np.where(which == 0, size_of(corners, [0, 2]), size_of(corners, SKIN)), size_of(corners, SECOND)], 1)
+
+
 class Surfaces:
     """The triangles near the floor, their heights counted from it, and with
     them (n, ...): *which* of the *materials* each has; its *normal*; the ways
@@ -295,7 +408,11 @@ class Surfaces:
 
     def __init__(self, dressed, plan: Plan):
         self.materials = dressed.materials
-        self.corners, self.which = cut_up(dressed.corners.astype("f4"), dressed.which, 200)
+        # What stands past the square, which on a path seen_ground() needs, is
+        # not drawn and would hide what is
+        places = dressed.corners[:, :, [0, 2]]
+        here = ((places.min(1) < plan.shown) & (places.max(1) > -plan.shown)).all(1)
+        self.corners, self.which = cut_up(dressed.corners[here].astype("f4"), dressed.which[here], 200)
         self.middle = self.corners[:, :, PLACE].mean(1)
         self._keep((abs(self.middle[:, [0, 2]]) < plan.shown + 150).all(1))
         one, two = (self.corners[:, n, PLACE] - self.corners[:, 0, PLACE] for n in (1, 2))
@@ -313,10 +430,9 @@ class Surfaces:
         self.far = plan.at(plan.reach, self.middle[:, 0], self.middle[:, 2])
         self._keep((self.far < FAR + 200) & (height.max(1) > FOOT - 100) & (height.min(1) < TOP + 50))
         # What may be the floor itself; the pixel decides. It may lie lower
-        # than what players walk on: that is at times a sheet nobody sees, 26
-        # to 76 cm over the ground in Vashai and S'kinrai's room
+        # than what players walk on, on a patch too small for seen_ground()
         height = self.corners[:, :, 1]
-        self.low = ((height.max(1) < 60) & (height.min(1) > UNDERFOOT)
+        self.low = ((height.max(1) < LOW) & (height.min(1) > UNDERFOOT)
                     & ((abs(self.normal[:, 1]) > 0.55) | plan.at(plan.floor, self.middle[:, 0], self.middle[:, 2])))
 
     def _textured(self, one, two) -> None:
@@ -328,8 +444,7 @@ class Surfaces:
         self.along, self.across = (way / np.maximum(np.linalg.norm(way, axis=1), 1e-9)[:, None] for way in ways)
         ground = self.which == 0
         self.along[ground], self.across[ground] = (1, 0, 0), (0, 0, 1)
-        self.sizes = np.stack([np.where(ground, size_of(self.corners, [0, 2]), size_of(self.corners, SKIN)),
-                               size_of(self.corners, SECOND)], 1)
+        self.sizes = sizes_of(self.corners, self.which)
 
     def _keep(self, which) -> None:
         for name in self.PER_TRIANGLE:
@@ -428,44 +543,54 @@ class Seen(NamedTuple):
     low: np.ndarray
 
 
-class Drawing:
-    """One view of a room. *skins* knows the materials' looks (skins.Skins),
-    *water* is how high it stands over the room's own height, None for none."""
+class Worn:
+    """Triangles with their textures: *which* of the *materials* each has, its
+    *corners*, the *sizes* it has on its textures (sizes_of) and where its
+    corners are in the picture, (n, 3, 2) in pixels. *skins* knows the
+    materials' looks (skins.Skins)."""
 
-    def __init__(self, surfaces: Surfaces, plan: Plan, look: Look, skins, water: float | None = None):
-        self.surfaces, self.plan, self.look, self.skins = surfaces, plan, look, skins
-        # How deep the water is over the floor, which is not level
-        self.deep = None if water is None else water - blurred(plan.level, 60 / plan.cell)
-        self.x, self.y, self.near = look.on_paper(surfaces.corners[:, :, PLACE], plan.shown)
-        self.ground = look.ground(plan.shown)
-        self.in_sight = plan.between(plan.sight[look.tilted], *self.ground) > 0.5
-        size = size_of(np.stack([self.x, self.y], 2), [0, 1])
+    def __init__(self, materials, which, corners, sizes, drawn, skins):
+        self.materials, self.which, self.corners, self.skins = materials, which, corners, skins
         # How many halvings of its texture one pixel of each triangle is
-        self.fine = (np.log2(np.maximum(surfaces.sizes, 1e-12) / np.maximum(size, 1e-6)[:, None]) / 2).astype("f4")
-        laid = np.array([material.laid for material in surfaces.materials])
-        self.over, self.holes = laid[surfaces.which] == OVER, laid[surfaces.which] == HOLES
+        self.fine = (np.log2(np.maximum(sizes, 1e-12) / np.maximum(size_of(drawn, [0, 1]), 1e-6)[:, None]) / 2).astype("f4")
+        laid = np.array([material.laid for material in materials])
+        self.over, self.holes = laid[which] == OVER, laid[which] == HOLES
 
     def spots(self, which, u, v) -> Spots:
-        at = between(self.surfaces.corners[:, :, SKIN.start:], which, u, v)
-        place = between(self.surfaces.corners[:, :, [0, 2]], which, u, v)
+        at = between(self.corners[:, :, SKIN.start:], which, u, v)
+        place = between(self.corners[:, :, [0, 2]], which, u, v)
         first = SKIN.start
         return Spots(at[:, SKIN.start - first:SKIN.stop - first], at[:, SECOND.start - first:SECOND.stop - first],
                      self.fine[which, 0], self.fine[which, 1], at[:, PAINT.start - first:], place[:, 0], place[:, 1])
 
-    def _each(self, which):
+    def each(self, which):
         """(material, where in *which*) of each material that is there."""
-        numbers = self.surfaces.which[which]
+        numbers = self.which[which]
         for number in np.unique(numbers):
-            yield self.surfaces.materials[number], np.nonzero(numbers == number)[0]
+            yield self.materials[number], np.nonzero(numbers == number)[0]
 
     def alpha(self, which, u, v) -> np.ndarray:
         """How much of what is behind each point hides."""
         found = np.ones(len(which), "f4")
         some = np.nonzero(self.over[which] | self.holes[which])[0]
-        for material, here in self._each(which[some]):
+        for material, here in self.each(which[some]):
             at = some[here]
             found[at] = self.skins.alpha(material, self.spots(which[at], u[at], v[at]))
         return found
+
+
+class Drawing(Worn):
+    """One view of a room, with the looks *skins* knows. *water* is how high
+    it stands over the room's own height, None for none."""
+
+    def __init__(self, surfaces: Surfaces, plan: Plan, look: Look, skins, water: float | None = None):
+        self.surfaces, self.plan, self.look = surfaces, plan, look
+        # How deep the water is over the floor, which is not level
+        self.deep = None if water is None else water - blurred(plan.level, 60 / plan.cell)
+        self.x, self.y, self.near = look.on_paper(surfaces.corners[:, :, PLACE], plan.shown)
+        self.ground = look.ground(plan.shown)
+        self.in_sight = plan.between(plan.sight[look.tilted], *self.ground) > 0.5
+        super().__init__(surfaces.materials, surfaces.which, surfaces.corners, surfaces.sizes, np.stack([self.x, self.y], 2), skins)
 
     def shown(self, which, u, v) -> tuple:
         """(colour, light) of points on triangles."""
@@ -482,7 +607,7 @@ class Drawing:
         its lower side would be seen, as the sand in Ra Kotu's corner does."""
         surfaces, look = self.surfaces, self.look
         colour, leaning = np.empty((len(which), 3), "f4"), np.empty((len(which), 2), "f4")
-        for material, here in self._each(which):
+        for material, here in self.each(which):
             colour[here], leaning[here] = self.skins.look(material, self.spots(which[here], u[here], v[here]))
         flat = surfaces.normal[which]
         out = between(surfaces.corners[:, :, OUT], which, u, v)
@@ -515,16 +640,17 @@ class Drawing:
                 return here
             found = in_front(*(v[some].astype("f4") for v in (self.x, self.y, self.near, surfaces.corners[:, :, 1])),
                              limit, there)
-            return found._replace(which=np.where(found.which >= 0, some[found.which], -1))
+            # The last is for the pixels with none, which may be all of them
+            return found._replace(which=np.append(some, -1)[found.which])
         near = surfaces.far < most + 200
         found = front(np.nonzero(near & ~self.over)[0], THROUGH)
         there = found.which >= 0
         colour, light = np.zeros((there.size, 3), "f4"), np.zeros(there.size, "f4")
         colour[there], light[there] = self.shown(found.which[there], found.u[there], found.v[there])
-        low, height = surfaces.low[found.which] & there, found.height
+        low, height = np.append(surfaces.low, False)[found.which], found.height
         some = np.nonzero(near & self.over)[0]
         if len(some):
-            laid = front(some, 0.1, found.near)
+            laid = front(some, FAINT, found.near)
             at = np.nonzero(laid.which >= 0)[0]
             share = self.alpha(laid.which[at], laid.u[at], laid.v[at])
             share = np.where(there[at], share, share > SOLID)
@@ -532,7 +658,7 @@ class Drawing:
             theirs, lit = self.shown(laid.which[at], laid.u[at], laid.v[at])
             colour[at] += (theirs - colour[at]) * share[:, None]
             light[at] += (lit - light[at]) * share
-            most_of = at[share > 0.5]
+            most_of = at[share > MOSTLY]
             low[most_of], height[most_of], there[at] = surfaces.low[laid.which[most_of]], laid.height[most_of], True
         shape = limit.shape
         there, light, low, height = (part.reshape(shape) for part in (there, light, low, height))
@@ -653,10 +779,11 @@ class Picture(NamedTuple):
 def pictures(dressed, skins, ground, half: float, margin: float = 0, sight: float = IN_SIGHT, tone: tuple = (),
              water: float | None = None) -> dict:
     """{tilted: Picture} of the surfaces *dressed* (client.Dressed), counted
-    from the box's middle. *ground* reaches *margin* further than the *half*
-    that is drawn, and is kept in *sight* so far from the places. *tone*: what
-    coded() has, for the view from above and the tilted one. *water*: how high
-    it stands over the room's height."""
+    from the box's middle. They and *ground* reach *margin* further than the
+    *half* that is drawn. The floor is kept in *sight* so far from the places.
+    *tone*: what coded() has, for the view from above and the tilted one.
+    *water*: how high it stands over the room's height."""
+    ground = seen_ground(ground, dressed, half + margin, skins, margin > 0)
     plan = Plan(ground, half + margin, half, sight)
     surfaces = Surfaces(dressed, plan)
     made = {}
