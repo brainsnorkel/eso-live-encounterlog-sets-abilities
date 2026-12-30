@@ -58,10 +58,13 @@ the issue, and two choices made here):
   named (a choice made here: a letter that moved would say two players
   were one).
 - For how long. The logging session: a BEGIN_LOG starts the letters again
-  at a. A split log is one logging session, so opened for review it gives
-  the letters the night gave. (The app started in the middle of a session
-  reads from the zone it finds, and can give other letters than a reading
-  from the session's start.)
+  at a. So does a reading that does not begin where the session does. A
+  split log opened for review gives the letters the night gave when it holds
+  the session from its start; one of a later instance (since 0.86.0,
+  esolog_tail.LogSplitter) has only the members seen in it, and with a member
+  gone since the first instance its anon-a can be the night's anon-b. The app
+  started in the middle of a session reads from the zone it finds, with the
+  same effect.
 - One alone. While a session has shown one anonymous group member only,
   they are plain ``anon``; from the second on, every one of them reads
   with their letter, the first as anon-a, for the rest of the session.

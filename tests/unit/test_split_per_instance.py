@@ -10,9 +10,11 @@ import importlib.util
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
+import fight_reread
 import split_retention
 from esolog_tail import (
     ESOLogAnalyzer,
@@ -21,6 +23,7 @@ from esolog_tail import (
     LogSplitter,
     _handle_replay_log_splitting,
 )
+from fight_locator import FightLocator
 from recent_activity import recent_splits
 from session_splits import earlier_split, split_now, splits_for, splits_holding
 
@@ -144,6 +147,16 @@ class TestAFileForEachInstance(PartCase):
         self._feed(self._splitter(), session)
         self.assertEqual(sorted(self._files()), ['Sunspire-vet.log', 'Sunspire.log'])
 
+    def test_the_file_begins_where_the_instance_was_entered_for_its_first_fight(self):
+        """A look into it before that stays with the run before; the zone
+        written again without leaving it is the same visit."""
+        run = _zone(10, SPIRE) + _fight(20, 5) + _zone(40, KEEP) + _define(41, 501) + _zone(45, WOOD)
+        keep = _zone(50, KEEP) + _define(51, 502) + _zone(55, KEEP) + _fight(60, 2) + ['70,END_LOG']
+        self._feed(self._splitter(), [BEGIN] + run + keep)
+        self.assertEqual(self._files(), self._parts({
+            'Sunspire-vet.log': [BEGIN] + run,
+            'Moon-Hunter-Keep-vet.log': [BEGIN] + _define(41, 501) + keep}))
+
     def test_a_trial_come_back_to_after_a_dungeon_is_a_second_file(self):
         session = ([BEGIN] + _zone(10, SPIRE) + _fight(20, 5) + _zone(50, KEEP) + _fight(60, 2)
                    + _zone(80, SPIRE) + _fight(90, 3) + ['99,END_LOG'])
@@ -174,11 +187,18 @@ class TestWhereItIsNotCut(PartCase):
         self._one_file([BEGIN] + _zone(10, PIT) + _zone(20, WOOD) + _zone(30, SPIRE)
                        + _fight(40, 5) + ['70,END_LOG'], 'Sunspire-vet.log')
 
-    def test_an_instance_left_without_a_fight_leaves_no_file(self):
-        """As a session without a fight leaves none."""
-        session = [BEGIN] + _zone(10, SPIRE) + _fight(20, 5) + _zone(50, KEEP) + ['70,END_LOG']
-        self._feed(self._splitter(), session)
-        self.assertEqual(self._files(), {'Sunspire-vet.log': _bytes(session[:9])})
+    def test_an_instance_left_without_a_fight_stays_with_the_run_before(self):
+        self._one_file([BEGIN] + _zone(10, SPIRE) + _fight(20, 5) + _zone(50, KEEP) + ['70,END_LOG'],
+                       'Sunspire-vet.log')
+
+    def test_an_instance_looked_into_on_the_way_back_to_the_trial(self):
+        """The review of PR #621: the look made a second file of the trial."""
+        self._one_file([BEGIN] + _zone(10, SPIRE) + _fight(20, 5) + _zone(50, KEEP) + _zone(60, SPIRE)
+                       + _fight(70, 2) + ['80,END_LOG'], 'Sunspire-vet.log')
+
+    def test_an_instance_looked_into_before_fights_in_the_open_world(self):
+        self._one_file([BEGIN] + _zone(10, SPIRE) + _fight(20, 5) + _zone(50, KEEP) + _zone(60, WOOD)
+                       + _fight(70, 2) + ['80,END_LOG'], 'Sunspire-vet.log')
 
 
 class TestTheSessionMetAgain(PartCase):
@@ -200,6 +220,27 @@ class TestTheSessionMetAgain(PartCase):
                 self._feed(again, SESSION)
                 again.cleanup()
                 self.assertEqual(self._files(), self._parts())
+
+    def test_complete_files_keep_the_time_they_were_written(self):
+        """The recent splits and split retention go by it: the way to the
+        next instance is written to a file again, and taken out again."""
+        import os
+        self._feed(self._splitter(), SESSION)
+        times = {}
+        for at, name in enumerate(PARTS):
+            times[name] = 1_900_000_000 + at
+            os.utime(self._path(name), (times[name],) * 2)
+        self._feed(self._splitter(), SESSION)
+        self.assertEqual(self._files(), self._parts())
+        self.assertEqual({name: int(self._path(name).stat().st_mtime) for name in PARTS}, times)
+
+    def test_a_file_an_older_version_left_before_the_first_fight_there(self):
+        """The app was updated between the way in and the first fight."""
+        self.folder.mkdir()
+        self._path('Oathsworn-Pit.log').write_bytes(
+            _bytes([BEGIN] + IN_PIT + AFTER_PIT + IN_KEEP[:3]))
+        self._feed(self._splitter(), SESSION)
+        self.assertEqual(self._files(), self._parts())
 
     def test_a_whole_session_an_older_version_wrote_stays_whole(self):
         self.folder.mkdir()
@@ -234,25 +275,56 @@ class TestAFileThatCannotBeClosed(PartCase):
 
     def test_a_full_disk_keeps_the_file_open(self):
         splitter = self._splitter()
-        self._feed(splitter, self.UP_TO_KEEP)
+        self._feed(splitter, self.UP_TO_KEEP + IN_KEEP[:3])
         with mock.patch.object(splitter, 'file_handle', wraps=splitter.file_handle) as handle:
             handle.flush.side_effect = OSError(28, 'No space left on device')
-            self._feed(splitter, IN_KEEP[:3])
+            self._feed(splitter, IN_KEEP[3:5])
             handle.close.assert_not_called()
             self.assertIn('No space left', splitter.write_error)
-        self._feed(splitter, IN_KEEP[3:])
+        self._feed(splitter, IN_KEEP[5:])
         splitter.end_encounter()
         self.assertEqual(self._files(), {'Moon-Hunter-Keep-vet.log': _bytes(self.UP_TO_KEEP + IN_KEEP)})
+
+    def _refused_once(self, refuse):
+        """The session with *refuse* in force at the Moon Hunter Keep cut."""
+        splitter = self._splitter()
+        self._feed(splitter, self.UP_TO_KEEP + IN_KEEP[:3])
+        with refuse(splitter):
+            self._feed(splitter, IN_KEEP[3:4])                  # BEGIN_COMBAT
+        self.assertFalse(self._path('temp.log').exists())
+        self._feed(splitter, IN_KEEP[4:] + AFTER_KEEP + IN_SPIRE + OUT_AND_BACK)
+        self.assertEqual(self._files(), {
+            'Moon-Hunter-Keep-vet.log': _bytes(self.UP_TO_KEEP + IN_KEEP + AFTER_KEEP),
+            'Sunspire-vet.log': _bytes(PARTS['Sunspire-vet.log'])})
+
+    def test_a_next_file_that_cannot_be_made_leaves_the_session_in_this_one(self):
+        """The review of PR #621: the whole instance was in no file."""
+        real = open
+
+        def refuse(path, *args, **kwargs):
+            if str(path).endswith('-temp.log'):
+                raise PermissionError('in use')
+            return real(path, *args, **kwargs)
+        self._refused_once(lambda _: mock.patch('esolog_tail.open', side_effect=refuse, create=True))
+
+    def test_a_file_that_cannot_be_cut_keeps_its_lines(self):
+        """And the copy made of them for the next file goes."""
+        def refuse(splitter):
+            handle = mock.Mock(wraps=splitter.file_handle)
+            handle.truncate.side_effect = PermissionError('in use')
+            return mock.patch.object(splitter, 'file_handle', handle)
+        self._refused_once(refuse)
 
     def test_lines_held_for_a_file_that_will_not_open_are_not_dropped(self):
         splitter = self._splitter()
         start = [BEGIN] + _zone(10, SPIRE) + _fight(20, 1) + _zone(30, WOOD)
         self._feed(splitter, start)
         with mock.patch('esolog_tail.open', side_effect=PermissionError('in use'), create=True):
-            self._feed(splitter, _fight(40, 5) + _zone(60, KEEP))    # renamed for Grahtwood
-        self._feed(splitter, ['70,END_LOG'])
-        self.assertEqual(self._files(), {
-            'Grahtwood.log': _bytes(start + _fight(40, 5) + _zone(60, KEEP) + ['70,END_LOG'])})
+            # Renamed for Grahtwood as its fight ends
+            self._feed(splitter, _fight(40, 5) + _zone(60, KEEP) + ['65,BEGIN_COMBAT'])
+        self._feed(splitter, ['70,END_COMBAT', '75,END_LOG'])
+        self.assertEqual(self._files(), {'Grahtwood.log': _bytes(
+            start + _fight(40, 5) + _zone(60, KEEP) + ['65,BEGIN_COMBAT', '70,END_COMBAT', '75,END_LOG'])})
 
 
 class TestTheFightsOwnFile(PartCase):
@@ -266,9 +338,8 @@ class TestTheFightsOwnFile(PartCase):
         return [[split.path.name.split('-', 1)[1] for split in session.files] for session in sessions]
 
     def test_each_fight_finds_the_file_that_holds_it(self):
-        for ms, name in ((20, 'Oathsworn-Pit.log'), (45, 'Oathsworn-Pit.log'),
-                         (60, 'Moon-Hunter-Keep-vet.log'), (90, 'Sunspire-vet.log'),
-                         (120, 'Sunspire-vet.log')):
+        for ms, name in ((20, 'Oathsworn-Pit.log'), (60, 'Moon-Hunter-Keep-vet.log'),
+                         (90, 'Sunspire-vet.log'), (120, 'Sunspire-vet.log')):
             self.assertEqual(self._names(splits_holding([(self.stamp, ms)], self.folder)), [[name]])
 
     def test_a_zipped_part_too(self):
@@ -284,6 +355,53 @@ class TestTheFightsOwnFile(PartCase):
     def test_fights_in_two_parts_list_both(self):
         self.assertEqual(self._names(splits_holding([(self.stamp, 60), (self.stamp, 20)], self.folder)),
                          [['Moon-Hunter-Keep-vet.log'], ['Oathsworn-Pit.log']])
+
+    def test_a_fight_whose_file_is_gone_is_offered_no_other_instances(self):
+        """The review of PR #621: it was offered the file before it."""
+        self._path('Sunspire-vet.log').unlink()
+        self._gone(90)
+        self._path('Moon-Hunter-Keep-vet.log').unlink()
+        self._gone(60)                                          # nor the last file left
+        self.assertEqual(self._names(splits_holding([(self.stamp, 20)], self.folder)),
+                         [['Oathsworn-Pit.log']])
+
+    def test_nor_is_one_before_the_first_file_left(self):
+        self._path('Oathsworn-Pit.log').unlink()
+        self._gone(20)
+        self._path('Moon-Hunter-Keep-vet.log').unlink()
+        split_retention.zip_split(self._path('Sunspire-vet.log'))
+        self._gone(20)
+
+    def test_nor_one_in_a_file_that_kept_its_temporary_name(self):
+        self._path('Sunspire-vet.log').rename(self._path('temp.log'))
+        self._gone(90)
+
+    def _gone(self, ms):
+        (session,) = splits_holding([(self.stamp, ms)], self.folder)
+        self.assertEqual((session.files, session.missing), ((), True))
+
+    def test_a_listed_fight_is_on_the_disk(self):
+        """The engine lists a fight before the batch it is in is flushed,
+        and the page looks for its file then."""
+        with tempfile.TemporaryDirectory() as tmp:
+            self.folder = Path(tmp)
+            splitter = LogSplitter(FIXTURE, split_dir=self.folder)
+            self._feed(splitter, SESSION[:SESSION.index('60,BEGIN_COMBAT') + 1])
+            self.assertEqual(self._names(splits_holding([(self.stamp, 60)], self.folder)),
+                             [['Moon-Hunter-Keep-vet.log']])
+            splitter.cleanup()
+
+    def test_so_it_is_when_read_live(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.folder = Path(tmp) / 'splits'
+            log = Path(tmp) / 'Encounter.log'
+            log.write_bytes(b'')
+            monitor = LogFileMonitor(ESOLogAnalyzer(), log, tail_and_split=True, split_dir=self.folder)
+            for line in SESSION[:SESSION.index('60,BEGIN_COMBAT') + 1]:     # one batch
+                monitor._process_one_line(line)
+            self.assertEqual(self._names(splits_holding([(self.stamp, 60)], self.folder)),
+                             [['Moon-Hunter-Keep-vet.log']])
+            monitor.log_splitter.cleanup()
 
     def test_a_fight_with_no_time_gets_the_sessions_files(self):
         self.assertEqual(splits_holding([(self.stamp, None)], self.folder),
@@ -308,6 +426,35 @@ class TestTheFightsOwnFile(PartCase):
         self.assertEqual(found.path, self._path('Oathsworn-Pit.log'))
         self.assertIsNone(earlier_split(later, 'Oathsworn Pit', True, self.folder))
 
+    def test_the_earlier_split_of_two_visits_is_the_last(self):
+        """The one a new session goes on from, not the larger."""
+        self._path('Sunspire-vet-1.log').write_bytes(
+            _bytes([BEGIN] + _zone(200, SPIRE) + _fight(210, 1)))
+        found = earlier_split(str(int(self.stamp) + 100), 'Sunspire', True, self.folder)
+        self.assertEqual(found.path, self._path('Sunspire-vet-1.log'))
+
+    def test_a_part_renamed_since_is_followed_by_a_fights_time(self):
+        """The review of PR #621: "That log is not there now"."""
+        keep, wood = self._path('Moon-Hunter-Keep-vet.log'), self._path('Grahtwood.log')
+        (session,) = splits_holding([(self.stamp, 60)], self.folder)
+        keep.rename(wood)
+        self.assertEqual(split_now(keep, session.at_ms), wood)
+        split_retention.zip_split(wood)
+        self.assertEqual(split_now(keep, session.at_ms), Path(f'{wood}.zip'))
+        Path(f'{wood}.zip').unlink()
+        self.assertIsNone(split_now(keep, session.at_ms))
+
+    def test_a_second_visits_link_does_not_open_the_first(self):
+        first, second = self._path('Sunspire-vet.log'), self._path('Sunspire-vet-1.log')
+        second.write_bytes(_bytes([BEGIN] + _zone(200, SPIRE) + _fight(210, 1)))
+        split_retention.zip_split(second)
+        for at_ms in (None, 210):
+            self.assertEqual(split_now(second, at_ms), Path(f'{second}.zip'))
+        Path(f'{second}.zip').unlink()
+        for at_ms in (None, 210):
+            self.assertIsNone(split_now(second, at_ms))
+        self.assertTrue(first.exists())
+
     def test_a_part_zipped_since_is_followed_and_no_other_part_offered(self):
         pit = self._path('Oathsworn-Pit.log')
         split_retention.zip_split(pit)
@@ -321,6 +468,43 @@ class TestTheFightsOwnFile(PartCase):
             os.utime(self._path(name), (2_000_000_000 + at,) * 2)
         self.assertEqual([split.path.name.split('-', 1)[1] for split in recent_splits(self.folder)],
                          ['Sunspire-vet.log', 'Moon-Hunter-Keep-vet.log', 'Oathsworn-Pit.log'])
+
+
+class TestTheReplayReadsTheFightsOwnFile(PartCase):
+    """The offsets of a fight count from the session's start, which a later
+    part does not hold: the fight is found in it by time."""
+
+    # The fixture's BEGIN_LOG is at 1000 ms, and times never go back in a log
+    LATER = [BEGIN] + [f'{2000 + int(at)},{rest}'
+                       for at, _comma, rest in (line.partition(',') for line in SESSION[1:])]
+
+    def setUp(self):
+        super().setUp()
+        self._feed(self._splitter(), self.LATER)
+
+    def _read(self, zone_ms, ms, archives):
+        begin = int(BEGIN.split(',')[2])
+        whole = _bytes(self.LATER)
+        locator = FightLocator(
+            split_retention.session_stamp(begin), begin, 0, whole.index(b'%d,ZONE_CHANGED' % zone_ms),
+            whole.index(b'%d,BEGIN_COMBAT' % ms), whole.index(b'%d,END_COMBAT' % (ms + 9)),
+            ms, ms + 9, None, ())
+        places = fight_reread.places_for(locator, split_dir=self.folder, archives=archives)
+        states = fight_reread.read_fight(locator, places)
+        return Path(states.source).name.split('-', 1)[1], states.found_by
+
+    def test_not_an_archive_of_the_whole_log(self):
+        """The review of PR #621: an archive of some GB was read through for
+        each fight of a second instance, with its split on the disk."""
+        archive = Path(self.tmp.name) / 'Encounter-261230235959.zip'
+        with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr('Encounter.log', _bytes(self.LATER))
+        self.assertEqual(self._read(2010, 2020, [archive]), ('Oathsworn-Pit.log', 'offset'))
+        self.assertEqual(self._read(2050, 2060, [archive]), ('Moon-Hunter-Keep-vet.log', 'scan'))
+        split_retention.zip_split(self._path('Moon-Hunter-Keep-vet.log'))
+        source, found_by = self._read(2050, 2060, [archive])
+        self.assertTrue(source.startswith('Moon-Hunter-Keep-vet.log'), source)
+        self.assertEqual(found_by, 'scan')
 
 
 class TestAPartIsALogOfItsOwn(PartCase):
@@ -359,8 +543,11 @@ class TestTheChecksOverSplits(PartCase):
     def _script(name):
         spec = importlib.util.spec_from_file_location(name, FIXTURE.parents[2] / 'scripts' / f'{name}.py')
         module = importlib.util.module_from_spec(spec)
-        with mock.patch.dict(sys.modules, {name: module}):
+        sys.modules[name] = module                         # its dataclasses look there
+        try:
             spec.loader.exec_module(module)
+        finally:
+            del sys.modules[name]
         return module
 
     def test_the_live_check_puts_the_parts_together_as_the_session(self):

@@ -16,8 +16,8 @@ The pieces are of any size, so most end in the middle of a line. Two ways:
 The fights are then held against those of a review of the log, field by
 field (every field replay_compare.py compares but the log's own path in the
 locator), and the splits' bytes, put together (session_bytes), against the
-log's. An instance left without a fight at a session's end is in no split,
-as a session without one is in none, and counts as missing lines.
+log's. A session without a fight is in no split, and counts as missing
+lines.
 
 The logs are only read; the copies are deleted with the scratch folder. The
 report holds counts and field names. Exit status: 0 when nothing differs.
