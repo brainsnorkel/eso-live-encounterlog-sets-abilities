@@ -1,0 +1,2 @@
+### Fixed
+- **A player with Oakensoul Ring gets the penetration and critical damage of the bar they use** (#585): the ring stops them from swapping weapons, but the figures always took the front bar, so a player on the back bar could be shown thousands of penetration too high or too low. This corrects the `p:` and `cd:` figures on their row, the *Pen and crit* tab and the *Crit damage* row's share of damage at the cap. The tab now lists only the bar they use. In the maintainer's logs of 2026 it changes the figures of 5 of the 278 ring wearers, by 335 to 3,720 penetration

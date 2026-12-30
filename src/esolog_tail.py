@@ -33,7 +33,7 @@ from build_issues import (
     GROUP_BUFF_EFFECT_IDS, GROUP_BUFF_SET_OF_EFFECT, STAR_PROC_IDS, BreachRow, BuildIssueTracker,
     CrusherRow,
     GroupBuffCredit, PROC_EFFECT_IDS, TANK_ARMOR, TANK_TOOLS,
-    build_in_use, fired_proc_sets, food_findings, group_buff_sets_worn, group_buff_shares, stars_slotted,
+    build_in_use, fired_proc_sets, food_findings, group_buff_sets_worn, group_buff_shares, only_bar, stars_slotted,
     structural_findings, tank_breach_findings, tank_crusher_findings,
     tank_sign as build_tank_sign, wears_oakensoul, worn_proc_sets,
 )
@@ -5998,7 +5998,10 @@ class ESOLogAnalyzer(ListenerMixin):
                 if player is not None:
                     own_rows[row['unit_id']] = pen_crit.player_rows(
                         player.gear, player.long_term_effects,
-                        player.front_bar_abilities, player.back_bar_abilities)
+                        player.front_bar_abilities, player.back_bar_abilities,
+                        # Oakensoul Ring keeps its wearer on one (issue #585)
+                        only_bar=only_bar(player.gear, self.build_issues.oakensoul_bar(
+                            player.character_id or self._scribing_player_key(player.unit_id))))
             group, per_player = pen_crit.fight_fields(
                 self.pen_crit_tracker, enc.start_time, enc.end_time, units,
                 damage.target_buckets, player_buckets, self._resolve_timeline_name,

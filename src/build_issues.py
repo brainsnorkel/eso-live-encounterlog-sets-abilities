@@ -1138,6 +1138,13 @@ def bars_in_use(gear: dict[str, list[str]], oakensoul_bar: str | None = None) ->
     return tuple(bar for bar in BARS if bar[0] == (oakensoul_bar or "front"))
 
 
+def only_bar(gear: dict[str, list[str]], oakensoul_bar: str | None = None) -> str | None:
+    """The one bar the player can use, "front" or "back" (bars_in_use), or
+    None when they can use both."""
+    used = bars_in_use(gear, oakensoul_bar)
+    return used[0][0] if len(used) == 1 else None
+
+
 def build_in_use(gear: dict[str, list[str]] | None, front_slots: list[dict] | None,
                  back_slots: list[dict] | None, oakensoul_bar: str | None = None,
                  ) -> tuple[dict[str, list[str]], list[dict], list[dict]]:
