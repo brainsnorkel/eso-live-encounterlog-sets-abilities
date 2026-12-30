@@ -61,17 +61,19 @@ It needs a 64-bit x86 desktop (X11 or Wayland) with glibc 2.35 or newer: Ubuntu 
 
 ### Option 4: From source
 
+On Ubuntu, Debian and Linux Mint, first install the system libraries that Qt (the app's window toolkit) needs and `pip` cannot install:
+
+```bash
+sudo apt install libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxkbcommon-x11-0
+```
+
+Then, on any system:
+
 ```bash
 git clone https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities.git
 cd eso-live-encounterlog-sets-abilities
 pip install -r requirements.txt
 python src/esolog_gui.py
-```
-
-On Ubuntu, Debian and Linux Mint, Qt (the app's window toolkit) also needs a few system libraries that `pip` cannot install:
-
-```bash
-sudo apt install libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxkbcommon-x11-0
 ```
 
 ## Turn on encounter logging in ESO
