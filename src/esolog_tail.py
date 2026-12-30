@@ -329,6 +329,11 @@ class PlayerInfo:
         # "A member the log has not let go of"). Asked anew at each
         # BEGIN_COMBAT (start_fight_roster)
         self.was_there: bool = False
+        # Whether the game had them grouped with the logging player at any
+        # moment of the fight. One who leaves the group in it (UNIT_CHANGED)
+        # was of the fight's group all the same: 83 times in the 449 split
+        # logs (December 2026). Asked anew with was_there
+        self.grouped_in_fight: bool = False
 
         # Champion Points
         self.champion_points: int = 0
@@ -941,12 +946,14 @@ class CombatEncounter:
         kept for the players on the list alone, and moves with a record to
         its new key (pull_outcome.TimeDead.keep and rekey, issue #267), so
         the fight's line tells it the dead it carries (begin) before this.
-        Who is at the fight is asked anew (PlayerInfo.was_there): a combat
+        Who is at the fight, and of its group, is asked anew
+        (PlayerInfo.was_there and grouped_in_fight): a combat
         that never ended leaves its encounter, with whom its lines
         described, in hand."""
         self.described = False
         for player in self.players.values():
             player.was_there = False
+            player.grouped_in_fight = player.grouped
         for key, player in list(self.players.items()):
             if player.left_at is not None:
                 del self.players[key]
@@ -1979,6 +1986,7 @@ class ESOLogAnalyzer(ListenerMixin):
                             added_player.champion_points = champion_points
                         added_player.is_local = len(entry.fields) > 2 and entry.fields[2] == "T"
                         added_player.grouped = len(entry.fields) > 15 and entry.fields[15] == "T"
+                        added_player.grouped_in_fight |= added_player.grouped
                         if character_id and character_id != "0":
                             added_player.character_id = character_id
                         # Who they are for the logging session, and an
@@ -2094,6 +2102,7 @@ class ESOLogAnalyzer(ListenerMixin):
                                                     champion_points=int(cp))
                 if len(entry.fields) > 10:
                     player.grouped = entry.fields[10] == "T"
+                    player.grouped_in_fight |= player.grouped
                 # An anonymous player who joins the group has a letter from
                 # here on (anon_names)
                 self._letter_anon(player)
@@ -5333,9 +5342,10 @@ class ESOLogAnalyzer(ListenerMixin):
 
         # Who was at the fight: the rows, and every count of the group below.
         # The group is the logging player's: the grouped players and the
-        # local one, not every player the zone added
+        # local one, not every player the zone added; one who left the group
+        # in the fight is in it
         there = self._players_there(enc)
-        group_there = [player for player in there if player.grouped or player.is_local]
+        group_there = [player for player in there if player.grouped_in_fight or player.is_local]
         # Every player unit, rows or not (a player with no PLAYER_INFO gets
         # no row below but still appears in the timeline, the recaps and
         # the casters): the roster the Hide names mask reads. 'group': one

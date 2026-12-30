@@ -262,6 +262,29 @@ class TestTrackedEffectsInTheEngine(unittest.TestCase):
                 self.assertEqual([count for _start, _end, count in share["counts"]], [2, 1, 2])
                 self.assertEqual(share["text"], "Share:97% of group")
 
+    def test_a_member_who_leaves_the_group_in_the_fight_was_of_it(self):
+        """Issue #652: the log says so with a UNIT_CHANGED, and the fight
+        ends without them. It was their fight, buff and all: they are in the
+        fight's group as they are in its rows, and not in the next one's. So
+        is one the log shows joining in it."""
+        def changed(ts, flag):
+            return (f'{ts},UNIT_CHANGED,2,6,1,"Templar Friend","@templar",1002,50,2547,0,PLAYER_ALLY,{flag}')
+        half = [_effect(10000, 'GAINED', COURAGE, _player(1), _player(2)),
+                _effect(20000, 'FADED', COURAGE, _player(1), _player(2))]
+        next_fight = ['40000,BEGIN_COMBAT'] + _builds(40001, 1, 2) + [
+            _effect(40002, 'GAINED', COURAGE, _player(1), _player(2)),
+            _hit(41000, 2, 1000, 900000), _hit(59000, 1, 1000, 900000), '60000,END_COMBAT']
+        rules = "Share = 109966 on group each\n"
+        fights = _run(FIGHT_START + half + [changed(21000, "F")] + FIGHT_END + next_fight,
+                      rules).fight_history.fights
+        texts = {_items(fight)["Share"]["text"] for fight in fights}
+        self.assertEqual(texts, {"Share:25% of group", "Share:0%"})
+        first = next(fight for fight in fights if _items(fight)["Share"]["seen"])
+        self.assertEqual([p["group"] for p in first.player_names], [True, True])
+        [fight] = _run([changed(9000, "F")] + FIGHT_START + half + [changed(21000, "T")] + FIGHT_END,
+                       rules).fight_history.fights
+        self.assertEqual(_items(fight)["Share"]["text"], "Share:25% of group")
+
     def test_strangers_do_not_make_a_share_of_the_group_expected(self):
         """Issue #652: a player with no group beside five strangers who have
         the buff. The share is of that player alone, so it is not a large

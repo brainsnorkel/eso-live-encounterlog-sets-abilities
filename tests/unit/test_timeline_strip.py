@@ -1311,6 +1311,38 @@ class TestTrackedRows(unittest.TestCase):
         self.assertEqual(text.count("@tank"), 3)
         self.assertIn("1 of 4 players", self._hover_at(self.strip._x_for_ms(15_000), y))
 
+    def test_a_share_of_the_group_names_as_many_as_it_counts(self):
+        """The buff goes from one player to another at the 30th second: at
+        that moment one has it, and the hover names that one."""
+        item = self._share_item(counts=[[10_000, 50_000, 1]], reached=2)
+        item["intervals"] = [dict(item["intervals"][0], start_ms=start, end_ms=end, target=who)
+                             for who, start, end in (("@a", 10_000, 30_000), ("@b", 30_000, 50_000))]
+        self.strip.set_timeline(MINUTE, [item])
+        with mock.patch.object(self.strip, "_ms_for_x", return_value=30_000):
+            text = self._hover_at(self.strip._x_for_ms(30_000), self.strip._row_rect(0).center().y())
+        self.assertIn("1 of 4 players", text)
+        self.assertNotIn("@a", text)
+        self.assertIn("@b", text)
+        # One that lasts to the fight's end is there at its last moment
+        item["counts"], item["intervals"] = [[10_000, MINUTE, 1]], [dict(item["intervals"][0], end_ms=MINUTE)]
+        self.strip.set_timeline(MINUTE, [item])
+        with mock.patch.object(self.strip, "_ms_for_x", return_value=MINUTE):
+            text = self._hover_at(self.strip._x_for_ms(MINUTE) - 1, self.strip._row_rect(0).center().y())
+        self.assertIn("1 of 4 players", text)
+        self.assertIn("@a", text)
+
+    def test_a_share_of_the_group_bridges_a_refresh_wherever_it_says_how_long(self):
+        """Two casters' buffs a refresh apart are one bar, 100% of the
+        group, so they are on anyone for 100% too: the row, its label and the
+        pop-up go by the same steps."""
+        item = self._share_item(counts=[[0, 5000, 2]], players=2, reached=2, uptime_pct=100.0,
+                                text="Powerful Assault:100% of group")
+        item["intervals"] = [{"start_ms": start, "end_ms": end, "source": by, "target": who}
+                             for who in ("@a", "@b") for by, start, end in (("@one", 0, 2480), ("@two", 2520, 5000))]
+        self.strip.set_timeline(5000, [item])
+        self.assertIn("On anyone 100% of the time", self.strip.summary_html("Powerful Assault"))
+        self.assertIn("on anyone for 100% of it", self._hover_at(20, self.strip._row_rect(0).center().y()))
+
     def test_the_summary_of_a_share_of_the_group_gives_both_figures(self):
         """The share it reads, how long anyone had it, and how many ever did."""
         self.strip.set_timeline(MINUTE, [self._share_item()])

@@ -325,6 +325,18 @@ class TestRuleText(unittest.TestCase):
                 self.assertEqual(upgrade_rules_text(once, 7), once)  # safe to repeat
                 self.assertEqual(upgrade_rules_text(text, 9), text)
 
+    def test_upgrade_to_9_leaves_a_measure_named_in_the_defaults_of_7(self):
+        """Version 8 puts today's defaults in the place of a text that says
+        what the old ones did. One that names a measure on a line of
+        SHARE_OF_GROUP says the same and is its owner's all the same: the
+        word stays, and version 9 leaves it."""
+        [line] = [line for line in self.SAVED_7.splitlines() if line.startswith("Powerful Assault")]
+        text = upgrade_rules_text(self.SAVED_7.replace(line, line + " uptime"), 7)
+        kinds = {rule.name: rule.kind for rule in parse_rules(text)[0]}
+        self.assertEqual((kinds["Powerful Assault"], kinds["Major Slayer"]), ("uptime", "each"))
+        self.assertIn(line + " uptime", text)
+        self.assertIn("Major Berserk", kinds)
+
     def test_upgrade_to_9_measures_the_two_by_the_share_of_the_group(self):
         """Issue #652: Powerful Assault and Major Slayer say how much of the
         group had them. A saved line on the default's id with no measure of
@@ -856,9 +868,20 @@ class TestEach(unittest.TestCase):
         self.assertEqual((pa["players"], pa["counts"]), (3, [[0, 60000, 1]]))
         self.assertEqual(pa["text"], "PA:33% of group")
         # Without word of the group, everyone the engine calls a player
-        for group in (None, set()):
-            [pa] = t.snapshot(0, 60000, units=FOUR, group=group)
-            self.assertEqual((pa["players"], pa["counts"]), (4, [[0, 60000, 2]]))
+        [pa] = t.snapshot(0, 60000, units=FOUR, group=None)
+        self.assertEqual((pa["players"], pa["counts"]), (4, [[0, 60000, 2]]))
+
+    def test_a_group_each_rule_without_a_group_reads_as_on_anyone(self):
+        """The engine knows of no group here: the strangers are not one, so
+        there is no share, and the row says how long anyone had it."""
+        t = _tracker("PA = 61771 on group each\nAny = 61771 on group\n")
+        for unit, start, end in (("2", 0, 30000), ("3", 20000, 45000)):
+            t.record("GAINED", "61771", unit, "1", start, "group")
+            t.record("FADED", "61771", unit, "1", end, "group")
+        pa, anyone = t.snapshot(0, 60000, units=FOUR, group=set())
+        self.assertEqual((pa["text"], pa["uptime_pct"]), ("PA:75%", 75.0))
+        self.assertEqual((pa["uptime_pct"], pa["intervals"]), (anyone["uptime_pct"], anyone["intervals"]))
+        self.assertNotIn("counts", pa)
 
     def test_a_group_each_rule_knows_a_player_back_on_another_unit(self):
         """A member who left and came back in the fight has a second unit id

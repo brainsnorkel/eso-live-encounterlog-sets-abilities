@@ -1073,7 +1073,7 @@ class TimelineStrip(QWidget):
                         + (f"the {_fmt_tick(counted_ms)} the group was hitting one" if window
                            else _fmt_tick(duration)))
         elif players and intervals:
-            reached = self._tracked[effect]["reached"]
+            reached, up = self._tracked[effect]["reached"], self._on_anyone_pct(effect)
             head.append(f"On {info['uptime_pct']}% of the {players} players on average over the "
                         f"{_fmt_tick(duration)}")
             head.append(f"On anyone {up}% of the time; it reached "
@@ -1303,8 +1303,22 @@ class TimelineStrip(QWidget):
                     return None
                 hits = [iv for iv in self._intervals(effect)
                         if iv["start_ms"] <= ms <= iv["end_ms"]]
+                if self._row_info.get(effect, {}).get("players"):
+                    # As many as the row counts: where one ends, it is over
+                    hits = [iv for iv in hits if self._on_at(iv["start_ms"], iv["end_ms"], ms)]
                 return effect, ms, hits
         return None
+
+    def _on_at(self, start: int, end: int, ms: int) -> bool:
+        """Whether *ms* is in a step of a share of the group: its last
+        moment is the next one's, but at the end of the fight."""
+        return start <= ms < end or ms == end == self._duration
+
+    def _on_anyone_pct(self, effect: str) -> int:
+        """How long anyone had the buff of a share of the group, by the steps
+        its row draws, in which a refresh is no gap."""
+        return uptime_pct([{"start_ms": start, "end_ms": end}
+                           for start, end, _count in self._tracked[effect]["counts"]], self._duration)
 
     def changeEvent(self, ev):
         # A new text size: the rows, the label column and the axis are
@@ -1327,7 +1341,7 @@ class TimelineStrip(QWidget):
                 info = self._row_info.get(self._row_at(pos) or "", {})
                 if info.get("players"):
                     text += ("<br>On average over the fight; on anyone for "
-                             f"{uptime_pct(self._intervals(self._row_at(pos)), self._duration)}% of it")
+                             f"{self._on_anyone_pct(self._row_at(pos))}% of it")
                 figure = info.get("armour") or info.get("crit")
                 if figure and figure.get("explain"):
                     text += f"<br>{escape(str(figure['explain']), quote=False)}"
@@ -1367,10 +1381,8 @@ class TimelineStrip(QWidget):
                 if hits:
                     figure = f"uptime {info.get('uptime_pct', 0)}%"
                     if info.get("players"):
-                        # On a step's edge, the side with more of them: the
-                        # lines below have the spans that end there too
                         count = max((n for start, end, n in self._tracked[effect]["counts"]
-                                     if start <= ms <= end), default=0)
+                                     if self._on_at(start, end, ms)), default=0)
                         figure = (f"{count} of {info['players']} players &nbsp;·&nbsp; "
                                   f"{info.get('uptime_pct', 0)}% on average")
                     lines = [f"<b>{effect}</b> ({info.get('scope', '')}) @ {_fmt_tick(ms)}"

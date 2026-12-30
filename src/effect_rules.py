@@ -301,7 +301,8 @@ its text ends in OF_GROUP: 41% of a group is not up 41% of the time.
   player. Not a companion, nor a stranger who fights beside them. A member
   who comes back on another unit id is one player still, on another
   character too. Their number is also the group size that says whether the
-  row is ``expected``: a player alone among five strangers is no large group.
+  row is ``expected``: a player alone among five strangers is no large
+  group. A member who leaves the group in the fight was of it, buff and all.
 - Everyone counts for the whole fight: the dead, who have lost the buff, and
   the tanks and healers too. It is the share of the group and not of its
   damage, for which there is the Credited DPS tab (credit).
@@ -996,6 +997,12 @@ def _major_brittle_by_its_own_id(raw: str) -> str:
     return re.sub(rf"\b{MAJOR_BRITTLE_ID_BEFORE_7}\b", MAJOR_BRITTLE_ID, raw)
 
 
+def _names_a_measure(line: str) -> bool:
+    """Whether the rule *line* says its measure, ``uptime`` too, which is
+    what one without a word for it has."""
+    return bool(set(line.split("=", 1)[1].replace(",", " ").lower().split()) & set(KINDS))
+
+
 def _by_share_of_group(raw: str) -> str:
     """A rules text's line *raw*, switched off with a # or not, measuring
     ``each`` where it is one of SHARE_OF_GROUP on the default's id and the
@@ -1004,7 +1011,7 @@ def _by_share_of_group(raw: str) -> str:
     line = raw.strip().lstrip("#").strip()
     rule, _error = _parse_line(line)
     if (rule is None or rule.scope != "group" or rule.ids != {SHARE_OF_GROUP.get(rule.name.lower())}
-            or set(line.split("=", 1)[1].replace(",", " ").lower().split()) & set(KINDS)):
+            or _names_a_measure(line)):
         return raw
     with_each, found = re.subn(r"(=.*?\bgroup\b)", r"\1 each", raw, count=1, flags=re.IGNORECASE)
     return with_each if found else raw.rstrip() + " each"
@@ -1038,7 +1045,8 @@ def _with_defaults_added_in_6(lines: List[str]) -> List[str]:
 
 def _with_a_rule_for_every_row(lines: List[str]) -> List[str]:
     """*lines* brought to version 8 (upgrade_rules_text): DEFAULT_RULES for a
-    text nobody edited, and otherwise the two rules it may lack, Major
+    text nobody edited (a measure named on a line of SHARE_OF_GROUP is an
+    edit, for version 9 goes by it), and otherwise the two rules it may lack, Major
     Berserk's after the last rule on the group and Major Vulnerability's
     after Major Breach's, or at the end."""
     have = _names_given(lines)
@@ -1048,6 +1056,8 @@ def _with_a_rule_for_every_row(lines: List[str]) -> List[str]:
     catalyst = _parse_line(CATALYST_RULE)[0]
     if (catalyst in rules and [rule for rule in rules if rule != catalyst]
             == [_parse_line(line)[0] for line in DEFAULTS_BEFORE_8]
+            and not any(rule.name.lower() in SHARE_OF_GROUP and _names_a_measure(raw)
+                        for raw in lines for rule in parse_rules(raw)[0])
             and all(raw.strip() in COMMENTS_BEFORE_8 for raw in lines if raw.strip().startswith("#"))):
         return DEFAULT_RULES.splitlines()
     out = list(lines)
@@ -1724,8 +1734,8 @@ class EffectTracker:
         many they are, 'reached', how many of them ever had it, and
         'counts', [start ms, end ms, how many had it] in order of time, the
         time nobody did left out; that of a player alone has none of the
-        three. Without *group*, or with nobody of it there, all the players
-        of *units* count.
+        three. Without *group* all the players of *units* count. With nobody
+        of it there, the rule reads as one on anyone does.
         """
         out: List[dict] = []
         if fight_end_ms <= fight_start_ms:
@@ -1752,7 +1762,7 @@ class EffectTracker:
         members = (None if units is None else
                    {uid for uid, info in units.items() if info[0] in PLAYER_KINDS})
         if members is not None and group is not None:
-            members = members & set(group) or members
+            members &= set(group)
         if members is not None and player_of is not None:
             members = {player_of(uid) for uid in members}
         for index, rule in enumerate(self.rules):
@@ -1767,7 +1777,11 @@ class EffectTracker:
                 measured = "mobs"
             if rule.kind == "dots":
                 spans = self._dot_counts(rule, spans, fight_end_ms)
-            of_group = rule.kind == "each" and rule.scope == "group"
+            each = rule.kind == "each"
+            of_group = each and rule.scope == "group"
+            if of_group and members is not None and not members:
+                # No group to have a share of: up on anyone
+                each = of_group = False
             if of_group:
                 if player_of is not None:
                     spans = [(*span[:3], player_of(span[3]), *span[4:]) for span in spans]
@@ -1776,10 +1790,10 @@ class EffectTracker:
                 counts = _counts(spans)
             up_ms, mean_stacks, peak = _measure(spans)
             alive = (self._unit_windows(rule.scope, measured, spans, units, fight_start_ms, fight_end_ms)
-                     if rule.kind == "each" and not of_group else {})
+                     if each and not of_group else {})
             uptime_pct = (_share_of_group(counts, len(there), duration) if of_group
                           else _mean_share(spans, {uid: [window] for uid, window in alive.items()})
-                          if rule.kind == "each" else 100.0 * up_ms / duration)
+                          if each else 100.0 * up_ms / duration)
             fight_pct = None
             if measured == "boss" and counted:
                 fight_pct = uptime_pct
