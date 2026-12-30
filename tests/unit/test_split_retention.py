@@ -11,6 +11,7 @@ import pytest
 
 import split_retention as sr
 from esolog_tail import LogFileMonitor, LogSplitter
+from tests.unit.test_log_open import _overwritten
 
 WEEK = sr.WEEK_SECONDS
 NOW = datetime(2026, 10, 27, 12, 0, 0).timestamp()
@@ -159,6 +160,45 @@ def test_different_zip_already_there_is_left(tmp_path):
     assert result.kind == "skipped" and log.exists()
 
 
+# Damage to a zip's list of files for which zipfile raises neither an OSError
+# nor a BadZipFile: a zip version there is none of (NotImplementedError), and a
+# name marked as UTF-8 that is not (UnicodeDecodeError)
+damaged = pytest.mark.parametrize(("at", "data"), [(6, b"\xcb"), (46, b"\xff\xff")])
+
+
+def _damaged_zip(log: Path, at: int, data: bytes) -> Path:
+    """The zip of the split *log*, damaged; the log is there again."""
+    text, when = log.read_bytes(), log.stat().st_mtime
+    assert sr.zip_split(log).kind == "zipped"
+    log.write_bytes(text)
+    os.utime(log, (when, when))
+    return _overwritten(log.with_name(log.name + ".zip"), at, data)
+
+
+@damaged
+def test_a_damaged_zip_already_there_is_left(tmp_path, at, data):
+    """Issue #608: zip_split raised, which it says it never does."""
+    log = _split(tmp_path, f"{_stamp(10)}-Höhle.log", 10)
+    target = _damaged_zip(log, at, data)
+    before = target.read_bytes()
+    assert sr.zipped_log_size(target) is None
+    result = sr.zip_split(log)
+    assert result.kind == "skipped" and log.exists()
+    assert target.read_bytes() == before
+
+
+@damaged
+def test_a_damaged_zip_does_not_end_the_run(tmp_path, at, data):
+    """Issue #608: the logs after it were never zipped, at any run."""
+    first = _split(tmp_path, f"{_stamp(12)}-Höhle.log", 12)
+    _damaged_zip(first, at, data)
+    later = _split(tmp_path, f"{_stamp(10)}-Sunspire-vet.log", 10)
+    _split(tmp_path, f"{_stamp(0)}-Cloudrest-vet.log", 0)  # the newest is spared
+    done = sr.run_retention(_settings(tmp_path), [].append, now=NOW)
+    assert done.zipped == 1 and not later.exists()
+    assert [said.split(":")[0] for said in done.skipped] == [first.name] and first.exists()
+
+
 def test_partials_from_an_interrupted_run_are_removed(tmp_path):
     partial = tmp_path / f"{_stamp(10)}-Sunspire-vet.log.zip.partial"
     partial.write_bytes(b"half")
@@ -245,6 +285,19 @@ def test_splitter_indexes_a_zipped_split_by_its_logs_size(tmp_path):
     sr.zip_split(log)
     splitter = LogSplitter(tmp_path / "Encounter.log", split_dir=tmp_path)
     assert splitter.existing_splits["260112192756-Maw-of-Lorkhaj-vet"] == {1000}
+
+
+@damaged
+def test_a_damaged_zip_does_not_stop_the_splitter(tmp_path, at, data):
+    """Issue #608: it is left out of the index, as any zip that does not
+    open, and the one after it is read. It ended the splitter's start, and
+    the reading of the log with it."""
+    log = _split(tmp_path, "260112192756-Höhle.log", 10)
+    _damaged_zip(log, at, data)
+    log.unlink()
+    sr.zip_split(_split(tmp_path, "260113192756-Sunspire-vet.log", 10, "x" * 1000))
+    splitter = LogSplitter(tmp_path / "Encounter.log", split_dir=tmp_path)
+    assert splitter.existing_splits == {"260113192756-Sunspire-vet": {1000}}
 
 
 def test_a_zipped_split_stops_the_session_being_split_again(tmp_path):
