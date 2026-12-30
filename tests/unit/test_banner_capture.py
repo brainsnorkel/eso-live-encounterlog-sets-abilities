@@ -918,19 +918,28 @@ class BannerLogTests(unittest.TestCase):
 
     def test_a_path_an_earlier_version_wrote_is_taken_out(self):
         """At the app's start and at a capture, and the rest of the log
-        stays: its blocks, the monitors' names, and an error as this
-        version words it (issue #577)."""
+        stays: its blocks, the monitors' names in the grabs and in an
+        outcome, and an error of this version, which has no backslash
+        but for one that is no file's (issue #577)."""
         here = r"C:\Users\Some Body\AppData\Local\Temp"
         doubled = here.replace("\\", "\\\\")
         ended = "Windows PowerShell ended without answering (exit 1)"
         now = f"{ended}: Get-Content : Cannot find path … + FullyQualifiedErrorId : PathNotFound"
+        no_folder = "cannot make the banner folder ([WinError 183] Cannot create a file when that file already exists)"
+        no_temp = "cannot make a temporary folder ([WinError 3] The system cannot find the path specified)"
+        monitors = (r"the score was not seen on any monitor; nothing kept (\\.\DISPLAY2: desktop lost;"
+                    r" \\.\DISPLAY1 is not an output)")
         errors = [(f"Windows PowerShell could not start: [Errno 2] No such file or directory: '{doubled}\\\\esolog-ocr-1.txt'",
                    "Windows PowerShell could not start"),
                   (f"{ended}: Cannot find path '{here}\\x.ps1' because it does not exist. + CategoryInfo", ended),
                   # Cut to its last 300 characters, inside the path
                   (f"{ended}: Some Body\\AppData\\x.ps1' because it does not exist. + CategoryInfo", ended),
                   (f"unexpected reply from the recognition: {here}\\x", "unexpected reply from the recognition"),
-                  (now, now)]
+                  (f"{ended}: Could not load file:///C:/Users/Some Body/x.dll", ended),
+                  # v0.46.2 to v0.54.0, with the folder twice
+                  (f"cannot make {here}\\Banners ([WinError 183] Cannot create a file: '{doubled}\\\\Banners')",
+                   "cannot make the banner folder"),
+                  *((line, line) for line in (now, no_folder, no_temp, monitors))]
         for tidy in (True, False):
             with self.subTest(at_the_start=tidy), tempfile.TemporaryDirectory() as tmp:
                 path = Path(tmp) / "banner.log"

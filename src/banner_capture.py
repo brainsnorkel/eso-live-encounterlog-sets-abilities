@@ -949,11 +949,19 @@ BANNER_LOG_HEADER = ("banner.log 2: of the text read, only lines that hold a dig
 
 # An outcome line with a path in it, which names the Windows user: an error of
 # the recognition as the versions before issue #577 wrote it. All after the
-# error's name goes, since the path's own front can be cut off. These lines are
+# error's name goes, since the path's own front can be cut off. So any
+# backslash counts, one of this version's own errors about a registry key
+# too: it is then in the log until the next start or capture. These lines are
 # mended where they stand: to raise the number would drop every block for them
 _ERROR_WITH_A_PATH = re.compile(
     r"(?m)^(Score banner: (?:Windows PowerShell could not start|unexpected reply from the recognition"
-    r"|Windows PowerShell ended without answering \(exit [^)]*\))):.*\\.*$")
+    r"|Windows PowerShell ended without answering \(exit [^)]*\))):.*(?:\\|\b[A-Za-z]:/).*$")
+
+# The banner folder that could not be made, as v0.46.2 to v0.54.0 wrote it:
+# "cannot make C:\Users\<name>\Documents\...\Banners ([WinError 183] ...:
+# 'C:\\Users\\...')". The two wordings of today have no path
+_FOLDER_BY_ITS_PATH = re.compile(
+    r"(?m)^Score banner: cannot make (?!the banner folder \(|a temporary folder \().*$")
 
 
 def _own_blocks(text: str) -> list[str]:
@@ -961,6 +969,7 @@ def _own_blocks(text: str) -> list[str]:
     whose header line ends with BANNER_LOG_MARK. The paths that an earlier
     version left in them are taken out."""
     text = _ERROR_WITH_A_PATH.sub(r"\1", text)
+    text = _FOLDER_BY_ITS_PATH.sub("Score banner: cannot make the banner folder", text)
     return [block if block.endswith("\n") else block + "\n"
             for block in re.split(r"(?m)^(?==== )", text)
             if block.startswith("=== ") and block.split("\n", 1)[0].rstrip().endswith(BANNER_LOG_MARK)]
