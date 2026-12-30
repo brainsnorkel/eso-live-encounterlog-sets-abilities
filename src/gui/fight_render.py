@@ -263,7 +263,7 @@ def split_lines_html(files, theme, hide_paths: bool = False) -> list:
     logs by (#195)."""
     link, muted = theme["link"], theme["muted"]
     lines = []
-    for place, (label, path, note) in enumerate(files or []):
+    for place, (label, path, note, *_at_ms) in enumerate(files or []):
         if path is None:
             lines.append(f"{html.escape(label)}: <span style='color:{muted}'>{html.escape(note)}</span>")
             continue
@@ -280,7 +280,7 @@ def split_lines_html(files, theme, hide_paths: bool = False) -> list:
 def split_tooltips(files) -> dict:
     """Hover text for the split logs' links of *files* (split_lines_html)."""
     tips = {}
-    for place, (label, path, _note) in enumerate(files or []):
+    for place, (label, path, _note, *_at_ms) in enumerate(files or []):
         if path is not None:
             why = f"<br>{SPLIT_EARLIER_TIP}" if label == EARLIER_LABEL else ""
             tips[f"{SPLIT_HREF}{place}/open"] = SPLIT_OPEN_TIP + why

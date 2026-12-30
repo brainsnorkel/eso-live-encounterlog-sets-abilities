@@ -8,7 +8,9 @@ presentation-free: results are emitted through the AnalyzerListener interface
 """
 
 
+import contextlib
 import os
+import shutil
 import sys
 import time
 import csv
@@ -6332,7 +6334,79 @@ def find_session_start_offset(log_file: Path, end: int, lookback_bytes: int) -> 
 class LogSplitter:
     """Handles automatic splitting of encounter logs into individual encounter files.
 
-    Design: one split per session, continued rather than copied (issue #85).
+    Design: a file for each instance of a session. Logging left on from one
+    place to the next makes one session of them all, and up to 0.86.0 it was
+    one file: on 2026-12-30 a normal Oathsworn Pit and a veteran Moon Hunter
+    Keep were in the ``...-Sunspire-vet.log`` of the trial after them. The
+    session now gets its next file at the first fight in a dungeon, trial or
+    arena (a zone with a difficulty, INSTANCES) when the file has fights and
+    none of them was there, and that file begins with the first ZONE_CHANGED
+    into it since the fight before (_begin_next_part). So:
+
+    - leaving a trial and coming back stays in its file, a new instance of
+      it after a reset as well, and so does the way there and back before
+      its first fight (on 2026-12-30 the group waited in Sunspire for 20
+      minutes and left it again before they began);
+    - what follows a run, the way to the next one and any fights out there,
+      stays with the run it follows;
+    - an instance only looked into cuts nothing: its lines stay with the run
+      before. Combat there does cut, also combat that meets no enemy, which
+      the app does not list (_note_enemy_met): that is known only at its end.
+      Each of the 55 files below lists a fight.
+
+    Which of these it is shows only at that fight, so the lines from the way
+    in up to it are written to the file at hand and moved when it comes: to
+    the next file first, and only then out of this one, which gets back the
+    time of its last line of its own (the recent splits and split retention
+    go by it). The first version closed the file at the ZONE_CHANGED (the
+    review of PR #621): a look into a dungeon in the middle of a trial made
+    two files of the trial, and a next file that could not be made left the
+    whole next instance in none.
+
+    Of the 445 splits of 12 January to 30 December 2026 this cuts 25 into 55
+    files; the other 420 are the files they were, and every line of all of
+    them is in one. No session of them went back to an instance after another
+    one, which makes a second file of it (``-1``).
+
+    Each file is a log of its own. The game defines an ability once a
+    session, before its first use (ABILITY_INFO, EFFECT_INFO), so the bare
+    lines from the cut on would not say what they are about: in the Sunspire
+    part of that session 834 abilities, in 586,685 uses, were defined before
+    it. A later file therefore opens with the session's BEGIN_LOG line and
+    every definition written so far, as they stand in the log and in its
+    order, then the lines from the ZONE_CHANGED on; 13 ids of that session
+    were defined twice with different text, so a definition is kept by its
+    line and not by its id. The game adds every unit again after a
+    ZONE_CHANGED and writes PLAYER_INFO anew, so nothing else is carried.
+    All the times count from the one BEGIN_LOG, so no line is changed, and
+    all the files of a session carry its stamp in their names. Which of them
+    holds a fight is told by where each begins (session_splits).
+
+    Read alone, the 55 files give the 1,060 fights of the 25 whole splits
+    (2026-12-30), with the same damage, healing, deaths and times. What they
+    can lack is what the engine learns over a session, in 306 of the fights,
+    nearly all of it one thing: the game writes a scribed skill's scripts
+    once a session, tied to a player only by the PLAYER_INFO right after
+    them (scribing), so in a later file a player from an earlier one has the
+    scripts written for the skill as options, not their own. Carrying the
+    tie would take PLAYER_INFO lines of units that are not there. The rest
+    follows from that or was seen in the earlier instance only: a Class
+    Mastery (5 fights), a werewolf's skill (5), what a buff's giver is
+    credited with (4), and a build issue (1), since some are judged over the
+    session, as a set that never fired is (build_issues.BuildIssueTracker).
+    Anonymous members are lettered from a again, as in a session of its own
+    (anon_names). A live fight has the whole session behind it and lacks
+    nothing.
+
+    Whether to cut depends on the session's lines alone, so a session met
+    again is cut in the same places. The exceptions leave that instance in
+    the file at hand: one on disk that goes on past its first fight (an older
+    version's, which had the session in one file) is still being caught up
+    with; one that kept its temporary name has the next one's; and where the
+    next one cannot be made, or this one not be written or cut just then, no
+    line is lost by going on.
+
+    Continued rather than copied (issue #85).
     A session's split is named at its first BEGIN_COMBAT from the BEGIN_LOG
     stamp and the zone, so a session split again meets its own file at the
     rename (the file of its stamp that begins with its lines, whatever zone
@@ -6378,8 +6452,9 @@ class LogSplitter:
     another; by this rule each of the 15 is renamed once, the other 421
     never. The name follows as fights end, not at the session's end
     alone, because the result strip offers the split's path as a trial ends,
-    with logging still on. A session of two trials still carries one name,
-    the larger's. While a file on disk is being caught up with, its name
+    with logging still on. Since the session is cut at each instance, the
+    name can only change for open-world fights after a run, or among those
+    of a file without one. While a file on disk is being caught up with, its name
     stands: the lines replayed so far are only the session's beginning, and
     would give the first fight's zone its name back. A name already taken,
     or a file another program holds open (Windows refuses the rename), also
@@ -6390,7 +6465,8 @@ class LogSplitter:
     A file has to be closed to be renamed, so a rename must lose no line.
     What is written so far goes to the disk before the close, and a disk
     that refuses it is reported with the file left open and its name as it
-    was. Should the file not open again, the lines to come are held
+    was. Should the file not open again, there or when the session is met
+    again and its file on disk is taken over, the lines to come are held
     (HELD_LINES at most) and written once it does, tried at each flush and
     each fight's end; past that the file ends whole at the rename, and the
     session's next replay adds the rest.
@@ -6406,6 +6482,13 @@ class LogSplitter:
     CATCH_UP_SLACK_SHARE = 0.002
     # Lines kept for a renamed split that does not open again: about 35 MB
     HELD_LINES = 200_000
+    # How much of two files is compared to know one for a copy of the other
+    # (_free_name): past the definitions a later file opens with, 384 KB of
+    # them by the end of the longest session measured
+    HEAD_BYTES = 4 << 20
+    # The difficulties of an instance; everywhere else says NONE, a solo
+    # dungeon included
+    INSTANCES = frozenset({'NORMAL', 'VETERAN'})
 
     def __init__(self, log_file: Path, split_dir: Optional[Path] = None):
         self.log_file = log_file
@@ -6437,6 +6520,14 @@ class LogSplitter:
         self._in_combat = False
         # The lines held for a split that did not open again after a rename
         self._held = None
+        # What the session's next file opens with: its BEGIN_LOG line and the
+        # definitions since (note_session_line)
+        self._session_lines = []
+        # The instances entered since the last fight that have none of the
+        # file's fights, by (zone, difficulty): the first ZONE_CHANGED line
+        # into each, how many of _session_lines came before it, and when the
+        # file was last written to until then
+        self._entered: dict[tuple[str, str], tuple[str, int, int | None]] = {}
 
         # Deduplication: skip flag for encounters already on disk
         self.skip_current = False
@@ -6595,33 +6686,18 @@ class LogSplitter:
         if zone_name:
             self._rename_to_final()
     
+    def _temp_path(self) -> Path:
+        """YYMMDDHHMMSS-temp.log, the session's stamp."""
+        return self.split_dir / f"{split_retention.session_stamp(self.pending_begin_log.timestamp)}-temp.log"
+
     def _create_temp_file(self):
         """Create a temporary file immediately for writing."""
         if not self.pending_begin_log:
             return
-            
-        # Create temporary filename based on BEGIN_LOG timestamp
-        timestamp = self.pending_begin_log.timestamp
-        
-        # Format: YYMMDDHHMMSS-temp.log, the session's stamp
-        time_str = split_retention.session_stamp(timestamp)
-        temp_filename = f"{time_str}-temp.log"
-        self.temp_file_path = self.split_dir / temp_filename
-        
+        self.temp_file_path = self._temp_path()
         try:
             # Open file for writing (create new file)
-            self.file_handle = open(self.temp_file_path, 'w', encoding='utf-8',
-                                    newline=self.NEWLINE)
-            self.current_split_file = self.temp_file_path
-            self.current_split_path = self.temp_file_path
-            self.current_encounter_info = {
-                'path': self.temp_file_path,
-                'start_time': timestamp,
-                'zone_name': self.current_zone,
-                'difficulty': self.current_difficulty
-            }
-            
-                
+            handle = open(self.temp_file_path, 'w', encoding='utf-8', newline=self.NEWLINE)
         except Exception as e:
             if self.write_error is None:
                 self.write_error = f"could not create {self.temp_file_path}: {e}"
@@ -6630,7 +6706,20 @@ class LogSplitter:
             self.current_encounter_info = None
             self.file_handle = None
             self.temp_file_path = None
-    
+        else:
+            self._write_to_temp(handle)
+
+    def _write_to_temp(self, handle) -> None:
+        """Go on with *handle*, the session's file under its temporary name."""
+        self.file_handle = handle
+        self.current_split_file = self.current_split_path = self.temp_file_path
+        self.current_encounter_info = {
+            'path': self.temp_file_path,
+            'start_time': self.pending_begin_log.timestamp,
+            'zone_name': self.current_zone,
+            'difficulty': self.current_difficulty
+        }
+
     def _rename_to_final(self):
         """Rename the temporary file to the final name based on combat zone."""
         if not self.temp_file_path or not self.file_handle:
@@ -6643,10 +6732,12 @@ class LogSplitter:
         except Exception:
             pass
         
-        # The session's file on disk, whatever zone it is named for, else
-        # the name this zone gives
-        target = self._path_for(self.current_zone, self.current_difficulty)
-        self.final_file_path = target if target.exists() else (self._session_file() or target)
+        # The file on disk that begins as this one, whatever zone it is
+        # named for, else the name this zone gives. A file already under that
+        # name is looked at no sooner: it can be another part of the session,
+        # with this one beside it as -1
+        self.final_file_path = (self._session_file()
+                                or self._path_for(self.current_zone, self.current_difficulty))
 
         try:
             # Rename the file. Windows refuses a rename onto an existing
@@ -6676,13 +6767,10 @@ class LogSplitter:
         self.split_files.append(self.final_file_path)
 
         # Reopen the file for continued writing; a file that will not open
-        # is a write error, shown as one, not a failed rename
-        try:
-            self.file_handle = open(self.final_file_path, 'a', encoding='utf-8',
-                                    newline=self.NEWLINE)
-        except OSError as e:
-            if self.write_error is None:
-                self.write_error = f"could not write to {self.final_file_path}: {e}"
+        # is a write error, shown as one, not a failed rename, and its lines
+        # are held until it does
+        self._held = []
+        self._open_again()
 
     def _keep_temp_name(self, error) -> None:
         """Go on writing the session to its ``-temp.log`` when it cannot be
@@ -6713,12 +6801,9 @@ class LogSplitter:
             self.current_encounter_info['path'] = temp
         if temp not in self.split_files:
             self.split_files.append(temp)
-        try:
-            self.file_handle = open(temp, 'a', encoding='utf-8', newline=self.NEWLINE)
-        except OSError as e:
-            self.file_handle = None
-            if self.write_error is None:
-                self.write_error = f"could not write to {temp}: {e}"
+        self.file_handle = None
+        self._held = []
+        self._open_again()
 
     def _path_for(self, zone: str, difficulty: str) -> Path:
         """The session's split as *zone* names it:
@@ -6735,8 +6820,10 @@ class LogSplitter:
         met again after its split was named for another zone than its first
         fight's. None when there is none. A file another program holds is
         tried again for half a second; one held longer is passed over, so
-        the session is written whole beside it, and the copy check at the
-        session's end removes the copy."""
+        the session is written again beside it, and the copy check at the
+        session's end removes the copy. (Not beside a file of several
+        instances an older version wrote: each part of the session is
+        another file than the whole, and both stay.)"""
         stamp = split_retention.session_stamp(self.pending_begin_log.timestamp)
         try:
             temp_bytes = self.temp_file_path.read_bytes()
@@ -6768,21 +6855,17 @@ class LogSplitter:
         if self._catch_up is not None and not self._catch_up['passed_last']:
             return
         path = self._path_for(*max(self._zone_hits, key=self._zone_hits.get))
-        if path == self.final_file_path or path.exists():
-            return
         kept_temp = self.final_file_path == self.temp_file_path  # _keep_temp_name
+        if kept_temp:
+            path = self._free_name(path)
+        if path is None or path == self.final_file_path or path.exists():
+            return
         if not kept_temp and self.final_file_path not in {self._path_for(*zone)
                                                           for zone in self._zone_hits}:
             return  # a name given by hand, or another session's -N
         was_open = self.file_handle is not None
-        if was_open:
-            try:
-                self.file_handle.flush()
-            except OSError as e:
-                self._batch_failed = True
-                if self.write_error is None:
-                    self.write_error = f"could not write to {self.final_file_path}: {e}"
-                return  # a full disk: the file stays open, its lines with it
+        if not self._written_out():
+            return  # a full disk: the file stays open, its lines with it
         try:
             if was_open:
                 self.file_handle.close()   # Windows renames no open file
@@ -6800,6 +6883,26 @@ class LogSplitter:
             self.file_handle = None
             self._held = []
             self._open_again()
+
+    def _free_name(self, path: Path) -> Path | None:
+        """*path*, or its first -N that no file has: a second visit to an
+        instance finds the plain name taken by the first's for good. None
+        when a file on the way begins as this one does, the session's own,
+        which this is a copy of (_session_file)."""
+        plain, number = path, 0
+        try:
+            with open(self.final_file_path, 'rb') as f:
+                head = f.read(self.HEAD_BYTES)
+            while path.exists():
+                with open(path, 'rb') as f:
+                    other = f.read(self.HEAD_BYTES)
+                if head.startswith(other) or other.startswith(head):
+                    return None
+                number += 1
+                path = plain.with_name(f"{plain.stem}-{number}{plain.suffix}")
+        except OSError:
+            return None
+        return path
 
     def _open_again(self) -> None:
         """Open the split a rename closed, and write the lines held since."""
@@ -6968,7 +7071,10 @@ class LogSplitter:
     def _is_copy_of_another(self, path) -> bool:
         """Whether *path* repeats another file of its stamp in the folder,
         whatever zone either is named for: the same size and the same bytes,
-        or a zipped split of that size."""
+        a zipped split's by the checksum in the zip. The size alone will not
+        do for one: a session's files share its stamp, and an instance's
+        whose size is that of another's zipped file is no copy of it to
+        remove (PR #621)."""
         stamp = path.name[:12]
         size = path.stat().st_size
         if any(size in sizes for prefix, sizes in self.existing_splits.items()
@@ -6977,7 +7083,7 @@ class LogSplitter:
             for entry in os.scandir(self.split_dir):
                 if (entry.name.endswith(split_retention.ZIP_SUFFIX)
                         and entry.name[:12] == stamp
-                        and split_retention.zipped_log_size(Path(entry.path)) == size):
+                        and split_retention.same_log(Path(entry.path), path)):
                     return True
         for entry in os.scandir(self.split_dir):
             if not entry.name.endswith('.log') or entry.name.endswith('-temp.log'):
@@ -7053,7 +7159,12 @@ class LogSplitter:
                     self.write_error = f"could not write to {self.current_split_path}: {e}"
 
     def start_combat(self):
-        """Mark that combat has started - rename file to current zone."""
+        """Mark that combat has started - rename file to current zone, the
+        session's next file if one begins with this fight."""
+        entered = self._entered.get((self.current_zone, self.current_difficulty))
+        if self.combat_started and entered is not None:
+            self._begin_next_part(*entered)
+        self._entered = {}
         if not self.combat_started:
             self.combat_started = True
             
@@ -7075,9 +7186,107 @@ class LogSplitter:
         if self._in_combat:
             self._zone_hits[(self.current_zone, self.current_difficulty)] += 1
     
-    def handle_zone_change(self, zone_name: str, difficulty: str):
-        """Handle a zone change - update current zone tracking."""
-        
+    def note_session_line(self, line: str):
+        """Keep *line*, the session's BEGIN_LOG or a definition, for the
+        files after this one (see the class docstring)."""
+        if self.pending_begin_log:
+            self._session_lines.append(line)
+
+    def _written_at(self) -> int | None:
+        """When the session's file was last written to, in ns."""
+        try:
+            return self.final_file_path.stat().st_mtime_ns if self.final_file_path else None
+        except OSError:
+            return None
+
+    def _written_out(self) -> bool:
+        """Push the file's lines to the disk before it is closed; False,
+        with write_error set, when the disk refuses them, and the file is
+        then left open with its lines."""
+        if self.file_handle is not None:
+            try:
+                self.file_handle.flush()
+            except OSError as e:
+                self._batch_failed = True
+                if self.write_error is None:
+                    self.write_error = f"could not write to {self.final_file_path}: {e}"
+                return False
+        return True
+
+    def _begin_next_part(self, zone_line: str, known: int, written: int | None) -> None:
+        """Begin the session's next file, at the first fight of an instance
+        entered since the last one (*zone_line*, *known*, *written*: its
+        _entered): the lines from the ZONE_CHANGED into it go from the end
+        of this file to the start of that one, behind what a log needs to be
+        read alone (see the class docstring). They are in the next file
+        before they leave this one, so where that cannot be made, or this
+        one cannot be cut, the session goes on here and no line is lost."""
+        old = self.final_file_path
+        if not self._session_lines or old is None or old == self.temp_file_path:
+            return  # _keep_temp_name: the next file would be written over it
+        if self._catch_up is not None and not self._catch_up['passed_last']:
+            return  # the file on disk goes on past this fight
+        if self._held is not None:
+            self._open_again()
+        if self.file_handle is None or not self._written_out():
+            return
+        begin_log, lines, temp = self.pending_begin_log, self._session_lines, self._temp_path()
+        zone, difficulty = self.current_zone, self.current_difficulty
+        new = None
+        try:
+            at = self._line_start(old, zone_line)
+            if at is None:
+                return
+            new = open(temp, 'w', encoding='utf-8', newline=self.NEWLINE)
+            new.writelines(line + '\n' for line in lines[:known])
+            new.flush()
+            with open(old, 'rb') as entered:
+                entered.seek(at)
+                shutil.copyfileobj(entered, new.buffer)
+            new.flush()
+            self.file_handle.truncate(at)
+        except OSError:
+            if new is not None:
+                with contextlib.suppress(OSError):
+                    new.close()
+                with contextlib.suppress(OSError):
+                    temp.unlink()
+            return
+        self.temp_file_path = None  # the next file has the name now
+        self.end_encounter(written=written)
+        self.pending_begin_log, self._session_lines = begin_log, lines
+        self.current_zone, self.current_difficulty = zone, difficulty
+        self.temp_file_path = temp
+        self._write_to_temp(new)
+
+    @classmethod
+    def _line_start(cls, path: Path, line: str) -> int | None:
+        """Where *line* begins in the file, its last one like it, looked for
+        from the end; None when it is not there."""
+        token = b'\n' + line.encode('utf-8') + cls.NEWLINE.encode('ascii')
+        with open(path, 'rb') as f:
+            pos, after = f.seek(0, os.SEEK_END), b''
+            while pos > 0:
+                size = min(pos, 1 << 20)
+                pos -= size
+                f.seek(pos)
+                data = f.read(size) + after
+                at = data.rfind(token)
+                if at != -1:
+                    return pos + at + 1
+                after = data[:len(token) - 1]
+        return None
+
+    def handle_zone_change(self, zone_name: str, difficulty: str, line: str | None = None):
+        """Handle a zone change - update current zone tracking, and note an
+        instance that the session's next file may begin with, should the next
+        fight be there (_begin_next_part). Called before *line*, the
+        ZONE_CHANGED, is written; without it nothing is noted."""
+        zone = (zone_name, difficulty)
+        if (line is not None and (difficulty or "").upper() in self.INSTANCES
+                and zone not in self._zone_hits and zone not in self._entered):
+            self._entered[zone] = (line, len(self._session_lines), self._written_at())
+
         # Update current zone information
         self.current_zone = zone_name
         self.current_difficulty = difficulty
@@ -7089,8 +7298,10 @@ class LogSplitter:
         # Don't rename here - wait for combat to start
         # The file will be renamed when combat begins
     
-    def end_encounter(self):
-        """End the current encounter and close the split file."""
+    def end_encounter(self, written: int | None = None):
+        """End the current encounter and close the split file. *written*: the
+        time to leave on it (ns), of its last line of its own, where the
+        lines of the next file have been in it since (_begin_next_part)."""
         if self._held is not None:
             self._open_again()
             self._held = None
@@ -7124,6 +7335,10 @@ class LogSplitter:
         self.file_handle = None
         if not should_delete_temp:
             self._name_for_most_combat()
+
+        if written is not None and self.final_file_path is not None:
+            with contextlib.suppress(OSError):
+                os.utime(self.final_file_path, ns=(written, written))
 
         # Dedup check: now that the file is complete, compare against the
         # folder as it is now (another file of the same stamp with the same
@@ -7168,6 +7383,8 @@ class LogSplitter:
         self.combat_started = False
         self._in_combat = False
         self._zone_hits = {}
+        self._session_lines = []
+        self._entered = {}
         self.temp_file_path = None
         self.final_file_path = None
         self.combat_event_count = 0
@@ -7794,6 +8011,7 @@ class LogFileMonitor:
         if entry.event_type == "BEGIN_LOG":
             # Start encounter without zone info - will wait for first zone
             self.log_splitter.start_encounter(entry)
+            self.log_splitter.note_session_line(line)
             # Write the BEGIN_LOG line
             self.log_splitter.write_log_line(line)
 
@@ -7806,7 +8024,7 @@ class LogFileMonitor:
                 difficulty = entry.fields[2].strip('"') if len(entry.fields) > 2 else ""
                 
                 # Update current zone tracking
-                self.log_splitter.handle_zone_change(zone_name, difficulty)
+                self.log_splitter.handle_zone_change(zone_name, difficulty, line)
                 
                 # Write the ZONE_CHANGED line
                 self.log_splitter.write_log_line(line)
@@ -7814,8 +8032,11 @@ class LogFileMonitor:
         # Handle BEGIN_COMBAT - rename file to current zone
         elif entry.event_type == "BEGIN_COMBAT":
             self.log_splitter.start_combat()
-            # Write the BEGIN_COMBAT line
+            # Write the BEGIN_COMBAT line, on the disk before the fight is
+            # listed: a file that ends before a fight is not offered as its
+            # own (session_splits)
             self.log_splitter.write_log_line(line)
+            self.log_splitter.flush()
         
         # Handle END_COMBAT - the split may take another zone's name
         elif entry.event_type == "END_COMBAT":
@@ -7842,6 +8063,11 @@ class LogFileMonitor:
             if self.log_splitter.pending_begin_log or self.log_splitter.current_split_file:
                 self.log_splitter.end_encounter()
         
+        # A definition: the session's later files need it too
+        elif entry.event_type in ("ABILITY_INFO", "EFFECT_INFO"):
+            self.log_splitter.note_session_line(line)
+            self.log_splitter.write_log_line(line)
+
         # Write all other lines to current split file
         else:
             self.log_splitter.write_log_line(line)
@@ -7977,6 +8203,7 @@ def _handle_replay_log_splitting(log_splitter, entry, line: str):
     if entry.event_type == "BEGIN_LOG":
         # Start encounter without zone info - will wait for first zone
         log_splitter.start_encounter(entry)
+        log_splitter.note_session_line(line)
         # Write the BEGIN_LOG line
         log_splitter.write_log_line(line)
     
@@ -7989,7 +8216,7 @@ def _handle_replay_log_splitting(log_splitter, entry, line: str):
             difficulty = entry.fields[2].strip('"') if len(entry.fields) > 2 else ""
             
             # Update current zone tracking
-            log_splitter.handle_zone_change(zone_name, difficulty)
+            log_splitter.handle_zone_change(zone_name, difficulty, line)
             
             # Write the ZONE_CHANGED line
             log_splitter.write_log_line(line)
@@ -7997,8 +8224,9 @@ def _handle_replay_log_splitting(log_splitter, entry, line: str):
     # Handle BEGIN_COMBAT - rename file to current zone
     elif entry.event_type == "BEGIN_COMBAT":
         log_splitter.start_combat()
-        # Write the BEGIN_COMBAT line
+        # Write the BEGIN_COMBAT line (as LogFileMonitor._handle_log_splitting)
         log_splitter.write_log_line(line)
+        log_splitter.flush()
     
     # Handle END_COMBAT - the split may take another zone's name
     elif entry.event_type == "END_COMBAT":
@@ -8021,6 +8249,11 @@ def _handle_replay_log_splitting(log_splitter, entry, line: str):
         if log_splitter.pending_begin_log or log_splitter.current_split_file:
             log_splitter.end_encounter()
     
+    # A definition: the session's later files need it too
+    elif entry.event_type in ("ABILITY_INFO", "EFFECT_INFO"):
+        log_splitter.note_session_line(line)
+        log_splitter.write_log_line(line)
+
     # Write all other lines to current split file
     else:
         log_splitter.write_log_line(line)

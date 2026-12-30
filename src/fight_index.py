@@ -170,6 +170,8 @@ SET_MIN = 3
 PLAYER_LAST = 3
 # Bytes hashed, with the size, to tell a byte-identical copy of a split log
 HEAD_BYTES = 262144
+# How far a log's first zone is looked for past those (_copy_hash)
+HEAD_LIMIT = 8 * 1024 * 1024
 # Fields that do not make a line different: the app version (the first
 # start after an update replays the session with a new one)
 _NOT_COMPARED = frozenset({"app"})
@@ -699,18 +701,36 @@ def _copy_hash(path: Path, member: str | None, size: int) -> str | None:
     """A byte-identical copy's mark: the first HEAD_BYTES and the size (a
     split cut short shares its head with the full one, not its size). A
     zip member's is its log's, so a copy zipped by split retention under
-    its own name is still known; None when the head will not read."""
+    its own name is still known; None when the head will not read.
+
+    The files of one session, one for each instance, open with the same
+    lines: its BEGIN_LOG and the definitions known at the way in (47 to 250
+    KB of them in the 30 later files that 25 sessions of the maintainer's
+    make). So a head with no ZONE_CHANGED line, the first that two of them do
+    not share, is read on until it has one. A session's first file has it as
+    its second line, so the marks stored before there were later files
+    hold."""
     try:
         if member:
             with zipfile.ZipFile(path) as zf, zf.open(member) as fh:
-                head = fh.read(HEAD_BYTES)
+                head = _head(fh)
         else:
             with open(path, "rb") as fh:
-                head = fh.read(HEAD_BYTES)
+                head = _head(fh)
     except (OSError, EOFError, ValueError, RuntimeError, NotImplementedError,
             zipfile.BadZipFile, zlib.error):
         return None
     return f"{hashlib.sha1(head).hexdigest()}:{size}"
+
+
+def _head(fh) -> bytes:
+    head = fh.read(HEAD_BYTES)
+    while b",ZONE_CHANGED," not in head and len(head) < HEAD_LIMIT:
+        more = fh.read(HEAD_BYTES)
+        if not more:
+            break
+        head += more
+    return head
 
 
 def _size(path: Path, member: str | None) -> int:

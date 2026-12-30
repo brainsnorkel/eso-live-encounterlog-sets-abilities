@@ -14,6 +14,7 @@ from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from fight_locator import FightLocator
 from tests.unit.test_gui import HAVE_QT
 from tests.unit.test_instance_tab_gui import HEADER, InstanceTabTestCase, _session
 
@@ -239,8 +240,13 @@ class TestTheLinks(SplitLinksTestCase):
     def test_a_file_renamed_since_the_page_was_drawn_is_followed(self):
         """The splitter names a split for the zone with most of its combat,
         so a second trial in the session can rename it while the first one's
-        page is on screen (the review of PR #368)."""
-        win = self._split_window(*_stamped(_session()))
+        page is on screen (the review of PR #368). It is found by the time
+        of one of its fights."""
+        fights = _stamped(_session())
+        for at, fight in enumerate(fights):
+            fight.locator = FightLocator(fight.session_stamp, None, None, None, None, None,
+                                         1000 * at, 1000 * at + 900, None, ())
+        win = self._split_window(*fights)
         self._click(win, HEADER)
         renamed = self.kynes.with_name(f"{self.kynes.name[:12]}-Sunspire-vet.log")
         self.kynes.rename(renamed)
