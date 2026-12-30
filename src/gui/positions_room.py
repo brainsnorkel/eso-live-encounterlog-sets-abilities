@@ -31,8 +31,8 @@ A picture is four parts under each other, all of one size: how bright each
 point is, its colour without the brightness, how much of it is toned as the
 floor, and how solid it is, 0 where there is nothing (picture.coded). The
 themes are put on here with tables and Qt's own compositing: the app has no
-numpy. So one file serves both. Baked for each theme they would be 2.8 times
-the size of the grey ones, and so they are 1.6 times.
+numpy. So one file serves both. All 72 rooms are 1.3 times the size of the
+grey ones; baked for each theme they would be more than twice.
 
 A fight in several rooms at once has them all, each where it lies on the map,
 and nothing between them. A room of several floors on one map (map_rooms says

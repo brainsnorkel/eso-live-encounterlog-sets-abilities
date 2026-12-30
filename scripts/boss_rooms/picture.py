@@ -49,7 +49,7 @@ its room and not how bright it is.
 Of a picture there are four parts, one under the other: how bright, from the
 median of the room's floor or of all else (*coded*); the colour without its
 brightness; where it is toned as the floor; and how solid it is. The parts of
-one file cost 1.6 times what the three greys did. The second has one
+one file cost 1.3 times what the three greys did. The second has one
 brightness all over, which WebP keeps apart from the colours and packs to next
 to nothing.
 

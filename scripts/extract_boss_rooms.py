@@ -17,7 +17,7 @@ Design: pictures made here, not models in the app (issue #562). A room is one
 to four hundred thousand triangles, and reading them takes two libraries that
 come with UESP's extractor and are not ours to pass on. So the maintainer's
 machine draws each room once from above and once in the tilt of the isometric
-view, as flat pictures of SIZES KB, and the app only lays them under the
+view, as flat pictures of 40 to 270 KB, and the app only lays them under the
 marks. Reading the player's own game files instead is a study of its own
 (#563).
 
@@ -46,10 +46,10 @@ many of those in the square lie on the floor of the picture. Under 95%
 something is wrong: the height, or a second floor the group climbs to.
 
 Needs what extract_ability_icons.py needs, whose helpers this script uses, and
-numpy, OpenCV and Pillow at the versions in requirements-maps.txt. Most rooms take one
-to four minutes and 2 to 5 GB of memory, the widest ten of each. With more at
-a time than the memory holds, all take many times as long. The game folder is
-only read.
+numpy, OpenCV and Pillow at the versions in requirements-maps.txt. Most rooms
+take one to four minutes and 3 to 5 GB of memory, the widest over ten minutes
+and 10 GB, nearly all of it to find the floor. With more at a time than the
+memory holds, all take many times as long. The game folder is only read.
 """
 
 import argparse
