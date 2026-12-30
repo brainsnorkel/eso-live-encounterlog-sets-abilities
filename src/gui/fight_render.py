@@ -831,10 +831,13 @@ def _finding_row(finding: dict, theme: dict, extras: list, base_pt: float | None
     drawn anew at each text size. A pop-up is not, and has no size to give.
     Its small print had 0.85 of 9 points at every text size, 10 px under a
     rule of 24 at 200% (issue #581). So there it is <small>, which Qt draws
-    at 0.8 of the pop-up's own font: 10 px at 100% as before, and 8, 14 and
-    19 at 80, 150 and 200%. Nor could the size be written into the words of
-    a pop-up: they would change with it, and one whose words have changed is
-    closed (MainWindow._close_fight_popups)."""
+    at 0.8 of the pop-up's own font. With a system font of 9 points at 96
+    dpi that is 10 px at 100% as before, and 8, 14 and 19 at 80, 150 and
+    200%. With another it differs at 100% too, since it had 7.65 points
+    whatever that font was: at 10 points it is 11 px where it was 10, at 11
+    it is 12. Nor could the size be written into the words of a pop-up: they
+    would change with it, and one whose words have changed is closed
+    (MainWindow._close_fight_popups)."""
     e = html.escape
     extras = list(extras)
     star, star_url = str(finding.get("star") or ""), str(finding.get("star_url") or "")
