@@ -107,15 +107,17 @@ class TestReading(_Folder):
                 self._default(key, value)
             self._read(key, 7, 7)
             self._read(key, "7", 7)  # as it was read up to 0.85.1
-            self._read(key, 7.0, 7)
             self._read(key, 2 ** 31 - 1, 2 ** 31 - 1)
             # What deletes and archives is not cut to a smaller number
             whole = key.startswith(("archive", "split"))
-            for value in (7.5, "7.5", 0.5):
+            for value, expected in ((7.5, 7.5), (0.5, 0.5), (7.0, 7)):
                 if whole:
                     self._default(key, value)
                 else:
-                    self._read(key, value, float(value))
+                    self._read(key, value, expected)
+            # Five thousand to some, and 5 to float()
+            for value in ("5.000", "5,000", "7.5", "7.0", "1e1"):
+                self._default(key, value)
             if key.startswith("split"):
                 self._default(key, 0)
                 self._default(key, "0")
@@ -301,6 +303,7 @@ class TestWhatItCost(_Folder):
         for wrong in ({"size_threshold_mb": "5 GB"}, {"size_threshold_mb": "5,000"},
                       {"size_threshold_mb": [5000]}, {"size_threshold_mb": 10 ** 11},
                       {"size_threshold_mb": "1.5"}, {"size_threshold_mb": 1.5}, {"size_threshold_mb": ""},
+                      {"size_threshold_mb": "5.000"}, {"size_threshold_mb": 5.0},
                       {"size_at_last_archive": "word"}, {"size_at_last_archive": [1]},
                       {"size_threshold_mb": 5000, "dir": [1]}):
             with self.subTest(wrong=wrong), self._grown(2000):
@@ -378,6 +381,7 @@ class TestWhatItCost(_Folder):
         for wrong in ({"dir": [str(chosen)]}, {"dir": 7}, {"delete_after_weeks": "104 weeks"},
                       {"delete_after_weeks": "1.5"}, {"delete_after_weeks": 1.5}, {"delete_after_weeks": "0.5"},
                       {"delete_after_weeks": 0}, {"delete_after_weeks": "0"}, {"delete_after_weeks": -1},
+                      {"delete_after_weeks": "1.000"}, {"delete_after_weeks": 1.0},
                       {"delete_after_weeks": 10 ** 10}, {"delete_after_weeks": ""}, {"zip_after_weeks": "1.5", "zip_enabled": True},
                       {"zip_after_weeks": 1.5, "zip_enabled": True, "delete_enabled": False}):
             with self.subTest(wrong=wrong):
@@ -516,6 +520,40 @@ class TestTheWindow(_Folder):
         self._settings(window, "Accepted")
         self.assertTrue(window.warning_label.isHidden())
         self.assertIsNone(self.stored()["split"]["dir"])
+
+    def test_rules_written_in_settings_are_not_added_to(self):
+        """The rules in the file are none and of an old version: the ones
+        written in their place are of this one."""
+        from gui.settings_dialog import SettingsDialog
+        for rules in (["a"], None, 7):
+            with self.subTest(rules=rules):
+                config = self.config({"tracking": {"rules": rules, "version": 5}})
+                dialog = SettingsDialog(config)
+                self.addCleanup(dialog.deleteLater)
+                dialog.rules_edit.setPlainText("Major Force | uptime")
+                dialog.apply_to_config()
+                config.save()
+                self.assertEqual(AppConfig(path=self.path).get("tracking.rules"), "Major Force | uptime")
+
+    def test_a_save_that_starts_the_deleting_again_can_be_refused(self):
+        """accept() itself, with the question answered no and then yes."""
+        from gui import settings_dialog
+        old = time.time() - 60 * WEEK_SECONDS
+        split = self.folder / f"{time.strftime('%y%m%d%H%M%S', time.localtime(old))}-Sunspire-vet.log"
+        newest = self.folder / f"{time.strftime('%y%m%d%H%M%S')}-Sunspire-vet.log"
+        for path, when in ((split, old), (newest, time.time())):
+            path.write_bytes(b"x")
+            os.utime(path, (when, when))
+        config = self.config({"log_path": str(self.log),
+                              "split": {"delete_enabled": True, "delete_after_weeks": "104 weeks"}})
+        dialog = settings_dialog.SettingsDialog(config)
+        self.addCleanup(dialog.deleteLater)
+        with mock.patch.object(dialog, "confirm_delete", return_value=False) as asked:
+            dialog.accept()
+            self.assertEqual((asked.call_count, dialog.result()), (1, 0))
+            asked.return_value = True
+            dialog.accept()
+            self.assertEqual((asked.call_count, dialog.result()), (2, 1))
 
     def test_a_save_counts_for_a_setting_without_a_row(self):
         """The banner's rows are on Windows only: elsewhere the warning would

@@ -34,7 +34,9 @@ that read one:
   well (found by the review of PR #629). For the same reason what these jobs go
   by is a whole number (WHOLE_FROM), and an empty text is none: "1.5" weeks, read
   as a number and cut to 1, had a split of eight days deleted, and the default
-  stood in for an age of 0.
+  stood in for an age of 0. Nor is one with a dot, though it be whole: much of
+  Europe writes five thousand as 5.000, which JSON takes for 5, and the log
+  would be archived at 5 MB.
 - The file keeps what was typed. The app saves as it closes, so without that a
   list of twenty rules would be gone with the first start that could not read
   it. The value goes when its setting is given another one, by a Save in
@@ -200,7 +202,8 @@ LARGEST = 2 ** 31 - 1
 SWITCH_WORDS = {"true": True, "yes": True, "on": True, "1": True,
                 "false": False, "no": False, "off": False, "0": False}
 # What the jobs that zip, delete and archive go by, each with the least it can be.
-# A whole number: their readers cut a part of one off, so a job would come early
+# A whole number with no dot in it: their readers cut a part of one off, and
+# 5.000 may be five thousand, so a job would come early
 WHOLE_FROM = {"split.zip_after_weeks": 1, "split.delete_after_weeks": 1, "archive.size_threshold_mb": 0}
 # Settings that only a hand edit puts in the file, each with a value of its
 # kind: checked as the others are, and not written for those who have none
@@ -243,7 +246,7 @@ def _as_kind(value: Any, default: Any, own: bool) -> Any:
         return value  # a 1 stays one: the raid addons' markers are on for true alone
     if isinstance(default, int):
         if isinstance(value, str):
-            value = float(value)
+            value = int(value)  # as most readers did, so "5.000" is not 5
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not (
                 0 <= value <= (float("inf") if own else LARGEST)):
             raise ValueError("no number")  # not a number is in no range
@@ -275,8 +278,8 @@ def _laid_over(base: dict, stored: dict, wrong: dict, above: str = "") -> dict:
             default = 0  # "auto", or a number
         try:
             kept = _as_kind(value, default, own)
-            if key in WHOLE_FROM and value is not None and not (
-                    isinstance(kept, int) and kept >= WHOLE_FROM[key]):
+            if key in WHOLE_FROM and value is not None and (
+                    value == "" or isinstance(value, float) or kept < WHOLE_FROM[key]):
                 raise ValueError("no whole number, or too small")
             out[name] = kept
         except (TypeError, ValueError, OverflowError):

@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 import split_retention
-from app_config import AppConfig
+from app_config import TRACKING_VERSION, AppConfig
 from death_recap import DEFAULT_WINDOW_S, MAX_WINDOW_S, MIN_WINDOW_S, recap_window_s
 from effect_rules import DEFAULT_RULES, parse_rules
 from gui import player_icons, text_size
@@ -963,6 +963,9 @@ class SettingsDialog(QDialog):
     def apply_to_config(self) -> None:
         """Write the dialog values into the config (caller persists)."""
         self.config.set("tracking.rules", self.rules_edit.toPlainText())
+        # The text here is one of this version, whatever the file had: left at
+        # an old one, the next start would add the rules that are new since
+        self.config.set("tracking.version", TRACKING_VERSION)
         self.config.set("log_path", self.log_row.value())
         self.config.set("split.enabled", self.split_enabled.isChecked())
         self.config.set("split.dir", self.split_dir.value())
