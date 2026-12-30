@@ -295,21 +295,21 @@ def split_now(path: Path | str, at_ms: int | None = None) -> Path | None:
     """Where the split a page linked as *path* is now: *path*, or its zip
     once split retention has made one, or the file it is since the splitter
     renamed it, as another zone took the lead in its combat
-    (esolog_tail.LogSplitter). None when it is gone, or is no split and not
-    there. A renamed file is found by *at_ms*, the time of a fight in it
-    (SessionSplits.at_ms), and with none it is not looked for: nothing else
-    tells which of a session's parts it was, as the zone in its name is what
-    changed, and two visits to a trial are two files of one zone."""
+    (esolog_tail.LogSplitter). None when it is gone.
+
+    It is known by *at_ms*, the time of a fight in it (SessionSplits.at_ms):
+    the zone in its name is what changes, two visits to a trial are two
+    files of one zone, and the name it had can be another part's by now.
+    With no time, or for a file the splitter did not name, only *path* and
+    its zip are looked for."""
     path = Path(path)
     zipped = path.with_name(path.name + ZIP_SUFFIX[len(".log"):])
-    for there in (path, zipped):
-        if there.is_file():
-            return there
     parsed = parse_split_name(path.name)
     if parsed is None or at_ms is None:
-        return None
+        return next((there for there in (path, zipped) if there.is_file()), None)
     (session,) = splits_holding([(parsed[0], at_ms)], path.parent)
-    return session.best.path if session.best else None
+    files = [split.path for split in session.files]
+    return next((there for there in (path, zipped) if there in files), files[0] if files else None)
 
 
 def _of_instance(split: SplitFile, zone: str, vet: bool) -> bool:

@@ -326,6 +326,64 @@ class TestAFileThatCannotBeClosed(PartCase):
             return mock.patch.object(splitter, 'file_handle', handle)
         self._refused_once(refuse)
 
+    @staticmethod
+    def _no_append():
+        """Another program has the files open, for reading alone."""
+        real = open
+
+        def refuse(path, mode='r', *args, **kwargs):
+            if mode == 'a':
+                raise PermissionError('in use')
+            return real(path, mode, *args, **kwargs)
+        return mock.patch('esolog_tail.open', side_effect=refuse, create=True)
+
+    def test_a_finished_file_in_use_while_the_session_is_read_again(self):
+        """The second review of PR #621: every later instance was in no
+        file, though the program let go of it before the next one."""
+        self._feed(self._splitter(), SESSION)
+        splitter = self._splitter()
+        upto = SESSION.index('60,BEGIN_COMBAT')
+        with self._no_append():
+            self._feed(splitter, SESSION[:upto])
+            self.assertIn('in use', splitter.write_error)
+        self._feed(splitter, SESSION[upto:])
+        self.assertEqual(self._files(), self._parts())
+        self.assertIsNone(splitter.write_error)
+
+    def test_a_file_neither_named_nor_opened_goes_on_when_it_can_be(self):
+        splitter = self._splitter()
+        with mock.patch.object(Path, 'rename', side_effect=PermissionError('in use')), self._no_append():
+            self._feed(splitter, self.UP_TO_KEEP[:self.UP_TO_KEEP.index('29,END_COMBAT')])
+        self._feed(splitter, SESSION[self.UP_TO_KEEP.index('29,END_COMBAT'):])
+        self.assertEqual(self._files(), self._parts())
+
+    def test_a_second_visit_that_kept_its_temporary_name_gets_the_next_free_one(self):
+        """The second review of PR #621: its plain name is the first visit's
+        for good, so it and the next instance stayed in the -temp.log."""
+        visits = ([BEGIN] + _zone(10, SPIRE) + _fight(20, 5) + _zone(50, KEEP) + _fight(60, 2)
+                  + _zone(80, SPIRE))
+        splitter = self._splitter()
+        self._feed(splitter, visits)
+        with mock.patch.object(Path, 'rename', side_effect=PermissionError('in use')):
+            self._feed(splitter, ['90,BEGIN_COMBAT'])
+        self._feed(splitter, _fight(90, 3)[1:] + _zone(100, PIT) + _fight(110, 1) + ['130,END_LOG'])
+        self.assertEqual(self._files(), self._parts({
+            'Sunspire-vet.log': visits[:9],
+            'Moon-Hunter-Keep-vet.log': [BEGIN] + visits[9:14],
+            'Sunspire-vet-1.log': [BEGIN] + _zone(80, SPIRE) + _fight(90, 3),
+            'Oathsworn-Pit.log': [BEGIN] + _zone(100, PIT) + _fight(110, 1) + ['130,END_LOG']}))
+
+    def test_but_no_copy_of_its_own_file_gets_one(self):
+        """Its own file on the disk is in use: the copy written meanwhile
+        keeps its temporary name, and goes at the session's end."""
+        self._feed(self._splitter(), SESSION)
+        splitter = self._splitter()
+        with (mock.patch.object(LogSplitter, '_session_file', return_value=None),
+              mock.patch.object(LogSplitter, '_handle_rename_conflict', return_value=False)):
+            self._feed(splitter, SESSION[:SESSION.index('40,ZONE_CHANGED,383,"Grahtwood",NONE')])
+        self.assertEqual(sorted(self._files()), sorted([*PARTS, 'temp.log']))
+        splitter.end_encounter()
+
     def test_lines_held_for_a_file_that_will_not_open_are_not_dropped(self):
         splitter = self._splitter()
         start = [BEGIN] + _zone(10, SPIRE) + _fight(20, 1) + _zone(30, WOOD)
@@ -454,6 +512,15 @@ class TestTheFightsOwnFile(PartCase):
         self.assertEqual(split_now(keep, session.at_ms), Path(f'{wood}.zip'))
         Path(f'{wood}.zip').unlink()
         self.assertIsNone(split_now(keep, session.at_ms))
+
+    def test_a_link_whose_name_another_part_has_now(self):
+        """The second review of PR #621: the first visit's file was renamed
+        for open-world fights, and the second visit's took the name."""
+        keep, wood = self._path('Moon-Hunter-Keep-vet.log'), self._path('Grahtwood.log')
+        keep.rename(wood)
+        keep.write_bytes(_bytes([BEGIN] + _zone(200, KEEP) + _fight(210, 1)))
+        self.assertEqual(split_now(keep, 60), wood)
+        self.assertEqual(split_now(keep, 210), keep)
 
     def test_a_second_visits_link_does_not_open_the_first(self):
         first, second = self._path('Sunspire-vet.log'), self._path('Sunspire-vet-1.log')

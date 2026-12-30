@@ -406,8 +406,6 @@ class MainWindow(QMainWindow):
         # these lists, never a path (issue #194)
         self._fight_split_files = []
         self._instance_split_files = []
-        # The time of a fight in each split linked, by its path (_split_action)
-        self._split_times = {}
         # Theme-aware text colors: pick per the actual window background
         self._dark = self.palette().color(self.backgroundRole()).lightness() < 128
         # The Hide names switch (issue #72, gui.name_mask): every player
@@ -3086,8 +3084,9 @@ class MainWindow(QMainWindow):
     def _split_files(self, fights) -> list:
         """The split logs behind *fights* (an instance's, or the run a fight
         with a result completed), as gui.fight_render.split_lines_html
-        lists them: a (label, path or None, note) for each logging session
-        of theirs, in order, the file that holds them (session_splits,
+        lists them: a (label, path or None, note), with the time of a fight
+        in the file where one is known (_split_action), for each logging
+        session of theirs, in order, the file that holds them (session_splits,
         issue #194). The files are looked for whatever the setting
         says now, so splits written before split logs went off are still
         offered; with none found and split logs off, one line says where to
@@ -3105,10 +3104,9 @@ class MainWindow(QMainWindow):
         if self._review_fights is not None:
             if not self._review_path:
                 return []
-            path = Path(self._review_path)
-            self._split_times[path] = next(
-                (fight.locator.start_ms for fight in fights if getattr(fight, "locator", None)), None)
-            return [(REVIEWED_LABEL, path, "")]
+            at_ms = next((fight.locator.start_ms for fight in fights
+                          if getattr(fight, "locator", None)), None)
+            return [(REVIEWED_LABEL, Path(self._review_path), "", at_ms)]
         folder = self._split_folder(self._known_log())
         readable = folder is not None and folder.is_dir()
         sessions = splits_holding(
@@ -3126,8 +3124,7 @@ class MainWindow(QMainWindow):
         files = [(EARLIER_LABEL, earlier.path, "")] if earlier is not None else []
         for session in sessions:
             if session.best is not None:
-                files.append((SPLIT_LABEL, session.best.path, ""))
-                self._split_times[session.best.path] = session.at_ms
+                files.append((SPLIT_LABEL, session.best.path, "", session.at_ms))
             elif not session.known:
                 files.append((SPLIT_LABEL, None, SPLIT_UNKNOWN_NOTE))
             elif not readable:
@@ -3154,8 +3151,8 @@ class MainWindow(QMainWindow):
         a file dialog, not a post (issue #194). A split renamed since the
         page was drawn is found under its new name, by the time of a fight in
         it (session_splits.split_now)."""
-        path = files[place][1] if 0 <= place < len(files) else None
-        path = split_now(path, self._split_times.get(path)) if path is not None else None
+        _label, path, _note, *at_ms = files[place] if 0 <= place < len(files) else (None,) * 3
+        path = split_now(path, *at_ms) if path is not None else None
         if path is None:
             self.statusBar().showMessage("That log is not there now", 5000)
             return

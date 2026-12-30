@@ -6460,7 +6460,8 @@ class LogSplitter:
     A file has to be closed to be renamed, so a rename must lose no line.
     What is written so far goes to the disk before the close, and a disk
     that refuses it is reported with the file left open and its name as it
-    was. Should the file not open again, the lines to come are held
+    was. Should the file not open again, there or when the session is met
+    again and its file on disk is taken over, the lines to come are held
     (HELD_LINES at most) and written once it does, tried at each flush and
     each fight's end; past that the file ends whole at the rename, and the
     session's next replay adds the rest.
@@ -6476,6 +6477,10 @@ class LogSplitter:
     CATCH_UP_SLACK_SHARE = 0.002
     # Lines kept for a renamed split that does not open again: about 35 MB
     HELD_LINES = 200_000
+    # How much of two files is compared to know one for a copy of the other
+    # (_free_name): past the definitions a later file opens with, 384 KB of
+    # them by the end of the longest session measured
+    HEAD_BYTES = 4 << 20
     # The difficulties of an instance; everywhere else says NONE, a solo
     # dungeon included
     INSTANCES = frozenset({'NORMAL', 'VETERAN'})
@@ -6757,13 +6762,10 @@ class LogSplitter:
         self.split_files.append(self.final_file_path)
 
         # Reopen the file for continued writing; a file that will not open
-        # is a write error, shown as one, not a failed rename
-        try:
-            self.file_handle = open(self.final_file_path, 'a', encoding='utf-8',
-                                    newline=self.NEWLINE)
-        except OSError as e:
-            if self.write_error is None:
-                self.write_error = f"could not write to {self.final_file_path}: {e}"
+        # is a write error, shown as one, not a failed rename, and its lines
+        # are held until it does
+        self._held = []
+        self._open_again()
 
     def _keep_temp_name(self, error) -> None:
         """Go on writing the session to its ``-temp.log`` when it cannot be
@@ -6794,12 +6796,9 @@ class LogSplitter:
             self.current_encounter_info['path'] = temp
         if temp not in self.split_files:
             self.split_files.append(temp)
-        try:
-            self.file_handle = open(temp, 'a', encoding='utf-8', newline=self.NEWLINE)
-        except OSError as e:
-            self.file_handle = None
-            if self.write_error is None:
-                self.write_error = f"could not write to {temp}: {e}"
+        self.file_handle = None
+        self._held = []
+        self._open_again()
 
     def _path_for(self, zone: str, difficulty: str) -> Path:
         """The session's split as *zone* names it:
@@ -6816,8 +6815,10 @@ class LogSplitter:
         met again after its split was named for another zone than its first
         fight's. None when there is none. A file another program holds is
         tried again for half a second; one held longer is passed over, so
-        the session is written whole beside it, and the copy check at the
-        session's end removes the copy."""
+        the session is written again beside it, and the copy check at the
+        session's end removes the copy. (Not beside a file of several
+        instances an older version wrote: each part of the session is
+        another file than the whole, and both stay.)"""
         stamp = split_retention.session_stamp(self.pending_begin_log.timestamp)
         try:
             temp_bytes = self.temp_file_path.read_bytes()
@@ -6849,9 +6850,11 @@ class LogSplitter:
         if self._catch_up is not None and not self._catch_up['passed_last']:
             return
         path = self._path_for(*max(self._zone_hits, key=self._zone_hits.get))
-        if path == self.final_file_path or path.exists():
-            return
         kept_temp = self.final_file_path == self.temp_file_path  # _keep_temp_name
+        if kept_temp:
+            path = self._free_name(path)
+        if path is None or path == self.final_file_path or path.exists():
+            return
         if not kept_temp and self.final_file_path not in {self._path_for(*zone)
                                                           for zone in self._zone_hits}:
             return  # a name given by hand, or another session's -N
@@ -6875,6 +6878,26 @@ class LogSplitter:
             self.file_handle = None
             self._held = []
             self._open_again()
+
+    def _free_name(self, path: Path) -> Path | None:
+        """*path*, or its first -N that no file has: a second visit to an
+        instance finds the plain name taken by the first's for good. None
+        when a file on the way begins as this one does, the session's own,
+        which this is a copy of (_session_file)."""
+        plain, number = path, 0
+        try:
+            with open(self.final_file_path, 'rb') as f:
+                head = f.read(self.HEAD_BYTES)
+            while path.exists():
+                with open(path, 'rb') as f:
+                    other = f.read(self.HEAD_BYTES)
+                if head.startswith(other) or other.startswith(head):
+                    return None
+                number += 1
+                path = plain.with_name(f"{plain.stem}-{number}{plain.suffix}")
+        except OSError:
+            return None
+        return path
 
     def _open_again(self) -> None:
         """Open the split a rename closed, and write the lines held since."""
