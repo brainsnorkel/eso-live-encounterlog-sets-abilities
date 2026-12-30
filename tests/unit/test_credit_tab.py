@@ -140,8 +140,9 @@ class TestThePage(unittest.TestCase):
             frame = next(child for child in document.rootFrame().childFrames() if isinstance(child, QTextTable))
             headline = frame.cellAt(0, 0).firstCursorPosition().block()
             parts = headline.next()
-            while "own hits" not in parts.text():
+            while parts.isValid() and "own hits" not in parts.text():
                 parts = parts.next()
+            self.assertTrue(parts.isValid(), "the line of the two parts")
             self.assertIn("Credited DPS", headline.text())
             return headline.layout().lineAt(0).height(), parts.layout().lineAt(0).height()
 

@@ -23,13 +23,18 @@ group. This page says it in one number and lists where it comes from:
   both tabs. It holds the headline alone: with the two parts in it, it
   marked three figures again. It is as wide as the table of the rows, since
   a frame fitted to its words would end at another place for every player.
-  The figure is the largest text of the page, so a glance finds it first.
+  The figure is the largest text of the page as it is drawn, so a glance
+  finds it first.
 - The figure's size is Qt's 'large', which is relative to the page's own:
   by the width of a line, 1.18 times it at 9 pt and 1.21 times at 12 pt.
   A size in points does not follow Ctrl and the mouse wheel, which zoom a
   page by its view's font without drawing it again: three notches up, a
   figure of 11.7 pt stood beside words of 12 pt. Qt's rich text takes no
   percent and no em, and its next step, 'x-large', is 1.5 times the text.
+  The small print under the table still has a size in points, as on every
+  page. So on a page zoomed out it catches the figure up: by the width of
+  a line the figure is as large as the small print at three notches out,
+  and 0.82 times it at four.
 - The frame moves the rows down by 19 px at the default text size and by
   22 px at 150%, measured in the player's window on Windows. The line's
   words are as they were, so the guide's example still holds. Text copied
