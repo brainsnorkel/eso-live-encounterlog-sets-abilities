@@ -68,12 +68,15 @@ class Room(NamedTuple):
     path: str = ""          # the squares with the same word here are one long way that a fight goes
     open: bool = False      # its floor is kept in sight far from the fight too (picture.PASSED)
     also: tuple = ()        # x, y, z of floor to be found from there: at another height, or no fight came to it
-    tone: tuple = ()        # the brightness its picture counts from (picture.coded), one for all squares of a path
+    tone: tuple = ()        # the brightness its pictures count from, from above and tilted (picture.coded): one for a path
     seen: bool = False      # its floor is looked for only in what the game shows (ground.py)
     land: bool = True       # with the ground outside: a white rim round a house whose walls hide it from those inside
 
 
 _OPULENT = ("Opulent Arid Varlet", "Opulent Knightshade", "Opulent Web Eater")
+# The middle of what the squares of Xoryn's path have by themselves (medians of
+# the floor and of all else): their floors are 35 to 44, a step at each seam
+_XORYN = ((37, 39), (38, 24))
 _DISCS = ((40308, 36277, 38079), (42908, 35117, 40459), (46190, 34678, 42819), (46742, 35117, 41374),
           (46903, 35453, 36242), (48241, 35929, 38509), (49941, 36510, 34598), (49959, 36415, 35751),
           (50070, 34700, 41038), (51097, 34986, 35984), (51205, 34827, 37161), (52107, 34781, 37052),
@@ -123,21 +126,21 @@ ROOMS = (
     Room("lucent-citadel-cavot-agnan", 1478, 1367, ("Cavot Agnan",), (99800, 14160, 114900), 5000),
     Room("lucent-citadel-orphic", 1478, 1367, ("Orphic Shattered Shard",), (149300, 22867, 87950), 4500),
     Room("lucent-citadel-ryelaz-zilyesset", 1478, 1367, ("Count Ryelaz", "Zilyesset", "Defense Prism"),
-         (125200, 33548, 130000), 4500, path="xoryn"),
-    Room("lucent-citadel-xoryn", 1478, 1367, ("Xoryn", "Defense Prism"), (138500, 34975, 164900), 3600, path="xoryn"),
+         (125200, 33548, 130000), 4500, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-xoryn", 1478, 1367, ("Xoryn", "Defense Prism"), (138500, 34975, 164900), 3600, path="xoryn", tone=_XORYN),
     # ... and its hard mode: one fight from the first of these through the two above
-    Room("lucent-citadel-way-01", 1478, 1367, ("Defense Prism",), (149500, 35450, 105700), 4300, path="xoryn"),
-    Room("lucent-citadel-way-02", 1478, 1367, ("Defense Prism",), (148300, 35450, 112800), 4300, path="xoryn"),
-    Room("lucent-citadel-way-03", 1478, 1367, ("Defense Prism",), (138300, 35250, 115700), 7300, path="xoryn"),
-    Room("lucent-citadel-way-04", 1478, 1367, ("Defense Prism",), (128500, 33548, 122800), 4800, path="xoryn"),
-    Room("lucent-citadel-way-05", 1478, 1367, ("Defense Prism",), (131700, 33498, 134300), 4500, path="xoryn"),
-    Room("lucent-citadel-way-06", 1478, 1367, ("Defense Prism",), (136700, 33600, 142800), 5500, path="xoryn"),
-    Room("lucent-citadel-way-07", 1478, 1367, ("Defense Prism",), (147100, 36050, 141400), 6300, path="xoryn"),
-    Room("lucent-citadel-way-08", 1478, 1367, ("Defense Prism",), (155600, 35300, 138900), 5000, path="xoryn"),
-    Room("lucent-citadel-way-09", 1478, 1367, ("Defense Prism",), (154900, 34880, 147300), 4300, path="xoryn"),
-    Room("lucent-citadel-way-10", 1478, 1367, ("Defense Prism",), (153300, 34900, 155100), 4300, path="xoryn"),
-    Room("lucent-citadel-way-11", 1478, 1367, ("Defense Prism",), (145700, 34995, 158100), 4500, path="xoryn"),
-    Room("lucent-citadel-way-12", 1478, 1367, ("Defense Prism",), (138500, 34995, 158100), 4300, path="xoryn"),
+    Room("lucent-citadel-way-01", 1478, 1367, ("Defense Prism",), (149500, 35450, 105700), 4300, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-02", 1478, 1367, ("Defense Prism",), (148300, 35450, 112800), 4300, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-03", 1478, 1367, ("Defense Prism",), (138300, 35250, 115700), 7300, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-04", 1478, 1367, ("Defense Prism",), (128500, 33548, 122800), 4800, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-05", 1478, 1367, ("Defense Prism",), (131700, 33498, 134300), 4500, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-06", 1478, 1367, ("Defense Prism",), (136700, 33600, 142800), 5500, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-07", 1478, 1367, ("Defense Prism",), (147100, 36050, 141400), 6300, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-08", 1478, 1367, ("Defense Prism",), (155600, 35300, 138900), 5000, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-09", 1478, 1367, ("Defense Prism",), (154900, 34880, 147300), 4300, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-10", 1478, 1367, ("Defense Prism",), (153300, 34900, 155100), 4300, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-11", 1478, 1367, ("Defense Prism",), (145700, 34995, 158100), 4500, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-12", 1478, 1367, ("Defense Prism",), (138500, 34995, 158100), 4300, path="xoryn", tone=_XORYN),
     # Maw of Lorkhaj
     Room("maw-of-lorkhaj-rakkhat", 725, 616, ("Rakkhat",), (50300, 61550, 188900), 4300),
     Room("maw-of-lorkhaj-vashai-skinrai", 725, 616, ("Vashai", "S'kinrai"), (79300, 45761, 146900), 3600),

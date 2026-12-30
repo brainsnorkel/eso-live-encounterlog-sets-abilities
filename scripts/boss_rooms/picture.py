@@ -632,14 +632,14 @@ def pictures(dressed, skins, ground, half: float, margin: float = 0, sight: floa
     """{tilted: Picture} of the surfaces *dressed* (client.Dressed), counted
     from the box's middle. *ground* reaches *margin* further than the *half*
     that is drawn, and is kept in *sight* so far from the places. *tone*: what
-    coded() has, for both views."""
+    coded() has, for the view from above and the tilted one."""
     plan = Plan(ground, half + margin, half, sight)
     surfaces = Surfaces(dressed, plan)
     made = {}
     for tilted in (False, True):
         look = Look.of(tilted, half)
         layers = Drawing(surfaces, plan, look, skins).layers()
-        good, data = cv2.imencode(".webp", coded(layers, tone), [cv2.IMWRITE_WEBP_QUALITY, QUALITY])
+        good, data = cv2.imencode(".webp", coded(layers, tone[tilted] if tone else ()), [cv2.IMWRITE_WEBP_QUALITY, QUALITY])
         if not good:
             raise RuntimeError("OpenCV could not write the picture")
         shape = [round(look.pad / look.wide, 5), round(look.high / look.wide, 5)]

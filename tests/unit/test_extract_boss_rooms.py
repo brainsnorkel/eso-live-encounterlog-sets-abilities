@@ -386,11 +386,11 @@ class TestThePicture(unittest.TestCase):
             self.assertGreater(made.tone[0], made.tone[1])
 
     def test_brightness_can_be_counted_from_given_medians(self):
-        """So that the squares of a path fit each other."""
+        """So that the squares of a path fit each other, each view by its own."""
         from boss_rooms import picture
         made = self._made(Hall(), stood((-500, 0), (0, 0)), {"floor": Material(WHOLE, 0x606060)})[False]
         told = self._made(Hall(), stood((-500, 0), (0, 0)), {"floor": Material(WHOLE, 0x606060)},
-                          tone=(made.tone[0] * 4, made.tone[1]))[False]
+                          tone=((made.tone[0] * 4, made.tone[1]), (1, 1)))[False]
         own, other = (int(self._at(parts_of(each.data)[0], False, -500, 0, 0)[0]) for each in (made, told))
         self.assertAlmostEqual(own / other, 2, delta=0.1)
         self.assertEqual(told.tone, made.tone)
