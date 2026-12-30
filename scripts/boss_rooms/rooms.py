@@ -67,6 +67,13 @@ ground.py's rule for what players walk through does not take it out: 19 places
 of 15 combats lie inside it, where the rule asks for 20, and they are 0.03 of
 the mean density, where it asks for 0.25.
 
+At the court's western edge the floor found is 81 to 86 cm too high on 283 of
+its 5,373 m2: four sheets of ground fog lie there, which the picture leaves out
+and the search takes for floor. No player was there in 44 logs. Looking only in
+what the game shows (*seen*) finds the ground, but goes over the fence in the
+south too: 945 m2 more floor, cut off in a line at the square's edge. So it
+stays as found.
+
 A square with a ramp in it can be given the height of either end, and one of
 the two is wrong. From the top of way-06's the search for the floor does not
 come down (63% of the places against 93%), and then takes the tunnel's walls
@@ -117,7 +124,8 @@ class Room(NamedTuple):
 
 _OPULENT = ("Opulent Arid Varlet", "Opulent Knightshade", "Opulent Web Eater")
 # The middle of what the squares of Xoryn's path have by themselves (medians of
-# the floor and of all else): their floors are 35 to 44, a step at each seam
+# the floor and of all else): their floors are 35 to 44, a step at each seam. The two
+# ends came later and take the same: by themselves the stairs have 29, the court's sand 56
 _XORYN = ((37, 39), (38, 24))
 # ... and of Opulent Ordeal's: 63 to 69, and 37 in the south-east
 _ARENA = ((57, 49), (59, 27))
