@@ -83,36 +83,35 @@ class TestColours(unittest.TestCase):
                         self.assertGreaterEqual(contrast(mark.name(), ground), 3.0, (dark, mark.name(), ground))
 
     def test_and_so_it_is_on_the_colours_of_every_room_s_floor(self):
-        """The tables are grey, and a colour of the same brightness has a
-        little more light or less. Of each floor some 150 points. The
-        hardest colour of an addon's marker, whose edge goes by a line, is
-        the one at that line."""
+        """The tables are grey, and a colour of the same brightness has more
+        light or less. Of each floor some 400 points: a hundredth of them may
+        have a little less than the greys, but no room more. The hardest
+        colour of an addon's marker, whose edge goes by a line, is the one at
+        that line."""
         from PySide6.QtCore import QSize
         from PySide6.QtGui import QImage, QImageReader
 
         from gui import positions_room
         from gui.positions_markers import EDGE_AT
         from tests.unit.colour_measure import luminance
-        ends, below, points, rooms = {}, {False: 0, True: 0}, 0, map_rooms.keys()
+        ends, rooms = {}, map_rooms.keys()
         for dark, colours in self._themes():
             light = [luminance(mark.name()) for mark in self._marks(colours)] + [EDGE_AT[dark]]
             # With 5% to spare for what the packing of the file does to a point
             ends[dark] = (min(light) + 0.05) / 2.85 - 0.05 if dark else (max(light) + 0.05) * 2.85 - 0.05
         for key in rooms:
             reader = QImageReader(str(map_rooms.rooms_dir() / f"{key}-flat.webp"))
-            wide = 64
+            wide = 96
             reader.setScaledSize(QSize(wide, wide * positions_room.PARTS))
             layers = reader.read().convertToFormat(QImage.Format_RGB32)
             spots = [(x, y) for x in range(1, wide, 3) for y in range(1, wide, 3)
                      if all(layers.pixelColor(x, y + wide * part).red() > 250 for part in (2, 3))]
-            points += len(spots)
             self.assertTrue(spots, key)
             for dark, end in ends.items():
-                image = positions_room._painted(layers, positions_room.tables(dark), positions_room.COLOUR[dark])
+                image = positions_room._painted(layers, dark)
                 found = [luminance(image.pixelColor(*spot).name()) for spot in spots]
-                below[dark] += sum(value > end if dark else value < end for value in found)
-        for dark, many in below.items():
-            self.assertLess(many / points, 0.01, dark)
+                below = sum(value > end if dark else value < end for value in found)
+                self.assertLessEqual(below / len(spots), 0.01, (key, dark))
 
     def test_more_light_is_lighter(self):
         from PySide6.QtGui import QColor
@@ -427,10 +426,12 @@ class TestWhereItLies(RoomTestCase):
     def test_the_four_parts_in_one(self):
         """The brightness's grey of the floor or the stone, as much of each as
         the third part says, times the colour, of which half the values are
-        what has none; and only as much of that as the last part says."""
+        what has none; as much of it as is floor is mixed with white in the
+        light theme, and with black in the dark one, until its green or red is
+        at the bound; and only as much of all that as the last part says."""
         from PySide6.QtGui import QColor, QImage
 
-        from gui.positions_room import _painted
+        from gui import positions_room
         wide = 5
         floor, stone = 60, 180
         tables = tuple([0xFF000000] * 7 + [QColor(grey, grey, grey).rgb()] * 249 for grey in (floor, stone))
@@ -440,17 +441,24 @@ class TestWhereItLies(RoomTestCase):
         for x in range(wide):
             for y, colour in enumerate([(7,) * 3] * 2 + [hues[x]] * 2 + [(shares[x],) * 3] * 2 + [(255,) * 3, (128,) * 3]):
                 layers.setPixelColor(x, y, QColor(*colour))
-        for much in (1.0, 0.5):
-            image = _painted(layers, tables, much)
+        red, green = positions_room.RED, positions_room.GREEN
+        for much, dark, bounds in ((1.0, False, {}), (0.5, True, {}), (0.5, False, {green: 100}), (0.5, True, {red: 40, green: 50})):
+            with mock.patch.multiple(positions_room, tables=lambda _dark: tables, COLOUR={dark: much}, BOUNDS={dark: bounds}):
+                image = positions_room._painted(layers, dark)
             self.assertEqual((image.width(), image.height()), (wide, 2))
             for x in range(wide):
                 grey = floor * shares[x] / 255 + stone * (1 - shares[x] / 255)
                 want = [min(255, grey * part / 127.5) * much + grey * (1 - much) for part in hues[x]]
+                for part, bound in bounds.items():
+                    value, end = want[2 - part], 0 if dark else 255
+                    if value > bound if dark else value < bound:
+                        mixed = (value - bound) / (value - end) * shares[x] / 255
+                        want = [value + (end - value) * mixed for value in want]
                 for y, solid in ((0, 255), (1, 128)):
                     got = image.pixelColor(x, y)
                     self.assertEqual(got.alpha(), solid)
                     for part, value in zip((got.red(), got.green(), got.blue()), want):
-                        self.assertAlmostEqual(part, value, delta=4, msg=(much, x, y))
+                        self.assertAlmostEqual(part, value, delta=4, msg=(much, dark, x, y))
 
     def test_a_picture_that_cannot_be_read_is_an_empty_ground(self):
         (self.folder / "a-flat.webp").write_bytes(b"<html>")

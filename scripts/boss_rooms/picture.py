@@ -7,6 +7,11 @@ height, and the floor of a room does not: it has steps, and dips by a metre or
 two. So every surface is lowered by the height the floor has below it. The
 floor becomes flat, and what a player stands on is where the player's mark is.
 
+The floor that counts is the ground one sees, which is not everywhere the one
+that ground.py found (*seen_ground*). Vashai and S'kinrai's players walk on a
+sheet nobody sees, some 60 cm over the ground, and in the tilted picture that
+ground lay 1.7 times as far to the south-east of the marks.
+
 What is in front is settled for each pixel by itself, with a depth buffer. The
 first try drew whole triangles from back to front, and the walls had saw teeth
 where two models meet (Chris, 2026-12-29).
@@ -80,13 +85,17 @@ import cv2
 import numpy as np
 
 from boss_rooms.granny import HOLES, OUT, OVER, PAINT, PLACE, SECOND, SKIN
+from boss_rooms.ground import nearest
 from boss_rooms.skins import Spots
 
 PIXELS = 0.16           # a centimetre of the ground, in the width of the tilted picture
 WIDEST, LEAST = 2600, 1200
 FINER = 2               # drawn this much larger, then shrunk: smooth edges
 TOP, FOOT = 1500, -1500     # cm from the floor
-UNDERFOOT = -200            # what is drawn no lower than this under the floor walked on is the floor
+LOW, UNDERFOOT = 60, -200   # what is drawn between these heights over the floor walked on is the floor
+OFF = 20                    # the ground seen is not where players stand: more than this over or under,
+OFF_WIDE = 200              # over a patch at least so wide,
+OFF_STOOD = 0.01            # that has this share of the players' places on it
 FAR, NEAR = 1100, 550       # reach of the scenery from the floor
 THROUGH = 0.4               # a hole, where a texture's alpha is less
 SOLID = 0.4                 # what lies over nothing is there from this alpha on
@@ -182,6 +191,68 @@ def blurred(grid, by: float) -> np.ndarray:
 def distance(empty, cell: float) -> np.ndarray:
     """From each cell to the nearest one that is not *empty*, in cm."""
     return cv2.distanceTransform(empty.astype("u1"), cv2.DIST_L2, 5) * cell
+
+
+def seen_ground(ground, dressed, half: float):
+    """*ground* with its floor at the height of the ground that is seen. The
+    same *ground* where the two are nowhere apart.
+
+    ground.py looks for what players can stand on, seen or not. Over the
+    ground may lie a sheet that is not drawn. And under paving or a low
+    platform the ground goes on, and of the two the search takes the one
+    nearer to the floor beside it, which is the lower. Of the 72 rooms 21 have
+    such ground where players stood (#630). It is lower than the floor found
+    under 91% of the places in Vashai and S'kinrai's room (60 cm, the median),
+    91% in Ryelaz and Zilyesset's (51), 57% in Yaseyla's (57) and 11% of the
+    way that leads to Ryelaz' (49). It is higher in the others, 25 cm under 96%
+    in the Celestial Mage's, and 20 to 49 cm.
+
+    What is seen is the highest surface that faces up in each cell, from
+    UNDERFOOT to LOW over the floor found. Mist and webs, laid OVER others,
+    count only close to it. A gap, a step's rim and a rock's foot have other
+    heights too: what counts is wider than those (OFF_WIDE) and was stood on
+    (OFF_STOOD). Without the latter the floor would follow the rock under the
+    lava round Yolnahkriin's terrace, 1.3 m down over 2,466 square metres,
+    where 16 of the places are.
+
+    Checked on the pictures alone: the grain of the floor in the tilted one,
+    laid flat, against that in the one from above, where no height moves
+    anything. In windows of 5 m Vashai's was 96 cm off, the median, and is 4."""
+    count = len(ground.floor)
+    cell = 2 * half / count
+    places = dressed.corners[:, :, PLACE]
+    normal = np.cross(places[:, 1] - places[:, 0], places[:, 2] - places[:, 0])
+    level = abs(normal[:, 1]) > 0.55 * np.maximum(np.linalg.norm(normal, axis=1), 1e-3)
+    places = places[level]
+    over = np.array([material.laid == OVER for material in dressed.materials])[dressed.which[level]]
+    x, z = ((places[:, :, n] + half) / cell for n in (0, 2))
+    height, floor = places[:, :, 1], ground.floor.ravel()
+
+    def seen(which, _u, _v, pixel, tall, _near) -> np.ndarray:
+        above = tall - floor[pixel]
+        return (above > UNDERFOOT) & ((above < 25) | ~over[which])
+    found = in_front(x, z, height, height, ground.floor + LOW, seen)
+    drawn = (found.which >= 0).reshape(count, count)
+    under = np.where(drawn, ground.floor - found.height.reshape(count, count), 0).astype("f4")
+    wide = round(OFF_WIDE / cell) | 1
+    piece = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (wide, wide))
+    lower = np.zeros_like(under)
+    # Each way by itself: beside a platform lies the drop from its edge
+    for way in (1, -1):
+        by = way * under
+        many, label = cv2.connectedComponents(cv2.morphologyEx((by > OFF).astype("u1"), cv2.MORPH_OPEN, piece))
+        stood = np.bincount(label[ground.down, ground.across], minlength=many)
+        off = [n for n in range(1, many) if stood[n] >= OFF_STOOD * len(ground.down)]
+        # To the patch's own edge, whose corners the round piece leaves out,
+        # and not past it, where the two are one
+        there = cv2.dilate(np.isin(label, off).astype("u1"), piece) > 0
+        known = (there & (by > OFF / 3)).astype("f4")
+        much = blurred(by * known, 3) / np.maximum(blurred(known, 3), 1e-3)     # not each flagstone
+        lower = np.where((known > 0) | there & ~drawn, way * much, lower)
+    if not lower.any():
+        return ground
+    floor = (ground.floor - lower).astype("f4")
+    return ground._replace(floor=floor, near=nearest(floor))
 
 
 class Plan:
@@ -313,10 +384,9 @@ class Surfaces:
         self.far = plan.at(plan.reach, self.middle[:, 0], self.middle[:, 2])
         self._keep((self.far < FAR + 200) & (height.max(1) > FOOT - 100) & (height.min(1) < TOP + 50))
         # What may be the floor itself; the pixel decides. It may lie lower
-        # than what players walk on: that is at times a sheet nobody sees, 26
-        # to 76 cm over the ground in Vashai and S'kinrai's room
+        # than what players walk on, on a patch too small for seen_ground()
         height = self.corners[:, :, 1]
-        self.low = ((height.max(1) < 60) & (height.min(1) > UNDERFOOT)
+        self.low = ((height.max(1) < LOW) & (height.min(1) > UNDERFOOT)
                     & ((abs(self.normal[:, 1]) > 0.55) | plan.at(plan.floor, self.middle[:, 0], self.middle[:, 2])))
 
     def _textured(self, one, two) -> None:
@@ -515,13 +585,14 @@ class Drawing:
                 return here
             found = in_front(*(v[some].astype("f4") for v in (self.x, self.y, self.near, surfaces.corners[:, :, 1])),
                              limit, there)
-            return found._replace(which=np.where(found.which >= 0, some[found.which], -1))
+            # The last is for the pixels with none, which may be all of them
+            return found._replace(which=np.append(some, -1)[found.which])
         near = surfaces.far < most + 200
         found = front(np.nonzero(near & ~self.over)[0], THROUGH)
         there = found.which >= 0
         colour, light = np.zeros((there.size, 3), "f4"), np.zeros(there.size, "f4")
         colour[there], light[there] = self.shown(found.which[there], found.u[there], found.v[there])
-        low, height = surfaces.low[found.which] & there, found.height
+        low, height = np.append(surfaces.low, False)[found.which], found.height
         some = np.nonzero(near & self.over)[0]
         if len(some):
             laid = front(some, 0.1, found.near)
@@ -657,6 +728,7 @@ def pictures(dressed, skins, ground, half: float, margin: float = 0, sight: floa
     that is drawn, and is kept in *sight* so far from the places. *tone*: what
     coded() has, for the view from above and the tilted one. *water*: how high
     it stands over the room's height."""
+    ground = seen_ground(ground, dressed, half + margin)
     plan = Plan(ground, half + margin, half, sight)
     surfaces = Surfaces(dressed, plan)
     made = {}
