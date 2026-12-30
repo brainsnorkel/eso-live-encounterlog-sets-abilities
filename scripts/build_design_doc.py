@@ -50,6 +50,7 @@ TOPICS = [
     ]),
     ("Log freshness", [
         "src/log_freshness.py",
+        "src/gui/log_state.py",
     ]),
     ("Roles", [
         "src/esolog_tail.py:infer_player_role",
