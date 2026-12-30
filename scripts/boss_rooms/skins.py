@@ -16,9 +16,12 @@ black.
 
 The ground of a cell has up to sixteen textures, laid over each other. The
 cell's file lists what each one's number is, and four grids of 128 by 128
-points say how much of each there is; a fifth tints the whole. The numbers are
-those of the client's 41st table of definitions: byte 25 has how many metres
-the texture spans, bytes 33 and 37 the files of its colours and its bumps.
+points say how much of each there is; a fifth tints the whole. As far as those
+are textures the client's table does not have, and where there is none at all,
+the ground is grey and not black: neither is in any of the 72 rooms' pictures.
+The numbers are those of the client's 41st table of definitions: byte 25 has
+how many metres the texture spans, bytes 33 and 37 the files of its colours
+and its bumps.
 
 What is missing: the client has a surface for water and lava somewhere, and it
 was not found. Round Yolnahkriin's terrace the ground under the lava is drawn,
@@ -197,6 +200,8 @@ class Skins:
             much = np.concatenate([_picked(grid, across, down, cv2.BORDER_REPLICATE) for grid in weights], 1)
             whole = np.maximum(much.sum(1), 1)
             mixed, bumps = np.zeros((len(here), 3), "f4"), np.zeros((len(here), 2), "f4")
+            unknown = [n for n, land in enumerate(lands) if land not in self._where]
+            grey = np.where(much.sum(1) < 1, 1, much[:, unknown].sum(1) / whole)[:, None]
             for which, land in enumerate(lands):
                 some = np.nonzero(much[:, which] > 1)[0] if land in self._where else ()
                 if not len(some):
@@ -207,6 +212,6 @@ class Skins:
                 share = (much[some, which] / whole[some])[:, None]
                 mixed[some] += self.sample(colours, skin, fine)[:, :3] * share
                 bumps[some] += self._leaning(normals, skin, fine) * share
-            colour[here] = mixed * _picked(tint, across, down, cv2.BORDER_REPLICATE)[:, :3] / 255
+            colour[here] = mixed * _picked(tint, across, down, cv2.BORDER_REPLICATE)[:, :3] / 255 + NOTHING * grey
             leaning[here] = bumps
         return colour, leaning

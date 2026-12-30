@@ -58,6 +58,15 @@ class Ground(NamedTuple):
         return float((stands if which is None else stands[which]).mean())
 
 
+def nearest(floor) -> np.ndarray:
+    """In each cell the height of the *floor* nearest to it."""
+    missing = np.isnan(floor).astype("u1")
+    _far, label = cv2.distanceTransformWithLabels(missing, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    of_label = np.zeros(label.max() + 1)
+    of_label[label[missing == 0]] = floor[missing == 0]
+    return of_label[label].astype("f4")
+
+
 class Columns:
     """The heights over each cell of the box at which there is a surface."""
 
@@ -167,11 +176,7 @@ def find(triangles, across, down, half: float, further: bool = False, heights=()
     if (floor < 0).all():
         raise ValueError("no place lies on a surface near the room's height")
     height = np.where(floor >= 0, floor * LAYER - REACH, np.nan)
-    missing = (floor < 0).astype("u1")
-    _far, label = cv2.distanceTransformWithLabels(missing, cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
-    of_label = np.zeros(label.max() + 1)
-    of_label[label[missing == 0]] = height[missing == 0]
-    return Ground(height.astype("f4"), of_label[label].astype("f4"), across, down, levels)
+    return Ground(height.astype("f4"), nearest(height), across, down, levels)
 
 
 class Entered(NamedTuple):
