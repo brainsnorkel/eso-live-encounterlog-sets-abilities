@@ -365,14 +365,14 @@ class TestNoJobGoesByTheDefaults(_Folder):
                 self.assertEqual((config.noted, self.ages()[0]), ("", 60 if "delete_after_weeks" not in changed else 52))
 
     def test_a_job_switched_off_by_a_save_stays_off_until_it_is_chosen(self):
+        """Also in the copy that has it on, when the file is as it was."""
         one, two = self.config(MINE), self.config()
+        two.set("split.dir", "D:/b")
+        two.save()
         one.set("split.delete_enabled", True)
         one.save()
-        two.set("split.dir", "D:/b")
-        one.set("split.delete_after_weeks", 60)
-        two.save()
-        one.save()
         self.assertFalse(self.stored()["split"]["delete_enabled"])
+        self.assertTrue(one.get("split.delete_enabled"))
         now = self.stored()
         now["split"]["dir"] = "D:/splits"  # as the first has it
         self.path.write_text(json.dumps(now), encoding="utf-8")
@@ -839,6 +839,22 @@ class TestTheWindow(_Folder):
         after.close()
         self.assertEqual(self.config().noted, "")  # and by that one alone
         self.assertNotIn(app_config.NOTE, self.stored())
+
+    def test_a_note_lasts_for_its_run_and_the_next(self):
+        """However often either of them saves."""
+        config = self.config(MINE)
+        self.path.write_bytes(TEXT[:-10])
+        config.save()
+        found = config.noted
+        self.assertIn("damaged while the app ran", found)
+        config.set("split.dir", "D:/b")
+        config.save()
+        self.assertEqual(self.stored()[app_config.NOTE], found)
+        after = self.config()
+        after.save()
+        self.assertEqual((after.noted, app_config.NOTE in self.stored()), (found, False))
+        after.save()
+        self.assertEqual((after.noted, self.config().noted), (found, ""))
 
     def test_a_note_of_the_wrong_kind_is_none(self):
         for note in (None, 7, ["x"], {"a": 1}):
