@@ -301,13 +301,13 @@ class TestTheWindowSaysSo(EmptyStateTestCase):
 
         from log_freshness import LogStatus
         self.win._on_log_status(LogStatus(log_path=self.log, latest_entry_time=datetime.now(), source='exact'))
-        self.assertIn('Last entry', self.win.freshness_label.text())
+        self.assertIn('last entry', self.win.freshness_label.text())
         live = self.win.freshness_label.styleSheet()
         self.win._on_warning('engine', self.SAID)
         self.assertEqual(self.win.freshness_label.text(), 'Log not read')
         self.assertNotEqual(self.win.freshness_label.styleSheet(), live)
         self.win._on_warning('engine', None)
-        self.assertIn('Last entry', self.win.freshness_label.text())
+        self.assertIn('last entry', self.win.freshness_label.text())
 
     def test_the_bar_while_the_log_is_missing(self):
         """Neither "No log file" nor the archive that explains one."""

@@ -68,7 +68,7 @@ from PySide6.QtWidgets import QTextBrowser, QTextEdit, QToolTip
 from shiboken6 import isValid
 
 from gui import class_icons, instance_art, player_icons, role_icons
-from gui.activity_render import activity_action_from_href, review_index_from_href
+from gui.activity_render import SETTINGS_HREF, activity_action_from_href, review_index_from_href
 from gui.cap_bar import BAR_SCHEME, CapBar, bar_image
 from gui.death_render import (
     FIGHT_DEATHS_HREF, FIGHT_POSITIONS_HREF, RECAP_HREF, events_from_href, positions_from_href,
@@ -210,9 +210,11 @@ class FightView(QTextBrowser):
     # page was drawn with, and 'open' or 'copy' (issue #194)
     split_requested = Signal(int, str)
     # The empty pane's links (gui.activity_render, issue #191): 'show' or
-    # 'hide' the recent activity; a file's place in it to open for review
+    # 'hide' the recent activity; a file's place in it to open for review;
+    # and Settings, where the log's place is set (issue #635)
     activity_requested = Signal(str)
     review_requested = Signal(int)
+    settings_requested = Signal()
     # The Instance page's links (gui.instance_render, issue #196): a pull,
     # by its place in the list the page was drawn from; a player, by the
     # place of the fight to open them on and their unit id there; Copy this
@@ -1191,6 +1193,9 @@ class FightView(QTextBrowser):
         action = activity_action_from_href(url.toString())
         if action is not None:
             self.activity_requested.emit(action)
+            return
+        if url.toString() == SETTINGS_HREF:
+            self.settings_requested.emit()
             return
         index = review_index_from_href(url.toString())
         if index is not None:

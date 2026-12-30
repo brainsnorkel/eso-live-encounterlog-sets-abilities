@@ -34,6 +34,7 @@ from ability_icons import esohub_ability_url, esohub_script_url, esohub_set_url
 from app_config import AppConfig
 from app_startup import engine_settings
 from data_staleness import status_text, status_tooltip
+from esolog_tail import log_places
 from evening_pulls import evening_of, tallies
 from fight_blocks import block_key, difficulty_of, fight_key
 from group_issues import GROUP_KEY
@@ -65,7 +66,6 @@ from gui.fight_list import FightList
 from gui.fight_render import (
     EARLIER_LABEL, ISSUES_CUE, REVIEWED_LABEL, SPLIT_FOLDER_NOTE, SPLIT_LABEL, SPLIT_MISSING_NOTE,
     SPLIT_UNKNOWN_NOTE, SPLITS_OFF_NOTE,
-    age_text,
     anchor_names, anchor_tooltips, build_tooltips, damage_tooltips, group_issues_html,
     healing_tooltips,
     issues_html,
@@ -80,6 +80,7 @@ from gui.fight_view import FightView, set_reduce_motion
 from gui.group_healing_render import group_healing_tooltips, render_group_healing_html
 from gui.instance_render import instance_tooltips, render_instance_html, run_anchor
 from gui.keys import key_text, sequence
+from gui.log_state import EMPTY, IDLE, LIVE, OFF, QUIET, bar_text, log_state, page_line
 from gui.name_mask import DiscordMask, NameMask, file_names_only
 from gui.plain_text import plain_tip
 from gui.player_window import (
@@ -115,15 +116,13 @@ PANE_LEAST_PX = 48
 # under a solo or duo fight is cut to it again (_refit_summary)
 SUMMARY_REFIT_MS = 120
 
-# Freshness state thresholds (log-freshness spec)
-LIVE_SECONDS = 2 * 60
-IDLE_SECONDS = 30 * 60
-
 # State colors per theme: dark backgrounds need lighter accents and vice versa
 _STATE_COLORS = {
     True: {"live": "#81c784", "idle": None, "stale": "#ffb74d", "none": "#e57373"},
     False: {"live": "#2e7d32", "idle": None, "stale": "#aa5600", "none": "#c62828"},
 }
+# The colour of each state of the log (gui.log_state)
+_LOG_COLORS = {LIVE: "live", IDLE: "idle", EMPTY: "idle", QUIET: "stale", OFF: "stale"}
 
 
 # Windows updates through its installer; other platforms have none, so an
@@ -359,6 +358,9 @@ class MainWindow(QMainWindow):
         self._empty_expected = ""
         self._activity = None
         self._activity_open = OPEN_AT_FIRST
+        # What the page before the first fight says of a log that is not
+        # being written (gui.log_state.page_line), '' for one that is
+        self._not_written = ""
         self._archive_that_deleted_log = None
         # The engine waits for a log that is not there (waiting_for_log)
         # until it monitors one (monitoring_started) or restarts, which may
@@ -779,6 +781,7 @@ class MainWindow(QMainWindow):
         # The empty pane's Recent activity link and the files under it
         self.fight_view.activity_requested.connect(self._on_activity_requested)
         self.fight_view.review_requested.connect(self._on_review_requested)
+        self.fight_view.settings_requested.connect(lambda: self._open_settings(open_page="General"))
         # The trial score banner captured from the screen (gui.banner_burst,
         # issue #167): the burst running, the runs already tried this
         # session, the files captured this session by run (the fight that
@@ -2159,14 +2162,16 @@ class MainWindow(QMainWindow):
             self.freshness_label.setText(explained or "No log file")
             self.freshness_label.setStyleSheet(state_style("idle" if explained else "none", self._dark))
             return
-        age = (datetime.now() - status.latest_entry_time).total_seconds()
-        state = ("live" if age < LIVE_SECONDS
-                 else "idle" if age < IDLE_SECONDS else "stale")
-        approx = "~" if status.source == "approximate" else ""
-        stamp = status.latest_entry_time.strftime("%Y-%m-%d %H:%M:%S")
-        self.freshness_label.setText(
-            f"Last entry: {approx}{stamp} ({age_text(age)} ago)")
-        self.freshness_label.setStyleSheet(state_style(state, self._dark))
+        now = datetime.now()
+        state = log_state(status, now)
+        self.freshness_label.setText(bar_text(state, now))
+        self.freshness_label.setStyleSheet(state_style(_LOG_COLORS[state.kind], self._dark))
+        # The page before the first fight says the same, and takes it back
+        # as soon as a line comes
+        if (self._empty_reason in ("monitoring", "back")
+                and page_line(state) != self._not_written):
+            with self.fight_view.keeping_place():
+                self._show_empty_state(self._empty_reason, scan=False)
 
     # ---- history / detail views ----
 
@@ -2630,6 +2635,8 @@ class MainWindow(QMainWindow):
         with *scan* off, for a path to be hidden: on a disk that is asleep
         a listing takes seconds, with the path in view until it is done."""
         self._empty_reason = reason
+        state = log_state(self._last_status, datetime.now())
+        self._not_written = page_line(state)
         if scan:
             self._scan_activity()
         self.fight_view.set_anchor_names({})
@@ -2641,7 +2648,9 @@ class MainWindow(QMainWindow):
             deleted_archive=self._archive_that_deleted_log,
             expected=self._empty_expected, show_activity=self._activity_open,
             hide_paths=self._hide_names,
-            settings_folder=str(self.config.path.parent)))
+            settings_folder=str(self.config.path.parent),
+            not_written=self._not_written,
+            may_be_on=state is not None and state.kind != OFF, places=log_places()))
         self._refresh_freshness_label()  # the bar's text follows the page
 
     @Slot(str)
