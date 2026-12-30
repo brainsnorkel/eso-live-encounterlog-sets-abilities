@@ -5,6 +5,7 @@ The [README](../README.md) covers installing the app and turning on logging. Thi
 | Document | For |
 |---|---|
 | [user-guide.md](user-guide.md) | Using the app: every screen and setting, tracked effects, what the numbers are based on, and what to do when something looks wrong. |
+| [credited-dps.md](credited-dps.md) | Players: what the Credited DPS tab says about a tank or healer, with one hit worked through step by step, how to read the list, and what the figure cannot tell you. |
 | [design.md](design.md) | How the hard problems are solved, collected from the code's docstrings by `scripts/build_design_doc.py`. Do not edit it by hand. |
 | [development.md](development.md) | Working on the code: repository layout and what each module does, running from source, tests, building the installer, refreshing game data after a patch, exporting game data for esobuild.com, the documentation and the home page, other scripts, releasing. |
 | [security.md](security.md) | What is worth protecting and from whom: players' machines, other players' names, the release path and the maintainer's machine; what the app takes in and can do; the guards there are today. The yardstick the security review (issue #390) ranks its findings against. |

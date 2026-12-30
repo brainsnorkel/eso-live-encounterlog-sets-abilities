@@ -1,5 +1,5 @@
 """
-The player window (issue #196): one player's fight on eight tabs, in place
+The player window (issue #196): one player's fight on nine tabs, in place
 of the build, damage, damage taken and death recap windows.
 
 Design: One window for a player. Each player link on the fight pane opens
@@ -9,18 +9,22 @@ Healing done (issue #242), the 'p:... cd:...' token at Pen and crit, the
 shield at Damage taken, the skull and the Also died chip at Deaths. Four windows to place became one, and the build page, which no
 window fitted (2,352 px at the median), became pages that mostly do.
 
-    Build · Damage done · Healing done · Pen and crit · Resources ·
-    Damage taken · Healing received · Deaths
+    Build · Damage done · Credited DPS · Healing done · Pen and crit ·
+    Resources · Damage taken · Healing received · Deaths
 
-Each tab is a FightView drawing one part of the five pages (build_render,
-damage_render, healing_render, taken_render and death_render, each with
-header=False), under
+Each tab is a FightView drawing one part of the six pages (build_render,
+damage_render, credit_render, healing_render, taken_render and death_render,
+each with header=False where it has one), under
 two header rows the window draws itself: the previous player button, the
 player picker, the next player button and at the right end Boss targets only
 (shown on Damage done) or Copy as picture (on Build); then the fight line and
 Show in list. The order is the build window's
 (#143: gear, then what the player did with it, damage and then healing,
-the cap sections and Resources), then the damage taken side. The kinds of damage dealt moved from
+the cap sections and Resources), then the damage taken side. Credited DPS
+(issue #576) stands after Damage done, since it is that figure seen from the
+other side: what a tank or healer did for the others' hits. No link of the
+fight pane opens it. Its Alt letter is the S of DPS: the C is Copy as
+picture's, and the letters before the S are other tabs'. The kinds of damage dealt moved from
 the build page to Damage done, beside the damage they sort, and the death
 recap's closing block of the whole fight's damage taken became a link to
 the Damage taken tab, which has all of it (decision 4, reversing that part
@@ -100,6 +104,7 @@ from gui.build_render import (
     render_build_html,
 )
 from gui.cap_bar import cap_bars, fitted
+from gui.credit_render import credit_tooltips, render_credit_html
 from gui.damage_render import damage_title, render_damage_html
 from gui.death_render import (
     SKULL,
@@ -122,6 +127,7 @@ from pull_outcome import clock, fight_outcome_text
 
 BUILD_TAB = "build"
 DAMAGE_TAB = "damage"
+CREDIT_TAB = "credit"
 HEALING_DONE_TAB = "healing_done"
 PEN_CRIT_TAB = "pen_crit"
 RESOURCES_TAB = "resources"
@@ -133,6 +139,7 @@ DEATHS_TAB = "deaths"
 TABS = (
     (BUILD_TAB, "&Build", "Build"),
     (DAMAGE_TAB, "&Damage done", "Damage"),
+    (CREDIT_TAB, "Credited DP&S", "Credited DPS"),
     (HEALING_DONE_TAB, "Hea&ling done", "Healing done"),
     (PEN_CRIT_TAB, "&Pen and crit", "Pen and crit"),
     (RESOURCES_TAB, "&Resources", "Resources"),
@@ -698,7 +705,7 @@ class PlayerWindow(QDialog):
             # A player the table does not list (Also died): no build reached
             # the log
             return {}, f"<p style='color:{muted}'>{NO_BUILD}</p>"
-        if p.get("companion") and tab in (HEALING_DONE_TAB, PEN_CRIT_TAB, RESOURCES_TAB,
+        if p.get("companion") and tab in (CREDIT_TAB, HEALING_DONE_TAB, PEN_CRIT_TAB, RESOURCES_TAB,
                                          TAKEN_TAB, HEALING_TAB):
             return {}, f"<p style='color:{muted}'>{NO_COMPANION_DATA}</p>"
         if tab in (BUILD_TAB, PEN_CRIT_TAB, RESOURCES_TAB):
@@ -722,6 +729,9 @@ class PlayerWindow(QDialog):
                 entry, unit_id, boss_only=self.boss_only.isChecked(), dark=dark,
                 icons=view.icons, base_pt=base_pt, names=names, text_color=text_color,
                 header=False, dealt_kinds=True)
+        if tab == CREDIT_TAB:
+            return credit_tooltips(entry, unit_id), render_credit_html(
+                entry, unit_id, dark=dark, icons=view.icons, base_pt=base_pt, text_color=text_color)
         if tab == HEALING_DONE_TAB:
             return {}, render_healing_done_html(
                 entry, unit_id, dark=dark, icons=view.icons, base_pt=base_pt, names=names,
@@ -890,7 +900,7 @@ class PlayerWindow(QDialog):
 
     def _default_size(self):
         """900x840, no more than nine tenths of the screen; wider when the
-        tab bar needs it (1,203 px at 200% text)."""
+        tab bar needs it (1,368 px at 200% text)."""
         width = max(DEFAULT_SIZE[0], self.minimumWidth())
         height = DEFAULT_SIZE[1]
         screen = self.screen() or QGuiApplication.primaryScreen()
@@ -903,8 +913,8 @@ class PlayerWindow(QDialog):
     def _fit_width(self) -> None:
         """The narrowest the window goes: the tab bar's width at the text
         size in force, plus the margins, so no tab hides behind Qt's scroll
-        arrows (700, 919 and 1,203 px at 100, 150 and 200% with the eight
-        tabs of issue #242; 605, 793 and 1,035 with seven), unless that is
+        arrows (792, 1,072 and 1,368 px at 100, 150 and 200% with the nine
+        tabs of issue #576; 700, 943 and 1,203 with eight), unless that is
         wider than nine tenths of the screen: at 200% on a screen 1,280 px
         wide, the bar scrolls."""
         margins = self.layout().contentsMargins()
