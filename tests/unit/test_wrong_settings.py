@@ -6,6 +6,7 @@ setting is given a new value, and the window says which they are."""
 import json
 import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -14,7 +15,7 @@ from app_config import BY_HAND, DEFAULTS, AppConfig
 from app_startup import run_startup_sequence
 from log_archiver import LogArchiver
 from recycle_bin import TRASH_NAME
-from split_retention import settings_from_config
+from split_retention import WEEK_SECONDS, run_retention, settings_from_config
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "golden_fight.log"
 
@@ -107,9 +108,20 @@ class TestReading(_Folder):
             self._read(key, 7, 7)
             self._read(key, "7", 7)  # as it was read up to 0.85.1
             self._read(key, 7.0, 7)
-            self._read(key, 7.5, 7.5)
-            self._read(key, 0, 0)
             self._read(key, 2 ** 31 - 1, 2 ** 31 - 1)
+            # What deletes and archives is not cut to a smaller number
+            whole = key.startswith(("archive", "split"))
+            for value in (7.5, "7.5", 0.5):
+                if whole:
+                    self._default(key, value)
+                else:
+                    self._read(key, value, float(value))
+            if key.startswith("split"):
+                self._default(key, 0)
+                self._default(key, "0")
+                self._read(key, 1, 1)
+            else:
+                self._read(key, 0, 0)
 
     def test_a_switch_written_as_text_is_what_it_says(self):
         for key in ("archive.delete_original", "update.check_enabled", "privacy.hide_names"):
@@ -279,6 +291,7 @@ class TestWhatItCost(_Folder):
         once it is archived."""
         for wrong in ({"size_threshold_mb": "5 GB"}, {"size_threshold_mb": "5,000"},
                       {"size_threshold_mb": [5000]}, {"size_threshold_mb": 10 ** 11},
+                      {"size_threshold_mb": "1.5"}, {"size_threshold_mb": 1.5},
                       {"size_threshold_mb": 5000, "dir": [1]}):
             with self.subTest(wrong=wrong), self._grown(2000):
                 config = self.config({"log_path": str(self.log),
@@ -314,6 +327,45 @@ class TestWhatItCost(_Folder):
                 archiver = LogArchiver(self.config({"archive": {"dir": str(out), "delete_original": value}}))
                 self.assertIsNotNone(archiver.archive(self.log))
                 self.assertTrue(self.log.exists())
+
+    def test_no_split_is_moved_or_zipped_by_a_default_that_stands_in(self):
+        """The run itself, on files of its own and with a bin that only takes
+        their names. Up to 0.85.1 an age it could not read ended the run."""
+        now = time.time()
+
+        def split(folder, weeks):
+            folder.mkdir(exist_ok=True)
+            stamp = time.strftime("%y%m%d%H%M%S", time.localtime(now - weeks * WEEK_SECONDS))
+            path = folder / f"{stamp}-Sunspire-vet.log"
+            path.write_bytes(b"x")
+            os.utime(path, (now - weeks * WEEK_SECONDS,) * 2)
+            return path.name
+
+        def run(settings):
+            binned = []
+            done = run_retention(settings_from_config(self.config(settings)), lambda event: None,
+                                 now=now, trash=lambda path: binned.append(path.name))
+            return sorted(binned), done.zipped if done else 0
+
+        logs, chosen = self.folder / "logs", self.folder / "chosen"
+        names = [split(logs, weeks) for weeks in (60, 8 / 7, 0.01)]
+        split(chosen, 0.01)
+        log = logs / "Encounter.log"
+        log.write_bytes(b"")
+        on = {"delete_enabled": True, "delete_after_weeks": 10}
+        # The bin does take what is due
+        self.assertEqual(run({"log_path": str(log), "split": on}), (names[:1], 0))
+        self.assertEqual(run({"log_path": str(log), "split": {**on, "delete_after_weeks": 1}}),
+                         (sorted(names[:2]), 0))
+        self.assertEqual(run({"log_path": str(log), "split": {**on, "dir": str(chosen)}}), ([], 0))
+        for wrong in ({"dir": [str(chosen)]}, {"dir": 7}, {"delete_after_weeks": "104 weeks"},
+                      {"delete_after_weeks": "1.5"}, {"delete_after_weeks": 1.5}, {"delete_after_weeks": "0.5"},
+                      {"delete_after_weeks": 0}, {"delete_after_weeks": "0"}, {"delete_after_weeks": -1},
+                      {"delete_after_weeks": 10 ** 10}, {"zip_after_weeks": "1.5", "zip_enabled": True},
+                      {"zip_after_weeks": 1.5, "zip_enabled": True, "delete_enabled": False}):
+            with self.subTest(wrong=wrong):
+                self.assertEqual(run({"log_path": str(log), "split": {**on, **wrong}}), ([], 0))
+        self.assertEqual(run({"log_path": [str(log)], "split": {**on, "dir": str(logs)}}), ([], 0))
 
     def test_splits_are_not_deleted_by_an_age_that_is_none(self):
         """Up to 0.85.1 -1 was an age every split had passed, and true was

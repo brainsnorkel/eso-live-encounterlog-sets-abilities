@@ -31,7 +31,9 @@ that read one:
   that is not: "5 GB" for the archive's size would have had the log archived at
   the default 1 GB and deleted, and "104 weeks" the splits of the second year
   put in the Recycle Bin. Up to 0.85.1 both raised, which left the job out as
-  well (found by the review of PR #629).
+  well (found by the review of PR #629). For the same reason what these jobs go
+  by is a whole number (WHOLE_FROM): "1.5" weeks, read as a number and cut to 1,
+  had a split of eight days deleted, and the default stood in for an age of 0.
 - The file keeps what was typed. The app saves as it closes, so without that a
   list of twenty rules would be gone with the first start that could not read
   it. The value goes when its setting is given another one, by a Save in
@@ -195,6 +197,9 @@ LARGEST = 2 ** 31 - 1
 # What a switch may be in words, in a setting that a player can type
 SWITCH_WORDS = {"true": True, "yes": True, "on": True, "1": True,
                 "false": False, "no": False, "off": False, "0": False}
+# What the jobs that zip, delete and archive go by, each with the least it can be.
+# A whole number: their readers cut a part of one off, so a job would come early
+WHOLE_FROM = {"split.zip_after_weeks": 1, "split.delete_after_weeks": 1, "archive.size_threshold_mb": 0}
 # Settings that only a hand edit puts in the file, each with a value of its
 # kind: checked as the others are, and not written for those who have none
 BY_HAND = {"update.check_interval_min": 15}
@@ -267,7 +272,11 @@ def _laid_over(base: dict, stored: dict, wrong: dict, above: str = "") -> dict:
         if key == "pen_crit.cap" and value != default:
             default = 0  # "auto", or a number
         try:
-            out[name] = _as_kind(value, default, own)
+            kept = _as_kind(value, default, own)
+            if key in WHOLE_FROM and kept is not None and not (
+                    isinstance(kept, int) and kept >= WHOLE_FROM[key]):
+                raise ValueError("no whole number, or too small")
+            out[name] = kept
         except (TypeError, ValueError, OverflowError):
             if not own:
                 wrong[key] = value
