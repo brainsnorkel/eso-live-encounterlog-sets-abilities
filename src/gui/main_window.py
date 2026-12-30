@@ -1501,7 +1501,9 @@ class MainWindow(QMainWindow):
         writes on its own thread and then sends fight_updated, and the
         windows read the entry without a lock, as the pane and the run rows
         do: safe while each write replaces a value, a slot or a key the
-        entry was built with. So the GUI writes nothing into an entry, a
+        entry was built with. One key can be new, a player row's
+        play_issues (ESOLogAnalyzer._put_play_issues): safe while nothing
+        goes through a row's keys. So the GUI writes nothing into an entry, a
         pull, a player row or a recap (banner_path and banner_choices
         aside), and orders with
         sorted() and new dicts, never .sort() or an added key: CPython
