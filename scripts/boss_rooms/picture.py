@@ -446,7 +446,9 @@ class Drawing:
 
     def shown(self, which, u, v) -> tuple:
         """(colour, light) of points on triangles. A surface seen from behind
-        is lit as from the front: the models' walls have one side."""
+        is lit as from the front: the models' walls have one side. The floor is
+        lit from above, also where it rises to the viewer so steeply that only
+        its lower side would be seen, as the sand in Ra Kotu's corner does."""
         surfaces, look = self.surfaces, self.look
         colour, leaning = np.empty((len(which), 3), "f4"), np.empty((len(which), 2), "f4")
         for material, here in self._each(which):
@@ -455,7 +457,8 @@ class Drawing:
         out = between(surfaces.corners[:, :, OUT], which, u, v)
         long = np.linalg.norm(out, axis=1)[:, None]
         out = np.where(long < 0.3, flat, out / np.maximum(long, 1e-9))
-        out = np.where((flat @ look.eye < 0)[:, None], -out, out)
+        behind = np.where(surfaces.low[which], flat[:, 1] < 0, flat @ look.eye < 0)
+        out = np.where(behind[:, None], -out, out)
         out = (out * np.sqrt(np.clip(1 - (leaning ** 2).sum(1), 0.05, 1))[:, None]
                + surfaces.along[which] * leaning[:, :1] + surfaces.across[which] * leaning[:, 1:])
         out /= np.maximum(np.linalg.norm(out, axis=1), 1e-9)[:, None]

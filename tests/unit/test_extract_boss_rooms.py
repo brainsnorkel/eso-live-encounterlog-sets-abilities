@@ -302,6 +302,24 @@ class TestThePicture(unittest.TestCase):
                 self.assertEqual(picture.floor_seen(shown, spots, 1000), 0.75)
             self.assertEqual(solid[at(-990, 990)].max(), 0, tilted)     # nothing in the corner
 
+    def test_a_floor_that_rises_steeply_to_the_viewer_is_lit_from_above(self):
+        """Steeper than the view's 30 degrees, so its lower side is to the
+        viewer; and one that rises as much away from the viewer."""
+        from boss_rooms import picture
+        look = picture.Look.of(True, 1000)
+        for way in (1, -1):
+            hall, rise = Hall(), 0.7
+            far, left, right = (-1000, 0, -1000), (-1000, 0, 1000), (1000, 0, -1000)
+            near = 1000, way * rise * 1000 * 2 ** 0.5, 1000
+            hall.models = {"floor": np.array([(far, left, right), (left, near, right)], "f8")}
+            made = self._made(hall, stood((-300, -300), (100, 100)))[True]
+            bright, _hue, floor, _solid = parts_of(made.data)
+            level, slope = (float(self._at(bright, True, x, 0, x).max() / 255) ** 2 for x in (-400, 400))
+            self.assertGreater(self._at(floor, True, 400, 0, 400).min(), 220)
+            up = np.array((-way * rise / 2 ** 0.5, 1, -way * rise / 2 ** 0.5)) / (1 + rise ** 2) ** 0.5
+            level_light, slope_light = (0.3 + 0.7 * v @ look.light for v in (np.array((0, 1, 0)), up))
+            self.assertAlmostEqual(slope / level, slope_light / level_light, delta=0.05)
+
     def test_the_ground_under_a_sheet_nobody_sees_is_the_floor(self):
         """Players walk on the sheet, 70 cm over what they see."""
         class Sheet(Hall):
