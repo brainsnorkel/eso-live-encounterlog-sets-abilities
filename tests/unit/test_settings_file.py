@@ -7,6 +7,7 @@ import json
 import os
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -14,7 +15,12 @@ from unittest import mock
 import app_config
 from app_config import DEFAULTS, HELD, AppConfig
 from log_archiver import LogArchiver
-from split_retention import settings_from_config, settings_usable
+from split_retention import (
+    WEEK_SECONDS,
+    run_retention,
+    settings_from_config,
+    settings_usable,
+)
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "golden_fight.log"
 
@@ -229,6 +235,37 @@ class TestNoJobGoesByTheDefaults(_Folder):
                 self.assertIs(archiver.should_auto_archive(log), what == "damaged")
                 self.assertIs(settings_from_config(config).active, what == "damaged")
 
+    def test_none_runs_on_a_value_put_right_by_hand_as_the_app_runs(self):
+        """The file is right, and this copy still holds the default."""
+        now, log = time.time(), self.folder / "Encounter.log"
+        log.write_bytes(FIXTURE.read_bytes())
+        for weeks in (60, 110, 0.01):
+            split = self.folder / f"{time.strftime('%y%m%d%H%M%S', time.localtime(now - weeks * WEEK_SECONDS))}-Sunspire-vet.log"
+            split.write_bytes(b"x")
+            os.utime(split, (now - weeks * WEEK_SECONDS,) * 2)
+
+        def binned(config):
+            gone = []
+            run_retention(settings_from_config(config), lambda event: None, now=now, trash=gone.append)
+            return len(gone)
+
+        def settings(weeks, folder):
+            return {"log_path": str(log), "split": {"delete_enabled": True, "delete_after_weeks": weeks},
+                    "archive": {"dir": folder, "delete_original": True}}
+
+        for weeks in (104, "2 years"):
+            with self.subTest(weeks=weeks):
+                config = self.config(settings("104 weeks", ["x"]))
+                self.path.write_text(json.dumps(settings(weeks, str(self.folder / "right"))), encoding="utf-8")
+                config.set("window.geometry", "x")
+                config.save()
+                self.assertEqual(self.stored()["split"]["delete_after_weeks"], weeks)
+                self.assertEqual(binned(config), 0)
+                self.assertIsNone(LogArchiver(config).archive(log))
+                self.assertTrue(log.exists())
+                self.assertIn("split.delete_after_weeks", config.stand_ins())
+                self.assertEqual(binned(self.config()), 1 if weeks == 104 else 0)  # the next start
+
     def test_a_file_that_is_read_or_not_there_holds_nothing_up(self):
         for content in (None, TEXT):
             self.assertTrue(self.config(content).usable("archive", "split", "log_path"))
@@ -345,13 +382,21 @@ class TestTwoAtOneFile(_Folder):
         one.save()
         self.assertEqual(self.stored()["graph"], {"timeline": "above", "rows": {"b": False}})
 
-    def test_a_save_in_settings_leaves_a_correction_made_by_hand(self):
-        config = self.config({"split": {"dir": 7}})
-        self.path.write_text(json.dumps({"split": {"dir": "D:/right"}}), encoding="utf-8")
-        config.set("split.dir", None)  # as Settings shows it, the default in place of the 7
-        config.confirmed()
-        config.save()
-        self.assertEqual(self.stored()["split"]["dir"], "D:/right")
+    def test_a_save_in_settings_puts_there_what_settings_showed(self):
+        """Over a value put right by hand as well: Settings said so, and its
+        jobs go by what it showed from then on."""
+        for saved_before in (False, True):
+            with self.subTest(saved_before=saved_before):
+                config = self.config({"split": {"dir": 7, "zip_after_weeks": 9}})
+                self.path.write_text(json.dumps({"split": {"dir": "D:/right", "zip_after_weeks": 8}}), encoding="utf-8")
+                if saved_before:
+                    config.save()
+                config.set("split.dir", None)  # the default in place of the 7
+                config.set("split.zip_after_weeks", 9)
+                config.confirmed()
+                config.save()
+                self.assertIsNone(self.stored()["split"]["dir"])
+                self.assertEqual(self.stored()["split"]["zip_after_weeks"], 8)  # no stand-in, and not changed
 
     def test_a_save_in_settings_changes_only_what_was_changed(self):
         one, two = self.config(TEXT), self.config()
@@ -369,12 +414,129 @@ class TestTwoAtOneFile(_Folder):
                                           "pen_crit": {}, "banner": {"dir": [1]}}).encode())
         config.save()
         stored = self.stored()
-        self.assertEqual((stored["split"]["dir"], stored["archive"]["dir"], stored["log_path"], stored["pen_crit"]["cap"]),
-                         ("D:/new", "D:/a", "D:/new.log", "auto"))
-        self.assertEqual(config.wrong, {"banner.dir": [1]})
+        self.assertEqual((stored["split"]["dir"], stored["archive"]["dir"], stored["log_path"]),
+                         ("D:/new", "D:/a", "D:/new.log"))
+        self.assertNotIn("cap", stored["pen_crit"])  # taken out
+        # The defaults stand in for them here until the next start
+        self.assertEqual(sorted(config.wrong), ["archive", "banner.dir", "pen_crit.cap", "split.dir"])
+        self.assertEqual(list(AppConfig(path=self.path).wrong), ["banner.dir"])
         self.assertEqual(stored["banner"]["dir"], [1])
         config.save()
         self.assertEqual(self.stored(), stored)
+
+    def test_a_section_the_app_sets_whole_is_its_choice_of_all_in_it(self):
+        """Also of what another copy has chosen in it, once this one knows."""
+        one, two = self.config(MINE), self.config()
+        two.set("graph", {"timeline": "above", "rows": {"a": True}})
+        two.set("positions.markers", {**DEFAULTS["positions"]["markers"], "elms": True})
+        two.save()
+        one.save()
+        self.assertEqual(self.stored()["graph"]["timeline"], "above")
+        one.set("graph", {"timeline": "below", "rows": {}})
+        one.set("positions.markers", {**DEFAULTS["positions"]["markers"], "m0r": True})
+        one.save()
+        self.assertEqual(self.stored()["graph"], {"timeline": "below", "rows": {}})
+        self.assertEqual((self.stored()["positions"]["markers"]["elms"],
+                          self.stored()["positions"]["markers"]["m0r"]), (False, True))
+
+    def test_the_rules_and_their_version_are_one(self):
+        """A text under another version is given rules at the next start, or
+        not given those it lacks."""
+        old, mine = "Major Force = 61747 on group", "Major Slayer = 93109 on group"
+        version = DEFAULTS["tracking"]["version"]
+        with self.failing("read_bytes", only="config.json"):
+            config = self.config({"tracking": {"version": 5, "rules": old}})
+        config.save()
+        self.assertEqual(self.stored()["tracking"], {"version": 5, "rules": old})
+        config.set("tracking.rules", mine)  # a Save in Settings
+        config.set("tracking.version", version)
+        config.save()
+        self.assertEqual(self.stored()["tracking"], {"version": version, "rules": mine})
+        self.assertEqual(self.config().get("tracking.rules"), mine)
+        # The version alone is nobody's choice
+        config = self.config({"tracking": {"version": 5, "rules": None}})
+        self.path.write_text(json.dumps({"tracking": {"version": 5, "rules": mine}}), encoding="utf-8")
+        config.save()
+        config.set("tracking.version", version)
+        config.save()
+        self.assertEqual(self.stored()["tracking"], {"version": 5, "rules": mine})
+        # The same text, by another copy and as this version's
+        self.path.write_text(json.dumps({"tracking": {"version": 5, "rules": mine}}), encoding="utf-8")
+        one, two = self.config(), self.config()
+        two.save()
+        two.set("tracking.rules", mine)
+        two.save()
+        one.save()
+        self.assertEqual(self.stored()["tracking"], {"version": version, "rules": mine})
+        # An old text edited by hand before this version has saved
+        for tracking in ({"version": 5, "rules": mine}, {"rules": mine}):
+            with self.subTest(tracking=tracking):
+                config = self.config({"tracking": {**tracking, "rules": old}})
+                self.path.write_text(json.dumps({"tracking": tracking}), encoding="utf-8")
+                config.save()
+                self.assertEqual(self.stored()["tracking"], tracking)
+                self.assertIn("Major Breach", self.config().get("tracking.rules"))
+
+    def test_a_save_that_failed_holds_nothing_of_the_file(self):
+        """Somebody else's value was there for a moment only."""
+        config = self.config({**MINE, "log_path": "one"})
+        self.path.write_text(json.dumps({**MINE, "log_path": "two"}), encoding="utf-8")
+        with self.failing("replace"):
+            self.assertFalse(config.save())
+        self.path.write_text(json.dumps({**MINE, "log_path": "one"}), encoding="utf-8")
+        self.assertTrue(config.save())
+        self.assertEqual(self.stored()["log_path"], "one")
+
+    def test_a_damaged_file_put_right_as_the_app_runs(self):
+        """It is the next start's. Unless Settings is saved: its rows were all
+        defaults that stood in, and what it showed is what counts."""
+        for settings_saved in (False, True):
+            with self.subTest(settings_saved=settings_saved):
+                config = self.config(TEXT[:-10])
+                self.path.write_bytes(TEXT)
+                if settings_saved:
+                    config.set("split.dir", config.get("split.dir"))
+                    config.confirmed()
+                config.save()
+                self.assertEqual(self.stored()["split"]["dir"], None if settings_saved else "D:/splits")
+                self.assertEqual(self.stored()["log_path"], "D:/my.log")
+                self.assertIs(config.usable("split"), settings_saved)
+
+    def test_what_is_taken_out_by_hand_stays_out(self):
+        config = self.config({**MINE, "banner": {"dir": "D:/b"}, "newer": 1})
+        config.save()
+        now = self.stored()
+        del now["log_path"], now["newer"], now["split"]["dir"]
+        now["banner"] = {}
+        self.path.write_text(json.dumps(now), encoding="utf-8")
+        for _ in range(2):
+            config.save()
+            self.assertEqual(self.stored(), now)
+        config.set("log_path", "D:/other.log")  # until it is chosen again
+        config.save()
+        self.assertEqual(self.stored(), {**now, "log_path": "D:/other.log"})
+
+    def test_a_null_is_not_a_setting_left_out(self):
+        """For a switch it is off, and for the rules none."""
+        config = self.config({"log_path": "a"})
+        self.path.write_text('{"log_path": "a", "update": {"check_enabled": null}, "tracking": {"rules": null}}',
+                             encoding="utf-8")
+        config.save()
+        self.assertIsNone(self.stored()["update"]["check_enabled"])
+        self.assertIsNone(self.stored()["tracking"]["rules"])
+
+    def test_an_editor_in_the_middle_of_its_write_is_waited_for(self):
+        """The file is empty, then whole, or held and then another."""
+        new = json.dumps({**MINE, "log_path": "D:/new.log"}).encode()
+        config = self.config(MINE)
+        self.path.write_bytes(b"")
+        self.slept.side_effect = lambda _seconds: self.path.write_bytes(new)
+        self.assertTrue(config.save())
+        self.assertEqual((self.stored()["log_path"], config.replaced, self.kept()), ("D:/new.log", "", []))
+        config = self.config(MINE)
+        with self.failing("replace", times=1):
+            self.assertTrue(config.save())
+        self.assertEqual(self.stored()["log_path"], "D:/new.log")
 
     def test_an_archive_leaves_a_section_spoilt_by_hand_as_it_is(self):
         """The size at the last archive is the app's note, no choice of the
@@ -382,6 +544,11 @@ class TestTwoAtOneFile(_Folder):
         config = self.config(MINE)
         self.path.write_text(json.dumps({**MINE, "archive": ["D:/archives"]}), encoding="utf-8")
         config.save()
+        config.set("archive.size_at_last_archive", 4)
+        self.path.write_text(json.dumps({**MINE, "archive": ["D:/archives", 2]}), encoding="utf-8")
+        config.save()
+        self.assertEqual(self.stored()["archive"], ["D:/archives", 2])
+        self.path.write_text(json.dumps({**MINE, "archive": ["D:/archives"]}), encoding="utf-8")
         for size in (5, 6):
             config.set("archive.size_at_last_archive", size)
             config.save()
@@ -482,6 +649,22 @@ class TestTheWindow(_Folder):
         self.assertTrue(window.warning_label.isHidden())
         self.assertEqual(self.stored()["display"]["text_scale"], 110)
         window.set_text_size(100)
+
+    def test_it_says_that_the_file_was_damaged_as_the_app_ran(self):
+        """The settings in use are written, so a comma too many is not what
+        the next start finds, and the player hears where the edit went."""
+        from gui.settings_dialog import SettingsDialog
+        window = self.window(self.config(MINE))
+        self.path.write_bytes(TEXT.replace(b'"D:/my.log"', b'"D:/typed.log",'))
+        window.set_text_size(100)
+        window._ticker.timeout.emit()
+        (name,) = [name for name in self.kept() if ".bad-" in name]
+        self.assertIn("damaged while the app ran", window.warning_label.toolTip())
+        self.assertIn(name, window.warning_label.toolTip())
+        self.assertNotIn("not archived", window.warning_label.toolTip())  # the app has its settings
+        with mock.patch.object(SettingsDialog, "exec", lambda dialog: SettingsDialog.Accepted):
+            window._open_settings()
+        self.assertTrue(window.warning_label.isHidden())
 
     def test_settings_says_which_rows_hold_a_default_for_another_value(self):
         from gui.settings_dialog import SettingsDialog

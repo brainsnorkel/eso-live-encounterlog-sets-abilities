@@ -1676,8 +1676,9 @@ class MainWindow(QMainWindow):
 
     def _tell_settings(self):
         """Lasting warnings: that config.json could not be used, or which
-        settings it has a value of the wrong kind for, and that the settings
-        could not be saved (app_config), each for as long as it is so. The
+        settings it has a value of the wrong kind for, that it was damaged as
+        the app ran, and that the settings could not be saved (app_config),
+        each for as long as it is so. The
         settings by their names in the file, which is where they were typed;
         not the values, a path among which may have a name in it. The jobs that
         wait for the first two are named too, where they would have run."""
@@ -1696,6 +1697,7 @@ class MainWindow(QMainWindow):
         unsaved = config.unsaved
         for source, message in (
                 ("settings", said),
+                ("replaced", config.replaced),
                 ("saving", unsaved and (
                     f"Your settings could not be saved to config.json: {unsaved}. The app goes on trying"))):
             if (message or None) != self._warnings.get(source):

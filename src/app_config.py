@@ -49,8 +49,9 @@ A file that is no settings file. One comma too many, or a file cut short, and
 up to 0.85.1 every setting was at its default without a word, and the close
 wrote the defaults over the file: the log's path, the rules and the folders
 were gone. Now it is kept beside itself, as config.json.bad-<time>, before
-anything is written, and the window says so (AppConfig.unread). A file with
-the byte order mark that Notepad can put in front is a settings file.
+anything is written, and the window says so (AppConfig.unread, or .replaced
+when it was damaged as the app ran). A file with the byte order mark that
+Notepad can put in front is a settings file.
 
 A file that another program holds (a sync, a virus scanner) is tried again for
 a second. If that does not help, the app runs on the defaults, says so, and has
@@ -61,15 +62,25 @@ A save. The app used to write all it had read at its start, with its own
 changes in it, over whatever the file had become since. So of two copies of the
 app the last to close won, and a file corrected by hand while the app ran went
 back to what it was. Now a save reads the file first. Each setting that is
-another there than when this copy last read or wrote it is somebody else's
-choice, and stays, unless this copy has changed the same one since. This copy
-goes on with the values it has: its engine and its pages were made with them,
-and the next start reads the others. Two saves in the same few milliseconds can
+another there than when this copy last read or wrote it, or is there no more,
+is somebody else's choice, and stays so, unless this copy has changed the same
+one since. The rules and their version are one choice: a text saved under
+another version is given rules by the next start, or not given them.
+
+This copy goes on with the values it has: its engine and its pages were made
+with them, and the next start reads the others. So a value of the wrong kind
+that is put right in the file while the app runs still has a default standing
+in for it here (AppConfig.wrong), and its jobs wait until the next start or a
+Save in Settings. Taken for right at once, "104 weeks" corrected to 104 had the
+splits deleted at 52 (found by the review of PR #632).
+
+Two saves in the same few milliseconds can
 still cross: of four copies made to save every 30 ms, one lost its last choice.
 People at two windows do not get there, so there is no lock over the copies.
 
 A save that fails (a full disk, a file held or read-only) was silent. It is
-now tried three times, says so for as long as it lasts (AppConfig.unsaved), and
+now tried three times, from the reading on, since an editor that held the file
+may have written it. It says so for as long as it lasts (AppConfig.unsaved), and
 is tried again by the window every half minute (MainWindow._watch_settings).
 The new text is on the disk before it takes the old file's place, so a crash or
 a power cut leaves the one or the other, not a file cut short.
@@ -229,6 +240,11 @@ DEFAULTS = {
 # for: where windows were, what was ticked, a log's size at its last archive
 MARKER = "archive.size_at_last_archive"
 OWN = ("window", "positions", "graph", "history", "tracking.version", "update.skip_version", MARKER)
+# The rules' text and the layout it is in (TRACKING_VERSION): read, kept and
+# written as one
+RULES, VERSION = "tracking.rules", "tracking.version"
+# What a setting is that the file does not have, as null is one that it has
+GONE = object()
 # The largest number a setting can have: Qt's spin boxes hold 32 bits, and
 # setValue raises past that. Not for OWN's, one of which is a size in bytes
 LARGEST = 2 ** 31 - 1
@@ -257,23 +273,30 @@ def _within(key: str, section: str) -> bool:
     return key == section or key.startswith(section + ".")
 
 
+def _overlap(one: str, other: str) -> bool:
+    """Whether one dotted key is the other's or in it, or the other in it."""
+    return _within(one, other) or _within(other, one)
+
+
 def _end(held: dict[str, Any], dotted_key: str) -> None:
     """Drop from *held* what is held for *dotted_key*, for a section it is in
     or for a setting in it."""
-    for key in [key for key in held if _within(dotted_key, key) or _within(key, dotted_key)]:
+    for key in [key for key in held if _overlap(key, dotted_key)]:
         del held[key]
 
 
 def _at(data: Any, dotted_key: str) -> Any:
-    """The value at *dotted_key*, None where there is none."""
+    """The value at *dotted_key*, GONE where there is none."""
     for part in dotted_key.split("."):
-        data = data.get(part) if isinstance(data, dict) else None
+        data = data.get(part, GONE) if isinstance(data, dict) else GONE
     return data
 
 
 def _same(one: Any, other: Any) -> bool:
     """Whether two values are the same in the file, where true is not 1 and
     not a number is itself."""
+    if one is GONE or other is GONE:
+        return one is other
     return json.dumps(one, sort_keys=True) == json.dumps(other, sort_keys=True)
 
 
@@ -313,10 +336,14 @@ def _parsed(raw: bytes) -> dict:
 
 
 def _put(data: dict, dotted_key: str, value: Any) -> None:
+    """Give *data* a value at *dotted_key*, or take it out for GONE."""
     *above, last = dotted_key.split(".")
     for part in above:
         data = data.setdefault(part, {})
-    data[last] = value
+    if value is GONE:
+        data.pop(last, None)
+    else:
+        data[last] = value
 
 
 def _is_own(key: str) -> bool:
@@ -387,9 +414,10 @@ class AppConfig:
     What went wrong with the file, for the window to say (the module's
     docstring has the reasoning):
 
-    - ``wrong``: what it has of the wrong kind, by dotted key, a whole section
-      as well as a setting
+    - ``wrong``: what it had of the wrong kind as it was read, by dotted key, a
+      whole section as well as a setting: those a default stands in for here
     - ``unread``: why nothing of it was used, in a sentence's words, or ""
+    - ``replaced``: that it was damaged as the app ran and written anew, or ""
     - ``unsaved``: why the last save failed, or ""
 
     The window and the engine's thread both change and save it, one at a time
@@ -404,10 +432,13 @@ class AppConfig:
         self.data = deepcopy(DEFAULTS)
         self.wrong: dict[str, Any] = {}
         self.unread = ""
+        self.replaced = ""
         self.unsaved = ""
+        self._damaged: bytes | None = None  # the file as it was read, when it was that
         self._seen: dict = {}      # the file as this copy last read or wrote it
+        self._typed: dict[str, Any] = {}  # those of ``wrong`` that a save writes back
         self._changed: set[str] = set()  # what was given a new value since
-        self._others: dict[str, Any] = {}  # what somebody else changed in it since
+        self._others: dict[str, Any] = {}  # what somebody else changed in it, or GONE
         self._lock = threading.RLock()
 
     def reload(self) -> None:
@@ -449,6 +480,7 @@ class AppConfig:
             self.unread = HELD
             return
         except ValueError:
+            self._damaged = raw
             kept = self._keep_aside(raw)
             self.unread = ("config.json is damaged, so the default settings are used"
                            + (f". It is kept as {kept}, beside it" if kept else ""))
@@ -456,6 +488,7 @@ class AppConfig:
         self._seen = deepcopy(stored)
         self.wrong, self._changed, self._others = {}, set(), {}
         self.data = _laid_over(DEFAULTS, stored, self.wrong)
+        self._typed = dict(self.wrong)
         experimental = self.data.get("experimental")
         if isinstance(experimental, dict):
             experimental.pop("buff_timeline", None)
@@ -498,60 +531,93 @@ class AppConfig:
             return None
         return copy.name
 
-    def _on_disk(self) -> dict:
+    def _on_disk(self, last: bool) -> tuple[dict, str]:
         """The file as it is now, for a save to go over; as this copy knows
-        it when it is gone, or is no settings file and has been kept aside.
-        OSError when it cannot be read or kept, and so not written over."""
+        it when it is gone, or is no settings file and has been kept aside,
+        with what the window has to say of that. OSError when it cannot be
+        read or kept, and so not written over, or while it is damaged and
+        this is not the *last* try: an editor may be writing it."""
         try:
-            raw = _patiently(self.path.read_bytes, 3, 0.05)
+            raw = self.path.read_bytes()
         except FileNotFoundError:
-            return self._seen
+            return self._seen, ""
         try:
-            return _parsed(raw)
+            return _parsed(raw), ""
         except ValueError:
-            if self._keep_aside(raw) is None:
-                raise OSError("no copy of the damaged file could be made") from None
-            return self._seen
+            if not last:
+                raise OSError("config.json is damaged") from None
+        kept = self._keep_aside(raw)
+        if kept is None:
+            raise OSError("no copy of the damaged file could be made")
+        if raw == self._damaged:
+            return self._seen, ""  # as it was at the start, which the window has said
+        return self._seen, ("config.json was damaged while the app ran, and is written anew with the settings "
+                            "in use" + (f". What was in it is kept as {kept}, beside it" if kept else ""))
 
-    def _merged(self, now: dict) -> dict:
+    def _merged(self, now: dict) -> tuple[dict, dict[str, Any], dict[str, Any]]:
         """What a save writes over the file *now*: this copy's settings, but
         for those somebody else has changed in it, and each wrong value as it
-        was typed (see the module's docstring)."""
+        was typed (see the module's docstring). With it the typed values and
+        the others' that it holds, this copy's own once it is written."""
+        typed, others = dict(self._typed), dict(self._others)
         if not _same(now, self._seen):
-            for key in list(self.wrong):
+            for key in list(typed):
                 if not _same(_at(now, key), _at(self._seen, key)):
-                    del self.wrong[key]  # put right, or taken out, by hand
-            for key, value in _settings(now, DEFAULTS):
-                if _same(value, _at(self._seen, key)):
+                    del typed[key]  # put right, or taken out, by hand
+            theirs = dict(_settings(now, DEFAULTS))
+            theirs.update({key: GONE for key, _value in _settings(self._seen, DEFAULTS)
+                           if not any(_overlap(key, there) for there in theirs)})
+            for key, value in theirs.items():
+                if key == VERSION or all(_same(_at(now, one), _at(self._seen, one))
+                                         for one in ((RULES, VERSION) if key == RULES else (key,))):
                     continue
-                if not any(_within(key, mine) or _within(mine, key) for mine in self._changed):
-                    _end(self._others, key)
-                    self._others[key] = value
+                # What the app notes for itself is no choice of all it is in
+                if any(_within(key, mine) or (_within(mine, key) and not _is_own(mine)) for mine in self._changed):
+                    continue
+                _end(others, key)
+                others[key] = value
+                if key == RULES:
+                    others[VERSION] = _at(now, VERSION)
         data = deepcopy(self.data)
-        for key, value in (*self.wrong.items(), *self._others.items()):
-            _put(data, key, deepcopy(value))
-        return data
+        for key, value in (*typed.items(), *others.items()):
+            _put(data, key, value if value is GONE else deepcopy(value))
+        return data, typed, others
+
+    def _write(self, last: bool) -> None:
+        """One try of a save. What it found is this copy's once it is on the
+        disk, and not when it failed: the next one looks again."""
+        now, replaced = self._on_disk(last)
+        data, typed, others = self._merged(now)
+        text = json.dumps(data, indent=2)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.tmp")
+        try:
+            with open(tmp, "w", encoding="utf-8") as file:
+                file.write(text)
+                file.flush()
+                os.fsync(file.fileno())
+            tmp.replace(self.path)
+        except OSError:
+            with contextlib.suppress(OSError):
+                tmp.unlink()
+            raise
+        self._seen, self._typed, self._others, self._changed = json.loads(text), typed, others, set()
+        self.replaced = replaced or self.replaced
 
     def save(self) -> bool:
         """Write the settings; whether that worked (``unsaved`` has why not)."""
         with self._lock:
-            text = ""
-            tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.tmp")
-            try:
-                text = json.dumps(self._merged(self._on_disk()), indent=2)
-                self.path.parent.mkdir(parents=True, exist_ok=True)
-                with open(tmp, "w", encoding="utf-8") as file:
-                    file.write(text)
-                    file.flush()
-                    os.fsync(file.fileno())
-                _patiently(lambda: tmp.replace(self.path), 3, 0.05)
-            except OSError as problem:
-                self.unsaved = problem.strerror or str(problem)
-                with contextlib.suppress(OSError):
-                    tmp.unlink()
-                return False
-            self._seen, self._changed, self.unsaved = json.loads(text), set(), ""
-            return True
+            for left in (2, 1, 0):
+                try:
+                    self._write(last=not left)
+                except OSError as problem:
+                    self.unsaved = problem.strerror or str(problem)
+                    if left:
+                        time.sleep(0.05)
+                else:
+                    self.unsaved = ""
+                    break
+            return not self.unsaved
 
     def confirmed(self) -> None:
         """The player has gone through Settings and saved: that is their word
@@ -560,6 +626,8 @@ class AppConfig:
         file that could not be opened stays true until the next start."""
         with self._lock:
             self.wrong.clear()
+            self._typed.clear()
+            self.replaced = ""
             if self.unread != HELD:
                 self.unread = ""
 
@@ -584,8 +652,8 @@ class AppConfig:
         those, also one made for another row, and may start a job again that
         waited for them."""
         if self.unread == HELD:
-            return ("config.json could not be opened, so every setting here is the default. "
-                    "Save changes only the ones you change here.")
+            return ("config.json could not be opened as the app started, so the settings here are the defaults "
+                    "and what you have chosen since. Save changes only the ones you change here.")
         if self.unread:
             return "config.json is damaged, so every setting here is the default. Save keeps them as they are here."
         if self.wrong:
@@ -607,20 +675,28 @@ class AppConfig:
 
     def set(self, dotted_key: str, value: Any) -> None:
         """Give a setting a new value, which ends a wrong one of its own or of
-        the section it is in. What the app notes for itself (OWN) ends its own
-        alone: the log's size at an archive would have the defaults saved over a
-        whole section that was typed the wrong way. The value it has already is
-        no change: Settings gives every setting its value at each Save, and that
-        must not undo what another copy of the app has chosen."""
+        the section it is in. What the app notes for itself (OWN) ends no
+        section it is in: the log's size at an archive would have the defaults
+        saved over a whole section that was typed the wrong way.
+
+        The value it has already is no change: Settings gives every setting
+        its value at each Save, and that must not undo what another copy of
+        the app has chosen. But it is one where a default stands in for the
+        file's, as Settings says that a Save puts the default there."""
         def end(held):
             if _is_own(dotted_key):
-                held.pop(dotted_key, None)
+                for key in [key for key in held if _within(key, dotted_key)]:
+                    del held[key]
             else:
                 _end(held, dotted_key)
 
         with self._lock:
+            stands_in = self.unread not in ("", HELD) or any(_overlap(dotted_key, key) for key in self.wrong)
             end(self.wrong)
-            if not _same(self.get(dotted_key), value):
+            end(self._typed)
+            if dotted_key != VERSION and (stands_in or not _same(self.get(dotted_key), value)):
                 self._changed.add(dotted_key)
                 end(self._others)
+                if _within(RULES, dotted_key):
+                    self._others.pop(VERSION, None)
             _put(self.data, dotted_key, value)

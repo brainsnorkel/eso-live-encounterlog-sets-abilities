@@ -413,7 +413,7 @@ def _(folder):
 
 def _told(config) -> str:
     """What the window says of the settings (MainWindow._tell_settings)."""
-    said = [text for text in (config.unread, f"wrong: {', '.join(config.wrong)}" if config.wrong else "",
+    said = [text for text in (config.unread, config.replaced, f"wrong: {', '.join(config.wrong)}" if config.wrong else "",
                               f"not saved: {config.unsaved}" if config.unsaved else "") if text]
     return "told: " + ("; ".join(said) or "nothing")
 
