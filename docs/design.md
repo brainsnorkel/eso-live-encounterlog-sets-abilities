@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4609](../src/esolog_tail.py#L4609)*
+*[src/esolog_tail.py:4611](../src/esolog_tail.py#L4611)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every row of the timeline strip), and enemy health.
@@ -33,13 +33,13 @@ source state's health is never the target's.
 
 ### Fights the game cuts in two
 
-*[src/esolog_tail.py:90](../src/esolog_tail.py#L90)*
+*[src/esolog_tail.py:92](../src/esolog_tail.py#L92)*
 
 The game ends and restarts combat in the middle of a fight, most often when the logging player is resurrected: END_COMBAT, then BEGIN_COMBAT a moment later. 48 logs of April to October 2026 held 53 such pairs, 0 to 484 ms apart, 45 of them straight after the player accepted a resurrection. A BEGIN_COMBAT this soon after END_COMBAT continues that fight when an enemy the group hit in the fight's last seconds is still alive; none of the 51 pairs between half a second and three seconds apart was the same pull. Later than that, it continues a boss fight when the group has fought on its enemies since and is still hitting one of them (waiting_hits.FIGHT_ON_MS, issue #162).
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2669](../src/esolog_tail.py#L2669)*
+*[src/esolog_tail.py:2671](../src/esolog_tail.py#L2671)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -51,7 +51,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2700](../src/esolog_tail.py#L2700)*
+*[src/esolog_tail.py:2702](../src/esolog_tail.py#L2702)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -59,7 +59,7 @@ to date when the fight ends (see _publish_fight).
 
 ### A death just after END_COMBAT
 
-*[src/esolog_tail.py:84](../src/esolog_tail.py#L84)*
+*[src/esolog_tail.py:86](../src/esolog_tail.py#L86)*
 
 The blow that kills the last player standing ends combat, and that player's death event is written after END_COMBAT (about 85 ms later in live logs). A player death this soon after END_COMBAT belongs to the fight that just ended.
 
@@ -67,7 +67,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:3063](../src/esolog_tail.py#L3063)*
+*[src/esolog_tail.py:3065](../src/esolog_tail.py#L3065)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:7380](../src/esolog_tail.py#L7380)*
+*[src/esolog_tail.py:7597](../src/esolog_tail.py#L7597)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -499,7 +499,7 @@ backward BEGIN_LOG search is capped rather than unbounded.
 
 ### infer_player_role
 
-*[src/esolog_tail.py:441](../src/esolog_tail.py#L441)*
+*[src/esolog_tail.py:443](../src/esolog_tail.py#L443)*
 
 Infer player role (T/H/D) from resources, weapon and healing heuristics.
 
@@ -1747,10 +1747,13 @@ the issue, and two choices made here):
   named (a choice made here: a letter that moved would say two players
   were one).
 - For how long. The logging session: a BEGIN_LOG starts the letters again
-  at a. A split log is one logging session, so opened for review it gives
-  the letters the night gave. (The app started in the middle of a session
-  reads from the zone it finds, and can give other letters than a reading
-  from the session's start.)
+  at a. So does a reading that does not begin where the session does. A
+  split log opened for review gives the letters the night gave when it holds
+  the session from its start; one of a later instance (since 0.87.0,
+  esolog_tail.LogSplitter) has only the members seen in it, and with a member
+  gone since the first instance its anon-a can be the night's anon-b. The app
+  started in the middle of a session reads from the zone it finds, with the
+  same effect.
 - One alone. While a session has shown one anonymous group member only,
   they are plain ``anon``; from the second on, every one of them reads
   with their letter, the first as anon-a, for the rest of the session.
@@ -2388,7 +2391,9 @@ Two reports, by the game version each logging session's BEGIN_LOG names:
 Logs are told apart by a hash of their first 256 KB, so the copies the old
 splitter wrote count once: every file is hashed first and only the largest
 copy of each is read, so a truncated split never stands in for its complete
-copy. Zipped splits (``*.log.zip``) are read too. The bars are judged with
+copy. The files of a session's later instances open with the definitions
+written before them (esolog_tail.LogSplitter), so the hash goes on to their
+first ZONE_CHANGED line, which is their own. Zipped splits (``*.log.zip``) are read too. The bars are judged with
 the slots the engine builds (a Rampage shown as its morph), so the coverage
 is the app's own.
 
@@ -4886,7 +4891,7 @@ the intervals are the whole fight's either way.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1426](../src/esolog_tail.py#L1426)*
+*[src/esolog_tail.py:1428](../src/esolog_tail.py#L1428)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group') who were at the
@@ -4902,7 +4907,7 @@ it has to have been hit.
 
 ### AppConfig.reload
 
-*[src/app_config.py:303](../src/app_config.py#L303)*
+*[src/app_config.py:503](../src/app_config.py#L503)*
 
 Read the file over DEFAULTS. A rules text saved before the uptime
 line's group buffs and taunt became rules (tracking.version absent,
@@ -4932,17 +4937,124 @@ The timeline strip's old switch (experimental.buff_timeline, until
 issue #25 made the strip the only view of the rules) is dropped
 here, so the next Save leaves it out of the file.
 
+## The settings file: what was typed by hand, damage, two copies of the app
+
+### src/app_config.py
+
+*[src/app_config.py:1](../src/app_config.py#L1)*
+
+Application configuration: a JSON file in the per-user config directory.
+
+Human-readable and toolkit-independent (usable by the engine without Qt).
+The installer's uninstall step leaves it in place.
+
+A value of the wrong kind. The file can be edited by hand, and up to 0.85.1
+whatever stood in it was taken over the default: a list for the log's path, a
+word for a number. Every setting tried with 14 values of all kinds (issue
+#491): ten kept Settings from opening, which is where a player would put them
+right, three of those kept the engine from starting as well, and a list for
+the log's path kept the window from opening at all. Two did harm without a
+word: a switch is on for any text, so ``"delete_original": "false"`` deleted
+the log once it was archived, and an age of -1 week is one that every split has
+passed (of ten made-up ones, nine were to go to the Recycle Bin, all but the
+newest session's). So each value is held against its default as the file is
+read, in the one place all readers share, and not at each of the hundred places
+that read one:
+
+- A text or a path is text, a number is one from 0 to LARGEST (a spin box can
+  hold no more), a switch is true or false, a section is a section. A number in
+  quotes, 1 and 0 for a switch, and null or an empty text are read as they were:
+  null is a setting left out for most, off for a switch and no rules for the
+  rules. A switch may be one of SWITCH_WORDS, which now mean what they say.
+  What only happened to work no longer does: 2 for a switch that is on, false
+  for a folder left blank, an empty list for no rules.
+- What is none of these gives way to the setting's default, and is kept in
+  AppConfig.wrong for the window to name (MainWindow._tell_settings).
+- No job that zips, deletes or archives runs on a default that stands in
+  (AppConfig.usable). Its switch may be right and on beside an age or a size
+  that is not: "5 GB" for the archive's size would have had the log archived at
+  the default 1 GB and deleted, and "104 weeks" the splits of the second year
+  put in the Recycle Bin. Up to 0.85.1 both raised, which left the job out as
+  well (found by the review of PR #629). For the same reason what these jobs go
+  by is a whole number (WHOLE_FROM), and an empty text is none: "1.5" weeks, read
+  as a number and cut to 1, had a split of eight days deleted, and the default
+  stood in for an age of 0. Nor is one with a dot, though it be whole: much of
+  Europe writes five thousand as 5.000, which JSON takes for 5, and the log
+  would be archived at 5 MB.
+- The file keeps what was typed. The app saves as it closes, so without that a
+  list of twenty rules would be gone with the first start that could not read
+  it. The value goes when its setting is given another one, by a Save in
+  Settings for all of them.
+- What the app keeps for itself (OWN) falls back without a word: nobody typed
+  it, and there is no place to put it right. But for the log's size at its last
+  archive (MARKER), which a job goes by: at 0, all of the log is new since.
+
+A file that is no settings file. One comma too many, or a file cut short, and
+up to 0.85.1 every setting was at its default without a word, and the close
+wrote the defaults over the file: the log's path, the rules and the folders
+were gone. Now it is kept beside itself, as config.json.bad-<time>, before
+anything is written, and the window says so (AppConfig.unread, or .noted when
+it was damaged as the app ran). A file with the byte order mark that Notepad
+can put in front is a settings file.
+
+A file that another program holds (a sync, a virus scanner) is tried again for
+a second. If that does not help, the app runs on the defaults, says so, and has
+nothing to write over the file with: see the next point. So it does with a
+damaged file that somebody has put right by the time Settings is opened
+(look_again). In all of these every setting is a default that stands in, so no
+job runs by itself (AppConfig.usable).
+
+A save. The app used to write all it had read at its start, with its own
+changes in it, over whatever the file had become since. So of two copies of the
+app the last to close won, and a file corrected by hand while the app ran went
+back to what it was. Now a save reads the file first. Each setting that is
+another there than when this copy last read or wrote it, or is there no more,
+is somebody else's choice, and stays so, unless this copy has changed the same
+one since. The rules and their version are one choice: a text saved under
+another version is given rules by the next start, or not given them.
+
+This copy goes on with the values it has: its engine and its pages were made
+with them, and the next start reads the others. So a value of the wrong kind
+that is put right in the file while the app runs still has a default standing
+in for it here (AppConfig.wrong), and its jobs wait until the next start or a
+Save in Settings. Taken for right at once, "104 weeks" corrected to 104 had the
+splits deleted at 52 (found by the review of PR #632).
+
+What two have chosen can meet in a job that neither chose. One copy has deleting
+switched on for the folder it shows, which Settings asks about, and the other,
+which shows it off, is given another folder and asks nothing: the next start
+would have deleted the splits there. A file held at the start does the same with
+one copy. So a save leaves such a switch on only beside a log, a folder, an age
+and a size that this copy, or the file, has it on for (SWITCHES). If not, it is
+switched off in the file and here (found by the second review of PR #632).
+
+Two saves in the same few milliseconds can still cross: of four copies made to
+save every 30 ms, one lost its last choice. People at two windows do not get
+there, so there is no lock over the copies.
+
+What a save had to do to the file is said (AppConfig.noted), and by the next
+start as well: most are found by the save that closes the app, with nobody left
+to read it. It goes to the next start in the file itself (NOTE), where every
+copy leaves it until a start has read it, or a Save in Settings has answered it.
+
+A save that fails (a full disk, a file held or read-only) was silent. It is
+now tried three times, from the reading on, since an editor that held the file
+may have written it. It says so for as long as it lasts (AppConfig.unsaved), and
+is tried again by the window every half minute (MainWindow._watch_settings).
+The new text is on the disk before it takes the old file's place, so a crash or
+a power cut leaves the one or the other, not a file cut short.
+
 ## Taunts
 
 ### Taunts
 
-*[src/esolog_tail.py:113](../src/esolog_tail.py#L113)*
+*[src/esolog_tail.py:115](../src/esolog_tail.py#L115)*
 
 The game puts one Taunt debuff on a taunted enemy whatever skill taunted, and writes a TAUNTED combat event that shares its cast tracking id with that skill's own cast and hits, which is how the skill is known: no list of taunt skills is needed, and a skill logged under another id (Destructive Clench with an ice staff is logged as Frost Clench) is matched to its bar slot by the icon the two share (mark_taunt_slots). The debuff's spans on each enemy give the uptime line's Taunt item through the default rule ``Taunt = 38254 on boss each`` (effect_rules): each boss's time under a taunt out of the time the group was hitting it, the pack's mobs out of their time in a fight without a boss. Checked on 1,361 taunts in twelve logs of October 2026.
 
 ### mark_taunt_slots
 
-*[src/esolog_tail.py:599](../src/esolog_tail.py#L599)*
+*[src/esolog_tail.py:601](../src/esolog_tail.py#L601)*
 
 Put 'taunt': True on each bar slot the player taunted with: the slot
 whose ability id a taunt names, or, for a taunt logged under an id no
@@ -5111,13 +5223,13 @@ writer's Yokeda as before.
 
 ### What counts as damage
 
-*[src/esolog_tail.py:130](../src/esolog_tail.py#L130)*
+*[src/esolog_tail.py:132](../src/esolog_tail.py#L132)*
 
 A hit on an enemy is written with one of several results, and the dps figures sum the hit value of these: DAMAGE and CRITICAL_DAMAGE (direct hits), DOT_TICK and DOT_TICK_CRITICAL (each tick of a damage-over-time effect), BLOCKED_DAMAGE (what got through a blocking enemy) and DAMAGE_SHIELDED (what an enemy's damage shield absorbed). That is the set Combat Metrics (LibCombat) sums for damage done, and matches ESO Logs, which counts absorbed damage as damage done. Not counted: IMMUNE (the log writes a hit value the target never took), REFLECTED, FALL_DAMAGE, and the overflow field (overkill past the target's remaining health; Combat Metrics drops it too). Until 0.9.2 only the two direct-hit results counted: measured on 29 of Chris's split logs (990 dungeon and arena fights, 34 trial fights) the ticks were 26% of all damage dealt, and the top player's dps in a boss fight of a minute or more was understated by a median 35% in dungeons and 52% in trials, up to 79%. Shield absorbs were 2% and blocked hits 0.2%.
 
 ### CombatEncounter.group_enemy
 
-*[src/esolog_tail.py:1359](../src/esolog_tail.py#L1359)*
+*[src/esolog_tail.py:1361](../src/esolog_tail.py#L1361)*
 
 The unit *unit_id* when it is an enemy of the group, else None:
 hostile, never a companion, and never a unit that had a player
@@ -5183,7 +5295,7 @@ the group damaged no enemy, which can be such a pet's.
 
 ### CombatEncounter.note_left_out_hit
 
-*[src/esolog_tail.py:1177](../src/esolog_tail.py#L1177)*
+*[src/esolog_tail.py:1179](../src/esolog_tail.py#L1179)*
 
 A hit by *unit_id* on a player's own hostile unit named *name*,
 which is nobody's damage (group_enemy): kept on the rows that
@@ -5227,7 +5339,7 @@ without one builds the entry it built before.
 
 ### Dps time
 
-*[src/esolog_tail.py:153](../src/esolog_tail.py#L153)*
+*[src/esolog_tail.py:155](../src/esolog_tail.py#L155)*
 
 Every dps figure divides by the span of the hits it sums, first hit to last, floored at one second, and not by the fight time (BEGIN_COMBAT to END_COMBAT), because that is Combat Metrics' definition (LibCombat's dpstime) and the number players compare against. A player's dps is their damage over the span of their own hits, a boss figure the boss damage over the span of the hits on the bosses, the group's over the span of the group's. The fight time is still what the history line and header show; the header adds the group's dps time when it differs. The long form, with what Combat Metrics does about overkill, shields, pets and the breakdown by ability, is damage_stats' module docstring.
 
@@ -5455,7 +5567,7 @@ The user guide says to use the 1 s average for it.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:964](../src/esolog_tail.py#L964)*
+*[src/esolog_tail.py:966](../src/esolog_tail.py#L966)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -5478,7 +5590,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:1107](../src/esolog_tail.py#L1107)*
+*[src/esolog_tail.py:1109](../src/esolog_tail.py#L1109)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -5513,11 +5625,83 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:6332](../src/esolog_tail.py#L6332)*
+*[src/esolog_tail.py:6334](../src/esolog_tail.py#L6334)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
-Design: one split per session, continued rather than copied (issue #85).
+Design: a file for each instance of a session. Logging left on from one
+place to the next makes one session of them all, and up to 0.86.0 it was
+one file: on 2026-12-30 a normal Oathsworn Pit and a veteran Moon Hunter
+Keep were in the ``...-Sunspire-vet.log`` of the trial after them. The
+session now gets its next file at the first fight in a dungeon, trial or
+arena (a zone with a difficulty, INSTANCES) when the file has fights and
+none of them was there, and that file begins with the first ZONE_CHANGED
+into it since the fight before (_begin_next_part). So:
+
+- leaving a trial and coming back stays in its file, a new instance of
+  it after a reset as well, and so does the way there and back before
+  its first fight (on 2026-12-30 the group waited in Sunspire for 20
+  minutes and left it again before they began);
+- what follows a run, the way to the next one and any fights out there,
+  stays with the run it follows;
+- an instance only looked into cuts nothing: its lines stay with the run
+  before. Combat there does cut, also combat that meets no enemy, which
+  the app does not list (_note_enemy_met): that is known only at its end.
+  Each of the 55 files below lists a fight.
+
+Which of these it is shows only at that fight, so the lines from the way
+in up to it are written to the file at hand and moved when it comes: to
+the next file first, and only then out of this one, which gets back the
+time of its last line of its own (the recent splits and split retention
+go by it). The first version closed the file at the ZONE_CHANGED (the
+review of PR #621): a look into a dungeon in the middle of a trial made
+two files of the trial, and a next file that could not be made left the
+whole next instance in none.
+
+Of the 445 splits of 12 January to 30 December 2026 this cuts 25 into 55
+files; the other 420 are the files they were, and every line of all of
+them is in one. No session of them went back to an instance after another
+one, which makes a second file of it (``-1``).
+
+Each file is a log of its own. The game defines an ability once a
+session, before its first use (ABILITY_INFO, EFFECT_INFO), so the bare
+lines from the cut on would not say what they are about: in the Sunspire
+part of that session 834 abilities, in 586,685 uses, were defined before
+it. A later file therefore opens with the session's BEGIN_LOG line and
+every definition written so far, as they stand in the log and in its
+order, then the lines from the ZONE_CHANGED on; 13 ids of that session
+were defined twice with different text, so a definition is kept by its
+line and not by its id. The game adds every unit again after a
+ZONE_CHANGED and writes PLAYER_INFO anew, so nothing else is carried.
+All the times count from the one BEGIN_LOG, so no line is changed, and
+all the files of a session carry its stamp in their names. Which of them
+holds a fight is told by where each begins (session_splits).
+
+Read alone, the 55 files give the 1,060 fights of the 25 whole splits
+(2026-12-30), with the same damage, healing, deaths and times. What they
+can lack is what the engine learns over a session, in 306 of the fights,
+nearly all of it one thing: the game writes a scribed skill's scripts
+once a session, tied to a player only by the PLAYER_INFO right after
+them (scribing), so in a later file a player from an earlier one has the
+scripts written for the skill as options, not their own. Carrying the
+tie would take PLAYER_INFO lines of units that are not there. The rest
+follows from that or was seen in the earlier instance only: a Class
+Mastery (5 fights), a werewolf's skill (5), what a buff's giver is
+credited with (4), and a build issue (1), since some are judged over the
+session, as a set that never fired is (build_issues.BuildIssueTracker).
+Anonymous members are lettered from a again, as in a session of its own
+(anon_names). A live fight has the whole session behind it and lacks
+nothing.
+
+Whether to cut depends on the session's lines alone, so a session met
+again is cut in the same places. The exceptions leave that instance in
+the file at hand: one on disk that goes on past its first fight (an older
+version's, which had the session in one file) is still being caught up
+with; one that kept its temporary name has the next one's; and where the
+next one cannot be made, or this one not be written or cut just then, no
+line is lost by going on.
+
+Continued rather than copied (issue #85).
 A session's split is named at its first BEGIN_COMBAT from the BEGIN_LOG
 stamp and the zone, so a session split again meets its own file at the
 rename (the file of its stamp that begins with its lines, whatever zone
@@ -5563,8 +5747,9 @@ one zone, and 15 of those were named for one with less of it than
 another; by this rule each of the 15 is renamed once, the other 421
 never. The name follows as fights end, not at the session's end
 alone, because the result strip offers the split's path as a trial ends,
-with logging still on. A session of two trials still carries one name,
-the larger's. While a file on disk is being caught up with, its name
+with logging still on. Since the session is cut at each instance, the
+name can only change for open-world fights after a run, or among those
+of a file without one. While a file on disk is being caught up with, its name
 stands: the lines replayed so far are only the session's beginning, and
 would give the first fight's zone its name back. A name already taken,
 or a file another program holds open (Windows refuses the rename), also
@@ -5575,7 +5760,8 @@ never changed.
 A file has to be closed to be renamed, so a rename must lose no line.
 What is written so far goes to the disk before the close, and a disk
 that refuses it is reported with the file left open and its name as it
-was. Should the file not open again, the lines to come are held
+was. Should the file not open again, there or when the session is met
+again and its file on disk is taken over, the lines to come are held
 (HELD_LINES at most) and written once it does, tried at each flush and
 each fight's end; past that the file ends whole at the rename, and the
 session's next replay adds the rest.
@@ -7288,7 +7474,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:4120](../src/esolog_tail.py#L4120)*
+*[src/esolog_tail.py:4122](../src/esolog_tail.py#L4122)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -8085,7 +8271,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:2154](../src/gui/main_window.py#L2154)*
+*[src/gui/main_window.py:2181](../src/gui/main_window.py#L2181)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -8909,24 +9095,46 @@ the fight is sent, and carried onto a fight the game cut in two with its
 other slots. So a fight finds its file by name. A guess from the fights'
 own clock times could pick a neighbouring session, since a session starts
 before its first fight and can run on into the next instance. The zone in
-the file's name is never compared: a session can hold fights in several
-zones and its file is named for one, the zone with the most of its combat
+the file's name is never compared: a file can hold fights in several
+zones and is named for one, the zone with the most of its combat
 (esolog_tail.LogSplitter; up to 0.55.0 its first fight's), and of 633
 fights replayed from 34 of Chris's splits (2026-11-09), 39 were in another zone than their file's name, all
 in two files (Lucent Citadel fights in a ``…-Maw-of-Lorkhaj-vet`` split,
 The Cauldron in a ``…-Volenfell-vet`` one).
+
+Which of a session's files. The splitter writes a file for each instance of
+a session (since 0.87.0; LogSplitter has the rule), all of them under the
+session's stamp, so the stamp alone would offer a dungeon's fights the
+trial's log. A fight's own file is the one that begins last before it
+and goes on to it (splits_holding). The first ZONE_CHANGED line in a file
+has the time its part of the session begins at (part_start), in the
+milliseconds the fight's BEGIN_COMBAT line is timed in (fight_locator); it
+is the second line of all 445 whole splits, so no fight comes before a
+file's start and is in it. The time of the last line says whether the file
+goes on to the fight (part_end). So a fight whose file was deleted, moved or
+kept its temporary name has none, and is not offered the instance before
+it. All this holds beside a file an older version wrote of the whole
+session, or of all of it up to the update: such a file begins with the
+session, so it holds what no later part does. A file is read as far as its
+first zone, past the definitions a later part opens with (384 KB of them by
+the end of the longest session measured), and its last 64 KB. The one thing
+not known is where a zipped part ends, which only unzipping all of it would
+tell: with a part deleted and the one before it zipped, that one is still
+offered.
 
 Per stamp, in order. A block can span several sessions (a new BEGIN_LOG
 mid-run: a relog, a crash, the log turned off and on; by issue #196's
 survey 36 of the 366 blocks in that folder span 2 to 5 splits), and one
 session can hold several blocks (two dungeons in one sitting). So
 splits_for takes the stamps of a block's fights, one per fight, and gives
-one SessionSplits per stamp, in the order the fights first carry it.
+one SessionSplits per stamp, in the order the fights first carry it, and
+splits_holding does the same with the fights' times, one for each part.
 
-Several files for one session. A session has one split now: the ``-N``
+Several files for one part of a session. There is one now: the ``-N``
 files are copies the splitter wrote before 0.19.0 (issue #85), and since
 then a file gets a suffix only when the file of its name begins with
-another session's lines (a second session in the same second). In that
+other lines (a second session in the same second, or the same trial come
+back to after another instance). In that
 folder 10 sessions still have more than one file, 32 files of which 30
 are suffixed, once the byte-identical copies went to the Recycle Bin, and
 each of the 22 smaller ones is a byte prefix of its session's largest: a
@@ -9027,7 +9235,7 @@ out as it reads the file, so nothing is known to get there any more.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1735](../src/gui/main_window.py#L1735)*
+*[src/gui/main_window.py:1762](../src/gui/main_window.py#L1762)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -9086,13 +9294,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:4277](../src/gui/main_window.py#L4277)*
+*[src/gui/main_window.py:4312](../src/gui/main_window.py#L4312)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1499](../src/gui/main_window.py#L1499)*
+*[src/gui/main_window.py:1506](../src/gui/main_window.py#L1506)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -9379,11 +9587,16 @@ checked before they are trusted. That line must be the session's BEGIN_LOG,
 the line at the BEGIN_COMBAT offset must be exactly ``<start>,BEGIN_COMBAT``,
 and the line at the zone offset a ZONE_CHANGED. A split written before
 0.19.0 lacks the lines the parser rejects, a median 7.7 KB before a fight,
-so offsets from the live log land late in it. When no place passes, each
-place holding the session is searched by time: a bisection on line times
-in a plain file (times never go back within a session), one pass over a
-zip's member. A fight with no BEGIN_COMBAT line, in a session that opens
-mid-fight, is always found by time. found_by says which way it went.
+so offsets from the live log land late in it, and the split of a session's
+later instance (LogSplitter) lacks the ones before it. A place that holds
+the session and does not pass is searched by time, before the next place is
+tried: a bisection on line times in a plain file (times never go back within
+a session), one pass over a zip's member. Up to 0.86.0 the offsets were
+tried in every place first; a fight of a session's second instance would
+then come out of an archive of the whole log, some GB of it read from the
+start, with its own split at hand (the review of PR #621). A fight with no
+BEGIN_COMBAT line, in a session that opens mid-fight, is always found by
+time. found_by says which way it went.
 
 Who is who. Identity is the engine's, frozen in the locator's unit table;
 nothing here works it out again. A unit id at a time names the table row
@@ -11376,7 +11589,7 @@ canvas follow the pointer at all.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:3256](../src/gui/main_window.py#L3256)*
+*[src/gui/main_window.py:3291](../src/gui/main_window.py#L3291)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -13982,7 +14195,7 @@ its shape until a later reading has it (positions_markers.picture).
 
 ### MainWindow._build_marker_reads
 
-*[src/gui/main_window.py:1132](../src/gui/main_window.py#L1132)*
+*[src/gui/main_window.py:1139](../src/gui/main_window.py#L1139)*
 
 The runner and the bridge the raid addons' markers are read by.
 
@@ -14120,7 +14333,8 @@ its session's start, the stamp in its name, and the splits are ordered by
 that stamp, not by file time: the splitter writes some old sessions out
 again long after they were played (issue #85; 433 of 899 files in the
 maintainer's folder were more than two days off), and by file time an old
-evening would head the list.
+evening would head the list. The splits of one session's instances share its
+stamp, and there the file time does tell which was played last.
 
 The toolbar's Open log for review (issue #300) is a menu of the newest
 splits, MENU_COUNT of them, with Open log file… under them for the file
@@ -14182,9 +14396,10 @@ When the engine could not begin to read the log (reason 'stopped',
 engine_worker._failed), the page says that, and where crash.log is, in place
 of the "Starting…" it said for good up to 0.84.1 (issue #488). The fault
 itself is in the status bar's ⚠ line. The advice begins with config.json,
-since a setting put wrong there by hand is the one cause seen, and says to
-close the app first: its close writes the settings it read at its start over
-the file. It says to look through crash.log before it goes on GitHub, where
+since a setting put wrong there by hand was the one cause seen; since issue
+#491 app_config leaves such a value out. It says to close the app first, whose
+close wrote the settings it had read at its start over the file until then. It
+says to look through crash.log before it goes on GitHub, where
 anyone can read it: a traceback holds the exception's own text, which can be
 a player's name or a folder's, from every session since the file was made.
 Recent activity stays under it: a review needs no live log.
@@ -15263,7 +15478,7 @@ of sight. So the text says where the focus is within it.
 
 ### MainWindow._close_fight_popups
 
-*[src/gui/main_window.py:2489](../src/gui/main_window.py#L2489)*
+*[src/gui/main_window.py:2516](../src/gui/main_window.py#L2516)*
 
 Close the pop-up of a timeline row or of build issues that was
 opened on the fight before, now that *entry* is on the page, or none
