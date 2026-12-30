@@ -51,6 +51,7 @@ import casts
 import companions
 import credit
 import credit_table
+import deluge
 import fight_blocks
 import fight_casts
 import fight_events
@@ -98,6 +99,9 @@ LATE_DEATH_GRACE_MS = 1000
 # its enemies since and is still hitting one of them (waiting_hits.FIGHT_ON_MS,
 # issue #162).
 COMBAT_RESUME_MS = 1000
+# Tideborn Taleria's Deluge as the lines name it (deluge)
+DELUGE_MARKS = frozenset(map(str, deluge.MARKS))
+DELUGE_EXPLOSIONS = frozenset(map(str, deluge.EXPLOSIONS))
 # Units whose id was handed out again, kept for the fights' unit tables
 # (fight_locator); past this many, those no fight could still need go
 # (ESOLogAnalyzer._prune_replaced_units)
@@ -806,6 +810,9 @@ class CombatEncounter:
         # (None while one is up or none ever was), 'ate': the log ms one
         # was gained while none had been up since combat start}
         self.food: Dict[str, dict] = {}
+        # Whose Deluge ended where, and whom one hit (deluge); None until
+        # the fight has one
+        self.deluge: Optional[deluge.Deluge] = None
 
     def add_player(self, unit_id: str, name: str, handle: str, class_id: str = None, champion_points: int = 0):
         """Add a player to this encounter."""
@@ -3854,6 +3861,10 @@ class ESOLogAnalyzer(ListenerMixin):
                 else:
                     self._remember_cast(entry.fields[5], entry.fields[6])
 
+            # An explosion of Tideborn Taleria's Deluge (deluge)
+            if len(entry.fields) > 25 and entry.fields[6] in DELUGE_EXPLOSIONS:
+                self._note_deluge(entry, entry.fields[5], 17, combat_event_type)
+
             # A resurrection, and who gave it (fight_events)
             if combat_event_type in REVIVE_RESULTS and len(entry.fields) > 17:
                 self._note_resurrect_event(entry)
@@ -4557,6 +4568,22 @@ class ESOLogAnalyzer(ListenerMixin):
             return self._last_fight_entry
         return None
 
+    def _note_deluge(self, entry: ESOLogEntry, cast: str, at: int, result: str = "") -> None:
+        """Keep a line of Taleria's Deluge for the fight's end (deluge): the
+        end of a mark, or with *result* a line of an explosion. The player's
+        state starts at field *at*."""
+        enc = self.current_encounter
+        player = enc.player_of(entry.fields[at]) if enc is not None else None
+        if player is None:
+            return
+        try:
+            x, y = float(entry.fields[at + 7]), float(entry.fields[at + 8])
+        except ValueError:
+            return
+        if enc.deluge is None:
+            enc.deluge = deluge.Deluge()
+        enc.deluge.line(entry.timestamp, cast, player.unit_id, x, y, result)
+
     def _handle_effect_changed(self, entry: ESOLogEntry):
         """A buff or debuff coming, going or refreshing: the tracked effects
         (every row of the timeline strip), and enemy health.
@@ -4694,6 +4721,10 @@ class ESOLogAnalyzer(ListenerMixin):
                     and extracted is not None and self.current_encounter):
                 self.current_encounter.note_star_proc(
                     STAR_PROC_IDS[ability_id], self.current_encounter.record_id(source_unit_id))
+
+            # The end of a Deluge on a player, where they stood (deluge)
+            if effect_type == "FADED" and ability_id in DELUGE_MARKS and len(entry.fields) > 22:
+                self._note_deluge(entry, cast_track_id, 14)
 
             # A food or drink effect coming or going on a player: the
             # build-issue rules on a meal (build_issues.food_findings)
@@ -5572,6 +5603,12 @@ class ESOLogAnalyzer(ListenerMixin):
                 finding = findings.get(str(row['unit_id']))
                 if finding is not None:
                     row['build_issues'] = list(row.get('build_issues') or []) + [finding]
+
+        # Who exploded with Taleria's Deluge among the others (deluge)
+        by_unit = deluge.findings(enc.deluge, enc.start_time) if enc.deluge is not None else {}
+        for row in entry.players:
+            if row['unit_id'] in by_unit:
+                row['play_issues'] = [by_unit[row['unit_id']]]
 
         # What a large group's fight went without or doubled (group_issues),
         # behind the (i) after the fight's title: judged on the same tanks,

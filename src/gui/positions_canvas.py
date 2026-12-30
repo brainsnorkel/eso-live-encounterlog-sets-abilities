@@ -295,6 +295,13 @@ numbers of a mark are on its body. Those of a badge are on its ground, which
 stays the surface's for that: on the pool's a greyed one had 3.5:1. The rim is
 7.0:1 and 5.8:1 on the surface.
 
+Taleria's Deluge (#605). Where a player exploded with it a circle lies on the
+ground for BLAST_MS, as wide as the explosion reached (deluge), with who it was
+and how many it hit and killed. The hits themselves are over in a millisecond,
+which a replay at speed never stops at. The circle is under all that moves, in a
+blue tint a little see-through, and goes out over its last BLAST_OUT_MS. None is
+drawn when it is not certain who it was.
+
 The colours. Ink and muted are the fight pane's (fight_render._theme);
 health, shield and damage the death recap's (death_render._THEMES), all
 pinned by test_palette. New here, keyed {False: light, True: dark} and
@@ -346,8 +353,9 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QSizePolicy, QSlider, QStyle, QToolTip, QWidget
 
+import deluge
 from fight_locator import BOSS, COMPANION, ENEMY, GROUP, OTHER, PET, PLAYER, SELF
-from fight_reread import on_map
+from fight_reread import UNKNOWN_MAP, on_map
 from gui import player_icons, role_icons
 from gui import positions_stacks as stacks
 from gui import positions_tilt as tilt
@@ -458,6 +466,14 @@ ICON_OPACITY = 0.7
 PORTAL_RIM_PX = 2
 PORTAL_GAP_PX = 1
 PORTAL_TINT = 0.22
+# An explosion of Taleria's Deluge (#605): how long its circle stays, over how
+# much of that at the end it goes out, its rim, how strong its tint is, and the
+# corners of the polygon it is drawn as
+BLAST_MS = 10_000
+BLAST_OUT_MS = 3_000
+BLAST_RIM_PX = 2
+BLAST_TINT = 0.3
+BLAST_CORNERS = 120
 NUMBER_SCALE = 0.78    # the number's size against the application font
 NUMBER_MOST_PX = 9.4   # and at most this, at 100% text: 9 pt at that scale is 9.36 px
 NUMBER_RIM_PX = 2      # the clear rim of a number and an icon that lie on a line
@@ -545,6 +561,7 @@ ENDS_STACK = frozenset((QEvent.Leave, QEvent.Hide, QEvent.Resize, QEvent.WindowD
 HOSTILE_COLORS = {False: "#a8322d", True: "#ef6f6c"}
 BOSS_COLORS = {False: "#7a1f1b", True: "#ff8a80"}
 PORTAL_COLORS = {False: "#8e24aa", True: "#d08cff"}
+BLAST_COLORS = {False: "#1565c0", True: "#64b5f6"}
 
 
 def is_dark(widget) -> bool:
@@ -556,7 +573,7 @@ def is_dark(widget) -> bool:
 def colors(dark: bool, base=None) -> dict:
     """The canvas's colours for a theme, as QColors: ink, muted, base (the
     surface; *base* when given, the palette's), health (four steps),
-    shield, damage, hostile, boss, and the decorative track, nose and grid
+    shield, damage, hostile, boss, blast, and the decorative track, nose and grid
     inks."""
     pane, recap = _pane_theme(dark), _RECAP_THEMES[bool(dark)]
     ink = QColor(pane["text"])
@@ -570,6 +587,7 @@ def colors(dark: bool, base=None) -> dict:
     pool = QColor.fromRgbF(*(PORTAL_TINT * over + (1 - PORTAL_TINT) * under for over, under in
                              zip(portal.getRgbF()[:3], base.getRgbF()[:3])))
     return {"ink": ink, "muted": QColor(pane["muted"]), "base": base, "portal": portal, "pool": pool,
+            "blast": QColor(BLAST_COLORS[bool(dark)]),
             "health": tuple(QColor(c) for c in recap["health"]),
             "shield": QColor(recap["shield"]), "damage": QColor(recap["damage"]),
             "hostile": QColor(HOSTILE_COLORS[bool(dark)]), "boss": QColor(BOSS_COLORS[bool(dark)]),
@@ -735,6 +753,21 @@ class Note(NamedTuple):
     killer: str
 
 
+class Blast(NamedTuple):
+    """An explosion of Taleria's Deluge the moment still shows (#605): the
+    place (*x*, *y*) and its *reach*, in shares of the map; the player's
+    *number* (or None) and *name* (unmasked); how many others it *hit* and
+    *killed*; and how much is *left* of its circle, 1 to 0."""
+    x: float
+    y: float
+    reach: float
+    number: int | None
+    name: str
+    hit: int
+    killed: int
+    left: float
+
+
 class Scene(NamedTuple):
     """What the canvas draws for one moment *t* (ms since BEGIN_LOG):
     the map *frame* and its *frame_name*, the fitted *box* (x0, x1, y0,
@@ -747,7 +780,8 @@ class Scene(NamedTuple):
     bounds are the moment's own, and the next moment's are others: in a
     map frame where the view follows the group (build_scene's *follow*),
     or one with no fit of its own. The reader's shift is then the way from
-    the group's middle, in either view (PositionsCanvas.set_isometric)."""
+    the group's middle, in either view (PositionsCanvas.set_isometric).
+    *blasts*: the explosions to show (Blast)."""
     t: int
     frame: int
     frame_name: str
@@ -757,6 +791,7 @@ class Scene(NamedTuple):
     selected: str | None
     bounds: tuple | None = None
     moving: bool = False
+    blasts: tuple = ()
 
 
 def unit_key_of(track) -> str:
@@ -1028,8 +1063,9 @@ def build_scene(states, roster: Roster, t: int, selected: str | None = None,
         moving = fit is not None    # of the units drawn at this moment
     box, bounds = (fit.box, fit.bounds) if fit is not None else (None, None)
     frames = getattr(states, "frames", ())
-    frame_name = frames[frame].name if 0 <= frame < len(frames) else ""
-    return Scene(t, frame, frame_name, box, units, notes_at(roster, t), selected, bounds, moving)
+    here = frames[frame] if 0 <= frame < len(frames) else UNKNOWN_MAP
+    return Scene(t, frame, here.name, box, units, notes_at(roster, t), selected, bounds, moving,
+                 blasts_at(states, roster, t) if here.map_id == deluge.MAP else ())
 
 
 def _frame_of(units, selected) -> int:
@@ -1078,6 +1114,26 @@ def notes_at(roster: Roster, t: int) -> tuple:
     return tuple(Note(at - t, roster.numbers.get(unit_id), name, ability, killer)
                  for at, unit_id, name, ability, killer in roster.deaths
                  if -NOTES_BEFORE_MS <= at - t <= NOTES_AFTER_MS)
+
+
+def blasts_at(states, roster: Roster, t: int) -> tuple:
+    """The explosions of Taleria's Deluge to show at *t* (Blast), the latest
+    last."""
+    out = []
+    for each in getattr(states, "deluge", ()):
+        since = t - each.t
+        if 0 <= since < BLAST_MS:
+            out.append(Blast(each.x, each.y, deluge.REACH_M / deluge.MAP_M, roster.numbers.get(each.unit),
+                             roster.names.get(each.unit, ""), len(each.hit), len(each.killed),
+                             min(1.0, (BLAST_MS - since) / BLAST_OUT_MS)))
+    return tuple(out)
+
+
+def blast_text(blast: Blast, names=NO_MASK) -> str:
+    """'Deluge: 7 @Ayla, 8 hit, 2 killed'"""
+    who = " ".join(part for part in (str(blast.number or ""), names.text(blast.name)) if part)
+    killed = f", {blast.killed} killed" if blast.killed else ""
+    return f"Deluge: {who or 'a player'}, {blast.hit or 'nobody'} hit{killed}"
 
 
 def offset_text(offset_ms: int) -> str:
@@ -2818,6 +2874,7 @@ class PositionsCanvas(QWidget):
             self._paint_walls(painter, colours, at, singles, piles)
         # The addons' markers on the ground and the walls, under all else (#532)
         self._paint_markers(painter)
+        self._paint_blasts(painter, colours)
         if self._isometric:
             # The trails lie on the ground and the icons stand on it: an
             # icon is painted over the trails, which show faintly through
@@ -2871,6 +2928,7 @@ class PositionsCanvas(QWidget):
         taken = [self._extent(item, r) for item in singles] + [pile.rect for pile in piles]
         taken += [box for box, _offset, _text in self.note_lines()]
         taken += self.trail_head_boxes() + self._overlay_taken()
+        taken += self._paint_blast_words(painter, colours, taken)
         taken += self._paint_boss_names(painter, colours, singles, r, taken)
         # Each ticked unit's name (#302), then the selected unit's, on top;
         # a boss's name is beside it already (_paint_boss_names)
@@ -2997,6 +3055,43 @@ class PositionsCanvas(QWidget):
         if view is not None:
             self._markers.paint(painter, view, self.size(), self.devicePixelRatioF(), self.font(),
                                 self._names)
+
+    def blast_outlines(self) -> list:
+        """[(the moment's Blast, its circle on the canvas), ...]"""
+        view = self.projection() if self._scene is not None and self._scene.blasts else None
+        if view is None:
+            return []
+        turns = [math.tau * k / BLAST_CORNERS for k in range(BLAST_CORNERS)]
+        return [(blast, QPolygonF([QPointF(*view.point(blast.x + blast.reach * math.cos(turn),
+                                                       blast.y + blast.reach * math.sin(turn)))
+                                   for turn in turns])) for blast in self._scene.blasts]
+
+    def _paint_blasts(self, painter, colours) -> None:
+        """Where players exploded with Deluge, on the ground."""
+        for blast, outline in self.blast_outlines():
+            rim, tint = QColor(colours["blast"]), QColor(colours["blast"])
+            rim.setAlphaF(blast.left)
+            tint.setAlphaF(BLAST_TINT * blast.left)
+            painter.setPen(_pen(rim, scaled_px(BLAST_RIM_PX)))
+            painter.setBrush(tint)
+            painter.drawPolygon(outline)
+
+    def _paint_blast_words(self, painter, colours, taken: list) -> list:
+        """Who it was, over the top of each circle and off what is *taken*;
+        the boxes used."""
+        metrics, used = QFontMetricsF(self.font()), []
+        painter.setFont(self.font())
+        for blast, outline in self.blast_outlines():
+            text, around = blast_text(blast, self._names), outline.boundingRect()
+            box = self._place(metrics.horizontalAdvance(text) + scaled_px(10), metrics.height() + 4,
+                              QRectF(around.center().x(), around.top(), 1, 1), taken + used)
+            painter.setPen(_pen(colours["blast"], 1.0))
+            painter.setBrush(colours["base"])
+            painter.drawRoundedRect(box, 4, 4)
+            painter.setPen(colours["ink"])
+            painter.drawText(box, Qt.AlignCenter, text)
+            used.append(box)
+        return used
 
     def wall_gaps(self, singles, piles) -> QPainterPath:
         """Where no wall is drawn: positions_walls.GAP_PX round each mark's

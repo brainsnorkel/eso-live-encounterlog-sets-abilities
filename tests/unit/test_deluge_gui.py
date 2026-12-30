@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Taleria's Deluge on the screen (issue #605), offscreen: the finding behind
+the (i) of the fight page, of the fight list and of the page over several
+fights, and in no copy and on no build page; and its circle in the fight replay,
+where, how wide and how long, in both views, with whose it was."""
+
+import math
+import os
+import unittest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import deluge
+from tests.unit.test_deluge import AT, ROUND, pull
+from tests.unit.test_gui import HAVE_QT
+from tests.unit.test_positions_window_gui import PositionsTestCase, split_and_states
+
+TITLE = "Exploded with Deluge near others: 1 hit, 1 death"
+HEADING = "Mechanics that hit others"
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 is not installed")
+class DelugeCase(PositionsTestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.log, cls.path, cls.fights, cls.states = split_and_states(
+            cls.root, pull(*ROUND, end=AT + 20_000), "deluge.log")
+        cls.entry = cls.fights[0]
+
+    def row(self, unit="2"):
+        return next(row for row in self.entry.players if str(row["unit_id"]) == unit)
+
+
+class TestTheFinding(DelugeCase):
+
+    def test_the_i_and_its_hover_are_on_the_row_of_who_exploded(self):
+        from gui.fight_render import issues_href, issues_tooltips, render_html
+        tips = issues_tooltips(self.entry)
+        mine = {key: text for key, text in tips.items() if HEADING in text}
+        self.assertEqual(list(mine), [issues_href("2")])
+        self.assertIn(TITLE, mine[issues_href("2")])
+        self.assertIn(f'href="{issues_href("2")}"', render_html(self.entry, detailed=False))
+
+    def test_the_pop_up_has_it_under_a_heading_of_its_own(self):
+        from gui.fight_render import ISSUES_TITLE, issues_html, play_issues_html
+        words = play_issues_html(self.row())
+        self.assertIn(HEADING, words)
+        self.assertIn(TITLE, words)
+        self.assertIn("be more than 19 m from everybody", words)
+        self.assertEqual(play_issues_html(self.row("3")), "")
+        self.assertEqual(play_issues_html(None), "")
+        # Beside a fault of the build, each under its own heading
+        both = dict(self.row(), build_issues=[{"rule": "x", "title": "A build fault", "detail": "Why"}])
+        self.assertNotIn(TITLE, issues_html(both))
+        self.assertIn(ISSUES_TITLE, issues_html(both))
+
+    def test_the_main_window_says_both_in_the_pop_up(self):
+        """_issues_words is what the pop-up is made of."""
+        from types import SimpleNamespace
+
+        from gui.main_window import MainWindow
+        words = MainWindow._issues_words(SimpleNamespace(_dark=False), self.entry, "2")
+        self.assertIn(TITLE, words)
+
+    def test_the_fight_list_marks_the_fight_and_says_who(self):
+        from gui.fight_render import fight_issues_tooltip, has_issues, issues_description
+        self.row()["build_issues"].clear()
+        self.assertTrue(has_issues(self.entry))
+        tip = fight_issues_tooltip(self.entry)
+        self.assertLess(tip.index(HEADING), tip.index("@björk"))
+        self.assertLess(tip.index("@björk"), tip.index(TITLE))
+        self.assertIn("mechanics that hit others: 1 player", issues_description(self.entry).lower())
+
+    def test_the_page_over_several_fights_counts_the_fights(self):
+        from gui.instance_render import render_instance_html
+        import copy
+        for fights, words in (([self.entry], deluge.TITLE),
+                              ([self.entry, copy.copy(self.entry)], f"{deluge.TITLE} ×2")):
+            page = render_instance_html(fights, lambda fight: 0)
+            self.assertIn(f"{HEADING}: {words}</td>", page)
+            self.assertNotIn(TITLE, page)
+
+    def test_no_copy_and_no_build_page_has_it(self):
+        """It names a player for others' deaths: in the app's own window only."""
+        import session_recap
+        from gui.build_render import render_build_html
+        from gui.fight_render import render_plain_text
+        for text in (render_build_html(self.entry, "2"), render_plain_text(self.entry),
+                     session_recap.recap_text([self.entry])):
+            self.assertNotIn("Deluge", text)
+
+
+class TestTheCircle(DelugeCase):
+
+    def shown(self, t, isometric=False, **more):
+        window = self._window(t=t, unit=None, **more)
+        window.set_isometric(isometric)
+        window._go_to(t)
+        return window
+
+    def test_when_it_is_there(self):
+        window = self.shown(AT)
+        for t, many in ((AT, 0), (AT + 1, 1), (AT + 9_999, 1), (AT + 10_001, 0)):
+            window._go_to(t)
+            self.assertEqual(len(window.canvas.scene().blasts), many, t)
+
+    def test_it_goes_out_over_its_last_seconds(self):
+        window, left = self.shown(AT + 1), []
+        for since in (0, 7_000, 8_500, 9_900):
+            window._go_to(AT + 1 + since)
+            (blast,) = window.canvas.scene().blasts
+            left.append(round(blast.left, 2))
+        self.assertEqual(left, [1.0, 1.0, 0.5, 0.03])
+
+    def test_it_is_19_metres_round_where_they_stood_in_both_views(self):
+        """In metres, back through the view's own projection."""
+        x, y = deluge.MIDDLE[0] + 10 / deluge.MAP_M, deluge.MIDDLE[1]
+        for isometric in (False, True):
+            canvas = self.shown(AT + 1, isometric).canvas
+            ((_blast, outline),) = canvas.blast_outlines()
+            view, box = canvas.projection(), outline.boundingRect()
+            cx, cy = view.point(x, y)
+            self.assertAlmostEqual(box.center().x(), cx, delta=1)
+            self.assertAlmostEqual(box.center().y(), cy, delta=1)
+            ex, ey = view.point(x + 19 / deluge.MAP_M, y)
+            near = min(math.dist((ex, ey), (p.x(), p.y())) for p in outline)
+            self.assertLess(near, 1.0, isometric)
+            if not isometric:
+                self.assertAlmostEqual(box.width(), box.height(), delta=0.01)
+                self.assertAlmostEqual(box.width(), 2 * 19 / deluge.MAP_M * view.scale, delta=0.5)
+
+    def test_the_ground_in_it_is_blue_and_outside_it_is_not(self):
+        from PySide6.QtCore import QPoint
+        canvas = self.shown(AT + 1).canvas
+        ((_blast, outline),) = canvas.blast_outlines()
+        box = outline.boundingRect()
+        inside = QPoint(int(box.center().x()), int(box.top() + box.height() * 0.12))
+        image = canvas.grab().toImage()
+        self.assertGreater(image.pixelColor(inside).blue() - image.pixelColor(inside).red(), 40)
+        canvas.set_scene(canvas.scene()._replace(blasts=()))
+        plain = canvas.grab().toImage().pixelColor(inside)
+        self.assertLess(plain.blue() - plain.red(), 10)
+
+    def test_the_words_with_and_without_names(self):
+        from gui.positions_canvas import blast_text
+        for hide in (False, True):
+            canvas = self.shown(AT + 1, hide=hide).canvas
+            (blast,) = canvas.scene().blasts
+            words = blast_text(blast, canvas._names)
+            self.assertTrue(words.endswith(", 1 hit, 1 killed"), words)
+            self.assertIn(f"Deluge: {blast.number} ", words)
+            self.assertEqual("björk" in words, not hide, words)
+        self.assertEqual(blast_text(blast._replace(number=None, name="", hit=0, killed=0)),
+                         "Deluge: a player, nobody hit")
+
+    def test_the_picture_in_words_has_it_by_number(self):
+        window = self.shown(AT + 1)
+        said = window.canvas.accessibleDescription()
+        (blast,) = window.canvas.scene().blasts
+        self.assertIn(f"Deluge: {blast.number}, 1 hit, 1 killed", said)
+        self.assertNotIn("björk", said)
+
+    def test_none_on_another_map(self):
+        window = self.shown(AT + 1)
+        frames = tuple(frame._replace(map_id="1806") for frame in self.states.frames)
+        self.addCleanup(setattr, self.states, "frames", self.states.frames)
+        self.states.frames = frames
+        window._go_to(AT + 2)
+        self.assertEqual(window.canvas.scene().blasts, ())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -71,6 +71,7 @@ from gui.fight_render import (
     issues_html,
     set_tooltips,
     issues_tooltips, link_color, mastery_tooltips, misfortunes_tooltips, muted_color, pen_crit_tooltips,
+    play_issues_html,
     render_html,
     render_plain_text, split_tooltips, summary_line, taken_tooltips,
 )
@@ -2378,13 +2379,15 @@ class MainWindow(QMainWindow):
         self._update_positions_steps()
 
     def _issues_words(self, entry, unit_id) -> str:
-        """The possible build issues of the player *unit_id* of *entry*, or
-        with GROUP_KEY of its group (group_issues), whose players are named
-        under Hide names: what their pop-up says, '' for none."""
+        """The possible build issues of the player *unit_id* of *entry* and
+        what they did that hurt others, or with GROUP_KEY those of its group
+        (group_issues), whose players are named under Hide names: what their
+        pop-up says, '' for none."""
         if unit_id == GROUP_KEY:
             return group_issues_html(entry, self._dark, names=self._names_for(entry))
-        return issues_html(player_for(entry, unit_id), self._dark,
-                           set_links=esohub_set_url, links=esohub_ability_url)
+        player = player_for(entry, unit_id)
+        return (issues_html(player, self._dark, set_links=esohub_set_url, links=esohub_ability_url)
+                + play_issues_html(player, self._dark))
 
     def _show_issues(self, unit_id):
         """A player's (i) was clicked in the fight on screen: their possible

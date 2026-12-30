@@ -504,6 +504,7 @@ from gui.positions_canvas import (
     ScrubBar,
     age_words,
     box_of,
+    blast_text,
     build_scene,
     fit_boxes,
     is_dark,
@@ -1501,8 +1502,9 @@ def moment_summary(scene, start: int, end: int, trail: str = "", view: str = "",
     """The moment in one line, in numbers, never names: '1:50.0 into the
     fight. Lord Falgravn 80%. 12 players, 11 alive. Lowest: 8 at 42%.'; in
     the lead-in, '12 players, 3 alive, 9 not in the log yet'; with some of the
-    living in a boss's portal, '12 players, 11 alive, 3 in the portal'; then the
-    trail drawn, the view, the map and the addons' markers, when given
+    living in a boss's portal, '12 players, 11 alive, 3 in the portal'; the
+    circles of Taleria's Deluge, 'Deluge: 7, 8 hit, 2 killed'; then the trail
+    drawn, the view, the map and the addons' markers, when given
     (trail_words, view_words, map_words, markers_words)."""
     parts = [moment_words(scene.t, start, end)]
     for unit in boss_rows(scene.units):
@@ -1531,6 +1533,7 @@ def moment_summary(scene, start: int, end: int, trail: str = "", view: str = "",
             low = min(hurt, key=lambda u: (u.state.health / u.state.health_max, u.number))
             parts.append(f"Lowest: {low.number} at "
                          f"{share_text(low.state.health, low.state.health_max)}")
+    parts += [blast_text(blast._replace(name="")) for blast in scene.blasts]
     parts += [words for words in (trail, view, ground, markers) if words]
     return ". ".join(parts) + "."
 

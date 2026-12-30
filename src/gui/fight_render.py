@@ -297,6 +297,9 @@ PEN_CRIT_TITLE = "Penetration and critical damage"
 # the cue is the drawn ISSUES_GLYPH, bold and glowing (issue #140)
 ISSUES_CUE = "ⓘ"
 ISSUES_TITLE = "Possible build issues"
+# The heading of what a player did in the fight that hurt others (deluge),
+# behind the same (i)
+PLAY_ISSUES_TITLE = "Mechanics that hit others"
 # The glyph after a dps figure that says it can be clicked (see gui.glyphs):
 # glyph:<kind>?color=rrggbb&px=<n>, drawn by the fight view
 GLYPH_SCHEME = "glyph"
@@ -567,10 +570,18 @@ def group_issues_of(entry) -> list:
     return list(getattr(entry, "group_issues", None) or [])
 
 
+def player_issues(p) -> list:
+    """What is behind the (i) of a player's row: [(heading, findings), ...],
+    those there are of the possible build issues (build_issues) and of what
+    they did in the fight (deluge)."""
+    both = ((ISSUES_TITLE, p.get("build_issues")), (PLAY_ISSUES_TITLE, p.get("play_issues")))
+    return [(heading, findings) for heading, findings in both if findings]
+
+
 def has_issues(entry) -> bool:
-    """Whether the fight list marks *entry* with its (i): a player's build
-    has a possible issue (build_issues), or the group has (group_issues)."""
-    return bool(group_issues_of(entry) or any(p.get("build_issues") for p in entry.players))
+    """Whether the fight list marks *entry* with its (i): a player has a
+    possible issue (player_issues), or the group has (group_issues)."""
+    return bool(group_issues_of(entry) or any(map(player_issues, entry.players)))
 
 
 def issues_tooltips(entry) -> dict:
@@ -579,15 +590,16 @@ def issues_tooltips(entry) -> dict:
     the same for the group's findings (group_issues)."""
     e = html.escape
     tips = {}
-    targets = [(str(p.get("unit_id", "")), ISSUES_TITLE, p.get("build_issues") or [])
-               for p in entry.players]
-    targets.append((GROUP_KEY, GROUP_ISSUES_TITLE, group_issues_of(entry)))
-    for key, heading, findings in targets:
-        if key and findings:
-            titles = "<br>".join(f"• {e(str(f.get('title', '')))}" for f in findings)
+    targets = [(str(p.get("unit_id", "")), player_issues(p)) for p in entry.players]
+    group = group_issues_of(entry)
+    targets.append((GROUP_KEY, [(GROUP_ISSUES_TITLE, group)] if group else []))
+    for key, parts in targets:
+        if key and parts:
+            titles = "".join(
+                f"<b>{heading}</b><br>" + "".join(f"• {e(str(f.get('title', '')))}<br>" for f in findings)
+                for heading, findings in parts)
             tips[issues_href(key)] = (
-                f"<b>{heading}</b><br>{titles}<br>"
-                f"<span style='font-size:85%'>Click for the rules behind them</span>")
+                f"{titles}<span style='font-size:85%'>Click for the rules behind them</span>")
     return tips
 
 
@@ -661,7 +673,8 @@ def mastery_tooltips(entry) -> dict:
 
 def fight_issues_tooltip(entry, names=None) -> str:
     """Hover text for the fight list's (i) (issue #147): each player of the
-    fight with a possible build issue, in the fight pane's row order, by
+    fight with a possible issue, those of the builds before those of play
+    (player_issues), in the fight pane's row order, by
     name and the class text their row shows ('NB +Herald of the Tome'),
     with the findings' titles under it; then where the rules are. '' for a
     fight without one. *names*: the Hide names mask (gui.name_mask), whose
@@ -674,27 +687,24 @@ def fight_issues_tooltip(entry, names=None) -> str:
     if group:
         titles = "".join(f"<br>&nbsp;&nbsp;• {e(str(f.get('title', '')))}" for f in group)
         head = f"<b>{GROUP_ISSUES_TITLE}</b>{titles}"
-    blocks = []
-    for p in entry.players:
-        findings = p.get("build_issues") or []
-        if not findings:
-            continue
+    blocks: dict = {ISSUES_TITLE: [], PLAY_ISSUES_TITLE: []}
+    for p, heading, findings in [(p, *part) for p in entry.players for part in player_issues(p)]:
         label = e(names.text(_join(p.get("name", ""))))
         build = " ".join(part for part in (_join(p.get("class_abbr", "")), _subclass_text(p))
                          if part)
         if build:
             label += f" · {e(build)}"
         titles = "".join(f"<br>&nbsp;&nbsp;• {e(str(f.get('title', '')))}" for f in findings)
-        blocks.append(f"<br><b>{label}</b>{titles}")
-    if not blocks and not head:
+        blocks[heading].append(f"<br><b>{label}</b>{titles}")
+    players = "<br>".join(f"<b>{heading}</b>{''.join(some)}" for heading, some in blocks.items() if some)
+    if not players and not head:
         return ""
-    if not blocks:
+    if not players:
         where = f"the {ISSUES_CUE} after its title"
     elif not head:
         where = f"a player's {ISSUES_CUE}"
     else:
         where = f"the {ISSUES_CUE} after its title or a player's"
-    players = f"<b>{ISSUES_TITLE}</b>{''.join(blocks)}" if blocks else ""
     return (f"{head}{'<br>' if head and players else ''}{players}<br>"
             f"<span style='font-size:85%'>Select the fight and click {where} "
             f"for the rules behind them</span>")
@@ -705,15 +715,16 @@ def issues_description(entry) -> str:
     '' for one without: what a screen reader hears for the fight list's
     (i), which it would otherwise read as a letter. A fight with possible
     group issues says so first ('Possible group issues: 2; possible build
-    issues: 1 player'). No names, so Hide names has nothing in it to hide."""
+    issues: 1 player'), and players' mechanics come last. No names, so Hide names has nothing in it to hide."""
     parts = []
     group = len(group_issues_of(entry))
     if group:
         parts.append(f"{GROUP_ISSUES_TITLE}: {group}")
-    count = sum(1 for p in entry.players if p.get("build_issues"))
-    if count:
-        title = ISSUES_TITLE if not parts else ISSUES_TITLE.lower()
-        parts.append(f"{title}: {count} player{'' if count == 1 else 's'}")
+    for heading, key in ((ISSUES_TITLE, "build_issues"), (PLAY_ISSUES_TITLE, "play_issues")):
+        count = sum(1 for p in entry.players if p.get(key))
+        if count:
+            title = heading if not parts else heading.lower()
+            parts.append(f"{title}: {count} player{'' if count == 1 else 's'}")
     return "; ".join(parts)
 
 
@@ -816,8 +827,21 @@ def issues_html(p, dark: bool = False, set_links=None, links=None,
                 extras.append(f'<a href="{e(url, quote=True)}" style="color:{theme["link"]}">'
                               f'{e(name)} on ESO-Hub</a>')
         rows.append(_finding_row(finding, theme, extras, base_pt, star_link=not picture))
-    return (f"<p style='margin:6px 0 2px 0'><b>{ISSUES_TITLE}</b></p>"
+    return _findings_html(ISSUES_TITLE, rows)
+
+
+def _findings_html(heading: str, rows: list) -> str:
+    return (f"<p style='margin:6px 0 2px 0'><b>{heading}</b></p>"
             f"<table cellpadding='2' cellspacing='0'>{''.join(rows)}</table>")
+
+
+def play_issues_html(p, dark: bool = False) -> str:
+    """What a player did in the fight that hurt others (deluge), for the
+    pop-up of their (i), under a heading of its own; '' for nothing. The
+    build page, which can be copied as a picture, has none of it."""
+    findings = (p or {}).get("play_issues") or []
+    theme = _theme(dark)
+    return _findings_html(PLAY_ISSUES_TITLE, [_finding_row(each, theme, []) for each in findings]) if findings else ""
 
 
 def _finding_row(finding: dict, theme: dict, extras: list, base_pt: float | None = None,
@@ -884,8 +908,7 @@ def group_issues_html(entry, dark: bool = False, names=None) -> str:
     theme = _theme(dark)
     rows = [_finding_row(finding, theme, [], who=html.escape(group_who_text(entry, finding, names)))
             for finding in findings]
-    return (f"<p style='margin:6px 0 2px 0'><b>{GROUP_ISSUES_TITLE}</b></p>"
-            f"<table cellpadding='2' cellspacing='0'>{''.join(rows)}</table>")
+    return _findings_html(GROUP_ISSUES_TITLE, rows)
 
 
 def _deaths_link(entry, theme: dict, px: int) -> str:
@@ -2011,14 +2034,14 @@ def render_html(entry, detailed: bool, dark: bool = False,
         if unit_id:
             name = (f'<a href="{e(build_href(unit_id), quote=True)}" '
                     f'style="text-decoration:none;color:{row_color}">{name}</a>')
-        # The (i) of possible build issues (build_issues): only on a player
+        # The (i) of possible issues (player_issues): only on a player
         # with at least one. It sits right after the name,
         # where the eye lands, not after the class text, where it drifted
         # with the text's length among muted words; drawn bold with a faint
         # halo in the link colour, since Qt rich text has no text-shadow
         # (gui.glyphs, issue #140). After the name's anchor, so a hidden
         # name's stand-in never takes it in
-        if unit_id and p.get("build_issues"):
+        if unit_id and player_issues(p):
             name = f"{name}&nbsp;{issues_cue_html(unit_id, theme['link'], base_pt, line_px)}"
         # Death-recap button for a player who died in this fight, and their
         # time dead when it was a tenth of the fight or more (pull_outcome)
