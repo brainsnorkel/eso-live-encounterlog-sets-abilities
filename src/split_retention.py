@@ -77,6 +77,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from log_open import open_zip
+
 ZIP_SUFFIX = ".log.zip"
 PARTIAL_SUFFIX = ".partial"
 KEEP_FOLDER = "keep"
@@ -300,7 +302,7 @@ def zip_member(zip_path: Path) -> str:
 def zipped_log_size(zip_path: Path) -> int | None:
     """The size of the log inside a split's zip (central directory only)."""
     try:
-        with zipfile.ZipFile(zip_path) as zf:
+        with open_zip(zip_path) as zf:
             return zf.getinfo(zip_member(zip_path)).file_size
     except (OSError, KeyError, zipfile.BadZipFile):
         return None
@@ -354,7 +356,7 @@ class ZipResult:
 def _same_log(zip_path: Path, log_path: Path) -> bool:
     """True when the zip already holds exactly this log (size and CRC)."""
     try:
-        with zipfile.ZipFile(zip_path) as zf:
+        with open_zip(zip_path) as zf:
             info = zf.getinfo(zip_member(zip_path))
         if info.file_size != log_path.stat().st_size:
             return False

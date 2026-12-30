@@ -6392,8 +6392,12 @@ class LogSplitter:
 
         self._acquire_lock()
 
-        # Scan existing splits for deduplication
-        self._scan_existing_splits()
+        # A failed constructor leaves no splitter for the monitor to clean up.
+        try:
+            self._scan_existing_splits()
+        except Exception:
+            self.release_lock()
+            raise
 
     # ------------------------------------------------------------- lock --
 
@@ -7136,8 +7140,15 @@ class LogFileMonitor:
         analyzer.session_offset = None
         analyzer.session_epoch_ms = None
 
-        # Initialize log splitter if needed
-        self.log_splitter = LogSplitter(log_file, split_dir=split_dir) if tail_and_split else None
+        # Splitting is optional. A failure here must not stop the monitor
+        # from reading the current log or reporting its fights (#608).
+        self.log_splitter = None
+        if tail_and_split:
+            try:
+                self.log_splitter = LogSplitter(log_file, split_dir=split_dir)
+            except Exception as exc:
+                self.tail_and_split = False
+                analyzer._notify('on_warning', 'split', f"Split files disabled: {exc}")
         if self.log_splitter is not None and self.log_splitter.disabled:
             # Another instance of the app holds the folder's lock: two
             # splitters would append one session from two sides
