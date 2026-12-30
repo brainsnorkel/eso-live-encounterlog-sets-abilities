@@ -26,7 +26,7 @@ three explosions below, in UESP's table of the mined abilities), and the logs
 say the same: for every reach from 12 to 30 m the marked players were looked for
 whose circles say best who was hit how often. At 19.0 m most rounds come out
 without a fault and 5 hits of some 800 stay unexplained, at 17 m 47. The damage
-is the same close by and at the edge, half of the hits more than 11,800.
+is the same close by and at the edge, 11,800 at the median.
 
 Who it was: the choice with the fewest faults. For every choice among the
 marked who were hit as their mark ended, count the players hit more or less
