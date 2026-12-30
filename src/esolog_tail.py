@@ -5812,7 +5812,7 @@ class ESOLogAnalyzer(ListenerMixin):
                       for star in stars_slotted(player.long_term_effects)}
                      if not row.get('no_build') else {})
             applied = key in crushers
-            glyphs = pen_crit.crusher_weapons(player.gear) if applied else []
+            glyphs = pen_crit.crusher_weapons(self._gear_behind_effects(player)) if applied else []
             rows.append(GroupMember(
                 key, bool(tank_of.get(key)), stars,
                 # strongest first: an Infused glyph, or Torug's Pact on a
@@ -5964,6 +5964,19 @@ class ESOLogAnalyzer(ListenerMixin):
         return [uid for uid in units
                 if uid in enc.enemies and enc.enemies[uid].name == pen_crit.TRIAL_DUMMY_NAME]
 
+    def _told_bar(self, player: PlayerInfo) -> str | None:
+        """The bar an Oakensoul Ring wearer uses, None until a cast has told
+        it (build_issues.BuildIssueTracker.oakensoul_bar)."""
+        return self.build_issues.oakensoul_bar(
+            player.character_id or self._scribing_player_key(player.unit_id))
+
+    def _gear_behind_effects(self, player: PlayerInfo) -> dict:
+        """The gear that what the player put on an enemy can be from: under
+        Oakensoul Ring not the weapons of the bar they never use (issue
+        #585). Until a cast has told the bar that may be either one's."""
+        bar = self._told_bar(player)
+        return build_in_use(player.gear, None, None, bar)[0] if bar else player.gear
+
     def _pen_crit_fields(self, entry: FightHistoryEntry, enc: 'CombatEncounter') -> None:
         """Set entry.pen_crit and each player's 'pen_crit' (pen_crit.py): the
         player's own rows from their PLAYER_INFO line, the fight's debuffs
@@ -5987,7 +6000,7 @@ class ESOLogAnalyzer(ListenerMixin):
 
         def gear_of(unit_id: str):
             player = enc.player_of(unit_id)
-            return player.gear if player is not None else {}
+            return self._gear_behind_effects(player) if player is not None else {}
 
         try:
             # Each player's own rows first: the buffs their sets give at all
@@ -6000,8 +6013,7 @@ class ESOLogAnalyzer(ListenerMixin):
                         player.gear, player.long_term_effects,
                         player.front_bar_abilities, player.back_bar_abilities,
                         # Oakensoul Ring keeps its wearer on one (issue #585)
-                        only_bar=only_bar(player.gear, self.build_issues.oakensoul_bar(
-                            player.character_id or self._scribing_player_key(player.unit_id))))
+                        only_bar=only_bar(player.gear, self._told_bar(player)))
             group, per_player = pen_crit.fight_fields(
                 self.pen_crit_tracker, enc.start_time, enc.end_time, units,
                 damage.target_buckets, player_buckets, self._resolve_timeline_name,

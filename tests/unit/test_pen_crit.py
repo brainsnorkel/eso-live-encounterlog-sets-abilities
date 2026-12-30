@@ -294,6 +294,14 @@ class TestOneBar(unittest.TestCase):
         notes = [_by_name(_rows(gear, {"45482"}, only_bar=bar), "Twin Blade and Blunt")["note"]
                  for bar in ("front", "back")]
         self.assertEqual(notes, ["2 axes on the front bar", "2 maces on the back bar"])
+        maul = {"BACKUP_MAIN": _item("BACKUP_MAIN", "203")}
+        self.assertEqual([_by_name(_rows(maul, {"45430"}, **kw), "Heavy Weapons")["note"]
+                          for kw in ({"only_bar": "back"}, {})], ["1 maul on the back bar", "0/1 maul on the bars"])
+
+    def test_the_bar_is_kept_with_the_rows(self):
+        self.assertEqual([_rows(*self._build(), only_bar=bar).get("only_bar") for bar in ("front", "back")],
+                         ["front", "back"])
+        self.assertNotIn("only_bar", _rows(*self._build()))
 
     def test_a_buff_a_set_gives_on_the_other_bar_alone_is_not_theirs(self):
         gives = [_rows(*self._build(), only_bar=bar)["gives"] for bar in ("front", "back")]
@@ -1629,10 +1637,14 @@ class TestOakensoulRing(unittest.TestCase):
     NAMES = {"12345": "Damage Ability", **{n: f"{bar} skill" for bar, n in SKILLS.items()},
              **dict(zip(STRONG, ANIMAL))}
 
-    def _fight(self, at, cast, strong, ring):
+    def _fight(self, at, cast, strong, ring, crushing=False, fights_on=False):
         """The second player casts from the bar *cast* ('both' for a skill
-        on either) and hits for as much as the first."""
-        gear = [_item(slot, "133257", "WEAPON_SHARPENED" if bar == strong else "WEAPON_PRECISE")
+        on either) and hits for as much as the first. *crushing*: both
+        staves have a Crushing glyph, the strong bar's Infused in place of
+        Sharpened, and the player puts Crusher on the boss. *fights_on*:
+        they hit again after the fight's last line."""
+        trait, enchant = ("WEAPON_INFUSED", "REDUCE_ARMOR") if crushing else ("WEAPON_SHARPENED", "MAGICKA")
+        gear = [_item(slot, "133257", trait if bar == strong else "WEAPON_PRECISE", enchant=enchant)
                 for slot, bar in (("MAIN_HAND", "front"), ("BACKUP_MAIN", "back"))]
         if ring:
             gear.append(_item("RING1", "187658", "JEWELRY_ARCANE", "658"))
@@ -1647,18 +1659,20 @@ class TestOakensoulRing(unittest.TestCase):
                 # A cast has a number of its own in the log
                 f"{at + 900},BEGIN_CAST,0,F,{at},{self.SKILLS[cast]},{second},{boss}",
                 f"{at + 1000},{HIT.format(dmg=60000, unit=1)}", f"{at + 2000},{HIT.format(dmg=60000, unit=2)}",
+                *([_effect(at + 910, "GAINED", 17906, second, boss)] if crushing else []),
                 *(_effect(at + 29000, "FADED", ability, first, target) for ability, target in up),
-                f"{at + 30000},END_COMBAT"]
+                f"{at + 30000},END_COMBAT",
+                *([f"{at + 31000},{HIT.format(dmg=60000, unit=2)}"] if fights_on else [])]
 
-    def _entry(self, *casts, strong, ring=True, start=START):
-        """The last entry of a fight for each of *casts*."""
+    def _entry(self, *casts, strong, ring=True, start=START, which=-1, **fight):
+        """The last entry of a fight for each of *casts*, or *which*."""
         lines = start + [f'2600,ABILITY_INFO,{n},"{name}","/esoui/art/icons/ability_mage_001.dds",F,F'
                          for n, name in self.NAMES.items()]
         for n, cast in enumerate(casts):
-            lines = lines + self._fight(10000 + 100000 * n, cast, strong, ring)
+            lines = lines + self._fight(10000 + 100000 * n, cast, strong, ring, **fight)
         entries = fights(lines)
         self.assertEqual(len(entries), len(casts))
-        return entries[-1]
+        return entries[which]
 
     @staticmethod
     def _second(entry):
@@ -1705,6 +1719,55 @@ class TestOakensoulRing(unittest.TestCase):
                 ("front", ["back", "both"], self.OTHER_BAR), ("back", ["back", "both"], self.STRONG_BAR)):
             with self.subTest(strong=strong, casts=casts):
                 self.assertEqual(self._figures(self._entry(*casts, strong=strong)), expected)
+
+    def test_a_fight_the_group_fights_on_in_keeps_the_bar(self):
+        """Its entry is built a second time, with the later hits, as the
+        next fight begins."""
+        for strong, figures in (("back", ([1638, 1638], [25.0, 25.0])), ("front", ([0, 0], [0.0, 0.0]))):
+            with self.subTest(strong=strong):
+                own = self._second(self._entry("back", "front", strong=strong, which=0, fights_on=True))["pen_crit"]
+                self.assertEqual(own["damage"], 120000)
+                self.assertEqual((own["static_pen"], own["static_crit"], own["only_bar"]), (*figures, "back"))
+
+    def test_the_page_names_the_bar_in_use(self):
+        from gui.build_render import render_build_html
+        two_bars = "the effective figure uses the front bar"
+        for used in ("front", "back"):
+            with self.subTest(used=used):
+                entry = self._entry(used, strong="front")
+                own = self._second(entry)["pen_crit"]
+                totals = pen_crit.player_totals(own, entry.pen_crit, None)
+                self.assertEqual([pen_crit.cap_bar(own, entry.pen_crit, totals, stat)["bar"]
+                                  for stat in ("pen", "crit")], [used] * 2)
+                page = render_build_html(entry, "2", part="pen_crit")
+                self.assertIn(f"Oakensoul Ring allows no weapon swap, so this player's own figures are of the {used} "
+                              "bar alone", page)
+                self.assertNotIn(two_bars, page)
+        entry = self._entry("back", strong="front", ring=False)
+        own = self._second(entry)["pen_crit"]
+        self.assertNotIn("only_bar", own)
+        totals = pen_crit.player_totals(own, entry.pen_crit, None)
+        self.assertEqual(pen_crit.cap_bar(own, entry.pen_crit, totals, "pen")["bar"], "front")
+        page = render_build_html(entry, "2", part="pen_crit")
+        self.assertIn(two_bars, page)
+        self.assertNotIn("Oakensoul", page)
+
+    def test_crusher_is_valued_by_the_glyph_on_the_bar_in_use(self):
+        """An Infused staff's glyph takes 2,108 armour and another's 1,622.
+        Until a cast has told the bar, the glyph can be on either."""
+        infused, precise = 2108, 1622
+        for used, strong, ring, value in (
+                ("front", "front", True, infused), ("front", "back", True, precise),
+                ("back", "back", True, infused), ("back", "front", True, precise),
+                ("both", "front", True, infused), ("both", "back", True, infused),
+                ("front", "back", False, infused), ("back", "front", False, infused)):
+            with self.subTest(used=used, strong=strong, ring=ring):
+                entry = self._entry(used, strong=strong, ring=ring, crushing=True)
+                crusher = next(row for row in entry.pen_crit["debuffs"] if row["name"] == "Crusher")
+                bar = strong if value == infused else used
+                self.assertEqual((crusher["pen"], [c["via"] for c in crusher["casters"]]),
+                                 (value, [f"{'Infused' if value == infused else 'Precise'} Lightning Staff ({bar} bar)"]))
+                self.assertEqual({p["pen_crit"]["pen_hist"][0][0] for p in entry.players}, {5948 + value})
 
     def test_a_player_the_log_gives_no_name_has_their_own_bar(self):
         start = [line.replace('"Stabby","@dualwield",1002', '"","",0') for line in self.START]

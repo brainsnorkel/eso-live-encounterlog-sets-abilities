@@ -38,18 +38,19 @@ log, played on the back bar; the front bar's values, which every reader
 took before, made their effective penetration 584 to 1,638 too high in 32
 fights and 335 to 3,720 too low in 17. The Crushing glyphs of ring wearers
 bear the bar out: one on the bar in use put Crusher on an enemy in all 43
-fights with such a glyph, one on the other bar in none of 23, so what
-caster_source reads off both bars needs no such care. A conditional bonus
-(Sul-Xan's 12% after a soul, Stuhn's 5,312 against Off Balance, Dismember's
-3,271 while a Grave Lord ability is active) is listed with its condition
-and never added. A set that gives a buff at all times (Medusa's or
-Velothi's Minor Force) is credited with that buff for the whole fight: the
-game writes neither a GAINED line nor a PLAYER_INFO entry for a mythic's
-permanent buff (four trial logs: Velothi's aura 193447 on 917 PLAYER_INFO
-rows, Minor Force 61746 on none), so measuring it would read the other
-Minor Force sources alone. A set that gives a buff under a condition
-(Tzogvin's at ten stacks) is named as a possible source, and the buff
-measured like any other.
+fights with such a glyph, one on the other bar in none of 23. So what a
+wearer puts on an enemy is read from the bar in use too (the engine's
+_gear_behind_effects), though none of them had a glyph on both. A
+conditional bonus (Sul-Xan's 12% after a soul, Stuhn's 5,312 against Off
+Balance, Dismember's 3,271 while a Grave Lord ability is active) is listed
+with its condition and never added. A set that gives a buff at all times
+(Medusa's or Velothi's Minor Force) is credited with that buff for the
+whole fight: the game writes neither a GAINED line nor a PLAYER_INFO entry
+for a mythic's permanent buff (four trial logs: Velothi's aura 193447 on
+917 PLAYER_INFO rows, Minor Force 61746 on none), so measuring it would
+read the other Minor Force sources alone. A set that gives a buff under a
+condition (Tzogvin's at ten stacks) is named as a possible source, and the
+buff measured like any other.
 
 The group's part is what was on the target and on the player during the
 fight, valued as Combat Metrics values the same debuffs (its StatDebuffs
@@ -684,7 +685,8 @@ def player_rows(gear: dict[str, list[str]], effect_ids: Iterable[str],
     cannot swap weapons (Oakensoul Ring, issue #585; build_issues.only_bar).
     What the other bar holds is left out then, and each [front, back] pair
     has the one bar's value in both places: a reader that takes the front
-    one is right for either bar, and one that shows both shows one figure."""
+    one is right for either bar, and one that shows both shows one figure.
+    The result has it too, as 'only_bar', for the texts that name the bar."""
     one = BAR_NAMES.index(only_bar) if only_bar else None
     gear = {slot: item for slot, item in (gear or {}).items()
             if one is None or WEAPON_SLOT_BAR.get(slot, one) == one}
@@ -837,7 +839,8 @@ def player_rows(gear: dict[str, list[str]], effect_ids: Iterable[str],
                 static_crit[bar] += row["crit"][bar]
     return {"rows": rows, "static_pen": static_pen,
             "static_crit": [round(c, 1) for c in static_crit],
-            "crit_cap": crit_cap, "divines": divines, "weights": weights, "gives": gives}
+            "crit_cap": crit_cap, "divines": divines, "weights": weights, "gives": gives,
+            **({"only_bar": only_bar} if only_bar else {})}
 
 
 def crusher_weapons(gear: dict[str, list[str]], kind_of: Callable[[str], str] | None = None) -> list[dict]:
@@ -1935,8 +1938,9 @@ CAP_BAR_LEAST = {"pen": 0.5, "crit": 0.05}
 def cap_bar(player_pc: dict | None, fight_pc: dict | None, totals: dict | None, stat: str) -> dict | None:
     """The figures of one section's bar against its cap (issue #367),
     *stat* 'pen' or 'crit' and *totals* player_totals' of the same player:
-    {'segments', 'cap', 'effective', 'average'}, None without damage to
-    weigh by or on an entry built before the sources were kept.
+    {'segments', 'cap', 'effective', 'average', 'bar'}, the last the bar of
+    the player's own part ("front" or "back"); None without damage to weigh
+    by or on an entry built before the sources were kept.
 
     The segments run from zero to the average: every character's base
     (critical damage alone), the buffs on the player, the target's debuffs,
@@ -1986,7 +1990,8 @@ def cap_bar(player_pc: dict | None, fight_pc: dict | None, totals: dict | None, 
     if own > 0:
         segments.append({"name": "Own", "group": "own", "value": own, "parts": parts})
     return {"segments": segments, "cap": totals["cap" if stat == "pen" else "crit_cap"],
-            "effective": totals[stat]["effective"], "average": totals[stat]["average"]}
+            "effective": totals[stat]["effective"], "average": totals[stat]["average"],
+            "bar": data.get("only_bar") or BAR_NAMES[FRONT]}
 
 
 def cap_shares(player_pc: dict | None, fight_pc: dict | None, options: dict | None) -> dict | None:

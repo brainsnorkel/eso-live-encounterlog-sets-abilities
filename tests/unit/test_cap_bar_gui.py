@@ -285,6 +285,9 @@ class TestWords(CapBarTestCase):
         self.assertEqual(tips["esolog:source/pen/0"],
                          "<b>Own</b> · the front bar's build<br>6,426 counted all fight<br>"
                          "The Lover 4,239, Tzogvin's Warband 4 pieces 1,487, Piercing (assumed) 700")
+        # The bar an Oakensoul Ring wearer uses (issue #585)
+        self.assertIn("<b>Own</b> · the back bar&#x27;s build<br>",
+                      self._bar(dict(PEN, bar="back")).tooltips()["esolog:source/pen/0"])
         crit = self._bar(key="crit").tooltips()
         self.assertEqual(crit["esolog:source/crit/0"], "<b>Base</b> · every character<br>50% all fight")
         self.assertIn("Velothi Ur-Mage&#x27;s Amulet at all times", crit["esolog:source/crit/2"])
