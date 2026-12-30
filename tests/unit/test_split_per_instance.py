@@ -147,11 +147,22 @@ class TestAFileForEachInstance(PartCase):
         self._feed(self._splitter(), session)
         self.assertEqual(sorted(self._files()), ['Sunspire-vet.log', 'Sunspire.log'])
 
-    def test_the_file_begins_where_the_instance_was_entered_for_its_first_fight(self):
-        """A look into it before that stays with the run before; the zone
-        written again without leaving it is the same visit."""
-        run = _zone(10, SPIRE) + _fight(20, 5) + _zone(40, KEEP) + _define(41, 501) + _zone(45, WOOD)
-        keep = _zone(50, KEEP) + _define(51, 502) + _zone(55, KEEP) + _fight(60, 2) + ['70,END_LOG']
+    def test_the_file_begins_where_the_instance_was_first_entered(self):
+        """On 2026-12-30 the group waited in Sunspire for 20 minutes, left
+        and came back before the first fight: all of it is the trial's."""
+        run = _zone(10, SPIRE) + _define(11, 501) + _fight(20, 5) + _zone(35, WOOD)
+        keep = (_zone(40, KEEP) + _define(41, 502) + _zone(45, WOOD) + _zone(50, KEEP) + _zone(55, KEEP)
+                + _fight(60, 2) + ['70,END_LOG'])
+        self._feed(self._splitter(), [BEGIN] + run + keep)
+        self.assertEqual(self._files(), self._parts({
+            'Sunspire-vet.log': [BEGIN] + run,
+            'Moon-Hunter-Keep-vet.log': [BEGIN] + _define(11, 501) + keep}))
+
+    def test_but_after_the_last_fight_before_it(self):
+        """A look before that fight is of the run it was made in."""
+        run = (_zone(10, SPIRE) + _fight(20, 5) + _zone(40, KEEP) + _define(41, 501) + _zone(45, WOOD)
+               + _fight(50, 1))
+        keep = _zone(70, KEEP) + _fight(80, 2) + ['90,END_LOG']
         self._feed(self._splitter(), [BEGIN] + run + keep)
         self.assertEqual(self._files(), self._parts({
             'Sunspire-vet.log': [BEGIN] + run,

@@ -6340,11 +6340,13 @@ class LogSplitter:
     Keep were in the ``...-Sunspire-vet.log`` of the trial after them. The
     session now gets its next file at the first fight in a dungeon, trial or
     arena (a zone with a difficulty, INSTANCES) when the file has fights and
-    none of them was there, and that file begins with the ZONE_CHANGED into
-    it (_begin_next_part). So:
+    none of them was there, and that file begins with the first ZONE_CHANGED
+    into it since the fight before (_begin_next_part). So:
 
     - leaving a trial and coming back stays in its file, a new instance of
-      it after a reset as well;
+      it after a reset as well, and so does the way there and back before
+      its first fight (on 2026-12-30 the group waited in Sunspire for 20
+      minutes and left it again before they began);
     - what follows a run, the way to the next one and any fights out there,
       stays with the run it follows;
     - an instance only looked into cuts nothing: its lines stay with the run
@@ -6511,10 +6513,11 @@ class LogSplitter:
         # What the session's next file opens with: its BEGIN_LOG line and the
         # definitions since (note_session_line)
         self._session_lines = []
-        # The instance entered since the last fight, with none of the file's
-        # fights in it: its ZONE_CHANGED line, how many of _session_lines
-        # came before it, and when the file was last written to until then
-        self._entered: tuple[str, int, int | None] | None = None
+        # The instances entered since the last fight that have none of the
+        # file's fights, by (zone, difficulty): the first ZONE_CHANGED line
+        # into each, how many of _session_lines came before it, and when the
+        # file was last written to until then
+        self._entered: dict[tuple[str, str], tuple[str, int, int | None]] = {}
 
         # Deduplication: skip flag for encounters already on disk
         self.skip_current = False
@@ -7127,9 +7130,10 @@ class LogSplitter:
     def start_combat(self):
         """Mark that combat has started - rename file to current zone, the
         session's next file if one begins with this fight."""
-        if self.combat_started and self._entered is not None:
-            self._begin_next_part()
-        self._entered = None
+        entered = self._entered.get((self.current_zone, self.current_difficulty))
+        if self.combat_started and entered is not None:
+            self._begin_next_part(*entered)
+        self._entered = {}
         if not self.combat_started:
             self.combat_started = True
             
@@ -7178,15 +7182,14 @@ class LogSplitter:
                 return False
         return True
 
-    def _begin_next_part(self) -> None:
+    def _begin_next_part(self, zone_line: str, known: int, written: int | None) -> None:
         """Begin the session's next file, at the first fight of an instance
-        entered since the last one: the lines from the ZONE_CHANGED into it
-        go from the end of this file to the start of that one, behind what a
-        log needs to be read alone (see the class docstring). They are in
-        the next file before they leave this one, so where that cannot be
-        made, or this one cannot be cut, the session goes on here and no
-        line is lost."""
-        zone_line, known, written = self._entered
+        entered since the last one (*zone_line*, *known*, *written*: its
+        _entered): the lines from the ZONE_CHANGED into it go from the end
+        of this file to the start of that one, behind what a log needs to be
+        read alone (see the class docstring). They are in the next file
+        before they leave this one, so where that cannot be made, or this
+        one cannot be cut, the session goes on here and no line is lost."""
         old = self.final_file_path
         if not self._session_lines or old is None or old == self.temp_file_path:
             return  # _keep_temp_name: the next file would be written over it
@@ -7245,14 +7248,13 @@ class LogSplitter:
 
     def handle_zone_change(self, zone_name: str, difficulty: str, line: str | None = None):
         """Handle a zone change - update current zone tracking, and note an
-        instance that the session's next file may begin with, should a fight
-        there come first (_begin_next_part). Called before *line*, the
+        instance that the session's next file may begin with, should the next
+        fight be there (_begin_next_part). Called before *line*, the
         ZONE_CHANGED, is written; without it nothing is noted."""
         zone = (zone_name, difficulty)
-        if line is None or (difficulty or "").upper() not in self.INSTANCES or zone in self._zone_hits:
-            self._entered = None
-        elif self._entered is None or zone != (self.current_zone, self.current_difficulty):
-            self._entered = (line, len(self._session_lines), self._written_at())
+        if (line is not None and (difficulty or "").upper() in self.INSTANCES
+                and zone not in self._zone_hits and zone not in self._entered):
+            self._entered[zone] = (line, len(self._session_lines), self._written_at())
 
         # Update current zone information
         self.current_zone = zone_name
@@ -7351,7 +7353,7 @@ class LogSplitter:
         self._in_combat = False
         self._zone_hits = {}
         self._session_lines = []
-        self._entered = None
+        self._entered = {}
         self.temp_file_path = None
         self.final_file_path = None
         self.combat_event_count = 0
