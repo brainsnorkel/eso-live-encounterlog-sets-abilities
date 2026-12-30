@@ -584,7 +584,10 @@ def main():
     if args.split_dir:
         dialog.split_dir.edit.setText(SHOWN_SPLITS)
     dialog.show()
-    pump(1)  # the page looks for the addon again after a change (LOOK_AGAIN_MS)
+    pump(1)
+    # The page looks for the addon again after a change of the log's place; a
+    # late look would write the real folder over the made-up one
+    dialog._look_again.stop()
     dialog.addons_status.setText(SHOWN_ADDON)
     # One picture per page, the dialog at its natural size (its tallest
     # page's, 579 px at 100%, under the 800 px virtual screen's cap)
@@ -605,8 +608,11 @@ def main():
     dialog.deleteLater()
     pump(0.5)
 
-    # Review mode: the same fights as a reviewed file
-    win._on_review_loaded(SHOWN_SPLITS + "\\" + log.name, list(fights))
+    # Review mode: the same fights as a reviewed file. With names hidden the
+    # app shows the file's name alone, which it finds in a Windows path on
+    # Windows only
+    win._on_review_loaded(log.name if args.hide_names else SHOWN_SPLITS + "\\" + log.name,
+                          list(fights))
     win.history_list.select_fight(row)
     pump(1)
     save(win, "review-mode.png")
