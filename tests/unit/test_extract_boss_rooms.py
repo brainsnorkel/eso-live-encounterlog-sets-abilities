@@ -247,6 +247,16 @@ class TestTheFloor(unittest.TestCase):
             self.assertEqual(without == set(), stays, wide)
             self.assertEqual(np.isnan(found.floor[int(1000 / ground.CELL), int(1700 / ground.CELL)]), not stays, wide)
 
+    def test_mist_is_no_floor_where_only_what_is_seen_may_be(self):
+        """A sheet of it a metre over the ground, at the room's height."""
+        from boss_rooms import ground
+        for seen, height in ((False, 0), (True, -100)):
+            hall = Hall()
+            hall.models = {"floor": slab(-800, 800, -800, 800, -100), "mist": slab(-700, 700, -700, 700, 0)}
+            hall.look = lambda model: [] if model == "mist" else ["a surface"]
+            found, _without = ground.settle(hall, ARENA._replace(seen=seen), stood((-500, 0), (0, 0)))
+            self.assertAlmostEqual(found.floor[int(1000 / ground.CELL), int(1000 / ground.CELL)], height, delta=5)
+
     def test_a_few_places_of_one_fight_leave_nothing_out(self):
         from boss_rooms import ground
         places = np.concatenate([stood((-500, 0)), stood((0, 0), fights=1)])

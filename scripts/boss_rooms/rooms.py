@@ -69,6 +69,7 @@ class Room(NamedTuple):
     open: bool = False      # its floor is kept in sight far from the fight too (picture.PASSED)
     also: tuple = ()        # x, y, z of floor to be found from there: at another height, or no fight came to it
     tone: tuple = ()        # the brightness its picture counts from (picture.coded), one for all squares of a path
+    seen: bool = False      # its floor is looked for only in what the game shows (ground.py)
     land: bool = True       # with the ground outside: a white rim round a house whose walls hide it from those inside
 
 
@@ -84,8 +85,7 @@ ROOMS = (
     Room("aetherian-archive-mage", 638, 529, ("The Mage",), (128000, 39225, 182450), 3300),
     Room("aetherian-archive-stone-atronach", 638, 529, ("Foundation Stone Atronach",), (99200, 12160, 93350), 5300),
     Room("aetherian-archive-storm-atronach", 638, 529, ("Lightning Storm Atronach",), (89400, 13708, 82350), 5300),
-    # Under sheets of mist, 2.3 m over its floor
-    Room("aetherian-archive-varlariel", 638, 529, ("Varlariel",), (93300, 13730, 137700), 5300, open=True),
+    Room("aetherian-archive-varlariel", 638, 529, ("Varlariel",), (93300, 13730, 137700), 5300, open=True, seen=True),
     # Asylum Sanctorium
     Room("asylum-sanctorium-olms", 1000, 888,
          ("Saint Olms the Just", "Saint Llothis the Pious", "Saint Felms the Bold"),

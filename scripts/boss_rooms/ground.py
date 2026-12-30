@@ -17,6 +17,11 @@ are no more on the floor without it, or when more than 50 square metres of
 floor go with it (MOST_GROUND). Players walk through a part of one model on
 Kazpian's southern island, and the rest of it is 232 square metres of the
 island. In the other rooms no model that is left out takes more than 27.
+
+What the game never shows is in the search too: players do stand on unseen
+floors. Round Varlariel it is sheets of mist instead, in layers up to 2.3 m over
+the ground, and the floor came out on those. There it is looked for only in what
+is seen (Room.seen).
 """
 
 from collections import Counter, deque
@@ -265,12 +270,17 @@ def settle(client, room, places) -> tuple[Ground, set]:
     across, down = (((places[:, n] - middle[axis] + room.half) / CELL).astype(int) for n, axis in ((0, 0), (1, 2)))
     fights = places[:, 2]
 
+    near = [model for model in client.placed(room.world)
+            if (abs(np.array(model.at) - middle)[[0, 2]] < room.half * 1.8).all()]
+    unseen = {model.name() for model in near if not client.look(model.model)} if room.seen else set()
+
     def floor(out, further=False) -> Ground:
-        triangles, _is_ground = client.surfaces(room.world, middle, room.half, REACH, REACH, {e.name for e in out})
+        without = unseen | {e.name for e in out}
+        triangles, _is_ground = client.surfaces(room.world, middle, room.half, REACH, REACH, without)
         return find(triangles - middle, across, down, room.half, further, heights)
     first = ground = floor(())
-    near = [model for model in client.placed(room.world)
-            if (abs(np.array(model.at) - middle)[[0, 2]] < room.half * 1.4).all()]
+    near = [model for model in near if model.name() not in unseen
+            and (abs(np.array(model.at) - middle)[[0, 2]] < room.half * 1.4).all()]
     models = ((model.name(), standing - middle) for model in near
               if (standing := client.standing(model)) is not None)
     out = [model for model in entered(models, first, fights, room.half) if model.left_out(len(np.unique(fights)))]
