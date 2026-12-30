@@ -26,6 +26,7 @@ from tests.unit.test_gui import GuiTestCase, _ensure_app
 from update_check import CheckResult, UpdateInfo
 
 README = Path(__file__).resolve().parents[2] / 'README.md'
+HOME_PAGE = README.parent / 'site' / 'index.html'
 NOON = time.mktime((2026, 12, 15, 12, 0, 0, 0, 0, -1))
 
 
@@ -444,6 +445,22 @@ class TestCredits(unittest.TestCase):
             # They come with the app; only the custom player icons are the user's own
             self.assertNotIn('your own game installation', page)
             self.assertNotIn('your own ESO installation', page)
+
+    @unittest.skipUnless(HAVE_QT, 'PySide6 not installed')
+    def test_the_sponsor_comes_first_and_for_the_same_things_everywhere(self):
+        """In the app, the README and the home page's footer. The address
+        has no www: that host answered with an error on 2026-12-31."""
+        from gui.about import credits_html
+        home = HOME_PAGE.read_text(encoding='utf-8')
+        for page in (credits_html(), self._readme_credits(), home[home.index('<footer>'):]):
+            # The whole address, up to what ends a link in HTML or Markdown
+            self.assertEqual(re.findall(r'''[^'"(]*flatmapit[^'")]*''', page),
+                             ['https://flatmapit.com'])
+            sponsor = page.index('https://flatmapit.com')
+            self.assertLess(sponsor, page.index('ZeniMax'))
+            self.assertLess(sponsor, page.index('https://eso-hub.com'))
+            self.assertIn('FlatMap IT', page)
+            self.assertIn('development, application signing and hosting services', page)
 
 
 @unittest.skipUnless(HAVE_QT, 'PySide6 not installed')

@@ -107,7 +107,9 @@ The Elder Scrolls Online belongs to ZeniMax and its licensors: its data, maps, i
 
 ## Credits
 
-The app lists the same projects, a line each, under **About… → Credits**.
+**[FlatMap IT](https://flatmapit.com)**, the maintainer's company, sponsors ESO Log Tail: its development, application signing and hosting services.
+
+ESO Log Tail also builds on the work of others. The app lists the same credits, a line each, under **About… → Credits**.
 
 - **[ESO-Hub.com](https://eso-hub.com)**: the skill and gear set links in the detail view open pages on ESO-Hub, and the hover (popup) text names those targets. Thanks to the ESO-Hub team for supporting community tools that link to their site. The app sends nothing to ESO-Hub until you click a link; the hover text is built from the app's own data and the link target.
 - **[Combat Metrics](https://www.esoui.com/downloads/info1360-CombatMetrics.html)** by Solinur, and its [LibCombat](https://github.com/Solinur/LibCombat) library: the addon ESO players measure dps with, and the reference for this app's dps figures. The dps time (first hit to last, a second at least), the boss and per-target spans, what counts as damage, the breakdown by ability and the graph's curves follow its definitions, read from the [Combat Metrics source](https://github.com/Solinur/CombatMetrics), so the figures here agree with it. No code is shared.

@@ -133,7 +133,7 @@ def make(key: str, where: tuple) -> tuple:
     stood, _maps = places.of_room(pulls, wide, floor, ways)
     game = client.Client(*where, {room.world})
     found, without = ground.settle(game, wide, stood)
-    dressed = game.dressed(room.world, room.middle, room.half, 6000, 3000, without, room.land)
+    dressed = game.dressed(room.world, room.middle, wide.half, 6000, 3000, without, room.land)
     game.forget()
     sight = picture.PASSED if room.path or room.open else picture.IN_SIGHT
     drawn = picture.pictures(dressed, skins.Skins(game, room.world, room.middle), found, room.half, margin, sight, room.tone,
