@@ -76,8 +76,9 @@ does not have it hit by hit:
 - the factors are the study's (credit_table), one for all players, and Touch
   of Z'en is worth 4.5 points;
 - a player's own penetration and critical damage are the Pen and crit tab's
-  for the front bar with the default stars. What a reader picks in Settings
-  does not change the credit;
+  for the front bar, or under Oakensoul Ring the bar in use (issue #585),
+  with the default stars. What a reader picks in Settings does not change
+  the credit;
 - Crusher is the Infused one with Torug's Pact, 2,108, whatever the caster's
   weapon says.
 
@@ -659,9 +660,10 @@ def standing(tracker: EffectTracker, start_ms: int, end_ms: int, game_version: s
 
 def _attacker(own: dict, fight: dict, share: float) -> Attacker:
     """A player's own penetration and critical damage as their Pen and crit
-    tab has them with the default stars: the front bar's, and what Fated
-    Fortune gave on average, which only its Arcanist ever has. *own*: the
-    row's 'pen_crit', *fight*: the entry's."""
+    tab has them with the default stars: the front bar's (under Oakensoul
+    Ring the bar in use's, which pen_crit.player_rows puts in its place),
+    and what Fated Fortune gave on average, which only its Arcanist ever
+    has. *own*: the row's 'pen_crit', *fight*: the entry's."""
     pen = (own.get("static_pen") or [0])[pen_crit.FRONT]
     crit = pen_crit.CRIT_BASE + (own.get("static_crit") or [0])[pen_crit.FRONT]
     for star in pen_crit.assumed_rows(dict.fromkeys(STARS, True), bool(fight.get("instanced")), fight.get("group_size")):

@@ -838,9 +838,14 @@ class BannerBurst(QObject):
         return list(self._worker.notes) if self._worker is not None else []
 
     def start(self) -> None:
-        self._temp = Path(tempfile.mkdtemp(prefix="esolog-banner-"))
         self._acted = time.time()
         self._seconds = bc.burst_seconds(self.target.ended_epoch, self._acted)
+        try:
+            self._temp = Path(tempfile.mkdtemp(prefix="esolog-banner-"))
+        except OSError as exc:  # no temporary folder, or one that refuses
+            self._finish(None, f"Score banner: cannot make a temporary folder ({bc.reason(exc)})")
+            self.deleteLater()
+            return
         worker = _Worker(self.target, self._temp, self._seconds, self, offering=self._choices_root is not None)
         worker.verified.connect(self._on_verified)
         worker.rejected.connect(self._on_rejected)

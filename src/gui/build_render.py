@@ -130,11 +130,14 @@ PEN_CRIT_NOTE = ("After LunaCairu's PenCrit Calc sheet and the Hyperioxes calcul
                  "skinnycheeks.gg recommends; debuffs valued as Combat Metrics (Solinur) values them; "
                  "passive and set texts from UESP (CC-BY-SA). Assumed rows are Champion Point stars "
                  "the log cannot show, chosen in Settings. Effective figures weigh each second's "
-                 "buffs and debuffs by this player's damage that second, as Combat Metrics weighs each hit; a "
-                 "two-bar total reads front / back, and the effective figure uses the front bar. "
+                 "buffs and debuffs by this player's damage that second, as Combat Metrics weighs each hit; "
+                 "{bars}. "
                  "A buff's uptime is of the whole fight, a debuff's of the time the group was hitting "
                  "the boss (of the whole fight when there was none); the share of damage beside it is "
                  "how much of this player's damage landed while the effect was up.")
+# The note's {bars}: of most players, and of one Oakensoul Ring keeps on one (issue #585)
+TWO_BARS_NOTE = "a two-bar total reads front / back, and the effective figure uses the front bar"
+ONE_BAR_NOTE = "Oakensoul Ring allows no weapon swap, so this player's own figures are of the {bar} bar alone"
 # Type: an armor piece's weight, a weapon's or shield's kind
 COLUMNS = (("Slot", 9, "left"), ("Type", 12, "left"), ("Set", 23, "left"),
            ("Pcs", 5, "center"), ("Quality", 13, "left"), ("Trait", 11, "left"),
@@ -981,9 +984,11 @@ def _pen_crit_html(entry, p, dark: bool, theme, options, base_pt: float, e, name
     crit_cap_text = f"cap {_num(crit_cap, True)}" + (" with Above and Beyond" if crit_cap != CRIT_CAP else "")
     crit_table = table("crit", CRIT_TITLE, crit_cap_text, 3, crit_body, crit_totals, crit_effective)
 
+    bar = data.get("only_bar")
+    note = PEN_CRIT_NOTE.format(bars=ONE_BAR_NOTE.format(bar=bar) if bar else TWO_BARS_NOTE)
     # The named anchor lets a reader (the screenshot script) scroll to here
     return (f"<a name='{PEN_CRIT_ANCHOR}'></a>" + pen_table + crit_table
-            + f"<p style='margin:6px 0;color:{muted};{small}'>{PEN_CRIT_NOTE}</p>")
+            + f"<p style='margin:6px 0;color:{muted};{small}'>{note}</p>")
 
 
 def render_build_html(entry, unit_id, dark: bool = False, icons=None, links=None,
