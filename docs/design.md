@@ -4902,7 +4902,7 @@ it has to have been hit.
 
 ### AppConfig.reload
 
-*[src/app_config.py:175](../src/app_config.py#L175)*
+*[src/app_config.py:303](../src/app_config.py#L303)*
 
 Read the file over DEFAULTS. A rules text saved before the uptime
 line's group buffs and taunt became rules (tracking.version absent,
@@ -8085,7 +8085,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:2132](../src/gui/main_window.py#L2132)*
+*[src/gui/main_window.py:2154](../src/gui/main_window.py#L2154)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -9022,11 +9022,12 @@ reading tell the window (_failed), and an archive that raises is a failed
 archive like any other (LogArchiver.failed). What was seen to get there is a
 setting of the wrong kind in a config.json edited by hand (a word for the
 archive's size, a list for the rules; scripts/fault_table.py), never yet a
-fault that passes by itself.
+fault that passes by itself. Since issue #491 app_config leaves such a value
+out as it reads the file, so nothing is known to get there any more.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1713](../src/gui/main_window.py#L1713)*
+*[src/gui/main_window.py:1735](../src/gui/main_window.py#L1735)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -9085,13 +9086,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:4252](../src/gui/main_window.py#L4252)*
+*[src/gui/main_window.py:4277](../src/gui/main_window.py#L4277)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1498](../src/gui/main_window.py#L1498)*
+*[src/gui/main_window.py:1499](../src/gui/main_window.py#L1499)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -10335,11 +10336,16 @@ Taleria's Deluge (#605). Where a player exploded with it a circle lies on the
 ground for BLAST_MS, as wide as the explosion reached (deluge), with who it was
 and how many it hit and killed. The hits themselves are over in a millisecond,
 which a replay at speed never stops at. The circle is under all that moves, in a
-blue tint a little see-through, and goes out over its last BLAST_OUT_MS. None is
+blue tint a little see-through, and goes out over its last BLAST_OUT_MS. An
+addon's marker lies on the tint: under it a white one had about 3:1 left of
+9:1 and more. The rim lies over the marker. None is
 drawn when it is not certain who it was. Where circles lie on each other the
-ground is tinted once: twice, an add's red had 1.7:1 on it in the dark theme. On
-one tint the least contrast is 3.3:1 in the light theme and 3.1:1 in the dark,
-the health's in both, and the circle's rim is 5.7:1 and 6.2:1 on the surface.
+ground is tinted once. The tint is not the rim's blue: the floor of Taleria's
+room is a mid tone that marks have 3.6:1 on (positions_room), and that blue, at
+0.2 to 0.3, left the health's ring 2.5:1. Every mark has 3:1 on the tint's own
+blue, so it has that on any mix of it with a floor it has 3:1 on, and the tint
+can be twice as strong. The rim is 5.7:1 and 6.2:1 on the surface, and it and
+the words tell the circle from the water in that room, which is blue too.
 
 The colours. Ink and muted are the fight pane's (fight_render._theme);
 health, shield and damage the death recap's (death_render._THEMES), all
@@ -10600,18 +10606,29 @@ edge of the floor, the rocks and pillars on it, and the cliffs, walls and
 columns round it. scripts/extract_boss_rooms.py draws them once from above and
 once in the isometric view's tilt, and says how.
 
-The floor a group stands on keeps to the range of the grey map
-(positions_shade.ENDS), so marks, rings and muted words read on it as they do
-there. What stands or falls away round it has more light and shade (STONE),
-because hardly anyone stands there: on the lightest of it a name has 3.3:1 and
-a mark as little as 1.4:1. The floor is cool and the stone warm, a little,
-so the two part at a glance and not by lightness alone.
+The rooms have the game's textures. The first pictures had none, one grey for
+all. Of four levels tried in Sunspire's rooms, from the textures' grain alone
+to the game's own colours, Chris took the third (2026-12-30): most of the
+colours, on a floor kept dark or pale. The game's own floors go from Lokkestiiz'
+snow to the black stone of Lucent Citadel, and no mark could be read on all of
+them. So a picture says how bright each point is in medians of its own room's
+floor, or of the stone about it, and the median, the contrast and the ends are
+the theme's (TONES). In the approved pictures the lightest of the dark theme's
+floors went to 105: there an enemy's red had 2.2:1 on the snow. The ends are
+set where every mark still has 3:1 (73 dark, 198 light), and what is brighter
+bends towards them. Beside the approved pictures one sees it on the snow alone,
+which has less white in it. No word lies on the ground itself: names have a
+plate, and numbers their mark's body.
 
-A picture is three grey ones under each other, all of one size: how lit each
-point is, what it is (0 stone, half ground that is not the room's floor, full
-the floor) and how solid it is, 0 where there is nothing. The colours are put
-on here, once for a theme, with tables and Qt's own compositing: the app has no
-numpy. So one picture serves both themes and the palette's own surface.
+The stone round the floor has more light and shade, because hardly anyone
+stands there: on the lightest of it a mark has as little as 1.2:1.
+
+A picture is four parts under each other, all of one size: how bright each
+point is, its colour without the brightness, how much of it is toned as the
+floor, and how solid it is, 0 where there is nothing (picture.coded). The
+themes are put on here with tables and Qt's own compositing: the app has no
+numpy. So one file serves both. All 72 rooms are 1.3 times the size of the
+grey ones; baked for each theme they would be more than twice.
 
 A fight in several rooms at once has them all, each where it lies on the map,
 and nothing between them. A room of several floors on one map (map_rooms says
@@ -11359,7 +11376,7 @@ canvas follow the pointer at all.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:3234](../src/gui/main_window.py#L3234)*
+*[src/gui/main_window.py:3256](../src/gui/main_window.py#L3256)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -11666,7 +11683,7 @@ Design: pictures made here, not models in the app (issue #562). A room is one
 to four hundred thousand triangles, and reading them takes two libraries that
 come with UESP's extractor and are not ours to pass on. So the maintainer's
 machine draws each room once from above and once in the tilt of the isometric
-view, as flat pictures of 20 to 330 KB, and the app only lays them under the
+view, as flat pictures of 40 to 270 KB, and the app only lays them under the
 marks. Reading the player's own game files instead is a study of its own
 (#563).
 
@@ -11680,7 +11697,8 @@ reasons:
 - places.py reads where players stood in the boss fights of the logs, which
   is all that is known of what is floor. It keeps no name and no handle. The
   file it writes stays in build/.
-- client.py reads the surfaces about the room from the game's files.
+- client.py reads the surfaces about the room from the game's files, granny.py
+  the models among them, and skins.py what all of them look like.
 - ground.py finds the floor from those places, and leaves out the models that
   players walk through.
 - picture.py draws what is left, flattened to the plane of the marks and with
@@ -11694,10 +11712,10 @@ many of those in the square lie on the floor of the picture. Under 95%
 something is wrong: the height, or a second floor the group climbs to.
 
 Needs what extract_ability_icons.py needs, whose helpers this script uses, and
-numpy and OpenCV at the versions in requirements-maps.txt. Most rooms take one
-to four minutes and 2 to 5 GB of memory, the widest ten of each. With more at
-a time than the memory holds, all take many times as long. The game folder is
-only read.
+numpy, OpenCV and Pillow at the versions in requirements-maps.txt. Most rooms
+take one to four minutes and 3 to 5 GB of memory, the widest over ten minutes
+and 10 GB, nearly all of it to find the floor. With more at a time than the
+memory holds, all take many times as long. The game folder is only read.
 
 ### scripts/boss_rooms/rooms.py
 
@@ -11756,6 +11774,16 @@ platforms off that players go to in 9 of 20 pulls. North of the arena they
 jump from disc to disc to two platforms, all in the air, the lowest 23 m under
 the highest. A square has one height, so each of the 17 is given by hand too.
 
+Taleria's room is a ring of sand in the sea with a pool in its middle, and the
+client's surface of the water was not found (skins.py). Without it the picture
+was sand all over. How high the water stands is told from her Deluge, which
+does not explode on who swims: of the players it ended on more than 24 m from
+the middle, 55 of 65 surely exploded where the ground is no lower than 20 cm
+under the floor, 8 of 25 where it is 20 to 60 cm lower, and none of 12 below
+that (100 rounds). So it is drawn from 30 cm under the floor on. No place in
+the logs is in the pool, whose ground lies a metre under the floor; that there
+is one Chris knows from the game (2026-12-30).
+
 ### scripts/boss_rooms/client.py
 
 *[scripts/boss_rooms/client.py:1](../scripts/boss_rooms/client.py#L1)*
@@ -11770,11 +11798,89 @@ of the models that stand in it, 96 bytes each, and layer 1 its ground, a grid
 of 65 by 65 heights. A model's file has 0 for the first number and the model's
 own for the second.
 
-A model is a Granny file, and nearly every file is packed with Oodle. Both are
-read by the libraries that come with EsoExtractData, from its folder. They are
-not ours to pass on, so nothing of them is in this repository.
+A model is a Granny file (granny.py), and nearly every file is packed with
+Oodle. Both are read by the libraries that come with EsoExtractData, from its
+folder. They are not ours to pass on, so nothing of them is in this repository.
+A texture is a DDS file, listed as a model is. What the ground's textures are
+is in one of the client's tables of definitions, the 41st (skins.py).
 
 Everything here is in the game's own centimetres, x east, y up, z south.
+
+### scripts/boss_rooms/granny.py
+
+*[scripts/boss_rooms/granny.py:1](../scripts/boss_rooms/granny.py#L1)*
+
+What a model's file holds, read with the library that comes with
+EsoExtractData: its triangles, and what each of them looks like (#562).
+
+The library gives a model as granny_file_info, a tree of records in memory
+whose layout is that of the Granny version the client uses. Read at these
+places, found by looking at the files:
+
+- The info has its materials as a count at byte 36 and a list of addresses at
+  40, and its meshes the same way at 84 and 88.
+- A material has its name at 0 and its textures as a count at 8 and records of
+  16 bytes at 12: what the texture is for, and a material that holds it at 20.
+  The texture's own extra record, at 84, is the number of its file in the
+  client. The material's extra record, a list of names and kinds at 28 and
+  the values at 36, is ZeniMax's: `Diffuse` is the path the artists' picture
+  had, `alpha` how the surface is laid on, `materialType` 4 a second texture.
+- A mesh has its name at 0, its corners at 8, its groups of triangles at 28
+  and the materials these name at 36. The corners' own layout is a list like
+  that of the extra records. A place on a texture is two whole numbers of 16
+  bits, 1/1024 of the texture each, though the layout says it is Granny's
+  half-size real, and the library's own conversion makes nonsense of it. A
+  corner's colour is blue, green, red and alpha: read the other way round, the
+  lava was green, and red aloe blue.
+
+How a surface is laid on (`alpha`): 1 whole; 3 with holes where the texture's
+own alpha has them, leaves and railings; 2, 4 and 5 laid over what is behind
+as far as the alpha says, dirt on a floor, webs and glass.
+
+What the game never shows is told by its texture or its name (UNSEEN,
+_kind). The rooms are full of it: the walls that stop the camera and the
+players, 4,300 of them in 71 of the 72 rooms, all with one grey grid for a
+texture and named CLN_INV_; yellow boxes that mark a spot; the boxes that
+effects hang on. The grey pictures the app had before had them all, as walls
+and pillars round Lokkestiiz that no player has seen. They stay in what
+ground.py looks for the floor in: players do stand on some.
+
+The dark behind a doorway is a black sheet or box: some are of one texture that
+is all black, others have black for their corners' own colour (_BLACK). Nobody
+sees such a box from behind in the game, but a room drawn from above and
+without its near walls had black slabs along its front. They are left out.
+
+What is only mist or light is left out too (_EFFECTS): it moves in the game,
+and still it would be a grey sheet over the floor.
+
+### scripts/boss_rooms/skins.py
+
+*[scripts/boss_rooms/skins.py:1](../scripts/boss_rooms/skins.py#L1)*
+
+What the surfaces of a room look like: the textures of its models, and the
+ground of its cells (#562).
+
+A texture is read at the size it is drawn at, from a copy halved as often as a
+pixel of the picture covers more than one of its own. Without that a wall of
+bricks 60 m off is noise.
+
+Many rocks have a second texture (granny.py), a finer grain over the first,
+which the first is multiplied by. Its brightness is not known to be a share of
+anything: some are light brown all over, and with 255 as "no change" the rocks
+of Sunspire came out bright orange. So it is divided by its own mean colour
+and gives its grain only. One that is black all over keeps something else in
+its alpha and is left out: multiplied by it, the ice in Yaseyla's room was
+black.
+
+The ground of a cell has up to sixteen textures, laid over each other. The
+cell's file lists what each one's number is, and four grids of 128 by 128
+points say how much of each there is; a fifth tints the whole. The numbers are
+those of the client's 41st table of definitions: byte 25 has how many metres
+the texture spans, bytes 33 and 37 the files of its colours and its bumps.
+
+What is missing: the client has a surface for water and lava somewhere, and it
+was not found. Round Yolnahkriin's terrace the ground under the lava is drawn,
+grey rock. Taleria's room is given its water by hand (rooms.py).
 
 ### scripts/boss_rooms/places.py
 
@@ -11813,6 +11919,11 @@ are no more on the floor without it, or when more than 50 square metres of
 floor go with it (MOST_GROUND). Players walk through a part of one model on
 Kazpian's southern island, and the rest of it is 232 square metres of the
 island. In the other rooms no model that is left out takes more than 27.
+
+What the game never shows is in the search too: players do stand on unseen
+floors. Round Varlariel it is sheets of mist instead, in layers up to 2.3 m over
+the ground, and the floor came out on those. There it is looked for only in what
+is seen (Room.seen).
 
 ### scripts/boss_rooms/picture.py
 
@@ -11856,8 +11967,41 @@ was not near the rest of it, which left half the hall under its vault, and the
 trees before Varlariel hid a terrace. So on a path, and in the rooms rooms.py
 calls *open*, the floor is kept in sight within PASSED of the places.
 
-A picture is three greys, one under the other (gui/positions_room.py colours
-them): how lit, what it is (0 stone, half ground, full floor) and how solid.
+The surfaces have the game's textures and the bumps of them, and what the
+game never shows is not there (granny.py, skins.py). The pictures before these
+were one grey for all, and had the walls that only stop the camera. Chris saw
+four levels of texture in Sunspire's rooms and took the third, "Rich"
+(2026-12-30): most of the game's colours, on a floor kept dark or pale enough
+for the marks. How dark and how pale is the app's to say (gui/positions_room.py),
+for each theme, so a picture says how bright each point is among the others of
+its room and not how bright it is.
+
+Of a picture there are four parts, one under the other: how bright, from the
+median of the room's floor or of all else (*coded*); the colour without its
+brightness; where it is toned as the floor; and how solid it is. The parts of
+one file cost 1.3 times what the three greys did. The second has one
+brightness all over, which WebP keeps apart from the colours and packs to next
+to nothing.
+
+What is toned as the floor is more than the floor. A pillar's foot or a rock on
+the floor, toned as the stone beyond, lay in a pale oval of its own: the ground
+round it is not the floor by a few centimetres. So the gaps in the floor up to
+a twentieth of the picture's width are toned as the floor, whatever is there.
+Of a gap a little larger a round spot is left, bright on a fallen block in
+the Foundation Stone Atronach's room: that is toned as the floor too.
+
+What is laid over other surfaces with an alpha of its own, as dirt, moss and
+webs are, is drawn over what is behind it. Only the nearest such surface of
+each pixel counts. With nothing behind it is a surface of its own, from the
+alpha SOLID on: the floor of the grate at Orphic's.
+
+Water is no surface of its own here, because the client's was not found. What
+lies under the height rooms.py gives for it takes a blue, more of it down to
+DEEP and no more from there on, and keeps its brightness: the marks are read
+on it as on the floor. The blue is one for both themes: a stronger one was
+right in the dark theme and glaring in the light one. The ground's triangles
+are a metre wide, and the shore had teeth of that size, so it follows a
+smoother ground.
 
 ## Markers that addons place in the world: what Elms Markers, M0R Markers and Breadcrumbs save
 
@@ -13383,9 +13527,9 @@ shapes of its own textures stand in them as the app's outlines do, so 0 is the
 same way up in both (compared 2026-12-29). A turned circle is the same circle,
 and one look of it is kept (_spot).
 
-Under everything that moves. The canvas paints the ground, the walls, then
-the markers, then the players' icons and the trails (tilted, the trails and
-then the icons), the notes and the units. A marker is a part of the room: it
+Under everything that moves. The canvas paints the ground, the walls, the blue
+of a Deluge, then the markers, the rim of that Deluge, then the players' icons
+and the trails (tilted, the trails and then the icons), the notes and the units. A marker is a part of the room: it
 is never over a unit, a badge or a name, and it takes no part in the fit, the
 click, the piles, the trails or the small map. Among themselves: the shapes
 that lie and are wider than SPRITE_MOST of the screen's pixels, the lines, the
@@ -13394,21 +13538,32 @@ other icons that lie, those that stand.
 The look. Each shape (addon_markers.SHAPES) in the marker's colour with its
 own see-through, the text on it; for NONE the text alone, which is what Elms
 Markers' digits are. A text on a shape is not see-through with it: a faint
-shape's label is still read. A marker must be read on the grey map and on the
-paper of both themes, whatever its colour, and white digits are the commonest
-of them, so each has an edge outside its shape, 1 px wide, and 0.8 to 1.25 px
-round a letter by its size: DARK round a colour whose luminance is EDGE_AT or
-more, LIGHT round a darker one. At that line a colour reads 3:1 or better by
-itself on one theme's ground and by its edge on the other's (the light map's
-tones are 0.745 and more, the dark map's 0.037 and less). A see-through
+shape's label is still read. A marker must be read on the paper, the grey map
+and the floors of the bosses' rooms of both themes, whatever its colour, and
+white digits are the commonest of them, so each has an edge outside its shape,
+1 px wide, and 0.8 to 1.25 px round a letter by its size: DARK round a colour
+whose luminance is the theme's EDGE_AT or more, LIGHT round a darker one. So
+each colour reads 3:1 or better by itself or by its edge (the light grounds
+are 0.564 and more, the dark ones 0.067 and less: positions_room.TONES' floors
+are the nearest to the middle, with a Deluge's blue on them). The game's own
+colours move points of a floor past that, so a colour close to a line has less
+than 2.85:1 on under 1% of all the floors, and on a seventh of the worst,
+Bahsei's; pure red, mid blue and white have it on stray points alone. The
+stone round a floor has no such bounds, for a marker as for a player's mark
+(positions_room). A see-through
 marker's edge is as see-through as it is, and none of it lies under the fill,
 where it would show (_made, _rim, _round). Measured on what is painted, a
 digit of the least size: a
 white one on the light map's lightest tone, which is the paper, #ffffff, has
 its edge at 17.4:1 to the ground and 17.1:1 to its own ink; on the dark map's
-lightest tone, #363636, its ink is 12.1:1 to the ground. The worst colour is
-a mid grey, 128: 3.1:1 on #363636 and 13.2:1 by its edge on #e0e0e0. The edge
-is chosen by the marker alone, so a marker looks the same in both themes.
+lightest tone, #363636, its ink is 12.1:1 to the ground. The worst colour on
+the bounds is a mid grey, 149, in the dark theme: 3.0:1 on the lightest floor, #494949.
+The edge was chosen by the marker alone at first, at a luminance of 0.213, so
+that a marker looked the same in both themes. That did for the grey maps. On
+the rooms' textured floors, which come nearer the middle, a pure red had 2.3:1
+in the light theme and a mid blue 2.4:1 in the dark one, and no one line does
+for both. So the colours between the two lines, 0.15 to 0.3, pure red among
+them, have the dark edge in the light theme and the light one in the dark.
 Those are the app's own letters; an addon's picture has its edge by the
 colour it is read by, which for a plain one is its ink (_stamp, with what
 Elms Markers' own digits measure).
@@ -13538,7 +13693,7 @@ outlived its repaint and the tests' run ended at the next collection.
 
 ### names_a_player
 
-*[src/gui/positions_markers.py:452](../src/gui/positions_markers.py#L452)*
+*[src/gui/positions_markers.py:464](../src/gui/positions_markers.py#L464)*
 
 Whether a marker's text, *label* (one_line), holds a name that the Hide
 names mask *names* hides: a handle, or the character's name of a player
@@ -13586,7 +13741,7 @@ text_in alone.
 
 ### signed
 
-*[src/gui/positions_markers.py:1140](../src/gui/positions_markers.py#L1140)*
+*[src/gui/positions_markers.py:1155](../src/gui/positions_markers.py#L1155)*
 
 Whether a marker's picture has the marker's sign as a part of it: a
 coloured picture of a marker that has a text, as a blue diamond with a
@@ -13599,7 +13754,7 @@ digit 5.5 to 6.8 px high; at 20 it is 6.9 to 8.4 px.
 
 ### _stamp
 
-*[src/gui/positions_markers.py:910](../src/gui/positions_markers.py#L910)*
+*[src/gui/positions_markers.py:922](../src/gui/positions_markers.py#L922)*
 
 The picture as large as fits *wide* by *high* of the screen's pixels,
 tinted if it is plain, with an edge of *edge* pixels round what it
@@ -13610,7 +13765,7 @@ coloured picture's mean, and a plain one's ink in its tint (Art.ink).
 By its mean a plain picture was a coin's toss: Elms Markers' white
 digits have a dark line of their own round them, the mean of all a digit
 shows had a luminance of 0.203 to 0.275 across 1 to 12 and i, on both
-sides of EDGE_AT, and so 2, 3, 7 and i had the light edge and their
+sides of the one line there was then, 0.213, and so 2, 3, 7 and i had the light edge and their
 neighbours the dark one. A white digit with a white edge is not read on
 the light map, and on the dark map it had a white line round its own
 dark one. By their ink, 0.55 to 0.97, all 39 plain signs have the dark
@@ -13627,7 +13782,7 @@ white line and have 22 to 45, as the others have (22 to 70).
 
 ### _trim
 
-*[src/gui/positions_markers.py:1098](../src/gui/positions_markers.py#L1098)*
+*[src/gui/positions_markers.py:1113](../src/gui/positions_markers.py#L1113)*
 
 The kept pictures brought back under SPRITES_BYTES, the longest
 unused first, and never one of *shown*, the keys of those a view shows.
@@ -13655,7 +13810,7 @@ against 5.5 to 5.7 in the isometric view).
 
 ### _flat
 
-*[src/gui/positions_markers.py:1356](../src/gui/positions_markers.py#L1356)*
+*[src/gui/positions_markers.py:1371](../src/gui/positions_markers.py#L1371)*
 
 *items* with their paths, which come first, as pictures of what
 they cover of a canvas *width* by *height*; as they are when the
@@ -13782,7 +13937,7 @@ when the answer comes, a few milliseconds later.
 
 ### fetch
 
-*[src/gui/positions_markers.py:838](../src/gui/positions_markers.py#L838)*
+*[src/gui/positions_markers.py:850](../src/gui/positions_markers.py#L850)*
 
 The pictures that the paths *paths* name in the AddOns folder and
 that are not kept yet, read from the disk: {the file: (its time and
@@ -13827,7 +13982,7 @@ its shape until a later reading has it (positions_markers.picture).
 
 ### MainWindow._build_marker_reads
 
-*[src/gui/main_window.py:1131](../src/gui/main_window.py#L1131)*
+*[src/gui/main_window.py:1132](../src/gui/main_window.py#L1132)*
 
 The runner and the bridge the raid addons' markers are read by.
 
@@ -15108,7 +15263,7 @@ of sight. So the text says where the focus is within it.
 
 ### MainWindow._close_fight_popups
 
-*[src/gui/main_window.py:2467](../src/gui/main_window.py#L2467)*
+*[src/gui/main_window.py:2489](../src/gui/main_window.py#L2489)*
 
 Close the pop-up of a timeline row or of build issues that was
 opened on the fight before, now that *entry* is on the page, or none
