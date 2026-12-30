@@ -304,7 +304,7 @@ def zipped_log_size(zip_path: Path) -> int | None:
     None for a zip that does not open, whatever is wrong with it.
 
     The splitter asks this of every zip in the folder as it starts. Up to
-    0.83.0 a zip version there is none of (NotImplementedError) or a name that
+    0.84.0 a zip version there is none of (NotImplementedError) or a name that
     is not the UTF-8 it says (UnicodeDecodeError) came out of here and ended
     that start, and the reading of the log with it: no fight was listed for as
     long as the zip was in the folder (issue #608)."""

@@ -7195,7 +7195,7 @@ class LogFileMonitor:
         """The splitter; None when it cannot start, and the window then says
         why for as long as this monitor reads (_report_split_status).
 
-        It costs the split logs, never the fights. Up to 0.83.0 what the
+        It costs the split logs, never the fights. Up to 0.84.0 what the
         splitter's start raised ended the monitor's: a split folder that
         could not be made, on a drive that is not plugged in or a share that
         is not there (issue #488), or one damaged zip in it (issue #608).
