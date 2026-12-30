@@ -786,14 +786,15 @@ def pen_crit_tooltips(entry, options=None) -> dict:
 
 
 def issues_html(p, dark: bool = False, set_links=None, links=None,
-                base_pt: float = 9.0, picture: bool = False) -> str:
+                base_pt: float | None = None, picture: bool = False) -> str:
     """A player's possible build issues as HTML: the heading, then each
     finding's title in bold over the rule behind it, with an ESO-Hub link
     for the set or skill it names when the maps know the page, and for a
     Champion Point star the page the finding carries ('star_url'). '' for a
     player without findings. Shown in the (i) popup and the build window,
-    and in a *picture* of its page (gui.page_picture) without that link too:
-    nobody can follow one there."""
+    which gives the size of its text, *base_pt* (_finding_row), and in a
+    *picture* of its page (gui.page_picture) without that link too: nobody
+    can follow one there."""
     findings = (p or {}).get("build_issues") or []
     if not findings:
         return ""
@@ -819,21 +820,34 @@ def issues_html(p, dark: bool = False, set_links=None, links=None,
             f"<table cellpadding='2' cellspacing='0'>{''.join(rows)}</table>")
 
 
-def _finding_row(finding: dict, theme: dict, extras: list, base_pt: float,
+def _finding_row(finding: dict, theme: dict, extras: list, base_pt: float | None = None,
                  who: str = "", star_link: bool = True) -> str:
     """One finding of a player's or the group's as a table row: the (i),
     the title in bold over the rule behind it, then *who* (HTML: the
     players it names) and the links in *extras*, with *star_link* the
-    Champion Point star's ESO-Hub page the finding carries ('star_url')."""
+    Champion Point star's ESO-Hub page the finding carries ('star_url').
+
+    Those last two are small print: 0.85 of *base_pt* on a page, which is
+    drawn anew at each text size. A pop-up is not, and has no size to give.
+    Its small print had 0.85 of 9 points at every text size, 10 px under a
+    rule of 24 at 200% (issue #581). So there it is <small>, which Qt draws
+    at 0.8 of the pop-up's own font. With a system font of 9 points at 96
+    dpi that is 10 px at 100% as before, and 8, 14 and 19 at 80, 150 and
+    200%. With another it differs at 100% too, since it had 7.65 points
+    whatever that font was: at 10 points it is 11 px where it was 10, at 11
+    it is 12. Nor could the size be written into the words of a pop-up: they
+    would change with it, and one whose words have changed is closed
+    (MainWindow._close_fight_popups)."""
     e = html.escape
     extras = list(extras)
     star, star_url = str(finding.get("star") or ""), str(finding.get("star_url") or "")
     if star_link and star and star_url:
         extras.append(f'<a href="{e(star_url, quote=True)}" style="color:{theme["link"]}">'
                       f'{e(star)} on ESO-Hub</a>')
-    small = f"font-size:{base_pt * 0.85:.2f}pt"
-    who_html = f"<br><span style='{small}'>{who}</span>" if who else ""
-    extra = f"<br><span style='{small}'>{' · '.join(extras)}</span>" if extras else ""
+    small, end = (("<small>", "</small>") if base_pt is None
+                  else (f"<span style='font-size:{base_pt * 0.85:.2f}pt'>", "</span>"))
+    who_html = f"<br>{small}{who}{end}" if who else ""
+    extra = f"<br>{small}{' · '.join(extras)}{end}" if extras else ""
     return (f"<tr><td valign='top' style='color:{theme['link']}'>{ISSUES_CUE}</td>"
             f"<td style='padding-bottom:6px'><b>{e(str(finding.get('title', '')))}</b><br>"
             f"<span style='color:{theme['detail']}'>{e(str(finding.get('detail', '')))}</span>"
@@ -859,7 +873,7 @@ def group_who_text(entry, finding: dict, names=None) -> str:
     return f"{label} {', '.join(parts)}" if label else ", ".join(parts)
 
 
-def group_issues_html(entry, dark: bool = False, names=None, base_pt: float = 9.0) -> str:
+def group_issues_html(entry, dark: bool = False, names=None) -> str:
     """The fight's possible group issues as HTML (group_issues): the
     heading, then each finding's title in bold over the rule behind it and
     the players it names (group_who_text). '' for a fight without any.
@@ -868,8 +882,7 @@ def group_issues_html(entry, dark: bool = False, names=None, base_pt: float = 9.
     if not findings:
         return ""
     theme = _theme(dark)
-    rows = [_finding_row(finding, theme, [], base_pt,
-                         html.escape(group_who_text(entry, finding, names)))
+    rows = [_finding_row(finding, theme, [], who=html.escape(group_who_text(entry, finding, names)))
             for finding in findings]
     return (f"<p style='margin:6px 0 2px 0'><b>{GROUP_ISSUES_TITLE}</b></p>"
             f"<table cellpadding='2' cellspacing='0'>{''.join(rows)}</table>")
