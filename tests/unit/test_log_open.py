@@ -11,6 +11,7 @@ from log_open import (
     is_zip,
     log_members,
     log_size,
+    open_log_bytes,
     open_log_text,
 )
 
@@ -75,19 +76,28 @@ def _overwritten(path: Path, at: int, data: bytes) -> Path:
 
 
 @pytest.mark.parametrize(("at", "data", "why"), [
-    (0, b"XXXX", "Bad magic number"),       # zipfile.BadZipFile
-    (6, b"\xcb", "version 20.3"),           # NotImplementedError
-    (46, b"\xff\xff", "can't decode"),      # UnicodeDecodeError, the name being marked as UTF-8
+    # zipfile.BadZipFile; Python 3.14 no longer knows it as a zip
+    (0, b"XXXX", "damaged (.Bad magic number|or not complete)"),
+    (6, b"\xcb", "damaged .*version 20.3"),       # NotImplementedError
+    (46, b"\xff\xff", "damaged .*can't decode"),  # UnicodeDecodeError, the name being marked as UTF-8
 ])
 def test_a_damaged_list_of_files_is_one_error(tmp_path, at, data, why):
     """zipfile has three for it, and only the last was caught where a log is
     opened for review (issue #578)."""
     path = _overwritten(_zip(tmp_path / "Türe.log.zip", {"Türe.log": "a\n"}), at, data)
-    assert is_zip(path)
     for read in (log_members, log_size):
-        with pytest.raises(DamagedZip, match=f"the zip is damaged .*{why}") as caught:
+        with pytest.raises(DamagedZip, match=f"the zip is {why}") as caught:
             read(path)
         assert isinstance(caught.value, ValueError) and isinstance(caught.value, zipfile.BadZipFile)
+
+
+@pytest.mark.parametrize("read", [open_log_text, open_log_bytes])
+def test_a_damaged_list_is_the_same_error_to_a_reader(tmp_path, read):
+    """fight_reread goes on to the next place that holds the fight on a
+    BadZipFile. It ended at the NotImplementedError."""
+    path = _overwritten(_zip(tmp_path / "Encounter.log.zip", {"Encounter.log": "a\n"}), 6, b"\xcb")
+    with pytest.raises(DamagedZip), read(path):
+        pass
 
 
 def test_a_zip_cut_short_is_no_plain_log(tmp_path):
@@ -98,7 +108,7 @@ def test_a_zip_cut_short_is_no_plain_log(tmp_path):
     for left in (len(raw) - 10, len(raw) // 2, 4):
         path.write_bytes(raw[:left])
         assert not is_zip(path)
-        with pytest.raises(DamagedZip, match="its end is missing"):
+        with pytest.raises(DamagedZip, match="the list of its files was not found"):
             log_size(path)
 
 

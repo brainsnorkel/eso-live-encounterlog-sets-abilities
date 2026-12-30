@@ -11,12 +11,14 @@ about a sixteenth of it. A zip is recognised by its content, not its name.
 A zip that cannot be read says so with one error, DamagedZip (issue #578).
 The list of its files is at its end. Damaged there, it made zipfile raise one
 of three errors: BadZipFile, NotImplementedError (a zip version there is none
-of) or UnicodeDecodeError (a file's name). Over 70,000 small zips damaged at
-random gave no fourth. The first two are no ValueError, so they passed the
-window's box "Could not read ...", and opening the log did nothing. Cut
-short, by a download or a copy that stopped, a zip has no list, and zipfile
-does not know it as a zip. It was then read as a plain log, and the box said
-that no fight was found and that lines of the log could not be read.
+of) or UnicodeDecodeError (a file's name). Over 100,000 small zips damaged at
+random, read on Python 3.14, gave no fourth. The first two are no ValueError,
+so they passed the window's box "Could not read ...", and opening the log did
+nothing. Cut short, by a download or a copy that stopped, a zip has no list,
+and zipfile does not know it as a zip. It was then read as a plain log, and
+the box said that no fight was found and that lines of the log could not be
+read. Python 3.14, which the released app runs on, says "no zip" of more of
+them than 3.13 does: of one whose list starts with other bytes, too.
 """
 
 import io
@@ -57,8 +59,8 @@ def _open_zip(path: Path) -> zipfile.ZipFile:
         raise DamagedZip(f"the zip is damaged ({exc})") from exc
 
 
-def _is_cut_short(path: Path) -> bool:
-    """Whether a file that is no zip (is_zip) starts as one."""
+def _was_a_zip(path: Path) -> bool:
+    """Whether a file that is_zip does not know as a zip starts as one."""
     try:
         with open(path, "rb") as f:
             return f.read(len(ZIP_START)) == ZIP_START
@@ -76,13 +78,13 @@ def log_members(path: Path) -> list[str]:
 def log_size(path: Path, member: str | None = None) -> int:
     """The log's own size in bytes: the file's, or in a zip its member's
     (its only log when *member* is None; NoLogInZip when that is unclear).
-    DamagedZip for a zip cut short as well: a review asks for the size
-    before it reads."""
+    DamagedZip also for a zip that is_zip does not know, one cut short: a
+    review asks for the size before it reads."""
     path = Path(path)
     if not is_zip(path):
         size = path.stat().st_size
-        if _is_cut_short(path):
-            raise DamagedZip("the zip is damaged or not complete: its end is missing")
+        if _was_a_zip(path):
+            raise DamagedZip("the zip is damaged or not complete: the list of its files was not found")
         return size
     with _open_zip(path) as zf:
         if member is None:
