@@ -2,7 +2,16 @@
 """Capture the screenshots the user guide and README show, from the real app
 drawn offscreen over a log file.
 
-    python scripts/capture_screenshots.py --log path/to/split.log --hide-names
+    python scripts/capture_screenshots.py --log path/to/split.log --hide-names --out some/folder
+
+Look at every picture before copying it into docs/screencaps/, which the
+repository publishes: --hide-names covers every player but the one who wrote
+the log. Without it the script writes into no checkout of this repository,
+its own or another, unless the log is the fixture, which names the maintainer
+and made-up players (issue #637). The pictures of Settings and of a review show
+made-up folders, since a real one can name the machine's user; the Instance
+tab's shows the real --split-dir, so with one the fixture needs --hide-names
+too, which leaves the file's name alone.
 
 The log is read, never written: the run uses a scratch config of its own
 (split files and archiving off, no update check), so the user's settings are
@@ -46,7 +55,15 @@ time, so the pictures stay in step with the app:
     examples-dialog.png             the example tracking rules picker
     review-mode.png                 a log opened for review
 
-The fight list's own pictures need no log and are drawn apart, on Windows:
+The README's first picture is drawn apart, from a boss's kill, always with
+Hide names on, which leaves the handle of the player who wrote the log:
+
+    python scripts/capture_screenshots.py --replay --log path/to/split.log --boss Nahviintaas --dark
+
+    replay-isometric.png            the positions window in the isometric view, a fifth of the way
+                                    into the fight, its picture two thirds of the window wide
+
+The fight list's own pictures need no log and are drawn apart too, on Windows:
 
     python scripts/capture_screenshots.py --fight-list
 
@@ -74,7 +91,16 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+FIXTURE = ROOT / "tests" / "fixtures" / "golden_fight.log"
+PICTURES = ROOT / "docs" / "screencaps"
 SIZE = (1400, 880)
+
+# What the pictures show for folders of the machine they are taken on, whose
+# real paths can hold its user's name (issue #637)
+SHOWN_LOG = r"C:\Users\You\Documents\Elder Scrolls Online\live\Logs\Encounter.log"
+SHOWN_SPLITS = r"D:\esologs\splits"
+SHOWN_ADDON = ("Found LibCustomIcons, with icons for 1,000 players, in\n"
+               r"C:\Users\You\Documents\Elder Scrolls Online\live\AddOns\LibCustomIcons")
 
 # The fights of the fight list's own pictures, made up, block by block: boss
 # or mob, how it ended (KILL, the health a wipe left the boss at, or TRASH),
@@ -173,11 +199,70 @@ def fight_list_pictures(out):
     picture("fight-list-dark.png", 480, 5)
 
 
+def names_in_repository(log, out, hidden, split_dir=""):
+    """Why these pictures may not be written, '' when they may: a real
+    log's players would stand by name in a folder of the repository, or the
+    folder of the split logs, which can name the machine's user.
+
+    A checkout is told by this script in it: the work is done in worktrees
+    beside each other, so ROOT alone is not enough, and a .git is no mark,
+    since a user's whole home folder can be a repository of its own."""
+    out = out.resolve()
+    if hidden or not any((folder / "scripts" / Path(__file__).name).exists()
+                         for folder in (out, *out.parents)):
+        return ""
+    if log.resolve() != FIXTURE:
+        shown = "the players of that log by name"
+    elif split_dir:
+        shown = "the whole path of --split-dir"
+    else:
+        return ""
+    return (f"the pictures would show {shown}, in a folder of the repository: "
+            "add --hide-names, or --out with a folder outside it")
+
+
+def replay_picture(win, fight, pump, save):
+    """replay-isometric.png: the positions window in the isometric view, for
+    the README. A fifth of the way in, the group stands at the boss and the
+    trails have their length. The tanks and the bosses are ticked, as in
+    positions-window.png, and the tank with the most health is selected: the
+    boss hits that one, so the lower table has rows. The picture gets two
+    thirds of the width: the boss's room is what this one shows."""
+    from gui.positions_canvas import MARK_BOSS, MARK_PLAYER
+    from gui.positions_window import DEFAULT_SIZE
+
+    locator = getattr(fight, "locator", None)
+    if locator is None:
+        sys.exit("that fight has no place in the log to read again: no picture")
+    tanks = [p for p in fight.players if p.get("role") == "T"]
+    tank = max(tanks, key=lambda p: p.get("h") or 0, default=None)
+    win.show_moment(fight, locator.start_ms + int(fight.duration_s * 200),
+                    str(tank["unit_id"]) if tank is not None else None)
+    window = win._positions_window
+    if window is None:
+        sys.exit("no session start in this log: no picture")
+    t0 = time.time()
+    while time.time() - t0 < 60 and not window.has_states_for(locator):
+        pump(0.2)
+    if not window.has_states_for(locator):
+        sys.exit("the fight's lines were not read in time: no picture")
+    window.resize(*DEFAULT_SIZE)
+    window.set_isometric(True)
+    pump(0.5)
+    window.splitter.setSizes([2 * DEFAULT_SIZE[0] // 3, DEFAULT_SIZE[0] // 3])
+    for unit in window.model.units():
+        if unit.mark == MARK_BOSS or (unit.mark == MARK_PLAYER and unit.role == "T"):
+            window.set_ticked(unit.key, True)
+    pump(1)
+    print(f"showing {fight.boss_name} ({fight.duration_s:.0f}s)")
+    save(window, "replay-isometric.png")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--log", default=str(ROOT / "tests" / "fixtures" / "golden_fight.log"),
+    parser.add_argument("--log", default=str(FIXTURE),
                         help="encounter log or split file to show (read only)")
-    parser.add_argument("--out", default=str(ROOT / "docs" / "screencaps"),
+    parser.add_argument("--out", default=str(PICTURES),
                         help="folder for the PNG files")
     parser.add_argument("--boss", default="",
                         help="select the first fight whose boss name contains this (default: the longest fight)")
@@ -197,8 +282,17 @@ def main():
     parser.add_argument("--fight-list", action="store_true",
                         help="only the fight list's own pictures, in both themes and the installed "
                              "app's look, over made-up fights (Windows; no log is read)")
+    parser.add_argument("--replay", action="store_true",
+                        help="only the README's picture of a fight's replay in the isometric view: "
+                             "the longest kill of the log's last session, of --boss when given, "
+                             "with every name hidden but the log's writer's")
     args = parser.parse_args()
     out = Path(args.out)
+    # The fight list's fights are made up, and --replay hides the names itself
+    refused = names_in_repository(Path(args.log), out,
+                                  args.hide_names or args.fight_list or args.replay, args.split_dir)
+    if refused:
+        sys.exit(refused)
     out.mkdir(parents=True, exist_ok=True)
     if args.fight_list:
         fight_list_pictures(out)
@@ -275,8 +369,17 @@ def main():
     win.resize(*SIZE)
     win.show()
     pump(600, until_started=True)
+
+    def close():
+        """Before every way out from here: with the window and the engine's
+        thread still there the process dies as it ends (0xC0000409)."""
+        win.close()
+        pump(1)
+        scratch.cleanup()
+
     fights = win._current_fights()
     if not fights:
+        close()
         sys.exit("no fights in that log")
 
     def pick(fights):
@@ -286,6 +389,18 @@ def main():
                     return i
         return max(range(len(fights)), key=lambda i: fights[i].duration_s)
 
+    if args.replay:
+        try:
+            # A kill, and none of another boss's in its place: the caption names it
+            kills = [f for f in fights if (f.pull or {}).get("outcome") == "kill"
+                     and args.boss.lower() in (f.boss_name or "").lower()]
+            if not kills:
+                sys.exit(f"no kill of {args.boss or 'a boss'} in that log's last session: no picture")
+            win.hide_names_action.setChecked(True)
+            replay_picture(win, max(kills, key=lambda f: f.duration_s), pump, save)
+        finally:
+            close()
+        return
     row = pick(fights)
     fight = fights[row]
     if args.hide_names:
@@ -533,8 +648,18 @@ def main():
     dialog.threshold.setValue(1024)
     # And as a user has it, on
     dialog.player_icons.setChecked(True)
+    # The boxes only, once more: the folders of this machine, in the fields
+    # and in what the app says it found (SHOWN_LOG)
+    dialog.log_row.edit.setText(SHOWN_LOG)
+    dialog.log_row.edit.setCursorPosition(0)  # from its start, where it is cut
+    if args.split_dir:
+        dialog.split_dir.edit.setText(SHOWN_SPLITS)
     dialog.show()
     pump(1)
+    # The page looks for the addon again after a change of the log's place; a
+    # late look would write the real folder over the made-up one
+    dialog._look_again.stop()
+    dialog.addons_status.setText(SHOWN_ADDON)
     # One picture per page, the dialog at its natural size (its tallest
     # page's, 579 px at 100%, under the 800 px virtual screen's cap)
     from gui.settings_dialog import PAGES
@@ -554,17 +679,17 @@ def main():
     dialog.deleteLater()
     pump(0.5)
 
-    # Review mode: the same fights as a reviewed file
-    win._on_review_loaded(str(log), list(fights))
+    # Review mode: the same fights as a reviewed file. With names hidden the
+    # app shows the file's name alone, which it finds in a Windows path on
+    # Windows only
+    win._on_review_loaded(log.name if args.hide_names else SHOWN_SPLITS + "\\" + log.name,
+                          list(fights))
     win.history_list.select_fight(row)
     pump(1)
     save(win, "review-mode.png")
     win._exit_review()
     pump(1)
-
-    win.close()
-    pump(1)
-    scratch.cleanup()
+    close()
 
 
 if __name__ == "__main__":
