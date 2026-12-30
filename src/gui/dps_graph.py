@@ -759,7 +759,16 @@ class _Column(QWidget):
 
 class _RowsMenu(QMenu):
     """The rows to tick, which stays open at a tick: there can be 19, and
-    a menu that closes at each has to be opened as often."""
+    a menu that closes at each has to be opened as often.
+
+    A release ticks a row only when its press was in the menu too. The
+    button opens the menu at the press, and a menu with room neither under
+    the button nor over it is put over the button itself, so the release of
+    that click lands on a row (the review of PR #607)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._pressed = False
 
     def _tick(self, action) -> bool:
         if action is None or not action.isEnabled() or not action.isCheckable():
@@ -767,8 +776,13 @@ class _RowsMenu(QMenu):
         action.trigger()
         return True
 
+    def mousePressEvent(self, event):
+        self._pressed = self.rect().contains(event.position().toPoint())
+        super().mousePressEvent(event)
+
     def mouseReleaseEvent(self, event):
-        if not self._tick(self.actionAt(event.position().toPoint())):
+        pressed, self._pressed = self._pressed, False
+        if not (pressed and self._tick(self.actionAt(event.position().toPoint()))):
             super().mouseReleaseEvent(event)
 
     def keyPressEvent(self, event):
@@ -918,12 +932,22 @@ class DpsGraphPanel(QWidget):
         large as its largest page, hidden ones too, and the graph's floor
         held the window at 556 px on every tab, against 286 before the tab
         (the fresh review of PR #207; Chris chose this): showing the graph
-        in a narrower window widens it to fit."""
+        in a narrower window widens it to fit.
+
+        The height is that at the tab's present width. The heading and the
+        controls take more lines in a narrow tab, which a layout's least
+        size leaves out: the window could be 36 px too low for the tab, and
+        the chart lost its times (the review of PR #607)."""
         hint = super().minimumSizeHint()
         if not self.isVisible():
-            hint.setWidth(0)
-            hint.setHeight(0)
+            return QSize(0, 0)
+        hint.setHeight(self.layout().totalMinimumHeightForWidth(max(self.width(), hint.width())))
         return hint
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():
+            self.updateGeometry()  # the least height is another
 
     def showEvent(self, event):
         super().showEvent(event)

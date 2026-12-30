@@ -382,6 +382,40 @@ class TestWhereItStands(GraphTimelineTestCase):
         self.assertEqual(panel.strip_pane.height(), panel.strip.sizeHint().height())
         self.assertEqual(panel.graph.height(), size.height() - panel.strip_pane.height())
 
+    def test_the_tab_is_never_too_low_for_the_chart_and_its_controls(self):
+        """The controls and the heading take more lines in a narrow tab, and
+        the tab asks for their height: with one line counted, the chart's
+        foot, where its times are, was cut off at the window's least
+        height."""
+        from PySide6.QtWidgets import QMainWindow
+        from gui import text_size
+        from gui.dps_graph import DpsGraphPanel
+        self.addCleanup(text_size.apply, text_size.DEFAULT_PCT)
+        for pct in (100, 150, 200):
+            for place in ("off", "above", "below"):
+                with self.subTest(pct=pct, place=place):
+                    text_size.apply(pct)
+                    panel, window = DpsGraphPanel(), QMainWindow()
+                    self.addCleanup(window.deleteLater)
+                    self.addCleanup(window.hide)
+                    panel.set_timeline_settings({"timeline": place})
+                    window.setCentralWidget(panel)
+                    window.resize(1500, 900)
+                    window.show()
+                    self._show(panel, _entry())
+                    lows = []
+                    for width in (1500, 700, 420, 1500):
+                        for _ in range(2):  # the least height follows the width
+                            window.resize(width, 100)
+                            self._settle()
+                        lows.append(window.minimumHeight())
+                        self.assertEqual(panel.column.height(),
+                                         panel.column.minimumSizeHint().height())
+                        self.assertLessEqual(panel.graph.geometry().bottom(),
+                                             panel.column.rect().bottom())
+                    self.assertGreater(lows[2], lows[0])
+                    self.assertEqual(lows[3], lows[0])  # and a wide tab is as low as before
+
     def test_the_controls_wrap_and_a_wide_one_is_squeezed(self):
         """The timeline's controls go to a line of their own where the
         first is full; a control wider than the whole line has the line."""
@@ -506,6 +540,30 @@ class TestTheRows(GraphTimelineTestCase):
         usual = next(a for a in menu.actions() if a.text() == "The usual rows")
         QTest.mouseClick(menu, Qt.LeftButton, pos=menu.actionGeometry(usual).center())
         self.assertFalse(menu.isVisible())
+
+    def test_the_release_of_the_opening_click_ticks_nothing(self):
+        """The button opens the menu at the press, and a long menu is put
+        over the button: the release of that click is over a row. So at the
+        second opening too, after a tick."""
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtTest import QTest
+        panel = self._panel()
+        menu = panel.rows_menu
+        self.addCleanup(menu.close)
+        for ticks in (False, True):
+            menu.popup(panel.mapToGlobal(QPoint(10, 10)))
+            self._settle()
+            taunt = next(a for a in menu.actions() if a.text() == "Taunt")
+            at = menu.actionGeometry(taunt).center()
+            QTest.mouseRelease(menu, Qt.LeftButton, pos=at)
+            self.assertEqual(taunt.isChecked(), False)
+            self.assertEqual(panel.timeline_settings["rows"], {})
+            if not ticks:
+                QTest.mouseClick(menu, Qt.LeftButton, pos=at)
+                self.assertEqual(panel.timeline_settings["rows"], {"Taunt": True})
+                QTest.mouseClick(menu, Qt.LeftButton, pos=at)
+            menu.close()
+            self._settle()
 
     def test_settings_edited_by_hand(self):
         from gui.dps_graph import DpsGraphPanel
