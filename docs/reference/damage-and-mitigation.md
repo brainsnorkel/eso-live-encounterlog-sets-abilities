@@ -128,7 +128,7 @@ What the log gives each term, and so what the app can and cannot compute for a p
 
 ## What each buff and debuff counts for in credited DPS
 
-At the end of a boss fight the engine works out what each tank's and healer's sets and skills added to the others' hits (`src/credit.py`, issue #576; no window shows it yet). It uses the formula above with these values. A row's part of the formula says how to read its figures:
+At the end of a boss fight the engine works out what each tank's and healer's sets and skills added to the others' hits (`src/credit.py`, issue #576), and the Credited DPS tab of a player's window shows it ([the guide](../credited-dps.md)). It uses the formula above with these values. A row's part of the formula says how to read its figures:
 
 - **Armour** is in points of resistance or penetration. **Critical damage** and **damage taken** are in percentage points. Points of one part add up.
 - **Damage** is what a hit is multiplied by. These figures are medians over many pairs of hits from the buff paper, not tooltip values: 430 weapon and spell damage is worth more to a player who has less of it. The players of a small group have less of everything, so most of these buffs have a second figure for groups of two to four.

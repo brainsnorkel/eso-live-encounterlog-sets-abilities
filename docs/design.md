@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:7274](../src/esolog_tail.py#L7274)*
+*[src/esolog_tail.py:7293](../src/esolog_tail.py#L7293)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -622,7 +622,7 @@ Returns:
 
 ### tank_sign
 
-*[src/build_issues.py:1228](../src/build_issues.py#L1228)*
+*[src/build_issues.py:1235](../src/build_issues.py#L1235)*
 
 What a build shows of a tank, for the role (esolog_tail.
 infer_player_role, issue #315): TANK_TOOLS when the player has something
@@ -1932,7 +1932,7 @@ the bundled set data's by default (perfected_pairs).
 
 ### table_sets_worn
 
-*[src/pen_crit.py:580](../src/pen_crit.py#L580)*
+*[src/pen_crit.py:592](../src/pen_crit.py#L592)*
 
 [(set id, its table entry, [pieces on the front bar, on the back])]
 for the worn sets the offense table lists, in set id order.
@@ -2867,16 +2867,27 @@ Velothi's 1,650, Order's Wrath's 8%, Malacath's -50%), a Sharpened weapon,
 and the weapon kinds and armor weights from the bundled item tables. A
 value that depends on the bar (weapons, slotted abilities, set pieces with
 a two-handed weapon) is kept per bar, so a total reads "14,095 / 11,121"
-when the bars differ. A conditional bonus (Sul-Xan's 12% after a soul,
-Stuhn's 5,312 against Off Balance, Dismember's 3,271 while a Grave Lord
-ability is active) is listed with its condition and never added. A set
-that gives a buff at all times (Medusa's or Velothi's Minor Force) is
-credited with that buff for the whole fight: the game writes neither a
-GAINED line nor a PLAYER_INFO entry for a mythic's permanent buff (four
-trial logs: Velothi's aura 193447 on 917 PLAYER_INFO rows, Minor Force
-61746 on none), so measuring it would read the other Minor Force sources
-alone. A set that gives a buff under a condition (Tzogvin's at ten stacks)
-is named as a possible source, and the buff measured like any other.
+when the bars differ. Oakensoul Ring forbids swapping weapons, so its
+wearer has the values of the one bar they use, in both places of each pair
+(issue #585; build_issues has the bar, from the casts). In 444 split logs
+of 2026, 12 of the 278 players with the ring, each counted once for each
+log, played on the back bar; the front bar's values, which every reader
+took before, made their effective penetration 584 to 1,638 too high in 32
+fights and 335 to 3,720 too low in 17. The Crushing glyphs of ring wearers
+bear the bar out: one on the bar in use put Crusher on an enemy in all 43
+fights with such a glyph, one on the other bar in none of 23. So what a
+wearer puts on an enemy is read from the bar in use too (the engine's
+_gear_behind_effects), though none of them had a glyph on both. A
+conditional bonus (Sul-Xan's 12% after a soul, Stuhn's 5,312 against Off
+Balance, Dismember's 3,271 while a Grave Lord ability is active) is listed
+with its condition and never added. A set that gives a buff at all times
+(Medusa's or Velothi's Minor Force) is credited with that buff for the
+whole fight: the game writes neither a GAINED line nor a PLAYER_INFO entry
+for a mythic's permanent buff (four trial logs: Velothi's aura 193447 on
+917 PLAYER_INFO rows, Minor Force 61746 on none), so measuring it would
+read the other Minor Force sources alone. A set that gives a buff under a
+condition (Tzogvin's at ten stacks) is named as a possible source, and the
+buff measured like any other.
 
 The group's part is what was on the target and on the player during the
 fight, valued as Combat Metrics values the same debuffs (its StatDebuffs
@@ -3204,7 +3215,7 @@ or from a reply already on disk, such as the one the esobuild export keeps:
 
 ### _pen_crit_html
 
-*[src/gui/build_render.py:779](../src/gui/build_render.py#L779)*
+*[src/gui/build_render.py:782](../src/gui/build_render.py#L782)*
 
 The Penetration and Critical damage sections (pen_crit): the player's
 own rows and the assumed Champion Point rows, the fight's debuffs on
@@ -3312,8 +3323,9 @@ does not have it hit by hit:
 - the factors are the study's (credit_table), one for all players, and Touch
   of Z'en is worth 4.5 points;
 - a player's own penetration and critical damage are the Pen and crit tab's
-  for the front bar with the default stars. What a reader picks in Settings
-  does not change the credit;
+  for the front bar, or under Oakensoul Ring the bar in use (issue #585),
+  with the default stars. What a reader picks in Settings does not change
+  the credit;
 - Crusher is the Infused one with Torug's Pact, 2,108, whatever the caster's
   weapon says.
 
@@ -3408,6 +3420,58 @@ SOURCES. An id of one source has its name here. For the rest the log's
 cast says it (credit.py). 38 sources bring 95% of what tanks and healers
 add in the study's trials. The class passives are named by their class
 where the log does not say which passive it was.
+
+### src/gui/credit_render.py
+
+*[src/gui/credit_render.py:1](../src/gui/credit_render.py#L1)*
+
+The Credited DPS tab (issue #576): what one tank's or healer's sets and
+skills added to the others' hits on the bosses, from the player dict's
+'credit' and the fight's (credit.fight_fields).
+
+Design. A tank's own DPS shows none of what their Major Breach does for the
+group. This page says it in one number and lists where it comes from:
+
+- The headline is the credited DPS with its share of the group's boss damage,
+  then its two parts: the player's own hits without what the others' buffs
+  added to them, and the credit. Both are over the group's time on the
+  bosses, first hit to last, and not over the player's own dps time as the
+  DPS figures are, or the figures of a group would not add up. So the
+  player's own DPS over that time stands under them, with how much of it the
+  others added: the reader sees where the difference to the DPS column comes
+  from. That part has no percent beside it: of the group's damage it would
+  be read as one of the player's own DPS.
+- The shares are of the group's whole boss damage, as the fight pane's are,
+  and not of the part that the credit is worked out from. That part leaves
+  out a companion's hits, which are nobody's, and those of a player whose
+  build never reached the log. In 2,740 boss fights a companion hit a boss in
+  170, with 2% of the damage in the middle case and 19% at most, and 44 had a
+  player without a row, with 16% in one trial. A line under the table says
+  how much it is.
+- One row for each set, skill, enchantment, passive, mastery and status
+  effect that was up on somebody else or on a boss. Each figure is a DPS and
+  a percent of the group's boss damage. Credit comes first and the loss right
+  beside it: which of the two a reader needs depends on their question, and
+  the notes under the table say which answers what.
+- Covered is not how long a thing was up. A buff on six of twelve players
+  covers the hits of those six, however well it is kept up. In the boss
+  fights of 14 trial logs Powerful Assault stood on somebody for 100% of the
+  group's boss damage in the middle case and covered 52% of it, Combat
+  Prayer 76% and 41%. So the note under the table says whose hits count.
+- Every row is listed. In 399 boss fights with nine players or more, from 150
+  logs, a tank had 7 of them in the middle case and 14 at most, a healer 5
+  and 11.
+- The sets that have no row stand under them with the reason in words, so
+  that nobody looks for a set in vain, and a set that a patch brought is seen
+  to have no value yet. In the same fights a tank had 1 of them in the middle
+  case and a healer 2.
+- A damage dealer, and a fight in which no boss was hit, have one line that
+  says why there is nothing.
+
+The page names no player. Its notes say that the figure is not the DPS of
+Combat Metrics, since the DPS figures of the other tabs are (issue #572), and
+end in a link to the guide, docs/credited-dps.md, which has one hit worked
+out step by step and refers to the buff paper that the values are from.
 
 ### scripts/generate_effect_times.py
 
@@ -3557,7 +3621,7 @@ token is made from all that the picture shows.
 
 ### _source_average
 
-*[src/pen_crit.py:1266](../src/pen_crit.py#L1266)*
+*[src/pen_crit.py:1304](../src/pen_crit.py#L1304)*
 
 What one buff or debuff gave a player on average over their damage
 (issue #367): {'name', 'on', 'pen', 'crit', 'damage_pct'}, the last the
@@ -3595,7 +3659,7 @@ it, so the tab says both.
 
 ### _heading_html
 
-*[src/gui/build_render.py:603](../src/gui/build_render.py#L603)*
+*[src/gui/build_render.py:606](../src/gui/build_render.py#L606)*
 
 A section heading with its rule, as a one-cell table head: Qt rich
 text draws borders on table cells and never on a <p>, so the Damage
@@ -4115,7 +4179,7 @@ pull tables, the weapon lines table. The checks themselves are code.
 
 ### BuildIssueTracker
 
-*[src/build_issues.py:1906](../src/build_issues.py#L1906)*
+*[src/build_issues.py:1915](../src/build_issues.py#L1915)*
 
 The rules judged over a logging session rather than a fight: the
 proc sets that never fire, a second copy of a group buff set or a
@@ -4129,7 +4193,7 @@ counting twice. reset() at BEGIN_LOG.
 
 ### GroupBuffCredit
 
-*[src/build_issues.py:1407](../src/build_issues.py#L1407)*
+*[src/build_issues.py:1414](../src/build_issues.py#L1414)*
 
 Whose copy of a group buff set's buff each player had, over time
 (issue #172): the spans of GROUP_BUFF_EFFECT_IDS per (effect, source,
@@ -4250,7 +4314,9 @@ That leaves 1,208 boss fights, in which:
   target where an Infused glyph takes 2,108. Each caster is judged by
   their strongest glyph's value (CRUSHER_INFUSED_VALUE), not its trait
   alone: five pieces of Torug's Pact lift a glyph of another trait to
-  2,351, past an Infused one (no caster in the logs wore it). A caster
+  2,351, past an Infused one (no caster in the logs wore it). Under
+  Oakensoul Ring it is the strongest on the bar in use, once a cast has
+  told which that is (issue #585). A caster
   whose gear shows no Crushing glyph (2 fights), or Crusher from no named
   source or from a unit outside the group's rows, whose glyph is not read
   (33 fights; none of them would otherwise have the finding), leaves the
@@ -4836,7 +4902,7 @@ it has to have been hit.
 
 ### AppConfig.reload
 
-*[src/app_config.py:168](../src/app_config.py#L168)*
+*[src/app_config.py:175](../src/app_config.py#L175)*
 
 Read the file over DEFAULTS. A rules text saved before the uptime
 line's group buffs and taunt became rules (tracking.version absent,
@@ -5355,6 +5421,36 @@ around the second under it (moment_requested); the keyboard's way to a
 moment is the Events tab itself, whose rows the arrow keys walk. The mark
 is in the chart's description for a screen reader, after its lines.
 
+The buff timeline can stand over or under the chart (issue #599), to see
+whether a burst landed in the windows that reward it. It is the Fight tab's
+strip (gui.timeline_strip) with the chart's time axis for its own. Three
+things follow from the two sharing one axis. The strip is in the chart's
+column, beside the legend and not over it, so that both have one left edge
+and one width. The chart's left margin widens to the strip's label column,
+but to no more than a quarter of the chart: the strip's labels are cut short
+in a narrow tab before the plot is. And when the rows need more height than
+there is, they scroll (_Column): with every row they are as high as the
+chart's floor.
+
+Which rows is the reader's choice, kept in the settings. At first those that
+are nearly always up are left out (STEADY_ROWS): they say who brought what,
+which the Fight tab is for, and not when to burst. They were measured, in 82
+boss fights of a minute or more with eight players or more, from 32 veteran
+trial logs of 2026. Five of the default rules have a median uptime of 92% or
+more: Major Breach 92, Taunt 92, Major Courage 93, Lucent Echoes and
+Pearlescent Ward 100. The next is Powerful Assault with 75, in stretches of
+23 s, and the rest come and go more than that, Off-Balance with 29% in
+stretches of 7 s and Minor Brittle with 57% in stretches of 5. A row the app
+has no opinion on, such as a rule of the reader's own, is drawn. What is
+saved is where the reader's choice differs, by the rule's name, so a row that
+this fight does not have keeps its tick for one that does.
+
+The default curve, averaged over 5 s, starts to rise up to 2.5 s before the
+hits that raise it, so a burst can look earlier than its window. The curve is
+left as the reader chose it: it is Combat Metrics' own, and a chart that
+changed its curve with the strip would show other peaks for the same fight.
+The user guide says to use the 1 s average for it.
+
 ## Pets: whose damage and healing they are
 
 ### CombatEncounter.track_pet_ownership
@@ -5417,7 +5513,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:6257](../src/esolog_tail.py#L6257)*
+*[src/esolog_tail.py:6276](../src/esolog_tail.py#L6276)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -7742,7 +7838,7 @@ Names go through the Hide names mask (gui.name_mask).
 
 *[src/gui/player_window.py:1](../src/gui/player_window.py#L1)*
 
-The player window (issue #196): one player's fight on eight tabs, in place
+The player window (issue #196): one player's fight on nine tabs, in place
 of the build, damage, damage taken and death recap windows.
 
 Design: One window for a player. Each player link on the fight pane opens
@@ -7753,19 +7849,23 @@ shield at Damage taken, the skull and the Also died chip at Deaths. Four windows
 window fitted (2,352 px at the median), became pages that mostly do.
 
 ```
-    Build · Damage done · Healing done · Pen and crit · Resources ·
-    Damage taken · Healing received · Deaths
+    Build · Damage done · Credited DPS · Healing done · Pen and crit ·
+    Resources · Damage taken · Healing received · Deaths
 ```
 
-Each tab is a FightView drawing one part of the five pages (build_render,
-damage_render, healing_render, taken_render and death_render, each with
-header=False), under
+Each tab is a FightView drawing one part of the six pages (build_render,
+damage_render, credit_render, healing_render, taken_render and death_render,
+each with header=False where it has one), under
 two header rows the window draws itself: the previous player button, the
 player picker, the next player button and at the right end Boss targets only
 (shown on Damage done) or Copy as picture (on Build); then the fight line and
 Show in list. The order is the build window's
 (#143: gear, then what the player did with it, damage and then healing,
-the cap sections and Resources), then the damage taken side. The kinds of damage dealt moved from
+the cap sections and Resources), then the damage taken side. Credited DPS
+(issue #576) stands after Damage done, since it is that figure seen from the
+other side: what a tank or healer did for the others' hits. No link of the
+fight pane opens it. Its Alt letter is the S of DPS: the C is Copy as
+picture's, and the letters before the S are other tabs'. The kinds of damage dealt moved from
 the build page to Damage done, beside the damage they sort, and the death
 recap's closing block of the whole fight's damage taken became a link to
 the Damage taken tab, which has all of it (decision 4, reversing that part
@@ -7985,7 +8085,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:2083](../src/gui/main_window.py#L2083)*
+*[src/gui/main_window.py:2090](../src/gui/main_window.py#L2090)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -8639,7 +8739,7 @@ without a unit) is counted under UNKNOWN_SOURCE rather than dropped.
 
 ### paint_sparse_span
 
-*[src/gui/timeline_strip.py:335](../src/gui/timeline_strip.py#L335)*
+*[src/gui/timeline_strip.py:358](../src/gui/timeline_strip.py#L358)*
 
 Paint one span of a group buff that reached only one or two receivers,
 and not the whole group (issues #45, #499): the effect's colour at SPARSE_BASE_ALPHA over the row's
@@ -8775,6 +8875,18 @@ read whole into memory: an archive can hold a log of more than a gigabyte.
 The size reported for progress is the member's own, since the zip's is
 about a sixteenth of it. A zip is recognised by its content, not its name.
 
+A zip that cannot be read says so with one error, DamagedZip (issue #578).
+The list of its files is at its end. Damaged there, it made zipfile raise one
+of three errors: BadZipFile, NotImplementedError (a zip version there is none
+of) or UnicodeDecodeError (a file's name). Over 100,000 small zips damaged at
+random, read on Python 3.14, gave no fourth. The first two are no ValueError,
+so they passed the window's box "Could not read ...", and opening the log did
+nothing. Cut short, by a download or a copy that stopped, a zip has no list,
+and zipfile does not know it as a zip. It was then read as a plain log, and
+the box said that no fight was found and that lines of the log could not be
+read. Python 3.14, which the released app runs on, says "no zip" of more of
+them than 3.13 does: of one whose list starts with other bytes, too.
+
 ## Split files for an instance: from a fight to its session's split
 
 ### src/session_splits.py
@@ -8902,7 +9014,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1670](../src/gui/main_window.py#L1670)*
+*[src/gui/main_window.py:1677](../src/gui/main_window.py#L1677)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -8961,13 +9073,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:4175](../src/gui/main_window.py#L4175)*
+*[src/gui/main_window.py:4197](../src/gui/main_window.py#L4197)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1474](../src/gui/main_window.py#L1474)*
+*[src/gui/main_window.py:1481](../src/gui/main_window.py#L1481)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -11145,7 +11257,7 @@ canvas follow the pointer at all.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:3161](../src/gui/main_window.py#L3161)*
+*[src/gui/main_window.py:3183](../src/gui/main_window.py#L3183)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -13613,7 +13725,7 @@ its shape until a later reading has it (positions_markers.picture).
 
 ### MainWindow._build_marker_reads
 
-*[src/gui/main_window.py:1108](../src/gui/main_window.py#L1108)*
+*[src/gui/main_window.py:1114](../src/gui/main_window.py#L1114)*
 
 The runner and the bridge the raid addons' markers are read by.
 
@@ -14883,7 +14995,7 @@ of sight. So the text says where the focus is within it.
 
 ### MainWindow._close_fight_popups
 
-*[src/gui/main_window.py:2409](../src/gui/main_window.py#L2409)*
+*[src/gui/main_window.py:2423](../src/gui/main_window.py#L2423)*
 
 Close the pop-up of a timeline row or of build issues that was
 opened on the fight before, now that *entry* is on the page, or none
