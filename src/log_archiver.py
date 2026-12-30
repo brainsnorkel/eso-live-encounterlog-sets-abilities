@@ -332,12 +332,13 @@ class LogArchiver(ListenerMixin):
                 kind="skipped", log_path=log_path, reason="log file not found"))
             return None
 
-        # Archive now asks for the archive, not for another folder than the
-        # one that was meant
-        if not self.config.usable("archive.dir"):
+        # Archive now asks for the archive, not for one of another log or in
+        # another folder than was meant
+        wrong = [key for key in ("log_path", "archive.dir") if not self.config.usable(key)]
+        if wrong:
             self._notify('on_archive_event', ArchiveEvent(
                 kind="skipped", log_path=log_path,
-                reason="config.json has an unusable value for archive.dir"))
+                reason=f"config.json has an unusable value for {' and '.join(wrong)}"))
             return None
 
         # Derive the dated name before taking exclusive access (the freshness

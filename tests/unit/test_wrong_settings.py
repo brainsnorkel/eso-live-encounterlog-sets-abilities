@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from app_config import BY_HAND, DEFAULTS, AppConfig
+from app_config import BY_HAND, DEFAULTS, WHOLE_FROM, AppConfig
 from app_startup import run_startup_sequence
 from log_archiver import LogArchiver
 from recycle_bin import TRASH_NAME
@@ -141,12 +141,15 @@ class TestReading(_Folder):
 
     def test_a_setting_left_empty_is_not_a_wrong_one(self):
         """null is read as it was, and an empty text as null where text is not
-        what the setting takes: the archive's size raised on one."""
+        what the setting takes. Not for what deletes and archives: the
+        archive's size raised on one, which left the log alone."""
         for key in leaves(DEFAULTS):
             if isinstance(default(key), dict):
                 continue
             self._read(key, None, None)
-            if key != "tracking.rules":  # an empty text of an old version is given the new rules
+            if key in WHOLE_FROM:
+                self._default(key, "")
+            elif key != "tracking.rules":  # an empty text of an old version is given the new rules
                 text = key != "pen_crit.cap" and (default(key) is None or isinstance(default(key), str))
                 self._read(key, "", "" if text else None)
         config = self.config({"tracking": {"rules": "", "version": DEFAULTS["tracking"]["version"]}})
@@ -178,8 +181,7 @@ class TestReading(_Folder):
                            ("positions.ticked", 7), ("positions.ticked.players", "word"),
                            ("graph", [1]), ("graph.rows", 7), ("graph.timeline", 10 ** 30),
                            ("history.backfill_offered", "word"), ("history.backfill_offered", "yes"),
-                           ("update.skip_version", 7), ("tracking.version", "word"),
-                           ("archive.size_at_last_archive", [1])):
+                           ("update.skip_version", 7), ("tracking.version", "word")):
             with self.subTest(key=key):
                 config = self.config(nested(key, value))
                 self.assertEqual(config.get(key), default(key))
@@ -190,6 +192,12 @@ class TestReading(_Folder):
         same log archived again at every start."""
         for size in (2 ** 31, 5 * 2 ** 30):
             self._read("archive.size_at_last_archive", size, size)
+
+    def test_an_archive_marker_that_is_none_is_named(self):
+        """The one the app keeps for itself that a job goes by: the default,
+        0, makes all of the log new since the last archive."""
+        for value in ("word", [1], -1, True):
+            self._default("archive.size_at_last_archive", value)
 
     def test_a_setting_only_a_hand_edit_makes_is_checked_too(self):
         """Settings has no row for it, so the defaults do not have it either."""
@@ -262,6 +270,9 @@ class TestSaving(_Folder):
         self.assertEqual(config.wrong, typed)
         config.save()
         self.assertEqual({name: self.stored()[name] for name in typed}, typed)
+        config = self.config({"archive": {"size_at_last_archive": "word", "dir": 7}})
+        config.set("archive.size_at_last_archive", 5)  # its own it does end
+        self.assertEqual(config.wrong, {"archive.dir": 7})
 
     def test_a_setting_whose_name_begins_the_same_is_another(self):
         config = self.config({"split": {"dir": 7}, "log_path": [1]})
@@ -278,20 +289,19 @@ class TestWhatItCost(_Folder):
                                  return_value=megabytes * 1024 * 1024)
 
     def test_an_archive_size_left_empty_is_the_default(self):
-        for value in ("", None):
-            with self.subTest(value=value):
-                archiver = LogArchiver(self.config({"archive": {"size_threshold_mb": value}}))
-                with self._grown(1024):
-                    self.assertFalse(archiver.should_auto_archive(self.log))
-                with self._grown(1025):
-                    self.assertTrue(archiver.should_auto_archive(self.log))
+        archiver = LogArchiver(self.config({"archive": {"size_threshold_mb": None}}))
+        with self._grown(1024):
+            self.assertFalse(archiver.should_auto_archive(self.log))
+        with self._grown(1025):
+            self.assertTrue(archiver.should_auto_archive(self.log))
 
     def test_no_log_is_archived_by_a_default_that_stands_in(self):
         """The size meant was 5 GB: the default is 1, and the log is deleted
         once it is archived."""
         for wrong in ({"size_threshold_mb": "5 GB"}, {"size_threshold_mb": "5,000"},
                       {"size_threshold_mb": [5000]}, {"size_threshold_mb": 10 ** 11},
-                      {"size_threshold_mb": "1.5"}, {"size_threshold_mb": 1.5},
+                      {"size_threshold_mb": "1.5"}, {"size_threshold_mb": 1.5}, {"size_threshold_mb": ""},
+                      {"size_at_last_archive": "word"}, {"size_at_last_archive": [1]},
                       {"size_threshold_mb": 5000, "dir": [1]}):
             with self.subTest(wrong=wrong), self._grown(2000):
                 config = self.config({"log_path": str(self.log),
@@ -308,15 +318,22 @@ class TestWhatItCost(_Folder):
             self.assertIsNotNone(run_startup_sequence(config, [], attach_monitor=False).archive_path)
             self.assertFalse(self.log.exists())
 
-    def test_archive_now_does_not_choose_another_folder(self):
-        said = []
-        archiver = LogArchiver(self.config({"archive": {"dir": [1], "delete_original": True}}))
-        archiver.add_listener(mock.Mock(on_archive_event=said.append))
-        self.assertIsNone(archiver.archive(self.log))
-        self.assertTrue(self.log.exists())
-        self.assertEqual([event.kind for event in said], ["skipped"])
-        self.assertIn("archive.dir", said[0].reason)
-        self.assertEqual(list(self.folder.glob("*.zip")), [])
+    def test_archive_now_does_not_choose_another_folder_or_log(self):
+        for settings, named in (({"archive": {"dir": [1], "delete_original": True}}, "archive.dir"),
+                                ({"log_path": 7, "archive": {"delete_original": True}}, "log_path")):
+            with self.subTest(named=named):
+                said = []
+                archiver = LogArchiver(self.config(settings))
+                archiver.add_listener(mock.Mock(on_archive_event=said.append))
+                self.assertIsNone(archiver.archive(self.log))
+                self.assertTrue(self.log.exists())
+                self.assertEqual([event.kind for event in said], ["skipped"])
+                self.assertTrue(said[0].reason.endswith(f"value for {named}"), said[0].reason)
+                self.assertEqual(list(self.folder.glob("*.zip")), [])
+        # Its size and the last archive's have no say when a player asks for it
+        archiver = LogArchiver(self.config({"archive": {"size_threshold_mb": "word", "size_at_last_archive": [1]}}))
+        self.assertIsNotNone(archiver.archive(self.log))
+        self.assertEqual(list(archiver.config.wrong), ["archive.size_threshold_mb"])
 
     def test_a_log_is_not_deleted_by_a_switch_that_says_false(self):
         out = self.folder / "archives"
@@ -361,7 +378,7 @@ class TestWhatItCost(_Folder):
         for wrong in ({"dir": [str(chosen)]}, {"dir": 7}, {"delete_after_weeks": "104 weeks"},
                       {"delete_after_weeks": "1.5"}, {"delete_after_weeks": 1.5}, {"delete_after_weeks": "0.5"},
                       {"delete_after_weeks": 0}, {"delete_after_weeks": "0"}, {"delete_after_weeks": -1},
-                      {"delete_after_weeks": 10 ** 10}, {"zip_after_weeks": "1.5", "zip_enabled": True},
+                      {"delete_after_weeks": 10 ** 10}, {"delete_after_weeks": ""}, {"zip_after_weeks": "1.5", "zip_enabled": True},
                       {"zip_after_weeks": 1.5, "zip_enabled": True, "delete_enabled": False}):
             with self.subTest(wrong=wrong):
                 self.assertEqual(run({"log_path": str(log), "split": {**on, **wrong}}), ([], 0))
@@ -453,6 +470,14 @@ class TestTheWindow(_Folder):
                 said = self.window(settings).warning_label.toolTip()
                 self.assertIn("unusable value", said)
                 self.assertEqual([job for job in (splits, archive) if job in said], waiting)
+
+    def test_an_archive_puts_the_size_at_the_last_one_right(self):
+        window = self.window({"archive": {"size_at_last_archive": "word"}})
+        self.assertIn("size_at_last_archive", window.warning_label.toolTip())
+        window.config.set("archive.size_at_last_archive", 5)
+        window._on_archive_event(mock.Mock(kind="completed", original_deleted=False, kept_reason="",
+                                           archive_path=self.folder / "a.zip"))
+        self.assertTrue(window.warning_label.isHidden())
 
     def test_a_full_disk_is_said_before_it(self):
         """The label is cut at 90 characters, and this one lasts (issue #490)."""

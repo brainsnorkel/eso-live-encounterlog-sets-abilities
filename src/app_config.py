@@ -32,14 +32,16 @@ that read one:
   the default 1 GB and deleted, and "104 weeks" the splits of the second year
   put in the Recycle Bin. Up to 0.85.1 both raised, which left the job out as
   well (found by the review of PR #629). For the same reason what these jobs go
-  by is a whole number (WHOLE_FROM): "1.5" weeks, read as a number and cut to 1,
-  had a split of eight days deleted, and the default stood in for an age of 0.
+  by is a whole number (WHOLE_FROM), and an empty text is none: "1.5" weeks, read
+  as a number and cut to 1, had a split of eight days deleted, and the default
+  stood in for an age of 0.
 - The file keeps what was typed. The app saves as it closes, so without that a
   list of twenty rules would be gone with the first start that could not read
   it. The value goes when its setting is given another one, by a Save in
   Settings for all of them.
 - What the app keeps for itself (OWN) falls back without a word: nobody typed
-  it, and there is no place to put it right.
+  it, and there is no place to put it right. But for the log's size at its last
+  archive (MARKER), which a job goes by: at 0, all of the log is new since.
 """
 
 import json
@@ -189,8 +191,8 @@ DEFAULTS = {
 
 # The sections and settings the app writes for itself and Settings has no row
 # for: where windows were, what was ticked, a log's size at its last archive
-OWN = ("window", "positions", "graph", "history", "tracking.version", "update.skip_version",
-       "archive.size_at_last_archive")
+MARKER = "archive.size_at_last_archive"
+OWN = ("window", "positions", "graph", "history", "tracking.version", "update.skip_version", MARKER)
 # The largest number a setting can have: Qt's spin boxes hold 32 bits, and
 # setValue raises past that. Not for OWN's, one of which is a size in bytes
 LARGEST = 2 ** 31 - 1
@@ -254,7 +256,7 @@ def _as_kind(value: Any, default: Any, own: bool) -> Any:
 def _laid_over(base: dict, stored: dict, wrong: dict, above: str = "") -> dict:
     """The defaults *base* with the *stored* values over them. One of the
     wrong kind leaves the default standing and goes into *wrong* by its
-    dotted key, unless it is one of OWN. A key *base* does not have, from a
+    dotted key, unless it is one of OWN and not MARKER. A key *base* does not have, from a
     newer version, is kept as it is, but for those of BY_HAND."""
     out = deepcopy(base)
     for name, value in stored.items():
@@ -273,12 +275,12 @@ def _laid_over(base: dict, stored: dict, wrong: dict, above: str = "") -> dict:
             default = 0  # "auto", or a number
         try:
             kept = _as_kind(value, default, own)
-            if key in WHOLE_FROM and kept is not None and not (
+            if key in WHOLE_FROM and value is not None and not (
                     isinstance(kept, int) and kept >= WHOLE_FROM[key]):
                 raise ValueError("no whole number, or too small")
             out[name] = kept
         except (TypeError, ValueError, OverflowError):
-            if not own:
+            if not own or key == MARKER:
                 wrong[key] = value
     return out
 
@@ -391,11 +393,12 @@ class AppConfig:
 
     def set(self, dotted_key: str, value: Any) -> None:
         """Give a setting a new value, which ends a wrong one of its own or of
-        the section it is in. What the app notes for itself (OWN) ends none: the
-        log's size at an archive would have the defaults saved over a whole
-        section that was typed the wrong way."""
+        the section it is in. What the app notes for itself (OWN) ends its own
+        alone: the log's size at an archive would have the defaults saved over a
+        whole section that was typed the wrong way."""
         _put(self.data, dotted_key, value)
         if _is_own(dotted_key):
+            self.wrong.pop(dotted_key, None)
             return
         for key in list(self.wrong):
             if _within(dotted_key, key):

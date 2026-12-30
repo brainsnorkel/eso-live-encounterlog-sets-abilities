@@ -1588,6 +1588,7 @@ class MainWindow(QMainWindow):
                     self.statusBar().showMessage("Archiving Encounter.log…")
         elif event.kind == "completed":
             self._on_warning('archive', None)  # one that failed before it (LogArchiver.failed)
+            self._tell_wrong_settings()  # the size at the last archive is a new one (app_config.MARKER)
             self.progress_bar.setVisible(False)
             deleted = " — original deleted" if event.original_deleted else ""
             if event.kept_reason:  # a delete was asked for and refused
