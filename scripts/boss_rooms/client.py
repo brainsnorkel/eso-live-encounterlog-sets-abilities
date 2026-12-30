@@ -202,6 +202,11 @@ class Client:
             self._looks[model] = found
         return self._looks[model]
 
+    def forget(self) -> None:
+        """Let go of the models read so far, up to 1 GB in a large room."""
+        self._shapes.clear()
+        self._looks.clear()
+
     def dressed(self, world: int, middle, half: float, up: float, down: float, without=(), land: bool = True) -> Dressed:
         """The surfaces of the box as *surfaces* gives them, with their looks
         and without those the game never shows, counted from the *middle*.

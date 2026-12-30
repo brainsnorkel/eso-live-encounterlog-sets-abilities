@@ -83,6 +83,7 @@ SOLID = 0.4                 # what lies over nothing is there from this alpha on
 LUMA = np.array([0.299, 0.587, 0.114], "f4")
 MOST = 6                    # times the median: the brightest a picture tells apart
 STRONGEST = 2               # times the brightness: the most a colour has of red, green or blue
+AT_ONCE = 2_000_000         # pixels whose colour is worked out together, for the memory's sake
 AS_FLOOR = 0.05             # of the picture's width: gaps in the floor toned as it is
 Q = 2 ** -0.5
 TALL = 0.866                # what a height keeps of its length in the tilted view
@@ -445,7 +446,15 @@ class Drawing:
         return found
 
     def shown(self, which, u, v) -> tuple:
-        """(colour, light) of points on triangles. A surface seen from behind
+        """(colour, light) of points on triangles."""
+        colour, light = np.empty((len(which), 3), "f4"), np.empty(len(which), "f4")
+        for start in range(0, len(which), AT_ONCE):
+            part = slice(start, start + AT_ONCE)
+            colour[part], light[part] = self._shown(which[part], u[part], v[part])
+        return colour, light
+
+    def _shown(self, which, u, v) -> tuple:
+        """*shown* of some of them. A surface seen from behind
         is lit as from the front: the models' walls have one side. The floor is
         lit from above, also where it rises to the viewer so steeply that only
         its lower side would be seen, as the sand in Ra Kotu's corner does."""

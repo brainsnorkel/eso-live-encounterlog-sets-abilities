@@ -41,6 +41,7 @@ TINT, WEIGHTS = 1, (2, 3, 4, 5)     # those grids among the parts of a cell's fi
 NOTHING = 90.0              # the grey of ground without a texture
 SIDE = 4096                 # OpenCV takes no picture longer than 32,767 a side
 DARKEST = 20.0              # what a second texture's mean is at least
+AS_BYTES = 512              # wider textures are kept as bytes: as numbers a room's came to 3 GB
 
 
 class Spots(NamedTuple):
@@ -92,6 +93,7 @@ class Skins:
                 while min(whole.shape[:2]) > 1:
                     whole = cv2.resize(whole, (whole.shape[1] // 2, whole.shape[0] // 2), interpolation=cv2.INTER_AREA)
                     sizes.append(whole)
+                sizes = [np.round(each).astype("u1") if max(each.shape[:2]) > AS_BYTES else each for each in sizes]
             self._textures[file] = sizes
         return self._textures[file]
 
