@@ -65,6 +65,7 @@ import boss_units
 import build_issues
 import casts
 import companions
+import credit_table
 import data_staleness
 import pen_crit
 import pools
@@ -103,6 +104,8 @@ def tracked_groups() -> tuple:
     groups += [(f"Tracked effect: {rule.name}", "ability", rule.ids) for rule in rules]
     groups += [(f"Penetration and crit: {rule.name}", "ability", rule.ids)
                for rule in pen_crit.tracker_rules()]
+    groups += [(f"Credited DPS: {effect.name}", "ability", effect.ids) for effect in credit_table.EFFECTS]
+    groups += [("Credited DPS: ids that name a source", "ability", set(credit_table.SOURCES) | set(credit_table.NAMING))]
     groups += [
         ("Build issues: taunts", "ability", build_issues.TAUNT_SKILL_IDS),
         ("Build issues: pulls", "ability", build_issues.PULL_SKILL_IDS),

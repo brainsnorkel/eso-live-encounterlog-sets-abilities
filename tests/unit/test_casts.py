@@ -44,6 +44,31 @@ class TestRecorder(unittest.TestCase):
         self.assertEqual(recorder.fight_counts('1', 0, 5000),
                          Counter({HEAVY_LIGHTNING: 1, FORCE_PULSE: 1}))
 
+    def test_the_ability_of_a_track(self):
+        """What a line of another kind under the same castTrackId came from."""
+        recorder = casts.CastRecorder()
+        recorder.note_cast('1', '900', FORCE_PULSE, 1000)
+        self.assertEqual(recorder.ability_of('1', '900'), FORCE_PULSE)
+        self.assertIsNone(recorder.ability_of('1', '901'))
+        self.assertIsNone(recorder.ability_of('2', '900'))
+        self.assertEqual(set(recorder._tracks), {'1'})  # asking keeps nothing
+
+    def test_the_ability_of_a_track_from_before_the_last_fight(self):
+        """A debuff can run on from a cast before the fight, and before a
+        blip or two: kept by its age, and for this question alone."""
+        recorder = casts.CastRecorder()
+        recorder.note_cast('1', '900', FORCE_PULSE, 1000)
+        recorder.prune_before(2000)
+        recorder.prune_before(30000)
+        self.assertEqual(recorder.ability_of('1', '900'), FORCE_PULSE)
+        self.assertEqual(dict(recorder._tracks), {})
+        recorder.prune_before(1001 + casts.APPLIED_MS)
+        self.assertIsNone(recorder.ability_of('1', '900'))
+        recorder.note_cast('1', '901', FORCE_PULSE, 90000)
+        recorder.prune_before(91000)
+        recorder.reset()
+        self.assertIsNone(recorder.ability_of('1', '901'))
+
     def test_only_the_fight_window_counts(self):
         recorder = casts.CastRecorder()
         recorder.note_cast('1', '1', FORCE_PULSE, 900)    # a pre-buff

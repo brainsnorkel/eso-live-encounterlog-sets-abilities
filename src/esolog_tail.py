@@ -49,6 +49,8 @@ import archive_run
 import boss_encounters
 import casts
 import companions
+import credit
+import credit_table
 import fight_blocks
 import fight_casts
 import fight_events
@@ -1542,9 +1544,10 @@ class ESOLogAnalyzer(ListenerMixin):
         # (pen_crit): fixed rules of their own, so the user's rules text
         # cannot break the build window's figures. Fed wherever
         # effect_tracker is. It follows the group's Major Courage too, for
-        # the possible group issues (group_issues)
+        # the possible group issues (group_issues), and every effect that
+        # credited DPS knows, each id by itself (credit_table)
         self.pen_crit_tracker = pen_crit.new_tracker(
-            [Rule(MAJOR_COURAGE, MAJOR_COURAGE_IDS, "group")])
+            [Rule(MAJOR_COURAGE, MAJOR_COURAGE_IDS, "group"), *credit_table.tracker_rules()])
         # A trial dummy's own debuffs were seen in this zone: a parse, so
         # the target has a trial boss's 18,200 resistance (pen_crit)
         self._dummy_seen = False
@@ -5300,6 +5303,8 @@ class ESOLogAnalyzer(ListenerMixin):
             > max(enc.start_time, member.joined_at or enc.start_time))
 
         fight_cast_lists = []
+        shown_roles = ({row['unit_id']: row.get('role') for row in self._last_fight_entry.players}
+                       if again else {})
         for player, player_damage in players_with_damage:
             # Each player's dps over the span of their own hits, the boss
             # figure over the span of their hits on the bosses
@@ -5343,18 +5348,21 @@ class ESOLogAnalyzer(ListenerMixin):
             # What the build shows of a tank, which health as the largest
             # pool needs to read as one (build_issues.tank_sign): a taunt
             # of theirs this session or in this fight counts as a tool
-            role = infer_player_role(player, player_damage=player_damage,
-                                     player_healing=player_healing,
-                                     skill_line_role=skill_line_role,
-                                     restoration_staff=has_restoration_staff(build_in_use(
-                                         player.gear, player.front_bar_slots,
-                                         player.back_bar_slots, oakensoul_bar)[0]),
-                                     tank_sign=build_tank_sign(
-                                         player.gear, player.front_bar_slots,
-                                         player.back_bar_slots,
-                                         taunted=(self.build_issues.has_taunted(player_key)
-                                                  or bool(enc.player_taunts.get(player.unit_id))),
-                                         oakensoul_bar=oakensoul_bar))
+            # Built again, the entry keeps the role its row shows: the
+            # credit goes by it (credit.fight_fields)
+            role = shown_roles.get(player.unit_id) or infer_player_role(
+                player, player_damage=player_damage,
+                player_healing=player_healing,
+                skill_line_role=skill_line_role,
+                restoration_staff=has_restoration_staff(build_in_use(
+                    player.gear, player.front_bar_slots,
+                    player.back_bar_slots, oakensoul_bar)[0]),
+                tank_sign=build_tank_sign(
+                    player.gear, player.front_bar_slots,
+                    player.back_bar_slots,
+                    taunted=(self.build_issues.has_taunted(player_key)
+                             or bool(enc.player_taunts.get(player.unit_id))),
+                    oakensoul_bar=oakensoul_bar))
             # The pools the role was read from, for the row and the tank
             # rule: without the ultimates that swell them (pools.py)
             pool_health, pool_magicka, pool_stamina = player.pools()
@@ -6030,6 +6038,47 @@ class ESOLogAnalyzer(ListenerMixin):
                 continue
             own.update(per_player.get(row['unit_id'], {}))
             row['pen_crit'] = own
+        self._credit_fields(entry, enc, units, permanent)
+
+    def _credit_fields(self, entry: FightHistoryEntry, enc: 'CombatEncounter', units: dict[str, tuple],
+                       permanent: dict[str, list[str]]) -> None:
+        """Set entry.credit and each player's 'credit' (credit.fight_fields),
+        from their 'pen_crit' and what the same tracker followed. A pet's
+        debuff is its owner's. A companion's is nobody's: its hits have a row
+        of their own and no role. Each source gets its ability's 'icon', as
+        the rows of damage and healing have: only the log names it."""
+
+        def caster_of(unit_id: str) -> str | None:
+            player = enc.player_of(unit_id)
+            if player is not None:
+                return player.unit_id
+            unit = enc.enemies.get(unit_id)
+            if enc.companion_key(unit_id) is not None or (unit is not None and unit.is_companion):
+                return None
+            owner = enc.pet_ownership.get(unit_id)
+            if owner is not None:
+                return enc.record_id(owner)
+            # A pet that is gone, whose debuff may run on
+            return unit.owner_player.unit_id if unit is not None and unit.owner_player is not None else None
+
+        def cast_of(player_id: str, track_id: str) -> tuple[str, str] | None:
+            ability_id = self.casts.ability_of(player_id, track_id)
+            name = ability_id and (self.ability_cache.get(ability_id) or self.log_parser.get_ability_name(ability_id))
+            return (ability_id, name) if name else None
+
+        players = {}
+        try:
+            entry.credit, players = credit.fight_fields(
+                self.pen_crit_tracker, entry.players,
+                {unit: info[2] for unit, info in units.items() if info[0] == 'boss'},
+                enc.damage, entry.pen_crit, enc.record_id, caster_of, cast_of, self.game_version, permanent)
+            for figures in players.values():
+                for source in figures['sources']:
+                    source['icon'] = self.ability_icons.get(source['ability_id'], '')
+        except Exception:  # a figure must never cost the fight entry
+            entry.credit = None
+        for row in entry.players:
+            row['credit'] = players.get(row['unit_id'])
 
     def _update_player_session(self, unit_id: str, name: str, handle: str, equipped_abilities: List[str] = None, gear_data: List = None, class_id: str = None, champion_points: int = 0, long_term_effects: List[str] = None, masteries: List[str] = None):
         """Update or create a player session with their current data."""
