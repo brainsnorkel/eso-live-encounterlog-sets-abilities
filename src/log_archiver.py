@@ -287,7 +287,7 @@ class LogArchiver(ListenerMixin):
         as a failed archive, with its traceback in crash.log. It costs the
         archive, not the fights: up to 0.84.1 it ended the app's start before
         the log was read (issue #488; a size in config.json that is no number
-        does it), and an Archive now stopped without a word. It is a lasting
+        did it, until app_config left such a value out, issue #491), and an Archive now stopped without a word. It is a lasting
         warning as well, until an archive is made: at the app's start the
         event's line in the status bar gives way at once to "Monitoring …",
         and the next start fails the same way. The exception's own text is

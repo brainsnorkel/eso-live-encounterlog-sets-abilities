@@ -31,7 +31,8 @@ reading tell the window (_failed), and an archive that raises is a failed
 archive like any other (LogArchiver.failed). What was seen to get there is a
 setting of the wrong kind in a config.json edited by hand (a word for the
 archive's size, a list for the rules; scripts/fault_table.py), never yet a
-fault that passes by itself.
+fault that passes by itself. Since issue #491 app_config leaves such a value
+out as it reads the file, so nothing is known to get there any more.
 """
 
 import sys

@@ -902,6 +902,7 @@ class MainWindow(QMainWindow):
 
         self._show_placeholder("Starting…")
         self._restore_window_layout()
+        self._tell_wrong_settings()
 
     # ---- window placement ----
 
@@ -1654,6 +1655,17 @@ class MainWindow(QMainWindow):
                 self._show_empty_state("stopped")  # and the bar with it
             else:
                 self._refresh_freshness_label()
+
+    def _tell_wrong_settings(self):
+        """A lasting warning naming the settings config.json has a value of
+        the wrong kind for (app_config), for as long as it has one. By their
+        names in the file, which is where they were typed; not the values,
+        a path among which may have a name in it. Asked again wherever a
+        setting that a player can type is given a new value."""
+        wrong = ", ".join(sorted(self.config.wrong))
+        self._on_warning("settings", wrong and (
+            f"config.json has an unusable value for {wrong}, so the default is used. Save in "
+            "Settings replaces it, or close the app and correct the file"))
 
     def _refresh_warning_label(self):
         # A line left out lasts as long as the log is read, so it comes last:
@@ -3757,6 +3769,7 @@ class MainWindow(QMainWindow):
         self.history_list.hide_names = self._hide_names
         self.config.set("privacy.hide_names", self._hide_names)
         self.config.save()
+        self._tell_wrong_settings()
         # Not QToolTip.hideText(), which leaves the text up 0.3 s more and
         # does not see one that Windows is still rolling out
         for window in QApplication.topLevelWidgets():
@@ -3849,6 +3862,7 @@ class MainWindow(QMainWindow):
         applied = text_size.apply(pct)
         self.config.set(text_size.CONFIG_KEY, applied)
         self.config.save()
+        self._tell_wrong_settings()
         for view in views:
             view.setFont(QFont())  # inherit the application font again
         # The pane and every open window are rendered from their view's
@@ -4211,6 +4225,7 @@ class MainWindow(QMainWindow):
         if dialog.exec() == SettingsDialog.Accepted:
             dialog.apply_to_config()
             self.config.save()
+            self._tell_wrong_settings()
             self._apply_update_settings(updates_before)
             self._apply_privacy_settings()
             if repr(self.config.get("pen_crit") or {}) != pen_crit_before:

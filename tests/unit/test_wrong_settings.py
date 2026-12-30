@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+"""Settings of the wrong kind in a config.json edited by hand (issue #491):
+the default stands in for each, what was typed stays in the file until the
+setting is given a new value, and the window says which they are."""
+
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from app_config import DEFAULTS, AppConfig
+from app_startup import run_startup_sequence
+from log_archiver import LogArchiver
+from split_retention import settings_from_config
+
+FIXTURE = Path(__file__).parents[1] / "fixtures" / "golden_fight.log"
+
+try:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    HAS_QT = True
+except ImportError:
+    HAS_QT = False
+
+# One of each kind JSON can hold, and the numbers no spin box can
+VALUES = ("word", "7", 7, 7.5, -1, True, None, [1], ["word"], {"a": 1}, 10 ** 30,
+          float("inf"), float("nan"), "")
+
+
+def leaves(node, above=""):
+    """Every setting and every section of *node*, by its dotted key."""
+    for name, value in node.items():
+        yield above + name
+        if isinstance(value, dict):
+            yield from leaves(value, f"{above}{name}.")
+
+
+def nested(key, value) -> dict:
+    """{'split': {'dir': value}} for 'split.dir'."""
+    for name in reversed(key.split(".")):
+        value = {name: value}
+    return value
+
+
+def default(key):
+    """The default of the setting or section *key*."""
+    node = DEFAULTS
+    for name in key.split("."):
+        node = node[name]
+    return node
+
+
+class _Folder(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(self.tmp.cleanup)
+        self.folder = Path(self.tmp.name)
+        self.path = self.folder / "config.json"
+        self.log = self.folder / "Encounter.log"
+        self.log.write_bytes(FIXTURE.read_bytes())
+
+    def config(self, settings) -> AppConfig:
+        self.path.write_text(json.dumps(settings), encoding="utf-8")
+        return AppConfig(path=self.path)
+
+    def stored(self) -> dict:
+        return json.loads(self.path.read_text(encoding="utf-8"))
+
+
+class TestReading(_Folder):
+
+    def _default(self, key, value):
+        """*value* is not used for *key*: its default is, and it is named."""
+        with self.subTest(key=key, value=value):
+            config = self.config(nested(key, value))
+            self.assertEqual(config.get(key), default(key))
+            self.assertEqual(list(config.wrong), [key])
+
+    def _read(self, key, value, expected):
+        with self.subTest(key=key, value=value):
+            config = self.config(nested(key, value))
+            self.assertEqual(config.get(key), expected)
+            self.assertIs(type(config.get(key)), type(expected))
+            self.assertEqual(config.wrong, {})
+
+    def test_the_defaults_themselves_are_all_usable(self):
+        config = self.config(DEFAULTS)
+        self.assertEqual(config.data, DEFAULTS)
+        self.assertEqual(config.wrong, {})
+
+    def test_a_path_or_a_text_is_text(self):
+        for key in ("log_path", "split.dir", "archive.dir", "banner.dir", "addons.dir",
+                    "tracking.rules", "update.channel"):
+            for value in (7, 7.5, True, False, 0, [], ["a"], {}, {"a": 1}):
+                self._default(key, value)
+
+    def test_a_number_is_one_the_app_can_hold(self):
+        for key in ("archive.size_threshold_mb", "split.zip_after_weeks", "split.delete_after_weeks",
+                    "pen_crit.force_of_nature_per_effect", "death_recap.window_s", "display.text_scale"):
+            for value in ("word", "nan", "inf", [1], {"a": 1}, True, False, -1, "-1", 2 ** 31,
+                          10 ** 400, float("inf"), float("-inf"), float("nan")):
+                self._default(key, value)
+            self._read(key, 7, 7)
+            self._read(key, "7", 7)  # as it was read up to 0.85.0
+            self._read(key, 7.0, 7)
+            self._read(key, 7.5, 7.5)
+            self._read(key, 0, 0)
+            self._read(key, 2 ** 31 - 1, 2 ** 31 - 1)
+
+    def test_a_switch_written_as_text_is_what_it_says(self):
+        for key in ("archive.delete_original", "update.check_enabled", "privacy.hide_names"):
+            for value, expected in (("false", False), ("False ", False), ("true", True),
+                                    ("TRUE", True), (0, False), (1, True), (True, True), (False, False)):
+                self._read(key, value, expected)
+            for value in ("no", "word", 2, -1, float("nan"), [1], [], {}, {"a": 1}):
+                self._default(key, value)
+
+    def test_the_cap_is_auto_or_a_number(self):
+        for value, expected in (("auto", "auto"), (18200, 18200), ("9100", 9100)):
+            self._read("pen_crit.cap", value, expected)
+        for value in ("word", [1], {"a": 1}, True, float("inf")):
+            self._default("pen_crit.cap", value)
+
+    def test_a_setting_left_empty_is_not_a_wrong_one(self):
+        """null is read as it was, and an empty text as null where text is not
+        what the setting takes: the archive's size raised on one."""
+        for key in leaves(DEFAULTS):
+            if isinstance(default(key), dict):
+                continue
+            self._read(key, None, None)
+            if key != "tracking.rules":  # an empty text of an old version is given the new rules
+                text = key != "pen_crit.cap" and (default(key) is None or isinstance(default(key), str))
+                self._read(key, "", "" if text else None)
+        config = self.config({"tracking": {"rules": "", "version": DEFAULTS["tracking"]["version"]}})
+        self.assertEqual((config.get("tracking.rules"), config.wrong), ("", {}))
+
+    def test_a_section_that_is_none_is_the_default_section(self):
+        for value in ("word", "", 7, [1], True):
+            self._default("split", value)
+        config = self.config({"split": None})
+        self.assertEqual(config.get("split"), DEFAULTS["split"])
+        self.assertEqual(config.wrong, {})
+
+    def test_the_settings_beside_a_wrong_one_are_kept(self):
+        config = self.config({"split": {"dir": 7, "enabled": True}, "log_path": "a.log", "newer": [1]})
+        self.assertEqual((config.get("split.dir"), config.get("split.enabled"), config.get("log_path"),
+                          config.get("newer")), (None, True, "a.log", [1]))
+        self.assertEqual(config.wrong, {"split.dir": 7})
+
+    def test_the_defaults_are_not_changed_by_what_is_read(self):
+        before = json.dumps(DEFAULTS)
+        config = self.config({"split": 7, "positions": {"ticked": {"players": ["a"]}}})
+        config.set("split.dir", "a")
+        config.get("positions.ticked.enemies").append("b")
+        self.assertEqual(json.dumps(DEFAULTS), before)
+
+    def test_what_the_app_keeps_for_itself_is_not_named(self):
+        """Nobody chose these in Settings, so there is nothing to put right."""
+        for key, value in (("window", 7), ("window.geometry", 7), ("positions", "word"),
+                           ("positions.ticked", 7), ("positions.ticked.players", "word"),
+                           ("graph", [1]), ("graph.rows", 7), ("graph.timeline", 10 ** 30),
+                           ("history.backfill_offered", "word"), ("update.skip_version", 7),
+                           ("archive.size_at_last_archive", [1])):
+            with self.subTest(key=key):
+                config = self.config(nested(key, value))
+                self.assertEqual(config.get(key), default(key))
+                self.assertEqual(config.wrong, {})
+
+    def test_the_archive_marker_may_pass_two_gigabytes(self):
+        """It is a log's size in bytes; put back to 0, it would have the
+        same log archived again at every start."""
+        for size in (2 ** 31, 5 * 2 ** 30):
+            self._read("archive.size_at_last_archive", size, size)
+
+    def test_a_review_s_copy_has_the_same(self):
+        config = self.config({"split": {"dir": 7}})
+        copy = config.snapshot()
+        self.assertEqual(copy.wrong, {"split.dir": 7})
+        copy.wrong.clear()
+        self.assertEqual(config.wrong, {"split.dir": 7})
+
+
+class TestSaving(_Folder):
+
+    def test_a_wrong_value_stays_in_the_file(self):
+        """Closing the app saves: what was typed is there to be put right."""
+        rules = ["Major Force | uptime", "Major Slayer | uptime"]
+        config = self.config({"tracking": {"rules": rules}, "split": {"dir": 7}, "pen_crit": "word"})
+        config.set("window.geometry", "abcd")
+        config.save()
+        stored = self.stored()
+        self.assertEqual((stored["tracking"]["rules"], stored["split"]["dir"], stored["pen_crit"]),
+                         (rules, 7, "word"))
+        self.assertEqual(stored["window"]["geometry"], "abcd")
+        self.assertEqual(sorted(AppConfig(path=self.path).wrong), ["pen_crit", "split.dir", "tracking.rules"])
+        # The app itself goes on with the defaults
+        self.assertEqual(config.get("pen_crit"), DEFAULTS["pen_crit"])
+
+    def test_until_it_is_given_a_new_one(self):
+        config = self.config({"split": {"dir": 7, "zip_after_weeks": "word"}})
+        config.set("split.dir", "D:/splits")
+        self.assertEqual(config.wrong, {"split.zip_after_weeks": "word"})
+        config.save()
+        self.assertEqual(self.stored()["split"]["dir"], "D:/splits")
+        self.assertEqual(self.stored()["split"]["zip_after_weeks"], "word")
+
+    def test_a_setting_of_a_wrong_section_puts_the_section_right(self):
+        config = self.config({"split": "word", "archive": 7})
+        config.set("split.enabled", True)
+        self.assertEqual(config.wrong, {"archive": 7})
+        config.save()
+        self.assertEqual(self.stored()["split"], {**DEFAULTS["split"], "enabled": True})
+
+    def test_a_setting_whose_name_begins_the_same_is_another(self):
+        config = self.config({"split": {"dir": 7}, "log_path": [1]})
+        config.set("split.dir_other", 1)
+        config.set("log_path_other", 1)
+        self.assertEqual(config.wrong, {"split.dir": 7, "log_path": [1]})
+
+
+class TestWhatItCost(_Folder):
+
+    def test_an_archive_size_left_empty_is_the_default(self):
+        for value in ("", None, "word"):
+            with self.subTest(value=value):
+                archiver = LogArchiver(self.config({"archive": {"size_threshold_mb": value}}))
+                self.assertFalse(archiver.should_auto_archive(self.log))
+
+    def test_a_log_is_not_deleted_by_a_switch_that_says_false(self):
+        out = self.folder / "archives"
+        out.mkdir()
+        for value in ("false", "no", [1]):
+            with self.subTest(value=value):
+                self.log.write_bytes(FIXTURE.read_bytes())
+                archiver = LogArchiver(self.config({"archive": {"dir": str(out), "delete_original": value}}))
+                self.assertIsNotNone(archiver.archive(self.log))
+                self.assertTrue(self.log.exists())
+
+    def test_splits_are_not_deleted_by_an_age_that_is_none(self):
+        """Up to 0.85.0 -1 was an age every split had passed, and true was
+        one week."""
+        for value in (-1, True, "word"):
+            with self.subTest(value=value):
+                config = self.config({"log_path": str(self.log),
+                                      "split": {"delete_enabled": True, "delete_after_weeks": value}})
+                self.assertEqual(settings_from_config(config).delete_weeks, 52)
+
+    def test_the_engine_starts_on_every_kind_of_value(self):
+        for key in leaves(DEFAULTS):
+            if key == "log_path":
+                continue  # its default looks for this machine's own log
+            for value in VALUES:
+                with self.subTest(key=key, value=value):
+                    run_startup_sequence(self.config({"log_path": str(self.log), **nested(key, value)}), [])
+
+
+@unittest.skipUnless(HAS_QT, "PySide6 not installed")
+class TestTheWindow(_Folder):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def window(self, settings):
+        from gui.main_window import MainWindow
+        window = MainWindow(self.config({"log_path": str(self.log), "update": {"check_enabled": False},
+                                         **settings}))
+        self.addCleanup(window.close)
+        return window
+
+    def _settings(self, window, answer):
+        from gui.settings_dialog import SettingsDialog
+        with mock.patch.object(SettingsDialog, "exec", lambda dialog: getattr(SettingsDialog, answer)):
+            window._open_settings()
+
+    def test_settings_opens_on_every_kind_of_value(self):
+        from gui.settings_dialog import SettingsDialog
+        for key in leaves(DEFAULTS):
+            if key.split(".")[0] in ("window", "positions", "graph", "history"):
+                continue  # not in Settings
+            for value in ("word", [1], 10 ** 30, float("inf"), -1):
+                with self.subTest(key=key, value=value):
+                    SettingsDialog(self.config(nested(key, value))).deleteLater()
+
+    def test_the_window_opens_and_names_them(self):
+        window = self.window({"split": {"dir": [1]}, "tracking": {"rules": ["a"]}})
+        said = window.warning_label.toolTip()
+        self.assertIn("config.json", window.warning_label.text())
+        self.assertIn("split.dir", said)
+        self.assertIn("tracking.rules", said)
+        self.assertFalse(window.warning_label.isHidden())
+
+    def test_the_window_opens_with_a_log_path_that_is_a_list(self):
+        self.assertIn("log_path", self.window({"log_path": [1]}).warning_label.toolTip())
+
+    def test_nothing_is_said_of_settings_that_are_right(self):
+        self.assertTrue(self.window({}).warning_label.isHidden())
+
+    def test_closing_keeps_the_window_s_place(self):
+        """Up to 0.85.0 the close stopped halfway, the engine's thread left
+        running."""
+        window = self.window({"window": "word"})
+        window.close()
+        self.assertFalse(window.worker_thread.isRunning())
+        self.assertIsInstance(self.stored()["window"]["geometry"], str)
+
+    def test_a_save_in_settings_puts_them_right(self):
+        window = self.window({"split": {"dir": [1]}, "banner": {"dir": 7}})
+        self._settings(window, "Rejected")
+        self.assertFalse(window.warning_label.isHidden())
+        self._settings(window, "Accepted")
+        self.assertTrue(window.warning_label.isHidden())
+        # The banner's rows are on Windows only; the Save counts for it too
+        for section in ("split", "banner"):
+            self.assertIn(self.stored()[section]["dir"], (None, ""))
+
+    def test_the_text_size_and_hide_names_put_their_own_right(self):
+        window = self.window({"display": {"text_scale": "word"}, "privacy": {"hide_names": "word"}})
+        window.set_text_size(100)
+        self.assertNotIn("text_scale", window.warning_label.toolTip())
+        self.assertIn("hide_names", window.warning_label.toolTip())
+        window.hide_names_action.trigger()
+        self.assertTrue(window.warning_label.isHidden())
+
+
+if __name__ == "__main__":
+    unittest.main()
