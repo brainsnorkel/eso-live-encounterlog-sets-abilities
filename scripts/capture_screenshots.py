@@ -46,8 +46,8 @@ time, so the pictures stay in step with the app:
     examples-dialog.png             the example tracking rules picker
     review-mode.png                 a log opened for review
 
-The README's first picture is drawn apart, from a boss's kill, its names
-always hidden:
+The README's first picture is drawn apart, from a boss's kill, always with
+Hide names on, which leaves the handle of the player who wrote the log:
 
     python scripts/capture_screenshots.py --replay --log path/to/split.log --boss Nahviintaas --dark
 
@@ -244,7 +244,8 @@ def main():
                              "app's look, over made-up fights (Windows; no log is read)")
     parser.add_argument("--replay", action="store_true",
                         help="only the README's picture of a fight's replay in the isometric view: "
-                             "the longest kill, of --boss when given, names hidden")
+                             "the longest kill of the log's last session, of --boss when given, "
+                             "with every name hidden but the log's writer's")
     args = parser.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -323,8 +324,17 @@ def main():
     win.resize(*SIZE)
     win.show()
     pump(600, until_started=True)
+
+    def close():
+        """Before every way out from here: with the window and the engine's
+        thread still there the process dies as it ends (0xC0000409)."""
+        win.close()
+        pump(1)
+        scratch.cleanup()
+
     fights = win._current_fights()
     if not fights:
+        close()
         sys.exit("no fights in that log")
 
     def pick(fights):
@@ -340,15 +350,11 @@ def main():
             kills = [f for f in fights if (f.pull or {}).get("outcome") == "kill"
                      and args.boss.lower() in (f.boss_name or "").lower()]
             if not kills:
-                sys.exit(f"no kill of {args.boss or 'a boss'} in that log: no picture")
+                sys.exit(f"no kill of {args.boss or 'a boss'} in that log's last session: no picture")
             win.hide_names_action.setChecked(True)
             replay_picture(win, max(kills, key=lambda f: f.duration_s), pump, save)
         finally:
-            # As at the end of a whole run: with the window and the engine's
-            # thread still there the process dies on the way out (0xC0000409)
-            win.close()
-            pump(1)
-            scratch.cleanup()
+            close()
         return
     row = pick(fights)
     fight = fights[row]
@@ -625,10 +631,7 @@ def main():
     save(win, "review-mode.png")
     win._exit_review()
     pump(1)
-
-    win.close()
-    pump(1)
-    scratch.cleanup()
+    close()
 
 
 if __name__ == "__main__":
