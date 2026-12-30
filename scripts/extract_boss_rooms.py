@@ -43,7 +43,9 @@ the whole room and not only where the fight was, and the height of its floor.
 One on the way to a boss or out, where none is hit, also asks for the whole
 combat's places (Room.whole). The places say which of the log's maps show a
 room, so one in whose square none lies fails, and is not drawn: the app would
-never show it, and nothing would say why.
+never show it, and nothing would say why. A places file written before #653 has
+no place from before the boss or after, so such a room fails with it too
+(rooms.py says which were drawn from which).
 
 After a patch, run the rooms it changed again and look at the pictures. The
 report says for each room how many of the places lie on its floor, and how
@@ -90,8 +92,9 @@ def on_maps(room, maps) -> dict:
     those the places in the square lie on. Without a place there is no map,
     and the app would never show the room."""
     if not maps:
-        raise ValueError(f"no place of {PLACES.name} lies in its square, so no map is known to show it. Read the logs again "
-                         "with --places, and if no boss is fought there, give the room the whole combat's places (whole)")
+        raise ValueError(f"no place of {PLACES.name} lies in its square, so no map is known to show it. Read its logs with "
+                         "--places, which writes that file anew for every room. If no boss is fought there, give the room "
+                         "the whole combat's places (whole): a file from before #653 has none of those")
     return {str(map_id): square(room, map_id, (room.middle[0], room.middle[2]), room.half) for map_id in sorted(maps)}
 
 

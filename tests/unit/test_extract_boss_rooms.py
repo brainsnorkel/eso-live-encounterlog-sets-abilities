@@ -90,6 +90,26 @@ class TestTheTable(unittest.TestCase):
     def test_the_app_has_rooms_of_the_table_only(self):
         self.assertLessEqual(set(map_rooms.keys()), {room.key for room in ROOMS})
 
+    def test_a_row_of_the_app_is_what_its_room_gives_today(self):
+        """The app reads rooms.json and never rooms.py, and a row is written
+        only when its room is drawn. A square moved here and not drawn again,
+        or a row that lost its path, is players on an empty background (#653)
+        with every other test passing: the review of #664 tried both."""
+        rows = json.loads(command.TABLE.read_text(encoding="utf-8"))
+        rooms = {room.key: room for room in ROOMS}
+        for key, row in rows.items():
+            with self.subTest(key):
+                self.assertEqual(command.row(rooms[key], {int(map_id): 1 for map_id in row["maps"]}, row["tilted"]), row)
+
+    def test_the_app_has_every_square_of_a_path_and_all_on_the_same_maps(self):
+        """One left out is a gap in the middle of a run, and one on another
+        map is never joined to the rest (map_rooms.rooms_of)."""
+        rows = json.loads(command.TABLE.read_text(encoding="utf-8"))
+        for path in {room.path for room in ROOMS} - {""}:
+            keys = [room.key for room in ROOMS if room.path == path]
+            self.assertLessEqual(set(keys), set(rows), path)
+            self.assertEqual(len({tuple(sorted(rows[key]["maps"])) for key in keys}), 1, path)
+
     def test_which_floor_a_room_is(self):
         low, mid, top = (ARENA._replace(key=key, next=after, way=way) for key, after, way in
                          (("low", "mid", (1, 1)), ("mid", "top", (2, 2)), ("top", "", ())))
@@ -131,14 +151,20 @@ class TestWhatIsWritten(unittest.TestCase):
 
     @unittest.skipUnless(HAVE_NUMPY, "numpy and OpenCV not installed")
     def test_a_room_in_whose_square_no_place_lies_fails_before_the_game_is_read(self):
-        from boss_rooms import client, places
+        """So does a path's square whose places all lie past its border, in
+        the ground it knows of the next square (picture.MARGIN): each end of
+        Xoryn's way with a places file from before #653. Drawn from the
+        neighbour's places it would have a picture and a map it is not on."""
+        from boss_rooms import client, picture, places
         places_file = self.table.with_name("places.pkl")
-        elsewhere = np.column_stack([np.full(100, 5000), np.zeros(100), np.arange(100)]).astype(float)
-        places_file.write_bytes(pickle.dumps({(1, "Boss"): [places.Pull("a.log", 1, 7, elsewhere)]}))
-        with (mock.patch.object(command, "ROOMS", (ARENA,)), mock.patch.object(command, "PLACES", places_file),
-              mock.patch.object(client, "Client") as game, self.assertRaisesRegex(ValueError, "no place .* in its square")):
-            command.make("a-room", ("", "", ""))
-        game.assert_not_called()
+        for path, away in (("", 5000), ("way", ARENA.half + picture.MARGIN // 2)):
+            elsewhere = np.column_stack([np.full(100, away), np.zeros(100), np.arange(100)]).astype(float)
+            places_file.write_bytes(pickle.dumps({(1, "Boss"): [places.Pull("a.log", 1, 7, elsewhere)]}))
+            with (self.subTest(path), mock.patch.object(command, "ROOMS", (ARENA._replace(path=path),)),
+                  mock.patch.object(command, "PLACES", places_file), mock.patch.object(client, "Client") as game):
+                with self.assertRaisesRegex(ValueError, "no place .* in its square"):
+                    command.make("a-room", ("", "", ""))
+                game.assert_not_called()
 
     @unittest.skipUnless(HAVE_NUMPY, "numpy and OpenCV not installed")
     def test_a_path_s_square_knows_the_ground_past_its_border(self):

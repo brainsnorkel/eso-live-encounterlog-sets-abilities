@@ -49,6 +49,14 @@ trial begins. So these two rows have the places of the whole combat (*whole*):
 4,892 of 45 combats on the stairs and 3,083 of 32 in the court. The others keep
 those at the boss, with which their floors were found.
 
+Both were drawn from a places file of their own: the 44 Lucent Citadel logs,
+read again after #653. The file the other 72 rooms were drawn from is older and
+has the places at the boss only. With it these two fail, as a room without a
+place must (extract_boss_rooms.on_maps), and a run of every room ends with the
+two failed. Reading all logs again mends that and changes where the players of
+every other room stood, so it is a step of its own, with those rooms' pictures
+looked at again.
+
 The stairs go down 31 m, and the square has the height of their middle: the
 search looks at 30 m over and under it, and from the landing would not see the
 terrace. But from the middle, with the players' places alone, it goes into the

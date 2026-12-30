@@ -44,8 +44,10 @@ too wide for a single sharp picture, Opulent Ordeal. Their rows share a word:
 
 A fight in two of them has them all (rooms_of), so the way ahead is there from
 the start and a passage the group ran through in three seconds is no gap. One
-that stays in a single square, as a fight in Xoryn's chamber alone does, has
-that one.
+that stays in a single square has that one: a pull in Xoryn's chamber alone
+that the group loses, say. At a kill it walks out into the court behind, the
+next square, and from A_ROOM of the places there on the fight has the whole
+way.
 
 No Qt here, so self_check can read the table.
 """
