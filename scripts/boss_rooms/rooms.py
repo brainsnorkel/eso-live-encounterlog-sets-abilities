@@ -84,7 +84,8 @@ ROOMS = (
     Room("aetherian-archive-mage", 638, 529, ("The Mage",), (128000, 39225, 182450), 3300),
     Room("aetherian-archive-stone-atronach", 638, 529, ("Foundation Stone Atronach",), (99200, 12160, 93350), 5300),
     Room("aetherian-archive-storm-atronach", 638, 529, ("Lightning Storm Atronach",), (89400, 13708, 82350), 5300),
-    Room("aetherian-archive-varlariel", 638, 529, ("Varlariel",), (93300, 13964, 137700), 5300, open=True),
+    # Under sheets of mist, 2.3 m over its floor
+    Room("aetherian-archive-varlariel", 638, 529, ("Varlariel",), (93300, 13730, 137700), 5300, open=True),
     # Asylum Sanctorium
     Room("asylum-sanctorium-olms", 1000, 888,
          ("Saint Olms the Just", "Saint Llothis the Pious", "Saint Felms the Bold"),
