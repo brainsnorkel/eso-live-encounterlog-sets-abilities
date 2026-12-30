@@ -13,8 +13,9 @@ in it could be reached from the keyboard. It is now a dialog that opens at
 that scrolls and not the window:
 
 - **About**: the update line, the links for help, and ZeniMax's notice.
-- **Credits**: CREDITS, a line each. The README's Credits section names the
-  same projects and says more of each; a test compares the links of the two.
+- **Credits**: the project's sponsor, then CREDITS, a line each. The README's
+  Credits section names the same and says more of each; a test compares the
+  links of the two.
 - **Game data**: the bundle's version and the date of each table (#173).
 
 The update line is the poller's state (UpdatePoller.state()) in words, and
@@ -64,6 +65,8 @@ TAGLINE = "Live fight summaries from Elder Scrolls Online encounter logs."
 NOTICE = ("An unofficial fan tool, not affiliated with or endorsed by ZeniMax. "
           "The Elder Scrolls Online and its artwork are &copy; ZeniMax Media Inc.")
 
+SPONSOR = ("<a href='https://flatmapit.com'>FlatMap IT</a> sponsors ESO Log Tail: its "
+           "development, application signing and hosting services.")
 # A line each: HTML, every project linked. The README's Credits section has
 # the same links (tests/unit/test_about.py)
 CREDITS = (
@@ -114,7 +117,7 @@ TO_SETTINGS = "settings"         # AboutDialog.after: open Settings
 
 
 def credits_html() -> str:
-    return (f"<p>{GAME_ART}</p>"
+    return (f"<p>{SPONSOR}</p><p>{GAME_ART}</p>"
             + "".join(f"<p>{line}</p>" for line in CREDITS))
 
 
