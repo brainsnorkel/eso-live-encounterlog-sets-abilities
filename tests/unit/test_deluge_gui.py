@@ -190,6 +190,20 @@ class TestTheCircle(DelugeCase):
         window._go_to(AT - 1000)
         self.assertIn(window.canvas.accessibleDescription(), window.moment_text())
 
+    def test_what_is_copied_while_playing_is_all_of_one_moment(self):
+        """The words and the table are written once a second or so, and the
+        moment copied is theirs and not the frame's (moment_text)."""
+        window = self.shown(AT + 1)
+        still = window.moment_text()
+        window._wall_ms = lambda: 0.0
+        window.set_speed(1)
+        window.play()
+        self.addCleanup(window.pause)
+        window._wall_ms = lambda: 400.0
+        window._tick()
+        self.assertEqual(window.moment(), AT + 401)
+        self.assertEqual(window.moment_text(), still)
+
     def test_two_circles_tint_the_ground_once(self):
         """The marks are read on it: twice as strong they had no contrast."""
         from PySide6.QtCore import QPoint

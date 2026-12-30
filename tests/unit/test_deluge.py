@@ -129,6 +129,40 @@ def test_a_mark_with_no_hit_is_no_explosion():
     assert [each.unit for each in it.explosions()] == ["b"]
 
 
+@pytest.mark.parametrize("ends, hits, deaths", [
+    # x and c were hit 15 ms before x's mark ended, and m, in c's reach, was not
+    ({"x": (15, 0, 0), "m": (0, 0, 25)}, [(0, "x", 0, 0), (0, "c", 0, 12)], [(0, "c")]),
+    # One hit, on c: whoever of the marked it was, they were not hit themselves
+    ({"m": (0, 26, 0), "p": (0, 33, 0), "q": (0, 33, 3)}, [(0, "c", 20, 0)], []),
+    # One hit, 45 m from the only mark
+    ({"m": (0, 0, 0)}, [(0, "c", 45, 0)], []),
+], ids=["not at the time", "not hit", "not in reach"])
+def test_nobody_is_named_when_that_explains_the_hits_as_well(ends, hits, deaths):
+    assert round_of(ends, hits, deaths).explosions() == ()
+
+
+def test_nobody_is_named_while_a_mark_has_not_ended():
+    """It may be theirs: a is the best of those whose marks are known to end."""
+    it = Deluge()
+    for unit in "ab":
+        it.line(T - 6000, 1, unit, *share(0, 0), "GAINED")
+    for unit, x in (("a", 5), ("b", 3), ("c", 10)):
+        it.line(T, 1, unit, *share(x, 0), "DAMAGE")
+    it.line(T, 1, "a", *share(5, 0))
+    assert it.explosions() == ()
+    it.line(T + 25, 1, "b", *share(3, 0))
+    assert [each.unit for each in it.explosions()] == ["a"]
+
+
+def test_a_certain_one_near_the_edge_decides_nothing_on_the_others():
+    """a exploded for certain, 30 m out on the other side. Of b on the platform
+    and w in the water it was b, as it is without a."""
+    b, w = {"b": (0, 27, 0), "w": (0, 33, 0)}, [(0, "b", 27, 0), (0, "w", 33, 0), (0, "c", 25, 0)]
+    assert [each.unit for each in round_of(b, w).explosions()] == ["b"]
+    it = round_of({"a": (0, -30, 0), **b}, [(0, "a", -30, 0), *w])
+    assert {each.unit: each.hit for each in it.explosions()} == {"a": (), "b": ("w", "c")}
+
+
 def test_hits_that_nothing_explains_name_nobody():
     """Nobody marked is within 40 m of the four who were hit."""
     it = round_of({"a": (0, 0, 0)}, [(0, "a", 0, 0)] + [(0, unit, 45, 5 * k) for k, unit in enumerate("cdef")])
@@ -238,10 +272,11 @@ def test_the_reader_has_the_same(tmp_path):
     assert (one.x, one.y) == pytest.approx(share(10, 0), abs=1e-4)
 
 
-@pytest.mark.parametrize("after", [1, 999, 1001])
-def test_one_just_after_the_fights_end_is_still_its_own(after):
+@pytest.mark.parametrize("after, named", [(1, True), (980, True), (990, False), (1001, False)])
+def test_one_just_after_the_fights_end_is_still_its_own(after, named):
     """As a death is (LATE_DEATH_GRACE_MS): a wipe to Deluge ends the fight
-    with the lines that say whose it was still to come."""
+    with the lines that say whose it was still to come. The other mark of the
+    round ends 19 ms later, at 990 past the grace: then nobody is named."""
     from build_session import fights
 
     from esolog_tail import ESOLogAnalyzer
@@ -255,10 +290,21 @@ def test_one_just_after_the_fights_end_is_still_its_own(after):
     with mock.patch.object(ESOLogAnalyzer, "_notify", heard):
         (entry,) = fights(lines)
     late = rows(entry)["2"]
-    assert bool(late) == (after < 1000)
+    assert bool(late) == named
     if late:
         assert "1 hit, 1 death" in late[0]["title"]
+        assert "In this fight: 0:06 (" in late[0]["detail"]     # from the fight's start
         assert told[-1] == late     # and the list and the page were told
+
+
+def test_the_frontends_are_told_only_of_a_row_that_changed():
+    from esolog_tail import ESOLogAnalyzer
+    one = round_of({"a": (0, 0, 0)}, [(0, "a", 0, 0), (0, "c", 5, 0)])
+    row, other = {"unit_id": "a"}, {"unit_id": "c"}
+    put = [ESOLogAnalyzer._put_play_issues([row, other], one, T) for _ in range(2)]
+    assert put == [True, False]
+    assert [each["rule"] for each in row["play_issues"]] == [deluge.RULE]
+    assert other == {"unit_id": "c"}        # no key for who has none
 
 
 def test_a_fight_without_one_has_none(tmp_path):
@@ -269,6 +315,12 @@ def test_a_fight_without_one_has_none(tmp_path):
     _log, path, (entry,) = split_of(tmp_path, pull(erupt(AT, 2, 10, 0), mark(AT, 2, 10, 0)), name="alone.log")
     assert not any(rows(entry).values())
     assert [(each.unit, each.hit) for each in read(entry.locator, path).deluge] == [("2", ())]
+
+
+def test_a_mark_that_never_ended_names_nobody_in_either(tmp_path):
+    _log, path, (entry,) = split_of(tmp_path, pull(*ROUND[:-1]))
+    assert not any(rows(entry).values())
+    assert read(entry.locator, path).deluge == ()
 
 
 def test_a_broken_place_is_skipped(tmp_path):

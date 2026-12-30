@@ -665,8 +665,8 @@ class _Extractor:
             elif kind == b"EFFECT_CHANGED" or kind == b"BEGIN_CAST":
                 if len(parts) >= 17 and parts[5] in _PORTALS and kind == b"EFFECT_CHANGED":
                     portal(t, parts)
-                if len(parts) >= 26 and parts[5] in _DELUGES and parts[2] == b"FADED":
-                    drowned(t, parts[4], parts[16], parts[23], parts[24])
+                if len(parts) >= 26 and parts[5] in _DELUGES and parts[2] in (b"GAINED", b"FADED"):
+                    drowned(t, parts[4], parts[16], parts[23], parts[24], "" if parts[2] == b"FADED" else "GAINED")
                 if len(parts) >= 16:
                     state(t, parts, 6)
                 if len(parts) >= 26 and parts[16] != b"*":

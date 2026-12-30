@@ -1974,6 +1974,7 @@ class PositionsWindow(QDialog):
         self._selected = None
         self._shown = dict(SHOWN_BY_DEFAULT)
         self._scene = None
+        self._copied = ""          # the moment in one line, for Ctrl+C (_summary)
         self._syncing = False
         self._split_done = False
         # Playback (see the module): the moment runs from where it was at
@@ -3668,14 +3669,14 @@ class PositionsWindow(QDialog):
             self.canvas.reset_view()
         self._view_frame = frame
 
-    def _summary(self, start: int, end: int, copied: bool = False) -> str:
-        """moment_summary with the trails and the view in words, *copied*
-        without who exploded with Deluge, which is not in what is copied for
-        others (deluge); a selected
+    def _summary(self, start: int, end: int) -> str:
+        """moment_summary with the trails and the view in words; a selected
         unit's trail with no line (it stood throughout) said so, and a
         ticked unit's left out of the trails listed (#302: its row's
         checkbox says it is ticked). With trails off every ticked unit
-        drawn is listed, as named on the picture."""
+        drawn is listed, as named on the picture. Kept for Ctrl+C as well,
+        without who exploded with Deluge: that is in nothing copied for
+        others (deluge)."""
         selected = self._scene.selected
         lined = {unit.key for unit, stroke in self.canvas.trail_strokes() if stroke.paths}
         moved = selected in lined
@@ -3683,14 +3684,15 @@ class PositionsWindow(QDialog):
         ticked = [ticked_who(unit) for unit in self._scene.units
                   if unit.key in self._followed and unit.key != selected and unit.where == DRAWN
                   and (off or unit.key in lined)]
-        scene = self._scene._replace(blasts=()) if copied else self._scene
-        return moment_summary(scene, start, end,
-                              trail_words(self._scene, self._trail_length, self._trail_whose, moved,
-                                          [who for who in ticked if who]),
-                              view_words(self.follows(), self.canvas.zoom(),
-                                         self.canvas.view_is_fitted(), self.canvas.isometric()),
-                              map_words(self._scene.frame_name, self._walls_in_view()),
-                              markers_words(self._markers_in_view()))
+        said = (start, end,
+                trail_words(self._scene, self._trail_length, self._trail_whose, moved,
+                            [who for who in ticked if who]),
+                view_words(self.follows(), self.canvas.zoom(),
+                           self.canvas.view_is_fitted(), self.canvas.isometric()),
+                map_words(self._scene.frame_name, self._walls_in_view()),
+                markers_words(self._markers_in_view()))
+        self._copied = moment_summary(self._scene._replace(blasts=()), *said)
+        return moment_summary(self._scene, *said) if self._scene.blasts else self._copied
 
     def _walls_in_view(self) -> bool:
         canvas, walls = self.canvas, self.canvas.walls()
@@ -4104,7 +4106,7 @@ class PositionsWindow(QDialog):
         if self._scene is None:
             lines.append(self._message)
             return "\n".join(line for line in lines if line)
-        lines.append(self._summary(*self._span()[1:3], copied=True))
+        lines.append(self._copied)
         lines.append("\t".join(COLUMNS))
         for unit in self.model.units():
             lines.append("\t".join(cell_text(unit, column, self._names)

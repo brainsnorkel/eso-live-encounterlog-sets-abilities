@@ -4570,10 +4570,11 @@ class ESOLogAnalyzer(ListenerMixin):
 
     def _note_deluge(self, entry: ESOLogEntry, cast: str, at: int, result: str = "") -> None:
         """Keep a line of Taleria's Deluge for the fight's end (deluge): the
-        end of a mark, or with *result* a line of an explosion. The player's
-        state starts at field *at*. One that comes just after END_COMBAT is
-        still the fight's, as a death is (_late_death_fight_entry), and the
-        listed fight's rows are read again."""
+        end of a mark, or with *result* its beginning or a line of an
+        explosion. The player's state starts at field *at*. One that comes
+        just after END_COMBAT is still the fight's, as a death is
+        (_late_death_fight_entry), and the listed fight's rows are read
+        again."""
         enc = self.current_encounter
         player = enc.player_of(entry.fields[at]) if enc is not None else None
         if player is None:
@@ -4592,7 +4593,10 @@ class ESOLogAnalyzer(ListenerMixin):
     @staticmethod
     def _put_play_issues(rows: List[dict], of: Optional[deluge.Deluge], start_ms: int) -> bool:
         """Put who exploded with Taleria's Deluge among the others (deluge)
-        on their *rows*; whether that changed any."""
+        on their *rows*; whether that changed any. After the fight's end
+        this can add the key to a row the frontends have: none of them goes
+        through a row's keys, and with an empty list on every row the replay
+        check would count every fight as changed."""
         found = deluge.findings(of, start_ms) if of is not None else {}
         changed = False
         for row in rows:
@@ -4740,9 +4744,9 @@ class ESOLogAnalyzer(ListenerMixin):
                 self.current_encounter.note_star_proc(
                     STAR_PROC_IDS[ability_id], self.current_encounter.record_id(source_unit_id))
 
-            # The end of a Deluge on a player, where they stood (deluge)
-            if effect_type == "FADED" and ability_id in DELUGE_MARKS and len(entry.fields) > 22:
-                self._note_deluge(entry, cast_track_id, 14)
+            # A Deluge on a player, and its end, where they stood (deluge)
+            if ability_id in DELUGE_MARKS and effect_type in ("GAINED", "FADED") and len(entry.fields) > 22:
+                self._note_deluge(entry, cast_track_id, 14, "" if effect_type == "FADED" else effect_type)
 
             # A food or drink effect coming or going on a player: the
             # build-issue rules on a meal (build_issues.food_findings)

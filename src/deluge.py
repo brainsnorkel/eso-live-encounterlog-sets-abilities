@@ -17,9 +17,10 @@ from 0.6 s after the cast to 6.6 s after it, for all of a round within some 0.1
 s. Its FADED line has the player's own place. 174966 is the explosion, cold
 damage, a line for each unit hit with its place, and one more for a death. The
 marks and the hits of a round have one cast id, and no two rounds of a fight
-have the same. An explosion hits each player once, the one who explodes too
-(140 of 142), and its hits are 0 or 1 ms older than the end of that player's
-mark (55 of 56 rounds that leave no choice).
+have the same. Every mark given has its FADED line, in all 195 rounds. An
+explosion hits each player once, the one who explodes too (140 of 142), and its
+hits are 0 or 1 ms older than the end of that player's mark (55 of 56 rounds
+that leave no choice).
 
 Its reach is 19 m, by the game's own data (a radius of 1900 for each of the
 three explosions below, in UESP's table of the mined abilities), and the logs
@@ -32,9 +33,14 @@ Who it was: the choice with the fewest faults. For every choice among the
 marked, count the players hit more or less often than that choice says, each hit
 within TOGETHER_MS of the end of the mark of the one it is from. Several choices
 can be as good, of players who stood close together. Then one with more players
-off the platform than another goes, and only a player in all that stay is named.
-That names 133 who exploded, in 96 of the 100 rounds, with 61 of the 63 deaths.
+off the platform than another goes, those in every choice left out of the count,
+and only a player in all that stay is named. That names 134 who exploded, in 96
+of the 100 rounds, with 61 of the 63 deaths.
 
+- Naming nobody is a choice too, whose faults are all the hits. Unless another
+  has fewer nobody is named: hits that no mark explains are no one's fault.
+- While a mark of the round has not ended nobody is named, as its player may be
+  the one: a fight can end in between.
 - Hits on pets and companions are left out (21 of 1,023). The engine is the one
   that knows them.
 - Only the lines above are used. With the places of the players who were not hit
@@ -57,7 +63,7 @@ her health. The third pair of ids is hard mode's by their order alone.
 
 The finding. A player has one for the fight if an explosion of theirs hit
 somebody else. Far from everybody is the other right place for it: 18 of the
-133 hit nobody. It is about play and not about a build, so it is on the row
+134 hit nobody. It is about play and not about a build, so it is on the row
 under a key of its own (play_issues), and the app shows it in its own window
 and leaves it out of what it copies for others: it says of a player that others
 died of what they did. Somebody whom two explosions hit is dead of both, some
@@ -100,6 +106,7 @@ class Explosion(NamedTuple):
 
 class Round(NamedTuple):
     """The marks and hits of one cast."""
+    given: set          # the units marked
     ends: dict          # unit: (t, x, y) of their mark's end
     hits: dict          # unit: [(t, x, y), ...]
     deaths: dict        # unit: t
@@ -114,8 +121,11 @@ class Deluge:
     def _round(self, cast) -> Round:
         found = self.rounds.get(cast)
         if found is None:
-            found = self.rounds[cast] = Round({}, {}, {})
+            found = self.rounds[cast] = Round(set(), {}, {}, {})
         return found
+
+    def mark_given(self, cast, unit) -> None:
+        self._round(cast).given.add(unit)
 
     def mark_ended(self, t: int, cast, unit, x: float, y: float) -> None:
         self._round(cast).ends.setdefault(unit, (t, x, y))
@@ -127,9 +137,11 @@ class Deluge:
         self._round(cast).deaths.setdefault(unit, t)
 
     def line(self, t: int, cast, unit, x: float, y: float, result: str = "") -> None:
-        """A line of the log on *unit*: the end of a mark, or with *result* one
-        of an explosion."""
-        if not result:
+        """A line of the log on *unit*: the end of a mark, or with *result* its
+        beginning (GAINED) or one of an explosion."""
+        if result == "GAINED":
+            self.mark_given(cast, unit)
+        elif not result:
             self.mark_ended(t, cast, unit, x, y)
         elif result == "DAMAGE":
             self.hit(t, cast, unit, x, y)
@@ -169,21 +181,25 @@ def _faults(choice, places: dict, ends: dict, hits: dict) -> int:
 
 
 def choices(of: Round) -> list[frozenset]:
-    """Who may have exploded: the sets of players that explain the hits best."""
+    """Who may have exploded: the sets of players that explain the hits best.
+    None while a mark of the round has not ended, and none when naming nobody
+    leaves no more unexplained."""
     ends, hits = of.ends, of.hits
+    if of.given - ends.keys():
+        return []
     places = {unit: _metres(them[-1][1:]) for unit, them in hits.items()}
     places.update((unit, _metres(end[1:])) for unit, end in ends.items())
     may = sorted(ends, key=lambda unit: ends[unit][0]) if hits else []
     found = {choice: _faults(choice, places, ends, hits)
              for many in range(1, len(may) + 1) for choice in combinations(may, many)}
     fewest = min(found.values(), default=0)
-    if not found or fewest > FAULTS_MOST:
+    if not found or fewest > FAULTS_MOST or fewest >= sum(map(len, hits.values())):
         return []
     best = [choice for choice, faults in found.items() if faults == fewest]
-    middle = _metres(MIDDLE)
+    middle, in_all = _metres(MIDDLE), frozenset.intersection(*map(frozenset, best))
 
     def off(choice, edge: float) -> int:
-        return sum(dist(places[unit], middle) > edge for unit in choice)
+        return sum(dist(places[unit], middle) > edge for unit in choice if unit not in in_all)
     inner, outer = PLATFORM_M
     # How many are off it at the most, in the choice with the fewest
     fewest_off = min(off(choice, inner) for choice in best)
