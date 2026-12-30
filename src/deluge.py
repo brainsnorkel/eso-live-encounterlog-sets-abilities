@@ -17,16 +17,16 @@ from 0.6 s after the cast to 6.6 s after it, for all of a round within some 0.1
 s. Its FADED line has the player's own place. 174966 is the explosion, cold
 damage, a line for each unit hit with its place, and one more for a death. The
 marks and the hits of a round have one cast id, and no two rounds of a fight
-have the same. An explosion hits each player once, the one
-who explodes too (140 of 142), and its hits are 0 or 1 ms older than the end of
-that player's mark (55 of 56 rounds that leave no choice).
+have the same. An explosion hits each player once, the one who explodes too
+(140 of 142), and its hits are 0 or 1 ms older than the end of that player's
+mark (55 of 56 rounds that leave no choice).
 
-Its reach is 19 m, by the game's own data (a radius of 1900 for each of the three
-explosions below, in UESP's table of the mined abilities), and the logs say the
-same: for every reach from 12 to 30 m the marked players were looked for whose
-circles say best who was hit how often. At 19.0 m most rounds come out without a
-fault and 5 hits of some 800 stay unexplained, at 17 m 47.
-Damage is the same close by and at the edge, 11,800 in the middle.
+Its reach is 19 m, by the game's own data (a radius of 1900 for each of the
+three explosions below, in UESP's table of the mined abilities), and the logs
+say the same: for every reach from 12 to 30 m the marked players were looked for
+whose circles say best who was hit how often. At 19.0 m most rounds come out
+without a fault and 5 hits of some 800 stay unexplained, at 17 m 47. The damage
+is the same close by and at the edge, half of the hits more than 11,800.
 
 Who it was: the choice with the fewest faults. For every choice among the
 marked who were hit as their mark ended, count the players hit more or less
