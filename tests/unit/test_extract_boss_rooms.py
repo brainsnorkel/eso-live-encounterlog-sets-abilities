@@ -410,6 +410,20 @@ class TestThePicture(unittest.TestCase):
         layers[50:350, 50:350] = 1
         self.assertEqual(picture.coded(layers)[800 + 20, 20, 0], 0)
 
+    def test_what_lies_under_water_is_blue_and_as_bright_as_before(self):
+        """Water 30 cm over the floor: the step, 50 cm up, is dry, though the
+        picture shows both as one plane."""
+        from boss_rooms import picture
+        spots = stood((-500, 0), (0, 0), (600, 0))
+        for tilted in (False, True):
+            dry, wet = (parts_of(self._made(Hall(), spots, water=water)[tilted].data) for water in (None, 30))
+            for x, much in ((-500, picture.WET), (600, 0)):
+                want = 0.5 * (1 - much) + 0.5 * picture.BLUE * much
+                np.testing.assert_allclose(self._at(wet[1], tilted, x, 0, 0) / 255, want, atol=0.04, err_msg=f"{tilted}, {x}")
+                self.assertAlmostEqual(int(self._at(wet[0], tilted, x, 0, 0)[0]), int(self._at(dry[0], tilted, x, 0, 0)[0]), delta=4)
+        half = picture.under_water(np.full((1, 3), 100, "f4"), np.array([picture.DEEP / 2]))
+        np.testing.assert_allclose(half, 100 * (1 - picture.WET / 2) + 100 * picture.BLUE[None] * picture.WET / 2, rtol=1e-3)
+
     def test_what_lies_over_a_surface_covers_as_much_as_its_alpha_says(self):
         hall = Hall()
         hall.models["dirt"] = slab(-700, -400, 100, 400, 1)

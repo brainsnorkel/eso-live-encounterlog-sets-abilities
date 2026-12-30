@@ -22,7 +22,7 @@ the texture spans, bytes 33 and 37 the files of its colours and its bumps.
 
 What is missing: the client has a surface for water and lava somewhere, and it
 was not found. Round Yolnahkriin's terrace the ground under the lava is drawn,
-grey rock.
+grey rock. Taleria's room is given its water by hand (rooms.py).
 """
 
 import io

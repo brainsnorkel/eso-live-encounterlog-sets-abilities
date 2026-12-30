@@ -136,7 +136,8 @@ def make(key: str, where: tuple) -> tuple:
     dressed = game.dressed(room.world, room.middle, room.half, 6000, 3000, without, room.land)
     game.forget()
     sight = picture.PASSED if room.path or room.open else picture.IN_SIGHT
-    drawn = picture.pictures(dressed, skins.Skins(game, room.world, room.middle), found, room.half, margin, sight, room.tone)
+    drawn = picture.pictures(dressed, skins.Skins(game, room.world, room.middle), found, room.half, margin, sight, room.tone,
+                             room.water)
     files = {f"{key}-{'tilted' if tilted else 'flat'}.webp": made.data for tilted, made in drawn.items()}
     share = found.share(slice(len(stood)))
     seen = picture.floor_seen(drawn[False].floor, here[:, :2] - np.array(room.middle)[[0, 2]], room.half)

@@ -64,6 +64,11 @@ What is laid over other surfaces with an alpha of its own, as dirt, moss and
 webs are, is drawn over what is behind it. Only the nearest such surface of
 each pixel counts. With nothing behind it is a surface of its own, from the
 alpha SOLID on: the floor of the grate at Orphic's.
+
+Water is no surface of its own here, because the client's was not found. What
+lies under the height rooms.py gives for it takes a blue, more of it down to
+DEEP and no more from there on, and keeps its brightness: the marks are read
+on it as on the floor.
 """
 
 from typing import NamedTuple
@@ -94,6 +99,8 @@ QUALITY = 60                # of the WebP
 IN_SIGHT = 900              # cm about a player's place where nothing hides the floor
 PASSED = 2500               # the same on a path and in an open room
 MARGIN = 2600               # of a path's squares: cm of floor known about each
+BLUE = np.array([0.35, 1.15, 1.93], "f4")       # of the water, as bright as what lies under it
+WET, DEEP = 0.62, 25        # how much of it a surface takes, from so many cm under the water on
 
 
 class Look(NamedTuple):
@@ -401,6 +408,12 @@ def in_front(x, y, near, height, limit, there, batch: int = 6_000_000) -> Front:
     return found
 
 
+def under_water(colour, deep) -> np.ndarray:
+    """The colour of what lies so *deep* under water, in cm."""
+    much = np.clip(deep / DEEP, 0, 1)[..., None] * WET
+    return colour * (1 - much) + (colour @ LUMA)[..., None] * BLUE * much
+
+
 class Seen(NamedTuple):
     """What is in front at each pixel: whether anything is, its colour (red,
     green and blue, 0 to 255) without light, the light on it, how solid it is,
@@ -413,10 +426,11 @@ class Seen(NamedTuple):
 
 
 class Drawing:
-    """One view of a room. *skins* knows the materials' looks (skins.Skins)."""
+    """One view of a room. *skins* knows the materials' looks (skins.Skins),
+    *water* is how high it stands over the room's own height, None for none."""
 
-    def __init__(self, surfaces: Surfaces, plan: Plan, look: Look, skins):
-        self.surfaces, self.plan, self.look, self.skins = surfaces, plan, look, skins
+    def __init__(self, surfaces: Surfaces, plan: Plan, look: Look, skins, water: float | None = None):
+        self.surfaces, self.plan, self.look, self.skins, self.water = surfaces, plan, look, skins, water
         self.x, self.y, self.near = look.on_paper(surfaces.corners[:, :, PLACE], plan.shown)
         self.ground = look.ground(plan.shown)
         self.in_sight = plan.between(plan.sight[look.tilted], *self.ground) > 0.5
@@ -518,13 +532,16 @@ class Drawing:
         shape = limit.shape
         there, light, low, height = (part.reshape(shape) for part in (there, light, low, height))
         x, z = x + height * lean[0], z + height * lean[1]
+        colour = colour.reshape(*shape, 3)
+        if self.water is not None:      # the heights are counted from the floor, which is not level
+            colour = under_water(colour, self.water - height - plan.between(plan.level, x, z, None))
         far = plan.between(plan.reach, x, z, 2000)
         light = (light * np.clip(1 + np.minimum(height, 0) / -FOOT * 0.75, 0.25, 1)             # darker below
                  * np.where(height > 60, np.clip(1 + (height - 60) / 4000, 1, 1.2), 1)          # lighter above
                  * np.clip(1.25 - far / FAR * 0.55, 0.6, 1))                                    # darker further off
         solid = (there * np.clip((most - far) / 300, 0, 1) * np.clip((height - FOOT) / 600, 0, 1)
                  * np.clip((look.top - height) / look.fades, 0, 1) * plan.edge(x, z) * look.foot)
-        return Seen(there, colour.reshape(*shape, 3), light.astype("f4"), solid.astype("f4"), low)
+        return Seen(there, colour, light.astype("f4"), solid.astype("f4"), low)
 
     def layers(self) -> np.ndarray:
         """Red, green, blue with the light on them, what share is floor, and
@@ -628,17 +645,19 @@ class Picture(NamedTuple):
     tone: tuple
 
 
-def pictures(dressed, skins, ground, half: float, margin: float = 0, sight: float = IN_SIGHT, tone: tuple = ()) -> dict:
+def pictures(dressed, skins, ground, half: float, margin: float = 0, sight: float = IN_SIGHT, tone: tuple = (),
+             water: float | None = None) -> dict:
     """{tilted: Picture} of the surfaces *dressed* (client.Dressed), counted
     from the box's middle. *ground* reaches *margin* further than the *half*
     that is drawn, and is kept in *sight* so far from the places. *tone*: what
-    coded() has, for the view from above and the tilted one."""
+    coded() has, for the view from above and the tilted one. *water*: how high
+    it stands over the room's height."""
     plan = Plan(ground, half + margin, half, sight)
     surfaces = Surfaces(dressed, plan)
     made = {}
     for tilted in (False, True):
         look = Look.of(tilted, half)
-        layers = Drawing(surfaces, plan, look, skins).layers()
+        layers = Drawing(surfaces, plan, look, skins, water).layers()
         good, data = cv2.imencode(".webp", coded(layers, tone[tilted] if tone else ()), [cv2.IMWRITE_WEBP_QUALITY, QUALITY])
         if not good:
             raise RuntimeError("OpenCV could not write the picture")

@@ -50,6 +50,16 @@ grounds and platforms round it are 260 m across, and one picture had cut two
 platforms off that players go to in 9 of 20 pulls. North of the arena they
 jump from disc to disc to two platforms, all in the air, the lowest 23 m under
 the highest. A square has one height, so each of the 17 is given by hand too.
+
+Taleria's room is a ring of sand in the sea with a pool in its middle, and the
+client's surface of the water was not found (skins.py). Without it the picture
+was sand all over. How high the water stands is told from her Deluge, which
+does not explode on who swims: of the players it ended on more than 24 m from
+the middle, 55 of 65 surely exploded where the ground is no lower than 20 cm
+under the floor, 8 of 25 where it is 20 to 60 cm lower, and none of 12 below
+that (100 rounds). So it is drawn from 30 cm under the floor on. No place in
+the logs is in the pool, whose ground lies a metre under the floor; that there
+is one Chris knows from the game (2026-12-30).
 """
 
 from typing import NamedTuple
@@ -71,6 +81,7 @@ class Room(NamedTuple):
     tone: tuple = ()        # the brightness its pictures count from, from above and tilted (picture.coded): one for a path
     seen: bool = False      # its floor is looked for only in what the game shows (ground.py)
     land: bool = True       # with the ground outside: a white rim round a house whose walls hide it from those inside
+    water: int | None = None    # how high its water stands over the floor, in cm (picture.under_water)
 
 
 _OPULENT = ("Opulent Arid Varlet", "Opulent Knightshade", "Opulent Web Eater")
@@ -103,7 +114,7 @@ ROOMS = (
     Room("dreadsail-reef-lylanar-turlassil", 1344, 1233, ("Lylanar", "Turlassil"), (69600, 36098, 85200), 3600),
     Room("dreadsail-reef-reef-guardian", 1344, 1233, ("Reef Guardian",), (172700, 39803, 82400), 10000, (2183, 2184)),
     Room("dreadsail-reef-sail-ripper", 1344, 1233, ("Sail Ripper",), (169300, 40725, 160000), 5000),
-    Room("dreadsail-reef-taleria", 1344, 1233, ("Tideborn Taleria",), (169200, 36125, 30100), 4500),
+    Room("dreadsail-reef-taleria", 1344, 1233, ("Tideborn Taleria",), (169200, 36125, 30100), 4500, water=-30),
     # Halls of Fabrication
     Room("halls-of-fabrication-archcustodian", 975, 864, ("Archcustodian",), (83200, 52492, 17500), 7500),
     Room("halls-of-fabrication-assembly-general", 975, 864, ("Assembly General",), (75000, 54939, 70000), 5000),
