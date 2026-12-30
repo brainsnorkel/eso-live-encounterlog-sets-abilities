@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4519](../src/esolog_tail.py#L4519)*
+*[src/esolog_tail.py:4557](../src/esolog_tail.py#L4557)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every row of the timeline strip), and enemy health.
@@ -39,7 +39,7 @@ The game ends and restarts combat in the middle of a fight, most often when the 
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2621](../src/esolog_tail.py#L2621)*
+*[src/esolog_tail.py:2659](../src/esolog_tail.py#L2659)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -51,7 +51,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2652](../src/esolog_tail.py#L2652)*
+*[src/esolog_tail.py:2690](../src/esolog_tail.py#L2690)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -67,7 +67,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:3015](../src/esolog_tail.py#L3015)*
+*[src/esolog_tail.py:3053](../src/esolog_tail.py#L3053)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:7184](../src/esolog_tail.py#L7184)*
+*[src/esolog_tail.py:7225](../src/esolog_tail.py#L7225)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -595,12 +595,26 @@ player with no taunt on a bar and no tank's weapon who taunts all the
 same, through a set's proc say: a tank from that fight to the end of
 the session (37 rows), as the findings already took them.
 
+Under Oakensoul Ring, which forbids swapping weapons, the skills and
+weapons that make a tank or a healer are those of the bar in use (issue
+#584; build_issues, "Under Oakensoul Ring, only the bar in use", has how
+it is found): the tools, the staff and the slotted skills. What is on no
+bar counts as before: a taunt logged this session, heavy armor, more
+healing than damage. Over the 444 split logs of 12 January to 22
+December 2026, with 278 wearers (counted once a log) in 4,472 fights, 7
+players in 71 fights had read as a tank by an ice staff (53) or a pull
+(18) on the other bar and 3 in 20 fights as a healer by a restoration
+staff there; all read as a damage dealer now, and no other role changes.
+The slotted skills decide 47 of the fights, all a damage dealer's on
+either reading.
+
 Args:
     player: PlayerInfo with max_health, max_magicka, max_stamina
     player_damage: Total damage dealt by this player
     player_healing: Total healing done to OTHER players
     skill_line_role: Role from ability-based inference (fallback)
-    restoration_staff: Whether a restoration staff is on either bar
+    restoration_staff: Whether a restoration staff is on either bar, or
+        under Oakensoul Ring on the one in use
     tank_sign: What the build shows of a tank (build_issues.tank_sign)
 
 Returns:
@@ -608,7 +622,7 @@ Returns:
 
 ### tank_sign
 
-*[src/build_issues.py:1191](../src/build_issues.py#L1191)*
+*[src/build_issues.py:1228](../src/build_issues.py#L1228)*
 
 What a build shows of a tank, for the role (esolog_tail.
 infer_player_role, issue #315): TANK_TOOLS when the player has something
@@ -647,6 +661,14 @@ heavy pieces of such a set with none of the tools, who reads as a
 damage dealer until the table knows the set. The weapon's gate stays:
 an ice staff is a tool by itself, and no line in the logs held a main
 hand the table lacks.
+
+Under Oakensoul Ring the skills and weapons are those of the bar in use
+(*oakensoul_bar*, as in structural_findings; issue #584), the unknown
+weapon's gate too. The gates of no gear and no bars are asked of the
+whole build, since they ask whether the log holds it: an empty bar in
+use beside a filled one is a bar without a tool. So is one the game
+wrote as the werewolf bar, as it is without the ring; whether such a
+build should be one that cannot say is issue #324.
 
 ### src/pools.py
 
@@ -1928,7 +1950,7 @@ which needs its count in perfected pieces, so it keeps them
 
 ### set_entries
 
-*[src/gui/fight_render.py:1600](../src/gui/fight_render.py#L1600)*
+*[src/gui/fight_render.py:1625](../src/gui/fight_render.py#L1625)*
 
 Design: Perfected and normal pieces on the gear line. The log gives
 a perfected set and its normal version two set ids and two names, but
@@ -2188,7 +2210,7 @@ Chance". The bundled file keeps UESP's text as it came.
 
 ### set_hovers
 
-*[src/gui/fight_render.py:1698](../src/gui/fight_render.py#L1698)*
+*[src/gui/fight_render.py:1723](../src/gui/fight_render.py#L1723)*
 
 Design: A set link's hover. What each set link of one player
 carries, by the set's name as the link shows it (a set worn in both
@@ -3447,7 +3469,10 @@ rule, player-fights / distinct characters in that survey:
   issue, off-hand Nirnhoned, the glyphs and Elemental Drain were judged on
   both bars, and the other two rules on the front one, whichever was in
   use: 359 of the fights had a finding on the bar not in use, and 320 of
-  them no other finding.
+  them no other finding. The two rules on a tank's taunt and tools (below)
+  read that one bar as well, and name it, as the role does (issue #584;
+  build_in_use, tank_sign and esolog_tail.infer_player_role, which has the
+  measures).
 - **A proc set that never fires** (Roar of Alkosh 12 / 3 and Roaring
   Opportunist 19 / 8 at the 60 s floor). Judged per logging session, not
   per fight: in fights of 90 s or more Alkosh fired for 112 of 117
@@ -3832,7 +3857,7 @@ pull tables, the weapon lines table. The checks themselves are code.
 
 ### BuildIssueTracker
 
-*[src/build_issues.py:1851](../src/build_issues.py#L1851)*
+*[src/build_issues.py:1906](../src/build_issues.py#L1906)*
 
 The rules judged over a logging session rather than a fight: the
 proc sets that never fire, a second copy of a group buff set or a
@@ -3846,7 +3871,7 @@ counting twice. reset() at BEGIN_LOG.
 
 ### GroupBuffCredit
 
-*[src/build_issues.py:1362](../src/build_issues.py#L1362)*
+*[src/build_issues.py:1407](../src/build_issues.py#L1407)*
 
 Whose copy of a group buff set's buff each player had, over time
 (issue #172): the spans of GROUP_BUFF_EFFECT_IDS per (effect, source,
@@ -4537,7 +4562,7 @@ the intervals are the whole fight's either way.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1403](../src/esolog_tail.py#L1403)*
+*[src/esolog_tail.py:1417](../src/esolog_tail.py#L1417)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group') who were at the
@@ -4593,7 +4618,7 @@ The game puts one Taunt debuff on a taunted enemy whatever skill taunted, and wr
 
 ### mark_taunt_slots
 
-*[src/esolog_tail.py:579](../src/esolog_tail.py#L579)*
+*[src/esolog_tail.py:593](../src/esolog_tail.py#L593)*
 
 Put 'taunt': True on each bar slot the player taunted with: the slot
 whose ability id a taunt names, or, for a taunt logged under an id no
@@ -4768,7 +4793,7 @@ A hit on an enemy is written with one of several results, and the dps figures su
 
 ### CombatEncounter.group_enemy
 
-*[src/esolog_tail.py:1336](../src/esolog_tail.py#L1336)*
+*[src/esolog_tail.py:1350](../src/esolog_tail.py#L1350)*
 
 The unit *unit_id* when it is an enemy of the group, else None:
 hostile, never a companion, and never a unit that had a player
@@ -4834,7 +4859,7 @@ the group damaged no enemy, which can be such a pet's.
 
 ### CombatEncounter.note_left_out_hit
 
-*[src/esolog_tail.py:1154](../src/esolog_tail.py#L1154)*
+*[src/esolog_tail.py:1168](../src/esolog_tail.py#L1168)*
 
 A hit by *unit_id* on a player's own hostile unit named *name*,
 which is nobody's damage (group_enemy): kept on the rows that
@@ -5076,7 +5101,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:941](../src/esolog_tail.py#L941)*
+*[src/esolog_tail.py:955](../src/esolog_tail.py#L955)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -5099,7 +5124,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:1084](../src/esolog_tail.py#L1084)*
+*[src/esolog_tail.py:1098](../src/esolog_tail.py#L1098)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -5134,7 +5159,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:6167](../src/esolog_tail.py#L6167)*
+*[src/esolog_tail.py:6208](../src/esolog_tail.py#L6208)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -6909,7 +6934,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:4068](../src/esolog_tail.py#L4068)*
+*[src/esolog_tail.py:4106](../src/esolog_tail.py#L4106)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -7136,7 +7161,7 @@ the engine's rows (damage_kinds) stay one per id.
 
 ### healing_token_parts
 
-*[src/gui/fight_render.py:1131](../src/gui/fight_render.py#L1131)*
+*[src/gui/fight_render.py:1156](../src/gui/fight_render.py#L1156)*
 
 ('4.1k', '46%'), the healing done a second of the fight and the
 share of the group's, for a row that shows the healing token: a player
@@ -8678,7 +8703,7 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:4177](../src/gui/main_window.py#L4177)*
+*[src/gui/main_window.py:4175](../src/gui/main_window.py#L4175)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
@@ -9411,8 +9436,8 @@ gives way, and costs no height. Alt+Left, Alt+Right and Alt+F do the same from t
 rows already; Alt+Down would take the speed picker's own). The window
 knows nothing of the list: it asks the main window (fight_step_requested,
 fight_picked), which opens the fight through show_moment where Replay
-fight opens it, at its first death with that player selected, else as it
-began, paused, as any link does. The steps go through every fight of the
+fight opens it, as it began, paused, as any link does (#591; at its first
+death until then). The steps go through every fight of the
 list, trash too, on into the next instance, and pass over a fight whose
 lines cannot be looked for (death_render.positions_known); the main window
 says when there is one before and after (set_steps), at each open and as
@@ -9429,9 +9454,9 @@ items than half a screen's height holds is split into submenus of that
 many ('Fights 1 to 12', 'Instances 13 to 24'; _menu_most): Windows'
 styles do not scroll a menu, and Qt lays a tall one out in columns past
 the screen's edge. What carries over is what
-carries over at any link: the speed, Show, the trail and the ticks; the
-selected unit is the new fight's first death's. The fight list keeps its
-own selection, as for any link; Show in list brings it along.
+carries over at any link: the speed, Show, the trail and the ticks;
+nobody is selected in the new fight. The fight list keeps its own
+selection, as for any link; Show in list brings it along.
 
 Play on into the next fight (#452, step 3), a switch at the top of Fights,
 kept for the app run. Playing, at the fight's end, the window asks for the
@@ -14405,6 +14430,13 @@ pulse: a still mark, so Reduce motion has nothing to stop. The fight
 list's ⓘ is list text, which cannot be bold or glow without a delegate,
 and the popup is a label that cannot serve these images; the build window
 shows the popup's list, so all three keep the font's ⓘ.
+
+Replay fight in the header has a play button after its words (issue
+#591): a disc in the link colour with the triangle cut out of it, so the
+pane shows through. A bare triangle would look like the ▶ that elsewhere in
+the app steps to the next fight or death; the disc makes it a button. The
+triangle is cut, not painted in the pane's colour, so the drawing needs to
+know no theme but the link colour it is given.
 
 The page asks for a glyph by URL, ``glyph:<kind>?color=rrggbb&px=<n>``
 (fight_render.glyph_html), which FightView.loadResource answers from here:
