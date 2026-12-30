@@ -76,6 +76,7 @@ PIXELS = 0.16           # a centimetre of the ground, in the width of the tilted
 WIDEST, LEAST = 2600, 1200
 FINER = 2               # drawn this much larger, then shrunk: smooth edges
 TOP, FOOT = 1500, -1500     # cm from the floor
+UNDERFOOT = -200            # what is drawn no lower than this under the floor walked on is the floor
 FAR, NEAR = 1100, 550       # reach of the scenery from the floor
 THROUGH = 0.4               # a hole, where a texture's alpha is less
 SOLID = 0.4                 # what lies over nothing is there from this alpha on
@@ -297,8 +298,11 @@ class Surfaces:
         height = self.corners[:, :, 1]
         self.far = plan.at(plan.reach, self.middle[:, 0], self.middle[:, 2])
         self._keep((self.far < FAR + 200) & (height.max(1) > FOOT - 100) & (height.min(1) < TOP + 50))
-        # What may be the floor itself; the pixel decides
-        self.low = ((abs(self.corners[:, :, 1]).max(1) < 60)
+        # What may be the floor itself; the pixel decides. It may lie lower
+        # than what players walk on: that is at times a sheet nobody sees, 26
+        # to 76 cm over the ground in Vashai and S'kinrai's room
+        height = self.corners[:, :, 1]
+        self.low = ((height.max(1) < 60) & (height.min(1) > UNDERFOOT)
                     & ((abs(self.normal[:, 1]) > 0.55) | plan.at(plan.floor, self.middle[:, 0], self.middle[:, 2])))
 
     def _textured(self, one, two) -> None:

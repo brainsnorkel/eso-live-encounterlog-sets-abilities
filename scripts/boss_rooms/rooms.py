@@ -69,6 +69,7 @@ class Room(NamedTuple):
     open: bool = False      # its floor is kept in sight far from the fight too (picture.PASSED)
     also: tuple = ()        # x, y, z of floor to be found from there: at another height, or no fight came to it
     tone: tuple = ()        # the brightness its picture counts from (picture.coded), one for all squares of a path
+    land: bool = True       # with the ground outside: a white rim round a house whose walls hide it from those inside
 
 
 _OPULENT = ("Opulent Arid Varlet", "Opulent Knightshade", "Opulent Web Eater")
@@ -169,9 +170,9 @@ ROOMS = (
     # Sanity's Edge
     Room("sanitys-edge-ansuul", 1427, 1316, ("Ansuul the Tormentor",), (199900, 30199, 39400), 5000),
     Room("sanitys-edge-chimera", 1427, 1316, ("Archwizard Twelvane",), (184700, 40325, 224800), 5000),
-    Room("sanitys-edge-chimera-east", 1427, 1316, ("Archwizard Twelvane",), (189900, 40349, 240000), 3000),
-    Room("sanitys-edge-chimera-middle", 1427, 1316, ("Archwizard Twelvane",), (180000, 40349, 240100), 3000),
-    Room("sanitys-edge-chimera-west", 1427, 1316, ("Archwizard Twelvane",), (170100, 40349, 240000), 3000),
+    Room("sanitys-edge-chimera-east", 1427, 1316, ("Archwizard Twelvane",), (189900, 40349, 240000), 3000, land=False),
+    Room("sanitys-edge-chimera-middle", 1427, 1316, ("Archwizard Twelvane",), (180000, 40349, 240100), 3000, land=False),
+    Room("sanitys-edge-chimera-west", 1427, 1316, ("Archwizard Twelvane",), (170100, 40349, 240000), 3000, land=False),
     Room("sanitys-edge-yaseyla", 1427, 1316, ("Exarchanic Yaseyla",), (84500, 15222, 34400), 3600),
     # Sunspire
     Room("sunspire-lokkestiiz", 1121, 1009, ("Lokkestiiz",), (114700, 56100, 106100), 4500),

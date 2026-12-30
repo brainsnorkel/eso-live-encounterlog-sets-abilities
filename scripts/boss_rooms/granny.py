@@ -18,7 +18,9 @@ places, found by looking at the files:
   and the materials these name at 36. The corners' own layout is a list like
   that of the extra records. A place on a texture is two whole numbers of 16
   bits, 1/1024 of the texture each, though the layout says it is Granny's
-  half-size real, and the library's own conversion makes nonsense of it.
+  half-size real, and the library's own conversion makes nonsense of it. A
+  corner's colour is blue, green, red and alpha: read the other way round, the
+  lava was green, and red aloe blue.
 
 How a surface is laid on (`alpha`): 1 whole; 3 with holes where the texture's
 own alpha has them, leaves and railings; 2, 4 and 5 laid over what is behind
@@ -31,6 +33,11 @@ texture and named CLN_INV_; yellow boxes that mark a spot; the boxes that
 effects hang on. The grey pictures the app had before had them all, as walls
 and pillars round Lokkestiiz that no player has seen. They stay in what
 ground.py looks for the floor in: players do stand on some.
+
+The dark behind a doorway is a black sheet or box: some are of one texture that
+is all black, others have black for their corners' own colour (_BLACK). Nobody
+sees such a box from behind in the game, but a room drawn from above and
+without its near walls had black slabs along its front. They are left out.
 
 What is only mist or light is left out too (_EFFECTS): it moves in the game,
 and still it would be a grey sheet over the floor.
@@ -48,9 +55,11 @@ PLACE, OUT, SKIN, SECOND, PAINT = slice(0, 3), slice(3, 6), slice(6, 8), slice(8
 NUMBERS = 14
 
 GROUND, WHOLE, HOLES, OVER = "ground", "whole", "holes", "over"     # how a surface is laid on
-UNSEEN = ("\\environment\\collision\\", "\\generic\\blockout\\", "\\trees\\test\\", "\\textures\\invis_")
+UNSEEN = ("\\environment\\collision\\", "\\generic\\blockout\\", "\\trees\\test\\", "\\textures\\invis_",
+          "\\uni_blp_blackplane")
 HELPER = "CLN_INV_"
 _EFFECTS = ("\\environment\\pfx\\", "\\fx\\texture\\", "\\environment\\sky\\")
+_BLACK = 0.04           # as much of the strongest colour as a painted corner has at most to be black
 _LAVA = "lava_"         # an effect to the client, and the floor's edge in a few rooms
 
 _END, _STRING, _REAL, _BYTE, _WHOLE, _SHORT = 0, 8, 10, 12, 19, 21     # Granny's kinds of a member
@@ -196,7 +205,10 @@ class Granny:
             for which, first, size in groups:
                 material = _material(bound[which], name) if which < len(bound) and bound[which] else None
                 if material and size > 0:
-                    found.append((material, corners[order[first:first + size]]))
+                    part = corners[order[first:first + size]]
+                    part = part[part[:, :, PAINT][:, :, :3].max((1, 2)) > _BLACK]
+                    if len(part):
+                        found.append((material, part))
         return found
 
     def _corners(self, mesh: int, many: int, indices: int) -> np.ndarray:
@@ -218,7 +230,7 @@ class Granny:
         for name, to in (("TextureCoord0", SKIN), ("TextureCoord1", SECOND)):
             corners[:, to] = numbers(name, "<i2", 4) / 1024 if name in at else corners[:, SKIN]
         if "DiffuseColor0" in at:
-            corners[:, PAINT] = numbers("DiffuseColor0", "u1", 4) / 255
+            corners[:, PAINT] = numbers("DiffuseColor0", "u1", 4)[:, [2, 1, 0, 3]] / 255
         packed = numbers("Normal", "u1", 4) if "Normal" in at else raw[:, :0]
         same = np.ascontiguousarray(np.concatenate([numbers("Position", "u1", 12), packed], 1))
         _unlike, alike = np.unique(same.view(f"V{same.shape[1]}").ravel(), return_inverse=True)

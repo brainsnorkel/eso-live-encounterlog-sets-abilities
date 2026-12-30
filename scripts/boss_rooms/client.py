@@ -202,9 +202,10 @@ class Client:
             self._looks[model] = found
         return self._looks[model]
 
-    def dressed(self, world: int, middle, half: float, up: float, down: float, without=()) -> Dressed:
+    def dressed(self, world: int, middle, half: float, up: float, down: float, without=(), land: bool = True) -> Dressed:
         """The surfaces of the box as *surfaces* gives them, with their looks
-        and without those the game never shows, counted from the *middle*."""
+        and without those the game never shows, counted from the *middle*.
+        *land*: with the ground the models stand on."""
         materials, parts, which = [Material(THE_GROUND)], [], []
         numbers = {materials[0]: 0}
         middle = np.array(middle, "f8")
@@ -227,7 +228,7 @@ class Client:
                     parts.append(part)
                     which.append(np.full(len(part), numbers.setdefault(material, len(numbers))))
         places = self.ground(world, middle[[0, 2]] - half, middle[[0, 2]] + half) - middle
-        places = places[inside(places)]
+        places = places[inside(places) & land]
         ground = np.ones((len(places), 3, NUMBERS), "f4")
         ground[:, :, PLACE] = places
         flat = places.reshape(-1, 3)

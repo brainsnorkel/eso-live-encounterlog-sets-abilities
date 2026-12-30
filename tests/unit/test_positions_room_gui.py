@@ -48,7 +48,7 @@ class TestColours(unittest.TestCase):
             yield dark, colors(dark, QColor(base))
 
     def _marks(self, colours):
-        return [*colours["health"], *(colours[name] for name in ("shield", "damage", "hostile", "boss", "muted"))]
+        return [*colours["health"], *(colours[name] for name in ("shield", "damage", "hostile", "boss", "portal", "muted"))]
 
     def test_every_mark_is_read_on_every_brightness_of_the_floor(self):
         """Marks, rings and trails 3:1, and ink 4.5:1. No word in the muted

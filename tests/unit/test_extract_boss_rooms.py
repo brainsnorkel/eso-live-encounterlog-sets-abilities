@@ -302,6 +302,23 @@ class TestThePicture(unittest.TestCase):
                 self.assertEqual(picture.floor_seen(shown, spots, 1000), 0.75)
             self.assertEqual(solid[at(-990, 990)].max(), 0, tilted)     # nothing in the corner
 
+    def test_the_ground_under_a_sheet_nobody_sees_is_the_floor(self):
+        """Players walk on the sheet, 70 cm over what they see."""
+        class Sheet(Hall):
+            def __init__(self):
+                super().__init__()
+                self.models = {"sheet": slab(-800, 800, -800, 800, 0), "ground": slab(-800, 800, -800, 800, -70)}
+
+            def dressed(self, without=(), looks=None):
+                unseen = {model.name() for model in self.placed(0) if model.model == "sheet"}
+                return super().dressed({*without, *unseen}, looks)
+        for tilted, made in self._made(Sheet(), stood((-500, 0), (0, 0), (0, 300))).items():
+            _bright, _hue, floor, solid = parts_of(made.data)
+            for x, z in ((-300, 0), (0, 0), (600, 0), (0, 500)):
+                self.assertGreater(self._at(floor, tilted, x, 0, z).min(), 220, (tilted, x, z))
+                self.assertGreater(self._at(solid, tilted, x, 0, z).min(), 220, (tilted, x, z))
+                self.assertGreater(self._at(made.floor[..., None], tilted, x, 0, z)[0], 0.9)     # before the gaps are closed
+
     def test_a_wall_is_cut_down_for_the_floor_past_the_square_s_border_too(self):
         """That floor is in the next square of a path."""
         from boss_rooms import ground, picture
@@ -432,11 +449,44 @@ class TestTheLooks(unittest.TestCase):
                 ("Environment\\pfx\\Water\\textures\\Invis_alpha_d.dds", "PFX_GEN_FireSmall001", 1, None),
                 ("Environment\\Rocks\\Gray\\textures\\ROC_GRY_Auridon002_d.dds", "CLN_INV_EnviroBlockLarge003", 1, None),
                 ("Environment\\pfx\\Generic\\textures\\PFX_GEN_Fog001_d.dds", "PFX_GEN_Fog001", 4, None),
+                ("Fixture\\Unique\\DungeonsCaves\\textures\\UNI_BLP_BlackPlane001_d.dds", "CLN_BLP_BlackPlane03", 1, None),
                 ("Environment\\pfx\\Rock\\textures\\Lava_005_d.dds", "PFX_WTR_LavaPlane010", 2, OVER),
                 ("Environment\\Vegetation\\textures\\veg_els_crontonyellow001_d.dds", "VEG_ELS_CrontonYellow005", 3, HOLES),
                 ("Environment\\Rocks\\Gray\\textures\\ROC_GRY_Auridon002_d.dds", "ROC_GRY_Auridon001", 1, WHOLE),
                 ("Fixture\\Badlands\\textures\\bad_str_dedgrate_d.dds", "BAD_STR_Grate001", 5, OVER)):
             self.assertEqual(_kind(art + path, mesh, alpha), want, (path, mesh))
+
+    def test_a_box_painted_black_is_the_dark_behind_a_door(self):
+        from boss_rooms import granny
+        name, bound = ctypes.create_string_buffer(b"BlackBox"), ctypes.create_string_buffer(struct.pack("<Q", 1))
+        mesh = ctypes.create_string_buffer(struct.pack("<Q28xiQ", ctypes.addressof(name), 1, ctypes.addressof(bound)))
+        corners = np.ones((9, granny.NUMBERS), "f4")
+        corners[:3, granny.PAINT] = 0, 0, 0, 1
+        corners[3:5, granny.PAINT] = 0, 0, 0, 1             # the third of its corners is white
+        reader = granny.Granny.__new__(granny.Granny)
+        reader._meshes = lambda _data: [(ctypes.addressof(mesh), 9, 9)]
+        reader._corners = lambda *_mesh: corners
+        reader._order = lambda _mesh, _indices: np.arange(9)[:self.many].reshape(-1, 3)
+        with mock.patch.object(granny, "_material", lambda _at, _mesh: STONE):
+            self.many = 9
+            (_material, found), = reader.dressed(b"")
+            np.testing.assert_array_equal(found, corners[3:].reshape(2, 3, -1))
+            self.many = 3
+            self.assertEqual(reader.dressed(b""), [])
+
+    def test_a_room_can_be_drawn_without_the_land_outside(self):
+        from boss_rooms import client, granny
+        places = slab(-100, 100, -100, 100, 0)
+        corners = np.ones((len(places), 3, granny.NUMBERS), "f4")
+        corners[:, :, granny.PLACE] = places
+        game = client.Client.__new__(client.Client)
+        game.placed = lambda _world: [client.Placed("house", (0, 0, 0), (0, 0, 0))]
+        game.look = lambda _model: [(STONE, corners)]
+        game.ground = lambda *_square: slab(-500, 500, -500, 500, -40)
+        with_it, without = (game.dressed(1, (0, 0, 0), 1000, 100, 100, (), land) for land in (True, False))
+        self.assertEqual(set(with_it.which), {0, 1})
+        self.assertEqual(set(without.which), {1})
+        self.assertEqual(without.materials[1], STONE)
 
     def test_the_corners_of_a_model_from_its_own_layout(self):
         """Two triangles with one side in common: smooth across it where the
@@ -448,7 +498,7 @@ class TestTheLooks(unittest.TestCase):
         places = [(0, 0, 0), (1, 0, 0), (0, 0, 1), (1, 0, 0), (0, 0, 1), (1, 1, 1)]
         for way, smooth in ((7, True), (8, False)):
             ways = [7, 7, 7, way, way, way]
-            corners = b"".join(struct.pack("<3f4B2h2h", *place, 255, 51, 0, 255, out, 0, 512, -1024)
+            corners = b"".join(struct.pack("<3f4B2h2h", *place, 0, 51, 255, 255, out, 0, 512, -1024)
                                for place, out in zip(places, ways))
             layout_at, corners_at = (ctypes.create_string_buffer(data, len(data)) for data in (layout, corners))
             held = ctypes.create_string_buffer(struct.pack("<QiQ", ctypes.addressof(layout_at), 6, ctypes.addressof(corners_at)))
