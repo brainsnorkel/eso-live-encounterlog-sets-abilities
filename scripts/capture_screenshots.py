@@ -46,6 +46,13 @@ time, so the pictures stay in step with the app:
     examples-dialog.png             the example tracking rules picker
     review-mode.png                 a log opened for review
 
+The README's first picture is drawn apart too, from a boss's kill:
+
+    python scripts/capture_screenshots.py --replay --log path/to/split.log --boss Nahviintaas --hide-names --dark
+
+    replay-isometric.png            the positions window in the isometric view, a fifth of the way
+                                    into the fight, its picture two thirds of the window wide
+
 The fight list's own pictures need no log and are drawn apart, on Windows:
 
     python scripts/capture_screenshots.py --fight-list
@@ -173,6 +180,43 @@ def fight_list_pictures(out):
     picture("fight-list-dark.png", 480, 5)
 
 
+def replay_picture(win, fight, pump, save):
+    """replay-isometric.png: the positions window in the isometric view, for
+    the README. A fifth of the way in, the group stands at the boss and the
+    trails have their length. The tanks and the bosses are ticked, as in
+    positions-window.png, and the tank with the most health is selected: the
+    boss hits that one, so the lower table has rows. The picture gets two
+    thirds of the width: the boss's room is what this one shows."""
+    from gui.positions_canvas import MARK_BOSS, MARK_PLAYER
+    from gui.positions_window import DEFAULT_SIZE
+
+    locator = getattr(fight, "locator", None)
+    if locator is None:
+        sys.exit("that fight has no place in the log to read again: no picture")
+    tanks = [p for p in fight.players if p.get("role") == "T"]
+    tank = max(tanks, key=lambda p: p.get("h") or 0, default=None)
+    win.show_moment(fight, locator.start_ms + int(fight.duration_s * 200),
+                    str(tank["unit_id"]) if tank is not None else None)
+    window = win._positions_window
+    if window is None:
+        sys.exit("no session start in this log: no picture")
+    t0 = time.time()
+    while time.time() - t0 < 60 and not window.has_states_for(locator):
+        pump(0.2)
+    if not window.has_states_for(locator):
+        sys.exit("the fight's lines were not read in time: no picture")
+    window.resize(*DEFAULT_SIZE)
+    window.set_isometric(True)
+    pump(0.5)
+    window.splitter.setSizes([2 * DEFAULT_SIZE[0] // 3, DEFAULT_SIZE[0] // 3])
+    for unit in window.model.units():
+        if unit.mark == MARK_BOSS or (unit.mark == MARK_PLAYER and unit.role == "T"):
+            window.set_ticked(unit.key, True)
+    pump(1)
+    print(f"showing {fight.boss_name} ({fight.duration_s:.0f}s)")
+    save(window, "replay-isometric.png")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--log", default=str(ROOT / "tests" / "fixtures" / "golden_fight.log"),
@@ -197,6 +241,8 @@ def main():
     parser.add_argument("--fight-list", action="store_true",
                         help="only the fight list's own pictures, in both themes and the installed "
                              "app's look, over made-up fights (Windows; no log is read)")
+    parser.add_argument("--replay", action="store_true",
+                        help="only the README's picture of a fight's replay in the isometric view")
     args = parser.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -286,12 +332,19 @@ def main():
                     return i
         return max(range(len(fights)), key=lambda i: fights[i].duration_s)
 
+    if args.replay:
+        # A kill, where the log has one: the picks below take the boss's first pull
+        kills = [f for f in fights if (f.pull or {}).get("outcome") == "kill"]
+        fights = [f for f in kills if (args.boss or "").lower() in (f.boss_name or "").lower()] or fights
     row = pick(fights)
     fight = fights[row]
     if args.hide_names:
         # The toolbar switch: saved to the scratch config, so the Settings
         # picture shows its box ticked too
         win.hide_names_action.setChecked(True)
+    if args.replay:
+        replay_picture(win, fight, pump, save)
+        return
     win.history_list.select_fight(row)
     # "Monitoring <path>" sits in the status bar for eight seconds after
     # the load; the guide's picture should show the freshness label instead
