@@ -6335,7 +6335,7 @@ class LogSplitter:
     """Handles automatic splitting of encounter logs into individual encounter files.
 
     Design: a file for each instance of a session. Logging left on from one
-    place to the next makes one session of them all, and up to 0.85.0 it was
+    place to the next makes one session of them all, and up to 0.86.0 it was
     one file: on 2026-12-30 a normal Oathsworn Pit and a veteran Moon Hunter
     Keep were in the ``...-Sunspire-vet.log`` of the trial after them. The
     session now gets its next file at the first fight in a dungeon, trial or

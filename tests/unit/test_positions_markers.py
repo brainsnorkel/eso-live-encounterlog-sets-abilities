@@ -398,12 +398,23 @@ class TestColours(unittest.TestCase):
     tones and the paper of both themes."""
 
     def _grounds(self):
-        from gui.positions_canvas import colors
+        """What a marker can lie on in each theme: the paper and the grey
+        map, the floors of the bosses' rooms, and those with the blue of a
+        Deluge on them."""
+        from PySide6.QtGui import QColor
+
+        from gui import positions_canvas, positions_room
         from gui.positions_shade import tones
-        light = [(c.red(), c.green(), c.blue()) for c in tones(colors(False, "#ffffff"), False)]
-        dark = [(c.red(), c.green(), c.blue()) for base in ("#2d2d2d", "#000000")
-                for c in tones(colors(True, base), True)]
-        return light, dark
+        found = []
+        for dark, bases in ((False, ("#ffffff",)), (True, ("#2d2d2d", "#000000"))):
+            grounds = [c.getRgb()[:3] for base in bases for c in tones(positions_canvas.colors(dark, base), dark)]
+            floor = {QColor(value).getRgb()[:3] for value in positions_room.tables(dark)[0]}
+            blue = QColor(positions_canvas.BLAST_GROUNDS[dark]).getRgb()[:3]
+            much = positions_canvas.BLAST_TINT
+            grounds += sorted(floor) + [tuple(round(a + (b - a) * share) for a, b in zip(point, blue, strict=True))
+                                        for point in sorted(floor) for share in (much, much / 2)]
+            found.append(grounds)
+        return found
 
     def test_luminance_and_contrast(self):
         self.assertEqual((pm.luminance((0, 0, 0)), pm.luminance((255, 255, 255))), (0.0, 1.0))
@@ -414,30 +425,31 @@ class TestColours(unittest.TestCase):
 
     def test_the_grounds_are_what_the_rule_was_worked_out_for(self):
         light, dark = self._grounds()
-        self.assertGreaterEqual(min(map(pm.luminance, light)), 0.74)
-        self.assertLessEqual(max(map(pm.luminance, dark)), 0.037)
+        self.assertGreaterEqual(min(map(pm.luminance, light)), 0.564)
+        self.assertLessEqual(max(map(pm.luminance, dark)), 0.067)
         self.assertEqual(max(light, key=pm.luminance), (255, 255, 255))
-        self.assertEqual(max(dark, key=pm.luminance), (54, 54, 54))
+        self.assertEqual(max(dark, key=pm.luminance), (73, 73, 73))
 
     def test_every_colour_reads_by_itself_or_by_its_edge_on_every_ground(self):
-        light, dark = self._grounds()
-        hardest = [min(light, key=pm.luminance), max(light, key=pm.luminance),
-                   min(dark, key=pm.luminance), max(dark, key=pm.luminance)]
         steps = (*range(0, 256, 15), 128, 26)
-        worst = 99.0
-        for red in steps:
-            for green in steps:
-                for blue in steps:
-                    colour = (red, green, blue)
-                    edge = pm.edge_of(colour)
-                    self.assertIn(edge, (pm.DARK, pm.LIGHT))
-                    # The edge can be told from its shape
-                    self.assertGreaterEqual(pm.contrast(colour, edge), 3.0, colour)
-                    for ground in hardest:
-                        best = max(pm.contrast(colour, ground), pm.contrast(edge, ground))
-                        worst = min(worst, best)
-                        self.assertGreaterEqual(best, 3.0, (colour, ground))
-        self.assertGreaterEqual(worst, 3.0)
+        greys = [(n, n, n) for n in range(256)]
+        colours = greys + [(red, green, blue) for red in steps for green in steps for blue in steps]
+        for dark, grounds in enumerate(self._grounds()):
+            hardest = min(grounds, key=pm.luminance), max(grounds, key=pm.luminance)
+            for colour in colours:
+                edge = pm.edge_of(colour, dark)
+                self.assertIn(edge, (pm.DARK, pm.LIGHT))
+                # The edge can be told from its shape
+                self.assertGreaterEqual(pm.contrast(colour, edge), 3.0, (dark, colour))
+                for ground in hardest:
+                    best = max(pm.contrast(colour, ground), pm.contrast(edge, ground))
+                    self.assertGreaterEqual(best, 3.0, (dark, colour, ground))
+
+    def test_only_a_colour_between_the_two_lines_has_another_edge_in_each_theme(self):
+        for colour, light, dark in (((255, 255, 255), pm.DARK, pm.DARK), ((0, 0, 0), pm.LIGHT, pm.LIGHT),
+                                    ((255, 230, 0), pm.DARK, pm.DARK), ((0, 0, 200), pm.LIGHT, pm.LIGHT),
+                                    ((255, 0, 0), pm.DARK, pm.LIGHT), ((0, 128, 255), pm.DARK, pm.LIGHT)):
+            self.assertEqual((pm.edge_of(colour, False), pm.edge_of(colour, True)), (light, dark), colour)
 
     def test_white_has_the_dark_edge_and_black_the_light_one(self):
         self.assertEqual(pm.edge_of((255, 255, 255)), pm.DARK)

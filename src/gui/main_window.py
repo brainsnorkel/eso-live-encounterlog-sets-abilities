@@ -902,6 +902,7 @@ class MainWindow(QMainWindow):
 
         self._show_placeholder("Starting…")
         self._restore_window_layout()
+        self._tell_wrong_settings()
 
     # ---- window placement ----
 
@@ -1587,6 +1588,7 @@ class MainWindow(QMainWindow):
                     self.statusBar().showMessage("Archiving Encounter.log…")
         elif event.kind == "completed":
             self._on_warning('archive', None)  # one that failed before it (LogArchiver.failed)
+            self._tell_wrong_settings()  # the size at the last archive is a new one (app_config.MARKER)
             self.progress_bar.setVisible(False)
             deleted = " — original deleted" if event.original_deleted else ""
             if event.kept_reason:  # a delete was asked for and refused
@@ -1642,16 +1644,44 @@ class MainWindow(QMainWindow):
         self._refresh_warning_label()
         if source == 'engine':
             # The log is not being read (engine_worker._failed), or is again
+            if self._review_path:
+                self.banner.setText(self._review_banner_text())
+            if message and self._fights:
+                # A replay that failed after its fights came is over: the
+                # engine does not look again, so no monitoring_started ends
+                # the hold, and the page would say that no fight is listed.
+                # With none yet, the second look may bring them
+                self._end_replay()
             if message and self._review_fights is None and self.history_list.current_entry() is None:
                 self._show_empty_state("stopped")  # and the bar with it
             else:
                 self._refresh_freshness_label()
 
+    def _tell_wrong_settings(self):
+        """A lasting warning naming the settings config.json has a value of
+        the wrong kind for (app_config), for as long as it has one. By their
+        names in the file, which is where they were typed; not the values,
+        a path among which may have a name in it. Asked again wherever a
+        setting that a player can type is given a new value. The jobs that
+        wait for it are named too, where they would have run."""
+        config, waiting = self.config, []
+        if not split_retention.settings_usable(config) and (
+                config.get("split.zip_enabled") or config.get("split.delete_enabled")):
+            waiting.append(f"old split logs are not zipped or moved to the {TRASH_NAME}")
+        if not config.usable("archive", "log_path"):
+            waiting.append("Encounter.log is not archived by itself")
+        wrong = ", ".join(sorted(config.wrong))
+        self._on_warning("settings", wrong and (
+            f"config.json has an unusable value for {wrong}, so the default is used. Save in "
+            "Settings replaces it, or close the app and correct the file"
+            + (f". Until then {' and '.join(waiting)}" if waiting else "")))
+
     def _refresh_warning_label(self):
         # A line left out lasts as long as the log is read, so it comes last:
         # a full disk after it must not be cut off the label (issue #490). A
-        # log not read at all comes first, being what the page points at
-        order = {'engine': 0, 'lines': 2}
+        # log not read at all comes first, being what the page points at. A
+        # setting typed the wrong way lasts longer still, and says it at length
+        order = {'engine': 0, 'lines': 2, 'settings': 3}
         text = self._shown_text("; ".join(self._warnings[source] for source in
                                           sorted(self._warnings, key=lambda source: order.get(source, 1))))
         # The label is kept short; the hover has the whole text
@@ -2535,11 +2565,17 @@ class MainWindow(QMainWindow):
         Linux and walks the whole Logs folder on Windows), else, on a
         first run, the auto-detected one; None when there is none. With
         *search* False, None rather than the auto-detection, for a link's
-        click (_reread_places)."""
+        click (_reread_places). None as well when the auto-detection fails:
+        up to Python 3.13 it raises over a log folder this user may not open,
+        and the page that says the engine could not start was then not drawn
+        for the same reason."""
         for candidate in (self.config.get("log_path"), self._log_path, self._empty_expected):
             if candidate:
                 return Path(candidate)
-        return split_retention.resolve_log("") if search else None
+        try:
+            return split_retention.resolve_log("") if search else None
+        except OSError:
+            return None
 
     def _archive_folder(self, log=None):
         """The archive folder: the one set, else the log's own (the
@@ -3751,6 +3787,7 @@ class MainWindow(QMainWindow):
         self.history_list.hide_names = self._hide_names
         self.config.set("privacy.hide_names", self._hide_names)
         self.config.save()
+        self._tell_wrong_settings()
         # Not QToolTip.hideText(), which leaves the text up 0.3 s more and
         # does not see one that Windows is still rolling out
         for window in QApplication.topLevelWidgets():
@@ -3790,12 +3827,16 @@ class MainWindow(QMainWindow):
                 self._show_empty_state(self._empty_reason, scan=False)
 
     def _review_banner_text(self) -> str:
-        """The review banner's line and internal return link."""
+        """The review banner's line and internal return link. Whether the
+        live log is read meanwhile is the engine's to say (_on_warning): the
+        banner said that monitoring continues whatever had become of it."""
         # Rich text makes one space of several, and a folder's name can have them
         path = ("<span style=\"white-space:pre-wrap\">"
                 f"{html.escape(self._shown_path(self._review_path or ''))}</span>")
         unread = f" · ⚠ {html.escape(self._review_unread)}" if self._review_unread else ""
-        return (f"Reviewing {path} — live monitoring continues in the background{unread}"
+        live = ("Encounter.log is not being read, see the ⚠ line at the bottom of the window"
+                if 'engine' in self._warnings else "live monitoring continues in the background")
+        return (f"Reviewing {path} — {live}{unread}"
                 " · <a href=\"esolog:back-to-live\" "
                 "style=\"color:#99ebff;text-decoration:underline\">Back to live</a>")
 
@@ -3839,6 +3880,7 @@ class MainWindow(QMainWindow):
         applied = text_size.apply(pct)
         self.config.set(text_size.CONFIG_KEY, applied)
         self.config.save()
+        self._tell_wrong_settings()
         for view in views:
             view.setFont(QFont())  # inherit the application font again
         # The pane and every open window are rendered from their view's
@@ -4201,6 +4243,7 @@ class MainWindow(QMainWindow):
         if dialog.exec() == SettingsDialog.Accepted:
             dialog.apply_to_config()
             self.config.save()
+            self._tell_wrong_settings()
             self._apply_update_settings(updates_before)
             self._apply_privacy_settings()
             if repr(self.config.get("pen_crit") or {}) != pen_crit_before:

@@ -146,16 +146,41 @@ class TestTheCircle(DelugeCase):
                 self.assertAlmostEqual(box.width(), 2 * 19 / deluge.MAP_M * view.scale, delta=0.5)
 
     def test_the_ground_in_it_is_blue_and_outside_it_is_not(self):
+        """On the sand: the pool and the sea of her room are blue already."""
         from PySide6.QtCore import QPoint
         canvas = self.shown(AT + 1).canvas
         ((_blast, outline),) = canvas.blast_outlines()
         box = outline.boundingRect()
-        inside = QPoint(int(box.center().x()), int(box.top() + box.height() * 0.12))
-        image = canvas.grab().toImage()
-        self.assertGreater(image.pixelColor(inside).blue() - image.pixelColor(inside).red(), 40)
+        inside = QPoint(int(box.left() + box.width() * 0.95), int(box.center().y()))
+
+        def blue():
+            colour = canvas.grab().toImage().pixelColor(inside)
+            return colour.blue() - colour.red()
+        tinted = blue()
         canvas.set_scene(canvas.scene()._replace(blasts=()))
-        plain = canvas.grab().toImage().pixelColor(inside)
-        self.assertLess(plain.blue() - plain.red(), 10)
+        self.assertLess(blue(), 10)
+        self.assertGreater(tinted - blue(), 40)
+
+    def test_an_addon_s_marker_lies_on_the_blue_and_under_the_rim(self):
+        """Under the blue a white one had about 3:1 left."""
+        from types import SimpleNamespace
+
+        from PySide6.QtCore import QPointF, QRectF
+        from PySide6.QtGui import QColor
+        canvas = self.shown(AT + 1).canvas
+        ((_blast, outline),) = canvas.blast_outlines()
+        box = outline.boundingRect()
+        # As large as a marker can be, over the circle's right edge
+        over = QRectF(box.right() - box.width() * 0.1, box.center().y() - 15, box.width() * 0.2, 30)
+        canvas._markers = SimpleNamespace(
+            paint=lambda painter, *_more, **_named: painter.fillRect(over, QColor("#ff00ff")))
+        image = canvas.grab().toImage()
+
+        def at(x):
+            return image.pixelColor(QPointF(x, box.center().y() + 8).toPoint()).name()
+        self.assertEqual({at(over.left() + 4), at(over.right() - 4)}, {"#ff00ff"})
+        across = {at(x) for x in range(int(box.right()) - 4, int(box.right()) + 3)}
+        self.assertTrue(across - {"#ff00ff"}, "the rim is covered")
 
     def test_a_circle_out_of_the_picture_has_no_words_in_it(self):
         canvas = self.shown(AT + 1).canvas

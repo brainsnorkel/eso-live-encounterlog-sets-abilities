@@ -51,7 +51,7 @@ so offsets from the live log land late in it, and the split of a session's
 later instance (LogSplitter) lacks the ones before it. A place that holds
 the session and does not pass is searched by time, before the next place is
 tried: a bisection on line times in a plain file (times never go back within
-a session), one pass over a zip's member. Up to 0.85.0 the offsets were
+a session), one pass over a zip's member. Up to 0.86.0 the offsets were
 tried in every place first; a fight of a session's second instance would
 then come out of an archive of the whole log, some GB of it read from the
 start, with its own split at hand (the review of PR #621). A fight with no

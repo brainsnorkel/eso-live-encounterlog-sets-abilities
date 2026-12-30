@@ -2,6 +2,23 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.86.0] - 2026-12-30
+
+### Changed
+- **The bosses' rooms in the fight replay have the game's own textures** (#562): the ground under the marks is Lokkestiiz' snow, Nahviintaas' mosaic and Lucent Citadel's stone in most of their colours, from above and in the isometric view, where it was one grey before. The floor is kept dark in the dark theme and pale in the light one, so every mark stays readable on it. Tideborn Taleria's sand ring has its sea around it and the pool in its middle, so you can see who swam with Deluge. The pictures add about 4 MB to the app
+- **The circle of Taleria's Deluge is filled with another blue** (#562): stronger in the dark theme, paler in the light one, so that the marks in it stay readable on the new floors. The addons' markers lie on the blue now and not under it, and the circle's rim lies over them
+- **An addon's marker in a middling colour, such as pure red or mid blue, has a dark edge in the light theme and a light edge in the dark one** (#562), so that it stays readable on the new floors. Before, its edge was the light one in both themes, or the dark one in both
+
+### Fixed
+- **A wrong value in `config.json` no longer keeps Settings, or the app, from opening** (#491): one setting put wrong there by hand, a word where a number belongs or a list for a folder, was enough, and some kept the log from being read. The app now uses that setting's default and names it in a red ⚠ line in the status bar. What you typed stays in the file until you press **Save** in Settings or correct it. While a setting for the split logs or the archive is unusable, no split log is zipped or moved to the Recycle Bin by it, and `Encounter.log` is not archived by itself
+- **A switch written as `"false"`, `"no"` or `"off"` in `config.json` is off** (#491): any text counted as on, so `"delete_original": "false"` deleted the log once it was archived. An age below zero for old split logs, which sent all but the newest session's to the Recycle Bin when moving them there was on, is no longer used either
+- **Walls that no player sees are gone from the bosses' rooms** (#562): the game has invisible walls that stop the camera or hold players back, and the pictures showed them as rock, as the tall walls and pillars round Lokkestiiz and the boxes at Yolnahkriin. Sheets of still fog are gone too
+
+## [0.85.1] - 2026-12-30
+
+### Fixed
+- **What the app says and does when it cannot read the log, put right in five places** (#488). With a review open, its banner said "live monitoring continues in the background" though the log was not being read; now it says that it is not. If another log took Encounter.log's place, could not be opened, and the first one came back, the app read on but wrote no more split logs, without a word; now it reads that log afresh and goes on with its split. If reading failed after a change in Settings with fights already listed, the page said that no fights were listed, or "Replaying the session…" for good; now the newest fight is shown. The page is also shown when a log folder may not be opened (only when run from source with Python 3.13 or older). And where the app, the README and the guide ask for `crash.log`, they now say to take players' names and your own folders out of it first, since anyone can read a GitHub issue
+
 ## [0.85.0] - 2026-12-30
 
 ### Added

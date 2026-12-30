@@ -60,7 +60,7 @@ the issue, and two choices made here):
 - For how long. The logging session: a BEGIN_LOG starts the letters again
   at a. So does a reading that does not begin where the session does. A
   split log opened for review gives the letters the night gave when it holds
-  the session from its start; one of a later instance (since 0.86.0,
+  the session from its start; one of a later instance (since 0.87.0,
   esolog_tail.LogSplitter) has only the members seen in it, and with a member
   gone since the first instance its anon-a can be the night's anon-b. The app
   started in the middle of a session reads from the zone it finds, with the

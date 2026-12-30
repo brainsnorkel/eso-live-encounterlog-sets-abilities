@@ -50,6 +50,16 @@ grounds and platforms round it are 260 m across, and one picture had cut two
 platforms off that players go to in 9 of 20 pulls. North of the arena they
 jump from disc to disc to two platforms, all in the air, the lowest 23 m under
 the highest. A square has one height, so each of the 17 is given by hand too.
+
+Taleria's room is a ring of sand in the sea with a pool in its middle, and the
+client's surface of the water was not found (skins.py). Without it the picture
+was sand all over. How high the water stands is told from her Deluge, which
+does not explode on who swims: of the players it ended on more than 24 m from
+the middle, 55 of 65 surely exploded where the ground is no lower than 20 cm
+under the floor, 8 of 25 where it is 20 to 60 cm lower, and none of 12 below
+that (100 rounds). So it is drawn from 30 cm under the floor on. No place in
+the logs is in the pool, whose ground lies a metre under the floor; that there
+is one Chris knows from the game (2026-12-30).
 """
 
 from typing import NamedTuple
@@ -68,9 +78,18 @@ class Room(NamedTuple):
     path: str = ""          # the squares with the same word here are one long way that a fight goes
     open: bool = False      # its floor is kept in sight far from the fight too (picture.PASSED)
     also: tuple = ()        # x, y, z of floor to be found from there: at another height, or no fight came to it
+    tone: tuple = ()        # the brightness its pictures count from, from above and tilted (picture.coded): one for a path
+    seen: bool = False      # its floor is looked for only in what the game shows (ground.py)
+    land: bool = True       # with the ground outside: a white rim round a house whose walls hide it from those inside
+    water: int | None = None    # how high its water stands over the floor, in cm (picture.under_water)
 
 
 _OPULENT = ("Opulent Arid Varlet", "Opulent Knightshade", "Opulent Web Eater")
+# The middle of what the squares of Xoryn's path have by themselves (medians of
+# the floor and of all else): their floors are 35 to 44, a step at each seam
+_XORYN = ((37, 39), (38, 24))
+# ... and of Opulent Ordeal's: 63 to 69, and 37 in the south-east
+_ARENA = ((57, 49), (59, 27))
 _DISCS = ((40308, 36277, 38079), (42908, 35117, 40459), (46190, 34678, 42819), (46742, 35117, 41374),
           (46903, 35453, 36242), (48241, 35929, 38509), (49941, 36510, 34598), (49959, 36415, 35751),
           (50070, 34700, 41038), (51097, 34986, 35984), (51205, 34827, 37161), (52107, 34781, 37052),
@@ -82,7 +101,7 @@ ROOMS = (
     Room("aetherian-archive-mage", 638, 529, ("The Mage",), (128000, 39225, 182450), 3300),
     Room("aetherian-archive-stone-atronach", 638, 529, ("Foundation Stone Atronach",), (99200, 12160, 93350), 5300),
     Room("aetherian-archive-storm-atronach", 638, 529, ("Lightning Storm Atronach",), (89400, 13708, 82350), 5300),
-    Room("aetherian-archive-varlariel", 638, 529, ("Varlariel",), (93300, 13964, 137700), 5300, open=True),
+    Room("aetherian-archive-varlariel", 638, 529, ("Varlariel",), (93300, 13730, 137700), 5300, open=True, seen=True),
     # Asylum Sanctorium
     Room("asylum-sanctorium-olms", 1000, 888,
          ("Saint Olms the Just", "Saint Llothis the Pious", "Saint Felms the Bold"),
@@ -97,7 +116,7 @@ ROOMS = (
     Room("dreadsail-reef-lylanar-turlassil", 1344, 1233, ("Lylanar", "Turlassil"), (69600, 36098, 85200), 3600),
     Room("dreadsail-reef-reef-guardian", 1344, 1233, ("Reef Guardian",), (172700, 39803, 82400), 10000, (2183, 2184)),
     Room("dreadsail-reef-sail-ripper", 1344, 1233, ("Sail Ripper",), (169300, 40725, 160000), 5000),
-    Room("dreadsail-reef-taleria", 1344, 1233, ("Tideborn Taleria",), (169200, 36125, 30100), 4500),
+    Room("dreadsail-reef-taleria", 1344, 1233, ("Tideborn Taleria",), (169200, 36125, 30100), 4500, water=-30),
     # Halls of Fabrication
     Room("halls-of-fabrication-archcustodian", 975, 864, ("Archcustodian",), (83200, 52492, 17500), 7500),
     Room("halls-of-fabrication-assembly-general", 975, 864, ("Assembly General",), (75000, 54939, 70000), 5000),
@@ -120,32 +139,32 @@ ROOMS = (
     Room("lucent-citadel-cavot-agnan", 1478, 1367, ("Cavot Agnan",), (99800, 14160, 114900), 5000),
     Room("lucent-citadel-orphic", 1478, 1367, ("Orphic Shattered Shard",), (149300, 22867, 87950), 4500),
     Room("lucent-citadel-ryelaz-zilyesset", 1478, 1367, ("Count Ryelaz", "Zilyesset", "Defense Prism"),
-         (125200, 33548, 130000), 4500, path="xoryn"),
-    Room("lucent-citadel-xoryn", 1478, 1367, ("Xoryn", "Defense Prism"), (138500, 34975, 164900), 3600, path="xoryn"),
+         (125200, 33548, 130000), 4500, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-xoryn", 1478, 1367, ("Xoryn", "Defense Prism"), (138500, 34975, 164900), 3600, path="xoryn", tone=_XORYN),
     # ... and its hard mode: one fight from the first of these through the two above
-    Room("lucent-citadel-way-01", 1478, 1367, ("Defense Prism",), (149500, 35450, 105700), 4300, path="xoryn"),
-    Room("lucent-citadel-way-02", 1478, 1367, ("Defense Prism",), (148300, 35450, 112800), 4300, path="xoryn"),
-    Room("lucent-citadel-way-03", 1478, 1367, ("Defense Prism",), (138300, 35250, 115700), 7300, path="xoryn"),
-    Room("lucent-citadel-way-04", 1478, 1367, ("Defense Prism",), (128500, 33548, 122800), 4800, path="xoryn"),
-    Room("lucent-citadel-way-05", 1478, 1367, ("Defense Prism",), (131700, 33498, 134300), 4500, path="xoryn"),
-    Room("lucent-citadel-way-06", 1478, 1367, ("Defense Prism",), (136700, 33600, 142800), 5500, path="xoryn"),
-    Room("lucent-citadel-way-07", 1478, 1367, ("Defense Prism",), (147100, 36050, 141400), 6300, path="xoryn"),
-    Room("lucent-citadel-way-08", 1478, 1367, ("Defense Prism",), (155600, 35300, 138900), 5000, path="xoryn"),
-    Room("lucent-citadel-way-09", 1478, 1367, ("Defense Prism",), (154900, 34880, 147300), 4300, path="xoryn"),
-    Room("lucent-citadel-way-10", 1478, 1367, ("Defense Prism",), (153300, 34900, 155100), 4300, path="xoryn"),
-    Room("lucent-citadel-way-11", 1478, 1367, ("Defense Prism",), (145700, 34995, 158100), 4500, path="xoryn"),
-    Room("lucent-citadel-way-12", 1478, 1367, ("Defense Prism",), (138500, 34995, 158100), 4300, path="xoryn"),
+    Room("lucent-citadel-way-01", 1478, 1367, ("Defense Prism",), (149500, 35450, 105700), 4300, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-02", 1478, 1367, ("Defense Prism",), (148300, 35450, 112800), 4300, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-03", 1478, 1367, ("Defense Prism",), (138300, 35250, 115700), 7300, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-04", 1478, 1367, ("Defense Prism",), (128500, 33548, 122800), 4800, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-05", 1478, 1367, ("Defense Prism",), (131700, 33498, 134300), 4500, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-06", 1478, 1367, ("Defense Prism",), (136700, 33600, 142800), 5500, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-07", 1478, 1367, ("Defense Prism",), (147100, 36050, 141400), 6300, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-08", 1478, 1367, ("Defense Prism",), (155600, 35300, 138900), 5000, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-09", 1478, 1367, ("Defense Prism",), (154900, 34880, 147300), 4300, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-10", 1478, 1367, ("Defense Prism",), (153300, 34900, 155100), 4300, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-11", 1478, 1367, ("Defense Prism",), (145700, 34995, 158100), 4500, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-12", 1478, 1367, ("Defense Prism",), (138500, 34995, 158100), 4300, path="xoryn", tone=_XORYN),
     # Maw of Lorkhaj
     Room("maw-of-lorkhaj-rakkhat", 725, 616, ("Rakkhat",), (50300, 61550, 188900), 4300),
     Room("maw-of-lorkhaj-vashai-skinrai", 725, 616, ("Vashai", "S'kinrai"), (79300, 45761, 146900), 3600),
     Room("maw-of-lorkhaj-zhajhassa", 725, 616, ("Zhaj'hassa the Forgotten",), (102500, 45942, 128200), 3200),
     # Opulent Ordeal
-    Room("opulent-ordeal-north-east", 1565, 1454, _OPULENT, (55900, 35000, 40300), 7200, path="opulent",
+    Room("opulent-ordeal-north-east", 1565, 1454, _OPULENT, (55900, 35000, 40300), 7200, path="opulent", tone=_ARENA,
          also=_DISCS),
-    Room("opulent-ordeal-north-west", 1565, 1454, _OPULENT, (43500, 35000, 40300), 7200, path="opulent",
+    Room("opulent-ordeal-north-west", 1565, 1454, _OPULENT, (43500, 35000, 40300), 7200, path="opulent", tone=_ARENA,
          also=_DISCS),
-    Room("opulent-ordeal-south-east", 1565, 1454, _OPULENT, (55900, 34950, 53400), 7200, path="opulent"),
-    Room("opulent-ordeal-south-west", 1565, 1454, _OPULENT, (43500, 34950, 53400), 7200, path="opulent"),
+    Room("opulent-ordeal-south-east", 1565, 1454, _OPULENT, (55900, 34950, 53400), 7200, path="opulent", tone=_ARENA),
+    Room("opulent-ordeal-south-west", 1565, 1454, _OPULENT, (43500, 34950, 53400), 7200, path="opulent", tone=_ARENA),
     # Ossein Cage
     Room("ossein-cage-jynorah-skorkhif", 1548, 1437, ("Jynorah", "Skorkhif"), (105700, 26153, 129800), 5500),
     Room("ossein-cage-kazpian", 1548, 1437, ("Overfiend Kazpian",), (53700, 35550, 199500), 11500),
@@ -168,9 +187,9 @@ ROOMS = (
     # Sanity's Edge
     Room("sanitys-edge-ansuul", 1427, 1316, ("Ansuul the Tormentor",), (199900, 30199, 39400), 5000),
     Room("sanitys-edge-chimera", 1427, 1316, ("Archwizard Twelvane",), (184700, 40325, 224800), 5000),
-    Room("sanitys-edge-chimera-east", 1427, 1316, ("Archwizard Twelvane",), (189900, 40349, 240000), 3000),
-    Room("sanitys-edge-chimera-middle", 1427, 1316, ("Archwizard Twelvane",), (180000, 40349, 240100), 3000),
-    Room("sanitys-edge-chimera-west", 1427, 1316, ("Archwizard Twelvane",), (170100, 40349, 240000), 3000),
+    Room("sanitys-edge-chimera-east", 1427, 1316, ("Archwizard Twelvane",), (189900, 40349, 240000), 3000, land=False),
+    Room("sanitys-edge-chimera-middle", 1427, 1316, ("Archwizard Twelvane",), (180000, 40349, 240100), 3000, land=False),
+    Room("sanitys-edge-chimera-west", 1427, 1316, ("Archwizard Twelvane",), (170100, 40349, 240000), 3000, land=False),
     Room("sanitys-edge-yaseyla", 1427, 1316, ("Exarchanic Yaseyla",), (84500, 15222, 34400), 3600),
     # Sunspire
     Room("sunspire-lokkestiiz", 1121, 1009, ("Lokkestiiz",), (114700, 56100, 106100), 4500),

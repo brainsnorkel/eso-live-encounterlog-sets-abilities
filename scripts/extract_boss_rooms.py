@@ -17,7 +17,7 @@ Design: pictures made here, not models in the app (issue #562). A room is one
 to four hundred thousand triangles, and reading them takes two libraries that
 come with UESP's extractor and are not ours to pass on. So the maintainer's
 machine draws each room once from above and once in the tilt of the isometric
-view, as flat pictures of 20 to 330 KB, and the app only lays them under the
+view, as flat pictures of 40 to 270 KB, and the app only lays them under the
 marks. Reading the player's own game files instead is a study of its own
 (#563).
 
@@ -31,7 +31,8 @@ reasons:
 - places.py reads where players stood in the boss fights of the logs, which
   is all that is known of what is floor. It keeps no name and no handle. The
   file it writes stays in build/.
-- client.py reads the surfaces about the room from the game's files.
+- client.py reads the surfaces about the room from the game's files, granny.py
+  the models among them, and skins.py what all of them look like.
 - ground.py finds the floor from those places, and leaves out the models that
   players walk through.
 - picture.py draws what is left, flattened to the plane of the marks and with
@@ -45,10 +46,10 @@ many of those in the square lie on the floor of the picture. Under 95%
 something is wrong: the height, or a second floor the group climbs to.
 
 Needs what extract_ability_icons.py needs, whose helpers this script uses, and
-numpy and OpenCV at the versions in requirements-maps.txt. Most rooms take one
-to four minutes and 2 to 5 GB of memory, the widest ten of each. With more at
-a time than the memory holds, all take many times as long. The game folder is
-only read.
+numpy, OpenCV and Pillow at the versions in requirements-maps.txt. Most rooms
+take one to four minutes and 3 to 5 GB of memory, the widest over ten minutes
+and 10 GB, nearly all of it to find the floor. With more at a time than the
+memory holds, all take many times as long. The game folder is only read.
 """
 
 import argparse
@@ -120,7 +121,7 @@ def make(key: str, where: tuple) -> tuple:
     in a process of its own. *where*: the depot, the extractor's folder and
     the file table."""
     import numpy as np
-    from boss_rooms import client, ground, picture, places
+    from boss_rooms import client, ground, picture, places, skins
     start = time.time()
     room = next(room for room in ROOMS if room.key == key)
     with open(PLACES, "rb") as handle:
@@ -132,18 +133,21 @@ def make(key: str, where: tuple) -> tuple:
     stood, _maps = places.of_room(pulls, wide, floor, ways)
     game = client.Client(*where, {room.world})
     found, without = ground.settle(game, wide, stood)
-    triangles, is_ground = game.surfaces(room.world, room.middle, room.half, 6000, 3000, without)
+    dressed = game.dressed(room.world, room.middle, room.half, 6000, 3000, without, room.land)
+    game.forget()
     sight = picture.PASSED if room.path or room.open else picture.IN_SIGHT
-    drawn = picture.pictures(triangles - room.middle, is_ground, found, room.half, margin, sight)
-    files = {f"{key}-{'tilted' if tilted else 'flat'}.webp": data for tilted, (data, _shape) in drawn.items()}
+    drawn = picture.pictures(dressed, skins.Skins(game, room.world, room.middle), found, room.half, margin, sight, room.tone,
+                             room.water)
+    files = {f"{key}-{'tilted' if tilted else 'flat'}.webp": made.data for tilted, made in drawn.items()}
     share = found.share(slice(len(stood)))
-    seen = picture.floor_seen(drawn[False][0], here[:, :2] - np.array(room.middle)[[0, 2]], room.half)
+    seen = picture.floor_seen(drawn[False].floor, here[:, :2] - np.array(room.middle)[[0, 2]], room.half)
     says = (f"{key}: {share:.1%} of {len(stood):,} places on the floor, {seen:.1%} in the picture"
             + ("" if min(share, seen) >= GOOD else "  <-- LOOK AT IT")
             + (f", {len(without)} models left out" if without else "")
             + (f", further floors at {', '.join(f'{level / 100:+.1f} m' for level in found.levels)}" if found.levels else "")
+            + f", tone {' and '.join('({:.0f}, {:.0f})'.format(*made.tone) for made in drawn.values())}"
             + f", {' and '.join(f'{len(data) // 1024} KB' for data in files.values())}, {time.time() - start:.0f} s")
-    return key, row(room, maps, drawn[True][1]), files, says
+    return key, row(room, maps, drawn[True].shape), files, says
 
 
 def write(table: Path, rows: dict, files: dict) -> None:

@@ -325,6 +325,8 @@ TOPICS = [
         "scripts/extract_boss_rooms.py",
         "scripts/boss_rooms/rooms.py",
         "scripts/boss_rooms/client.py",
+        "scripts/boss_rooms/granny.py",
+        "scripts/boss_rooms/skins.py",
         "scripts/boss_rooms/places.py",
         "scripts/boss_rooms/ground.py",
         "scripts/boss_rooms/picture.py",

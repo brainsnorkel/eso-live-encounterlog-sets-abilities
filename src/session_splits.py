@@ -22,7 +22,7 @@ in two files (Lucent Citadel fights in a ``…-Maw-of-Lorkhaj-vet`` split,
 The Cauldron in a ``…-Volenfell-vet`` one).
 
 Which of a session's files. The splitter writes a file for each instance of
-a session (since 0.86.0; LogSplitter has the rule), all of them under the
+a session (since 0.87.0; LogSplitter has the rule), all of them under the
 session's stamp, so the stamp alone would offer a dungeon's fights the
 trial's log. A fight's own file is the one that begins last before it
 and goes on to it (splits_holding). The first ZONE_CHANGED line in a file

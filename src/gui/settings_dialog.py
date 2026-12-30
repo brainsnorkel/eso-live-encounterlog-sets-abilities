@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 import split_retention
-from app_config import AppConfig
+from app_config import TRACKING_VERSION, AppConfig
 from death_recap import DEFAULT_WINDOW_S, MAX_WINDOW_S, MIN_WINDOW_S, recap_window_s
 from effect_rules import DEFAULT_RULES, parse_rules
 from gui import player_icons, text_size
@@ -344,8 +344,9 @@ class SettingsDialog(QDialog):
         split_form.addRow(self._help(RETENTION_HELP, self.zip_enabled))
         files.addWidget(split_group)
         self._splits = []
-        self._initial_delete = (self.delete_enabled.isChecked(), self.delete_weeks.value(),
-                                self.retention_folder())
+        self._initial_delete = (
+            self.delete_enabled.isChecked() and split_retention.settings_usable(config),
+            self.delete_weeks.value(), self.retention_folder())
         self._couple_weeks()
         self._scan_splits()
         self.split_dir.edit.textChanged.connect(self._scan_splits)
@@ -831,7 +832,9 @@ class SettingsDialog(QDialog):
         self.retention_preview.setVisible(bool(lines))
 
     def _delete_needs_asking(self) -> bool:
-        """A change that deletes: turning it on, lowering M, or another folder."""
+        """A change that deletes: turning it on, lowering M, or another folder.
+        So does a Save that replaces a value config.json had wrong, as nothing
+        was deleted until then (split_retention.settings_usable)."""
         if not self.delete_enabled.isChecked():
             return False
         was_on, was_weeks, was_folder = self._initial_delete
@@ -960,6 +963,9 @@ class SettingsDialog(QDialog):
     def apply_to_config(self) -> None:
         """Write the dialog values into the config (caller persists)."""
         self.config.set("tracking.rules", self.rules_edit.toPlainText())
+        # The text here is one of this version, whatever the file had: left at
+        # an old one, the next start would add the rules that are new since
+        self.config.set("tracking.version", TRACKING_VERSION)
         self.config.set("log_path", self.log_row.value())
         self.config.set("split.enabled", self.split_enabled.isChecked())
         self.config.set("split.dir", self.split_dir.value())
@@ -995,6 +1001,9 @@ class SettingsDialog(QDialog):
         if self.update_check.isChecked():
             # A save with the checks on also clears the skipped versions
             self.config.set("update.skip_version", None)
+        # Also those this platform has no row for (the banner's, off Windows):
+        # a Save is the player's word on every setting
+        self.config.wrong.clear()
         # Start-at-login lives in the registry, not the config file
         if (self._autostart_available
                 and self.autostart.isChecked() != self._autostart_initial):
