@@ -530,10 +530,10 @@ class TestTheWindow(_Folder):
                 config = self.config({"tracking": {"rules": rules, "version": 5}})
                 dialog = SettingsDialog(config)
                 self.addCleanup(dialog.deleteLater)
-                dialog.rules_edit.setPlainText("Major Force | uptime")
+                dialog.rules_edit.setPlainText("Major Slayer = 93109 on group")
                 dialog.apply_to_config()
                 config.save()
-                self.assertEqual(AppConfig(path=self.path).get("tracking.rules"), "Major Force | uptime")
+                self.assertEqual(AppConfig(path=self.path).get("tracking.rules"), "Major Slayer = 93109 on group")
 
     def test_a_save_that_starts_the_deleting_again_can_be_refused(self):
         """accept() itself, with the question answered no and then yes."""
