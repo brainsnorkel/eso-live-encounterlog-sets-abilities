@@ -1,2 +1,0 @@
-### Fixed
-- **Open log for review: a damaged zip says that it is damaged** (#578): a zip whose list of files was damaged, or that was cut short by a download or a copy that stopped, did nothing at all when it was opened, or was read as a plain log, and the app said that it had no finished fights. Now a message says that the zip is damaged or not complete. One kind of damage also ended **Build from split logs** at the first such zip in the split folder: it is now left out, and the rest is read. When a log cannot be read, the status bar no longer goes on saying "Loading …"
