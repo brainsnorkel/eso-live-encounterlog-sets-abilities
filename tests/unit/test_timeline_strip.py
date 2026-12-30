@@ -3,6 +3,7 @@
 
 import os
 import unittest
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -1047,12 +1048,16 @@ class TestTrackedRows(unittest.TestCase):
         self.strip.show()
 
     def _hover(self, effect, ms):
+        rect = self.strip._row_rect(self.strip._rows.index(effect))
+        return self._hover_at(self.strip._x_for_ms(ms), rect.center().y())
+
+    def _hover_at(self, x, y):
         from PySide6.QtCore import QEvent, QPoint
         from PySide6.QtGui import QHelpEvent
         from PySide6.QtWidgets import QToolTip
         QToolTip.hideText()
-        rect = self.strip._row_rect(self.strip._rows.index(effect))
-        pos = QPoint(int(self.strip._x_for_ms(ms)), int(rect.center().y()))
+        self.strip.show()
+        pos = QPoint(int(x), int(y))
         self.assertTrue(self.strip.event(QHelpEvent(QEvent.ToolTip, pos, self.strip.mapToGlobal(pos))))
         return QToolTip.text()
 
@@ -1244,6 +1249,91 @@ class TestTrackedRows(unittest.TestCase):
         one, three = filled_height(15_000), filled_height(45_000)
         self.assertEqual(three, int(rect.height()))
         self.assertTrue(2 <= one <= three // 2, (one, three))
+
+    def _share_item(self, **more):
+        """Powerful Assault in a group of four over a minute: on one of them
+        from 10 s, on three from 20 s, on all four from 30 to 40 s."""
+        up = [{"start_ms": start, "end_ms": 40_000, "source": "@tank", "target": who}
+              for who, start in (("@a", 10_000), ("@b", 20_000), ("@c", 20_000), ("@d", 30_000))]
+        item = _item("Powerful Assault", up, kind="each", text="Powerful Assault:33% of group", players=4,
+                     reached=4, counts=[[10_000, 20_000, 1], [20_000, 30_000, 3], [30_000, 40_000, 4]])
+        return {**item, "uptime_pct": 33.3, **more}
+
+    def test_a_share_of_the_group_is_drawn_by_height(self):
+        """Issue #652: the bar is as high as the part of the group that has
+        the buff, a full one is everyone, and the row is never hatched."""
+        self.strip.set_timeline(MINUTE, [self._share_item()], players={"@a", "@b", "@c", "@d"})
+        info = self.strip._row_info["Powerful Assault"]
+        self.assertFalse(info["sparse"])
+        rect = self.strip._row_rect(0)
+        bars = [bar for bar, _pack in self.strip._bars(rect, "Powerful Assault", info)]
+        self.assertEqual([round(bar.height() / rect.height(), 2) for bar in bars], [0.25, 0.75, 1.0])
+        self.assertEqual([round(self.strip._ms_for_x(bar.left()), -3) for bar in bars], [10_000, 20_000, 30_000])
+        self.assertTrue(all(abs(bar.bottom() - rect.bottom()) < 0.01 for bar in bars))
+        # On two of twelve: solid, where a rule on anyone is hatched
+        two = self._share_item(players=12, counts=[[0, 40_000, 2]])
+        two["intervals"] = two["intervals"][:2]
+        self.strip.set_timeline(MINUTE, [two, _item("Major Courage", two["intervals"])])
+        self.assertEqual([self.strip._row_info[name]["sparse"] for name in self.strip.rows], [False, True])
+        # One player is still to be seen
+        self.strip.set_timeline(MINUTE, [self._share_item(players=24, counts=[[0, 40_000, 1]])])
+        [(bar, _pack)] = self.strip._bars(rect, "Powerful Assault", self.strip._row_info["Powerful Assault"])
+        self.assertEqual(bar.height(), 2.0)
+
+    def test_a_share_of_the_group_says_so_in_its_label(self):
+        """'PA:33%' and beside it 'of group', where a rule on anyone has
+        'group'; the whole of it for a hover and a screen reader."""
+        from PySide6.QtGui import QFontMetrics
+        self.strip.set_timeline(MINUTE, [self._share_item(), _item("Major Courage", _sample()[0]["intervals"])])
+        info = self.strip._row_info["Powerful Assault"]
+        self.assertEqual((info["uptime_pct"], info["scope"], info["word"]), (33, "group", "of group"))
+        self.assertEqual(self.strip._row_info["Major Courage"]["word"], "group")
+        metrics = QFontMetrics(self.strip._label_font())
+        self.assertEqual(self.strip._painted_label("Powerful Assault", info, metrics), "PA:33%")
+        # Under a narrow chart there is no column for the words: in the label
+        with mock.patch.object(self.strip, "_columns", return_value=(400, 0)):
+            self.assertEqual(self.strip._painted_label("Powerful Assault", info, metrics), "PA:33% of group")
+        self.assertEqual(self.strip.accessible_text(),
+                         "Powerful Assault:33% of group\nMajor Courage:33% group")
+        label = self._hover_at(20, self.strip._row_rect(0).center().y())
+        self.assertIn("<b>Powerful Assault:33% of group</b>", label)
+        self.assertNotIn("(", label.split("<br>")[0])
+        # What it is of, and what the row read before it was a share
+        self.assertIn("On average over the fight; on anyone for 50% of it", label)
+
+    def test_a_share_of_the_group_says_how_many_at_the_moment_hovered(self):
+        self.strip.set_timeline(MINUTE, [self._share_item()])
+        y = self.strip._row_rect(0).center().y()
+        text = self._hover_at(self.strip._x_for_ms(25_000), y)
+        self.assertIn("3 of 4 players", text)
+        self.assertIn("33% on average", text)
+        self.assertNotIn("uptime", text)
+        self.assertEqual(text.count("@tank"), 3)
+        self.assertIn("1 of 4 players", self._hover_at(self.strip._x_for_ms(15_000), y))
+
+    def test_the_summary_of_a_share_of_the_group_gives_both_figures(self):
+        """The share it reads, how long anyone had it, and how many ever did."""
+        self.strip.set_timeline(MINUTE, [self._share_item()])
+        html = self.strip.summary_html("Powerful Assault")
+        self.assertIn("On 33% of the 4 players on average over the 1m", html)
+        self.assertIn("On anyone 50% of the time; it reached all 4", html)
+        self.assertNotIn("Hatched", html)
+        self.assertIn("<th align=right>&nbsp;uptime</th>", html)
+        self.assertNotIn("peak", html)
+        self.strip.set_timeline(MINUTE, [self._share_item(players=12, reached=7)])
+        self.assertIn("it reached 7 of the 12", self.strip.summary_html("Powerful Assault"))
+
+    def test_a_small_share_of_the_group_is_not_missing(self):
+        """An expected row is red when nobody had the buff, not when the part
+        of the group that did rounds to 0%."""
+        small = self._share_item(players=12, uptime_pct=0.3, text="Major Slayer:0% of group", name="Major Slayer",
+                                 expected=True, counts=[[10_000, 12_000, 1]])
+        self.strip.set_timeline(MINUTE, [small])
+        self.assertFalse(self.strip._row_info["Major Slayer"]["missing"])
+        self.strip.set_timeline(MINUTE, [dict(small, intervals=[], counts=[], shown=True, seen=False)])
+        self.assertTrue(self.strip._row_info["Major Slayer"]["missing"])
+        self.assertIn("expected but not up", self.strip.accessible_text())
+        self.assertIn("Not up in this fight", self.strip.summary_html("Major Slayer"))
 
     def test_no_fight_no_rows(self):
         tracked = [{"name": "OB", "kind": "uptime", "text": "OB:17%", "uptime_pct": 16.7,

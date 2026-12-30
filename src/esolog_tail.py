@@ -5705,7 +5705,8 @@ class ESOLogAnalyzer(ListenerMixin):
         entry.boss_hit_window = (self._last_fight_entry.boss_hit_window if again else
                                  boss_hit_window(units, hits, enc.start_time, enc.end_time))
         entry.tracked = (self.effect_tracker.snapshot(
-            enc.start_time, enc.end_time, self._resolve_timeline_name, units, hits)
+            enc.start_time, enc.end_time, self._resolve_timeline_name, units, hits,
+            group={player.unit_id for player in group_there}, player_of=enc.record_id)
             if self.effect_tracker else [])
         # The copied line: the items shown, seen or expected (issue #13)
         entry.buff_summary = " ".join(item["text"] for item in entry.tracked

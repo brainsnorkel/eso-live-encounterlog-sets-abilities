@@ -214,6 +214,24 @@ class TestTrackedEffectsInTheEngine(unittest.TestCase):
         self.assertEqual([(i["seen"], i["expected"]) for i in fight.tracked],
                          [(False, True), (False, False), (True, False)])
 
+    def test_a_buffs_share_of_the_group_leaves_strangers_and_companions_out(self):
+        """Issue #652: two grouped players and one of the zone who fights
+        beside them. The buff is on player 2 and the stranger for half the
+        fight: one of two had it, which is a quarter of the group's time."""
+        stranger = ('2000,UNIT_ADDED,3,PLAYER,F,3,0,F,6,1,"Passer By","@passer",1003,50,2547,0,PLAYER_ALLY,F')
+        analyzer = _run([stranger] + FIGHT_START + _builds(10001, 3) + [
+            _effect(10000, 'GAINED', COURAGE, _player(1), _player(2)),
+            _effect(10000, 'GAINED', COURAGE, _player(1), _player(3)),
+            _effect(10000, 'GAINED', COURAGE, _player(1), _unit(90, 45478)),
+            _hit(12000, 3, 1000, 900000),
+            _effect(20000, 'FADED', COURAGE, _player(1), _player(2)),
+            _effect(20000, 'FADED', COURAGE, _player(1), _player(3)),
+        ] + FIGHT_END, "Share = 109966 on group each\nAny = 109966 on group\n")
+        items = _items(analyzer.fight_history.fights[0])
+        self.assertEqual((items["Share"]["players"], items["Share"]["counts"]), (2, [[0, 10000, 1]]))
+        self.assertEqual(items["Share"]["text"], "Share:25% of group")
+        self.assertEqual(items["Any"]["text"], "Any:50%")
+
     def test_no_rules_means_nothing_tracked(self):
         analyzer = _run(FIGHT_START + [
             _effect(12000, 'GAINED', OB_A, _player(1), _unit(70)),
