@@ -2,6 +2,12 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.84.1] - 2026-12-30
+
+### Fixed
+- **A problem with the split folder no longer keeps your fights from being listed** (#608, #488): with split logs on, one zip in the split folder with a certain kind of damage, or a split folder that could not be made (on a drive that is not plugged in, for example), stopped the app from reading the log. It listed no fights, and the status bar said only "No log file". Now such a zip is left out, and when the folder cannot be used, the fights are listed and a red ⚠ line in the status bar says that no split logs are written, and why. The same kind of zip also stopped the tidying of old split logs
+- **Names stay readable when Windows changes between light and dark** (#609): with a fight open, a change of theme left the player names in the old theme's text colour, white on white after a change to light. It did so on the Fight, Deaths, Healing and Instance tabs, on several pages of the player window, and for the *Group* line in the DPS graph's legend, until the page was drawn again. Every page now follows the change
+
 ## [0.84.0] - 2026-12-30
 
 ### Added

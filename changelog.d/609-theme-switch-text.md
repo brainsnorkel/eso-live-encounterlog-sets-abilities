@@ -1,2 +1,0 @@
-### Fixed
-- **Names stay readable when Windows changes between light and dark** (#609): with a fight open, a change of theme left the player names in the old theme's text colour, white on white after a change to light. It did so on the Fight, Deaths, Healing and Instance tabs, on several pages of the player window, and for the *Group* line in the DPS graph's legend, until the page was drawn again. Every page now follows the change
