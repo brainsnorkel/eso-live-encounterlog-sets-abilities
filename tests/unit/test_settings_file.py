@@ -13,6 +13,8 @@ from unittest import mock
 
 import app_config
 from app_config import DEFAULTS, HELD, AppConfig
+from log_archiver import LogArchiver
+from split_retention import settings_from_config, settings_usable
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "golden_fight.log"
 
@@ -198,6 +200,39 @@ class TestAHeldFile(_Folder):
         self.slept.assert_not_called()
 
 
+class TestNoJobGoesByTheDefaults(_Folder):
+    """All of them stand in for the player's own, which may keep a log of
+    5 GB where the default archives one of 1 (the module's docstring)."""
+
+    def _held(self):
+        with self.failing("read_bytes", only="config.json"):
+            return self.config(TEXT)
+
+    def test_none_runs_until_the_file_or_settings_says(self):
+        log = self.folder / "Encounter.log"
+        log.write_bytes(FIXTURE.read_bytes())
+        for what, config in (("damaged", self.config(TEXT[:-10])), ("held", self._held())):
+            with self.subTest(what), mock.patch.object(LogArchiver, "growth_since_last_archive",
+                                                       return_value=2 ** 40):
+                said = []
+                archiver = LogArchiver(config)
+                archiver.add_listener(mock.Mock(on_archive_event=said.append))
+                self.assertFalse(archiver.should_auto_archive(log))
+                self.assertIsNone(archiver.archive(log))
+                self.assertEqual([(event.kind, event.reason) for event in said], [("skipped", config.unread)])
+                config.set("split.delete_enabled", True)
+                config.set("split.dir", str(self.folder))
+                self.assertFalse(settings_from_config(config).active)
+                self.assertFalse(settings_usable(config.snapshot()))
+                config.confirmed()  # a Save in Settings
+                self.assertIs(archiver.should_auto_archive(log), what == "damaged")
+                self.assertIs(settings_from_config(config).active, what == "damaged")
+
+    def test_a_file_that_is_read_or_not_there_holds_nothing_up(self):
+        for content in (None, TEXT):
+            self.assertTrue(self.config(content).usable("archive", "split", "log_path"))
+
+
 class TestASaveThatFails(_Folder):
 
     def test_it_says_why_and_leaves_the_file_as_it_was(self):
@@ -340,6 +375,20 @@ class TestTwoAtOneFile(_Folder):
         config.save()
         self.assertEqual(self.stored(), stored)
 
+    def test_an_archive_leaves_a_section_spoilt_by_hand_as_it_is(self):
+        """The size at the last archive is the app's note, no choice of the
+        player's: it does not put the defaults over what is being typed."""
+        config = self.config(MINE)
+        self.path.write_text(json.dumps({**MINE, "archive": ["D:/archives"]}), encoding="utf-8")
+        config.save()
+        for size in (5, 6):
+            config.set("archive.size_at_last_archive", size)
+            config.save()
+            self.assertEqual(self.stored()["archive"], ["D:/archives"])
+        config.set("archive.dir", "D:/other")
+        config.save()
+        self.assertEqual(self.stored()["archive"]["dir"], "D:/other")
+
     def test_a_section_spoilt_by_hand_and_put_right(self):
         config = self.config(TEXT)
         for split in ({"dir": "D:/b"}, "word", {"dir": "D:/c"}, "word"):
@@ -400,6 +449,7 @@ class TestTheWindow(_Folder):
         from gui.settings_dialog import SettingsDialog
         window = self.window(self.config(TEXT[:-10]))
         self.assertIn("config.json.bad-", window.warning_label.toolTip())
+        self.assertIn("Encounter.log is not archived by itself", window.warning_label.toolTip())
         with mock.patch.object(SettingsDialog, "exec", lambda dialog: SettingsDialog.Accepted):
             window._open_settings()
         self.assertTrue(window.warning_label.isHidden())
@@ -431,6 +481,36 @@ class TestTheWindow(_Folder):
         self.assertTrue(window.warning_label.isHidden())
         self.assertEqual(self.stored()["display"]["text_scale"], 110)
         window.set_text_size(100)
+
+    def test_settings_says_which_rows_hold_a_default_for_another_value(self):
+        from gui.settings_dialog import SettingsDialog
+        with self.failing("read_bytes", only="config.json"):
+            held = self.config(TEXT)
+        for config, words in ((held, ("could not be opened", "only the ones you change")),
+                              (self.config(TEXT[:-10]), ("damaged", "every setting")),
+                              (self.config({"split": {"dir": 7}, "log_path": [1]}), ("log_path, split.dir",)),
+                              (self.config(MINE), ())):
+            with self.subTest(words=words):
+                dialog = SettingsDialog(config)
+                self.addCleanup(dialog.deleteLater)
+                self.assertEqual(dialog.stand_ins.isHidden(), not words)
+                for word in words:
+                    self.assertIn(word, dialog.stand_ins.text())
+                self.assertEqual(dialog.accessibleDescription(), dialog.stand_ins.text())
+
+    def test_the_note_has_room_of_its_own(self):
+        """The pages keep the height they open at without it."""
+        from gui.settings_dialog import SettingsDialog
+        heights = []
+        for settings in (MINE, {**MINE, "split": {"dir": 7}}):
+            dialog = SettingsDialog(self.config(settings))
+            self.addCleanup(dialog.deleteLater)
+            dialog.show()
+            self.app.processEvents()
+            heights.append((dialog.height(), dialog.tabs.height()))
+            dialog.hide()
+        self.assertGreater(heights[1][0], heights[0][0])
+        self.assertAlmostEqual(heights[1][1], heights[0][1], delta=2)
 
     def test_nothing_is_saved_again_that_was_saved(self):
         window = self.window(self.config({}))

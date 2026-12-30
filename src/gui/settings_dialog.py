@@ -275,6 +275,12 @@ class SettingsDialog(QDialog):
         # delete question and the history build read the log path and the
         # split folder across pages
         outer = QVBoxLayout(self)
+        # Over every page, since a Save for one row replaces the others' too
+        self.stand_ins = self._help(config.stand_ins(), role="warning")
+        self.stand_ins.setTextFormat(Qt.PlainText)
+        outer.addWidget(self.stand_ins)
+        self.stand_ins.setHidden(not self.stand_ins.text())
+        self.setAccessibleDescription(self.stand_ins.text())
         self.tabs = QTabWidget()
         outer.addWidget(self.tabs, 1)
         self._pages: dict[str, QScrollArea] = {}  # the page's body is the area's widget
@@ -779,11 +785,14 @@ class SettingsDialog(QDialog):
                   + spacing + buttons.sizeHint().height())
         self.setMinimumWidth(max(
             560, self.tabs.tabBar().sizeHint().width() + margins.left() + margins.right()))
-        width = max(width, self.minimumWidth())
         screen = self.screen() or QGuiApplication.primaryScreen()
         if screen is not None:
-            height = min(height, int(screen.availableGeometry().height() * 0.9))
             width = min(width, int(screen.availableGeometry().width() * 0.9))
+        width = max(width, self.minimumWidth())
+        if not self.stand_ins.isHidden():  # as many lines as it wraps to at this width
+            height += spacing + self.stand_ins.heightForWidth(width - margins.left() - margins.right())
+        if screen is not None:
+            height = min(height, int(screen.availableGeometry().height() * 0.9))
         self.resize(width, height)
 
     def retention_folder(self):

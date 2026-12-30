@@ -578,6 +578,21 @@ class AppConfig:
         return not self.unread and not any(
             _within(wrong, key) or _within(key, wrong) for wrong in list(self.wrong) for key in keys)
 
+    def stand_ins(self) -> str:
+        """What Settings has to say of its rows when some of them show a
+        default in the place of what the file has, or "". A Save replaces
+        those, also one made for another row, and may start a job again that
+        waited for them."""
+        if self.unread == HELD:
+            return ("config.json could not be opened, so every setting here is the default. "
+                    "Save changes only the ones you change here.")
+        if self.unread:
+            return "config.json is damaged, so every setting here is the default. Save keeps them as they are here."
+        if self.wrong:
+            return (f"config.json has an unusable value for {', '.join(sorted(self.wrong))}. The default is "
+                    "shown here instead, and Save puts it in the file.")
+        return ""
+
     def snapshot(self) -> "AppConfig":
         """A copy of the settings as they are now, for work on another
         thread (a review, issue #107) while Settings may change these; it
