@@ -1268,7 +1268,7 @@ class MainWindow(QMainWindow):
                 self.config.get("split.dir") or "",
                 log if log is not None else
                 split_retention.resolve_log(self.config.get("log_path") or ""))
-        except OSError:
+        except (OSError, TypeError):  # TypeError: no text, edited by hand
             return None
 
     def history_status(self) -> str:
@@ -1646,9 +1646,11 @@ class MainWindow(QMainWindow):
 
     def _refresh_warning_label(self):
         # A line left out lasts as long as the log is read, so it comes last:
-        # a full disk after it must not be cut off the label (issue #490)
+        # a full disk after it must not be cut off the label (issue #490). A
+        # log not read at all comes first, being what the page points at
+        order = {'engine': 0, 'lines': 2}
         text = self._shown_text("; ".join(self._warnings[source] for source in
-                                          sorted(self._warnings, key=lambda source: source == 'lines')))
+                                          sorted(self._warnings, key=lambda source: order.get(source, 1))))
         # The label is kept short; the hover has the whole text
         self.warning_label.setText(f"⚠ {text[:90]}…" if len(text) > 90 else f"⚠ {text}")
         self.warning_label.setToolTip(plain_tip(text))
@@ -2079,6 +2081,12 @@ class MainWindow(QMainWindow):
     # ---- freshness ----
 
     def _refresh_freshness_label(self):
+        if 'engine' in self._warnings:
+            # Whatever the log last said, it is not being read, though it may
+            # be there (engine_worker._failed)
+            self.freshness_label.setText("Log not read")
+            self.freshness_label.setStyleSheet(state_style("none", self._dark))
+            return
         status = self._last_status
         if status is None or status.latest_entry_time is None:
             # While the app's own archive explains the missing log, the bar
@@ -2087,10 +2095,8 @@ class MainWindow(QMainWindow):
             # goes on saying so under a review or a fight while the engine
             # waits for the log
             reason = "waiting" if self._log_missing else self._empty_reason
-            not_read = 'engine' in self._warnings  # there is a log (engine_worker._failed)
-            explained = "" if not_read else empty_status_text(
-                reason, self._activity, self._archive_that_deleted_log)
-            self.freshness_label.setText(explained or ("Log not read" if not_read else "No log file"))
+            explained = empty_status_text(reason, self._activity, self._archive_that_deleted_log)
+            self.freshness_label.setText(explained or "No log file")
             self.freshness_label.setStyleSheet(state_style("idle" if explained else "none", self._dark))
             return
         age = (datetime.now() - status.latest_entry_time).total_seconds()
@@ -2537,7 +2543,7 @@ class MainWindow(QMainWindow):
             return recent_activity.archive_folder(
                 self.config.get("archive.dir") or "",
                 log if log is not None else self._known_log())
-        except OSError:
+        except (OSError, TypeError):  # TypeError: no text, edited by hand
             return None
 
     def _scan_activity(self):
@@ -2567,7 +2573,7 @@ class MainWindow(QMainWindow):
             deleted_archive=self._archive_that_deleted_log,
             expected=self._empty_expected, show_activity=self._activity_open,
             hide_paths=self._hide_names,
-            crash_log=str(self.config.path.with_name("crash.log"))))
+            settings_folder=str(self.config.path.parent)))
         self._refresh_freshness_label()  # the bar's text follows the page
 
     @Slot(str)

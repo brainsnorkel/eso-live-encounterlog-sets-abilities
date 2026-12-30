@@ -125,6 +125,50 @@ class TestTheEngineCannotStart(GuiTestCase):
         self.assertEqual(len(self.waits), 1)
         self.assertTrue(worker._wait_timer.isActive())
 
+    def test_a_log_that_was_away_ends_it_too(self):
+        """Back as it was, it is read on by the same monitor."""
+        worker = self._connected()
+        worker.start()
+        away = self.log.rename(self.dir / 'away')
+        worker._poll()
+        with mock.patch('gui.engine_worker.resolve_log_path', side_effect=OSError(21, 'The device is not ready')):
+            worker._check_log_appeared()
+        self._assert_told_once()
+        away.rename(self.log)
+        monitor = worker.monitor
+        worker._check_log_appeared()
+        self.assertIs(worker.monitor, monitor)
+        self.assertEqual(self.warnings[1:], [('engine', None)])
+        self.assertEqual(len(self.fights), 2)
+
+    def test_with_no_log_yet_a_fault_that_stays_is_still_told(self):
+        """The app is often started before the game. "Monitoring starts when
+        the file appears" would not be true."""
+        self.log.unlink()
+        self.config.set('tracking.rules', RULES_NO_TEXT)
+        worker = self._connected()
+        worker.start()
+        for _look in range(3):
+            worker._check_log_appeared()
+        self._assert_told_once('AttributeError')
+        self.assertEqual(self.waits, [])
+        self.log.write_bytes(FIXTURE.read_bytes())
+        worker._check_log_appeared()
+        self._assert_told_once()
+        self.assertFalse(worker._wait_timer.isActive())
+
+    def test_a_fault_after_the_fights_lists_none_twice(self):
+        worker = self._connected()
+        with mock.patch('esolog_tail.LogFileMonitor._emit_initial_log_status', side_effect=[RuntimeError(), None]):
+            worker.start()
+            self._assert_told_once('RuntimeError')
+            self.assertEqual(len(self.fights), 2)
+            self.assertFalse(worker._wait_timer.isActive())  # no second look
+        # A restart reads them again, the list emptied
+        worker.restart_monitoring()
+        self.assertEqual(len(self.fights), 2)
+        self.assertEqual(self.warnings[1:], [('engine', None)])
+
     def _assert_archive_failed(self):
         self.assertEqual([event.kind for event in self.archive], ['failed'])
         self.assertTrue(self.archive[0].reason.endswith(', see crash.log'), self.archive[0].reason)
@@ -140,6 +184,15 @@ class TestTheEngineCannotStart(GuiTestCase):
         self._assert_archive_failed()
         self.assertEqual(len(self.fights), 2)
         self.assertTrue(worker._poll_timer.isActive())
+
+    def test_the_archives_line_does_not_show_the_exceptions_text(self):
+        """It can hold a name, as the engine's can."""
+        worker = self._connected()
+        with mock.patch('log_archiver.LogArchiver.should_auto_archive', side_effect=RuntimeError('@somebody')):
+            worker.start()
+        self._assert_archive_failed()
+        self.assertNotIn('@somebody', self.warnings[0][1])
+        self.assertNotIn('@somebody', self.archive[0].reason)
 
     def test_archive_now_that_cannot_begin(self):
         worker = self._connected()
@@ -168,15 +221,16 @@ class TestTheWindowSaysSo(EmptyStateTestCase):
     def test_the_page_the_bar_and_the_line(self):
         self.win._on_warning('engine', self.SAID)
         page = self.win._last_placeholder
-        self.assertIn('The app could not start reading Encounter.log', page)
+        self.assertIn('Encounter.log is not being read', page)
         self.assertNotIn('Starting…', page)
-        self.assertIn(html.escape(str(self.dir / 'crash.log')), page)
+        self.assertIn('close the app first', page)       # its close writes config.json
+        self.assertIn(f'<code>{html.escape(str(self.dir))}</code>', page)
         self.assertEqual(self.win.freshness_label.text(), 'Log not read')
         # Not cut off the label, which is kept short
         self.assertIn('see crash.log', self.win.warning_label.text())
         # Hide names: the folder's path names the Windows user
         self.win.hide_names_action.setChecked(True)
-        self.assertNotIn(html.escape(str(self.dir / 'crash.log')), self.win._last_placeholder)
+        self.assertNotIn(html.escape(str(self.dir)), self.win._last_placeholder)
         self.assertIn('crash.log', self.win._last_placeholder)
         # And read after all
         self.win._on_warning('engine', None)
@@ -184,6 +238,49 @@ class TestTheWindowSaysSo(EmptyStateTestCase):
         self.assertEqual(self.win._empty_reason, 'monitoring')
         self.assertEqual(self.win.freshness_label.text(), 'No log file')
         self.assertFalse(self.win.warning_label.isVisibleTo(self.win))
+
+    def test_the_page_is_drawn_whatever_the_folders_are_set_to(self):
+        """The setting that stopped the engine is one the page reads too."""
+        for setting in ('split.dir', 'archive.dir'):
+            with self.subTest(setting):
+                self.win._empty_reason = None
+                self.config.set(setting, [1])
+                self.win._on_warning('engine', self.SAID)
+                self.assertEqual(self.win._empty_reason, 'stopped')
+                self.assertIn('Encounter.log is not being read', self.win._last_placeholder)
+                self.config.set(setting, None)
+
+    def test_the_bar_does_not_go_on_saying_the_log_is_live(self):
+        """After a restart that failed the log's last status is still known."""
+        from datetime import datetime
+
+        from log_freshness import LogStatus
+        self.win._on_log_status(LogStatus(log_path=self.log, latest_entry_time=datetime.now(), source='exact'))
+        self.assertIn('Last entry', self.win.freshness_label.text())
+        live = self.win.freshness_label.styleSheet()
+        self.win._on_warning('engine', self.SAID)
+        self.assertEqual(self.win.freshness_label.text(), 'Log not read')
+        self.assertNotEqual(self.win.freshness_label.styleSheet(), live)
+        self.win._on_warning('engine', None)
+        self.assertIn('Last entry', self.win.freshness_label.text())
+
+    def test_the_bar_while_the_log_is_missing(self):
+        """Neither "No log file" nor the archive that explains one."""
+        archive, _newer = self._archives()
+        self.win._archive_that_deleted_log = archive
+        self.win._on_waiting_for_log(str(self.log))
+        self.assertIn('Waiting for Encounter.log (archived', self.win.freshness_label.text())
+        self.win._on_warning('engine', self.SAID)
+        self.assertEqual(self.win.freshness_label.text(), 'Log not read')
+        self.win._archive_that_deleted_log = None
+        self.win._refresh_freshness_label()
+        self.assertEqual(self.win.freshness_label.text(), 'Log not read')
+
+    def test_it_comes_before_the_other_warnings(self):
+        """The label is cut short, and the page points at it."""
+        self.win._on_warning('archive', 'The log was not archived, see crash.log: ValueError at log_archiver.py:273')
+        self.win._on_warning('engine', self.SAID)
+        self.assertTrue(self.win.warning_label.text().startswith('⚠ The log is not being read'))
 
     def test_a_fight_being_read_stays_on_the_pane(self):
         for entry in self._review():
