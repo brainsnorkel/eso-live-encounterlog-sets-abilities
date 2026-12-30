@@ -86,6 +86,8 @@ class TestTheEngineCannotStart(GuiTestCase):
             worker.restart_monitoring()
         self._assert_told_once('RuntimeError')
         self.assertNotIn('@somebody', self.warnings[0][1])  # its own text can hold a name
+        # The fights listed before it are no reason not to look again
+        self.assertTrue(worker._wait_timer.isActive())
         worker._check_log_appeared()
         self.assertEqual(self.warnings[1:], [('engine', None)])
         self.assertEqual(len(self.fights), 2)
