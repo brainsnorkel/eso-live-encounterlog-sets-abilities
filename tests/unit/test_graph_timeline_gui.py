@@ -386,7 +386,9 @@ class TestWhereItStands(GraphTimelineTestCase):
         """The controls and the heading take more lines in a narrow tab, and
         the tab asks for their height: with one line counted, the chart's
         foot, where its times are, was cut off at the window's least
-        height."""
+        height. The heading is long enough to wrap in any font: with the
+        narrow ones of Linux and macOS a short one had one line at every
+        width, and so had the controls."""
         from PySide6.QtWidgets import QMainWindow
         from gui import text_size
         from gui.dps_graph import DpsGraphPanel
@@ -402,7 +404,9 @@ class TestWhereItStands(GraphTimelineTestCase):
                     window.setCentralWidget(panel)
                     window.resize(1500, 900)
                     window.show()
-                    self._show(panel, _entry())
+                    entry = _entry()
+                    entry.boss_name = "Sharpfang " * 12
+                    self._show(panel, entry)
                     lows = []
                     for width in (1500, 700, 420, 1500):
                         for _ in range(2):  # the least height follows the width
