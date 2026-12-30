@@ -49,9 +49,9 @@ A file that is no settings file. One comma too many, or a file cut short, and
 up to 0.85.1 every setting was at its default without a word, and the close
 wrote the defaults over the file: the log's path, the rules and the folders
 were gone. Now it is kept beside itself, as config.json.bad-<time>, before
-anything is written, and the window says so (AppConfig.unread, or .replaced
-when it was damaged as the app ran). A file with the byte order mark that
-Notepad can put in front is a settings file.
+anything is written, and the window says so (AppConfig.unread, or .noted when
+it was damaged as the app ran). A file with the byte order mark that Notepad
+can put in front is a settings file.
 
 A file that another program holds (a sync, a virus scanner) is tried again for
 a second. If that does not help, the app runs on the defaults, says so, and has
@@ -74,9 +74,21 @@ in for it here (AppConfig.wrong), and its jobs wait until the next start or a
 Save in Settings. Taken for right at once, "104 weeks" corrected to 104 had the
 splits deleted at 52 (found by the review of PR #632).
 
-Two saves in the same few milliseconds can
-still cross: of four copies made to save every 30 ms, one lost its last choice.
-People at two windows do not get there, so there is no lock over the copies.
+What two have chosen can meet in a job that neither chose. One copy has deleting
+switched on for the folder it shows, which Settings asks about, and the other,
+which shows it off, is given another folder and asks nothing: the next start
+would have deleted the splits there. A file held at the start does the same with
+one copy. So a save leaves such a switch on only beside a log, a folder, an age
+and a size that this copy, or the file, has it on for (SWITCHES), and switches
+it off if not (found by the second review of PR #632).
+
+Two saves in the same few milliseconds can still cross: of four copies made to
+save every 30 ms, one lost its last choice. People at two windows do not get
+there, so there is no lock over the copies.
+
+What a save had to do to the file is said (AppConfig.noted), and by the next
+start as well: most are found by the save that closes the app, with nobody left
+to read it. It goes to the next start in the file itself (NOTE).
 
 A save that fails (a full disk, a file held or read-only) was silent. It is
 now tried three times, from the reading on, since an editor that held the file
@@ -243,6 +255,16 @@ OWN = ("window", "positions", "graph", "history", "tracking.version", "update.sk
 # The rules' text and the layout it is in (TRACKING_VERSION): read, kept and
 # written as one
 RULES, VERSION = "tracking.rules", "tracking.version"
+# The switches of the jobs that zip and delete: each with the job in words, and
+# what else it goes by, which is what the player agreed to with the switch
+SWITCHES = {
+    "split.zip_enabled": ("Zipping old split logs", "log_path", "split.dir", "split.zip_after_weeks"),
+    "split.delete_enabled": ("Deleting old split logs", "log_path", "split.dir", "split.delete_after_weeks"),
+    "archive.delete_original": ("Deleting Encounter.log once it is archived", "log_path", "archive.dir",
+                                "archive.size_threshold_mb"),
+}
+# Where the file has AppConfig.noted for the next start: no setting
+NOTE = "note"
 # What a setting is that the file does not have, as null is one that it has
 GONE = object()
 # The largest number a setting can have: Qt's spin boxes hold 32 bits, and
@@ -298,6 +320,19 @@ def _same(one: Any, other: Any) -> bool:
     if one is GONE or other is GONE:
         return one is other
     return json.dumps(one, sort_keys=True) == json.dumps(other, sort_keys=True)
+
+
+def _alike(dotted_key: str, one: Any, other: Any) -> bool:
+    """Whether two values of a setting are one to its readers: 1 is a switch
+    that is on, and null one that is off, no rules, or else the default.
+    Settings has them in the form its rows give."""
+    default = _at(DEFAULTS, dotted_key)
+
+    def read(value):
+        if isinstance(default, bool):
+            return bool(value)
+        return ("" if dotted_key == RULES else default) if value is None or value == "" else value
+    return _same(read(one), read(other))
 
 
 def _settings(data: dict, base: dict, above: str = "") -> Iterator[tuple[str, Any]]:
@@ -376,6 +411,14 @@ def _as_kind(value: Any, default: Any, own: bool) -> Any:
     return value
 
 
+def _is_on(value: Any) -> bool:
+    """Whether a switch with this *value* in the file is on at the next start."""
+    try:
+        return bool(_as_kind(value, False, False))
+    except (TypeError, ValueError):
+        return False
+
+
 def _laid_over(base: dict, stored: dict, wrong: dict, above: str = "") -> dict:
     """The defaults *base* with the *stored* values over them. One of the
     wrong kind leaves the default standing and goes into *wrong* by its
@@ -417,7 +460,8 @@ class AppConfig:
     - ``wrong``: what it had of the wrong kind as it was read, by dotted key, a
       whole section as well as a setting: those a default stands in for here
     - ``unread``: why nothing of it was used, in a sentence's words, or ""
-    - ``replaced``: that it was damaged as the app ran and written anew, or ""
+    - ``noted``: what a save of this run, or of the one before, had to do to
+      it: a damaged file written anew, a job switched off (SWITCHES); or ""
     - ``unsaved``: why the last save failed, or ""
 
     The window and the engine's thread both change and save it, one at a time
@@ -432,8 +476,9 @@ class AppConfig:
         self.data = deepcopy(DEFAULTS)
         self.wrong: dict[str, Any] = {}
         self.unread = ""
-        self.replaced = ""
+        self.noted = ""
         self.unsaved = ""
+        self._found: dict[str, str] = {}  # the parts of ``noted`` that are this run's
         self._damaged: bytes | None = None  # the file as it was read, when it was that
         self._seen: dict = {}      # the file as this copy last read or wrote it
         self._typed: dict[str, Any] = {}  # those of ``wrong`` that a save writes back
@@ -474,6 +519,8 @@ class AppConfig:
         try:
             raw = _patiently(self.path.read_bytes, 10, 0.1)
             stored = _parsed(raw)
+            noted = stored.pop(NOTE, "")
+            self.noted = noted if isinstance(noted, str) else ""
         except FileNotFoundError:
             return  # a first start
         except OSError:
@@ -517,14 +564,17 @@ class AppConfig:
         if not raw.strip(b"\0 \r\n\t"):
             return ""
         copy = self.path.with_name(f"{self.path.name}.bad-{time.strftime('%y%m%d%H%M%S')}")
-        try:
-            for earlier in self.path.parent.glob(f"{self.path.name}.bad-*"):
+        for earlier in self.path.parent.glob(f"{self.path.name}.bad-*"):
+            with contextlib.suppress(OSError):  # one that cannot be read is no reason to keep none
                 if earlier.read_bytes() == raw:
                     return earlier.name
-            with open(copy, "xb") as file:
+        try:
+            file = open(copy, "xb")  # noqa: SIM115 - what is there already is not to be deleted below
+        except OSError:
+            return None  # such as two in one second: the next save has another name
+        try:
+            with file:
                 file.write(raw)
-        except FileExistsError:
-            return None  # two in one second: the next save has another name
         except OSError:
             with contextlib.suppress(OSError):
                 copy.unlink()  # cut short by a full disk
@@ -542,7 +592,9 @@ class AppConfig:
         except FileNotFoundError:
             return self._seen, ""
         try:
-            return _parsed(raw), ""
+            now = _parsed(raw)
+            now.pop(NOTE, None)
+            return now, ""
         except ValueError:
             if not last:
                 raise OSError("config.json is damaged") from None
@@ -554,11 +606,12 @@ class AppConfig:
         return self._seen, ("config.json was damaged while the app ran, and is written anew with the settings "
                             "in use" + (f". What was in it is kept as {kept}, beside it" if kept else ""))
 
-    def _merged(self, now: dict) -> tuple[dict, dict[str, Any], dict[str, Any]]:
+    def _merged(self, now: dict) -> tuple[dict, dict[str, Any], dict[str, Any], dict[str, str]]:
         """What a save writes over the file *now*: this copy's settings, but
         for those somebody else has changed in it, and each wrong value as it
         was typed (see the module's docstring). With it the typed values and
-        the others' that it holds, this copy's own once it is written."""
+        the others' that it holds, this copy's own once it is written, and what
+        the window has to say of a job that was switched off."""
         typed, others = dict(self._typed), dict(self._others)
         if not _same(now, self._seen):
             for key in list(typed):
@@ -581,14 +634,39 @@ class AppConfig:
         data = deepcopy(self.data)
         for key, value in (*typed.items(), *others.items()):
             _put(data, key, value if value is GONE else deepcopy(value))
-        return data, typed, others
+        return data, typed, others, self._switched_off(data, now, others)
+
+    def _switched_off(self, data: dict, now: dict, others: dict[str, Any]) -> dict[str, str]:
+        """Switch off in *data* each job of SWITCHES that is on there beside
+        something that neither this copy nor the file *now* has it on for, and
+        hold it off until it is chosen again. What there is to say of each, by
+        the switch. This copy may go on with the job as it was chosen here."""
+        def has(settings, key):
+            value = _at(settings, key)
+            return _at(DEFAULTS, key) if value is GONE else value
+
+        said = {}
+        for switch, (job, *goes_by) in SWITCHES.items():
+            agreed = any(all(_same(has(data, key), has(one, key)) for key in (switch, *goes_by))
+                         for one in (self.data, now))
+            if _is_on(has(data, switch)) and not agreed:
+                _put(data, switch, False)
+                others[switch] = False
+                said[switch] = (f"{job} is switched off now, because a window of the app and config.json had "
+                                "different settings for it. After a new start of the app, switch it on again in "
+                                "Settings if you want it")
+        return said
 
     def _write(self, last: bool) -> None:
         """One try of a save. What it found is this copy's once it is on the
         disk, and not when it failed: the next one looks again."""
         now, replaced = self._on_disk(last)
-        data, typed, others = self._merged(now)
-        text = json.dumps(data, indent=2)
+        data, typed, others, found = self._merged(now)
+        if replaced:
+            found["replaced"] = replaced
+        found = {**self._found, **found}
+        noted = ". ".join(found.values())
+        text = json.dumps({**data, NOTE: noted} if noted else data, indent=2)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.tmp")
         try:
@@ -602,7 +680,8 @@ class AppConfig:
                 tmp.unlink()
             raise
         self._seen, self._typed, self._others, self._changed = json.loads(text), typed, others, set()
-        self.replaced = replaced or self.replaced
+        self._seen.pop(NOTE, None)
+        self._found, self.noted = found, noted or self.noted
 
     def save(self) -> bool:
         """Write the settings; whether that worked (``unsaved`` has why not)."""
@@ -627,7 +706,8 @@ class AppConfig:
         with self._lock:
             self.wrong.clear()
             self._typed.clear()
-            self.replaced = ""
+            self._found.clear()
+            self.noted = ""
             if self.unread != HELD:
                 self.unread = ""
 
@@ -679,9 +759,9 @@ class AppConfig:
         section it is in: the log's size at an archive would have the defaults
         saved over a whole section that was typed the wrong way.
 
-        The value it has already is no change: Settings gives every setting
-        its value at each Save, and that must not undo what another copy of
-        the app has chosen. But it is one where a default stands in for the
+        The value it has already is no change, in whatever form (_alike):
+        Settings gives every setting its value at each Save, and that must not
+        undo what another copy of the app has chosen. But it is one where a default stands in for the
         file's, as Settings says that a Save puts the default there."""
         def end(held):
             if _is_own(dotted_key):
@@ -694,7 +774,7 @@ class AppConfig:
             stands_in = self.unread not in ("", HELD) or any(_overlap(dotted_key, key) for key in self.wrong)
             end(self.wrong)
             end(self._typed)
-            if dotted_key != VERSION and (stands_in or not _same(self.get(dotted_key), value)):
+            if dotted_key != VERSION and (stands_in or not _alike(dotted_key, self.get(dotted_key), value)):
                 self._changed.add(dotted_key)
                 end(self._others)
                 if _within(RULES, dotted_key):

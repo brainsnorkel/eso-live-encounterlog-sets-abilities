@@ -1676,12 +1676,12 @@ class MainWindow(QMainWindow):
 
     def _tell_settings(self):
         """Lasting warnings: that config.json could not be used, or which
-        settings it has a value of the wrong kind for, that it was damaged as
-        the app ran, and that the settings could not be saved (app_config),
-        each for as long as it is so. The
-        settings by their names in the file, which is where they were typed;
-        not the values, a path among which may have a name in it. The jobs that
-        wait for the first two are named too, where they would have run."""
+        settings it has a value of the wrong kind for, what a save had to do to
+        it (AppConfig.noted), and that the settings could not be saved
+        (app_config), each for as long as it is so. The settings by their names
+        in the file, which is where they were typed; not the values, a path
+        among which may have a name in it. The jobs that wait for the first two
+        are named too, where they would have run."""
         config, waiting = self.config, []
         if not split_retention.settings_usable(config) and (
                 config.get("split.zip_enabled") or config.get("split.delete_enabled")):
@@ -1697,7 +1697,7 @@ class MainWindow(QMainWindow):
         unsaved = config.unsaved
         for source, message in (
                 ("settings", said),
-                ("replaced", config.replaced),
+                ("noted", config.noted),
                 ("saving", unsaved and (
                     f"Your settings could not be saved to config.json: {unsaved}. The app goes on trying"))):
             if (message or None) != self._warnings.get(source):
@@ -4259,7 +4259,8 @@ class MainWindow(QMainWindow):
         pen_crit_before = repr(self.config.get("pen_crit") or {})
         if dialog.exec() == SettingsDialog.Accepted:
             dialog.apply_to_config()
-            self.config.save()
+            # The ⚠ line has why not, and stays until a save has worked
+            saved = "Settings saved" if self.config.save() else "Settings in use, but not saved"
             self._tell_settings()
             self._apply_update_settings(updates_before)
             self._apply_privacy_settings()
@@ -4287,7 +4288,7 @@ class MainWindow(QMainWindow):
             if self.config.get(text_size.CONFIG_KEY) != text_size.percent():
                 self.set_text_size(self.config.get(text_size.CONFIG_KEY))
             if engine_settings(self.config) != engine_before:
-                self.statusBar().showMessage("Settings saved — restarting monitoring", 5000)
+                self.statusBar().showMessage(f"{saved} — restarting monitoring", 5000)
                 # The history is cleared when the engine reaches the restart
                 # (see _on_monitoring_restarting); until then its fights are
                 # the old analyzer's and are dropped
@@ -4297,7 +4298,7 @@ class MainWindow(QMainWindow):
                 # Nothing the engine reads changed (issue #187): no replay,
                 # the fights listed stay, and _restart_pending stays False
                 # (set, it would drop every fight until the next restart)
-                self.statusBar().showMessage("Settings saved", 5000)
+                self.statusBar().showMessage(saved, 5000)
             self._start_retention()  # new retention settings act now
         # Design: Qt objects are freed on the UI thread. Delete the closed
         # dialog here, on the UI thread, rather than leave
