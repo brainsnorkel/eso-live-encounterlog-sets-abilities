@@ -10,7 +10,9 @@ Many rocks have a second texture (granny.py), a finer grain over the first,
 which the first is multiplied by. Its brightness is not known to be a share of
 anything: some are light brown all over, and with 255 as "no change" the rocks
 of Sunspire came out bright orange. So it is divided by its own mean colour
-and gives its grain only.
+and gives its grain only. One that is black all over keeps something else in
+its alpha and is left out: multiplied by it, the ice in Yaseyla's room was
+black.
 
 The ground of a cell has up to sixteen textures, laid over each other. The
 cell's file lists what each one's number is, and four grids of 128 by 128
@@ -41,6 +43,7 @@ TINT, WEIGHTS = 1, (2, 3, 4, 5)     # those grids among the parts of a cell's fi
 NOTHING = 90.0              # the grey of ground without a texture
 SIDE = 4096                 # OpenCV takes no picture longer than 32,767 a side
 DARKEST = 20.0              # what a second texture's mean is at least
+NO_COLOUR = 1.0             # one with a mean under this has no grain
 AS_BYTES = 512              # wider textures are kept as bytes: as numbers a room's came to 3 GB
 
 
@@ -115,8 +118,10 @@ class Skins:
 
     def _grain(self, file: int, skin, fine) -> np.ndarray:
         sizes = self.texture(file)
-        mean = np.maximum(sizes[-1].reshape(-1, 4).mean(0)[:3], DARKEST) if sizes else np.full(3, 128.0)
-        return self.sample(file, skin, fine)[:, :3] / mean
+        mean = sizes[-1].reshape(-1, 4).mean(0)[:3] if sizes else np.zeros(3)
+        if mean.max() < NO_COLOUR:
+            return np.ones((len(skin), 3), "f4")
+        return self.sample(file, skin, fine)[:, :3] / np.maximum(mean, DARKEST)
 
     def alpha(self, material, spots: Spots) -> np.ndarray:
         """How much of what is behind each place it hides, from 0 to 1."""

@@ -596,6 +596,15 @@ class TestTheLooks(unittest.TestCase):
             np.testing.assert_allclose(colour[:, 0], want, atol=1)
             self.assertFalse(leaning.any())
 
+    def test_a_second_texture_that_is_black_or_missing_changes_nothing(self):
+        """The ice in Yaseyla's room has one with values in its alpha only."""
+        plain, black = np.full((4, 4, 4), 100), np.zeros((4, 4, 4))
+        black[:, ::2, 3] = 90
+        look = self._skins({1: plain, 2: black}).look
+        for detail in (2, 3):
+            colour, _leaning = look(Material(WHOLE, 1, detail), self._spots([(0.4, 0.4)], -2))
+            np.testing.assert_allclose(colour, 100, atol=1)
+
     def test_the_ground_is_its_textures_by_weight(self):
         """The west of the cell has one, the middle half of each, and a fifth
         grid tints them."""
