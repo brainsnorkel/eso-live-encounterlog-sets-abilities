@@ -716,6 +716,7 @@ class TestWhereTheMainWindowLooks(WiringTestCase):
         """At a first start there is no log and no folder chosen: the
         system's Documents folder is what is left, and the click does not
         walk the disk for a log."""
+        from gui import player_icons
         entry = self._fight()
         win = self._window(entry)
         win.show_moment(entry, entry.locator.start_ms, None)
@@ -727,7 +728,6 @@ class TestWhereTheMainWindowLooks(WiringTestCase):
         def noted(search=True):
             searched.append(search)
             return known(search=search)
-        player_icons = type(win)._read_positions_markers.__globals__["player_icons"]
         with mock.patch.object(player_icons, "documents", lambda: documents), \
                 mock.patch.object(win, "_known_log", noted):
             window.markers_wanted.emit(ask)
