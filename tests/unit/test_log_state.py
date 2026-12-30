@@ -142,6 +142,14 @@ class TestTheWindow(unittest.TestCase):
             self.win._refresh_freshness_label()  # as the clock does every second
         self.assertEqual(drawn, [])
 
+    def test_the_page_back_from_a_review_says_it_too(self):
+        self._say(timedelta(hours=2), ended=True)
+        self.win._show_empty_state("back")
+        page = self.win._last_placeholder
+        self.assertIn("Encounter logging is off in the game: the log ends at ", page)
+        self.assertNotIn("Back to live monitoring", page)
+        self.assertIn("/encounterlog", page)
+
     def test_a_fight_on_the_pane_stays(self):
         self.win._show_placeholder("a fight")
         self.win._empty_reason = None
