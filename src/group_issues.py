@@ -62,7 +62,9 @@ That leaves 1,208 boss fights, in which:
   target where an Infused glyph takes 2,108. Each caster is judged by
   their strongest glyph's value (CRUSHER_INFUSED_VALUE), not its trait
   alone: five pieces of Torug's Pact lift a glyph of another trait to
-  2,351, past an Infused one (no caster in the logs wore it). A caster
+  2,351, past an Infused one (no caster in the logs wore it). Under
+  Oakensoul Ring it is the strongest on the bar in use, once a cast has
+  told which that is (issue #585). A caster
   whose gear shows no Crushing glyph (2 fights), or Crusher from no named
   source or from a unit outside the group's rows, whose glyph is not read
   (33 fights; none of them would otherwise have the finding), leaves the

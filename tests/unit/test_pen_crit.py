@@ -12,7 +12,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from build_session import SESSION, fights
+from build_session import HIT, SESSION, fights
 
 import pen_crit
 from eso_sets import ESOSubclassAnalyzer
@@ -43,9 +43,9 @@ def _armor(weight_id="102", set_id="0", pieces=7, trait="ARMOR_DIVINES"):
     return {slot: _item(slot, weight_id, trait, set_id) for slot in ARMOR[:pieces]}
 
 
-def _rows(gear, effects, front=(), back=(), sets=None):
+def _rows(gear, effects, front=(), back=(), sets=None, **kw):
     return pen_crit.player_rows(gear, effects, front, back, set_table=SETS if sets is None else sets,
-                                weight_of=lambda i: WEIGHTS.get(i, ""), kind_of=lambda i: KINDS.get(i, ""))
+                                weight_of=lambda i: WEIGHTS.get(i, ""), kind_of=lambda i: KINDS.get(i, ""), **kw)
 
 
 def _by_name(result, name):
@@ -233,6 +233,87 @@ class TestPerfectedAndNormalTogether(unittest.TestCase):
                 self.assertIn(bonus["pieces"], own, perfected)
         self.assertGreaterEqual(alike, 8)
         self.assertGreaterEqual(alone, 7)
+
+
+class TestOneBar(unittest.TestCase):
+    """player_rows for a player Oakensoul Ring keeps on one bar (issue
+    #585): what the other bar holds is no part of theirs."""
+
+    ANIMAL = ESOSubclassAnalyzer.SKILL_LINE_ABILITIES["Animal Companions"]
+    HERALD = ESOSubclassAnalyzer.SKILL_LINE_ABILITIES["Herald of the Tome"]
+    EFFECTS = {"45482", "45430", "86069", "184887", "13981"}
+
+    def _build(self):
+        """Every kind of value that depends on the bar, none the same on
+        both: five of Spriggan's and one Velothi with the front bar's axe and
+        mace, five of Order's Wrath with the back bar's battle axe."""
+        gear = {slot: _item(slot, "102", set_id="286") for slot in ARMOR[:4]}
+        gear.update({slot: _item(slot, "102", set_id="640") for slot in ARMOR[4:]})
+        gear["MAIN_HAND"] = _item("MAIN_HAND", "201", "WEAPON_SHARPENED", "286")
+        gear["OFF_HAND"] = _item("OFF_HAND", "202", "WEAPON_PRECISE", "694")
+        gear["BACKUP_MAIN"] = _item("BACKUP_MAIN", "204", "WEAPON_SHARPENED", "640")
+        return gear, self.EFFECTS, self.ANIMAL[:3] + self.HERALD[:1], self.ANIMAL[:1] + self.HERALD[:2]
+
+    def test_the_figures_are_the_bars_own_in_both_places(self):
+        both = _rows(*self._build())
+        self.assertNotEqual(*both["static_pen"])
+        self.assertNotEqual(*both["static_crit"])
+        for n, bar in enumerate(("front", "back")):
+            with self.subTest(bar=bar):
+                one = _rows(*self._build(), only_bar=bar)
+                self.assertEqual(one["static_pen"], [both["static_pen"][n]] * 2)
+                self.assertEqual(one["static_crit"], [both["static_crit"][n]] * 2)
+
+    def test_the_rows_are_the_bars_own_and_say_so(self):
+        def rows(bar):
+            return [(r["name"], r["source"], r["note"], r["pen"], r["crit"])
+                    for r in _rows(*self._build(), only_bar=bar)["rows"] if r["name"] != "The Lover"]
+        self.assertCountEqual(rows("front"), [
+            ("Twin Blade and Blunt", "Dual Wield passive", "1 axe, 1 mace on the front bar", [1487, 1487], [6, 6]),
+            ("Advanced Species", "Animal Companions passive", "3 Animal Companions abilities on the front bar",
+             None, [15, 15]),
+            ("Splintered Secrets", "Herald of the Tome passive", "1 Herald of the Tome ability on the front bar",
+             [1240, 1240], None),
+            ("Spriggan's Thorns 5 pieces", "Set bonus", "", [3460, 3460], None),
+            ("Velothi Ur-Mage's Amulet 1 piece", "Set bonus", "", [1650, 1650], None),
+            ("Velothi Ur-Mage's Amulet 1 piece", "Set bonus", "gives Minor Force at all times (counted below)",
+             None, [0, 0]),
+            ("Sharpened", "Weapon trait, Axe (front bar)", "gold trait value", [819, 819], None)])
+        self.assertCountEqual(rows("back"), [
+            ("Heavy Weapons", "Two Handed passive", "1 battle axe on the back bar", None, [12, 12]),
+            ("Advanced Species", "Animal Companions passive", "1 Animal Companions ability on the back bar",
+             None, [5, 5]),
+            ("Splintered Secrets", "Herald of the Tome passive", "2 Herald of the Tome abilities on the back bar",
+             [2480, 2480], None),
+            ("Order's Wrath 5 pieces", "Set bonus", "", None, [8, 8]),
+            ("Sharpened", "Weapon trait, Battle Axe (back bar)", "gold trait value", [1638, 1638], None)])
+
+    def test_two_of_a_weapon_are_counted_in_the_plural(self):
+        gear = {"MAIN_HAND": _item("MAIN_HAND", "201"), "OFF_HAND": _item("OFF_HAND", "201"),
+                "BACKUP_MAIN": _item("BACKUP_MAIN", "202"), "BACKUP_OFF": _item("BACKUP_OFF", "202")}
+        notes = [_by_name(_rows(gear, {"45482"}, only_bar=bar), "Twin Blade and Blunt")["note"]
+                 for bar in ("front", "back")]
+        self.assertEqual(notes, ["2 axes on the front bar", "2 maces on the back bar"])
+        maul = {"BACKUP_MAIN": _item("BACKUP_MAIN", "203")}
+        self.assertEqual([_by_name(_rows(maul, {"45430"}, **kw), "Heavy Weapons")["note"]
+                          for kw in ({"only_bar": "back"}, {})], ["1 maul on the back bar", "0/1 maul on the bars"])
+
+    def test_the_bar_is_kept_with_the_rows(self):
+        self.assertEqual([_rows(*self._build(), only_bar=bar).get("only_bar") for bar in ("front", "back")],
+                         ["front", "back"])
+        self.assertNotIn("only_bar", _rows(*self._build()))
+
+    def test_a_buff_a_set_gives_on_the_other_bar_alone_is_not_theirs(self):
+        gives = [_rows(*self._build(), only_bar=bar)["gives"] for bar in ("front", "back")]
+        self.assertEqual(gives, [{"Minor Force": "Velothi Ur-Mage's Amulet"}, {}])
+
+    def test_a_bar_with_no_weapon_logged_has_none_of_the_others(self):
+        """Without a back bar weapon the front bar's pieces stand for both
+        bars; a player kept on the back one does not wear them."""
+        gear, *rest = self._build()
+        del gear["BACKUP_MAIN"]
+        rows = _rows(gear, *rest, only_bar="back")["rows"]
+        self.assertEqual([r["name"] for r in rows if r["source"] == "Set bonus"], [])
 
 
 class TestCasters(unittest.TestCase):
@@ -1536,6 +1617,174 @@ class TestEngine(unittest.TestCase):
                         for line in SESSION])[0]
         self.assertFalse(plain.pen_crit["instanced"])
         self.assertEqual(plain.pen_crit["cap"], 9100)
+
+
+class TestOakensoulRing(unittest.TestCase):
+    """The ring keeps its wearer on one bar, and every figure drawn from
+    their own part is of that bar (issue #585), through the whole engine.
+
+    The bar *strong* has a Sharpened staff (1,638 penetration) and five
+    Animal Companions skills (25% critical damage), the other bar neither.
+    The boss is under Major Breach and Major Brittle and the wearer under
+    Major Force, and the ring gives Minor Force: the wearer's critical
+    damage is at the 125% cap on the strong bar, and at 100% on the other."""
+
+    ANIMAL = ESOSubclassAnalyzer.SKILL_LINE_ABILITIES["Animal Companions"][:5]
+    SKILLS = {"front": "100", "back": "200", "both": "300"}
+    STRONG = [str(400 + n) for n in range(5)]
+    START = [line.replace("70,MONSTER,F,0,105634,F", "70,MONSTER,F,0,105634,T")
+             for line in SESSION[:SESSION.index("9990,BEGIN_COMBAT")] if ",UNIT_ADDED,3," not in line]
+    NAMES = {"12345": "Damage Ability", **{n: f"{bar} skill" for bar, n in SKILLS.items()},
+             **dict(zip(STRONG, ANIMAL))}
+
+    def _fight(self, at, cast, strong, ring, crushing=False, fights_on=False):
+        """The second player casts from the bar *cast* ('both' for a skill
+        on either) and hits for as much as the first. *crushing*: both
+        staves have a Crushing glyph, the strong bar's Infused in place of
+        Sharpened, and the player puts Crusher on the boss. *fights_on*:
+        they hit again after the fight's last line."""
+        trait, enchant = ("WEAPON_INFUSED", "REDUCE_ARMOR") if crushing else ("WEAPON_SHARPENED", "MAGICKA")
+        gear = [_item(slot, "133257", trait if bar == strong else "WEAPON_PRECISE", enchant=enchant)
+                for slot, bar in (("MAIN_HAND", "front"), ("BACKUP_MAIN", "back"))]
+        if ring:
+            gear.append(_item("RING1", "187658", "JEWELRY_ARCANE", "658"))
+        gear = "[" + ",".join(f"[{','.join(item)}]" for item in gear) + "]"
+        front, back = (",".join([self.SKILLS[bar], self.SKILLS["both"], *(self.STRONG if bar == strong else ())])
+                       for bar in ("front", "back"))
+        first, second, boss = _player_state(1), _player_state(2), _unit_state(70)
+        up = ((61743, boss), (145977, boss), (61747, second))  # Major Breach, Major Brittle, Major Force
+        return [f"{at},BEGIN_COMBAT", f"{at + 1},PLAYER_INFO,1,[61257],[1],[],[12345],[12345]",
+                f"{at + 1},PLAYER_INFO,2,[61257,86069],[1,1],{gear},[{front}],[{back}]",
+                *(_effect(at + 10, "GAINED", ability, first, target) for ability, target in up),
+                # A cast has a number of its own in the log
+                f"{at + 900},BEGIN_CAST,0,F,{at},{self.SKILLS[cast]},{second},{boss}",
+                f"{at + 1000},{HIT.format(dmg=60000, unit=1)}", f"{at + 2000},{HIT.format(dmg=60000, unit=2)}",
+                *([_effect(at + 910, "GAINED", 17906, second, boss)] if crushing else []),
+                *(_effect(at + 29000, "FADED", ability, first, target) for ability, target in up),
+                f"{at + 30000},END_COMBAT",
+                *([f"{at + 31000},{HIT.format(dmg=60000, unit=2)}"] if fights_on else [])]
+
+    def _entry(self, *casts, strong, ring=True, start=START, which=-1, **fight):
+        """The last entry of a fight for each of *casts*, or *which*."""
+        lines = start + [f'2600,ABILITY_INFO,{n},"{name}","/esoui/art/icons/ability_mage_001.dds",F,F'
+                         for n, name in self.NAMES.items()]
+        for n, cast in enumerate(casts):
+            lines = lines + self._fight(10000 + 100000 * n, cast, strong, ring, **fight)
+        entries = fights(lines)
+        self.assertEqual(len(entries), len(casts))
+        return entries[which]
+
+    @staticmethod
+    def _second(entry):
+        return next(p for p in entry.players if p["unit_id"] == "2")
+
+    def _figures(self, entry):
+        """What each reader shows of the second player's own part."""
+        import re
+
+        from gui.build_render import render_build_html
+        from gui.fight_render import pen_crit_shares, pen_crit_text
+        player = self._second(entry)
+        totals = pen_crit.player_totals(player["pen_crit"], entry.pen_crit, None)
+
+        def own(stat):
+            segments = pen_crit.cap_bar(player["pen_crit"], entry.pen_crit, totals, stat)["segments"]
+            return [(s["value"], [part[0] for part in s["parts"]]) for s in segments if s["name"] == "Own"]
+        words = re.sub(r"<[^>]+>", " ", render_build_html(entry, "2", part="pen_crit"))
+        return {"the row": pen_crit_text(pen_crit_shares(entry, player, None)),
+                "the bar against the cap": own("pen") + own("crit"),
+                "the group's row": pen_crit.crit_row(entry.pen_crit, entry.players)["at_cap_pct"],
+                "the tab": re.findall(r"(?:Own|own|full uptime|Effective) ([\d,]*\d%?)", words),
+                "the tab's rows": [name for name in ("Sharpened", "Advanced Species") if name in words]}
+
+    STRONG_BAR = {"the row": "p:7586 cd:125%",
+                  "the bar against the cap": [(1638, ["Sharpened"]), (25, ["Advanced Species"])],
+                  "the group's row": 50,  # their half of the damage
+                  "the tab": ["1,638", "7,586", "7,586", "75%", "125%", "125%"],
+                  "the tab's rows": ["Sharpened", "Advanced Species"]}
+    OTHER_BAR = {"the row": "p:5948 cd:100%", "the bar against the cap": [], "the group's row": 0,
+                 "the tab": ["0", "5,948", "5,948", "50%", "100%", "100%"], "the tab's rows": []}
+
+    def test_every_reader_shows_the_bar_in_use(self):
+        for used in ("front", "back"):
+            for strong in ("front", "back"):
+                with self.subTest(used=used, strong=strong):
+                    self.assertEqual(self._figures(self._entry(used, strong=strong)),
+                                     self.STRONG_BAR if used == strong else self.OTHER_BAR)
+
+    def test_until_a_cast_has_told_the_bar_it_is_the_front_one(self):
+        for strong, casts, expected in (
+                ("front", ["both"], self.STRONG_BAR), ("back", ["both"], self.OTHER_BAR),
+                # Told in one fight and remembered in the next
+                ("front", ["back", "both"], self.OTHER_BAR), ("back", ["back", "both"], self.STRONG_BAR)):
+            with self.subTest(strong=strong, casts=casts):
+                self.assertEqual(self._figures(self._entry(*casts, strong=strong)), expected)
+
+    def test_a_fight_the_group_fights_on_in_keeps_the_bar(self):
+        """Its entry is built a second time, with the later hits, as the
+        next fight begins."""
+        for strong, figures in (("back", ([1638, 1638], [25.0, 25.0])), ("front", ([0, 0], [0.0, 0.0]))):
+            with self.subTest(strong=strong):
+                own = self._second(self._entry("back", "front", strong=strong, which=0, fights_on=True))["pen_crit"]
+                self.assertEqual(own["damage"], 120000)
+                self.assertEqual((own["static_pen"], own["static_crit"], own["only_bar"]), (*figures, "back"))
+
+    def test_the_page_names_the_bar_in_use(self):
+        from gui.build_render import render_build_html
+        two_bars = "the effective figure uses the front bar"
+        for used in ("front", "back"):
+            with self.subTest(used=used):
+                entry = self._entry(used, strong="front")
+                own = self._second(entry)["pen_crit"]
+                totals = pen_crit.player_totals(own, entry.pen_crit, None)
+                self.assertEqual([pen_crit.cap_bar(own, entry.pen_crit, totals, stat)["bar"]
+                                  for stat in ("pen", "crit")], [used] * 2)
+                page = render_build_html(entry, "2", part="pen_crit")
+                self.assertIn(f"Oakensoul Ring allows no weapon swap, so this player's own figures are of the {used} "
+                              "bar alone", page)
+                self.assertNotIn(two_bars, page)
+        entry = self._entry("back", strong="front", ring=False)
+        own = self._second(entry)["pen_crit"]
+        self.assertNotIn("only_bar", own)
+        totals = pen_crit.player_totals(own, entry.pen_crit, None)
+        self.assertEqual(pen_crit.cap_bar(own, entry.pen_crit, totals, "pen")["bar"], "front")
+        page = render_build_html(entry, "2", part="pen_crit")
+        self.assertIn(two_bars, page)
+        self.assertNotIn("Oakensoul", page)
+
+    def test_crusher_is_valued_by_the_glyph_on_the_bar_in_use(self):
+        """An Infused staff's glyph takes 2,108 armour and another's 1,622.
+        Until a cast has told the bar, the glyph can be on either."""
+        infused, precise = 2108, 1622
+        for used, strong, ring, value in (
+                ("front", "front", True, infused), ("front", "back", True, precise),
+                ("back", "back", True, infused), ("back", "front", True, precise),
+                ("both", "front", True, infused), ("both", "back", True, infused),
+                ("front", "back", False, infused), ("back", "front", False, infused)):
+            with self.subTest(used=used, strong=strong, ring=ring):
+                entry = self._entry(used, strong=strong, ring=ring, crushing=True)
+                crusher = next(row for row in entry.pen_crit["debuffs"] if row["name"] == "Crusher")
+                bar = strong if value == infused else used
+                self.assertEqual((crusher["pen"], [c["via"] for c in crusher["casters"]]),
+                                 (value, [f"{'Infused' if value == infused else 'Precise'} Lightning Staff ({bar} bar)"]))
+                self.assertEqual({p["pen_crit"]["pen_hist"][0][0] for p in entry.players}, {5948 + value})
+
+    def test_a_player_the_log_gives_no_name_has_their_own_bar(self):
+        start = [line.replace('"Stabby","@dualwield",1002', '"","",0') for line in self.START]
+        self.assertNotEqual(start, self.START)
+        for strong, expected in (("front", self.OTHER_BAR), ("back", self.STRONG_BAR)):
+            with self.subTest(strong=strong):
+                self.assertEqual(self._figures(self._entry("back", strong=strong, start=start)), expected)
+
+    def test_without_the_ring_both_bars_are_kept(self):
+        for used in ("front", "back"):
+            for strong, pen, crit, note in (("front", [1638, 0], [25.0, 0.0], "5/0"),
+                                            ("back", [0, 1638], [0.0, 25.0], "0/5")):
+                with self.subTest(used=used, strong=strong):
+                    own = self._second(self._entry(used, strong=strong, ring=False))["pen_crit"]
+                    self.assertEqual((own["static_pen"], own["static_crit"]), (pen, crit))
+                    self.assertEqual(_by_name(own, "Advanced Species")["note"],
+                                     f"{note} Animal Companions abilities on the bars")
 
 
 class TestRender(unittest.TestCase):
