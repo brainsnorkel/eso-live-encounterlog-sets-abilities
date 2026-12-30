@@ -104,7 +104,7 @@ class TestReading(_Folder):
                           10 ** 400, float("inf"), float("-inf"), float("nan")):
                 self._default(key, value)
             self._read(key, 7, 7)
-            self._read(key, "7", 7)  # as it was read up to 0.85.0
+            self._read(key, "7", 7)  # as it was read up to 0.85.1
             self._read(key, 7.0, 7)
             self._read(key, 7.5, 7.5)
             self._read(key, 0, 0)
@@ -240,7 +240,7 @@ class TestWhatItCost(_Folder):
                 self.assertTrue(self.log.exists())
 
     def test_splits_are_not_deleted_by_an_age_that_is_none(self):
-        """Up to 0.85.0 -1 was an age every split had passed, and true was
+        """Up to 0.85.1 -1 was an age every split had passed, and true was
         one week."""
         for value in (-1, True, "word"):
             with self.subTest(value=value):
@@ -300,7 +300,7 @@ class TestTheWindow(_Folder):
         self.assertTrue(self.window({}).warning_label.isHidden())
 
     def test_closing_keeps_the_window_s_place(self):
-        """Up to 0.85.0 the close stopped halfway, the engine's thread left
+        """Up to 0.85.1 the close stopped halfway, the engine's thread left
         running."""
         window = self.window({"window": "word"})
         window.close()

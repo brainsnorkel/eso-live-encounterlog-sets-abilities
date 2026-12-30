@@ -4,7 +4,7 @@ Application configuration: a JSON file in the per-user config directory.
 Human-readable and toolkit-independent (usable by the engine without Qt).
 The installer's uninstall step leaves it in place.
 
-A value of the wrong kind. The file can be edited by hand, and up to 0.85.0
+A value of the wrong kind. The file can be edited by hand, and up to 0.85.1
 whatever stood in it was taken over the default: a list for the log's path, a
 word for a number. Every setting tried with 14 values of all kinds (issue
 #491): ten kept Settings from opening, which is where a player would put them
