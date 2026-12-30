@@ -81,7 +81,8 @@ taken anew at each drawing. The page reads, from the top:
   with the number of their fights it was found in: as a column beside the
   names they were squeezed to a word a line at 200% text, a 12-player
   trial's table 1,522 px tall, 688 with the line (measured; the line
-  costs 30-85 px at 100%). A player who died with no row of their own
+  costs 30-85 px at 100%). What they did in a fight that hurt others
+  (deluge) has a line of its own under that. A player who died with no row of their own
   (the pane's Also died) is listed with no role. Each name is a link to
   that player's window on Build, on the fight on screen when they have a
   row in it, else their last fight of the instance with one; a player who
@@ -122,6 +123,7 @@ from gui.class_icons import icon_html as class_icon_html
 from gui.fight_render import (
     ISSUES_TITLE,
     MISFORTUNE_HREF,
+    PLAY_ISSUES_TITLE,
     _banner_links,
     _join,
     split_lines_html,
@@ -167,6 +169,7 @@ BOSS_HEADINGS = ("Boss", "Pulls", "Result", "Kill", "Boss dps", "Deaths")
 PLAYER_HEADINGS = ("Player", "Role", "Class", "Pulls", "Deaths", "Time dead")
 # Before a player's build issues, on the line under their row
 ISSUES_LEAD = f"{ISSUES_TITLE}:"
+PLAY_LEAD = f"{PLAY_ISSUES_TITLE}:"
 PULLS_LEAD = "Pulls:"
 EVENING_LEAD = "In all:"
 FIRST_DEATHS_LEAD = "First deaths:"
@@ -328,8 +331,8 @@ def _most(values: list) -> str:
 
 def _players(block, block_pulls) -> list:
     """The block's players in the table's order (see the module), each a
-    dict: name, role, class, pulls (how many), deaths, dead_ms, issues
-    ({finding's key: (latest title, fights)}) and seen ([(fight, unit id,
+    dict: name, role, class, pulls (how many), deaths, dead_ms, issues and
+    play (each {finding's key: (latest title, fights)}) and seen ([(fight, unit id,
     whether they have a row in it)], in block order)."""
     pull_of = {id(fight): number for number, pull in enumerate(block_pulls) for fight in pull}
     # An anon's class by unit id, for a death of theirs with no row
@@ -341,7 +344,7 @@ def _players(block, block_pulls) -> list:
     def note(key, name):
         if key not in found:
             found[key] = {"name": name, "roles": [], "classes": [], "pulls": set(), "deaths": 0,
-                          "dead_ms": 0, "issues": {}, "issue_fights": {}, "seen": []}
+                          "dead_ms": 0, "issues": {}, "play": {}, "issue_fights": {}, "seen": []}
         # The latest name: an anonymous member's gains its letter when a
         # second one is seen
         found[key]["name"] = name
@@ -373,13 +376,16 @@ def _players(block, block_pulls) -> list:
             if cls:
                 player["classes"].append(cls)
             was_in(player, fight, unit_id, True, died, time_dead)
-            for finding in p.get("build_issues") or []:
+            for kind, finding in ([("issues", each) for each in p.get("build_issues") or []]
+                                  + [("play", each) for each in p.get("play_issues") or []]):
                 key = tuple(str(finding.get(part) or "") for part in ("rule", "set", "skill", "star"))
                 # Once a fight: an anonymous member back on a new unit id
                 # can have two rows of their letter in one (anon_names)
                 fights = player["issue_fights"].setdefault(key, set())
                 fights.add(id(fight))
-                player["issues"][key] = (str(finding.get("title") or ""), len(fights))
+                # Without the numbers of the one fight, where a title has them
+                title = finding.get("short") or finding.get("title")
+                player[kind][key] = (str(title or ""), len(fights))
         # A player who died with no row of their own in this fight
         for recap in recaps:
             unit_id = str(recap.get("unit_id", ""))
@@ -395,7 +401,7 @@ def _players(block, block_pulls) -> list:
         out.append({"name": player["name"], "role": _most(player["roles"]),
                     "class": _most(player["classes"]), "pulls": len(player["pulls"]),
                     "deaths": player["deaths"], "dead_ms": player["dead_ms"],
-                    "issues": player["issues"], "seen": player["seen"]})
+                    "issues": player["issues"], "play": player["play"], "seen": player["seen"]})
     return sorted(out, key=lambda p: (ROLE_ORDER.get(p["role"], len(ROLE_ORDER)),
                                       is_anon(p["name"]), p["name"].casefold(), p["class"]))
 
@@ -725,12 +731,13 @@ def _players_html(players, index_of, shown, theme: dict, names, base_pt: float, 
         parts.append(f"<tr>{faces[row] if faces else ''}"
                      + "".join(f"<td{attrs} valign='top' style='{style}'>{content}</td>"
                                for attrs, style, content in cells) + "</tr>")
-        if player["issues"]:
-            issues = " · ".join(e(title) + (f" ×{fights}" if fights > 1 else "")
-                                for title, fights in player["issues"].values())
-            parts.append(f"<tr><td colspan='{len(lead) + len(cells)}' "
-                         f"style='padding-left:14px;padding-top:0;{small}'>"
-                         f"{ISSUES_LEAD} {issues}</td></tr>")
+        for words, found in ((ISSUES_LEAD, player["issues"]), (PLAY_LEAD, player["play"])):
+            if found:
+                issues = " · ".join(e(title) + (f" ×{fights}" if fights > 1 else "")
+                                    for title, fights in found.values())
+                parts.append(f"<tr><td colspan='{len(lead) + len(cells)}' "
+                             f"style='padding-left:14px;padding-top:0;{small}'>"
+                             f"{words} {issues}</td></tr>")
     parts.append("</table>")
     return "".join(parts)
 

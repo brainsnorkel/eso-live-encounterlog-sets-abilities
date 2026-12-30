@@ -298,6 +298,7 @@ TOPICS = [
         "src/fight_locator.py",
         "src/fight_reread.py",
         "src/portals.py",
+        "src/deluge.py",
     ]),
     ("Positions: a moment held still, and played back", [
         "src/gui/positions_window.py",

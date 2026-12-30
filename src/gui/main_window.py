@@ -71,6 +71,7 @@ from gui.fight_render import (
     issues_html,
     set_tooltips,
     issues_tooltips, link_color, mastery_tooltips, misfortunes_tooltips, muted_color, pen_crit_tooltips,
+    play_issues_html,
     render_html,
     render_plain_text, split_tooltips, summary_line, taken_tooltips,
 )
@@ -1516,7 +1517,9 @@ class MainWindow(QMainWindow):
         writes on its own thread and then sends fight_updated, and the
         windows read the entry without a lock, as the pane and the run rows
         do: safe while each write replaces a value, a slot or a key the
-        entry was built with. So the GUI writes nothing into an entry, a
+        entry was built with. One key can be new, a player row's
+        play_issues (ESOLogAnalyzer._put_play_issues): safe while nothing
+        goes through a row's keys. So the GUI writes nothing into an entry, a
         pull, a player row or a recap (banner_path and banner_choices
         aside), and orders with
         sorted() and new dicts, never .sort() or an added key: CPython
@@ -2422,13 +2425,15 @@ class MainWindow(QMainWindow):
         self._update_positions_steps()
 
     def _issues_words(self, entry, unit_id) -> str:
-        """The possible build issues of the player *unit_id* of *entry*, or
-        with GROUP_KEY of its group (group_issues), whose players are named
-        under Hide names: what their pop-up says, '' for none."""
+        """The possible build issues of the player *unit_id* of *entry* and
+        what they did that hurt others, or with GROUP_KEY those of its group
+        (group_issues), whose players are named under Hide names: what their
+        pop-up says, '' for none."""
         if unit_id == GROUP_KEY:
             return group_issues_html(entry, self._dark, names=self._names_for(entry))
-        return issues_html(player_for(entry, unit_id), self._dark,
-                           set_links=esohub_set_url, links=esohub_ability_url)
+        player = player_for(entry, unit_id)
+        return (issues_html(player, self._dark, set_links=esohub_set_url, links=esohub_ability_url)
+                + play_issues_html(player, self._dark))
 
     def _show_issues(self, unit_id):
         """A player's (i) was clicked in the fight on screen: their possible

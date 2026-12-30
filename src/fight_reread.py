@@ -137,6 +137,10 @@ inside. Measured on nine Cloudrest logs and two of Sunspire:
   judged when all are read: a player whose first line is the fade was inside
   from the start.
 
+The explosions of Tideborn Taleria's Deluge (issue #605, deluge) are worked out
+from the same lines as the engine's finding, and so are the same
+(FightStates.deluge).
+
 Measured on the 21-split sample (846 MB, 545 fights;
 scripts/check_fight_reread.py). The offsets held in all 545 fights, and
 with every offset spoiled by 13 bytes all 545 were found by time with
@@ -180,6 +184,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
+import deluge
 import log_open
 import portals
 import session_splits
@@ -241,6 +246,8 @@ _FOREVER = 1 << 62
 _ZERO = b"0.0000"
 _LEAD, _FIGHT, _TAIL = LEAD, FIGHT, TAIL = 0, 1, 2
 _PORTALS = frozenset(b"%d" % ability for ability in portals.PORTALS)
+_DELUGES = frozenset(b"%d" % ability for ability in deluge.MARKS)
+_ERUPTIONS = frozenset(b"%d" % ability for ability in deluge.EXPLOSIONS)
 _FOES = frozenset({BOSS, ENEMY})
 _NEVER_IN = ((0, False),)   # a unit's portal lines when it has none
 _DAMAGE = frozenset(result.encode("ascii") for result in KILLING_HIT_RESULTS)
@@ -383,7 +390,9 @@ class FightStates:
     first line; *tail_seen*: whether the read ended at the tail's end
     rather than the bytes'; *hits*: the hits and heals on its players
     (Hits); *portal*: when each row was in a boss's portal, {row: ((from,
-    to), ...)}, for an enemy inside its whole time (see the module)."""
+    to), ...)}, for an enemy inside its whole time (see the module);
+    *deluge*: the explosions of Taleria's Deluge whose player is certain
+    (deluge.Explosion, each unit the FightUnit.key of its row)."""
 
     def __init__(self, locator, table, tracks, columns, frames, **about):
         self.locator, self.start_ms, self.end_ms = locator, locator.start_ms, locator.end_ms
@@ -391,6 +400,7 @@ class FightStates:
         self.found_by = self.source = self.range_start_ms = self.tail_seen = self.hits = None
         self.lines = self.skipped = self.bytes_read = 0
         self.portal: dict = {}
+        self.deluge: tuple = ()
         self.__dict__.update(about)
         self._table, self._columns = table, columns
         self._by_row = {track._row: track for track in self.tracks if track._row >= 0}
@@ -539,6 +549,7 @@ class _Extractor:
         # each player on each enemy, by how many of those lines came before
         self.portal_events: dict[int, list] = {}
         self.portal_hits: Counter = Counter()
+        self.deluge = deluge.Deluge()
         self.foes = frozenset(index for index, unit in enumerate(locator.units) if unit.kind in _FOES)
 
     def feed(self, data: bytes) -> bool:
@@ -589,6 +600,12 @@ class _Extractor:
             index = index_of(uid, t)
             if index in players:
                 portal_events.setdefault(index, []).append((t, parts[2] != b"FADED"))
+
+        def drowned(t, cast, uid, x, y, result=""):
+            index = index_of(uid, t)
+            if index in players:
+                with contextlib.suppress(ValueError):
+                    self.deluge.line(t, cast, index, float(x), float(y), result)
 
         def across(t, source, target):
             player, foe = index_of(source, t), index_of(target, t)
@@ -643,9 +660,13 @@ class _Extractor:
                     on_player(t, parts, code)
                 if len(parts) >= 29 and parts[2] in _DAMAGE and parts[19] != b"*":
                     across(t, parts[9], parts[19])
+                if len(parts) >= 29 and parts[8] in _ERUPTIONS:
+                    drowned(t, parts[7], parts[19], parts[26], parts[27], parts[2].decode("ascii", "replace"))
             elif kind == b"EFFECT_CHANGED" or kind == b"BEGIN_CAST":
                 if len(parts) >= 17 and parts[5] in _PORTALS and kind == b"EFFECT_CHANGED":
                     portal(t, parts)
+                if len(parts) >= 26 and parts[5] in _DELUGES and parts[2] in (b"GAINED", b"FADED"):
+                    drowned(t, parts[4], parts[16], parts[23], parts[24], "" if parts[2] == b"FADED" else "GAINED")
                 if len(parts) >= 16:
                     state(t, parts, 6)
                 if len(parts) >= 26 and parts[16] != b"*":
@@ -685,6 +706,7 @@ class _Extractor:
                 builders, unknown = self.builders, self.unknown = {}, {}
                 for column in hits:
                     del column[:]
+                self.deluge = deluge.Deluge()
                 frame, first_ms = 0, t
             elif kind in (b"ZONE_CHANGED", b"BEGIN_LOG", b"END_LOG") and not (
                     kind == b"BEGIN_LOG" and self.lines == 0 and line is lines[0]):
@@ -724,6 +746,12 @@ class _Extractor:
         found.update((foe, ((first, last),)) for foe, more in balance.items() if more > 0)
         return found
 
+    def _explosions(self) -> tuple:
+        def keys(rows):
+            return tuple(self.locator.units[row].key for row in rows)
+        return tuple(each._replace(unit=keys((each.unit,))[0], hit=keys(each.hit), killed=keys(each.killed),
+                                   shared=keys(each.shared)) for each in self.deluge.explosions())
+
     def finish(self, **about) -> FightStates:
         """The states read, frozen."""
         columns = {name: array(code) for name, code in STATE_COLUMNS}
@@ -745,6 +773,7 @@ class _Extractor:
         return FightStates(self.locator, self.table,
                            [Track(*track[:3], frozen, *track[3:]) for track in tracks],
                            frozen, self.frames, hits=self._hits(), portal=self._portal(),
+                           deluge=self._explosions(),
                            range_start_ms=self.range_start_ms,
                            tail_seen=self.tail_seen, lines=self.lines, skipped=self.skipped,
                            **about)
