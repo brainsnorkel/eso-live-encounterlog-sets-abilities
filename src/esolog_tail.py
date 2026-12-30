@@ -33,7 +33,7 @@ from build_issues import (
     GROUP_BUFF_EFFECT_IDS, GROUP_BUFF_SET_OF_EFFECT, STAR_PROC_IDS, BreachRow, BuildIssueTracker,
     CrusherRow,
     GroupBuffCredit, PROC_EFFECT_IDS, TANK_ARMOR, TANK_TOOLS,
-    build_in_use, fired_proc_sets, food_findings, group_buff_sets_worn, group_buff_shares, stars_slotted,
+    build_in_use, fired_proc_sets, food_findings, group_buff_sets_worn, group_buff_shares, only_bar, stars_slotted,
     structural_findings, tank_breach_findings, tank_crusher_findings,
     tank_sign as build_tank_sign, wears_oakensoul, worn_proc_sets,
 )
@@ -49,6 +49,9 @@ import archive_run
 import boss_encounters
 import casts
 import companions
+import credit
+import credit_table
+import deluge
 import fight_blocks
 import fight_casts
 import fight_events
@@ -96,6 +99,9 @@ LATE_DEATH_GRACE_MS = 1000
 # its enemies since and is still hitting one of them (waiting_hits.FIGHT_ON_MS,
 # issue #162).
 COMBAT_RESUME_MS = 1000
+# Tideborn Taleria's Deluge as the lines name it (deluge)
+DELUGE_MARKS = frozenset(map(str, deluge.MARKS))
+DELUGE_EXPLOSIONS = frozenset(map(str, deluge.EXPLOSIONS))
 # Units whose id was handed out again, kept for the fights' unit tables
 # (fight_locator); past this many, those no fight could still need go
 # (ESOLogAnalyzer._prune_replaced_units)
@@ -804,6 +810,9 @@ class CombatEncounter:
         # (None while one is up or none ever was), 'ate': the log ms one
         # was gained while none had been up since combat start}
         self.food: Dict[str, dict] = {}
+        # Whose Deluge ended where, and whom one hit (deluge); None until
+        # the fight has one
+        self.deluge: Optional[deluge.Deluge] = None
 
     def add_player(self, unit_id: str, name: str, handle: str, class_id: str = None, champion_points: int = 0):
         """Add a player to this encounter."""
@@ -1542,9 +1551,10 @@ class ESOLogAnalyzer(ListenerMixin):
         # (pen_crit): fixed rules of their own, so the user's rules text
         # cannot break the build window's figures. Fed wherever
         # effect_tracker is. It follows the group's Major Courage too, for
-        # the possible group issues (group_issues)
+        # the possible group issues (group_issues), and every effect that
+        # credited DPS knows, each id by itself (credit_table)
         self.pen_crit_tracker = pen_crit.new_tracker(
-            [Rule(MAJOR_COURAGE, MAJOR_COURAGE_IDS, "group")])
+            [Rule(MAJOR_COURAGE, MAJOR_COURAGE_IDS, "group"), *credit_table.tracker_rules()])
         # A trial dummy's own debuffs were seen in this zone: a parse, so
         # the target has a trial boss's 18,200 resistance (pen_crit)
         self._dummy_seen = False
@@ -3851,6 +3861,10 @@ class ESOLogAnalyzer(ListenerMixin):
                 else:
                     self._remember_cast(entry.fields[5], entry.fields[6])
 
+            # An explosion of Tideborn Taleria's Deluge (deluge)
+            if len(entry.fields) > 25 and entry.fields[6] in DELUGE_EXPLOSIONS:
+                self._note_deluge(entry, entry.fields[5], 17, combat_event_type)
+
             # A resurrection, and who gave it (fight_events)
             if combat_event_type in REVIVE_RESULTS and len(entry.fields) > 17:
                 self._note_resurrect_event(entry)
@@ -4554,6 +4568,44 @@ class ESOLogAnalyzer(ListenerMixin):
             return self._last_fight_entry
         return None
 
+    def _note_deluge(self, entry: ESOLogEntry, cast: str, at: int, result: str = "") -> None:
+        """Keep a line of Taleria's Deluge for the fight's end (deluge): the
+        end of a mark, or with *result* its beginning or a line of an
+        explosion. The player's state starts at field *at*. One that comes
+        just after END_COMBAT is still the fight's, as a death is
+        (_late_death_fight_entry), and the listed fight's rows are read
+        again."""
+        enc = self.current_encounter
+        player = enc.player_of(entry.fields[at]) if enc is not None else None
+        if player is None:
+            return
+        try:
+            x, y = float(entry.fields[at + 7]), float(entry.fields[at + 8])
+        except ValueError:
+            return
+        if enc.deluge is None:
+            enc.deluge = deluge.Deluge()
+        enc.deluge.line(entry.timestamp, cast, player.unit_id, x, y, result)
+        late = self._late_death_fight_entry(entry.timestamp)
+        if late is not None and self._put_play_issues(late.players, enc.deluge, self._last_fight_start):
+            self._notify('on_fight_updated', late)
+
+    @staticmethod
+    def _put_play_issues(rows: List[dict], of: Optional[deluge.Deluge], start_ms: int) -> bool:
+        """Put who exploded with Taleria's Deluge among the others (deluge)
+        on their *rows*; whether that changed any. After the fight's end
+        this can add the key to a row the frontends have: none of them goes
+        through a row's keys, and with an empty list on every row the replay
+        check would count every fight as changed."""
+        found = deluge.findings(of, start_ms) if of is not None else {}
+        changed = False
+        for row in rows:
+            issues = [found[row['unit_id']]] if row['unit_id'] in found else []
+            if issues != row.get('play_issues', []):
+                row['play_issues'] = issues
+                changed = True
+        return changed
+
     def _handle_effect_changed(self, entry: ESOLogEntry):
         """A buff or debuff coming, going or refreshing: the tracked effects
         (every row of the timeline strip), and enemy health.
@@ -4691,6 +4743,10 @@ class ESOLogAnalyzer(ListenerMixin):
                     and extracted is not None and self.current_encounter):
                 self.current_encounter.note_star_proc(
                     STAR_PROC_IDS[ability_id], self.current_encounter.record_id(source_unit_id))
+
+            # A Deluge on a player, and its end, where they stood (deluge)
+            if ability_id in DELUGE_MARKS and effect_type in ("GAINED", "FADED") and len(entry.fields) > 22:
+                self._note_deluge(entry, cast_track_id, 14, "" if effect_type == "FADED" else effect_type)
 
             # A food or drink effect coming or going on a player: the
             # build-issue rules on a meal (build_issues.food_findings)
@@ -5300,6 +5356,8 @@ class ESOLogAnalyzer(ListenerMixin):
             > max(enc.start_time, member.joined_at or enc.start_time))
 
         fight_cast_lists = []
+        shown_roles = ({row['unit_id']: row.get('role') for row in self._last_fight_entry.players}
+                       if again else {})
         for player, player_damage in players_with_damage:
             # Each player's dps over the span of their own hits, the boss
             # figure over the span of their hits on the bosses
@@ -5343,18 +5401,21 @@ class ESOLogAnalyzer(ListenerMixin):
             # What the build shows of a tank, which health as the largest
             # pool needs to read as one (build_issues.tank_sign): a taunt
             # of theirs this session or in this fight counts as a tool
-            role = infer_player_role(player, player_damage=player_damage,
-                                     player_healing=player_healing,
-                                     skill_line_role=skill_line_role,
-                                     restoration_staff=has_restoration_staff(build_in_use(
-                                         player.gear, player.front_bar_slots,
-                                         player.back_bar_slots, oakensoul_bar)[0]),
-                                     tank_sign=build_tank_sign(
-                                         player.gear, player.front_bar_slots,
-                                         player.back_bar_slots,
-                                         taunted=(self.build_issues.has_taunted(player_key)
-                                                  or bool(enc.player_taunts.get(player.unit_id))),
-                                         oakensoul_bar=oakensoul_bar))
+            # Built again, the entry keeps the role its row shows: the
+            # credit goes by it (credit.fight_fields)
+            role = shown_roles.get(player.unit_id) or infer_player_role(
+                player, player_damage=player_damage,
+                player_healing=player_healing,
+                skill_line_role=skill_line_role,
+                restoration_staff=has_restoration_staff(build_in_use(
+                    player.gear, player.front_bar_slots,
+                    player.back_bar_slots, oakensoul_bar)[0]),
+                tank_sign=build_tank_sign(
+                    player.gear, player.front_bar_slots,
+                    player.back_bar_slots,
+                    taunted=(self.build_issues.has_taunted(player_key)
+                             or bool(enc.player_taunts.get(player.unit_id))),
+                    oakensoul_bar=oakensoul_bar))
             # The pools the role was read from, for the row and the tank
             # rule: without the ultimates that swell them (pools.py)
             pool_health, pool_magicka, pool_stamina = player.pools()
@@ -5544,7 +5605,8 @@ class ESOLogAnalyzer(ListenerMixin):
         # no other tank or healer brings it (build_issues.tank_crusher_findings,
         # issue #317): the same tanks, which rows are of the logging
         # player's group (their number is the group's size), each player's
-        # gear, and the pen/crit tracker's casters of Crusher
+        # gear, under Oakensoul Ring less the bar they never use (issue
+        # #585), and the pen/crit tracker's casters of Crusher
         crusher_by = {str(enc.record_id(source)) for source in pen_crit.debuff_sources(
             self.pen_crit_tracker, "Crusher", enc.start_time, enc.end_time)}
         players_by_unit = {str(player.unit_id): player for player in enc.players.values()}
@@ -5554,7 +5616,7 @@ class ESOLogAnalyzer(ListenerMixin):
             player = players_by_unit.get(unit)
             return CrusherRow(unit, str(row.get('role') or ''), is_tank[unit],
                               player is not None and bool(player.grouped or player.is_local),
-                              (player.gear if player is not None else None) or {},
+                              (self._gear_behind_effects(player) if player is not None else None) or {},
                               unit in crusher_by, not row.get('no_build'))
 
         crusher_findings = tank_crusher_findings(
@@ -5564,6 +5626,9 @@ class ESOLogAnalyzer(ListenerMixin):
                 finding = findings.get(str(row['unit_id']))
                 if finding is not None:
                     row['build_issues'] = list(row.get('build_issues') or []) + [finding]
+
+        # Who exploded with Taleria's Deluge among the others (deluge)
+        self._put_play_issues(entry.players, enc.deluge, enc.start_time)
 
         # What a large group's fight went without or doubled (group_issues),
         # behind the (i) after the fight's title: judged on the same tanks,
@@ -5812,7 +5877,7 @@ class ESOLogAnalyzer(ListenerMixin):
                       for star in stars_slotted(player.long_term_effects)}
                      if not row.get('no_build') else {})
             applied = key in crushers
-            glyphs = pen_crit.crusher_weapons(player.gear) if applied else []
+            glyphs = pen_crit.crusher_weapons(self._gear_behind_effects(player)) if applied else []
             rows.append(GroupMember(
                 key, bool(tank_of.get(key)), stars,
                 # strongest first: an Infused glyph, or Torug's Pact on a
@@ -5964,6 +6029,22 @@ class ESOLogAnalyzer(ListenerMixin):
         return [uid for uid in units
                 if uid in enc.enemies and enc.enemies[uid].name == pen_crit.TRIAL_DUMMY_NAME]
 
+    def _told_bar(self, player: PlayerInfo) -> str | None:
+        """The bar an Oakensoul Ring wearer uses, None until a cast has told
+        it (build_issues.BuildIssueTracker.oakensoul_bar)."""
+        return self.build_issues.oakensoul_bar(
+            player.character_id or self._scribing_player_key(player.unit_id))
+
+    def _gear_behind_effects(self, player: PlayerInfo) -> dict:
+        """The gear that what the player puts on an enemy can be from:
+        under Oakensoul Ring not the weapons of the bar they never use
+        (issue #585). Until a cast has told the bar it may be either one's.
+        Their own penetration and critical damage have to be of one bar, and
+        take the front one until then; to drop the back bar's glyph here
+        too would lose the source of a Crusher the log has."""
+        bar = self._told_bar(player)
+        return build_in_use(player.gear, None, None, bar)[0] if bar else player.gear
+
     def _pen_crit_fields(self, entry: FightHistoryEntry, enc: 'CombatEncounter') -> None:
         """Set entry.pen_crit and each player's 'pen_crit' (pen_crit.py): the
         player's own rows from their PLAYER_INFO line, the fight's debuffs
@@ -5987,7 +6068,7 @@ class ESOLogAnalyzer(ListenerMixin):
 
         def gear_of(unit_id: str):
             player = enc.player_of(unit_id)
-            return player.gear if player is not None else {}
+            return self._gear_behind_effects(player) if player is not None else {}
 
         try:
             # Each player's own rows first: the buffs their sets give at all
@@ -5998,7 +6079,9 @@ class ESOLogAnalyzer(ListenerMixin):
                 if player is not None:
                     own_rows[row['unit_id']] = pen_crit.player_rows(
                         player.gear, player.long_term_effects,
-                        player.front_bar_abilities, player.back_bar_abilities)
+                        player.front_bar_abilities, player.back_bar_abilities,
+                        # Oakensoul Ring keeps its wearer on one (issue #585)
+                        only_bar=only_bar(player.gear, self._told_bar(player)))
             group, per_player = pen_crit.fight_fields(
                 self.pen_crit_tracker, enc.start_time, enc.end_time, units,
                 damage.target_buckets, player_buckets, self._resolve_timeline_name,
@@ -6015,6 +6098,47 @@ class ESOLogAnalyzer(ListenerMixin):
                 continue
             own.update(per_player.get(row['unit_id'], {}))
             row['pen_crit'] = own
+        self._credit_fields(entry, enc, units, permanent)
+
+    def _credit_fields(self, entry: FightHistoryEntry, enc: 'CombatEncounter', units: dict[str, tuple],
+                       permanent: dict[str, list[str]]) -> None:
+        """Set entry.credit and each player's 'credit' (credit.fight_fields),
+        from their 'pen_crit' and what the same tracker followed. A pet's
+        debuff is its owner's. A companion's is nobody's: its hits have a row
+        of their own and no role. Each source gets its ability's 'icon', as
+        the rows of damage and healing have: only the log names it."""
+
+        def caster_of(unit_id: str) -> str | None:
+            player = enc.player_of(unit_id)
+            if player is not None:
+                return player.unit_id
+            unit = enc.enemies.get(unit_id)
+            if enc.companion_key(unit_id) is not None or (unit is not None and unit.is_companion):
+                return None
+            owner = enc.pet_ownership.get(unit_id)
+            if owner is not None:
+                return enc.record_id(owner)
+            # A pet that is gone, whose debuff may run on
+            return unit.owner_player.unit_id if unit is not None and unit.owner_player is not None else None
+
+        def cast_of(player_id: str, track_id: str) -> tuple[str, str] | None:
+            ability_id = self.casts.ability_of(player_id, track_id)
+            name = ability_id and (self.ability_cache.get(ability_id) or self.log_parser.get_ability_name(ability_id))
+            return (ability_id, name) if name else None
+
+        players = {}
+        try:
+            entry.credit, players = credit.fight_fields(
+                self.pen_crit_tracker, entry.players,
+                {unit: info[2] for unit, info in units.items() if info[0] == 'boss'},
+                enc.damage, entry.pen_crit, enc.record_id, caster_of, cast_of, self.game_version, permanent)
+            for figures in players.values():
+                for source in figures['sources']:
+                    source['icon'] = self.ability_icons.get(source['ability_id'], '')
+        except Exception:  # a figure must never cost the fight entry
+            entry.credit = None
+        for row in entry.players:
+            row['credit'] = players.get(row['unit_id'])
 
     def _update_player_session(self, unit_id: str, name: str, handle: str, equipped_abilities: List[str] = None, gear_data: List = None, class_id: str = None, champion_points: int = 0, long_term_effects: List[str] = None, masteries: List[str] = None):
         """Update or create a player session with their current data."""
@@ -6343,8 +6467,14 @@ class LogSplitter:
 
         self._acquire_lock()
 
-        # Scan existing splits for deduplication
-        self._scan_existing_splits()
+        # Scan existing splits for deduplication. Should that fail, no
+        # splitter is left to give the lock up, and another copy of the app
+        # would write no splits either, taking this one to do it
+        try:
+            self._scan_existing_splits()
+        except Exception:
+            self.release_lock()
+            raise
 
     # ------------------------------------------------------------- lock --
 
@@ -7088,7 +7218,9 @@ class LogFileMonitor:
         analyzer.session_epoch_ms = None
 
         # Initialize log splitter if needed
-        self.log_splitter = LogSplitter(log_file, split_dir=split_dir) if tail_and_split else None
+        self.split_start_error: str | None = None  # why it could not start
+        self.log_splitter = self._start_splitter(split_dir) if tail_and_split else None
+        self._report_split_status()  # before the log has a line, too
         if self.log_splitter is not None and self.log_splitter.disabled:
             # Another instance of the app holds the folder's lock: two
             # splitters would append one session from two sides
@@ -7114,6 +7246,29 @@ class LogFileMonitor:
                 self._load_latest_session()
             # Initial freshness snapshot (content-derived; falls back to mtime)
             self._emit_initial_log_status()
+
+    def _start_splitter(self, split_dir: Path | None) -> LogSplitter | None:
+        """The splitter; None when it cannot start, and the window then says
+        why for as long as this monitor reads (_report_split_status).
+
+        It costs the split logs, never the fights. Up to 0.84.0 what the
+        splitter's start raised ended the monitor's: a split folder that
+        could not be made, on a drive that is not plugged in or a share that
+        is not there (issue #488), or one damaged zip in it (issue #608).
+        No fight was listed, and the window said "No log file". The next
+        monitor tries again: at the app's next start, when Settings changes
+        what the engine reads, and when the log goes away and another comes.
+        A log replaced between two polls keeps its monitor (start_over), and
+        so this. Of an exception that is not the system's own, only the type
+        and place are shown: its text can hold a name (unread_lines)."""
+        try:
+            return LogSplitter(self.log_file, split_dir=split_dir)
+        except OSError as problem:
+            self.split_start_error = (f"could not use the folder {split_dir or self.log_file.parent}: "
+                                       f"{problem.strerror or problem}")
+        except Exception as problem:
+            self.split_start_error = place(problem)
+        return None
 
     # Roster/metadata events swept from the current session when attaching
     # mid-file. Combat events are deliberately excluded so no old fights
@@ -7610,12 +7765,15 @@ class LogFileMonitor:
 
     def _report_split_status(self):
         """Tell listeners when split writing fails or works again (issue
-        #111), or a session's split keeps its temp name (issue #489):
-        once per change, as an 'on_warning' from source 'split'. A failed
-        write is the worse and is shown first."""
+        #111), a session's split keeps its temp name (issue #489), or the
+        splitter could not start (issues #488 and #608): once per change, as
+        an 'on_warning' from source 'split'. A failed write is the worse and
+        is shown first."""
         splitter = self.log_splitter
         message = None
-        if splitter is not None and splitter.write_error:
+        if self.split_start_error:
+            message = f"No split logs are written: {self.split_start_error}"
+        elif splitter is not None and splitter.write_error:
             message = f"Split file writing stopped: {splitter.write_error}"
         elif splitter is not None and splitter.name_error:
             message = f"Split file not named: {splitter.name_error}"  # issue #489

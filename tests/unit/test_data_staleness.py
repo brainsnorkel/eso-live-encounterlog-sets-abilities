@@ -207,6 +207,9 @@ class TestStatusText(unittest.TestCase):
         self.assertIn('Sets with no ESO-Hub link: Foo', text)
         same = status_tooltip(DataCheck('eso.live.12.1', 'eso.live.12.1', unknown_sets=('9',)))
         self.assertIn('built for game version 12.1; this log was written by 12.1', same)
+        # What an update changed can be wrong in Credited DPS (#576), not what it left alone
+        self.assertIn('Credited DPS can be off', text)
+        self.assertNotIn('Credited DPS', same)
 
 
 def _replay(analyzer, lines):
@@ -466,6 +469,13 @@ class TestCheckScript(unittest.TestCase):
         self.assertEqual([f[0] for f in group['flagged']], [gone])
         self.assertEqual(group['flagged'][0][1], 4)  # sessions of 12.0 that saw it
         self.assertEqual((group['fired_previous'], group['fired_newest']), (2, 1))
+
+    def test_the_ids_credited_dps_reads_are_watched(self):
+        """Renumbered, a set or a skill would lose its credit in silence."""
+        check = _load('check_data_staleness.py')
+        import credit_table
+        watched = set().union(*(ids for _name, kind, ids in check.tracked_groups() if kind == 'ability'))
+        self.assertLessEqual(set(credit_table.followed()) | set(credit_table.SOURCES), watched)
 
     def test_coverage_counts_by_version(self):
         check = _load('check_data_staleness.py')

@@ -518,6 +518,21 @@ class TestBackfill(unittest.TestCase):
         result = fi.backfill(self.splits, self.index, self._analyzer)
         self.assertEqual(result["logs"], 0)
 
+    def test_a_damaged_zip_is_left_out_and_the_rest_is_read(self):
+        """Its list of files gave an error that was not caught, and the
+        build ended there (found with issue #578)."""
+        import zipfile
+        others = fi.split_logs(self.splits)
+        self.assertTrue(others)
+        name = "260103200000-Kyne's-Aegis-vet.log"
+        zipped = self.splits / (name + ".zip")
+        with zipfile.ZipFile(zipped, "w") as zf:
+            zf.writestr(name, "")
+        raw = bytearray(zipped.read_bytes())
+        raw[raw.rfind(b"PK\x01\x02") + 6] = 203  # a zip version there is none of
+        zipped.write_bytes(raw)
+        self.assertEqual(fi.split_logs(self.splits), others)
+
     def test_copies_are_known_across_builds_and_a_cut_short_one_is_read(self):
         fi.backfill(self.splits, self.index, self._analyzer)
         full = (self.splits / "260102200000-Kyne's-Aegis-vet.log").read_text(encoding="utf-8")

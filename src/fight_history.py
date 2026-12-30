@@ -16,7 +16,8 @@ class FightHistoryEntry:
                  'damage_series', 'pen_crit', 'player_names', 'misfortunes',
                  'zone_id', 'difficulty', 'pull', 'time_dead', 'banner_path', 'banner_choices', 'game_version',
                  'session_stamp', 'locator', 'events', 'casts', 'healing', 'group_issues',
-                 'boss_hit_window', 'archive', 'hit_abilities', 'log_stopped', 'trial_run']
+                 'boss_hit_window', 'archive', 'hit_abilities', 'log_stopped', 'trial_run',
+                 'credit']
 
     def __init__(self):
         self.timestamp = ""
@@ -49,6 +50,8 @@ class FightHistoryEntry:
         # front_bar_slots, back_bar_slots (a slot the player taunted with carries 'taunt': True),
         # taunts (the abilities they taunted with, see ESOLogAnalyzer._taunts_of),
         # build_issues (the possible build issues behind the row's (i), see build_issues),
+        # play_issues (what they did in this fight that hurt others, behind the same (i),
+        # only on a row that has one, see deluge),
         # and for the build window: character, race, gear, mundus, food (see player_build.build_fields)
         self.players = []
         # Every player unit of the fight, rows or not: one dict per player
@@ -118,6 +121,12 @@ class FightHistoryEntry:
         # player's own part is their 'pen_crit' dict. None on an entry built
         # without it
         self.pen_crit = None
+        # Credited DPS (credit.fight_fields, issue #576): {'on' ('boss', or
+        # '' in a fight in which no boss was hit), 'damage'}; a tank's or
+        # healer's figures are their row's 'credit', None on another's.
+        # A DPS is over boss_dps_time_s (damage_stats.dps).
+        # None on an entry built without it
+        self.credit = None
         # A solo dungeon run's Misfortunes, [name, text] each, as the logging
         # player carried them (misfortunes.py); [] for a run without any,
         # None outside a solo dungeon and on an entry built without them

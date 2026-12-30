@@ -92,7 +92,10 @@ def run_startup_sequence(config: AppConfig,
         archiver = LogArchiver(config)
         for listener in listeners:
             archiver.add_listener(listener)
-        archive_path = archiver.auto_archive_if_needed(log_path)
+        try:
+            archive_path = archiver.auto_archive_if_needed(log_path)
+        except Exception as problem:  # noqa: BLE001 - the log is read all the same
+            archiver.failed(log_path, problem)
 
     analyzer = build_analyzer(config, listeners)
 

@@ -2081,8 +2081,8 @@ class TestEngine(unittest.TestCase):
         Trial dummy; the tank must be of the group (the logging player is,
         though the log writes them as not grouped with themselves), and
         Crusher the tank applied, though their gear shows none, clears it."""
-        def tank(staff_trait, staff_glyph, dagger_glyph='DAMAGE_SHIELD', dagger_trait='WEAPON_DEFENDING'):
-            return _gear([_item('HEAD', '95044'),
+        def tank(staff_trait, staff_glyph, dagger_glyph='DAMAGE_SHIELD', dagger_trait='WEAPON_DEFENDING', ring='0'):
+            return _gear([_item('HEAD', '95044'), _item('RING1', '187658', 'JEWELRY_ARCANE', ring),
                           _weapon('MAIN_HAND', '200834', dagger_trait, dagger_glyph, '0'),
                           _item('OFF_HAND', '139', 'ARMOR_STURDY', '0', 'HEALTH'),
                           _weapon('BACKUP_MAIN', '187194', staff_trait, staff_glyph, '0')])
@@ -2090,12 +2090,12 @@ class TestEngine(unittest.TestCase):
         bare = tank('WEAPON_DECISIVE', 'ABSORB_MAGICKA')
 
         def crusher(gear, end=40000, tank_unit=2, strangers=(), applied=False, dummy=False,
-                    stranger_tank=False):
+                    stranger_tank=False, bars='[38250],[12345]'):
             units = [1, 2, 3, 4, 5] + ([6] if stranger_tank else [])
             tanks = {tank_unit} | ({6} if stranger_tank else set())
             lines = ['10000,BEGIN_COMBAT']
             for unit in units:
-                build = f'{gear},[38250],[12345]' if unit in tanks else f'{NIRN_GEAR},[12345],[12345]'
+                build = f'{gear},{bars}' if unit in tanks else f'{NIRN_GEAR},[12345],[12345]'
                 lines.append(f'10001,PLAYER_INFO,{unit},{FED},{build}')
             for unit in units:
                 if unit in tanks:
@@ -2134,6 +2134,16 @@ class TestEngine(unittest.TestCase):
                          [('tank-crusher-weapon', 'Suboptimal: Crusher on the dagger, not the ice staff')])
         self.assertEqual(crusher(tank('WEAPON_DECISIVE', 'REDUCE_ARMOR', 'REDUCE_ARMOR', 'WEAPON_INFUSED'))['@alkosh'],
                          [('tank-crusher-weapon', 'Suboptimal: Infused Crusher on the dagger, not the ice staff')])
+        # Under Oakensoul Ring only the glyphs of the bar in use are the
+        # tank's (issue #585). They cast 12345: from the ice staff's bar,
+        # from the dagger's, and as a skill on both, which tells neither
+        either = [('tank-crusher-weapon', 'Suboptimal: Crusher on the dagger, not the ice staff')]
+        for bars, rules in (('[38250],[12345]', [('tank-crusher', 'No Crusher on the ice staff')]),
+                            ('[12345],[38250]', []), ('[12345],[12345,38250]', either)):
+            for ring, expected in ((OAKENSOUL_SET_ID, rules), ('0', either)):
+                with self.subTest(bars=bars, ring=ring):
+                    gear = tank('WEAPON_DECISIVE', 'ABSORB_MAGICKA', 'REDUCE_ARMOR', 'WEAPON_INFUSED', ring=ring)
+                    self.assertEqual(crusher(gear, bars=bars)['@alkosh'], expected)
         # Under 30 s; against the Trial dummy; or with two of the five
         # strangers, which leaves three of the group: not judged
         self.assertEqual(crusher(bare, end=39900)['@alkosh'], [])

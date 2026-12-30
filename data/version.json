@@ -1,6 +1,6 @@
 {
   "game_version": "eso.live.12.1",
-  "built": "2026-12-28",
+  "built": "2026-12-30",
   "tables": [
     {
       "name": "Set names (game client)",
@@ -81,6 +81,11 @@
       "name": "Food and drink (LibFoodDrinkBuff)",
       "file": "data/buffs/food_drink.json",
       "generated": "2026-10-05"
+    },
+    {
+      "name": "Running times of buffs (split logs)",
+      "file": "data/buffs/running_times.json",
+      "generated": "2026-12-29"
     },
     {
       "name": "ESO-Hub set links",

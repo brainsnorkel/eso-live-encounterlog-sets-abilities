@@ -231,6 +231,28 @@ class TestTheMessages(HiddenFoldersTestCase):
         with mock.patch("gui.main_window.log_members", side_effect=self._refused(zipped.name)):
             self._assert_box(lambda win: win._request_review_of(str(zipped)), zipped, zipped.name)
 
+    def test_a_zip_that_is_damaged(self):
+        """Really damaged: zipfile's own error for it is no OSError, and it
+        left the window without a word (issue #578). The one cut short was
+        read as a plain log, "No completed fights found"."""
+        zipped = self.splits / f"{SPLIT}.zip"
+        with zipfile.ZipFile(zipped, "w") as zf:
+            zf.writestr(SPLIT, "")
+        raw = zipped.read_bytes()
+        listed = raw.rfind(b"PK\x01\x02")
+        for damage, data in (("its list of files", raw[:listed] + b"XXXX" + raw[listed + 4:]),
+                             ("cut short", raw[:-10])):
+            zipped.write_bytes(data)
+            with self.subTest(damage), mock.patch("gui.review_runner.ReviewRunner.replay") as replay:
+                self._assert_box(lambda win: win._request_review_of(str(zipped)), zipped, zipped.name)
+                replay.assert_not_called()
+
+    def test_nothing_is_loading_once_the_box_is_up(self):
+        """The status bar went on saying so until the next message."""
+        with self._open(hide=False) as win:
+            self._boxes(lambda: win._request_review_of(str(self.splits / "gone.log")))
+            self.assertEqual(win.statusBar().currentMessage(), "")
+
     def test_a_folder_that_is_a_whole_drive(self):
         """The box about the split folder names it, and a drive has no name
         but its letter."""
@@ -339,6 +361,15 @@ class TestTheMessages(HiddenFoldersTestCase):
                         self.assertNotIn(USER, text)
                 else:  # the label is cut at 90 letters
                     self.assertIn(str(where), hover)
+
+    def test_the_warning_of_a_split_folder_that_cannot_be_used(self):
+        """Issue #608: the engine's words for it, with the folder's name left."""
+        with self._open(hide=True) as win:
+            win._on_warning("split", f"No split logs are written: could not use the folder {self.splits}:"
+                                     " The system cannot find the path specified")
+            for text in (win.warning_label.text(), win.warning_label.toolTip()):
+                self.assertIn(f"could not use the folder {self.splits.name}: The system", text)
+                self.assertNotIn(USER, text)
 
     def test_a_line_that_is_up_at_the_flip(self):
         from PySide6.QtCore import QTimer

@@ -318,6 +318,10 @@ def status_tooltip(check: DataCheck | None) -> str:
     lines.append("What the game added since shows as Set#<id>, as a dash in the Build "
                  "tab's Type column, or as a skill's name where its icon would be, "
                  "until a release of the app brings new data.")
+    if check.newer:
+        # A buff that kept its id and changed its value shows no symptom that
+        # can be counted, so the hover says it (issue #576)
+        lines.append("Credited DPS can be off for a set or skill whose effect the game changed since.")
     if check.unknown_sets:
         lines.append("Unknown sets: " + _listed([f"Set#{s}" for s in check.unknown_sets]))
     if check.unknown_armor:

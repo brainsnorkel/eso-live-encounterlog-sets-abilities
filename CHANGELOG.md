@@ -2,6 +2,37 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.85.0] - 2026-12-30
+
+### Added
+- **Who exploded with Taleria's Deluge** (#605): in a fight with Tideborn Taleria the `ⓘ` after a player's name now says when Deluge exploded on them near others, how many it hit and how many died of it. The log never says whose explosion a hit is from, so the app works it out from where everybody stood, and names nobody when it could be one of two. The fight replay shows each explosion as a blue circle on the ground, 19 m each way, with the player's name, for 10 seconds. It is in the app's own window only, not in what you copy for others
+
+### Fixed
+- **The app no longer sits at "Starting…" when it cannot read the log** (#488): if something in the app itself failed as it began, over a setting mistyped in `config.json` for example, no fight was listed, and the window said only "Starting…" and "No log file". Now the window says that the log is not being read, what to do about it, and where `config.json` and `crash.log` are, the file to attach to a bug report; a red ⚠ line in the status bar names the fault. A size for automatic archiving that is not a number no longer keeps the fights from being listed: only the archive is left out, and the ⚠ line says so. **Archive now** says so too when it fails this way
+
+## [0.84.1] - 2026-12-30
+
+### Fixed
+- **A problem with the split folder no longer keeps your fights from being listed** (#608, #488): with split logs on, one zip in the split folder with a certain kind of damage, or a split folder that could not be made (on a drive that is not plugged in, for example), stopped the app from reading the log. It listed no fights, and the status bar said only "No log file". Now such a zip is left out, and when the folder cannot be used, the fights are listed and a red ⚠ line in the status bar says that no split logs are written, and why. The same kind of zip also stopped the tidying of old split logs
+- **Names stay readable when Windows changes between light and dark** (#609): with a fight open, a change of theme left the player names in the old theme's text colour, white on white after a change to light. It did so on the Fight, Deaths, Healing and Instance tabs, on several pages of the player window, and for the *Group* line in the DPS graph's legend, until the page was drawn again. Every page now follows the change
+
+## [0.84.0] - 2026-12-30
+
+### Added
+- **What tanks and healers add to the group's damage** (#576): a player's window has a new tab, **Credited DPS** (Alt+S). For a tank or a healer in a boss fight it says how much of the group's damage to the bosses their sets and skills brought, with a row for each: how much of the damage it covered, its credit, and how much less the others would have dealt without it. Sets the app has no value for are named with the reason. A damage dealer's tab says that only tanks and healers are credited so far. [A guide](https://github.com/brainsnorkel/eso-live-encounterlog-sets-abilities/blob/main/docs/credited-dps.md) works one hit out step by step and says how to read the list and what it cannot tell you
+- **The buff timeline beside the DPS graph** (#599): choose **Buff timeline above** or **Buff timeline below** next to **Show** on the DPS graph tab, and the fight's buffs and debuffs stand over or under the chart on the same time axis, with the crosshair running through both. So you can see whether a burst landed in an Off-Balance, Major Vulnerability or Major Force window, and which windows went by without one. **Rows** picks the rows to show there; the five that are up nearly all the time are left out at first. It is off until you turn it on, and your choice is kept
+
+### Fixed
+- **Score banner: `banner.log` no longer names the Windows user** (#577): when the text recognition could not start, or Windows PowerShell ended with an error about a file, the line in `banner.log` and in the status bar could hold a path such as `C:\Users\<your name>\…`, and `banner.log` is what you are asked to attach to an issue. Paths are now left out of these errors, whether **Hide names** is on or off, and are taken out of the lines that the file already holds when the app starts. If you attached one to an issue before this, look for your name in it. And when the temporary folder is missing, the capture now says so. It said nothing, and no banner was captured until the app was started again
+- **Open log for review: a damaged zip says that it is damaged** (#578): a zip whose list of files was damaged, or that was cut short by a download or a copy that stopped, did nothing at all when it was opened, or was read as a plain log, and the app said that it had no finished fights. Now a message says that the zip is damaged or not complete. One kind of damage also ended **Build from split logs** at the first such zip in the split folder: it is now left out, and the rest is read. When a log cannot be read, the status bar no longer goes on saying "Loading …"
+- **A player with Oakensoul Ring gets the penetration and critical damage of the bar they use** (#585): the ring stops them from swapping weapons, but the app always took the front bar, so a player on the back bar could be shown up to 1,638 effective penetration too much or 3,720 too little. This corrects the `p:` and `cd:` figures on their row, the *Pen and crit* tab and the *Crit damage* row's share of damage at the cap. The tab now lists only what is on the bar they use, and says which bar that is. In the maintainer's logs of 2026 the effective figures of 5 of the 278 ring wearers (each counted once a log) change
+- **Crusher from a player with Oakensoul Ring counts at the value of the glyph on the bar they use** (#585): with a Crushing glyph on both bars, the stronger one was taken, whichever bar it was on. The build issue about a tank's Crusher and the group's about a Crusher that is not Infused go by the same bar
+
+## [0.83.0] - 2026-12-30
+
+### Added
+- **The fight replay shows who is in the portal** (#568): in Z'Maja's and Nahviintaas' fights a player in the portal has a violet pool under their mark, and the table says `in the portal`. The enemies they fight in there have it too, when a player in the log hits them, and players inside and outside no longer share a box
+
 ## [0.82.0] - 2026-12-30
 
 ### Changed

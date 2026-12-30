@@ -71,6 +71,7 @@ from gui.fight_render import (
     issues_html,
     set_tooltips,
     issues_tooltips, link_color, mastery_tooltips, misfortunes_tooltips, muted_color, pen_crit_tooltips,
+    play_issues_html,
     render_html,
     render_plain_text, split_tooltips, summary_line, taken_tooltips,
 )
@@ -280,6 +281,8 @@ POSITIONS_ICON_SIZE_KEY = "positions.icon_size"
 POSITIONS_ISOMETRIC_KEY = "positions.isometric"
 # And its Markers, by the addon (issue #532): gui.positions_markers.CONFIG_KEY
 POSITIONS_MARKERS_KEY = "positions.markers"
+# The buff timeline beside the DPS graph, its place and its rows (issue #599)
+GRAPH_KEY = "graph"
 
 
 def _decode_state(text) -> "QByteArray | None":
@@ -310,6 +313,7 @@ class MainWindow(QMainWindow):
     request_archive = Signal()
     request_restart = Signal()
     request_review = Signal(str, str)  # path, log in a zip ("" = its only one)
+    _palette_moved = Signal()  # to _on_theme_maybe_changed, queued (changeEvent)
 
     def __init__(self, config: AppConfig):
         super().__init__()
@@ -437,7 +441,9 @@ class MainWindow(QMainWindow):
         self._backfill_hint_due = True
 
         # Follow live theme switches (e.g. Windows auto dark mode after
-        # sunset): rendered HTML embeds theme colors, so it must re-render.
+        # sunset): rendered HTML embeds theme colors, so it must re-render,
+        # once every page has the new palette (changeEvent).
+        self._palette_moved.connect(self._on_theme_maybe_changed, Qt.QueuedConnection)
         # A bound method, not a lambda: Qt drops the connection when the
         # window is destroyed, where a lambda would keep the window alive
         # from the application's style hints and later call into it dead
@@ -459,7 +465,7 @@ class MainWindow(QMainWindow):
             pass
 
     def _on_color_scheme_changed(self, *_):
-        self._on_theme_maybe_changed()
+        self._palette_moved.emit()
 
     def _read_player_icons(self) -> None:
         """The players' icons as the settings have them, from the AddOns
@@ -502,13 +508,26 @@ class MainWindow(QMainWindow):
             self._redraw_fight()
 
     def changeEvent(self, event):
+        """A new palette may be another theme, which is looked at once the
+        event loop has turned (_palette_moved, queued). Qt tells this window
+        first, and its pages and the other windows after it: a page drawn
+        here took its text colour from the palette it was about to lose, and
+        kept it until it was drawn again. After a switch to light the
+        players' names on the Healing page were white on white, and so were
+        those of the Fight, Deaths and Instance pages, of the Build page and
+        the DPS graph's Group line in its legend (issue #609). A queued call
+        comes before the window is painted, so the old colours are not
+        seen."""
         from PySide6.QtCore import QEvent
         if event.type() in (QEvent.PaletteChange, QEvent.ThemeChange,
                             QEvent.ApplicationPaletteChange):
-            self._on_theme_maybe_changed()
+            self._palette_moved.emit()
         super().changeEvent(event)
 
     def _on_theme_maybe_changed(self):
+        """Every page and window drawn again if the palette has gone from
+        light to dark or back. Not to be called while Qt still hands the
+        palette on (changeEvent)."""
         dark = self.palette().color(self.backgroundRole()).lightness() < 128
         if dark == self._dark:
             return
@@ -794,6 +813,10 @@ class MainWindow(QMainWindow):
         # A double-click on the chart: the events around that moment
         self.dps_panel.moment_requested.connect(self._show_graph_moment)
         self.dps_panel.set_colorblind(bool(self.config.get("display.colorblind_graph", False)))
+        # The buff timeline over or under the chart (issue #599)
+        self.dps_panel.set_timeline_settings(self.config.get(GRAPH_KEY))
+        self.dps_panel.timeline_changed.connect(self._save_graph_timeline)
+        self.dps_panel.strip.moment_requested.connect(self._show_events_around)
         self.fight_views.add_tab(self.dps_panel, "DPS &graph")
         # The group's healing and shields by who gave them
         # (gui.group_healing_render): a name opens that player's Healing
@@ -1191,6 +1214,7 @@ class MainWindow(QMainWindow):
         try:
             size = log_size(Path(path), member or None)
         except (OSError, ValueError) as exc:
+            self.statusBar().clearMessage()  # the persistent "Loading…"
             QMessageBox.warning(self, "Review", self._could_not_read(path, exc))
             return
         self._set_review_busy(True)
@@ -1245,7 +1269,7 @@ class MainWindow(QMainWindow):
                 self.config.get("split.dir") or "",
                 log if log is not None else
                 split_retention.resolve_log(self.config.get("log_path") or ""))
-        except OSError:
+        except (OSError, TypeError):  # TypeError: no text, edited by hand
             return None
 
     def history_status(self) -> str:
@@ -1493,7 +1517,9 @@ class MainWindow(QMainWindow):
         writes on its own thread and then sends fight_updated, and the
         windows read the entry without a lock, as the pane and the run rows
         do: safe while each write replaces a value, a slot or a key the
-        entry was built with. So the GUI writes nothing into an entry, a
+        entry was built with. One key can be new, a player row's
+        play_issues (ESOLogAnalyzer._put_play_issues): safe while nothing
+        goes through a row's keys. So the GUI writes nothing into an entry, a
         pull, a player row or a recap (banner_path and banner_choices
         aside), and orders with
         sorted() and new dicts, never .sort() or an added key: CPython
@@ -1560,6 +1586,7 @@ class MainWindow(QMainWindow):
                 if not self.statusBar().currentMessage():
                     self.statusBar().showMessage("Archiving Encounter.log…")
         elif event.kind == "completed":
+            self._on_warning('archive', None)  # one that failed before it (LogArchiver.failed)
             self.progress_bar.setVisible(False)
             deleted = " — original deleted" if event.original_deleted else ""
             if event.kept_reason:  # a delete was asked for and refused
@@ -1613,12 +1640,20 @@ class MainWindow(QMainWindow):
         else:
             self._warnings.pop(source, None)
         self._refresh_warning_label()
+        if source == 'engine':
+            # The log is not being read (engine_worker._failed), or is again
+            if message and self._review_fights is None and self.history_list.current_entry() is None:
+                self._show_empty_state("stopped")  # and the bar with it
+            else:
+                self._refresh_freshness_label()
 
     def _refresh_warning_label(self):
         # A line left out lasts as long as the log is read, so it comes last:
-        # a full disk after it must not be cut off the label (issue #490)
+        # a full disk after it must not be cut off the label (issue #490). A
+        # log not read at all comes first, being what the page points at
+        order = {'engine': 0, 'lines': 2}
         text = self._shown_text("; ".join(self._warnings[source] for source in
-                                          sorted(self._warnings, key=lambda source: source == 'lines')))
+                                          sorted(self._warnings, key=lambda source: order.get(source, 1))))
         # The label is kept short; the hover has the whole text
         self.warning_label.setText(f"⚠ {text[:90]}…" if len(text) > 90 else f"⚠ {text}")
         self.warning_label.setToolTip(plain_tip(text))
@@ -2049,6 +2084,12 @@ class MainWindow(QMainWindow):
     # ---- freshness ----
 
     def _refresh_freshness_label(self):
+        if 'engine' in self._warnings:
+            # Whatever the log last said, it is not being read, though it may
+            # be there (engine_worker._failed)
+            self.freshness_label.setText("Log not read")
+            self.freshness_label.setStyleSheet(state_style("none", self._dark))
+            return
         status = self._last_status
         if status is None or status.latest_entry_time is None:
             # While the app's own archive explains the missing log, the bar
@@ -2116,23 +2157,13 @@ class MainWindow(QMainWindow):
         self._follow_live = (self._review_fights is None
                              and bool(fights) and entry is fights[-1])
         # The Settings' assumed Champion Point rows and cap, read at render
-        # time (pen_crit): the row tokens, their hover text and the strip's
-        # Armour row follow them, and the share of the damage at the cap in
-        # its Crit damage row's summary
+        # time (pen_crit): the row tokens and their hover text follow them
         pen_crit_options = self.config.get("pen_crit") or {}
         # The Hide names mask for this fight: the identity unless the
         # switch is on (gui.name_mask)
         names = self._names_for(entry)
         self.timeline_strip.set_moment_links(events_known(entry))
-        self.timeline_strip.set_timeline(
-            fight_ms(entry), getattr(entry, 'tracked', None),
-            armour_row(getattr(entry, 'pen_crit', None), pen_crit_options), names=names,
-            # The sets' own buff ids each player had up (set_text, issue #79)
-            given=given_by_caster(entry.players),
-            window=getattr(entry, 'boss_hit_window', None),
-            # Whom a group buff is measured against before it is hatched
-            players=players_in_fight(getattr(entry, 'player_names', None)),
-            crit=crit_row(getattr(entry, 'pen_crit', None), entry.players, pen_crit_options))
+        self.timeline_strip.set_timeline(**self._buff_timeline(entry, names))
         self._close_fight_popups(entry)
         # Ability icons replace names in the detail view; the hover text, the
         # ESO-Hub link and the searchable name of each icon come from the
@@ -2243,6 +2274,23 @@ class MainWindow(QMainWindow):
         if others:
             self._mark_pages()
         self._apply_search(search_from=search_from)
+
+    def _buff_timeline(self, entry, names) -> dict:
+        """What the buff timeline of *entry* takes (TimelineStrip.set_timeline),
+        on the Fight tab and beside the DPS graph (issue #599). The Settings'
+        assumed Champion Point rows and cap are read here: the Armour row
+        follows them, and the share of the damage at the cap in the Crit
+        damage row's summary."""
+        pen_crit, options = getattr(entry, 'pen_crit', None), self.config.get("pen_crit") or {}
+        return {
+            "duration_ms": fight_ms(entry), "tracked": getattr(entry, 'tracked', None),
+            "armour": armour_row(pen_crit, options), "names": names,
+            # The sets' own buff ids each player had up (set_text, issue #79)
+            "given": given_by_caster(entry.players),
+            "window": getattr(entry, 'boss_hit_window', None),
+            # Whom a group buff is measured against before it is hatched
+            "players": players_in_fight(getattr(entry, 'player_names', None)),
+            "crit": crit_row(pen_crit, entry.players, options)}
 
     def _draw_fight_page(self, entry, page, names, text_color):
         """Put the Fight page on its pane and, in Detail view, under it the
@@ -2377,13 +2425,15 @@ class MainWindow(QMainWindow):
         self._update_positions_steps()
 
     def _issues_words(self, entry, unit_id) -> str:
-        """The possible build issues of the player *unit_id* of *entry*, or
-        with GROUP_KEY of its group (group_issues), whose players are named
-        under Hide names: what their pop-up says, '' for none."""
+        """The possible build issues of the player *unit_id* of *entry* and
+        what they did that hurt others, or with GROUP_KEY those of its group
+        (group_issues), whose players are named under Hide names: what their
+        pop-up says, '' for none."""
         if unit_id == GROUP_KEY:
             return group_issues_html(entry, self._dark, names=self._names_for(entry))
-        return issues_html(player_for(entry, unit_id), self._dark,
-                           set_links=esohub_set_url, links=esohub_ability_url)
+        player = player_for(entry, unit_id)
+        return (issues_html(player, self._dark, set_links=esohub_set_url, links=esohub_ability_url)
+                + play_issues_html(player, self._dark))
 
     def _show_issues(self, unit_id):
         """A player's (i) was clicked in the fight on screen: their possible
@@ -2498,7 +2548,7 @@ class MainWindow(QMainWindow):
             return recent_activity.archive_folder(
                 self.config.get("archive.dir") or "",
                 log if log is not None else self._known_log())
-        except OSError:
+        except (OSError, TypeError):  # TypeError: no text, edited by hand
             return None
 
     def _scan_activity(self):
@@ -2527,7 +2577,8 @@ class MainWindow(QMainWindow):
             text_color=self.fight_view.palette().color(QPalette.Text).name(),
             deleted_archive=self._archive_that_deleted_log,
             expected=self._empty_expected, show_activity=self._activity_open,
-            hide_paths=self._hide_names))
+            hide_paths=self._hide_names,
+            settings_folder=str(self.config.path.parent)))
         self._refresh_freshness_label()  # the bar's text follows the page
 
     @Slot(str)
@@ -3127,8 +3178,16 @@ class MainWindow(QMainWindow):
     def _draw_graph(self, entry):
         """The DPS graph tab on *entry*: in place, the legend keeping its
         place, when it shows that fight already (gui.dps_graph)."""
-        self.dps_panel.draw(entry, self._dark, names=self._names_for(entry))
+        names = self._names_for(entry)
+        self.dps_panel.draw(entry, self._dark, names=names)
+        self.dps_panel.show_buffs(self._buff_timeline(entry, names), events_known(entry))
         self._graph_dirty = False
+
+    def _save_graph_timeline(self, chosen: dict) -> None:
+        """The buff timeline's place or rows beside the DPS graph, saved at
+        the click (issue #599)."""
+        self.config.set(GRAPH_KEY, chosen)
+        self.config.save()
 
     def _show_fight_deaths(self):
         """The fight header's Deaths N: the Deaths tab."""
@@ -4307,19 +4366,25 @@ class MainWindow(QMainWindow):
             self._replay_key = None
             self.history_list.set_fights(self._fights)
             self._update_windows_listed()
-            if self._log_missing and not self._fights:
-                # The restart found no log, so nothing is being replayed:
-                # the log's first fight, once it appears, puts the replay's
-                # line up (_on_fight_completed)
-                self._show_empty_state("waiting")
+            if (self._log_missing or 'engine' in self._warnings) and not self._fights:
+                # The restart found no log, or failed, so nothing is being
+                # replayed: the log's first fight, once it appears, puts the
+                # replay's line up (_on_fight_completed)
+                self._show_empty_state(self._no_fight_reason())
             else:
                 self._show_replaying()
             return
         self._reload_list(self._fights)
         self._follow_live = True
         if not self._fights:
-            # 'back' would say a log is monitored
-            self._show_empty_state("waiting" if self._log_missing else "back")
+            self._show_empty_state(self._no_fight_reason())
+
+    def _no_fight_reason(self) -> str:
+        """Why Back to live finds no fight (gui.activity_render): 'back'
+        would say a log is monitored."""
+        if 'engine' in self._warnings:
+            return "stopped"
+        return "waiting" if self._log_missing else "back"
 
 
 def _player_handle(entry, unit_id) -> str:

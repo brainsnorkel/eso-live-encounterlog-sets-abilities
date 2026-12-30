@@ -181,8 +181,9 @@ def one_run(log: pathlib.Path, mode: str, tree: pathlib.Path, by_type: bool, pro
         if mode == "attach":
             from esolog_tail import LogFileMonitor
             monitor = LogFileMonitor(analyzer, log, tail_and_split=True, split_dir=scratch / "splits")
-            if monitor.log_splitter is not None:
-                monitor.log_splitter.cleanup()
+            if monitor.log_splitter is None:  # a time without it says nothing
+                raise RuntimeError(f"the splitter did not start: {monitor.split_start_error}")
+            monitor.log_splitter.cleanup()
         else:
             _replay(analyzer, log)
         if profiler:

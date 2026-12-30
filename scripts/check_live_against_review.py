@@ -85,6 +85,8 @@ def one_log(log: str, limit: int, way: str, seed: int, piece: int) -> dict:
         growing.write_bytes(data[:at])
         live.current_log_file = str(growing)
         monitor = LogFileMonitor(live, growing, tail_and_split=True, split_dir=scratch / "splits")
+        if monitor.log_splitter is None:
+            raise RuntimeError(f"the splitter did not start: {monitor.split_start_error}")
         polls = 0
         with open(growing, "ab", buffering=0) as out:
             while at < len(data):

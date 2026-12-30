@@ -133,6 +133,13 @@ TOPICS = [
         "scripts/generate_set_offense.py",
         "src/gui/build_render.py:_pen_crit_html",
     ]),
+    ("Credited DPS: what tanks and healers add to the others' hits", [
+        "src/credit.py",
+        "src/credit_table.py",
+        "src/gui/credit_render.py",
+        "scripts/generate_effect_times.py",
+        "scripts/check_credit_values.py",
+    ]),
     ("The bars against the cap on the Pen and crit tab", [
         "src/gui/cap_bar.py",
         "src/pen_crit.py:_source_average",
@@ -291,6 +298,7 @@ TOPICS = [
         "src/fight_locator.py",
         "src/fight_reread.py",
         "src/portals.py",
+        "src/deluge.py",
     ]),
     ("Positions: a moment held still, and played back", [
         "src/gui/positions_window.py",

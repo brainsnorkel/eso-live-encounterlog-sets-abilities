@@ -104,6 +104,19 @@ Found while building the line under the fight pane that says who opened the figh
 - `castTrackId` 0 occurs on real hits, Inspired Scholarship's procs among them, and names no cast.
 - `mapNormalisedX` and `mapNormalisedY` are normalised to the map the last `MAP_CHANGED` named, usually from 0 to 1 but not always; the heading is in radians.
 
+## Buffs and debuffs from several players, as live logs record them
+
+Found while working out what each player's buffs and debuffs add to the group's damage (issue #576; December 2026, up to 443 split logs of versions 11.2 to 12.1):
+
+- **Most named buffs are written twice**, under an id that everybody who gives the buff shares and under one of the source's own. Major Breach is 61743 whoever puts it on, and beside it 62485 from Pierce Armor or 62775 from Elemental Susceptibility. Both lines name the same caster and target, in the same moment. The second one says what the buff came from. Where its id belongs to no single skill, the `castTrackId` leads to the cast.
+- **On an enemy the game keeps the newest copy of a debuff.** When a second player put the same id on it, the first player's copy got its `FADED` within 50 ms in 98% of about 472,000 cases in 100 logs. A tank's Major Breach therefore reads as ended whenever a damage dealer's skill puts its own there. On players it depends on the buff: Exploitation and the class passives' Minor Savagery replace each other (98% and more), while Resonating Glyphic, Aura of Pride and Lucent Echoes stand side by side (under 10%).
+- **No line says how long an effect runs.** `scripts/generate_effect_times.py` measures it from the copies that nobody replaced, and `data/buffs/running_times.json` holds the result.
+- **Some effects have no running time.** A player with Inspired Scholarship on a bar gets one `GAINED` line for Major Brutality (183049) and keeps the buff through the fights that follow.
+- **A skill on the ground writes a `FADED` and a `GAINED` line with every tick.** Razor Caltrops' Major Breach (40254) does so each second, though each copy would run 4 seconds.
+- **An id can change its meaning.** 62800, from a Templar's passive, was Minor Sorcery until 12.0 and has another name since. 62319 and 62320 were Minor Prophecy until 12.0 and are Exploitation since 12.1. 134340 is Heat Shock since 11.3.
+- **A scribed skill's ids can be named after its script.** 227069 is "Magical Banner" in one log and "Shocking Banner" in another, so neither its name nor its id says what it does.
+- **An id can belong to a skill and not to the buff it sometimes gives.** 227600 comes with every scribed banner, and 15,110 of its 22,396 `GAINED` lines in 100 logs came without the Minor Courage that some banners give.
+
 ## Companion kills, as live logs record them
 
 Found while checking whether the engine misses enemy deaths (December 2026, 441 split logs, 1,776 such lines in 16 of them):
