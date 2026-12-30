@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:7293](../src/esolog_tail.py#L7293)*
+*[src/esolog_tail.py:7324](../src/esolog_tail.py#L7324)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -8085,7 +8085,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:2090](../src/gui/main_window.py#L2090)*
+*[src/gui/main_window.py:2106](../src/gui/main_window.py#L2106)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -9014,7 +9014,7 @@ thread, which is how Settings crashed in 0.6.x.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1677](../src/gui/main_window.py#L1677)*
+*[src/gui/main_window.py:1693](../src/gui/main_window.py#L1693)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -9073,13 +9073,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:4197](../src/gui/main_window.py#L4197)*
+*[src/gui/main_window.py:4213](../src/gui/main_window.py#L4213)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1481](../src/gui/main_window.py#L1481)*
+*[src/gui/main_window.py:1497](../src/gui/main_window.py#L1497)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -11257,7 +11257,7 @@ canvas follow the pointer at all.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:3183](../src/gui/main_window.py#L3183)*
+*[src/gui/main_window.py:3199](../src/gui/main_window.py#L3199)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -13608,7 +13608,7 @@ Markers is greyed and says so (MARKERS_NO_LOGGER).
 
 ### PositionsWindow._ask_markers
 
-*[src/gui/positions_window.py:3011](../src/gui/positions_window.py#L3011)*
+*[src/gui/positions_window.py:3007](../src/gui/positions_window.py#L3007)*
 
 Ask for the markers of the fight shown: the ticked addons', or
 *every* addon's, for the menu. The addons of an asking not answered
@@ -13701,7 +13701,7 @@ under OneDrive.
 
 ### PositionsWindow._ready_markers
 
-*[src/gui/positions_window.py:2978](../src/gui/positions_window.py#L2978)*
+*[src/gui/positions_window.py:2974](../src/gui/positions_window.py#L2974)*
 
 Every map of the fight worked out now: when the markers come and
 when the fight's lines do, so that no frame of a fight played
@@ -13725,7 +13725,7 @@ its shape until a later reading has it (positions_markers.picture).
 
 ### MainWindow._build_marker_reads
 
-*[src/gui/main_window.py:1114](../src/gui/main_window.py#L1114)*
+*[src/gui/main_window.py:1130](../src/gui/main_window.py#L1130)*
 
 The runner and the bridge the raid addons' markers are read by.
 
@@ -14995,7 +14995,7 @@ of sight. So the text says where the focus is within it.
 
 ### MainWindow._close_fight_popups
 
-*[src/gui/main_window.py:2423](../src/gui/main_window.py#L2423)*
+*[src/gui/main_window.py:2439](../src/gui/main_window.py#L2439)*
 
 Close the pop-up of a timeline row or of build issues that was
 opened on the fight before, now that *entry* is on the page, or none
