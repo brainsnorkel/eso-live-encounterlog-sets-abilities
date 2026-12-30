@@ -290,6 +290,7 @@ TOPICS = [
     ("Re-reading one fight: where its lines are in the log", [
         "src/fight_locator.py",
         "src/fight_reread.py",
+        "src/portals.py",
     ]),
     ("Positions: a moment held still, and played back", [
         "src/gui/positions_window.py",
