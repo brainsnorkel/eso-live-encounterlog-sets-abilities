@@ -10,9 +10,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from app_config import DEFAULTS, AppConfig
+from app_config import BY_HAND, DEFAULTS, AppConfig
 from app_startup import run_startup_sequence
 from log_archiver import LogArchiver
+from recycle_bin import TRASH_NAME
 from split_retention import settings_from_config
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "golden_fight.log"
@@ -113,9 +114,11 @@ class TestReading(_Folder):
     def test_a_switch_written_as_text_is_what_it_says(self):
         for key in ("archive.delete_original", "update.check_enabled", "privacy.hide_names"):
             for value, expected in (("false", False), ("False ", False), ("true", True),
-                                    ("TRUE", True), (0, 0), (1, 1), (True, True), (False, False)):
+                                    ("TRUE", True), (0, 0), (1, 1), (True, True), (False, False),
+                                    ("yes", True), ("On", True), ("1", True),
+                                    ("no", False), ("OFF", False), ("0", False)):
                 self._read(key, value, expected)
-            for value in ("no", "word", 2, -1, float("nan"), [1], [], {}, {"a": 1}):
+            for value in ("word", "y", 2, -1, float("nan"), [1], [], {}, {"a": 1}):
                 self._default(key, value)
 
     def test_the_cap_is_auto_or_a_number(self):
@@ -162,7 +165,8 @@ class TestReading(_Folder):
         for key, value in (("window", 7), ("window.geometry", 7), ("positions", "word"),
                            ("positions.ticked", 7), ("positions.ticked.players", "word"),
                            ("graph", [1]), ("graph.rows", 7), ("graph.timeline", 10 ** 30),
-                           ("history.backfill_offered", "word"), ("update.skip_version", 7),
+                           ("history.backfill_offered", "word"), ("history.backfill_offered", "yes"),
+                           ("update.skip_version", 7), ("tracking.version", "word"),
                            ("archive.size_at_last_archive", [1])):
             with self.subTest(key=key):
                 config = self.config(nested(key, value))
@@ -174,6 +178,28 @@ class TestReading(_Folder):
         same log archived again at every start."""
         for size in (2 ** 31, 5 * 2 ** 30):
             self._read("archive.size_at_last_archive", size, size)
+
+    def test_a_setting_only_a_hand_edit_makes_is_checked_too(self):
+        """Settings has no row for it, so the defaults do not have it either."""
+        key = "update.check_interval_min"
+        self.assertIsNone(AppConfig(path=self.path).get(key))
+        for value, expected in ((5, 5), ("5", 5), (100000, 100000), (None, None)):
+            self._read(key, value, expected)
+        for value in ("word", [1], -1, True, float("inf")):
+            with self.subTest(value=value):
+                config = self.config(nested(key, value))
+                self.assertEqual((config.get(key), config.wrong), (None, {key: value}))
+                config.save()
+                self.assertEqual(self.stored()["update"]["check_interval_min"], value)
+        self.assertEqual(list(BY_HAND), [key])
+
+    def test_usable_asks_after_settings_and_sections(self):
+        config = self.config({"split": {"dir": 7}, "archive": "word"})
+        for keys, expected in ((("split.dir",), False), (("split",), False), (("split.enabled",), True),
+                               (("archive",), False), (("archive.dir",), False), (("log_path",), True),
+                               (("log_path", "split"), False), ((), True)):
+            with self.subTest(keys=keys):
+                self.assertIs(config.usable(*keys), expected)
 
     def test_a_review_s_copy_has_the_same(self):
         config = self.config({"split": {"dir": 7}})
@@ -214,6 +240,17 @@ class TestSaving(_Folder):
         config.save()
         self.assertEqual(self.stored()["split"], {**DEFAULTS["split"], "enabled": True})
 
+    def test_what_the_app_notes_for_itself_does_not(self):
+        """An archive's size at the first start, or a release skipped, had the
+        defaults saved over the section that was typed."""
+        typed = {"archive": ["D:/archives"], "update": "beta", "tracking": 7}
+        config = self.config(typed)
+        for key in ("archive.size_at_last_archive", "update.skip_version", "tracking.version"):
+            config.set(key, 5)
+        self.assertEqual(config.wrong, typed)
+        config.save()
+        self.assertEqual({name: self.stored()[name] for name in typed}, typed)
+
     def test_a_setting_whose_name_begins_the_same_is_another(self):
         config = self.config({"split": {"dir": 7}, "log_path": [1]})
         config.set("split.dir_other", 1)
@@ -223,16 +260,55 @@ class TestSaving(_Folder):
 
 class TestWhatItCost(_Folder):
 
+    def _grown(self, megabytes):
+        """The log has grown by *megabytes* since its last archive."""
+        return mock.patch.object(LogArchiver, "growth_since_last_archive",
+                                 return_value=megabytes * 1024 * 1024)
+
     def test_an_archive_size_left_empty_is_the_default(self):
-        for value in ("", None, "word"):
+        for value in ("", None):
             with self.subTest(value=value):
                 archiver = LogArchiver(self.config({"archive": {"size_threshold_mb": value}}))
-                self.assertFalse(archiver.should_auto_archive(self.log))
+                with self._grown(1024):
+                    self.assertFalse(archiver.should_auto_archive(self.log))
+                with self._grown(1025):
+                    self.assertTrue(archiver.should_auto_archive(self.log))
+
+    def test_no_log_is_archived_by_a_default_that_stands_in(self):
+        """The size meant was 5 GB: the default is 1, and the log is deleted
+        once it is archived."""
+        for wrong in ({"size_threshold_mb": "5 GB"}, {"size_threshold_mb": "5,000"},
+                      {"size_threshold_mb": [5000]}, {"size_threshold_mb": 10 ** 11},
+                      {"size_threshold_mb": 5000, "dir": [1]}):
+            with self.subTest(wrong=wrong), self._grown(2000):
+                config = self.config({"log_path": str(self.log),
+                                      "archive": {"delete_original": True, "size_threshold_mb": 1, **wrong}})
+                self.assertIsNone(run_startup_sequence(config, [], attach_monitor=False).archive_path)
+                self.assertTrue(self.log.exists())
+        with self._grown(2000):
+            config = self.config({"log_path": [1], "archive": {"size_threshold_mb": 1}})
+            self.assertFalse(LogArchiver(config).should_auto_archive(self.log))
+            # The size put right, it is archived and deleted, as asked
+            config = self.config({"log_path": str(self.log),
+                                  "archive": {"delete_original": True, "size_threshold_mb": "5 GB"}})
+            config.set("archive.size_threshold_mb", 1500)
+            self.assertIsNotNone(run_startup_sequence(config, [], attach_monitor=False).archive_path)
+            self.assertFalse(self.log.exists())
+
+    def test_archive_now_does_not_choose_another_folder(self):
+        said = []
+        archiver = LogArchiver(self.config({"archive": {"dir": [1], "delete_original": True}}))
+        archiver.add_listener(mock.Mock(on_archive_event=said.append))
+        self.assertIsNone(archiver.archive(self.log))
+        self.assertTrue(self.log.exists())
+        self.assertEqual([event.kind for event in said], ["skipped"])
+        self.assertIn("archive.dir", said[0].reason)
+        self.assertEqual(list(self.folder.glob("*.zip")), [])
 
     def test_a_log_is_not_deleted_by_a_switch_that_says_false(self):
         out = self.folder / "archives"
         out.mkdir()
-        for value in ("false", "no", [1]):
+        for value in ("false", "no", "word", [1]):
             with self.subTest(value=value):
                 self.log.write_bytes(FIXTURE.read_bytes())
                 archiver = LogArchiver(self.config({"archive": {"dir": str(out), "delete_original": value}}))
@@ -241,12 +317,28 @@ class TestWhatItCost(_Folder):
 
     def test_splits_are_not_deleted_by_an_age_that_is_none(self):
         """Up to 0.85.1 -1 was an age every split had passed, and true was
-        one week."""
-        for value in (-1, True, "word"):
+        one week. Nor by the default in its place: two years were meant, or
+        never, and it is one."""
+        for value in (-1, True, "word", "104 weeks", [104], 10 ** 10):
             with self.subTest(value=value):
                 config = self.config({"log_path": str(self.log),
                                       "split": {"delete_enabled": True, "delete_after_weeks": value}})
-                self.assertEqual(settings_from_config(config).delete_weeks, 52)
+                self.assertFalse(settings_from_config(config).active)
+                config.set("split.delete_after_weeks", 104)
+                self.assertEqual(settings_from_config(config).delete_weeks, 104)
+
+    def test_nor_by_a_folder_that_is_none(self):
+        """The log's own folder is the default, and its splits are others."""
+        split = {"delete_enabled": True, "delete_after_weeks": 10, "zip_enabled": True}
+        for settings in ({"log_path": str(self.log), "split": {**split, "dir": [1]}},
+                         {"log_path": [1], "split": split},
+                         {"log_path": str(self.log), "split": {**split, "zip_after_weeks": "word"}}):
+            with self.subTest(settings=settings):
+                self.assertFalse(settings_from_config(self.config(settings)).active)
+        # Something wrong elsewhere is no reason to stop
+        chosen = settings_from_config(self.config(
+            {"log_path": str(self.log), "split": split, "archive": 7, "display": "word"}))
+        self.assertEqual((chosen.zip_weeks, chosen.delete_weeks), (4, 10))
 
     def test_the_engine_starts_on_every_kind_of_value(self):
         for key in leaves(DEFAULTS):
@@ -295,6 +387,39 @@ class TestTheWindow(_Folder):
 
     def test_the_window_opens_with_a_log_path_that_is_a_list(self):
         self.assertIn("log_path", self.window({"log_path": [1]}).warning_label.toolTip())
+
+    def test_the_jobs_that_wait_are_named(self):
+        archive, splits = "Encounter.log is not archived by itself", f"moved to the {TRASH_NAME}"
+        on = {"delete_enabled": True}
+        for settings, waiting in (({"archive": {"size_threshold_mb": "5 GB"}}, [archive]),
+                                  ({"split": {"delete_after_weeks": "word", **on}}, [splits]),
+                                  ({"split": {"zip_after_weeks": "word", "zip_enabled": True}}, [splits]),
+                                  ({"split": {"delete_after_weeks": "word"}}, []),
+                                  ({"log_path": [1], "split": on}, [splits, archive]),
+                                  ({"display": {"text_scale": "word"}, "split": on}, [])):
+            with self.subTest(settings=settings):
+                said = self.window(settings).warning_label.toolTip()
+                self.assertIn("unusable value", said)
+                self.assertEqual([job for job in (splits, archive) if job in said], waiting)
+
+    def test_a_full_disk_is_said_before_it(self):
+        """The label is cut at 90 characters, and this one lasts (issue #490)."""
+        window = self.window({"split": {"dir": [1]}})
+        window._on_warning("lines", "3 lines of the log could not be read")
+        self.assertTrue(window.warning_label.text().startswith("⚠ 3 lines"))
+        window._on_warning("split", "Split file writing stopped: no space left on the disk")
+        self.assertTrue(window.warning_label.text().startswith("⚠ Split file writing stopped"))
+
+    def test_a_save_that_starts_the_deleting_again_asks(self):
+        """It was on in the file, and deleted nothing for want of an age."""
+        from gui.settings_dialog import SettingsDialog
+        for weeks, asks in ((52, False), ("word", True)):
+            with self.subTest(weeks=weeks):
+                dialog = SettingsDialog(self.config({
+                    "log_path": str(self.log),
+                    "split": {"delete_enabled": True, "delete_after_weeks": weeks}}))
+                self.addCleanup(dialog.deleteLater)
+                self.assertIs(dialog._delete_needs_asking(), asks)
 
     def test_nothing_is_said_of_settings_that_are_right(self):
         self.assertTrue(self.window({}).warning_label.isHidden())

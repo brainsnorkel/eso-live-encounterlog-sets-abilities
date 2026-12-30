@@ -269,6 +269,11 @@ class LogArchiver(ListenerMixin):
         return size - marker
 
     def should_auto_archive(self, log_path: Path) -> bool:
+        """Whether the log has grown past the size set; never by a default that
+        stands in for a value config.json has wrong (AppConfig.usable): the log
+        may be deleted once it is archived."""
+        if not self.config.usable("archive", "log_path"):
+            return False
         raw = self.config.get("archive.size_threshold_mb", 1024)
         threshold_mb = 1024 if raw is None else int(raw)
         return self.growth_since_last_archive(log_path) > threshold_mb * 1024 * 1024
@@ -325,6 +330,14 @@ class LogArchiver(ListenerMixin):
         if not log_path.exists():
             self._notify('on_archive_event', ArchiveEvent(
                 kind="skipped", log_path=log_path, reason="log file not found"))
+            return None
+
+        # Archive now asks for the archive, not for another folder than the
+        # one that was meant
+        if not self.config.usable("archive.dir"):
+            self._notify('on_archive_event', ArchiveEvent(
+                kind="skipped", log_path=log_path,
+                reason="config.json has an unusable value for archive.dir"))
             return None
 
         # Derive the dated name before taking exclusive access (the freshness

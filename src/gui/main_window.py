@@ -1661,17 +1661,26 @@ class MainWindow(QMainWindow):
         the wrong kind for (app_config), for as long as it has one. By their
         names in the file, which is where they were typed; not the values,
         a path among which may have a name in it. Asked again wherever a
-        setting that a player can type is given a new value."""
-        wrong = ", ".join(sorted(self.config.wrong))
+        setting that a player can type is given a new value. The jobs that
+        wait for it are named too, where they would have run."""
+        config, waiting = self.config, []
+        if not split_retention.settings_usable(config) and (
+                config.get("split.zip_enabled") or config.get("split.delete_enabled")):
+            waiting.append(f"old split logs are not zipped or moved to the {TRASH_NAME}")
+        if not config.usable("archive", "log_path"):
+            waiting.append("Encounter.log is not archived by itself")
+        wrong = ", ".join(sorted(config.wrong))
         self._on_warning("settings", wrong and (
             f"config.json has an unusable value for {wrong}, so the default is used. Save in "
-            "Settings replaces it, or close the app and correct the file"))
+            "Settings replaces it, or close the app and correct the file"
+            + (f". Until then {' and '.join(waiting)}" if waiting else "")))
 
     def _refresh_warning_label(self):
         # A line left out lasts as long as the log is read, so it comes last:
         # a full disk after it must not be cut off the label (issue #490). A
-        # log not read at all comes first, being what the page points at
-        order = {'engine': 0, 'lines': 2}
+        # log not read at all comes first, being what the page points at. A
+        # setting typed the wrong way lasts longer still, and says it at length
+        order = {'engine': 0, 'lines': 2, 'settings': 3}
         text = self._shown_text("; ".join(self._warnings[source] for source in
                                           sorted(self._warnings, key=lambda source: order.get(source, 1))))
         # The label is kept short; the hover has the whole text

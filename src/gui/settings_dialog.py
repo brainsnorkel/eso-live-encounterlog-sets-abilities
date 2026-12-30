@@ -344,8 +344,9 @@ class SettingsDialog(QDialog):
         split_form.addRow(self._help(RETENTION_HELP, self.zip_enabled))
         files.addWidget(split_group)
         self._splits = []
-        self._initial_delete = (self.delete_enabled.isChecked(), self.delete_weeks.value(),
-                                self.retention_folder())
+        self._initial_delete = (
+            self.delete_enabled.isChecked() and split_retention.settings_usable(config),
+            self.delete_weeks.value(), self.retention_folder())
         self._couple_weeks()
         self._scan_splits()
         self.split_dir.edit.textChanged.connect(self._scan_splits)
@@ -831,7 +832,9 @@ class SettingsDialog(QDialog):
         self.retention_preview.setVisible(bool(lines))
 
     def _delete_needs_asking(self) -> bool:
-        """A change that deletes: turning it on, lowering M, or another folder."""
+        """A change that deletes: turning it on, lowering M, or another folder.
+        So does a Save that replaces a value config.json had wrong, as nothing
+        was deleted until then (split_retention.settings_usable)."""
         if not self.delete_enabled.isChecked():
             return False
         was_on, was_weeks, was_folder = self._initial_delete

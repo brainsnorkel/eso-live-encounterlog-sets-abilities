@@ -18,12 +18,20 @@ read, in the one place all readers share, and not at each of the hundred places
 that read one:
 
 - A text or a path is text, a number is one from 0 to LARGEST (a spin box can
-  hold no more), a switch is true or false, a section is a section. What was
-  understood before still is: a number in quotes, 1 and 0 for a switch, and
-  null or an empty text for a setting left out. A switch may be the word
-  "true" or "false", which now means what it says.
+  hold no more), a switch is true or false, a section is a section. A number in
+  quotes, 1 and 0 for a switch, and null or an empty text are read as they were:
+  null is a setting left out for most, off for a switch and no rules for the
+  rules. A switch may be one of SWITCH_WORDS, which now mean what they say.
+  What only happened to work no longer does: 2 for a switch that is on, false
+  for a folder left blank, an empty list for no rules.
 - What is none of these gives way to the setting's default, and is kept in
   AppConfig.wrong for the window to name (MainWindow._tell_wrong_settings).
+- No job that zips, deletes or archives runs on a default that stands in
+  (AppConfig.usable). Its switch may be right and on beside an age or a size
+  that is not: "5 GB" for the archive's size would have had the log archived at
+  the default 1 GB and deleted, and "104 weeks" the splits of the second year
+  put in the Recycle Bin. Up to 0.85.1 both raised, which left the job out as
+  well (found by the review of PR #629).
 - The file keeps what was typed. The app saves as it closes, so without that a
   list of twenty rules would be gone with the first start that could not read
   it. The value goes when its setting is given another one, by a Save in
@@ -184,6 +192,12 @@ OWN = ("window", "positions", "graph", "history", "tracking.version", "update.sk
 # The largest number a setting can have: Qt's spin boxes hold 32 bits, and
 # setValue raises past that. Not for OWN's, one of which is a size in bytes
 LARGEST = 2 ** 31 - 1
+# What a switch may be in words, in a setting that a player can type
+SWITCH_WORDS = {"true": True, "yes": True, "on": True, "1": True,
+                "false": False, "no": False, "off": False, "0": False}
+# Settings that only a hand edit puts in the file, each with a value of its
+# kind: checked as the others are, and not written for those who have none
+BY_HAND = {"update.check_interval_min": 15}
 
 
 def default_config_path() -> Path:
@@ -202,22 +216,29 @@ def _put(data: dict, dotted_key: str, value: Any) -> None:
     data[last] = value
 
 
-def _as_kind(value: Any, default: Any, largest: float) -> Any:
+def _is_own(key: str) -> bool:
+    """Whether the setting or section *key* is one the app writes for itself."""
+    return any(_within(key, kept) for kept in OWN)
+
+
+def _as_kind(value: Any, default: Any, own: bool) -> Any:
     """A stored *value* as a setting whose default is *default* takes it;
     TypeError, ValueError or OverflowError for one of the wrong kind (see the
-    module's docstring)."""
+    module's docstring). One of the app's *own* has no words for a switch and
+    no largest number."""
     if value is None or (value == "" and default is not None and not isinstance(default, str)):
         return None  # left out: every reader has its own word for null, not all for ""
     if isinstance(default, bool):
         if isinstance(value, str):
-            value = {"true": True, "false": False}.get(value.strip().lower())
+            value = None if own else SWITCH_WORDS.get(value.strip().lower())
         if value not in (True, False):  # 1 and 0 are equal to them
             raise ValueError("no switch")
         return value  # a 1 stays one: the raid addons' markers are on for true alone
     if isinstance(default, int):
         if isinstance(value, str):
             value = float(value)
-        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= largest:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not (
+                0 <= value <= (float("inf") if own else LARGEST)):
             raise ValueError("no number")  # not a number is in no range
         return int(value) if value == int(value) else value
     if not isinstance(value, list if isinstance(default, list) else str):
@@ -229,14 +250,14 @@ def _laid_over(base: dict, stored: dict, wrong: dict, above: str = "") -> dict:
     """The defaults *base* with the *stored* values over them. One of the
     wrong kind leaves the default standing and goes into *wrong* by its
     dotted key, unless it is one of OWN. A key *base* does not have, from a
-    newer version, is kept as it is."""
+    newer version, is kept as it is, but for those of BY_HAND."""
     out = deepcopy(base)
     for name, value in stored.items():
-        if name not in base:
+        key = above + name
+        if name not in base and key not in BY_HAND:
             out[name] = value
             continue
-        key, default = above + name, base[name]
-        own = any(_within(key, kept) for kept in OWN)
+        default, own = base[name] if name in base else BY_HAND[key], _is_own(key)
         if isinstance(default, dict):
             if isinstance(value, dict):
                 out[name] = _laid_over(default, value, wrong, key + ".")
@@ -246,7 +267,7 @@ def _laid_over(base: dict, stored: dict, wrong: dict, above: str = "") -> dict:
         if key == "pen_crit.cap" and value != default:
             default = 0  # "auto", or a number
         try:
-            out[name] = _as_kind(value, default, float("inf") if own else LARGEST)
+            out[name] = _as_kind(value, default, own)
         except (TypeError, ValueError, OverflowError):
             if not own:
                 wrong[key] = value
@@ -343,6 +364,12 @@ class AppConfig:
             node = node[part]
         return node
 
+    def usable(self, *keys: str) -> bool:
+        """Whether the file has nothing of the wrong kind for any of *keys*,
+        settings or whole sections: what a job that deletes or archives asks
+        before it goes by them (see the module's docstring)."""
+        return not any(_within(wrong, key) or _within(key, wrong) for wrong in list(self.wrong) for key in keys)
+
     def snapshot(self) -> "AppConfig":
         """A copy of the settings as they are now, for work on another
         thread (a review, issue #107) while Settings may change these; it
@@ -355,8 +382,12 @@ class AppConfig:
 
     def set(self, dotted_key: str, value: Any) -> None:
         """Give a setting a new value, which ends a wrong one of its own or of
-        the section it is in."""
+        the section it is in. What the app notes for itself (OWN) ends none: the
+        log's size at an archive would have the defaults saved over a whole
+        section that was typed the wrong way."""
         _put(self.data, dotted_key, value)
+        if _is_own(dotted_key):
+            return
         for key in list(self.wrong):
             if _within(dotted_key, key):
                 self.wrong.pop(key, None)

@@ -97,6 +97,15 @@ class TestUpdatePoller(unittest.TestCase):
         self.assertEqual(self.poller.interval_ms(), 7 * 60 * 1000)
         self.config.set('update.check_interval_min', 'junk')
         self.assertEqual(self.poller.interval_ms(), 15 * 60 * 1000)
+        self.config.set('update.check_interval_min', float('inf'))
+        self.assertEqual(self.poller.interval_ms(), 15 * 60 * 1000)
+
+    def test_an_interval_longer_than_a_timer_can_hold_does_not_raise(self):
+        """It kept the window from opening (issue #491)."""
+        self.config.set('update.check_interval_min', 35792)
+        self.poller.start()
+        self.assertEqual(self.poller._timer.interval(), 35791 * 60 * 1000)
+        self.poller.stop()
 
     def test_available_arrives_on_the_ui_thread(self):
         fn = self._check(CheckResult(info=_info(), etag='"abc"'))
