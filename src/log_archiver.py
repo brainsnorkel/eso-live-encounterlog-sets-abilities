@@ -40,6 +40,7 @@ from typing import Optional
 from app_config import AppConfig
 from engine_events import ArchiveEvent, ListenerMixin
 from log_freshness import derive_log_freshness
+from unread_lines import place
 
 _CHUNK_SIZE = 4 * 1024 * 1024
 
@@ -280,6 +281,22 @@ class LogArchiver(ListenerMixin):
         return self.archive(log_path)
 
     # ---- archive operation ----
+
+    def failed(self, log_path: Path, problem: Exception) -> None:
+        """Report *problem*, which archive() or its trigger did not expect,
+        as a failed archive, with its traceback in crash.log. It costs the
+        archive, not the fights: up to 0.84.1 it ended the app's start before
+        the log was read (issue #488; a size in config.json that is no number
+        does it), and an Archive now stopped without a word. It is a lasting
+        warning as well, until an archive is made: at the app's start the
+        event's line in the status bar gives way at once to "Monitoring …",
+        and the next start fails the same way. The exception's own text is
+        not shown, as elsewhere (unread_lines)."""
+        sys.excepthook(type(problem), problem, problem.__traceback__)
+        self._notify('on_archive_event', ArchiveEvent(
+            kind="failed", log_path=log_path, reason=f"{place(problem)}, see crash.log"))
+        self._notify('on_warning', 'archive',
+                     f"The log was not archived, see crash.log: {place(problem)}")
 
     def _archive_target(self, log_path: Path) -> Path:
         status = derive_log_freshness(log_path)

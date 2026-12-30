@@ -1583,6 +1583,7 @@ class MainWindow(QMainWindow):
                 if not self.statusBar().currentMessage():
                     self.statusBar().showMessage("Archiving Encounter.log…")
         elif event.kind == "completed":
+            self._on_warning('archive', None)  # one that failed before it (LogArchiver.failed)
             self.progress_bar.setVisible(False)
             deleted = " — original deleted" if event.original_deleted else ""
             if event.kept_reason:  # a delete was asked for and refused
@@ -1636,6 +1637,12 @@ class MainWindow(QMainWindow):
         else:
             self._warnings.pop(source, None)
         self._refresh_warning_label()
+        if source == 'engine':
+            # The log is not being read (engine_worker._failed), or is again
+            if message and self._review_fights is None and self.history_list.current_entry() is None:
+                self._show_empty_state("stopped")  # and the bar with it
+            else:
+                self._refresh_freshness_label()
 
     def _refresh_warning_label(self):
         # A line left out lasts as long as the log is read, so it comes last:
@@ -2080,8 +2087,10 @@ class MainWindow(QMainWindow):
             # goes on saying so under a review or a fight while the engine
             # waits for the log
             reason = "waiting" if self._log_missing else self._empty_reason
-            explained = empty_status_text(reason, self._activity, self._archive_that_deleted_log)
-            self.freshness_label.setText(explained or "No log file")
+            not_read = 'engine' in self._warnings  # there is a log (engine_worker._failed)
+            explained = "" if not_read else empty_status_text(
+                reason, self._activity, self._archive_that_deleted_log)
+            self.freshness_label.setText(explained or ("Log not read" if not_read else "No log file"))
             self.freshness_label.setStyleSheet(state_style("idle" if explained else "none", self._dark))
             return
         age = (datetime.now() - status.latest_entry_time).total_seconds()
@@ -2557,7 +2566,8 @@ class MainWindow(QMainWindow):
             text_color=self.fight_view.palette().color(QPalette.Text).name(),
             deleted_archive=self._archive_that_deleted_log,
             expected=self._empty_expected, show_activity=self._activity_open,
-            hide_paths=self._hide_names))
+            hide_paths=self._hide_names,
+            crash_log=str(self.config.path.with_name("crash.log"))))
         self._refresh_freshness_label()  # the bar's text follows the page
 
     @Slot(str)
@@ -4345,19 +4355,25 @@ class MainWindow(QMainWindow):
             self._replay_key = None
             self.history_list.set_fights(self._fights)
             self._update_windows_listed()
-            if self._log_missing and not self._fights:
-                # The restart found no log, so nothing is being replayed:
-                # the log's first fight, once it appears, puts the replay's
-                # line up (_on_fight_completed)
-                self._show_empty_state("waiting")
+            if (self._log_missing or 'engine' in self._warnings) and not self._fights:
+                # The restart found no log, or failed, so nothing is being
+                # replayed: the log's first fight, once it appears, puts the
+                # replay's line up (_on_fight_completed)
+                self._show_empty_state(self._no_fight_reason())
             else:
                 self._show_replaying()
             return
         self._reload_list(self._fights)
         self._follow_live = True
         if not self._fights:
-            # 'back' would say a log is monitored
-            self._show_empty_state("waiting" if self._log_missing else "back")
+            self._show_empty_state(self._no_fight_reason())
+
+    def _no_fight_reason(self) -> str:
+        """Why Back to live finds no fight (gui.activity_render): 'back'
+        would say a log is monitored."""
+        if 'engine' in self._warnings:
+            return "stopped"
+        return "waiting" if self._log_missing else "back"
 
 
 def _player_handle(entry, unit_id) -> str:
