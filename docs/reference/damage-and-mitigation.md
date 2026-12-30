@@ -126,6 +126,65 @@ What the log gives each term, and so what the app can and cannot compute for a p
 | A player's own resistance | No: armour pieces are in `PLAYER_INFO`, but their values and the Champion Points are not. | Not computed. |
 | Protection, Evasion, Maim, Block, shields | Yes: effects, `BLOCKED_DAMAGE` and `DAMAGE_SHIELDED` results. | Tracked effects, the Damage taken window. |
 
+## What each buff and debuff counts for in credited DPS
+
+At the end of a boss fight the engine works out what each tank's and healer's sets and skills added to the others' hits (`src/credit.py`, issue #576; no window shows it yet). It uses the formula above with these values. A row's part of the formula says how to read its figures:
+
+- **Armour** is in points of resistance or penetration. **Critical damage** and **damage taken** are in percentage points. Points of one part add up.
+- **Damage** is what a hit is multiplied by. These figures are medians over many pairs of hits from the buff paper, not tooltip values: 430 weapon and spell damage is worth more to a player who has less of it. The players of a small group have less of everything, so most of these buffs have a second figure for groups of two to four.
+- **The game's number** is the one in the game's text, where the effect has one. When a patch changes it, the measured figure beside it no longer holds.
+
+| Effect | On | Counts as | Groups of 5 and more | Groups of 2 to 4 | The game's number |
+|---|---|---|---|---|---|
+| Major Breach | the enemy | armour | 5,948 | 5,948 | 5,948 |
+| Minor Breach | the enemy | armour | 2,974 | 2,974 | 2,974 |
+| Crusher | the enemy | armour | 2,108 | 2,108 | 2,108 |
+| Roar of Alkosh | the enemy | armour | 6,000 | 6,000 | 6,000 |
+| Crimson Oath's Rive | the enemy | armour | 3,541 | 3,541 | 3,541 |
+| Tremorscale | the enemy | armour | 2,640 | 2,640 | 2,640 |
+| Runic Sunder | the enemy | armour | 2,200 | 2,200 | 2,200 |
+| Crystal Weapon | the enemy | armour | 1,000 | 1,000 | 1,000 |
+| Exploitation | the group | armour | 2,974 | 2,974 | 2,974 |
+| Major Force | the group | critical damage | 20 | 20 | 20 |
+| Minor Force | the group | critical damage | 10 | 10 | 10 |
+| Lucent Echoes | the group | critical damage | 11 | 11 | 11 |
+| Major Brittle | the enemy | critical damage | 20 | 20 | 20 |
+| Minor Brittle | the enemy | critical damage | 10 | 10 | 10 |
+| Flame Weakness | the enemy | critical damage | 5 | 5 | 5 |
+| Frost Weakness | the enemy | critical damage | 5 | 5 | 5 |
+| Shock Weakness | the enemy | critical damage | 5 | 5 | 5 |
+| Elemental Catalyst | the enemy | critical damage | 15 | 15 | 5 |
+| Major Vulnerability | the enemy | damage taken | 10 | 10 | 10 |
+| Minor Vulnerability | the enemy | damage taken | 5 | 5 | 5 |
+| Touch of Z'en | the enemy | damage taken | 4.5 | 4.5 | 5 |
+| Major Courage | the group | damage | ×1.0569 | ×1.0657 | 430 |
+| Minor Courage | the group | damage | ×1.0298 | ×1.0429 | 215 |
+| Powerful Assault | the group | damage | ×1.0379 | ×1.0454 | 307 |
+| Pearlescent Ward | the group | damage | ×1.0218 | ×1.0198 | 180 |
+| Major Slayer | the group | damage | ×1.0723 | ×1.0785 | 10 |
+| Major Berserk | the group | damage | ×1.0679 | ×1.0766 | 10 |
+| Minor Berserk | the group | damage | ×1.0370 | ×1.0439 | 5 |
+| Major Brutality or Sorcery | the group | damage | ×1.0929 | ×1.1016 | 20 |
+| Minor Brutality or Sorcery | the group | damage | ×1.0500 | ×1.0490 | 10 |
+| Minor Savagery or Prophecy | the group | damage | ×1.0200 | ×1.0200 | 1,314 |
+| Aggressive Horn's larger pools | the group | damage | ×1.0229 | ×1.0229 | 10 |
+| Aura of Pride | the group | damage | ×1.0314 | ×1.0277 | 260 |
+| Resonating Glyphic | the group | damage | ×1.0177 | ×1.0177 | 200 |
+| Magical Banner | the group | damage | ×1.0347 | ×1.0355 |  |
+| Shattering Banner | the group | damage | ×1.0418 | ×1.0418 |  |
+| Bright Harbinger | the group | damage | ×1.0405 | ×1.0559 |  |
+| Calculated Defense | the group | damage | ×1.0271 | ×1.0316 |  |
+| Standard of Might | the group | damage | ×1.0346 | ×1.0491 |  |
+| Off Balance | the enemy | damage | ×1.0268 | ×1.0000 |  |
+| Heat Shock | the enemy | damage | ×1.0218 | ×1.0524 |  |
+
+- Major Brutality and Major Sorcery are one buff here, and so are the Minor ones, and Minor Savagery and Minor Prophecy. Before 12.1 gave the two one name, the second already added nothing to the first.
+- Exploitation counts since version 12.1 and Heat Shock since 11.3. The game used their ids for something else before.
+- Touch of Z'en gives 1 point for each damage over time effect of its wearer's, up to 5. The fight's record does not count them, so it is taken at the 4.5 of the paper's middle fight.
+- Off Balance and Heat Shock are on the enemy. The paper found no sum that they belong to, so they count as factors of their own. In small groups Off Balance read as no gain at all.
+
+The table is `EFFECTS` in `src/credit_table.py`, whose docstring says where each figure comes from, and a test keeps the two equal.
+
 ## How these were checked
 
 **Damage dealt.** The buff paper's pairs:

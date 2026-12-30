@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4557](../src/esolog_tail.py#L4557)*
+*[src/esolog_tail.py:4560](../src/esolog_tail.py#L4560)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every row of the timeline strip), and enemy health.
@@ -33,13 +33,13 @@ source state's health is never the target's.
 
 ### Fights the game cuts in two
 
-*[src/esolog_tail.py:87](../src/esolog_tail.py#L87)*
+*[src/esolog_tail.py:89](../src/esolog_tail.py#L89)*
 
 The game ends and restarts combat in the middle of a fight, most often when the logging player is resurrected: END_COMBAT, then BEGIN_COMBAT a moment later. 48 logs of April to October 2026 held 53 such pairs, 0 to 484 ms apart, 45 of them straight after the player accepted a resurrection. A BEGIN_COMBAT this soon after END_COMBAT continues that fight when an enemy the group hit in the fight's last seconds is still alive; none of the 51 pairs between half a second and three seconds apart was the same pull. Later than that, it continues a boss fight when the group has fought on its enemies since and is still hitting one of them (waiting_hits.FIGHT_ON_MS, issue #162).
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2659](../src/esolog_tail.py#L2659)*
+*[src/esolog_tail.py:2662](../src/esolog_tail.py#L2662)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -51,7 +51,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2690](../src/esolog_tail.py#L2690)*
+*[src/esolog_tail.py:2693](../src/esolog_tail.py#L2693)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -59,7 +59,7 @@ to date when the fight ends (see _publish_fight).
 
 ### A death just after END_COMBAT
 
-*[src/esolog_tail.py:81](../src/esolog_tail.py#L81)*
+*[src/esolog_tail.py:83](../src/esolog_tail.py#L83)*
 
 The blow that kills the last player standing ends combat, and that player's death event is written after END_COMBAT (about 85 ms later in live logs). A player death this soon after END_COMBAT belongs to the fight that just ended.
 
@@ -67,7 +67,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:3053](../src/esolog_tail.py#L3053)*
+*[src/esolog_tail.py:3056](../src/esolog_tail.py#L3056)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:7225](../src/esolog_tail.py#L7225)*
+*[src/esolog_tail.py:7274](../src/esolog_tail.py#L7274)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -499,7 +499,7 @@ backward BEGIN_LOG search is capped rather than unbounded.
 
 ### infer_player_role
 
-*[src/esolog_tail.py:435](../src/esolog_tail.py#L435)*
+*[src/esolog_tail.py:437](../src/esolog_tail.py#L437)*
 
 Infer player role (T/H/D) from resources, weapon and healing heuristics.
 
@@ -2543,7 +2543,7 @@ that need it.
 
 ### picture_formats
 
-*[src/self_check.py:229](../src/self_check.py#L229)*
+*[src/self_check.py:231](../src/self_check.py#L231)*
 
 (passed, what was found): whether this build's Qt reads the picture
 formats of a build's own readers and no other, and holds no plugin a
@@ -3228,6 +3228,264 @@ both how long it was up (a buff over the whole fight, a debuff on the
 boss over the time the group was hitting it, issue #422) and how much of
 this player's damage landed under it, since the bar is as long as the
 second makes it and the two can be far apart (pen_crit._source_average).
+
+## Credited DPS: what tanks and healers add to the others' hits
+
+### src/credit.py
+
+*[src/credit.py:1](../src/credit.py#L1)*
+
+Credited DPS: what each tank's and healer's sets and skills added to the
+others' hits on the bosses (issues #572 and #576). Engine side, no Qt.
+
+Design. A tank with Major Breach, Crusher and Lucent Echoes up makes every
+hit of the group larger, and their own DPS shows none of it. After a boss
+fight this module splits the group's damage on the bosses into what each
+player's hits would have been without the others' buffs (*own*) and what
+each buff and debuff added to the hits of others (*credit*, given to who
+brought it). A player's credited DPS is their own hits plus their credit.
+Over the whole group the two add up to the damage dealt: nothing counts
+twice and nothing is left over. For now only the players the app shows as
+tanks and healers get a record (CREDITED_ROLES), but the sum works out
+everybody's.
+
+Two figures stand beside each other for each source, since they answer two
+questions. Credit is the source's part of what all the buffs added
+together. *Loss* is how much less the others would have dealt without this
+one thing, all else as it was. Losses do not add up. Of two players with
+Major Breach on the boss neither is a loss, since the other's is still
+there, and a debuff that comes on top of armour already gone has some
+credit and little loss.
+
+The formula is the one in docs/reference/damage-and-mitigation.md: what is
+left of the target's armour, the critical damage up to the player's cap,
+the damage taken, and a factor for each buff to the damage done or to weapon
+and spell damage. A hit's gain is shared by four rules:
+
+1. What a player brings to their own hits is theirs, whoever else has it up.
+2. The rest is split by the size of each effect: between the parts of the
+   formula by the logarithm of their factors, so that two effects of the same
+   factor get the same whatever the order they are thought of in, and inside
+   armour, critical damage and damage taken by points.
+3. Where armour or critical damage runs out, or damage taken adds up, the
+   player's own points go first, then the tanks' and healers', then the
+   damage dealers'. Where a tank or healer and a damage dealer have the same
+   debuff up it is the tank's or healer's, since bringing it is their part
+   of the group's work.
+4. The game keeps one copy of many debuffs, the newest. So a damage dealer
+   whose skill puts Major Breach on the boss again and again takes the place
+   of the tank's. A tank's or healer's copy that somebody else's replaced
+   keeps its credit for as long as it would have run (credit_table.
+   running_ms from its last application), on the hits where some copy of the
+   effect does stand. Two tanks or healers with one effect share it evenly.
+
+Whose a copy is and what it came from (standing): a pet's copy is its
+owner's. A companion's is nobody's, because its damage has a row of its own,
+and neither is one of a caster the log does not name; such copies still
+fill up armour and the rest. The source is told by the copy's id where one
+set or skill alone writes it, then by the cast that applied it, then by an
+id beside it that only names, then by what its caster had the effect from
+most in the fight. Only a copy with none of these goes by the effect's
+name. Where a player has one buff from two things at once, as from Saxhleel
+Champion and the Aggressive Horn that set it off, each has it for as long as
+its own id runs, and they share the time both do.
+
+Some of a player's own buffs have no line. What a set gives its wearer at all
+times is in a table (AT_ALL_TIMES). What a player had before the log or the
+fight began is in the PLAYER_INFO line, which names no caster: an id that
+only its holder ever puts on is theirs (OWN_ONLY), and Lucent Echoes is of
+who wears the set. Read as nobody's, a tank's Igneous Weapons had two to nine
+times the credit in the four fights of one log, for hits of players with
+Inspired Scholarship. A Trial dummy's own debuffs are nobody's.
+
+What is taken as it comes on average, because the log or the finished fight
+does not have it hit by hit:
+
+- time goes by the log's seconds, as the damage on each target does. A copy
+  counts in the seconds whose middle it covers, and one that ended with the
+  boss's death to the end of that second, since every hit in it came before;
+- a copy goes by its last application. Of a status effect that a skill and
+  something else keep up in turn the whole goes to the last: 4% of the time
+  of Concussed, 1% of Chilled. That moves credit between two rows of one
+  player, and the player's own is right;
+- a player's share of critical damage over the fight stands for each second;
+- the factors are the study's (credit_table), one for all players, and Touch
+  of Z'en is worth 4.5 points;
+- a player's own penetration and critical damage are the Pen and crit tab's
+  for the front bar with the default stars. What a reader picks in Settings
+  does not change the credit;
+- Crusher is the Infused one with Torug's Pact, 2,108, whatever the caster's
+  weapon says.
+
+Measured against a study that did the same hit by hit, with factors that
+follow each player's own buffs: 143 veteran boss fights of 22 split logs,
+versions 11.2 to 12.1. In the 113 trial fights the credit of a tank or
+healer who added over 1% (431 of them in all) is off by 4.8% of itself in the
+middle case and by 15.9% in one of ten; in the 87 where both also saw the
+same roles by 4.6% and 13.4%. Without rule 4's running times a trial version
+of this sum was off by 6.8% and 24.7%, because the tracker shows a replaced
+copy as ended.
+
+The study is no truth in one thing: it did not read the PLAYER_INFO lines, so
+it missed that an Arcanist with Inspired Scholarship on a bar has Major
+Brutality and Sorcery at all times, and gave Igneous Weapons and Molten
+Armaments credit for those hits. Without the sources of that buff the 113
+fights are off by 4.8% and 13.4%, and 23 fights of two to four players with
+the same roles by 2.5% and 9.9%; with them those are off by 2.8% and 38.5%.
+
+Speed. A fight has thousands of copies and far fewer different moments. So
+each effect's copies on a unit are swept once, in order of time, into a
+number for how the effect stood (_form); a second is the set of those
+numbers, the same sets come back again and again, and each is worked out
+once (_State). A hit then only adds its damage and six prices to two
+states, and the prices are paid out to the sources at the end.
+
+### src/credit_table.py
+
+*[src/credit_table.py:1](../src/credit_table.py#L1)*
+
+What the group's buffs and debuffs are worth, and which set or skill a
+line of the log stands for: the tables credited DPS reads (credit.py,
+issue #576).
+
+EFFECTS. Each effect counts in one part of the game's damage formula
+(docs/reference/damage-and-mitigation.md):
+
+- ARMOUR, CRIT and TAKEN are points: resistance taken off the target (or
+  penetration given to the player), critical damage and damage taken in
+  percent. Points of one part add up. The armour and critical damage ones
+  are pen_crit's own figures, not a second copy of them.
+- DAMAGE is a factor on the hit, measured and not read from the game: a
+  buff to weapon and spell damage is worth more to a player who has less
+  of it, so what a hit gains from 430 points is not in the log. The
+  factors are the group buffs study's (version 0.7, 406 logs of 2026):
+  the middle one of many pairs of hits by one player with one skill on one
+  boss, the buff on one hit and not on the other. The first figure is for
+  groups of five and more, the second for two to four, whose players have
+  less of everything; an effect too rare in small groups has one figure
+  for both. They hold for the game versions 11.2 to 12.1.
+
+*says* is the number the game's own text gives for the effect, and *where*
+says where this repository holds that text, so that a refresh after a
+patch notices a buff that kept its id and changed its value
+(scripts/check_credit_values.py): NAMED, any set's bonus text that names
+the buff; a set's id, that set's text; BY_HAND, no text here, so the
+tooltip in the game has to be read.
+
+Ids. The game writes most named buffs twice, under an id shared by
+everybody who gives the buff and under one of its source's own (Major
+Breach 61743 beside Pierce Armor's 62485). Both are followed: the shared
+one is up while the buff is, the other one names what gave it. An id
+listed here is one that a line put on a player (or, for a debuff, on a
+hostile) in the maintainer's split logs, 443 of 2026 in the end
+(generate_effect_times.py lists what is missing), less what is on its own
+caster alone or rarer than a hundred lines, since the shared id has those
+too, and less what only looks like the effect:
+
+- the caster-less 120015, 120008, 177885, 120013 and 177886, which carry
+  the names of Major Courage and others and another value (group_issues.py
+  has them);
+- an id on its own caster alone that says the set or skill is in use, not
+  that the buff is up (Lucent Echoes' 220061: its wearer does not get the
+  critical damage);
+- ids of scribed skills whose name follows the script and not the effect:
+  227069 is a "Magical Banner" in one log and a "Shocking Banner" in the
+  next.
+
+Four buffs whose own FADED line can go missing are followed by the shared
+id alone (effect_rules.SOURCE_IDS, issue #359): their sources' ids lose it
+far more often, so they name a copy and never stand for one (NAMING). The
+werewolf form's own Major Berserk, 267420, is whole and is followed too, as
+the app's rule for that buff does (issue #423).
+
+An id can change its meaning with a game version. 62800, a Templar
+passive's, was Minor Sorcery until 12.0 and has another name since; 62319
+and 62320 were Minor Prophecy until 12.0 and are Exploitation since 12.1
+(issue #366); 134340 is Heat Shock since 11.3. SPANS holds those, and
+meanings() leaves an id out where it meant something else.
+
+SOURCES. An id of one source has its name here. For the rest the log's
+cast says it (credit.py). 38 sources bring 95% of what tanks and healers
+add in the study's trials. The class passives are named by their class
+where the log does not say which passive it was.
+
+### scripts/generate_effect_times.py
+
+*[scripts/generate_effect_times.py:1](../scripts/generate_effect_times.py#L1)*
+
+Write data/buffs/running_times.json: how long a copy of each buff and
+debuff that credited DPS follows (src/credit_table.py) stands after its
+last application when it runs out by itself, by ability id, measured on
+your split logs (issue #576).
+
+```
+    python scripts/generate_effect_times.py                 (the app's split folder)
+    python scripts/generate_effect_times.py --dir <folder> --workers 8
+```
+
+Why: of most debuffs the log keeps the newest copy alone, and writes the
+end of the one it took the place of at once. Credited DPS lets a tank's or
+healer's copy keep its credit for as long as it would still have run, and
+that time is in no line of the log.
+
+An end counts only if it can be the copy's own. Not one within 50 ms
+before a line of anybody that puts the same effect on the same unit: that
+is a copy replaced, a new cast, or the next tick of a skill on the ground
+(Razor Caltrops writes a FADED and a GAINED line every second, and read as
+an end each would make it run 1 s instead of 4). Not one within 50 ms
+after somebody else's application, for the same reason, and not one around
+the unit's death. The time is the 90th percentile of the runs left, since
+more things cut a copy short than stretch it (a target out of reach, a
+buff that ends with its area), and what does stretch it is worn often
+enough to count: 74% of Combat Prayer's copies ran 10 s and 24% ran 14,
+from healers in Jorvuld's Guidance. It is the commonest whole second
+instead where at least four copies in ten end there and fewer than one in
+ten near the 90th percentile, which is then no time the game gives: Glacial
+Colossus (42% at 17 s), Pestilent Colossus (66% at 12) and Tundra's Maw (71%
+at 2) lose the FADED line of some copies.
+
+No time is written where it comes out over LONGEST_S. The longest the game
+gives any of these is a minute; what reads as two to twenty stands while a
+skill is on a bar, a set is worn or its wearer is near (Inspired
+Scholarship's Major Brutality, Pearlescent Ward, the Trial dummy's own),
+so a copy that ended has nothing left to run.
+
+It also lists the ids that carry the name of an effect of the table and
+that the table does not know, with how many of their lines were on a
+player or a hostile. After a patch those are the first to look at: a new
+set or skill that gives Major Courage, say. Add the ones that are the
+effect to EFFECTS, and to SOURCES if they are of one source, or to LEFT_OUT
+below. An id seen under two names is left out by itself: a scribed skill's
+ids go by its script. Then run this again, and stamp the date with
+stamp_data_version.py.
+
+### scripts/check_credit_values.py
+
+*[scripts/check_credit_values.py:1](../scripts/check_credit_values.py#L1)*
+
+Hold the values of credited DPS (src/credit_table.py, issue #576) against
+the game's own texts, after a patch has been taken in.
+
+```
+    python scripts/check_credit_values.py
+```
+
+A buff that kept its id and changed its value is the one change that
+nothing else notices: check_data_staleness.py looks for ids, and once the
+data is refreshed the app's amber line is gone. So run this after
+generate_set_offense.py, which brings every set's bonus text of the new
+version to data/sets/bonuses_en.json. No network, no logs, under a second.
+The unit tests run it too.
+
+It prints each effect with a number in those texts that is not the one the
+table was made for, and exits 1 when there is one. Then change the number
+in EFFECTS, and measure the factor again if the effect has one: a factor
+belongs to the number it was measured under. A buff's number is the one
+most of the sets that name it give, since a text can name two buffs.
+
+The second list is what no text here gives: read those tooltips in the
+game, or on ESO-Hub. The effects without a number of the game's are
+listed there as well; only new logs can tell whether they changed.
 
 ## The bars against the cap on the Pen and crit tab
 
@@ -4513,7 +4771,7 @@ of 1.5 to 2.9 with a peak of 3 in every fight.
 
 ### EffectTracker
 
-*[src/effect_rules.py:1283](../src/effect_rules.py#L1283)*
+*[src/effect_rules.py:1305](../src/effect_rules.py#L1305)*
 
 Open and closed spans of each rule's effect on each unit in scope,
 with the stack count, the unit's kind and the caster, in raw log
@@ -4532,7 +4790,7 @@ they belong to has been published.
 
 ### EffectTracker.snapshot
 
-*[src/effect_rules.py:1572](../src/effect_rules.py#L1572)*
+*[src/effect_rules.py:1633](../src/effect_rules.py#L1633)*
 
 One entry per rule for the fight window: name, scope, kind, what
 it was measured on ('units': the scope, or 'mobs' for a hostile
@@ -4562,7 +4820,7 @@ the intervals are the whole fight's either way.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1417](../src/esolog_tail.py#L1417)*
+*[src/esolog_tail.py:1419](../src/esolog_tail.py#L1419)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group') who were at the
@@ -4612,13 +4870,13 @@ here, so the next Save leaves it out of the file.
 
 ### Taunts
 
-*[src/esolog_tail.py:107](../src/esolog_tail.py#L107)*
+*[src/esolog_tail.py:109](../src/esolog_tail.py#L109)*
 
 The game puts one Taunt debuff on a taunted enemy whatever skill taunted, and writes a TAUNTED combat event that shares its cast tracking id with that skill's own cast and hits, which is how the skill is known: no list of taunt skills is needed, and a skill logged under another id (Destructive Clench with an ice staff is logged as Frost Clench) is matched to its bar slot by the icon the two share (mark_taunt_slots). The debuff's spans on each enemy give the uptime line's Taunt item through the default rule ``Taunt = 38254 on boss each`` (effect_rules): each boss's time under a taunt out of the time the group was hitting it, the pack's mobs out of their time in a fight without a boss. Checked on 1,361 taunts in twelve logs of October 2026.
 
 ### mark_taunt_slots
 
-*[src/esolog_tail.py:593](../src/esolog_tail.py#L593)*
+*[src/esolog_tail.py:595](../src/esolog_tail.py#L595)*
 
 Put 'taunt': True on each bar slot the player taunted with: the slot
 whose ability id a taunt names, or, for a taunt logged under an id no
@@ -4787,13 +5045,13 @@ writer's Yokeda as before.
 
 ### What counts as damage
 
-*[src/esolog_tail.py:124](../src/esolog_tail.py#L124)*
+*[src/esolog_tail.py:126](../src/esolog_tail.py#L126)*
 
 A hit on an enemy is written with one of several results, and the dps figures sum the hit value of these: DAMAGE and CRITICAL_DAMAGE (direct hits), DOT_TICK and DOT_TICK_CRITICAL (each tick of a damage-over-time effect), BLOCKED_DAMAGE (what got through a blocking enemy) and DAMAGE_SHIELDED (what an enemy's damage shield absorbed). That is the set Combat Metrics (LibCombat) sums for damage done, and matches ESO Logs, which counts absorbed damage as damage done. Not counted: IMMUNE (the log writes a hit value the target never took), REFLECTED, FALL_DAMAGE, and the overflow field (overkill past the target's remaining health; Combat Metrics drops it too). Until 0.9.2 only the two direct-hit results counted: measured on 29 of Chris's split logs (990 dungeon and arena fights, 34 trial fights) the ticks were 26% of all damage dealt, and the top player's dps in a boss fight of a minute or more was understated by a median 35% in dungeons and 52% in trials, up to 79%. Shield absorbs were 2% and blocked hits 0.2%.
 
 ### CombatEncounter.group_enemy
 
-*[src/esolog_tail.py:1350](../src/esolog_tail.py#L1350)*
+*[src/esolog_tail.py:1352](../src/esolog_tail.py#L1352)*
 
 The unit *unit_id* when it is an enemy of the group, else None:
 hostile, never a companion, and never a unit that had a player
@@ -4859,7 +5117,7 @@ the group damaged no enemy, which can be such a pet's.
 
 ### CombatEncounter.note_left_out_hit
 
-*[src/esolog_tail.py:1168](../src/esolog_tail.py#L1168)*
+*[src/esolog_tail.py:1170](../src/esolog_tail.py#L1170)*
 
 A hit by *unit_id* on a player's own hostile unit named *name*,
 which is nobody's damage (group_enemy): kept on the rows that
@@ -4903,7 +5161,7 @@ without one builds the entry it built before.
 
 ### Dps time
 
-*[src/esolog_tail.py:147](../src/esolog_tail.py#L147)*
+*[src/esolog_tail.py:149](../src/esolog_tail.py#L149)*
 
 Every dps figure divides by the span of the hits it sums, first hit to last, floored at one second, and not by the fight time (BEGIN_COMBAT to END_COMBAT), because that is Combat Metrics' definition (LibCombat's dpstime) and the number players compare against. A player's dps is their damage over the span of their own hits, a boss figure the boss damage over the span of the hits on the bosses, the group's over the span of the group's. The fight time is still what the history line and header show; the header adds the group's dps time when it differs. The long form, with what Combat Metrics does about overkill, shields, pets and the breakdown by ability, is damage_stats' module docstring.
 
@@ -5101,7 +5359,7 @@ is in the chart's description for a screen reader, after its lines.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:955](../src/esolog_tail.py#L955)*
+*[src/esolog_tail.py:957](../src/esolog_tail.py#L957)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -5124,7 +5382,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:1098](../src/esolog_tail.py#L1098)*
+*[src/esolog_tail.py:1100](../src/esolog_tail.py#L1100)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -5159,7 +5417,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:6208](../src/esolog_tail.py#L6208)*
+*[src/esolog_tail.py:6257](../src/esolog_tail.py#L6257)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -6934,7 +7192,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:4106](../src/esolog_tail.py#L4106)*
+*[src/esolog_tail.py:4109](../src/esolog_tail.py#L4109)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -8326,7 +8584,7 @@ rows below.
 
 ### EffectTracker.record
 
-*[src/effect_rules.py:1364](../src/effect_rules.py#L1364)*
+*[src/effect_rules.py:1389](../src/effect_rules.py#L1389)*
 
 An EFFECT_CHANGED line. *target_kind* is what the engine knows
 the target to be: 'self', 'group', 'pet', 'boss', 'enemy' or None.
@@ -9061,6 +9319,29 @@ The entry named all 13,419 abilities met, the 30 first met in the tail,
 after the entry was built, among them. The 784,125 hits took 40 MB beside
 137 MB of states, 51 bytes a hit, about 100 KB a fight.
 
+The portals (issue #568, portals). An EFFECT_CHANGED line of an effect
+that puts a player in a boss's portal is kept as when each player's row was
+inside (FightStates.inside). For the enemies the log has no such line. The
+players' hits on each enemy are counted, those of a player who is inside
+apart from the rest, and an enemy with more of the first is inside too, for as
+long as it is there. An enemy no player in the log hits is not said to be
+inside. Measured on nine Cloudrest logs and two of Sunspire:
+
+- The enemies' hits on players say it worse. What an enemy outside left on a
+  player ticks on for some seconds after they went in, and a Nocturnal
+  Creeper no logged player hit was taken for one inside by that alone.
+- The count starts with the fight and not with the first portal. With the
+  logger inside the log has no hit from outside, and one late hit on
+  Nahviintaas had three pulls take him for one of his own servants. The
+  portals add 2 to 4% to a read, most of it this count: 16.3 s for the 70
+  fights of three logs without them and 16.8 s with them, 44 ms at most for
+  one fight.
+- A player who leaves the game inside has no fade: their stay ends with their
+  UNIT_REMOVED line, or they were inside still when they came back.
+- A hit is counted with how many portal lines its player had by then, and is
+  judged when all are read: a player whose first line is the fade was inside
+  from the start.
+
 Measured on the 21-split sample (846 MB, 545 fights;
 scripts/check_fight_reread.py). The offsets held in all 545 fights, and
 with every offset spoiled by 13 bytes all 545 were found by time with
@@ -9087,6 +9368,55 @@ its start to the fight 92 MB in. Reading in 4 MB chunks needs at most 19 MB
 from a plain file and 27 MB from a zip. RereadRunner reads on a thread of
 its own, not the review's, whose one job can run for minutes, and a cancel
 is seen between chunks.
+
+### src/portals.py
+
+*[src/portals.py:1](../src/portals.py#L1)*
+
+The effects that say a unit is in a boss's portal, by ability id (issue #568).
+
+A portal here is a second world on the same ground. The log keeps those
+inside on the same map, among the places of those outside, and gives no
+height, so a view that shows places alone has the two groups stand among each
+other, though neither can see or hit what the other fights. What tells them
+apart is an effect each player inside has. A portal more is a line more here.
+
+What is in the table, measured on the maintainer's logs (2026-12-30), with
+the reader that uses it (fight_reread):
+
+Z'Maja, Cloudrest, *Shadow World* twice. 108045 is on those who walk in, up to
+five at a time, and some 40 s long. 104620 is on the player she takes down
+herself, at times on a second, for 2 to 67 s. They are never on one player at
+once. Over eight logs the players with either dealt 5,785 hits to what is
+inside and 6 to anything else, 4 of them to her, while the others dealt some
+287,000 outside and 7 to what is inside. They stood some 20 m from the others'
+middle, on a platform of 40 m to each side.
+
+Nahviintaas, Sunspire, *Time Breach* (121216): three players for some 80 s. In
+one evening's 15 pulls 19,698 hits on what is inside and 12 on what is not, all
+in the first quarter of a second. Some 10 m from the others' middle.
+
+What was looked at and left out. Over 141 logs of all fifteen trials an
+effect was sought whose holders hit other enemies than the rest did at the
+time. The others of that kind have their players somewhere else on the map,
+where a view shows them apart as it is: Carrion Portal (Ossein Cage, some
+65 m), Infestation at the Reef Heart (Dreadsail Reef, some 60 m), the light and
+the dark side of Count Ryelaz and Zilyesset (Lucent Citadel, some 43 m) and
+Attuned (Ansuul, some 40 m). Lord Falgravn's lowest floor, where the fight
+takes a player alone, has no effect that says so.
+
+When a player is inside. From the effect's gain to its fade. Each of 430 stays
+in Cloudrest had its fade, at the player's death too, and 453 of 458 in
+Sunspire: the other five were of a group that left the trial after its kill.
+None is written for a player who leaves, and the reader ends the stay there.
+The log writes some gains twice in one millisecond (45 of 475 in Cloudrest),
+which look like gains that never fade when they are counted and are not. A fade
+with no gain before it is of a stay that began before the lines read, and one
+with no fade lasts to their end.
+
+What else is inside. The log does not say it of an enemy, and those of one name
+can be in both worlds, as Z'Maja's Yaghra are. The hits tell them apart
+(fight_reread).
 
 ## Positions: a moment held still, and played back
 
@@ -9314,7 +9644,8 @@ shows the role's shape already, so the role is the column to give way.
 Above COMPACT_ABOVE the health is a share and the role its picture alone,
 its word in the hover and for a screen reader; Ctrl+C copies the words.
 The State column is as wide as the fight's longest cause, up to
-STATE_MOST (measured there).
+STATE_MOST (measured there). A living player in a boss's portal is 'in the
+portal' in place of 'alive' (#568; positions_canvas has their mark).
 
 Under the table, the panel (gui.positions_panel): the selected player's
 hits and heals in the same window, newest first, with the small map
@@ -9776,12 +10107,33 @@ clock: an add's last line is not its death
 while its last state is under FORGET_MS old, as a cross for DEAD_ADD_MS
 after a state at health 0, then not at all.
 
+The portals (#568). Players in a boss's portal fight in a second world on the
+same ground, and the log writes their places among the others' (portals has
+which and how it is known). A unit inside stands in a violet pool with a rim,
+under its whole mark (draw_pool); a badge of players inside has the rim for its
+outline, and no badge holds players of both worlds, who cannot reach each
+other. Where the marks of one inside and one outside would lie on each other,
+the one inside has a badge alone, so that neither number is hidden: in 1 to 5%
+of the time players were inside, over 38 pulls in Cloudrest and 15 in Sunspire,
+up to 9% at 200% text. An enemy inside has the pool too. The pool adds to a
+mark and takes nothing from it: dashed, dotted, hollow and crossed each mean
+something here already and are as they were, on the pool. Three looks were
+drawn over a real Z'Maja pull in both themes and both views. The mark in violet
+instead of the ink said it by colour alone; the mark faded had its number under
+the contrast the gaps in the log are not faded for, below. The pool is a shape
+as well as a colour. On it the least contrast is that of the health's last step
+in the dark theme, 3.1:1, and the muted ink of a dotted outline has 3.5:1; the
+numbers of a mark are on its body. Those of a badge are on its ground, which
+stays the surface's for that: on the pool's a greyed one had 3.5:1. The rim is
+7.0:1 and 5.8:1 on the surface.
+
 The colours. Ink and muted are the fight pane's (fight_render._theme);
 health, shield and damage the death recap's (death_render._THEMES), all
 pinned by test_palette. New here, keyed {False: light, True: dark} and
 measured on the windows11 Base (#ffffff, #2d2d2d): the hostile red of the
-adds, 6.65:1 and 4.70:1, and the boss's, 10.30:1 and 6.03:1. The canvas
-reads light or dark from its palette's background at paint, as the
+adds, 6.65:1 and 4.70:1, the boss's, 10.30:1 and 6.03:1, and the portal's
+violet, 7.04:1 and 5.82:1, nearer magenta than the trails' own violet. The
+canvas reads light or dark from its palette's background at paint, as the
 timeline strip does, so a theme switch needs only a repaint.
 
 The scrub bar is a QSlider so a screen reader meets a slider with a value
@@ -13115,7 +13467,7 @@ canvas has pixels.
 
 ### logger_of
 
-*[src/gui/positions_window.py:1280](../src/gui/positions_window.py#L1280)*
+*[src/gui/positions_window.py:1286](../src/gui/positions_window.py#L1286)*
 
 Who logged the fight *entry*: the logging player's character name
 and the account's handle, None for a fight with no logging player.
@@ -13144,7 +13496,7 @@ Markers is greyed and says so (MARKERS_NO_LOGGER).
 
 ### PositionsWindow._ask_markers
 
-*[src/gui/positions_window.py:3001](../src/gui/positions_window.py#L3001)*
+*[src/gui/positions_window.py:3011](../src/gui/positions_window.py#L3011)*
 
 Ask for the markers of the fight shown: the ticked addons', or
 *every* addon's, for the menu. The addons of an asking not answered
@@ -13237,7 +13589,7 @@ under OneDrive.
 
 ### PositionsWindow._ready_markers
 
-*[src/gui/positions_window.py:2968](../src/gui/positions_window.py#L2968)*
+*[src/gui/positions_window.py:2978](../src/gui/positions_window.py#L2978)*
 
 Every map of the fight worked out now: when the markers come and
 when the fight's lines do, so that no frame of a fight played
@@ -13282,7 +13634,7 @@ freed off the UI thread.
 
 ### markers_menu_words
 
-*[src/gui/positions_window.py:1391](../src/gui/positions_window.py#L1391)*
+*[src/gui/positions_window.py:1397](../src/gui/positions_window.py#L1397)*
 
 What Show's Markers says of itself, as its entry's hover and as the
 menu's description: MARKERS_MENU_TIP alone while no greyed item has a
