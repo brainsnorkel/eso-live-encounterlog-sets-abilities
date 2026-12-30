@@ -338,7 +338,7 @@ class LogArchiver(ListenerMixin):
         if wrong:
             self._notify('on_archive_event', ArchiveEvent(
                 kind="skipped", log_path=log_path,
-                reason=f"config.json has an unusable value for {' and '.join(wrong)}"))
+                reason=self.config.unread or f"config.json has an unusable value for {' and '.join(wrong)}"))
             return None
 
         # Derive the dated name before taking exclusive access (the freshness
