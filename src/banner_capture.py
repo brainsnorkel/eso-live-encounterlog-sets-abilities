@@ -461,10 +461,31 @@ def banner_file_name(name: str, is_vet: bool, score: int, ended_epoch: float) ->
 def reason(exc: OSError) -> str:
     """Why a banner could not be written, without the path that str(exc)
     gives: the folder names the Windows user, and this is said in the status
-    bar under Hide names and in banner.log, which goes on public issues."""
+    bar under Hide names and in banner.log, which goes on public issues.
+    strerror has no path but in one case: when Python finds no temporary
+    folder, it lists the ones it tried."""
     if isinstance(exc, shutil.SameFileError):
         return "it is the banner's own file"
-    return exc.strerror or str(exc)
+    return without_paths(exc.strerror or str(exc))
+
+
+# A path in another program's words: from its drive or share on, with the
+# quote or bracket before it and what follows it, up to the two fields that
+# PowerShell ends an error with. Where the path itself ends cannot be told: it
+# can have spaces, PowerShell breaks its lines at the width of its window,
+# inside a path too, and it writes a long one as "C:\Users\Some Bo...ame.ps1"
+_PATH_ON = re.compile(r"""['"(\[]*(?:(?<![A-Za-z])[A-Za-z]\s?:\s?[\\/]|\\\s?\\).*?"""
+                      r"(?=\s\+ (?:CategoryInfo|FullyQualifiedErrorId)\b|$)", re.DOTALL)
+
+
+def without_paths(text: str) -> str:
+    """*text*, an error in Windows' or PowerShell's own words, with "…" for
+    each path in it and what follows that (issue #577). It leaves less than
+    gui.name_mask.file_names_only, which keeps the file's name, since here a
+    path may not be whole. Of seven ways to make PowerShell fail over a file
+    in the temporary folder, all named the user before this, and none after
+    it, with the error's id still there."""
+    return _PATH_ON.sub("…", text)
 
 
 def existing_banner(folder: Path | None, target: BannerTarget) -> Path | None:
@@ -926,9 +947,29 @@ BANNER_LOG_HEADER = ("banner.log 2: of the text read, only lines that hold a dig
                      " window or in ESO Log Tail's own are kept\n")
 
 
+# An outcome line with a path in it, which names the Windows user: an error of
+# the recognition as the versions before issue #577 wrote it. All after the
+# error's name goes, since the path's own front can be cut off. So any
+# backslash counts, one of this version's own errors about a registry key
+# too: it is then in the log until the next start or capture. These lines are
+# mended where they stand: to raise the number would drop every block for them
+_ERROR_WITH_A_PATH = re.compile(
+    r"(?m)^(Score banner: (?:Windows PowerShell could not start|unexpected reply from the recognition"
+    r"|Windows PowerShell ended without answering \(exit [^)]*\))):.*(?:\\|\b[A-Za-z]:/).*$")
+
+# The banner folder that could not be made, as v0.46.2 to v0.54.0 wrote it:
+# "cannot make C:\Users\<name>\Documents\...\Banners ([WinError 183] ...:
+# 'C:\\Users\\...')". The two wordings of today have no path
+_FOLDER_BY_ITS_PATH = re.compile(
+    r"(?m)^Score banner: cannot make (?!the banner folder \(|a temporary folder \().*$")
+
+
 def _own_blocks(text: str) -> list[str]:
     """The bursts' blocks of a log's *text* that this version wrote: those
-    whose header line ends with BANNER_LOG_MARK."""
+    whose header line ends with BANNER_LOG_MARK. The paths that an earlier
+    version left in them are taken out."""
+    text = _ERROR_WITH_A_PATH.sub(r"\1", text)
+    text = _FOLDER_BY_ITS_PATH.sub("Score banner: cannot make the banner folder", text)
     return [block if block.endswith("\n") else block + "\n"
             for block in re.split(r"(?m)^(?==== )", text)
             if block.startswith("=== ") and block.split("\n", 1)[0].rstrip().endswith(BANNER_LOG_MARK)]
@@ -979,7 +1020,8 @@ def tidy_burst_log(path: Path) -> bool:
     when the app starts, so the file is clean whether or not another
     capture ever follows (the capture turned off, no further trial). A log
     with none of this version's blocks is removed. True when the file was
-    changed."""
+    changed. A path in an error of an earlier version goes too (issue
+    #577)."""
     path = Path(path)
     old = _read_log(path)
     if old is None:
@@ -1095,7 +1137,14 @@ def parse_ocr_output(records: Sequence[str]) -> tuple[list[OcrLine], str | None,
 
 
 class OcrError(RuntimeError):
-    """The recognition process could not start or has no language."""
+    """The recognition process could not start or has no language. Its text
+    goes to the status bar and into banner.log, which goes on public issues,
+    so it has no path in it, whoever raises it (issue #577). The
+    recognition's own ERROR answers named none for nine kinds of picture it
+    could not read. PowerShell's errors can."""
+
+    def __init__(self, text: str):
+        super().__init__(without_paths(text))
 
 
 class OcrSession:
@@ -1125,7 +1174,7 @@ class OcrSession:
                     text=True, encoding="utf-8", errors="replace", bufsize=1, creationflags=flags)
         except OSError as exc:
             self.close()
-            raise OcrError(f"Windows PowerShell could not start: {exc}") from exc
+            raise OcrError(f"Windows PowerShell could not start: {reason(exc)}") from exc
         assert self._proc.stdin is not None and self._proc.stdout is not None
         # With -Command -, PowerShell runs each statement of its standard
         # input as it arrives. The script's last statement is the read
@@ -1148,7 +1197,8 @@ class OcrSession:
         self.language = ready.split("\t")[1] if "\t" in ready else None
 
     def _stderr_tail(self, limit: int = 300) -> str:
-        """The last part of what the process wrote to its standard error."""
+        """The last part of what the process wrote to its standard error,
+        with its paths taken out first: the cut could fall inside one."""
         if not self._stderr_path:
             return ""
         try:
@@ -1156,7 +1206,7 @@ class OcrSession:
                 text = " ".join(f.read().split())
         except OSError:
             return ""
-        return text[-limit:]
+        return without_paths(text)[-limit:]
 
     def kill(self) -> None:
         """End the process now (a read that hangs): the pending read then
