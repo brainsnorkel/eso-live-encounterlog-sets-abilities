@@ -396,6 +396,40 @@ class TestAFileThatCannotBeClosed(PartCase):
             start + _fight(40, 5) + _zone(60, KEEP) + ['65,BEGIN_COMBAT', '70,END_COMBAT', '75,END_LOG'])})
 
 
+class TestTwoPartsOfOneSize(PartCase):
+    """Copilot's review of PR #621: the parts of a session share its stamp
+    and the lines they open with, so two of one size are not copies."""
+
+    DEN = ('1471', 'Oathsworn Den', 'NORMAL')
+
+    def setUp(self):
+        super().setUp()
+        self.session = ([BEGIN] + _zone(10, PIT) + _fight(20, 4) + _zone(50, self.DEN) + _fight(60, 4))
+        self._write()
+        self.whole = self._files()
+        self.pit, self.den = self._path('Oathsworn-Pit.log'), self._path('Oathsworn-Den.log')
+        self.assertEqual(self.pit.stat().st_size, self.den.stat().st_size)
+
+    def _write(self):
+        splitter = self._splitter()
+        self._feed(splitter, self.session)
+        splitter.cleanup()
+
+    def test_one_written_beside_the_others_zip_is_kept(self):
+        """It was deleted: a zipped split was known by its size alone."""
+        split_retention.zip_split(self.pit)
+        self.den.unlink()
+        self._write()
+        self.assertEqual(self._files().get('Oathsworn-Den.log'), self.whole['Oathsworn-Den.log'])
+
+    def test_a_copy_of_a_zipped_split_is_still_known(self):
+        split_retention.zip_split(self.pit)
+        copy = self._path('Oathsworn-Pit-1.log')
+        copy.write_bytes(self.whole['Oathsworn-Pit.log'])
+        self.assertTrue(self._splitter()._is_copy_of_another(copy))
+        self.assertFalse(self._splitter()._is_copy_of_another(self.den))
+
+
 class TestTheFightsOwnFile(PartCase):
 
     def setUp(self):

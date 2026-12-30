@@ -6350,7 +6350,9 @@ class LogSplitter:
     - what follows a run, the way to the next one and any fights out there,
       stays with the run it follows;
     - an instance only looked into cuts nothing: its lines stay with the run
-      before.
+      before. Combat there does cut, also combat that meets no enemy, which
+      the app does not list (_note_enemy_met): that is known only at its end.
+      Each of the 55 files below lists a fight.
 
     Which of these it is shows only at that fight, so the lines from the way
     in up to it are written to the file at hand and moved when it comes: to
@@ -6388,10 +6390,13 @@ class LogSplitter:
     them (scribing), so in a later file a player from an earlier one has the
     scripts written for the skill as options, not their own. Carrying the
     tie would take PLAYER_INFO lines of units that are not there. The rest
-    follows from that or is a Class Mastery or a werewolf's skill seen in
-    the earlier instance only (a dozen fights or so). Anonymous members are
-    lettered from a again, as in a session of its own (anon_names). A live
-    fight has the whole session behind it and lacks nothing.
+    follows from that or was seen in the earlier instance only: a Class
+    Mastery (5 fights), a werewolf's skill (5), what a buff's giver is
+    credited with (4), and a build issue (1), since some are judged over the
+    session, as a set that never fired is (build_issues.BuildIssueTracker).
+    Anonymous members are lettered from a again, as in a session of its own
+    (anon_names). A live fight has the whole session behind it and lacks
+    nothing.
 
     Whether to cut depends on the session's lines alone, so a session met
     again is cut in the same places. The exceptions leave that instance in
@@ -7066,7 +7071,10 @@ class LogSplitter:
     def _is_copy_of_another(self, path) -> bool:
         """Whether *path* repeats another file of its stamp in the folder,
         whatever zone either is named for: the same size and the same bytes,
-        or a zipped split of that size."""
+        a zipped split's by the checksum in the zip. The size alone will not
+        do for one: a session's files share its stamp, and an instance's
+        whose size is that of another's zipped file is no copy of it to
+        remove (PR #621)."""
         stamp = path.name[:12]
         size = path.stat().st_size
         if any(size in sizes for prefix, sizes in self.existing_splits.items()
@@ -7075,7 +7083,7 @@ class LogSplitter:
             for entry in os.scandir(self.split_dir):
                 if (entry.name.endswith(split_retention.ZIP_SUFFIX)
                         and entry.name[:12] == stamp
-                        and split_retention.zipped_log_size(Path(entry.path)) == size):
+                        and split_retention.same_log(Path(entry.path), path)):
                     return True
         for entry in os.scandir(self.split_dir):
             if not entry.name.endswith('.log') or entry.name.endswith('-temp.log'):

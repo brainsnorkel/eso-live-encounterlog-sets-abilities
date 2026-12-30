@@ -551,6 +551,36 @@ class TestBackfill(unittest.TestCase):
         result = fi.backfill(self.splits, self.index, self._analyzer)
         self.assertEqual((result["logs"], result["skipped"], result["fights"]), (2, 1, 2))
 
+    def test_two_instances_of_a_session_are_no_copies_whatever_they_share(self):
+        """Both files open with the session's definitions, more of them than
+        a copy's mark was read from, and are of one size (PR #621)."""
+        import zipfile
+        begin, rest = _log(172_800_000).split("\n", 1)
+        known = "".join(f'5,ABILITY_INFO,{n},"{"x" * 90}","/a.dds",F,T\n' for n in range(3000))
+        self.assertGreater(len(known), fi.HEAD_BYTES)
+        first = f"{begin}\n{known}{rest}"
+        later = first.replace("ZONE_CHANGED,1196", "ZONE_CHANGED,1197")
+        self.assertNotEqual(later, first)
+        plain = self.splits / "260103200000-Kyne's-Aegis-vet.log"
+        plain.write_bytes(first.encode("utf-8"))
+        name = "260103200000-Kyne's-Hall-vet.log"
+        with zipfile.ZipFile(self.splits / (name + ".zip"), "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(name, later.encode("utf-8"))
+        copy = plain.with_name(plain.name.replace(".log", "-1.log"))
+        copy.write_bytes(plain.read_bytes())
+        result = fi.backfill(self.splits, self.index, self._analyzer)
+        # The copy of setUp's and this one are passed over, the instance is not
+        self.assertEqual((result["logs"], result["skipped"], result["failed"]), (4, 2, 0))
+
+    def test_a_whole_sessions_mark_is_the_one_stored_before(self):
+        """Or every log of a history would be read again."""
+        import hashlib
+        path = self.splits / "260103200000-Kyne's-Aegis-vet.log"
+        path.write_text(_log(172_800_000) + "x" * fi.HEAD_BYTES, encoding="utf-8")
+        data = path.read_bytes()
+        self.assertEqual(fi._copy_hash(path, None, len(data)),
+                         f"{hashlib.sha1(data[:262144]).hexdigest()}:{len(data)}")
+
     def test_a_sessions_cut_short_split_is_read_before_the_full_one(self):
         # The full log, read last, keeps its lines where the two differ
         from unittest import mock
