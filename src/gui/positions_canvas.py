@@ -301,9 +301,12 @@ and how many it hit and killed. The hits themselves are over in a millisecond,
 which a replay at speed never stops at. The circle is under all that moves, in a
 blue tint a little see-through, and goes out over its last BLAST_OUT_MS. None is
 drawn when it is not certain who it was. Where circles lie on each other the
-ground is tinted once: twice, an add's red had 1.7:1 on it in the dark theme. On
-one tint the least contrast is 3.3:1 in the light theme and 3.1:1 in the dark,
-the health's in both, and the circle's rim is 5.7:1 and 6.2:1 on the surface.
+ground is tinted once. The tint is not the rim's blue: the floor of Taleria's
+room is a mid tone that marks have 3.6:1 on (positions_room), and that blue, at
+0.2 to 0.3, left the health's ring 2.5:1. Every mark has 3:1 on the tint's own
+blue, so it has that on any mix of it with a floor it has 3:1 on, and the tint
+can be twice as strong. The rim is 5.7:1 and 6.2:1 on the surface, and it and
+the words tell the circle from the water in that room, which is blue too.
 
 The colours. Ink and muted are the fight pane's (fight_render._theme);
 health, shield and damage the death recap's (death_render._THEMES), all
@@ -475,7 +478,7 @@ PORTAL_TINT = 0.22
 BLAST_MS = 10_000
 BLAST_OUT_MS = 3_000
 BLAST_RIM_PX = 2
-BLAST_TINT = {False: 0.3, True: 0.2}    # by the theme
+BLAST_TINT = 0.6
 BLAST_CORNERS = 120
 NUMBER_SCALE = 0.78    # the number's size against the application font
 NUMBER_MOST_PX = 9.4   # and at most this, at 100% text: 9 pt at that scale is 9.36 px
@@ -565,6 +568,7 @@ HOSTILE_COLORS = {False: "#a8322d", True: "#ef6f6c"}
 BOSS_COLORS = {False: "#7a1f1b", True: "#ff8a80"}
 PORTAL_COLORS = {False: "#8e24aa", True: "#d08cff"}
 BLAST_COLORS = {False: "#1565c0", True: "#64b5f6"}
+BLAST_GROUNDS = {False: "#9ad4ff", True: "#0a4696"}     # its tint of the ground
 
 
 def is_dark(widget) -> bool:
@@ -590,7 +594,7 @@ def colors(dark: bool, base=None) -> dict:
     pool = QColor.fromRgbF(*(PORTAL_TINT * over + (1 - PORTAL_TINT) * under for over, under in
                              zip(portal.getRgbF()[:3], base.getRgbF()[:3])))
     return {"ink": ink, "muted": QColor(pane["muted"]), "base": base, "portal": portal, "pool": pool,
-            "blast": QColor(BLAST_COLORS[bool(dark)]),
+            "blast": QColor(BLAST_COLORS[bool(dark)]), "blast_ground": QColor(BLAST_GROUNDS[bool(dark)]),
             "health": tuple(QColor(c) for c in recap["health"]),
             "shield": QColor(recap["shield"]), "damage": QColor(recap["damage"]),
             "hostile": QColor(HOSTILE_COLORS[bool(dark)]), "boss": QColor(BOSS_COLORS[bool(dark)]),
@@ -3084,7 +3088,7 @@ class PositionsCanvas(QWidget):
         ground.setFillRule(Qt.WindingFill)
         for _blast, outline in circles:
             ground.addPolygon(outline)
-        painter.fillPath(ground, _strong(blue, BLAST_TINT[self.dark()] * max(blast.left for blast, _ in circles)))
+        painter.fillPath(ground, _strong(colours["blast_ground"], BLAST_TINT * max(blast.left for blast, _ in circles)))
         painter.setBrush(Qt.NoBrush)
         for blast, outline in circles:
             painter.setPen(_pen(_strong(blue, blast.left), scaled_px(BLAST_RIM_PX)))

@@ -146,16 +146,20 @@ class TestTheCircle(DelugeCase):
                 self.assertAlmostEqual(box.width(), 2 * 19 / deluge.MAP_M * view.scale, delta=0.5)
 
     def test_the_ground_in_it_is_blue_and_outside_it_is_not(self):
+        """On the sand: the pool and the sea of her room are blue already."""
         from PySide6.QtCore import QPoint
         canvas = self.shown(AT + 1).canvas
         ((_blast, outline),) = canvas.blast_outlines()
         box = outline.boundingRect()
-        inside = QPoint(int(box.center().x()), int(box.top() + box.height() * 0.12))
-        image = canvas.grab().toImage()
-        self.assertGreater(image.pixelColor(inside).blue() - image.pixelColor(inside).red(), 40)
+        inside = QPoint(int(box.left() + box.width() * 0.95), int(box.center().y()))
+
+        def blue():
+            colour = canvas.grab().toImage().pixelColor(inside)
+            return colour.blue() - colour.red()
+        tinted = blue()
         canvas.set_scene(canvas.scene()._replace(blasts=()))
-        plain = canvas.grab().toImage().pixelColor(inside)
-        self.assertLess(plain.blue() - plain.red(), 10)
+        self.assertLess(blue(), 10)
+        self.assertGreater(tinted - blue(), 40)
 
     def test_a_circle_out_of_the_picture_has_no_words_in_it(self):
         canvas = self.shown(AT + 1).canvas

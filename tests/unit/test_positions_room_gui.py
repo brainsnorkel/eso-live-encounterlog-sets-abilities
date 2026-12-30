@@ -64,6 +64,24 @@ class TestColours(unittest.TestCase):
                 for mark in self._marks(colours):
                     self.assertGreaterEqual(contrast(mark.name(), ground), 3.0, (dark, mark.name(), ground))
 
+    def test_and_so_it_is_where_a_deluge_exploded_on_it(self):
+        """Its tint over every brightness of the floor, at its full strength
+        and while it goes out. A portal's rim is in no fight with it."""
+        from PySide6.QtGui import QColor
+
+        from gui import positions_canvas
+        from gui.positions_room import tables
+        from tests.unit.colour_measure import contrast
+        for dark, colours in self._themes():
+            tint = colours["blast_ground"].getRgb()[:3]
+            marks = [mark for mark in self._marks(colours) if mark != colours["portal"]]
+            for value in set(tables(dark)[0]):
+                for share in (positions_canvas.BLAST_TINT, positions_canvas.BLAST_TINT / 2):
+                    ground = QColor(*(round(share * over + (1 - share) * under)
+                                      for over, under in zip(tint, QColor(value).getRgb()))).name()
+                    for mark in marks:
+                        self.assertGreaterEqual(contrast(mark.name(), ground), 3.0, (dark, mark.name(), ground))
+
     def test_and_so_it_is_on_the_colours_of_every_room_s_floor(self):
         """The tables are grey, and a colour of the same brightness has a
         little more light or less. Of each floor some 150 points."""
