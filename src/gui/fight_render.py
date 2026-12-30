@@ -471,7 +471,7 @@ def issues_glyph_px(base_pt: float, line_px: int = 0) -> int:
     return max(10, round(float(base_pt) * 96 / 72 * ISSUES_GLYPH_LINE))
 
 
-def issues_cue_html(unit_id, color: str, base_pt: float, line_px: int = 0) -> str:
+def issues_cue_html(unit_id, color: str, base_pt: float, line_px: int = 0, alt: str | None = None) -> str:
     """The build-issues mark after a player's name: the bold, faintly
     glowing (i) glyph in *color*, a link to the player's findings.
 
@@ -482,8 +482,9 @@ def issues_cue_html(unit_id, color: str, base_pt: float, line_px: int = 0) -> st
     its ring then sits centred on the capitals of the name beside it.
 
     With *unit_id* GROUP_KEY it is the group's mark after the fight's
-    title, a link to the group's findings (group_issues)."""
-    alt = GROUP_ISSUES_ALT if str(unit_id) == GROUP_KEY else None
+    title, a link to the group's findings (group_issues). *alt*: what a
+    screen reader says for it, when it is not only the build's findings."""
+    alt = GROUP_ISSUES_ALT if str(unit_id) == GROUP_KEY else alt
     return (f'<a href="{html.escape(issues_href(unit_id), quote=True)}" '
             f'style="text-decoration:none">'
             f'{glyph_html(ISSUES_GLYPH, color, issues_glyph_px(base_pt, line_px), "top", alt)}'
@@ -2041,8 +2042,10 @@ def render_html(entry, detailed: bool, dark: bool = False,
         # halo in the link colour, since Qt rich text has no text-shadow
         # (gui.glyphs, issue #140). After the name's anchor, so a hidden
         # name's stand-in never takes it in
-        if unit_id and player_issues(p):
-            name = f"{name}&nbsp;{issues_cue_html(unit_id, theme['link'], base_pt, line_px)}"
+        issues = player_issues(p)
+        if unit_id and issues:
+            what = " and ".join(heading.lower() for heading, _findings in issues)
+            name = f"{name}&nbsp;{issues_cue_html(unit_id, theme['link'], base_pt, line_px, what)}"
         # Death-recap button for a player who died in this fight, and their
         # time dead when it was a tenth of the fight or more (pull_outcome)
         recap_html = (f"&nbsp;&nbsp;{death_chip_html(unit_id, deaths[unit_id], dark)}"

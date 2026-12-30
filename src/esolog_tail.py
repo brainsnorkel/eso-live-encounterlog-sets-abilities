@@ -4571,7 +4571,9 @@ class ESOLogAnalyzer(ListenerMixin):
     def _note_deluge(self, entry: ESOLogEntry, cast: str, at: int, result: str = "") -> None:
         """Keep a line of Taleria's Deluge for the fight's end (deluge): the
         end of a mark, or with *result* a line of an explosion. The player's
-        state starts at field *at*."""
+        state starts at field *at*. One that comes just after END_COMBAT is
+        still the fight's, as a death is (_late_death_fight_entry), and the
+        listed fight's rows are read again."""
         enc = self.current_encounter
         player = enc.player_of(entry.fields[at]) if enc is not None else None
         if player is None:
@@ -4583,6 +4585,22 @@ class ESOLogAnalyzer(ListenerMixin):
         if enc.deluge is None:
             enc.deluge = deluge.Deluge()
         enc.deluge.line(entry.timestamp, cast, player.unit_id, x, y, result)
+        late = self._late_death_fight_entry(entry.timestamp)
+        if late is not None and self._put_play_issues(late.players, enc.deluge, self._last_fight_start):
+            self._notify('on_fight_updated', late)
+
+    @staticmethod
+    def _put_play_issues(rows: List[dict], of: Optional[deluge.Deluge], start_ms: int) -> bool:
+        """Put who exploded with Taleria's Deluge among the others (deluge)
+        on their *rows*; whether that changed any."""
+        found = deluge.findings(of, start_ms) if of is not None else {}
+        changed = False
+        for row in rows:
+            issues = [found[row['unit_id']]] if row['unit_id'] in found else []
+            if issues != row.get('play_issues', []):
+                row['play_issues'] = issues
+                changed = True
+        return changed
 
     def _handle_effect_changed(self, entry: ESOLogEntry):
         """A buff or debuff coming, going or refreshing: the tracked effects
@@ -5606,10 +5624,7 @@ class ESOLogAnalyzer(ListenerMixin):
                     row['build_issues'] = list(row.get('build_issues') or []) + [finding]
 
         # Who exploded with Taleria's Deluge among the others (deluge)
-        by_unit = deluge.findings(enc.deluge, enc.start_time) if enc.deluge is not None else {}
-        for row in entry.players:
-            if row['unit_id'] in by_unit:
-                row['play_issues'] = [by_unit[row['unit_id']]]
+        self._put_play_issues(entry.players, enc.deluge, enc.start_time)
 
         # What a large group's fight went without or doubled (group_issues),
         # behind the (i) after the fight's title: judged on the same tanks,

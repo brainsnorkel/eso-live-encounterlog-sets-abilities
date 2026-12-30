@@ -29,24 +29,25 @@ without a fault and 5 hits of some 800 stay unexplained, at 17 m 47. The damage
 is the same close by and at the edge, 11,800 at the median.
 
 Who it was: the choice with the fewest faults. For every choice among the
-marked who were hit as their mark ended, count the players hit more or less
-often than that choice says, each hit within TOGETHER_MS of the end of the mark
-of the one it is from. Several choices can be as good, of players who stood
-close together. Then those stay that have the fewest players off the platform,
-and only a player in all of these is named. That names 141 who exploded, in 99
-of the 100 rounds, and all 63 deaths are in those.
+marked, count the players hit more or less often than that choice says, each hit
+within TOGETHER_MS of the end of the mark of the one it is from. Several choices
+can be as good, of players who stood close together. Then one with more players
+off the platform than another goes, and only a player in all that stay is named.
+That names 133 who exploded, in 96 of the 100 rounds, with 61 of the 63 deaths.
 
 - Hits on pets and companions are left out (21 of 1,023). The engine is the one
   that knows them.
 - Only the lines above are used. With the places of the players who were not hit
   the answer is no better.
-- By the circles alone somebody was certain in 81 rounds, and with the times in
+- By the circles alone somebody was certain in 80 rounds, and with the times in
   90.
 - "Off the platform": the log has no height. The game's model of the room
   has the ground's: over ground more than 60 cm below the platform's, which is
   under water there, 12 marks of 703 ended with an explosion, and on the
   platform's level 93 of 117, the rest nearly all at its edge. The platform is
-  round, so its middle and PLATFORM_M do.
+  round, so its middle and PLATFORM_M do. The water begins 28 to 32 m from the
+  middle, and between the two nobody is said to be on it or off it. One edge at
+  31 m named somebody in 99 rounds, but a step decided who.
 
 Normal and hard mode. Each has ids of its own, by the game's names for them. The
 logs have three fights on normal, with four rounds of four marks, three of them
@@ -56,7 +57,7 @@ her health. The third pair of ids is hard mode's by their order alone.
 
 The finding. A player has one for the fight if an explosion of theirs hit
 somebody else. Far from everybody is the other right place for it: 18 of the
-141 hit nobody. It is about play and not about a build, so it is on the row
+133 hit nobody. It is about play and not about a build, so it is on the row
 under a key of its own (play_issues), and the app shows it in its own window
 and leaves it out of what it copies for others: it says of a player that others
 died of what they did. Somebody whom two explosions hit is dead of both, some
@@ -83,7 +84,7 @@ FAULTS_MOST = 3         # a round that no choice explains better than this names
 MAP = "2182"
 MAP_M = 263.13
 MIDDLE = (0.47196, 0.58750)
-PLATFORM_M = 31.0       # from the middle to the water, 28 to 32 by the side
+PLATFORM_M = (28.0, 32.0)   # from the middle: nearer is on it, further is in the water
 
 
 class Explosion(NamedTuple):
@@ -172,8 +173,7 @@ def choices(of: Round) -> list[frozenset]:
     ends, hits = of.ends, of.hits
     places = {unit: _metres(them[-1][1:]) for unit, them in hits.items()}
     places.update((unit, _metres(end[1:])) for unit, end in ends.items())
-    may = sorted((unit for unit in ends if any(_together(hit[0], ends[unit][0]) for hit in hits.get(unit, ()))),
-                 key=lambda unit: ends[unit][0])
+    may = sorted(ends, key=lambda unit: ends[unit][0]) if hits else []
     found = {choice: _faults(choice, places, ends, hits)
              for many in range(1, len(may) + 1) for choice in combinations(may, many)}
     fewest = min(found.values(), default=0)
@@ -182,10 +182,12 @@ def choices(of: Round) -> list[frozenset]:
     best = [choice for choice, faults in found.items() if faults == fewest]
     middle = _metres(MIDDLE)
 
-    def off(choice) -> int:
-        return sum(dist(places[unit], middle) > PLATFORM_M for unit in choice)
-    driest = min(map(off, best))
-    return [frozenset(choice) for choice in best if off(choice) == driest]
+    def off(choice, edge: float) -> int:
+        return sum(dist(places[unit], middle) > edge for unit in choice)
+    inner, outer = PLATFORM_M
+    # How many are off it at the most, in the choice with the fewest
+    fewest_off = min(off(choice, inner) for choice in best)
+    return [frozenset(choice) for choice in best if off(choice, outer) <= fewest_off]
 
 
 def explosions(of: Round) -> list[Explosion]:

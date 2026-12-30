@@ -7,6 +7,7 @@ where, how wide and how long, in both views, with whose it was."""
 import math
 import os
 import unittest
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -42,6 +43,14 @@ class TestTheFinding(DelugeCase):
         self.assertEqual(list(mine), [issues_href("2")])
         self.assertIn(TITLE, mine[issues_href("2")])
         self.assertIn(f'href="{issues_href("2")}"', render_html(self.entry, detailed=False))
+
+    def test_a_screen_reader_hears_which_of_the_two_it_is(self):
+        from gui.fight_render import render_html
+        row = self.row()
+        for build, words in (([], "mechanics that hit others"),
+                             (row["build_issues"] or [{"title": "x"}], "possible build issues and mechanics that hit others")):
+            with mock.patch.dict(row, build_issues=build):
+                self.assertIn(f'alt="{words}"', render_html(self.entry, detailed=False))
 
     def test_the_pop_up_has_it_under_a_heading_of_its_own(self):
         from gui.fight_render import ISSUES_TITLE, issues_html, play_issues_html
@@ -147,6 +156,39 @@ class TestTheCircle(DelugeCase):
         canvas.set_scene(canvas.scene()._replace(blasts=()))
         plain = canvas.grab().toImage().pixelColor(inside)
         self.assertLess(plain.blue() - plain.red(), 10)
+
+    def test_a_circle_out_of_the_picture_has_no_words_in_it(self):
+        canvas = self.shown(AT + 1).canvas
+        self.assertEqual(len(self.words_on(canvas)), 1)
+        (blast,) = canvas.scene().blasts
+        canvas.set_scene(canvas.scene()._replace(blasts=(blast._replace(x=blast.x + 3),)))
+        self.assertEqual(self.words_on(canvas), [])
+
+    def words_on(self, canvas):
+        """The boxes with words that the canvas has painted for its circles."""
+        found, paint = [], type(canvas)._paint_blast_words
+
+        def seen(self, *args):
+            found[:] = paint(self, *args)
+            return list(found)
+        with mock.patch.object(type(canvas), "_paint_blast_words", seen):
+            canvas.grab()
+        return found
+
+    def test_a_player_with_no_row_has_the_name_of_their_mark(self):
+        from gui.positions_canvas import EMPTY_ROSTER, blasts_at
+        (blast,) = blasts_at(self.states, EMPTY_ROSTER, AT + 1)
+        self.assertEqual((blast.number, blast.name), (None, "@björk"))
+
+    def test_the_moment_copied_does_not_say_who_exploded(self):
+        """It is for others, and the table under it has the names."""
+        window = self.shown(AT + 1)
+        self.assertIn("Deluge", window.canvas.accessibleDescription())
+        copied = window.moment_text()
+        self.assertNotIn("Deluge: ", copied)
+        self.assertIn(window.canvas.accessibleDescription().split(". ")[0], copied)
+        window._go_to(AT - 1000)
+        self.assertIn(window.canvas.accessibleDescription(), window.moment_text())
 
     def test_two_circles_tint_the_ground_once(self):
         """The marks are read on it: twice as strong they had no contrast."""

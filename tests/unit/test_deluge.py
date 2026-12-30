@@ -5,6 +5,7 @@ on the player's row from a log through the engine; and the replay reader's
 explosions from the same log."""
 
 import json
+from unittest import mock
 
 import pytest
 
@@ -70,8 +71,25 @@ def test_two_near_each_other_are_told_apart_by_when_their_marks_ended():
 
 def test_the_swimmer_is_not_the_one():
     """Everything of two is the same but that one was off the platform."""
-    it = round_of({"a": (0, 33, 0), "b": (0, 28, 0)}, [(0, "a", 33, 0), (0, "b", 28, 0), (0, "c", 25, 0)])
+    it = round_of({"a": (0, 33, 0), "b": (0, 27, 0)}, [(0, "a", 33, 0), (0, "b", 27, 0), (0, "c", 25, 0)])
     assert [each.unit for each in it.explosions()] == ["b"]
+
+
+@pytest.mark.parametrize("two", [(30.9, 31.1), (27.0, 31.5), (28.5, 33.0)])
+def test_the_platforms_edge_decides_nothing_when_it_is_near(two):
+    """Where the water begins is known to 4 m."""
+    a, b = two
+    it = round_of({"a": (0, a, 0), "b": (0, b, 0)}, [(0, "a", a, 0), (0, "b", b, 0), (0, "c", 25, 0)])
+    assert it.explosions() == ()
+
+
+def test_one_who_has_no_hit_of_their_own_may_still_be_the_one():
+    """a explains the hits as well as b: 2 of 142 had none (the module)."""
+    it = round_of({"a": (0, 0, 0), "b": (0, 0, 15)}, [(0, "b", 0, 15), (0, "c", 5, 0), (0, "d", 6, 0)])
+    assert it.explosions() == ()
+    # And is named when nobody else could be
+    it = round_of({"a": (0, 0, 0), "b": (0, -36, 0)}, [(0, "c", 5, 0), (0, "d", 6, 0)])
+    assert [(each.unit, set(each.hit)) for each in it.explosions()] == [("a", {"c", "d"})]
 
 
 def test_nobody_is_named_when_it_could_be_either():
@@ -218,6 +236,29 @@ def test_the_reader_has_the_same(tmp_path):
     (one,) = read(entry.locator, path).deluge
     assert (one.t, one.unit, one.hit, one.killed, one.shared) == (AT + 1, "2", ("3",), ("3",), ())
     assert (one.x, one.y) == pytest.approx(share(10, 0), abs=1e-4)
+
+
+@pytest.mark.parametrize("after", [1, 999, 1001])
+def test_one_just_after_the_fights_end_is_still_its_own(after):
+    """As a death is (LATE_DEATH_GRACE_MS): a wipe to Deluge ends the fight
+    with the lines that say whose it was still to come."""
+    from build_session import fights
+
+    from esolog_tail import ESOLogAnalyzer
+    told, notify = [], ESOLogAnalyzer._notify
+
+    def heard(self, what, *args):
+        if what == "on_fight_updated":
+            told.append(rows(args[0])["2"])
+        return notify(self, what, *args)
+    lines = pull(*ROUND[:2], end=AT + 1 - after) + ROUND[2:]
+    with mock.patch.object(ESOLogAnalyzer, "_notify", heard):
+        (entry,) = fights(lines)
+    late = rows(entry)["2"]
+    assert bool(late) == (after < 1000)
+    if late:
+        assert "1 hit, 1 death" in late[0]["title"]
+        assert told[-1] == late     # and the list and the page were told
 
 
 def test_a_fight_without_one_has_none(tmp_path):

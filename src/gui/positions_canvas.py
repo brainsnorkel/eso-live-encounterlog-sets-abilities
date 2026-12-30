@@ -1121,15 +1121,13 @@ def notes_at(roster: Roster, t: int) -> tuple:
 
 def blasts_at(states, roster: Roster, t: int) -> tuple:
     """The explosions of Taleria's Deluge to show at *t* (Blast), the latest
-    last."""
-    out = []
-    for each in getattr(states, "deluge", ()):
-        since = t - each.t
-        if 0 <= since < BLAST_MS:
-            out.append(Blast(each.x, each.y, deluge.REACH_M / deluge.MAP_M, roster.numbers.get(each.unit),
-                             roster.names.get(each.unit, ""), len(each.hit), len(each.killed),
-                             min(1.0, (BLAST_MS - since) / BLAST_OUT_MS)))
-    return tuple(out)
+    last. A player with no row has the name of their mark."""
+    now = [each for each in getattr(states, "deluge", ()) if 0 <= t - each.t < BLAST_MS]
+    names = {unit.key: unit.name for unit in states.locator.units} if now else {}
+    names.update(roster.names)
+    return tuple(Blast(each.x, each.y, deluge.REACH_M / deluge.MAP_M, roster.numbers.get(each.unit),
+                       names.get(each.unit, ""), len(each.hit), len(each.killed),
+                       min(1.0, (BLAST_MS - (t - each.t)) / BLAST_OUT_MS)) for each in now)
 
 
 def blast_text(blast: Blast, names=NO_MASK) -> str:
@@ -3093,11 +3091,13 @@ class PositionsCanvas(QWidget):
             painter.drawPolygon(outline)
 
     def _paint_blast_words(self, painter, colours, taken: list) -> list:
-        """Who it was, over the top of each circle and off what is *taken*;
-        the boxes used."""
-        metrics, used = QFontMetricsF(self.font()), []
+        """Who it was, over the top of each circle that is in the picture and
+        off what is *taken*; the boxes used."""
+        metrics, used, seen = QFontMetricsF(self.font()), [], QPolygonF(QRectF(self.rect()))
         painter.setFont(self.font())
         for blast, outline in self.blast_outlines():
+            if not outline.intersects(seen):
+                continue
             text, around = blast_text(blast, self._names), outline.boundingRect()
             box = self._place(metrics.horizontalAdvance(text) + scaled_px(10), metrics.height() + 4,
                               QRectF(around.center().x(), around.top(), 1, 1), taken + used)
