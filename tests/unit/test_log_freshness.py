@@ -126,6 +126,71 @@ class TestStatusFromTracking(unittest.TestCase):
             self.assertEqual(status.latest_entry_time, expected)
 
 
+class TestTheGameStoppedLogging(unittest.TestCase):
+    """END_LOG as the newest line: the game writes no more (issue #635)."""
+
+    def _status(self, *lines, end='\n'):
+        with tempfile.TemporaryDirectory() as td:
+            log = Path(td) / 'Encounter.log'
+            log.write_text('\n'.join(lines) + end, encoding='utf-8')
+            return derive_log_freshness(log)
+
+    def test_a_log_that_ends_in_end_log_has_ended(self):
+        status = self._status(BEGIN_LOG, '60000,END_COMBAT', '61000,END_LOG')
+        self.assertTrue(status.ended)
+        self.assertEqual(status.source, 'exact')
+        self.assertEqual(status.latest_entry_time, datetime.fromtimestamp((EPOCH_MS + 61000) / 1000.0))
+
+    def test_the_time_of_the_file_says_it_too(self):
+        status = self._status('60000,END_COMBAT', '61000,END_LOG')  # no BEGIN_LOG to count from
+        self.assertEqual(status.source, 'approximate')
+        self.assertTrue(status.ended)
+
+    def test_any_other_last_line_has_not(self):
+        for last in ('62000,END_COMBAT', '62000,END_LOGS', '62000,ZONE_CHANGED,1,"END_LOG",NONE',
+                     f'5,BEGIN_LOG,{EPOCH_MS + 90000},15,"NA","en","eso.live.12.1"', '62000,END_L'):
+            with self.subTest(last=last):
+                self.assertFalse(self._status(BEGIN_LOG, '61000,END_LOG', last, end='').ended)
+
+    def test_the_monitor_says_it_as_the_line_comes_and_takes_it_back(self):
+        from esolog_tail import ESOLogAnalyzer, LogFileMonitor
+        from engine_events import RecordingListener
+        with tempfile.TemporaryDirectory() as td:
+            log = Path(td) / 'Encounter.log'
+            log.write_text(BEGIN_LOG + '\n1000,ZONE_CHANGED,1301,"Coral Aerie",VETERAN\n', encoding='utf-8')
+            analyzer = ESOLogAnalyzer()
+            recorder = RecordingListener()
+            analyzer.add_listener(recorder)
+            monitor = LogFileMonitor(analyzer, log, read_all_then_tail=True)
+
+            def after(text):
+                with open(log, 'a', encoding='utf-8') as f:
+                    f.write(text)
+                monitor._process_new_lines()
+                return recorder.of_kind('log_status')[-1][1].ended
+
+            self.assertFalse(recorder.of_kind('log_status')[-1][1].ended)
+            self.assertTrue(after('2000,BEGIN_COMBAT\n3000,END_COMBAT\n4000,END_LOG\n'))
+            # The next session's first line, not whole yet: nothing new
+            self.assertTrue(after('5,BEGIN_LOG,'))
+            self.assertFalse(after(f'{EPOCH_MS + 90000},15,"NA","en","eso.live.12.1"\n'))
+            # One batch with both: the newest line counts
+            self.assertFalse(after(f'7000,END_LOG\n5,BEGIN_LOG,{EPOCH_MS + 99000},15,"NA","en","x"\n'))
+            self.assertTrue(after('8000,END_LOG\n\n'))
+
+    def test_a_session_replayed_at_the_start_that_ended(self):
+        from esolog_tail import ESOLogAnalyzer, LogFileMonitor
+        from engine_events import RecordingListener
+        with tempfile.TemporaryDirectory() as td:
+            log = Path(td) / 'Encounter.log'
+            log.write_text(BEGIN_LOG + '\n2000,BEGIN_COMBAT\n3000,END_COMBAT\n4000,END_LOG\n', encoding='utf-8')
+            analyzer = ESOLogAnalyzer()
+            recorder = RecordingListener()
+            analyzer.add_listener(recorder)
+            LogFileMonitor(analyzer, log, read_all_then_tail=False)
+            self.assertTrue(recorder.of_kind('log_status')[-1][1].ended)
+
+
 class TestMonitorEmitsStatus(unittest.TestCase):
     """Freshness events flow through the monitor's tail loop (task 2.1)."""
 

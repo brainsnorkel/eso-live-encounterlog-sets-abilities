@@ -16,6 +16,8 @@ BEGIN_LOG, timeSinceEpochMS, logVersion, realmName, language, gameVersion
 
 END_LOG
 
+The last line of a logging session. The game writes nothing between it and the next BEGIN_LOG. In the maintainer's raw logs of September 2025 to December 2026 all 335 sessions end in one, and of the 229 that another session follows in the same file, that one began within 4 seconds 4 times, the next after 14 seconds, and half after more than 19 minutes (issue #635). Not looked at in the live game yet: whether `/reloadui` or a loading screen writes one, how soon the line reaches the file, and what a game that crashes leaves.
+
 BEGIN_COMBAT
 
 END_COMBAT

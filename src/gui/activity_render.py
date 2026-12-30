@@ -49,11 +49,19 @@ says to look through crash.log before it goes on GitHub, where
 anyone can read it: a traceback holds the exception's own text, which can be
 a player's name or a folder's, from every session since the file was made.
 Recent activity stays under it: a review needs no live log.
+
+A log that is there and not being written had the same page as one that is,
+"Monitoring Encounter.log", so whoever forgot to turn logging on read that
+all was well (issue #635). Its first line is now what gui.log_state makes of
+the log's newest line, with the advice of the missing log under it. The
+advice's addresses are links, since a reader who needs them had to type
+them; Settings is one because the log's place is set there.
 """
 
 import html
 from pathlib import Path
 
+from gui.about import REPO_URL
 from gui.fight_render import link_color
 from gui.name_mask import from_game_folder
 from recent_activity import (
@@ -75,13 +83,18 @@ CLOSED_CUE, OPEN_CUE = "▸", "▾"
 # The lists start open (see the module)
 OPEN_AT_FIRST = True
 
-# The addon advice for a log that is not there (unchanged since 0.6)
-_LOGGING_ADVICE = (
-    "Enable encounter logging in ESO (/encounterlog), or install an "
-    "addon that turns it on for you, one or the other but not both: "
-    "Always Logging (from GitHub, github.com/brainsnorkel/AlwaysLogging) "
-    "or Easy Stalking (ESOUI or Minion). "
-    "Monitoring starts automatically when the file appears.")
+# The link that opens Settings, on its General page
+SETTINGS_HREF = "esolog:open-settings"
+ALWAYS_LOGGING_URL = "https://github.com/brainsnorkel/AlwaysLogging"
+EASY_STALKING_URL = "https://www.esoui.com/downloads/info2332-EasyStalking-Encounterlog.html"
+FIRST_RUN_URL = f"{REPO_URL}/blob/main/docs/user-guide.md#first-run"
+# The page's links that open in the browser, or Settings: their hover text
+_ADVICE_TIPS = {
+    ALWAYS_LOGGING_URL: f"Open {ALWAYS_LOGGING_URL} in your browser",
+    EASY_STALKING_URL: "Open the addon's page on ESOUI in your browser",
+    FIRST_RUN_URL: "Open the user guide in your browser, at First run",
+    SETTINGS_HREF: "Open Settings, where the log's place is set",
+}
 # The advice when the reading could not begin
 _STOPPED_ADVICE = (
     "If you have edited config.json by hand, close the app first, then put the "
@@ -91,6 +104,21 @@ _STOPPED_ADVICE = (
     "what is on GitHub, so take players' names and your own folders out of the "
     "file first.")
 _TOOLBAR_NOTE = "Older files: Open log for review… on the toolbar."
+
+
+def _logging_advice(reason: str, dark: bool) -> str:
+    """How to turn logging on, as HTML: for a log that is not there
+    ('waiting') and for one the game is not writing."""
+    def link(href, words):
+        return f"<a href='{href}' style='color:{link_color(dark)}'>{words}</a>"
+    then = ("Monitoring starts automatically when the file appears." if reason == "waiting" else
+            "This page changes as soon as the game writes to the log again.")
+    return (f"Enable encounter logging in ESO (/encounterlog), or install an "
+            f"addon that turns it on for you, one or the other but not both: "
+            f"{link(ALWAYS_LOGGING_URL, 'Always Logging')} (from GitHub) "
+            f"or {link(EASY_STALKING_URL, 'Easy Stalking')} (ESOUI or Minion). {then}</p>"
+            f"<p>More in the guide's {link(FIRST_RUN_URL, 'First run')}. If the game writes its log "
+            f"somewhere else, set the place in {link(SETTINGS_HREF, 'Settings')}.")
 
 
 def activity_paths(activity: RecentActivity | None) -> list:
@@ -121,7 +149,7 @@ def activity_action_from_href(href: str) -> str | None:
 def activity_tooltips(activity: RecentActivity | None, hide_paths: bool = False) -> dict:
     """Hover text per link: the file's full path, or with *hide_paths* its
     name, and what a click does."""
-    tooltips = {}
+    tooltips = dict(_ADVICE_TIPS)
     for index, path in enumerate(activity_paths(activity)):
         tooltips[f"{REVIEW_HREF}{index}"] = f"Open {path.name if hide_paths else path} for review"
     tooltips[f"{ACTIVITY_HREF}show"] = "Show the newest archives and split logs, each a click from a review"
@@ -153,13 +181,18 @@ def _archive_detail(archive: ArchiveFile) -> str:
     return detail
 
 
-def first_line(reason: str, activity: RecentActivity | None, deleted_archive=None) -> str:
+def first_line(reason: str, activity: RecentActivity | None, deleted_archive=None,
+               not_written: str = "") -> str:
     """What the app is doing, as plain text: *reason* is 'monitoring' (the
     log is watched, no fight yet), 'waiting' (no log file), 'stopped' (the
     reading could not begin, see the module) or 'back' (Back to live, no
     fight in the session yet). With no log, the archive that
     deleted it this session (*deleted_archive*) explains where it went, in
-    the delete setting's own words."""
+    the delete setting's own words. *not_written*: what to say of a log that
+    is there and not being written (gui.log_state.page_line), '' for one
+    that is."""
+    if not_written and reason in ("monitoring", "back"):
+        return not_written
     if reason == "waiting":
         archive = explaining_archive(activity, deleted_archive)
         if archive is not None:
@@ -247,7 +280,8 @@ def _lists_html(activity: RecentActivity, dark: bool) -> str:
 def empty_state_html(reason: str, activity: RecentActivity | None, *, dark: bool,
                      text_color: str = "", deleted_archive=None,
                      expected: str = "", show_activity: bool = OPEN_AT_FIRST,
-                     hide_paths: bool = False, settings_folder: str = "") -> str:
+                     hide_paths: bool = False, settings_folder: str = "",
+                     not_written: str = "", places=()) -> str:
     """The pane's page while the fight list is empty (see the module). The
     page goes inside the pane's muted placeholder, so the first line takes
     the pane's own *text_color* when given. *deleted_archive* is the
@@ -255,19 +289,28 @@ def empty_state_html(reason: str, activity: RecentActivity | None, *, dark: bool
     *expected* is where the log is looked for, shown with the logging
     advice while there is none; *hide_paths*: Hide names is on (see the
     module); *settings_folder* has config.json and crash.log, for
-    'stopped'."""
+    'stopped'; *not_written* is first_line's; *places*: the folders the log
+    was looked for in, named when none of them is there (*expected* is '')."""
     link = link_color(dark)
-    opening = html.escape(first_line(reason, activity, deleted_archive))
+    opening = html.escape(first_line(reason, activity, deleted_archive, not_written))
     parts = [f"<p style='color:{text_color}'>{opening}</p>" if text_color else f"<p>{opening}</p>"]
     archived = archive_line(reason, activity, deleted_archive)
     if archived:
         parts.append(f"<p>{html.escape(archived)}</p>")
     advice = []
     if reason == "waiting":
+        looked = [expected] if expected else [str(place) for place in places]
         if hide_paths:
-            expected = from_game_folder(expected)
-        where = html.escape(expected or "known ESO log locations")
-        advice = [f"<p>Expected at:<br><code>{where}</code></p>", f"<p>{_LOGGING_ADVICE}</p>"]
+            # Two folders can read the same now, and one outside the game's
+            # Documents folder is no more than a name
+            looked = list(dict.fromkeys(from_game_folder(place) for place in looked))
+            looked = [place for place in looked if len(Path(place).parts) > 1] or looked
+        where = "<br>".join(html.escape(place) for place in looked) or "known ESO log locations"
+        words = "Expected at" if expected or not looked else "Looked for in"
+        advice = [f"<p>{words}:<br><code>{where}</code></p>",
+                  f"<p>{_logging_advice(reason, dark)}</p>"]
+    elif not_written and reason in ("monitoring", "back"):
+        advice = [f"<p>{_logging_advice(reason, dark)}</p>"]
     elif reason == "stopped":
         advice = [f"<p>{_STOPPED_ADVICE}</p>"]
         if settings_folder and not hide_paths:

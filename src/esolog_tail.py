@@ -23,7 +23,7 @@ from typing import Dict, List, Optional, Tuple, Set
 from gear_set_database import gear_set_db
 from fight_history import FightHistory, FightHistoryEntry  # noqa: F401  FightHistory: the tests import it from here
 from engine_events import ListenerMixin
-from log_freshness import parse_relative_ms, status_from_tracking
+from log_freshness import is_end_log, parse_relative_ms, status_from_tracking
 from damage_kinds import (CAST_RESULTS, HEALTH_RESULTS, SHIELDED_RESULT, CastIndex, TakenTally,
                           area_of, healing_done)
 from data_staleness import DataCheckTracker
@@ -7416,6 +7416,7 @@ class LogFileMonitor:
         self.has_read_all = False
         self.running = False
         self.last_entry_offset_ms = None  # latest line's relative ms, for freshness
+        self.log_ended = False  # whether the latest line is END_LOG (issue #635)
         # The log's first line and the last whole line read, as bytes
         # (same_log, back_as_it_was; issue #486)
         self._first_line = None
@@ -7918,6 +7919,10 @@ class LogFileMonitor:
                 self._last_line = last_raw
             self._report_unread()
         if new_lines:
+            # Asked of the batch's last line and not of each one
+            newest = next((raw for raw in reversed(new_lines) if raw.strip()), None)
+            if newest is not None:
+                self.log_ended = is_end_log(newest.decode('utf-8', errors='ignore'))
             self._emit_log_status(position)
 
     def _process_one_line(self, line: str, offset: Optional[int] = None):
@@ -7976,6 +7981,7 @@ class LogFileMonitor:
             self.log_file, size_bytes,
             self.analyzer.log_start_unix_timestamp,
             self.last_entry_offset_ms,
+            self.log_ended,
         )
         self.analyzer._notify('on_log_status', status)
         self._report_split_status()
@@ -8072,15 +8078,56 @@ class LogFileMonitor:
         else:
             self.log_splitter.write_log_line(line)
 
+def log_places() -> list[Path]:
+    """Where the log is looked for when Settings names no place: on Windows
+    the folders, elsewhere the files. The page before the first fight names
+    them when none is there (gui.activity_render, issue #635)."""
+    if sys.platform == "win32":
+        return [
+            Path.home() / "Documents" / "Elder Scrolls Online" / "live" / "Logs",
+            Path.home() / "OneDrive" / "Documents" / "Elder Scrolls Online" / "live" / "Logs",
+        ]
+
+    # Enhanced ESO log file locations with more comprehensive coverage for other platforms
+    possible_paths = []
+    
+    if sys.platform == "darwin":
+        # macOS - native and Wine installations
+        possible_paths = [
+            # Native macOS installations
+            Path.home() / "Documents" / "Elder Scrolls Online" / "live" / "Logs" / "Encounter.log",
+            Path.home() / "Documents" / "Elder Scrolls Online" / "Logs" / "Encounter.log",
+            # Wine installations
+            Path.home() / ".wine" / "drive_c" / "users" / "Public" / "Documents" / "Elder Scrolls Online" / "live" / "Logs" / "Encounter.log",
+            Path.home() / ".wine" / "drive_c" / "users" / os.getenv("USER", "user") / "Documents" / "Elder Scrolls Online" / "live" / "Logs" / "Encounter.log",
+            # Alternative Wine paths
+            Path.home() / ".wine" / "drive_c" / "Program Files" / "Zenimax Online" / "The Elder Scrolls Online" / "game" / "client" / "Logs" / "Encounter.log",
+        ]
+    else:
+        # Linux - Wine and native installations
+        possible_paths = [
+            # Wine installations (most common on Linux)
+            Path.home() / ".wine" / "drive_c" / "users" / "Public" / "Documents" / "Elder Scrolls Online" / "live" / "Logs" / "Encounter.log",
+            Path.home() / ".wine" / "drive_c" / "users" / os.getenv("USER", "user") / "Documents" / "Elder Scrolls Online" / "live" / "Logs" / "Encounter.log",
+            # Alternative Wine paths
+            Path.home() / ".wine" / "drive_c" / "Program Files" / "Zenimax Online" / "The Elder Scrolls Online" / "game" / "client" / "Logs" / "Encounter.log",
+            Path.home() / ".wine" / "drive_c" / "Program Files (x86)" / "Zenimax Online" / "The Elder Scrolls Online" / "game" / "client" / "Logs" / "Encounter.log",
+            # Native Linux installations (if any)
+            Path.home() / "Documents" / "Elder Scrolls Online" / "live" / "Logs" / "Encounter.log",
+            Path.home() / "Documents" / "Elder Scrolls Online" / "Logs" / "Encounter.log",
+            # Steam (Proton) paths: Steam Deck/SteamOS, native Steam, Flatpak Steam
+            Path.home() / ".steam" / "steam" / "steamapps" / "compatdata" / "306130" / "pfx" / "drive_c" / "users" / "steamuser" / "Documents" / "Elder Scrolls Online" / "live" / "Logs" / "Encounter.log",
+            Path.home() / ".local" / "share" / "Steam" / "steamapps" / "compatdata" / "306130" / "pfx" / "drive_c" / "users" / "steamuser" / "Documents" / "Elder Scrolls Online" / "live" / "Logs" / "Encounter.log",
+            Path.home() / ".var" / "app" / "com.valvesoftware.Steam" / ".local" / "share" / "Steam" / "steamapps" / "compatdata" / "306130" / "pfx" / "drive_c" / "users" / "steamuser" / "Documents" / "Elder Scrolls Online" / "live" / "Logs" / "Encounter.log",
+        ]
+    return possible_paths
+
+
 def _find_eso_log_file_windows() -> Optional[Path]:
     """Enhanced Windows-specific ESO log file detection with comprehensive search."""
     
-    # Windows-specific search locations
-    search_locations = [
-        Path.home() / "Documents" / "Elder Scrolls Online" / "live" / "Logs",
-        Path.home() / "OneDrive" / "Documents" / "Elder Scrolls Online" / "live" / "Logs",
-    ]
-    
+    search_locations = log_places()
+
     found_directories = []
     found_encounter_logs = []
 
@@ -8152,38 +8199,7 @@ def _find_eso_log_file() -> Optional[Path]:
     if sys.platform == "win32":
         return _find_eso_log_file_windows()
     
-    # Enhanced ESO log file locations with more comprehensive coverage for other platforms
-    possible_paths = []
-    
-    if sys.platform == "darwin":
-        # macOS - native and Wine installations
-        possible_paths = [
-            # Native macOS installations
-            Path.home() / "Documents" / "Elder Scrolls Online" / "live" / "Logs" / "Encounter.log",
-            Path.home() / "Documents" / "Elder Scrolls Online" / "Logs" / "Encounter.log",
-            # Wine installations
-            Path.home() / ".wine" / "drive_c" / "users" / "Public" / "Documents" / "Elder Scrolls Online" / "live" / "Logs" / "Encounter.log",
-            Path.home() / ".wine" / "drive_c" / "users" / os.getenv("USER", "user") / "Documents" / "Elder Scrolls Online" / "live" / "Logs" / "Encounter.log",
-            # Alternative Wine paths
-            Path.home() / ".wine" / "drive_c" / "Program Files" / "Zenimax Online" / "The Elder Scrolls Online" / "game" / "client" / "Logs" / "Encounter.log",
-        ]
-    else:
-        # Linux - Wine and native installations
-        possible_paths = [
-            # Wine installations (most common on Linux)
-            Path.home() / ".wine" / "drive_c" / "users" / "Public" / "Documents" / "Elder Scrolls Online" / "live" / "Logs" / "Encounter.log",
-            Path.home() / ".wine" / "drive_c" / "users" / os.getenv("USER", "user") / "Documents" / "Elder Scrolls Online" / "live" / "Logs" / "Encounter.log",
-            # Alternative Wine paths
-            Path.home() / ".wine" / "drive_c" / "Program Files" / "Zenimax Online" / "The Elder Scrolls Online" / "game" / "client" / "Logs" / "Encounter.log",
-            Path.home() / ".wine" / "drive_c" / "Program Files (x86)" / "Zenimax Online" / "The Elder Scrolls Online" / "game" / "client" / "Logs" / "Encounter.log",
-            # Native Linux installations (if any)
-            Path.home() / "Documents" / "Elder Scrolls Online" / "live" / "Logs" / "Encounter.log",
-            Path.home() / "Documents" / "Elder Scrolls Online" / "Logs" / "Encounter.log",
-            # Steam (Proton) paths: Steam Deck/SteamOS, native Steam, Flatpak Steam
-            Path.home() / ".steam" / "steam" / "steamapps" / "compatdata" / "306130" / "pfx" / "drive_c" / "users" / "steamuser" / "Documents" / "Elder Scrolls Online" / "live" / "Logs" / "Encounter.log",
-            Path.home() / ".local" / "share" / "Steam" / "steamapps" / "compatdata" / "306130" / "pfx" / "drive_c" / "users" / "steamuser" / "Documents" / "Elder Scrolls Online" / "live" / "Logs" / "Encounter.log",
-            Path.home() / ".var" / "app" / "com.valvesoftware.Steam" / ".local" / "share" / "Steam" / "steamapps" / "compatdata" / "306130" / "pfx" / "drive_c" / "users" / "steamuser" / "Documents" / "Elder Scrolls Online" / "live" / "Logs" / "Encounter.log",
-        ]
+    possible_paths = log_places()
 
     # Search for existing files
     found_paths = []
