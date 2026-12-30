@@ -8085,7 +8085,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:2124](../src/gui/main_window.py#L2124)*
+*[src/gui/main_window.py:2132](../src/gui/main_window.py#L2132)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -9026,7 +9026,7 @@ fault that passes by itself.
 
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1705](../src/gui/main_window.py#L1705)*
+*[src/gui/main_window.py:1713](../src/gui/main_window.py#L1713)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -9085,7 +9085,7 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:4234](../src/gui/main_window.py#L4234)*
+*[src/gui/main_window.py:4252](../src/gui/main_window.py#L4252)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
@@ -11359,7 +11359,7 @@ canvas follow the pointer at all.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:3220](../src/gui/main_window.py#L3220)*
+*[src/gui/main_window.py:3234](../src/gui/main_window.py#L3234)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -14029,7 +14029,10 @@ of the "Starting…" it said for good up to 0.84.1 (issue #488). The fault
 itself is in the status bar's ⚠ line. The advice begins with config.json,
 since a setting put wrong there by hand is the one cause seen, and says to
 close the app first: its close writes the settings it read at its start over
-the file. Recent activity stays under it: a review needs no live log.
+the file. It says to look through crash.log before it goes on GitHub, where
+anyone can read it: a traceback holds the exception's own text, which can be
+a player's name or a folder's, from every session since the file was made.
+Recent activity stays under it: a review needs no live log.
 
 ## Updates: the schedule, the conditional request and the button
 
@@ -15105,7 +15108,7 @@ of sight. So the text says where the focus is within it.
 
 ### MainWindow._close_fight_popups
 
-*[src/gui/main_window.py:2459](../src/gui/main_window.py#L2459)*
+*[src/gui/main_window.py:2467](../src/gui/main_window.py#L2467)*
 
 Close the pop-up of a timeline row or of build issues that was
 opened on the fight before, now that *entry* is on the page, or none

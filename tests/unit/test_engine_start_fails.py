@@ -143,6 +143,49 @@ class TestTheEngineCannotStart(GuiTestCase):
         self.assertEqual(self.warnings[1:], [('engine', None)])
         self.assertEqual(len(self.fights), 2)
 
+    def test_the_old_log_back_after_another_could_not_be_opened(self):
+        """Its split was closed for the other log, so it is read afresh, the
+        list replaced: read on, it would write no split and say nothing."""
+        splits = self.dir / 'splits'
+        self.config.set('split.enabled', True)
+        self.config.set('split.dir', str(splits))
+        still_open = FIXTURE.read_bytes().split(b'150000,END_LOG')[0]  # an END_LOG closes the split
+        self.log.write_bytes(still_open)
+        worker = self._connected()
+        worker.start()
+        away = self.log.rename(self.dir / 'away')
+        worker._poll()
+        self.log.write_bytes(still_open.replace(b'BEGIN_LOG,1', b'BEGIN_LOG,2', 1))
+        with mock.patch('gui.engine_worker.LogFileMonitor', side_effect=FileNotFoundError(2, 'No such file or directory')):
+            worker._check_log_appeared()
+        self._assert_told_once('No such file or directory')
+        self.log.unlink()
+        away.rename(self.log)
+        worker._check_log_appeared()
+        with open(self.log, 'ab') as log:
+            log.write(b'151000,MAP_CHANGED,1,"Written since","since"\r\n')
+        worker._poll()
+        worker._teardown()                               # closes the split
+        self.assertEqual([b'Written since' in split.read_bytes() for split in splits.glob('*.log')], [True])
+        self.assertEqual(len(self.fights), 2)            # each once
+        self.assertEqual(self.warnings[1:], [('engine', None)])
+
+    def test_a_log_that_took_anothers_place_is_read_on_after_it_was_away(self):
+        """Read afresh, it would empty the list of the first log's fights."""
+        worker = self._connected()
+        worker.start()
+        self.log.unlink()
+        worker._poll()
+        self.log.write_bytes(FIXTURE.read_bytes().replace(b'BEGIN_LOG,1', b'BEGIN_LOG,2', 1))
+        worker._check_log_appeared()
+        self.assertEqual(len(self.fights), 4)            # both logs'
+        away = self.log.rename(self.dir / 'away')
+        worker._poll()
+        away.rename(self.log)
+        worker._check_log_appeared()
+        self.assertEqual(len(self.fights), 4)
+        self.assertTrue(worker._poll_timer.isActive())
+
     def test_with_no_log_yet_a_fault_that_stays_is_still_told(self):
         """The app is often started before the game. "Monitoring starts when
         the file appears" would not be true."""
@@ -307,6 +350,61 @@ class TestTheWindowSaysSo(EmptyStateTestCase):
         self.win._on_warning('engine', self.SAID)
         self.win._exit_review()
         self.assertEqual(self.win._empty_reason, 'stopped')
+
+    def test_the_page_is_drawn_when_the_log_cannot_be_looked_for(self):
+        """What stopped the engine stops the page's own look too: up to
+        Python 3.13, a log folder this user may not open."""
+        self.config.set('log_path', None)
+        with mock.patch('esolog_tail._find_eso_log_file', side_effect=PermissionError(13, 'Permission denied')):
+            self.win._on_warning('engine', self.SAID)
+        self.assertIn('Encounter.log is not being read', self.win._last_placeholder)
+        self.assertEqual(self.win.freshness_label.text(), 'Log not read')
+
+    def test_a_replay_that_fails_after_its_fights_ends_there(self):
+        """The page would say that no fights are listed, beside them."""
+        fights = self._review()
+        self.win._on_monitoring_restarting()
+        for entry in fights:
+            self.win._on_fight_completed(entry)
+        self.assertIsNone(self.win.history_list.current_entry())  # held for the replay's end
+        self.win._on_warning('engine', self.SAID)
+        self.assertIs(self.win.history_list.current_entry(), fights[-1])
+        self.assertIsNone(self.win._empty_reason)
+        self.assertEqual(self.win.freshness_label.text(), 'Log not read')
+
+    def test_back_to_live_after_a_replay_that_failed_so(self):
+        """Not "Replaying the session…" for good."""
+        fights = self._review()
+        self.win._on_review_loaded('some.log', self._review())
+        self.win._on_monitoring_restarting()
+        for entry in fights:
+            self.win._on_fight_completed(entry)
+        self.win._on_warning('engine', self.SAID)
+        self.win._exit_review()
+        self.assertIs(self.win.history_list.current_entry(), fights[-1])
+
+    def test_a_replay_that_fails_before_its_fights_is_still_to_come(self):
+        """The second look may bring them, and none is selected as it comes."""
+        self.win._on_monitoring_restarting()
+        self.win._on_warning('engine', self.SAID)
+        fights = self._review()
+        self.win._on_fight_completed(fights[0])
+        self.assertIsNone(self.win.history_list.current_entry())
+        self.win._on_fight_completed(fights[1])
+        self.win._on_warning('engine', None)
+        self.win._on_monitoring_started(str(self.log))
+        self.assertIs(self.win.history_list.current_entry(), fights[1])
+
+    def test_a_reviews_banner_does_not_say_the_log_is_monitored(self):
+        self.win._on_review_loaded('some.log', self._review())
+        self.assertIn('live monitoring continues', self.win.banner.text())
+        self.win._on_warning('engine', self.SAID)        # as the review is read
+        self.assertNotIn('live monitoring continues', self.win.banner.text())
+        self.assertIn('Encounter.log is not being read', self.win.banner.text())
+        self.win._on_review_loaded('other.log', self._review())  # and one opened since
+        self.assertIn('Encounter.log is not being read', self.win.banner.text())
+        self.win._on_warning('engine', None)
+        self.assertIn('live monitoring continues', self.win.banner.text())
 
     def test_an_archive_that_is_made_ends_the_failed_ones_line(self):
         self.win._on_warning('archive', 'The log was not archived, see crash.log: ValueError')

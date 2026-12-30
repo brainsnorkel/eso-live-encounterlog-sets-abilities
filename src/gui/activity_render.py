@@ -44,7 +44,10 @@ of the "Starting…" it said for good up to 0.84.1 (issue #488). The fault
 itself is in the status bar's ⚠ line. The advice begins with config.json,
 since a setting put wrong there by hand is the one cause seen, and says to
 close the app first: its close writes the settings it read at its start over
-the file. Recent activity stays under it: a review needs no live log.
+the file. It says to look through crash.log before it goes on GitHub, where
+anyone can read it: a traceback holds the exception's own text, which can be
+a player's name or a folder's, from every session since the file was made.
+Recent activity stays under it: a review needs no live log.
 """
 
 import html
@@ -83,7 +86,9 @@ _STOPPED_ADVICE = (
     "If you have edited config.json by hand, close the app first, then put the "
     "setting right or take it out, and start the app again. "
     "If not, start the app again, and if that does not help, please report it "
-    "on GitHub and attach crash.log, which has the details.")
+    "on GitHub and attach crash.log, which has the details. Anyone can read "
+    "what is on GitHub, so take players' names and your own folders out of the "
+    "file first.")
 _TOOLBAR_NOTE = "Older files: Open log for review… on the toolbar."
 
 
