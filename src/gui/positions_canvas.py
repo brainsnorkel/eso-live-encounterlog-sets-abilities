@@ -299,7 +299,8 @@ Taleria's Deluge (#605). Where a player exploded with it a circle lies on the
 ground for BLAST_MS, as wide as the explosion reached (deluge), with who it was
 and how many it hit and killed. The hits themselves are over in a millisecond,
 which a replay at speed never stops at. The circle is under all that moves, in a
-blue tint a little see-through, and goes out over its last BLAST_OUT_MS. None is
+blue tint a little see-through, and goes out over its last BLAST_OUT_MS. An
+addon's marker lies on the tint: under it a white one had 3.0:1 left. None is
 drawn when it is not certain who it was. Where circles lie on each other the
 ground is tinted once. The tint is not the rim's blue: the floor of Taleria's
 room is a mid tone that marks have 3.6:1 on (positions_room), and that blue, at
@@ -2884,9 +2885,11 @@ class PositionsCanvas(QWidget):
         singles, piles = self.layout()
         if at is not None and self._walls is not None:
             self._paint_walls(painter, colours, at, singles, piles)
-        # The addons' markers on the ground and the walls, under all else (#532)
-        self._paint_markers(painter)
+        # The addons' markers on the ground and the walls, and on the blue of
+        # a Deluge, which is ground too, under all else (#532)
         self._paint_blasts(painter, colours)
+        self._paint_markers(painter)
+        self._paint_blast_rims(painter, colours)
         if self._isometric:
             # The trails lie on the ground and the icons stand on it: an
             # icon is painted over the trails, which show faintly through
@@ -3066,7 +3069,7 @@ class PositionsCanvas(QWidget):
         view = self.projection() if self._markers is not None else None
         if view is not None:
             self._markers.paint(painter, view, self.size(), self.devicePixelRatioF(), self.font(),
-                                self._names)
+                                self._names, self.dark())
 
     def blast_outlines(self) -> list:
         """[(the moment's Blast, its circle on the canvas), ...]"""
@@ -3079,19 +3082,23 @@ class PositionsCanvas(QWidget):
                                    for turn in turns])) for blast in self._scene.blasts]
 
     def _paint_blasts(self, painter, colours) -> None:
-        """Where players exploded with Deluge, on the ground: one tint for
-        them all, then each one's rim."""
+        """Where players exploded with Deluge: one tint of the ground for
+        them all, under the addons' markers as the ground is."""
         circles = self.blast_outlines()
         if not circles:
             return
-        blue, ground = colours["blast"], QPainterPath()
+        ground = QPainterPath()
         ground.setFillRule(Qt.WindingFill)
         for _blast, outline in circles:
             ground.addPolygon(outline)
         painter.fillPath(ground, _strong(colours["blast_ground"], BLAST_TINT * max(blast.left for blast, _ in circles)))
-        painter.setBrush(Qt.NoBrush)
-        for blast, outline in circles:
-            painter.setPen(_pen(_strong(blue, blast.left), scaled_px(BLAST_RIM_PX)))
+
+    def _paint_blast_rims(self, painter, colours) -> None:
+        """Each one's rim, over the addons' markers: how far it reached is
+        seen where a large one covers the ground."""
+        for blast, outline in self.blast_outlines():
+            painter.setBrush(Qt.NoBrush)
+            painter.setPen(_pen(_strong(colours["blast"], blast.left), scaled_px(BLAST_RIM_PX)))
             painter.drawPolygon(outline)
 
     def _paint_blast_words(self, painter, colours, taken: list) -> list:

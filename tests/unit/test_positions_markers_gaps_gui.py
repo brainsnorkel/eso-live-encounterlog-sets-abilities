@@ -248,8 +248,9 @@ class TestLargePictures(PicturesTestCase):
         px, py = canvas.projection().point(0.5, 0.5)
         self.assertColour(rgb(image, px, py), (255, 0, 0))
         left, top, right, bottom = box_of(changed(image, bare))
-        self.assertAlmostEqual(right - left, side * 2 * C, delta=6.0)
-        self.assertAlmostEqual(bottom - top, side * C, delta=6.0)
+        side *= 1 + 2 * self.pm.EDGE_PX / self.pm.SPRITE_MOST       # its edge, stretched with it
+        self.assertAlmostEqual(right - left, side * 2 * C, delta=4.0)
+        self.assertAlmostEqual(bottom - top, side * C, delta=4.0)
 
     def test_one_over_the_edge_is_counted_by_its_square(self):
         """For the words (Shown.in_view): the picture of a marker that is a
