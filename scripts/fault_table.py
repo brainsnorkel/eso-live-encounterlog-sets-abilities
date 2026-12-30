@@ -218,6 +218,33 @@ def _(folder):
     return app.result(2)
 
 
+def _with_setting(folder, setting: dict) -> str:
+    app = App(folder, config=setting)
+    app.log.write_bytes(session())
+    app.start()
+    app.look()  # two seconds on
+    app.look()
+    return app.result(2)
+
+
+@cell("tailer", "the engine cannot start: its rules are a list, by hand")
+def _(folder):
+    return _with_setting(folder, {"tracking": {"version": 8, "rules": [1]}})
+
+
+@cell("tailer", "the same, and no log yet")
+def _(folder):
+    app = App(folder, config={"tracking": {"version": 8, "rules": [1]}}).start()
+    app.look()
+    app.look()
+    return app.result(0)
+
+
+@cell("tailer", "the archive's size is a word, by hand")
+def _(folder):
+    return _with_setting(folder, {"archive": {"size_threshold_mb": "1 GB"}})
+
+
 # ----------------------------------------------------------- the splitter --
 
 @cell("split", "the folder cannot be made (a file is there, or the drive is gone)")

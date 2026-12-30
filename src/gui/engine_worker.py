@@ -21,8 +21,20 @@ garbage collector could free it. In the test suite, where every GUI test
 leaves windows and workers behind, a collection was seen running on an
 engine thread; one that found GUI objects there would free them off the UI
 thread, which is how Settings crashed in 0.6.x.
+
+What a slot raises. An exception that leaves a slot goes to crash.log and
+nowhere else (esolog_gui._enable_crash_log), and what the slot had still to do
+is not done. Up to 0.84.1 one in start(), or in the look for a log that was
+away, left the timers off: the window said "Starting…" and "No log file" for
+good, and no fight was listed (issue #488). So the three slots that begin the
+reading tell the window (_failed), and an archive that raises is a failed
+archive like any other (LogArchiver.failed). What was seen to get there is a
+setting of the wrong kind in a config.json edited by hand (a word for the
+archive's size, a list for the rules; scripts/fault_table.py), never yet a
+fault that passes by itself.
 """
 
+import sys
 import weakref
 from pathlib import Path
 
@@ -33,6 +45,7 @@ from app_startup import build_analyzer, resolve_log_path, run_startup_sequence
 from engine_events import AnalyzerListener
 from esolog_tail import LogFileMonitor
 from log_archiver import LogArchiver
+from unread_lines import place
 
 POLL_INTERVAL_MS = 1000
 WAIT_FOR_LOG_INTERVAL_MS = 2000
@@ -45,6 +58,7 @@ class SignalListener(AnalyzerListener):
 
     def __init__(self, worker: "EngineWorker"):
         self._worker = weakref.ref(worker)
+        self.fights = 0  # sent since the reading last began (_begin)
 
     def _emit(self, signal: str, *args):
         worker = self._worker()
@@ -52,6 +66,7 @@ class SignalListener(AnalyzerListener):
             getattr(worker, signal).emit(*args)
 
     def on_fight_completed(self, entry):
+        self.fights += 1
         self._emit("fight_completed", entry)
 
     def on_fight_updated(self, entry):
@@ -96,7 +111,7 @@ class EngineWorker(QObject):
     log_status = Signal(object)        # LogStatus
     archive_event = Signal(object)     # ArchiveEvent
     diagnostic = Signal(str)
-    # A lasting problem by source ('split', 'poll'): message, or None once
+    # A lasting problem by source ('split', 'poll', 'engine', 'archive'): message, or None once
     # it has cleared (issue #111)
     warning = Signal(str, object)
     # The session's game version against the bundled data's, and what the
@@ -122,6 +137,7 @@ class EngineWorker(QObject):
         self._poll_timer = None
         self._wait_timer = None
         self._poll_failures = 0  # polls in a row that raised
+        self._failure = None  # why the log is not being read, as last told
 
     # ---- lifecycle ----
 
@@ -153,19 +169,20 @@ class EngineWorker(QObject):
         self._wait_timer = QTimer(self)
         self._wait_timer.setInterval(WAIT_FOR_LOG_INTERVAL_MS)
         self._wait_timer.timeout.connect(self._check_log_appeared)
+        self._begin(self._start_up)
+        # The update check is the window's (gui/update_poller.py): it ran
+        # here until 0.14.2, where a wedged network stalled the log polling
 
+    def _start_up(self):
         result = run_startup_sequence(self.config, [self.listener])
         self.analyzer = result.analyzer
         self.monitor = result.monitor
         self._log_path = result.log_path
 
         if self.monitor is not None:
-            self.monitoring_started.emit(str(self._log_path))
-            self._poll_timer.start()
+            self._start_polling()
         else:
             self._start_waiting()
-        # The update check is the window's (gui/update_poller.py): it ran
-        # here until 0.14.2, where a wedged network stalled the log polling
 
     @Slot()
     def restart_monitoring(self):
@@ -174,21 +191,54 @@ class EngineWorker(QObject):
         # Slots on this thread run one after another, so this is emitted
         # only once any replay the old analyzer was in the middle of is done
         self.monitoring_restarting.emit()
+        self._forget_failure()  # said again if this one fails too
+        self._begin(self._rebuild)
+
+    def _rebuild(self):
+        self._teardown()
+        self._log_path = resolve_log_path(self.config)
+        self.analyzer = build_analyzer(self.config, [self.listener])
+        if self._log_path is not None and self._log_path.exists():
+            self._attach_monitor()
+        else:
+            self._start_waiting()
+
+    def _begin(self, how):
+        """*how* begins the reading of the log; what it raises is told, and
+        never escapes into Qt (see the module)."""
+        self.listener.fights = 0
         try:
-            self._teardown()
-            self._log_path = resolve_log_path(self.config)
-            self.analyzer = build_analyzer(self.config, [self.listener])
-            if self._log_path is not None and self._log_path.exists():
-                self._attach_monitor()
-            else:
-                self._start_waiting()
-        except Exception as exc:
-            # A failed restart must degrade to waiting, never escape into Qt
-            self.diagnostic.emit(f"Monitoring restart failed: {exc}")
-            try:
-                self._start_waiting()
-            except Exception:
-                pass
+            how()
+        except Exception as problem:  # noqa: BLE001
+            self._failed(problem)
+
+    def _failed(self, problem: Exception):
+        """The reading of the log could not begin. The window says so until
+        it does, and names crash.log, which gets the traceback as it would
+        have had the exception left the slot. Of the exception only the
+        system's words or its type and place are shown: its text can hold a
+        name (unread_lines).
+
+        The log is looked for once more, two seconds on. A second failure
+        of the same kind is not told or logged again, and starts no timer: a
+        look that got as far as the log has stopped its own, so nothing is
+        read again and again for the same end, and one that did not goes on
+        looking, as a folder that is away for a moment needs. Nor is there a
+        second look once this one has sent fights: it would read them again
+        and list each twice. No fault is known that comes so late."""
+        what = (isinstance(problem, OSError) and problem.strerror) or place(problem)
+        if what == self._failure:
+            return
+        self._failure = what
+        sys.excepthook(type(problem), problem, problem.__traceback__)
+        self.warning.emit("engine", f"The log is not being read, see crash.log: {what}")
+        if self._wait_timer is not None and not self.listener.fights:
+            self._wait_timer.start()
+
+    def _forget_failure(self):
+        if self._failure is not None:
+            self._failure = None
+            self.warning.emit("engine", None)
 
     def _teardown(self):
         if self._poll_timer:
@@ -221,6 +271,10 @@ class EngineWorker(QObject):
             split_dir=Path(split_dir) if split_dir else None,
         )
         self.monitor.running = True
+        self._start_polling()
+
+    def _start_polling(self):
+        self._forget_failure()
         self.monitoring_started.emit(str(self._log_path))
         self._poll_timer.start()
 
@@ -279,6 +333,9 @@ class EngineWorker(QObject):
                 self.parse_progress.emit(self._CATCHUP_LABEL, 1, 1)  # hide
 
     def _check_log_appeared(self):
+        self._begin(self._look_for_log)
+
+    def _look_for_log(self):
         self._log_path = resolve_log_path(self.config)
         if self._log_path is not None and self._log_path.exists():
             monitor = self.monitor
@@ -293,8 +350,7 @@ class EngineWorker(QObject):
             self._wait_timer.stop()
             if same and monitor.back_as_it_was():
                 # As it went: the reading goes on from where it stopped
-                self.monitoring_started.emit(str(self._log_path))
-                self._poll_timer.start()
+                self._start_polling()
                 return
             if same:
                 # Cut or changed: read again as it is now, the list replaced
@@ -307,6 +363,14 @@ class EngineWorker(QObject):
             # again if it has the problem too, and would never clear it
             self.warning.emit("split", None)
             self._attach_monitor()
+        elif self._failure is not None:
+            # No log after all (gone as it was opened): waiting is no
+            # failure, unless the engine cannot be built for a log to come
+            # either. That raises again, at every look (0.4 ms)
+            if self.analyzer is None:
+                self.analyzer = build_analyzer(self.config, [self.listener])
+            self._forget_failure()
+            self._start_waiting()
 
     # ---- actions ----
 
@@ -319,10 +383,12 @@ class EngineWorker(QObject):
         polling = self._poll_timer is not None and self._poll_timer.isActive()
         if polling:
             self._poll_timer.stop()
+        archiver = LogArchiver(self.config)
+        archiver.add_listener(self.listener)
         try:
-            archiver = LogArchiver(self.config)
-            archiver.add_listener(self.listener)
             archiver.archive(self._log_path)
+        except Exception as problem:  # noqa: BLE001 - told, never into Qt
+            archiver.failed(self._log_path, problem)
         finally:
             if self.monitor is not None:
                 if not self.monitor.log_file.exists():
