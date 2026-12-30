@@ -3,6 +3,47 @@ Application configuration: a JSON file in the per-user config directory.
 
 Human-readable and toolkit-independent (usable by the engine without Qt).
 The installer's uninstall step leaves it in place.
+
+A value of the wrong kind. The file can be edited by hand, and up to 0.85.1
+whatever stood in it was taken over the default: a list for the log's path, a
+word for a number. Every setting tried with 14 values of all kinds (issue
+#491): ten kept Settings from opening, which is where a player would put them
+right, three of those kept the engine from starting as well, and a list for
+the log's path kept the window from opening at all. Two did harm without a
+word: a switch is on for any text, so ``"delete_original": "false"`` deleted
+the log once it was archived, and an age of -1 week is one that every split has
+passed (of ten made-up ones, nine were to go to the Recycle Bin, all but the
+newest session's). So each value is held against its default as the file is
+read, in the one place all readers share, and not at each of the hundred places
+that read one:
+
+- A text or a path is text, a number is one from 0 to LARGEST (a spin box can
+  hold no more), a switch is true or false, a section is a section. A number in
+  quotes, 1 and 0 for a switch, and null or an empty text are read as they were:
+  null is a setting left out for most, off for a switch and no rules for the
+  rules. A switch may be one of SWITCH_WORDS, which now mean what they say.
+  What only happened to work no longer does: 2 for a switch that is on, false
+  for a folder left blank, an empty list for no rules.
+- What is none of these gives way to the setting's default, and is kept in
+  AppConfig.wrong for the window to name (MainWindow._tell_wrong_settings).
+- No job that zips, deletes or archives runs on a default that stands in
+  (AppConfig.usable). Its switch may be right and on beside an age or a size
+  that is not: "5 GB" for the archive's size would have had the log archived at
+  the default 1 GB and deleted, and "104 weeks" the splits of the second year
+  put in the Recycle Bin. Up to 0.85.1 both raised, which left the job out as
+  well (found by the review of PR #629). For the same reason what these jobs go
+  by is a whole number (WHOLE_FROM), and an empty text is none: "1.5" weeks, read
+  as a number and cut to 1, had a split of eight days deleted, and the default
+  stood in for an age of 0. Nor is one with a dot, though it be whole: much of
+  Europe writes five thousand as 5.000, which JSON takes for 5, and the log
+  would be archived at 5 MB.
+- The file keeps what was typed. The app saves as it closes, so without that a
+  list of twenty rules would be gone with the first start that could not read
+  it. The value goes when its setting is given another one, by a Save in
+  Settings for all of them.
+- What the app keeps for itself (OWN) falls back without a word: nobody typed
+  it, and there is no place to put it right. But for the log's size at its last
+  archive (MARKER), which a job goes by: at 0, all of the log is new since.
 """
 
 import json
@@ -150,26 +191,113 @@ DEFAULTS = {
 }
 
 
+# The sections and settings the app writes for itself and Settings has no row
+# for: where windows were, what was ticked, a log's size at its last archive
+MARKER = "archive.size_at_last_archive"
+OWN = ("window", "positions", "graph", "history", "tracking.version", "update.skip_version", MARKER)
+# The largest number a setting can have: Qt's spin boxes hold 32 bits, and
+# setValue raises past that. Not for OWN's, one of which is a size in bytes
+LARGEST = 2 ** 31 - 1
+# What a switch may be in words, in a setting that a player can type
+SWITCH_WORDS = {"true": True, "yes": True, "on": True, "1": True,
+                "false": False, "no": False, "off": False, "0": False}
+# What the jobs that zip, delete and archive go by, each with the least it can be.
+# A whole number with no dot in it: their readers cut a part of one off, and
+# 5.000 may be five thousand, so a job would come early
+WHOLE_FROM = {"split.zip_after_weeks": 1, "split.delete_after_weeks": 1, "archive.size_threshold_mb": 0}
+# Settings that only a hand edit puts in the file, each with a value of its
+# kind: checked as the others are, and not written for those who have none
+BY_HAND = {"update.check_interval_min": 15}
+
+
 def default_config_path() -> Path:
     return Path(platformdirs.user_config_dir(APP_NAME, appauthor=False)) / "config.json"
 
 
-def _deep_merge(base: dict, overrides: dict) -> dict:
+def _within(key: str, section: str) -> bool:
+    """Whether the dotted *key* is *section* or is in it."""
+    return key == section or key.startswith(section + ".")
+
+
+def _put(data: dict, dotted_key: str, value: Any) -> None:
+    *above, last = dotted_key.split(".")
+    for part in above:
+        data = data.setdefault(part, {})
+    data[last] = value
+
+
+def _is_own(key: str) -> bool:
+    """Whether the setting or section *key* is one the app writes for itself."""
+    return any(_within(key, kept) for kept in OWN)
+
+
+def _as_kind(value: Any, default: Any, own: bool) -> Any:
+    """A stored *value* as a setting whose default is *default* takes it;
+    TypeError, ValueError or OverflowError for one of the wrong kind (see the
+    module's docstring). One of the app's *own* has no words for a switch and
+    no largest number."""
+    if value is None or (value == "" and default is not None and not isinstance(default, str)):
+        return None  # left out: every reader has its own word for null, not all for ""
+    if isinstance(default, bool):
+        if isinstance(value, str):
+            value = None if own else SWITCH_WORDS.get(value.strip().lower())
+        if value not in (True, False):  # 1 and 0 are equal to them
+            raise ValueError("no switch")
+        return value  # a 1 stays one: the raid addons' markers are on for true alone
+    if isinstance(default, int):
+        if isinstance(value, str):
+            value = int(value)  # as most readers did, so "5.000" is not 5
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not (
+                0 <= value <= (float("inf") if own else LARGEST)):
+            raise ValueError("no number")  # not a number is in no range
+        return int(value) if value == int(value) else value
+    if not isinstance(value, list if isinstance(default, list) else str):
+        raise TypeError("no text, or no list")
+    return value
+
+
+def _laid_over(base: dict, stored: dict, wrong: dict, above: str = "") -> dict:
+    """The defaults *base* with the *stored* values over them. One of the
+    wrong kind leaves the default standing and goes into *wrong* by its
+    dotted key, unless it is one of OWN and not MARKER. A key *base* does not have, from a
+    newer version, is kept as it is, but for those of BY_HAND."""
     out = deepcopy(base)
-    for key, value in overrides.items():
-        if isinstance(value, dict) and isinstance(out.get(key), dict):
-            out[key] = _deep_merge(out[key], value)
-        else:
-            out[key] = value
+    for name, value in stored.items():
+        key = above + name
+        if name not in base and key not in BY_HAND:
+            out[name] = value
+            continue
+        default, own = base[name] if name in base else BY_HAND[key], _is_own(key)
+        if isinstance(default, dict):
+            if isinstance(value, dict):
+                out[name] = _laid_over(default, value, wrong, key + ".")
+            elif value is not None and not own:
+                wrong[key] = value
+            continue
+        if key == "pen_crit.cap" and value != default:
+            default = 0  # "auto", or a number
+        try:
+            kept = _as_kind(value, default, own)
+            if key in WHOLE_FROM and value is not None and (
+                    value == "" or isinstance(value, float) or kept < WHOLE_FROM[key]):
+                raise ValueError("no whole number, or too small")
+            out[name] = kept
+        except (TypeError, ValueError, OverflowError):
+            if not own or key == MARKER:
+                wrong[key] = value
     return out
 
 
 class AppConfig:
-    """Dotted-key access over a JSON config file merged with DEFAULTS."""
+    """Dotted-key access over a JSON config file merged with DEFAULTS.
+
+    ``wrong`` holds what the file has of the wrong kind, by dotted key, a
+    whole section as well as a setting (see the module's docstring)."""
 
     def __init__(self, path: Optional[Path] = None):
         self.path = Path(path) if path else default_config_path()
         self.data = deepcopy(DEFAULTS)
+        self.wrong: dict[str, Any] = {}
         self.reload()
 
     def reload(self) -> None:
@@ -207,7 +335,8 @@ class AppConfig:
             return
         if not isinstance(stored, dict):
             return
-        self.data = _deep_merge(DEFAULTS, stored)
+        self.wrong = {}
+        self.data = _laid_over(DEFAULTS, stored, self.wrong)
         experimental = self.data.get("experimental")
         if isinstance(experimental, dict):
             experimental.pop("buff_timeline", None)
@@ -229,10 +358,14 @@ class AppConfig:
         self.data["tracking"]["version"] = TRACKING_VERSION
 
     def save(self) -> None:
+        """Write the settings, each wrong value as it was typed."""
+        data = deepcopy(self.data)
+        for key, value in list(self.wrong.items()):
+            _put(data, key, value)
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".json.tmp")
-            tmp.write_text(json.dumps(self.data, indent=2), encoding="utf-8")
+            tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
             tmp.replace(self.path)
         except OSError:
             pass
@@ -245,6 +378,12 @@ class AppConfig:
             node = node[part]
         return node
 
+    def usable(self, *keys: str) -> bool:
+        """Whether the file has nothing of the wrong kind for any of *keys*,
+        settings or whole sections: what a job that deletes or archives asks
+        before it goes by them (see the module's docstring)."""
+        return not any(_within(wrong, key) or _within(key, wrong) for wrong in list(self.wrong) for key in keys)
+
     def snapshot(self) -> "AppConfig":
         """A copy of the settings as they are now, for work on another
         thread (a review, issue #107) while Settings may change these; it
@@ -252,11 +391,18 @@ class AppConfig:
         copy = object.__new__(AppConfig)
         copy.path = self.path
         copy.data = deepcopy(self.data)
+        copy.wrong = dict(self.wrong)
         return copy
 
     def set(self, dotted_key: str, value: Any) -> None:
-        parts = dotted_key.split(".")
-        node = self.data
-        for part in parts[:-1]:
-            node = node.setdefault(part, {})
-        node[parts[-1]] = value
+        """Give a setting a new value, which ends a wrong one of its own or of
+        the section it is in. What the app notes for itself (OWN) ends its own
+        alone: the log's size at an archive would have the defaults saved over a
+        whole section that was typed the wrong way."""
+        _put(self.data, dotted_key, value)
+        if _is_own(dotted_key):
+            self.wrong.pop(dotted_key, None)
+            return
+        for key in list(self.wrong):
+            if _within(dotted_key, key):
+                self.wrong.pop(key, None)

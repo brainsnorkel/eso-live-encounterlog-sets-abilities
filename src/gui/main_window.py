@@ -902,6 +902,7 @@ class MainWindow(QMainWindow):
 
         self._show_placeholder("Starting…")
         self._restore_window_layout()
+        self._tell_wrong_settings()
 
     # ---- window placement ----
 
@@ -1587,6 +1588,7 @@ class MainWindow(QMainWindow):
                     self.statusBar().showMessage("Archiving Encounter.log…")
         elif event.kind == "completed":
             self._on_warning('archive', None)  # one that failed before it (LogArchiver.failed)
+            self._tell_wrong_settings()  # the size at the last archive is a new one (app_config.MARKER)
             self.progress_bar.setVisible(False)
             deleted = " — original deleted" if event.original_deleted else ""
             if event.kept_reason:  # a delete was asked for and refused
@@ -1655,11 +1657,31 @@ class MainWindow(QMainWindow):
             else:
                 self._refresh_freshness_label()
 
+    def _tell_wrong_settings(self):
+        """A lasting warning naming the settings config.json has a value of
+        the wrong kind for (app_config), for as long as it has one. By their
+        names in the file, which is where they were typed; not the values,
+        a path among which may have a name in it. Asked again wherever a
+        setting that a player can type is given a new value. The jobs that
+        wait for it are named too, where they would have run."""
+        config, waiting = self.config, []
+        if not split_retention.settings_usable(config) and (
+                config.get("split.zip_enabled") or config.get("split.delete_enabled")):
+            waiting.append(f"old split logs are not zipped or moved to the {TRASH_NAME}")
+        if not config.usable("archive", "log_path"):
+            waiting.append("Encounter.log is not archived by itself")
+        wrong = ", ".join(sorted(config.wrong))
+        self._on_warning("settings", wrong and (
+            f"config.json has an unusable value for {wrong}, so the default is used. Save in "
+            "Settings replaces it, or close the app and correct the file"
+            + (f". Until then {' and '.join(waiting)}" if waiting else "")))
+
     def _refresh_warning_label(self):
         # A line left out lasts as long as the log is read, so it comes last:
         # a full disk after it must not be cut off the label (issue #490). A
-        # log not read at all comes first, being what the page points at
-        order = {'engine': 0, 'lines': 2}
+        # log not read at all comes first, being what the page points at. A
+        # setting typed the wrong way lasts longer still, and says it at length
+        order = {'engine': 0, 'lines': 2, 'settings': 3}
         text = self._shown_text("; ".join(self._warnings[source] for source in
                                           sorted(self._warnings, key=lambda source: order.get(source, 1))))
         # The label is kept short; the hover has the whole text
@@ -3757,6 +3779,7 @@ class MainWindow(QMainWindow):
         self.history_list.hide_names = self._hide_names
         self.config.set("privacy.hide_names", self._hide_names)
         self.config.save()
+        self._tell_wrong_settings()
         # Not QToolTip.hideText(), which leaves the text up 0.3 s more and
         # does not see one that Windows is still rolling out
         for window in QApplication.topLevelWidgets():
@@ -3849,6 +3872,7 @@ class MainWindow(QMainWindow):
         applied = text_size.apply(pct)
         self.config.set(text_size.CONFIG_KEY, applied)
         self.config.save()
+        self._tell_wrong_settings()
         for view in views:
             view.setFont(QFont())  # inherit the application font again
         # The pane and every open window are rendered from their view's
@@ -4211,6 +4235,7 @@ class MainWindow(QMainWindow):
         if dialog.exec() == SettingsDialog.Accepted:
             dialog.apply_to_config()
             self.config.save()
+            self._tell_wrong_settings()
             self._apply_update_settings(updates_before)
             self._apply_privacy_settings()
             if repr(self.config.get("pen_crit") or {}) != pen_crit_before:

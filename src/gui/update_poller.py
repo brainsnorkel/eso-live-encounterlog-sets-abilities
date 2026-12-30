@@ -104,6 +104,8 @@ import update_check
 
 FIRST_CHECK_MS = 3000
 DEFAULT_INTERVAL_MIN = 15
+# A QTimer's milliseconds are 32 bits, and more raises: 24 days and 20 hours
+LONGEST_INTERVAL_MIN = (2 ** 31 - 1) // 60_000
 MAX_WAIT_S = 3600
 
 
@@ -188,9 +190,9 @@ class UpdatePoller(QObject):
         try:
             minutes = int(self.config.get("update.check_interval_min",
                                           DEFAULT_INTERVAL_MIN))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             minutes = DEFAULT_INTERVAL_MIN
-        return max(1, minutes) * 60 * 1000
+        return min(max(1, minutes), LONGEST_INTERVAL_MIN) * 60 * 1000
 
     def start(self) -> None:
         """Begin, or begin again: a full check shortly, then one every interval."""

@@ -227,7 +227,7 @@ def _with_setting(folder, setting: dict) -> str:
     return app.result(2)
 
 
-@cell("tailer", "the engine cannot start: its rules are a list, by hand")
+@cell("tailer", "its rules are a list, by hand")
 def _(folder):
     return _with_setting(folder, {"tracking": {"version": 8, "rules": [1]}})
 
