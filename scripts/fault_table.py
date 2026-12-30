@@ -411,6 +411,13 @@ def _(folder):
 
 # ----------------------------------------------------------- the settings --
 
+def _told(config) -> str:
+    """What the window says of the settings (MainWindow._tell_settings)."""
+    said = [text for text in (config.unread, ". ".join(config.noted), f"wrong: {', '.join(config.wrong)}" if config.wrong else "",
+                              f"not saved: {config.unsaved}" if config.unsaved else "") if text]
+    return "told: " + ("; ".join(said) or "nothing")
+
+
 def _saved_after(folder: pathlib.Path, text: bytes) -> str:
     from app_config import AppConfig
     path = folder / "config.json"
@@ -421,7 +428,7 @@ def _saved_after(folder: pathlib.Path, text: bytes) -> str:
     config.save()
     after = json.loads(path.read_text(encoding="utf-8")).get("log_path")
     others = [other.name for other in folder.iterdir() if other.name != "config.json"]
-    return f"log_path read as {kept!r}, on disk after the next close {after!r}; a copy of the old file: {others or 'none'}; told: nothing"
+    return f"log_path read as {kept!r}, on disk after the next close {after!r}; a copy of the old file: {others or 'none'}; {_told(config)}"
 
 
 _SETTINGS = json.dumps({"log_path": "D:/my.log", "tracking": {"version": 7, "rules": "mine"}}, indent=2).encode()
@@ -462,7 +469,23 @@ def _(folder):
     config.set("log_path", "D:/other.log")
     with held(path):
         config.save()
-    return f"on disk: {json.loads(path.read_text(encoding='utf-8'))['log_path']!r} (set to 'D:/other.log'); told: nothing; left: {[p.name for p in folder.iterdir()]}"
+    told, before = _told(config), json.loads(path.read_text(encoding="utf-8"))["log_path"]
+    config.save()
+    return (f"on disk: {before!r} (set to 'D:/other.log'); {told}; let go and tried again: "
+            f"{json.loads(path.read_text(encoding='utf-8'))['log_path']!r}; left: {[p.name for p in folder.iterdir()]}")
+
+
+@cell("settings", "the file is held as the app starts")
+def _(folder):
+    from app_config import AppConfig
+    path = folder / "config.json"
+    path.write_bytes(_SETTINGS)
+    with held(path):
+        config = AppConfig(path=path)
+    config.set("window.geometry", "x")
+    config.save()
+    after = json.loads(path.read_text(encoding="utf-8"))
+    return f"log_path read as {config.get('log_path')!r}, on disk after the next close {after['log_path']!r}; {_told(config)}"
 
 
 @cell("settings", "two copies of the app, each saving")
