@@ -308,14 +308,26 @@ class TestTheWindow(_Folder):
         self.assertIsInstance(self.stored()["window"]["geometry"], str)
 
     def test_a_save_in_settings_puts_them_right(self):
-        window = self.window({"split": {"dir": [1]}, "banner": {"dir": 7}})
+        window = self.window({"split": {"dir": [1]}})
         self._settings(window, "Rejected")
         self.assertFalse(window.warning_label.isHidden())
         self._settings(window, "Accepted")
         self.assertTrue(window.warning_label.isHidden())
-        # The banner's rows are on Windows only; the Save counts for it too
-        for section in ("split", "banner"):
-            self.assertIn(self.stored()[section]["dir"], (None, ""))
+        self.assertIsNone(self.stored()["split"]["dir"])
+
+    def test_a_save_counts_for_a_setting_without_a_row(self):
+        """The banner's rows are on Windows only: elsewhere the warning would
+        have stayed for good."""
+        from gui.settings_dialog import SettingsDialog
+        config = self.config({"split": {"dir": 7}, "banner": {"dir": 7}})
+        dialog = SettingsDialog(config)
+        self.addCleanup(dialog.deleteLater)
+        if hasattr(dialog, "banner_enabled"):
+            del dialog.banner_enabled
+        dialog.apply_to_config()
+        config.save()
+        self.assertEqual(config.wrong, {})
+        self.assertIsNone(self.stored()["banner"]["dir"])
 
     def test_the_text_size_and_hide_names_put_their_own_right(self):
         window = self.window({"display": {"text_scale": "word"}, "privacy": {"hide_names": "word"}})
