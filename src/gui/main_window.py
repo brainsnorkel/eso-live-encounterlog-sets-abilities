@@ -54,7 +54,7 @@ from gui.activity_render import (
 from gui.build_issues_popup import BuildIssuesPopup
 from gui.build_render import player_for
 from gui.death_render import (
-    death_tooltips, deaths_by_unit, events_known, fight_moment, fight_positions_tooltips,
+    death_tooltips, deaths_by_unit, events_known, fight_positions_tooltips,
     positions_known,
 )
 from gui.dps_graph import DpsGraphPanel
@@ -3378,20 +3378,18 @@ class MainWindow(QMainWindow):
 
     @Slot()
     def _show_fight_positions(self):
-        """The fight header's Positions: the positions window on the fight
-        on screen, at its first death with that player selected, else as
-        it began (death_render.fight_moment)."""
+        """The fight header's Replay fight: the positions window on the
+        fight on screen, as it began."""
         self._replay_fight(self.history_list.current_entry())
 
     @Slot(object)
     def _replay_fight(self, entry):
         """The positions window on the fight *entry* where the fight
-        header's Positions opens it: at its first death with that player
-        selected, else as it began (death_render.fight_moment). The way in
-        for the window's own steps and picker too (#452)."""
+        header's Replay fight opens it: as the fight began, nobody selected
+        (#591). The way in for the window's own steps and picker too
+        (#452), so a fight opens at the same place however it is reached."""
         if positions_known(entry):
-            ms, unit_key = fight_moment(entry)
-            self.show_moment(entry, entry.locator.start_ms + ms, unit_key)
+            self.show_moment(entry, entry.locator.start_ms, None)
 
     def _positions_neighbours(self, entry) -> tuple:
         """The fights to replay before and after *entry* in the fight list,

@@ -2313,6 +2313,40 @@ class TestTheLineUnderTheCanvas(unittest.TestCase):
 
 
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
+class TestADeathAtTheStart(PositionsTestCase):
+    """A player who died at the fight's line or before it has a death at 0 s,
+    the moment Replay fight opens at, nobody selected (#591)."""
+
+    def _started(self, *others):
+        entry = copy.copy(self.entry)
+        first = dict(self.entry.death_recaps[0], unit_id=HEALER, time_ms=0)
+        entry.death_recaps = [first, *others]
+        return self._window(entry, t=START, unit=None)
+
+    def test_next_death_goes_to_it_first(self):
+        window = self._started(*self.entry.death_recaps)
+        window.next_death.click()
+        self.assertEqual((window.moment(), window.selected()), (START, HEALER))
+        window.next_death.click()
+        self.assertEqual((window.moment(), window.selected()), (DEATH, DPS))
+
+    def test_next_death_is_on_when_it_is_the_only_one(self):
+        window = self._started()
+        self.assertTrue(window.next_death.isEnabled())
+        self.assertFalse(window.previous_death.isEnabled())
+        window.next_death.click()
+        self.assertEqual((window.moment(), window.selected()), (START, HEALER))
+        self.assertFalse(window.next_death.isEnabled())
+
+    def test_with_another_unit_selected_at_a_death_next_goes_on(self):
+        """Selecting someone else at a death does not make Next go back to
+        the death the reader has just seen."""
+        window = self._window(t=DEATH, unit=TANK)
+        window.next_death.click()
+        self.assertEqual((window.moment(), window.selected()), (TANK_DEATH, TANK))
+
+
+@unittest.skipUnless(HAVE_QT, "PySide6 not installed")
 class TestADeathPastTheRange(PositionsTestCase):
 
     def test_next_death_goes_no_further_than_a_death_shown_at_the_end(self):

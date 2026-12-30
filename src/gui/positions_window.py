@@ -85,8 +85,10 @@ number, never by name.
 
 The map under the marks. The canvas draws the game's map of the place in
 flat grey (#438, positions_shade has the reasons) and its walls as lines on it
-(#418, positions_walls has the rules). Both are settled once for each map of
-the fight, as the small map below is, and one switch turns all three off.
+(#418, positions_walls has the rules), or, for a pull in a trial boss's room
+that has one, the room from the game's 3D models (#562, positions_room). They
+are settled once for each map of the fight, as the small map below is, and one
+switch turns all of them off.
 
 The small map (#417, positions_map has the rules). Under the table, in the
 room its players' and bosses' rows leave, the walls of the whole place with
@@ -339,8 +341,8 @@ gives way, and costs no height. Alt+Left, Alt+Right and Alt+F do the same from t
 rows already; Alt+Down would take the speed picker's own). The window
 knows nothing of the list: it asks the main window (fight_step_requested,
 fight_picked), which opens the fight through show_moment where Replay
-fight opens it, at its first death with that player selected, else as it
-began, paused, as any link does. The steps go through every fight of the
+fight opens it, as it began, paused, as any link does (#591; at its first
+death until then). The steps go through every fight of the
 list, trash too, on into the next instance, and pass over a fight whose
 lines cannot be looked for (death_render.positions_known); the main window
 says when there is one before and after (set_steps), at each open and as
@@ -357,9 +359,9 @@ items than half a screen's height holds is split into submenus of that
 many ('Fights 1 to 12', 'Instances 13 to 24'; _menu_most): Windows'
 styles do not scroll a menu, and Qt lays a tall one out in columns past
 the screen's edge. What carries over is what
-carries over at any link: the speed, Show, the trail and the ticks; the
-selected unit is the new fight's first death's. The fight list keeps its
-own selection, as for any link; Show in list brings it along.
+carries over at any link: the speed, Show, the trail and the ticks;
+nobody is selected in the new fight. The fight list keeps its own
+selection, as for any link; Show in list brings it along.
 
 Play on into the next fight (#452, step 3), a switch at the top of Fights,
 kept for the app run. Playing, at the fight's end, the window asks for the
@@ -453,7 +455,13 @@ import crutch_markers
 import map_outlines
 from anon_names import is_anon
 from fight_locator import BOSS, ENEMY, LEAD_MS, SELF, TAIL_MS
-from gui import player_icons, positions_markers, positions_shade, text_size
+from gui import (
+    player_icons,
+    positions_markers,
+    positions_room,
+    positions_shade,
+    text_size,
+)
 from gui import positions_ticks as ticks
 from gui import positions_trails as trails
 from gui.fight_columns import short_dps
@@ -582,8 +590,8 @@ ICON_MENU_OFF_TIP = "No player icons are shown: see Settings, Display, Player ic
 ICON_ITEMS = tuple((size, "Normal" if size == 100 else f"{size / 100:g} times") for size in ICON_SIZES)
 # Show's grey map (#438) and walls (#418) under the marks and small map (#417)
 OUTLINE_ITEM = "Map"
-OUTLINE_TIP = ("The map of the place under the marks, in grey with its walls, and a small map of "
-               "all of it under the table")
+OUTLINE_TIP = ("The map of the place under the marks, in grey with its walls or as the boss's room "
+               "in the game, and a small map of all of it under the table")
 # Show's isometric view (positions_tilt), and what the description says of it
 ISOMETRIC_ITEM = "Isometric view"
 ISOMETRIC_TIP = ("The picture tilted, north to the upper right, with players' custom icons "
@@ -2769,12 +2777,13 @@ class PositionsWindow(QDialog):
         self._fill_map()
 
     def _fill_map(self) -> None:
-        """The grey map, the walls and the small map of the moment's map, worked
-        out once a fight and map; none with Map off, when no file is read
-        either. And the addons' markers of that map, which are not Map's:
-        they are drawn with Map off too (_show_markers)."""
+        """The boss's room (positions_room) or else the grey map with the
+        walls, and the small map of the moment's map, worked out once a fight
+        and map; none with Map off, when no file is read either. And the
+        addons' markers of that map, which are not Map's: they are drawn with
+        Map off too (_show_markers)."""
         scene = self._scene
-        place = walls = shade = None
+        place = walls = ground = None
         before = self.small_map.place()
         if scene is not None and self._states is not None and self.outline():
             frame = scene.frame
@@ -2785,18 +2794,23 @@ class PositionsWindow(QDialog):
                 # fight covers of the map does not change with the tilt
                 fit, lines = self._boxes.get(frame), map_outlines.walls(texture)
                 fitted = fit.box if fit is not None else None
+                shade = None
                 if positions_shade.enabled():
                     shade = positions_shade.read(map_outlines.shade_file(texture))
+                    ground = positions_room.ground(self._states, frame) if texture else None
                 place = place_of(texture, fitted, self._follow.usual_side(frame), shade)
-                if drawn(lines, fitted, shade is not None):
-                    walls = Walls(lines, self._follow.follows(frame))
+                if ground is None:
+                    ground = shade
+                    if drawn(lines, fitted, shade is not None):
+                        walls = Walls(lines, self._follow.follows(frame))
                 if lines:
-                    self._places[frame] = (place, walls, shade)
+                    self._places[frame] = (place, walls, ground)
                 # else no walls, or the file could not be read just now: asked
                 # again at the next moment, which costs a look-up
             else:
-                place, walls, shade = self._places[frame]
-        self.canvas.set_shade(shade)
+                place, walls, ground = self._places[frame]
+        # A room of several floors (Xalvakka's) has the moment's
+        self.canvas.set_shade(ground.at(self._t) if isinstance(ground, positions_room.Rooms) else ground)
         self.canvas.set_walls(walls)
         self._show_markers()
         self.small_map.set_place(place, scene.frame_name if scene is not None else "")
@@ -3962,7 +3976,11 @@ class PositionsWindow(QDialog):
         """The death a step of *direction* goes to: from the death on
         screen (the moment's, its player selected) the one before or
         after it, deaths at one moment in turn; else the nearest before
-        or after the moment. Each death is taken at the moment it is
+        or after the moment. With nobody selected, a death at the very
+        moment is the next one: Replay fight opens at the fight's start
+        (#591), and a player who died at its line or before it has a death
+        there. With someone else selected it is one the reader has seen,
+        and Next goes on. Each death is taken at the moment it is
         shown at: one counted past the range's end (a death read from
         health 0 settled at the next fight) is shown at the end, and is
         still on screen there, not a death to go to again."""
@@ -3975,7 +3993,8 @@ class PositionsWindow(QDialog):
             index = here + (1 if direction > 0 else -1)
             return index if 0 <= index < len(moments) else None
         if direction > 0:
-            return next((i for i, at in enumerate(moments) if at > self._t), None)
+            unseen = self._t if self._selected is None else self._t + 1
+            return next((i for i, at in enumerate(moments) if at >= unseen), None)
         return next((i for i in range(len(moments) - 1, -1, -1) if moments[i] < self._t), None)
 
     def _death_step(self, direction: int) -> None:
