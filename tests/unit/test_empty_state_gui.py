@@ -217,8 +217,8 @@ class TestEmptyPane(EmptyStateTestCase):
             # Where it is looked for and how to turn logging on, as before,
             # but after the lists: a reminder now, not a fix
             self.assertIn(r'<code>C:\Users\R&amp;D &lt;x&gt;\Encounter.log</code>', text)
-            self.assertIn('Always Logging (from GitHub', text)
-            self.assertIn('Easy Stalking (ESOUI or Minion)', text)
+            self.assertIn('>Always Logging</a> (from GitHub)', text)
+            self.assertIn('>Easy Stalking</a> (ESOUI or Minion)', text)
             self.assertIn('not both', text)
             self.assertIn('Recent activity ▾', text)
             self.assertLess(text.index('Recent activity'), text.index('Expected at'))
@@ -305,7 +305,12 @@ class TestEmptyPane(EmptyStateTestCase):
             win._on_waiting_for_log('')
             text = win._last_placeholder
             self.assertIn('Waiting for Encounter.log…', text)
-            self.assertIn('known ESO log locations', text)
+            # No folder of the game's was found: where it was looked for
+            from esolog_tail import log_places
+            self.assertIn('Looked for in:', text)
+            self.assertNotIn('Expected at', text)
+            for place in log_places():
+                self.assertIn(html.escape(str(place)), text)
             self.assertNotIn('Recent activity', text)
         finally:
             win.close()
