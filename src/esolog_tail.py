@@ -6392,8 +6392,14 @@ class LogSplitter:
 
         self._acquire_lock()
 
-        # Scan existing splits for deduplication
-        self._scan_existing_splits()
+        # Scan existing splits for deduplication. Should that fail, no
+        # splitter is left to give the lock up, and another copy of the app
+        # would write no splits either, taking this one to do it
+        try:
+            self._scan_existing_splits()
+        except Exception:
+            self.release_lock()
+            raise
 
     # ------------------------------------------------------------- lock --
 

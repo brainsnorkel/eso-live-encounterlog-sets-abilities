@@ -76,6 +76,8 @@ class TestSplitterThatCannotStart(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
                 LogSplitter, '_scan_existing_splits', side_effect=RuntimeError('@somebody')):
             _monitor, _analyzer, recorder = self._monitor(Path(tmp), Path(tmp) / 'splits')
+            # The folder is free for another copy of the app
+            self.assertFalse((Path(tmp) / 'splits' / LogSplitter.LOCK_NAME).exists())
         ((_kind, _source, said),) = recorder.of_kind('warning')
         self.assertIn('RuntimeError', said)
         self.assertNotIn('@somebody', said)
