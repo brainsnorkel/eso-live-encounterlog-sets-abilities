@@ -68,7 +68,10 @@ alpha SOLID on: the floor of the grate at Orphic's.
 Water is no surface of its own here, because the client's was not found. What
 lies under the height rooms.py gives for it takes a blue, more of it down to
 DEEP and no more from there on, and keeps its brightness: the marks are read
-on it as on the floor.
+on it as on the floor. The blue is one for both themes: a stronger one was
+right in the dark theme and glaring in the light one. The ground's triangles
+are a metre wide, and the shore had teeth of that size, so it follows a
+smoother ground.
 """
 
 from typing import NamedTuple
@@ -99,8 +102,8 @@ QUALITY = 60                # of the WebP
 IN_SIGHT = 900              # cm about a player's place where nothing hides the floor
 PASSED = 2500               # the same on a path and in an open room
 MARGIN = 2600               # of a path's squares: cm of floor known about each
-BLUE = np.array([0.35, 1.15, 1.93], "f4")       # of the water, as bright as what lies under it
-WET, DEEP = 0.62, 25        # how much of it a surface takes, from so many cm under the water on
+BLUE = np.array([0.5, 1.08, 1.9], "f4")     # of the water, as bright as what lies under it
+WET, DEEP = 0.55, 25        # how much of it a surface takes, from so many cm under the water on
 
 
 class Look(NamedTuple):
@@ -430,7 +433,9 @@ class Drawing:
     *water* is how high it stands over the room's own height, None for none."""
 
     def __init__(self, surfaces: Surfaces, plan: Plan, look: Look, skins, water: float | None = None):
-        self.surfaces, self.plan, self.look, self.skins, self.water = surfaces, plan, look, skins, water
+        self.surfaces, self.plan, self.look, self.skins = surfaces, plan, look, skins
+        # How deep the water is over the floor, which is not level
+        self.deep = None if water is None else water - blurred(plan.level, 60 / plan.cell)
         self.x, self.y, self.near = look.on_paper(surfaces.corners[:, :, PLACE], plan.shown)
         self.ground = look.ground(plan.shown)
         self.in_sight = plan.between(plan.sight[look.tilted], *self.ground) > 0.5
@@ -533,8 +538,8 @@ class Drawing:
         there, light, low, height = (part.reshape(shape) for part in (there, light, low, height))
         x, z = x + height * lean[0], z + height * lean[1]
         colour = colour.reshape(*shape, 3)
-        if self.water is not None:      # the heights are counted from the floor, which is not level
-            colour = under_water(colour, self.water - height - plan.between(plan.level, x, z, None))
+        if self.deep is not None:
+            colour = under_water(colour, plan.between(self.deep, x, z, None) - np.where(abs(height) < 10, 0, height))
         far = plan.between(plan.reach, x, z, 2000)
         light = (light * np.clip(1 + np.minimum(height, 0) / -FOOT * 0.75, 0.25, 1)             # darker below
                  * np.where(height > 60, np.clip(1 + (height - 60) / 4000, 1, 1.2), 1)          # lighter above
