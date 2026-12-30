@@ -275,12 +275,33 @@ clock: an add's last line is not its death
 while its last state is under FORGET_MS old, as a cross for DEAD_ADD_MS
 after a state at health 0, then not at all.
 
+The portals (#568). Players in a boss's portal fight in a second world on the
+same ground, and the log writes their places among the others' (portals has
+which and how it is known). A unit inside stands in a violet pool with a rim,
+under its whole mark (draw_pool); a badge of players inside has the rim for its
+outline, and no badge holds players of both worlds, who cannot reach each
+other. Where the marks of one inside and one outside would lie on each other,
+the one inside has a badge alone, so that neither number is hidden: in 1 to 5%
+of the time players were inside, over 38 pulls in Cloudrest and 15 in Sunspire,
+up to 9% at 200% text. An enemy inside has the pool too. The pool adds to a
+mark and takes nothing from it: dashed, dotted, hollow and crossed each mean
+something here already and are as they were, on the pool. Three looks were
+drawn over a real Z'Maja pull in both themes and both views. The mark in violet
+instead of the ink said it by colour alone; the mark faded had its number under
+the contrast the gaps in the log are not faded for, below. The pool is a shape
+as well as a colour. On it the least contrast is that of the health's last step
+in the dark theme, 3.1:1, and the muted ink of a dotted outline has 3.5:1; the
+numbers of a mark are on its body. Those of a badge are on its ground, which
+stays the surface's for that: on the pool's a greyed one had 3.5:1. The rim is
+7.0:1 and 5.8:1 on the surface.
+
 The colours. Ink and muted are the fight pane's (fight_render._theme);
 health, shield and damage the death recap's (death_render._THEMES), all
 pinned by test_palette. New here, keyed {False: light, True: dark} and
 measured on the windows11 Base (#ffffff, #2d2d2d): the hostile red of the
-adds, 6.65:1 and 4.70:1, and the boss's, 10.30:1 and 6.03:1. The canvas
-reads light or dark from its palette's background at paint, as the
+adds, 6.65:1 and 4.70:1, the boss's, 10.30:1 and 6.03:1, and the portal's
+violet, 7.04:1 and 5.82:1, nearer magenta than the trails' own violet. The
+canvas reads light or dark from its palette's background at paint, as the
 timeline strip does, so a theme switch needs only a repaint.
 
 The scrub bar is a QSlider so a screen reader meets a slider with a value
@@ -431,6 +452,12 @@ ICON_SIZES = (100, 150, 200, 300, 400)   # Show's sizes of it (#465), % of that;
 # the player's own picture. The selected player's is painted in full. A muted
 # icon's 0.65 (player_icons.MUTED_OPACITY) is in its picture already
 ICON_OPACITY = 0.7
+# The pool under the mark of a unit in a boss's portal (#568): its rim's
+# width, how far that is clear of what is round the mark, and how much of
+# the rim's colour the pool itself has, on the surface's
+PORTAL_RIM_PX = 2
+PORTAL_GAP_PX = 1
+PORTAL_TINT = 0.22
 NUMBER_SCALE = 0.78    # the number's size against the application font
 NUMBER_MOST_PX = 9.4   # and at most this, at 100% text: 9 pt at that scale is 9.36 px
 NUMBER_RIM_PX = 2      # the clear rim of a number and an icon that lie on a line
@@ -517,6 +544,7 @@ ENDS_STACK = frozenset((QEvent.Leave, QEvent.Hide, QEvent.Resize, QEvent.WindowD
 # New colours, keyed {False: light, True: dark}; measured in the module notes
 HOSTILE_COLORS = {False: "#a8322d", True: "#ef6f6c"}
 BOSS_COLORS = {False: "#7a1f1b", True: "#ff8a80"}
+PORTAL_COLORS = {False: "#8e24aa", True: "#d08cff"}
 
 
 def is_dark(widget) -> bool:
@@ -537,8 +565,11 @@ def colors(dark: bool, base=None) -> dict:
         color = QColor(ink)
         color.setAlphaF(alpha)
         return color
-    return {"ink": ink, "muted": QColor(pane["muted"]),
-            "base": QColor(base) if base is not None else QColor("#2d2d2d" if dark else "#ffffff"),
+    base = QColor(base) if base is not None else QColor("#2d2d2d" if dark else "#ffffff")
+    portal = QColor(PORTAL_COLORS[bool(dark)])
+    pool = QColor.fromRgbF(*(PORTAL_TINT * over + (1 - PORTAL_TINT) * under for over, under in
+                             zip(portal.getRgbF()[:3], base.getRgbF()[:3])))
+    return {"ink": ink, "muted": QColor(pane["muted"]), "base": base, "portal": portal, "pool": pool,
             "health": tuple(QColor(c) for c in recap["health"]),
             "shield": QColor(recap["shield"]), "damage": QColor(recap["damage"]),
             "hostile": QColor(HOSTILE_COLORS[bool(dark)]), "boss": QColor(BOSS_COLORS[bool(dark)]),
@@ -671,7 +702,8 @@ class UnitAt(NamedTuple):
     table (#446, gui.positions_hits): *hps*, a healer's healing done at
     the moment, or None; *taken*, the Totals of what hit and healed a
     player row in the window, or None; *held*, whether those are a dead
-    player's, kept at their death."""
+    player's, kept at their death. *inside*: whether it is in a boss's
+    portal at the moment (fight_reread.FightStates.inside, #568)."""
     key: str
     unit_key: str
     mark: str
@@ -689,6 +721,7 @@ class UnitAt(NamedTuple):
     hps: float | None = None
     taken: object = None
     held: bool = False
+    inside: bool = False
 
 
 class Note(NamedTuple):
@@ -760,6 +793,9 @@ def state_age(state, t: int) -> int:
     88% of those had a line within the second; in Sanity's Edge's three
     lead-ins 38 to 49% did, and every one had."""
     return max(0, t - min(state.seen, t))
+
+
+IN_PORTAL = "in the portal"   # in the hover and the table's State
 
 
 def age_words(unit) -> str:
@@ -968,7 +1004,7 @@ def build_scene(states, roster: Roster, t: int, selected: str | None = None,
         ordered.append(UnitAt(unit_id, unit_id, MARK_PLAYER, number, roster.roles.get(unit_id, ""),
                               roster.names.get(unit_id) or name, state, age, NOT_YET,
                               look, track is not None, until, death_of(unit_id, look, counted),
-                              dps))
+                              dps, inside=track is not None and states.inside(track, t)))
     for track, mark, state, age, name in loose + bosses + rest:
         unit = track.unit
         unit_key = unit.key if unit is not None else str(track.ids[0])
@@ -977,7 +1013,8 @@ def build_scene(states, roster: Roster, t: int, selected: str | None = None,
         ordered.append(UnitAt(unit_key_of(track), unit_key, mark, None, "", name, state, age,
                               NOT_YET, look, True,
                               unit.until_ms if unit is not None else None,
-                              death_of(unit_key, look, counted) if mark == MARK_LOOSE else None))
+                              death_of(unit_key, look, counted) if mark == MARK_LOOSE else None,
+                              inside=states.inside(track, t)))
 
     frame = _frame_of([u for u in ordered if u.until is None or t <= u.until], selected)
     units = tuple(unit._replace(where=_where(unit, frame, shown, t, kept)) for unit in ordered)
@@ -1235,6 +1272,29 @@ def draw_rings(painter: QPainter, colours: dict, cx: float, cy: float, r: float,
         painter.setPen(_pen(colours["ink"], SELECT_WIDTH_PX))
         painter.setBrush(Qt.NoBrush)
         painter.drawEllipse(QPointF(cx, cy), select_ring(r), select_ring(r))
+
+
+def portal_reach(mark: str, r: float, selected: bool = False) -> float:
+    """The outer radius of the pool under a unit in a portal (draw_pool): the
+    rim clear of all that is round its mark, the selection ring too."""
+    if mark == MARK_PLAYER:
+        ring, width = (select_ring(r), SELECT_WIDTH_PX) if selected else shield_ring(r)
+        inner = ring + width / 2
+    elif mark == MARK_BOSS:
+        inner = r * BOSS_SCALE + scaled_px(SELECT_GAP_PX) + SELECT_WIDTH_PX / 2
+    else:
+        inner = r + SELECT_WIDTH_PX / 2 if selected else r * ADD_SCALE * 1.5
+    return inner + scaled_px(PORTAL_GAP_PX) + scaled_px(PORTAL_RIM_PX)
+
+
+def draw_pool(painter: QPainter, colours: dict, cx: float, cy: float, reach: float) -> None:
+    """The pool a unit in a portal stands in, *reach* (portal_reach) to its
+    rim's outer edge: under the whole of its mark, which says all it says
+    elsewhere."""
+    rim = scaled_px(PORTAL_RIM_PX)
+    painter.setPen(_pen(colours["portal"], rim))
+    painter.setBrush(colours["pool"])
+    painter.drawEllipse(QPointF(cx, cy), reach - rim / 2, reach - rim / 2)
 
 
 def draw_body(painter: QPainter, colours: dict, cx: float, cy: float, r: float, role: str, number,
@@ -2045,6 +2105,9 @@ class PositionsCanvas(QWidget):
                     and item.unit.key != selected and item.unit.key not in self._followed]
         parent = list(range(len(pileable)))
 
+        def near(a, b):
+            return math.hypot(a.point.x() - b.point.x(), a.point.y() - b.point.y()) < PILE_SHARE * r
+
         def root(i):
             while parent[i] != i:
                 parent[i] = parent[parent[i]]
@@ -2053,13 +2116,16 @@ class PositionsCanvas(QWidget):
         for i, a in enumerate(pileable):
             for j in range(i + 1, len(pileable)):
                 b = pileable[j]
-                if math.hypot(a.point.x() - b.point.x(), a.point.y() - b.point.y()) < PILE_SHARE * r:
+                if a.unit.inside == b.unit.inside and near(a, b):
                     parent[root(i)] = root(j)
         groups: dict = {}
         for i, item in enumerate(pileable):
             groups.setdefault(root(i), []).append(item)
+        # A player in a portal shares no badge with one outside: where the mark
+        # of one would lie on the other's, the one inside has a badge alone
+        outside = [group[0] for group in groups.values() if len(group) == 1 and not group[0].unit.inside]
         groups = [sorted(group, key=lambda m: m.unit.number) for group in groups.values()
-                  if len(group) > 1]
+                  if len(group) > 1 or (group[0].unit.inside and any(near(group[0], one) for one in outside))]
         piled = {item.unit.key for group in groups for item in group}
         singles = [item for item in placed if item.unit.key not in piled]
         # A badge keeps off the players and bosses drawn on their own, and
@@ -2715,6 +2781,8 @@ class PositionsCanvas(QWidget):
             parts.append(role_icons.NAMES[unit.role])
         if state is not None and state.health_max > 0:
             parts.append(f"{share_text(state.health, state.health_max)} health")
+        if unit.inside:
+            parts.append(IN_PORTAL)
         if unit.look == DEAD:
             parts.append("dead")
         elif unit.look in (STALE, LOST) and unit.age is not None:
@@ -2774,11 +2842,19 @@ class PositionsCanvas(QWidget):
         # Each moved badge's line and dot under the marks and the badges, and
         # again on the box of each other badge they cross, under its players: a
         # number is never under one (_paint_pile_line, _lines_across)
-        moved = [pile for pile in piles if not pile.rect.contains(pile.centre)] if tilted else []
+        # So too seen from above with someone in a portal: there a badge steps
+        # off the mark of a player of the other world, on whom its dot would lie
+        lines_first = tilted or any(item.unit.inside for item in singles) or any(
+            pile.members[0].unit.inside for pile in piles)
+        moved = [pile for pile in piles if not pile.rect.contains(pile.centre)] if lines_first else []
         for pile in moved:
             self._paint_pile_line(painter, colours, pile)
         # The players after the rest, as _rank has them: first what is round
         # each, then their bodies, so that no ring lies on another's number
+        for item in singles:   # under every mark: a pool never lies on another's
+            if item.unit.inside:
+                draw_pool(painter, colours, item.point.x(), item.point.y(),
+                          portal_reach(item.unit.mark, r, item.unit.key == selected))
         alone = [item for item in singles if item.unit.key != selected]
         players = [item for item in alone if item.unit.mark == MARK_PLAYER]
         for item in alone:
@@ -2789,7 +2865,7 @@ class PositionsCanvas(QWidget):
         for item in players:
             self._paint_unit(painter, colours, item, r, number, small, False, rings=False)
         for pile in piles:
-            self._paint_pile(painter, colours, pile, r, number, not tilted,
+            self._paint_pile(painter, colours, pile, r, number, not lines_first,
                              self._lines_across(pile, moved) if moved else ())
         # The labels keep off the markers and the badges where they can
         taken = [self._extent(item, r) for item in singles] + [pile.rect for pile in piles]
@@ -2969,6 +3045,8 @@ class PositionsCanvas(QWidget):
                 reach = r + 1
             if item.pinned:
                 reach = max(reach, r + scaled_px(2) + scaled_px(6))   # its arrow (_paint_pin)
+            if unit.inside:
+                reach = max(reach, portal_reach(unit.mark, r, mine))
             room_walls.add_gap(path, x, y, reach + gap)
             if nose is not None and whole and not item.pinned:
                 start, length, half = nose
@@ -2980,6 +3058,8 @@ class PositionsCanvas(QWidget):
                                    math.hypot(length / 2, half) + gap)
         for pile in piles:
             edge = gap + 1   # its outline's half pixel out and soft edge
+            if pile.members[0].unit.inside:
+                edge += scaled_px(PORTAL_RIM_PX) / 2 - 0.5
             path.addRect(pile.rect.adjusted(-edge, -edge, edge, edge))
             if not pile.rect.contains(pile.centre):
                 room_walls.add_gap(path, pile.centre.x(), pile.centre.y(), BADGE_DOT_PX + gap)
@@ -3018,14 +3098,19 @@ class PositionsCanvas(QWidget):
 
     def _paint_pile(self, painter, colours, pile: Pile, r: float, number: QFont,
                     line: bool = True, across=()) -> None:
-        """A pile's badge: its members (draw_member), and (*line*) a
-        dashed line to where they stand when the badge was moved off it. In
-        the isometric view the lines are painted before this, under the
-        marks and every badge (_paint_pile_line), and those that reach into
+        """A pile's badge: its members (draw_member), its outline the
+        portal's for those who are in one, and (*line*) a dashed line to
+        where they stand when the badge was moved off it. In the isometric
+        view, and in both with someone in a portal, the lines are painted
+        before this, under the marks and every badge (_paint_pile_line), and
+        those that reach into
         this badge's box (*across*: _lines_across; other piles' lines and
         dots, and this pile's own dot beside its edge) once more on the
         box, cut to it, before its players: the box hid them."""
-        painter.setPen(_pen(colours["muted"], 1.0))
+        if pile.members[0].unit.inside:   # theirs are all inside, or none is (layout)
+            painter.setPen(_pen(colours["portal"], scaled_px(PORTAL_RIM_PX)))
+        else:
+            painter.setPen(_pen(colours["muted"], 1.0))
         painter.setBrush(colours["base"])
         painter.drawRoundedRect(pile.rect, scaled_px(5), scaled_px(5))
         if line:
@@ -3056,7 +3141,10 @@ class PositionsCanvas(QWidget):
         crosses it, the dot with it, and the dot of one badge then looked
         like another's: so that part is painted once more on the box, under
         the box's own players (_paint_pile's *across*; positions_tilt
-        has how often)."""
+        has how often). Seen from above it is so too while someone is in a
+        portal (#568): a badge then steps off the mark of a player of the
+        other world who may stand on the very place, and the dot lay on their
+        number."""
         if pile.rect.contains(pile.centre):
             return
         edge = QPointF(min(max(pile.centre.x(), pile.rect.left()), pile.rect.right()),
@@ -3069,9 +3157,9 @@ class PositionsCanvas(QWidget):
 
     def _lines_across(self, pile: Pile, moved) -> list:
         """Those of *moved* (the piles whose badge left its players' place,
-        in the isometric view; none seen from above) whose dashed line or
-        dot reaches into the box of *pile*'s badge: what _paint_pile paints
-        once more on that box. Another pile's by the bounds of its line and
+        in the isometric view or with someone in a portal; else none) whose
+        dashed line or dot reaches into the box of *pile*'s badge: what
+        _paint_pile paints once more on that box. Another pile's by the bounds of its line and
         dot, so one that only passes a corner is among them and paints
         nothing there; *pile*'s own where its dot reaches in, its players'
         place a pixel or two outside its badge (its line ends at the box's
@@ -3110,6 +3198,8 @@ class PositionsCanvas(QWidget):
         included."""
         reach = {MARK_PLAYER: r + scaled_px(MARK_REACH_PX) + 2,
                  MARK_BOSS: r * BOSS_SCALE + scaled_px(8)}.get(item.unit.mark, r * 0.8)
+        if item.unit.inside:
+            reach = max(reach, portal_reach(item.unit.mark, r))
         return QRectF(item.point.x() - reach, item.point.y() - reach, 2 * reach, 2 * reach)
 
     def _place(self, width: float, height: float, around: QRectF, taken: list,

@@ -290,10 +290,16 @@ class TestPositionsWindowColours(unittest.TestCase):
         for dark in (LIGHT, DARK):
             base = BACKGROUNDS[dark][1]  # the canvas fills Base
             colours = pc.colors(dark, base)
-            for key in ("ink", "muted", "shield", "damage", "hostile", "boss"):
+            for key in ("ink", "muted", "shield", "damage", "hostile", "boss", "portal"):
                 self.assert_ratio(f"canvas {key}", colours[key], base, NON_TEXT)
             for color in colours["health"]:
                 self.assert_ratio("health ring", color, base, NON_TEXT)
+            # All that is drawn on the pool of a unit in a portal, its own rim
+            # too; a number is on its body or a badge's ground, Base (#568)
+            for key in ("ink", "muted", "shield", "damage", "hostile", "boss", "portal"):
+                self.assert_ratio(f"on the pool, {key}", colours[key], colours["pool"].name(), NON_TEXT)
+            for color in colours["health"]:
+                self.assert_ratio("health ring on the pool", color, colours["pool"].name(), NON_TEXT)
             # The nose: the ink at NOSE_ALPHA over Base
             self.assert_ratio("nose", _over(colours["ink"].name(), pc.NOSE_ALPHA, base), base,
                               NON_TEXT)
