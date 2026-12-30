@@ -312,6 +312,7 @@ class MainWindow(QMainWindow):
     request_archive = Signal()
     request_restart = Signal()
     request_review = Signal(str, str)  # path, log in a zip ("" = its only one)
+    _palette_moved = Signal()  # to _on_theme_maybe_changed, queued (changeEvent)
 
     def __init__(self, config: AppConfig):
         super().__init__()
@@ -439,7 +440,9 @@ class MainWindow(QMainWindow):
         self._backfill_hint_due = True
 
         # Follow live theme switches (e.g. Windows auto dark mode after
-        # sunset): rendered HTML embeds theme colors, so it must re-render.
+        # sunset): rendered HTML embeds theme colors, so it must re-render,
+        # once every page has the new palette (changeEvent).
+        self._palette_moved.connect(self._on_theme_maybe_changed, Qt.QueuedConnection)
         # A bound method, not a lambda: Qt drops the connection when the
         # window is destroyed, where a lambda would keep the window alive
         # from the application's style hints and later call into it dead
@@ -461,7 +464,7 @@ class MainWindow(QMainWindow):
             pass
 
     def _on_color_scheme_changed(self, *_):
-        self._on_theme_maybe_changed()
+        self._palette_moved.emit()
 
     def _read_player_icons(self) -> None:
         """The players' icons as the settings have them, from the AddOns
@@ -504,13 +507,26 @@ class MainWindow(QMainWindow):
             self._redraw_fight()
 
     def changeEvent(self, event):
+        """A new palette may be another theme, which is looked at once the
+        event loop has turned (_palette_moved, queued). Qt tells this window
+        first, and its pages and the other windows after it: a page drawn
+        here took its text colour from the palette it was about to lose, and
+        kept it until it was drawn again. After a switch to light the
+        players' names on the Healing page were white on white, and so were
+        those of the Fight, Deaths and Instance pages, of the Build page and
+        the DPS graph's Group line in its legend (issue #609). A queued call
+        comes before the window is painted, so the old colours are not
+        seen."""
         from PySide6.QtCore import QEvent
         if event.type() in (QEvent.PaletteChange, QEvent.ThemeChange,
                             QEvent.ApplicationPaletteChange):
-            self._on_theme_maybe_changed()
+            self._palette_moved.emit()
         super().changeEvent(event)
 
     def _on_theme_maybe_changed(self):
+        """Every page and window drawn again if the palette has gone from
+        light to dark or back. Not to be called while Qt still hands the
+        palette on (changeEvent)."""
         dark = self.palette().color(self.backgroundRole()).lightness() < 128
         if dark == self._dark:
             return
