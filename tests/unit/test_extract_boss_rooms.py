@@ -397,6 +397,19 @@ class TestThePicture(unittest.TestCase):
         layers = np.zeros((40, 40, 5), "f4")        # nothing at all
         self.assertEqual(picture.coded(layers).shape, (160, 40, 3))
 
+    def test_a_gap_in_the_floor_is_toned_as_it_is_unless_it_is_large(self):
+        """Of one a little larger than the piece that closes them (20 of 400
+        pixels) a round spot was left; one three times as wide is no gap."""
+        from boss_rooms import picture
+        for wide, toned in ((14, 1), (23, 1), (60, 0)):
+            layers = np.ones((400, 400, 5), "f4")
+            layers[200:200 + wide, 200:200 + wide, 3] = 0
+            floor = picture.coded(layers)[800:1200, :, 0] / 255
+            self.assertAlmostEqual(floor[200 + wide // 2, 200 + wide // 2], toned, delta=0.05, msg=wide)
+        layers = np.zeros((400, 400, 5), "f4")          # what is outside is none: a floor of 300
+        layers[50:350, 50:350] = 1
+        self.assertEqual(picture.coded(layers)[800 + 20, 20, 0], 0)
+
     def test_what_lies_over_a_surface_covers_as_much_as_its_alpha_says(self):
         hall = Hall()
         hall.models["dirt"] = slab(-700, -400, 100, 400, 1)

@@ -57,6 +57,8 @@ What is toned as the floor is more than the floor. A pillar's foot or a rock on
 the floor, toned as the stone beyond, lay in a pale oval of its own: the ground
 round it is not the floor by a few centimetres. So the gaps in the floor up to
 a twentieth of the picture's width are toned as the floor, whatever is there.
+Of a gap a little larger a round spot is left, bright on a fallen block in
+the Foundation Stone Atronach's room: that is toned as the floor too.
 
 What is laid over other surfaces with an alpha of its own, as dirt, moss and
 webs are, is drawn over what is behind it. Only the nearest such surface of
@@ -85,6 +87,7 @@ MOST = 6                    # times the median: the brightest a picture tells ap
 STRONGEST = 2               # times the brightness: the most a colour has of red, green or blue
 AT_ONCE = 2_000_000         # pixels whose colour is worked out together, for the memory's sake
 AS_FLOOR = 0.05             # of the picture's width: gaps in the floor toned as it is
+SPOT = 1.6                  # and what is left of a larger gap, up to so many times the area
 Q = 2 ** -0.5
 TALL = 0.866                # what a height keeps of its length in the tilted view
 QUALITY = 60                # of the WebP
@@ -586,8 +589,15 @@ def coded(layers, tone: tuple = ()) -> np.ndarray:
     (gui/positions_room.py)."""
     colour, floor, solid = layers[:, :, :3], layers[:, :, 3], layers[:, :, 4]
     size = int(solid.shape[1] * AS_FLOOR) | 1
-    closed = cv2.morphologyEx((floor > 0.5).astype("u1"), cv2.MORPH_CLOSE,
-                              cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size)))
+    piece = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
+    closed = cv2.morphologyEx((floor > 0.5).astype("u1"), cv2.MORPH_CLOSE, piece)
+    # A gap only just larger is left as a round spot of the piece's own size
+    _many, label, stats, _middles = cv2.connectedComponentsWithStats(1 - closed, connectivity=4)
+    left, top, wide, high, area = stats.T
+    inside = (left > 0) & (top > 0) & (left + wide < closed.shape[1]) & (top + high < closed.shape[0])
+    spot = inside & (area < SPOT * piece.sum())
+    spot[0] = False
+    closed[spot[label]] = 1
     floor = np.maximum(floor, blurred(closed.astype("f4"), 3))
     of_floor, of_all_else = tone or medians(layers)
     bright = colour @ LUMA
