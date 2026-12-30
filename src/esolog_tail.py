@@ -33,7 +33,7 @@ from build_issues import (
     GROUP_BUFF_EFFECT_IDS, GROUP_BUFF_SET_OF_EFFECT, STAR_PROC_IDS, BreachRow, BuildIssueTracker,
     CrusherRow,
     GroupBuffCredit, PROC_EFFECT_IDS, TANK_ARMOR, TANK_TOOLS,
-    fired_proc_sets, food_findings, group_buff_sets_worn, group_buff_shares, stars_slotted,
+    build_in_use, fired_proc_sets, food_findings, group_buff_sets_worn, group_buff_shares, stars_slotted,
     structural_findings, tank_breach_findings, tank_crusher_findings,
     tank_sign as build_tank_sign, wears_oakensoul, worn_proc_sets,
 )
@@ -528,12 +528,26 @@ def infer_player_role(player: PlayerInfo, player_damage: int = 0, player_healing
     same, through a set's proc say: a tank from that fight to the end of
     the session (37 rows), as the findings already took them.
 
+    Under Oakensoul Ring, which forbids swapping weapons, the skills and
+    weapons that make a tank or a healer are those of the bar in use (issue
+    #584; build_issues, "Under Oakensoul Ring, only the bar in use", has how
+    it is found): the tools, the staff and the slotted skills. What is on no
+    bar counts as before: a taunt logged this session, heavy armor, more
+    healing than damage. Over the 444 split logs of 12 January to 22
+    December 2026, with 278 wearers (counted once a log) in 4,472 fights, 7
+    players in 71 fights had read as a tank by an ice staff (53) or a pull
+    (18) on the other bar and 3 in 20 fights as a healer by a restoration
+    staff there; all read as a damage dealer now, and no other role changes.
+    The slotted skills decide 47 of the fights, all a damage dealer's on
+    either reading.
+
     Args:
         player: PlayerInfo with max_health, max_magicka, max_stamina
         player_damage: Total damage dealt by this player
         player_healing: Total healing done to OTHER players
         skill_line_role: Role from ability-based inference (fallback)
-        restoration_staff: Whether a restoration staff is on either bar
+        restoration_staff: Whether a restoration staff is on either bar, or
+            under Oakensoul Ring on the one in use
         tank_sign: What the build shows of a tank (build_issues.tank_sign)
 
     Returns:
@@ -2120,6 +2134,30 @@ class ESOLogAnalyzer(ListenerMixin):
         return {'id': ability_id,
                 'name': self.log_parser.get_ability_name(ability_id) or name,
                 'icon': self.ability_icons.get(ability_id) or icon}
+
+    def _skill_line_role(self, player: PlayerInfo, oakensoul_bar: str | None) -> str | None:
+        """The role the slotted skills show, infer_player_role's fallback:
+        'tank', 'healer', 'dps', 'unknown' for skills with no class skill
+        among them, or None with no skills in the log.
+
+        Under Oakensoul Ring only the skills of the bar in use make a tank
+        or a healer (issue #584), and a player whose bar in use shows
+        neither is a damage dealer. Leaving the other bar out takes a sign
+        away and gives none, so a player who is neither by both bars keeps
+        that reading; and one whose skills are known but not which bar each
+        is on, from the session's record in a new zone (presence.py), keeps
+        the role they show."""
+        def role_of(names):
+            return self.subclass_analyzer.analyze_subclass(names).get('role') if names else None
+
+        role = role_of(player.equipped_abilities)
+        if (role not in ('tank', 'healer') or not wears_oakensoul(player.gear)
+                or not (player.front_bar_slots or player.back_bar_slots)):
+            return role
+        _gear, front, back = build_in_use(player.gear, player.front_bar_slots,
+                                          player.back_bar_slots, oakensoul_bar)
+        in_use = role_of({slot['name'] for slot in front + back})
+        return in_use if in_use in ('tank', 'healer') else 'dps'
 
     def _werewolf_fields(self, player, enc) -> Dict[str, object]:
         """The fight entry's werewolf fields for *player*, {} for one never
@@ -5273,9 +5311,31 @@ class ESOLogAnalyzer(ListenerMixin):
             boss_pct = (boss_damage / enc.boss_damage * 100) if enc.boss_damage > 0 else 0
             player_healing = enc.player_healing.get(player.unit_id, 0)
 
+            player_key = self._scribing_player_key(player.unit_id)
+            # The werewolf bar the log never writes, rebuilt from casts, and
+            # the share of the fight spent in form (werewolf.py)
+            werewolf_fields = self._werewolf_fields(player, enc)
+            # The fight's casts (casts.py), the player's procs left out
+            # unless of a skill on their bars
+            slotted = casts.on_bars(self.casts.procs_of(player.unit_id),
+                                    (player.front_bar_slots, player.back_bar_slots,
+                                     werewolf_fields.get('werewolf_bar_slots')), ability_name)
+            cast_counts = self.casts.fight_counts(player.unit_id, enc.start_time, enc.end_time,
+                                                  slotted)
+            # The bar an Oakensoul Ring wearer casts from, which the role
+            # (issue #584) and the rules on one bar (issue #573) judge
+            # alone. With one of the bars unknown, a cast on the other may
+            # be from either; and a werewolf skill, which a human bar can
+            # hold too, is cast from the werewolf bar
+            oakensoul_key = player.character_id or player_key
+            if not again and wears_oakensoul(player.gear) and not player.bar_replaced:
+                human = [a for a in cast_counts if a not in werewolf.SLOT_SKILLS]
+                self.build_issues.note_oakensoul_bar(oakensoul_key, casts.bar_cast_from(
+                    human, player.front_bar_slots, player.back_bar_slots, ability_name))
+            oakensoul_bar = self.build_issues.oakensoul_bar(oakensoul_key)
+
             # The ability-based role, for the role fallback
-            analysis = self.subclass_analyzer.analyze_subclass(player.equipped_abilities) if player.equipped_abilities else None
-            skill_line_role = analysis.get('role') if analysis else None
+            skill_line_role = self._skill_line_role(player, oakensoul_bar)
             # The class skill lines: from the passives PLAYER_INFO lists,
             # the slotted abilities filling in (eso_sets)
             skill_lines = skill_lines_of(player.long_term_effects, player.equipped_abilities)
@@ -5283,16 +5343,18 @@ class ESOLogAnalyzer(ListenerMixin):
             # What the build shows of a tank, which health as the largest
             # pool needs to read as one (build_issues.tank_sign): a taunt
             # of theirs this session or in this fight counts as a tool
-            player_key = self._scribing_player_key(player.unit_id)
             role = infer_player_role(player, player_damage=player_damage,
                                      player_healing=player_healing,
                                      skill_line_role=skill_line_role,
-                                     restoration_staff=has_restoration_staff(player.gear),
+                                     restoration_staff=has_restoration_staff(build_in_use(
+                                         player.gear, player.front_bar_slots,
+                                         player.back_bar_slots, oakensoul_bar)[0]),
                                      tank_sign=build_tank_sign(
                                          player.gear, player.front_bar_slots,
                                          player.back_bar_slots,
                                          taunted=(self.build_issues.has_taunted(player_key)
-                                                  or bool(enc.player_taunts.get(player.unit_id)))))
+                                                  or bool(enc.player_taunts.get(player.unit_id))),
+                                         oakensoul_bar=oakensoul_bar))
             # The pools the role was read from, for the row and the tank
             # rule: without the ultimates that swell them (pools.py)
             pool_health, pool_magicka, pool_stamina = player.pools()
@@ -5380,16 +5442,7 @@ class ESOLogAnalyzer(ListenerMixin):
                 entry.players[-1]['left'] = True
                 entry.players[-1]['present_pct'] = present_share(
                     enc.start_time, enc.end_time, player.joined_at, player.left_at)
-            # The werewolf bar the log never writes, rebuilt from casts, and
-            # the share of the fight spent in form (werewolf.py)
-            werewolf_fields = self._werewolf_fields(player, enc)
-            # The fight's casts: the total, cpm and extras (casts.py), the
-            # player's procs left out unless of a skill on their bars
-            slotted = casts.on_bars(self.casts.procs_of(player.unit_id),
-                                    (player.front_bar_slots, player.back_bar_slots,
-                                     werewolf_fields.get('werewolf_bar_slots')), ability_name)
-            cast_counts = self.casts.fight_counts(player.unit_id, enc.start_time, enc.end_time,
-                                                  slotted)
+            # The fight's casts: the total, cpm and extras (casts.py)
             entry.players[-1]['casts'] = casts.cast_summary(
                 cast_counts, duration, entry.players[-1].get('present_pct'))
             # The same casts one by one, for the Events tab's actions
@@ -5441,17 +5494,6 @@ class ESOLogAnalyzer(ListenerMixin):
                 self.build_issues.note_fight(
                     player_key, enc.start_time, duration, worn,
                     fired_proc_sets(worn, enc.proc_effects.get(player.unit_id, ())))
-                # The bar an Oakensoul Ring wearer casts from, which the
-                # rules on one bar judge alone (issue #573). With one of the
-                # bars unknown, a cast on the other may be from either; and
-                # a werewolf skill, which a human bar can hold too, is cast
-                # from the werewolf bar
-                if wears_oakensoul(player.gear) and not player.bar_replaced:
-                    human = [a for a in cast_counts if a not in werewolf.SLOT_SKILLS]
-                    self.build_issues.note_oakensoul_bar(
-                        player.character_id or player_key,
-                        casts.bar_cast_from(human, entry.players[-1]['front_bar_slots'],
-                                            entry.players[-1]['back_bar_slots'], ability_name))
             # The tank rule reads the player's damage against an equal share
             # of the group's, and whether they healed others for more than
             # they dealt (a healer whose largest pool is health)
@@ -5469,8 +5511,7 @@ class ESOLogAnalyzer(ListenerMixin):
                                     health_largest=(
                                         pool_health > 0 and pool_health >= max(
                                             pool_magicka, pool_stamina)),
-                                    oakensoul_bar=self.build_issues.oakensoul_bar(
-                                        player.character_id or player_key))
+                                    oakensoul_bar=oakensoul_bar)
                 + self.build_issues.findings(player_key, worn))
             # The rules on a meal: none at combat start, or one that ran out
             # (build_issues); not judged when the food table could not load
