@@ -7,6 +7,7 @@ looks of its surfaces are read."""
 import ctypes
 import io
 import json
+import pickle
 import struct
 import sys
 import tempfile
@@ -104,6 +105,27 @@ class TestWhatIsWritten(unittest.TestCase):
         self.assertEqual((room.key, room.next, room.way), ("a-room", "b-room", (0.42, 0.68, 0.37, 0.63)))
         with mock.patch.object(command.map_world, "place", side_effect=place):
             self.assertEqual(command.row(ARENA._replace(path="way"), {7: 100}, [0.1, 0.65])["path"], "way")
+
+    @unittest.skipUnless(HAVE_NUMPY, "numpy and OpenCV not installed")
+    def test_a_path_s_square_knows_the_ground_past_its_border(self):
+        """Its floor, its places and what is seen there: else the same floor
+        has one height in this picture and another in the next."""
+        from boss_rooms import client, ground, picture, places, skins
+        places_file = self.table.with_name("places.pkl")
+        places_file.write_bytes(pickle.dumps({}))
+        for path, wide in ((None, 1000), ("way", 1000 + picture.MARGIN)):
+            room, found = ARENA._replace(path=path), mock.Mock(levels=(), **{"share.return_value": 1.0})
+            drawn = {tilted: picture.Picture(b"", [0, 1], None, (1, 1)) for tilted in (False, True)}
+            with (mock.patch.object(command, "ROOMS", (room,)), mock.patch.object(command, "PLACES", places_file),
+                  mock.patch.object(command, "on_maps", return_value={}), mock.patch.object(client, "Client") as game,
+                  mock.patch.object(places, "of_room", return_value=(np.zeros((1, 3)), {})) as stood,
+                  mock.patch.object(ground, "settle", return_value=(found, set())) as settle, mock.patch.object(skins, "Skins"),
+                  mock.patch.object(picture, "pictures", return_value=drawn) as made, mock.patch.object(picture, "floor_seen", return_value=1.0)):
+                command.make("a-room", ("", "", ""))
+            self.assertEqual(stood.call_args.args[1].half, wide)
+            self.assertEqual(settle.call_args.args[1].half, wide)
+            self.assertEqual(game.return_value.dressed.call_args.args[2], wide)
+            self.assertEqual(made.call_args.args[3:5], (1000, wide - 1000))
 
     def test_new_rooms_come_beside_the_old_and_a_dropped_one_goes(self):
         for key in ("a-room", "b-room"):
@@ -209,6 +231,21 @@ def stood(*spots, fights=4, each=30):
     chance = np.random.default_rng(3)
     return np.array([(x + dx, z + dz, fight) for x, z in spots for fight in range(fights)
                      for dx, dz in chance.uniform(-60, 60, (each, 2))])
+
+
+class Sheet(Hall):
+    """A hall whose players walk on a sheet nobody sees: at the room's height
+    in the west, over ground *deep* cm lower, which comes up to that height
+    from 2 m in the east on. The *more* models are seen."""
+
+    def __init__(self, deep=70, **more):
+        super().__init__()
+        self.models = {"sheet": slab(-800, 200, -800, 800, 0), "ground": slab(-800, 200, -800, 800, -deep),
+                       "east": slab(200, 800, -800, 800, 0), **more}
+
+    def dressed(self, without=(), looks=None):
+        unseen = {model.name() for model in self.placed(0) if model.model == "sheet"}
+        return super().dressed({*without, *unseen}, looks)
 
 
 @unittest.skipUnless(HAVE_NUMPY, "numpy and OpenCV not installed")
@@ -332,20 +369,86 @@ class TestThePicture(unittest.TestCase):
 
     def test_the_ground_under_a_sheet_nobody_sees_is_the_floor(self):
         """Players walk on the sheet, 70 cm over what they see."""
-        class Sheet(Hall):
-            def __init__(self):
-                super().__init__()
-                self.models = {"sheet": slab(-800, 800, -800, 800, 0), "ground": slab(-800, 800, -800, 800, -70)}
-
-            def dressed(self, without=(), looks=None):
-                unseen = {model.name() for model in self.placed(0) if model.model == "sheet"}
-                return super().dressed({*without, *unseen}, looks)
         for tilted, made in self._made(Sheet(), stood((-500, 0), (0, 0), (0, 300))).items():
             _bright, _hue, floor, solid = parts_of(made.data)
             for x, z in ((-300, 0), (0, 0), (600, 0), (0, 500)):
                 self.assertGreater(self._at(floor, tilted, x, 0, z).min(), 220, (tilted, x, z))
                 self.assertGreater(self._at(solid, tilted, x, 0, z).min(), 220, (tilted, x, z))
                 self.assertGreater(self._at(made.floor[..., None], tilted, x, 0, z)[0], 0.9)     # before the gaps are closed
+
+    def test_the_ground_under_a_sheet_nobody_sees_is_where_the_marks_are(self):
+        """A green tile at (-400, 0) is at that place of the marks' plane, as
+        a red one is where there is no sheet. The tilted view drew the green
+        one 1.2 m to the south-east."""
+        hall = Sheet(green=slab(-500, -300, -100, 100, -66), red=slab(400, 600, -100, 100, 4))
+        looks = {"green": Material(WHOLE, 0x00FF00), "red": Material(WHOLE, 0xFF0000)}
+        for tilted, made in self._made(hall, stood((-500, 0), (0, 0), (0, 300), (500, 300)), looks).items():
+            hue = parts_of(made.data)[1].astype(int)
+            for part, middle in ((1, -400), (0, 500)):
+                for x, z in ((0, 0), (-70, -70), (70, 70), (-70, 70), (70, -70)):
+                    self.assertGreater(self._at(hue, tilted, middle + x, 0, z)[part], 200, (tilted, part, x, z))
+                for x, z in ((-130, 0), (130, 0), (0, -130), (0, 130)):
+                    self.assertLess(self._at(hue, tilted, middle + x, 0, z)[part], 170, (tilted, part, x, z))
+
+    def test_on_a_path_a_few_places_are_enough_for_it(self):
+        """The green tile again, where too few of a room's places are. On a
+        path the next square has more of them, and draws the same tile."""
+        from boss_rooms import ground, picture
+        hall, half = Sheet(green=slab(-500, -300, -100, 100, -66)), 700
+        spots = np.concatenate([np.tile(stood((500, -300), (500, 0), (500, 300)), (3, 1)), stood((-500, 0), fights=1, each=8)])
+        for margin, there in ((0, False), (picture.MARGIN, True)):
+            found, without = ground.settle(hall, ARENA._replace(half=half + margin), spots)
+            made = picture.pictures(hall.dressed(without, {"green": Material(WHOLE, 0x00FF00)}), Paint(), found, half, margin)
+            hue = parts_of(made[True].data)[1].astype(int)
+            self.assertEqual(self._at(hue, True, -470, 0, -70, half)[1] > 200, there, margin)
+
+    def test_which_ground_gives_the_floor_its_height(self):
+        """What lies under a wide sheet that players stood on, or paving over
+        the ground that was found. Not where only a few of the places are,
+        unless the room is a square of a path, whose next one has more; nor
+        a pit narrower than 2 m, nor a flagstone's height, nor mist. And not
+        the drop beside the paving. A deck of planks counts whole, slits and
+        all, and so does the lower part of a slab whose height varies. The
+        bars of a grating do not, nor what is seen between them, also where
+        the bars are the texture of one level sheet. A carpet is such a sheet
+        without holes. Of what lies close over the ground, thin mist and thick
+        moss, only the moss is what is seen, and not under mist, where the
+        picture has no moss. A patch nobody stood in keeps its height up to
+        its edge, also beside one that is taken."""
+        from boss_rooms import ground, picture
+        on, off = stood((-500, 0), (0, 0), (0, 300)), stood((500, -300), (500, 0), (500, 300))
+        few = np.concatenate([np.tile(off, (3, 1)), stood((-500, 0), fights=1, each=8)])
+        pit = np.concatenate([slab(-800, -100, -800, 800, 0), slab(50, 200, -800, 800, 0), slab(-100, 50, -800, 800, -70)])
+        plain, paving, close = (slab(-800, 200, -800, 800, high) for high in (0, 30, 24))
+        drop = Sheet(ground=np.concatenate([slab(-800, -250, -800, 800, -150), slab(-250, 200, -800, 800, 0)]),
+                     paving=slab(-250, 200, -800, 800, 30))
+        beside = np.concatenate([slab(-800, -287.5, -800, 800, -70), slab(-287.5, -212.5, -800, 800, 0),
+                                 slab(-212.5, 200, -800, 800, -150)])
+        deck = np.concatenate([slab(x, x + 125, -800, 800, 30) for x in range(-800, 200, 150)])
+        bars = np.concatenate([slab(x, x + 25, -800, 800, 30) for x in range(-800, 200, 75)])
+        uneven = np.concatenate([slab(-800, -350, -800, 800, 15), slab(-350, 200, -800, 800, 30)])
+        looks = {"mist": Material(OVER, 1), "moss": Material(OVER, 1), "thin": Material(OVER, 2),
+                 "net": Material(HOLES, 2), "carpet": Material(HOLES, 1)}
+        paint = Paint({2: 0.3})
+        for says, hall, spots, lower, west in (
+                ("stood on", Sheet(), on, 70, 70), ("few", Sheet(), few, 0, 0), ("few on a path", Sheet(), few, 70, 70),
+                ("flat", Sheet(15), on, 0, 0),
+                ("narrow", Sheet(ground=pit), on, 0, 0), ("paving", Sheet(ground=plain, paving=paving), on, -30, -30),
+                ("mist", Sheet(ground=plain, mist=paving), on, 0, 0), ("a deck", Sheet(ground=plain, deck=deck), on, -30, -30),
+                ("a grating", Sheet(ground=plain, bars=bars), on, 0, 0),
+                ("a net", Sheet(ground=plain, net=paving), on, 0, 0), ("a carpet", Sheet(ground=plain, carpet=paving), on, -30, -30),
+                ("thin mist", Sheet(ground=plain, thin=close), on, 0, 0), ("moss", Sheet(ground=plain, moss=close), on, -24, -24),
+                ("mist over moss", Sheet(ground=plain, moss=close, thin=paving), on, 0, 0),
+                ("the next patch", Sheet(ground=beside), stood((-600, -300), (-600, 0), (-600, 300)), 0, 70),
+                ("uneven", Sheet(ground=plain, paving=uneven), on, -30, -15), ("a drop", drop, stood((-50, 0), (0, 0), (0, 300)), -30, 0)):
+            with self.subTest(says):
+                found, without = ground.settle(hall, ARENA, spots)
+                seen = picture.seen_ground(found, hall.dressed(without, looks), 1000, paint, "path" in says)
+                self.assertEqual(seen is found, not lower and not west)
+                for x, less in ((-600, west), (-512, west), (-200, lower), (170, lower), (230, 0), (600, 0)):
+                    cell = int(1000 / ground.CELL), int((x + 1000) / ground.CELL)
+                    self.assertAlmostEqual(found.near[cell] - seen.near[cell], less, delta=6, msg=x)
+                self.assertAlmostEqual(found.near[80, 0] - seen.near[80, 0], west, delta=6)      # past the floor's edge
 
     def test_a_wall_is_cut_down_for_the_floor_past_the_square_s_border_too(self):
         """That floor is in the next square of a path."""
@@ -360,6 +463,19 @@ class TestThePicture(unittest.TestCase):
             made = picture.pictures(hall.dressed(), Paint(), found, half, margin)[True]
             solid = parts_of(made.data)[3]
             self.assertEqual(self._at(solid, True, -60, 300, -200, half).max() > 30, stands, margin)
+
+    def test_what_stands_past_a_square_s_border_hides_nothing_in_it(self):
+        """A path's surfaces are known further than its picture shows."""
+        from boss_rooms import ground, picture
+        half, wide = 700, ARENA._replace(half=700 + picture.MARGIN)
+        found, _without = ground.settle(Hall(), wide, stood((-500, 0), (0, 300)))
+        hall = Hall()
+        alone = picture.pictures(hall.dressed(), Paint(), found, half, picture.MARGIN)
+        for n, (x0, x1, z0, z1) in enumerate(((740, 790, -790, 790), (-790, -740, -790, 790), (-740, 740, 740, 790), (-740, 740, -790, -740))):
+            hall.models[f"past{n}"] = block(x0, x1, z0, z1, 0, 500)
+        beside = picture.pictures(hall.dressed(), Paint(), found, half, picture.MARGIN)
+        for tilted in (False, True):
+            self.assertEqual(alone[tilted].data, beside[tilted].data, tilted)
 
     def test_in_an_open_room_no_wall_hides_floor_far_from_the_fight(self):
         """The wall hides floor 14 to 22 m from the only fight."""
@@ -438,6 +554,15 @@ class TestThePicture(unittest.TestCase):
         for alpha, there in ((0.2, False), (0.6, True)):
             made = self._made(hall, stood((-400, 0), (0, 0)), {"web": Material(OVER, 0x00FF00)}, {0x00FF00: alpha})[False]
             self.assertEqual(self._at(parts_of(made.data)[3], False, -550, 40, 0).min() > 200, there, alpha)
+
+    def test_a_picture_with_nothing_but_what_lies_over_others(self):
+        """No pixel has a surface of its own then."""
+        hall = Hall()
+        hall.models = {"floor": slab(-500, 500, -500, 500, 0)}
+        for alpha, there in ((0.2, False), (0.6, True)):
+            for tilted, made in self._made(hall, stood((-400, 0), (0, 0)), {"floor": Material(OVER, 0x00FF00)},
+                                           {0x00FF00: alpha}).items():
+                self.assertEqual(self._at(parts_of(made.data)[1], tilted, -200, 0, 0)[1] > 200, there, (tilted, alpha))
 
     def test_a_hole_in_a_texture_shows_what_is_behind(self):
         hall = Hall()
@@ -642,6 +767,17 @@ class TestTheLooks(unittest.TestCase):
         x = (20_001, 25_000, 29_999, 31_000)            # the last in a cell without a file
         colour, _leaning = skins.look(Material("ground"), self._spots([(0, 0)] * 4, 0, x=x, z=(33_000,) * 4))
         np.testing.assert_allclose(colour, [(100, 0, 0), (50, 0, 25), (0, 0, 50), (90, 90, 90)], atol=2)
+
+    def test_ground_with_no_known_texture_is_grey_and_not_black(self):
+        """All of it, or as far as the texture that is not known has a share."""
+        for lands, weights, want in (((70,), (255,), 200), ((99,), (255,), 90), ((99, 70), (51, 204), 178), ((70,), (0,), 90)):
+            skins = self._skins({11: np.full((4, 4, 4), 200)})
+            skins._where, skins._lands = {70: 0}, {70: (400.0, 11, 0)}
+            grids = np.zeros((4, 128, 128, 4), "f4")
+            grids[0, :, :, :len(weights)] = weights
+            skins._grounds[0, 0] = lands + (0,) * (16 - len(lands)), list(grids), np.full((128, 128, 4), 255, "f4")
+            colour, _leaning = skins.look(Material("ground"), self._spots([(0, 0)], x=(500,), z=(500,)))
+            np.testing.assert_allclose(colour, [[want] * 3], atol=1, err_msg=f"{lands} {weights}")
 
     def test_a_world_without_the_table_has_grey_ground(self):
         colour, _leaning = self._skins().look(Material("ground"), self._spots([(0, 0)]))

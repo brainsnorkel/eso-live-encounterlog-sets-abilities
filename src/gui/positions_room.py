@@ -24,6 +24,18 @@ bends towards them. Beside the approved pictures one sees it on the snow alone,
 which has less white in it. No word lies on the ground itself: names have a
 plate, and numbers their mark's body.
 
+Those ends are greys, and the game's own colours go past them: a strong red
+or orange of the same brightness has less light on the pale floor, where the
+red is at its limit, and more on the dark one. The hardest mark had less than
+2.85:1 on 18% of Bahsei's floor in the dark theme, on 8% of the Shaper's in the
+light one, and on more than 1% of seven more rooms' (#630). So the floor's
+green has a least value in the light theme, and its red and green a greatest
+in the dark one (BOUNDS), and what is past it is mixed with white or black
+until it is there. That keeps a point's hue: with its green alone raised, the
+blood on the Shaper's floor was sand. No room has more than 1% of its floor
+under 2.85:1 since. Over all the rooms it changes some 0.4% of the points, and
+at most a fifth of a floor, Bahsei's in the dark theme.
+
 The stone round the floor has more light and shade, because hardly anyone
 stands there: on the lightest of it a mark has as little as 1.2:1.
 
@@ -81,6 +93,9 @@ class Tone(NamedTuple):
 TONES = {False: (Tone(218, 0.30, 198, 248), Tone(172, 0.55, 0, 240)),
          True: (Tone(62, 0.75, 0, 73), Tone(78, 0.9, 0, 200))}
 COLOUR = {False: 0.65, True: 0.85}    # how much of the game's own colours, the rest grey
+RED, GREEN = 2, 1                     # of a point's four bytes
+BOUNDS = {False: {GREEN: 184}, True: {RED: 118, GREEN: 79}}     # of the floor: in the light theme
+#                                       at least so much, in the dark one at most
 MOST = 6                              # as scripts/boss_rooms/picture.py writes them: the brightest
 #                                       point in medians. Its colours are half of what they are
 VOID = {False: 0.07, True: -0.30}     # the ink's share in the surface, below 0 that of black
@@ -281,7 +296,7 @@ def _coloured(room: map_rooms.Room, tilted: bool, colours: dict, dark: bool, wan
             layers = QImage(path).convertToFormat(QImage.Format_RGB32)
             if layers.isNull() or layers.height() % PARTS:
                 return None
-            image = _painted(layers, tables(dark), COLOUR[dark])
+            image = _painted(layers, dark)
         if key[0] < image.width():
             image = image.scaledToWidth(key[0], Qt.SmoothTransformation)
         _kept[key] = image
@@ -289,8 +304,8 @@ def _coloured(room: map_rooms.Room, tilted: bool, colours: dict, dark: bool, wan
     return _kept[key]
 
 
-def _painted(layers: QImage, colours: tuple, share: float) -> QImage:
-    """The four parts of a picture in one, with *share* of its own colours."""
+def _painted(layers: QImage, dark: bool) -> QImage:
+    """The four parts of a picture in one, in the theme's colours."""
     wide, high = layers.width(), layers.height() // PARTS
     size = wide * high
     # One byte in four of a grey picture is its grey, in half the time of Qt's conversion
@@ -315,12 +330,21 @@ def _painted(layers: QImage, colours: tuple, share: float) -> QImage:
         """Only as much of the image as these shares of 255 say."""
         lay(QImage(shares, wide, high, wide, QImage.Format_Alpha8), image, QPainter.CompositionMode_DestinationIn)
 
-    on_floor, plain = (lit(table) for table in colours)
+    on_floor, plain = (lit(table) for table in tables(dark))
     keep(on_floor, floor)
     lay(on_floor, plain, QPainter.CompositionMode_SourceOver)
     image = layers.copy(0, high, wide, high).convertToFormat(whole)
     lay(plain, image, QPainter.CompositionMode_Multiply)
     lay(image.copy(), image, QPainter.CompositionMode_Plus)     # the file has half of each colour
-    lay(plain, image, QPainter.CompositionMode_SourceOver, 1 - share)
+    lay(plain, image, QPainter.CompositionMode_SourceOver, 1 - COLOUR[dark])
+    end = 0 if dark else 255
+    for part, bound in BOUNDS[dark].items():
+        # How much of white or black brings each value of this part to the bound
+        shares = bytes(round(255 * (value - bound) / (value - end)) if (value > bound if dark else value < bound) else 0
+                       for value in range(256))
+        on_floor.fill(QColor(end, end, end))
+        keep(on_floor, floor)
+        keep(on_floor, bytes(image.constBits())[part::4].translate(shares))
+        lay(on_floor, image, QPainter.CompositionMode_SourceOver)
     keep(image, solid)
     return image

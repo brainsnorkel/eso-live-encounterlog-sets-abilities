@@ -78,13 +78,11 @@ each colour reads 3:1 or better by itself or by its edge (the light grounds
 are 0.564 and more, the dark ones 0.067 and less: positions_room.TONES' floors
 are the nearest to the middle, with a Deluge's blue on them). The game's own
 colours move points of a floor past that, so a colour close to a line has less
-than 2.85:1 on under 1% of all the floors, and on a seventh of the worst,
-Bahsei's; pure red, mid blue and white have it on stray points alone. The
-stone round a floor has no such bounds, for a marker as for a player's mark
-(positions_room). A see-through
-marker's edge is as see-through as it is, and none of it lies under the fill,
-where it would show (_made, _rim, _round). Measured on what is painted, a
-digit of the least size: a
+than 2.85:1 on up to 1% of a floor; pure red, mid blue and white have it on
+stray points alone. The stone round a floor has no such bounds, for a marker
+as for a player's mark (positions_room). A see-through marker's edge is as
+see-through as it is, and none of it lies under the fill, where it would show
+(_made, _rim, _round). Measured on what is painted, a digit of the least size: a
 white one on the light map's lightest tone, which is the paper, #ffffff, has
 its edge at 17.4:1 to the ground and 17.1:1 to its own ink; on the dark map's
 lightest tone, #363636, its ink is 12.1:1 to the ground. The worst colour on
