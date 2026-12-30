@@ -5340,7 +5340,7 @@ class ESOLogAnalyzer(ListenerMixin):
         elif enc.highest_health_hostile and enc.highest_health_hostile.name:
             entry.boss_name = enc.highest_health_hostile.name
 
-        # Who was at the fight: the rows, and every count of the group below.
+        # Who was at the fight: the rows, and the buff timeline's group.
         # The group is the logging player's: the grouped players and the
         # local one, not every player the zone added; one who left the group
         # in the fight is in it
@@ -5388,9 +5388,12 @@ class ESOLogAnalyzer(ListenerMixin):
         # The logging player's group in this fight, for the build issue
         # that asks whether a player is a tank: the grouped players and the
         # local one who were there for part of it, not every player the
-        # zone added (a city, a world boss, a member replaced before the pull)
+        # zone added (a city, a world boss, a member replaced before the pull).
+        # As it stood at the fight's end, which is how the findings about the
+        # group read its buffs too (_group_fight): one who left the group in
+        # the fight is in group_there and not in this
         group_members = sum(
-            1 for member in group_there
+            1 for member in group_there if member.grouped or member.is_local
             if (enc.end_time if member.left_at is None else min(enc.end_time, member.left_at))
             > max(enc.start_time, member.joined_at or enc.start_time))
 
