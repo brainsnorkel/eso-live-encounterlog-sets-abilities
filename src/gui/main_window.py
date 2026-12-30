@@ -1191,6 +1191,7 @@ class MainWindow(QMainWindow):
         try:
             size = log_size(Path(path), member or None)
         except (OSError, ValueError) as exc:
+            self.statusBar().clearMessage()  # the persistent "Loading…"
             QMessageBox.warning(self, "Review", self._could_not_read(path, exc))
             return
         self._set_review_busy(True)
