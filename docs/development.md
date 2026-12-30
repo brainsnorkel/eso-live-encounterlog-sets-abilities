@@ -48,6 +48,7 @@ The engine knows nothing about Qt. It reads log lines, tracks the fight, and rep
 | `gear_set_database.py`, `gear_set_data.py` | Gear set lookups. `gear_set_data.py` is generated; do not edit it. |
 | `ability_icons.py` | Icon file names and ESO-Hub link lookups. |
 | `map_outlines.py` | The walls of one of the game's maps as lines, by the map's texture path, from `data/maps/outlines.json`, and the file of its flat grey picture, from `data/maps/shades/`, for the positions window. |
+| `portals.py` | The effects that say a player is in a boss's portal, by ability id: another portal is another line. |
 | `map_rooms.py` | The trial bosses' rooms that have a picture made from the game's 3D models, and where each lies on its map, from `data/maps/rooms.json`; the pictures are in `data/maps/rooms/`. |
 | `map_world.py`, `addon_markers.py`, `crutch_markers.py`, `lua_tables.py` | The raid addons' markers for the positions window: what Elms Markers, M0R Markers and Breadcrumbs saved, read from the game's SavedVariables files as data (`lua_tables.py`), and the places Crutch Alerts shows, read from the installed addon, with no Lua run; and where a place in the game's world lies on the log's map, from `data/client/map_world.json`. |
 | `log_archiver.py`, `log_freshness.py` | Archiving an oversized log; the "Last entry" indicator. |

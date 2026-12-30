@@ -2,6 +2,16 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.82.0] - 2026-12-30
+
+### Changed
+- **Replay fight has a play button and opens at the start of the fight** (#591): it opened at the first death before. It still opens paused, `◀`, `▶` and **Fights** in the replay window open a fight at its start too, and **Replay here** beside a death still opens at that death
+
+### Fixed
+- **Possible build issues: the small print grows with the text** (#581): in the pop-ups of a player's and of the group's build issues, the ESO-Hub links and the names of the players had one size at every text size. At 200% they were less than half as big as the text over them. Now they grow and shrink with it
+- **Buff timeline: a click on the Pearlescent Ward row no longer freezes the app** (#582): when two players wear the set, its row has thousands of short stretches, and the time that only one of them kept it up took far too long to work out. In a fight of 11 minutes the app stood still for 5 seconds as the pop-up opened, and again whenever the fight was drawn anew with it open. Now it opens at once, and so does that of any other busy row, with the same figures
+- **A player with Oakensoul Ring is no longer shown as a tank or a healer for what is on the bar they don't use** (#584): the ring stops them from swapping weapons, but a taunt, a pull, a shield or an ice staff on the other bar still made a tank of a player whose health was their largest pool, and a restoration staff there made a healer. The role now goes by the bar the player casts from. So do the two build issues about a tank's taunt, shield and ice staff, which now name that bar. In the maintainer's logs of 2026 this makes damage dealers of 10 of the 278 ring wearers
+
 ## [0.81.0] - 2026-12-30
 
 ### Added
