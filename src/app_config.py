@@ -213,7 +213,7 @@ def _as_kind(value: Any, default: Any, largest: float) -> Any:
             value = {"true": True, "false": False}.get(value.strip().lower())
         if value not in (True, False):  # 1 and 0 are equal to them
             raise ValueError("no switch")
-        return bool(value)
+        return value  # a 1 stays one: the raid addons' markers are on for true alone
     if isinstance(default, int):
         if isinstance(value, str):
             value = float(value)

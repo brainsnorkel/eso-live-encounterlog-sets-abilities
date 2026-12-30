@@ -113,7 +113,7 @@ class TestReading(_Folder):
     def test_a_switch_written_as_text_is_what_it_says(self):
         for key in ("archive.delete_original", "update.check_enabled", "privacy.hide_names"):
             for value, expected in (("false", False), ("False ", False), ("true", True),
-                                    ("TRUE", True), (0, False), (1, True), (True, True), (False, False)):
+                                    ("TRUE", True), (0, 0), (1, 1), (True, True), (False, False)):
                 self._read(key, value, expected)
             for value in ("no", "word", 2, -1, float("nan"), [1], [], {}, {"a": 1}):
                 self._default(key, value)
