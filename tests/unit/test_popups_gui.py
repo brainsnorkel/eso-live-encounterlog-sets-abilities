@@ -325,6 +325,49 @@ class TestSize(PopupsTestCase):
                     with self.subTest(name, opened_at=130):
                         self._assert_same(popup.geometry(), grown[name])
 
+    def _drawn(self, popup, words):
+        """How wide *words* are drawn in a pop-up of build issues, and how
+        high the line they are on is."""
+        from PySide6.QtGui import QTextDocument
+        _app.processEvents()
+        page = popup.label.findChild(QTextDocument)
+        found = page.find(words)
+        self.assertFalse(found.isNull(), words)
+        block = found.block()
+        page.documentLayout().blockBoundingRect(block)  # lays the text out
+        line = block.layout().lineForTextPosition(found.selectionStart() - block.position())
+        left, right = (line.cursorToX(at - block.position()) for at in (found.selectionStart(), found.selectionEnd()))
+        return right[0] - left[0] if isinstance(right, tuple) else right - left, line.height()
+
+    def test_the_small_print_grows_with_the_rest(self):
+        """The links of a player's findings, and the players a group finding
+        names, had 7.65 points at every text size (issue #581): less than
+        half of the rule over them at 200%, and the links are to be clicked.
+        They stay the small print: 0.8 of the rule at every size."""
+        entry = _entry()
+        star = {"star": "Fighting Finesse", "star_url": "https://example.invalid/fighting-finesse"}
+        entry.players[1]["build_issues"] = [dict(FINDINGS[0], **star)]
+        with self._window(entry) as win:
+            for name, small in (("a player's build issues", "Fighting"),
+                                ("the group's build issues", "Slotted by")):
+                popup = self._opened(win, name)
+                widths, heights = {}, {}
+                for pct in (100, 80, 150, 200):
+                    win.set_text_size(pct)
+                    self.assertTrue(popup.isVisible(), (name, pct))
+                    widths[pct], heights[pct] = zip(self._drawn(popup, small), self._drawn(popup, "The rule behind"))
+                popup.close()
+                win.set_text_size(100)
+                for pct in (80, 150, 200):
+                    with self.subTest(name, pct=pct):
+                        grown, rule = (now / before for now, before in zip(widths[pct], widths[100]))
+                        # Whole pixels: 10 of them are 8, 14 and 19, and the rule's 12 are 10, 18 and 24
+                        self.assertAlmostEqual(grown / rule, 1, delta=0.15)
+                for pct, (print_, rule) in heights.items():
+                    with self.subTest(name, height_at=pct):
+                        # Lines of whole pixels, so not 0.8 to the letter
+                        self.assertAlmostEqual(print_ / rule, 0.8, delta=0.1)
+
     def test_no_scroll_bar_flashes_up_as_it_grows(self):
         """The page and the frame grow in one go. The scroll area grew the
         page before, and was painted once with both bars over the text."""

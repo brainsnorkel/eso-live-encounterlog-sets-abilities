@@ -53,13 +53,6 @@ def _union_ms(spans) -> int:
     return covered
 
 
-def _sole_ms(own, others) -> int:
-    """The part of *own*'s union that *others* does not cover."""
-    return _union_ms(own) - _union_ms(
-        [(max(s, os), min(e, oe)) for s, e in own for os, oe in others
-         if min(e, oe) > max(s, os)])
-
-
 def _pct(ms: int, duration_ms: int) -> int:
     return min(100, round(100 * ms / duration_ms)) if duration_ms > 0 else 0
 
@@ -84,7 +77,16 @@ def summarise(intervals: List[dict], duration_ms: int, stacks: bool = False,
     targets: {'name', 'uptime_pct', 'spans'}, longest first, and for a
     stacking rule (*stacks*) 'max_stacks' and 'at_max_pct', the share of
     the fight the unit spent at its own peak. Each share is of the ranges
-    of *window* instead when it is given."""
+    of *window* instead when it is given.
+
+    The time only one caster covered is what everyone covered less what the
+    others did. It was worked out by holding each span of theirs against
+    each of the others', and the summary is made at every redraw of the
+    fight while its pop-up is open (issue #582). Most rows are short: in 1,748
+    fights half had 9 spans or fewer, and 99 in 100 had 156 or fewer. Not so
+    Pearlescent Ward's: with two players wearing the set it had 10,771 in a
+    fight of 651 s, and the app stood still for 5.4 s at each summary. It is
+    0.05 s now."""
     window, duration_ms = _measured(duration_ms, window)
     spans = [iv for iv in intervals if iv.get("end_ms", 0) > iv.get("start_ms", 0)]
     by_source: Dict[str, list] = {}
@@ -96,13 +98,14 @@ def summarise(intervals: List[dict], duration_ms: int, stacks: bool = False,
     def pairs(ivs):
         return clip_spans([(iv["start_ms"], iv["end_ms"]) for iv in ivs], window)
 
+    covered = _union_ms(pairs(spans))
     sources = []
     for name, own in by_source.items():
         others = [pair for other, ivs in by_source.items() if other != name
                   for pair in pairs(ivs)]
         sources.append({"name": name,
                         "uptime_pct": _pct(_union_ms(pairs(own)), duration_ms),
-                        "sole_pct": _pct(_sole_ms(pairs(own), others), duration_ms),
+                        "sole_pct": _pct(covered - _union_ms(others), duration_ms),
                         "spans": len(own)})
     targets = []
     for name, own in by_target.items():
@@ -120,7 +123,7 @@ def summarise(intervals: List[dict], duration_ms: int, stacks: bool = False,
         # Longest first; the unknown caster after the named ones it ties with
         return (-line["uptime_pct"], line["name"] == UNKNOWN_SOURCE, line["name"].lower())
 
-    return {"uptime_pct": _pct(_union_ms(pairs(spans)), duration_ms),
+    return {"uptime_pct": _pct(covered, duration_ms),
             "sources": sorted(sources, key=order),
             "targets": sorted(targets, key=order)}
 
