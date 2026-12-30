@@ -5552,7 +5552,8 @@ class ESOLogAnalyzer(ListenerMixin):
         # no other tank or healer brings it (build_issues.tank_crusher_findings,
         # issue #317): the same tanks, which rows are of the logging
         # player's group (their number is the group's size), each player's
-        # gear, and the pen/crit tracker's casters of Crusher
+        # gear, under Oakensoul Ring less the bar they never use (issue
+        # #585), and the pen/crit tracker's casters of Crusher
         crusher_by = {str(enc.record_id(source)) for source in pen_crit.debuff_sources(
             self.pen_crit_tracker, "Crusher", enc.start_time, enc.end_time)}
         players_by_unit = {str(player.unit_id): player for player in enc.players.values()}
@@ -5562,7 +5563,7 @@ class ESOLogAnalyzer(ListenerMixin):
             player = players_by_unit.get(unit)
             return CrusherRow(unit, str(row.get('role') or ''), is_tank[unit],
                               player is not None and bool(player.grouped or player.is_local),
-                              (player.gear if player is not None else None) or {},
+                              (self._gear_behind_effects(player) if player is not None else None) or {},
                               unit in crusher_by, not row.get('no_build'))
 
         crusher_findings = tank_crusher_findings(
@@ -5979,9 +5980,12 @@ class ESOLogAnalyzer(ListenerMixin):
             player.character_id or self._scribing_player_key(player.unit_id))
 
     def _gear_behind_effects(self, player: PlayerInfo) -> dict:
-        """The gear that what the player put on an enemy can be from: under
-        Oakensoul Ring not the weapons of the bar they never use (issue
-        #585). Until a cast has told the bar that may be either one's."""
+        """The gear that what the player puts on an enemy can be from:
+        under Oakensoul Ring not the weapons of the bar they never use
+        (issue #585). Until a cast has told the bar it may be either one's.
+        Their own penetration and critical damage have to be of one bar, and
+        take the front one until then; to drop the back bar's glyph here
+        too would lose the source of a Crusher the log has."""
         bar = self._told_bar(player)
         return build_in_use(player.gear, None, None, bar)[0] if bar else player.gear
 

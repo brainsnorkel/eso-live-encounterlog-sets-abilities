@@ -1826,7 +1826,9 @@ class CrusherRow(NamedTuple):
     role: str  # the app's 'T', 'H' or 'D'
     tank: bool  # the role 'T' and a taunt this session or this fight
     member: bool  # of the logging player's group (grouped, or the logging player)
-    gear: dict[str, list[str]]  # the PLAYER_INFO gear, {} when the log has none
+    # The PLAYER_INFO gear, {} when the log has none; under Oakensoul Ring less
+    # the weapons of the bar they never use (the engine's _gear_behind_effects)
+    gear: dict[str, list[str]]
     applied: bool  # applied Crusher to a hostile this fight
     judged: bool  # the row can carry a finding (its build is in the log)
 
