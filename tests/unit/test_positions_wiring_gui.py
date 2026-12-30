@@ -1816,11 +1816,11 @@ class TestATheme(WiringTestCase):
         again.assert_called_once_with()
 
     def test_a_theme_switch_draws_the_tables_pictures_in_the_new_ink(self):
-        """The review's finding 14: the main window refreshes its windows
+        """The review's finding 14: the main window refreshed its windows
         in the middle of Qt's palette change, before the positions window's
-        table has the new palette its pictures' ink is read from; the
-        window draws once more after it, so the pictures take the new
-        theme's ink both ways."""
+        table had the new palette its pictures' ink is read from. It waits
+        until every window has it (issue #609), so the pictures take the
+        new theme's ink both ways."""
         from PySide6.QtCore import Qt
 
         from gui.positions_canvas import colors, is_dark
@@ -1839,8 +1839,7 @@ class TestATheme(WiringTestCase):
             return image.pixelColor(image.width() // 2, image.height() // 2).name()
         for dark in (True, False):
             _app.setPalette(_theme_palette() if dark else light)
-            # The palette's change comes on the event loop's next turn, and
-            # the window's own redraw on the one after
+            # The main window's redraw comes on the event loop's next turn
             _pump(lambda dark=dark: ink() == colors(dark)["ink"].name(), timeout=1.0)
             self.assertEqual(is_dark(window.table), dark)
             self.assertEqual(ink(), colors(dark)["ink"].name(), dark)
