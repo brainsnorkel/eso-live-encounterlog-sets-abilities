@@ -1,0 +1,3 @@
+### Fixed
+- **In the isometric view the ground of a boss's room is where the players stand** (#630): in 34 of the 72 rooms part of the floor was drawn too low or too high, so it did not lie right under the marks. In Vashai and S'kinrai's room it was about a metre off, in Yaseyla's and in Ryelaz and Zilyesset's over half a metre, in the others less. From above nothing was off
+- **Marks are read on the most colourful floors too** (#630): on the orange of Bahsei's floor in the dark theme, and on red patches in Ossein Cage and Lucent Citadel in the light one, some marks stood out less than they should. The strongest colours of a floor are a little weaker now
