@@ -77,6 +77,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+from log_open import open_zip
+
 ZIP_SUFFIX = ".log.zip"
 PARTIAL_SUFFIX = ".partial"
 KEEP_FOLDER = "keep"
@@ -298,9 +300,16 @@ def zip_member(zip_path: Path) -> str:
 
 
 def zipped_log_size(zip_path: Path) -> int | None:
-    """The size of the log inside a split's zip (central directory only)."""
+    """The size of the log inside a split's zip (central directory only);
+    None for a zip that does not open, whatever is wrong with it.
+
+    The splitter asks this of every zip in the folder as it starts. Up to
+    0.83.0 a zip version there is none of (NotImplementedError) or a name that
+    is not the UTF-8 it says (UnicodeDecodeError) came out of here and ended
+    that start, and the reading of the log with it: no fight was listed for as
+    long as the zip was in the folder (issue #608)."""
     try:
-        with zipfile.ZipFile(zip_path) as zf:
+        with open_zip(zip_path) as zf:
             return zf.getinfo(zip_member(zip_path)).file_size
     except (OSError, KeyError, zipfile.BadZipFile):
         return None
@@ -354,7 +363,7 @@ class ZipResult:
 def _same_log(zip_path: Path, log_path: Path) -> bool:
     """True when the zip already holds exactly this log (size and CRC)."""
     try:
-        with zipfile.ZipFile(zip_path) as zf:
+        with open_zip(zip_path) as zf:
             info = zf.getinfo(zip_member(zip_path))
         if info.file_size != log_path.stat().st_size:
             return False
@@ -428,7 +437,7 @@ def _verify(zip_path: Path, member: str, size: int,
             cancel: threading.Event | None) -> bool:
     """Read the member back in full: its CRC is checked as the read ends."""
     try:
-        with zipfile.ZipFile(zip_path) as zf:
+        with open_zip(zip_path) as zf:
             if zf.getinfo(member).file_size != size:
                 return False
             with zf.open(member) as f:

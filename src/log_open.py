@@ -52,7 +52,9 @@ def is_zip(path: Path) -> bool:
         return False
 
 
-def _open_zip(path: Path) -> zipfile.ZipFile:
+def open_zip(path: Path) -> zipfile.ZipFile:
+    """The zip at *path*, opened for reading; DamagedZip for whatever zipfile
+    raises over its list of files."""
     try:
         return zipfile.ZipFile(path)
     except (zipfile.BadZipFile, NotImplementedError, UnicodeDecodeError) as exc:
@@ -70,7 +72,7 @@ def _was_a_zip(path: Path) -> bool:
 
 def log_members(path: Path) -> list[str]:
     """The ``.log`` files in a zip, in archive order."""
-    with _open_zip(path) as zf:
+    with open_zip(path) as zf:
         return [info.filename for info in zf.infolist()
                 if not info.is_dir() and info.filename.lower().endswith(".log")]
 
@@ -86,7 +88,7 @@ def log_size(path: Path, member: str | None = None) -> int:
         if _was_a_zip(path):
             raise DamagedZip("the zip is damaged or not complete: the list of its files was not found")
         return size
-    with _open_zip(path) as zf:
+    with open_zip(path) as zf:
         if member is None:
             members = log_members(path)
             if len(members) != 1:
@@ -122,7 +124,7 @@ def open_log_text(path: Path, member: str | None = None
         with open(path, encoding="utf-8", errors="ignore") as f:
             yield f, path.stat().st_size, str(path)
         return
-    with _open_zip(path) as zf:
+    with open_zip(path) as zf:
         info, label = _member(zf, path, member)
         with zf.open(info) as raw, io.TextIOWrapper(raw, encoding="utf-8", errors="ignore") as f:
             yield f, info.file_size, label
@@ -140,7 +142,7 @@ def open_log_bytes(path: Path, member: str | None = None
         with open(path, "rb") as f:
             yield f, path.stat().st_size, str(path)
         return
-    with _open_zip(path) as zf:
+    with open_zip(path) as zf:
         info, label = _member(zf, path, member)
         with zf.open(info) as raw, io.BufferedReader(raw, MEMBER_BUFFER) as f:
             yield f, info.file_size, label

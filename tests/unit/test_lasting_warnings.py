@@ -5,9 +5,10 @@ until they clear, not diagnostics that pass in four seconds."""
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from engine_events import RecordingListener
-from esolog_tail import ESOLogAnalyzer, FightHistory, LogFileMonitor
+from esolog_tail import ESOLogAnalyzer, FightHistory, LogFileMonitor, LogSplitter
 from tests.unit.test_gui import HAVE_QT, GuiTestCase, _ensure_app
 
 FIXTURE = Path(__file__).resolve().parent.parent / 'fixtures' / 'golden_fight.log'
@@ -35,6 +36,49 @@ class _FlushFails(_FullDisk):
 
     def flush(self):
         raise OSError(28, 'No space left on device')
+
+
+class TestSplitterThatCannotStart(unittest.TestCase):
+    """It costs the split logs, not the fights, and says so (issues #608 and
+    #488). The monitor was not made, so no fight was listed, and the window
+    said "No log file"."""
+
+    def _monitor(self, folder: Path, split_dir: Path):
+        log = folder / 'Encounter.log'
+        log.write_bytes(FIXTURE.read_bytes())
+        recorder = RecordingListener()
+        analyzer = ESOLogAnalyzer()
+        analyzer.fight_history = FightHistory()
+        analyzer.add_listener(recorder)
+        monitor = LogFileMonitor(analyzer, log, tail_and_split=True, split_dir=split_dir)
+        self.assertEqual(len(analyzer.fight_history.fights), 2)
+        return monitor, analyzer, recorder
+
+    def test_a_split_folder_that_cannot_be_made(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            blocker = Path(tmp) / 'splits'
+            blocker.write_text('a file where the folder should be', encoding='utf-8')
+            splits = blocker / 'here'
+            monitor, analyzer, recorder = self._monitor(Path(tmp), splits)
+            ((_kind, source, said),) = recorder.of_kind('warning')
+            self.assertEqual(source, 'split')
+            self.assertTrue(said.startswith(
+                f'No split logs are written: could not use the folder {splits}: '), said)
+            # The log is read on, and the warning is not said again
+            with open(monitor.log_file, 'ab') as log:
+                log.write(FIXTURE.read_bytes())
+            monitor._process_new_lines()
+            self.assertEqual(len(analyzer.fight_history.fights), 4)
+            self.assertEqual(len(recorder.of_kind('warning')), 1)
+
+    def test_anything_else_it_raises(self):
+        """Its own text is not shown: it can hold a name (unread_lines)."""
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(
+                LogSplitter, '_scan_existing_splits', side_effect=RuntimeError('@somebody')):
+            _monitor, _analyzer, recorder = self._monitor(Path(tmp), Path(tmp) / 'splits')
+        ((_kind, _source, said),) = recorder.of_kind('warning')
+        self.assertIn('RuntimeError', said)
+        self.assertNotIn('@somebody', said)
 
 
 class TestSplitWriteWarning(unittest.TestCase):
