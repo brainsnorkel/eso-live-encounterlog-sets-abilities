@@ -58,9 +58,9 @@ shapes of its own textures stand in them as the app's outlines do, so 0 is the
 same way up in both (compared 2026-12-29). A turned circle is the same circle,
 and one look of it is kept (_spot).
 
-Under everything that moves. The canvas paints the ground, the walls, then
-the markers, then the players' icons and the trails (tilted, the trails and
-then the icons), the notes and the units. A marker is a part of the room: it
+Under everything that moves. The canvas paints the ground, the walls, the blue
+of a Deluge, then the markers, the rim of that Deluge, then the players' icons
+and the trails (tilted, the trails and then the icons), the notes and the units. A marker is a part of the room: it
 is never over a unit, a badge or a name, and it takes no part in the fit, the
 click, the piles, the trails or the small map. Among themselves: the shapes
 that lie and are wider than SPRITE_MOST of the screen's pixels, the lines, the
@@ -69,21 +69,32 @@ other icons that lie, those that stand.
 The look. Each shape (addon_markers.SHAPES) in the marker's colour with its
 own see-through, the text on it; for NONE the text alone, which is what Elms
 Markers' digits are. A text on a shape is not see-through with it: a faint
-shape's label is still read. A marker must be read on the grey map and on the
-paper of both themes, whatever its colour, and white digits are the commonest
-of them, so each has an edge outside its shape, 1 px wide, and 0.8 to 1.25 px
-round a letter by its size: DARK round a colour whose luminance is EDGE_AT or
-more, LIGHT round a darker one. At that line a colour reads 3:1 or better by
-itself on one theme's ground and by its edge on the other's (the light map's
-tones are 0.745 and more, the dark map's 0.037 and less). A see-through
+shape's label is still read. A marker must be read on the paper, the grey map
+and the floors of the bosses' rooms of both themes, whatever its colour, and
+white digits are the commonest of them, so each has an edge outside its shape,
+1 px wide, and 0.8 to 1.25 px round a letter by its size: DARK round a colour
+whose luminance is the theme's EDGE_AT or more, LIGHT round a darker one. So
+each colour reads 3:1 or better by itself or by its edge (the light grounds
+are 0.564 and more, the dark ones 0.067 and less: positions_room.TONES' floors
+are the nearest to the middle, with a Deluge's blue on them). The game's own
+colours move points of a floor past that, so a colour close to a line has less
+than 2.85:1 on under 1% of all the floors, and on a seventh of the worst,
+Bahsei's; pure red, mid blue and white have it on stray points alone. The
+stone round a floor has no such bounds, for a marker as for a player's mark
+(positions_room). A see-through
 marker's edge is as see-through as it is, and none of it lies under the fill,
 where it would show (_made, _rim, _round). Measured on what is painted, a
 digit of the least size: a
 white one on the light map's lightest tone, which is the paper, #ffffff, has
 its edge at 17.4:1 to the ground and 17.1:1 to its own ink; on the dark map's
-lightest tone, #363636, its ink is 12.1:1 to the ground. The worst colour is
-a mid grey, 128: 3.1:1 on #363636 and 13.2:1 by its edge on #e0e0e0. The edge
-is chosen by the marker alone, so a marker looks the same in both themes.
+lightest tone, #363636, its ink is 12.1:1 to the ground. The worst colour on
+the bounds is a mid grey, 149, in the dark theme: 3.0:1 on the lightest floor, #494949.
+The edge was chosen by the marker alone at first, at a luminance of 0.213, so
+that a marker looked the same in both themes. That did for the grey maps. On
+the rooms' textured floors, which come nearer the middle, a pure red had 2.3:1
+in the light theme and a mid blue 2.4:1 in the dark one, and no one line does
+for both. So the colours between the two lines, 0.15 to 0.3, pure red among
+them, have the dark edge in the light theme and the light one in the dark.
 Those are the app's own letters; an addon's picture has its edge by the
 colour it is read by, which for a plain one is its ink (_stamp, with what
 Elms Markers' own digits measure).
@@ -291,7 +302,8 @@ ROOM_OTHER = 0.6
 
 # ---- the colours ----
 DARK, LIGHT = (26, 26, 26), (255, 255, 255)   # the two edges
-EDGE_AT = 0.213        # a colour at least this light has the dark edge (see the module)
+# {dark theme}: a colour at least this light has the dark edge (see the module)
+EDGE_AT = {False: 0.15, True: 0.3}
 INK_AT = 0.3           # a shape at least this light has its text in the dark ink
 
 # ---- what is kept ----
@@ -626,10 +638,10 @@ def contrast(one, two) -> float:
     return (max(a, b) + 0.05) / (min(a, b) + 0.05)
 
 
-def edge_of(rgb) -> tuple:
-    """The edge of a marker of this colour: DARK round a light one, LIGHT
-    round a dark one (see the module)."""
-    return DARK if luminance(rgb) >= EDGE_AT else LIGHT
+def edge_of(rgb, dark: bool = False) -> tuple:
+    """The edge of a marker of this colour in the *dark* theme or the light
+    one: DARK round a light colour, LIGHT round a dark one (see the module)."""
+    return DARK if luminance(rgb) >= EDGE_AT[bool(dark)] else LIGHT
 
 
 def ink_on(rgb) -> tuple:
@@ -907,7 +919,7 @@ def _tinted(image: QImage, rgb) -> QImage:
     return out.convertToFormat(QImage.Format_ARGB32_Premultiplied)
 
 
-def _stamp(art: Art, rgb, wide: int, high: int, edge: int) -> QImage:
+def _stamp(art: Art, rgb, wide: int, high: int, edge: int, dark: bool = False) -> QImage:
     """The picture as large as fits *wide* by *high* of the screen's pixels,
     tinted if it is plain, with an edge of *edge* pixels round what it
     shows, in the middle of a picture that much larger on every side.
@@ -917,7 +929,7 @@ def _stamp(art: Art, rgb, wide: int, high: int, edge: int) -> QImage:
     By its mean a plain picture was a coin's toss: Elms Markers' white
     digits have a dark line of their own round them, the mean of all a digit
     shows had a luminance of 0.203 to 0.275 across 1 to 12 and i, on both
-    sides of EDGE_AT, and so 2, 3, 7 and i had the light edge and their
+    sides of the one line there was then, 0.213, and so 2, 3, 7 and i had the light edge and their
     neighbours the dark one. A white digit with a white edge is not read on
     the light map, and on the dark map it had a white line round its own
     dark one. By their ink, 0.55 to 0.97, all 39 plain signs have the dark
@@ -939,7 +951,7 @@ def _stamp(art: Art, rgb, wide: int, high: int, edge: int) -> QImage:
             scaled = _tinted(scaled, rgb)
             shown = tuple(a * b // 255 for a, b in zip(art.ink, rgb))
     rim = QImage(scaled.size(), QImage.Format_ARGB32_Premultiplied)
-    rim.fill(QColor(*edge_of(shown)))
+    rim.fill(QColor(*edge_of(shown, dark)))
     painter = QPainter(rim)
     painter.setCompositionMode(QPainter.CompositionMode_DestinationIn)
     painter.drawImage(0, 0, scaled)
@@ -1071,24 +1083,27 @@ def forget() -> None:
 
 
 def sprite(shape: str, rgba: tuple, text: str, art: Art | None, wide: int, high: int,
-           slanted: bool, ratio: float, k: float, family: str, turned: float = 0.0) -> Sprite | None:
+           slanted: bool, ratio: float, k: float, family: str, turned: float = 0.0,
+           dark: bool = False) -> Sprite | None:
     """A marker's look *wide* by *high* of the screen's pixels (*ratio* of
     them to one of the canvas's), kept: its shape or its picture, *turned*
     that far (Spot.turn), with its text, upright or, *slanted*, lying on
-    the tilted ground. None for a marker with nothing to show.
+    the tilted ground, its edge that of the *dark* theme or the light one.
+    None for a marker with nothing to show.
 
     The kept ones hold SPRITES_BYTES at most, the longest unused let go
     first, with one exception: while a view is worked out (Shown.listed)
     none is let go, and after it none that the view shows (_trim)."""
     global _sprite_bytes
     key = (shape, rgba, text, art.serial if art is not None else 0, wide, high, slanted, ratio, k,
-           family, turned)
+           family, turned, dark)
     if _held is not None:
         _held.add(key)
     if key in _sprites:
         _sprites.move_to_end(key)
         return _sprites[key]
-    made = _sprites[key] = _made(shape, rgba, text, art, wide, high, slanted, ratio, k, family, turned)
+    made = _sprites[key] = _made(shape, rgba, text, art, wide, high, slanted, ratio, k, family, turned,
+                                  dark)
     _sprite_bytes += made.image.sizeInBytes() if made is not None else 0
     if _held is None:
         _trim((key,))
@@ -1223,7 +1238,7 @@ def extent(shape: str, text: str, art: Art | None, wide: int, high: int, slanted
                    slanted, ratio, k, family, turned)
 
 
-def _made(shape, rgba, text, art, wide, high, slanted, ratio, k, family, turned) -> Sprite | None:
+def _made(shape, rgba, text, art, wide, high, slanted, ratio, k, family, turned, dark) -> Sprite | None:
     art = None if shape == _LABEL else art
     laid = _laid(shape, text if writes(shape, text, art) else "", art is not None, wide, high,
                  slanted, ratio, k, family, turned)
@@ -1231,7 +1246,7 @@ def _made(shape, rgba, text, art, wide, high, slanted, ratio, k, family, turned)
         return None
     turn, body, room, halo, words, rim, left, top, across, down = laid
     edge = EDGE_PX * k
-    stamp = _stamp(art, rgba[:3], wide, high, halo) if art is not None else None
+    stamp = _stamp(art, rgba[:3], wide, high, halo, dark) if art is not None else None
     image = QImage(across, down, QImage.Format_ARGB32_Premultiplied)
     if image.isNull():
         return None
@@ -1245,7 +1260,7 @@ def _made(shape, rgba, text, art, wide, high, slanted, ratio, k, family, turned)
     if body is not None:
         # The edge under the fill, so that all of it is outside the shape:
         # drawn on a hairline ring's two sides it left nothing of the ring
-        painter.setPen(_edge_pen(QColor(*edge_of(rgba)), 2 * edge))
+        painter.setPen(_edge_pen(QColor(*edge_of(rgba, dark)), 2 * edge))
         painter.setBrush(Qt.NoBrush)
         painter.drawPath(body)
         painter.setPen(Qt.NoPen)
@@ -1264,7 +1279,7 @@ def _made(shape, rgba, text, art, wide, high, slanted, ratio, k, family, turned)
         _fade(painter, rgba[3])
     if words is not None:
         ink = rgba[:3] if alone else ink_on(rgba)
-        painter.setPen(_edge_pen(QColor(*edge_of(ink)), 2 * rim))
+        painter.setPen(_edge_pen(QColor(*edge_of(ink, dark)), 2 * rim))
         painter.setBrush(Qt.NoBrush)
         painter.drawPath(words)
         painter.setPen(Qt.NoPen)
@@ -1569,13 +1584,15 @@ class Shown:
             w, h = (w * least / mean, h * least / mean) if mean > 0 else (least, least)
         return art, text, w, h
 
-    def paint(self, painter: QPainter, view, size, ratio: float, font: QFont, names=NO_MASK) -> None:
+    def paint(self, painter: QPainter, view, size, ratio: float, font: QFont, names=NO_MASK,
+              dark: bool = False) -> None:
         """Drawn on a canvas of this *size* whose projection is *view*
         (positions_tilt.Projection), *ratio* of the screen's pixels to one
         of the canvas's, in *font*'s family, under the Hide names mask
-        *names*. The painter is left as it was."""
+        *names*, for the *dark* theme or the light one. The painter is left
+        as it was."""
         try:
-            items = self.listed(view, size.width(), size.height(), ratio, font, names)
+            items = self.listed(view, size.width(), size.height(), ratio, font, names, dark)
         except Exception as error:   # noqa: BLE001  whatever it is: raised here, it would end the app
             # Without its traceback: that holds this call, and so the painter, past the repaint
             error.__context__ = error.__cause__ = None
@@ -1598,15 +1615,15 @@ class Shown:
         painter.restore()
 
     def listed(self, view, width: float, height: float, ratio: float, font: QFont,
-               names=NO_MASK) -> tuple:
+               names=NO_MASK, dark: bool = False) -> tuple:
         """What paint() draws for a view, in order: the shapes that lie and
         are wider than SPRITE_MOST of the screen's pixels, the lines' edges
         and the lines, the other icons that lie, then those that stand, in
         the isometric view far to near. Each is (_IMAGE, where, the
         picture, None), (_SHAPE, a path on the canvas, its pen, its brush)
         or (_LINES, a list of lines on the canvas, their pen, None). Kept
-        until the view, the size, the text size, the font or the mask is
-        another.
+        until the view, the size, the text size, the font, the theme or the
+        mask is another.
 
         A path is what costs at a repaint (see the module), so a view that
         is asked for again as it was has its paths as pictures from then
@@ -1615,18 +1632,18 @@ class Shown:
         throw away."""
         k, family = text_scale(), font.family()
         ratio = max(1.0, float(ratio))
-        key = (tuple(view), width, height, ratio, k, family)
+        key = (tuple(view), width, height, ratio, k, family, bool(dark))
         at, mask, items, paths = self._listed
         if at == key and mask is names:
             if paths:
                 items = _flat(items, width, height, ratio)
                 self._listed = (key, names, items, False)
             return items
-        items = tuple(self._list(view, width, height, ratio, k, family, names))
+        items = tuple(self._list(view, width, height, ratio, k, family, names, bool(dark)))
         self._listed = (key, names, items, any(item[0] == _SHAPE for item in items))
         return items
 
-    def _list(self, view, width, height, ratio, k, family, names) -> list:
+    def _list(self, view, width, height, ratio, k, family, names, dark) -> list:
         """What listed() keeps. The markers' kept pictures that it shows
         are held while it works and after it (_trim)."""
         global _held
@@ -1634,15 +1651,15 @@ class Shown:
             return []
         _held = shown = set()
         try:
-            return self._list_icons(view, width, height, ratio, k, family, names)
+            return self._list_icons(view, width, height, ratio, k, family, names, dark)
         finally:
             _held = None
             _trim(shown)
 
-    def _list_icons(self, view, width, height, ratio, k, family, names) -> list:
+    def _list_icons(self, view, width, height, ratio, k, family, names, dark) -> list:
         scale, tilted = view.scale, bool(view.tilted)
         large: list = []
-        items = self._list_lines(view, width, height, k)
+        items = self._list_lines(view, width, height, k, dark)
         most = SPRITE_MOST
 
         def snapped(value: float) -> float:
@@ -1660,7 +1677,7 @@ class Shown:
             left, top = cx - box[0] * grown, cy - box[1] * grown
             if left > width or top > height or left + box[2] * grown < 0 or top + box[3] * grown < 0:
                 return
-            made = sprite(shape, rgba, text, art, wide, high, slanted, ratio, k, family, turned)
+            made = sprite(shape, rgba, text, art, wide, high, slanted, ratio, k, family, turned, dark)
             if made is None:
                 return
             if grown == 1.0:
@@ -1686,7 +1703,7 @@ class Shown:
                     stroke, thick = ring_stroke(math.sqrt(w * h), k, tilted), EDGE_PX * k
                     body = _turn(w, h, tilted, spot.turn).map(outline(spot.shape, stroke))
                     body.translate(px, py)
-                    edge = QColor(*edge_of(spot.rgba), spot.rgba[3])
+                    edge = QColor(*edge_of(spot.rgba, dark), spot.rgba[3])
                     if spot.rgba[3] >= 255:
                         large.append((_SHAPE, body, _edge_pen(edge, 2 * thick), _NO_BRUSH))
                     else:   # what of that line is outside the shape: the rest would show through it
@@ -1711,7 +1728,7 @@ class Shown:
                 px, py - (wide * grown / ratio / 2 if tilted else 0.0), grown)
         return large + items
 
-    def _list_lines(self, view, width: float, height: float, k: float) -> list:
+    def _list_lines(self, view, width: float, height: float, k: float, dark: bool) -> list:
         """The lines: first every edge, then every line over them, so that
         where two meet neither's edge cuts the other. A line is as wide as
         it is in the world, in the isometric view squeezed with the ground
@@ -1728,7 +1745,7 @@ class Shown:
         under: dict = {}
         over: dict = {}
         for rgba, size, ends in self._lines:
-            rim = (*edge_of(rgba), rgba[3])
+            rim = (*edge_of(rgba, dark), rgba[3])
             for x, y, x2, y2 in ends:
                 (ax, ay), (bx, by) = view.point(x, y), view.point(x2, y2)
                 wide, long = size * scale, math.hypot(bx - ax, by - ay)

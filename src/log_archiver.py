@@ -269,6 +269,11 @@ class LogArchiver(ListenerMixin):
         return size - marker
 
     def should_auto_archive(self, log_path: Path) -> bool:
+        """Whether the log has grown past the size set; never by a default that
+        stands in for a value config.json has wrong (AppConfig.usable): the log
+        may be deleted once it is archived."""
+        if not self.config.usable("archive", "log_path"):
+            return False
         raw = self.config.get("archive.size_threshold_mb", 1024)
         threshold_mb = 1024 if raw is None else int(raw)
         return self.growth_since_last_archive(log_path) > threshold_mb * 1024 * 1024
@@ -287,7 +292,7 @@ class LogArchiver(ListenerMixin):
         as a failed archive, with its traceback in crash.log. It costs the
         archive, not the fights: up to 0.84.1 it ended the app's start before
         the log was read (issue #488; a size in config.json that is no number
-        does it), and an Archive now stopped without a word. It is a lasting
+        did it, until app_config left such a value out, issue #491), and an Archive now stopped without a word. It is a lasting
         warning as well, until an archive is made: at the app's start the
         event's line in the status bar gives way at once to "Monitoring …",
         and the next start fails the same way. The exception's own text is
@@ -325,6 +330,15 @@ class LogArchiver(ListenerMixin):
         if not log_path.exists():
             self._notify('on_archive_event', ArchiveEvent(
                 kind="skipped", log_path=log_path, reason="log file not found"))
+            return None
+
+        # Archive now asks for the archive, not for one of another log or in
+        # another folder than was meant
+        wrong = [key for key in ("log_path", "archive.dir") if not self.config.usable(key)]
+        if wrong:
+            self._notify('on_archive_event', ArchiveEvent(
+                kind="skipped", log_path=log_path,
+                reason=f"config.json has an unusable value for {' and '.join(wrong)}"))
             return None
 
         # Derive the dated name before taking exclusive access (the freshness

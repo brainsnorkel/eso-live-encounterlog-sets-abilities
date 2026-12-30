@@ -1,4 +1,5 @@
-# What scripts/extract_map_outlines.py traces the game's maps with. Only the
+# What scripts/extract_map_outlines.py traces the game's maps with, and
+# scripts/extract_boss_rooms.py draws the bosses' rooms with. Only the
 # machine with the game needs them: the app does not ship them and CI does not
 # install them. Pinned, since another version may decode a tile or draw a line
 # a little differently; the script stops at other versions

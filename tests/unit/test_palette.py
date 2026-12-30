@@ -302,7 +302,7 @@ class TestPositionsWindowColours(unittest.TestCase):
                 self.assert_ratio("health ring on the pool", color, colours["pool"].name(), NON_TEXT)
             # And on the blue of Taleria's Deluge, but a portal's rim, which no
             # fight has with it (#605)
-            blue = _over(colours["blast"].name(), pc.BLAST_TINT[dark], base)
+            blue = _over(colours["blast_ground"].name(), pc.BLAST_TINT, base)
             for key in ("ink", "muted", "shield", "damage", "hostile", "boss", "blast"):
                 self.assert_ratio(f"on the blue, {key}", colours[key], blue, NON_TEXT)
             for color in colours["health"]:

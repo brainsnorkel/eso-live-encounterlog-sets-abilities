@@ -492,8 +492,17 @@ def format_bytes(size: int) -> str:
     return f"{size / 1024:.0f} KB"
 
 
+def settings_usable(config) -> bool:
+    """Whether config.json has nothing of the wrong kind for what a run goes
+    by. A default in the place of a folder or an age is not what the player
+    chose, and a switch beside it may be on, so nothing is zipped or deleted
+    until it is put right (app_config's docstring, issue #491)."""
+    return config.usable("split", "log_path")
+
+
 def settings_from_config(config) -> RetentionSettings:
-    """The folder and ages Settings chose."""
+    """The folder and ages Settings chose; no ages at all while one of these
+    settings is not usable."""
     log_path = resolve_log(config.get("log_path"))
     split_dir = split_folder(config.get("split.dir"), log_path)
     zip_weeks = (int(config.get("split.zip_after_weeks", 4) or 4)
@@ -502,6 +511,8 @@ def settings_from_config(config) -> RetentionSettings:
                     if config.get("split.delete_enabled", False) else None)
     if delete_weeks is not None and zip_weeks is not None and delete_weeks <= zip_weeks:
         delete_weeks = zip_weeks + 1  # a split is zipped before it can be deleted
+    if not settings_usable(config):
+        zip_weeks = delete_weeks = None
     return RetentionSettings(split_dir=split_dir, log_path=log_path, zip_weeks=zip_weeks,
                              delete_weeks=delete_weeks)
 

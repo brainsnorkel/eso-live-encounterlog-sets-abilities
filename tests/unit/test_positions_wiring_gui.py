@@ -1597,9 +1597,11 @@ class TestMarkersWithTheWindow(WiringTestCase):
                 win = self._window(entry)
                 win.show_moment(entry, entry.locator.start_ms, None)
                 window = win._positions_window
-                (given,) = window.markers_given     # the file's, over the defaults where it is a dict
-                self.assertEqual(given["elms"] if isinstance(given, dict) else given,
-                                 junk["elms"] if isinstance(junk, dict) else junk)
+                # app_config leaves out what is no switch as it reads the file (#491);
+                # a 1 comes through, and the window takes true alone for on
+                (given,) = window.markers_given
+                self.assertIs(given["elms"], False)
+                self.assertEqual(given["crutch"], 1 if isinstance(junk, dict) else 0)
                 self.assertEqual(window.markers(), dict.fromkeys(("elms", "m0r", "breadcrumbs", "crutch"), False))
                 self.assertFalse(any(item.isChecked() for item in window.markers_menu.actions()))
                 self.assertIsNone(win._marker_reads._thread)

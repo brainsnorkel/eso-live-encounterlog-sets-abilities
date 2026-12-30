@@ -26,13 +26,13 @@ WIDE = 80
 
 
 def layers(path, high):
-    """Three greys under each other: full light; stone west, floor east;
-    nothing in the top quarter."""
+    """The four parts under each other: as bright as can be; without a
+    colour; stone west, floor east; nothing in the top quarter."""
     from PySide6.QtGui import QColor, QImage
-    image = QImage(WIDE, 3 * high, QImage.Format_RGB32)
+    image = QImage(WIDE, 4 * high, QImage.Format_RGB32)
     for y in range(high):
         for x in range(WIDE):
-            for part, grey in enumerate((255, 255 if x >= WIDE // 2 else 0, 0 if y < high // 4 else 255)):
+            for part, grey in enumerate((255, 128, 255 if x >= WIDE // 2 else 0, 0 if y < high // 4 else 255)):
                 image.setPixelColor(x, y + part * high, QColor(grey, grey, grey))
     assert image.save(str(path), "PNG")
 
@@ -47,43 +47,84 @@ class TestColours(unittest.TestCase):
         for dark, _window, base in THEMES:
             yield dark, colors(dark, QColor(base))
 
-    def test_every_mark_and_word_is_read_on_every_light_of_the_floor(self):
-        """Muted text 4.5:1, every ring and mark 3:1, as on the grey map."""
+    def _marks(self, colours):
+        return [*colours["health"], *(colours[name] for name in ("shield", "damage", "hostile", "boss", "portal", "muted"))]
+
+    def test_every_mark_is_read_on_every_brightness_of_the_floor(self):
+        """Marks, rings and trails 3:1, and ink 4.5:1. No word in the muted
+        ink lies on the ground itself."""
         from PySide6.QtGui import QColor
 
         from gui.positions_room import tables
         from tests.unit.colour_measure import contrast
         for dark, colours in self._themes():
-            marks = [*colours["health"], *(colours[name] for name in ("shield", "damage", "hostile", "boss"))]
-            for value in set(tables(colours, dark)[0]):
+            for value in set(tables(dark)[0]):
                 ground = QColor(value).name()
-                for name in ("ink", "muted"):
-                    self.assertGreaterEqual(contrast(colours[name].name(), ground), 4.5, (dark, name, ground))
-                for mark in marks:
+                self.assertGreaterEqual(contrast(colours["ink"].name(), ground), 4.5, (dark, ground))
+                for mark in self._marks(colours):
                     self.assertGreaterEqual(contrast(mark.name(), ground), 3.0, (dark, mark.name(), ground))
 
-    def test_the_stone_leaves_ink_readable(self):
-        """No one stands there, but a name can hang over it."""
+    def test_and_so_it_is_where_a_deluge_exploded_on_it(self):
+        """Its tint over every brightness of the floor, at its full strength
+        and while it goes out. A portal's rim is in no fight with it."""
         from PySide6.QtGui import QColor
 
+        from gui import positions_canvas
         from gui.positions_room import tables
         from tests.unit.colour_measure import contrast
         for dark, colours in self._themes():
-            for table in tables(colours, dark)[1:]:
-                least = min(contrast(colours["ink"].name(), QColor(value).name()) for value in table)
-                self.assertGreaterEqual(least, 3.0, dark)
+            tint = colours["blast_ground"].getRgb()[:3]
+            marks = [mark for mark in self._marks(colours) if mark != colours["portal"]]
+            for value in set(tables(dark)[0]):
+                for share in (positions_canvas.BLAST_TINT, positions_canvas.BLAST_TINT / 2):
+                    ground = QColor(*(round(share * over + (1 - share) * under)
+                                      for over, under in zip(tint, QColor(value).getRgb()))).name()
+                    for mark in marks:
+                        self.assertGreaterEqual(contrast(mark.name(), ground), 3.0, (dark, mark.name(), ground))
+
+    def test_and_so_it_is_on_the_colours_of_every_room_s_floor(self):
+        """The tables are grey, and a colour of the same brightness has a
+        little more light or less. Of each floor some 150 points. The
+        hardest colour of an addon's marker, whose edge goes by a line, is
+        the one at that line."""
+        from PySide6.QtCore import QSize
+        from PySide6.QtGui import QImage, QImageReader
+
+        from gui import positions_room
+        from gui.positions_markers import EDGE_AT
+        from tests.unit.colour_measure import luminance
+        ends, below, points, rooms = {}, {False: 0, True: 0}, 0, map_rooms.keys()
+        for dark, colours in self._themes():
+            light = [luminance(mark.name()) for mark in self._marks(colours)] + [EDGE_AT[dark]]
+            # With 5% to spare for what the packing of the file does to a point
+            ends[dark] = (min(light) + 0.05) / 2.85 - 0.05 if dark else (max(light) + 0.05) * 2.85 - 0.05
+        for key in rooms:
+            reader = QImageReader(str(map_rooms.rooms_dir() / f"{key}-flat.webp"))
+            wide = 64
+            reader.setScaledSize(QSize(wide, wide * positions_room.PARTS))
+            layers = reader.read().convertToFormat(QImage.Format_RGB32)
+            spots = [(x, y) for x in range(1, wide, 3) for y in range(1, wide, 3)
+                     if all(layers.pixelColor(x, y + wide * part).red() > 250 for part in (2, 3))]
+            points += len(spots)
+            self.assertTrue(spots, key)
+            for dark, end in ends.items():
+                image = positions_room._painted(layers, positions_room.tables(dark), positions_room.COLOUR[dark])
+                found = [luminance(image.pixelColor(*spot).name()) for spot in spots]
+                below[dark] += sum(value > end if dark else value < end for value in found)
+        for dark, many in below.items():
+            self.assertLess(many / points, 0.01, dark)
 
     def test_more_light_is_lighter(self):
         from PySide6.QtGui import QColor
 
-        from gui.positions_room import tables
-        from tests.unit.colour_measure import luminance
-        for dark, colours in self._themes():
-            for table in tables(colours, dark):
-                light = [luminance(QColor(value).name()) for value in table]
+        from gui.positions_room import MOST, TONES, tables
+        for dark in (False, True):
+            for table, tone in zip(tables(dark), TONES[dark]):
+                light = [QColor(value).red() for value in table]
                 self.assertEqual(len(light), 256)
-                self.assertLess(light[0], light[-1])
                 self.assertEqual(light, sorted(light))
+                self.assertTrue(tone.least <= light[0] < light[-1] <= tone.most)
+                self.assertAlmostEqual(light[round(255 * MOST ** -0.5)], tone.median, delta=1)
 
 
 class RoomTestCase(ShadeTestCase):
@@ -296,7 +337,7 @@ class TestWhereItLies(RoomTestCase):
 
         from gui.positions_room import VOID, tables
         from gui.positions_shade import tone
-        floor, _other, stone = tables(self.colours, False)
+        floor, stone = tables(False)
         want = {"floor": QColor(floor[255]), "stone": QColor(stone[255]),
                 "void": tone(self.colours, VOID[False])}[what]
         got = image.pixelColor(round(x), round(y))
@@ -383,26 +424,33 @@ class TestWhereItLies(RoomTestCase):
                 self.assertEqual(painted.call_count, 2)
             self.assertEqual(kept(), ["a", "b", "c", "d"])
 
-    def test_the_three_layers_in_one(self):
-        """What a point is picks its colour, half way between two kinds half
-        of each, and how solid it is how much of it there is."""
-        from gui.positions_room import _painted
-        floor, other, stone = 0x0A1420, 0x64C832, 0xF0B43C
-        light, wide = 7, 5                              # an odd width: no bytes to fill the lines
-        tables = tuple([0x123456] * light + [colour] + [0x123456] * (255 - light) for colour in (floor, other, stone))
-        kinds = (0, 64, 128, 191, 255)
-        image = _painted(bytes([light] * wide * 2 + list(kinds) * 2 + [255] * wide + [128] * wide), wide, tables)
-        self.assertEqual((image.width(), image.height()), (wide, 2))
+    def test_the_four_parts_in_one(self):
+        """The brightness's grey of the floor or the stone, as much of each as
+        the third part says, times the colour, of which half the values are
+        what has none; and only as much of that as the last part says."""
+        from PySide6.QtGui import QColor, QImage
 
-        def half(one, two):
-            return sum(((one >> shift & 255) + (two >> shift & 255)) // 2 << shift for shift in (0, 8, 16))
-        wanted = (stone, half(stone, other), other, half(other, floor), floor)
-        for y, solid in ((0, 255), (1, 128)):
-            for x, want in enumerate(wanted):
-                got = image.pixelColor(x, y)
-                self.assertEqual(got.alpha(), solid)
-                for shift, part in ((16, got.red()), (8, got.green()), (0, got.blue())):
-                    self.assertAlmostEqual(part, want >> shift & 255, delta=3, msg=(x, y, shift))
+        from gui.positions_room import _painted
+        wide = 5
+        floor, stone = 60, 180
+        tables = tuple([0xFF000000] * 7 + [QColor(grey, grey, grey).rgb()] * 249 for grey in (floor, stone))
+        hues = ((128, 128, 128), (255, 128, 64), (128, 128, 128), (64, 128, 0), (128, 128, 128))
+        shares = (0, 0, 128, 255, 255)
+        layers = QImage(wide, 8, QImage.Format_RGB32)
+        for x in range(wide):
+            for y, colour in enumerate([(7,) * 3] * 2 + [hues[x]] * 2 + [(shares[x],) * 3] * 2 + [(255,) * 3, (128,) * 3]):
+                layers.setPixelColor(x, y, QColor(*colour))
+        for much in (1.0, 0.5):
+            image = _painted(layers, tables, much)
+            self.assertEqual((image.width(), image.height()), (wide, 2))
+            for x in range(wide):
+                grey = floor * shares[x] / 255 + stone * (1 - shares[x] / 255)
+                want = [min(255, grey * part / 127.5) * much + grey * (1 - much) for part in hues[x]]
+                for y, solid in ((0, 255), (1, 128)):
+                    got = image.pixelColor(x, y)
+                    self.assertEqual(got.alpha(), solid)
+                    for part, value in zip((got.red(), got.green(), got.blue()), want):
+                        self.assertAlmostEqual(part, value, delta=4, msg=(much, x, y))
 
     def test_a_picture_that_cannot_be_read_is_an_empty_ground(self):
         (self.folder / "a-flat.webp").write_bytes(b"<html>")
@@ -422,8 +470,10 @@ class TestWhereItLies(RoomTestCase):
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
 class TestTheShippedPictures(unittest.TestCase):
 
-    def test_each_is_three_layers_of_its_view_s_shape(self):
+    def test_each_is_four_parts_of_its_view_s_shape(self):
         from PySide6.QtGui import QImage
+
+        from gui.positions_room import PARTS
         rooms = {room.key: room for on_map in map_rooms._table().values() for room in on_map}
         self.assertEqual(sorted(rooms), map_rooms.keys())
         for key, room in rooms.items():
@@ -431,8 +481,8 @@ class TestTheShippedPictures(unittest.TestCase):
                 with self.subTest(key, tilted=tilted):
                     image = QImage(str(room.picture(tilted)))
                     self.assertFalse(image.isNull())
-                    self.assertEqual(image.height() % 3, 0)
-                    share = image.height() / 3 / image.width()
+                    self.assertEqual(image.height() % PARTS, 0)
+                    share = image.height() / PARTS / image.width()
                     self.assertAlmostEqual(share, room.high if tilted else 1.0, delta=0.002)
 
 
