@@ -347,13 +347,14 @@ class TargetDamage:
 class PlayerDamage:
     """One player's damage in a fight: totals, the spans their dps divides
     by, and the breakdowns the damage window shows."""
-    __slots__ = ('damage', 'boss_damage', 'window', 'boss_window',
+    __slots__ = ('damage', 'boss_damage', 'boss_crit_damage', 'window', 'boss_window',
                  'abilities', 'boss_abilities', 'targets', 'buckets', 'boss_buckets',
                  'target_buckets', 'kinds', '_pending')
 
     def __init__(self):
         self.damage = 0
         self.boss_damage = 0
+        self.boss_crit_damage = 0  # of it, the critical hits (credit.py)
         self.window = Window()
         self.boss_window = Window()
         self.abilities: Dict[Tuple[str, bool], AbilityDamage] = {}
@@ -403,6 +404,8 @@ class PlayerDamage:
         target.note(ts, hit, result)
         if boss:
             self.boss_damage += hit
+            if result in CRIT_RESULTS:
+                self.boss_crit_damage += hit
             self.boss_window.note(ts)
             row = self.boss_abilities.get(key)
             if row is None:

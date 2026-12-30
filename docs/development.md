@@ -57,6 +57,7 @@ The engine knows nothing about Qt. It reads log lines, tracks the fight, and rep
 | `gui/about.py` | The About dialog: the update line, drawn from the poller's `state()`, and its Check for updates button; the help links; the credits, a line each (the README's Credits section says more, and a test keeps the two to the same links); the bundled game data's dates. |
 | `version.py` | The version number. The only place it is defined. |
 | `casts.py`, `resources.py`, `damage_kinds.py`, `healing_sources.py`, `pen_crit.py`, `build_issues.py`, `set_text.py` | Per player and fight: cast counts and casts per minute; magicka, stamina and ultimate spent and gained; the kinds of damage (direct or over time, area or single target, Martial or Magical); the group's healing and damage shields by who gave them, a shield's absorb credited to its caster; penetration and critical damage against the caps; possible build issues; a set's bonus text and the set behind a Major or Minor buff. |
+| `credit.py`, `credit_table.py` | Credited DPS (issue #576): what each tank's and healer's sets and skills added to the others' hits on the bosses, worked out at the fight's end and kept on its entry; and the tables it reads, what each buff and debuff is worth and which id belongs to which set or skill. No window shows it yet. |
 | `companions.py`, `presence.py`, `boss_units.py`, `misfortunes.py` | Who is in a fight: companions on rows of their own, group members who leave and come back (on another character too), what a boss is (the game's flag, less the adds that carry it), and the Misfortunes a solo dungeon run was started with. |
 | `fight_opener.py`, `waiting_hits.py`, `pull_outcome.py`, `trial_result.py`, `fight_index.py` | Around a fight: who opened it; the group's hits between fights and fighting on after one ends; kill or wipe, time dead and a boss's pulls in a row; a trial's or arena's result; every boss fight's figures across sessions, so a pull is set against the group's own earlier kills. |
 | `boss_encounters.py` | Zone-scoped identities and ordered names for known twin encounters: live fights resolve monster IDs, legacy history resolves member names. Each boss keeps its own health, and the kill or wipe verdict (`pull_outcome.py`) asks about every one of them, so adding a pair here changes its verdicts too. |
@@ -295,7 +296,7 @@ python scripts/smoke_macos.py "dist/ESO Log Tail.app/Contents/MacOS/esolog-gui"
 
 ## Refreshing game data after an ESO patch
 
-First see what the update broke. `scripts/check_data_staleness.py` reads a folder of logs (the app's split folder by default, `--dir` for another; about three minutes for 11 GB with `--workers 12`) and reports, game version by game version, the set ids, armor and weapon ids, bar icons and ESO-Hub set links the logs name and the bundle does not know, the sessions in which the app's status line would speak, and every id the app depends on (tracked effects, the build-issue rules, class passives and masteries, werewolf, Bone Goliath and Blood Scion, companion, Fatecarver and cast ids) that appeared on the previous game version and in no session of the newest: a candidate for an id the game renumbered. Food is only hinted at there (effects with a food-style icon on a player with no listed food), as in `generate_food_buffs.py --check-log`. It changes nothing.
+First see what the update broke. `scripts/check_data_staleness.py` reads a folder of logs (the app's split folder by default, `--dir` for another; about three minutes for 11 GB with `--workers 12`) and reports, game version by game version, the set ids, armor and weapon ids, bar icons and ESO-Hub set links the logs name and the bundle does not know, the sessions in which the app's status line would speak, and every id the app depends on (tracked effects, the build-issue rules, class passives and masteries, werewolf, Bone Goliath and Blood Scion, companion, Fatecarver and cast ids, and those credited DPS reads) that appeared on the previous game version and in no session of the newest: a candidate for an id the game renumbered. Food is only hinted at there (effects with a food-style icon on a player with no listed food), as in `generate_food_buffs.py --check-log`. It changes nothing.
 
 ```cmd
 python scripts\check_data_staleness.py --workers 12
@@ -415,6 +416,17 @@ python scripts\generate_set_offense.py
 :: network; the app's split folder, or --dir; about two minutes for 36 GB).
 :: Review the table it prints before committing data/sets/set_buffs.json
 python scripts\generate_set_buffs.py
+
+:: The values credited DPS uses against the bonus texts above (no network, no
+:: logs, under a second). A buff that kept its id and changed its number is
+:: noticed only here; the second list it prints is for reading in the game
+python scripts\check_credit_values.py
+
+:: How long each of those buffs and debuffs runs, from your split logs (no
+:: network; the app's split folder, or --dir; about a minute for 13 GB with
+:: --workers 10). It also lists ids with the name of such a buff that
+:: src\credit_table.py does not know: a new set or skill that gives one
+python scripts\generate_effect_times.py
 ```
 
 The scripts that ask UESP send one trimmed request each; please do not run them in a loop.

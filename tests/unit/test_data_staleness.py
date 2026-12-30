@@ -467,6 +467,13 @@ class TestCheckScript(unittest.TestCase):
         self.assertEqual(group['flagged'][0][1], 4)  # sessions of 12.0 that saw it
         self.assertEqual((group['fired_previous'], group['fired_newest']), (2, 1))
 
+    def test_the_ids_credited_dps_reads_are_watched(self):
+        """Renumbered, a set or a skill would lose its credit in silence."""
+        check = _load('check_data_staleness.py')
+        import credit_table
+        watched = set().union(*(ids for _name, kind, ids in check.tracked_groups() if kind == 'ability'))
+        self.assertLessEqual(set(credit_table.followed()) | set(credit_table.SOURCES), watched)
+
     def test_coverage_counts_by_version(self):
         check = _load('check_data_staleness.py')
         session = {'version': 'eso.live.12.1', 'speaks': True, 'status': 'Data built for game 12.1: 1 unknown set',
