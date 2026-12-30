@@ -14,6 +14,13 @@ group. This page says it in one number and lists where it comes from:
   player's own DPS over that time stands under them, with what the others
   added to it: the reader sees where the difference to the DPS column comes
   from.
+- The shares are of the group's whole boss damage, as the fight pane's are,
+  and not of the part that the credit is worked out from. That part leaves
+  out a companion's hits, which are nobody's, and those of a player whose
+  build never reached the log. In 2,740 boss fights a companion hit a boss in
+  170, with 2% of the damage in the middle case and 19% at most, and 44 had a
+  player without a row, with 16% in one trial. A line under the table says
+  how much it is.
 - One row for each set, skill, enchantment, passive, mastery and status
   effect that was up on somebody else or on a boss. Each figure is a DPS and
   a percent of the group's boss damage. Credit comes first and the loss right
@@ -102,8 +109,12 @@ COVERED_NOTE = "Covered: the share of the group's boss damage that was dealt whi
 CREDIT_NOTE = ("Credit: what it added to the others' hits. Buffs that were on a hit together share "
                "what they added.")
 LOSS_NOTE = ("Loss: how much less the others would have dealt without this one thing. It is far "
-             "below the credit where somebody else had the same up, or the boss had no armour "
-             "left. Losses do not add up.")
+             "below the credit where something else gave the same, the boss had no armour left, or "
+             "critical damage was at its cap. Losses do not add up.")
+LEFT_OUT_NOTE = ("{} of the group's boss damage is by companions, or by players whose build the log does "
+                 "not have. It is in the percentages, but nobody is credited for it, and Covered leaves it "
+                 "out.")
+LEFT_OUT_FROM = 0.5  # percent, below which it changes no figure to speak of
 NOT_COUNTED_NOTE = ("Not counted: the app has no value for what the set gives, or it helps its "
                     "wearer alone.")
 MISSING_NOTE = "Healing, shields, mitigation, resources and ultimate are not in any of these."
@@ -111,12 +122,21 @@ GUIDE_WORDS = "The guide to credited DPS"
 GUIDE_TIP = "How it is worked out, with an example, and how to read it"
 
 
+def _span_ms(entry) -> float:
+    return 1000 * float(getattr(entry, "boss_dps_time_s", 0) or 0)
+
+
+def _group_damage(entry, counted: int) -> float:
+    """The group's damage to the bosses, everybody's, from its boss DPS in
+    the fight's header. *counted*: the part the credit is worked out from."""
+    return max(counted, float(getattr(entry, "group_boss_dps", 0) or 0) * dps_time_s(_span_ms(entry)))
+
+
 def _figure(damage, entry, total) -> str:
     """Damage as '72.1k · 7.2%': a DPS over the group's time on the bosses,
     and the share of the group's damage to them."""
     damage = max(0, damage)
-    span_ms = 1000 * float(getattr(entry, "boss_dps_time_s", 0) or 0)
-    return f"{_fmt_dps(dps(damage, span_ms))} · {100.0 * damage / total:.1f}%"
+    return f"{_fmt_dps(dps(damage, _span_ms(entry)))} · {100.0 * damage / total:.1f}%"
 
 
 def gives(effects, source: str = "") -> str:
@@ -171,7 +191,7 @@ def credit_tooltips(entry, unit_id) -> dict:
     return {**tips, GUIDE_URL: f"<b>{GUIDE_WORDS}</b><br>{GUIDE_TIP}"}
 
 
-def _headline(entry, p, credit: dict, total: int, theme) -> str:
+def _headline(entry, p, credit: dict, total: float, theme) -> str:
     """The credited DPS, its two parts, and the DPS it is not."""
     own, added = credit["own"], credit["credit"]
     lines = [f"Credited DPS <b>{_figure(own + added, entry, total)}</b> of the group's boss damage",
@@ -179,8 +199,7 @@ def _headline(entry, p, credit: dict, total: int, theme) -> str:
               f"<b>{_figure(added, entry, total)}</b> credit")]
     damage = p.get("damage") if isinstance(p.get("damage"), dict) else {}
     dealt = int(damage.get("boss") or 0)
-    seconds = dps_time_s(1000 * float(getattr(entry, "boss_dps_time_s", 0) or 0))
-    line = f"Over the group's {_fmt_duration(seconds)} on the bosses."
+    line = f"Over the group's {_fmt_duration(dps_time_s(_span_ms(entry)))} on the bosses."
     if dealt > 0:
         line += f" The player's own DPS over that time is {_figure(dealt, entry, total)}"
         line += f", {_figure(dealt - own, entry, total)} of it from the others' buffs." if dealt > own else "."
@@ -199,7 +218,7 @@ def _name_html(name: str, kind: str, addresses: dict, theme, e) -> str:
     return f"{text} <span style='color:{theme['muted']}'>{mark}</span>" if mark else text
 
 
-def _table_html(entry, p, credit: dict, total: int, theme, dark: bool, icons, e) -> str:
+def _table_html(entry, p, credit: dict, total: float, theme, dark: bool, icons, e) -> str:
     muted = theme["muted"]
     addresses, _tips = _links(p, _named(credit))
     parts = [_section_title(TITLE, theme, dark, "sources"), _table_open(COLUMNS, theme)]
@@ -225,9 +244,13 @@ def _table_html(entry, p, credit: dict, total: int, theme, dark: bool, icons, e)
     return "".join(parts)
 
 
-def _notes_html(credit: dict, theme, base_pt: float) -> str:
+def _notes_html(credit: dict, left_out: float, theme, base_pt: float) -> str:
+    """The small print. *left_out*: the percent of the group's boss damage
+    that is nobody's here."""
     small = f"font-size:{base_pt * 0.85:.2f}pt"
     notes = [COVERED_NOTE, CREDIT_NOTE, LOSS_NOTE]
+    if left_out >= LEFT_OUT_FROM:
+        notes.append(LEFT_OUT_NOTE.format(share_text(left_out)))
     if any(row["why"] == NO_VALUE for row in credit["sets"]):
         notes.append(NOT_COUNTED_NOTE)
     notes += [MISSING_NOTE, FIGURE_NOTE]
@@ -254,11 +277,11 @@ def render_credit_html(entry, unit_id, dark: bool = False, icons=None, base_pt: 
             NO_BOSS if not fight.get("damage") else NOT_CREDITED if not isinstance(credit, dict) else "")
     if line:
         return f"<p style='margin:0;color:{theme['muted']}'>{line}</p>"
-    total = fight["damage"]
+    total = _group_damage(entry, fight["damage"])
     parts = [_headline(entry, p, credit, total, theme)]
     if not credit["sources"]:
         parts.append(f"<p style='margin:8px 0 2px 0;color:{theme['muted']}'>{NOTHING_BROUGHT}</p>")
     if credit["sources"] or credit["sets"]:
         parts.append(_table_html(entry, p, credit, total, theme, dark, icons, html.escape))
-    parts.append(_notes_html(credit, theme, base_pt))
+    parts.append(_notes_html(credit, 100.0 * (1 - fight["damage"] / total), theme, base_pt))
     return "".join(parts)

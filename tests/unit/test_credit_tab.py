@@ -57,6 +57,7 @@ def _entry(*players, **fight):
     entry = FightHistoryEntry()
     entry.boss_name, entry.duration_s, entry.boss_dps_time_s = "Somebody", 70.0, 60.0
     entry.credit = {"on": "boss", "damage": 60000000}
+    entry.group_boss_dps = 1000000.0
     entry.players = list(players or (_tank(), {"unit_id": "2", "role": "D", "name": "@dd", "credit": None}))
     for key, value in fight.items():
         setattr(entry, key, value)
@@ -93,6 +94,26 @@ class TestThePage(unittest.TestCase):
         self.assertIn("10.0k · 1.0%", lines[2])
         self.assertIn("3.9k · 0.4%", lines[2])
         self.assertIn("1:00 on the bosses", lines[2])
+
+    def test_the_shares_are_of_the_same_damage_as_the_panes(self):
+        """The group's boss damage has a companion's hits in it, and those of
+        a player without a row, which are nobody's here: the shares are of
+        the whole, as the fight pane's are, and the page says how much of it
+        is nobody's."""
+        page = self.lines(_entry(group_boss_dps=1250000.0))
+        self.assertEqual(page[0], "Credited DPS 166.1k · 13.3% of the group's boss damage")
+        self.assertIn("69.0k · 5.5% | 43.0k · 3.4%", "\n".join(page))
+        self.assertIn("20% of the group's boss damage is by companions, or by players whose build the log "
+                      "does not have. It is in the percentages, but nobody is credited for it, and Covered "
+                      "leaves it out.", page)
+        for same in (1000000.0, 1000900.0):
+            self.assertNotIn("companions", "\n".join(self.lines(_entry(group_boss_dps=same))), same)
+
+    def test_a_boss_hit_once_is_a_share_of_the_same_too(self):
+        """The group's DPS then divides by a second, not by the span of 0."""
+        lines = self.lines(_entry(boss_dps_time_s=0.0, group_boss_dps=60000000.0))
+        self.assertIn("16.6% of the group's boss damage", lines[0])
+        self.assertNotIn("companions", "\n".join(lines))
 
     def test_a_row_for_each_source_with_the_credit_before_the_loss(self):
         lines = self.lines(_entry())
@@ -165,6 +186,13 @@ class TestThePage(unittest.TestCase):
         for word in ("Covered:", "Credit:", "Loss:", "Losses do not add up", "not the DPS that Combat Metrics shows",
                      "Healing"):
             self.assertIn(word, text)
+
+    def test_the_reasons_for_a_low_loss_are_all_there(self):
+        """The same from anything else, no armour left, and critical damage
+        at its cap: the three ways in which credit.share_out gives one."""
+        text = "\n".join(self.lines(_entry()))
+        self.assertIn("where something else gave the same, the boss had no armour left, or critical damage was "
+                      "at its cap", text)
 
     def test_one_line_where_there_is_nothing(self):
         """A damage dealer, a fight without a boss, an entry without the
@@ -291,6 +319,29 @@ class TestTheGuide(unittest.TestCase):
         _own, parts = self.hit(12000, [("t1", "Pierce Armor", "Major Breach"), ("t1", "Crusher", "Crusher")])
         self.assertEqual(self.rows("Pierce Armor"), [breach, parts["Pierce Armor"]])
         self.assertEqual(self.rows("Crusher enchantment |"), [parts["Crusher"]])
+
+    def test_the_ways_to_a_low_loss_are_the_apps(self):
+        """The guide names three, and each is one: a credit with next to no
+        loss. The attackers have 115% critical damage, so all three buffs to
+        it are over the cap by one alone."""
+        [row] = [line for line in self.text.splitlines() if line.startswith("| Loss far below credit")]
+        for way in ("the same buff or debuff", "armour", "125%"):
+            self.assertIn(way, row)
+
+        def losses(on_boss, on_player=(), penetration=0, critical=50.0):
+            def stands(rows):
+                return [Stand(INDEX[effect], 0, 1000, who, Source(name, SKILL), NAMED) for who, name, effect in rows]
+            shares = share_out({"dd": {"boss": {0: 10000}}}, {"dd": stands(on_player)}, {"boss": stands(on_boss)},
+                               {"dd": Attacker(penetration, critical, 125.0, 0.7)}, frozenset(("t1", "t2", "h")))
+            for part in shares.parts.values():
+                self.assertGreater(part.credit, 50)
+            return [round(part.loss) for part in shares.parts.values()]
+        # The same debuff from two tanks, and from one tank twice
+        self.assertEqual(losses([("t1", "a", "Major Vulnerability"), ("t2", "b", "Major Vulnerability")]), [0, 0])
+        self.assertEqual(losses([("t1", "a", "Major Vulnerability"), ("t1", "b", "Major Vulnerability")]), [0, 0])
+        self.assertEqual(losses([("t1", "a", "Crusher"), ("t2", "b", "Major Breach")], penetration=16092), [0, 0])
+        self.assertEqual(losses([("t2", "b", "Minor Brittle")], [("t1", "a", "Lucent Echoes"),
+                                                                ("h", "c", "Major Force")], 18200, 115.0), [0, 0, 0])
 
     @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
     def test_it_shows_the_top_of_the_page_as_it_is(self):

@@ -80,7 +80,7 @@ A real hit has ten or more buffs behind it, and some come from two players at on
 
 **4. A tank's or healer's debuff keeps its credit when somebody else's takes its place.** The boss can have only one Major Breach. When a damage dealer casts theirs over the tank's, the game drops the tank's, although it would have run on. The tank keeps the credit for as long as it would have. Two tanks, or a tank and a healer, with the same debuff share its credit evenly, so casting over each other gains nothing.
 
-The own hits and credit of the whole group, damage dealers included, add up to exactly the damage the group dealt to the bosses. Nothing counts twice.
+The own hits and credit of the whole group, damage dealers included, add up to exactly the damage they dealt to the bosses. Nothing counts twice. A companion's hits, and those of a player whose build is not in the log, are left out of this: they are part of the group's boss damage, and so of the percentages, but nobody gets credit for them. The page says how much that is when there is any.
 
 ## Reading the list
 
@@ -97,8 +97,7 @@ The two are often close. Where they are not, that is the interesting part:
 | You see | It means |
 |---|---|
 | Loss a little above credit | The usual case for a buff that nobody else had up. The step by step example shows why |
-| Loss far below credit, and it lowers armour | The boss had little or no armour left. The others' debuffs would have done most of the work |
-| Loss far below credit, on any other effect | Somebody else had the same buff or debuff up at the same time |
+| Loss far below credit | Without it, something else would have done most of the work. Either another set or skill, of anybody's, gave the same buff or debuff at the same time. Or it lowers armour, and the boss had little or none left. Or it raises critical damage, and the attackers were at the cap of 125% |
 | High credit, low covered | A strong effect that was up for a small part of the damage. More uptime would pay |
 | A set that reads **not counted** | The app has no value for what the set gives, or it helps its wearer alone. It is not a judgement on the set |
 | **Counted in what it lengthens** | Jorvuld's Guidance and sets like it make other effects last longer. The extra time is in those effects' rows |
@@ -168,7 +167,7 @@ The full table of values is in [Damage and mitigation](reference/damage-and-miti
 
 **Do the credited figures of the group add up to its DPS?** Not yet. The damage dealers' DPS still has everything in it that the tanks and healers get credit for, so adding both counts that part twice.
 
-**A set of mine was up all the time and has a loss of 0.0%. Is it useless?** In that group, for the others' damage, nearly. Look for who else brought the same thing. In a group without that player it may be worth a lot.
+**A set of mine was up all the time and has a loss of 0.0%. Is it useless?** In that group, for the others' damage, nearly. Look for what else gave the same thing, or whether armour or critical damage had run out ([Reading the list](#reading-the-list)). In another group it may be worth a lot.
 
 **Why is my set not in the list?** It is under the rows, with the reason: *not counted*, *counted in what it lengthens*, *counted in the skill or effect it came with*, or *not up on a boss or on anybody else*.
 
