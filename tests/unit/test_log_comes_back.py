@@ -136,9 +136,13 @@ class TestTheLogComesBack(GuiTestCase):
         worker = self._started(session())
         self.assertEqual(len(self.fights), 2)
         self.assertEqual([source for source, message in self.warnings if message], ['split'])
-        splits.unlink()
+        # Another log, the folder still not to be used: the warning stands
         self._away_and_back(worker, session(2))
         self.assertEqual(len(self.fights), 4)
+        self.assertEqual((self.warnings[-1][0], bool(self.warnings[-1][1])), ('split', True))
+        splits.unlink()
+        self._away_and_back(worker, session(4))
+        self.assertEqual(len(self.fights), 6)
         self.assertEqual(self.warnings[-1], ('split', None))
         self.assertEqual(len(list(splits.glob('*.log'))), 1)
 

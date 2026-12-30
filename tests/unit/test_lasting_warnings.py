@@ -43,15 +43,15 @@ class TestSplitterThatCannotStart(unittest.TestCase):
     #488). The monitor was not made, so no fight was listed, and the window
     said "No log file"."""
 
-    def _monitor(self, folder: Path, split_dir: Path):
+    def _monitor(self, folder: Path, split_dir: Path, empty=False):
         log = folder / 'Encounter.log'
-        log.write_bytes(FIXTURE.read_bytes())
+        log.write_bytes(b'' if empty else FIXTURE.read_bytes())
         recorder = RecordingListener()
         analyzer = ESOLogAnalyzer()
         analyzer.fight_history = FightHistory()
         analyzer.add_listener(recorder)
         monitor = LogFileMonitor(analyzer, log, tail_and_split=True, split_dir=split_dir)
-        self.assertEqual(len(analyzer.fight_history.fights), 2)
+        self.assertEqual(len(analyzer.fight_history.fights), 0 if empty else 2)
         return monitor, analyzer, recorder
 
     def test_a_split_folder_that_cannot_be_made(self):
@@ -70,6 +70,13 @@ class TestSplitterThatCannotStart(unittest.TestCase):
             monitor._process_new_lines()
             self.assertEqual(len(analyzer.fight_history.fights), 4)
             self.assertEqual(len(recorder.of_kind('warning')), 1)
+
+    def test_it_is_said_before_the_log_has_a_line(self):
+        """In time for the session to come: it gets no split."""
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / 'splits').write_text('a file', encoding='utf-8')
+            _monitor, _analyzer, recorder = self._monitor(Path(tmp), Path(tmp) / 'splits', empty=True)
+        self.assertEqual([event[1] for event in recorder.of_kind('warning')], ['split'])
 
     def test_anything_else_it_raises(self):
         """Its own text is not shown: it can hold a name (unread_lines)."""
