@@ -26,6 +26,23 @@ class TestNamesInRepository(unittest.TestCase):
         self.assertTrue(capture.names_in_repository(
             self.LOG, ROOT / ".." / ROOT.name / "docs" / "screencaps", False))
 
+    def test_another_checkout_is_refused_and_another_repository_is_not(self):
+        with tempfile.TemporaryDirectory() as folder:
+            pictures = Path(folder) / "docs" / "screencaps"
+            # A home folder can be a repository of its own
+            (Path(folder) / ".git").mkdir()
+            self.assertEqual(capture.names_in_repository(self.LOG, pictures, False), "")
+            (Path(folder) / "scripts").mkdir()
+            (Path(folder) / "scripts" / "capture_screenshots.py").touch()
+            self.assertIn("--hide-names", capture.names_in_repository(self.LOG, pictures, False))
+
+    def test_the_fixture_with_a_split_folder_needs_hidden_names(self):
+        # The Instance tab shows the folder, which can name the machine's user
+        self.assertIn("--split-dir", capture.names_in_repository(
+            capture.FIXTURE, capture.PICTURES, False, "C:/Users/somebody/splits"))
+        self.assertEqual(capture.names_in_repository(
+            capture.FIXTURE, capture.PICTURES, True, "C:/Users/somebody/splits"), "")
+
     def test_hidden_names_the_fixture_and_a_folder_outside_are_let_through(self):
         with tempfile.TemporaryDirectory() as outside:
             self.assertEqual(capture.names_in_repository(self.LOG, Path(outside), False), "")
@@ -39,7 +56,11 @@ class TestNamesInRepository(unittest.TestCase):
                            encoding="utf-8")
             out = ROOT / "docs" / "never-made-637"
             argv = ["capture_screenshots.py", "--log", str(log), "--out", str(out)]
-            with mock.patch("sys.argv", argv), self.assertRaises(SystemExit) as stopped:
+            # The folder's making is what comes next: were nothing refused, the
+            # test would end there and not start the app
+            with mock.patch("sys.argv", argv), \
+                    mock.patch.object(Path, "mkdir", side_effect=AssertionError("it went on")), \
+                    self.assertRaises(SystemExit) as stopped:
                 capture.main()
             self.assertIn("--hide-names", str(stopped.exception.code))
             self.assertFalse(out.exists())

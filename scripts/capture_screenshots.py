@@ -6,10 +6,12 @@ drawn offscreen over a log file.
 
 Look at every picture before copying it into docs/screencaps/, which the
 repository publishes: --hide-names covers every player but the one who wrote
-the log. Without it the script does not write there, unless the log is the
-fixture, whose players are made up (issue #637). The pictures of Settings
-and of a review show made-up folders, since a real one can name the
-machine's user.
+the log. Without it the script writes into no checkout of this repository,
+its own or another, unless the log is the fixture, which names the maintainer
+and made-up players (issue #637). The pictures of Settings and of a review show
+made-up folders, since a real one can name the machine's user; the Instance
+tab's shows the real --split-dir, so with one the fixture needs --hide-names
+too, which leaves the file's name alone.
 
 The log is read, never written: the run uses a scratch config of its own
 (split files and archiving off, no update check), so the user's settings are
@@ -189,13 +191,26 @@ def fight_list_pictures(out):
     picture("fight-list-dark.png", 480, 5)
 
 
-def names_in_repository(log, out, hidden):
+def names_in_repository(log, out, hidden, split_dir=""):
     """Why these pictures may not be written, '' when they may: a real
-    log's players would stand by name in a folder of the repository."""
-    if hidden or log.resolve() == FIXTURE or not out.resolve().is_relative_to(ROOT):
+    log's players would stand by name in a folder of the repository, or the
+    folder of the split logs, which can name the machine's user.
+
+    A checkout is told by this script in it: the work is done in worktrees
+    beside each other, so ROOT alone is not enough, and a .git is no mark,
+    since a user's whole home folder can be a repository of its own."""
+    out = out.resolve()
+    if hidden or not any((folder / "scripts" / Path(__file__).name).exists()
+                         for folder in (out, *out.parents)):
         return ""
-    return ("the pictures would show the players of that log by name, in a folder of the "
-            "repository: add --hide-names, or --out with a folder outside it")
+    if log.resolve() != FIXTURE:
+        shown = "the players of that log by name"
+    elif split_dir:
+        shown = "the whole path of --split-dir"
+    else:
+        return ""
+    return (f"the pictures would show {shown}, in a folder of the repository: "
+            "add --hide-names, or --out with a folder outside it")
 
 
 def main():
@@ -224,7 +239,8 @@ def main():
                              "app's look, over made-up fights (Windows; no log is read)")
     args = parser.parse_args()
     out = Path(args.out)
-    refused = names_in_repository(Path(args.log), out, args.hide_names or args.fight_list)
+    refused = names_in_repository(Path(args.log), out, args.hide_names or args.fight_list,
+                                  args.split_dir)
     if refused:
         sys.exit(refused)
     out.mkdir(parents=True, exist_ok=True)
@@ -590,7 +606,7 @@ def main():
     pump(0.5)
 
     # Review mode: the same fights as a reviewed file
-    win._on_review_loaded(str(Path(SHOWN_SPLITS) / log.name), list(fights))
+    win._on_review_loaded(SHOWN_SPLITS + "\\" + log.name, list(fights))
     win.history_list.select_fight(row)
     pump(1)
     save(win, "review-mode.png")
