@@ -108,20 +108,57 @@ class TestThePage(unittest.TestCase):
             self.assertEqual(page.count("border-left-width:3px"), 1)
         self.assertNotEqual(conclusion_frame(_theme(False)), conclusion_frame(_theme(True)))
 
-    def test_the_headlines_figure_is_the_largest_text_of_the_page(self):
-        """1.3 times the page's size, whatever that is, and nothing else is
-        larger than the page's text."""
+    def test_the_headlines_figure_is_a_step_above_the_pages_text(self):
+        """A size relative to the page's own, and nothing else is larger
+        than the page's text. Never a size in points: the wheel's zoom
+        leaves one as it is."""
         for size in (9.0, 14.0):
             page = self.page(_entry(), base_pt=size)
-            self.assertIn(f"<b style='font-size:{size * 1.3:.2f}pt'>166.1k · 16.6%</b>", page)
+            self.assertIn("<b style='font-size:large'>166.1k · 16.6%</b>", page)
+            self.assertEqual(re.findall(r"font-size:([^;']+)", page).count("large"), 1)
             self.assertEqual({float(found) for found in re.findall(r"font-size:([\d.]+)pt", page)},
-                             {round(size * 1.3, 2), round(size * 0.85, 2)})
+                             {round(size * 0.85, 2)})
+
+    def test_the_headlines_figure_stays_the_larger_when_the_page_is_zoomed(self):
+        """Ctrl and the mouse wheel zoom a page by its view's font, and the
+        page is not drawn again. A figure of 11.7 pt stood beside words of
+        12 pt at three notches: the line was then no higher than the one
+        under it."""
+        from PySide6.QtGui import QTextTable
+
+        from gui.player_window import CREDIT_TAB, PlayerWindow
+        window = PlayerWindow()
+        self.addCleanup(window.deleteLater)
+        self.addCleanup(window.close)
+        window.open(_entry(), "1", CREDIT_TAB, dark=False)
+        view = window.view(CREDIT_TAB)
+
+        def line_heights():
+            """(the headline's, its parts') as the page is laid out now."""
+            document = view.document()
+            document.documentLayout().documentSize()
+            frame = next(child for child in document.rootFrame().childFrames() if isinstance(child, QTextTable))
+            headline = frame.cellAt(0, 0).firstCursorPosition().block()
+            parts = headline.next()
+            while "own hits" not in parts.text():
+                parts = parts.next()
+            self.assertIn("Credited DPS", headline.text())
+            return headline.layout().lineAt(0).height(), parts.layout().lineAt(0).height()
+
+        seen = []
+        for notches in (0, 3, 3):
+            view.zoomIn(notches)
+            headline, parts = line_heights()
+            self.assertGreater(headline, parts, view.font().pointSizeF())
+            seen.append(parts)
+        self.assertLess(seen[0], seen[1])
+        self.assertLess(seen[1], seen[2])
 
     def test_qt_draws_the_frame(self):
         """Qt's rich text draws a line round a table's cell and round nothing
         else: the page's first table is the frame, one cell with a hairline
         on each side and the bar at its left."""
-        from PySide6.QtGui import QTextDocument, QTextTable
+        from PySide6.QtGui import QTextDocument, QTextFormat, QTextTable
 
         from gui.fight_render import _theme
         for dark in (False, True):
@@ -136,18 +173,16 @@ class TestThePage(unittest.TestCase):
             self.assertEqual({brush.color().name() for brush in (cell.topBorderBrush(), cell.rightBorderBrush(),
                                                                  cell.bottomBorderBrush())},
                              {_theme(dark)["frame_border"]})
-            # And the figure in it is larger than the words beside it
-            cursor = frame.cellAt(0, 0).firstCursorPosition()
-            cursor.movePosition(cursor.MoveOperation.EndOfBlock, cursor.MoveMode.KeepAnchor)
-            self.assertEqual(cursor.selectedText(), "Credited DPS 166.1k · 16.6% of the group's boss damage")
-            sizes = set()
+            # And Qt reads the figure in it, and nothing else, as a step larger
             block = frame.cellAt(0, 0).firstCursorPosition().block()
-            pieces = block.begin()
+            self.assertEqual(block.text(), "Credited DPS 166.1k · 16.6% of the group's boss damage")
+            steps, pieces = {}, block.begin()
             while not pieces.atEnd():
-                sizes.add(round(pieces.fragment().charFormat().fontPointSize(), 2))
+                piece = pieces.fragment()
+                steps[piece.text().strip()] = piece.charFormat().intProperty(QTextFormat.Property.FontSizeAdjustment)
+                self.assertFalse(piece.charFormat().hasProperty(QTextFormat.Property.FontPointSize), piece.text())
                 pieces += 1
-            self.assertEqual(max(sizes), 11.7)
-            self.assertLess(min(sizes), 11.7)
+            self.assertEqual(steps, {"Credited DPS": 0, "166.1k · 16.6%": 1, "of the group's boss damage": 0})
 
     def test_a_players_own_dps_without_the_others_in_it_or_none(self):
         """The line says only what there is: nobody else's buff on their
