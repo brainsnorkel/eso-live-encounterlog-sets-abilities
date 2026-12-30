@@ -11,7 +11,7 @@ link under each note is where it lives.
 
 ### ESOLogAnalyzer._handle_effect_changed
 
-*[src/esolog_tail.py:4560](../src/esolog_tail.py#L4560)*
+*[src/esolog_tail.py:4609](../src/esolog_tail.py#L4609)*
 
 A buff or debuff coming, going or refreshing: the tracked effects
 (every row of the timeline strip), and enemy health.
@@ -33,13 +33,13 @@ source state's health is never the target's.
 
 ### Fights the game cuts in two
 
-*[src/esolog_tail.py:89](../src/esolog_tail.py#L89)*
+*[src/esolog_tail.py:90](../src/esolog_tail.py#L90)*
 
 The game ends and restarts combat in the middle of a fight, most often when the logging player is resurrected: END_COMBAT, then BEGIN_COMBAT a moment later. 48 logs of April to October 2026 held 53 such pairs, 0 to 484 ms apart, 45 of them straight after the player accepted a resurrection. A BEGIN_COMBAT this soon after END_COMBAT continues that fight when an enemy the group hit in the fight's last seconds is still alive; none of the 51 pairs between half a second and three seconds apart was the same pull. Later than that, it continues a boss fight when the group has fought on its enemies since and is still hitting one of them (waiting_hits.FIGHT_ON_MS, issue #162).
 
 ### ESOLogAnalyzer._continues_last_fight
 
-*[src/esolog_tail.py:2662](../src/esolog_tail.py#L2662)*
+*[src/esolog_tail.py:2669](../src/esolog_tail.py#L2669)*
 
 Whether a BEGIN_COMBAT at *timestamp_ms* carries on the fight that
 just ended instead of starting one: it follows the END_COMBAT
@@ -51,7 +51,7 @@ within FIGHT_ON_MS (waiting_hits).
 
 ### ESOLogAnalyzer._resume_last_fight
 
-*[src/esolog_tail.py:2693](../src/esolog_tail.py#L2693)*
+*[src/esolog_tail.py:2700](../src/esolog_tail.py#L2700)*
 
 Reopen the encounter END_COMBAT closed. Its damage, deaths and
 players are kept, and the entry frontends already have is brought up
@@ -59,7 +59,7 @@ to date when the fight ends (see _publish_fight).
 
 ### A death just after END_COMBAT
 
-*[src/esolog_tail.py:83](../src/esolog_tail.py#L83)*
+*[src/esolog_tail.py:84](../src/esolog_tail.py#L84)*
 
 The blow that kills the last player standing ends combat, and that player's death event is written after END_COMBAT (about 85 ms later in live logs). A player death this soon after END_COMBAT belongs to the fight that just ended.
 
@@ -67,7 +67,7 @@ The blow that kills the last player standing ends combat, and that player's deat
 
 ### ESOLogAnalyzer._note_enemy_met
 
-*[src/esolog_tail.py:3056](../src/esolog_tail.py#L3056)*
+*[src/esolog_tail.py:3063](../src/esolog_tail.py#L3063)*
 
 A combat event of *result* and *hit_value*, or a cast
 (fight_opener.CAST, value 0), at *timestamp_ms*, with each unit's
@@ -456,7 +456,7 @@ the fight". A monster-first opening's player line gets ", 5.8 s later".
 
 ### LogFileMonitor._load_latest_session
 
-*[src/esolog_tail.py:7293](../src/esolog_tail.py#L7293)*
+*[src/esolog_tail.py:7380](../src/esolog_tail.py#L7380)*
 
 Replay the log's most recent session up to the attach point.
 
@@ -499,7 +499,7 @@ backward BEGIN_LOG search is capped rather than unbounded.
 
 ### infer_player_role
 
-*[src/esolog_tail.py:437](../src/esolog_tail.py#L437)*
+*[src/esolog_tail.py:441](../src/esolog_tail.py#L441)*
 
 Infer player role (T/H/D) from resources, weapon and healing heuristics.
 
@@ -1950,7 +1950,7 @@ which needs its count in perfected pieces, so it keeps them
 
 ### set_entries
 
-*[src/gui/fight_render.py:1625](../src/gui/fight_render.py#L1625)*
+*[src/gui/fight_render.py:1649](../src/gui/fight_render.py#L1649)*
 
 Design: Perfected and normal pieces on the gear line. The log gives
 a perfected set and its normal version two set ids and two names, but
@@ -2210,7 +2210,7 @@ Chance". The bundled file keeps UESP's text as it came.
 
 ### set_hovers
 
-*[src/gui/fight_render.py:1723](../src/gui/fight_render.py#L1723)*
+*[src/gui/fight_render.py:1747](../src/gui/fight_render.py#L1747)*
 
 Design: A set link's hover. What each set link of one player
 carries, by the set's name as the link shows it (a set worn in both
@@ -4886,7 +4886,7 @@ the intervals are the whole fight's either way.
 
 ### CombatEncounter.fight_units
 
-*[src/esolog_tail.py:1419](../src/esolog_tail.py#L1419)*
+*[src/esolog_tail.py:1426](../src/esolog_tail.py#L1426)*
 
 What effect_rules measures a fight's rules on, unit id -> (kind,
 since_ms, gone_ms): the players ('self' or 'group') who were at the
@@ -4936,13 +4936,13 @@ here, so the next Save leaves it out of the file.
 
 ### Taunts
 
-*[src/esolog_tail.py:109](../src/esolog_tail.py#L109)*
+*[src/esolog_tail.py:113](../src/esolog_tail.py#L113)*
 
 The game puts one Taunt debuff on a taunted enemy whatever skill taunted, and writes a TAUNTED combat event that shares its cast tracking id with that skill's own cast and hits, which is how the skill is known: no list of taunt skills is needed, and a skill logged under another id (Destructive Clench with an ice staff is logged as Frost Clench) is matched to its bar slot by the icon the two share (mark_taunt_slots). The debuff's spans on each enemy give the uptime line's Taunt item through the default rule ``Taunt = 38254 on boss each`` (effect_rules): each boss's time under a taunt out of the time the group was hitting it, the pack's mobs out of their time in a fight without a boss. Checked on 1,361 taunts in twelve logs of October 2026.
 
 ### mark_taunt_slots
 
-*[src/esolog_tail.py:595](../src/esolog_tail.py#L595)*
+*[src/esolog_tail.py:599](../src/esolog_tail.py#L599)*
 
 Put 'taunt': True on each bar slot the player taunted with: the slot
 whose ability id a taunt names, or, for a taunt logged under an id no
@@ -5111,13 +5111,13 @@ writer's Yokeda as before.
 
 ### What counts as damage
 
-*[src/esolog_tail.py:126](../src/esolog_tail.py#L126)*
+*[src/esolog_tail.py:130](../src/esolog_tail.py#L130)*
 
 A hit on an enemy is written with one of several results, and the dps figures sum the hit value of these: DAMAGE and CRITICAL_DAMAGE (direct hits), DOT_TICK and DOT_TICK_CRITICAL (each tick of a damage-over-time effect), BLOCKED_DAMAGE (what got through a blocking enemy) and DAMAGE_SHIELDED (what an enemy's damage shield absorbed). That is the set Combat Metrics (LibCombat) sums for damage done, and matches ESO Logs, which counts absorbed damage as damage done. Not counted: IMMUNE (the log writes a hit value the target never took), REFLECTED, FALL_DAMAGE, and the overflow field (overkill past the target's remaining health; Combat Metrics drops it too). Until 0.9.2 only the two direct-hit results counted: measured on 29 of Chris's split logs (990 dungeon and arena fights, 34 trial fights) the ticks were 26% of all damage dealt, and the top player's dps in a boss fight of a minute or more was understated by a median 35% in dungeons and 52% in trials, up to 79%. Shield absorbs were 2% and blocked hits 0.2%.
 
 ### CombatEncounter.group_enemy
 
-*[src/esolog_tail.py:1352](../src/esolog_tail.py#L1352)*
+*[src/esolog_tail.py:1359](../src/esolog_tail.py#L1359)*
 
 The unit *unit_id* when it is an enemy of the group, else None:
 hostile, never a companion, and never a unit that had a player
@@ -5183,7 +5183,7 @@ the group damaged no enemy, which can be such a pet's.
 
 ### CombatEncounter.note_left_out_hit
 
-*[src/esolog_tail.py:1170](../src/esolog_tail.py#L1170)*
+*[src/esolog_tail.py:1177](../src/esolog_tail.py#L1177)*
 
 A hit by *unit_id* on a player's own hostile unit named *name*,
 which is nobody's damage (group_enemy): kept on the rows that
@@ -5227,7 +5227,7 @@ without one builds the entry it built before.
 
 ### Dps time
 
-*[src/esolog_tail.py:149](../src/esolog_tail.py#L149)*
+*[src/esolog_tail.py:153](../src/esolog_tail.py#L153)*
 
 Every dps figure divides by the span of the hits it sums, first hit to last, floored at one second, and not by the fight time (BEGIN_COMBAT to END_COMBAT), because that is Combat Metrics' definition (LibCombat's dpstime) and the number players compare against. A player's dps is their damage over the span of their own hits, a boss figure the boss damage over the span of the hits on the bosses, the group's over the span of the group's. The fight time is still what the history line and header show; the header adds the group's dps time when it differs. The long form, with what Combat Metrics does about overkill, shields, pets and the breakdown by ability, is damage_stats' module docstring.
 
@@ -5455,7 +5455,7 @@ The user guide says to use the 1 s average for it.
 
 ### CombatEncounter.track_pet_ownership
 
-*[src/esolog_tail.py:957](../src/esolog_tail.py#L957)*
+*[src/esolog_tail.py:964](../src/esolog_tail.py#L964)*
 
 Record *pet_unit_id* as a pet of the player who owns it, so its
 damage and healing count as that player's; forget it when the owner
@@ -5478,7 +5478,7 @@ code guessed pets from EFFECT_CHANGED targets and never found one.
 
 ### CombatEncounter.add_damage_to_player
 
-*[src/esolog_tail.py:1100](../src/esolog_tail.py#L1100)*
+*[src/esolog_tail.py:1107](../src/esolog_tail.py#L1107)*
 
 Credit damage dealt by *unit_id* to the player it belongs to:
 the player themself, or the owner of a pet (see
@@ -5513,7 +5513,7 @@ its owner's as well.
 
 ### LogSplitter
 
-*[src/esolog_tail.py:6276](../src/esolog_tail.py#L6276)*
+*[src/esolog_tail.py:6332](../src/esolog_tail.py#L6332)*
 
 Handles automatic splitting of encounter logs into individual encounter files.
 
@@ -7288,7 +7288,7 @@ unless it is of a skill on the player's bars. They are kept apart from
 
 ### ESOLogAnalyzer._note_zero_state
 
-*[src/esolog_tail.py:4109](../src/esolog_tail.py#L4109)*
+*[src/esolog_tail.py:4120](../src/esolog_tail.py#L4120)*
 
 The unit state at fields[*at*] (unitId, health, magicka, stamina,
 ...) when it reads 0, or is the state of a player followed at 0
@@ -7515,7 +7515,7 @@ the engine's rows (damage_kinds) stay one per id.
 
 ### healing_token_parts
 
-*[src/gui/fight_render.py:1156](../src/gui/fight_render.py#L1156)*
+*[src/gui/fight_render.py:1180](../src/gui/fight_render.py#L1180)*
 
 ('4.1k', '46%'), the healing done a second of the fight and the
 share of the group's, for a row that shows the healing token: a player
@@ -8085,7 +8085,7 @@ chosen.
 
 ### MainWindow._show_fight
 
-*[src/gui/main_window.py:2090](../src/gui/main_window.py#L2090)*
+*[src/gui/main_window.py:2124](../src/gui/main_window.py#L2124)*
 
 The current fight on the fight's tabs (the list's
 currentRowChanged passes the row, which a header row never is).
@@ -8340,7 +8340,8 @@ taken anew at each drawing. The page reads, from the top:
   with the number of their fights it was found in: as a column beside the
   names they were squeezed to a word a line at 200% text, a 12-player
   trial's table 1,522 px tall, 688 with the line (measured; the line
-  costs 30-85 px at 100%). A player who died with no row of their own
+  costs 30-85 px at 100%). What they did in a fight that hurt others
+  (deluge) has a line of its own under that. A player who died with no row of their own
   (the pane's Also died) is listed with no role. Each name is a link to
   that player's window on Build, on the fight on screen when they have a
   row in it, else their last fight of the instance with one; a player who
@@ -9012,9 +9013,20 @@ leaves windows and workers behind, a collection was seen running on an
 engine thread; one that found GUI objects there would free them off the UI
 thread, which is how Settings crashed in 0.6.x.
 
+What a slot raises. An exception that leaves a slot goes to crash.log and
+nowhere else (esolog_gui._enable_crash_log), and what the slot had still to do
+is not done. Up to 0.84.1 one in start(), or in the look for a log that was
+away, left the timers off: the window said "Starting…" and "No log file" for
+good, and no fight was listed (issue #488). So the three slots that begin the
+reading tell the window (_failed), and an archive that raises is a failed
+archive like any other (LogArchiver.failed). What was seen to get there is a
+setting of the wrong kind in a config.json edited by hand (a word for the
+archive's size, a list for the rules; scripts/fault_table.py), never yet a
+fault that passes by itself.
+
 ### MainWindow._on_monitoring_restarting
 
-*[src/gui/main_window.py:1677](../src/gui/main_window.py#L1677)*
+*[src/gui/main_window.py:1705](../src/gui/main_window.py#L1705)*
 
 The engine has begun the restart Settings asked for. Everything
 it sent before this belonged to the analyzer being replaced, so the
@@ -9073,13 +9085,13 @@ fight, which no replay builds again, keeps it.
 
 ### Qt objects are freed on the UI thread
 
-*[src/gui/main_window.py:4197](../src/gui/main_window.py#L4197)*
+*[src/gui/main_window.py:4234](../src/gui/main_window.py#L4234)*
 
 Delete the closed dialog here, on the UI thread, rather than leave it to Python's garbage collector, which frees whatever is garbage on whichever thread is allocating at the time. That was the engine thread replaying the log after the restart, and freeing the dialog's Qt objects there aborted the app (settings crash, 0.6.7)
 
 ### MainWindow._fight_changed
 
-*[src/gui/main_window.py:1481](../src/gui/main_window.py#L1481)*
+*[src/gui/main_window.py:1498](../src/gui/main_window.py#L1498)*
 
 A delivered fight changed in place (a fight update from the
 engine, a score banner attached): its history line is rewritten, the
@@ -9102,7 +9114,9 @@ written into it, and the banner is attached to it here. The engine
 writes on its own thread and then sends fight_updated, and the
 windows read the entry without a lock, as the pane and the run rows
 do: safe while each write replaces a value, a slot or a key the
-entry was built with. So the GUI writes nothing into an entry, a
+entry was built with. One key can be new, a player row's
+play_issues (ESOLogAnalyzer._put_play_issues): safe while nothing
+goes through a row's keys. So the GUI writes nothing into an entry, a
 pull, a player row or a recap (banner_path and banner_choices
 aside), and orders with
 sorted() and new dicts, never .sort() or an added key: CPython
@@ -9454,6 +9468,10 @@ inside. Measured on nine Cloudrest logs and two of Sunspire:
   judged when all are read: a player whose first line is the fade was inside
   from the start.
 
+The explosions of Tideborn Taleria's Deluge (issue #605, deluge) are worked out
+from the same lines as the engine's finding, and so are the same
+(FightStates.deluge).
+
 Measured on the 21-split sample (846 MB, 545 fights;
 scripts/check_fight_reread.py). The offsets held in all 545 fights, and
 with every offset spoiled by 13 bytes all 545 were found by time with
@@ -9529,6 +9547,80 @@ with no fade lasts to their end.
 What else is inside. The log does not say it of an enemy, and those of one name
 can be in both worlds, as Z'Maja's Yaghra are. The hits tell them apart
 (fight_reread).
+
+### src/deluge.py
+
+*[src/deluge.py:1](../src/deluge.py#L1)*
+
+Who exploded with Rapid Deluge on Tideborn Taleria's platform, and whom it hit
+(issue #605).
+
+Taleria marks five players, on normal four. Some six seconds later the mark
+ends. Whoever is swimming then is safe, and whoever is not explodes and hits
+everybody near. The log gives every one of those hits to Taleria and never says
+whose mark it was. This module works it out from two ids, for the engine (a
+finding on the player) and for the fight replay (a circle where they exploded).
+
+Measured on 2026-12-30 on 22 of the maintainer's logs of the veteran trial,
+game versions 11.1 to 12.1: 195 rounds of five marks, 100 of them with an
+explosion, 63 deaths.
+
+What the lines say, with the ids of veteran. 174960 is the mark, on each player
+from 0.6 s after the cast to 6.6 s after it, for all of a round within some 0.1
+s. Its FADED line has the player's own place. 174966 is the explosion, cold
+damage, a line for each unit hit with its place, and one more for a death. The
+marks and the hits of a round have one cast id, and no two rounds of a fight
+have the same. Every mark given has its FADED line, in all 195 rounds. An
+explosion hits each player once, the one who explodes too (140 of 142), and its
+hits are 0 or 1 ms older than the end of that player's mark (55 of 56 rounds
+that leave no choice).
+
+Its reach is 19 m, by the game's own data (a radius of 1900 for each of the
+three explosions below, in UESP's table of the mined abilities), and the logs
+say the same: for every reach from 12 to 30 m the marked players were looked for
+whose circles say best who was hit how often. At 19.0 m most rounds come out
+without a fault and 5 hits of some 800 stay unexplained, at 17 m 47. The damage
+is the same close by and at the edge, 11,800 at the median.
+
+Who it was: the choice with the fewest faults. For every choice among the
+marked, count the players hit more or less often than that choice says, each hit
+within TOGETHER_MS of the end of the mark of the one it is from. Several choices
+can be as good, of players who stood close together. Then one with more players
+off the platform than another goes, those in every choice left out of the count,
+and only a player in all that stay is named. That names 134 who exploded, in 96
+of the 100 rounds, with 61 of the 63 deaths.
+
+- Naming nobody is a choice too, whose faults are all the hits. Unless another
+  has fewer nobody is named: hits that no mark explains are no one's fault.
+- While a mark of the round has not ended nobody is named, as its player may be
+  the one: a fight can end in between.
+- Hits on pets and companions are left out (21 of 1,023). The engine is the one
+  that knows them.
+- Only the lines above are used. With the places of the players who were not hit
+  the answer is no better.
+- By the circles alone somebody was certain in 80 rounds, and with the times in
+  90.
+- "Off the platform": the log has no height. The game's model of the room
+  has the ground's: over ground more than 60 cm below the platform's, which is
+  under water there, 12 marks of 703 ended with an explosion, and on the
+  platform's level 93 of 117, the rest nearly all at its edge. The platform is
+  round, so its middle and PLATFORM_M do. The water begins 28 to 32 m from the
+  middle, and between the two nobody is said to be on it or off it. One edge at
+  31 m named somebody in 99 rounds, but a step decided who.
+
+Normal and hard mode. Each has ids of its own, by the game's names for them. The
+logs have three fights on normal, with four rounds of four marks, three of them
+with explosions, some 5,000 a hit. The rest is the same: hits at up to 18.1 m
+from the mark they are of, none at 19.1 m or more. They have none on hard mode, by
+her health. The third pair of ids is hard mode's by their order alone.
+
+The finding. A player has one for the fight if an explosion of theirs hit
+somebody else. Far from everybody is the other right place for it: 18 of the
+134 hit nobody. It is about play and not about a build, so it is on the row
+under a key of its own (play_issues), and the app shows it in its own window
+and leaves it out of what it copies for others: it says of a player that others
+died of what they did. Somebody whom two explosions hit is dead of both, some
+milliseconds apart: the death is counted for each, and the text says so.
 
 ## Positions: a moment held still, and played back
 
@@ -10238,6 +10330,16 @@ in the dark theme, 3.1:1, and the muted ink of a dotted outline has 3.5:1; the
 numbers of a mark are on its body. Those of a badge are on its ground, which
 stays the surface's for that: on the pool's a greyed one had 3.5:1. The rim is
 7.0:1 and 5.8:1 on the surface.
+
+Taleria's Deluge (#605). Where a player exploded with it a circle lies on the
+ground for BLAST_MS, as wide as the explosion reached (deluge), with who it was
+and how many it hit and killed. The hits themselves are over in a millisecond,
+which a replay at speed never stops at. The circle is under all that moves, in a
+blue tint a little see-through, and goes out over its last BLAST_OUT_MS. None is
+drawn when it is not certain who it was. Where circles lie on each other the
+ground is tinted once: twice, an add's red had 1.7:1 on it in the dark theme. On
+one tint the least contrast is 3.3:1 in the light theme and 3.1:1 in the dark,
+the health's in both, and the circle's rim is 5.7:1 and 6.2:1 on the surface.
 
 The colours. Ink and muted are the fight pane's (fight_render._theme);
 health, shield and damage the death recap's (death_render._THEMES), all
@@ -11257,7 +11359,7 @@ canvas follow the pointer at all.
 
 ### MainWindow.show_moment
 
-*[src/gui/main_window.py:3183](../src/gui/main_window.py#L3183)*
+*[src/gui/main_window.py:3220](../src/gui/main_window.py#L3220)*
 
 The positions window on the fight *entry* at the moment *t_ms*
 (ms since its session's BEGIN_LOG, the locator's own clock), the
@@ -13579,7 +13681,7 @@ canvas has pixels.
 
 ### logger_of
 
-*[src/gui/positions_window.py:1286](../src/gui/positions_window.py#L1286)*
+*[src/gui/positions_window.py:1287](../src/gui/positions_window.py#L1287)*
 
 Who logged the fight *entry*: the logging player's character name
 and the account's handle, None for a fight with no logging player.
@@ -13725,7 +13827,7 @@ its shape until a later reading has it (positions_markers.picture).
 
 ### MainWindow._build_marker_reads
 
-*[src/gui/main_window.py:1114](../src/gui/main_window.py#L1114)*
+*[src/gui/main_window.py:1131](../src/gui/main_window.py#L1131)*
 
 The runner and the bridge the raid addons' markers are read by.
 
@@ -13746,7 +13848,7 @@ freed off the UI thread.
 
 ### markers_menu_words
 
-*[src/gui/positions_window.py:1397](../src/gui/positions_window.py#L1397)*
+*[src/gui/positions_window.py:1398](../src/gui/positions_window.py#L1398)*
 
 What Show's Markers says of itself, as its entry's hover and as the
 menu's description: MARKERS_MENU_TIP alone while no greyed item has a
@@ -13920,6 +14022,14 @@ whose completion deleted the log, ArchiveEvent.original_deleted), never
 from the setting and an archive's mere presence: an old archive beside a
 log missing for another reason (Settings pointing at a mistyped path, the
 game writing elsewhere) must not turn that problem into a reassurance.
+
+When the engine could not begin to read the log (reason 'stopped',
+engine_worker._failed), the page says that, and where crash.log is, in place
+of the "Starting…" it said for good up to 0.84.1 (issue #488). The fault
+itself is in the status bar's ⚠ line. The advice begins with config.json,
+since a setting put wrong there by hand is the one cause seen, and says to
+close the app first: its close writes the settings it read at its start over
+the file. Recent activity stays under it: a review needs no live log.
 
 ## Updates: the schedule, the conditional request and the button
 
@@ -14995,7 +15105,7 @@ of sight. So the text says where the focus is within it.
 
 ### MainWindow._close_fight_popups
 
-*[src/gui/main_window.py:2423](../src/gui/main_window.py#L2423)*
+*[src/gui/main_window.py:2459](../src/gui/main_window.py#L2459)*
 
 Close the pop-up of a timeline row or of build issues that was
 opened on the fight before, now that *entry* is on the page, or none

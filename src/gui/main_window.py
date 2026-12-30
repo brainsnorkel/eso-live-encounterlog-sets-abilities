@@ -71,6 +71,7 @@ from gui.fight_render import (
     issues_html,
     set_tooltips,
     issues_tooltips, link_color, mastery_tooltips, misfortunes_tooltips, muted_color, pen_crit_tooltips,
+    play_issues_html,
     render_html,
     render_plain_text, split_tooltips, summary_line, taken_tooltips,
 )
@@ -1268,7 +1269,7 @@ class MainWindow(QMainWindow):
                 self.config.get("split.dir") or "",
                 log if log is not None else
                 split_retention.resolve_log(self.config.get("log_path") or ""))
-        except OSError:
+        except (OSError, TypeError):  # TypeError: no text, edited by hand
             return None
 
     def history_status(self) -> str:
@@ -1516,7 +1517,9 @@ class MainWindow(QMainWindow):
         writes on its own thread and then sends fight_updated, and the
         windows read the entry without a lock, as the pane and the run rows
         do: safe while each write replaces a value, a slot or a key the
-        entry was built with. So the GUI writes nothing into an entry, a
+        entry was built with. One key can be new, a player row's
+        play_issues (ESOLogAnalyzer._put_play_issues): safe while nothing
+        goes through a row's keys. So the GUI writes nothing into an entry, a
         pull, a player row or a recap (banner_path and banner_choices
         aside), and orders with
         sorted() and new dicts, never .sort() or an added key: CPython
@@ -1583,6 +1586,7 @@ class MainWindow(QMainWindow):
                 if not self.statusBar().currentMessage():
                     self.statusBar().showMessage("Archiving Encounter.log…")
         elif event.kind == "completed":
+            self._on_warning('archive', None)  # one that failed before it (LogArchiver.failed)
             self.progress_bar.setVisible(False)
             deleted = " — original deleted" if event.original_deleted else ""
             if event.kept_reason:  # a delete was asked for and refused
@@ -1636,12 +1640,20 @@ class MainWindow(QMainWindow):
         else:
             self._warnings.pop(source, None)
         self._refresh_warning_label()
+        if source == 'engine':
+            # The log is not being read (engine_worker._failed), or is again
+            if message and self._review_fights is None and self.history_list.current_entry() is None:
+                self._show_empty_state("stopped")  # and the bar with it
+            else:
+                self._refresh_freshness_label()
 
     def _refresh_warning_label(self):
         # A line left out lasts as long as the log is read, so it comes last:
-        # a full disk after it must not be cut off the label (issue #490)
+        # a full disk after it must not be cut off the label (issue #490). A
+        # log not read at all comes first, being what the page points at
+        order = {'engine': 0, 'lines': 2}
         text = self._shown_text("; ".join(self._warnings[source] for source in
-                                          sorted(self._warnings, key=lambda source: source == 'lines')))
+                                          sorted(self._warnings, key=lambda source: order.get(source, 1))))
         # The label is kept short; the hover has the whole text
         self.warning_label.setText(f"⚠ {text[:90]}…" if len(text) > 90 else f"⚠ {text}")
         self.warning_label.setToolTip(plain_tip(text))
@@ -2072,6 +2084,12 @@ class MainWindow(QMainWindow):
     # ---- freshness ----
 
     def _refresh_freshness_label(self):
+        if 'engine' in self._warnings:
+            # Whatever the log last said, it is not being read, though it may
+            # be there (engine_worker._failed)
+            self.freshness_label.setText("Log not read")
+            self.freshness_label.setStyleSheet(state_style("none", self._dark))
+            return
         status = self._last_status
         if status is None or status.latest_entry_time is None:
             # While the app's own archive explains the missing log, the bar
@@ -2407,13 +2425,15 @@ class MainWindow(QMainWindow):
         self._update_positions_steps()
 
     def _issues_words(self, entry, unit_id) -> str:
-        """The possible build issues of the player *unit_id* of *entry*, or
-        with GROUP_KEY of its group (group_issues), whose players are named
-        under Hide names: what their pop-up says, '' for none."""
+        """The possible build issues of the player *unit_id* of *entry* and
+        what they did that hurt others, or with GROUP_KEY those of its group
+        (group_issues), whose players are named under Hide names: what their
+        pop-up says, '' for none."""
         if unit_id == GROUP_KEY:
             return group_issues_html(entry, self._dark, names=self._names_for(entry))
-        return issues_html(player_for(entry, unit_id), self._dark,
-                           set_links=esohub_set_url, links=esohub_ability_url)
+        player = player_for(entry, unit_id)
+        return (issues_html(player, self._dark, set_links=esohub_set_url, links=esohub_ability_url)
+                + play_issues_html(player, self._dark))
 
     def _show_issues(self, unit_id):
         """A player's (i) was clicked in the fight on screen: their possible
@@ -2528,7 +2548,7 @@ class MainWindow(QMainWindow):
             return recent_activity.archive_folder(
                 self.config.get("archive.dir") or "",
                 log if log is not None else self._known_log())
-        except OSError:
+        except (OSError, TypeError):  # TypeError: no text, edited by hand
             return None
 
     def _scan_activity(self):
@@ -2557,7 +2577,8 @@ class MainWindow(QMainWindow):
             text_color=self.fight_view.palette().color(QPalette.Text).name(),
             deleted_archive=self._archive_that_deleted_log,
             expected=self._empty_expected, show_activity=self._activity_open,
-            hide_paths=self._hide_names))
+            hide_paths=self._hide_names,
+            settings_folder=str(self.config.path.parent)))
         self._refresh_freshness_label()  # the bar's text follows the page
 
     @Slot(str)
@@ -4345,19 +4366,25 @@ class MainWindow(QMainWindow):
             self._replay_key = None
             self.history_list.set_fights(self._fights)
             self._update_windows_listed()
-            if self._log_missing and not self._fights:
-                # The restart found no log, so nothing is being replayed:
-                # the log's first fight, once it appears, puts the replay's
-                # line up (_on_fight_completed)
-                self._show_empty_state("waiting")
+            if (self._log_missing or 'engine' in self._warnings) and not self._fights:
+                # The restart found no log, or failed, so nothing is being
+                # replayed: the log's first fight, once it appears, puts the
+                # replay's line up (_on_fight_completed)
+                self._show_empty_state(self._no_fight_reason())
             else:
                 self._show_replaying()
             return
         self._reload_list(self._fights)
         self._follow_live = True
         if not self._fights:
-            # 'back' would say a log is monitored
-            self._show_empty_state("waiting" if self._log_missing else "back")
+            self._show_empty_state(self._no_fight_reason())
+
+    def _no_fight_reason(self) -> str:
+        """Why Back to live finds no fight (gui.activity_render): 'back'
+        would say a log is monitored."""
+        if 'engine' in self._warnings:
+            return "stopped"
+        return "waiting" if self._log_missing else "back"
 
 
 def _player_handle(entry, unit_id) -> str:

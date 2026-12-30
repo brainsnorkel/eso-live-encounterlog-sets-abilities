@@ -37,6 +37,14 @@ whose completion deleted the log, ArchiveEvent.original_deleted), never
 from the setting and an archive's mere presence: an old archive beside a
 log missing for another reason (Settings pointing at a mistyped path, the
 game writing elsewhere) must not turn that problem into a reassurance.
+
+When the engine could not begin to read the log (reason 'stopped',
+engine_worker._failed), the page says that, and where crash.log is, in place
+of the "Starting…" it said for good up to 0.84.1 (issue #488). The fault
+itself is in the status bar's ⚠ line. The advice begins with config.json,
+since a setting put wrong there by hand is the one cause seen, and says to
+close the app first: its close writes the settings it read at its start over
+the file. Recent activity stays under it: a review needs no live log.
 """
 
 import html
@@ -70,6 +78,12 @@ _LOGGING_ADVICE = (
     "Always Logging (from GitHub, github.com/brainsnorkel/AlwaysLogging) "
     "or Easy Stalking (ESOUI or Minion). "
     "Monitoring starts automatically when the file appears.")
+# The advice when the reading could not begin
+_STOPPED_ADVICE = (
+    "If you have edited config.json by hand, close the app first, then put the "
+    "setting right or take it out, and start the app again. "
+    "If not, start the app again, and if that does not help, please report it "
+    "on GitHub and attach crash.log, which has the details.")
 _TOOLBAR_NOTE = "Older files: Open log for review… on the toolbar."
 
 
@@ -135,8 +149,9 @@ def _archive_detail(archive: ArchiveFile) -> str:
 
 def first_line(reason: str, activity: RecentActivity | None, deleted_archive=None) -> str:
     """What the app is doing, as plain text: *reason* is 'monitoring' (the
-    log is watched, no fight yet), 'waiting' (no log file) or 'back' (Back
-    to live, no fight in the session yet). With no log, the archive that
+    log is watched, no fight yet), 'waiting' (no log file), 'stopped' (the
+    reading could not begin, see the module) or 'back' (Back to live, no
+    fight in the session yet). With no log, the archive that
     deleted it this session (*deleted_archive*) explains where it went, in
     the delete setting's own words."""
     if reason == "waiting":
@@ -145,6 +160,9 @@ def first_line(reason: str, activity: RecentActivity | None, deleted_archive=Non
             return (f"Encounter.log was archived at {format_when(archive.made)}, verified and "
                     f"deleted, as set in Settings. Waiting for encounters.")
         return "Waiting for Encounter.log…"
+    if reason == "stopped":
+        return ("Something in the app failed, so Encounter.log is not being read and no fights are "
+                "listed. The ⚠ line at the bottom of the window names the fault.")
     if reason == "back":
         return "Back to live monitoring. No fight has ended in this session yet."
     return "Monitoring Encounter.log. Fight summaries appear here as combat ends."
@@ -223,14 +241,15 @@ def _lists_html(activity: RecentActivity, dark: bool) -> str:
 def empty_state_html(reason: str, activity: RecentActivity | None, *, dark: bool,
                      text_color: str = "", deleted_archive=None,
                      expected: str = "", show_activity: bool = OPEN_AT_FIRST,
-                     hide_paths: bool = False) -> str:
+                     hide_paths: bool = False, settings_folder: str = "") -> str:
     """The pane's page while the fight list is empty (see the module). The
     page goes inside the pane's muted placeholder, so the first line takes
     the pane's own *text_color* when given. *deleted_archive* is the
     archive whose completion deleted the log this session, if any;
     *expected* is where the log is looked for, shown with the logging
     advice while there is none; *hide_paths*: Hide names is on (see the
-    module)."""
+    module); *settings_folder* has config.json and crash.log, for
+    'stopped'."""
     link = link_color(dark)
     opening = html.escape(first_line(reason, activity, deleted_archive))
     parts = [f"<p style='color:{text_color}'>{opening}</p>" if text_color else f"<p>{opening}</p>"]
@@ -243,6 +262,10 @@ def empty_state_html(reason: str, activity: RecentActivity | None, *, dark: bool
             expected = from_game_folder(expected)
         where = html.escape(expected or "known ESO log locations")
         advice = [f"<p>Expected at:<br><code>{where}</code></p>", f"<p>{_LOGGING_ADVICE}</p>"]
+    elif reason == "stopped":
+        advice = [f"<p>{_STOPPED_ADVICE}</p>"]
+        if settings_folder and not hide_paths:
+            advice.append(f"<p>Both files are in:<br><code>{html.escape(settings_folder)}</code></p>")
     explained = reason == "waiting" and explaining_archive(activity, deleted_archive) is not None
     if not explained:
         parts.extend(advice)

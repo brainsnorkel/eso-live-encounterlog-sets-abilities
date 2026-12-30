@@ -2,6 +2,20 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.85.0] - 2026-12-30
+
+### Added
+- **Who exploded with Taleria's Deluge** (#605): in a fight with Tideborn Taleria the `ⓘ` after a player's name now says when Deluge exploded on them near others, how many it hit and how many died of it. The log never says whose explosion a hit is from, so the app works it out from where everybody stood, and names nobody when it could be one of two. The fight replay shows each explosion as a blue circle on the ground, 19 m each way, with the player's name, for 10 seconds. It is in the app's own window only, not in what you copy for others
+
+### Fixed
+- **The app no longer sits at "Starting…" when it cannot read the log** (#488): if something in the app itself failed as it began, over a setting mistyped in `config.json` for example, no fight was listed, and the window said only "Starting…" and "No log file". Now the window says that the log is not being read, what to do about it, and where `config.json` and `crash.log` are, the file to attach to a bug report; a red ⚠ line in the status bar names the fault. A size for automatic archiving that is not a number no longer keeps the fights from being listed: only the archive is left out, and the ⚠ line says so. **Archive now** says so too when it fails this way
+
+## [0.84.1] - 2026-12-30
+
+### Fixed
+- **A problem with the split folder no longer keeps your fights from being listed** (#608, #488): with split logs on, one zip in the split folder with a certain kind of damage, or a split folder that could not be made (on a drive that is not plugged in, for example), stopped the app from reading the log. It listed no fights, and the status bar said only "No log file". Now such a zip is left out, and when the folder cannot be used, the fights are listed and a red ⚠ line in the status bar says that no split logs are written, and why. The same kind of zip also stopped the tidying of old split logs
+- **Names stay readable when Windows changes between light and dark** (#609): with a fight open, a change of theme left the player names in the old theme's text colour, white on white after a change to light. It did so on the Fight, Deaths, Healing and Instance tabs, on several pages of the player window, and for the *Group* line in the DPS graph's legend, until the page was drawn again. Every page now follows the change
+
 ## [0.84.0] - 2026-12-30
 
 ### Added
