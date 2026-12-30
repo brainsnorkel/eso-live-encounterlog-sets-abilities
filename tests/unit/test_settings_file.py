@@ -56,10 +56,11 @@ class _Folder(unittest.TestCase):
         """The files beside config.json."""
         return sorted(p.name for p in self.folder.iterdir() if p != self.path)
 
-    def failing(self, method, times=10 ** 6, error=PermissionError(13, "Permission denied"), only=None):
+    def failing(self, method, times=10 ** 6, error=None, only=None):
         """Path.*method* raising *error* the first *times* times it is asked
         of a file of this folder, or of the one named *only*."""
         real, left = getattr(Path, method), [times]
+        error = error or PermissionError(13, "Permission denied")
 
         def call(path, *args, **kwargs):
             if path.parent == self.folder and (only is None or path.name == only) and left[0] > 0:
