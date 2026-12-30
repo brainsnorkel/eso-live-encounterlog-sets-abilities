@@ -545,7 +545,6 @@ class AppConfig:
         self._seen = deepcopy(stored)
         self.noted = _notes(stored)
         self._told = set(self.noted)
-        stored.pop(NOTE, None)
         self.wrong, self._changed, self._others = {}, set(), {}
         self.data = _laid_over(DEFAULTS, stored, self.wrong)
         self._typed = dict(self.wrong)
@@ -650,7 +649,6 @@ class AppConfig:
             theirs = dict(_settings(now, DEFAULTS))
             theirs.update({key: GONE for key, _value in _settings(self._seen, DEFAULTS)
                            if not any(_overlap(key, there) for there in theirs)})
-            theirs.pop(NOTE, None)
             for key, value in theirs.items():
                 if key == VERSION or all(_same(_at(now, one), _at(self._seen, one))
                                          for one in ((RULES, VERSION) if key == RULES else (key,))):
@@ -693,7 +691,8 @@ class AppConfig:
         afresh = replaced and not self._seen  # over a file that this copy has nothing of
         data, typed, others, off = self._merged(now)
         new = [*off.values(), *([replaced] if replaced else [])]
-        # With what an earlier save, or another copy's, has there to be said
+        # With what an earlier save, or another copy's, has there to be said; it
+        # is no setting, so what _merged has of it is of no account
         data[NOTE] = [*(note for note in _notes(now) if note not in self._told and note not in new), *new]
         if not data[NOTE]:
             del data[NOTE]

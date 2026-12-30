@@ -415,6 +415,19 @@ class TestNoJobGoesByTheDefaults(_Folder):
             one.save()
             self.assertEqual((one.noted, self.ages()[0], self.config().get("split.dir")), ([], None, "D:/b"))
 
+    def test_a_job_switched_off_is_said_once(self):
+        """Also where another copy had it on: a Save in Settings answers it."""
+        one, two = self.config(MINE), self.config()
+        one.set("split.delete_enabled", True)
+        one.save()
+        two.set("split.dir", "D:/b")
+        two.save()
+        self.assertEqual(len(two.noted), 1)
+        two.confirmed()
+        for _ in range(2):
+            two.save()
+        self.assertEqual((two.noted, self.config().noted, self.ages()[0]), ([], [], None))
+
     def test_a_mistyped_switch_stays_as_it_was_typed(self):
         for typed in ("word", 2):
             config = self.config({**MINE, "split": {"dir": "D:/a", "delete_enabled": typed}})
@@ -847,6 +860,7 @@ class TestTheWindow(_Folder):
         config.look_again()
         self.assertNotIn(config.unread, app_config.LEFT_ALONE)
         good = self.config(MINE)
+        self.path.write_text(json.dumps({**MINE, "log_path": "D:/b.log"}), encoding="utf-8")
         good.look_again()
         self.assertEqual(good.unread, "")
 
@@ -925,9 +939,12 @@ class TestTheWindow(_Folder):
         two.save()
         self.assertEqual((three.noted, self.config().noted), ([note], []))
         # Said again when it is so again
-        self.path.write_bytes(TEXT[:-10])
+        for _ in range(2):
+            self.path.write_bytes(TEXT[:-10])
+            three.save()
+            self.assertEqual((three.noted, self.stored()[app_config.NOTE]), ([note], [note]))
         three.save()
-        self.assertEqual((three.noted, self.config().noted), ([note], [note]))
+        self.assertEqual(self.config().noted, [note])
 
     def test_all_that_is_found_in_a_run_is_said(self):
         config = self.config(MINE)
@@ -977,7 +994,9 @@ class TestTheWindow(_Folder):
         config.save()
         self.path.write_bytes(TEXT[:-10])
         config.save()
-        self.assertEqual((config.unread, len(config.noted), self.stored()["log_path"]), (HELD, 1, "D:/my.log"))
+        (note,) = config.noted
+        self.assertIn("as the app last knew it", note)
+        self.assertEqual((config.unread, self.stored()["log_path"]), (HELD, "D:/my.log"))
         config.set("log_path", None)  # its row is blank here
         config.confirmed()
         config.save()
