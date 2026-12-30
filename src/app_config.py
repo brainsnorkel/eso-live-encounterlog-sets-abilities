@@ -322,19 +322,6 @@ def _same(one: Any, other: Any) -> bool:
     return json.dumps(one, sort_keys=True) == json.dumps(other, sort_keys=True)
 
 
-def _alike(dotted_key: str, one: Any, other: Any) -> bool:
-    """Whether two values of a setting are one to its readers: 1 is a switch
-    that is on, and null one that is off, no rules, or else the default.
-    Settings has them in the form its rows give."""
-    default = _at(DEFAULTS, dotted_key)
-
-    def read(value):
-        if isinstance(default, bool):
-            return bool(value)
-        return ("" if dotted_key == RULES else default) if value is None or value == "" else value
-    return _same(read(one), read(other))
-
-
 def _settings(data: dict, base: dict, above: str = "") -> Iterator[tuple[str, Any]]:
     """Each setting of *data* by its dotted key: what the sections of *base*
     (DEFAULTS) hold, down to a value or to a dict that is free, as
@@ -411,12 +398,18 @@ def _as_kind(value: Any, default: Any, own: bool) -> Any:
     return value
 
 
-def _is_on(value: Any) -> bool:
-    """Whether a switch with this *value* in the file is on at the next start."""
-    try:
-        return bool(_as_kind(value, False, False))
-    except (TypeError, ValueError):
-        return False
+def _read(dotted_key: str, value: Any) -> Any:
+    """A setting's *value* as its readers take it, in one form of each, or as
+    it is when they cannot: 1 is a switch that is on, "60" is 60, and null is a
+    switch that is off, no rules, or else the default, which GONE is for all."""
+    default = _at(DEFAULTS, dotted_key)
+    if value is GONE:
+        return default
+    with contextlib.suppress(TypeError, ValueError, OverflowError):
+        value = _as_kind(value, default, False)
+        if isinstance(default, bool):
+            return bool(value)
+    return ("" if dotted_key == RULES else default) if value is None or value == "" else value
 
 
 def _laid_over(base: dict, stored: dict, wrong: dict, above: str = "") -> dict:
@@ -642,14 +635,13 @@ class AppConfig:
         hold it off until it is chosen again. What there is to say of each, by
         the switch. This copy may go on with the job as it was chosen here."""
         def has(settings, key):
-            value = _at(settings, key)
-            return _at(DEFAULTS, key) if value is GONE else value
+            return _read(key, _at(settings, key))
 
         said = {}
         for switch, (job, *goes_by) in SWITCHES.items():
             agreed = any(all(_same(has(data, key), has(one, key)) for key in (switch, *goes_by))
                          for one in (self.data, now))
-            if _is_on(has(data, switch)) and not agreed:
+            if has(data, switch) is True and not agreed:
                 _put(data, switch, False)
                 others[switch] = False
                 said[switch] = (f"{job} is switched off now, because a window of the app and config.json had "
@@ -759,7 +751,7 @@ class AppConfig:
         section it is in: the log's size at an archive would have the defaults
         saved over a whole section that was typed the wrong way.
 
-        The value it has already is no change, in whatever form (_alike):
+        The value it has already is no change, in whatever form (_read):
         Settings gives every setting its value at each Save, and that must not
         undo what another copy of the app has chosen. But it is one where a default stands in for the
         file's, as Settings says that a Save puts the default there."""
@@ -774,7 +766,8 @@ class AppConfig:
             stands_in = self.unread not in ("", HELD) or any(_overlap(dotted_key, key) for key in self.wrong)
             end(self.wrong)
             end(self._typed)
-            if dotted_key != VERSION and (stands_in or not _alike(dotted_key, self.get(dotted_key), value)):
+            same = _same(_read(dotted_key, self.get(dotted_key)), _read(dotted_key, value))
+            if dotted_key != VERSION and (stands_in or not same):
                 self._changed.add(dotted_key)
                 end(self._others)
                 if _within(RULES, dotted_key):

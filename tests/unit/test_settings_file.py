@@ -355,6 +355,14 @@ class TestNoJobGoesByTheDefaults(_Folder):
                 config.save()
                 self.assertEqual(self.stored()["split"]["delete_enabled"], split["delete_enabled"])
                 self.assertEqual(config.noted, "")
+        # What this copy has of the file is in another form than the file's
+        split = {"delete_enabled": "on", "delete_after_weeks": "60", "dir": "D:/a"}
+        for changed in ({"dir": "D:/b"}, {"delete_after_weeks": None}, {"delete_enabled": 1, "dir": ""}):
+            with self.subTest(changed=changed):
+                config = self.config({**MINE, "split": split})
+                self.path.write_text(json.dumps({**MINE, "split": {**split, **changed}}), encoding="utf-8")
+                config.save()
+                self.assertEqual((config.noted, self.ages()[0]), ("", 60 if "delete_after_weeks" not in changed else 52))
 
     def test_a_job_switched_off_by_a_save_stays_off_until_it_is_chosen(self):
         one, two = self.config(MINE), self.config()
