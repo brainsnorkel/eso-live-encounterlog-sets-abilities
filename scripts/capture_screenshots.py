@@ -34,6 +34,7 @@ time, so the pictures stay in step with the app:
     credited-dps.png                the same player's Credited DPS tab
     healing-done.png                the fight's top healer's Healing done tab
     dps-graph.png                   the DPS graph tab: the dps over time graph
+    dps-graph-timeline.png          the same with the buff timeline above it
     fight-healing.png               the Healing tab: the group's healing and shields by player
     death-recap.png                 the Deaths tab, the fullest recap of the fight shown
     settings-general.png            the Settings dialog, one picture per page
@@ -490,6 +491,11 @@ def main():
     win._show_graph()
     pump(1.5)
     save(win, "dps-graph.png")
+    # The same with the buff timeline above the chart (issue #599)
+    win.dps_panel.timeline_picker.setCurrentIndex(1)
+    pump(0.5)
+    save(win, "dps-graph-timeline.png")
+    win.dps_panel.timeline_picker.setCurrentIndex(0)
     # The Healing tab: the group's healing and shields by who gave them
     win.fight_tabs.setCurrentWidget(win.healing_view)
     pump(1)

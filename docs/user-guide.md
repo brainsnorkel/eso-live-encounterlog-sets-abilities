@@ -554,7 +554,14 @@ The **DPS graph** tab (Alt+G), the fourth of the fight's tabs, after Fight, Deat
 - **Hover** the chart for a crosshair with every drawn line's value at that second; with four lines or fewer, each line's end value is labelled.
 - **A moment marked**: Ctrl+G on a row of the [Events tab](#the-fights-events) brings you here with a line down the chart at that row's time, labelled with the time and what happened, `1:50.6 Died · Grievous Pulse`. It stays until you pick another fight. **Double-click** the chart to go the other way: the Events tab opens on the ten seconds either side of that moment.
 - **Boss targets only** narrows every line to the damage on the units the game flags as bosses.
+- **Buff timeline above** or **Buff timeline below**, in the list beside **Show**, puts the fight's [buff timeline](#the-buff-timeline) over or under the chart on the same time axis, to see whether a burst landed in the windows meant for it: Off-Balance, Major Vulnerability, Major Force. It is off at first, and your choice is saved. The crosshair and a marked moment run through the rows and the chart alike, whichever you hover, and hovering or clicking a row tells you what it does on the Fight tab.
+  - **Rows** picks the rows shown here; the Fight tab keeps all of them. Left out at first are those that a trial group has up nearly all the time, which say little about when to burst: Major Courage, Lucent Echoes, Pearlescent Ward, Taunt and Major Breach. A rule of your own is shown. The menu stays open as you tick; **Every row** and **The usual rows** do it in one click. When the rows need more height than the chart can spare, they scroll.
+  - **Use *Average over 1 s* to time a burst.** An average over 5 seconds starts to rise up to 2.5 seconds before the hits that raise it, so a burst can look earlier than the window it landed in. The running figure hardly shows a burst.
+  - To see why a new Off-Balance window has not come yet, add *Off-Balance immunity on the boss* from the [example rules](#tracked-effects): the time the boss cannot be set off balance again gets a row of its own.
+  - A `boss` row's percentage counts the time the group was hitting the boss, and the lines count all damage unless **Boss targets only** is on. When the group fought on after the fight ended, the rows stop where the fight did.
 - **Fight ended**: when the group went on hitting the fight's enemies after the fight ended for you ([Fights](#what-the-numbers-are-based-on)), the chart runs on to their last hit, and a dashed line marks where the fight ended.
+
+![The DPS graph with the buff timeline above it, on one time axis](screencaps/dps-graph-timeline.png)
 
 ## Tracked effects
 
@@ -606,7 +613,7 @@ Saving restarts monitoring, so new rules apply to the session's fights at once.
 
 ## The buff timeline
 
-A compact strip above each fight shows every tracked effect across the fight's length (see the [main window picture](#the-main-window)).
+A compact strip above each fight shows every tracked effect across the fight's length (see the [main window picture](#the-main-window)). It can stand beside the [DPS graph](#dps-over-time) too, to see which windows a burst landed in.
 
 - **Rows**: one for each of your [tracked-effect rules](#tracked-effects), and the Crit damage and Armour rows under them. Those two are half as high again as the rest, with darker labels (brighter on the dark theme), as they show what the group's critical damage buffs and armour debuffs came to. A rule whose effect never occurred has a row only when it is [expected](#tracked-effects) in a group of that size, an empty one reading `0%` with its label in dark red and bold (a lighter red on the dark theme); otherwise it is left out, and the strip disappears when there is nothing to show. Of two rules with one name, the first has the row.
 - **Buffs above, debuffs below**: rows whose effect is on your side (`group`, `self`, `pets`) come first, then the rows on the enemy (`boss`, `enemies`, `mobs`), with a thin line between the two. Each side is in the order of your rules. The default order is that of the [buff study](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/): what adds the most damage in trials first, the taunt above the debuffs, and what the study could not measure last.
