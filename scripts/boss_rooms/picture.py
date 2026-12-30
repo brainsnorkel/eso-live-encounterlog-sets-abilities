@@ -408,12 +408,13 @@ class Surfaces:
 
     def __init__(self, dressed, plan: Plan):
         self.materials = dressed.materials
-        # The rest was for seen_ground(), and is much on a path
-        places, wide = dressed.corners[:, :, [0, 2]], plan.shown + 150
-        near = ((places.min(1) < wide) & (places.max(1) > -wide)).all(1)
-        self.corners, self.which = cut_up(dressed.corners[near].astype("f4"), dressed.which[near], 200)
+        # What stands past the square, which on a path seen_ground() needs, is
+        # not drawn and would hide what is
+        places = dressed.corners[:, :, [0, 2]]
+        here = ((places.min(1) < plan.shown) & (places.max(1) > -plan.shown)).all(1)
+        self.corners, self.which = cut_up(dressed.corners[here].astype("f4"), dressed.which[here], 200)
         self.middle = self.corners[:, :, PLACE].mean(1)
-        self._keep((abs(self.middle[:, [0, 2]]) < wide).all(1))
+        self._keep((abs(self.middle[:, [0, 2]]) < plan.shown + 150).all(1))
         one, two = (self.corners[:, n, PLACE] - self.corners[:, 0, PLACE] for n in (1, 2))
         normal = np.cross(one, two)
         size = np.linalg.norm(normal, axis=1)

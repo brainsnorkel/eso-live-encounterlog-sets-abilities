@@ -464,6 +464,19 @@ class TestThePicture(unittest.TestCase):
             solid = parts_of(made.data)[3]
             self.assertEqual(self._at(solid, True, -60, 300, -200, half).max() > 30, stands, margin)
 
+    def test_what_stands_past_a_square_s_border_hides_nothing_in_it(self):
+        """A path's surfaces are known further than its picture shows."""
+        from boss_rooms import ground, picture
+        half, wide = 700, ARENA._replace(half=700 + picture.MARGIN)
+        found, _without = ground.settle(Hall(), wide, stood((-500, 0), (0, 300)))
+        hall = Hall()
+        alone = picture.pictures(hall.dressed(), Paint(), found, half, picture.MARGIN)
+        for n, (x0, x1, z0, z1) in enumerate(((740, 790, -790, 790), (-790, -740, -790, 790), (-740, 740, 740, 790), (-740, 740, -790, -740))):
+            hall.models[f"past{n}"] = block(x0, x1, z0, z1, 0, 500)
+        beside = picture.pictures(hall.dressed(), Paint(), found, half, picture.MARGIN)
+        for tilted in (False, True):
+            self.assertEqual(alone[tilted].data, beside[tilted].data, tilted)
+
     def test_in_an_open_room_no_wall_hides_floor_far_from_the_fight(self):
         """The wall hides floor 14 to 22 m from the only fight."""
         from boss_rooms import picture
