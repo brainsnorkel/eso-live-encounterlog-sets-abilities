@@ -47,11 +47,16 @@ checked before they are trusted. That line must be the session's BEGIN_LOG,
 the line at the BEGIN_COMBAT offset must be exactly ``<start>,BEGIN_COMBAT``,
 and the line at the zone offset a ZONE_CHANGED. A split written before
 0.19.0 lacks the lines the parser rejects, a median 7.7 KB before a fight,
-so offsets from the live log land late in it. When no place passes, each
-place holding the session is searched by time: a bisection on line times
-in a plain file (times never go back within a session), one pass over a
-zip's member. A fight with no BEGIN_COMBAT line, in a session that opens
-mid-fight, is always found by time. found_by says which way it went.
+so offsets from the live log land late in it, and the split of a session's
+later instance (LogSplitter) lacks the ones before it. A place that holds
+the session and does not pass is searched by time, before the next place is
+tried: a bisection on line times in a plain file (times never go back within
+a session), one pass over a zip's member. Up to 0.86.0 the offsets were
+tried in every place first; a fight of a session's second instance would
+then come out of an archive of the whole log, some GB of it read from the
+start, with its own split at hand (the review of PR #621). A fight with no
+BEGIN_COMBAT line, in a session that opens mid-fight, is always found by
+time. found_by says which way it went.
 
 Who is who. Identity is the engine's, frozen in the locator's unit table;
 nothing here works it out again. A unit id at a time names the table row
@@ -288,13 +293,15 @@ def places_for(locator: FightLocator, *, reviewed=None, member: str | None = Non
                split_dir=None, live_log=None, archives: Sequence = ()) -> list[Place]:
     """The places to try for the fight (see the module for their order):
     the reviewed file (with its zip *member*), the session's splits in
-    *split_dir* by its stamp (the whole one first), the live log and the
+    *split_dir* by its stamp, those of the part of the session the fight is
+    in (the whole one first), the live log and the
     archives (``Encounter-*.zip``)."""
     hint = locator.session_offset
     found = [Place(Path(reviewed), "review", member, hint)] if reviewed else []
     if split_dir is not None and locator.session_stamp:
-        found += [Place(split.path, "split", None, 0) for split in
-                  session_splits.splits_for([locator.session_stamp], split_dir)[0].files]
+        (session,) = session_splits.splits_holding(
+            [(locator.session_stamp, locator.start_ms)], split_dir)
+        found += [Place(split.path, "split", None, 0) for split in session.files]
     if live_log:
         found.append(Place(Path(live_log), "live", None, hint))
     found += [Place(Path(path), "archive", None, hint) for path in archives]
@@ -1104,16 +1111,15 @@ def _read_zip(place: Place, locator: FightLocator, table: _Table, cancel, scan: 
 
 def read_fight(locator: FightLocator, places: Sequence[Place],
                cancel: threading.Event | None = None) -> FightStates:
-    """The fight's states from the first place whose offsets hold, else
-    from the first place holding the session where it is found by time.
-    Raises NotOnDisk when none gives it, Cancelled when *cancel* is set."""
+    """The fight's states from the first place that gives it, by its
+    offsets or, where they do not hold, by time. Raises NotOnDisk when none
+    does, Cancelled when *cancel* is set."""
     if locator.session_epoch_ms is None:
         raise NotOnDisk([(place, NOT_KNOWN) for place in places])
     table = _Table(locator.units)
     reasons: dict = {}
-    held: list = []
-    for scan in (False, True):
-        for place in (held if scan else places):
+    for place in places:
+        for scan in (False, True):
             _check(cancel)
             try:
                 reader = _read_zip if log_open.is_zip(place.path) else _read_plain
@@ -1126,8 +1132,8 @@ def read_fight(locator: FightLocator, places: Sequence[Place],
             if states is not None:
                 return states
             reasons[place] = f"{reasons[place]}; {why}" if scan else why
-            if why in (STALE, NO_BEGIN) and not scan:
-                held.append(place)
+            if why not in (STALE, NO_BEGIN):
+                break
     raise NotOnDisk(list(reasons.items()))
 
 

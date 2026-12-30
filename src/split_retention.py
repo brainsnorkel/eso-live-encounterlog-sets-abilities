@@ -360,7 +360,7 @@ class ZipResult:
     reason: str = ""
 
 
-def _same_log(zip_path: Path, log_path: Path) -> bool:
+def same_log(zip_path: Path, log_path: Path) -> bool:
     """True when the zip already holds exactly this log (size and CRC)."""
     try:
         with open_zip(zip_path) as zf:
@@ -387,7 +387,7 @@ def zip_split(log_path: Path, cancel: threading.Event | None = None) -> ZipResul
     except OSError as exc:
         return ZipResult("skipped", log_path, reason=str(exc))
     if target.exists():
-        if _same_log(target, log_path):
+        if same_log(target, log_path):
             try:
                 log_path.unlink()
             except OSError as exc:

@@ -28,7 +28,8 @@ its session's start, the stamp in its name, and the splits are ordered by
 that stamp, not by file time: the splitter writes some old sessions out
 again long after they were played (issue #85; 433 of 899 files in the
 maintainer's folder were more than two days off), and by file time an old
-evening would head the list.
+evening would head the list. The splits of one session's instances share its
+stamp, and there the file time does tell which was played last.
 
 The toolbar's Open log for review (issue #300) is a menu of the newest
 splits, MENU_COUNT of them, with Open log file… under them for the file
@@ -144,11 +145,12 @@ def scan_archives(folder: Path | None) -> list[ArchiveFile]:
 
 
 def recent_splits(folder: Path | None) -> list[SplitFile]:
-    """The splitter's files in *folder*, newest session first."""
+    """The splitter's files in *folder*, newest session first, and of one
+    session the instance played last."""
     if folder is None:
         return []
-    files = scan_splits(folder)  # sorted by stamp, oldest first
-    files.reverse()
+    files = scan_splits(folder)
+    files.sort(key=lambda split: (split.stamp, split.reference), reverse=True)
     return files
 
 
