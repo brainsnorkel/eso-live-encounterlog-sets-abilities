@@ -84,15 +84,18 @@ class TestColours(unittest.TestCase):
 
     def test_and_so_it_is_on_the_colours_of_every_room_s_floor(self):
         """The tables are grey, and a colour of the same brightness has a
-        little more light or less. Of each floor some 150 points."""
+        little more light or less. Of each floor some 150 points. The
+        hardest colour of an addon's marker, whose edge goes by a line, is
+        the one at that line."""
         from PySide6.QtCore import QSize
         from PySide6.QtGui import QImage, QImageReader
 
         from gui import positions_room
+        from gui.positions_markers import EDGE_AT
         from tests.unit.colour_measure import luminance
         ends, below, points, rooms = {}, {False: 0, True: 0}, 0, map_rooms.keys()
         for dark, colours in self._themes():
-            light = [luminance(mark.name()) for mark in self._marks(colours)]
+            light = [luminance(mark.name()) for mark in self._marks(colours)] + [EDGE_AT[dark]]
             # With 5% to spare for what the packing of the file does to a point
             ends[dark] = (min(light) + 0.05) / 2.85 - 0.05 if dark else (max(light) + 0.05) * 2.85 - 0.05
         for key in rooms:

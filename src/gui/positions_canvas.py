@@ -300,7 +300,8 @@ ground for BLAST_MS, as wide as the explosion reached (deluge), with who it was
 and how many it hit and killed. The hits themselves are over in a millisecond,
 which a replay at speed never stops at. The circle is under all that moves, in a
 blue tint a little see-through, and goes out over its last BLAST_OUT_MS. An
-addon's marker lies on the tint: under it a white one had 3.0:1 left. None is
+addon's marker lies on the tint: under it a white one had about 3:1 left of
+9:1 and more. The rim lies over the marker. None is
 drawn when it is not certain who it was. Where circles lie on each other the
 ground is tinted once. The tint is not the rim's blue: the floor of Taleria's
 room is a mid tone that marks have 3.6:1 on (positions_room), and that blue, at

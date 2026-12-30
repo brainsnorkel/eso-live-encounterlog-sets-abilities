@@ -58,9 +58,9 @@ shapes of its own textures stand in them as the app's outlines do, so 0 is the
 same way up in both (compared 2026-12-29). A turned circle is the same circle,
 and one look of it is kept (_spot).
 
-Under everything that moves. The canvas paints the ground, the walls, then
-the markers, then the players' icons and the trails (tilted, the trails and
-then the icons), the notes and the units. A marker is a part of the room: it
+Under everything that moves. The canvas paints the ground, the walls, the blue
+of a Deluge, then the markers, the rim of that Deluge, then the players' icons
+and the trails (tilted, the trails and then the icons), the notes and the units. A marker is a part of the room: it
 is never over a unit, a badge or a name, and it takes no part in the fit, the
 click, the piles, the trails or the small map. Among themselves: the shapes
 that lie and are wider than SPRITE_MOST of the screen's pixels, the lines, the
@@ -76,14 +76,19 @@ white digits are the commonest of them, so each has an edge outside its shape,
 whose luminance is the theme's EDGE_AT or more, LIGHT round a darker one. So
 each colour reads 3:1 or better by itself or by its edge (the light grounds
 are 0.564 and more, the dark ones 0.067 and less: positions_room.TONES' floors
-are the nearest to the middle, with a Deluge's blue on them). A see-through
+are the nearest to the middle, with a Deluge's blue on them). The game's own
+colours move points of a floor past that, so a colour close to a line has less
+than 2.85:1 on under 1% of all the floors, and on a seventh of the worst,
+Bahsei's; pure red, mid blue and white have it on stray points alone. The
+stone round a floor has no such bounds, for a marker as for a player's mark
+(positions_room). A see-through
 marker's edge is as see-through as it is, and none of it lies under the fill,
 where it would show (_made, _rim, _round). Measured on what is painted, a
 digit of the least size: a
 white one on the light map's lightest tone, which is the paper, #ffffff, has
 its edge at 17.4:1 to the ground and 17.1:1 to its own ink; on the dark map's
-lightest tone, #363636, its ink is 12.1:1 to the ground. The worst colour is
-a mid grey, 149, in the dark theme: 3.0:1 on the lightest floor, #494949.
+lightest tone, #363636, its ink is 12.1:1 to the ground. The worst colour on
+the bounds is a mid grey, 149, in the dark theme: 3.0:1 on the lightest floor, #494949.
 The edge was chosen by the marker alone at first, at a luminance of 0.213, so
 that a marker looked the same in both themes. That did for the grey maps. On
 the rooms' textured floors, which come nearer the middle, a pure red had 2.3:1

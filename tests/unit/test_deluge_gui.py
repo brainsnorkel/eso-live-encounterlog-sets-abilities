@@ -162,7 +162,7 @@ class TestTheCircle(DelugeCase):
         self.assertGreater(tinted - blue(), 40)
 
     def test_an_addon_s_marker_lies_on_the_blue_and_under_the_rim(self):
-        """Under the blue a white one had 3.0:1 left of 7.4:1."""
+        """Under the blue a white one had about 3:1 left."""
         from types import SimpleNamespace
 
         from PySide6.QtCore import QPointF, QRectF
