@@ -232,6 +232,10 @@ _EXTRA_IDS = frozenset().union(*(ids for _kind, ids in EXTRA_KINDS + COMPANION_E
 # ((name, key) or None), END_CAST time (None until read) and flags
 CAST_TIME, CAST_ABILITY, CAST_TARGET, CAST_END, CAST_FLAGS = range(5)
 INTERRUPTED = 1  # a flag: the cast's END_CAST says INTERRUPTED
+# How long the ability of a forgotten track is still known (ability_of): what
+# a cast put on can run on for a minute, the longest time of
+# data/buffs/running_times.json, into a fight that begins after it
+APPLIED_MS = 65000
 # What a BEGIN_CAST writes for a cast aimed at no other unit: '*' its
 # caster, '0' none
 _NO_TARGET = frozenset({"*", "0"})
@@ -285,6 +289,10 @@ class CastRecorder:
         self._ended: dict[str, int] = {}
         # The cast each held track last began, until its END_CAST
         self._open: dict[str, list] = {}
+        # (caster, track id) -> as in _tracks, of the tracks forgotten less
+        # than APPLIED_MS after their last line. For ability_of alone: a cast
+        # under one of these ids is a new one
+        self._forgotten: dict[tuple[str, str], tuple[str, int]] = {}
         # Each caster's procs, for the session (see the module)
         self._procs: dict[str, set[str]] = defaultdict(set)
 
@@ -295,6 +303,7 @@ class CastRecorder:
         self._held.clear()
         self._ended.clear()
         self._open.clear()
+        self._forgotten.clear()
         self._procs.clear()
 
     def note_end(self, track_id: str, timestamp: int, reason: str = "") -> None:
@@ -351,6 +360,14 @@ class CastRecorder:
         self._casts[key].append(cast)
         self._open[track_id] = cast
 
+    def ability_of(self, key: str, track_id: str) -> str | None:
+        """The ability the caster last wrote under this castTrackId, None
+        for one not known: an effect's line has the id of the cast it came
+        from (credit.py), which can be from before the fight, and before a
+        blip or the first part of a fight cut in two (APPLIED_MS)."""
+        held = self._tracks.get(key, {}).get(track_id) or self._forgotten.get((key, track_id))
+        return held[0] if held is not None else None
+
     def procs_of(self, key: str) -> frozenset:
         """The ability ids found to be the caster's procs this session."""
         return frozenset(self._procs.get(key, ()))
@@ -400,7 +417,11 @@ class CastRecorder:
                 self._casts[key] = kept
             else:
                 del self._casts[key]
+        self._forgotten = {track: held for track, held in self._forgotten.items()
+                           if held[1] >= timestamp - APPLIED_MS}
         for key in list(self._tracks):
+            self._forgotten.update(((key, track_id), held) for track_id, held in self._tracks[key].items()
+                                   if timestamp - APPLIED_MS <= held[1] < timestamp)
             tracks = {track_id: held for track_id, held in self._tracks[key].items()
                       if held[1] >= timestamp}
             if tracks:

@@ -53,6 +53,7 @@ TABLES = (
     ("Weapon types (UESP)", "data/items/weapon_types.json"),
     ("Poison names (UESP)", "data/items/poisons_en.json"),
     ("Food and drink (LibFoodDrinkBuff)", "data/buffs/food_drink.json"),
+    ("Running times of buffs (split logs)", "data/buffs/running_times.json"),
     ("ESO-Hub set links", "data/esohub/sets_en.json"),
     ("ESO-Hub skill links", "data/esohub/skills_en.json"),
     ("ESO-Hub scribing links", "data/esohub/scribing_en.json"),
