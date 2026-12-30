@@ -15,6 +15,20 @@ group. This page says it in one number and lists where it comes from:
   others added: the reader sees where the difference to the DPS column comes
   from. That part has no percent beside it: of the group's damage it would
   be read as one of the player's own DPS.
+- The headline stands in a frame, and its figure is 1.3 times the size of
+  the page's text (issue #651). Without them it was one of three bold
+  figures in the page's first two lines, and nothing said which of the three
+  the page is for. The frame is the one round the Pen and crit tab's
+  conclusion (build_render.conclusion_frame), so that a page's answer looks
+  alike on both tabs. It holds the headline alone: with the two parts in it,
+  it marked three figures again. It is as wide as the table of the rows,
+  since a frame fitted to its words would end at another place for every
+  player. The figure is as large as the name on a build card, and the
+  largest text of the page, so a glance finds it first. The frame moves the
+  rows down by 21 px at the default text size and by 23 px at 150%, measured
+  in the player's window on Windows. The line's words are as they were, so
+  the guide's example still holds. Text copied from the whole page has an
+  empty line before the headline and one after it, as round any table.
 - The shares are of the group's whole boss damage, as the fight pane's are,
   and not of the part that the credit is worked out from. That part leaves
   out a companion's hits, which are nobody's, and those of a player whose
@@ -40,7 +54,8 @@ group. This page says it in one number and lists where it comes from:
   to have no value yet. In the same fights a tank had 1 of them in the middle
   case and a healer 2.
 - A damage dealer, and a fight in which no boss was hit, have one line that
-  says why there is nothing.
+  says why there is nothing. It has no frame: one round an absence would
+  draw the eye to nothing.
 
 The page names no player. Its notes say that the figure is not the DPS of
 Combat Metrics, since the DPS figures of the other tabs are (issue #572), and
@@ -67,7 +82,7 @@ from credit_table import (
 )
 from damage_stats import dps, dps_time_s
 from gui.about import REPO_URL
-from gui.build_render import player_for
+from gui.build_render import conclusion_frame, player_for
 from gui.death_render import _THEMES, ICON_PX, _icon_html
 from gui.fight_render import (
     BAR_KEYS,
@@ -91,6 +106,7 @@ NO_BOSS = "No boss was hit in this fight. Credited DPS counts the damage to boss
 NOT_CREDITED = ("The app shows this player as a damage dealer. Only tanks and healers are "
                 "credited so far.")
 NOTHING_BROUGHT = "Nothing they brought was up on a boss, or on anybody else who hit one."
+FIGURE_SCALE = 1.3  # the headline's figure against the page's text, as the name on a build card
 TITLE = "What they added to the others' hits on the bosses"
 COLUMNS = (("", "left"), ("Set or skill", "left"), ("Gives", "left"), ("Covered", "right"),
            ("Credit", "right"), ("Loss", "right"))
@@ -198,11 +214,16 @@ def credit_tooltips(entry, unit_id) -> dict:
     return {**tips, GUIDE_URL: f"<b>{GUIDE_WORDS}</b><br>{GUIDE_TIP}"}
 
 
-def _headline(entry, p, credit: dict, total: float, theme) -> str:
-    """The credited DPS, its two parts, and the DPS it is not."""
+def _headline(entry, p, credit: dict, total: float, theme, base_pt: float) -> str:
+    """The credited DPS in its frame, then its two parts and the DPS it is
+    not. The frame is a table of one cell: Qt's rich text draws a line round
+    a cell and round nothing else. It is as wide as the table of the rows."""
     own, added = credit["own"], credit["credit"]
-    lines = [f"Credited DPS <b>{_figure(own + added, entry, total)}</b> of the group's boss damage",
-             (f"<b>{_figure(own, entry, total)}</b> own hits without the others' buffs, plus "
+    figure = f"<b style='font-size:{base_pt * FIGURE_SCALE:.2f}pt'>{_figure(own + added, entry, total)}</b>"
+    framed = (f"<table cellpadding='0' cellspacing='0' width='99%' style='margin-bottom:4px'><tr>"
+              f"<td style='{conclusion_frame(theme)}'>Credited DPS {figure} of the group's boss damage</td>"
+              f"</tr></table>")
+    lines = [(f"<b>{_figure(own, entry, total)}</b> own hits without the others' buffs, plus "
               f"<b>{_figure(added, entry, total)}</b> credit")]
     damage = p.get("damage") if isinstance(p.get("damage"), dict) else {}
     dealt = int(damage.get("boss") or 0)
@@ -212,8 +233,7 @@ def _headline(entry, p, credit: dict, total: float, theme) -> str:
         others = _fmt_dps(dps(dealt - own, _span_ms(entry))) if dealt > own else ""
         line += f", and {others} of it came from the others' buffs." if others else "."
     lines.append(f"<span style='color:{theme['muted']}'>{line}</span>")
-    return "".join(f"<p style='margin:{'0' if i == 0 else '2px'} 0 2px 0'>{line}</p>"
-                   for i, line in enumerate(lines))
+    return framed + "".join(f"<p style='margin:2px 0 2px 0'>{line}</p>" for line in lines)
 
 
 def _name_html(name: str, kind: str, addresses: dict, theme, e) -> str:
@@ -277,7 +297,7 @@ def render_credit_html(entry, unit_id, dark: bool = False, icons=None, base_pt: 
     theme = dict(_THEMES[bool(dark)])
     if text_color:
         theme["text"] = text_color
-    theme["link"] = _theme(dark)["link"]
+    theme["link"], theme["frame_border"] = _theme(dark)["link"], _theme(dark)["frame_border"]
     fight = getattr(entry, "credit", None)
     p = player_for(entry, unit_id)
     credit = p.get("credit") if p is not None else None
@@ -286,7 +306,7 @@ def render_credit_html(entry, unit_id, dark: bool = False, icons=None, base_pt: 
     if line:
         return f"<p style='margin:0;color:{theme['muted']}'>{line}</p>"
     total = _group_damage(entry, fight["damage"])
-    parts = [_headline(entry, p, credit, total, theme)]
+    parts = [_headline(entry, p, credit, total, theme, base_pt)]
     if not credit["sources"]:
         parts.append(f"<p style='margin:8px 0 2px 0;color:{theme['muted']}'>{NOTHING_BROUGHT}</p>")
     if credit["sources"] or credit["sets"]:
