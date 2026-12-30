@@ -962,6 +962,36 @@ class TestTankSign(unittest.TestCase):
         self.assertEqual(build_issues.tank_sign(gear, *self.BARS), build_issues.NO_TANK_SIGN)
 
 
+    def test_with_oakensoul_ring_only_the_bar_in_use_has_tools(self):
+        """Issue #584: the bar the ring keeps its wearer from holds nothing
+        for them; the taunt logged and the armor are of no bar."""
+        ring = _item('RING1', 'j', 'JEWELRY_ARCANE', OAKENSOUL_SET_ID)
+        shield = {'OFF_HAND': _item('OFF_HAND', 'shield', 'ARMOR_STURDY', '0', 'HEALTH')}
+        back_shield = {'BACKUP_MAIN': _weapon('BACKUP_MAIN'),
+                       'BACKUP_OFF': _item('BACKUP_OFF', 'shield', 'ARMOR_STURDY', '0', 'HEALTH')}
+        plain, taunt = [_slot('38857', 'Rapid Strikes')], [_slot('38250', 'Pierce Armor')]
+
+        def sign(more=None, front=plain, back=plain, bar=None, weights='mmmmmmm', taunted=False, worn=True):
+            gear = {**self._gear(weights=weights), **({'RING1': ring} if worn else {}), **(more or {})}
+            return build_issues.tank_sign(gear, front, back, taunted, weights=WEIGHTS, types=TYPES,
+                                          oakensoul_bar=bar)
+        tools, none = build_issues.TANK_TOOLS, build_issues.NO_TANK_SIGN
+        for what, front, back in (('weapon', {'more': shield}, {'more': back_shield}),
+                                  ('taunt', {'front': taunt}, {'back': taunt})):
+            with self.subTest(what=what):
+                self.assertEqual([sign(**front, bar=bar) for bar in ('front', 'back', None)], [tools, none, tools])
+                self.assertEqual([sign(**back, bar=bar) for bar in ('front', 'back', None)], [none, tools, none])
+                self.assertEqual([sign(**back, bar=bar, worn=False) for bar in ('front', None)], [tools, tools])
+        self.assertEqual(sign(bar='front', taunted=True), tools)
+        self.assertEqual(sign(bar='front', weights='hhhhhhh'), build_issues.TANK_ARMOR)
+        # A weapon the table does not know could be an ice staff, if in use
+        unread = {'BACKUP_MAIN': _weapon('BACKUP_MAIN', 'newer')}
+        self.assertEqual([sign(unread, bar=bar) for bar in ('front', 'back')], [none, None])
+        # An empty bar in use is no build the log does not hold
+        self.assertEqual(sign(front=[], bar='front'), none)
+        self.assertIsNone(sign(front=[], back=[], bar='front'))
+
+
 class TestTankBreach(unittest.TestCase):
     """Issue #243: the tanks of a group fight of 30 s or more none of whom
     applied Major Breach, each flagged; who covered it said by role."""
@@ -1323,6 +1353,89 @@ class TestOakensoulRing(unittest.TestCase):
         self.assertEqual(_rules(found), ['arena-weapon-skill'])
         self.assertIn('; Blockade of Fire is on the back bar, where the set is not active. '
                       "As slotted, the set's two-piece bonus does nothing.", found[0]['detail'])
+
+
+    def _tank(self, front=(), back=(), more=None, bar=None, ring=True, **kw):
+        """A player who reads as a tank, two daggers and a fire staff."""
+        gear = _body('mmmmmmm')
+        gear.update({'MAIN_HAND': _weapon('MAIN_HAND'),
+                     'OFF_HAND': _weapon('OFF_HAND', enchant='POISONED_WEAPON'),
+                     'BACKUP_MAIN': _weapon('BACKUP_MAIN', 'inferno', enchant='BERSERKER'), **(more or {})})
+        if ring:
+            gear['RING1'] = _item('RING1', 'j', 'JEWELRY_ARCANE', OAKENSOUL_SET_ID)
+        return _findings(gear, front or [_slot('1')], back or [_slot('1')], role='T', oakensoul_bar=bar, **kw)
+
+    def test_a_tank_with_no_taunt_is_told_of_the_bar_in_use(self):
+        """Issue #584: a taunt, a pull or a shield on the bar the ring keeps
+        them from is none, and the text names the one they use."""
+        shields = {'front': {'OFF_HAND': _item('OFF_HAND', 'shield', 'ARMOR_STURDY', '0', 'HEALTH')},
+                   'back': {'BACKUP_MAIN': _weapon('BACKUP_MAIN', enchant='BERSERKER'),
+                            'BACKUP_OFF': _item('BACKUP_OFF', 'shield', 'ARMOR_STURDY', '0', 'HEALTH')}}
+        for bar, other in (('front', 'back'), ('back', 'front')):
+            for skill in (_slot('38250', 'Pierce Armor'), _slot('20492', 'Chains of Flame')):
+                with self.subTest(bar=bar, skill=skill['name']):
+                    there = {other: [skill]}
+                    [finding] = self._tank(more=shields[bar], bar=bar, damage_ratio=0.1, **there)
+                    self.assertEqual((finding['rule'], finding['title']),
+                                     ('tank-no-taunt', f'Tank with no taunt or pull on the {bar} bar'))
+                    self.assertIn('they hold a shield', finding['detail'])
+                    self.assertIn(f'the {bar} bar, the one Oakensoul Ring keeps them on, holds no taunt',
+                                  finding['detail'])
+                    self.assertNotIn('neither', finding['detail'])
+                    self.assertEqual(self._tank(more=shields[bar], bar=bar, damage_ratio=0.1, **{bar: [skill]}), [])
+            # The shield on the other bar is no tank's gear
+            self.assertEqual(self._tank(more=shields[other], bar=bar, damage_ratio=0.1), [])
+        # Without the ring, as it was
+        [finding] = self._tank(more=shields['front'], ring=False, damage_ratio=0.1)
+        self.assertEqual(finding['title'], 'Tank with no taunt or pull on either bar')
+        self.assertIn('neither bar holds a taunt', finding['detail'])
+
+    def test_the_sentences_of_the_two_rules_on_a_tank(self):
+        """Whole, for both bars and for the one in use: told by a cast, or
+        taken for it until one tells."""
+        taunt = ('taunt (Puncture, Inner Fire or Runic Jolt and their morphs, Destructive Clench on an ice staff, '
+                 'a scribed skill with the Taunt focus)')
+        pull = ('pull (Chains of Flame and its morphs, Silver Leash, Frozen Gate and its morphs, a scribed skill '
+                'with the Pull focus)')
+        kept = 'the front bar, the one Oakensoul Ring keeps them on, holds'
+        taken = ('the front bar, taken for the one Oakensoul Ring keeps them on until a cast shows which it is, '
+                 'holds')
+        weapons = 'no one-hand weapon and shield and no ice staff'
+        shield = {'OFF_HAND': _item('OFF_HAND', 'shield', 'ARMOR_STURDY', '0', 'HEALTH')}
+        rules = ({'more': shield, 'damage_ratio': 0.1},
+                 {'group': 2, 'health_largest': True, 'damage_ratio': 1.2})
+        for ring, bar, fault, question in (
+                (False, None, f'neither bar holds a {taunt} or a {pull}',
+                 f'neither bar holds a {taunt} or a {pull}, neither holds a one-hand weapon and shield or an ice staff'),
+                (True, 'front', f'{kept} no {taunt} and no {pull}', f'{kept} no {taunt}, no {pull}, {weapons}'),
+                (True, None, f'{taken} no {taunt} and no {pull}', f'{taken} no {taunt}, no {pull}, {weapons}')):
+            for kw, missing in zip(rules, (fault, question)):
+                with self.subTest(ring=ring, bar=bar, rule=len(kw)):
+                    [finding] = self._tank(ring=ring, bar=bar, **kw)
+                    self.assertIn(f'. Yet {missing}, and no taunt of theirs was logged this session', finding['detail'])
+
+    def test_is_this_a_tank_asks_about_the_bar_in_use(self):
+        staff = {'BACKUP_MAIN': _weapon('BACKUP_MAIN', 'resto', enchant='BERSERKER')}
+        ice = {'BACKUP_MAIN': _weapon('BACKUP_MAIN', 'ice', enchant='BERSERKER')}
+        asked = {'group': 2, 'health_largest': True, 'damage_ratio': 1.2}
+        [finding] = self._tank(back=[_slot('38250')], more=ice, bar='front', **asked)
+        self.assertEqual((finding['rule'], finding['title']), (
+            'tank-in-doubt', 'Is this a tank? No taunt, pull, shield or ice staff on the front bar'))
+        self.assertIn('the front bar, the one Oakensoul Ring keeps them on, holds no taunt', finding['detail'])
+        self.assertIn('no one-hand weapon and shield and no ice staff', finding['detail'])
+        self.assertNotIn('either', finding['detail'])
+        self.assertEqual(self._tank(more=ice, bar='back', **asked), [])
+        # A weapon the table does not know could be an ice staff, if in use
+        newer = {'BACKUP_MAIN': _weapon('BACKUP_MAIN', 'newer', enchant='BERSERKER')}
+        self.assertEqual([len(self._tank(more=newer, bar=bar, **asked)) for bar in ('front', 'back')], [1, 0])
+        # A restoration staff speaks for a healer when it is in use
+        for bar, healer in (('front', False), ('back', True)):
+            [finding] = self._tank(more=staff, bar=bar, **asked)
+            self.assertEqual('A restoration staff is on a bar' in finding['detail'], healer)
+        # A bar the log did not hold cannot be said to have no taunt on it
+        self.assertEqual([f['rule'] for f in _findings(
+            {**_body(), 'RING1': _item('RING1', 'j', 'JEWELRY_ARCANE', OAKENSOUL_SET_ID)}, [], [_slot('1')],
+            role='T', oakensoul_bar='front', **asked)], [])
 
 
 class TestTracker(unittest.TestCase):
