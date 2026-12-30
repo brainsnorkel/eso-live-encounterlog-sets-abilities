@@ -1001,9 +1001,7 @@ class SettingsDialog(QDialog):
         if self.update_check.isChecked():
             # A save with the checks on also clears the skipped versions
             self.config.set("update.skip_version", None)
-        # Also those this platform has no row for (the banner's, off Windows):
-        # a Save is the player's word on every setting
-        self.config.wrong.clear()
+        self.config.confirmed()
         # Start-at-login lives in the registry, not the config file
         if (self._autostart_available
                 and self.autostart.isChecked() != self._autostart_initial):

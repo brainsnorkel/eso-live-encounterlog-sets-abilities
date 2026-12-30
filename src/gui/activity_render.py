@@ -42,9 +42,10 @@ When the engine could not begin to read the log (reason 'stopped',
 engine_worker._failed), the page says that, and where crash.log is, in place
 of the "Starting…" it said for good up to 0.84.1 (issue #488). The fault
 itself is in the status bar's ⚠ line. The advice begins with config.json,
-since a setting put wrong there by hand is the one cause seen, and says to
-close the app first: its close writes the settings it read at its start over
-the file. It says to look through crash.log before it goes on GitHub, where
+since a setting put wrong there by hand was the one cause seen; since issue
+#491 app_config leaves such a value out. It says to close the app first, whose
+close wrote the settings it had read at its start over the file until then. It
+says to look through crash.log before it goes on GitHub, where
 anyone can read it: a traceback holds the exception's own text, which can be
 a player's name or a folder's, from every session since the file was made.
 Recent activity stays under it: a review needs no live log.

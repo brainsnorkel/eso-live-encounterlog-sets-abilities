@@ -572,9 +572,11 @@ class TestTheWindow(_Folder):
     def test_the_text_size_and_hide_names_put_their_own_right(self):
         window = self.window({"display": {"text_scale": "word"}, "privacy": {"hide_names": "word"}})
         window.set_text_size(100)
+        window._watch_settings()  # the second's tick
         self.assertNotIn("text_scale", window.warning_label.toolTip())
         self.assertIn("hide_names", window.warning_label.toolTip())
         window.hide_names_action.trigger()
+        window._watch_settings()
         self.assertTrue(window.warning_label.isHidden())
 
 

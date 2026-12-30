@@ -163,6 +163,9 @@ TOPICS = [
         "src/esolog_tail.py:CombatEncounter.fight_units",
         "src/app_config.py:AppConfig.reload",
     ]),
+    ("The settings file: what was typed by hand, damage, two copies of the app", [
+        "src/app_config.py",
+    ]),
     ("Taunts", [
         "src/esolog_tail.py#Taunts",
         "src/esolog_tail.py:mark_taunt_slots",

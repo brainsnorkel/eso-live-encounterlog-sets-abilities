@@ -285,6 +285,11 @@ POSITIONS_MARKERS_KEY = "positions.markers"
 GRAPH_KEY = "graph"
 
 
+# Seconds before a save of the settings that failed is tried again
+# (_watch_settings): a full disk or a held file is not over in one
+UNSAVED_RETRY_S = 30
+
+
 def _decode_state(text) -> "QByteArray | None":
     """Inverse of _encode_state; None for a missing or unreadable value."""
     if not isinstance(text, str) or not text:
@@ -898,11 +903,13 @@ class MainWindow(QMainWindow):
         self._ticker = QTimer(self)
         self._ticker.setInterval(1000)
         self._ticker.timeout.connect(self._refresh_freshness_label)
+        self._ticker.timeout.connect(self._watch_settings)
+        self._unsaved_s = 0  # seconds since the settings were last tried again
         self._ticker.start()
 
         self._show_placeholder("Starting…")
         self._restore_window_layout()
-        self._tell_wrong_settings()
+        self._tell_settings()
 
     # ---- window placement ----
 
@@ -1588,7 +1595,7 @@ class MainWindow(QMainWindow):
                     self.statusBar().showMessage("Archiving Encounter.log…")
         elif event.kind == "completed":
             self._on_warning('archive', None)  # one that failed before it (LogArchiver.failed)
-            self._tell_wrong_settings()  # the size at the last archive is a new one (app_config.MARKER)
+            self._tell_settings()  # the size at the last archive is a new one (app_config.MARKER)
             self.progress_bar.setVisible(False)
             deleted = " — original deleted" if event.original_deleted else ""
             if event.kept_reason:  # a delete was asked for and refused
@@ -1657,13 +1664,23 @@ class MainWindow(QMainWindow):
             else:
                 self._refresh_freshness_label()
 
-    def _tell_wrong_settings(self):
-        """A lasting warning naming the settings config.json has a value of
-        the wrong kind for (app_config), for as long as it has one. By their
-        names in the file, which is where they were typed; not the values,
-        a path among which may have a name in it. Asked again wherever a
-        setting that a player can type is given a new value. The jobs that
-        wait for it are named too, where they would have run."""
+    def _watch_settings(self):
+        """Once a second: what there is to say of the settings, whichever
+        save it came from (the engine's thread has some of them), and every
+        half minute a save that failed tried again."""
+        self._unsaved_s = self._unsaved_s + 1 if self.config.unsaved else 0
+        if self._unsaved_s >= UNSAVED_RETRY_S:
+            self._unsaved_s = 0
+            self.config.save()
+        self._tell_settings()
+
+    def _tell_settings(self):
+        """Lasting warnings: that config.json could not be used, or which
+        settings it has a value of the wrong kind for, and that the settings
+        could not be saved (app_config), each for as long as it is so. The
+        settings by their names in the file, which is where they were typed;
+        not the values, a path among which may have a name in it. The jobs that
+        wait for the first two are named too, where they would have run."""
         config, waiting = self.config, []
         if not split_retention.settings_usable(config) and (
                 config.get("split.zip_enabled") or config.get("split.delete_enabled")):
@@ -1671,10 +1688,18 @@ class MainWindow(QMainWindow):
         if not config.usable("archive", "log_path"):
             waiting.append("Encounter.log is not archived by itself")
         wrong = ", ".join(sorted(config.wrong))
-        self._on_warning("settings", wrong and (
+        said = config.unread or (wrong and (
             f"config.json has an unusable value for {wrong}, so the default is used. Save in "
-            "Settings replaces it, or close the app and correct the file"
-            + (f". Until then {' and '.join(waiting)}" if waiting else "")))
+            "Settings replaces it, or correct the file and start the app again"))
+        if said and waiting:
+            said += f". Meanwhile {' and '.join(waiting)}"
+        unsaved = config.unsaved
+        for source, message in (
+                ("settings", said),
+                ("saving", unsaved and (
+                    f"Your settings could not be saved to config.json: {unsaved}. The app goes on trying"))):
+            if (message or None) != self._warnings.get(source):
+                self._on_warning(source, message)
 
     def _refresh_warning_label(self):
         # A line left out lasts as long as the log is read, so it comes last:
@@ -3779,7 +3804,6 @@ class MainWindow(QMainWindow):
         self.history_list.hide_names = self._hide_names
         self.config.set("privacy.hide_names", self._hide_names)
         self.config.save()
-        self._tell_wrong_settings()
         # Not QToolTip.hideText(), which leaves the text up 0.3 s more and
         # does not see one that Windows is still rolling out
         for window in QApplication.topLevelWidgets():
@@ -3872,7 +3896,6 @@ class MainWindow(QMainWindow):
         applied = text_size.apply(pct)
         self.config.set(text_size.CONFIG_KEY, applied)
         self.config.save()
-        self._tell_wrong_settings()
         for view in views:
             view.setFont(QFont())  # inherit the application font again
         # The pane and every open window are rendered from their view's
@@ -4235,7 +4258,7 @@ class MainWindow(QMainWindow):
         if dialog.exec() == SettingsDialog.Accepted:
             dialog.apply_to_config()
             self.config.save()
-            self._tell_wrong_settings()
+            self._tell_settings()
             self._apply_update_settings(updates_before)
             self._apply_privacy_settings()
             if repr(self.config.get("pen_crit") or {}) != pen_crit_before:
