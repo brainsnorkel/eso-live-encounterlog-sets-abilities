@@ -1138,6 +1138,13 @@ def bars_in_use(gear: dict[str, list[str]], oakensoul_bar: str | None = None) ->
     return tuple(bar for bar in BARS if bar[0] == (oakensoul_bar or "front"))
 
 
+def only_bar(gear: dict[str, list[str]], oakensoul_bar: str | None = None) -> str | None:
+    """The one bar the player can use, "front" or "back" (bars_in_use), or
+    None when they can use both."""
+    used = bars_in_use(gear, oakensoul_bar)
+    return used[0][0] if len(used) == 1 else None
+
+
 def build_in_use(gear: dict[str, list[str]] | None, front_slots: list[dict] | None,
                  back_slots: list[dict] | None, oakensoul_bar: str | None = None,
                  ) -> tuple[dict[str, list[str]], list[dict], list[dict]]:
@@ -1819,7 +1826,9 @@ class CrusherRow(NamedTuple):
     role: str  # the app's 'T', 'H' or 'D'
     tank: bool  # the role 'T' and a taunt this session or this fight
     member: bool  # of the logging player's group (grouped, or the logging player)
-    gear: dict[str, list[str]]  # the PLAYER_INFO gear, {} when the log has none
+    # The PLAYER_INFO gear, {} when the log has none; under Oakensoul Ring less
+    # the weapons of the bar they never use (the engine's _gear_behind_effects)
+    gear: dict[str, list[str]]
     applied: bool  # applied Crusher to a hostile this fight
     judged: bool  # the row can carry a finding (its build is in the log)
 
