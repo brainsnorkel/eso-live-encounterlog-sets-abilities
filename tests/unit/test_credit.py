@@ -710,6 +710,13 @@ class TestInTheEngine(unittest.TestCase):
         self.assertAlmostEqual(rows["1"]["credit"], 1000000 * (1 - 1 / gain), delta=2)
         self.assertEqual(rows["1"]["own"], 0)
 
+    def test_a_source_has_the_icon_the_log_gives_its_ability(self):
+        """As the rows of damage and healing have, '' where the log named no
+        picture: the page that lists them reads no log."""
+        [entry] = self.entries(self.boss_fight())
+        self.assertEqual([(s["name"], s["icon"]) for s in self.tank(entry)["sources"]],
+                         [("Pierce Armor", ""), ("Inner Rage", "x")])
+
     def test_the_share_of_critical_damage_is_the_players(self):
         lines = self.boss_fight(self.effect(28500, "GAINED", 61747, _player(1), _player(2)))
         [force] = [source for source in self.tank(self.entries(lines)[0])["sources"] if source["name"] == "Major Force"]

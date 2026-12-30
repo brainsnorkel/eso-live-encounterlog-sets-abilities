@@ -6030,7 +6030,8 @@ class ESOLogAnalyzer(ListenerMixin):
         """Set entry.credit and each player's 'credit' (credit.fight_fields),
         from their 'pen_crit' and what the same tracker followed. A pet's
         debuff is its owner's. A companion's is nobody's: its hits have a row
-        of their own and no role."""
+        of their own and no role. Each source gets its ability's 'icon', as
+        the rows of damage and healing have: only the log names it."""
 
         def caster_of(unit_id: str) -> str | None:
             player = enc.player_of(unit_id)
@@ -6056,6 +6057,9 @@ class ESOLogAnalyzer(ListenerMixin):
                 self.pen_crit_tracker, entry.players,
                 {unit: info[2] for unit, info in units.items() if info[0] == 'boss'},
                 enc.damage, entry.pen_crit, enc.record_id, caster_of, cast_of, self.game_version, permanent)
+            for figures in players.values():
+                for source in figures['sources']:
+                    source['icon'] = self.ability_icons.get(source['ability_id'], '')
         except Exception:  # a figure must never cost the fight entry
             entry.credit = None
         for row in entry.players:
