@@ -84,12 +84,13 @@ class TestColours(unittest.TestCase):
 
     def test_and_so_it_is_on_the_colours_of_every_room_s_floor(self):
         """The tables are grey, and a colour of the same brightness has more
-        light or less. Of each floor some 400 points: a hundredth of them may
-        have a little less than the greys, but no room more. The hardest
-        colour of an addon's marker, whose edge goes by a line, is the one at
-        that line."""
+        light or less. Of each floor some thousand points, as the app colours
+        them, before it shrinks the picture: a hundredth of them may have a
+        little less than the greys, but no room more, in neither view. The
+        hardest colour of an addon's marker, whose edge goes by a line, is the
+        one at that line."""
         from PySide6.QtCore import QSize
-        from PySide6.QtGui import QImage, QImageReader
+        from PySide6.QtGui import QImage, QPainter
 
         from gui import positions_room
         from gui.positions_markers import EDGE_AT
@@ -99,19 +100,26 @@ class TestColours(unittest.TestCase):
             light = [luminance(mark.name()) for mark in self._marks(colours)] + [EDGE_AT[dark]]
             # With 5% to spare for what the packing of the file does to a point
             ends[dark] = (min(light) + 0.05) / 2.85 - 0.05 if dark else (max(light) + 0.05) * 2.85 - 0.05
-        for key in rooms:
-            reader = QImageReader(str(map_rooms.rooms_dir() / f"{key}-flat.webp"))
-            wide = 96
-            reader.setScaledSize(QSize(wide, wide * positions_room.PARTS))
-            layers = reader.read().convertToFormat(QImage.Format_RGB32)
-            spots = [(x, y) for x in range(1, wide, 3) for y in range(1, wide, 3)
-                     if all(layers.pixelColor(x, y + wide * part).red() > 250 for part in (2, 3))]
-            self.assertTrue(spots, key)
+        # Of each part of a colour, in the order of an image's bytes
+        parts = [[luminance(form.format(value)) for value in range(256)] for form in ("#0000{:02x}", "#00{:02x}00", "#{:02x}0000")]
+        for path in [map_rooms.rooms_dir() / f"{key}-{view}.webp" for key in rooms for view in ("flat", "tilted")]:
+            whole = QImage(str(path))
+            high = whole.height() // positions_room.PARTS
+            size = QSize(whole.width() // 12, high // 12)
+            layers = QImage(size.width(), size.height() * positions_room.PARTS, QImage.Format_RGB32)
+            painter = QPainter(layers)
+            for part in range(positions_room.PARTS):    # points of the file, no means of them
+                painter.drawImage(0, size.height() * part, whole.copy(0, high * part, whole.width(), high).scaled(size))
+            painter.end()
+            many, greys = size.width() * size.height(), bytes(layers.constBits())[::4]
+            floor = [spot for spot in range(many) if greys[2 * many + spot] > 250 and greys[3 * many + spot] > 250]
+            self.assertGreater(len(floor), 100, path.name)
             for dark, end in ends.items():
                 image = positions_room._painted(layers, dark)
-                found = [luminance(image.pixelColor(*spot).name()) for spot in spots]
+                blue, green, red = (bytes(image.constBits())[part::4] for part in range(3))
+                found = [parts[0][blue[spot]] + parts[1][green[spot]] + parts[2][red[spot]] for spot in floor]
                 below = sum(value > end if dark else value < end for value in found)
-                self.assertLessEqual(below / len(spots), 0.01, (key, dark))
+                self.assertLessEqual(below / len(floor), 0.01, (path.name, dark))
 
     def test_more_light_is_lighter(self):
         from PySide6.QtGui import QColor

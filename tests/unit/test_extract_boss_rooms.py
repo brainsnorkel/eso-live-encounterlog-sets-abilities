@@ -412,7 +412,9 @@ class TestThePicture(unittest.TestCase):
         bars of a grating do not, nor what is seen between them, also where
         the bars are the texture of one level sheet. A carpet is such a sheet
         without holes. Of what lies close over the ground, thin mist and thick
-        moss, only the moss is what is seen."""
+        moss, only the moss is what is seen, and not under mist, where the
+        picture has no moss. A patch nobody stood in keeps its height up to
+        its edge, also beside one that is taken."""
         from boss_rooms import ground, picture
         on, off = stood((-500, 0), (0, 0), (0, 300)), stood((500, -300), (500, 0), (500, 300))
         few = np.concatenate([np.tile(off, (3, 1)), stood((-500, 0), fights=1, each=8)])
@@ -420,6 +422,8 @@ class TestThePicture(unittest.TestCase):
         plain, paving, close = (slab(-800, 200, -800, 800, high) for high in (0, 30, 24))
         drop = Sheet(ground=np.concatenate([slab(-800, -250, -800, 800, -150), slab(-250, 200, -800, 800, 0)]),
                      paving=slab(-250, 200, -800, 800, 30))
+        beside = np.concatenate([slab(-800, -287.5, -800, 800, -70), slab(-287.5, -212.5, -800, 800, 0),
+                                 slab(-212.5, 200, -800, 800, -150)])
         deck = np.concatenate([slab(x, x + 125, -800, 800, 30) for x in range(-800, 200, 150)])
         bars = np.concatenate([slab(x, x + 25, -800, 800, 30) for x in range(-800, 200, 75)])
         uneven = np.concatenate([slab(-800, -350, -800, 800, 15), slab(-350, 200, -800, 800, 30)])
@@ -434,11 +438,13 @@ class TestThePicture(unittest.TestCase):
                 ("a grating", Sheet(ground=plain, bars=bars), on, 0, 0),
                 ("a net", Sheet(ground=plain, net=paving), on, 0, 0), ("a carpet", Sheet(ground=plain, carpet=paving), on, -30, -30),
                 ("thin mist", Sheet(ground=plain, thin=close), on, 0, 0), ("moss", Sheet(ground=plain, moss=close), on, -24, -24),
+                ("mist over moss", Sheet(ground=plain, moss=close, thin=paving), on, 0, 0),
+                ("the next patch", Sheet(ground=beside), stood((-600, -300), (-600, 0), (-600, 300)), 0, 70),
                 ("uneven", Sheet(ground=plain, paving=uneven), on, -30, -15), ("a drop", drop, stood((-50, 0), (0, 0), (0, 300)), -30, 0)):
             with self.subTest(says):
                 found, without = ground.settle(hall, ARENA, spots)
                 seen = picture.seen_ground(found, hall.dressed(without, looks), 1000, paint, "path" in says)
-                self.assertEqual(seen is found, not lower)
+                self.assertEqual(seen is found, not lower and not west)
                 for x, less in ((-600, west), (-512, west), (-200, lower), (170, lower), (230, 0), (600, 0)):
                     cell = int(1000 / ground.CELL), int((x + 1000) / ground.CELL)
                     self.assertAlmostEqual(found.near[cell] - seen.near[cell], less, delta=6, msg=x)

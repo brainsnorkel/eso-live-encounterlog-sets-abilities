@@ -100,6 +100,7 @@ OFF_FULL = 0.5              # and is off itself in this share of it, or it is a 
 FAR, NEAR = 1100, 550       # reach of the scenery from the floor
 THROUGH = 0.4               # a hole, where a texture's alpha is less
 SOLID = 0.4                 # what lies over nothing is there from this alpha on
+FAINT, MOSTLY = 0.1, 0.5    # what lies over others is not there up to the one, and as high as it from the other on
 LUMA = np.array([0.299, 0.587, 0.114], "f4")
 MOST = 6                    # times the median: the brightest a picture tells apart
 STRONGEST = 2               # times the brightness: the most a colour has of red, green or blue
@@ -212,7 +213,7 @@ def seen_ground(ground, dressed, half: float, skins, path: bool = False):
     What is seen is the highest surface that faces up in each cell, from
     UNDERFOOT to LOW over the floor found, where its texture is no hole. Mist
     and webs, laid OVER others, count only close to the floor and where they
-    hide most of it. A gap, a step's rim and a rock's foot have other heights
+    hide most of it, and only the uppermost, as in the picture. A gap, a step's rim and a rock's foot have other heights
     too: what counts is wider than those (OFF_WIDE) and was stood on
     (OFF_STOOD). Without the latter the floor would follow the rock under the
     lava round Yolnahkriin's terrace, 1.3 m down over 2,466 square metres,
@@ -243,13 +244,19 @@ def seen_ground(ground, dressed, half: float, skins, path: bool = False):
     height, floor = corners[:, :, 1], ground.floor.ravel()
     worn = Worn(dressed.materials, which, corners, sizes_of(corners, which), np.stack([x, z], 2), skins)
 
-    def seen(which, u, v, pixel, tall, _near) -> np.ndarray:
-        above = tall - floor[pixel]
-        here = (above > UNDERFOOT) & ((above < 25) | ~worn.over[which])
-        which = which[here]
-        here[here] = worn.alpha(which, u[here], v[here]) > np.where(worn.over[which], 0.5, THROUGH)
-        return here
-    found = in_front(x, z, height, height, ground.floor + LOW, seen)
+    def highest(some, clear: float) -> Front:
+        """Of these triangles, where they hide more than *clear*."""
+        def there(which, u, v, pixel, tall, _near) -> np.ndarray:
+            here = tall > floor[pixel] + UNDERFOOT
+            here[here] = worn.alpha(some[which[here]], u[here], v[here]) > clear
+            return here
+        found = in_front(x[some], z[some], height[some], height[some], ground.floor + LOW, there)
+        return found._replace(which=np.append(some, -1)[found.which])
+    found, laid = highest(np.nonzero(~worn.over)[0], THROUGH), highest(np.nonzero(worn.over)[0], FAINT)
+    # As Drawing.scenery() has it: of what is laid over others the nearest alone
+    at = np.nonzero((laid.which >= 0) & (laid.height < floor + 25) & ((found.which < 0) | (laid.height > found.height - 5)))[0]
+    at = at[worn.alpha(laid.which[at], laid.u[at], laid.v[at]) > MOSTLY]
+    found.which[at], found.height[at] = laid.which[at], laid.height[at]
     drawn = (found.which >= 0).reshape(count, count)
     under = np.where(drawn, ground.floor - found.height.reshape(count, count), 0).astype("f4")
     wide = round(OFF_WIDE / cell) | 1
@@ -271,12 +278,13 @@ def seen_ground(ground, dressed, half: float, skins, path: bool = False):
         full = np.bincount(label[by > OFF_LEAST], minlength=many) / np.maximum(np.bincount(label[drawn], minlength=many), 1)
         off = [n for n in range(1, many) if far[n] and stood[n] >= least and full[n] >= OFF_FULL]
         # To the patch's own edge, whose corners the round piece leaves out,
-        # and not past it, where the two are one
-        there = cv2.dilate(np.isin(label, off).astype("u1"), piece) > 0
+        # and not past it, where the two are one, nor into the next patch
+        taken = np.isin(label, off)
+        there = (cv2.dilate(taken.astype("u1"), piece) > 0) & (taken | (label == 0))
         known = there & (by > OFF_LEAST / 2)
         share = known.astype("f4")
         much = blurred(by * share, 3) / np.maximum(blurred(share, 3), 1e-3)     # not each flagstone
-        lower = np.where(closed(known) | there & ~drawn, way * much, lower)
+        lower = np.where(there & (closed(known) | ~drawn), way * much, lower)
     if not lower.any():
         return ground
     floor = (ground.floor - lower).astype("f4")
@@ -641,7 +649,7 @@ class Drawing(Worn):
         low, height = np.append(surfaces.low, False)[found.which], found.height
         some = np.nonzero(near & self.over)[0]
         if len(some):
-            laid = front(some, 0.1, found.near)
+            laid = front(some, FAINT, found.near)
             at = np.nonzero(laid.which >= 0)[0]
             share = self.alpha(laid.which[at], laid.u[at], laid.v[at])
             share = np.where(there[at], share, share > SOLID)
@@ -649,7 +657,7 @@ class Drawing(Worn):
             theirs, lit = self.shown(laid.which[at], laid.u[at], laid.v[at])
             colour[at] += (theirs - colour[at]) * share[:, None]
             light[at] += (lit - light[at]) * share
-            most_of = at[share > 0.5]
+            most_of = at[share > MOSTLY]
             low[most_of], height[most_of], there[at] = surfaces.low[laid.which[most_of]], laid.height[most_of], True
         shape = limit.shape
         there, light, low, height = (part.reshape(shape) for part in (there, light, low, height))
