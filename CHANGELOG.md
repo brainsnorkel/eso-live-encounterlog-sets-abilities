@@ -2,6 +2,17 @@
 
 All notable changes to the ESO Live Encounter Log Sets & Abilities Analyzer will be documented in this file.
 
+## [0.87.0] - 2026-12-30
+
+### Changed
+- **A split log for each instance**: with logging left on from one dungeon or trial to the next, the app now starts a new split log with your first fight in the next one, where it wrote one file for all of them, named for the largest. Each file can be reviewed on its own, and an instance's **Split log** link leads to its own file. Leaving a trial and coming back stays in one file. Split logs already written stay as they are
+
+### Fixed
+- **A damaged settings file is no longer replaced by the defaults without a word** (#491): with one comma too many in `config.json`, or the file cut short by a crash, every setting was at its default, and closing the app wrote the defaults over the file. The app now keeps the damaged file as `config.json.bad-` and the time, and says so in a red ⚠ line in the status bar. A file that another program holds as the app starts is tried again, and if that does not help it is left alone. Meanwhile the app archives nothing by itself
+- **You are told when your settings cannot be saved** (#491): on a full disk, or with the file held by another program, a change in Settings was lost silently. A red ⚠ line now says so and why, Settings no longer says "saved", and the app tries again every half minute
+- **Two copies of the app no longer undo each other's settings** (#491): the last one closed wrote all its settings over what had been chosen in the other. Each now saves only what was changed in it. A `config.json` that you edit while the app is open keeps your edit too, and the app goes by it from its next start. When one copy has deleting or zipping switched on and the other is given another folder, age, size or log for it, the app switches that job off and says so, as you never chose the two together
+- **Settings names the rows that show a default in the place of what `config.json` has** (#491), at its top, since **Save** puts that default in the file
+
 ## [0.86.0] - 2026-12-30
 
 ### Changed
