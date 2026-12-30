@@ -1,2 +1,0 @@
-### Fixed
-- **Buff timeline: a click on the Pearlescent Ward row no longer freezes the app** (#582): when two players wear the set, its row has thousands of short stretches, and the time that only one of them kept it up took far too long to work out. In a fight of 11 minutes the app stood still for 5 seconds as the pop-up opened, and again whenever the fight was drawn anew with it open. Now it opens at once, and so does that of any other busy row, with the same figures
