@@ -5,7 +5,14 @@ from pathlib import Path
 
 import pytest
 
-from log_open import DamagedZip, NoLogInZip, is_zip, log_members, log_size, open_log_text
+from log_open import (
+    DamagedZip,
+    NoLogInZip,
+    is_zip,
+    log_members,
+    log_size,
+    open_log_text,
+)
 
 FIXTURE_LOG = Path(__file__).parent.parent / "fixtures" / "golden_fight.log"
 
