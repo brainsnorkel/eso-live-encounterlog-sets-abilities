@@ -461,10 +461,31 @@ def banner_file_name(name: str, is_vet: bool, score: int, ended_epoch: float) ->
 def reason(exc: OSError) -> str:
     """Why a banner could not be written, without the path that str(exc)
     gives: the folder names the Windows user, and this is said in the status
-    bar under Hide names and in banner.log, which goes on public issues."""
+    bar under Hide names and in banner.log, which goes on public issues.
+    strerror has no path but in one case: when Python finds no temporary
+    folder, it lists the ones it tried."""
     if isinstance(exc, shutil.SameFileError):
         return "it is the banner's own file"
-    return exc.strerror or str(exc)
+    return without_paths(exc.strerror or str(exc))
+
+
+# A path in another program's words: from its drive or share on, with the
+# quote or bracket before it and what follows it, up to the two fields that
+# PowerShell ends an error with. Where the path itself ends cannot be told: it
+# can have spaces, PowerShell breaks its lines at 80 characters, inside a path
+# too, and it writes a long one as "C:\Users\Some Bo...ame.ps1"
+_PATH_ON = re.compile(r"""['"(\[]*(?:(?<![A-Za-z])[A-Za-z]\s?:\s?[\\/]|\\\s?\\).*?"""
+                      r"(?=\s\+ (?:CategoryInfo|FullyQualifiedErrorId)\b|$)", re.DOTALL)
+
+
+def without_paths(text: str) -> str:
+    """*text*, an error in Windows' or PowerShell's own words, with "…" for
+    each path in it and what follows that (issue #577). It leaves less than
+    gui.name_mask.file_names_only, which keeps the file's name, since here a
+    path may not be whole. Of seven ways to make PowerShell fail over a file
+    in the temporary folder, all named the user before this, and none after
+    it, with the error's id still there."""
+    return _PATH_ON.sub("…", text)
 
 
 def existing_banner(folder: Path | None, target: BannerTarget) -> Path | None:
@@ -1095,7 +1116,14 @@ def parse_ocr_output(records: Sequence[str]) -> tuple[list[OcrLine], str | None,
 
 
 class OcrError(RuntimeError):
-    """The recognition process could not start or has no language."""
+    """The recognition process could not start or has no language. Its text
+    goes to the status bar and into banner.log, which goes on public issues,
+    so it has no path in it, whoever raises it (issue #577). The
+    recognition's own ERROR answers named none for nine kinds of picture it
+    could not read. PowerShell's errors can."""
+
+    def __init__(self, text: str):
+        super().__init__(without_paths(text))
 
 
 class OcrSession:
@@ -1125,7 +1153,7 @@ class OcrSession:
                     text=True, encoding="utf-8", errors="replace", bufsize=1, creationflags=flags)
         except OSError as exc:
             self.close()
-            raise OcrError(f"Windows PowerShell could not start: {exc}") from exc
+            raise OcrError(f"Windows PowerShell could not start: {reason(exc)}") from exc
         assert self._proc.stdin is not None and self._proc.stdout is not None
         # With -Command -, PowerShell runs each statement of its standard
         # input as it arrives. The script's last statement is the read
@@ -1148,7 +1176,8 @@ class OcrSession:
         self.language = ready.split("\t")[1] if "\t" in ready else None
 
     def _stderr_tail(self, limit: int = 300) -> str:
-        """The last part of what the process wrote to its standard error."""
+        """The last part of what the process wrote to its standard error,
+        with its paths taken out first: the cut could fall inside one."""
         if not self._stderr_path:
             return ""
         try:
@@ -1156,7 +1185,7 @@ class OcrSession:
                 text = " ".join(f.read().split())
         except OSError:
             return ""
-        return text[-limit:]
+        return without_paths(text)[-limit:]
 
     def kill(self) -> None:
         """End the process now (a read that hangs): the pending read then

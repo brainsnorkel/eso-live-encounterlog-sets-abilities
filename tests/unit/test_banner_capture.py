@@ -1018,6 +1018,68 @@ class OcrOutputTests(unittest.TestCase):
         self.assertEqual(error, "no such file")
 
 
+class ErrorsWithoutPathsTests(unittest.TestCase):
+    """What the recognition says of an error goes into banner.log, which
+    goes on public issues, and a path in it names the Windows user (issue
+    #577). Some Body is the user here."""
+
+    def test_a_temporary_file_that_cannot_be_made(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            gone = Path(tmp) / "Some Body" / "Temp"
+            with patch.object(tempfile, "tempdir", str(gone)), patch.object(sys, "platform", "win32"), \
+                    self.assertRaises(bc.OcrError) as caught:
+                bc.OcrSession(powershell=sys.executable)
+        said = str(caught.exception)
+        self.assertRegex(said, r"^Windows PowerShell could not start: \w.*\w$")
+        self.assertNotIn("Some Body", said)
+        self.assertNotIn("esolog-ocr-", said)
+
+    def test_what_is_left_of_a_text(self):
+        """The first is PowerShell's own for a file that is not there. It
+        breaks its lines at 80 characters, in a path as well, and writes a
+        long path as its two ends. What says which error it was stays."""
+        category, error_id = " + CategoryInfo : ObjectNotFound: ", " + FullyQualifiedErrorId : PathNotFound,GetContent"
+        for text, left in (
+                (r"Get-Content : Cannot find path 'C:\Users\Some Body\AppData\Lo cal\x.ps1' because it does not exist."
+                 r" At line:1 char:1 + Get-Content 'C:\Users\Some Bo ... + ~~~" + category
+                 + r"(C:\Users\Some Bo...ng-name-of-it.ps1:String) [Get-Content], ItemNotFoundEx ception" + error_id,
+                 "Get-Content : Cannot find path …" + category + "…" + error_id),
+                (r"Access to C:\ Users\Some Body\x.ps1 is denied", "Access to …"),
+                (r"Access to C: \Users\Some Body\x.ps1 is denied", "Access to …"),
+                (r"Access to c:/Users/Some Body/x.ps1 is denied", "Access to …"),
+                (r"Access to \\nas\Some Body\x.ps1 is denied", "Access to …"),
+                (r"No usable temporary directory found in ['C:\\Users\\Some Body\\Temp', 'c:\\temp']",
+                 "No usable temporary directory found in …")):
+            with self.subTest(text):
+                self.assertEqual(bc.without_paths(text), left)
+                self.assertEqual(str(bc.OcrError(text)), left)
+                self.assertEqual(bc.reason(OSError(2, text)), left)
+
+    def test_a_text_without_a_path_stays(self):
+        for text in ("Windows has no text recognition language installed",
+                     'Exception calling "Wait" with "1" argument(s): "One or more errors occurred."',
+                     ("types in this language mode. At line:14 char:26 + if ($engine -eq $null) { exit 2 ... + ~~~"
+                     " + CategoryInfo : InvalidOperation: (:) [], RuntimeException"
+                     " + FullyQualifiedErrorId : MethodInvocationNotSupportedInConstrainedLanguage"),
+                     "see https://go.microsoft.com/fwlink", ""):
+            with self.subTest(text):
+                self.assertEqual(bc.without_paths(text), text)
+
+    def test_the_end_of_powershells_errors_does_not_start_in_a_path(self):
+        """Only the last 300 characters are said: a path cut there has no
+        drive left to know it by."""
+        session = bc.OcrSession.__new__(bc.OcrSession)
+        session._proc = None
+        with tempfile.TemporaryDirectory() as tmp:
+            errors = Path(tmp) / "errors.txt"
+            session._stderr_path = str(errors)
+            for after in range(200, 260, 5):
+                errors.write_text(r"Access to 'C:\Users\Some Body\AppData\Local\Temp\x.ps1' is denied. " + "y" * after
+                                  + "\n    + FullyQualifiedErrorId : NoAccess", encoding="utf-8")
+                with self.subTest(after=after):
+                    self.assertEqual(session._stderr_tail(), "Access to … + FullyQualifiedErrorId : NoAccess")
+
+
 @unittest.skipUnless(bc.ocr_available(), "Windows text recognition")
 class WindowsRecognitionTests(unittest.TestCase):
     """The real recognition on the fixture: skipped where Windows has no
@@ -2096,6 +2158,24 @@ class BurstDryRunTests(unittest.TestCase):
         self.assertIn(message, text)
         self.assertIn("no text recognition language", text)
         self.assertEqual(self._log_grabs(), [])
+
+    def test_no_folder_for_the_grabs_is_said_and_logged(self):
+        """The error left start(), so the burst never ended: the window
+        waited for it and started no other (found with issue #577)."""
+        from gui.banner_burst import BannerBurst
+        self.burst = BannerBurst(_maelstrom(ended_epoch=time.time() - 1), self.folder, log_path=self.log)
+        seen = []
+        self.burst.finished.connect(lambda path, message: seen.append((path, message)))
+        with patch.object(tempfile, "tempdir", str(self.dir / "Some Body" / "Temp")):
+            self.burst.start()
+        self.burst = None  # it deletes itself
+        [(path, message)] = seen
+        self.assertIsNone(path)
+        self.assertRegex(message, r"^Score banner: cannot make a temporary folder \(\w.*\w\)$")
+        self.assertNotIn("Some Body", message)
+        text = self.log.read_text(encoding="utf-8")
+        self.assertIn(message, text)
+        self.assertRegex(text, r"acted on at \d\d:\d\d:\d\d\.\d \(\+[1-9]\.\d s\)")
 
     def test_a_cancelled_burst_is_logged(self):
         from gui.banner_burst import BannerBurst
