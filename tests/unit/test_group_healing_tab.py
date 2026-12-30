@@ -409,6 +409,13 @@ class TestTheTab(FightTabsTestCase):
         win.hide_names_action.setChecked(True)
         _app_events()
         self.assertNotIn("templar", win.healing_view.toPlainText())
+        # Names hidden, the search is emptied (issue #636); the page is
+        # searched as before, and drawn again it keeps the search
+        win.search_field.setText("Mending")
+        self.assertEqual(len(win._search_matches()), 1)
+        win.hide_names_action.setChecked(False)
+        _app_events()
+        self.assertIn("@templar", win.healing_view.toPlainText())
         self.assertEqual(len(win._search_matches()), 1)
 
     def test_a_page_with_no_fight_empties_it(self):
