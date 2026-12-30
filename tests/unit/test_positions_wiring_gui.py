@@ -29,6 +29,8 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
+import pytest
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from tests.unit.test_death_recap_gui import _death, _entry_with_deaths, _player
@@ -296,7 +298,14 @@ def _decorated(entry):
 @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
 class WiringTestCase(unittest.TestCase):
     """Main windows on a tmp config whose split, archive and log folders
-    the test fills; the window class installed as gui.positions_window."""
+    the test fills; the window class installed as gui.positions_window.
+
+    That one entry of sys.modules is replaced and put back, not the whole
+    dict as mock.patch.dict does it. patch.dict took out every module first
+    imported during a test, about 85 of them, and the next import made
+    each a second time: gui.text_size too, so the tests of the window that
+    ran after these set one copy's text size while the window read the
+    other's (issue #616)."""
 
     REAL = False
 
@@ -315,9 +324,9 @@ class WiringTestCase(unittest.TestCase):
             self.skipTest("gui.positions_window is not there yet")
         module = types.ModuleType("gui.positions_window")
         module.PositionsWindow = _recording(base)
-        patcher = mock.patch.dict(sys.modules, {"gui.positions_window": module})
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        entry = pytest.MonkeyPatch()
+        entry.setitem(sys.modules, "gui.positions_window", module)
+        self.addCleanup(entry.undo)
 
     def tearDown(self):
         from gui import text_size
@@ -1438,6 +1447,23 @@ class WiringTests:
         self.assertFalse(mask.hides("@tëster"))
 
 
+class TestTheEndOfTheStandIn(WiringTestCase):
+    """What a test of this file leaves for the next (issue #616)."""
+
+    def setUp(self):
+        self.before = sys.modules.get("gui.positions_window")
+        super().setUp()
+
+    def test_only_the_windows_module_is_put_back(self):
+        """A module first imported during a test is still the one the next
+        import gives, and the window's module is what it was before."""
+        imported = sys.modules["imported_during_the_test"] = types.ModuleType("imported_during_the_test")
+        self.assertIsNot(sys.modules["gui.positions_window"], self.before)
+        self.doCleanups()
+        self.assertIs(sys.modules.pop("imported_during_the_test", None), imported)
+        self.assertIs(sys.modules.get("gui.positions_window"), self.before)
+
+
 class TestWiringWithAStandIn(WiringTests, WiringTestCase):
     REAL = False
 
@@ -1452,24 +1478,16 @@ class TestMarkersWithTheWindow(WiringTestCase):
     the window's asking, the main window's thread and its answer, in a
     game's folders of the test's own and a made-up world. The fight's
     logging player is '@tëster' on 'Éowyn Fëanor', in zone 1196 on the map
-    1805.
-
-    The modules are the ones the window's own code names (its globals),
-    not what an import here gives: setUp's stand-in for sys.modules takes
-    out, at each test's end, every module first imported during the test,
-    so a later import of map_world can be another copy than the one the
-    window's Layer asks, and a made-up world given to the wrong one would
-    leave the app's real table in use."""
+    1805."""
     REAL = True
 
     def setUp(self):
-        real = _the_window()    # before the stand-in module is in its place
         super().setUp()         # which skips the test when there is no window
-        uses = real.open.__globals__
-        self.am, markers = uses["addon_markers"], uses["positions_markers"]
-        # The copy tests/conftest.py guards: no folder outside the tests' own is found
-        self.assertIs(self.am, sys.modules["addon_markers"])
-        world = markers.map_world
+        import addon_markers
+        import map_world as world
+
+        from gui import positions_markers as markers
+        self.am = addon_markers
         # The zone's centimetre is the table's unit; the map is 100 m square
         # from the world's corner
         table = self.root / "map_world.json"
