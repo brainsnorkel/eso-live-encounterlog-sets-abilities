@@ -916,6 +916,35 @@ class BannerLogTests(unittest.TestCase):
             self.assertEqual(path.read_text(encoding="utf-8"), clean)
             self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ["banner.log"])
 
+    def test_a_path_an_earlier_version_wrote_is_taken_out(self):
+        """At the app's start and at a capture, and the rest of the log
+        stays: its blocks, the monitors' names, and an error as this
+        version words it (issue #577)."""
+        here = r"C:\Users\Some Body\AppData\Local\Temp"
+        doubled = here.replace("\\", "\\\\")
+        ended = "Windows PowerShell ended without answering (exit 1)"
+        now = f"{ended}: Get-Content : Cannot find path … + FullyQualifiedErrorId : PathNotFound"
+        errors = [(f"Windows PowerShell could not start: [Errno 2] No such file or directory: '{doubled}\\\\esolog-ocr-1.txt'",
+                   "Windows PowerShell could not start"),
+                  (f"{ended}: Cannot find path '{here}\\x.ps1' because it does not exist. + CategoryInfo", ended),
+                  # Cut to its last 300 characters, inside the path
+                  (f"{ended}: Some Body\\AppData\\x.ps1' because it does not exist. + CategoryInfo", ended),
+                  (f"unexpected reply from the recognition: {here}\\x", "unexpected reply from the recognition"),
+                  (now, now)]
+        for tidy in (True, False):
+            with self.subTest(at_the_start=tidy), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "banner.log"
+                blocks = [self._block(outcome=f"Score banner: {error}") for error, _left in errors]
+                path.write_text(bc.BANNER_LOG_HEADER + "".join(blocks), encoding="utf-8")
+                left = [self._block(outcome=f"Score banner: {said}") for _error, said in errors]
+                if tidy:
+                    self.assertTrue(bc.tidy_burst_log(path))
+                    self.assertFalse(bc.tidy_burst_log(path))
+                else:
+                    self.assertTrue(bc.append_burst_log(path, self._block()))
+                    left.append(self._block())
+                self.assertEqual(path.read_text(encoding="utf-8"), bc.BANNER_LOG_HEADER + "".join(left))
+
     def test_the_newest_bursts_are_kept(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "banner.log"
@@ -1036,8 +1065,9 @@ class ErrorsWithoutPathsTests(unittest.TestCase):
 
     def test_what_is_left_of_a_text(self):
         """The first is PowerShell's own for a file that is not there. It
-        breaks its lines at 80 characters, in a path as well, and writes a
-        long path as its two ends. What says which error it was stays."""
+        breaks its lines at the width of its window, in a path as well, and
+        writes a long path as its two ends. What says which error it was
+        stays."""
         category, error_id = " + CategoryInfo : ObjectNotFound: ", " + FullyQualifiedErrorId : PathNotFound,GetContent"
         for text, left in (
                 (r"Get-Content : Cannot find path 'C:\Users\Some Body\AppData\Lo cal\x.ps1' because it does not exist."
@@ -1736,6 +1766,18 @@ class BannerInTheGuiTests(unittest.TestCase):
         made, folder = self._bursts_started([{**RESULT, "ended_epoch": time.time()}])
         self.assertEqual(made, [folder / "banner-choices"])
 
+    def test_a_capture_that_cannot_start_leaves_room_for_the_next(self):
+        """It has ended before start() returns. The window that had not
+        noted it by then would wait for it and start no other."""
+        def body(win, folder):
+            win.config.set("banner.enabled", True)
+            with patch.object(sys, "platform", "win32"), patch.object(tempfile, "tempdir", str(folder / "none")):
+                win._on_trial_result({**RESULT, "ended_epoch": time.time()})
+            self.assertIn("cannot make a temporary folder", win.statusBar().currentMessage())
+            self.assertIsNone(win._banner_burst)
+
+        self._with_window(body)
+
     def test_a_run_of_another_time_starts_no_burst(self):
         now = time.time()
         for ended in (now * 10, now - 3600):
@@ -2162,20 +2204,24 @@ class BurstDryRunTests(unittest.TestCase):
     def test_no_folder_for_the_grabs_is_said_and_logged(self):
         """The error left start(), so the burst never ended: the window
         waited for it and started no other (found with issue #577)."""
+        from PySide6.QtCore import QEvent
+        from shiboken6 import isValid
+
         from gui.banner_burst import BannerBurst
-        self.burst = BannerBurst(_maelstrom(ended_epoch=time.time() - 1), self.folder, log_path=self.log)
+        burst = BannerBurst(_maelstrom(ended_epoch=time.time() - 1), self.folder, log_path=self.log)
         seen = []
-        self.burst.finished.connect(lambda path, message: seen.append((path, message)))
+        burst.finished.connect(lambda path, message: seen.append((path, message)))
         with patch.object(tempfile, "tempdir", str(self.dir / "Some Body" / "Temp")):
-            self.burst.start()
-        self.burst = None  # it deletes itself
+            burst.start()
+        self.app.sendPostedEvents(None, QEvent.DeferredDelete)
+        self.assertFalse(isValid(burst), "the burst was left behind")
         [(path, message)] = seen
         self.assertIsNone(path)
         self.assertRegex(message, r"^Score banner: cannot make a temporary folder \(\w.*\w\)$")
         self.assertNotIn("Some Body", message)
         text = self.log.read_text(encoding="utf-8")
         self.assertIn(message, text)
-        self.assertRegex(text, r"acted on at \d\d:\d\d:\d\d\.\d \(\+[1-9]\.\d s\)")
+        self.assertRegex(text, r"acted on at \d\d:\d\d:\d\d\.\d \(\+[1-4]\.\d s\); grabs for 4\d s")
 
     def test_a_cancelled_burst_is_logged(self):
         from gui.banner_burst import BannerBurst

@@ -472,8 +472,8 @@ def reason(exc: OSError) -> str:
 # A path in another program's words: from its drive or share on, with the
 # quote or bracket before it and what follows it, up to the two fields that
 # PowerShell ends an error with. Where the path itself ends cannot be told: it
-# can have spaces, PowerShell breaks its lines at 80 characters, inside a path
-# too, and it writes a long one as "C:\Users\Some Bo...ame.ps1"
+# can have spaces, PowerShell breaks its lines at the width of its window,
+# inside a path too, and it writes a long one as "C:\Users\Some Bo...ame.ps1"
 _PATH_ON = re.compile(r"""['"(\[]*(?:(?<![A-Za-z])[A-Za-z]\s?:\s?[\\/]|\\\s?\\).*?"""
                       r"(?=\s\+ (?:CategoryInfo|FullyQualifiedErrorId)\b|$)", re.DOTALL)
 
@@ -947,9 +947,20 @@ BANNER_LOG_HEADER = ("banner.log 2: of the text read, only lines that hold a dig
                      " window or in ESO Log Tail's own are kept\n")
 
 
+# An outcome line with a path in it, which names the Windows user: an error of
+# the recognition as the versions before issue #577 wrote it. All after the
+# error's name goes, since the path's own front can be cut off. These lines are
+# mended where they stand: to raise the number would drop every block for them
+_ERROR_WITH_A_PATH = re.compile(
+    r"(?m)^(Score banner: (?:Windows PowerShell could not start|unexpected reply from the recognition"
+    r"|Windows PowerShell ended without answering \(exit [^)]*\))):.*\\.*$")
+
+
 def _own_blocks(text: str) -> list[str]:
     """The bursts' blocks of a log's *text* that this version wrote: those
-    whose header line ends with BANNER_LOG_MARK."""
+    whose header line ends with BANNER_LOG_MARK. The paths that an earlier
+    version left in them are taken out."""
+    text = _ERROR_WITH_A_PATH.sub(r"\1", text)
     return [block if block.endswith("\n") else block + "\n"
             for block in re.split(r"(?m)^(?==== )", text)
             if block.startswith("=== ") and block.split("\n", 1)[0].rstrip().endswith(BANNER_LOG_MARK)]
@@ -1000,7 +1011,8 @@ def tidy_burst_log(path: Path) -> bool:
     when the app starts, so the file is clean whether or not another
     capture ever follows (the capture turned off, no further trial). A log
     with none of this version's blocks is removed. True when the file was
-    changed."""
+    changed. A path in an error of an earlier version goes too (issue
+    #577)."""
     path = Path(path)
     old = _read_log(path)
     if old is None:
