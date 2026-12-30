@@ -688,7 +688,7 @@ def fight_issues_tooltip(entry, names=None) -> str:
         titles = "".join(f"<br>&nbsp;&nbsp;• {e(str(f.get('title', '')))}" for f in group)
         head = f"<b>{GROUP_ISSUES_TITLE}</b>{titles}"
     blocks: dict = {ISSUES_TITLE: [], PLAY_ISSUES_TITLE: []}
-    for p, heading, findings in [(p, *part) for p in entry.players for part in player_issues(p)]:
+    for p, heading, findings in [(each, *part) for each in entry.players for part in player_issues(each)]:
         label = e(names.text(_join(p.get("name", ""))))
         build = " ".join(part for part in (_join(p.get("class_abbr", "")), _subclass_text(p))
                          if part)
