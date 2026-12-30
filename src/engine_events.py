@@ -19,11 +19,15 @@ class LogStatus:
     plus the latest line's relative millisecond offset) when source == "exact";
     from the file's mtime when source == "approximate"; and is None when
     source == "none" (no log file).
+
+    ended: the newest line is END_LOG, after which the game writes nothing
+    until the next BEGIN_LOG: logging is off (gui.log_state, issue #635).
     """
     log_path: Path | None = None
     size_bytes: int = 0
     latest_entry_time: datetime | None = None
     source: str = "none"  # "exact" | "approximate" | "none"
+    ended: bool = False
 
 
 @dataclass

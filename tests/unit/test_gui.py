@@ -224,18 +224,17 @@ class TestMainWindowStates(GuiTestCase):
         win = self._window()
         try:
             cases = [
-                (timedelta(seconds=40), 'live'),
-                (timedelta(minutes=10), 'idle'),
-                (timedelta(minutes=45), 'stale'),
+                (timedelta(seconds=40), 'live', 'Logging · last entry '),
+                (timedelta(minutes=10), 'idle', 'Last entry '),
+                (timedelta(minutes=45), 'stale', 'Nothing new for 45m · last entry '),
             ]
-            for age, state in cases:
+            for age, state, words in cases:
                 status = LogStatus(log_path=self.log, size_bytes=1,
                                    latest_entry_time=datetime.now() - age,
                                    source='exact')
                 win._on_log_status(status)
                 text = win.freshness_label.text()
-                self.assertIn('Last entry:', text)
-                self.assertIn('ago', text)
+                self.assertTrue(text.startswith(words), text)
                 self.assertEqual(win.freshness_label.styleSheet(),
                                  state_style(state, win._dark))
             # Live/stale/none must actually color the label for this theme
@@ -256,8 +255,8 @@ class TestMainWindowStates(GuiTestCase):
             win._on_waiting_for_log(r'C:\Users\R&D <x>\Encounter.log')
             text = win._last_placeholder
             self.assertIn(r'<code>C:\Users\R&amp;D &lt;x&gt;\Encounter.log</code>', text)
-            self.assertIn('Always Logging (from GitHub', text)
-            self.assertIn('Easy Stalking (ESOUI or Minion)', text)
+            self.assertIn('>Always Logging</a> (from GitHub)', text)
+            self.assertIn('>Easy Stalking</a> (ESOUI or Minion)', text)
             self.assertIn('not both', text)
         finally:
             win.close()

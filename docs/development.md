@@ -52,7 +52,7 @@ The engine knows nothing about Qt. It reads log lines, tracks the fight, and rep
 | `deluge.py` | Who exploded with Tideborn Taleria's Deluge and whom it hit, worked out from the places and times in the log, for the engine's finding on the player and the replay's circle. |
 | `map_rooms.py` | The trial bosses' rooms that have a picture made from the game's 3D models, and where each lies on its map, from `data/maps/rooms.json`; the pictures are in `data/maps/rooms/`. |
 | `map_world.py`, `addon_markers.py`, `crutch_markers.py`, `lua_tables.py` | The raid addons' markers for the positions window: what Elms Markers, M0R Markers and Breadcrumbs saved, read from the game's SavedVariables files as data (`lua_tables.py`), and the places Crutch Alerts shows, read from the installed addon, with no Lua run; and where a place in the game's world lies on the log's map, from `data/client/map_world.json`. |
-| `log_archiver.py`, `log_freshness.py` | Archiving an oversized log; the "Last entry" indicator. |
+| `log_archiver.py`, `log_freshness.py` | Archiving an oversized log; when the log was last written, for the status bar (`gui/log_state.py` has its words). |
 | `update_check.py`, `autostart.py` | The GitHub release check on the Stable or Beta channel; the start-at-login toggle. |
 | `change_history.py`, `gui/changes_dialog.py` | The bundled `CHANGELOG.md` read into its newest releases, each entry as a headline or in full, and the Recent changes window that About opens on them. |
 | `gui/about.py` | The About dialog: the update line, drawn from the poller's `state()`, and its Check for updates button; the help links; the credits, a line each (the README's Credits section says more, and a test keeps the two to the same links); the bundled game data's dates. |

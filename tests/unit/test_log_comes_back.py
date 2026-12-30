@@ -60,6 +60,18 @@ class TestTheLogComesBack(GuiTestCase):
         worker._poll()                              # and reads what comes next
         self.assertEqual(len(self.fights), 4)
 
+    def test_a_log_that_ended_says_so_again_when_it_is_back(self):
+        # The window forgets the state as the log goes, and no line comes
+        # after END_LOG to tell it again (issue #635)
+        content = session() + b'999999,END_LOG\r\n'
+        worker = self._started(content)
+        said = []
+        worker.log_status.connect(said.append)
+        self._away_and_back(worker, content)
+        worker._poll()
+        self.assertEqual(self.restarts, 0)
+        self.assertEqual([(s.ended, s.source) for s in said], [(True, 'exact')])
+
     def test_back_cut_and_written_on_is_read_again_as_it_is(self):
         """The review of PR #518: a log back with its session's start but
         not its lines where they were is listed afresh, not twice."""
