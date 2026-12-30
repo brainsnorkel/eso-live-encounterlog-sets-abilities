@@ -46,14 +46,15 @@ time, so the pictures stay in step with the app:
     examples-dialog.png             the example tracking rules picker
     review-mode.png                 a log opened for review
 
-The README's first picture is drawn apart too, from a boss's kill:
+The README's first picture is drawn apart, from a boss's kill, its names
+always hidden:
 
-    python scripts/capture_screenshots.py --replay --log path/to/split.log --boss Nahviintaas --hide-names --dark
+    python scripts/capture_screenshots.py --replay --log path/to/split.log --boss Nahviintaas --dark
 
     replay-isometric.png            the positions window in the isometric view, a fifth of the way
                                     into the fight, its picture two thirds of the window wide
 
-The fight list's own pictures need no log and are drawn apart, on Windows:
+The fight list's own pictures need no log and are drawn apart too, on Windows:
 
     python scripts/capture_screenshots.py --fight-list
 
@@ -242,7 +243,8 @@ def main():
                         help="only the fight list's own pictures, in both themes and the installed "
                              "app's look, over made-up fights (Windows; no log is read)")
     parser.add_argument("--replay", action="store_true",
-                        help="only the README's picture of a fight's replay in the isometric view")
+                        help="only the README's picture of a fight's replay in the isometric view: "
+                             "the longest kill, of --boss when given, names hidden")
     args = parser.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -333,18 +335,27 @@ def main():
         return max(range(len(fights)), key=lambda i: fights[i].duration_s)
 
     if args.replay:
-        # A kill, where the log has one: the picks below take the boss's first pull
-        kills = [f for f in fights if (f.pull or {}).get("outcome") == "kill"]
-        fights = [f for f in kills if (args.boss or "").lower() in (f.boss_name or "").lower()] or fights
+        try:
+            # A kill, and none of another boss's in its place: the caption names it
+            kills = [f for f in fights if (f.pull or {}).get("outcome") == "kill"
+                     and args.boss.lower() in (f.boss_name or "").lower()]
+            if not kills:
+                sys.exit(f"no kill of {args.boss or 'a boss'} in that log: no picture")
+            win.hide_names_action.setChecked(True)
+            replay_picture(win, max(kills, key=lambda f: f.duration_s), pump, save)
+        finally:
+            # As at the end of a whole run: with the window and the engine's
+            # thread still there the process dies on the way out (0xC0000409)
+            win.close()
+            pump(1)
+            scratch.cleanup()
+        return
     row = pick(fights)
     fight = fights[row]
     if args.hide_names:
         # The toolbar switch: saved to the scratch config, so the Settings
         # picture shows its box ticked too
         win.hide_names_action.setChecked(True)
-    if args.replay:
-        replay_picture(win, fight, pump, save)
-        return
     win.history_list.select_fight(row)
     # "Monitoring <path>" sits in the status bar for eight seconds after
     # the load; the guide's picture should show the freshness label instead
