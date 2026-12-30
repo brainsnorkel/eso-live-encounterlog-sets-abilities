@@ -31,6 +31,7 @@ time, so the pictures stay in step with the app:
     damage-window.png               the same window on its Damage done tab
     taken-window.png                the fight's tank's Damage taken tab
     healing-received.png            the same player's Healing received tab
+    credited-dps.png                the same player's Credited DPS tab
     healing-done.png                the fight's top healer's Healing done tab
     dps-graph.png                   the DPS graph tab: the dps over time graph
     fight-healing.png               the Healing tab: the group's healing and shields by player
@@ -390,6 +391,7 @@ def main():
     # per tab, at its default size: on the offscreen platform's small
     # virtual screen it would open capped at nine tenths of that screen
     from gui.player_window import (
+        CREDIT_TAB,
         DEFAULT_SIZE,
         HEALING_TAB,
         PEN_CRIT_TAB,
@@ -465,12 +467,13 @@ def main():
     if players:
         player_window(win._show_damage, players[0]["unit_id"], "damage-window.png").hide()
 
-    # Damage taken and Healing received for the fight's tank (the reader
-    # they are for), else the same player
+    # Damage taken, Healing received and Credited DPS for the fight's tank
+    # (the reader they are for), else the same player
     if players:
         tank = next((p for p in players if p.get("role") == "T"), players[0])
         window = player_window(win._show_taken, tank["unit_id"], "taken-window.png")
         tab(window, HEALING_TAB, "healing-received.png")
+        tab(window, CREDIT_TAB, "credited-dps.png")
         window.hide()
 
     # Healing done for the fight's top healer (issue #242): the H row that

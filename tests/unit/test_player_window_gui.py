@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The player window (issue #196, PR 4), offscreen: one window with a tab
 for each pane link in place of the build, damage, damage taken and death
-recap windows. Which tab each link opens; the eight tabs and their Alt
+recap windows. Which tab each link opens; the nine tabs and their Alt
 letters, each pressed twice; Ctrl+PgDn, Ctrl+Up and the player picker;
 tabs that do not apply; Boss targets only; Copy as picture; Show in list;
 the fight changing in place and a Settings replay; a pen/crit save; the
@@ -130,19 +130,19 @@ class TestOneWindowForEveryLink(PlayerWindowTestCase):
             self.assertTrue(window.isVisible(), href)
             self.assertEqual((window.current_tab(), window.unit_id), (tab, unit), href)
 
-    def test_the_eight_tabs_in_order_with_their_titles(self):
+    def test_the_nine_tabs_in_order_with_their_titles(self):
         from gui.player_window import TAB_KEYS
         win = self._window(fights()[0])
         window = self._click(win, "esolog:build/1")
         labels = [window.tabs.tabText(i) for i in range(window.tabs.count())]
-        self.assertEqual(labels, ["&Build", "&Damage done", "Hea&ling done", "&Pen and crit",
+        self.assertEqual(labels, ["&Build", "&Damage done", "Credited DP&S", "Hea&ling done", "&Pen and crit",
                                   "&Resources", "Damage &taken", "&Healing received", "D&eaths"])
         titles = []
         for index in range(len(TAB_KEYS)):
             window.tabs.setCurrentIndex(index)
             titles.append(window.windowTitle())
         self.assertEqual(titles, ["Build – @brainsnorkel (Pïque)", "Damage – @brainsnorkel",
-                                  "Healing done – @brainsnorkel",
+                                  "Credited DPS – @brainsnorkel", "Healing done – @brainsnorkel",
                                   "Pen and crit – @brainsnorkel", "Resources – @brainsnorkel",
                                   "Damage taken – @brainsnorkel", "Healing received – @brainsnorkel",
                                   "Death recap – @brainsnorkel"])
@@ -172,7 +172,7 @@ class TestKeys(PlayerWindowTestCase):
 
         from gui.player_window import BUILD_TAB, TAB_KEYS
         window = self._alone(_damage_entry(), BUILD_TAB)
-        for letter, tab in zip("BDLPRTHE", TAB_KEYS):
+        for letter, tab in zip("BDSLPRTHE", TAB_KEYS, strict=True):
             for press in (1, 2):
                 QTest.keyClick(window, getattr(Qt, f"Key_{letter}"), Qt.AltModifier)
                 self.assertEqual(window.current_tab(), tab, (letter, press))
@@ -321,8 +321,8 @@ class TestWhatTheTabsShow(PlayerWindowTestCase):
             window.tabs.setCurrentIndex(index)
             titles.append(window.windowTitle())
         self.assertEqual(titles, [f"{prefix} – @passerby" for prefix in (
-            "Build", "Damage", "Healing done", "Pen and crit", "Resources", "Damage taken",
-            "Healing received", "Death recap")])
+            "Build", "Damage", "Credited DPS", "Healing done", "Pen and crit", "Resources",
+            "Damage taken", "Healing received", "Death recap")])
         window = self._click(win, "esolog:deaths/1")
         self.assertIn(FIGHT_LINK_LEAD, window.view(DEATHS_TAB).toPlainText())
 
@@ -332,6 +332,7 @@ class TestWhatTheTabsShow(PlayerWindowTestCase):
         often it died. No tab is disabled (Qt moves off a disabled current
         tab)."""
         from gui.player_window import (
+            CREDIT_TAB,
             DEATHS_TAB,
             HEALING_DONE_TAB,
             HEALING_TAB,
@@ -348,7 +349,7 @@ class TestWhatTheTabsShow(PlayerWindowTestCase):
         self.assertEqual(window.view(DEATHS_TAB).toPlainText().strip(),
                          "@friend did not die in this fight.")
         window = self._click(win, "esolog:build/3")
-        for tab in (HEALING_DONE_TAB, PEN_CRIT_TAB, RESOURCES_TAB, TAKEN_TAB, HEALING_TAB):
+        for tab in (CREDIT_TAB, HEALING_DONE_TAB, PEN_CRIT_TAB, RESOURCES_TAB, TAKEN_TAB, HEALING_TAB):
             window.tabs.setCurrentIndex(TAB_KEYS.index(tab))
             self.assertEqual(window.view(tab).toPlainText().strip(), NO_COMPANION_DATA, tab)
         window.tabs.setCurrentIndex(TAB_KEYS.index(DEATHS_TAB))
@@ -625,7 +626,7 @@ class TestCopyAsPicture(PlayerWindowTestCase):
         from PySide6.QtTest import QTest
         from PySide6.QtWidgets import QApplication
 
-        from gui.player_window import BUILD_TAB, DAMAGE_TAB, HEALING_DONE_TAB
+        from gui.player_window import BUILD_TAB, CREDIT_TAB, DAMAGE_TAB
         window = self._alone(_entry_with_deaths(), BUILD_TAB, unit="2")
         window.copy_button.setFocus()
         window.refresh(True)
@@ -640,7 +641,7 @@ class TestCopyAsPicture(PlayerWindowTestCase):
             self.assertIs(QApplication.focusWidget(), window.view(DAMAGE_TAB), listed)
             window.boss_only.setFocus()
             QTest.keyClick(window.boss_only, Qt.Key_PageDown, Qt.ControlModifier)
-            self.assertIs(QApplication.focusWidget(), window.view(HEALING_DONE_TAB), listed)
+            self.assertIs(QApplication.focusWidget(), window.view(CREDIT_TAB), listed)
 
     def test_tab_reaches_it_between_the_player_and_the_fight(self):
         from PySide6.QtCore import Qt
@@ -1076,7 +1077,7 @@ class TestAccessibleNames(PlayerWindowTestCase):
         win = self._window(entry)
         window = self._click(win, "esolog:build/1")
         names = [window.view(key).accessibleName() for key, _label, _title in TABS]
-        self.assertEqual(names, ["Build", "Damage done", "Healing done", "Pen and crit",
+        self.assertEqual(names, ["Build", "Damage done", "Credited DPS", "Healing done", "Pen and crit",
                                  "Resources", "Damage taken", "Healing received", "Death recap"])
         self.assertEqual(window.picker.accessibleDescription(), fight_line(entry))
         self.assertTrue(window.view(BUILD_TAB).accessibleDescription().startswith(
