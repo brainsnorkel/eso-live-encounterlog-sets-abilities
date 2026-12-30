@@ -368,27 +368,49 @@ class TestThePicture(unittest.TestCase):
                 for x, z in ((-130, 0), (130, 0), (0, -130), (0, 130)):
                     self.assertLess(self._at(hue, tilted, middle + x, 0, z)[part], 170, (tilted, part, x, z))
 
+    def test_on_a_path_a_few_places_are_enough_for_it(self):
+        """The green tile again, where too few of a room's places are. On a
+        path the next square has more of them, and draws the same tile."""
+        from boss_rooms import ground, picture
+        hall, half = Sheet(green=slab(-500, -300, -100, 100, -66)), 700
+        spots = np.concatenate([np.tile(stood((500, -300), (500, 0), (500, 300)), (3, 1)), stood((-500, 0), fights=1, each=8)])
+        for margin, there in ((0, False), (picture.MARGIN, True)):
+            found, without = ground.settle(hall, ARENA._replace(half=half + margin), spots)
+            made = picture.pictures(hall.dressed(without, {"green": Material(WHOLE, 0x00FF00)}), Paint(), found, half, margin)
+            hue = parts_of(made[True].data)[1].astype(int)
+            self.assertEqual(self._at(hue, True, -470, 0, -70, half)[1] > 200, there, margin)
+
     def test_which_ground_gives_the_floor_its_height(self):
         """What lies under a wide sheet that players stood on, or paving over
-        the ground that was found. Not where only a few of the places are, nor
+        the ground that was found. Not where only a few of the places are,
+        unless the room is a square of a path, whose next one has more; nor
         a pit narrower than 2 m, nor a flagstone's height, nor mist. And not
-        the drop beside the paving."""
+        the drop beside the paving. A deck of planks counts whole, slits and
+        all, and so does the lower part of a slab whose height varies. The
+        bars of a grating do not, nor what is seen between them."""
         from boss_rooms import ground, picture
         on, off = stood((-500, 0), (0, 0), (0, 300)), stood((500, -300), (500, 0), (500, 300))
         few = np.concatenate([np.tile(off, (3, 1)), stood((-500, 0), fights=1, each=8)])
         pit = np.concatenate([slab(-800, -100, -800, 800, 0), slab(50, 200, -800, 800, 0), slab(-100, 50, -800, 800, -70)])
         plain, paving = slab(-800, 200, -800, 800, 0), slab(-800, 200, -800, 800, 30)
-        drop = Sheet(ground=np.concatenate([slab(-800, -400, -800, 800, -150), slab(-400, 200, -800, 800, 0)]),
-                     paving=slab(-400, 200, -800, 800, 30))
+        drop = Sheet(ground=np.concatenate([slab(-800, -250, -800, 800, -150), slab(-250, 200, -800, 800, 0)]),
+                     paving=slab(-250, 200, -800, 800, 30))
+        deck = np.concatenate([slab(x, x + 125, -800, 800, 30) for x in range(-800, 200, 150)])
+        bars = np.concatenate([slab(x, x + 25, -800, 800, 30) for x in range(-800, 200, 75)])
+        uneven = np.concatenate([slab(-800, -350, -800, 800, 15), slab(-350, 200, -800, 800, 30)])
         for says, hall, spots, lower, west in (
-                ("stood on", Sheet(), on, 70, 70), ("few", Sheet(), few, 0, 0), ("flat", Sheet(10), on, 0, 0),
+                ("stood on", Sheet(), on, 70, 70), ("few", Sheet(), few, 0, 0), ("few on a path", Sheet(), few, 70, 70),
+                ("flat", Sheet(15), on, 0, 0),
                 ("narrow", Sheet(ground=pit), on, 0, 0), ("paving", Sheet(ground=plain, paving=paving), on, -30, -30),
-                ("mist", Sheet(ground=plain, mist=paving), on, 0, 0), ("a drop", drop, stood((-200, 0), (0, 0), (0, 300)), -30, 0)):
+                ("mist", Sheet(ground=plain, mist=paving), on, 0, 0), ("a deck", Sheet(ground=plain, deck=deck), on, -30, -30),
+                ("a grating", Sheet(ground=plain, bars=bars), on, 0, 0),
+                ("uneven", Sheet(ground=plain, paving=uneven), on, -30, -15), ("a drop", drop, stood((-50, 0), (0, 0), (0, 300)), -30, 0)):
             with self.subTest(says):
                 found, without = ground.settle(hall, ARENA, spots)
-                seen = picture.seen_ground(found, hall.dressed(without, {"mist": Material(OVER, 0xFFFFFF)}), 1000)
+                looks = {"mist": Material(OVER, 0xFFFFFF)}
+                seen = picture.seen_ground(found, hall.dressed(without, looks), 1000, "path" in says)
                 self.assertEqual(seen is found, not lower)
-                for x, less in ((-600, west), (-200, lower), (170, lower), (230, 0), (600, 0)):
+                for x, less in ((-600, west), (-512, west), (-200, lower), (170, lower), (230, 0), (600, 0)):
                     cell = int(1000 / ground.CELL), int((x + 1000) / ground.CELL)
                     self.assertAlmostEqual(found.near[cell] - seen.near[cell], less, delta=6, msg=x)
                 self.assertAlmostEqual(found.near[80, 0] - seen.near[80, 0], west, delta=6)      # past the floor's edge

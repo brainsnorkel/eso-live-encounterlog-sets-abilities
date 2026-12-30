@@ -93,9 +93,10 @@ WIDEST, LEAST = 2600, 1200
 FINER = 2               # drawn this much larger, then shrunk: smooth edges
 TOP, FOOT = 1500, -1500     # cm from the floor
 LOW, UNDERFOOT = 60, -200   # what is drawn between these heights over the floor walked on is the floor
-OFF = 20                    # the ground seen is not where players stand: more than this over or under,
-OFF_WIDE = 200              # over a patch at least so wide,
-OFF_STOOD = 0.01            # that has this share of the players' places on it
+OFF, OFF_LEAST = 20, 10     # the ground seen is not where players stand: more than this over or under,
+OFF_WIDE = 200              # over a patch at least so wide, which goes on as far as it is the second,
+OFF_STOOD = 0.01            # has this share of the players' places on it,
+OFF_FULL = 0.5              # and is off itself in this share of it, or it is a grating
 FAR, NEAR = 1100, 550       # reach of the scenery from the floor
 THROUGH = 0.4               # a hole, where a texture's alpha is less
 SOLID = 0.4                 # what lies over nothing is there from this alpha on
@@ -193,19 +194,20 @@ def distance(empty, cell: float) -> np.ndarray:
     return cv2.distanceTransform(empty.astype("u1"), cv2.DIST_L2, 5) * cell
 
 
-def seen_ground(ground, dressed, half: float):
+def seen_ground(ground, dressed, half: float, path: bool = False):
     """*ground* with its floor at the height of the ground that is seen. The
     same *ground* where the two are nowhere apart.
 
     ground.py looks for what players can stand on, seen or not. Over the
     ground may lie a sheet that is not drawn. And under paving or a low
     platform the ground goes on, and of the two the search takes the one
-    nearer to the floor beside it, which is the lower. Of the 72 rooms 21 have
+    nearer to the floor beside it, which is the lower. Of the 72 rooms 34 have
     such ground where players stood (#630). It is lower than the floor found
-    under 91% of the places in Vashai and S'kinrai's room (60 cm, the median),
-    91% in Ryelaz and Zilyesset's (51), 57% in Yaseyla's (57) and 11% of the
-    way that leads to Ryelaz' (49). It is higher in the others, 25 cm under 96%
-    in the Celestial Mage's, and 20 to 49 cm.
+    under nearly all of the places in Vashai and S'kinrai's room (59 cm, the
+    median) and in Ryelaz and Zilyesset's (51), 71% in Yaseyla's (49) and 23%
+    of the square of the way that leads to Ryelaz' (46). It is higher in the
+    others, by 17 to 47 cm: under nearly all of the places in the Celestial
+    Mage's (25) and Lylanar and Turlassil's (23), and half in the Shaper's (32).
 
     What is seen is the highest surface that faces up in each cell, from
     UNDERFOOT to LOW over the floor found. Mist and webs, laid OVER others,
@@ -214,6 +216,18 @@ def seen_ground(ground, dressed, half: float):
     (OFF_STOOD). Without the latter the floor would follow the rock under the
     lava round Yolnahkriin's terrace, 1.3 m down over 2,466 square metres,
     where 16 of the places are.
+
+    A patch is taken whole, or the drawing would have a crack in level ground.
+    Lylanar's deck lies 19 to 26 cm over the floor found, and its planks have
+    slits between them: with one limit, and the slits left open, a third of it
+    was raised and the rest not. A grating is no deck: its bars are less than
+    half of it (OFF_FULL), and most of what is seen is the ground between
+    them. Of 113 patches 4 are such, 21 to 43% full; the others are 61% or
+    more. So that no crack comes between two pictures, one place is enough on
+    a *path*, whose squares overlap: the same patch has 1% of the places in one
+    square and less in the next. Where two squares show the same floor, their
+    heights differed by more than 12 cm on 870 square metres of the way to
+    Xoryn and on 765 of Opulent Ordeal's; now on 367 and 295.
 
     Checked on the pictures alone: the grain of the floor in the tilted one,
     laid flat, against that in the one from above, where no height moves
@@ -236,19 +250,29 @@ def seen_ground(ground, dressed, half: float):
     under = np.where(drawn, ground.floor - found.height.reshape(count, count), 0).astype("f4")
     wide = round(OFF_WIDE / cell) | 1
     piece = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (wide, wide))
-    lower = np.zeros_like(under)
+
+    def closed(off) -> np.ndarray:
+        """With its gaps under half a metre: a deck is planks and slits."""
+        return cv2.morphologyEx(off.astype("u1"), cv2.MORPH_CLOSE, np.ones((5, 5), "u1"))
+
+    def patches(off) -> np.ndarray:
+        return cv2.morphologyEx(closed(off), cv2.MORPH_OPEN, piece)
+    lower, least = np.zeros_like(under), 1 if path else OFF_STOOD * len(ground.down)
     # Each way by itself: beside a platform lies the drop from its edge
     for way in (1, -1):
         by = way * under
-        many, label = cv2.connectedComponents(cv2.morphologyEx((by > OFF).astype("u1"), cv2.MORPH_OPEN, piece))
+        many, label = cv2.connectedComponents(patches(by > OFF_LEAST))
         stood = np.bincount(label[ground.down, ground.across], minlength=many)
-        off = [n for n in range(1, many) if stood[n] >= OFF_STOOD * len(ground.down)]
+        far = np.bincount(label[patches(by > OFF) > 0], minlength=many)
+        full = np.bincount(label[by > OFF_LEAST], minlength=many) / np.maximum(np.bincount(label[drawn], minlength=many), 1)
+        off = [n for n in range(1, many) if far[n] and stood[n] >= least and full[n] >= OFF_FULL]
         # To the patch's own edge, whose corners the round piece leaves out,
         # and not past it, where the two are one
         there = cv2.dilate(np.isin(label, off).astype("u1"), piece) > 0
-        known = (there & (by > OFF / 3)).astype("f4")
-        much = blurred(by * known, 3) / np.maximum(blurred(known, 3), 1e-3)     # not each flagstone
-        lower = np.where((known > 0) | there & ~drawn, way * much, lower)
+        known = there & (by > OFF_LEAST / 2)
+        share = known.astype("f4")
+        much = blurred(by * share, 3) / np.maximum(blurred(share, 3), 1e-3)     # not each flagstone
+        lower = np.where(closed(known) | there & ~drawn, way * much, lower)
     if not lower.any():
         return ground
     floor = (ground.floor - lower).astype("f4")
@@ -728,7 +752,7 @@ def pictures(dressed, skins, ground, half: float, margin: float = 0, sight: floa
     that is drawn, and is kept in *sight* so far from the places. *tone*: what
     coded() has, for the view from above and the tilted one. *water*: how high
     it stands over the room's height."""
-    ground = seen_ground(ground, dressed, half + margin)
+    ground = seen_ground(ground, dressed, half + margin, margin > 0)
     plan = Plan(ground, half + margin, half, sight)
     surfaces = Surfaces(dressed, plan)
     made = {}
