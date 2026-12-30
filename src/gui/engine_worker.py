@@ -352,7 +352,10 @@ class EngineWorker(QObject):
                 return  # cannot tell yet (a sync writing it): look again
             self._wait_timer.stop()
             if same and not self._left and monitor.back_as_it_was():
-                # As it went: the reading goes on from where it stopped
+                # As it went: the reading goes on from where it stopped. The
+                # window forgot the log's state as it went, and one that has
+                # ended writes no line to tell it again (issue #635)
+                monitor._emit_initial_log_status()
                 self._start_polling()
                 return
             if same:
