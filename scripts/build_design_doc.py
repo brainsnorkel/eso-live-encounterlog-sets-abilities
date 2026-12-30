@@ -136,6 +136,7 @@ TOPICS = [
     ("Credited DPS: what tanks and healers add to the others' hits", [
         "src/credit.py",
         "src/credit_table.py",
+        "src/gui/credit_render.py",
         "scripts/generate_effect_times.py",
         "scripts/check_credit_values.py",
     ]),

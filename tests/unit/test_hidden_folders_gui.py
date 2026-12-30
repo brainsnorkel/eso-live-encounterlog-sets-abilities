@@ -362,6 +362,15 @@ class TestTheMessages(HiddenFoldersTestCase):
                 else:  # the label is cut at 90 letters
                     self.assertIn(str(where), hover)
 
+    def test_the_warning_of_a_split_folder_that_cannot_be_used(self):
+        """Issue #608: the engine's words for it, with the folder's name left."""
+        with self._open(hide=True) as win:
+            win._on_warning("split", f"No split logs are written: could not use the folder {self.splits}:"
+                                     " The system cannot find the path specified")
+            for text in (win.warning_label.text(), win.warning_label.toolTip()):
+                self.assertIn(f"could not use the folder {self.splits.name}: The system", text)
+                self.assertNotIn(USER, text)
+
     def test_a_line_that_is_up_at_the_flip(self):
         from PySide6.QtCore import QTimer
         with self._open(hide=False) as win:

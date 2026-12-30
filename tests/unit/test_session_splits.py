@@ -13,6 +13,7 @@ import fight_blocks
 import split_retention
 from esolog_tail import ESOLogAnalyzer, FightHistory, LogFileMonitor
 from session_splits import SessionSplits, splits_for
+from tests.unit.test_log_open import _overwritten
 
 FIXTURE = Path(__file__).resolve().parent.parent / 'fixtures' / 'golden_fight.log'
 FIXTURE_MS = 1755729685851    # its BEGIN_LOG
@@ -252,6 +253,15 @@ class TestSplitsFor(unittest.TestCase):
         _log(self.folder, f'{A}-Sunspire-vet.log.zip', 5000)    # not a zip
         _log(self.folder, f'{A}-Sunspire-vet-1.log', 10)
         self.assertEqual(self._files([A]), [[f'{A}-Sunspire-vet-1.log', f'{A}-Sunspire-vet.log.zip']])
+
+    def test_a_zip_with_a_damaged_list_goes_last(self):
+        """Issue #608: what zipfile raises for these two is no BadZipFile,
+        and it came out of here."""
+        for at, data in ((6, b'\xcb'), (46, b'\xff\xff')):
+            with self.subTest(at=at):
+                _overwritten(_zip(self.folder, f'{A}-Höhle.log.zip', 5000), at, data)
+                _log(self.folder, f'{A}-Höhle-1.log', 10)
+                self.assertEqual(self._files([A]), [[f'{A}-Höhle-1.log', f'{A}-Höhle.log.zip']])
 
     def test_two_sessions_in_a_block(self):
         """A block over two sessions lists each, in the order its fights

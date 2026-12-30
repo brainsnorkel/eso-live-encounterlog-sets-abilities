@@ -6467,8 +6467,14 @@ class LogSplitter:
 
         self._acquire_lock()
 
-        # Scan existing splits for deduplication
-        self._scan_existing_splits()
+        # Scan existing splits for deduplication. Should that fail, no
+        # splitter is left to give the lock up, and another copy of the app
+        # would write no splits either, taking this one to do it
+        try:
+            self._scan_existing_splits()
+        except Exception:
+            self.release_lock()
+            raise
 
     # ------------------------------------------------------------- lock --
 
@@ -7212,7 +7218,9 @@ class LogFileMonitor:
         analyzer.session_epoch_ms = None
 
         # Initialize log splitter if needed
-        self.log_splitter = LogSplitter(log_file, split_dir=split_dir) if tail_and_split else None
+        self.split_start_error: str | None = None  # why it could not start
+        self.log_splitter = self._start_splitter(split_dir) if tail_and_split else None
+        self._report_split_status()  # before the log has a line, too
         if self.log_splitter is not None and self.log_splitter.disabled:
             # Another instance of the app holds the folder's lock: two
             # splitters would append one session from two sides
@@ -7238,6 +7246,29 @@ class LogFileMonitor:
                 self._load_latest_session()
             # Initial freshness snapshot (content-derived; falls back to mtime)
             self._emit_initial_log_status()
+
+    def _start_splitter(self, split_dir: Path | None) -> LogSplitter | None:
+        """The splitter; None when it cannot start, and the window then says
+        why for as long as this monitor reads (_report_split_status).
+
+        It costs the split logs, never the fights. Up to 0.84.0 what the
+        splitter's start raised ended the monitor's: a split folder that
+        could not be made, on a drive that is not plugged in or a share that
+        is not there (issue #488), or one damaged zip in it (issue #608).
+        No fight was listed, and the window said "No log file". The next
+        monitor tries again: at the app's next start, when Settings changes
+        what the engine reads, and when the log goes away and another comes.
+        A log replaced between two polls keeps its monitor (start_over), and
+        so this. Of an exception that is not the system's own, only the type
+        and place are shown: its text can hold a name (unread_lines)."""
+        try:
+            return LogSplitter(self.log_file, split_dir=split_dir)
+        except OSError as problem:
+            self.split_start_error = (f"could not use the folder {split_dir or self.log_file.parent}: "
+                                       f"{problem.strerror or problem}")
+        except Exception as problem:
+            self.split_start_error = place(problem)
+        return None
 
     # Roster/metadata events swept from the current session when attaching
     # mid-file. Combat events are deliberately excluded so no old fights
@@ -7734,12 +7765,15 @@ class LogFileMonitor:
 
     def _report_split_status(self):
         """Tell listeners when split writing fails or works again (issue
-        #111), or a session's split keeps its temp name (issue #489):
-        once per change, as an 'on_warning' from source 'split'. A failed
-        write is the worse and is shown first."""
+        #111), a session's split keeps its temp name (issue #489), or the
+        splitter could not start (issues #488 and #608): once per change, as
+        an 'on_warning' from source 'split'. A failed write is the worse and
+        is shown first."""
         splitter = self.log_splitter
         message = None
-        if splitter is not None and splitter.write_error:
+        if self.split_start_error:
+            message = f"No split logs are written: {self.split_start_error}"
+        elif splitter is not None and splitter.write_error:
             message = f"Split file writing stopped: {splitter.write_error}"
         elif splitter is not None and splitter.name_error:
             message = f"Split file not named: {splitter.name_error}"  # issue #489

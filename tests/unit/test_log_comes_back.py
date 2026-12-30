@@ -29,6 +29,8 @@ class TestTheLogComesBack(GuiTestCase):
         self.fights = []
         self.restarts = 0
         worker.fight_completed.connect(self.fights.append)
+        self.warnings = []
+        worker.warning.connect(lambda source, message: self.warnings.append((source, message)))
 
         def restarting():
             # The window empties its list as a restart begins
@@ -123,6 +125,26 @@ class TestTheLogComesBack(GuiTestCase):
         self.assertEqual((len(self.fights), self.restarts), (4, 0))
         self.assertIsNot(worker.monitor.log_splitter, old_splitter)
         self.assertIsNone(old_splitter.file_handle)  # closed, its lock given up
+
+    def test_a_split_folder_that_comes_back_with_another_log(self):
+        """Issue #488: the new monitor tries the folder again, and the old
+        one's warning goes with it."""
+        splits = self.dir / 'splits'
+        splits.write_text('a file where the folder should be', encoding='utf-8')
+        self.config.set('split.enabled', True)
+        self.config.set('split.dir', str(splits))
+        worker = self._started(session())
+        self.assertEqual(len(self.fights), 2)
+        self.assertEqual([source for source, message in self.warnings if message], ['split'])
+        # Another log, the folder still not to be used: the warning stands
+        self._away_and_back(worker, session(2))
+        self.assertEqual(len(self.fights), 4)
+        self.assertEqual((self.warnings[-1][0], bool(self.warnings[-1][1])), ('split', True))
+        splits.unlink()
+        self._away_and_back(worker, session(4))
+        self.assertEqual(len(self.fights), 6)
+        self.assertEqual(self.warnings[-1], ('split', None))
+        self.assertEqual(len(list(splits.glob('*.log'))), 1)
 
 
 if __name__ == '__main__':

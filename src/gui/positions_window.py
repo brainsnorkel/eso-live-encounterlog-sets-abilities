@@ -2461,10 +2461,6 @@ class PositionsWindow(QDialog):
         if self._entry is not None and self.isVisible():
             self._draw()
             self._fit_table()  # a hidden name's blocks are wider than its letters
-            # Once more on the event loop's next turn: a theme switch calls
-            # this in the middle of Qt's palette change, before the table
-            # has the new palette its pictures' ink is read from
-            self._redraw.start()
 
     def entry_updated(self, entry, dark: bool, names=None) -> None:
         """The fight *entry* changed in place: when it is the window's, it

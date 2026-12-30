@@ -303,6 +303,9 @@ class EngineWorker(QObject):
             self._close_split()
             if self.analyzer is None:
                 self.analyzer = build_analyzer(self.config, [self.listener])
+            # The split warning was the old monitor's; the new one says so
+            # again if it has the problem too, and would never clear it
+            self.warning.emit("split", None)
             self._attach_monitor()
 
     # ---- actions ----
