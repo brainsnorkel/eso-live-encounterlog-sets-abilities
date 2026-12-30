@@ -1697,7 +1697,7 @@ class MainWindow(QMainWindow):
         unsaved = config.unsaved
         for source, message in (
                 ("settings", said),
-                ("noted", config.noted),
+                ("noted", ". ".join(config.noted)),
                 ("saving", unsaved and (
                     f"Your settings could not be saved to config.json: {unsaved}. The app goes on trying"))):
             if (message or None) != self._warnings.get(source):
@@ -4258,6 +4258,7 @@ class MainWindow(QMainWindow):
         # whether or not a setting is saved
         self._read_player_icons()
         self._follow_player_icons()
+        self.config.look_again()
         dialog = SettingsDialog(self.config, self, history_status=self.history_status(),
                                 on_build_history=self.start_backfill,
                                 live_log=self._known_log(search=False),

@@ -314,7 +314,8 @@ class TestNoJobGoesByTheDefaults(_Folder):
                         config.save()
                     # The one that had to do it says so, and so does the next start
                     said = (two if first == "the switches" else one).noted
-                    self.assertEqual(said.count("switched off now"), 3 - sum(map(bool, left)))
+                    self.assertEqual(len(said), 3 - sum(map(bool, left)))
+                    self.assertTrue(all("switched off now" in job for job in said))
                     self.assertEqual(self.config().noted, said)
                     for config in (one, two, one):  # and it stays so
                         config.set("window.geometry", "x")
@@ -344,7 +345,7 @@ class TestNoJobGoesByTheDefaults(_Folder):
         one.save()
         two.set("display.text_scale", 120)
         two.save()
-        self.assertEqual((self.ages()[0], two.noted), (52, ""))
+        self.assertEqual((self.ages()[0], two.noted), (52, []))
         for split in ({"delete_enabled": 1}, {"delete_enabled": "yes", "delete_after_weeks": "60"},
                       {"delete_enabled": True, "delete_after_weeks": "60 weeks"}):
             with self.subTest(split=split):
@@ -354,7 +355,19 @@ class TestNoJobGoesByTheDefaults(_Folder):
                 config.save()
                 config.save()
                 self.assertEqual(self.stored()["split"]["delete_enabled"], split["delete_enabled"])
-                self.assertEqual(config.noted, "")
+                self.assertEqual(config.noted, [])
+        # An empty text is no age, nor is 60.0, and so nobody has the job on
+        for age in ("", 60.0):
+            config = self.config({**MINE, "split": {"delete_enabled": True, "delete_after_weeks": age}})
+            other = self.config({**MINE, "split": {"delete_after_weeks": age}})
+            config.save()
+            self.path.write_text(json.dumps({**MINE, "split": {"delete_enabled": True, "delete_after_weeks": age}}),
+                                 encoding="utf-8")
+            for key in ("split.delete_enabled", "split.delete_after_weeks"):  # a Save in Settings, which has it off
+                other.set(key, other.get(key))
+            other.confirmed()
+            other.save()
+            self.assertIsNone(self.ages()[0])
         # What this copy has of the file is in another form than the file's
         split = {"delete_enabled": "on", "delete_after_weeks": "60", "dir": "D:/a"}
         for changed in ({"dir": "D:/b"}, {"delete_after_weeks": None}, {"delete_enabled": 1, "dir": ""}):
@@ -362,7 +375,7 @@ class TestNoJobGoesByTheDefaults(_Folder):
                 config = self.config({**MINE, "split": split})
                 self.path.write_text(json.dumps({**MINE, "split": {**split, **changed}}), encoding="utf-8")
                 config.save()
-                self.assertEqual((config.noted, self.ages()[0]), ("", 60 if "delete_after_weeks" not in changed else 52))
+                self.assertEqual((config.noted, self.ages()[0]), ([], 60 if "delete_after_weeks" not in changed else 52))
 
     def test_a_job_switched_off_by_a_save_stays_off_until_it_is_chosen(self):
         """Also in the copy that has it on, when the file is as it was."""
@@ -372,19 +385,42 @@ class TestNoJobGoesByTheDefaults(_Folder):
         one.set("split.delete_enabled", True)
         one.save()
         self.assertFalse(self.stored()["split"]["delete_enabled"])
-        self.assertTrue(one.get("split.delete_enabled"))
+        self.assertFalse(one.get("split.delete_enabled"))  # as it says
         now = self.stored()
         now["split"]["dir"] = "D:/splits"  # as the first has it
         self.path.write_text(json.dumps(now), encoding="utf-8")
         one.save()
         self.assertIsNone(self.ages()[0])
 
+    def test_no_job_goes_on_in_the_window_that_says_it_is_off(self):
+        """And a Save there for something else does not start it again."""
+        one, two = self.config({**MINE, "split": {"dir": "D:/a"}}), self.config()
+        two.set("split.dir", "D:/b")
+        two.set("archive.size_threshold_mb", 300)
+        two.save()
+        one.set("split.delete_enabled", True)
+        one.set("archive.delete_original", True)
+        with self.failing("replace"):
+            self.assertFalse(one.save())
+        self.assertTrue(one.get("split.delete_enabled"))  # nothing is off yet
+        one.save()
+        self.assertEqual(len(one.noted), 2)
+        for _ in range(2):
+            self.assertIsNone(settings_from_config(one).delete_weeks)
+            self.assertFalse(one.get("archive.delete_original"))
+            for key in ("split.delete_enabled", "split.dir", "archive.delete_original"):  # as Settings does
+                one.set(key, one.get(key))
+            one.set("display.text_scale", 120)
+            one.confirmed()
+            one.save()
+            self.assertEqual((one.noted, self.ages()[0], self.config().get("split.dir")), ([], None, "D:/b"))
+
     def test_a_mistyped_switch_stays_as_it_was_typed(self):
         for typed in ("word", 2):
             config = self.config({**MINE, "split": {"dir": "D:/a", "delete_enabled": typed}})
             config.set("log_path", "D:/b.log")
             config.save()
-            self.assertEqual((self.stored()["split"]["delete_enabled"], config.noted), (typed, ""))
+            self.assertEqual((self.stored()["split"]["delete_enabled"], config.noted), (typed, []))
 
     def test_a_job_switched_off_by_a_save_can_be_switched_on(self):
         one, two = self.config(MINE), self.config()
@@ -396,7 +432,7 @@ class TestNoJobGoesByTheDefaults(_Folder):
         two.set("split.delete_enabled", True)
         two.confirmed()
         two.save()
-        self.assertEqual((self.ages()[0], two.noted, self.config().noted), (52, "", ""))
+        self.assertEqual((self.ages()[0], two.noted, self.config().noted), (52, [], []))
         self.assertNotIn(app_config.NOTE, self.stored())
 
     def test_a_file_that_is_read_or_not_there_holds_nothing_up(self):
@@ -692,7 +728,7 @@ class TestTwoAtOneFile(_Folder):
         self.path.write_bytes(b"")
         self.slept.side_effect = lambda _seconds: self.path.write_bytes(new)
         self.assertTrue(config.save())
-        self.assertEqual((self.stored()["log_path"], config.noted, self.kept()), ("D:/new.log", "", []))
+        self.assertEqual((self.stored()["log_path"], config.noted, self.kept()), ("D:/new.log", [], []))
         config = self.config(MINE)
         with self.failing("replace", times=1):
             self.assertTrue(config.save())
@@ -782,6 +818,38 @@ class TestTheWindow(_Folder):
             window._open_settings()
         self.assertTrue(window.warning_label.isHidden())
 
+    def test_a_damaged_file_put_right_by_hand_is_not_saved_over_in_settings(self):
+        from gui.settings_dialog import SettingsDialog
+        said = []
+
+        def exec_(dialog):
+            said.append(dialog.stand_ins.text())
+            dialog.recap_window.setValue(7)
+            return SettingsDialog.Accepted
+        window = self.window(self.config(TEXT[:-10]))
+        window.set_text_size(100)
+        self.path.write_bytes(TEXT)
+        with mock.patch.object(SettingsDialog, "exec", exec_):
+            window._open_settings()
+            window._open_settings()
+        self.assertIn("only the ones you change", said[0])
+        self.assertIn("start the app again to use it", window.warning_label.toolTip())
+        self.assertIn("Encounter.log is not archived by itself", window.warning_label.toolTip())
+        self.assertEqual((self.stored()["split"]["dir"], self.stored()["death_recap"]["window_s"]), ("D:/splits", 7))
+
+    def test_a_damaged_file_that_only_the_app_has_written_is_none_put_right(self):
+        config = self.config(TEXT[:-10])
+        for _ in range(2):
+            config.look_again()
+            self.assertIn("the default settings are used. It is kept", config.unread)
+            config.save()
+        self.path.unlink()
+        config.look_again()
+        self.assertNotIn(config.unread, app_config.LEFT_ALONE)
+        good = self.config(MINE)
+        good.look_again()
+        self.assertEqual(good.unread, "")
+
     def test_it_says_that_the_file_was_held_for_as_long_as_it_runs(self):
         from gui.settings_dialog import SettingsDialog
         with self.failing("read_bytes", only="config.json"):
@@ -837,28 +905,103 @@ class TestTheWindow(_Folder):
         self.assertIn("damaged while the app ran", after.warning_label.toolTip())
         self.assertIn(name, after.warning_label.toolTip())
         after.close()
-        self.assertEqual(self.config().noted, "")  # and by that one alone
+        self.assertEqual(self.config().noted, [])  # and by that one alone
         self.assertNotIn(app_config.NOTE, self.stored())
+
+    def test_another_copy_leaves_a_note_for_the_start_that_reads_it(self):
+        """The one that wrote it is closed, and nobody has read it."""
+        one, two = self.config(MINE), self.config()
+        self.path.write_bytes(TEXT[:-10])
+        one.save()
+        (note,) = one.noted
+        two.set("split.dir", "D:/b")
+        two.save()
+        two.confirmed()  # which answers what this copy has said, and that is nothing
+        two.save()
+        self.assertEqual((two.noted, self.stored()[app_config.NOTE]), ([], [note]))
+        three = self.config()
+        two.save()
+        three.save()
+        two.save()
+        self.assertEqual((three.noted, self.config().noted), ([note], []))
+        # Said again when it is so again
+        self.path.write_bytes(TEXT[:-10])
+        three.save()
+        self.assertEqual((three.noted, self.config().noted), ([note], [note]))
+
+    def test_all_that_is_found_in_a_run_is_said(self):
+        config = self.config(MINE)
+        for damage in (b"{one", b"{two"):
+            self.path.write_bytes(damage)
+            with mock.patch.object(app_config.time, "strftime", return_value=damage[1:].decode()):
+                config.save()
+        self.assertEqual([note.split("bad-")[1][:3] for note in config.noted], ["one", "two"])
+        self.assertEqual(self.config().noted, config.noted)
+
+    def test_the_start_after_a_damaged_one_says_so_too(self):
+        """It finds the defaults in the file, which nobody chose."""
+        config = self.config(TEXT[:-10])
+        said = config.unread
+        config.save()
+        config.save()
+        self.assertEqual((config.unread, config.noted), (said, []))  # once here
+        after = self.config()
+        self.assertEqual((after.unread, after.noted), ("", [said]))
+        # But not once Settings was saved
+        config = self.config(TEXT[:-10])
+        config.save()
+        config.confirmed()
+        config.save()
+        self.assertEqual((config.unread, config.noted, self.config().noted), ("", [], []))
+        config = self.config(TEXT[:-10])
+        config.confirmed()
+        config.save()
+        self.assertEqual((config.noted, self.config().noted), ([], []))
+
+    def test_a_file_held_at_the_start_and_damaged_since(self):
+        """What is written then is the defaults, not "the settings in use"."""
+        with self.failing("read_bytes", only="config.json"):
+            config = self.config(TEXT)
+        self.path.write_bytes(TEXT[:-10])
+        config.save()
+        (name,) = self.kept()
+        self.assertIn("the default settings are used", config.unread)
+        self.assertIn(name, config.unread)
+        self.assertEqual((config.noted, self.config().noted), ([], [config.unread]))
+
+    def test_a_file_held_at_the_start_and_read_by_a_save_is_known(self):
+        """So a Save in Settings goes on leaving it alone, damaged since or not."""
+        with self.failing("read_bytes", only="config.json"):
+            config = self.config(TEXT)
+        config.set("window.geometry", "x")
+        config.save()
+        self.path.write_bytes(TEXT[:-10])
+        config.save()
+        self.assertEqual((config.unread, len(config.noted), self.stored()["log_path"]), (HELD, 1, "D:/my.log"))
+        config.set("log_path", None)  # its row is blank here
+        config.confirmed()
+        config.save()
+        self.assertEqual(self.stored()["log_path"], "D:/my.log")
 
     def test_a_note_lasts_for_its_run_and_the_next(self):
         """However often either of them saves."""
         config = self.config(MINE)
         self.path.write_bytes(TEXT[:-10])
         config.save()
-        found = config.noted
+        (found,) = config.noted
         self.assertIn("damaged while the app ran", found)
         config.set("split.dir", "D:/b")
         config.save()
-        self.assertEqual(self.stored()[app_config.NOTE], found)
+        self.assertEqual(self.stored()[app_config.NOTE], [found])
         after = self.config()
         after.save()
-        self.assertEqual((after.noted, app_config.NOTE in self.stored()), (found, False))
+        self.assertEqual((after.noted, app_config.NOTE in self.stored()), ([found], False))
         after.save()
-        self.assertEqual((after.noted, self.config().noted), (found, ""))
+        self.assertEqual((after.noted, self.config().noted), ([found], []))
 
     def test_a_note_of_the_wrong_kind_is_none(self):
-        for note in (None, 7, ["x"], {"a": 1}):
-            self.assertEqual(self.config({**MINE, app_config.NOTE: note}).noted, "")
+        for note in (None, 7, "x", {"a": 1}, [7]):
+            self.assertEqual(self.config({**MINE, app_config.NOTE: note}).noted, [])
 
     def test_settings_does_not_say_saved_when_it_was_not(self):
         from gui.settings_dialog import SettingsDialog
@@ -886,7 +1029,7 @@ class TestTheWindow(_Folder):
         from gui.settings_dialog import SettingsDialog
         with self.failing("read_bytes", only="config.json"):
             held = self.config(TEXT)
-        for config, words in ((held, ("could not be opened", "only the ones you change")),
+        for config, words in ((held, ("could not be used", "only the ones you change")),
                               (self.config(TEXT[:-10]), ("damaged", "every setting")),
                               (self.config({"split": {"dir": 7}, "log_path": [1]}), ("log_path, split.dir",)),
                               (self.config(MINE), ())):

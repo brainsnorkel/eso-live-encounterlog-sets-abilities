@@ -55,8 +55,10 @@ can put in front is a settings file.
 
 A file that another program holds (a sync, a virus scanner) is tried again for
 a second. If that does not help, the app runs on the defaults, says so, and has
-nothing to write over the file with: see the next point. In both cases every
-setting is a default that stands in, so no job runs by itself (AppConfig.usable).
+nothing to write over the file with: see the next point. So it does with a
+damaged file that somebody has put right by the time Settings is opened
+(look_again). In all of these every setting is a default that stands in, so no
+job runs by itself (AppConfig.usable).
 
 A save. The app used to write all it had read at its start, with its own
 changes in it, over whatever the file had become since. So of two copies of the
@@ -79,8 +81,8 @@ switched on for the folder it shows, which Settings asks about, and the other,
 which shows it off, is given another folder and asks nothing: the next start
 would have deleted the splits there. A file held at the start does the same with
 one copy. So a save leaves such a switch on only beside a log, a folder, an age
-and a size that this copy, or the file, has it on for (SWITCHES), and switches
-it off if not (found by the second review of PR #632).
+and a size that this copy, or the file, has it on for (SWITCHES). If not, it is
+switched off in the file and here (found by the second review of PR #632).
 
 Two saves in the same few milliseconds can still cross: of four copies made to
 save every 30 ms, one lost its last choice. People at two windows do not get
@@ -88,7 +90,8 @@ there, so there is no lock over the copies.
 
 What a save had to do to the file is said (AppConfig.noted), and by the next
 start as well: most are found by the save that closes the app, with nobody left
-to read it. It goes to the next start in the file itself (NOTE).
+to read it. It goes to the next start in the file itself (NOTE), where every
+copy leaves it until a start has read it, or a Save in Settings has answered it.
 
 A save that fails (a full disk, a file held or read-only) was silent. It is
 now tried three times, from the reading on, since an editor that held the file
@@ -263,8 +266,8 @@ SWITCHES = {
     "archive.delete_original": ("Deleting Encounter.log once it is archived", "log_path", "archive.dir",
                                 "archive.size_threshold_mb"),
 }
-# Where the file has AppConfig.noted for the next start: no setting
-NOTE = "note"
+# Where the file has what the next start is to say, a list of sentences: no setting
+NOTE = "for_the_next_start"
 # What a setting is that the file does not have, as null is one that it has
 GONE = object()
 # The largest number a setting can have: Qt's spin boxes hold 32 bits, and
@@ -280,10 +283,14 @@ WHOLE_FROM = {"split.zip_after_weeks": 1, "split.delete_after_weeks": 1, "archiv
 # Settings that only a hand edit puts in the file, each with a value of its
 # kind: checked as the others are, and not written for those who have none
 BY_HAND = {"update.check_interval_min": 15}
-# AppConfig.unread for a file that is there and could not be opened: true until
-# the next start, whatever is saved
+# AppConfig.unread for a file that is there and could not be opened, and for a
+# damaged one that somebody has put right since: true until the next start,
+# whatever is saved
 HELD = ("config.json could not be opened, so the default settings are used. It is left as it "
         "is: start the app again to use it")
+MENDED = ("config.json was damaged as the app started, so the default settings are used. It has been "
+          "changed since: start the app again to use it")
+LEFT_ALONE = (HELD, MENDED)
 
 
 def default_config_path() -> Path:
@@ -357,6 +364,12 @@ def _parsed(raw: bytes) -> dict:
     return stored
 
 
+def _notes(stored: dict) -> list[str]:
+    """What the file has for the next start to say (NOTE)."""
+    notes = stored.get(NOTE)
+    return [text for text in notes if isinstance(text, str)] if isinstance(notes, list) else []
+
+
 def _put(data: dict, dotted_key: str, value: Any) -> None:
     """Give *data* a value at *dotted_key*, or take it out for GONE."""
     *above, last = dotted_key.split(".")
@@ -398,6 +411,15 @@ def _as_kind(value: Any, default: Any, own: bool) -> Any:
     return value
 
 
+def _taken(key: str, value: Any, default: Any, own: bool) -> Any:
+    """_as_kind for the setting *key*, of which some are whole numbers."""
+    kept = _as_kind(value, default, own)
+    if key in WHOLE_FROM and value is not None and (
+            value == "" or isinstance(value, float) or kept < WHOLE_FROM[key]):
+        raise ValueError("no whole number, or too small")
+    return kept
+
+
 def _read(dotted_key: str, value: Any) -> Any:
     """A setting's *value* as its readers take it, in one form of each, or as
     it is when they cannot: 1 is a switch that is on, "60" is 60, and null is a
@@ -405,10 +427,12 @@ def _read(dotted_key: str, value: Any) -> Any:
     default = _at(DEFAULTS, dotted_key)
     if value is GONE:
         return default
-    with contextlib.suppress(TypeError, ValueError, OverflowError):
-        value = _as_kind(value, default, False)
-        if isinstance(default, bool):
-            return bool(value)
+    try:
+        value = _taken(dotted_key, value, default, False)
+    except (TypeError, ValueError, OverflowError):
+        return value
+    if isinstance(default, bool):
+        return bool(value)
     return ("" if dotted_key == RULES else default) if value is None or value == "" else value
 
 
@@ -433,11 +457,7 @@ def _laid_over(base: dict, stored: dict, wrong: dict, above: str = "") -> dict:
         if key == "pen_crit.cap" and value != default:
             default = 0  # "auto", or a number
         try:
-            kept = _as_kind(value, default, own)
-            if key in WHOLE_FROM and value is not None and (
-                    value == "" or isinstance(value, float) or kept < WHOLE_FROM[key]):
-                raise ValueError("no whole number, or too small")
-            out[name] = kept
+            out[name] = _taken(key, value, default, own)
         except (TypeError, ValueError, OverflowError):
             if not own or key == MARKER:
                 wrong[key] = value
@@ -453,8 +473,9 @@ class AppConfig:
     - ``wrong``: what it had of the wrong kind as it was read, by dotted key, a
       whole section as well as a setting: those a default stands in for here
     - ``unread``: why nothing of it was used, in a sentence's words, or ""
-    - ``noted``: what a save of this run, or of the one before, had to do to
-      it: a damaged file written anew, a job switched off (SWITCHES); or ""
+    - ``noted``: what saves of this run, and of those before that nobody has
+      read, had to do to it: a damaged file written anew, a job switched off
+      (SWITCHES), each a sentence
     - ``unsaved``: why the last save failed, or ""
 
     The window and the engine's thread both change and save it, one at a time
@@ -469,9 +490,9 @@ class AppConfig:
         self.data = deepcopy(DEFAULTS)
         self.wrong: dict[str, Any] = {}
         self.unread = ""
-        self.noted = ""
+        self.noted: list[str] = []
         self.unsaved = ""
-        self._found: dict[str, str] = {}  # the parts of ``noted`` that are this run's
+        self._told: set[str] = set()  # what a start has said, or a Save in Settings answered
         self._damaged: bytes | None = None  # the file as it was read, when it was that
         self._seen: dict = {}      # the file as this copy last read or wrote it
         self._typed: dict[str, Any] = {}  # those of ``wrong`` that a save writes back
@@ -512,8 +533,6 @@ class AppConfig:
         try:
             raw = _patiently(self.path.read_bytes, 10, 0.1)
             stored = _parsed(raw)
-            noted = stored.pop(NOTE, "")
-            self.noted = noted if isinstance(noted, str) else ""
         except FileNotFoundError:
             return  # a first start
         except OSError:
@@ -521,11 +540,12 @@ class AppConfig:
             return
         except ValueError:
             self._damaged = raw
-            kept = self._keep_aside(raw)
-            self.unread = ("config.json is damaged, so the default settings are used"
-                           + (f". It is kept as {kept}, beside it" if kept else ""))
+            self.unread = self._not_used(self._keep_aside(raw))
             return
         self._seen = deepcopy(stored)
+        self.noted = _notes(stored)
+        self._told = set(self.noted)
+        stored.pop(NOTE, None)
         self.wrong, self._changed, self._others = {}, set(), {}
         self.data = _laid_over(DEFAULTS, stored, self.wrong)
         self._typed = dict(self.wrong)
@@ -548,6 +568,23 @@ class AppConfig:
         if version < TRACKING_VERSION:
             self.data["tracking"]["rules"] = upgrade_rules_text(self.data["tracking"]["rules"], version)
         self.data["tracking"]["version"] = TRACKING_VERSION
+
+    @staticmethod
+    def _not_used(kept: str | None) -> str:
+        """What there is to say of a damaged file that this copy has nothing
+        of, by the name it is *kept* under."""
+        return ("config.json was damaged, so the default settings are used"
+                + (f". It is kept as {kept}, beside it" if kept else ""))
+
+    def look_again(self) -> None:
+        """Before Settings opens: a file that was damaged at the start and has
+        been put right by hand since is one that this copy has not used, and a
+        Save there is not to put the defaults over it."""
+        with self._lock:
+            if self.unread and self.unread not in LEFT_ALONE:
+                with contextlib.suppress(OSError, ValueError):  # gone, held, or damaged still
+                    if not _same(_parsed(self.path.read_bytes()), self._seen):
+                        self.unread = MENDED
 
     def _keep_aside(self, raw: bytes) -> str | None:
         """The name of a copy of the file's bytes *raw* beside it, "" for
@@ -585,19 +622,19 @@ class AppConfig:
         except FileNotFoundError:
             return self._seen, ""
         try:
-            now = _parsed(raw)
-            now.pop(NOTE, None)
-            return now, ""
+            return _parsed(raw), ""
         except ValueError:
             if not last:
                 raise OSError("config.json is damaged") from None
         kept = self._keep_aside(raw)
         if kept is None:
             raise OSError("no copy of the damaged file could be made")
+        if self.unread and not self._seen:
+            return self._seen, self._not_used(kept)
         if raw == self._damaged:
-            return self._seen, ""  # as it was at the start, which the window has said
-        return self._seen, ("config.json was damaged while the app ran, and is written anew with the settings "
-                            "in use" + (f". What was in it is kept as {kept}, beside it" if kept else ""))
+            return self._seen, ""  # as it was at the start, and a Save in Settings has answered that
+        return self._seen, ("config.json was damaged while the app ran, and is written anew as the app last "
+                            "knew it" + (f". What was in it is kept as {kept}, beside it" if kept else ""))
 
     def _merged(self, now: dict) -> tuple[dict, dict[str, Any], dict[str, Any], dict[str, str]]:
         """What a save writes over the file *now*: this copy's settings, but
@@ -613,6 +650,7 @@ class AppConfig:
             theirs = dict(_settings(now, DEFAULTS))
             theirs.update({key: GONE for key, _value in _settings(self._seen, DEFAULTS)
                            if not any(_overlap(key, there) for there in theirs)})
+            theirs.pop(NOTE, None)
             for key, value in theirs.items():
                 if key == VERSION or all(_same(_at(now, one), _at(self._seen, one))
                                          for one in ((RULES, VERSION) if key == RULES else (key,))):
@@ -631,9 +669,8 @@ class AppConfig:
 
     def _switched_off(self, data: dict, now: dict, others: dict[str, Any]) -> dict[str, str]:
         """Switch off in *data* each job of SWITCHES that is on there beside
-        something that neither this copy nor the file *now* has it on for, and
-        hold it off until it is chosen again. What there is to say of each, by
-        the switch. This copy may go on with the job as it was chosen here."""
+        something that neither this copy nor the file *now* has it on for. What
+        there is to say of each, by the switch."""
         def has(settings, key):
             return _read(key, _at(settings, key))
 
@@ -643,8 +680,8 @@ class AppConfig:
                          for one in (self.data, now))
             if has(data, switch) is True and not agreed:
                 _put(data, switch, False)
-                others[switch] = False
-                said[switch] = (f"{job} is switched off now, because a window of the app and config.json had "
+                others.pop(switch, None)  # it is off here too, once that is written
+                said[switch] = (f"{job} is switched off now, in this window and in config.json, which had "
                                 "different settings for it. After a new start of the app, switch it on again in "
                                 "Settings if you want it")
         return said
@@ -653,12 +690,14 @@ class AppConfig:
         """One try of a save. What it found is this copy's once it is on the
         disk, and not when it failed: the next one looks again."""
         now, replaced = self._on_disk(last)
-        data, typed, others, found = self._merged(now)
-        if replaced:
-            found["replaced"] = replaced
-        found = {**self._found, **found}
-        noted = ". ".join(found.values())
-        text = json.dumps({**data, NOTE: noted} if noted else data, indent=2)
+        afresh = replaced and not self._seen  # over a file that this copy has nothing of
+        data, typed, others, off = self._merged(now)
+        new = [*off.values(), *([replaced] if replaced else [])]
+        # With what an earlier save, or another copy's, has there to be said
+        data[NOTE] = [*(note for note in _notes(now) if note not in self._told and note not in new), *new]
+        if not data[NOTE]:
+            del data[NOTE]
+        text = json.dumps(data, indent=2)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_name(f"{self.path.name}.{os.getpid()}.tmp")
         try:
@@ -672,8 +711,12 @@ class AppConfig:
                 tmp.unlink()
             raise
         self._seen, self._typed, self._others, self._changed = json.loads(text), typed, others, set()
-        self._seen.pop(NOTE, None)
-        self._found, self.noted = found, noted or self.noted
+        for switch in off:
+            _put(self.data, switch, False)
+        self._told.difference_update(new)
+        if afresh and self.unread:
+            self.unread = new.pop()  # said here as that
+        self.noted = [*(note for note in self.noted if note not in new), *new]
 
     def save(self) -> bool:
         """Write the settings; whether that worked (``unsaved`` has why not)."""
@@ -698,9 +741,9 @@ class AppConfig:
         with self._lock:
             self.wrong.clear()
             self._typed.clear()
-            self._found.clear()
-            self.noted = ""
-            if self.unread != HELD:
+            self._told.update(self.noted, [self.unread])
+            self.noted = []
+            if self.unread not in LEFT_ALONE:
                 self.unread = ""
 
     def get(self, dotted_key: str, default: Any = None) -> Any:
@@ -723,11 +766,11 @@ class AppConfig:
         default in the place of what the file has, or "". A Save replaces
         those, also one made for another row, and may start a job again that
         waited for them."""
-        if self.unread == HELD:
-            return ("config.json could not be opened as the app started, so the settings here are the defaults "
+        if self.unread in LEFT_ALONE:
+            return ("config.json could not be used as the app started, so the settings here are the defaults "
                     "and what you have chosen since. Save changes only the ones you change here.")
         if self.unread:
-            return "config.json is damaged, so every setting here is the default. Save keeps them as they are here."
+            return "config.json was damaged, so every setting here is the default. Save keeps them as they are here."
         if self.wrong:
             return (f"config.json has an unusable value for {', '.join(sorted(self.wrong))}. The default is "
                     "shown here instead, and Save puts it in the file.")
@@ -763,7 +806,7 @@ class AppConfig:
                 _end(held, dotted_key)
 
         with self._lock:
-            stands_in = self.unread not in ("", HELD) or any(_overlap(dotted_key, key) for key in self.wrong)
+            stands_in = self.unread not in ("", *LEFT_ALONE) or any(_overlap(dotted_key, key) for key in self.wrong)
             end(self.wrong)
             end(self._typed)
             same = _same(_read(dotted_key, self.get(dotted_key)), _read(dotted_key, value))
