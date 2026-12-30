@@ -231,6 +231,28 @@ class TestTheMessages(HiddenFoldersTestCase):
         with mock.patch("gui.main_window.log_members", side_effect=self._refused(zipped.name)):
             self._assert_box(lambda win: win._request_review_of(str(zipped)), zipped, zipped.name)
 
+    def test_a_zip_that_is_damaged(self):
+        """Really damaged: zipfile's own error for it is no OSError, and it
+        left the window without a word (issue #578). The one cut short was
+        read as a plain log, "No completed fights found"."""
+        zipped = self.splits / f"{SPLIT}.zip"
+        with zipfile.ZipFile(zipped, "w") as zf:
+            zf.writestr(SPLIT, "")
+        raw = zipped.read_bytes()
+        listed = raw.rfind(b"PK\x01\x02")
+        for damage, data in (("its list of files", raw[:listed] + b"XXXX" + raw[listed + 4:]),
+                             ("cut short", raw[:-10])):
+            zipped.write_bytes(data)
+            with self.subTest(damage), mock.patch("gui.review_runner.ReviewRunner.replay") as replay:
+                self._assert_box(lambda win: win._request_review_of(str(zipped)), zipped, zipped.name)
+                replay.assert_not_called()
+
+    def test_nothing_is_loading_once_the_box_is_up(self):
+        """The status bar went on saying so until the next message."""
+        with self._open(hide=False) as win:
+            self._boxes(lambda: win._request_review_of(str(self.splits / "gone.log")))
+            self.assertEqual(win.statusBar().currentMessage(), "")
+
     def test_a_folder_that_is_a_whole_drive(self):
         """The box about the split folder names it, and a drive has no name
         but its letter."""
