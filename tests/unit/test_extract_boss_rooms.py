@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 """The command that draws the trial bosses' rooms (scripts/extract_boss_rooms.py,
 issue #562): its table of rooms, what it writes, and with numpy and OpenCV,
-which CI has not, the floor and the picture of a made-up room."""
+which CI has not, the floor and the picture of a made-up room, and how the
+looks of its surfaces are read."""
 
+import ctypes
+import io
 import json
+import struct
 import sys
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
@@ -149,6 +155,54 @@ class Hall:
         triangles = np.concatenate(found)
         return triangles, np.zeros(len(triangles), bool)
 
+    def dressed(self, without=(), looks=None):
+        """The same with looks: each model is of the material its name has in
+        *looks*, else of STONE."""
+        from boss_rooms.client import Dressed
+        from boss_rooms.granny import NUMBERS, OUT, PLACE, SKIN
+        looks, materials, parts, which = looks or {}, [STONE], [], []
+        for model in self.placed(0):
+            if model.name() in without:
+                continue
+            places = self.models[model.model]
+            corners = np.ones((len(places), 3, NUMBERS), "f4")
+            corners[:, :, PLACE] = places
+            corners[:, :, SKIN] = places[:, :, [0, 2]] / 1000
+            out = np.cross(places[:, 1] - places[:, 0], places[:, 2] - places[:, 0])
+            corners[:, :, OUT] = (out / np.linalg.norm(out, axis=1)[:, None])[:, None]
+            material = looks.get(model.model, STONE)
+            if material not in materials:
+                materials.append(material)
+            parts.append(corners)
+            which.append(np.full(len(corners), materials.index(material)))
+        return Dressed(np.concatenate(parts), np.concatenate(which), materials)
+
+
+if HAVE_NUMPY:
+    from boss_rooms.granny import HOLES, OVER, WHOLE, Material
+    STONE = Material(WHOLE, 0x808080)
+
+
+class Paint:
+    """Looks in one colour, the number of the texture; each has the *alpha*
+    given for it, or that a function gives for places on the texture."""
+
+    def __init__(self, alpha=None):
+        self.alphas = alpha or {}
+
+    def alpha(self, material, spots):
+        much = self.alphas.get(material.colour, 1.0)
+        return much(spots.skin) if callable(much) else np.full(len(spots.skin), much, "f4")
+
+    def look(self, material, spots):
+        colour = [material.colour >> shift & 255 for shift in (16, 8, 0)]
+        return np.tile(np.array(colour, "f4"), (len(spots.skin), 1)), np.zeros((len(spots.skin), 2), "f4")
+
+
+def parts_of(data):
+    """The four parts of a picture's file, in red, green and blue."""
+    return np.split(cv2.imdecode(np.frombuffer(data, "u1"), cv2.IMREAD_COLOR)[:, :, ::-1], 4)
+
 
 def stood(*spots, fights=4, each=30):
     """Places about these spots, in several fights."""
@@ -208,30 +262,45 @@ class TestTheFloor(unittest.TestCase):
 @unittest.skipUnless(HAVE_NUMPY, "numpy and OpenCV not installed")
 class TestThePicture(unittest.TestCase):
 
-    def test_floor_stone_and_nothing_are_where_they_are_in_the_room(self):
+    def setUp(self):
+        from boss_rooms import picture
+        smaller = mock.patch.object(picture, "LEAST", 452)      # as many pixels a metre as a wide room has
+        smaller.start()
+        self.addCleanup(smaller.stop)
+
+    def _made(self, hall, spots, looks=None, alpha=None, half=1000, room=ARENA, **how):
         from boss_rooms import ground, picture
-        hall = Hall()
-        found, without = ground.settle(hall, ARENA, stood((-500, 0), (0, 0), (0, 300)))
-        triangles, is_ground = hall.surfaces(0, (0, 0, 0), 1000, 0, 0, without)
-        made = picture.pictures(triangles, is_ground, found, 1000)
-        for tilted, (data, (pad, high)) in made.items():
-            image = cv2.imdecode(np.frombuffer(data, "u1"), cv2.IMREAD_GRAYSCALE)
-            wide = image.shape[1]
-            _light, kind, solid = np.split(image, 3)
-            self.assertAlmostEqual(len(kind) / wide, high, delta=0.001)
+        found, without = ground.settle(hall, room, spots)
+        return picture.pictures(hall.dressed(without, looks), Paint(alpha), found, half, **how)
+
+    def _at(self, part, tilted, x, y, z, half=1000):
+        """The value of a part of a picture at a place of the room."""
+        from boss_rooms import picture
+        x, y, _near = picture.Look.of(tilted, half).on_paper(np.array((x, y, z), "f4"), half)
+        return part[int(y) // picture.FINER, int(x) // picture.FINER]
+
+    def test_floor_stone_and_nothing_are_where_they_are_in_the_room(self):
+        from boss_rooms import picture
+        made = self._made(Hall(), stood((-500, 0), (0, 0), (0, 300)))
+        for tilted, (data, (pad, high), shown, _tone) in made.items():
+            _bright, _hue, floor, solid = parts_of(data)
+            wide = floor.shape[1]
+            self.assertEqual(shown.shape, floor.shape[:2])
+            self.assertAlmostEqual(len(floor) / wide, high, delta=0.001)
 
             def at(x, z, wide=wide, pad=pad, tilted=tilted):
                 x, z = x / 2000, z / 2000
                 spot = (0.5 + (x - z) / 2, pad + 0.25 + (x + z) / 4) if tilted else (x + 0.5, z + 0.5)
                 return round(spot[1] * wide), round(spot[0] * wide)
             for x, z in ((-300, 0), (0, 0), (600, 0)):
-                self.assertGreater(kind[at(x, z)], 220, (tilted, x, z))
-                self.assertGreater(solid[at(x, z)], 220, (tilted, x, z))
-            self.assertLess(kind[at(0, 650)], 15, tilted)           # the wall's stub
+                self.assertGreater(floor[at(x, z)].min(), 220, (tilted, x, z))
+                self.assertGreater(solid[at(x, z)].min(), 220, (tilted, x, z))
+                self.assertGreater(shown[at(x, z)], 0.9)
+            self.assertLess(shown[at(0, 650)], 0.1, tilted)         # the wall's stub
             if not tilted:
                 spots = np.array([(-300, 0), (0, 0), (600, 0), (0, 650)], "f8")
-                self.assertEqual(picture.floor_seen(data, spots, 1000), 0.75)
-            self.assertEqual(solid[at(-990, 990)], 0, tilted)       # nothing in the corner
+                self.assertEqual(picture.floor_seen(shown, spots, 1000), 0.75)
+            self.assertEqual(solid[at(-990, 990)].max(), 0, tilted)     # nothing in the corner
 
     def test_a_wall_is_cut_down_for_the_floor_past_the_square_s_border_too(self):
         """That floor is in the next square of a path."""
@@ -243,28 +312,83 @@ class TestThePicture(unittest.TestCase):
             wide = ARENA._replace(half=half + margin)
             here = spots[(abs(spots[:, :2]) < wide.half).all(1)]
             found, _without = ground.settle(hall, wide, here)
-            data, _shape = picture.pictures(*hall.surfaces(0, (0, 0, 0), half, 0, 0), found, half, margin)[True]
-            self.assertEqual(self._solid(data, (-60, 300, -200), half) > 30, stands, margin)
-
-    def _solid(self, data, spot, half):
-        """How solid the tilted picture is at a place of the room."""
-        from boss_rooms import picture
-        solid = np.split(cv2.imdecode(np.frombuffer(data, "u1"), cv2.IMREAD_GRAYSCALE), 3)[2]
-        x, y, _near = picture.Look.of(True, half).on_paper(np.array(spot, "f4"), half)
-        return solid[int(y) // picture.FINER, int(x) // picture.FINER]
+            made = picture.pictures(hall.dressed(), Paint(), found, half, margin)[True]
+            solid = parts_of(made.data)[3]
+            self.assertEqual(self._at(solid, True, -60, 300, -200, half).max() > 30, stands, margin)
 
     def test_in_an_open_room_no_wall_hides_floor_far_from_the_fight(self):
-        """The wall hides floor 14 to 22 m from the only fight. The ground of
-        the picture is the same either way, so the wall's own grey tells."""
-        from boss_rooms import ground, picture
+        """The wall hides floor 14 to 22 m from the only fight."""
+        from boss_rooms import picture
         hall = Hall()
         hall.models = {"floor": slab(-950, 950, -950, 950, 0), "wall": block(500, 950, 500, 550, 0, 500)}
-        found, _without = ground.settle(hall, ARENA, stood((-800, -800)))
         for sight, stands in ((picture.IN_SIGHT, True), (picture.PASSED, False)):
-            data, _shape = picture.pictures(*hall.surfaces(0, (0, 0, 0), 1000, 0, 0), found, 1000, sight=sight)[True]
-            kind = np.split(cv2.imdecode(np.frombuffer(data, "u1"), cv2.IMREAD_GRAYSCALE), 3)[1]
-            x, y, _near = picture.Look.of(True, 1000).on_paper(np.array([700, 250, 550], "f4"), 1000)
-            self.assertEqual(kind[int(y) // picture.FINER, int(x) // picture.FINER] < 100, stands, sight)
+            made = self._made(hall, stood((-800, -800)), sight=sight)[True]
+            self.assertEqual(self._at(made.floor, True, 700, 250, 550) < 0.4, stands, sight)
+
+    def test_each_surface_has_its_colour_and_its_brightness_among_the_others(self):
+        """The floor's median and that of the rest are one value in the file,
+        whatever the light, and the colour is without its brightness."""
+        looks = {"floor": Material(WHOLE, 0xA06030), "step": Material(WHOLE, 0x503018), "wall": Material(WHOLE, 0x205080)}
+        for tilted, made in self._made(Hall(), stood((-500, 0), (0, 0), (0, 300)), looks).items():
+            bright, hue, _floor, _solid = parts_of(made.data)
+            median = 255 / 6 ** 0.5
+            self.assertAlmostEqual(self._at(bright, tilted, -500, 0, 0)[0], median, delta=6)
+            self.assertAlmostEqual(self._at(bright, tilted, 600, 0, 0)[0], median / 2 ** 0.5, delta=6)     # half as bright
+            grey = 0.299 * 160 + 0.587 * 96 + 0.114 * 48
+            for x in (-500, 600):       # one hue
+                for value, want in zip(self._at(hue, tilted, x, 0, 0), (160, 96, 48)):
+                    self.assertAlmostEqual(value, want / grey / 2 * 255, delta=8)
+            self.assertGreater(made.tone[0], made.tone[1])
+
+    def test_brightness_can_be_counted_from_given_medians(self):
+        """So that the squares of a path fit each other."""
+        from boss_rooms import picture
+        made = self._made(Hall(), stood((-500, 0), (0, 0)), {"floor": Material(WHOLE, 0x606060)})[False]
+        told = self._made(Hall(), stood((-500, 0), (0, 0)), {"floor": Material(WHOLE, 0x606060)},
+                          tone=(made.tone[0] * 4, made.tone[1]))[False]
+        own, other = (int(self._at(parts_of(each.data)[0], False, -500, 0, 0)[0]) for each in (made, told))
+        self.assertAlmostEqual(own / other, 2, delta=0.1)
+        self.assertEqual(told.tone, made.tone)
+        layers = np.zeros((40, 40, 5), "f4")        # nothing at all
+        self.assertEqual(picture.coded(layers).shape, (160, 40, 3))
+
+    def test_what_lies_over_a_surface_covers_as_much_as_its_alpha_says(self):
+        hall = Hall()
+        hall.models["dirt"] = slab(-700, -400, 100, 400, 1)
+        green = self._hues(hall, 0x00FF00, (0, 0.5, 1.0), (-550, 1, 250))
+        self.assertAlmostEqual(green[0], 128, delta=6)              # the stone's
+        self.assertGreater(green[1], green[0] + 30)
+        self.assertGreater(green[2], green[1] + 15)
+
+    def test_with_nothing_behind_it_is_there_from_some_alpha_on(self):
+        hall = Hall()
+        hall.models = {"floor": slab(-500, 500, -500, 500, 0), "web": slab(-590, -510, -300, 300, 40)}
+        for alpha, there in ((0.2, False), (0.6, True)):
+            made = self._made(hall, stood((-400, 0), (0, 0)), {"web": Material(OVER, 0x00FF00)}, {0x00FF00: alpha})[False]
+            self.assertEqual(self._at(parts_of(made.data)[3], False, -550, 40, 0).min() > 200, there, alpha)
+
+    def test_a_hole_in_a_texture_shows_what_is_behind(self):
+        hall = Hall()
+        hall.models["leaves"] = slab(-700, -400, 100, 400, 50)
+        made = self._made(hall, stood((-500, 0), (0, 0)), {"leaves": Material(HOLES, 0x00FF00)},
+                          {0x00FF00: lambda skin: (skin[:, 0] < -0.55).astype("f4")})[False]
+        hue = parts_of(made.data)[1]
+        self.assertGreater(self._at(hue, False, -650, 50, 250)[1], 200)
+        self.assertAlmostEqual(int(self._at(hue, False, -450, 50, 250)[1]), 128, delta=6)
+
+    def _hues(self, hall, colour, alphas, at):
+        looks = {"dirt": Material(OVER, colour)}
+        return [int(self._at(parts_of(self._made(hall, stood((-500, 0), (0, 0)), looks, {colour: alpha})[False].data)[1],
+                             False, *at)[1]) for alpha in alphas]
+
+    def test_a_triangle_cut_in_pieces_keeps_its_looks(self):
+        from boss_rooms import picture
+        from boss_rooms.granny import PLACE, SKIN
+        dressed = Hall().dressed()
+        corners, which = picture.cut_up(dressed.corners, dressed.which + 5, 200)
+        self.assertGreater(len(corners), 5 * len(dressed.corners))
+        self.assertEqual(set(which.tolist()), {5})
+        np.testing.assert_allclose(corners[:, :, SKIN] * 1000, corners[:, :, PLACE][:, :, [0, 2]], atol=0.01)
 
     def test_floor_given_by_hand_has_the_height_given(self):
         """A disc 12 m up that players stood on, with a surface under it at
@@ -288,15 +412,126 @@ class TestThePicture(unittest.TestCase):
 
     def test_a_cliff_fades_before_the_picture_ends(self):
         """Not in a straight line along its foot."""
-        from boss_rooms import ground, picture
         hall = Hall()
         hall.models["cliff"] = block(-800, 800, -500, 800, -2500, -20)
-        found, without = ground.settle(hall, ARENA, stood((-500, 0), (0, 0), (0, 300)))
-        triangles, is_ground = hall.surfaces(0, (0, 0, 0), 1000, 0, 0, without)
-        data, _shape = picture.pictures(triangles, is_ground, found, 1000)[True]
-        solid = np.split(cv2.imdecode(np.frombuffer(data, "u1"), cv2.IMREAD_GRAYSCALE), 3)[2]
+        solid = parts_of(self._made(hall, stood((-500, 0), (0, 0), (0, 300)))[True].data)[3]
         self.assertLess(solid[-1].max(), 12)
         self.assertGreater(solid[len(solid) * 4 // 5].max(), 100)
+
+
+@unittest.skipUnless(HAVE_NUMPY, "numpy and OpenCV not installed")
+class TestTheLooks(unittest.TestCase):
+    """granny.py and skins.py, on made-up files."""
+
+    def test_what_the_game_never_shows_is_not_drawn(self):
+        from boss_rooms.granny import _kind
+        art = "C:\\EsoGameData\\client\\Art\\"
+        for path, mesh, alpha, want in (
+                ("Environment\\Collision\\Invisible\\textures\\INV_col_graygrid001.dds", "CLN_INV_NocamPillar001", 1, None),
+                ("Fixture\\Generic\\Blockout\\textures\\Yellow.dds", "GEN_TST_YellowBox001", 1, None),
+                ("Environment\\pfx\\Water\\textures\\Invis_alpha_d.dds", "PFX_GEN_FireSmall001", 1, None),
+                ("Environment\\Rocks\\Gray\\textures\\ROC_GRY_Auridon002_d.dds", "CLN_INV_EnviroBlockLarge003", 1, None),
+                ("Environment\\pfx\\Generic\\textures\\PFX_GEN_Fog001_d.dds", "PFX_GEN_Fog001", 4, None),
+                ("Environment\\pfx\\Rock\\textures\\Lava_005_d.dds", "PFX_WTR_LavaPlane010", 2, OVER),
+                ("Environment\\Vegetation\\textures\\veg_els_crontonyellow001_d.dds", "VEG_ELS_CrontonYellow005", 3, HOLES),
+                ("Environment\\Rocks\\Gray\\textures\\ROC_GRY_Auridon002_d.dds", "ROC_GRY_Auridon001", 1, WHOLE),
+                ("Fixture\\Badlands\\textures\\bad_str_dedgrate_d.dds", "BAD_STR_Grate001", 5, OVER)):
+            self.assertEqual(_kind(art + path, mesh, alpha), want, (path, mesh))
+
+    def test_the_corners_of_a_model_from_its_own_layout(self):
+        """Two triangles with one side in common: smooth across it where the
+        artists' ways out are the same, an edge where they are not."""
+        from boss_rooms import granny
+        names = [ctypes.create_string_buffer(name) for name in (b"Position", b"DiffuseColor0", b"Normal", b"TextureCoord0")]
+        layout = b"".join(struct.pack("<iQQi20x", kind, ctypes.addressof(name), 0, wide)
+                          for name, kind, wide in zip(names, (10, 12, 21, 21), (3, 4, 2, 2))) + bytes(44)
+        places = [(0, 0, 0), (1, 0, 0), (0, 0, 1), (1, 0, 0), (0, 0, 1), (1, 1, 1)]
+        for way, smooth in ((7, True), (8, False)):
+            ways = [7, 7, 7, way, way, way]
+            corners = b"".join(struct.pack("<3f4B2h2h", *place, 255, 51, 0, 255, out, 0, 512, -1024)
+                               for place, out in zip(places, ways))
+            layout_at, corners_at = (ctypes.create_string_buffer(data, len(data)) for data in (layout, corners))
+            held = ctypes.create_string_buffer(struct.pack("<QiQ", ctypes.addressof(layout_at), 6, ctypes.addressof(corners_at)))
+            mesh = ctypes.create_string_buffer(struct.pack("<QQ", 0, ctypes.addressof(held)))
+            reader = granny.Granny.__new__(granny.Granny)
+            reader._order = lambda _mesh, _indices: np.array([(0, 1, 2), (3, 4, 5)])
+            found = reader._corners(ctypes.addressof(mesh), 6, 6)
+            np.testing.assert_allclose(found[:, granny.PLACE], places)
+            np.testing.assert_allclose(found[0, granny.SKIN], (0.5, -1))
+            np.testing.assert_allclose(found[0, granny.SECOND], (0.5, -1))      # it has no second
+            np.testing.assert_allclose(found[0, granny.PAINT], (1, 0.2, 0, 1), atol=1e-6)
+            self.assertEqual(np.allclose(found[1, granny.OUT], found[3, granny.OUT]), smooth)
+            np.testing.assert_allclose(np.linalg.norm(found[:, granny.OUT], axis=1), 1, atol=1e-6)
+
+    def _skins(self, files=None, tables=None, cells=None):
+        """The looks as a client with these files has them."""
+        from boss_rooms import skins
+        from PIL import Image
+
+        def packed(picture):
+            data = io.BytesIO()
+            Image.fromarray(np.asarray(picture, "u1"), "RGBA").save(data, "DDS")
+            return data.getvalue()
+        files = {name: data if isinstance(data, bytes) else packed(data) for name, data in (files or {}).items()}
+        client = SimpleNamespace(models={name: name for name in files}, cells=cells or {}, tables=tables or {},
+                                 read=files.__getitem__)
+        return skins.Skins(client, 5, (0, 0, 0))
+
+    def _spots(self, skin, fine=0.0, x=(0,), z=(0,), second=None):
+        from boss_rooms.skins import Spots
+        skin = np.array(skin, "f4")
+        many = len(skin)
+        return Spots(skin, skin if second is None else np.array(second, "f4"), np.full(many, fine, "f4"), np.full(many, fine, "f4"),
+                     np.ones((many, 4), "f4"), np.array(x, "f8"), np.array(z, "f8"))
+
+    def test_a_texture_is_read_at_the_size_it_is_drawn(self):
+        """Near, its own points; far, their mean. It goes on past its edge."""
+        chess = np.full((8, 8, 4), 255)
+        chess[(np.indices((8, 8)).sum(0) % 2).astype(bool), :3] = 55
+        skins = self._skins({1: chess})
+        middles = np.array([(0.5, 0.5), (1.5, 0.5), (8.5, 16.5)]) / 8
+        near = skins.look(Material(WHOLE, 1), self._spots(middles, -3, x=(0,) * 3, z=(0,) * 3))[0]
+        self.assertEqual(near[:, 0].tolist(), [255, 55, 255])
+        far = skins.look(Material(WHOLE, 1), self._spots(middles, 0, x=(0,) * 3, z=(0,) * 3))[0]
+        np.testing.assert_allclose(far, 155, atol=1)
+
+    def test_a_second_texture_gives_its_grain_and_not_its_colour(self):
+        plain, light = np.full((4, 4, 4), 100), np.full((4, 4, 4), 200)
+        light[:, 2:, :3] = 100
+        look = self._skins({1: plain, 2: light}).look
+        for detail, want in ((0, (100, 100)), (2, (100 * 200 / 150, 100 * 100 / 150))):
+            colour, leaning = look(Material(WHOLE, 1, detail),
+                                   self._spots([(0.4, 0.4)] * 2, -2, second=[(0.25, 0.5), (0.75, 0.5)], x=(0, 0), z=(0, 0)))
+            np.testing.assert_allclose(colour[:, 0], want, atol=1)
+            self.assertFalse(leaning.any())
+
+    def test_the_ground_is_its_textures_by_weight(self):
+        """The west of the cell has one, the middle half of each, and a fifth
+        grid tints them."""
+        def land(spans, colours, bumps):
+            record = zlib.compress(bytes(25) + struct.pack("<f", spans) + bytes(4) + struct.pack(">II", colours, bumps))
+            return struct.pack(">3I", 99, 99, len(record)) + record
+        lands = land(4, 11, 0), land(8, 12, 0)
+        contents = b"\xfb\xfb\xec\xec" + bytes(22) + struct.pack(">I", 2) + struct.pack(">4I", 70, 0, 71, len(lands[0]))
+        weights = np.zeros((5, 128, 128, 4), "u1")
+        weights[0] = 128                                # the tint: half as bright
+        weights[1, :, :, 0] = np.linspace(255, 0, 128).round()
+        weights[1, :, :, 1] = 255 - weights[1, :, :, 0]
+        parts = [b"" .join([bytes(16)] + [bytes(2) + row.tobytes() for row in grid]) for grid in weights]
+        head = 10 + 9 * 5 + 2 + 64
+        starts = np.cumsum([head] + [len(part) for part in parts])
+        cell = (bytes(9) + bytes([5]) + b"".join(struct.pack("<BII", kind + 1, starts[kind], len(parts[kind])) for kind in range(5))
+                + bytes(2) + struct.pack("<16I", 70, 71, *[0] * 14) + b"".join(parts))
+        red, blue = (np.tile(np.array(colour, "u1"), (4, 4, 1)) for colour in ((200, 0, 0, 255), (0, 0, 100, 255)))
+        skins = self._skins({11: red, 12: blue, "cell": cell, "lands": b"".join(lands), "where": contents},
+                            {(0x60000000, 41): "lands", (0x60000001, 41): "where"}, {(5, 1): [(2, 3, "cell")]})
+        x = (20_001, 25_000, 29_999, 31_000)            # the last in a cell without a file
+        colour, _leaning = skins.look(Material("ground"), self._spots([(0, 0)] * 4, 0, x=x, z=(33_000,) * 4))
+        np.testing.assert_allclose(colour, [(100, 0, 0), (50, 0, 25), (0, 0, 50), (90, 90, 90)], atol=2)
+
+    def test_a_world_without_the_table_has_grey_ground(self):
+        colour, _leaning = self._skins().look(Material("ground"), self._spots([(0, 0)]))
+        self.assertEqual(colour.tolist(), [[90, 90, 90]])
 
 
 HEAD = '4,ZONE_CHANGED,1121,"Sunspire",VETERAN\n5,MAP_CHANGED,1649,"Sunspire","sunspire/a"\n'

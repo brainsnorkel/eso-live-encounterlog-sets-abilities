@@ -9,9 +9,11 @@ of the models that stand in it, 96 bytes each, and layer 1 its ground, a grid
 of 65 by 65 heights. A model's file has 0 for the first number and the model's
 own for the second.
 
-A model is a Granny file, and nearly every file is packed with Oodle. Both are
-read by the libraries that come with EsoExtractData, from its folder. They are
-not ours to pass on, so nothing of them is in this repository.
+A model is a Granny file (granny.py), and nearly every file is packed with
+Oodle. Both are read by the libraries that come with EsoExtractData, from its
+folder. They are not ours to pass on, so nothing of them is in this repository.
+A texture is a DDS file, listed as a model is. What the ground's textures are
+is in one of the client's tables of definitions, the 41st (skins.py).
 
 Everything here is in the game's own centimetres, x east, y up, z south.
 """
@@ -23,11 +25,23 @@ from typing import NamedTuple
 
 import numpy as np
 
+from boss_rooms.granny import GROUND as THE_GROUND
+from boss_rooms.granny import NUMBERS, OUT, PLACE, Granny, Material, ways_out
+
 GROUND, MODELS = 1, 21      # the layers of a cell
 CELL = 10_000               # its side
 GRID = 65                   # heights along it
 RECORD = 96                 # bytes for a model that stands in a cell
 HEIGHTS_AT = 2              # where a row's heights begin among its 262 bytes
+TABLES, CONTENTS = 0x60000000, 0x60000001   # the first number of the client's definitions, and of where each one is
+
+
+class Dressed(NamedTuple):
+    """Triangles with what they look like: their *corners* (n, 3, granny's
+    NUMBERS) and which of the *materials* each has. The first is the ground."""
+    corners: np.ndarray
+    which: np.ndarray
+    materials: list
 
 
 class Entry(NamedTuple):
@@ -57,46 +71,6 @@ def turning(x: float, y: float, z: float) -> np.ndarray:
             @ np.array([[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]]))
 
 
-class Granny:
-    """The few calls of granny2_x64.dll that give a model's triangles."""
-
-    def __init__(self, path: Path):
-        self.dll = dll = ctypes.WinDLL(str(path))
-        pointer, number = ctypes.c_void_p, ctypes.c_int
-        for name, takes, gives in (("ReadEntireFileFromMemory", [number, ctypes.c_char_p], pointer),
-                                   ("GetFileInfo", [pointer], pointer),
-                                   ("GetMeshVertexCount", [pointer], number),
-                                   ("GetMeshIndexCount", [pointer], number),
-                                   ("CopyMeshVertices", [pointer] * 3, number),
-                                   ("CopyMeshIndices", [pointer, number, pointer], number),
-                                   ("FreeFile", [pointer], number)):
-            call = getattr(dll, "Granny" + name)
-            call.argtypes, call.restype = takes, gives
-        self.places_only = pointer.in_dll(dll, "GrannyP3VertexType")
-
-    def triangles(self, data: bytes) -> np.ndarray | None:
-        """(n, 3 corners, x y z) in the model's own metres, None without any."""
-        file = self.dll.GrannyReadEntireFileFromMemory(len(data), data)
-        info = self.dll.GrannyGetFileInfo(file) if file else None
-        if not info:
-            return None
-        # In granny_file_info the meshes are a count at byte 84 and the list's address at 88
-        many = ctypes.c_int.from_address(info + 84).value
-        listed = ctypes.c_void_p.from_address(info + 88).value
-        found = []
-        for number in range(many):
-            mesh = ctypes.c_void_p.from_address(listed + 8 * number).value
-            corners, indices = self.dll.GrannyGetMeshVertexCount(mesh), self.dll.GrannyGetMeshIndexCount(mesh)
-            if corners <= 0 or indices <= 0:
-                continue
-            places, order = np.empty((corners, 3), "f4"), np.empty(indices, "i4")
-            self.dll.GrannyCopyMeshVertices(mesh, self.places_only, places.ctypes.data)
-            self.dll.GrannyCopyMeshIndices(mesh, 4, order.ctypes.data)
-            found.append(places[order[:indices // 3 * 3].reshape(-1, 3)])
-        self.dll.GrannyFreeFile(file)
-        return np.concatenate(found) if found else None
-
-
 class Client:
     """The installed game's worlds. *table* is eso.mnf's file table as
     EsoExtractData writes it (extract_ability_icons.dump_file_table), *tools*
@@ -104,7 +78,7 @@ class Client:
 
     def __init__(self, depot: Path, tools: Path, table: Path, worlds: set):
         self.depot = depot
-        self.models, self.cells = self.listed(table, worlds)
+        self.models, self.cells, self.tables = self.listed(table, worlds)
         self.granny = Granny(tools / "granny2_x64.dll")
         self.unpack = ctypes.WinDLL(str(tools / "oo2core_8_win64.dll")).OodleLZ_Decompress
         pointer, number, long = ctypes.c_void_p, ctypes.c_int, ctypes.c_longlong
@@ -112,11 +86,13 @@ class Client:
         self.unpack.argtypes = [ctypes.c_char_p, long, pointer, long, number, number, number,
                                 pointer, long, pointer, pointer, pointer, long, number]
         self._shapes: dict = {}
+        self._looks: dict = {}
 
     @staticmethod
-    def listed(table: Path, worlds: set) -> tuple[dict, dict]:
-        """({model: Entry}, {(world, layer): [(x, y, Entry)]})."""
-        models, cells = {}, {}
+    def listed(table: Path, worlds: set) -> tuple[dict, dict, dict]:
+        """({model or texture: Entry}, {(world, layer): [(x, y, Entry)]},
+        {(TABLES or CONTENTS, table): Entry})."""
+        models, cells, tables = {}, {}, {}
         wanted = {0x40000000 | world << 5 | layer: (world, layer) for world in worlds for layer in (GROUND, MODELS)}
         wanted.update({kind | 0x01000000: place for kind, place in list(wanted.items())})
         with open(table, encoding="utf-8", errors="replace") as handle:
@@ -126,15 +102,17 @@ class Client:
                 if len(row) < 11:
                     continue
                 kind = int(row[3], 16)
-                if kind and kind not in wanted:
+                if kind and kind not in wanted and kind not in (TABLES, CONTENTS):
                     continue
                 number = int(row[2], 16)
                 entry = Entry(int(row[9], 16), int(row[7], 16), int(row[5], 16), int(row[4], 16))
-                if kind:
+                if kind in (TABLES, CONTENTS):
+                    tables[kind, number] = entry
+                elif kind:
                     cells.setdefault(wanted[kind], []).append((number >> 16, number & 0xFFFF, entry))
                 else:
                     models.setdefault(number, entry)
-        return models, cells
+        return models, cells, tables
 
     def read(self, entry: Entry) -> bytes:
         with open(self.depot / f"eso{entry.archive:04d}.dat", "rb") as handle:
@@ -212,3 +190,50 @@ class Client:
         inside = ((abs(triangles[:, :, 0] - x).min(1) < half) & (abs(triangles[:, :, 2] - z).min(1) < half)
                   & (triangles[:, :, 1].min(1) < y + up) & (triangles[:, :, 1].max(1) > y - down))
         return triangles[inside], is_ground[inside]
+
+    def look(self, model: int) -> list:
+        """[(Material, triangles)] of what is drawn of a model, in its own
+        centimetres."""
+        if model not in self._looks:
+            entry = self.models.get(model)
+            found = self.granny.dressed(self.read(entry)) if entry else []
+            for _material, corners in found:
+                corners[:, :, PLACE] *= 100
+            self._looks[model] = found
+        return self._looks[model]
+
+    def dressed(self, world: int, middle, half: float, up: float, down: float, without=()) -> Dressed:
+        """The surfaces of the box as *surfaces* gives them, with their looks
+        and without those the game never shows, counted from the *middle*."""
+        materials, parts, which = [Material(THE_GROUND)], [], []
+        numbers = {materials[0]: 0}
+        middle = np.array(middle, "f8")
+
+        def inside(places) -> np.ndarray:
+            return ((abs(places[:, :, [0, 2]]).min(1) < half).all(1)
+                    & (places[:, :, 1].min(1) < up) & (places[:, :, 1].max(1) > -down))
+        for model in self.placed(world):
+            away = np.array(model.at) - middle
+            if max(abs(away[0]), abs(away[2])) >= half * 1.8 or model.name() in without:
+                continue
+            turn = turning(*model.turned).T
+            for material, corners in self.look(model.model):
+                places = corners[:, :, PLACE] @ turn + away
+                here = inside(places)
+                if here.any():
+                    part = corners[here]        # a copy
+                    part[:, :, PLACE] = places[here]
+                    part[:, :, OUT] = part[:, :, OUT] @ turn
+                    parts.append(part)
+                    which.append(np.full(len(part), numbers.setdefault(material, len(numbers))))
+        places = self.ground(world, middle[[0, 2]] - half, middle[[0, 2]] + half) - middle
+        places = places[inside(places)]
+        ground = np.ones((len(places), 3, NUMBERS), "f4")
+        ground[:, :, PLACE] = places
+        flat = places.reshape(-1, 3)
+        # One surface over the cells' borders too
+        _grid, alike = np.unique(np.round(flat[:, 0]) * 1e6 + np.round(flat[:, 2]), return_inverse=True)
+        ground[:, :, OUT] = ways_out(flat, np.arange(len(flat)).reshape(-1, 3), alike).reshape(-1, 3, 3)
+        parts.append(ground)
+        which.append(np.zeros(len(ground), int))
+        return Dressed(np.concatenate(parts), np.concatenate(which), list(numbers))

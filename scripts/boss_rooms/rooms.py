@@ -68,6 +68,7 @@ class Room(NamedTuple):
     path: str = ""          # the squares with the same word here are one long way that a fight goes
     open: bool = False      # its floor is kept in sight far from the fight too (picture.PASSED)
     also: tuple = ()        # x, y, z of floor to be found from there: at another height, or no fight came to it
+    tone: tuple = ()        # the brightness its picture counts from (picture.coded), one for all squares of a path
 
 
 _OPULENT = ("Opulent Arid Varlet", "Opulent Knightshade", "Opulent Web Eater")
