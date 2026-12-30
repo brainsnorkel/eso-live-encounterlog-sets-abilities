@@ -65,6 +65,13 @@ class TestNamesInRepository(unittest.TestCase):
             self.assertIn("--hide-names", str(stopped.exception.code))
             self.assertFalse(out.exists())
 
+    def test_the_readmes_picture_is_let_through_since_it_hides_the_names_itself(self):
+        argv = ["capture_screenshots.py", "--replay", "--log", str(self.LOG)]
+        with mock.patch("sys.argv", argv), \
+                mock.patch.object(Path, "mkdir", side_effect=InterruptedError("it went on")), \
+                self.assertRaises(InterruptedError):
+            capture.main()
+
 
 if __name__ == "__main__":
     unittest.main()
