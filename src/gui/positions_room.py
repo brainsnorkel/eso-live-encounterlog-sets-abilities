@@ -10,18 +10,29 @@ edge of the floor, the rocks and pillars on it, and the cliffs, walls and
 columns round it. scripts/extract_boss_rooms.py draws them once from above and
 once in the isometric view's tilt, and says how.
 
-The floor a group stands on keeps to the range of the grey map
-(positions_shade.ENDS), so marks, rings and muted words read on it as they do
-there. What stands or falls away round it has more light and shade (STONE),
-because hardly anyone stands there: on the lightest of it a name has 3.3:1 and
-a mark as little as 1.4:1. The floor is cool and the stone warm, a little,
-so the two part at a glance and not by lightness alone.
+The rooms have the game's textures. The first pictures had none, one grey for
+all. Of four levels tried in Sunspire's rooms, from the textures' grain alone
+to the game's own colours, Chris took the third (2026-12-30): most of the
+colours, on a floor kept dark or pale. The game's own floors go from Lokkestiiz'
+snow to the black stone of Lucent Citadel, and no mark could be read on all of
+them. So a picture says how bright each point is in medians of its own room's
+floor, or of the stone about it, and the median, the contrast and the ends are
+the theme's (TONES). In the approved pictures the lightest of the dark theme's
+floors went to 105: there an enemy's red had 2.2:1 on the snow. The ends are
+set where every mark still has 3:1 (73 dark, 198 light), and what is brighter
+bends towards them. Beside the approved pictures one sees it on the snow alone,
+which has less white in it. No word lies on the ground itself: names have a
+plate, and numbers their mark's body.
 
-A picture is three grey ones under each other, all of one size: how lit each
-point is, what it is (0 stone, half ground that is not the room's floor, full
-the floor) and how solid it is, 0 where there is nothing. The colours are put
-on here, once for a theme, with tables and Qt's own compositing: the app has no
-numpy. So one picture serves both themes and the palette's own surface.
+The stone round the floor has more light and shade, because hardly anyone
+stands there: on the lightest of it a mark has as little as 1.2:1.
+
+A picture is four parts under each other, all of one size: how bright each
+point is, its colour without the brightness, how much of it is toned as the
+floor, and how solid it is, 0 where there is nothing (picture.coded). The
+themes are put on here with tables and Qt's own compositing: the app has no
+numpy. So one file serves both. All 72 rooms are 1.3 times the size of the
+grey ones; baked for each theme they would be more than twice.
 
 A fight in several rooms at once has them all, each where it lies on the map,
 and nothing between them. A room of several floors on one map (map_rooms says
@@ -44,6 +55,7 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from collections import OrderedDict
+from math import tanh
 from typing import NamedTuple
 
 from PySide6.QtCore import QRectF, Qt
@@ -54,14 +66,25 @@ from fight_reread import PLAYER_KINDS
 from gui import positions_tilt as tilt
 from gui.positions_shade import tone
 
-# (in shade, in full light), keyed {False: light theme, True: dark}: the floor
-# as shares of the ink in the surface, below 0 that of black, within
-# positions_shade.ENDS; the stone and the void as colours
-FLOOR = {False: (0.10, 0.0), True: (-0.20, 0.045)}
-STONE = {False: ("#96928b", "#f0ede7"), True: ("#1a1918", "#847e74")}
-VOID = {False: 0.07, True: -0.30}
-FLOOR_TINT = {False: (0.985, 0.995, 1.0), True: (0.90, 0.99, 1.13)}
-GROUND_TINT = (0.92, 0.97, 1.08)      # ground that is not the floor: the stone, cooler
+
+class Tone(NamedTuple):
+    """How bright one part of a room is drawn: its median, how much of the
+    light and dark of the textures is kept (1 all, 0 none), and the darkest
+    and the lightest it comes to, towards which it bends from half way on."""
+    median: float
+    contrast: float
+    least: float
+    most: float
+
+
+# Keyed {False: light theme, True: dark}: the floor, and the stone about it
+TONES = {False: (Tone(218, 0.30, 198, 248), Tone(172, 0.55, 0, 240)),
+         True: (Tone(62, 0.75, 0, 73), Tone(78, 0.9, 0, 200))}
+COLOUR = {False: 0.65, True: 0.85}    # how much of the game's own colours, the rest grey
+MOST = 6                              # as scripts/boss_rooms/picture.py writes them: the brightest
+#                                       point in medians. Its colours are half of what they are
+VOID = {False: 0.07, True: -0.30}     # the ink's share in the surface, below 0 that of black
+PARTS = 4                             # of a picture, one under the other
 KEPT = 64_000_000                     # bytes of coloured pictures, the last drawn: four of the largest
 
 
@@ -141,20 +164,20 @@ def _player_tracks(states) -> list:
     return [track for track in states.tracks if track.unit is not None and track.unit.kind in PLAYER_KINDS]
 
 
-def _mix(low: QColor, high: QColor, share: float, tint=(1.0, 1.0, 1.0)) -> int:
-    pairs = zip((low.red(), low.green(), low.blue()), (high.red(), high.green(), high.blue()), tint)
-    return QColor(*(max(0, min(255, round((a + (b - a) * share) * t))) for a, b, t in pairs)).rgb()
+def tables(dark: bool) -> tuple:
+    """The colour of each of the 256 brightnesses of a picture, on the floor
+    and on the stone, before the game's own colours."""
+    def bent(value: float, tone: Tone) -> float:
+        end = tone.most if value > tone.median else tone.least
+        knee = (tone.median + end) / 2
+        if (value - knee) * (end - knee) <= 0:
+            return value
+        return knee + (end - knee) * tanh((value - knee) / (end - knee))
 
-
-def tables(colours: dict, dark: bool) -> tuple:
-    """The colour of each of the 256 lights on the floor, on other ground and
-    on stone."""
-    dark = bool(dark)
-    floor = [tone(colours, share) for share in FLOOR[dark]]
-    stone = [QColor(name) for name in STONE[dark]]
-    return ([_mix(*floor, g / 255, FLOOR_TINT[dark]) for g in range(256)],
-            [_mix(*stone, g / 255, GROUND_TINT) for g in range(256)],
-            [_mix(*stone, g / 255) for g in range(256)])
+    def grey(tone: Tone, part: int) -> int:
+        value = round(bent(tone.median * (MOST * (part / 255) ** 2) ** tone.contrast, tone))
+        return QColor(value, value, value).rgb()
+    return tuple([grey(tone, part) for part in range(256)] for tone in TONES[bool(dark)])
 
 
 class Room:
@@ -249,17 +272,16 @@ def _coloured(room: map_rooms.Room, tilted: bool, colours: dict, dark: bool, wan
     full = _wide(path)
     if not full:
         return None
-    theme = (path, dark, colours["base"].rgb(), colours["ink"].rgb())
+    theme = (path, dark)
     key = (_size(full, wanted), *theme)
     if key not in _kept:
         # A larger one that is kept saves the reading
         image = next((image for (wide, *of), image in _kept.items() if tuple(of) == theme and wide > key[0]), None)
         if image is None:
             layers = QImage(path).convertToFormat(QImage.Format_RGB32)
-            if layers.isNull() or layers.height() % 3:
+            if layers.isNull() or layers.height() % PARTS:
                 return None
-            # One byte in four of a grey picture is its grey, in half the time of Qt's conversion
-            image = _painted(bytes(layers.constBits())[::4], layers.width(), tables(colours, dark))
+            image = _painted(layers, tables(dark), COLOUR[dark])
         if key[0] < image.width():
             image = image.scaledToWidth(key[0], Qt.SmoothTransformation)
         _kept[key] = image
@@ -267,40 +289,38 @@ def _coloured(room: map_rooms.Room, tilted: bool, colours: dict, dark: bool, wan
     return _kept[key]
 
 
-def _painted(greys: bytes, wide: int, colours: tuple) -> QImage:
-    """The three layers in one picture. With the reading of the file, the
-    largest room (2600 by 1584) takes 0.06 to 0.12 s, once a theme. Three
-    passes of Qt's own conversions, the way it was first done, took 0.20 s."""
-    size = len(greys) // 3
-    high = size // wide
-    light, kind, solid = (greys[start:start + size] for start in range(0, 3 * size, size))
+def _painted(layers: QImage, colours: tuple, share: float) -> QImage:
+    """The four parts of a picture in one, with *share* of its own colours."""
+    wide, high = layers.width(), layers.height() // PARTS
+    size = wide * high
+    # One byte in four of a grey picture is its grey, in half the time of Qt's conversion
+    greys = bytes(layers.constBits())[::4]
+    bright, floor, solid = (greys[size * part:size * (part + 1)] for part in (0, 2, 3))
+    whole = QImage.Format_ARGB32_Premultiplied
+    painter = QPainter()
 
     def lit(table: list) -> QImage:
-        image = QImage(light, wide, high, wide, QImage.Format_Indexed8)
-        image.setColorTable([value | 0xFF000000 for value in table])
-        return image.convertToFormat(QImage.Format_ARGB32_Premultiplied)
+        image = QImage(bright, wide, high, wide, QImage.Format_Indexed8)
+        image.setColorTable(table)
+        return image.convertToFormat(whole)
+
+    def lay(over: QImage, on: QImage, mode, much: float = 1.0) -> None:
+        painter.begin(on)
+        painter.setCompositionMode(mode)
+        painter.setOpacity(much)
+        painter.drawImage(0, 0, over)
+        painter.end()
 
     def keep(image: QImage, shares: bytes) -> None:
         """Only as much of the image as these shares of 255 say."""
-        painter.begin(image)
-        painter.setCompositionMode(QPainter.CompositionMode_DestinationIn)
-        painter.drawImage(0, 0, QImage(shares, wide, high, wide, QImage.Format_Alpha8))
-        painter.end()
+        lay(QImage(shares, wide, high, wide, QImage.Format_Alpha8), image, QPainter.CompositionMode_DestinationIn)
 
-    painter = QPainter()
-    floor, other, stone = (lit(table) for table in colours)
-    for over, share in ((other, _OTHER), (floor, _FLOOR)):
-        shares = kind.translate(share)
-        keep(over, shares)
-        painter.begin(stone)
-        painter.drawImage(0, 0, over)
-        painter.end()
-    keep(stone, solid)
-    return stone
-
-
-# How solid each colour lies over the one before, for a kind of ground from 0,
-# stone, to 255, the floor: the other ground is whole from half way on, under
-# the floor, or the stone would show at the edge between those two
-_OTHER = bytes(min(255, 2 * kind) for kind in range(256))
-_FLOOR = bytes(max(0, 2 * kind - 255) for kind in range(256))
+    on_floor, plain = (lit(table) for table in colours)
+    keep(on_floor, floor)
+    lay(on_floor, plain, QPainter.CompositionMode_SourceOver)
+    image = layers.copy(0, high, wide, high).convertToFormat(whole)
+    lay(plain, image, QPainter.CompositionMode_Multiply)
+    lay(image.copy(), image, QPainter.CompositionMode_Plus)     # the file has half of each colour
+    lay(plain, image, QPainter.CompositionMode_SourceOver, 1 - share)
+    keep(image, solid)
+    return image

@@ -1661,16 +1661,42 @@ class TestTheEdgeOfAPlainPicture(PicturesTestCase):
         px, py = canvas.projection().point(0.5, 0.5)
         self.assertEqual(rgb(image, px + self._side(canvas, 0.3) / 2 + 0.5, py), self.pm.LIGHT)
 
-    def test_a_coloured_picture_has_the_edge_of_its_mean_as_before(self):
+    def test_a_coloured_picture_has_the_edge_of_its_mean_in_the_theme(self):
         pm = self.pm
-        green = self._write("green.dds", plain(8, 8, lambda x, y: (0, 200, 0, 255) if x else (0, 40, 0, 255)))
-        canvas = self._canvas()
-        px, py = canvas.projection().point(0.5, 0.5)
-        half = self._side(canvas, 0.3) / 2
-        for path, edge in ((green, pm.DARK), ("Made/Icons/red.dds", pm.LIGHT)):
-            image, _bare, _shown = self._drawn(canvas, [icon(0.5, 0.5, am.NONE, WHITE, size=3000.0, picture=path)],
-                                               addons=self.addons)
-            self.assertEqual(rgb(image, px, py - half - 0.5), edge, path)
+        green = self._write("green.dds", plain(8, 8, lambda x, y: (0, 230, 0, 255) if x else (0, 200, 0, 255)))
+        for theme, edges in ((THEMES[0], (pm.DARK, pm.DARK)), (THEMES[1], (pm.DARK, pm.LIGHT))):
+            canvas = self._canvas(theme=theme)
+            px, py = canvas.projection().point(0.5, 0.5)
+            half = self._side(canvas, 0.3) / 2
+            for path, edge in zip((green, "Made/Icons/red.dds"), edges, strict=True):
+                image, _bare, _shown = self._drawn(
+                    canvas, [icon(0.5, 0.5, am.NONE, WHITE, size=3000.0, picture=path)], addons=self.addons)
+                self.assertEqual(rgb(image, px, py - half - 0.5), edge, (theme, path))
+
+    def test_every_kind_of_marker_changes_its_edge_with_the_theme(self):
+        """A red one, on a canvas that goes from one theme to the other and
+        back: nothing else on it is darker than the red on the paper, or
+        lighter than the red on the dark ground."""
+        pm = self.pm
+        pure = (255, 0, 0, 255)
+        red = pm.luminance(pure)
+        self.assertTrue(pm.EDGE_AT[False] < red < pm.EDGE_AT[True])
+        canvas = self._canvas(size=(900, 700))
+        cases = (("small", icon(0.5, 0.5, am.SQUARE, pure, size=1000.0, flat=True)),
+                 ("large", icon(0.5, 0.5, am.SQUARE, pure, size=6000.0, flat=True)),
+                 ("text", icon(0.5, 0.5, am.NONE, pure, "2", size=3000.0)),
+                 ("line", line((0.2, 0.5), (0.8, 0.5), pure, 1000.0)))
+        for name, marker in cases:
+            canvas.set_markers(self._shown([marker]))
+            for theme in (THEMES[0], THEMES[1], THEMES[0]):
+                in_theme(canvas, theme[1], theme[2])
+                seen = [pm.luminance((value >> 16 & 255, value >> 8 & 255, value & 255))
+                        for value in {value for row in rows_of(grab(canvas)) for value in row}]
+                with self.subTest(marker=name, dark=theme[0]):
+                    if theme[0]:
+                        self.assertGreater(max(seen), 1.5 * red)
+                    else:
+                        self.assertLess(min(seen), red / 1.5)
 
 
 class TestAPictureWithItsSign(PicturesTestCase):
