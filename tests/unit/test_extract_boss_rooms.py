@@ -146,7 +146,7 @@ class TestWhatIsWritten(unittest.TestCase):
 
     def test_a_room_that_no_map_shows_gets_no_row(self):
         """The app would never show it, and nothing would say so."""
-        with self.assertRaisesRegex(ValueError, "no place .* in its square"):
+        with self.assertRaisesRegex(ValueError, "no fight .* in its square"):
             command.row(ARENA, {}, [0.1, 0.65])
 
     @unittest.skipUnless(HAVE_NUMPY, "numpy and OpenCV not installed")
@@ -157,12 +157,13 @@ class TestWhatIsWritten(unittest.TestCase):
         neighbour's places it would have a picture and a map it is not on."""
         from boss_rooms import client, picture, places
         places_file = self.table.with_name("places.pkl")
-        for path, away in (("", 5000), ("way", ARENA.half + picture.MARGIN // 2)):
-            elsewhere = np.column_stack([np.full(100, away), np.zeros(100), np.arange(100)]).astype(float)
-            places_file.write_bytes(pickle.dumps({(1, "Boss"): [places.Pull("a.log", 1, 7, elsewhere)]}))
-            with (self.subTest(path), mock.patch.object(command, "ROOMS", (ARENA._replace(path=path),)),
+        for path, away, here in (("", 5000, 0), ("way", ARENA.half + picture.MARGIN // 2, 0), ("", 5000, 19)):
+            x = np.where(np.arange(100) < here, 0, away)        # a fight with 19 places in a square was not fought there
+            rows = np.column_stack([x, np.zeros(100), np.arange(100)]).astype(float)
+            places_file.write_bytes(pickle.dumps({(1, "Boss"): [places.Pull("a.log", 1, 7, rows)]}))
+            with (self.subTest(path=path, here=here), mock.patch.object(command, "ROOMS", (ARENA._replace(path=path),)),
                   mock.patch.object(command, "PLACES", places_file), mock.patch.object(client, "Client") as game):
-                with self.assertRaisesRegex(ValueError, "no place .* in its square"):
+                with self.assertRaisesRegex(ValueError, "no fight .* in its square"):
                     command.make("a-room", ("", "", ""))
                 game.assert_not_called()
 
@@ -905,6 +906,36 @@ class TestTheLogs(unittest.TestCase):
             np.testing.assert_allclose(pull.places[those, 0], map_world.world(1121, 1649, share, 0.25)[0], atol=1)
         (_zone, _boss, alone), = self._read(self._fight())
         self.assertEqual(len(pull.at_the_boss()), len(alone.places))
+
+    def test_a_combat_on_two_maps_is_two_rows_and_one_fight_in_the_report(self):
+        """The group comes from another map, and its places there are kept
+        under that map. The report counted such a fight twice. None of the
+        361 in the 44 Lucent Citadel logs is on two maps."""
+        class Here:
+            """A pool that works in this process."""
+            map = staticmethod(map)
+
+            def __init__(self, _jobs):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_error):
+                return False
+
+        lines = list(self._fight(before=80))
+        lines.insert(3 + 80, '4100,MAP_CHANGED,1649,"Sunspire","sunspire/a"\n')
+        lines[0] = lines[0].replace("MAP_CHANGED,1649", "MAP_CHANGED,1650")
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "a.log").write_text("".join(lines), encoding="utf-8")
+            with (mock.patch.object(command, "PLACES", Path(folder) / "places.pkl"), mock.patch.object(command, "log") as says,
+                  mock.patch.object(command, "ProcessPoolExecutor", Here)):
+                command.read_places(Path(folder), 1)
+            pulls = pickle.loads((Path(folder) / "places.pkl").read_bytes())
+        self.assertEqual({key: [(pull.number, pull.map_id, len(pull.places)) for pull in found] for key, found in pulls.items()},
+                         {(1121, "Lokkestiiz"): [(1, 1650, 20), (1, 1649, 100)]})
+        self.assertRegex(says.call_args.args[0], "^1 fights with 1 bosses from 1 logs: ")
 
     def test_a_fight_is_kept_for_its_time_and_its_places_at_the_boss(self):
         """However long the combat about them was."""
