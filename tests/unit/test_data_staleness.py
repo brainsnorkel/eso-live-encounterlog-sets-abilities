@@ -207,6 +207,9 @@ class TestStatusText(unittest.TestCase):
         self.assertIn('Sets with no ESO-Hub link: Foo', text)
         same = status_tooltip(DataCheck('eso.live.12.1', 'eso.live.12.1', unknown_sets=('9',)))
         self.assertIn('built for game version 12.1; this log was written by 12.1', same)
+        # What an update changed can be wrong in Credited DPS (#576), not what it left alone
+        self.assertIn('Credited DPS can be off', text)
+        self.assertNotIn('Credited DPS', same)
 
 
 def _replay(analyzer, lines):
