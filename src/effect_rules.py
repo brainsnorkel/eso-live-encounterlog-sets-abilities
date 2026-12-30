@@ -299,7 +299,9 @@ its text ends in OF_GROUP: 41% of a group is not up 41% of the time.
 - The group is the one the strip hatches a row against (issue #499): the
   players at the fight who are grouped with the logging player, and that
   player. Not a companion, nor a stranger who fights beside them. A member
-  who comes back on another unit id is one player still.
+  who comes back on another unit id is one player still, on another
+  character too. Their number is also the group size that says whether the
+  row is ``expected``: a player alone among five strangers is no large group.
 - Everyone counts for the whole fight: the dead, who have lost the buff, and
   the tanks and healers too. It is the share of the group and not of its
   damage, for which there is the Credited DPS tab (credit).
@@ -1717,7 +1719,7 @@ class EffectTracker:
 
         *group* is the players of *units* who are in the logging player's
         group, and *player_of* gives the unit a player is known by for any
-        they had in the fight: what an ``each`` rule on the group counts
+        they had in the fight, on whichever character: what an ``each`` rule on the group counts
         ("How much of the group had it", above). Its item has 'players', how
         many they are, 'reached', how many of them ever had it, and
         'counts', [start ms, end ms, how many had it] in order of time, the
@@ -1751,6 +1753,8 @@ class EffectTracker:
                    {uid for uid, info in units.items() if info[0] in PLAYER_KINDS})
         if members is not None and group is not None:
             members = members & set(group) or members
+        if members is not None and player_of is not None:
+            members = {player_of(uid) for uid in members}
         for index, rule in enumerate(self.rules):
             spans = windows[index]
             measured = rule.scope
@@ -1797,7 +1801,10 @@ class EffectTracker:
             # was on a unit in scope, or when the rule is expected in this
             # fight's group size; an unknown size shows everything
             seen = bool(spans)
-            expected = size is not None and size in rule.expected
+            # (a share's is its own number: a stranger beside the group makes
+            # no large group of it)
+            sized = group_size_class(len(there)) if of_group and size is not None else size
+            expected = sized is not None and sized in rule.expected
             if rule.kind in ("uptime", "each"):
                 spans = _bars(spans)
             out.append({

@@ -19,7 +19,7 @@ import json
 import re
 from pathlib import Path
 from collections import Counter, defaultdict, deque
-from typing import Dict, List, Optional, Tuple, Set
+from typing import Callable, Dict, List, Optional, Tuple, Set
 from gear_set_database import gear_set_db
 from fight_history import FightHistory, FightHistoryEntry  # noqa: F401  FightHistory: the tests import it from here
 from engine_events import ListenerMixin
@@ -243,6 +243,11 @@ class ESOLogEntry:
         except (ValueError, IndexError, StopIteration):
             return None
 
+
+# What the log has in place of a name, a handle or an id it does not give
+_NOT_GIVEN = (None, '""', '', '0')
+
+
 class PlayerInfo:
     """Stores information about a player character."""
 
@@ -409,8 +414,7 @@ class PlayerInfo:
 
     def is_anonymous(self) -> bool:
         """Whether the log gives this player neither a handle nor a name."""
-        return (self.handle in (None, '""', '', '0')
-                and self.name in (None, '""', '', '0'))
+        return self.handle in _NOT_GIVEN and self.name in _NOT_GIVEN
 
     def get_display_name(self) -> str:
         """Get the display name for this player: the handle, else the
@@ -858,6 +862,29 @@ class CombatEncounter:
         a player unit, else the unit id itself."""
         player = self.player_of(unit_id)
         return player.unit_id if player is not None else unit_id
+
+    def person_ids(self) -> Callable[[str], str]:
+        """A function that gives one id for each person, whichever of their
+        units it is asked of; a unit that is no player's is given back. A
+        record is a character (presence.py, rule 3), so one who comes back
+        on another character has two, and so has an unnamed player who comes
+        back. The handle tells them, and for an unnamed player the game's
+        id for the logging session, as with the letters (anon_names)."""
+        def key(player: PlayerInfo) -> tuple:
+            if player.handle not in _NOT_GIVEN:
+                return ("handle", player.handle)
+            if player.session_id not in _NOT_GIVEN:
+                return ("session", player.session_id)
+            return ("record", player.unit_id)
+
+        first: dict[tuple, str] = {}
+        for player in self.players.values():
+            first.setdefault(key(player), player.unit_id)
+
+        def person(unit_id: str) -> str:
+            player = self.player_of(unit_id)
+            return first.get(key(player), player.unit_id) if player is not None else unit_id
+        return person
 
     def player_by_character(self, character_id: str) -> PlayerInfo | None:
         """The record of the character *character_id* in this zone."""
@@ -5706,7 +5733,7 @@ class ESOLogAnalyzer(ListenerMixin):
                                  boss_hit_window(units, hits, enc.start_time, enc.end_time))
         entry.tracked = (self.effect_tracker.snapshot(
             enc.start_time, enc.end_time, self._resolve_timeline_name, units, hits,
-            group={player.unit_id for player in group_there}, player_of=enc.record_id)
+            group={player.unit_id for player in group_there}, player_of=enc.person_ids())
             if self.effect_tracker else [])
         # The copied line: the items shown, seen or expected (issue #13)
         entry.buff_summary = " ".join(item["text"] for item in entry.tracked
