@@ -11,9 +11,10 @@ group. This page says it in one number and lists where it comes from:
   added to them, and the credit. Both are over the group's time on the
   bosses, first hit to last, and not over the player's own dps time as the
   DPS figures are, or the figures of a group would not add up. So the
-  player's own DPS over that time stands under them, with what the others
-  added to it: the reader sees where the difference to the DPS column comes
-  from.
+  player's own DPS over that time stands under them, with how much of it the
+  others added: the reader sees where the difference to the DPS column comes
+  from. That part has no percent beside it: of the group's damage it would
+  be read as one of the player's own DPS.
 - The shares are of the group's whole boss damage, as the fight pane's are,
   and not of the part that the credit is worked out from. That part leaves
   out a companion's hits, which are nobody's, and those of a player whose
@@ -26,6 +27,11 @@ group. This page says it in one number and lists where it comes from:
   a percent of the group's boss damage. Credit comes first and the loss right
   beside it: which of the two a reader needs depends on their question, and
   the notes under the table say which answers what.
+- Covered is not how long a thing was up. A buff on six of twelve players
+  covers the hits of those six, however well it is kept up. In the boss
+  fights of 14 trial logs Powerful Assault stood on somebody for 100% of the
+  group's boss damage in the middle case and covered 52% of it, Combat
+  Prayer 76% and 41%. So the note under the table says whose hits count.
 - Every row is listed. In 399 boss fights with nine players or more, from 150
   logs, a tank had 7 of them in the middle case and 14 at most, a healer 5
   and 11.
@@ -100,12 +106,13 @@ GIVES = {"Aggressive Horn's larger pools": "more Magicka and Stamina",
 # The picture the game gives an ability that has none of its own
 NO_ICON = "ability_mage_065"
 WHY = {LENGTHENS: "counted in what it lengthens", NO_VALUE: "not counted",
-       NOT_SEEN: "not up on a boss or on anybody else",
+       NOT_SEEN: "not up on a boss, or on anybody else who hit one",
        NOT_TOLD: "counted in the skill or effect it came with"}
 # The small print under the table
 FIGURE_NOTE = ("Credited DPS is worked out from the game's damage formula, over the group's time on "
                "the bosses. It is not the DPS that Combat Metrics shows.")
-COVERED_NOTE = "Covered: the share of the group's boss damage that was dealt while it was up."
+COVERED_NOTE = ("Covered: the share of the group's boss damage that had it: dealt to a boss with the "
+                "debuff on it, or by a player with the buff.")
 CREDIT_NOTE = ("Credit: what it added to the others' hits. Buffs that were on a hit together share "
                "what they added.")
 LOSS_NOTE = ("Loss: how much less the others would have dealt without this one thing. It is far "
@@ -202,7 +209,8 @@ def _headline(entry, p, credit: dict, total: float, theme) -> str:
     line = f"Over the group's {_fmt_duration(dps_time_s(_span_ms(entry)))} on the bosses."
     if dealt > 0:
         line += f" The player's own DPS over that time is {_figure(dealt, entry, total)}"
-        line += f", {_figure(dealt - own, entry, total)} of it from the others' buffs." if dealt > own else "."
+        others = _fmt_dps(dps(dealt - own, _span_ms(entry))) if dealt > own else ""
+        line += f", and {others} of it came from the others' buffs." if others else "."
     lines.append(f"<span style='color:{theme['muted']}'>{line}</span>")
     return "".join(f"<p style='margin:{'0' if i == 0 else '2px'} 0 2px 0'>{line}</p>"
                    for i, line in enumerate(lines))

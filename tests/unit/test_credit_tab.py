@@ -7,6 +7,7 @@ import re
 import unittest
 from html import unescape
 from pathlib import Path
+from unittest import mock
 
 from credit import (
     LENGTHENS,
@@ -91,9 +92,17 @@ class TestThePage(unittest.TestCase):
         self.assertEqual(lines[0], "Credited DPS 166.1k · 16.6% of the group's boss damage")
         self.assertIn("6.1k · 0.6% own hits without the others' buffs", lines[1])
         self.assertIn("160.0k · 16.0% credit", lines[1])
-        self.assertIn("10.0k · 1.0%", lines[2])
-        self.assertIn("3.9k · 0.4%", lines[2])
-        self.assertIn("1:00 on the bosses", lines[2])
+        self.assertEqual(lines[2], "Over the group's 1:00 on the bosses. The player's own DPS over that time is "
+                                   "10.0k · 1.0%, and 3.9k of it came from the others' buffs.")
+
+    def test_a_players_own_dps_without_the_others_in_it_or_none(self):
+        """The line says only what there is: nobody else's buff on their
+        hits, and a healer who never hit a boss."""
+        for dealt, own, line in ((366000, 366000, " The player's own DPS over that time is 6.1k · 0.6%."),
+                                 (0, 0, "")):
+            player = _tank(damage={"boss": dealt, "total": 700000})
+            player["credit"]["own"] = own
+            self.assertEqual(self.lines(_entry(player))[2], "Over the group's 1:00 on the bosses." + line)
 
     def test_the_shares_are_of_the_same_damage_as_the_panes(self):
         """The group's boss damage has a companion's hits in it, and those of
@@ -106,8 +115,9 @@ class TestThePage(unittest.TestCase):
         self.assertIn("20% of the group's boss damage is by companions, or by players whose build the log "
                       "does not have. It is in the percentages, but nobody is credited for it, and Covered "
                       "leaves it out.", page)
-        for same in (1000000.0, 1000900.0):
-            self.assertNotIn("companions", "\n".join(self.lines(_entry(group_boss_dps=same))), same)
+        # From half a percent on: below that it changes no figure to speak of
+        for whole, said in ((1000000.0, False), (1004000.0, False), (1006000.0, True)):
+            self.assertEqual("companions" in "\n".join(self.lines(_entry(group_boss_dps=whole))), said, whole)
 
     def test_a_boss_hit_once_is_a_share_of_the_same_too(self):
         """The group's DPS then divides by a second, not by the span of 0."""
@@ -174,7 +184,7 @@ class TestThePage(unittest.TestCase):
         lines = self.lines(_entry(tank))
         for name, words in (("Pillager's Profit", "not counted"),
                             ("Jorvuld's Guidance", "counted in what it lengthens"),
-                            ("Turning Tide", "not up on a boss or on anybody else"),
+                            ("Turning Tide", "not up on a boss, or on anybody else who hit one"),
                             ("Martial Knowledge", "counted in the skill or effect it came with")):
             self.assertIn(f"{name} set | {words}", lines)
         # Said in small print only where a set reads so
@@ -186,6 +196,24 @@ class TestThePage(unittest.TestCase):
         for word in ("Covered:", "Credit:", "Loss:", "Losses do not add up", "not the DPS that Combat Metrics shows",
                      "Healing"):
             self.assertIn(word, text)
+
+    def test_covered_is_what_had_it_and_not_how_long_it_was_up(self):
+        """A buff on six of twelve players covers their hits alone, however
+        long it is up (credit.Part.covered)."""
+        [note] = [line for line in self.lines(_entry()) if line.startswith("Covered:")]
+        self.assertEqual(note, "Covered: the share of the group's boss damage that had it: dealt to a boss with the "
+                               "debuff on it, or by a player with the buff.")
+
+    def test_the_small_print_is_smaller_than_the_page_at_any_size(self):
+        for size in (9.0, 14.0):
+            self.assertIn(f"font-size:{size * 0.85:.2f}pt", self.page(_entry(), base_pt=size))
+
+    def test_the_colours_of_the_dark_theme(self):
+        from gui.fight_render import _theme
+        for dark in (False, True):
+            page = self.page(_entry(), dark=dark)
+            self.assertIn(f"color:{_theme(dark)['link']}", page)
+            self.assertNotIn(f"color:{_theme(not dark)['link']}", page)
 
     def test_the_reasons_for_a_low_loss_are_all_there(self):
         """The same from anything else, no armour left, and critical damage
@@ -200,6 +228,7 @@ class TestThePage(unittest.TestCase):
         from gui.credit_render import NO_BOSS, NO_PLAYER, NOT_CREDITED, NOT_RECORDED
         for entry, unit, line in ((_entry(), "2", NOT_CREDITED),
                                   (_entry(credit={"on": "", "damage": 0}), "1", NO_BOSS),
+                                  (_entry(credit={"on": "", "damage": 0}), "2", NO_BOSS),
                                   (_entry(credit=None), "1", NOT_RECORDED),
                                   (_entry(), "9", NO_PLAYER)):
             self.assertEqual(self.lines(entry, unit), [line])
@@ -281,6 +310,28 @@ class TestThePage(unittest.TestCase):
         self.assertIn("Credited DPS", window.view(CREDIT_TAB).toPlainText())
         self.assertEqual(window.windowTitle(), "Credited DPS – @tank")
 
+    def test_the_window_hands_the_page_its_theme_font_icons_and_hovers(self):
+        from ability_icons import esohub_set_url
+        from gui.credit_render import credit_tooltips, render_credit_html
+        from gui.player_window import CREDIT_TAB, PlayerWindow
+        window = PlayerWindow()
+        self.addCleanup(window.deleteLater)
+        self.addCleanup(window.close)
+        entry, seen = _entry(), []
+
+        def render(*args, **options):
+            seen.append(options)
+            return render_credit_html(*args, **options)
+        with mock.patch("gui.player_window.render_credit_html", render):
+            window.open(entry, "1", CREDIT_TAB, dark=True)
+        view = window.view(CREDIT_TAB)
+        self.assertIs(seen[-1]["dark"], True)
+        self.assertIs(seen[-1]["icons"], view.icons)
+        self.assertEqual(seen[-1]["base_pt"], view.font().pointSizeF())
+        tips = credit_tooltips(entry, "1")
+        self.assertIn(esohub_set_url("Lucent Echoes"), tips)
+        self.assertEqual(view._tooltips, tips)
+
 
 class TestTheGuide(unittest.TestCase):
     """docs/credited-dps.md."""
@@ -315,6 +366,15 @@ class TestTheGuide(unittest.TestCase):
             self.assertEqual(self.rows(name), [parts[name]])
         breach = parts["Pierce Armor"]
         self.assertIn(f"would have been {10000 - breach[1]:,}", self.text)
+        # How much larger each made the hit, and the three together
+        larger = [self.hit(6000, *on)[0] for on in (
+            ([("t1", "a", "Major Breach")],), ([("t2", "b", "Major Vulnerability")],),
+            ([], [("h", "c", "Major Courage")]))]
+        for start, without in zip(("| Major Breach, with", "| Major Vulnerability |", "| Major Courage |"), larger):
+            [row] = [line for line in self.text.splitlines() if line.startswith(start)]
+            self.assertAlmostEqual(float(row.strip("| %").split("|")[1]), 100 * (10000 / without - 1), delta=0.06)
+        [together] = re.findall(r"10,000 ÷ ([\d.]+)", self.text)
+        self.assertEqual(round(10000 / float(together)), own)
         # And where armour runs out
         _own, parts = self.hit(12000, [("t1", "Pierce Armor", "Major Breach"), ("t1", "Crusher", "Crusher")])
         self.assertEqual(self.rows("Pierce Armor"), [breach, parts["Pierce Armor"]])
@@ -356,9 +416,16 @@ class TestTheGuide(unittest.TestCase):
 
     @unittest.skipUnless(HAVE_QT, "PySide6 not installed")
     def test_the_words_of_the_app_are_the_guides(self):
+        """Of both guides, and neither calls Covered the time something was
+        up."""
         from gui.credit_render import WHY
+        user_guide = (ROOT / "docs" / "user-guide.md").read_text(encoding="utf-8")
         for words in WHY.values():
             self.assertIn(words, self.text.lower())
+            self.assertIn(f"`{words}`", user_guide)
+        for text in (self.text, user_guide):
+            self.assertRegex(text, r"\*\*Covered\*\* (is )?the share of the group's boss damage that had it")
+            self.assertNotIn("dealt while it was up", text)
 
     def test_every_link_leads_somewhere(self):
         def slug(heading):
@@ -377,6 +444,15 @@ class TestTheGuide(unittest.TestCase):
             if anchor:
                 headings = re.findall(r"^#+ (.+)$", file.read_text(encoding="utf-8"), re.MULTILINE)
                 self.assertIn(anchor, map(slug, headings), target)
+
+    def test_the_value_of_a_buff_is_looked_up_where_the_paper_has_it(self):
+        """Section 4.1 has what each does to a hit; 4.2 is what each added
+        over all the fights."""
+        [row] = [line for line in self.text.splitlines() if line.startswith("| How much larger each buff makes a hit")]
+        [anchor] = re.findall(r"#([^)]+)\)", row)
+        section = re.search(rf'id="{re.escape(anchor)}".*?(?=<h[23])', PAPER.read_text(encoding="utf-8"), re.DOTALL)
+        for words in ("Major Courage", "Major Breach", "Measured on a hit"):
+            self.assertIn(words, section.group(0))
 
     def test_it_names_the_papers_version(self):
         [version] = set(re.findall(r"\(version ([\d.]+)\)", self.text))

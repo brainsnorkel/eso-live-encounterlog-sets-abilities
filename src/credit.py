@@ -191,7 +191,7 @@ class Part:
     def __init__(self):
         self.credit = 0.0
         self.loss = 0.0
-        self.covered = 0  # the damage dealt while it was up
+        self.covered = 0  # the damage that had it: on a boss or on the attacker
         self.effects: dict[int, float] = {}  # the credit by effect
 
 
@@ -720,8 +720,10 @@ def fight_fields(tracker: EffectTracker, rows: list[dict], bosses: Mapping[str, 
     first, each {'name', 'kind' (credit_table.KINDS, '' for a source the log
     does not tell), 'ability_id', 'effects' (their names, the largest first,
     also where they were worth nothing because the others had them
-    already), 'covered' (the share of the damage dealt while it was up),
-    'credit', 'loss'}, and 'sets', what else they wear (_unlisted_sets).
+    already), 'covered' (the share of the damage that had it: of a debuff
+    what was dealt to a boss with it on, of a buff what the players who had
+    it dealt), 'credit', 'loss'}, and 'sets', what else they wear
+    (_unlisted_sets).
     All but 'covered' are damage."""
     players = {row["unit_id"]: row for row in rows if not row.get("companion")}
     dealt = {}

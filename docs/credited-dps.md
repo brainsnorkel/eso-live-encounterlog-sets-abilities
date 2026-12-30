@@ -24,7 +24,7 @@ Click a player's name in a boss fight and open the **Credited DPS** tab (Alt+S).
 ```text
 Credited DPS 85.9k · 18.5% of the group's boss damage
 3.1k · 0.7% own hits without the others' buffs, plus 82.8k · 17.9% credit
-Over the group's 4:44 on the bosses. The player's own DPS over that time is 5.3k · 1.1%, 2.2k · 0.5% of it from the others' buffs.
+Over the group's 4:44 on the bosses. The player's own DPS over that time is 5.3k · 1.1%, and 2.2k of it came from the others' buffs.
 ```
 
 - **Own hits** are the player's damage to the bosses as it would have been without the others' buffs and debuffs.
@@ -51,7 +51,7 @@ A damage dealer hits the boss for **10,000**. Three things made that hit larger:
 | Major Vulnerability | 10% |
 | Major Courage | 5.7% |
 
-**Step 2: what would the hit have been without all three?** The three multiply each other: 1.157 × 1.10 × 1.057 is 1.346. So without them the hit would have been 10,000 ÷ 1.346 = **7,432**. That part is the damage dealer's own. The other **2,568** is what the group added.
+**Step 2: what would the hit have been without all three?** The three multiply each other: 1.157 × 1.10 × 1.057 is 1.3455, worked out with all their digits. So without them the hit would have been 10,000 ÷ 1.3455 = **7,432**. That part is the damage dealer's own. The other **2,568** is what the group added.
 
 **Step 3: who gets the 2,568?** All three, each by the size of what it did. This is their **credit**.
 
@@ -76,17 +76,22 @@ A real hit has ten or more buffs behind it, and some come from two players at on
 
 **2. The rest is shared by size.** That is step 3 above: a buff that makes a hit 10% larger gets about twice as much as one that makes it 5% larger.
 
-**3. Where there is only so much to gain, tanks and healers come first.** A boss's armour can only go down to nothing, and critical damage stops at 125%. The attacker's own penetration or critical damage counts first, then what tanks and healers brought, then what other damage dealers brought. Bringing these debuffs is a tank's or healer's part of the group's work, so they get the credit where both did.
+**3. Where there is only so much to gain, tanks and healers come first.** A boss's armour can only go down to nothing, and critical damage stops at 125% (155% for a Nightblade with the class mastery Above and Beyond). The attacker's own penetration or critical damage counts first, then what tanks and healers brought, then what other damage dealers brought. Bringing these debuffs is a tank's or healer's part of the group's work, so they get the credit where both did.
 
 **4. A tank's or healer's debuff keeps its credit when somebody else's takes its place.** The boss can have only one Major Breach. When a damage dealer casts theirs over the tank's, the game drops the tank's, although it would have run on. The tank keeps the credit for as long as it would have. Two tanks, or a tank and a healer, with the same debuff share its credit evenly, so casting over each other gains nothing.
 
-The own hits and credit of the whole group, damage dealers included, add up to exactly the damage they dealt to the bosses. Nothing counts twice. A companion's hits, and those of a player whose build is not in the log, are left out of this: they are part of the group's boss damage, and so of the percentages, but nobody gets credit for them. The page says how much that is when there is any.
+The own hits and credit of the whole group, damage dealers included, add up to exactly the damage they dealt to the bosses. Nothing counts twice. A companion's hits, and those of a player whose build is not in the log, are left out of this: they are part of the group's boss damage, and so of the percentages, but nobody gets credit for them. The page says how much that is when it is half a percent or more. What a companion's debuffs add to the group's hits is nobody's credit either, nor is what a debuff adds when the log does not say who cast it.
 
 ## Reading the list
 
 The list has a row for each set, skill, enchantment, passive, class mastery and status effect that did something for the others.
 
-**Covered** is the share of the group's boss damage that was dealt while it was up. It is not uptime: a debuff that is up for half of the fight, but for all of the burst, covers more than half. This is what the buff paper calls uptime.
+**Covered** is the share of the group's boss damage that had it. For a debuff, that is the damage dealt to a boss with the debuff on it. For a buff, it is the damage dealt by the players who had the buff. (The buff paper calls this uptime.)
+
+It is not the share of the time:
+
+- A debuff that is up for half of the fight, but for all of the burst, covers more than half.
+- A buff that reaches six players at a time, such as Powerful Assault, Roaring Opportunist or Master Architect, covers only what those six deal. In a group of twelve that is often around half, however well it is kept up.
 
 **Credit** answers: *what part of the group's damage did this bring?*
 
@@ -97,8 +102,8 @@ The two are often close. Where they are not, that is the interesting part:
 | You see | It means |
 |---|---|
 | Loss a little above credit | The usual case for a buff that nobody else had up. The step by step example shows why |
-| Loss far below credit | Without it, something else would have done most of the work. Either another set or skill, of anybody's, gave the same buff or debuff at the same time. Or it lowers armour, and the boss had little or none left. Or it raises critical damage, and the attackers were at the cap of 125% |
-| High credit, low covered | A strong effect that was up for a small part of the damage. More uptime would pay |
+| Loss far below credit | Without it, something else would have done most of the work. Either another set or skill, of anybody's, gave the same buff or debuff at the same time. Or it lowers armour, and the boss had little or none left. Or it raises critical damage, and the attackers were at their cap: 125%, or 155% with Above and Beyond |
+| High credit, low covered | A strong effect that only a small part of the damage had. If it is a debuff on the boss, more uptime would pay. A buff may already be on as many players as it can reach |
 | A set that reads **not counted** | The app has no value for what the set gives, or it helps its wearer alone. It is not a judgement on the set |
 | **Counted in what it lengthens** | Jorvuld's Guidance and sets like it make other effects last longer. The extra time is in those effects' rows |
 
@@ -115,23 +120,23 @@ Crusher gets its share of the credit, as it did its share of the work. But witho
 
 - **To see what your sets and skills were worth in a fight, read the credit.**
 - **To decide what the group can do without, read the loss.** Something with a loss near 0.0% was hardly needed *in that group*. Change one thing at a time: two rows that stand in for each other can both show 0.0%, although one of them is needed.
-- **To find what to keep up better, look for a low Covered beside a high credit.**
+- **To find what to keep up better, look for a debuff on the boss with a low Covered beside a high credit.** With a buff, first think of how many players it can reach at a time.
 - **To choose between two sets, compare their losses in fights where you wore them**, more than one of each. Where armour is involved, never go by the credit.
 
-What are usual figures? In 1,126 veteran trial boss fights of 2026, the tanks of a group added about 26% of its boss damage together, and the healers about 11%. For single things, on average in the fights where they were up:
+What are usual figures? In 1,126 veteran trial boss fights of 2026, the tanks of a group added about 26% of its boss damage together, and the healers about 11%. The table has single things. In the 217 of these fights that are on game version 12.1, a loss was mostly smaller, so compare yours with the last column:
 
-| | Brought by | Covered | Credit | Loss |
-|---|---|---:|---:|---:|
-| Elemental Susceptibility (Major Breach, Minor Vulnerability, Minor Brittle) | tank | 80% | 8.4% | 5.9% |
-| Spell Power Cure (Major Courage) | healer | 77% | 2.8% | 3.6% |
-| Lucent Echoes (critical damage) | tank | 93% | 2.4% | 2.6% |
-| Turning Tide (Major Vulnerability) | tank | 37% | 2.4% | 2.9% |
-| Crusher enchantment (armour) | tank | 69% | 2.3% | 1.8% |
-| Roaring Opportunist (Major Slayer) | healer | 46% | 2.1% | 2.9% |
-| Blockade of Frost (Minor Breach) | tank | 49% | 1.9% | 0.2% |
-| Combat Prayer (Minor Berserk) | healer | 61% | 0.9% | 1.0% |
+| | Brought by | Covered | Credit | Loss | Loss on 12.1 |
+|---|---|---:|---:|---:|---:|
+| Elemental Susceptibility (Major Breach, Minor Vulnerability, Minor Brittle) | tank | 80% | 8.4% | 5.9% | 4.9% |
+| Spell Power Cure (Major Courage) | healer | 77% | 2.8% | 3.6% | 3.0% |
+| Lucent Echoes (critical damage) | tank | 93% | 2.4% | 2.6% | 1.9% |
+| Turning Tide (Major Vulnerability) | tank | 37% | 2.4% | 2.9% | 2.2% |
+| Crusher enchantment (armour) | tank | 69% | 2.3% | 1.8% | 1.0% |
+| Roaring Opportunist (Major Slayer) | healer | 46% | 2.1% | 2.9% | 2.4% |
+| Blockade of Frost (Minor Breach) | tank | 49% | 1.9% | 0.2% | 0.1% |
+| Combat Prayer (Minor Berserk) | healer | 61% | 0.9% | 1.0% | 0.6% |
 
-These come from one player's logs, so read them as a rough guide and not as a target.
+Each figure is an average over the fights in which the thing covered at least 10% of the boss damage, and fights with more damage count for more. They come from one player's logs, so read them as a rough guide and not as a target.
 
 ## What it cannot tell you
 
@@ -144,18 +149,24 @@ These come from one player's logs, so read them as a rough guide and not as a ta
 
 ## Where the numbers come from
 
-The values of the buffs and debuffs come from the project's own paper, [*Which ESO PvE group buffs and debuffs add the most DPS?*](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/) (version 0.7). It compared about 5 million pairs of hits in 406 encounter logs: the same skill of the same player on the same boss, once with a buff and once without ([section 3.2](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/#3-2-pairs-of-hits)). What the guide above uses from it:
+The values of the buffs and debuffs come from two places:
+
+- **The game's own numbers**, for everything that lowers armour, raises critical damage or makes the boss take more damage: 5,948 armour for Major Breach, 10% for Major Vulnerability. The game's damage formula says what they do to a hit.
+- **The project's own paper**, for the rest, such as Major Courage and Major Slayer: [*Which ESO PvE group buffs and debuffs add the most DPS?*](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/) (version 0.7).
+
+The paper took about 5 million pairs of hits from 406 encounter logs: the same skill of the same player on the same target, a few seconds apart. In about 1.4 million of them exactly one buff or debuff had come or gone in between, and the difference between the two hits is what it does ([section 3.2](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/#3-2-pairs-of-hits)). The pairs also agree with the game's own numbers. What the guide above uses from the paper:
 
 | In this guide | In the paper |
 |---|---|
-| How much larger each buff makes a hit | [Section 4.2](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/#4-2-what-each-effect-added) |
+| How much larger each buff makes a hit, and that the game's own numbers hold | [Section 4.1](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/#4-1-the-method-recovers-what-the-game-states) |
+| What each buff added over all the fights | [Section 4.2](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/#4-2-what-each-effect-added) |
 | Why armour runs out and critical damage stops at a cap | [Section 4.3](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/#4-3-why-five-pools) |
 | Which buffs and debuffs to bring first | [Section 6.1](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/#6-1-the-order-by-real-world-effect-on-boss-dps) |
 | What is not certain | [Section 5.4](https://xop.co/eso-live-encounterlog-sets-abilities/research/group-buff-values/#5-4-what-is-not-established) |
 
 **The paper and the tab answer different questions.** The paper says what a buff adds in groups like yours, whoever brings it. The tab says what one player's set or skill did in one fight. So the paper is the place to plan a group, and the tab the place to look at how the plan went. If you compare the two, compare the paper's gain with the **loss**, and only where nobody else brought the same buff. The paper's gain is a share of the damage without the buff, so it reads a little higher.
 
-**How exact is it?** A calculation, not a measurement. The value of a buff such as Major Courage is the middle one of many players, and the app takes it for everybody. The app goes second by second, not hit by hit. Checked against a hit by hit calculation of 113 trial fights, the credit of a tank or healer was off by about 5% of itself in the middle case, and by more than 16% in one case out of ten. A row of 0.3% may as well be 0.2% or 0.4%.
+**How exact is it?** A calculation, not a measurement. The value of a buff such as Major Courage is the middle one of many pairs of hits, and the app takes it for everybody. The app goes second by second, not hit by hit. Checked against a hit by hit calculation of 113 trial fights, the credit of a tank or healer was off by about 5% of itself in the middle case, and by more than 16% in one case out of ten. A row of 0.3% may as well be 0.2% or 0.4%.
 
 **After a game update** a value can be out of date until the app's data is refreshed. The amber line in the status bar says when the game is newer than the data.
 
@@ -169,7 +180,9 @@ The full table of values is in [Damage and mitigation](reference/damage-and-miti
 
 **A set of mine was up all the time and has a loss of 0.0%. Is it useless?** In that group, for the others' damage, nearly. Look for what else gave the same thing, or whether armour or critical damage had run out ([Reading the list](#reading-the-list)). In another group it may be worth a lot.
 
-**Why is my set not in the list?** It is under the rows, with the reason: *not counted*, *counted in what it lengthens*, *counted in the skill or effect it came with*, or *not up on a boss or on anybody else*.
+**Why is my set not in the list?** It is under the rows, with the reason: *not counted*, *counted in what it lengthens*, *counted in the skill or effect it came with*, or *not up on a boss, or on anybody else who hit one*.
+
+**I tanked or healed. Why does the tab say that I am a damage dealer?** The app has to work out each player's role from their health, magicka and stamina, their gear and their skills, and sometimes it is wrong. A tank without a taunt, a shield or an ice staff is one example. You then have no credited DPS in that fight. The rules are under *Roles* in [what the numbers are based on](user-guide.md#what-the-numbers-are-based-on).
 
 **Why does a row say *source not in the log*?** The log had the buff and who gave it, but neither the set nor the skill behind it. The credit is right, and only the name is missing.
 
