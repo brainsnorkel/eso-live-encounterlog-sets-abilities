@@ -40,6 +40,11 @@ reasons:
 
 A new room gets a line in boss_rooms/rooms.py: the square it is in, which holds
 the whole room and not only where the fight was, and the height of its floor.
+One on the way to a boss or out, where none is hit, also asks for the whole
+combat's places (Room.whole). The places say which of the log's maps show a
+room, so one in whose square none lies fails, and is not drawn: the app would
+never show it, and nothing would say why.
+
 After a patch, run the rooms it changed again and look at the pictures. The
 report says for each room how many of the places lie on its floor, and how
 many of those in the square lie on the floor of the picture. Under 95%
@@ -81,7 +86,12 @@ STAIRS = 1300       # cm to each side of the middle of a way to the next floor
 
 
 def on_maps(room, maps) -> dict:
-    """{map id: the room's square on it, in shares of the map}."""
+    """{map id: the room's square on it, in shares of the map}. The *maps* are
+    those the places in the square lie on. Without a place there is no map,
+    and the app would never show the room."""
+    if not maps:
+        raise ValueError(f"no place of {PLACES.name} lies in its square, so no map is known to show it. Read the logs again "
+                         "with --places, and if no boss is fought there, give the room the whole combat's places (whole)")
     return {str(map_id): square(room, map_id, (room.middle[0], room.middle[2]), room.half) for map_id in sorted(maps)}
 
 
@@ -130,6 +140,7 @@ def make(key: str, where: tuple) -> tuple:
     margin = picture.MARGIN if room.path else 0
     wide = room._replace(half=room.half + margin)
     here, maps = places.of_room(pulls, room, floor, ways)
+    on_maps(room, maps)     # fails now if it will, and not after the minutes of drawing
     stood, _maps = places.of_room(pulls, wide, floor, ways)
     game = client.Client(*where, {room.world})
     found, without = ground.settle(game, wide, stood)

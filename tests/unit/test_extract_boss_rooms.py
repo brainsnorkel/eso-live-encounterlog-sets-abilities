@@ -15,6 +15,7 @@ import unittest
 import zlib
 from pathlib import Path
 from types import SimpleNamespace
+from typing import NamedTuple
 from unittest import mock
 
 REPO = Path(__file__).resolve().parents[2]
@@ -69,6 +70,23 @@ class TestTheTable(unittest.TestCase):
                 left = [other for other in left if other not in near]
             self.assertEqual(left, [], path)
 
+    def test_a_run_at_xoryn_is_on_the_way_from_its_landing_to_the_court(self):
+        """The two stretches where players stood in no square (#653), each as
+        far as they went in 45 runs: down the stairs, and out of the south
+        gate. Past a square's last 1.5 m no place counts (places.of_room)."""
+        rooms = {room.key: room for room in ROOMS}
+        for key, x0, x1, z0, z1 in (("lucent-citadel-way-00", 148067, 150630, 92475, 101358),
+                                    ("lucent-citadel-way-13", 136675, 141897, 168551, 175970)):
+            room = rooms[key]
+            self.assertEqual(room.path, "xoryn")
+            for x, z in ((x0, z0), (x1, z1), *((x, z) for x, _y, z in room.also)):
+                self.assertLess(max(abs(x - room.middle[0]), abs(z - room.middle[2])), room.half - 150, (key, x, z))
+
+    def test_only_where_no_boss_is_fought_has_a_room_the_whole_combat_s_places(self):
+        """The other rooms' floors were found, and their pictures looked at,
+        with the places at the boss."""
+        self.assertEqual([room.key for room in ROOMS if room.whole], ["lucent-citadel-way-00", "lucent-citadel-way-13"])
+
     def test_the_app_has_rooms_of_the_table_only(self):
         self.assertLessEqual(set(map_rooms.keys()), {room.key for room in ROOMS})
 
@@ -105,6 +123,22 @@ class TestWhatIsWritten(unittest.TestCase):
         self.assertEqual((room.key, room.next, room.way), ("a-room", "b-room", (0.42, 0.68, 0.37, 0.63)))
         with mock.patch.object(command.map_world, "place", side_effect=place):
             self.assertEqual(command.row(ARENA._replace(path="way"), {7: 100}, [0.1, 0.65])["path"], "way")
+
+    def test_a_room_that_no_map_shows_gets_no_row(self):
+        """The app would never show it, and nothing would say so."""
+        with self.assertRaisesRegex(ValueError, "no place .* in its square"):
+            command.row(ARENA, {}, [0.1, 0.65])
+
+    @unittest.skipUnless(HAVE_NUMPY, "numpy and OpenCV not installed")
+    def test_a_room_in_whose_square_no_place_lies_fails_before_the_game_is_read(self):
+        from boss_rooms import client, places
+        places_file = self.table.with_name("places.pkl")
+        elsewhere = np.column_stack([np.full(100, 5000), np.zeros(100), np.arange(100)]).astype(float)
+        places_file.write_bytes(pickle.dumps({(1, "Boss"): [places.Pull("a.log", 1, 7, elsewhere)]}))
+        with (mock.patch.object(command, "ROOMS", (ARENA,)), mock.patch.object(command, "PLACES", places_file),
+              mock.patch.object(client, "Client") as game, self.assertRaisesRegex(ValueError, "no place .* in its square")):
+            command.make("a-room", ("", "", ""))
+        game.assert_not_called()
 
     @unittest.skipUnless(HAVE_NUMPY, "numpy and OpenCV not installed")
     def test_a_path_s_square_knows_the_ground_past_its_border(self):
@@ -806,12 +840,19 @@ class TestTheLogs(unittest.TestCase):
             path.write_text("".join(lines), encoding="utf-8")
             return places.read(path)
 
-    def _fight(self, seconds=20):
+    def _fight(self, seconds=20, hits=400, before=0, after=0):
+        """So many *hits* on the boss in these *seconds*. *Before* them and
+        *after*, hits on what is no boss, one in 50 ms."""
         yield HEAD
-        yield unit(1, "PLAYER", "Somebody", "F") + unit(30, "MONSTER", "Lokkestiiz", "T")
+        yield unit(1, "PLAYER", "Somebody", "F") + unit(30, "MONSTER", "Lokkestiiz", "T") + unit(31, "MONSTER", "Guard", "F")
         yield "10,BEGIN_COMBAT\n"
-        for n in range(400):
-            yield hit(100 + n * seconds * 1000 // 400, 1, 30, 0.5, 0.25)
+        for n in range(before):
+            yield hit(100 + n * 50, 1, 31, 0.4, 0.25)
+        start = 100 + before * 50
+        for n in range(hits):
+            yield hit(start + n * seconds * 1000 // hits, 1, 30, 0.5, 0.25)
+        for n in range(after):
+            yield hit(start + seconds * 1000 + n * 50, 1, 31, 0.6, 0.25)
         yield "99999,END_COMBAT\n"
 
     def test_a_boss_fight_s_places_without_a_player_s_name(self):
@@ -825,6 +866,68 @@ class TestTheLogs(unittest.TestCase):
 
     def test_a_short_fight_is_left_out(self):
         self.assertEqual(self._read(self._fight(seconds=10)), [])
+
+    def test_a_combat_s_places_before_and_after_the_boss_are_kept_and_it_says_which(self):
+        """One hit in four is read: the 84th of all is the first of them on
+        the boss, the 480th the last."""
+        import map_world
+        (_zone, _boss, pull), = self._read(self._fight(before=80, after=40))
+        self.assertEqual((pull.first, pull.last), (100 + 83 * 50, 100 + 479 * 50))
+        when = pull.places[:, 2]
+        for share, those in ((0.4, when < pull.first), (0.5, (when >= pull.first) & (when <= pull.last)), (0.6, when > pull.last)):
+            self.assertEqual(those.sum(), {0.4: 20, 0.5: 100, 0.6: 10}[share])
+            np.testing.assert_allclose(pull.places[those, 0], map_world.world(1121, 1649, share, 0.25)[0], atol=1)
+        (_zone, _boss, alone), = self._read(self._fight())
+        self.assertEqual(len(pull.at_the_boss()), len(alone.places))
+
+    def test_a_fight_is_kept_for_its_time_and_its_places_at_the_boss(self):
+        """However long the combat about them was."""
+        self.assertEqual(self._read(self._fight(seconds=10, before=400, after=400)), [])
+        self.assertEqual(self._read(self._fight(hits=200, before=400, after=400)), [])      # 50 places
+        (_zone, _boss, pull), = self._read(self._fight(hits=204, before=400, after=400))
+        self.assertEqual((len(pull.at_the_boss()), len(pull.places)), (51, 251))
+
+    def test_a_room_has_the_places_at_the_boss_unless_it_asks_for_the_whole_combat(self):
+        """The group comes in from the west, fights and goes out to the east."""
+        from boss_rooms import places
+        when = np.arange(0, 60_000, 100)
+        x = np.where(when < 20_000, -5000, np.where(when <= 45_000, 0, 5000))
+        rows = np.column_stack([x, np.zeros(len(x)), when]).astype(float)
+        pulls = {(1, "Boss"): [places.Pull("a.log", 1, 7, rows, 20_000, 45_000)]}
+        for middle, half, at_the_boss, whole in ((-5000, 1000, 0, 200), (0, 1000, 251, 251), (5000, 1000, 0, 149),
+                                                 (0, 9000, 251, 600)):
+            room = ARENA._replace(middle=(middle, 0, 0), half=half)
+            for asks, many in ((False, at_the_boss), (True, whole)):
+                with self.subTest(middle=middle, half=half, whole=asks):
+                    found, maps = places.of_room(pulls, room._replace(whole=asks))
+                    self.assertEqual((len(found), maps), (many, {7: many} if many else {}))
+
+    def test_a_places_file_from_before_has_the_places_it_had(self):
+        """Its fights are cut to the boss already, and do not say when that was."""
+        from boss_rooms import places
+
+        class Before(NamedTuple):
+            log: str
+            number: int
+            map_id: int
+            places: object
+        Before.__module__, Before.__qualname__ = places.__name__, "Pull"
+        rows = np.column_stack([np.zeros(100), np.zeros(100), np.arange(100) * 500]).astype(float)
+        with mock.patch.object(places, "Pull", Before):
+            data = pickle.dumps({(1, "Boss"): [Before("a.log", 1, 7, rows)]})
+        pulls = pickle.loads(data)
+        self.assertIsInstance(pulls[1, "Boss"][0], places.Pull)
+        for whole in (False, True):
+            found, maps = places.of_room(pulls, ARENA._replace(whole=whole))
+            np.testing.assert_array_equal(found, np.zeros((100, 3)))
+            self.assertEqual(maps, {7: 100})
+
+    def test_a_floor_has_no_places_on_a_map_the_group_left_before_the_boss(self):
+        from boss_rooms import places
+        rows = np.column_stack([np.zeros(100), np.zeros(100), np.arange(100)]).astype(float)
+        pulls = {(1, "Boss"): [places.Pull("a.log", 1, 7, rows, 20_000, 45_000)]}
+        found, maps = places.of_room(pulls, ARENA, 0, ((5000, 0),))
+        self.assertEqual((len(found), maps), (0, {}))
 
     def test_a_floor_has_the_places_from_one_stairs_to_the_next(self):
         from boss_rooms import places

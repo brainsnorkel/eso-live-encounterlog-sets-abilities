@@ -1,5 +1,6 @@
 """The rooms: every place in a trial where the maintainer's logs hold a boss
-fight, and where it is in the game's world.
+fight, with the way of a fight that goes through several, and where each is in
+the game's world.
 
 What a row has to say, because no file does: the square of the room, by where
 the boss was fought, and the height of its floor. Some rooms lie right above
@@ -29,13 +30,42 @@ shows how far a room goes. It shows six islands round the Shaper of Flesh, and
 in seven pulls players stood on five. The floor is found from where players
 stood, so the sixth is given by hand (*also*).
 
-Xoryn's hard mode is one fight from the terrace after Orphic's room to Xoryn's
-chamber, 650 m of rooms and passages, and all of it is drawn. One picture of
-that would be coarser than the grey map's walls, so it is fourteen squares,
-the Count's room and Xoryn's among them. Each overlaps the next by 8 m or more
-and none ends in the middle of a room. The heights were followed along the
-floor from those two rooms: up 15 m to the caves on one side, and up 17 m to
-the passage before the last halls on the other.
+Xoryn's hard mode is one fight from the stairs after Orphic's room to Xoryn's
+chamber and out into the court behind it, and all of it is drawn: 1.3 km from
+the middle of one square to the next. One picture of that would be coarser
+than the grey map's walls, so it is sixteen squares, the Count's room and
+Xoryn's among them. Each overlaps the next by 8 m or more and none ends in the
+middle of a room. The heights were followed along the floor from those two
+rooms: up 15 m to the caves on one side, and up 17 m to the passage before the
+last halls on the other.
+
+The first and the last of them were missing until #653, and players stood on
+bare canvas there. No boss is hit in either: of the places at the boss 14 lie
+in the two, in 44 logs. In 44 of the 45 runs in those the game moves the group
+from Orphic's room to a landing after 5 to 8 seconds, and it goes down 80 m of
+stairs to the terrace before the first hit on a boss. At all 34 kills the south
+gate of the chamber opens and the group walks out into the court where the
+trial begins. So these two rows have the places of the whole combat (*whole*):
+4,892 of 45 combats on the stairs and 3,083 of 32 in the court. The others keep
+those at the boss, with which their floors were found.
+
+The stairs go down 31 m, and the square has the height of their middle: the
+search looks at 30 m over and under it, and from the landing would not see the
+terrace. But from the middle, with the players' places alone, it goes into the
+hollow under the stairs, and the floor was wrong by more than 20 cm over
+590 m2, by up to 9.4 m. With three points of the stairs given by hand
+(*also*), 99% of the places lie on it. The closed gate at their top is right:
+nobody walks through it.
+
+The court is level and needs no point for its height. Its five are there
+because a path's floor is kept in sight within 25 m of a place
+(picture.PASSED), and the players of a kill keep to a part of it: 97% of the
+court is that near to one of the five. In the west it goes on up some slopes,
+where no player was in 752 fights here, and the square ends before those. The
+gate between the chamber and the court is closed in the game's files too, and
+ground.py's rule for what players walk through does not take it out: 19 places
+of 15 combats lie inside it, where the rule asks for 20, and they are 0.03 of
+the mean density, where it asks for 0.25.
 
 A square with a ramp in it can be given the height of either end, and one of
 the two is wrong. From the top of way-06's the search for the floor does not
@@ -82,6 +112,7 @@ class Room(NamedTuple):
     seen: bool = False      # its floor is looked for only in what the game shows (ground.py)
     land: bool = True       # with the ground outside: a white rim round a house whose walls hide it from those inside
     water: int | None = None    # how high its water stands over the floor, in cm (picture.under_water)
+    whole: bool = False     # its places are the whole combat's, before the boss and after too (places.of_room)
 
 
 _OPULENT = ("Opulent Arid Varlet", "Opulent Knightshade", "Opulent Web Eater")
@@ -141,7 +172,9 @@ ROOMS = (
     Room("lucent-citadel-ryelaz-zilyesset", 1478, 1367, ("Count Ryelaz", "Zilyesset", "Defense Prism"),
          (125200, 33548, 130000), 4500, path="xoryn", tone=_XORYN),
     Room("lucent-citadel-xoryn", 1478, 1367, ("Xoryn", "Defense Prism"), (138500, 34975, 164900), 3600, path="xoryn", tone=_XORYN),
-    # ... and its hard mode: one fight from the first of these through the two above
+    # ... and its hard mode: one fight from the first of these through the two above to the last
+    Room("lucent-citadel-way-00", 1478, 1367, ("Defense Prism",), (149300, 37000, 97200), 5000, path="xoryn", tone=_XORYN,
+         whole=True, also=((149600, 38564, 95000), (149600, 37390, 98000), (149600, 36190, 101000))),
     Room("lucent-citadel-way-01", 1478, 1367, ("Defense Prism",), (149500, 35450, 105700), 4300, path="xoryn", tone=_XORYN),
     Room("lucent-citadel-way-02", 1478, 1367, ("Defense Prism",), (148300, 35450, 112800), 4300, path="xoryn", tone=_XORYN),
     Room("lucent-citadel-way-03", 1478, 1367, ("Defense Prism",), (138300, 35250, 115700), 7300, path="xoryn", tone=_XORYN),
@@ -154,6 +187,9 @@ ROOMS = (
     Room("lucent-citadel-way-10", 1478, 1367, ("Defense Prism",), (153300, 34900, 155100), 4300, path="xoryn", tone=_XORYN),
     Room("lucent-citadel-way-11", 1478, 1367, ("Defense Prism",), (145700, 34995, 158100), 4500, path="xoryn", tone=_XORYN),
     Room("lucent-citadel-way-12", 1478, 1367, ("Defense Prism",), (138500, 34995, 158100), 4300, path="xoryn", tone=_XORYN),
+    Room("lucent-citadel-way-13", 1478, 1367, ("Xoryn", "Defense Prism"), (139500, 34995, 172600), 5000, path="xoryn", tone=_XORYN,
+         whole=True, also=((138400, 34995, 171500), (141600, 34995, 173600), (136500, 34995, 174300),
+                           (140300, 34995, 175400), (142200, 35025, 170900))),
     # Maw of Lorkhaj
     Room("maw-of-lorkhaj-rakkhat", 725, 616, ("Rakkhat",), (50300, 61550, 188900), 4300),
     Room("maw-of-lorkhaj-vashai-skinrai", 725, 616, ("Vashai", "S'kinrai"), (79300, 45761, 146900), 3600),
