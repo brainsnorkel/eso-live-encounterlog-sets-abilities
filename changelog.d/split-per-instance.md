@@ -1,0 +1,2 @@
+### Changed
+- **A split log for each instance**: with logging left on from one dungeon or trial to the next, the app now starts a new split log when you enter the next one, where it wrote one file for all of them, named for the largest. Each file can be reviewed on its own, and an instance's **Split log** link leads to its own file. Leaving a trial and coming back stays in one file. Split logs already written stay as they are

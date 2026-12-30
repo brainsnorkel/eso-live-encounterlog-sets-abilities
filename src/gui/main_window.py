@@ -95,7 +95,7 @@ from pen_crit import armour_row, crit_row
 from pull_outcome import runs
 import recent_activity
 from recycle_bin import TRASH_NAME
-from session_splits import earlier_split, split_now, splits_for
+from session_splits import earlier_split, split_now, splits_holding
 import review_load
 from session_recap import (
     AS_PLAIN_TEXT,
@@ -3085,8 +3085,8 @@ class MainWindow(QMainWindow):
         """The split logs behind *fights* (an instance's, or the run a fight
         with a result completed), as gui.fight_render.split_lines_html
         lists them: a (label, path or None, note) for each logging session
-        of theirs, in order (session_splits, issue #194), the whole
-        session's file first. The files are looked for whatever the setting
+        of theirs, in order, the file that holds them (session_splits,
+        issue #194). The files are looked for whatever the setting
         says now, so splits written before split logs went off are still
         offered; with none found and split logs off, one line says where to
         turn them on. A split folder that cannot be read says so, where its
@@ -3104,8 +3104,10 @@ class MainWindow(QMainWindow):
             return [(REVIEWED_LABEL, Path(self._review_path), "")] if self._review_path else []
         folder = self._split_folder(self._known_log())
         readable = folder is not None and folder.is_dir()
-        sessions = splits_for((getattr(fight, "session_stamp", "") for fight in fights),
-                              folder if readable else None)
+        sessions = splits_holding(
+            ((getattr(fight, "session_stamp", ""),
+              getattr(getattr(fight, "locator", None), "start_ms", None)) for fight in fights),
+            folder if readable else None)
         earlier = None
         if readable and fights and self._fights and fights[0] is self._fights[0]:
             first = fights[0]

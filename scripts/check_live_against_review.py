@@ -15,7 +15,9 @@ The pieces are of any size, so most end in the middle of a line. Two ways:
 
 The fights are then held against those of a review of the log, field by
 field (every field replay_compare.py compares but the log's own path in the
-locator), and the splits' bytes, put together, against the log's.
+locator), and the splits' bytes, put together (session_bytes), against the
+log's. An instance left without a fight at a session's end is in no split,
+as a session without one is in none, and counts as missing lines.
 
 The logs are only read; the copies are deleted with the scratch folder. The
 report holds counts and field names. Exit status: 0 when nothing differs.
@@ -61,6 +63,26 @@ def _analyzer(scratch: pathlib.Path, name: str):
     return build_analyzer(AppConfig(path=scratch / f"{name}.json"), [])
 
 
+def session_bytes(folder: pathlib.Path) -> bytes:
+    """The splits in *folder* put together as the log they were cut from:
+    session by session, the files of a session's instances in the order they
+    begin, each later one without what it opens with, the BEGIN_LOG line and
+    the definitions written before it (esolog_tail.LogSplitter)."""
+    from session_splits import part_start
+    from split_retention import scan_splits
+
+    parts = sorted((split.stamp, part_start(split) or 0, split.path) for split in scan_splits(folder))
+    out, before = [], None
+    for stamp, _start, path in parts:
+        data = path.read_bytes()
+        if stamp == before:
+            zone = data.find(b",ZONE_CHANGED,")
+            data = data[data.rfind(b"\n", 0, zone) + 1:]
+        out.append(data)
+        before = stamp
+    return b"".join(out)
+
+
 def one_log(log: str, limit: int, way: str, seed: int, piece: int) -> dict:
     """One log read live in one *way*, against its review."""
     if str(ROOT / "src") not in sys.path:
@@ -98,8 +120,8 @@ def one_log(log: str, limit: int, way: str, seed: int, piece: int) -> dict:
         live.finish()
         monitor.log_splitter.cleanup()
         got = _fights(live, str(growing))
-        splits = sorted((path for path in (scratch / "splits").rglob("*.log")), key=lambda path: path.name)
-        split_bytes = b"".join(path.read_bytes() for path in splits)
+        splits = list((scratch / "splits").rglob("*.log"))
+        split_bytes = session_bytes(scratch / "splits")
 
     differ = collections.Counter()
     if len(got) != len(wanted):

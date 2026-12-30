@@ -14,24 +14,39 @@ the fight is sent, and carried onto a fight the game cut in two with its
 other slots. So a fight finds its file by name. A guess from the fights'
 own clock times could pick a neighbouring session, since a session starts
 before its first fight and can run on into the next instance. The zone in
-the file's name is never compared: a session can hold fights in several
-zones and its file is named for one, the zone with the most of its combat
+the file's name is never compared: a file can hold fights in several
+zones and is named for one, the zone with the most of its combat
 (esolog_tail.LogSplitter; up to 0.55.0 its first fight's), and of 633
 fights replayed from 34 of Chris's splits (2026-11-09), 39 were in another zone than their file's name, all
 in two files (Lucent Citadel fights in a ``…-Maw-of-Lorkhaj-vet`` split,
 The Cauldron in a ``…-Volenfell-vet`` one).
+
+Which of a session's files. The splitter writes a file for each instance of
+a session (since 0.86.0; LogSplitter has the rule), all of them under the
+session's stamp, so the stamp alone would offer a dungeon's fights the
+trial's log. A fight's own file is the one that begins last before it
+(splits_holding): the first ZONE_CHANGED line in a file has the time its
+part of the session begins at (part_start), in the milliseconds the fight's
+BEGIN_COMBAT line is timed in (fight_locator). That holds beside a file an
+older version wrote of the whole session, or of all of it up to the update:
+such a file begins with the session, so it holds what no later part does.
+The files are opened only when a session has several, and read as far as
+that line, past the definitions a later part opens with: 384 KB of them by
+the end of the longest session measured.
 
 Per stamp, in order. A block can span several sessions (a new BEGIN_LOG
 mid-run: a relog, a crash, the log turned off and on; by issue #196's
 survey 36 of the 366 blocks in that folder span 2 to 5 splits), and one
 session can hold several blocks (two dungeons in one sitting). So
 splits_for takes the stamps of a block's fights, one per fight, and gives
-one SessionSplits per stamp, in the order the fights first carry it.
+one SessionSplits per stamp, in the order the fights first carry it, and
+splits_holding does the same with the fights' times, one for each part.
 
-Several files for one session. A session has one split now: the ``-N``
+Several files for one part of a session. There is one now: the ``-N``
 files are copies the splitter wrote before 0.19.0 (issue #85), and since
 then a file gets a suffix only when the file of its name begins with
-another session's lines (a second session in the same second). In that
+other lines (a second session in the same second, or the same trial come
+back to after another instance). In that
 folder 10 sessions still have more than one file, 32 files of which 30
 are suffixed, once the byte-identical copies went to the Recycle Bin, and
 each of the 22 smaller ones is a byte prefix of its session's largest: a
@@ -71,16 +86,20 @@ began; none in that folder did (the latest ended at 23:46).
 """
 
 import re
+import zipfile
+import zlib
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from log_open import open_zip
 from split_retention import (
     KEEP_FOLDER,
     SplitFile,
     parse_split_name,
     scan_splits,
+    zip_member,
     zipped_log_size,
     zone_part,
 )
@@ -92,6 +111,11 @@ _STAMP = "%y%m%d%H%M%S"
 # is looked for: a relog's new session comes minutes later (a Sunspire
 # run, 2026-08-30: 31 minutes), and a trial runs an hour or two
 EARLIER_WITHIN_S = 3 * 3600
+# A file's first ZONE_CHANGED line, and how far into the file it is looked
+# for: many times the definitions of the longest session (see the module)
+_ZONE_LINE = re.compile(rb"^(\d+),ZONE_CHANGED,", re.MULTILINE)
+_HEAD_BYTES = 8 * 1024 * 1024
+_CHUNK = 128 * 1024
 
 
 @dataclass(frozen=True)
@@ -135,10 +159,73 @@ def splits_for(stamps: Iterable[str], split_dir: Path | str | None) -> list[Sess
     return [SessionSplits(stamp, _whole_first(found.get(stamp, []))) for stamp in order]
 
 
+def splits_holding(moments: Iterable[tuple[str, int | None]],
+                   split_dir: Path | str | None) -> list[SessionSplits]:
+    """splits_for, for fights: *moments* are each fight's session_stamp and
+    the time of its BEGIN_COMBAT line (FightLocator.start_ms). One
+    SessionSplits for each part of a session that holds one of them, in the
+    order first met, with that part's files alone (see the module). A fight
+    with no time (None) gets all the files of its session, the largest
+    first, as splits_for gives them."""
+    moments = [(str(stamp or ""), at_ms) for stamp, at_ms in moments]
+    sessions = {session.stamp: session.files
+                for session in splits_for((stamp for stamp, _at in moments), split_dir)}
+    starts: dict[Path, int | None] = {}
+    found: dict[tuple, SessionSplits] = {}
+    for stamp, at_ms in moments:
+        files = _part_files(sessions[stamp], at_ms, starts)
+        found.setdefault((stamp, files[0].path if files else None), SessionSplits(stamp, files))
+    return list(found.values())
+
+
+def _part_files(files: tuple[SplitFile, ...], at_ms: int | None,
+                starts: dict[Path, int | None]) -> tuple[SplitFile, ...]:
+    """Those of a session's *files* that begin last before *at_ms*, then the
+    ones that cannot be read; *starts* keeps where each begins."""
+    if len(files) < 2 or at_ms is None:
+        return files
+    for split in files:
+        if split.path not in starts:
+            starts[split.path] = part_start(split)
+    begun = [starts[split.path] for split in files if starts[split.path] is not None]
+    part = max((start for start in begun if start <= at_ms), default=None)
+    if part is None:
+        return files
+    return tuple(sorted((split for split in files if starts[split.path] in (part, None)),
+                        key=lambda split: starts[split.path] is None))
+
+
+def part_start(split: SplitFile) -> int | None:
+    """The log's time of the file's first ZONE_CHANGED line, where the part
+    of the session it holds begins: 0 when it has none in _HEAD_BYTES, None
+    when the file cannot be read."""
+    try:
+        if split.zipped:
+            with open_zip(split.path) as zf, zf.open(zip_member(split.path)) as f:
+                return _first_zone_ms(f)
+        with open(split.path, "rb") as f:
+            return _first_zone_ms(f)
+    except (OSError, EOFError, KeyError, ValueError, RuntimeError, zipfile.BadZipFile, zlib.error):
+        return None
+
+
+def _first_zone_ms(f) -> int:
+    read, line = 0, b""
+    while read < _HEAD_BYTES and (chunk := f.read(_CHUNK)):
+        read += len(chunk)
+        data = line + chunk
+        match = _ZONE_LINE.search(data)
+        if match:
+            return int(match.group(1))
+        line = data[data.rfind(b"\n") + 1:]  # cut by the chunk's end
+    return 0
+
+
 def earlier_split(stamp: str, zone: str, vet: bool, split_dir: Path | str | None) -> SplitFile | None:
     """The whole split of the session just before *stamp* in *split_dir*
-    and its keep folder, when its name gives the same zone and difficulty
-    and it began within EARLIER_WITHIN_S before *stamp*; else None.
+    and its keep folder, the file of it whose name gives the same zone and
+    difficulty, when it began within EARLIER_WITHIN_S before *stamp*; else
+    None.
 
     For a fight list that begins inside a run. The app reads the log's
     latest logging session alone, at its start and at a Settings replay,
@@ -164,10 +251,9 @@ def earlier_split(stamp: str, zone: str, vet: bool, split_dir: Path | str | None
     last = max(split.stamp for _place, split in earlier)
     if (began - datetime.strptime(last, _STAMP)).total_seconds() > EARLIER_WITHIN_S:  # noqa: DTZ007
         return None
-    best = _whole_first([(place, split) for place, split in earlier if split.stamp == last])[0]
-    if best.vet != bool(vet) or _zone_key(best.zone) != _zone_key(zone):
-        return None
-    return best
+    same = _whole_first([(place, split) for place, split in earlier
+                         if split.stamp == last and _of_instance(split, zone, vet)])
+    return same[0] if same else None
 
 
 def split_now(path: Path | str) -> Path | None:
@@ -175,13 +261,25 @@ def split_now(path: Path | str) -> Path | None:
     file of its session in that folder when the splitter has renamed it
     since the page was drawn, as another zone took the lead in its combat
     (esolog_tail.LogSplitter), or split retention has zipped it. None when
-    it is gone, or is no split and not there."""
+    it is gone, or is no split and not there. Of a session in several parts
+    only a file of the same zone is taken: the others hold other fights."""
     path = Path(path)
     if path.is_file():
         return path
     parsed = parse_split_name(path.name)
-    best = splits_for([parsed[0]], path.parent)[0].best if parsed else None
-    return best.path if best is not None else None
+    if parsed is None:
+        return None
+    stamp, zone, vet, _zipped = parsed
+    files = splits_for([stamp], path.parent)[0].files
+    same = [split for split in files if _of_instance(split, zone, vet)]
+    if not same and len({part_start(split) for split in files}) == 1:
+        same = files
+    return same[0].path if same else None
+
+
+def _of_instance(split: SplitFile, zone: str, vet: bool) -> bool:
+    """Whether the file's name gives this zone and difficulty."""
+    return split.vet == bool(vet) and _zone_key(split.zone) == _zone_key(zone)
 
 
 def _zone_key(zone) -> str:

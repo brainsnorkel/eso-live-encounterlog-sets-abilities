@@ -47,7 +47,8 @@ checked before they are trusted. That line must be the session's BEGIN_LOG,
 the line at the BEGIN_COMBAT offset must be exactly ``<start>,BEGIN_COMBAT``,
 and the line at the zone offset a ZONE_CHANGED. A split written before
 0.19.0 lacks the lines the parser rejects, a median 7.7 KB before a fight,
-so offsets from the live log land late in it. When no place passes, each
+so offsets from the live log land late in it, and the split of a session's
+later instance (LogSplitter) lacks the ones before it. When no place passes, each
 place holding the session is searched by time: a bisection on line times
 in a plain file (times never go back within a session), one pass over a
 zip's member. A fight with no BEGIN_COMBAT line, in a session that opens
@@ -288,13 +289,15 @@ def places_for(locator: FightLocator, *, reviewed=None, member: str | None = Non
                split_dir=None, live_log=None, archives: Sequence = ()) -> list[Place]:
     """The places to try for the fight (see the module for their order):
     the reviewed file (with its zip *member*), the session's splits in
-    *split_dir* by its stamp (the whole one first), the live log and the
+    *split_dir* by its stamp, those of the part of the session the fight is
+    in (the whole one first), the live log and the
     archives (``Encounter-*.zip``)."""
     hint = locator.session_offset
     found = [Place(Path(reviewed), "review", member, hint)] if reviewed else []
     if split_dir is not None and locator.session_stamp:
-        found += [Place(split.path, "split", None, 0) for split in
-                  session_splits.splits_for([locator.session_stamp], split_dir)[0].files]
+        (session,) = session_splits.splits_holding(
+            [(locator.session_stamp, locator.start_ms)], split_dir)
+        found += [Place(split.path, "split", None, 0) for split in session.files]
     if live_log:
         found.append(Place(Path(live_log), "live", None, hint))
     found += [Place(Path(path), "archive", None, hint) for path in archives]
