@@ -1213,6 +1213,22 @@ class TestDeathsWithNoDeathLine(unittest.TestCase):
         ])
         self.assertEqual(analyzer.fight_history.fights[0].deaths, 1)
 
+    def test_a_player_taken_out_before_the_zone_change_counts_without_it(self):
+        """The game takes every player out before it writes the next zone (in
+        449 logs none was left at any of 1,082 zone changes), so a split that
+        ends there has the death the whole log has (PR #621)."""
+        for after in ([], ['17510,ZONE_CHANGED,1302,"Somewhere Else",NORMAL']):
+            with self.subTest(after=after):
+                analyzer, _ = _run([
+                    '10000,BEGIN_COMBAT',
+                    _event(12000, 'DAMAGE', 500, BOSS, _player(2, 19500)),
+                    _event(16000, 'DAMAGE', 0, BOSS, _player(1, 0), overflow=500),
+                    '16500,END_COMBAT',
+                    '17500,UNIT_REMOVED,1',
+                    '17500,UNIT_REMOVED,2'] + after)
+                analyzer.finish()
+                self.assertEqual(analyzer.fight_history.fights[0].deaths, 1)
+
     def test_the_logs_end_counts_a_wait_that_lasted_the_hold(self):
         """As a zone change does: until issue #225 the parser handed END_LOG
         over as ENDLOG, and such a death was lost."""

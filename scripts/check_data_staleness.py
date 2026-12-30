@@ -36,7 +36,9 @@ Two reports, by the game version each logging session's BEGIN_LOG names:
 Logs are told apart by a hash of their first 256 KB, so the copies the old
 splitter wrote count once: every file is hashed first and only the largest
 copy of each is read, so a truncated split never stands in for its complete
-copy. Zipped splits (``*.log.zip``) are read too. The bars are judged with
+copy. The files of a session's later instances open with the definitions
+written before them (esolog_tail.LogSplitter), so the hash goes on to their
+first ZONE_CHANGED line, which is their own. Zipped splits (``*.log.zip``) are read too. The bars are judged with
 the slots the engine builds (a Rampage shown as its morph), so the coverage
 is the app's own.
 """
@@ -170,9 +172,21 @@ def open_binary(path: Path):
 
 
 def head_hash(path: Path) -> str | None:
-    """A hash of the log's first 256 KB; None when *path* holds no single log."""
+    """A hash of the log's first 256 KB, and of what follows up to the end of
+    its first ZONE_CHANGED line when that comes later (see the module); None
+    when *path* holds no single log."""
     with open_binary(path) as stream:
-        return None if stream is None else hashlib.sha1(stream.read(HEAD_BYTES)).hexdigest()
+        if stream is None:
+            return None
+        head = stream.read(HEAD_BYTES)
+        digest = hashlib.sha1(head)
+        if b",ZONE_CHANGED," not in head:
+            line = head[head.rfind(b"\n") + 1:] + stream.readline()
+            digest.update(line)
+            while line and b",ZONE_CHANGED," not in line:
+                line = stream.readline()
+                digest.update(line)
+        return digest.hexdigest()
 
 
 def _csv(raw: bytes) -> list:
