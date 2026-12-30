@@ -1642,6 +1642,14 @@ class MainWindow(QMainWindow):
         self._refresh_warning_label()
         if source == 'engine':
             # The log is not being read (engine_worker._failed), or is again
+            if self._review_path:
+                self.banner.setText(self._review_banner_text())
+            if message and self._fights:
+                # A replay that failed after its fights came is over: the
+                # engine does not look again, so no monitoring_started ends
+                # the hold, and the page would say that no fight is listed.
+                # With none yet, the second look may bring them
+                self._end_replay()
             if message and self._review_fights is None and self.history_list.current_entry() is None:
                 self._show_empty_state("stopped")  # and the bar with it
             else:
@@ -2535,11 +2543,17 @@ class MainWindow(QMainWindow):
         Linux and walks the whole Logs folder on Windows), else, on a
         first run, the auto-detected one; None when there is none. With
         *search* False, None rather than the auto-detection, for a link's
-        click (_reread_places)."""
+        click (_reread_places). None as well when the auto-detection fails:
+        up to Python 3.13 it raises over a log folder this user may not open,
+        and the page that says the engine could not start was then not drawn
+        for the same reason."""
         for candidate in (self.config.get("log_path"), self._log_path, self._empty_expected):
             if candidate:
                 return Path(candidate)
-        return split_retention.resolve_log("") if search else None
+        try:
+            return split_retention.resolve_log("") if search else None
+        except OSError:
+            return None
 
     def _archive_folder(self, log=None):
         """The archive folder: the one set, else the log's own (the
@@ -3782,12 +3796,16 @@ class MainWindow(QMainWindow):
                 self._show_empty_state(self._empty_reason, scan=False)
 
     def _review_banner_text(self) -> str:
-        """The review banner's line and internal return link."""
+        """The review banner's line and internal return link. Whether the
+        live log is read meanwhile is the engine's to say (_on_warning): the
+        banner said that monitoring continues whatever had become of it."""
         # Rich text makes one space of several, and a folder's name can have them
         path = ("<span style=\"white-space:pre-wrap\">"
                 f"{html.escape(self._shown_path(self._review_path or ''))}</span>")
         unread = f" · ⚠ {html.escape(self._review_unread)}" if self._review_unread else ""
-        return (f"Reviewing {path} — live monitoring continues in the background{unread}"
+        live = ("Encounter.log is not being read, see the ⚠ line at the bottom of the window"
+                if 'engine' in self._warnings else "live monitoring continues in the background")
+        return (f"Reviewing {path} — {live}{unread}"
                 " · <a href=\"esolog:back-to-live\" "
                 "style=\"color:#99ebff;text-decoration:underline\">Back to live</a>")
 

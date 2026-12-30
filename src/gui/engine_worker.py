@@ -138,6 +138,7 @@ class EngineWorker(QObject):
         self._wait_timer = None
         self._poll_failures = 0  # polls in a row that raised
         self._failure = None  # why the log is not being read, as last told
+        self._left = False  # the monitor was given up for another log's (_look_for_log)
 
     # ---- lifecycle ----
 
@@ -274,6 +275,7 @@ class EngineWorker(QObject):
         self._start_polling()
 
     def _start_polling(self):
+        self._left = False
         self._forget_failure()
         self.monitoring_started.emit(str(self._log_path))
         self._poll_timer.start()
@@ -348,14 +350,19 @@ class EngineWorker(QObject):
             if same is None:
                 return  # cannot tell yet (a sync writing it): look again
             self._wait_timer.stop()
-            if same and monitor.back_as_it_was():
+            if same and not self._left and monitor.back_as_it_was():
                 # As it went: the reading goes on from where it stopped
                 self._start_polling()
                 return
             if same:
-                # Cut or changed: read again as it is now, the list replaced
+                # Cut or changed: read again as it is now, the list replaced.
+                # So too when another log was there meanwhile and could not
+                # be opened: this one's split is closed and the analyzer has
+                # left it, so read on it wrote no split and said nothing
+                # (found by the second review of PR #618)
                 self.restart_monitoring()
                 return
+            self._left = True
             self._close_split()
             if self.analyzer is None:
                 self.analyzer = build_analyzer(self.config, [self.listener])
