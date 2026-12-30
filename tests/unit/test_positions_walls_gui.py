@@ -187,6 +187,11 @@ class WallsTestCase(SmallMapTestCase):
         global _app
         super().setUp()
         _app = _ensure_app()
+        # The made-up fight is on a real map, which may have a boss's room
+        # (positions_room) in place of its walls and its grey map
+        patch = mock.patch("map_rooms.has_rooms", return_value=False)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def walls(self):
         # The arena's room round the group; the Floor has walls, far away
