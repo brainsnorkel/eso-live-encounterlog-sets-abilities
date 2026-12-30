@@ -96,6 +96,14 @@ def test_a_death_two_explosions_reached_is_shared():
     assert (b.killed, b.shared) == (("c",), ("c",))
 
 
+def test_a_death_after_two_hits_is_of_both():
+    """The first took half of c's health 20 ms before the second killed them."""
+    it = round_of({"a": (0, 0, 0), "b": (20, 25, 0)},
+                  [(0, "a", 0, 0), (0, "c", 12, 0), (20, "b", 25, 0), (20, "c", 12, 0)], deaths=[(20, "c")])
+    assert [(each.unit, each.killed, each.shared) for each in it.explosions()] == [
+        ("a", ("c",), ("c",)), ("b", ("c",), ("c",))]
+
+
 def test_a_mark_with_no_hit_is_no_explosion():
     assert round_of({"a": (0, 0, 0)}, []).explosions() == ()
     # A mark that ended early, as at its player's death, with no hit of its own
@@ -128,8 +136,8 @@ def test_the_words():
                    deaths=[(0, "c"), (0, "d")])
     said = findings(two, T)
     assert said["a"]["title"].endswith("near others: 2 hits, 2 deaths")
-    assert "0:00 (2 hits, 2 deaths, 1 of them in reach of another explosion too)" in said["a"]["detail"]
-    assert "0:00 (1 hit, 1 death in reach of another explosion too)" in said["b"]["detail"]
+    assert "0:00 (2 hits, 2 deaths, 1 of them hit by another explosion too)" in said["a"]["detail"]
+    assert "0:00 (1 hit, 1 death hit by another explosion too)" in said["b"]["detail"]
     for t in (60_000, 120_000):
         two.line(T + t, t, "a", *share(0, 0), "DAMAGE")
         two.line(T + t, t, "d", *share(9, 0), "DAMAGE")

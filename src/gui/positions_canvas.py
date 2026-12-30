@@ -300,7 +300,10 @@ ground for BLAST_MS, as wide as the explosion reached (deluge), with who it was
 and how many it hit and killed. The hits themselves are over in a millisecond,
 which a replay at speed never stops at. The circle is under all that moves, in a
 blue tint a little see-through, and goes out over its last BLAST_OUT_MS. None is
-drawn when it is not certain who it was.
+drawn when it is not certain who it was. Where circles lie on each other the
+ground is tinted once: twice, an add's red had 1.7:1 on it in the dark theme. On
+one tint the least contrast is 3.3:1 in the light theme and 3.1:1 in the dark,
+the health's in both, and the circle's rim is 5.7:1 and 6.2:1 on the surface.
 
 The colours. Ink and muted are the fight pane's (fight_render._theme);
 health, shield and damage the death recap's (death_render._THEMES), all
@@ -472,7 +475,7 @@ PORTAL_TINT = 0.22
 BLAST_MS = 10_000
 BLAST_OUT_MS = 3_000
 BLAST_RIM_PX = 2
-BLAST_TINT = 0.3
+BLAST_TINT = {False: 0.3, True: 0.2}    # by the theme
 BLAST_CORNERS = 120
 NUMBER_SCALE = 0.78    # the number's size against the application font
 NUMBER_MOST_PX = 9.4   # and at most this, at 100% text: 9 pt at that scale is 9.36 px
@@ -1213,6 +1216,13 @@ def _pen(color, width: float, style=Qt.SolidLine) -> QPen:
     pen.setCapStyle(Qt.FlatCap)
     pen.setJoinStyle(Qt.MiterJoin)
     return pen
+
+
+def _strong(color: QColor, share: float) -> QColor:
+    """*color*, that much of it over what is under it."""
+    seen = QColor(color)
+    seen.setAlphaF(share)
+    return seen
 
 
 def draw_ring(painter: QPainter, cx: float, cy: float, radius: float, width: float,
@@ -3067,13 +3077,19 @@ class PositionsCanvas(QWidget):
                                    for turn in turns])) for blast in self._scene.blasts]
 
     def _paint_blasts(self, painter, colours) -> None:
-        """Where players exploded with Deluge, on the ground."""
-        for blast, outline in self.blast_outlines():
-            rim, tint = QColor(colours["blast"]), QColor(colours["blast"])
-            rim.setAlphaF(blast.left)
-            tint.setAlphaF(BLAST_TINT * blast.left)
-            painter.setPen(_pen(rim, scaled_px(BLAST_RIM_PX)))
-            painter.setBrush(tint)
+        """Where players exploded with Deluge, on the ground: one tint for
+        them all, then each one's rim."""
+        circles = self.blast_outlines()
+        if not circles:
+            return
+        blue, ground = colours["blast"], QPainterPath()
+        ground.setFillRule(Qt.WindingFill)
+        for _blast, outline in circles:
+            ground.addPolygon(outline)
+        painter.fillPath(ground, _strong(blue, BLAST_TINT[self.dark()] * max(blast.left for blast, _ in circles)))
+        painter.setBrush(Qt.NoBrush)
+        for blast, outline in circles:
+            painter.setPen(_pen(_strong(blue, blast.left), scaled_px(BLAST_RIM_PX)))
             painter.drawPolygon(outline)
 
     def _paint_blast_words(self, painter, colours, taken: list) -> list:

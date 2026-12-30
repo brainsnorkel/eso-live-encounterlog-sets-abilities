@@ -65,7 +65,11 @@ class TestTheFinding(DelugeCase):
         self.assertIn(TITLE, words)
 
     def test_the_fight_list_marks_the_fight_and_says_who(self):
-        from gui.fight_render import fight_issues_tooltip, has_issues, issues_description
+        from gui.fight_render import (
+            fight_issues_tooltip,
+            has_issues,
+            issues_description,
+        )
         self.row()["build_issues"].clear()
         self.assertTrue(has_issues(self.entry))
         tip = fight_issues_tooltip(self.entry)
@@ -74,8 +78,9 @@ class TestTheFinding(DelugeCase):
         self.assertIn("mechanics that hit others: 1 player", issues_description(self.entry).lower())
 
     def test_the_page_over_several_fights_counts_the_fights(self):
-        from gui.instance_render import render_instance_html
         import copy
+
+        from gui.instance_render import render_instance_html
         for fights, words in (([self.entry], deluge.TITLE),
                               ([self.entry, copy.copy(self.entry)], f"{deluge.TITLE} ×2")):
             page = render_instance_html(fights, lambda fight: 0)
@@ -142,6 +147,18 @@ class TestTheCircle(DelugeCase):
         canvas.set_scene(canvas.scene()._replace(blasts=()))
         plain = canvas.grab().toImage().pixelColor(inside)
         self.assertLess(plain.blue() - plain.red(), 10)
+
+    def test_two_circles_tint_the_ground_once(self):
+        """The marks are read on it: twice as strong they had no contrast."""
+        from PySide6.QtCore import QPoint
+        canvas = self.shown(AT + 1).canvas
+        ((blast, outline),) = canvas.blast_outlines()
+        box = outline.boundingRect()
+        spot = QPoint(int(box.center().x() + box.width() * 0.2), int(box.top() + box.height() * 0.2))
+        one = canvas.grab().toImage().pixelColor(spot)
+        canvas.set_scene(canvas.scene()._replace(blasts=(blast, blast._replace(y=blast.y + 0.002))))
+        self.assertGreater(one.blue() - one.red(), 40)
+        self.assertEqual(canvas.grab().toImage().pixelColor(spot), one)
 
     def test_the_words_with_and_without_names(self):
         from gui.positions_canvas import blast_text

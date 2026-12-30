@@ -59,8 +59,8 @@ somebody else. Far from everybody is the other right place for it: 18 of the
 141 hit nobody. It is about play and not about a build, so it is on the row
 under a key of its own (play_issues), and the app shows it in its own window
 and leaves it out of what it copies for others: it says of a player that others
-died of what they did. A death that two explosions reached is counted for both,
-and the text says so.
+died of what they did. Somebody whom two explosions hit is dead of both, some
+milliseconds apart: the death is counted for each, and the text says so.
 """
 
 from __future__ import annotations
@@ -93,8 +93,8 @@ class Explosion(NamedTuple):
     x: float            # shares of the map
     y: float
     hit: tuple          # the others it hit
-    killed: tuple       # those of them who died of it
-    shared: tuple       # those of the killed whom another explosion of that moment reached too
+    killed: tuple       # those of them who died in that round, of Deluge
+    shared: tuple       # those of the killed whom another explosion of the round hit too
 
 
 class Round(NamedTuple):
@@ -193,22 +193,19 @@ def explosions(of: Round) -> list[Explosion]:
     best = choices(of)
     if not best:
         return []
-    everyone = frozenset.union(*best)
 
-    def reached(one, unit, t: int) -> bool:
-        """Whether *one*'s explosion was at that time and as near to *unit*."""
-        end, place = of.ends[one], (of.hits.get(unit) or [of.ends.get(unit)])[-1]
-        return (_together(t, end[0]) and place is not None
-                and dist(_metres(place[1:]), _metres(end[1:])) <= REACH_M)
+    def hit_by(one) -> tuple:
+        """Whom else *one*'s explosion hit: those in its reach who have a hit
+        of that moment."""
+        end, place = of.ends[one], _metres(of.ends[one][1:])
+        return tuple(unit for unit, them in of.hits.items() if unit != one and any(
+            _together(each[0], end[0]) and dist(_metres(each[1:]), place) <= REACH_M for each in them))
+    hit = {one: hit_by(one) for one in frozenset.union(*best)}
     found = []
     for one in frozenset.intersection(*best):
-        t, x, y = of.ends[one]
-        hit = tuple(unit for unit, them in of.hits.items()
-                    if unit != one and any(reached(one, unit, each[0]) for each in them))
-        killed = tuple(unit for unit in hit if unit in of.deaths and reached(one, unit, of.deaths[unit]))
-        shared = tuple(unit for unit in killed
-                       if any(other not in (one, unit) and reached(other, unit, of.deaths[unit]) for other in everyone))
-        found.append(Explosion(t, one, x, y, hit, killed, shared))
+        killed = tuple(unit for unit in hit[one] if unit in of.deaths)
+        shared = tuple(unit for unit in killed if any(unit in hit[other] for other in hit if other != one))
+        found.append(Explosion(*of.ends[one][:1], one, *of.ends[one][1:], hit[one], killed, shared))
     return found
 
 
@@ -236,7 +233,7 @@ def _at(explosion: Explosion, start_ms: int) -> str:
     shared, killed = len(explosion.shared), len(explosion.killed)
     if shared:
         toll += ("" if killed == 1 else ", all" if shared == killed else f", {shared} of them")
-        toll += " in reach of another explosion too"
+        toll += " hit by another explosion too"
     return f"{seconds // 60}:{seconds % 60:02d} ({toll})"
 
 

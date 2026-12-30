@@ -204,7 +204,7 @@ The same `ⓘ` opens, under a heading of its own, what a player did in the fight
 
 - **Exploded with Deluge near others** (Tideborn Taleria, Dreadsail Reef). Rapid Deluge marks five players, four on normal, and six seconds later it explodes on each of them who is not swimming, and hits everybody within 19 m. The finding says how often it was this player, how many others it hit and how many of them died, and when. One who exploded far from everybody has no finding, since that is the other right way to do it.
 
-The log credits every hit of Deluge to Taleria and never says whose mark it was. The app works it out from where everybody stood and from when each mark ended. In the fights it was measured on that names somebody in 99 of 100 rounds. When it could be either of two players who stood close together, neither is named. A death that two explosions reached is counted for both, and the finding says so.
+The log credits every hit of Deluge to Taleria and never says whose mark it was. The app works it out from where everybody stood and from when each mark ended. In the fights it was measured on that names somebody in 99 of 100 rounds. When it could be either of two players who stood close together, neither is named. Somebody whom two explosions hit counts as a death for both, and the finding says so.
 
 This names a player for others' deaths, so it is in the app's own window only: it is not in what **Copy session** or **Copy fight** writes, and not on the Build tab or its picture. In the [fight replay](#positions) a blue circle shows each explosion.
 
