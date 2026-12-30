@@ -29,6 +29,7 @@ from tests.unit.test_hits_before_line import (
 
 TANK, HEALER, DD, DD2 = "1", "2", "3", "4"
 BOSS = "70"
+STAFF = "166198"  # an item id of the game's
 
 
 class TestCriticalShare(unittest.TestCase):
@@ -144,6 +145,25 @@ class TestTheRules(unittest.TestCase):
         shares = share([up("Major Breach", TANK, source=pierce), up("Major Breach", TANK),
                         up("Major Breach", HEALER, source=ransack)])
         self.assertGiven(shares, Pierce_Armor=gain / 4, Major_Breach=gain / 4, Ransack=gain / 2)
+
+    def test_a_crusher_counts_by_its_casters_glyph(self):
+        infused, plain = (1000 * (1 - armour_factor(18200) / armour_factor(18200 - points)) for points in (2108, 1622))
+        for crushers, gain in (({TANK: 1622}, plain), ({TANK: 2108}, infused), ({HEALER: 1622}, infused), ({}, infused)):
+            with self.subTest(crushers):
+                shares = share([up("Crusher", TANK)], crushers=crushers)
+                self.assertGiven(shares, Crusher=gain)
+                [part] = shares.parts.values()
+                self.assertAlmostEqual(part.loss, gain)
+        # Nobody else's debuff has a value of its caster's
+        self.assertGiven(share([up("Major Breach", TANK)], crushers={TANK: 1622}), Major_Breach=1000 * (1 - 1 / BREACH))
+
+    def test_of_two_crushers_the_stronger_takes_all(self):
+        """The maintainer's choice (issue #640), though no log has two up."""
+        gain = 1000 * (1 - armour_factor(18200) / armour_factor(18200 - 2108))
+        both = [up("Crusher", TANK), up("Crusher", HEALER, source=Source("Other", SET))]
+        self.assertGiven(share(both, crushers={TANK: 1622, HEALER: 2108}), Other=gain)
+        self.assertGiven(share(both, crushers={TANK: 2108, HEALER: 1622}), Crusher=gain)
+        self.assertGiven(share(both, crushers={TANK: 2108, HEALER: 2108}), Crusher=gain / 2, Other=gain / 2)
 
     def test_a_tanks_copy_goes_before_a_damage_dealers(self):
         gain = 1000 * (1 - 1 / BREACH)
@@ -772,6 +792,21 @@ class TestInTheEngine(unittest.TestCase):
                    for its in (lines, listed)]
         self.assertGreater(credits[0], 0)
         self.assertEqual(credits[1], 0)
+
+    def test_a_crusher_has_the_value_of_the_glyph_on_its_casters_weapon(self):
+        """A tank's glyph on an Infused staff, and on one that is not."""
+        lines = self.boss_fight(self.effect(28500, "GAINED", 17906, _player(1), boss()))
+
+        def loss(trait):
+            gear = f"[[MAIN_HAND,{STAFF},T,16,{trait},LEGENDARY,0,REDUCE_ARMOR,T,16,LEGENDARY]]"
+            worn = [line.replace(",PLAYER_INFO,1,[45549],[1],[],", f",PLAYER_INFO,1,[45549],[1],{gear},") for line in lines]
+            self.assertNotEqual(worn, lines)
+            return next(s["loss"] for s in self.tank(self.entries(worn)[0])["sources"] if s["name"] == "Crusher enchantment")
+        left = 18200 - 700 - 5948  # after Piercing and the tank's own Major Breach
+        for trait, points in (("WEAPON_INFUSED", 2108), ("WEAPON_DECISIVE", 1622)):
+            with self.subTest(trait):
+                self.assertAlmostEqual(
+                    loss(trait), 1000000 * (1 - armour_factor(left) / armour_factor(left - points)), delta=1)
 
     def test_the_role_is_the_one_the_row_shows(self):
         """A player's hits after the end can make the entry built again read

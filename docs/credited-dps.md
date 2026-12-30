@@ -49,22 +49,22 @@ A damage dealer hits the boss for **10,000**. Three things made that hit larger:
 |---|---:|
 | Major Breach, with 12,200 armour left | 15.7% |
 | Major Vulnerability | 10% |
-| Major Courage | 5.7% |
+| Major Courage | 5.1% |
 
-**Step 2: what would the hit have been without all three?** The three multiply each other: 1.157 × 1.10 × 1.057 is 1.3455, worked out with all their digits. So without them the hit would have been 10,000 ÷ 1.3455 = **7,432**. That part is the damage dealer's own. The other **2,568** is what the group added.
+**Step 2: what would the hit have been without all three?** The three multiply each other: 1.157 × 1.10 × 1.051 is 1.3383, worked out with all their digits. So without them the hit would have been 10,000 ÷ 1.3383 = **7,472**. That part is the damage dealer's own. The other **2,528** is what the group added.
 
-**Step 3: who gets the 2,568?** All three, each by the size of what it did. This is their **credit**.
+**Step 3: who gets the 2,528?** All three, each by the size of what it did. This is their **credit**.
 
 **Step 4: what if one of them had not been there?** Without Major Breach alone the hit would have been 8,640, so 1,360 less. This is its **loss**.
 
 | | Credit | Loss |
 |---|---:|---:|
-| Pierce Armor (Major Breach) | 1,264 | 1,360 |
-| Turning Tide (Major Vulnerability) | 825 | 909 |
-| Spell Power Cure (Major Courage) | 479 | 538 |
-| Together | 2,568 | |
+| Pierce Armor (Major Breach) | 1,268 | 1,360 |
+| Turning Tide (Major Vulnerability) | 827 | 909 |
+| Spell Power Cure (Major Courage) | 433 | 487 |
+| Together | 2,528 | |
 
-The losses are larger than the credits here, and they do not add up to 2,568. That is no mistake. A part of the 2,568 is there only because the three were on the hit together. Take any one of them away and that part goes too, so each loss counts it in full. The credits share it.
+The losses are larger than the credits here, and they do not add up to 2,528. That is no mistake. A part of the 2,528 is there only because the three were on the hit together. Take any one of them away and that part goes too, so each loss counts it in full. The credits share it.
 
 The app does this for every hit on a boss and adds it up.
 
@@ -79,6 +79,8 @@ A real hit has ten or more buffs behind it, and some come from two players at on
 **3. Where there is only so much to gain, tanks and healers come first.** A boss's armour can only go down to nothing, and critical damage stops at 125% (155% for a Nightblade with the class mastery Above and Beyond). The attacker's own penetration or critical damage counts first, then what tanks and healers brought, then what other damage dealers brought. Bringing these debuffs is a tank's or healer's part of the group's work, so they get the credit where both did.
 
 **4. A tank's or healer's debuff keeps its credit when somebody else's takes its place.** The boss can have only one Major Breach. When a damage dealer casts theirs over the tank's, the game drops the tank's, although it would have run on. The tank keeps the credit for as long as it would have. Two tanks, or a tank and a healer, with the same debuff share its credit evenly, so casting over each other gains nothing.
+
+Crusher is different. The boss keeps the first one until its 5 seconds are over, whoever else has the glyph, so each second of it is one player's. It counts for what that player's glyph takes off: 2,108 armour from an Infused weapon, 1,622 from any other, and more with Torug's Pact.
 
 The own hits and credit of the whole group, damage dealers included, add up to exactly the damage they dealt to the bosses. Nothing counts twice. A companion's hits, and those of a player whose build is not in the log, are left out of this: they are part of the group's boss damage, and so of the percentages, but nobody gets credit for them. The page says how much that is when it is half a percent or more. What a companion's debuffs add to the group's hits is nobody's credit either, nor is what a debuff adds when the log does not say who cast it.
 
@@ -166,7 +168,7 @@ The paper took about 5 million pairs of hits from 406 encounter logs: the same s
 
 **The paper and the tab answer different questions.** The paper says what a buff adds in groups like yours, whoever brings it. The tab says what one player's set or skill did in one fight. So the paper is the place to plan a group, and the tab the place to look at how the plan went. If you compare the two, compare the paper's gain with the **loss**, and only where nobody else brought the same buff. The paper's gain is a share of the damage without the buff, so it reads a little higher.
 
-**How exact is it?** A calculation, not a measurement. The value of a buff such as Major Courage is the middle one of many pairs of hits, and the app takes it for everybody. The app goes second by second, not hit by hit. Checked against a hit by hit calculation of 113 trial fights, the credit of a tank or healer was off by about 5% of itself in the middle case, and by more than 16% in one case out of ten. A row of 0.3% may as well be 0.2% or 0.4%.
+**How exact is it?** A calculation, not a measurement. The value of a buff such as Major Courage is an average over many hits, and the app takes it for everybody. Touch of Z'en is taken as a fixed number of points too, because the finished fight does not have the damage over time effects behind it. The app goes second by second, not hit by hit. Checked against a hit by hit calculation of 113 trial fights, the credit of a tank or healer was off by about 3% of itself in the middle case, and by more than 13% in one case out of ten. A row of 0.3% may as well be 0.2% or 0.4%.
 
 **After a game update** a value can be out of date until the app's data is refreshed. The amber line in the status bar says when the game is newer than the data.
 

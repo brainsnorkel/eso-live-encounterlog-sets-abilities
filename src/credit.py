@@ -42,6 +42,12 @@ and spell damage. A hit's gain is shared by four rules:
    keeps its credit for as long as it would have run (credit_table.
    running_ms from its last application), on the hits where some copy of the
    effect does stand. Two tanks or healers with one effect share it evenly.
+   Crusher alone is worth more from one player than from another, by their
+   glyph. Of two of different strength the stronger takes all (issue #640),
+   but no log had two up: a Crusher keeps its place until its 5 seconds are
+   over, whoever else has the glyph. In some 3,900 changes from one caster to
+   another on 200 veteran logs, no copy ended early as the next one began,
+   the stronger glyph's no more than the weaker's.
 
 Whose a copy is and what it came from (standing): a pet's copy is its
 owner's. A companion's is nobody's, because its damage has a row of its own,
@@ -74,29 +80,31 @@ does not have it hit by hit:
   player, and the player's own is right;
 - a player's share of critical damage over the fight stands for each second;
 - the factors are the study's (credit_table), one for all players, and Touch
-  of Z'en is worth 4.5 points;
+  of Z'en is worth 4.3 points, or 2.0 in a group of two to four;
 - a player's own penetration and critical damage are the Pen and crit tab's
   for the front bar, or under Oakensoul Ring the bar in use (issue #585),
   with the default stars. What a reader picks in Settings does not change
   the credit;
-- Crusher is the Infused one with Torug's Pact, 2,108, whatever the caster's
-  weapon says.
+- a player's Crusher is the strongest glyph on their weapons, as in the Pen
+  and crit tab (pen_crit.crusher_weapons), and an Infused one without Torug's
+  Pact, 2,108, where the log does not have their build.
 
 Measured against a study that did the same hit by hit, with factors that
 follow each player's own buffs: 143 veteran boss fights of 22 split logs,
 versions 11.2 to 12.1. In the 113 trial fights the credit of a tank or
-healer who added over 1% (431 of them in all) is off by 4.8% of itself in the
-middle case and by 15.9% in one of ten; in the 87 where both also saw the
-same roles by 4.6% and 13.4%. Without rule 4's running times a trial version
-of this sum was off by 6.8% and 24.7%, because the tracker shows a replaced
-copy as ended.
+healer who added over 1% (415 of them in all) is off by 3.4% of itself in the
+middle case and by 13.1% in one of ten; in the 93 where both also saw the
+same roles by 3.2% and 10.9%. With the table's values before issue #640 the
+113 were off by 4.8% and 15.9%, and mostly too high. Without rule 4's running
+times a trial version of this sum, with those values too, was off by 6.8% and
+24.7%, because the tracker shows a replaced copy as ended.
 
 The study is no truth in one thing: it did not read the PLAYER_INFO lines, so
 it missed that an Arcanist with Inspired Scholarship on a bar has Major
 Brutality and Sorcery at all times, and gave Igneous Weapons and Molten
 Armaments credit for those hits. Without the sources of that buff the 113
-fights are off by 4.8% and 13.4%, and 23 fights of two to four players with
-the same roles by 2.5% and 9.9%; with them those are off by 2.8% and 38.5%.
+fights are off by 3.2% and 10.5%, and 23 fights of two to four players with
+the same roles by 2.5% and 7.3%; with them those are off by 3.2% and 33.5%.
 
 Speed. A fight has thousands of copies and far fewer different moments. So
 each effect's copies on a unit are swept once, in order of time, into a
@@ -163,6 +171,7 @@ LENGTHENS, NO_VALUE, NOT_SEEN, NOT_TOLD = "lengthens", "no value", "not seen", "
 BEFORE_MS = 10000  # copies this long before the first hit on a boss are read too: one could have been replaced since
 SAME_MOMENT_MS = 50  # the log writes one copy's end and the next one's start this close
 FOREVER = float("inf")
+CRUSHER = INDEX["Crusher"]  # the one effect whose value is its caster's (share_out's crushers)
 _PLAIN = 6  # the price of a DAMAGE effect in _State.prices: one for both groups
 
 
@@ -309,17 +318,23 @@ def _by_second(stands: Iterable[Stand], seconds: Iterable[int], things: dict, fo
     return out
 
 
-def _worth(form: tuple, attacker: str | None, first: frozenset[str], values: list[float]) -> _Worth:
+def _worth(form: tuple, attacker: str | None, first: frozenset[str], value: float,
+           by_whom: Mapping[str | None, float]) -> _Worth:
     """What the effect of *form* comes to for the hits of *attacker*, None
-    for anybody who does not have it up themselves."""
+    for anybody who does not have it up themselves. *value*: a copy's, but
+    for the casters in *by_whom*, whose copies have a value of their own."""
     effect, by_caster = form
-    part, value = EFFECTS[effect].part, values[effect]
+    part = EFFECTS[effect].part
     held = tuple(thing for _caster, _gone, its in by_caster for thing in its)
+    values = {caster: by_whom.get(caster, value) for caster, _gone, _its in by_caster}
+    value = max(values[caster] for caster, gone, _its in by_caster if not gone)
     if attacker is not None:
         return _Worth(_slot(part, OWN), value, 0, (), held, None)
-    givers = [its for caster, _gone, its in by_caster if caster in first]
-    group = FIRST if givers else REST
-    givers = givers or [its for _caster, gone, its in by_caster if not gone]
+    copies = [(caster, its) for caster, _gone, its in by_caster if caster in first]
+    group = FIRST if copies else REST
+    copies = copies or [(caster, its) for caster, gone, its in by_caster if not gone]
+    most = max(values[caster] for caster, _its in copies)
+    givers = [its for caster, its in copies if values[caster] == most]
     given = tuple((thing, value / len(givers) / len(its)) for its in givers for thing in its)
     # What only one thing held up goes with it
     alone = held[0] if len(held) == 1 and by_caster[0][0] is not None else None
@@ -328,12 +343,14 @@ def _worth(form: tuple, attacker: str | None, first: frozenset[str], values: lis
 
 def share_out(damage: dict[str, dict[str, dict[int, int]]], on_players: dict[str, Iterable[Stand]],
               on_bosses: dict[str, Iterable[Stand]], attackers: dict[str, Attacker], first: frozenset[str],
-              armour: int = 18200, large: bool = True) -> Shares:
+              armour: int = 18200, large: bool = True,
+              crushers: Mapping[str | None, float] = MappingProxyType({})) -> Shares:
     """Whose the damage on the bosses is. *damage*: attacker -> boss -> log
     second -> damage; *on_players* and *on_bosses*: the copies on each;
     *first*: the tanks and healers, who come before the others; *armour*:
-    the bosses' resistance; *large*: a group of five or more. The attackers'
-    own hits and everybody's credit add up to the damage."""
+    the bosses' resistance; *large*: a group of five or more; *crushers*: a
+    player -> what their Crusher takes off, where that is known. The
+    attackers' own hits and everybody's credit add up to the damage."""
     values = [effect.value if large else effect.small for effect in EFFECTS]
     values = [log(value) if effect.part == DAMAGE else value for effect, value in zip(EFFECTS, values)]
     things: dict[tuple[str | None, Source], int] = {}
@@ -358,7 +375,9 @@ def share_out(damage: dict[str, dict[str, dict[int, int]]], on_players: dict[str
         key = number, attacker if attacker in holders[number] else None
         found = worths.get(key)
         if found is None:
-            found = worths[key] = _worth(forms[number], key[1], first, values)
+            effect = forms[number][0]
+            found = worths[key] = _worth(forms[number], key[1], first, values[effect],
+                                         crushers if effect == CRUSHER else {})
         return found
 
     def state(up: frozenset, attacker: str) -> _State:
@@ -703,6 +722,7 @@ def fight_fields(tracker: EffectTracker, rows: list[dict], bosses: Mapping[str, 
                  fight: dict, record_of: Callable[[str], str],
                  caster_of: Callable[[str], str | None], cast_of: Callable[[str, str], tuple[str, str] | None],
                  game_version: str = "", permanent_debuffs: dict[str, list[str]] | None = None,
+                 crushers: Mapping[str | None, float] = MappingProxyType({}),
                  ) -> tuple[dict, dict[str, dict]]:
     """The fight's credit, for its entry: (the fight's, unit id -> a tank's
     or healer's). *rows*: the entry's players with their 'pen_crit' and
@@ -710,7 +730,8 @@ def fight_fields(tracker: EffectTracker, rows: list[dict], bosses: Mapping[str, 
     not; *fight*: the entry's 'pen_crit';
     *record_of*: the unit id a player's figures are kept under; *caster_of*
     and *cast_of* as for standing(); *permanent_debuffs*: what a Trial dummy
-    keeps on itself, by unit.
+    keeps on itself, by unit; *crushers*: a player -> what the Crusher of
+    their glyph takes off, for those whose build has one.
 
     The fight's: 'on' ('boss', or '' when no boss was hit, and then nobody
     has figures) and 'damage' (the players' on the bosses). For a DPS, divide
@@ -772,7 +793,7 @@ def fight_fields(tracker: EffectTracker, rows: list[dict], bosses: Mapping[str, 
         attackers[who] = _attacker(players[who].get("pen_crit") or {}, fight,
                                    figures.boss_crit_damage / figures.boss_damage if figures.boss_damage else 0.0)
     shares = share_out(dealt, on_players, on_bosses, attackers, first, fight.get("cap") or pen_crit.PEN_CAP_INSTANCED,
-                       fight.get("group_size") == "large")
+                       fight.get("group_size") == "large", crushers)
     ability_ids: dict[tuple[str | None, Source], str] = {}
     gave: dict[tuple[str | None, Source], set[int]] = {}  # to somebody else, or on a boss
     for unit, stands in (*on_players.items(), *on_bosses.items()):

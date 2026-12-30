@@ -3,8 +3,10 @@
 effect in any game version, the names are the game's, the values are those
 the game's texts give, and the times are there for what can be replaced."""
 
+import html
 import importlib.util
 import json
+import re
 import sys
 import unittest
 from itertools import combinations
@@ -74,7 +76,9 @@ class TestEffects(unittest.TestCase):
             with self.subTest(effect.name):
                 self.assertTrue(effect.ids)
                 if effect.part == DAMAGE:
-                    self.assertTrue(1.0 <= effect.small < 1.12 and 1.0 < effect.value < 1.12)
+                    self.assertTrue(1.0 < effect.small < 1.12 and 1.0 < effect.value < 1.12)
+                elif effect.name == "Touch of Z'en":  # as many points as its wearer keeps effects on the boss
+                    self.assertTrue(0 < effect.small < effect.value < effect.says)
                 else:
                     self.assertEqual(effect.value, effect.small)
 
@@ -105,6 +109,60 @@ class TestTheReference(unittest.TestCase):
             f"| {effect.name} | {'the group' if effect.scope == 'group' else 'the enemy'} | {PARTS[effect.part]} "
             f"| {_figure(effect, effect.value)} | {_figure(effect, effect.small)} "
             f"| {'' if effect.says is None else f'{effect.says:,g}'} |" for effect in EFFECTS])
+
+
+# The table's name -> the paper's
+PAPER_NAMES = {"Aggressive Horn's larger pools": "Aggressive Horn (the larger pools)"}
+
+
+class TestThePaper(unittest.TestCase):
+    """The measured values are the group buffs study's own (issue #640),
+    read from its page in this repository."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.page = (REPO_ROOT / "site" / "research" / "group-buff-values" / "index.html").read_text(encoding="utf-8")
+
+    @staticmethod
+    def rows(table):
+        return [[" ".join(html.unescape(re.sub(r"<[^>]+>", "", cell)).split())
+                 for cell in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", row, re.DOTALL)]
+                for row in re.findall(r"<tr.*?</tr>", table, re.DOTALL)]
+
+    def appendix(self):
+        """Appendix A's tables of the trials (A.1) and of groups of four
+        (A.2), its first two: effect -> its mean factor while up."""
+        found = []
+        for table in re.findall(r"<table.*?</table>", self.page, re.DOTALL):
+            head, *rows = self.rows(table)
+            if "Mean factor while up" in head:
+                at = head.index("Mean factor while up")
+                found.append({row[0]: float(row[at].strip("\u00d7")) for row in rows})
+        return found[:2]
+
+    def test_a_measured_factor_is_the_papers_mean(self):
+        """A value that is to differ needs its reason here. What is too rare
+        in small groups for a row has the large groups' figure."""
+        large, small = self.appendix()
+        self.assertGreater(len(large), len(small))
+        alike = set()
+        for effect in EFFECTS:
+            if effect.part != DAMAGE:
+                continue
+            with self.subTest(effect.name):
+                name = PAPER_NAMES.get(effect.name, effect.name)
+                self.assertEqual(effect.value, large[name])
+                self.assertEqual(effect.small, small.get(name, effect.value))
+                if name not in small:
+                    alike.add(name)
+        self.assertEqual(alike, {"Aura of Pride", "Resonating Glyphic", "Shattering Banner"})
+
+    def test_touch_of_zen_is_what_the_paper_counted(self):
+        text = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", self.page)).split())
+        [(large, small)] = re.findall(
+            r"the number was ([\d.]+) in trials.{0,80}In four-player groups it was ([\d.]+),", text)
+        zen = EFFECTS[credit_table.INDEX["Touch of Z'en"]]
+        self.assertEqual((zen.value, zen.small), (float(large), float(small)))
 
 
 class TestSources(unittest.TestCase):
