@@ -115,6 +115,13 @@ DEFAULTS = {
         "player_icons": True,
         "animate_player_icons": True,
     },
+    # The buff timeline beside the DPS graph (gui.dps_graph, issue #599):
+    # "off", "above" or "below" the chart, and the rows the reader ticked or
+    # unticked there, by the rule's name, where that is not the default
+    "graph": {
+        "timeline": "off",
+        "rows": {},
+    },
     # The game's AddOns folder (addon_folder), None -> found beside the log
     # or in Documents
     "addons": {

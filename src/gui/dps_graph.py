@@ -68,6 +68,36 @@ and goes with the fight. A double-click on the chart asks for the events
 around the second under it (moment_requested); the keyboard's way to a
 moment is the Events tab itself, whose rows the arrow keys walk. The mark
 is in the chart's description for a screen reader, after its lines.
+
+The buff timeline can stand over or under the chart (issue #599), to see
+whether a burst landed in the windows that reward it. It is the Fight tab's
+strip (gui.timeline_strip) with the chart's time axis for its own. Three
+things follow from the two sharing one axis. The strip is in the chart's
+column, beside the legend and not over it, so that both have one left edge
+and one width. The chart's left margin widens to the strip's label column,
+but to no more than a quarter of the chart: the strip's labels are cut short
+in a narrow tab before the plot is. And when the rows need more height than
+there is, they scroll (_Column): with every row they are as high as the
+chart's floor.
+
+Which rows is the reader's choice, kept in the settings. At first those that
+are nearly always up are left out (STEADY_ROWS): they say who brought what,
+which the Fight tab is for, and not when to burst. They were measured, in 82
+boss fights of a minute or more with eight players or more, from 32 veteran
+trial logs of 2026. Five of the default rules have a median uptime of 92% or
+more: Major Breach 92, Taunt 92, Major Courage 93, Lucent Echoes and
+Pearlescent Ward 100. The next is Powerful Assault with 75, in stretches of
+23 s, and the rest come and go more than that, Off-Balance with 29% in
+stretches of 7 s and Minor Brittle with 57% in stretches of 5. A row the app
+has no opinion on, such as a rule of the reader's own, is drawn. What is
+saved is where the reader's choice differs, by the rule's name, so a row that
+this fight does not have keeps its tick for one that does.
+
+The default curve, averaged over 5 s, starts to rise up to 2.5 s before the
+hits that raise it, so a burst can look earlier than its window. The curve is
+left as the reader chose it: it is Combat Metrics' own, and a chart that
+changed its curve with the strip would show other peaks for the same fight.
+The user guide says to use the 1 s average for it.
 """
 
 import math
@@ -78,19 +108,22 @@ from typing import Dict, List, Optional, Tuple
 from PySide6.QtCore import QEvent, QItemSelectionModel, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QHBoxLayout, QLabel, QListView, QListWidget, QListWidgetItem,
-    QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionComboBox, QToolTip, QVBoxLayout,
-    QWidget,
+    QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QListView, QListWidget, QListWidgetItem,
+    QMenu, QScrollArea, QSizePolicy, QStyle, QStyledItemDelegate, QStyleOptionComboBox,
+    QToolButton, QToolTip, QVBoxLayout, QWidget,
 )
 
 from anon_names import is_anon
 from damage_stats import running_dps, smoothed_dps
 from event_rows import clock
 from gui.fight_render import _fmt_dps, _fmt_duration, _join
+from gui.flow_layout import FlowLayout
 from gui.name_mask import NO_MASK
 from gui.plain_text import plain_tip
 from gui.text_size import scaled_px
-from gui.timeline_strip import _fmt_tick, _tick_step_ms
+from gui.timeline_strip import (
+    LABEL_WIDTH, MARGIN, ROW_GAP, ROW_HEIGHT, SCOPE_WIDTH, TimelineStrip, _fmt_tick, _tick_step_ms,
+)
 
 # The time axis's steps past the timeline strip's, in milliseconds, tried
 # in turn until the labels fit (axis_step_ms)
@@ -141,6 +174,25 @@ LEGEND_LEAST = 100  # its narrowest, beside the chart's floor (see the module no
 LEGEND_NAME = "Lines drawn"
 SHOW_LABEL = "Show"
 MODE_LEAST_CHARS = 10  # the mode's least width, in characters
+
+# The buff timeline beside the chart (issue #599): where it stands, as the
+# settings have it and as the picker says it
+OFF, ABOVE, BELOW = "off", "above", "below"
+TIMELINE_PLACES = (("No buff timeline", OFF), ("Buff timeline above", ABOVE),
+                   ("Buff timeline below", BELOW))
+TIMELINE_NAME = "Buff timeline"
+TIMELINE_TIP = ("The buff timeline over or under the graph, on the same time axis: "
+                "which buffs and debuffs a burst landed in")
+ROWS_LABEL = "Rows"
+ROWS_TIP = "Which rows of the buff timeline to show here"
+EVERY_ROW = "Every row"
+USUAL_ROWS = "The usual rows"
+# The default rules' rows left out at first (see the module notes)
+STEADY_ROWS = frozenset({
+    "Major Courage", "Lucent Echoes", "Pearlescent Ward", "Taunt", "Major Breach",
+})
+STRIP_LABEL_SHARE = 0.25  # of the chart's width, the widest its labels are
+STRIP_LEAST_ROWS = 4  # the rows it shows at least, scrolling to the others
 
 
 def series_color(index: int, dark: bool, colorblind: bool = False) -> QColor:
@@ -222,6 +274,9 @@ class DpsGraph(QWidget):
 
     # A double-click on the chart: the moment under it, in ms into the fight
     moment_requested = Signal(int)
+    # The crosshair or the moment marked is elsewhere, or gone: the buff
+    # timeline that shares the axis draws both too (issue #599)
+    lines_moved = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -239,6 +294,7 @@ class DpsGraph(QWidget):
         self._cursor_s: float | None = None
         self._cursor_label = ""
         self._lines_described = ""
+        self._beside_rows = False  # the buff timeline shares its time axis
 
     # ---- data ----
 
@@ -259,7 +315,7 @@ class DpsGraph(QWidget):
             step = _nice_step(peak)
             self._y_step[panel] = step
             self._y_top[panel] = max(step, math.ceil(peak / step) * step)
-        self.hover_second = None
+        self.set_hover(None)
         # What a screen reader hears for the painted chart (issue #77): the
         # lines drawn, each with its dps at the end of the fight
         description = "; ".join(
@@ -279,6 +335,7 @@ class DpsGraph(QWidget):
         self._cursor_label = str(label or "") if second is not None else ""
         self._describe()
         self.update()
+        self.lines_moved.emit()
 
     @property
     def cursor(self) -> tuple | None:
@@ -308,12 +365,49 @@ class DpsGraph(QWidget):
     def sizeHint(self):
         return QSize(760, 460)
 
+    # ---- the time axis, which the buff timeline shares (issue #599) ----
+
+    def set_beside_rows(self, on: bool) -> None:
+        """Whether the buff timeline is over or under the chart: the left
+        margin then has room for its labels (see the module notes)."""
+        if bool(on) != self._beside_rows:
+            self._beside_rows = bool(on)
+            self.update()
+
+    def time_axis(self) -> tuple:
+        """(left, width, seconds): where the plot starts and how wide it is,
+        in the chart's pixels, and the time it covers."""
+        plot = self._plot_rect()
+        return plot.left(), plot.width(), self._duration_s
+
+    def tick_step_ms(self) -> int:
+        """The time between two ticks of the axis."""
+        return axis_step_ms(int(self._duration_s * 1000), self._plot_rect().width(),
+                            self.fontMetrics())
+
+    def set_hover(self, second: int | None) -> None:
+        """The crosshair at *second*, None for none."""
+        if second != self.hover_second:
+            self.hover_second = second
+            self.update()
+            self.lines_moved.emit()
+
     # ---- geometry ----
+
+    def _left_margin(self) -> int:
+        """The room left of the plot: the dps ticks', or that of the buff
+        timeline's labels, as far as the chart's width allows."""
+        ticks = scaled_px(MARGIN_LEFT)
+        if not self._beside_rows:
+            return ticks
+        labels = scaled_px(LABEL_WIDTH) + scaled_px(SCOPE_WIDTH)
+        return max(ticks, min(labels, int(self.width() * STRIP_LABEL_SHARE)))
 
     def _plot_rect(self) -> QRectF:
         """The whole plotting area, every panel and the gaps between."""
-        return QRectF(scaled_px(MARGIN_LEFT), scaled_px(MARGIN_TOP),
-                      max(1.0, self.width() - scaled_px(MARGIN_LEFT) - scaled_px(MARGIN_RIGHT)),
+        left = self._left_margin()
+        return QRectF(left, scaled_px(MARGIN_TOP),
+                      max(1.0, self.width() - left - scaled_px(MARGIN_RIGHT)),
                       max(1.0, self.height() - scaled_px(MARGIN_TOP) - scaled_px(MARGIN_BOTTOM)))
 
     def _panel_rect(self, panel: int) -> QRectF:
@@ -369,7 +463,7 @@ class DpsGraph(QWidget):
         metrics = painter.fontMetrics()
         plot = self._plot_rect()
         # Time ticks: hairlines down the whole plot, labels under its foot
-        step_ms = axis_step_ms(int(self._duration_s * 1000), plot.width(), metrics)
+        step_ms = self.tick_step_ms()
         ms = 0
         while ms <= self._duration_s * 1000:
             x = self._x_for(ms / 1000.0)
@@ -437,7 +531,7 @@ class DpsGraph(QWidget):
             painter.drawLine(QPointF(rect.left(), y), QPointF(rect.right(), y))
             painter.setPen(dim)
             painter.drawText(QRectF(0, y - metrics.height() / 2,
-                                    scaled_px(MARGIN_LEFT) - 8, metrics.height()),
+                                    rect.left() - 8, metrics.height()),
                              Qt.AlignRight | Qt.AlignVCenter, _fmt_dps(value))
             value += step
         painter.setPen(QPen(dim, 1))
@@ -501,9 +595,7 @@ class DpsGraph(QWidget):
     def mouseMoveEvent(self, event):
         pos = event.position() if hasattr(event, "position") else event.pos()
         second = self.second_at(pos.x())
-        if second != self.hover_second:
-            self.hover_second = second
-            self.update()
+        self.set_hover(second)
         if second is None:
             QToolTip.hideText()
         else:
@@ -521,9 +613,7 @@ class DpsGraph(QWidget):
         super().mouseDoubleClickEvent(event)
 
     def leaveEvent(self, event):
-        if self.hover_second is not None:
-            self.hover_second = None
-            self.update()
+        self.set_hover(None)
         QToolTip.hideText()
         super().leaveEvent(event)
 
@@ -587,6 +677,119 @@ class _LegendRows(QStyledItemDelegate):
         return size
 
 
+class _StripPane(QScrollArea):
+    """The buff timeline beside the chart: as high as its rows, and where
+    the tab has less for them, at least a few rows high and scrolled. Its
+    bar is in the strip's right margin, which is the chart's, so it covers
+    no row and moves none off the chart's axis."""
+
+    def __init__(self, strip: TimelineStrip):
+        super().__init__()
+        self._strip = strip
+        self.setFrameShape(QFrame.NoFrame)
+        self.setFocusPolicy(Qt.NoFocus)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setWidgetResizable(True)
+        self.setWidget(strip)
+        for part in (self.viewport(), strip):
+            part.setAutoFillBackground(False)  # the tab's own shows, as on the Fight tab
+
+    def sizeHint(self):
+        return self._strip.sizeHint()
+
+    def minimumSizeHint(self):
+        least = STRIP_LEAST_ROWS * (scaled_px(ROW_HEIGHT) + ROW_GAP) + 2 * MARGIN
+        return QSize(0, min(self._strip.sizeHint().height(), least))
+
+
+class _Column(QWidget):
+    """The chart and, over or under it, the buff timeline, at one left edge
+    and of one width. The height goes to a few rows first, then to the
+    chart as far as it needs, then to the other rows, and what is left to
+    the chart. What the chart needs is its least height at 100% text and
+    grows with it: with that least alone at 200% text, in a window 720 px
+    high, the figures of its dps ticks ran into each other while the rows
+    had more than half of the column. A box layout has no such order: a part
+    that stretches gets its least and no more until the others have all
+    they ask for."""
+
+    def __init__(self, chart: DpsGraph, pane: _StripPane):
+        super().__init__()
+        self._chart, self._pane = chart, pane
+        self._above = False
+        for part in (chart, pane):
+            part.setParent(self)
+        pane.hide()
+
+    def show_rows(self, on: bool, above: bool) -> None:
+        self._above = above
+        self._pane.setVisible(on)
+        self.updateGeometry()
+        self._lay_out()
+
+    def _lay_out(self) -> None:
+        rows = 0
+        if not self._pane.isHidden():
+            left = self.height() - scaled_px(self._chart.minimumHeight())
+            rows = min(self._pane.sizeHint().height(),
+                       max(self._pane.minimumSizeHint().height(), left))
+        chart = self.height() - rows
+        self._pane.setGeometry(0, 0 if self._above else chart, self.width(), rows)
+        self._chart.setGeometry(0, rows if self._above else 0, self.width(), chart)
+
+    def sizeHint(self):
+        return self._chart.sizeHint()
+
+    def minimumSizeHint(self):
+        least = self._chart.minimumSize()
+        if not self._pane.isHidden():
+            least.setHeight(least.height() + self._pane.minimumSizeHint().height())
+        return least
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._lay_out()
+
+    def event(self, event):
+        if event.type() == QEvent.LayoutRequest:  # the rows are another height
+            self.updateGeometry()
+            self._lay_out()
+        return super().event(event)
+
+
+class _RowsMenu(QMenu):
+    """The rows to tick, which stays open at a tick: there can be 19, and
+    a menu that closes at each has to be opened as often.
+
+    A release ticks a row only when its press was in the menu too. The
+    button opens the menu at the press, and a menu with room neither under
+    the button nor over it is put over the button itself, so the release of
+    that click lands on a row (the review of PR #607)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._pressed = False
+
+    def _tick(self, action) -> bool:
+        if action is None or not action.isEnabled() or not action.isCheckable():
+            return False
+        action.trigger()
+        return True
+
+    def mousePressEvent(self, event):
+        self._pressed = self.rect().contains(event.position().toPoint())
+        super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        pressed, self._pressed = self._pressed, False
+        if not (pressed and self._tick(self.actionAt(event.position().toPoint()))):
+            super().mouseReleaseEvent(event)
+
+    def keyPressEvent(self, event):
+        if event.key() != Qt.Key_Space or not self._tick(self.activeAction()):
+            super().keyPressEvent(event)
+
+
 def legend_key(p: dict, zone: str = "", session: str = "") -> str:
     """The key a player's legend tick is kept by: their handle, or a
     companion's name, which is its owner's handle and Companion; an
@@ -617,6 +820,9 @@ class DpsGraphPanel(QWidget):
 
     # A double-click on the chart: the moment under it, in ms into the fight
     moment_requested = Signal(int)
+    # The reader chose where the buff timeline stands, or which rows of it
+    # are drawn: both, as timeline_settings has them, for the settings
+    timeline_changed = Signal(dict)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -627,6 +833,12 @@ class DpsGraphPanel(QWidget):
         self._players: List[Tuple[str, str, int]] = []  # (unit id, name, rank)
         self._keys: Dict[str, str] = {}  # unit id -> its legend key, for the fight shown
         self._zone = None  # the zone of the fights the anonymous players' ticks are for
+        # The buff timeline (issue #599): what set_timeline needs for the
+        # fight shown, None with none, and whether its events are recorded;
+        # and the rows the reader ticked or unticked, name -> bool
+        self._buffs: dict | None = None
+        self._moment_links = False
+        self._row_choices: Dict[str, bool] = {}
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 4, 0, 0)
@@ -638,7 +850,11 @@ class DpsGraphPanel(QWidget):
         self.graph = DpsGraph()
         self.graph.setAccessibleName("DPS over time")
         self.graph.moment_requested.connect(self.moment_requested)
-        middle.addWidget(self.graph, 1)
+        self.strip = TimelineStrip()
+        self.strip.share_axis(self.graph)
+        self.strip_pane = _StripPane(self.strip)
+        self.column = _Column(self.graph, self.strip_pane)
+        middle.addWidget(self.column, 1)
         self.legend = _Legend()
         self.legend.setAccessibleName(LEGEND_NAME)
         self.legend.setTextElideMode(Qt.ElideRight)
@@ -650,10 +866,14 @@ class DpsGraphPanel(QWidget):
         self.legend.itemChanged.connect(self._on_legend_changed)
         middle.addWidget(self.legend)
         layout.addLayout(middle, 1)
-        # The mode and the boss switch on rows of their own, so the chart's
-        # floor and the legend's narrowest set the tab's least width, not a
-        # row of both controls (wider than those at 200% text)
-        bottom = QHBoxLayout()
+        # The mode, the buff timeline's controls and the boss switch wrap,
+        # the switch on a row of its own, so the chart's floor and the
+        # legend's narrowest set the tab's least width, not a row of
+        # controls (wider than those at 200% text)
+        self._controls = FlowLayout()
+        curve = QWidget()
+        bottom = QHBoxLayout(curve)
+        bottom.setContentsMargins(0, 0, 0, 0)
         show = QLabel(SHOW_LABEL)
         bottom.addWidget(show)
         self.mode = _ModePicker()
@@ -667,11 +887,35 @@ class DpsGraphPanel(QWidget):
         self.mode.setCurrentIndex(DEFAULT_MODE)
         self.mode.currentIndexChanged.connect(self._rerender)
         bottom.addWidget(self.mode)
-        bottom.addStretch(1)
-        layout.addLayout(bottom)
+        self._controls.addWidget(curve)
+        # Where the buff timeline stands, and its rows. The items say what
+        # they are of: a label before them would cost the row its width
+        beside = QWidget()
+        bottom = QHBoxLayout(beside)
+        bottom.setContentsMargins(0, 0, 0, 0)
+        self.timeline_picker = _ModePicker()
+        self.timeline_picker.setAccessibleName(TIMELINE_NAME)
+        self.timeline_picker.setToolTip(TIMELINE_TIP)
+        for label, place in TIMELINE_PLACES:
+            self.timeline_picker.addItem(label, place)
+        self.timeline_picker.currentIndexChanged.connect(self._on_timeline_place)
+        bottom.addWidget(self.timeline_picker)
+        self.rows_button = QToolButton()
+        self.rows_button.setText(ROWS_LABEL)
+        self.rows_button.setAccessibleName(f"{TIMELINE_NAME}: {ROWS_LABEL.lower()}")
+        self.rows_button.setToolTip(ROWS_TIP)
+        self.rows_button.setPopupMode(QToolButton.InstantPopup)
+        self.rows_menu = _RowsMenu(self.rows_button)
+        self.rows_menu.aboutToShow.connect(self._fill_rows_menu)
+        self.rows_button.setMenu(self.rows_menu)
+        self.rows_button.hide()
+        bottom.addWidget(self.rows_button)
+        self._controls.addWidget(beside)
+        layout.addLayout(self._controls)
         self.boss_only = QCheckBox(BOSS_ONLY_LABEL)
         self.boss_only.toggled.connect(self._rerender)
         layout.addWidget(self.boss_only)
+        self._size_controls()
 
     def sizeHint(self):
         """No wider than the tab needs: the chart's floor and the legend's
@@ -688,12 +932,22 @@ class DpsGraphPanel(QWidget):
         large as its largest page, hidden ones too, and the graph's floor
         held the window at 556 px on every tab, against 286 before the tab
         (the fresh review of PR #207; Chris chose this): showing the graph
-        in a narrower window widens it to fit."""
+        in a narrower window widens it to fit.
+
+        The height is that at the tab's present width. The heading and the
+        controls take more lines in a narrow tab, which a layout's least
+        size leaves out: the window could be 36 px too low for the tab, and
+        the chart lost its times (the review of PR #607)."""
         hint = super().minimumSizeHint()
         if not self.isVisible():
-            hint.setWidth(0)
-            hint.setHeight(0)
+            return QSize(0, 0)
+        hint.setHeight(self.layout().totalMinimumHeightForWidth(max(self.width(), hint.width())))
         return hint
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():
+            self.updateGeometry()  # the least height is another
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -709,6 +963,9 @@ class DpsGraphPanel(QWidget):
         self.legend.setMinimumWidth(scaled_px(LEGEND_LEAST))
         self.legend.setMaximumWidth(scaled_px(LEGEND_WIDTH))
 
+    def _size_controls(self) -> None:
+        self._controls.set_gaps(scaled_px(10), scaled_px(4))
+
     # ---- showing a fight ----
 
     @property
@@ -721,6 +978,92 @@ class DpsGraphPanel(QWidget):
         (DpsGraph.set_cursor); None takes the mark away. It stays until
         another fight is shown."""
         self.graph.set_cursor(ms / 1000.0 if ms is not None else None, label)
+
+    # ---- the buff timeline (issue #599) ----
+
+    @property
+    def timeline_place(self) -> str:
+        """Where the buff timeline stands: OFF, ABOVE or BELOW."""
+        return self.timeline_picker.currentData()
+
+    @property
+    def timeline_settings(self) -> dict:
+        """The place and the rows chosen, as the settings keep them."""
+        return {"timeline": self.timeline_place, "rows": dict(self._row_choices)}
+
+    def set_timeline_settings(self, settings) -> None:
+        """The settings' place and rows; what is no such thing, in a file
+        edited by hand, is the default."""
+        settings = settings if isinstance(settings, dict) else {}
+        rows = settings.get("rows")
+        self._row_choices = {str(name): on for name, on in rows.items()
+                             if isinstance(on, bool)} if isinstance(rows, dict) else {}
+        self.timeline_picker.blockSignals(True)
+        self.timeline_picker.setCurrentIndex(
+            max(0, self.timeline_picker.findData(settings.get("timeline"))))
+        self.timeline_picker.blockSignals(False)
+        self._draw_strip()
+
+    def show_buffs(self, buffs: dict | None, moment_links: bool = False) -> None:
+        """The buff timeline of the fight show_graph was given: *buffs*, what
+        TimelineStrip.set_timeline takes, or None for none; *moment_links* as
+        its set_moment_links."""
+        self._buffs, self._moment_links = buffs, moment_links
+        self._draw_strip()
+
+    def _row_ticked(self, name: str) -> bool:
+        return self._row_choices.get(name, name not in STEADY_ROWS)
+
+    def _draw_strip(self) -> None:
+        """The strip in its place with the rows ticked; no strip, and the
+        chart's own margin, while it is off or has no row in this fight."""
+        place = self.timeline_place
+        if place == OFF or not self._buffs:
+            self.strip.set_timeline(None)
+        else:
+            self.strip.set_moment_links(self._moment_links)
+            names = [item.get("name") for item in self._buffs.get("tracked") or ()]
+            names += [(self._buffs.get(key) or {}).get("name") for key in ("crit", "armour")]
+            self.strip.set_timeline(**self._buffs,
+                                    hidden={n for n in names if n and not self._row_ticked(n)})
+        shown = bool(self.strip.rows)
+        self.rows_button.setVisible(place != OFF)
+        self.rows_button.setEnabled(bool(self.strip.every_row))
+        self.graph.set_beside_rows(shown)
+        self.column.show_rows(shown, above=place == ABOVE)
+
+    def _on_timeline_place(self) -> None:
+        self._draw_strip()
+        self.timeline_changed.emit(self.timeline_settings)
+
+    def _fill_rows_menu(self) -> None:
+        """The fight's rows to tick, as the menu opens: not at each redraw,
+        a live fight's among them, which would empty a menu in use."""
+        self.rows_menu.clear()
+        for name in self.strip.every_row:
+            action = self.rows_menu.addAction(name.replace("&", "&&"))
+            action.setCheckable(True)
+            action.setChecked(self._row_ticked(name))
+            action.toggled.connect(lambda on, name=name: self._tick_row(name, on))
+        self.rows_menu.addSeparator()
+        # Every row of any fight: those left out at first are all there is
+        # to tick, a row not among them being drawn unless unticked
+        self.rows_menu.addAction(EVERY_ROW).triggered.connect(
+            lambda: self._choose_rows(dict.fromkeys(sorted(STEADY_ROWS), True)))
+        self.rows_menu.addAction(USUAL_ROWS).triggered.connect(lambda: self._choose_rows({}))
+
+    def _tick_row(self, name: str, on: bool) -> None:
+        choices = {row: ticked for row, ticked in self._row_choices.items() if row != name}
+        if on != (name not in STEADY_ROWS):
+            choices[name] = on
+        self._choose_rows(choices)
+
+    def _choose_rows(self, choices: Dict[str, bool]) -> None:
+        self._row_choices = choices
+        self._draw_strip()
+        self.timeline_changed.emit(self.timeline_settings)
+
+    # ---- the chart ----
 
     def show_graph(self, entry, dark: bool, names=None) -> None:
         """Show the fight *entry*: the group's line and every player's.
@@ -858,6 +1201,7 @@ class DpsGraphPanel(QWidget):
         # A new text size: the legend's names are wider, so is its column
         if event.type() == QEvent.FontChange:
             self._size_legend()
+            self._size_controls()
         super().changeEvent(event)
 
     def draw(self, entry, dark: bool, names=None) -> None:
@@ -882,6 +1226,7 @@ class DpsGraphPanel(QWidget):
         self._keys = {}
         self.graph.set_cursor(None)
         self.graph.set_curves([], 0.0)
+        self.show_buffs(None)
 
     def set_colorblind(self, on: bool, redraw: bool = True) -> None:
         """Switch the series set; with *redraw*, a graph on display is
