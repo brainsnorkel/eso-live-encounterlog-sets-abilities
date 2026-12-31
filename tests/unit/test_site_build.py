@@ -150,7 +150,8 @@ class BuildTests(unittest.TestCase):
             self.assertIn('esolog-tail-linux-x86_64-0.13.3.tar.gz', html)
             # Absolute URLs for the link unfurl, under the page's own URL
             self.assertIn(f'content="{build_site.SITE_URL}social-card.png"', html)
-            self.assertIn(f'href="{build_site.SITE_URL}"', html)
+            # The whole element: the page also links to its own address, to share
+            self.assertIn(f'<link rel="canonical" href="{build_site.SITE_URL}">', html)
             self.assertTrue((out / '.nojekyll').is_file())
             self.assertTrue((out / 'social-card.png').is_file())
             self.assertTrue((out / 'favicon.png').is_file())
