@@ -98,8 +98,8 @@ Measured against a study that did the same hit by hit, with factors that
 follow each player's own buffs: 143 veteran boss fights of 22 split logs,
 versions 11.2 to 12.1. In the 113 trial fights the credit of a tank or
 healer who added over 1% (415 of them in all) is off by 3.5% of itself in the
-middle case and by 13.1% in one of ten; in the 93 where both also saw the
-same roles by 3.2% and 10.6%. With the table's values before issue #640 the
+middle case and by 13.0% in one of ten; in the 93 where both also saw the
+same roles by 3.3% and 10.5%. With the table's values before issue #640 the
 113 were off by 4.8% and 15.9%, and mostly too high. Without rule 4's running
 times a trial version of this sum, with those values too, was off by 6.8% and
 24.7%, because the tracker shows a replaced copy as ended.
@@ -115,7 +115,7 @@ the middle case, and were 1.01. And it did not read the PLAYER_INFO lines, so
 it missed that an Arcanist with Inspired Scholarship on a bar has Major
 Brutality and Sorcery at all times, and gave Igneous Weapons and Molten
 Armaments credit for those hits. Without the sources of that buff the 113
-fights are off by 3.3% and 10.3%, and 23 fights of two to four players with
+fights are off by 3.3% and 10.2%, and 23 fights of two to four players with
 the same roles by 2.5% and 7.3%; with them those are off by 3.0% and 33.4%.
 
 Speed. A fight has thousands of copies and far fewer different moments. So
