@@ -108,12 +108,39 @@ class TestTheFilmsWindow(PositionsTestCase):
         self.assertNotIn("tester", str(stopped.exception.code))
 
     def test_a_shot_past_the_fights_end_stops_the_film(self):
-        with self.assertRaises(SystemExit) as stopped:
-            list(film.frames(_ensure_app(), self._film_window(), 11_000, 30, 5))
-        self.assertIn("ends within", str(stopped.exception.code))
+        # The fight is 12 s long; from its end on, Play would start it again
+        window = self._film_window()
+        for start in (11_000, 12_000, 15_000):
+            with self.subTest(start=start), self.assertRaises(SystemExit) as stopped:
+                next(film.frames(_ensure_app(), window, start, 30, 5))
+            self.assertIn("ends within", str(stopped.exception.code))
+        # 29 pictures after the first at 30 a second, at 5x: 4.83 s
+        self.assertEqual(len(list(film.frames(_ensure_app(), window, 7_100, 30, 5))), 30)
+
+    def test_the_first_picture_shown_says_one_time(self):
+        """The film's still is that picture: its header and its clock agree."""
+        window, fade = self._film_window(), 5
+        said = [(window.fight_label.text(), window.clock.text())
+                for _picture in film.frames(_ensure_app(), window, 1000, 8, 5, fade, fps=10)]
+        header, clock = said[fade]
+        self.assertEqual(clock, "0:03.5")
+        self.assertIn(f"{clock} of", header)
+        self.assertNotIn(said[fade - 1][1], said[fade - 1][0])
 
 
 class TestTheFiles(unittest.TestCase):
+
+    def test_a_still_that_cannot_be_written_stops_before_the_film(self):
+        from PySide6.QtGui import QImage
+        _ensure_app()
+        picture = QImage(4, 4, QImage.Format_RGB32)
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(film.subprocess, "Popen") as started, \
+                self.assertRaises(SystemExit) as stopped:
+            film.encode("ffmpeg", [picture], Path(folder) / "a.mp4",
+                        Path(folder) / "no such folder" / "a.webp", 31)
+        self.assertIn("still", str(stopped.exception.code))
+        started.assert_not_called()
 
     def test_a_film_too_large_leaves_the_last_one_as_it_was(self):
         def encode(_ffmpeg, _pictures, made, still, _quality):

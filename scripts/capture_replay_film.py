@@ -181,22 +181,32 @@ def film_window(app, entry, states, size=SIZE):
     return window
 
 
-def frames(app, window, start_ms: int, count: int, speed: int, fps: int = FPS):
+def frames(app, window, start_ms: int, count: int, speed: int, fade: int = 0, fps: int = FPS):
     """*count* pictures of the window playing at *speed* from *start_ms* into
-    the fight, each checked for names."""
+    the fight, each checked for names.
+
+    While playing, the window writes its header and its tables once a second
+    (positions_window.DESCRIBE_MS), so they are up to 5 s of the fight behind
+    the marks and the clock. That second is set to fall on picture *fade*, the
+    first one the film shows unblended, which is also the page's still."""
+    from gui.positions_window import DESCRIBE_MS
     names = names_of(window.entry)
+    locator = window.entry.locator
+    # Asked here: at the fight's end the window pauses, and past it Play
+    # starts again from the fight's start
+    if start_ms + (count - 1) * 1000 / fps * speed >= locator.end_ms - locator.start_ms:
+        sys.exit("the fight ends within that shot and its blend: end it earlier")
     now = [0.0]
     window._wall_ms = lambda: now[0]
-    window._go_to(window.entry.locator.start_ms + start_ms)
+    window._go_to(locator.start_ms + start_ms)
     window.set_speed(speed)
     window.play()
     window._play_timer.stop()   # the frames are asked for here
+    window._described_at = fade * 1000 / fps - DESCRIBE_MS
     for n in range(count):
         now[0] = n * 1000 / fps
         window._tick()
         app.processEvents()
-        if not window.is_playing():
-            sys.exit("the fight ends within the film: start it earlier")
         shown = names_shown(names, words_of(window))
         if shown:
             sys.exit(f"frame {n} shows {len(shown)} of the players' names: no film")
@@ -249,13 +259,16 @@ def encode(ffmpeg: str, pictures, film: Path, still: Path, quality: int, fps: in
             size = (picture.width() // 2 * 2, picture.height() // 2 * 2)
             picture = picture.copy(0, 0, *size).convertToFormat(QImage.Format_RGBA8888)
             if program is None:
-                picture.save(str(still), "WEBP", 80)
+                if not picture.save(str(still), "WEBP", 80):
+                    sys.exit("the still could not be written: no film")
                 program = subprocess.Popen(
                     [ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
                      "-f", "rawvideo", "-pix_fmt", "rgba", "-s", "{}x{}".format(*size),
                      "-r", str(fps), "-i", "-", "-an",
                      "-vf", colours,
+                     # Each thread holds pictures of its own: 0.7 GB with four, more with one a core
                      "-c:v", "libx264", "-preset", "veryslow", "-crf", str(quality),
+                     "-threads", "4",
                      "-movflags", "+faststart", str(film)], stdin=subprocess.PIPE)
             program.stdin.write(bytes(picture.constBits()))
             count += 1
@@ -310,7 +323,8 @@ def main(argv=None) -> None:
     app = start_app()
     entry, states = load_fight(args.log, args.boss)
     window = film_window(app, entry, states)
-    shots = [frames(app, window, start, count + fade, args.speed) for start, count in stretches]
+    shots = [frames(app, window, start, count + fade, args.speed, fade)
+             for start, count in stretches]
     args.out.mkdir(parents=True, exist_ok=True)
     # Made beside the old one and put in its place only when it is good
     with tempfile.TemporaryDirectory() as scratch:
