@@ -436,6 +436,40 @@ class PagesInFoldersTests(unittest.TestCase):
                           .read_text(encoding='utf-8'))
             self.assertIn('id="research"', home)
 
+    def test_the_paper_on_support_builds_is_published(self):
+        """The second working paper: its page with its own address filled in,
+        the PDF and the picture beside it, byte for byte, and the way to it
+        from the home page."""
+        with tempfile.TemporaryDirectory() as tmp:
+            out = build_site.build(Path(tmp) / 'out', _release())
+            folder = out / 'research' / 'trial-support-builds'
+            page = (folder / 'index.html').read_text(encoding='utf-8')
+            here = f'{build_site.SITE_URL}research/trial-support-builds/'
+            self.assertNotIn('{{', page)
+            for part in (
+                    f'<link rel="canonical" href="{here}">',
+                    f'<meta property="og:url" content="{here}">',
+                    f'<meta property="og:image" content="{here}illustration.png">',
+                    '<meta name="twitter:card" content="summary_large_image">',
+                    f'<meta name="twitter:image" content="{here}illustration.png">',
+                    f'Online at {here}.',
+                    'href="../../"',
+                    'href="trial-support-builds.pdf"',
+                    'href="illustration.png"',
+                    f'href="{build_site.SITE_URL}research/group-buff-values/"'):
+                with self.subTest(part=part):
+                    self.assertIn(part, page)
+            source = REPO_ROOT / 'site' / 'research' / 'trial-support-builds'
+            for name in ('trial-support-builds.pdf', 'illustration.png'):
+                self.assertEqual((folder / name).read_bytes(), (source / name).read_bytes())
+            pdf = (folder / 'trial-support-builds.pdf').read_bytes()
+            self.assertTrue(pdf.startswith(b'%PDF-'))
+            self.assertTrue(pdf.rstrip().endswith(b'%%EOF'))
+            self.assertTrue((folder / 'illustration.png').read_bytes().startswith(b'\x89PNG'))
+            home = (out / 'index.html').read_text(encoding='utf-8')
+            self.assertIn('href="research/trial-support-builds/"', home)
+            self.assertIn('href="research/trial-support-builds/trial-support-builds.pdf"', home)
+
     def test_a_paper_built_for_another_address_names_the_usual_one_nowhere(self):
         """Every address of the site in a paper's page comes from the build
         (--site-url), the one in the line it prints with included."""
