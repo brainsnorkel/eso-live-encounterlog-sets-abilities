@@ -27,6 +27,8 @@ Credited DPS 85.9k · 18.5% of the group's boss damage
 Over the group's 4:44 on the bosses. The player's own DPS over that time is 5.3k · 1.1%, and 2.2k of it came from the others' buffs.
 ```
 
+The first line stands in a frame, with its figure in larger type: it is the one that the rest of the page explains.
+
 - **Own hits** are the player's damage to the bosses as it would have been without the others' buffs and debuffs.
 - **Credit** is what their sets and skills added to the hits of others.
 - **Credited DPS** is the two together.
