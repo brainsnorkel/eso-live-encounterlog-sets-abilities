@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Split logs dashboard</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+  --border: rgba(11, 11, 11, .10); --wash: rgba(11, 11, 11, .05);
+  --s1: #257de0; --s2: #f47230; --other: #b0b0b0;
+  --q0: #f0f0f0; --q1: #cce3fd; --q2: #84b9f3; --q3: #338ced; --q4: #1b64be; --q5: #0e3d7e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --axis: #474747;
+    --border: rgba(255, 255, 255, .10); --wash: rgba(255, 255, 255, .06);
+    --s1: #338ced; --s2: #e76624; --other: #6b6b6b;
+    --q0: #262626; --q1: #0e3d7e; --q2: #1757ac; --q3: #257de0; --q4: #6aabf1; --q5: #cce3fd;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 20px 60px; }
+h1 { font-size: 24px; margin: 0; font-weight: 650; }
+h2 { font-size: 18px; margin: 40px 0 12px; font-weight: 650; }
+h3 { font-size: 14px; margin: 0; font-weight: 600; }
+p { margin: 0; }
+.note { color: var(--ink-2); font-size: 13px; }
+.filters { display: flex; flex-wrap: wrap; gap: 12px; margin: 18px 0; }
+.filters label { display: grid; gap: 3px; font-size: 12px; color: var(--ink-2); }
+select, button { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 9px; }
+button { cursor: pointer; }
+select:focus-visible, button:focus-visible, tr:focus-visible, summary:focus-visible, .track:focus-visible, .tall:focus-visible { outline: 2px solid var(--s1); outline-offset: 1px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.card, .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; min-width: 0; }
+.tile .label { color: var(--ink-2); font-size: 13px; }
+.tile .value { font-size: 28px; font-weight: 650; line-height: 1.25; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.card + .card, .two + .card, .card + .two, .two + .two { margin-top: 12px; }
+.two > .card + .card { margin-top: 0; }
+@media (max-width: 860px) { .two { grid-template-columns: minmax(0, 1fr); } }
+.card > .note { margin: 2px 0 12px; }
+.scroll { overflow-x: auto; }
+.scroll + .scroll { margin-top: 12px; }
+svg { display: block; max-width: none; }
+svg text { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+svg text.strong { fill: var(--ink); font-weight: 600; }
+.bars { display: grid; grid-template-columns: minmax(90px, max-content) 1fr; gap: 4px 10px; align-items: center; }
+.bars .name { overflow-wrap: anywhere; max-width: 210px; font-size: 13px; }
+.bars .track { display: flex; align-items: center; gap: 7px; min-height: 22px; border-radius: 4px; }
+.bars .track:hover, .bars .track:focus-visible { background: var(--wash); }
+.bars .bar { height: 14px; background: var(--s1); border-radius: 0 4px 4px 0; min-width: 2px; }
+.bars .value { font-variant-numeric: tabular-nums; font-size: 13px; white-space: nowrap; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { color: var(--ink-2); font-weight: 500; position: sticky; top: 0; background: var(--surface); }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+.pick tbody tr { cursor: pointer; }
+.pick tbody tr:hover { background: var(--wash); }
+.pick tr[aria-selected="true"] { background: var(--wash); box-shadow: inset 3px 0 0 var(--s1); }
+.pick td:first-child, .pick th:first-child { padding-left: 10px; }
+.tall { max-height: 340px; overflow: auto; }
+details { margin-top: 12px; font-size: 13px; }
+summary { cursor: pointer; color: var(--ink-2); }
+details .tall { margin-top: 8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 8px; font-size: 12px; color: var(--ink-2); align-items: center; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+.legend i.cell { border-radius: 2px; width: 12px; height: 12px; vertical-align: -2px; }
+td .bar { display: inline-block; height: 12px; background: var(--s1); border-radius: 0 4px 4px 0; min-width: 2px; vertical-align: -1px; margin-right: 7px; }
+td.wide { width: 42%; white-space: nowrap; }
+.empty { color: var(--ink-2); padding: 18px 0; }
+#tip { position: fixed; pointer-events: none; z-index: 5; background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); max-width: 280px; }
+#tip b { display: block; font-size: 14px; }
+#tip span { color: var(--ink-2); display: block; }
+.mark:hover, .mark:focus-visible, .aim.near .mark, .aim:focus-visible .mark { stroke: var(--ink); stroke-width: 1.5px; outline: none; }
+.aim { pointer-events: none; }
+.aim:focus { outline: none; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title">Split logs</h1>
+    <p class="note" id="span"></p>
+  </header>
+  <form class="filters" id="filters" aria-label="What the page counts">
+    <label>Period<select id="period"></select></label>
+    <label>Place<select id="place"></select></label>
+    <label>Role<select id="role"></select></label>
+  </form>
+  <section class="tiles" id="tiles" aria-label="In short"></section>
+  <p class="note" id="basis" style="margin-top:10px"></p>
+  <h2>The year</h2>
+  <div class="card" id="calendar"></div>
+  <div class="card" id="places"></div>
+  <h2>Boss progress</h2>
+  <div class="card" id="bosses"></div>
+  <div class="two"><div class="card" id="pulls"></div><div class="card" id="dps"></div></div>
+  <h2>What kills you</h2>
+  <div class="two"><div class="card" id="killers"></div><div class="card" id="deadly"></div></div>
+  <div class="card" id="rate"></div>
+  <h2>Records and oddities</h2>
+  <div class="two"><div class="card" id="hits"></div><div class="card" id="casts"></div></div>
+  <div class="card" id="worn"></div>
+  <div class="card" id="week"></div>
+  <p class="note" id="foot" style="margin-top:28px"></p>
+</main>
+<div id="tip" hidden></div>
+<script type="application/json" id="data">/*DATA*/</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const $ = id => document.getElementById(id);
+const DAY = 86400;
+const [KILL, WIPE] = [0, 1];
+
+// ---- small helpers. Every name goes in as text, never as markup
+
+function put(node, attrs, ...children) {
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (value !== null && value !== undefined && value !== false) node.setAttribute(key, value === true ? "" : value);
+  }
+  for (const child of children.flat()) if (child !== null && child !== undefined) node.append(child);
+  return node;
+}
+const h = (tag, attrs, ...children) => put(document.createElement(tag), attrs, ...children);
+const s = (tag, attrs, ...children) => put(document.createElementNS("http://www.w3.org/2000/svg", tag), attrs, ...children);
+
+const whole = n => Math.round(n).toLocaleString("en-GB");
+const tenth = n => n.toLocaleString("en-GB", {minimumFractionDigits: 1, maximumFractionDigits: 1});
+const hours = seconds => seconds / 3600;
+const kilo = n => n >= 10000 ? Math.round(n / 1000) + "K" : whole(n);
+const clock = seconds => Math.floor(Math.round(seconds) / 60) + ":" + String(Math.round(seconds) % 60).padStart(2, "0");
+const percent = n => n > 0 && n < 1 ? "<1%" : Math.round(n) + "%";
+const day = t => new Date(t * 1000).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"});
+// An evening goes on until six in the morning, and all of it is of the day and the month it began in
+const evening = t => new Date((t - 6 * 3600) * 1000);
+const dayOf = t => { const d = evening(t); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 1000 / DAY; };
+const month = t => evening(t).getFullYear() * 12 + evening(t).getMonth();
+const monthName = (m, year) => new Date(Math.floor(m / 12), m % 12, 1).toLocaleDateString("en-GB", year ? {month: "short", year: "numeric"} : {month: "short"});
+// Whether months of more than one year stand side by side: each then needs its year
+const severalYears = months => new Set(months.map(m => Math.floor(m / 12))).size > 1;
+const median = list => { const a = [...list].sort((x, y) => x - y), i = a.length >> 1; return a.length % 2 ? a[i] : (a[i - 1] + a[i]) / 2; };
+const plural = (n, one, many) => whole(n) + " " + (n === 1 ? one : many || one + "s");
+const total = (rows, key, value) => {
+  const sums = new Map();
+  for (const row of rows) sums.set(key(row), (sums.get(key(row)) || 0) + value(row));
+  return [...sums].sort((a, b) => b[1] - a[1]);
+};
+
+const tip = $("tip");
+function told(node, value, ...lines) {
+  const show = (x, y) => {
+    tip.replaceChildren(h("b", {}, value), ...lines.filter(Boolean).map(line => h("span", {}, line)));
+    tip.hidden = false;
+    const box = tip.getBoundingClientRect();
+    tip.style.left = Math.max(6, Math.min(x + 14, innerWidth - box.width - 6)) + "px";
+    tip.style.top = (y + 16 + box.height > innerHeight ? y - box.height - 10 : y + 16) + "px";
+  };
+  node.setAttribute("tabindex", "-1");
+  node.setAttribute("data-mark", "");
+  node.setAttribute("aria-label", [value, ...lines.filter(Boolean)].join(", "));
+  node.show = show;
+  node.addEventListener("pointermove", e => show(e.clientX, e.clientY));
+  node.addEventListener("focus", () => { const b = node.getBoundingClientRect(); show(b.left + b.width / 2, b.bottom - 8); });
+  for (const gone of ["pointerleave", "blur"]) node.addEventListener(gone, () => { tip.hidden = true; });
+  return node;
+}
+
+// Each chart is one stop of the Tab key; the arrow keys go from mark to mark in it
+function stops() {
+  for (const chart of document.querySelectorAll("svg, .bars")) {
+    const marks = [...chart.querySelectorAll("[data-mark]")];
+    if (marks.length) marks[0].setAttribute("tabindex", "0");
+    chart.addEventListener("keydown", e => {
+      const way = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[e.key], at = marks.indexOf(document.activeElement), next = marks[at + way];
+      if (!way || at < 0) return;
+      e.preventDefault();
+      if (!next) return;
+      marks[at].setAttribute("tabindex", "-1");
+      next.setAttribute("tabindex", "0");
+      next.focus();
+    });
+  }
+}
+
+function table(heads, rows) {
+  const number = heads.map(head => head.startsWith("#"));
+  const cell = (tag, i, text) => h(tag, {class: number[i] ? "n" : null}, text);
+  return h("table", {}, h("thead", {}, h("tr", {}, heads.map((head, i) => cell("th", i, head.replace("#", ""))))),
+    h("tbody", {}, rows.map(row => h("tr", {}, row.map((text, i) => cell("td", i, text))))));
+}
+const twin = (heads, rows) => h("details", {}, h("summary", {}, "As a table"), h("div", {class: "tall"}, table(heads, rows)));
+
+function card(id, title, note, ...body) {
+  $(id).replaceChildren(h("h3", {}, title), h("p", {class: "note"}, note || ""), ...body.flat());
+}
+const nothing = text => h("p", {class: "empty"}, text || "Nothing in this selection.");
+
+function bars(rows, format) {
+  const most = Math.max(...rows.map(row => row.value));
+  return h("div", {class: "bars"}, rows.flatMap(row => [
+    h("div", {class: "name"}, row.name),
+    told(h("div", {class: "track"}, h("div", {class: "bar", style: `width:${(row.value / most * 82).toFixed(2)}%`}),
+      h("span", {class: "value"}, format(row.value))), format(row.value) + (row.unit ? " " + row.unit : ""), row.name, row.more)]));
+}
+
+// A round step that gives three to six lines up to *most*
+function steps(most) {
+  const raw = Math.max(most, 1e-9) / 4, size = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(k => k * size).find(k => k >= raw);
+  const list = [];
+  for (let v = 0; v < most + step * .999; v += step) list.push(+v.toPrecision(10));
+  return list;
+}
+
+function legend(items) {
+  return h("div", {class: "legend"}, items.map(([colour, name]) => h("span", {}, h("i", {style: "background:" + colour}), name)));
+}
+function scale(limits, unit) {
+  const names = [...limits.map(limit => "up to " + limit), "more " + unit];
+  // Two limits can be equal where the values are few: the shade between them is then never drawn
+  return h("div", {class: "legend"}, names.map((name, i) => i && i < 4 && limits[i] === limits[i - 1] ? null
+    : h("span", {}, h("i", {class: "cell", style: `background:var(--q${i + 1})`}), name)));
+}
+const shade = (value, limits) => value <= 0 ? "var(--q0)" : `var(--q${1 + limits.filter(limit => value > limit).length})`;
+// Limits that part the values above nothing into fifths, at round figures
+function fifths(values) {
+  const a = values.filter(v => v > 0).sort((x, y) => x - y);
+  if (!a.length) return [1, 2, 3, 4];
+  const round = v => v >= 10 ? Math.round(v) : v >= 1 ? Math.round(v * 2) / 2 : +v.toPrecision(1);
+  return [.2, .4, .6, .8].map(part => round(a[Math.floor(part * (a.length - 1))]));
+}
+
+// ---- what the filters choose
+
+const newest = Math.max(0, ...D.visits.map(v => v[0]), ...D.pulls.map(p => p[0]));
+const PERIODS = [["All of it", () => true],
+  ...[30, 90, 365].map(n => [`Last ${n} days`, t => dayOf(t) > dayOf(newest) - n]),
+  ...D.versions.map((name, i) => ["Game version " + name, (t, version) => version === i]).sort((a, b) => b[0].localeCompare(a[0], "en", {numeric: true}))];
+
+function option(value, text) { return h("option", {value}, text); }
+$("period").append(...PERIODS.map(([name], i) => option(i, name)));
+const byName = D.places.map((place, i) => [place[0], place[1], i]).sort((a, b) => a[0].localeCompare(b[0]));
+const seen = new Set([...D.visits.map(v => v[1]), ...D.pulls.map(p => p[1])]);
+$("place").append(option("all", "All places"), option("trials", "All trials"),
+  h("optgroup", {label: "Trials"}, byName.filter(p => p[1] && seen.has(p[2])).map(p => option(p[2], p[0]))),
+  h("optgroup", {label: "Other places"}, byName.filter(p => !p[1] && seen.has(p[2])).map(p => option(p[2], p[0]))));
+$("role").append(option("all", "All roles"), ...Object.entries(D.roles).map(([key, name]) => option(key, name)));
+
+let chosen = null;      // the boss whose pulls are drawn: "boss|place|difficulty"
+
+function choose() {
+  const inPeriod = PERIODS[+$("period").value][1], place = $("place").value, role = $("role").value;
+  const at = i => place === "all" || (place === "trials" ? D.places[i][1] : i === +place);
+  const wanted = D.visits.map(v => inPeriod(v[0], v[4]) && at(v[1]) && (role === "all" || v[3] === role));
+  const of = list => list.filter(row => wanted[row[0]]);
+  return {
+    visits: D.visits.filter((_, i) => wanted[i]),
+    fights: of(D.fights), deaths: of(D.deaths), hits: of(D.hits), casts: of(D.casts), worn: of(D.worn),
+    pulls: D.pulls.filter(p => inPeriod(p[0], p[4]) && at(p[1]) && (role === "all" || p[3] === role)),
+  };
+}
+
+// ---- the panels
+
+function tiles(c) {
+  const time = c.fights.reduce((sum, f) => sum + f[2], 0), met = new Set(c.visits.flatMap(v => v[5]));
+  const count = outcome => c.pulls.filter(p => p[6] === outcome).length;
+  const list = [["Evenings", whole(new Set(c.fights.map(f => dayOf(f[1]))).size)],
+    ["Hours in combat", tenth(hours(time))],
+    ["Boss kills", D.pulls.length ? whole(count(KILL)) : "–"], ["Boss wipes", D.pulls.length ? whole(count(WIPE)) : "–"],
+    ["Deaths an hour", time ? tenth(c.deaths.length / hours(time)) : "–"],
+    ["Other players met", whole(met.size)]];
+  $("tiles").replaceChildren(...list.map(([label, value]) => h("div", {class: "tile"}, h("div", {class: "label"}, label), h("div", {class: "value"}, value))));
+  $("basis").textContent = `From ${plural(c.fights.length, "fight")} in ${plural(c.visits.length, "visit")} to a zone, and ${plural(c.pulls.length, "boss pull")} of the app's record. All the hours below are hours in combat.`;
+}
+
+function calendar(c) {
+  const title = "Evenings, by hours in combat", note = "An evening goes on until six in the morning.";
+  if (!c.fights.length) return card("calendar", title, note, nothing());
+  const key = d => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+  const time = new Map(total(c.fights, f => key(evening(f[1])), f => hours(f[2])));
+  const limits = fifths([...time.values()]);
+  const years = [...new Set([...time.keys()].map(k => Math.floor(k / 10000)))].sort();
+  const size = 16, gap = 2, left = 34, top = 18;
+  const drawn = years.map(year => {
+    const g = s("svg", {width: left + 54 * (size + gap), height: top + 7 * (size + gap), role: "group", "aria-label": "Evenings of " + year});
+    if (years.length > 1) g.append(s("text", {x: 0, y: 11, class: "strong"}, year));
+    ["Mon", "Wed", "Fri", "Sun"].forEach((name, i) => g.append(s("text", {x: 0, y: top + i * 2 * (size + gap) + 12}, name)));
+    const first = new Date(year, 0, 1), shift = (first.getDay() + 6) % 7;
+    for (let d = new Date(first), i = 0; d.getFullYear() === year; d.setDate(d.getDate() + 1), i++) {
+      const week = Math.floor((i + shift) / 7), x = left + week * (size + gap), y = top + ((i + shift) % 7) * (size + gap);
+      if (d.getDate() === 1) g.append(s("text", {x, y: 11}, d.toLocaleDateString("en-GB", {month: "short"})));
+      const value = time.get(key(d)) || 0, cell = s("rect", {x, y, width: size, height: size, rx: 3, fill: shade(value, limits)});
+      if (value) told(put(cell, {class: "mark"}), tenth(value) + " hours", d.toLocaleDateString("en-GB", {weekday: "long", day: "numeric", month: "long"}));
+      g.append(cell);
+    }
+    return h("div", {class: "scroll"}, g);
+  });
+  const rows = [...time].sort((a, b) => b[0] - a[0]).map(([k, v]) => [String(k).replace(/(\d{4})(\d\d)(\d\d)/, "$1-$2-$3"), tenth(v)]);
+  card("calendar", title, note, scale(limits, "hours"), drawn, twin(["Evening", "#Hours in combat"], rows));
+}
+
+const placed = (place, difficulty) => D.places[place][0] + (difficulty ? ", " + difficulty.toLowerCase() : "");
+
+function places(c) {
+  const title = "Hours in combat by place", note = "Kills and wipes are the app's own count of boss fights.";
+  const key = (place, difficulty) => place + "|" + difficulty, of = v => key(D.visits[v][1], D.visits[v][2]);
+  const time = total(c.fights, f => of(f[0]), f => hours(f[2]));
+  if (!time.length) return card("places", title, note, nothing());
+  const dead = new Map(total(c.deaths, d => of(d[0]), () => 1));
+  const count = outcome => new Map(total(c.pulls.filter(p => p[6] === outcome), p => key(p[1], p[2]), () => 1));
+  const kills = count(KILL), wipes = count(WIPE);
+  const facts = time.map(([k, value]) => {
+    const [place, difficulty] = k.split("|");
+    return {name: placed(+place, difficulty), value, kills: kills.get(k) || 0, wipes: wipes.get(k) || 0, rate: (dead.get(k) || 0) / value};
+  });
+  const heads = ["Place", "Hours", "Kills", "Wipes", "Deaths an hour"];
+  const row = f => h("tr", {}, h("td", {}, f.name), h("td", {class: "wide"}, h("span", {class: "bar", style: `width:${(f.value / facts[0].value * 82).toFixed(2)}%`}), tenth(f.value)),
+    [...[f.kills, f.wipes].map(n => D.pulls.length ? whole(n) : "–"), tenth(f.rate)].map(text => h("td", {class: "n"}, text)));
+  card("places", title, note, h("div", {class: "tall", tabindex: 0}, h("table", {}, h("thead", {}, h("tr", {}, heads.map((head, i) => h("th", {class: i > 1 ? "n" : null}, head)))),
+    h("tbody", {}, facts.map(row)))));
+}
+
+const bossKey = p => p[5] + "|" + p[1] + "|" + p[2];
+
+function bosses(c) {
+  const title = "Bosses", note = "Choose a boss to draw its pulls below. Best wipe: the least health a boss was left with.";
+  if (!D.pulls.length) return card("bosses", title, "", nothing("The app's record of boss fights has none of these logs. Build the fight history in the app, then run this again."));
+  const groups = new Map();
+  for (const p of c.pulls) (groups.get(bossKey(p)) || groups.set(bossKey(p), []).get(bossKey(p))).push(p);
+  const list = [...groups].sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1));
+  if (!list.length) { chosen = null; return card("bosses", title, note, nothing()); }
+  if (!groups.has(chosen)) chosen = list[0][0];
+  const rows = list.map(([key, pulls]) => {
+    const kills = pulls.filter(p => p[6] === KILL), wipes = pulls.filter(p => p[6] === WIPE && p[7] !== null);
+    // A pull the game cut in two has only a part of its time
+    const times = kills.filter(p => !p[11]).map(p => p[8]);
+    const cells = [D.bosses[pulls[0][5]], placed(pulls[0][1], pulls[0][2]), whole(pulls.length), whole(kills.length),
+      wipes.length ? percent(Math.min(...wipes.map(p => p[7]))) : "–", kills.length ? day(kills[0][0]) : "–",
+      times.length ? clock(Math.min(...times)) : "–", times.length ? clock(Math.max(...times)) : "–"];
+    const pick = () => { chosen = key; draw(); };
+    return h("tr", {tabindex: 0, "aria-selected": key === chosen ? "true" : "false", "data-key": key, onclick: pick,
+      onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); $("bosses").querySelector('[aria-selected="true"]').focus(); } }},
+      cells.map((text, i) => h("td", {class: i > 1 ? "n" : null}, text)));
+  });
+  const heads = ["Boss", "Place", "Pulls", "Kills", "Best wipe", "First kill", "Fastest", "Slowest"];
+  const held = $("bosses").querySelector(".tall"), at = held ? held.scrollTop : 0;
+  const box = h("div", {class: "tall"}, h("table", {class: "pick"}, h("thead", {}, h("tr", {}, heads.map((head, i) => h("th", {class: i > 1 ? "n" : null}, head)))), h("tbody", {}, rows)));
+  card("bosses", title, note, box);
+  box.scrollTop = at;
+}
+
+// A plot with a left scale: {svg, x(value), y(value), width, height}
+function plot(id, high, format, low = 0) {
+  const width = Math.max(300, $(id).clientWidth - 34), height = 250, left = 44, right = 12, top = 10, bottom = 26;
+  const ticks = steps(high), most = ticks[ticks.length - 1];
+  const y = v => top + (1 - (v - low) / (most - low)) * (height - top - bottom);
+  const svg = s("svg", {width, height, role: "group"});
+  for (const tick of ticks) svg.append(s("line", {x1: left, x2: width - right, y1: y(tick), y2: y(tick), stroke: tick === low ? "var(--axis)" : "var(--grid)"}),
+    s("text", {x: left - 6, y: y(tick) + 4, "text-anchor": "end"}, format(tick)));
+  return {svg, y, left, right, width, height, bottom};
+}
+const dot = (x, y, colour, r = 4.5) => s("circle", {cx: x, cy: y, r, fill: colour, stroke: "var(--surface)", "stroke-width": 2, class: "mark"});
+const aimed = (x, y, colour, ...lines) => Object.assign(told(s("g", {class: "aim"}, dot(x, y, colour)), ...lines), {at: [x, y]});
+// Dots can lie closer than a pointer can aim: the nearest within reach is told
+function aim(svg) {
+  const marks = [...svg.querySelectorAll(".aim")];
+  if (!marks.length) return h("div", {class: "scroll"}, svg);
+  let near = null;
+  const mark = found => { if (near) near.classList.remove("near"); near = found; if (near) near.classList.add("near"); };
+  svg.addEventListener("pointermove", e => {
+    const box = svg.getBoundingClientRect(), far = m => Math.hypot(m.at[0] - e.clientX + box.left, m.at[1] - e.clientY + box.top);
+    const found = marks.reduce((a, b) => far(b) < far(a) ? b : a);
+    mark(far(found) < 24 ? found : null);
+    if (near) near.show(e.clientX, e.clientY); else tip.hidden = true;
+  });
+  svg.addEventListener("pointerleave", () => { mark(null); tip.hidden = true; });
+  return h("div", {class: "scroll"}, svg);
+}
+
+function pulls(c) {
+  const mine = c.pulls.filter(p => bossKey(p) === chosen);
+  if (!mine.length) { card("pulls", "Pulls", "", nothing()); return card("dps", "Your boss damage per second on kills", "", nothing()); }
+  const name = D.bosses[mine[0][5]] + ", " + placed(mine[0][1], mine[0][2]);
+  const words = {kill: "Kill", wipe: "Wipe", left: "Left", unseen: "End not seen"};
+  const shown = mine.filter(p => p[6] === KILL || p[7] !== null);
+  const g = plot("pulls", 100, v => v + "%");
+  const x = i => g.left + 10 + (shown.length > 1 ? i / (shown.length - 1) : .5) * (g.width - g.left - g.right - 20);
+  const years = severalYears(shown.map(p => month(p[0])));
+  let named = -99, last = null;
+  shown.forEach((p, i) => {
+    const m = month(p[0]);
+    if (m !== last && x(i) - named > (years ? 72 : 52)) { g.svg.append(s("text", {x: x(i), y: g.height - 8, "text-anchor": i ? "middle" : "start"}, monthName(m, years))); named = x(i); }
+    last = m;
+  });
+  const colour = p => p[6] === KILL ? "var(--s1)" : p[6] === WIPE ? "var(--s2)" : "var(--other)";
+  // Kills last: they lie on the axis, over the rest
+  shown.map((p, i) => [p, i]).sort((a, b) => (a[0][6] === KILL) - (b[0][6] === KILL)).forEach(([p, i]) => {
+    const what = words[D.outcomes[p[6]]], left = p[6] === KILL ? 0 : p[7];
+    g.svg.append(aimed(x(i), g.y(left), colour(p), p[6] === KILL ? "Kill" : `${what} at ${percent(left)}`, `Pull ${i + 1} of ${shown.length}, ${day(p[0])}`, clock(p[8]) + " long"));
+  });
+  const kinds = [["var(--s1)", "Kill"], ["var(--s2)", "Wipe"], ["var(--other)", "Left, or its end not seen"]].filter(([k]) => shown.some(p => colour(p) === k));
+  const hidden = mine.length - shown.length;
+  card("pulls", "Boss health left, pull by pull", name + (hidden ? `. ${plural(hidden, "pull")} without a figure not drawn` : ""), shown.length ? [legend(kinds), aim(g.svg)] : nothing("No pull here has a figure."),
+    twin(["Date", "Result", "#Health left", "#Length"], [...mine].reverse().map(p => [day(p[0]), words[D.outcomes[p[6]]], p[6] === KILL ? "0%" : p[7] === null ? "–" : percent(p[7]), clock(p[8])])));
+
+  const kills = mine.filter(p => p[6] === KILL && !p[11]);
+  const title = "Your boss damage per second on kills", note = name + ". The line joins each month's median.";
+  if (!kills.length) return card("dps", title, name, nothing(mine.some(p => p[6] === KILL) ? "The game cut the pull of every kill here in two: no figure to compare." : "No kill in this selection."));
+  const d = plot("dps", Math.max(100, ...kills.map(p => p[9])), kilo), from = kills[0][0], to = kills[kills.length - 1][0];
+  const at = t => d.left + 10 + (to > from ? (t - from) / (to - from) : .5) * (d.width - d.left - d.right - 20);
+  const months = new Map();
+  for (const p of kills) (months.get(month(p[0])) || months.set(month(p[0]), []).get(month(p[0]))).push(p);
+  const points = [...months].map(([m, some]) => [at(median(some.map(p => p[0]))), d.y(median(some.map(p => p[9]))), m, some]);
+  named = -99;
+  for (const [px, , m] of points) if (px - named > (years ? 72 : 48)) { d.svg.append(s("text", {x: px, y: d.height - 8, "text-anchor": "middle"}, monthName(m, years))); named = px; }
+  for (const p of kills) d.svg.append(aimed(at(p[0]), d.y(p[9]), "var(--other)", whole(p[9]) + " a second", day(p[0]), `The group: ${whole(p[10])}`, clock(p[8]) + " long"));
+  d.svg.append(s("polyline", {points: points.map(p => p[0] + "," + p[1]).join(" "), fill: "none", stroke: "var(--s1)", "stroke-width": 2, "stroke-linejoin": "round", "pointer-events": "none"}));
+  for (const [px, py, m, some] of points) d.svg.append(aimed(px, py, "var(--s1)", whole(median(some.map(p => p[9]))) + " a second", "Median of " + monthName(m, true), plural(some.length, "kill")));
+  card("dps", title, note, legend([["var(--other)", "A kill"], ["var(--s1)", "The month's median"]]), aim(d.svg),
+    twin(["Date", "#You", "#The group", "#Length"], [...kills].reverse().map(p => [day(p[0]), whole(p[9]), whole(p[10]), clock(p[8])])));
+}
+
+function deaths(c) {
+  const whom = total(c.deaths, d => d[2], () => 1), where = total(c.deaths, d => d[3], () => 1);
+  const note = "The ability that the log names for each of your deaths in a fight.";
+  if (!whom.length) {
+    card("killers", "Deaths by ability", note, nothing("No deaths in this selection."));
+    card("deadly", "Deaths by boss", "", nothing("No deaths in this selection."));
+  } else {
+    const part = n => Math.round(n / c.deaths.length * 100) + "% of your deaths";
+    card("killers", "Deaths by ability", note, bars(whom.slice(0, 12).map(([i, value]) => ({name: D.names[i], value, more: part(value)})), whole),
+      twin(["Ability", "#Deaths"], whom.map(([i, value]) => [D.names[i], whole(value)])));
+    const tries = new Map(total(c.pulls, p => p[5], () => 1)), named = where.filter(([i]) => i >= 0), rest = c.deaths.length - named.reduce((sum, r) => sum + r[1], 0);
+    card("deadly", "Deaths by boss", `${whole(rest)} more in other fights.`,
+      named.length ? bars(named.slice(0, 12).map(([i, value]) => ({name: D.bosses[i], value, more: tries.get(i) ? `in ${plural(tries.get(i), "pull")}` : ""})), whole) : nothing(),
+      named.length ? twin(["Boss", "#Deaths", "#Pulls"], named.map(([i, value]) => [D.bosses[i], whole(value), whole(tries.get(i) || 0)])) : []);
+  }
+  const title = "Deaths an hour of combat, by month";
+  const time = new Map(total(c.fights, f => month(f[1]), f => hours(f[2]))), dead = new Map(total(c.deaths, d => month(d[1]), () => 1));
+  // A rate over less than half an hour says nothing
+  const list = [...time].filter(([, value]) => value >= .5).sort((a, b) => a[0] - b[0]).map(([m, value]) => [m, (dead.get(m) || 0) / value, dead.get(m) || 0, value]);
+  if (!list.length) return card("rate", title, "", nothing());
+  const g = plot("rate", Math.max(...list.map(r => r[1]), 1), v => String(v)), from = list[0][0], span = Math.max(1, list[list.length - 1][0] - from);
+  const x = m => g.left + 16 + (list.length > 1 ? (m - from) / span : .5) * (g.width - g.left - g.right - 32);
+  g.svg.append(s("polyline", {points: list.map(r => x(r[0]) + "," + g.y(r[1])).join(" "), fill: "none", stroke: "var(--s1)", "stroke-width": 2, "stroke-linejoin": "round"}));
+  const years = severalYears(list.map(r => r[0])), every = Math.ceil((years ? 66 : 40) / ((g.width - g.left - g.right - 32) / span));
+  for (const [m, rate, count, value] of list) {
+    if ((m - from) % every === 0) g.svg.append(s("text", {x: x(m), y: g.height - 8, "text-anchor": "middle"}, monthName(m, years)));
+    g.svg.append(aimed(x(m), g.y(rate), "var(--s1)", tenth(rate) + " an hour", monthName(m, true), `${plural(count, "death")} in ${tenth(value)} hours`));
+  }
+  card("rate", title, "Months with at least half an hour of combat.", aim(g.svg),
+    twin(["Month", "#Deaths an hour", "#Deaths", "#Hours in combat"], [...list].reverse().map(([m, rate, count, value]) => [monthName(m, true), tenth(rate), whole(count), tenth(value)])));
+}
+
+function records(c) {
+  const best = new Map();
+  for (const hit of c.hits) if (!best.has(hit[1]) || best.get(hit[1])[2] < hit[2]) best.set(hit[1], hit);
+  const top = [...best.values()].sort((a, b) => b[2] - a[2]).slice(0, 5);
+  const where = hit => placed(D.visits[hit[0]][1], D.visits[hit[0]][2]);
+  card("hits", "Biggest hits", "Each ability's largest hit, the first five.", top.length ? [bars(top.map(hit => ({name: D.names[hit[1]], value: hit[2], more: where(hit) + ", " + day(hit[3])})), whole),
+    twin(["Ability", "#Damage", "Place", "Date"], top.map(hit => [D.names[hit[1]], whole(hit[2]), where(hit), day(hit[3])]))] : nothing());
+  const casts = total(c.casts, r => r[1], r => r[2]);
+  card("casts", "Most cast skills", "Counted as the app counts them, without attacks, bar swaps, dodges, bashes, synergies, potions and procs.", casts.length ? [bars(casts.slice(0, 10).map(([i, value]) => ({name: D.names[i], value, unit: "casts"})), whole),
+    twin(["Skill", "#Casts"], casts.slice(0, 100).map(([i, value]) => [D.names[i], whole(value)]))] : nothing());
+}
+
+function heat(id, title, note, unit, rows, columns, value, about) {
+  const cells = rows.map((_, r) => columns.map((_, k) => value(r, k)));
+  const limits = fifths(cells.flat()), left = Math.min(230, 12 + Math.max(...rows.map(name => name.length)) * 6.6), top = 20, tall = 22;
+  const wide = Math.max(22, Math.min(64, ($(id).clientWidth - 34 - left) / columns.length));
+  const svg = s("svg", {width: left + wide * columns.length, height: top + tall * rows.length, role: "group", "aria-label": title});
+  const every = Math.ceil((Math.max(...columns.map(name => name.length)) * 6.6 + 4) / wide);
+  columns.forEach((name, k) => { if (k % every === 0) svg.append(s("text", {x: left + (k + .5) * wide, y: 12, "text-anchor": "middle"}, name)); });
+  rows.forEach((name, r) => {
+    svg.append(s("text", {x: left - 8, y: top + r * tall + 15, "text-anchor": "end"}, name));
+    columns.forEach((_, k) => {
+      const v = cells[r][k], cell = s("rect", {x: left + k * wide, y: top + r * tall, width: wide - 2, height: tall - 2, rx: 3, fill: shade(v, limits)});
+      svg.append(v ? told(put(cell, {class: "mark"}), tenth(v) + " " + unit, about(r, k)) : cell);
+    });
+  });
+  card(id, title, note, scale(limits, unit), h("div", {class: "scroll"}, svg),
+    twin(["", ...columns.map(name => "#" + name)], rows.map((name, r) => [name, ...cells[r].map(v => v ? tenth(v) : "–")])));
+}
+
+function wardrobe(c) {
+  const title = "Sets worn, by hours in combat", note = "Sets with three pieces or more on you, both bars together. The twelve worn longest; perfected ones count with the plain ones.";
+  const top = total(c.worn, r => r[1], r => r[2]).slice(0, 12).map(([i]) => i);
+  if (!top.length) card("worn", title, note, nothing());
+  else {
+    const at = r => month(D.visits[r[0]][0]), all = c.worn.map(at), from = Math.min(...all), months = Array.from({length: Math.max(...all) - from + 1}, (_, i) => from + i);
+    const time = new Map(total(c.worn, r => r[1] + "|" + at(r), r => hours(r[2])));
+    heat("worn", title, note, "hours", top.map(i => D.names[i]), months.map(m => monthName(m, severalYears(months))), (r, k) => time.get(top[r] + "|" + months[k]) || 0, (r, k) => `${D.names[top[r]]}, ${monthName(months[k], true)}`);
+  }
+  if (!c.fights.length) return card("week", "Time of the week", "", nothing());
+  const days = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  const time = new Map(total(c.fights, f => { const d = new Date(f[1] * 1000); return (d.getDay() + 6) % 7 + "|" + d.getHours(); }, f => hours(f[2])));
+  heat("week", "Time of the week", "Hours in combat by the hour a fight began, in this computer's time zone.", "hours", days, Array.from({length: 24}, (_, i) => String(i).padStart(2, "0")),
+    (r, k) => time.get(r + "|" + k) || 0, (r, k) => `${days[r]}, ${String(k).padStart(2, "0")}:00 to ${String(k + 1).padStart(2, "0")}:00`);
+}
+
+function draw() {
+  tip.hidden = true;
+  const c = choose();
+  tiles(c); calendar(c); places(c); bosses(c); pulls(c); deaths(c); records(c); wardrobe(c);
+  stops();
+}
+
+const times = [...D.visits.map(v => v[0]), ...D.pulls.map(p => p[0])];
+if (D.me) $("title").textContent = "Split logs of " + D.me;
+$("span").textContent = times.length ? `${plural(D.logs, "log")}, ${day(Math.min(...times))} to ${day(newest)}` : "No fights in these logs";
+if (D.unread) $("span").textContent += `. ${plural(D.unread, "log")} could not be read: only what was read from ${D.unread === 1 ? "it" : "them"} before is here`;
+$("foot").textContent = `Made ${new Date(D.made).toLocaleString("en-GB", {dateStyle: "medium", timeStyle: "short"})}. ` +
+  "Boss fights, their results, damage per second and roles are the app's own figures; the rest is counted from the logs, inside fights as the game marks them. " +
+  "A fight has the role of the nearest boss fight of its session, or none. A pull that the game cut in two is one pull. Other players are counted in the fights they were there for, never named.";
+for (const id of ["period", "place", "role"]) $(id).addEventListener("change", draw);
+$("filters").addEventListener("submit", e => e.preventDefault());
+let waiting;
+addEventListener("resize", () => { clearTimeout(waiting); waiting = setTimeout(draw, 150); });
+draw();
+</script>
+</body>
+</html>
