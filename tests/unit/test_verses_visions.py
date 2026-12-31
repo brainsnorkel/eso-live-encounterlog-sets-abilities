@@ -11,7 +11,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from esolog_tail import ESOLogAnalyzer, FightHistory
+from esolog_tail import ESOLogAnalyzer, FightHistory, LogFileMonitor
 from fight_history import FightHistoryEntry
 from gui.fight_render import render_html, render_plain_text
 from gui.name_mask import NameMask
@@ -48,10 +48,9 @@ NAMES = {"61744": "Minor Berserk", "200707": "Bastion", "221103": "Minor Protect
          "300001": "Something New", "300002": "Something's Effect", "300003": "Another New"}
 
 
-def _listed(ids, levels=None, transformed=()):
+def _listed(ids, levels=None, transformed=(), told=()):
     return [tuple(pick[:3]) for pick in listed(
-        ids, ["1"] * len(ids) if levels is None else levels,
-        lambda i: ICONS.get(i, ""), lambda i: NAMES.get(i, ""), transformed)]
+        ids, ["1"] * len(ids) if levels is None else levels, ICONS, NAMES, transformed, told)]
 
 
 class TestTheTable(unittest.TestCase):
@@ -126,10 +125,33 @@ class TestWhatALineLists(unittest.TestCase):
         self.assertEqual(_listed(["200340", "200904"]), [("vision", "Focused Efforts", 1)])
 
     def test_a_pick_the_table_lacks_goes_by_its_icon_and_logged_name(self):
-        found = listed(["61744", "300003", "300001", "300002"], ["1", "1", "2", "1"],
-                       lambda i: ICONS.get(i, ""), lambda i: NAMES.get(i, ""))
+        found = listed(["61744", "300003", "300001", "300002"], ["1", "1", "2", "1"], ICONS, NAMES)
         self.assertEqual(found, [["verse", "Another New", 1, ""],
                                  ["vision", "Something New", 2, ""]])
+
+    def test_a_new_picks_effect_is_no_pick(self):
+        # The pick has the lowest id of its icon, wherever the line has it
+        self.assertEqual(_listed(["300002", "300001"], ["1", "3"]),
+                         [("vision", "Something New", 3)])
+        # ... and on a player who has the effect alone
+        self.assertEqual(_listed(["300002"]), [])
+
+    def test_a_known_icon_under_a_new_id_goes_by_the_pick_lines(self):
+        icons = ICONS | {"399999": "vision_offense_woundingprowess"}
+        names = NAMES | {"399999": "Focused Efforts"}
+        self.assertEqual(listed(["399999"], ["2"], icons, names), [])
+        text = PICKS["200904"][2]
+        self.assertEqual(PICKS["200904"][:2], ("vision_offense_woundingprowess", "Focused Efforts"))
+        self.assertEqual(listed(["399999"], ["2"], icons, names, told={"399999"}),
+                         [["vision", "Focused Efforts", 2, text]])
+        # Another pick that was given the icon has a line of its own, and no text
+        names["399999"] = "Something Else"
+        self.assertEqual(
+            listed(["399999", "200904"], ["2", "1"], icons, names, told={"399999"}),
+            [["vision", "Something Else", 2, ""], ["vision", "Focused Efforts", 1, text]])
+
+    def test_what_the_pick_lines_named_is_a_pick_even_with_a_lower_id_about(self):
+        self.assertEqual(_listed(["300002"], told={"300002"}), [("vision", "Something's Effect", 1)])
 
 
 class TestTheTransformationsHeld(unittest.TestCase):
@@ -291,15 +313,67 @@ class TestTheEnginesField(unittest.TestCase):
                 ["20000,ENDLESS_DUNGEON_BEGIN,1,1792579020000,F"],
                 ["20000,ENDLESS_DUNGEON_INIT,1,0,T"],
                 ["20000,ENDLESS_DUNGEON_INIT,1,1792570000000,F"],
+                ["20000,ENDLESS_DUNGEON_STAGE_END,1,1792570000000"],
                 _zone(20000, 1413, "Apocrypha") + _zone(21000, 1436, "Infinite Archive"),
                 [_session(20000)] + _zone(21000, 1436, "Infinite Archive"),
                 # The session's line alone, with no zone line to clear them too
                 [_session(20000)] + _zone(21000, 1436, "Infinite Archive")[1:]):
             fight = _fights(begun + between + later)[-1]
             self.assertEqual(_picks(fight), {"@me": ["Focused Efforts"]}, between[0])
-        # ... and is through an INIT that names the run followed
-        fight = _fights(begun + [f"20000,ENDLESS_DUNGEON_INIT,1,{RUN},T"] + later)[-1]
-        self.assertEqual(_picks(fight), {"@me": ["Ice Avatar", "Focused Efforts"]})
+        # ... and is through a line that names the run followed
+        for same in (f"20000,ENDLESS_DUNGEON_INIT,1,{RUN},T", f"20000,ENDLESS_DUNGEON_STAGE_END,1,{RUN}"):
+            fight = _fights(begun + [same] + later)[-1]
+            self.assertEqual(_picks(fight), {"@me": ["Ice Avatar", "Focused Efforts"]}, same)
+
+    def test_a_transformation_is_kept_where_the_run_gets_its_name(self):
+        # A log that begins on the way in a run: the first line to name it
+        begun = [_session()] + _zone(1000, 1436, "Infinite Archive") + [_added(5000, "202134")]
+        for first in (f"20000,ENDLESS_DUNGEON_INIT,1,{RUN},T", f"20000,ENDLESS_DUNGEON_STAGE_END,1,{RUN}"):
+            fight = _fights(begun + [first] + _fight(60000, {"200904": 1}))[-1]
+            self.assertEqual(_picks(fight), {"@me": ["Ice Avatar", "Focused Efforts"]}, first)
+        fight = _fights(begun + ["20000,ENDLESS_DUNGEON_INIT,1,0,T"] + _fight(60000, {"200904": 1}))[-1]
+        self.assertEqual(_picks(fight), {"@me": ["Focused Efforts"]})
+
+    def test_a_player_with_no_row_has_no_line(self):
+        # The game held no bars for the partner, who did nothing in it
+        away = _info(30000, 2, {"200180": 1}).replace(BARS, "[],[]")
+        fights = _fights(ARCHIVE + _fight(10000, {"200904": 1}, {"200180": 1})
+                         + _fight(30000, {"200904": 1}, inside=[])[:2] + [away]
+                         + [_hit(31000), "34000,END_COMBAT"]
+                         + _fight(50000, {"200904": 1})[:2]
+                         + [away.replace("30000", "50000", 1), _hit(51000), _hit(51100, 2),
+                            "54000,END_COMBAT"])
+        self.assertEqual([[p["name"] for p in fight.players] for fight in fights],
+                         [["@me", "@mate"], ["@me"], ["@me", "@mate"]])
+        self.assertEqual([list(_picks(fight)) for fight in fights],
+                         [["@me", "@mate"], ["@me"], ["@me", "@mate"]])
+
+    def test_a_new_pick_of_the_logging_players_is_read_from_its_line(self):
+        # An id of an icon that the table has under another
+        lines = ARCHIVE + [
+            ('4000,ABILITY_INFO,399999,"New Again",'
+             '"/esoui/art/icons/visions/vision_offense_woundingprowess.dds",F,F')]
+        fight = _fights(lines + _fight(10000, {"399999": 1}, {"399999": 1}))[0]
+        self.assertEqual(_picks(fight), {"@me": [], "@mate": []})
+        fight = _fights(lines + [_added(5000, "399999")]
+                        + _fight(10000, {"399999": 1}, {"399999": 1}))[0]
+        self.assertEqual(_picks(fight), {"@me": ["New Again"], "@mate": ["New Again"]})
+
+    def test_the_sweep_of_a_session_too_long_to_replay_knows_them(self):
+        # LogFileMonitor._load_latest_session reads no fight of it, and the
+        # next one has the transformation picked before, and its place
+        lines = ARCHIVE + [_added(5000, "202134")] + _fight(10000, {})
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / "Encounter.log"
+            log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            analyzer = ESOLogAnalyzer()
+            monitor = LogFileMonitor(analyzer, log)
+            analyzer.transformations.clear()  # as if the attach had replayed nothing
+            analyzer.archive_runs.init("0")
+            monitor._backfill_session_preamble()
+            self.assertEqual(analyzer.transformations.ids(), ["202134"])
+            self.assertEqual(analyzer.archive_runs.run, RUN)
+            self.assertIsNotNone(analyzer.archive_runs.place_at(20000))
 
     def test_a_side_room_takes_them_away(self):
         fights = _fights(
@@ -404,14 +478,23 @@ class TestThePanesLines(unittest.TestCase):
         self.assertEqual(tips[f"{PICK_HREF}0/more"], "<b>Thaumic Boom ×3</b>: Louder<br><b>Something New</b>")
 
     def test_nothing_held(self):
+        self.assertEqual(picks_text(_entry(("@me", []))), ["Verses and Visions: none"])
+        # Of a partner the log leaves out two Verses, so their "none" says
+        # whose word it is
         self.assertEqual(picks_text(_entry(("@me", []), ("@mate", []))),
-                         ["Verses and Visions: none"])
+                         ["Verses and Visions: none in the log"])
+        self.assertIn("Verses and Visions: none in the log",
+                      _page(_entry(("@me", []), ("@mate", [])))[1])
         self.assertEqual(picks_text(_entry(("@me", []), ("@mate", []), side_room=True)),
                          ["Verses and Visions: none (side room)"])
         self.assertIn("Verses and Visions: none (side room)",
                       _page(_entry(("@me", []), side_room=True))[1])
         self.assertEqual(picks_text(_entry(("@me", [SWIFT_GALE]), ("@mate", []))),
-                         ["@me: Verse: Swift Gale", "@mate: none"])
+                         ["@me: Verse: Swift Gale", "@mate: none in the log"])
+        self.assertIn("@mate  none in the log",
+                      _page(_entry(("@me", [SWIFT_GALE]), ("@mate", [])))[1])
+        self.assertEqual(picks_text(_entry(("@me", []), ("@mate", VISIONS[:1]))),
+                         ["@me: none", "@mate: Vision: Focused Efforts ×2"])
 
     def test_no_line_without_the_field_or_without_a_player(self):
         entry = _entry()

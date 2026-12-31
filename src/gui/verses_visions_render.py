@@ -9,8 +9,10 @@ A line for each player, the logging player's first, as the fight began:
     @mate   Vision: Powerful Domain
 
 The name is left out where the logging player's is the only line, as in a
-solo run. A player with no Verse has no word about one: the log can lack a
-partner's Ice Avatar or Werewolf Behemoth, so "none" could be wrong.
+solo run. A player with no Verse has no word about one, and a partner with
+nothing at all has "none in the log": it can lack their Ice Avatar or
+Werewolf Behemoth. (80 of 2,397 lines of a partner were empty outside the
+side rooms.)
 
 How many are named. In the 36 runs measured (2026-12-31) the logging player
 held 5 Visions in the median fight, 13 at the 90th percentile and 25 at the
@@ -37,19 +39,27 @@ MORE = "more"
 # How many Visions the pane names for a player
 SHOWN = 6
 
-NOTHING = "Verses and Visions: none"
+NOTHING = "Verses and Visions: "
 
 
 def _players(entry) -> list[dict]:
     return (getattr(entry, "verses_visions", None) or {}).get("players") or []
 
 
+def _none(player: dict) -> str:
+    """The word for a *player* who held nothing, as far as is known."""
+    return "none" if player["is_local"] else "none in the log"
+
+
 def _nothing_text(entry) -> str:
     """The one line of a fight in which nobody held any; '' where somebody
     did."""
-    if any(player["picks"] for player in _players(entry)):
+    players = _players(entry)
+    if any(player["picks"] for player in players):
         return ""
-    return NOTHING + (" (side room)" if entry.verses_visions["side_room"] else "")
+    if entry.verses_visions["side_room"]:
+        return NOTHING + "none (side room)"
+    return NOTHING + _none(min(players, key=lambda player: player["is_local"]))
 
 
 def _named(players: list[dict]) -> bool:
@@ -63,15 +73,16 @@ def _label(pick) -> str:
     return f"{name} ×{count}" if count > 1 else str(name)
 
 
-def _line(picks: list, words) -> str:
-    """'Verse: Swift Gale · Visions: Lasting Harm, Targeted Ire', a player's
-    *picks* as *words* writes those of a kind, [(place, pick), ...]."""
+def _line(player: dict, words) -> str:
+    """'Verse: Swift Gale · Visions: Lasting Harm, Targeted Ire', the
+    *player*'s picks as *words* writes those of a kind, [(place, pick), ...]."""
+    picks = player["picks"]
     parts = []
     for kind, title in ((VERSE, "Verse"), (VISION, "Vision")):
         of_kind = [(place, pick) for place, pick in enumerate(picks) if pick[0] == kind]
         if of_kind:
             parts.append(f"{title}{'s' if len(of_kind) > 1 else ''}: {words(kind, of_kind)}")
-    return " · ".join(parts) or "none"
+    return " · ".join(parts) or _none(player)
 
 
 def picks_text(entry, names=None) -> list[str]:
@@ -87,7 +98,7 @@ def picks_text(entry, names=None) -> list[str]:
         return [nothing]
     named = _named(players)
     return [(f"{names.text(player['name'])}: " if named else "")
-            + _line(player["picks"],
+            + _line(player,
                     lambda _kind, picks: ", ".join(_label(pick) for _place, pick in picks))
             for player in players]
 
@@ -124,7 +135,7 @@ def picks_html(entry, color: str, base_pt: float, names=None) -> str:
             return ", ".join(out)
 
         name = f"{names.html(player['name'], color, base_pt)}&nbsp; " if named else ""
-        lines.append(paragraph(name + _line(player["picks"], words)))
+        lines.append(paragraph(name + _line(player, words)))
     return "".join(lines)
 
 

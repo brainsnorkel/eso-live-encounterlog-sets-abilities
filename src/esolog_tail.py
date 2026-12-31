@@ -2471,9 +2471,9 @@ class ESOLogAnalyzer(ListenerMixin):
         enc.side_room = verses_visions.in_side_room(self._maps[-1][1].texture if self._maps else "")
         player.archive_picks = verses_visions.listed(
             player_info.ability_ids, player_info.ability_levels,
-            lambda ability_id: self.ability_icons.get(ability_id, ""),
-            lambda ability_id: self.ability_cache.get(ability_id, ""),
-            self.transformations.ids() if player.is_local and not enc.side_room else ())
+            self.ability_icons, self.ability_cache,
+            self.transformations.ids() if player.is_local and not enc.side_room else (),
+            self.transformations.told)
 
     def _handle_zone_changed(self, entry: ESOLogEntry):
         """Handle ZONE_CHANGED events to reset all known players."""
@@ -5808,10 +5808,11 @@ class ESOLogAnalyzer(ListenerMixin):
                 lambda ability_id: self.ability_icons.get(ability_id, ""),
                 lambda ability_id: self.ability_cache.get(ability_id, ""))]
 
-        # The Verses and Visions each player held in the Infinite Archive
-        # (verses_visions, issue #454)
+        # The Verses and Visions each player held in the Infinite Archive,
+        # for those with a row (verses_visions, issue #454)
         if archive_run.is_archive(entry.zone_id):
-            entry.verses_visions = verses_visions.fight_field(there, enc.side_room)
+            entry.verses_visions = verses_visions.fight_field(
+                [player for player, _damage in players_with_damage], enc.side_room)
 
         entry.trial_result = enc.trial_result
         entry.game_version = self.game_version
@@ -6353,8 +6354,10 @@ class ESOLogAnalyzer(ListenerMixin):
         if len(entry.fields) >= 2:
             # The map it ended on, which says whether a boss's stage did
             texture = self._maps[-1][1].texture if self._maps else None
+            followed = self.archive_runs.run
             self.archive_runs.stage_end(entry.fields[1], entry.timestamp,
                                         archive_run.boss_of_map(texture))
+            self.transformations.run_named(followed, self.archive_runs.run)
 
     def _handle_endless_dungeon_end(self, entry: ESOLogEntry):
         """ENDLESS_DUNGEON_END: the run is over, and a fight after it is in
@@ -6372,8 +6375,7 @@ class ESOLogAnalyzer(ListenerMixin):
         if len(entry.fields) >= 2:
             followed = self.archive_runs.run
             self.archive_runs.init(entry.fields[1])
-            if self.archive_runs.run != followed:
-                self.transformations.clear()
+            self.transformations.run_named(followed, self.archive_runs.run)
 
     def _handle_endless_dungeon_buff_added(self, entry: ESOLogEntry):
         """ENDLESS_DUNGEON_BUFF_ADDED: the logging player picked a Verse or
@@ -7582,6 +7584,7 @@ class LogFileMonitor:
         b',BEGIN_LOG,', b',ZONE_CHANGED,', b',MAP_CHANGED,', b',TRIAL_INIT,', b',BEGIN_TRIAL,',
         b',UNIT_ADDED,', b',UNIT_CHANGED,', b',PLAYER_INFO,',
         b',ABILITY_INFO,',
+        b',ENDLESS_DUNGEON_',  # the start of each of an Archive run's lines
     )
     # Cap the backward search for the session's BEGIN_LOG
     PREAMBLE_LOOKBACK_BYTES = 2 * 1024 * 1024 * 1024

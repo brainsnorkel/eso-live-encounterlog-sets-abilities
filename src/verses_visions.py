@@ -43,13 +43,18 @@ Which effects are picks. The client has 111 icons for them, and PICKS holds
 110: the 104 ids seen in the logs, 97 picked by the logging player and 7 by
 partners alone, and those of the six more that the client's texts match to
 an icon by what they do. No text matches the last icon
-(vision_utility_morasgift). A pick a later patch adds is told by its icon,
-whose name begins with verse_ or vision_, and gets its logged name and no
-text. Going by the icon alone would be wrong, since a pick's effects carry
-it too (an Apocryphal Emissary's Minor Protection, a Regenerating Bastion's
-shield), on the other player as well: the area an Energetic Expiration
-leaves was on a partner who had not picked it. So an id the table lacks is a
-pick only when its icon is not in the table either, and one icon is one pick.
+(vision_utility_morasgift). A pick a later patch adds gets its
+logged name and no text. Its icon does not tell it: a pick's effects carry
+the icon too (an Apocryphal Emissary's Minor Protection, a Regenerating
+Bastion's shield), on the other player as well, as the area an Energetic
+Expiration leaves was on a partner who had not picked it. So an id the table
+lacks is a pick in two cases:
+
+- A pick line named it (Transformations.told): those name nothing else.
+- Its icon is not in the table either, and no lower id has that icon. All 71
+  effects with a pick's icon that the 36 runs describe have a higher id than
+  the pick. The line's order does not tell: of 227 lines with both, 173 had
+  the effect first.
 
 Through the engine the same runs give 2,840 fights in the Archive. The
 logging player's entry is exactly the picks held in all 2,754 of a run read
@@ -64,7 +69,7 @@ texts have none but the few the client writes out. "(stacks)" is a Vision
 whose description gives its worth per stack.
 """
 
-from collections.abc import Callable, Iterable
+from collections.abc import Container, Iterable, Mapping
 
 VERSE, VISION = "verse", "vision"
 KINDS = (VERSE, VISION)
@@ -336,7 +341,8 @@ AVATAR_EFFECTS = {
 }
 
 # The table's icons: an id it lacks that has one is a pick's effect
-KNOWN_ICONS = frozenset(stem for stem, _name, _text in PICKS.values())
+TEXTS = {(stem, name): text for stem, name, text in PICKS.values()}
+KNOWN_ICONS = frozenset(stem for stem, _name in TEXTS)
 
 # The side rooms' maps, by the start of the last part of the texture
 # MAP_CHANGED names, in lower case
@@ -359,32 +365,46 @@ def _count(levels: list, place: int) -> int:
         return 1
 
 
+def _outside_the_table(ability_id: str, icons: Mapping[str, str], told: Container[str]) -> bool:
+    """Whether *ability_id*, which the table lacks, is a pick all the same
+    (see the module): one the pick lines *told* of, or the lowest id with an
+    icon the table lacks too."""
+    stem = icons.get(ability_id) or ""
+    if not stem.startswith(("verse_", "vision_")):
+        return False
+    if ability_id in told:
+        return True
+    return stem not in KNOWN_ICONS and not any(
+        other_stem == stem and (len(other), other) < (len(ability_id), ability_id)  # as numbers
+        for other, other_stem in icons.items())
+
+
 def listed(effect_ids: Iterable[str], levels: Iterable[str],
-           icon_of: Callable[[str], str], name_of: Callable[[str], str],
-           transformed: Iterable[str] = ()) -> list[list]:
+           icons: Mapping[str, str], names: Mapping[str, str],
+           transformed: Iterable[str] = (), told: Container[str] = ()) -> list[list]:
     """The Verses and Visions among a PLAYER_INFO line's *effect_ids*, with
     its *levels* beside them, as [kind, name, count, text]: the Verses, then
-    the Visions, the most picked first, each by name. *transformed*: the
-    transformation Verses held, which the line does not list. A pick the
-    table lacks goes by its icon (*icon_of*, the stem) and its logged name
-    (*name_of*), and has no text; one icon is one pick (see the module)."""
+    the Visions, the most picked first, each by name. *icons* and *names*:
+    the log's icon stem and name of each ability id. *transformed*: the
+    transformation Verses held, which the line does not list. *told*: the
+    ids that the pick lines read so far have named, which are picks whatever
+    the table says. A pick the table lacks has its logged name, and a text
+    only where the table has that name with its icon."""
     levels = list(levels)
-    picks: dict[str, list] = {}  # icon stem -> the pick
-    others = []
+    picks: dict[tuple, list] = {}  # (icon stem, name) -> the pick
     for place, ability_id in enumerate(map(str, effect_ids)):
         known = PICKS.get(AVATAR_EFFECTS.get(ability_id, ability_id))
-        if known is None:
-            stem = icon_of(ability_id) or ""
-            if stem.startswith(("verse_", "vision_")) and stem not in KNOWN_ICONS:
-                others.append((stem, name_of(ability_id) or ability_id, _count(levels, place)))
+        if known is not None:
+            stem, name, text = known
+        elif _outside_the_table(ability_id, icons, told):
+            stem, name = icons[ability_id], names.get(ability_id) or ability_id
+            text = TEXTS.get((stem, name), "")
+        else:
             continue
-        stem, name, text = known
-        picks[stem] = [stem.split("_", 1)[0], name, _count(levels, place), text]
+        picks[stem, name] = [stem.split("_", 1)[0], name, _count(levels, place), text]
     for ability_id in transformed:
         stem, name, text = PICKS[ability_id]
-        picks[stem] = [stem.split("_", 1)[0], name, 1, text]
-    for stem, name, count in others:
-        picks.setdefault(stem, [stem.split("_", 1)[0], name, count, ""])
+        picks[stem, name] = [stem.split("_", 1)[0], name, 1, text]
     for pick in picks.values():
         if pick[0] == VERSE:
             # A Verse is up or it is not: what the line counts for one is
@@ -397,12 +417,17 @@ class Transformations:
     """The transformation Verses the logging player holds, from the
     ENDLESS_DUNGEON_BUFF_ADDED and _REMOVED lines. A Verse goes with its
     stage, and its _REMOVED line is not read once the run is left or its log
-    ends, so the engine clears them there: none is better than a wrong one."""
+    ends, so the engine clears them there: none is better than a wrong one.
+
+    Also every id those lines have named (*told*): a pick is a pick in the
+    next run and for the partner too, so clear() leaves these."""
 
     def __init__(self):
         self._held: set[str] = set()
+        self.told: set[str] = set()
 
     def added(self, ability_id) -> None:
+        self.told.add(str(ability_id))
         if str(ability_id) in TRANSFORMATIONS:
             self._held.add(str(ability_id))
 
@@ -411,6 +436,14 @@ class Transformations:
 
     def clear(self) -> None:
         self._held.clear()
+
+    def run_named(self, before, now) -> None:
+        """A line named the run the log is in, *now*, where *before* was
+        followed (None: none known). Another run, or none, has none of the
+        Verses held; a run that only now gets its name, in a log that begins
+        inside it, keeps them."""
+        if now is None or before not in (None, now):
+            self.clear()
 
     def ids(self) -> list[str]:
         return sorted(self._held)
