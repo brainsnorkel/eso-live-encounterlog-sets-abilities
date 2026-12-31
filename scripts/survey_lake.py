@@ -759,12 +759,16 @@ def _add(folder: Path, lake: Path, work: Path, workers: int, memory: str, thread
     return report
 
 
+def not_in_a_checkout(path: Path):
+    if any((parent / "src" / "esolog_tail.py").exists() for parent in (path, *path.parents)):
+        raise SystemExit(f"{path} lies in a checkout of this public project, and it would hold players' names")
+
+
 def add(folder, lake, workers: int = 1, memory: str = "2GB", threads: int = 2, say=print) -> Report:
     """Convert the logs of *folder* that *lake* does not have, by their size: a
     log only grows. One that has gone from the folder stays in the lake."""
     folder, lake = Path(folder), Path(lake).resolve()
-    if any((parent / "src" / "esolog_tail.py").exists() for parent in (lake, *lake.parents)):
-        raise SystemExit(f"{lake} lies in a checkout of this public project, and the tables hold players' names")
+    not_in_a_checkout(lake)
     lake.mkdir(parents=True, exist_ok=True)
     others = [path.name for path in lake.iterdir()
               if not path.name.startswith((".", "add.lock", "log_id=", "format-", "work-", "spill-"))]

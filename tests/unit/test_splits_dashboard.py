@@ -1,0 +1,212 @@
+"""The page about a year of split logs (scripts/splits_dashboard.py).
+
+Needs duckdb (requirements-survey.txt), which CI does not install, so CI
+skips this file: run it where duckdb is after a change to the script, its page
+or scripts/survey_lake.py. What the page draws is not tested here."""
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("duckdb")
+
+from tests.unit.test_survey_lake import (
+    STATE,
+    begin,
+    hit,
+    lake,
+    monster,
+    player,
+    write,
+)
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+
+import splits_dashboard as dashboard
+
+ME, FRIEND = "@the-player", "@a-friend"
+START = 1700000000                  # begin()'s session, in seconds
+CLEAVE, BLAZE, SWING, FLAIL, TAP = 11, 12, 13, 14, 15
+ABILITIES = [f'4,ABILITY_INFO,{number},"{name}","/a.dds",F,T' for number, name in (
+    (CLEAVE, "Cleave"), (BLAZE, "Blaze"), (SWING, "Swing"), (FLAIL, "Flail"), (TAP, "Light Attack (Ice)"))]
+ZONE = '4,ZONE_CHANGED,1196,"Kyne\'s Aegis",VETERAN'
+
+
+def me(ms, unit=1):
+    return player(ms, unit, "Alt of Mine", ME).replace("PLAYER,F,", "PLAYER,T,", 1)
+
+
+def friend(ms, unit=2):
+    return player(ms, unit, "Alt of Theirs", FRIEND)
+
+
+def cast(ms, unit, ability):
+    return f"{ms},BEGIN_CAST,0,F,{ms},{ability},{unit},{STATE},*"
+
+
+def wears(ms, unit, *sets):
+    slots = ("HEAD", "NECK", "CHEST", "SHOULDERS", "HAND", "WAIST", "LEGS", "FEET")
+    items = ",".join(f"[{slot},1,T,16,ARMOR_DIVINES,LEGENDARY,{number},STAMINA,T,16,LEGENDARY]" for slot, number in zip(slots, sets))
+    return f"{ms},PLAYER_INFO,{unit},[],[],[{items}],[],[]"
+
+
+def pull(at_s=10, secs=20, boss="Yandir the Butcher", outcome="kill", role="D", local=ME, **more):
+    """A line of the app's record, *at_s* seconds into the session."""
+    start = START + at_s
+    return {"key": f"{start:.3f}", "start_s": start, "end_s": start + secs, "game": "eso.live.12.1", "zone_id": "1196",
+            "zone": "Kyne's Aegis", "difficulty": "VETERAN", "boss": boss, "outcome": outcome, "health_left": 0.0,
+            "duration_s": secs, "group_boss_dps": 900, "players": 12, "continues": False, "cut": False, "local": local,
+            "rows": [{"handle": local, "role": role, "boss_dps": 300}, {"handle": FRIEND, "role": "H", "boss_dps": 5}], **more}
+
+
+@pytest.fixture
+def ask(tmp_path):
+    """ask(lines, *pulls) -> the page's data for one log of those lines."""
+    def make(lines, *pulls):
+        write(tmp_path / "logs", "a.log", [begin(), *ABILITIES, ZONE, *lines])
+        report = lake.add(tmp_path / "logs", tmp_path / "lake", say=lambda text: None)
+        assert not report.failed
+        with lake.connect(tmp_path / "lake") as con:
+            return dashboard.gather(con, pulls, dashboard.main_handle(con))
+    return make
+
+
+def named(data, rows, at=1):
+    return [[data["names"][value] if i == at else value for i, value in enumerate(row)] for row in rows]
+
+
+FIGHT = ["10000,BEGIN_COMBAT", "30000,END_COMBAT"]
+
+
+class TestGather:
+    def test_a_player_who_came_again_is_counted_once(self, ask):
+        """The local player is added anew at each reload, under one unit id."""
+        data = ask([me(5), "6,UNIT_REMOVED,1", me(7), "8,UNIT_REMOVED,1", me(9), monster(10, 30), FIGHT[0],
+                    cast(11000, 1, FLAIL), cast(12000, 1, FLAIL), cast(13000, 1, CLEAVE), hit(14000, 1, 30, value=70, ability=CLEAVE),
+                    hit(15000, 30, 1, "DIED", 0, SWING), FIGHT[1]])
+        assert named(data, data["casts"]) == [[0, "Cleave", 1], [0, "Flail", 2]]
+        assert named(data, data["hits"]) == [[0, "Cleave", 70, START + 14]]
+        assert named(data, data["deaths"], 2) == [[0, START + 15, "Swing", -1]]
+
+    def test_an_id_that_someone_else_got_later(self, ask):
+        data = ask([me(5), FIGHT[0], cast(11000, 1, FLAIL), "12000,UNIT_REMOVED,1", monster(13000, 1), cast(14000, 1, SWING), FIGHT[1]])
+        assert named(data, data["casts"]) == [[0, "Flail", 1]]
+
+    def test_only_the_player_and_only_in_fights(self, ask):
+        data = ask([me(5), friend(6), monster(7, 30), cast(8, 1, FLAIL), FIGHT[0], cast(11000, 2, FLAIL), cast(11000, 30, SWING),
+                    hit(12000, 2, 30, value=999, ability=CLEAVE), hit(13000, 30, 2, "DIED", 0, SWING),
+                    FIGHT[1], cast(40000, 1, FLAIL), hit(41000, 30, 1, "DIED", 0, SWING)])
+        assert (data["casts"], data["hits"], data["deaths"]) == ([], [], [])
+        assert data["fights"] == [[0, START + 10, 20.0]]
+
+    def test_light_attacks_and_the_like_are_no_skills(self, ask):
+        data = ask([me(5), FIGHT[0], cast(11000, 1, TAP), cast(12000, 1, FLAIL), FIGHT[1]])
+        assert named(data, data["casts"]) == [[0, "Flail", 1]]
+
+    def test_a_death_has_the_ability_of_its_own_line(self, ask):
+        """Not the largest hit of the moment, and a fall has no ability."""
+        data = ask([me(5), monster(7, 30), FIGHT[0], hit(12000, 30, 1, value=9000, ability=BLAZE), hit(12000, 30, 1, "DIED", 0, SWING),
+                    hit(20000, 1, 1, "KILLED_BY_SUBZONE", 0, 0), FIGHT[1]])
+        assert named(data, data["deaths"], 2) == [[0, START + 12, "Swing", -1], [0, START + 20, "A fall or the like", -1]]
+
+    def test_the_largest_hit_of_each_ability(self, ask):
+        data = ask([me(5), monster(7, 30), FIGHT[0], hit(11000, 1, 30, value=50, ability=CLEAVE), hit(12000, 1, 30, value=80, ability=CLEAVE),
+                    hit(13000, 1, 30, "CRITICAL_DAMAGE", 90, BLAZE), hit(14000, 1, 30, "CRITICAL_HEAL", 700, FLAIL),
+                    f"15000,COMBAT_EVENT,DAMAGE,FIRE,1,600,0,77,{SWING},1,{STATE},*", FIGHT[1]])
+        assert named(data, data["hits"]) == [[0, "Blaze", 90, START + 13], [0, "Cleave", 80, START + 12]]
+
+    def test_no_more_hits_than_a_page_shows(self, ask):
+        more = [f'4,ABILITY_INFO,{n},"Skill {n}","/a.dds",F,T' for n in range(20, 28)]
+        data = ask([*more, me(5), monster(7, 30), FIGHT[0], *(hit(11000 + n, 1, 30, value=n, ability=n) for n in range(20, 28)), FIGHT[1]])
+        assert [row[2] for row in data["hits"]] == [27, 26, 25, 24, 23]
+
+    def test_sets_of_three_pieces_with_the_perfected_ones(self, ask):
+        """313 and 528 are Titanic Cleave and its perfected kind, 270 is worn in two pieces."""
+        data = ask([me(5), wears(6, 1, 528, 528, 528, 270, 270), *FIGHT, "40000,BEGIN_COMBAT", wears(41000, 1, 313, 313, 313), "45000,END_COMBAT"])
+        assert named(data, data["worn"]) == [[0, "Titanic Cleave", 25]]
+
+    def test_players_met_are_numbers(self, ask):
+        data = ask([me(5), friend(6), player(7, 3, "Nobody", ""), *FIGHT])
+        assert data["visits"] == [[START + 10, 0, "Veteran", "", 0, [0]]]
+
+
+class TestTheAppsRecord:
+    def test_a_fight_has_the_role_of_the_nearest_boss_fight(self, ask):
+        fights = [line for s in (10, 50, 90, 110) for line in (f"{s}000,BEGIN_COMBAT", f"{s + 10}000,END_COMBAT")]
+        data = ask([me(5), *fights], pull(10, role="T"), pull(110, role="H"))
+        assert [visit[3] for visit in data["visits"]] == ["T", "H"]
+        assert [fight[0] for fight in data["fights"]] == [0, 0, 1, 1]
+
+    def test_a_death_in_a_boss_fight_names_the_boss(self, ask):
+        data = ask([me(5), monster(7, 30), FIGHT[0], hit(12000, 30, 1, "DIED", 0, SWING), FIGHT[1],
+                    "60000,BEGIN_COMBAT", hit(61000, 30, 1, "DIED", 0, SWING), "70000,END_COMBAT"], pull())
+        assert [data["bosses"][row[3]] if row[3] >= 0 else None for row in data["deaths"]] == ["Yandir the Butcher", None]
+
+    def test_pulls(self, ask):
+        data = ask([me(5), *FIGHT, "90000,END_LOG"], pull(outcome="wipe", health_left=41.5), pull(40, cut=True), pull(70, outcome="a new one"))
+        same = [0, "Veteran", "D", 0, 0]                    # place, difficulty, role, version, boss
+        assert data["pulls"] == [[START + 10, *same, dashboard.OUTCOMES.index("wipe"), 41.5, 20, 300, 900, 0],
+                                 [START + 40, *same, dashboard.OUTCOMES.index("kill"), 0.0, 20, 300, 900, 1],
+                                 [START + 70, *same, dashboard.OUTCOMES.index("unseen"), 0.0, 20, 300, 900, 0]]
+        assert (data["versions"], data["bosses"]) == (["12.1"], ["Yandir the Butcher"])
+
+    def test_only_this_players_and_only_of_these_logs(self, ask):
+        """Another's record, or another folder's, adds nothing."""
+        data = ask([me(5), *FIGHT], pull(), pull(12, local=FRIEND), pull(-5000), pull(9000))
+        assert [row[0] for row in data["pulls"]] == [START + 10]
+
+    def test_a_trial_is_known_by_its_group(self, ask):
+        lines = [me(5), *FIGHT]
+        assert ask(lines, pull(players=12))["places"] == [["Kyne's Aegis", True]]
+        assert ask(lines, pull(players=4))["places"] == [["Kyne's Aegis", False]]
+        assert ask(lines, pull(players=12, difficulty="NONE"))["places"] == [["Kyne's Aegis", False]]
+
+
+class TestThePage:
+    def write(self, tmp_path, *more, lines=None, pulls=None):
+        lines = [me(5), friend(6), *FIGHT] if lines is None else lines
+        pulls = [pull()] if pulls is None else pulls
+        write(tmp_path / "logs", "a.log", [begin(), *ABILITIES, ZONE, *lines])
+        (tmp_path / "fights.jsonl").write_text("".join(json.dumps(line) + "\n" for line in pulls), encoding="utf-8")
+        assert dashboard.main(["--logs", str(tmp_path / "logs"), "--lake", str(tmp_path / "lake"),
+                               "--fights", str(tmp_path / "fights.jsonl"), "--no-open", *more]) == 0
+        return (tmp_path / "lake" / "dashboard.html").read_text(encoding="utf-8")
+
+    def data(self, html):
+        return json.loads(re.search(r'id="data">(.*?)</script>', html, re.DOTALL).group(1))
+
+    def test_nobody_is_named(self, tmp_path):
+        html = self.write(tmp_path)
+        data = self.data(html)
+        assert len(data["pulls"]) == len(data["fights"]) == 1 and "me" not in data
+        assert not [name for name in (ME, FRIEND, "the-player", "a-friend", "Alt of") if name in html]
+
+    def test_the_own_handle_on_request(self, tmp_path):
+        html = self.write(tmp_path, "--me-shown")
+        assert self.data(html)["me"] == ME and FRIEND not in html
+
+    def test_a_name_cannot_end_the_script(self, tmp_path):
+        zone = '5,ZONE_CHANGED,9,"</script><b>",NORMAL'
+        html = self.write(tmp_path, lines=[me(5), zone, *FIGHT])
+        assert self.data(html)["places"][0][0] == "</script><b>"
+        assert html.count("</script>") == dashboard.TEMPLATE.read_text(encoding="utf-8").count("</script>")
+
+    def test_without_the_apps_record(self, tmp_path, capsys):
+        html = self.write(tmp_path, pulls=())
+        assert self.data(html)["pulls"] == [] and len(self.data(html)["fights"]) == 1
+        assert "build the fight history in the app" in capsys.readouterr().out
+
+    def test_the_page_asks_no_other_server(self):
+        html = dashboard.TEMPLATE.read_text(encoding="utf-8").replace("http://www.w3.org/2000/svg", "")
+        assert not re.search(r"https?:|src=|@import|url\(|fetch\(", html)
+        assert html.count("/*DATA*/") == 1
+
+    def test_not_into_a_checkout(self, tmp_path):
+        with pytest.raises(SystemExit, match="lies in a checkout"):
+            dashboard.main(["--lake", str(tmp_path / "lake"), "--out", str(dashboard.ROOT / "dashboard.html"), "--no-open"])
+
+    def test_logs_without_their_player(self, tmp_path):
+        with pytest.raises(SystemExit, match="player who made it"):
+            self.write(tmp_path, lines=FIGHT)
