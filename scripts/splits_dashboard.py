@@ -27,8 +27,12 @@ Where a figure comes from:
 - **A fight that two logs hold** counts once, from the log that has more of it.
 - **An ability's name** is the last that the log gave its id: the id of a
   scribed skill has another name for each script that somebody in the group had.
+- **Casts** are presses, counted by the app's own recorder (src/casts.py): the
+  game writes two lines for some casts, a line a second for some procs, and
+  none for the Arcanist's Fatecarver.
 - **The players met** are those who were there in the fights that the filters
   choose, not all of the session's.
+- **A trial** is a zone of the app's list (group_issues.TRIAL_ZONE_IDS).
 
 Whose year: the handle that logged the most sessions, or ``--me``. A log can add
 that player many times (up to 28 times in the maintainer's), so each line is
@@ -42,12 +46,12 @@ it is not written into a checkout of this project.
 
 import argparse
 import json
-import re
 import sys
 import webbrowser
 from bisect import bisect_right
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime, timezone
+from itertools import groupby
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -56,8 +60,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import survey_lake
 
+import casts as cast_rules
 import fight_index
 import gear_set_data
+from group_issues import TRIAL_ZONE_IDS
 
 TEMPLATE = Path(__file__).with_suffix(".html")
 OUTCOMES = ("kill", "wipe", "left", "unseen")
@@ -65,13 +71,11 @@ ROLES = {"D": "Damage dealer", "T": "Tank", "H": "Healer"}
 # The app and the tables put a fight's start within this of each other (2,715
 # of 2,751 boss fights on 31 December 2026)
 NEAR_S = 1.5
-# A group of more than this, at normal or veteran difficulty, is in a trial
-SMALL_GROUP = 4
+# An evening goes on until this hour, as on the page
+EVENING_ENDS = 6
 # Pieces on both bars from which a set counts as worn: monster sets and
 # mythics have one or two
 WORN_PIECES = 3
-# Casts that say nothing of a build
-BASIC = re.compile(r"(Light|Heavy) Attack|Swap Weapons|Roll Dodge|Bash$|Break Free|Block$|Sprint$|Restore (Health|Magicka|Stamina)")
 HITS_KEPT = 5
 DAMAGE = "('DAMAGE', 'CRITICAL_DAMAGE', 'DOT_TICK', 'DOT_TICK_CRITICAL', 'BLOCKED_DAMAGE')"
 
@@ -110,13 +114,64 @@ def _own_pulls(lines, me: str, sessions) -> list[dict]:
     return sorted(kept, key=lambda line: line["start_s"])
 
 
+def _evening(at: float) -> str:
+    """The day an evening began, in this computer's time zone, as the page has it."""
+    return datetime.fromtimestamp(at - EVENING_ENDS * 3600, timezone.utc).astimezone().strftime("%Y-%m-%d")
+
+
+def _presses(con, name_at):
+    """(log, fight, skill) for each skill that the player of ``mine`` pressed in
+    a fight of ``played``. Their attacks, dodges, synergies, potions and the
+    like (casts.EXTRA_KINDS) are left out, and so are procs."""
+    fights, bars = defaultdict(list), defaultdict(list)
+    for log_id, *fight in con.execute("SELECT log_id, fight, from_ms, to_ms, to_line FROM played ORDER BY ALL").fetchall():
+        fights[log_id].append(fight)
+    for log_id, *info in con.execute("""
+            SELECT p.log_id, p.line_no, p.front_bar, p.back_bar FROM player_info p
+            ASOF JOIN mine m ON m.log_id = p.log_id AND m.unit_id = p.unit_id AND p.line_no >= m.from_line
+            WHERE p.line_no < m.to_line AND len(p.front_bar) + len(p.back_bar) > 0 ORDER BY 1, 2""").fetchall():
+        bars[log_id].append(info)
+    lines = con.execute(f"""
+        WITH own AS (
+            SELECT c.log_id, c.line_no, c.ms, c.cast_track_id, c.ability_id FROM begin_cast c
+            ASOF JOIN mine m ON m.log_id = c.log_id AND m.unit_id = c.source_unit_id AND c.line_no >= m.from_line
+            WHERE c.line_no < m.to_line
+            UNION ALL
+            SELECT c.log_id, c.line_no, c.ms, c.cast_track_id, c.ability_id FROM effect_changed c
+            ASOF JOIN mine m ON m.log_id = c.log_id AND m.unit_id = c.source_unit_id AND c.line_no >= m.from_line
+            WHERE c.line_no < m.to_line AND c.change_type = 'GAINED' AND c.ability_id IN ({", ".join(cast_rules.CHANNEL_EFFECTS)}))
+        SELECT * FROM (
+            SELECT *, '' AS ended FROM own
+            UNION ALL
+            SELECT log_id, line_no, ms, cast_track_id, 0, end_reason FROM end_cast SEMI JOIN own USING (log_id, cast_track_id)
+            WHERE end_reason <> 'PLAYER_CANCELLED')
+        ORDER BY log_id, line_no""").fetchall()
+    for log_id, some in groupby(lines, key=lambda line: line[0]):
+        recorder = cast_rules.CastRecorder()
+        for _, _, ms, track, ability_id, ended in some:
+            if ended:
+                recorder.note_end(str(track), ms, ended)
+            else:
+                ability_id = str(ability_id)
+                recorder.note_cast("me", str(track), cast_rules.CHANNEL_EFFECTS.get(ability_id, ability_id), ms)
+        for fight, from_ms, to_ms, to_line in fights[log_id]:
+            at = bisect_right([info[0] for info in bars[log_id]], to_line) - 1
+            slots = [[{"id": str(ability_id)} for ability_id in bar] for bar in bars[log_id][at][1:]] if at >= 0 else []
+            slotted = cast_rules.on_bars(recorder.procs_of("me"), slots, lambda number, log=log_id, ms=to_ms: name_at(log, int(number), ms))
+            for ms, ability_id, *_ in recorder.cast_records("me", from_ms, to_ms, slotted):
+                if cast_rules.kind_of(ability_id) is None:
+                    # A log can name Fatecarver's effects and not the skill
+                    ids = [ability_id, *(effect for effect, skill in cast_rules.CHANNEL_EFFECTS.items() if skill == ability_id)]
+                    yield log_id, fight, next(filter(None, (name_at(log_id, int(number), ms) for number in ids)), "Unknown")
+
+
 def _own_row(line: dict, me: str) -> dict:
     return next((row for row in line["rows"] if row["handle"] == me), {})
 
 
 def gather(con, lines, me: str) -> dict:
     """The page's data, from the tables and the *lines* of the app's record."""
-    names, places, bosses, versions = Names(), Names(), Names(), Names()
+    names, places, bosses, versions, trials = Names(), Names(), Names(), Names(), set()
     con.execute("""
         CREATE OR REPLACE TEMP TABLE mine AS SELECT log_id, unit_id, from_line, to_line FROM units
         WHERE is_local AND handle = ? ORDER BY log_id, from_line""", [me])
@@ -125,8 +180,8 @@ def gather(con, lines, me: str) -> dict:
         QUALIFY row_number() OVER (PARTITION BY session_ms, from_ms ORDER BY to_ms DESC, log_id) = 1
         ORDER BY log_id, from_line""")
     con.execute(f"""
-        CREATE OR REPLACE TEMP TABLE renamed AS SELECT log_id, line_no, g.ability_id::INTEGER AS ability_id, g.name AS name
-        FROM (SELECT log_id, line_no, {survey_lake.fields_of('ABILITY_INFO')} AS g FROM other_lines
+        CREATE OR REPLACE TEMP TABLE renamed AS SELECT log_id, line_no, ms, g.ability_id::INTEGER AS ability_id, g.name AS name
+        FROM (SELECT log_id, line_no, ms, {survey_lake.fields_of('ABILITY_INFO')} AS g FROM other_lines
               WHERE line_type = 'ABILITY_INFO')
         WHERE (log_id, g.ability_id::INTEGER) IN (SELECT (log_id, ability_id) FROM abilities WHERE len(names) > 1)""")
     logs = con.execute("""
@@ -135,11 +190,17 @@ def gather(con, lines, me: str) -> dict:
     pulls = _own_pulls(lines, me, [(start, end) for _, start, end, _ in logs])
     pull_starts = [line["start_s"] for line in pulls]
 
-    sizes = {}
-    for line in pulls:
-        if line["difficulty"] in ("NORMAL", "VETERAN"):
-            sizes.setdefault(line["zone"], []).append(line["players"])
-    trials = {zone for zone, some in sizes.items() if sorted(some)[len(some) // 2] > SMALL_GROUP}
+    called = {(log_id, number): name for log_id, number, name in con.execute(
+        "SELECT log_id, ability_id, name FROM abilities SEMI JOIN mine USING (log_id)").fetchall()}
+    renamed = defaultdict(list)
+    for log_id, number, ms, name in con.execute("SELECT log_id, ability_id, ms, name FROM renamed ORDER BY log_id, line_no").fetchall():
+        renamed[log_id, number].append((ms, name))
+
+    def name_at(log_id: int, number: int, ms: int) -> str:
+        """An ability's name at a moment of a log, '' when the log gives none."""
+        given = renamed.get((log_id, number))
+        before = bisect_right(given, ms, key=lambda pair: pair[0]) if given else 0
+        return given[before - 1][1] if before else called.get((log_id, number)) or ""
 
     def pull_near(at: float, start: float, end: float):
         """The boss fight of the session nearest to a moment."""
@@ -153,20 +214,23 @@ def gather(con, lines, me: str) -> dict:
         return bosses(_boss(pulls[i])) if inside else -1
 
     session = {log_id: (start, end, versions(fight_index.short_version(version))) for log_id, start, end, version in logs}
-    # A visit: one place at one difficulty in one role, in one log. Every fact
-    # but a pull belongs to one, and the page's filters choose visits
+    # A visit: one place at one difficulty in one role on one evening, in one
+    # log. Every fact but a pull belongs to one, and the page's filters choose
+    # visits: a period begins with an evening, so none lies on both its sides
     visits, visit_at, visit_of, fights = [], {}, {}, []
-    for log_id, fight, zone, difficulty, from_ms, to_ms in con.execute("""
-            SELECT log_id, fight, coalesce(zone, ''), coalesce(difficulty, ''), from_ms, to_ms
+    for log_id, fight, zone_id, zone, difficulty, from_ms, to_ms in con.execute("""
+            SELECT log_id, fight, zone_id, coalesce(zone, ''), coalesce(difficulty, ''), from_ms, to_ms
             FROM played ORDER BY log_id, fight""").fetchall():
         start, end, version = session[log_id]
         at = start + from_ms / 1000
         near = pull_near(at, start, end)
         role = _own_row(near, me).get("role", "") if near else ""
-        key = (log_id, places(zone or "Unknown"), difficulty.title() if difficulty != "NONE" else "", role)
+        if str(zone_id) in TRIAL_ZONE_IDS:
+            trials.add(zone)
+        key = (log_id, _evening(at), places(zone or "Unknown"), difficulty.title() if difficulty != "NONE" else "", role)
         if key not in visit_at:
             visit_at[key] = len(visits)
-            visits.append([round(at), key[1], key[2], role, version, set()])
+            visits.append([round(at), *key[2:], version, set()])
         visit_of[log_id, fight] = visit_at[key]
         fights.append([visit_at[key], round(at), round((to_ms - from_ms) / 1000, 1)])
 
@@ -184,9 +248,9 @@ def gather(con, lines, me: str) -> dict:
     died = ", ".join(f"'{result}'" for result in survey_lake.DEATH_RESULTS)
     deaths = []
     for log_id, fight, ms, result, ability in con.execute(f"""
-            SELECT c.log_id, fight, ms, action_result, {name} FROM (
+            SELECT c.log_id, fight, c.ms, action_result, {name} FROM (
                 {inside('combat_event', 'on_unit_id', 'c.ms, c.action_result', f'c.action_result IN ({died})')}) {named}
-            ORDER BY 1, ms""").fetchall():
+            ORDER BY 1, 3""").fetchall():
         at = session[log_id][0] + ms / 1000
         what = "A fall or the like" if result == "KILLED_BY_SUBZONE" else ability or "Unknown"
         deaths.append([visit_of[log_id, fight], round(at), names(what), boss_at(at)])
@@ -194,7 +258,7 @@ def gather(con, lines, me: str) -> dict:
     hits = Counter()
     when = {}
     for log_id, fight, ability, value, ms in con.execute(f"""
-            SELECT c.log_id, fight, coalesce({name}, 'Unknown'), max(hit_value), arg_max(ms, hit_value) FROM (
+            SELECT c.log_id, fight, coalesce({name}, 'Unknown'), max(hit_value), arg_max(c.ms, hit_value) FROM (
                 {inside('combat_event', 'source_unit_id', 'c.ms, c.hit_value',
                         f'NOT c.target_is_source AND c.action_result IN {DAMAGE}')}) {named}
             GROUP BY ALL ORDER BY ALL""").fetchall():
@@ -208,34 +272,51 @@ def gather(con, lines, me: str) -> dict:
     hits = [row for visit in sorted(best) for row in best[visit][:HITS_KEPT]]
 
     casts = Counter()
-    for log_id, fight, ability, count in con.execute(f"""
-            SELECT c.log_id, fight, {name}, count(*) FROM (
-                {inside('begin_cast', 'source_unit_id', 'c.ms', 'true')}) {named}
-            GROUP BY ALL ORDER BY ALL""").fetchall():
-        if ability and not BASIC.match(ability):
-            casts[visit_of[log_id, fight], names(ability)] += count
+    for log_id, fight, ability in _presses(con, name_at):
+        casts[visit_of[log_id, fight], names(ability)] += 1
 
+    # A perfected set counts with the plain one, before the pieces are counted
+    con.execute("CREATE OR REPLACE TEMP TABLE families (set_id INTEGER, title VARCHAR)")
+    for number, in con.execute("SELECT DISTINCT set_id FROM gear WHERE set_id > 0").fetchall():
+        title = gear_set_data.get_set_name_by_id(str(number)) or f"Set {number}"
+        con.execute("INSERT INTO families VALUES (?, ?)", [number, title.removeprefix("Perfected ")])
     worn = Counter()
     for log_id, fight, seconds, sets in con.execute(f"""
             WITH pieces AS (
-                SELECT g.log_id, g.line_no, g.set_id FROM gear g
+                SELECT g.log_id, g.line_no, s.title, count(DISTINCT g.slot) AS pieces FROM gear g
                 ASOF JOIN mine m ON m.log_id = g.log_id AND m.unit_id = g.unit_id AND g.line_no >= m.from_line
-                WHERE g.line_no < m.to_line AND g.set_id > 0 AND g.slot NOT IN ('COSTUME', 'POISON', 'BACKUP_POISON')
-                GROUP BY ALL HAVING count(DISTINCT g.slot) >= {WORN_PIECES}),
-            outfits AS (SELECT log_id, line_no, list(set_id ORDER BY set_id) AS sets FROM pieces GROUP BY ALL)
+                LEFT JOIN families s USING (set_id)
+                WHERE g.line_no < m.to_line AND g.slot NOT IN ('COSTUME', 'POISON', 'BACKUP_POISON') GROUP BY ALL),
+            -- One with no such set as well: it ends the outfit before it
+            outfits AS (SELECT log_id, line_no, list(title) FILTER (title IS NOT NULL AND pieces >= {WORN_PIECES}) AS sets
+                        FROM pieces GROUP BY ALL)
             SELECT f.log_id, f.fight, (f.to_ms - f.from_ms) / 1000.0, o.sets
             FROM played f ASOF JOIN outfits o ON o.log_id = f.log_id AND f.to_line > o.line_no ORDER BY 1, 2""").fetchall():
-        titles = {gear_set_data.get_set_name_by_id(str(number)) or f"Set {number}" for number in sets}
-        for title in {title.removeprefix("Perfected ") for title in titles}:
+        for title in sorted(sets or ()):
             worn[visit_of[log_id, fight], names(title)] += seconds
 
+    # Who was there, as the app has it (src/presence.py): the line that ends a
+    # player's stay can come fights after they left. A PLAYER_INFO came for
+    # them in the fight, or they came or cast in it; with no PLAYER_INFO for
+    # anyone the lack of one says nothing
     people = Names()
     for log_id, fight, handle in con.execute("""
+            WITH told AS (
+                SELECT DISTINCT p.log_id, f.fight, p.unit_id FROM player_info p
+                ASOF JOIN played f ON f.log_id = p.log_id AND p.line_no >= f.from_line WHERE p.line_no < f.to_line),
+            cast_in AS (
+                SELECT DISTINCT c.log_id, f.fight, c.source_unit_id AS unit_id FROM begin_cast c
+                ASOF JOIN played f ON f.log_id = c.log_id AND c.line_no >= f.from_line WHERE c.line_no < f.to_line)
             SELECT DISTINCT f.log_id, f.fight, u.handle FROM played f JOIN units u
             ON u.log_id = f.log_id AND u.from_line < f.to_line AND u.to_line > f.from_line
-            WHERE u.unit_type = 'PLAYER' AND NOT u.is_local AND u.handle NOT IN ('', ?) ORDER BY 1, 2, 3""", [me]).fetchall():
+            WHERE u.unit_type = 'PLAYER' AND NOT u.is_local AND u.handle NOT IN ('', ?) AND (
+                u.from_line >= f.from_line OR (f.log_id, f.fight) NOT IN (SELECT (log_id, fight) FROM told)
+                OR (f.log_id, f.fight, u.unit_id) IN (SELECT (log_id, fight, unit_id) FROM told)
+                OR (f.log_id, f.fight, u.unit_id) IN (SELECT (log_id, fight, unit_id) FROM cast_in))
+            ORDER BY 1, 2, 3""", [me]).fetchall():
         visits[visit_of[log_id, fight]][5].add(people(handle))
 
+    trials.update(line["zone"] for line in pulls if str(line["zone_id"]) in TRIAL_ZONE_IDS)
     own = [_pull(parts, me, places, bosses, versions) for parts in _joined(pulls)]
     return {
         "made": datetime.now(timezone.utc).isoformat(timespec="seconds"),

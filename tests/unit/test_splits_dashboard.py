@@ -6,6 +6,7 @@ or scripts/survey_lake.py. What the page draws is not tested here."""
 import json
 import re
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,9 @@ pytest.importorskip("duckdb")
 from tests.unit.test_survey_lake import (
     STATE,
     begin,
+    effect,
     hit,
+    info,
     lake,
     monster,
     player,
@@ -28,7 +31,7 @@ import splits_dashboard as dashboard
 
 ME, FRIEND = "@the-player", "@a-friend"
 START = 1700000000                  # begin()'s session, in seconds
-CLEAVE, BLAZE, SWING, FLAIL, TAP = 11, 12, 13, 14, 15
+CLEAVE, BLAZE, SWING, FLAIL, TAP = 11, 12, 13, 14, 16688       # the last is the game's own id
 ABILITIES = [f'4,ABILITY_INFO,{number},"{name}","/a.dds",F,T' for number, name in (
     (CLEAVE, "Cleave"), (BLAZE, "Blaze"), (SWING, "Swing"), (FLAIL, "Flail"), (TAP, "Light Attack (Ice)"))]
 ZONE = '4,ZONE_CHANGED,1196,"Kyne\'s Aegis",VETERAN'
@@ -42,8 +45,8 @@ def friend(ms, unit=2):
     return player(ms, unit, "Alt of Theirs", FRIEND)
 
 
-def cast(ms, unit, ability):
-    return f"{ms},BEGIN_CAST,0,F,{ms},{ability},{unit},{STATE},*"
+def cast(ms, unit, ability, track=None):
+    return f"{ms},BEGIN_CAST,0,F,{track or ms},{ability},{unit},{STATE},*"
 
 
 def wears(ms, unit, *sets):
@@ -86,13 +89,15 @@ class TestGather:
         data = ask([me(5), "6,UNIT_REMOVED,1", me(7), "8,UNIT_REMOVED,1", me(9), monster(10, 30), FIGHT[0],
                     cast(11000, 1, FLAIL), cast(12000, 1, FLAIL), cast(13000, 1, CLEAVE), hit(14000, 1, 30, value=70, ability=CLEAVE),
                     hit(15000, 30, 1, "DIED", 0, SWING), FIGHT[1]])
-        assert named(data, data["casts"]) == [[0, "Cleave", 1], [0, "Flail", 2]]
+        assert named(data, data["casts"]) == [[0, "Flail", 2], [0, "Cleave", 1]]
         assert named(data, data["hits"]) == [[0, "Cleave", 70, START + 14]]
         assert named(data, data["deaths"], 2) == [[0, START + 15, "Swing", -1]]
 
     def test_an_id_that_someone_else_got_later(self, ask):
-        data = ask([me(5), FIGHT[0], cast(11000, 1, FLAIL), "12000,UNIT_REMOVED,1", monster(13000, 1), cast(14000, 1, SWING), FIGHT[1]])
+        data = ask([me(5), FIGHT[0], cast(11000, 1, FLAIL), "12000,UNIT_REMOVED,1", monster(13000, 1), monster(13000, 30), cast(14000, 1, SWING),
+                    effect(14000, "GAINED", 1, 1, 186369), hit(15000, 1, 30, ability=SWING), hit(16000, 30, 1, "DIED", 0, SWING), FIGHT[1]])
         assert named(data, data["casts"]) == [[0, "Flail", 1]]
+        assert (data["hits"], data["deaths"]) == ([], [])
 
     def test_only_the_player_and_only_in_fights(self, ask):
         data = ask([me(5), friend(6), monster(7, 30), cast(8, 1, FLAIL), FIGHT[0], cast(11000, 2, FLAIL), cast(11000, 30, SWING),
@@ -101,9 +106,31 @@ class TestGather:
         assert (data["casts"], data["hits"], data["deaths"]) == ([], [], [])
         assert data["fights"] == [[0, START + 10, 20.0]]
 
-    def test_light_attacks_and_the_like_are_no_skills(self, ask):
-        data = ask([me(5), FIGHT[0], cast(11000, 1, TAP), cast(12000, 1, FLAIL), FIGHT[1]])
+    def test_attacks_potions_and_the_like_are_no_skills(self, ask):
+        """By id: a potion is cast under the name of its first effect."""
+        potion = '6,ABILITY_INFO,45227,"Major Brutality","/a.dds",F,T'
+        data = ask([me(5), potion, FIGHT[0], cast(11000, 1, TAP), cast(12000, 1, FLAIL), cast(13000, 1, 45227), FIGHT[1]])
         assert named(data, data["casts"]) == [[0, "Flail", 1]]
+
+    def test_two_lines_of_one_cast_are_one(self, ask):
+        data = ask([me(5), FIGHT[0], cast(11000, 1, FLAIL, 7), cast(11100, 1, FLAIL, 7), cast(12000, 1, FLAIL, 8), FIGHT[1]])
+        assert named(data, data["casts"]) == [[0, "Flail", 2]]
+
+    def test_a_proc_that_ticks_is_no_cast(self, ask):
+        """It is written again on its first tick's track after END_CAST, and
+        counts only when the skill is on a bar."""
+        ticks = [line for ms in (11000, 12000, 13000) for line in (cast(ms, 1, BLAZE, 7), f"{ms + 1},END_CAST,COMPLETED,7,{BLAZE}")]
+        bars = f"9000,PLAYER_INFO,1,[],[],[],[{BLAZE}],[]"
+        assert ask([me(5), FIGHT[0], *ticks, FIGHT[1]])["casts"] == []
+        data = ask([me(5), bars, FIGHT[0], *ticks, FIGHT[1]])
+        assert named(data, data["casts"]) == [[0, "Blaze", 1]]
+
+    def test_fatecarver_is_cast_by_its_effect(self, ask):
+        """The log writes no BEGIN_CAST for it, and may name the effect alone."""
+        carver = '6,ABILITY_INFO,186369,"Pragmatic Fatecarver","/a.dds",F,T'
+        data = ask([me(5), friend(6), carver, FIGHT[0], effect(11000, "GAINED", 1, 1, 186369), effect(13000, "GAINED", 2, 2, 186369), FIGHT[1],
+                    effect(31000, "FADED", 1, 1, 186369)])
+        assert named(data, data["casts"]) == [[0, "Pragmatic Fatecarver", 1]]
 
     def test_a_death_has_the_ability_of_its_own_line(self, ask):
         """Not the largest hit of the moment, and a fall has no ability."""
@@ -127,6 +154,24 @@ class TestGather:
         data = ask([me(5), wears(6, 1, 528, 528, 528, 270, 270), *FIGHT, "40000,BEGIN_COMBAT", wears(41000, 1, 313, 313, 313), "45000,END_COMBAT"])
         assert named(data, data["worn"]) == [[0, "Titanic Cleave", 25]]
 
+    def test_a_set_taken_off_is_worn_no_more(self, ask):
+        """An outfit with no such set ends the one before it."""
+        data = ask([me(5), wears(6, 1, 313, 313, 313), *FIGHT, wears(35000, 1, 313, 313, 270), "40000,BEGIN_COMBAT", "45000,END_COMBAT"])
+        assert named(data, data["worn"]) == [[0, "Titanic Cleave", 20]]
+
+    def test_perfected_and_plain_pieces_make_one_set(self, ask):
+        data = ask([me(5), wears(6, 1, 313, 313, 528, 528), *FIGHT])
+        assert named(data, data["worn"]) == [[0, "Titanic Cleave", 20]]
+
+    def test_an_evening_ends_at_six(self, ask):
+        """A log that goes on past it has two visits, so that a period of the
+        page takes each with the boss fights of its evening."""
+        begun = datetime.fromtimestamp(START).astimezone()
+        six = (begun + timedelta(days=begun.hour >= 6)).replace(hour=6, minute=0, second=0, microsecond=0)
+        at = round(six.timestamp()) - START
+        fights = [line for s in (at - 120, at - 60, at + 60) for line in (f"{s}000,BEGIN_COMBAT", f"{s + 10}000,END_COMBAT")]
+        assert [fight[0] for fight in ask([me(5), *fights])["fights"]] == [0, 0, 1]
+
     def test_players_met_are_numbers(self, ask):
         data = ask([me(5), friend(6), player(7, 3, "Nobody", ""), *FIGHT])
         assert data["visits"] == [[START + 10, 0, "Veteran", "", 0, [0]]]
@@ -137,6 +182,17 @@ class TestGather:
         data = ask([me(5), friend(6), *FIGHT, "35000,UNIT_REMOVED,2", there, player(41000, 3, "New One", "@new-one"),
                     "50000,BEGIN_COMBAT", "60000,END_COMBAT", player(70000, 4, "Late One", "@late-one")])
         assert [(data["places"][visit[1]][0], visit[5]) for visit in data["visits"]] == [("Kyne's Aegis", [0]), ("Bal Sunnar", [1])]
+
+    def test_who_has_left_is_met_no_more(self, ask):
+        """Their UNIT_REMOVED can come fights later: with a PLAYER_INFO for
+        others and none for them, they were there only if they cast or came."""
+        def there(*lines):
+            data = ask([me(5), friend(6), FIGHT[0], info(10001, 1), *lines, FIGHT[1], "40000,UNIT_REMOVED,2"])
+            return data["visits"][0][5]
+        assert there() == []
+        assert there(info(10002, 2)) == [0]
+        assert there(cast(11000, 2, FLAIL)) == [0]
+        assert there(player(11000, 3, "New One", "@new-one")) == [0]
 
     def test_an_id_with_several_names_has_its_last(self, ask):
         """A scribed skill's id is named anew for each script in the group."""
@@ -196,11 +252,10 @@ class TestTheAppsRecord:
         data = ask([me(5), *FIGHT], pull(), pull(12, local=FRIEND), pull(-5000), pull(9000))
         assert [row[0] for row in data["pulls"]] == [START + 10]
 
-    def test_a_trial_is_known_by_its_group(self, ask):
-        lines = [me(5), *FIGHT]
-        assert ask(lines, pull(players=12))["places"] == [["Kyne's Aegis", True]]
-        assert ask(lines, pull(players=4))["places"] == [["Kyne's Aegis", False]]
-        assert ask(lines, pull(players=12, difficulty="NONE"))["places"] == [["Kyne's Aegis", False]]
+    def test_a_trial_needs_no_record(self, ask):
+        there = '35000,ZONE_CHANGED,1389,"Bal Sunnar",VETERAN'
+        assert ask([me(5), *FIGHT, there, "40000,BEGIN_COMBAT", "45000,END_COMBAT"])["places"] == [
+            ["Kyne's Aegis", True], ["Bal Sunnar", False]]
 
 
 class TestThePage:

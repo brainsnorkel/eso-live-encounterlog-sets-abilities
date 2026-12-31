@@ -137,12 +137,13 @@ const kilo = n => n >= 10000 ? Math.round(n / 1000) + "K" : whole(n);
 const clock = seconds => Math.floor(Math.round(seconds) / 60) + ":" + String(Math.round(seconds) % 60).padStart(2, "0");
 const percent = n => n > 0 && n < 1 ? "<1%" : Math.round(n) + "%";
 const day = t => new Date(t * 1000).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"});
-const month = t => { const d = new Date(t * 1000); return d.getFullYear() * 12 + d.getMonth(); };
+// An evening goes on until six in the morning, and all of it is of the day and the month it began in
+const evening = t => new Date((t - 6 * 3600) * 1000);
+const dayOf = t => { const d = evening(t); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 1000 / DAY; };
+const month = t => evening(t).getFullYear() * 12 + evening(t).getMonth();
 const monthName = (m, year) => new Date(Math.floor(m / 12), m % 12, 1).toLocaleDateString("en-GB", year ? {month: "short", year: "numeric"} : {month: "short"});
 // Whether months of more than one year stand side by side: each then needs its year
 const severalYears = months => new Set(months.map(m => Math.floor(m / 12))).size > 1;
-// An evening goes on until six in the morning
-const evening = t => { const d = new Date((t - 6 * 3600) * 1000); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
 const median = list => { const a = [...list].sort((x, y) => x - y), i = a.length >> 1; return a.length % 2 ? a[i] : (a[i - 1] + a[i]) / 2; };
 const plural = (n, one, many) => whole(n) + " " + (n === 1 ? one : many || one + "s");
 const total = (rows, key, value) => {
@@ -239,7 +240,7 @@ function fifths(values) {
 
 const newest = Math.max(0, ...D.visits.map(v => v[0]), ...D.pulls.map(p => p[0]));
 const PERIODS = [["All of it", () => true],
-  ...[30, 90, 365].map(n => [`Last ${n} days`, t => t > newest - n * DAY]),
+  ...[30, 90, 365].map(n => [`Last ${n} days`, t => dayOf(t) > dayOf(newest) - n]),
   ...D.versions.map((name, i) => ["Game version " + name, (t, version) => version === i]).sort((a, b) => b[0].localeCompare(a[0], "en", {numeric: true}))];
 
 function option(value, text) { return h("option", {value}, text); }
@@ -270,7 +271,7 @@ function choose() {
 function tiles(c) {
   const time = c.fights.reduce((sum, f) => sum + f[2], 0), met = new Set(c.visits.flatMap(v => v[5]));
   const count = outcome => c.pulls.filter(p => p[6] === outcome).length;
-  const list = [["Evenings", whole(new Set(c.fights.map(f => evening(f[1]))).size)],
+  const list = [["Evenings", whole(new Set(c.fights.map(f => dayOf(f[1]))).size)],
     ["Hours in combat", tenth(hours(time))],
     ["Boss kills", D.pulls.length ? whole(count(KILL)) : "–"], ["Boss wipes", D.pulls.length ? whole(count(WIPE)) : "–"],
     ["Deaths an hour", time ? tenth(c.deaths.length / hours(time)) : "–"],
@@ -282,9 +283,9 @@ function tiles(c) {
 function calendar(c) {
   const title = "Evenings, by hours in combat", note = "An evening goes on until six in the morning.";
   if (!c.fights.length) return card("calendar", title, note, nothing());
-  const time = new Map(total(c.fights, f => evening(f[1]), f => hours(f[2])));
-  const limits = fifths([...time.values()]);
   const key = d => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+  const time = new Map(total(c.fights, f => key(evening(f[1])), f => hours(f[2])));
+  const limits = fifths([...time.values()]);
   const years = [...new Set([...time.keys()].map(k => Math.floor(k / 10000)))].sort();
   const size = 16, gap = 2, left = 34, top = 18;
   const drawn = years.map(year => {
@@ -370,6 +371,7 @@ const aimed = (x, y, colour, ...lines) => Object.assign(told(s("g", {class: "aim
 // Dots can lie closer than a pointer can aim: the nearest within reach is told
 function aim(svg) {
   const marks = [...svg.querySelectorAll(".aim")];
+  if (!marks.length) return h("div", {class: "scroll"}, svg);
   let near = null;
   const mark = found => { if (near) near.classList.remove("near"); near = found; if (near) near.classList.add("near"); };
   svg.addEventListener("pointermove", e => {
@@ -405,13 +407,13 @@ function pulls(c) {
   });
   const kinds = [["var(--s1)", "Kill"], ["var(--s2)", "Wipe"], ["var(--other)", "Left, or its end not seen"]].filter(([k]) => shown.some(p => colour(p) === k));
   const hidden = mine.length - shown.length;
-  card("pulls", "Boss health left, pull by pull", name + (hidden ? `. ${plural(hidden, "pull")} without a figure not drawn` : ""), legend(kinds), aim(g.svg),
+  card("pulls", "Boss health left, pull by pull", name + (hidden ? `. ${plural(hidden, "pull")} without a figure not drawn` : ""), shown.length ? [legend(kinds), aim(g.svg)] : nothing("No pull here has a figure."),
     twin(["Date", "Result", "#Health left", "#Length"], [...mine].reverse().map(p => [day(p[0]), words[D.outcomes[p[6]]], p[6] === KILL ? "0%" : p[7] === null ? "–" : percent(p[7]), clock(p[8])])));
 
   const kills = mine.filter(p => p[6] === KILL && !p[11]);
   const title = "Your boss damage per second on kills", note = name + ". The line joins each month's median.";
-  if (!kills.length) return card("dps", title, name, nothing("No kill in this selection."));
-  const d = plot("dps", Math.max(...kills.map(p => p[9])), kilo), from = kills[0][0], to = kills[kills.length - 1][0];
+  if (!kills.length) return card("dps", title, name, nothing(mine.some(p => p[6] === KILL) ? "The game cut the pull of every kill here in two: no figure to compare." : "No kill in this selection."));
+  const d = plot("dps", Math.max(100, ...kills.map(p => p[9])), kilo), from = kills[0][0], to = kills[kills.length - 1][0];
   const at = t => d.left + 10 + (to > from ? (t - from) / (to - from) : .5) * (d.width - d.left - d.right - 20);
   const months = new Map();
   for (const p of kills) (months.get(month(p[0])) || months.set(month(p[0]), []).get(month(p[0]))).push(p);
@@ -465,7 +467,7 @@ function records(c) {
   card("hits", "Biggest hits", "Each ability's largest hit, the first five.", top.length ? [bars(top.map(hit => ({name: D.names[hit[1]], value: hit[2], more: where(hit) + ", " + day(hit[3])})), whole),
     twin(["Ability", "#Damage", "Place", "Date"], top.map(hit => [D.names[hit[1]], whole(hit[2]), where(hit), day(hit[3])]))] : nothing());
   const casts = total(c.casts, r => r[1], r => r[2]);
-  card("casts", "Most cast skills", "Synergies count too. Without light and heavy attacks, bar swaps, dodges, bashes and potions.", casts.length ? [bars(casts.slice(0, 10).map(([i, value]) => ({name: D.names[i], value, unit: "casts"})), whole),
+  card("casts", "Most cast skills", "Counted as the app counts them, without attacks, bar swaps, dodges, bashes, synergies, potions and procs.", casts.length ? [bars(casts.slice(0, 10).map(([i, value]) => ({name: D.names[i], value, unit: "casts"})), whole),
     twin(["Skill", "#Casts"], casts.slice(0, 100).map(([i, value]) => [D.names[i], whole(value)]))] : nothing());
 }
 
@@ -513,7 +515,7 @@ function draw() {
 const times = [...D.visits.map(v => v[0]), ...D.pulls.map(p => p[0])];
 if (D.me) $("title").textContent = "Split logs of " + D.me;
 $("span").textContent = times.length ? `${plural(D.logs, "log")}, ${day(Math.min(...times))} to ${day(newest)}` : "No fights in these logs";
-if (D.unread) $("span").textContent += `. ${plural(D.unread, "log")} could not be read and ${D.unread === 1 ? "is" : "are"} missing here`;
+if (D.unread) $("span").textContent += `. ${plural(D.unread, "log")} could not be read: only what was read from ${D.unread === 1 ? "it" : "them"} before is here`;
 $("foot").textContent = `Made ${new Date(D.made).toLocaleString("en-GB", {dateStyle: "medium", timeStyle: "short"})}. ` +
   "Boss fights, their results, damage per second and roles are the app's own figures; the rest is counted from the logs, inside fights as the game marks them. " +
   "A fight has the role of the nearest boss fight of its session, or none. A pull that the game cut in two is one pull. Other players are counted in the fights they were there for, never named.";
