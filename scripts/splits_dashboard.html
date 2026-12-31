@@ -44,6 +44,7 @@ select:focus-visible, button:focus-visible, tr:focus-visible, summary:focus-visi
 @media (max-width: 860px) { .two { grid-template-columns: minmax(0, 1fr); } }
 .card > .note { margin: 2px 0 12px; }
 .scroll { overflow-x: auto; }
+.scroll + .scroll { margin-top: 12px; }
 svg { display: block; max-width: none; }
 svg text { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
 svg text.strong { fill: var(--ink); font-weight: 600; }
@@ -134,6 +135,7 @@ const tenth = n => n.toLocaleString("en-GB", {minimumFractionDigits: 1, maximumF
 const hours = seconds => seconds / 3600;
 const kilo = n => n >= 10000 ? Math.round(n / 1000) + "K" : whole(n);
 const clock = seconds => Math.floor(Math.round(seconds) / 60) + ":" + String(Math.round(seconds) % 60).padStart(2, "0");
+const percent = n => n > 0 && n < 1 ? "<1%" : Math.round(n) + "%";
 const day = t => new Date(t * 1000).toLocaleDateString("en-GB", {day: "numeric", month: "short", year: "numeric"});
 const month = t => { const d = new Date(t * 1000); return d.getFullYear() * 12 + d.getMonth(); };
 const monthName = (m, year) => new Date(Math.floor(m / 12), m % 12, 1).toLocaleDateString("en-GB", year ? {month: "short", year: "numeric"} : {month: "short"});
@@ -319,7 +321,7 @@ function places(c) {
   });
   const heads = ["Place", "Hours", "Kills", "Wipes", "Deaths an hour"];
   const row = f => h("tr", {}, h("td", {}, f.name), h("td", {class: "wide"}, h("span", {class: "bar", style: `width:${(f.value / facts[0].value * 82).toFixed(2)}%`}), tenth(f.value)),
-    [whole(f.kills), whole(f.wipes), tenth(f.rate)].map(text => h("td", {class: "n"}, text)));
+    [...[f.kills, f.wipes].map(n => D.pulls.length ? whole(n) : "–"), tenth(f.rate)].map(text => h("td", {class: "n"}, text)));
   card("places", title, note, h("div", {class: "tall", tabindex: 0}, h("table", {}, h("thead", {}, h("tr", {}, heads.map((head, i) => h("th", {class: i > 1 ? "n" : null}, head)))),
     h("tbody", {}, facts.map(row)))));
 }
@@ -339,7 +341,7 @@ function bosses(c) {
     // A pull the game cut in two has only a part of its time
     const times = kills.filter(p => !p[11]).map(p => p[8]);
     const cells = [D.bosses[pulls[0][5]], placed(pulls[0][1], pulls[0][2]), whole(pulls.length), whole(kills.length),
-      wipes.length ? Math.round(Math.min(...wipes.map(p => p[7]))) + "%" : "–", kills.length ? day(kills[0][0]) : "–",
+      wipes.length ? percent(Math.min(...wipes.map(p => p[7]))) : "–", kills.length ? day(kills[0][0]) : "–",
       times.length ? clock(Math.min(...times)) : "–", times.length ? clock(Math.max(...times)) : "–"];
     const pick = () => { chosen = key; draw(); };
     return h("tr", {tabindex: 0, "aria-selected": key === chosen ? "true" : "false", "data-key": key, onclick: pick,
@@ -399,12 +401,12 @@ function pulls(c) {
   // Kills last: they lie on the axis, over the rest
   shown.map((p, i) => [p, i]).sort((a, b) => (a[0][6] === KILL) - (b[0][6] === KILL)).forEach(([p, i]) => {
     const what = words[D.outcomes[p[6]]], left = p[6] === KILL ? 0 : p[7];
-    g.svg.append(aimed(x(i), g.y(left), colour(p), p[6] === KILL ? "Kill" : `${what} at ${Math.round(left)}%`, `Pull ${i + 1} of ${shown.length}, ${day(p[0])}`, clock(p[8]) + " long"));
+    g.svg.append(aimed(x(i), g.y(left), colour(p), p[6] === KILL ? "Kill" : `${what} at ${percent(left)}`, `Pull ${i + 1} of ${shown.length}, ${day(p[0])}`, clock(p[8]) + " long"));
   });
   const kinds = [["var(--s1)", "Kill"], ["var(--s2)", "Wipe"], ["var(--other)", "Left, or its end not seen"]].filter(([k]) => shown.some(p => colour(p) === k));
   const hidden = mine.length - shown.length;
   card("pulls", "Boss health left, pull by pull", name + (hidden ? `. ${plural(hidden, "pull")} without a figure not drawn` : ""), legend(kinds), aim(g.svg),
-    twin(["Date", "Result", "#Health left", "#Length"], [...mine].reverse().map(p => [day(p[0]), words[D.outcomes[p[6]]], p[6] === KILL ? "0%" : p[7] === null ? "–" : Math.round(p[7]) + "%", clock(p[8])])));
+    twin(["Date", "Result", "#Health left", "#Length"], [...mine].reverse().map(p => [day(p[0]), words[D.outcomes[p[6]]], p[6] === KILL ? "0%" : p[7] === null ? "–" : percent(p[7]), clock(p[8])])));
 
   const kills = mine.filter(p => p[6] === KILL && !p[11]);
   const title = "Your boss damage per second on kills", note = name + ". The line joins each month's median.";
